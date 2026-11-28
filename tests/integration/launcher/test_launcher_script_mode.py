@@ -6,8 +6,8 @@
 
 Issue #177: ``python launcher/run_launcher.py`` failed with
 ``ModuleNotFoundError: No module named 'launcher'`` because the entry
-point lacked the sys.path bootstrap that ``wizard/run_wizard.py`` and
-``worker/run_worker.py`` already had. PyInstaller-frozen mode was
+point lacked the sys.path bootstrap that ``worker/run_worker.py``
+already had. PyInstaller-frozen mode was
 unaffected (the bootloader fixes sys.path); only from-source
 invocations (the ``tools/dev_launcher.py`` harness, ad-hoc
 ``python launcher/run_launcher.py`` debugging) tripped it.

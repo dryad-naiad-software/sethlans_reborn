@@ -461,7 +461,7 @@ function Invoke-Worker {
     $env:SETHLANS_IDLE_DETECTION_ENABLED = "false"
     $env:SETHLANS_WORKER_UI_ENABLED = "true"
     $env:SETHLANS_WORKER_DATA_DIR = $WorkerDataDir
-    # Create an empty file for stdin so isatty() returns False (unattended wizard)
+    # Create an empty file for stdin so isatty() returns False (unattended enrollment)
     $stdinFile = Join-Path $PidDir "worker.stdin.txt"
     Set-Content -Path $stdinFile -Value ""
     $proc = Start-Process -FilePath "python" `

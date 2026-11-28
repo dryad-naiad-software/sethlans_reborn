@@ -14,9 +14,8 @@ import uuid
 from typing import Optional
 
 # Populated at module-load time -- a fresh UUID4 hex string per worker
-# boot.  Used by ``GET /api/health/`` so external probes (the standalone
-# wizard's worker-only redirect probe, monitoring) can detect when the
-# worker has actually restarted.  We bind it at module-load time so
+# boot.  Used by ``GET /api/health/`` so probes (the launcher's health
+# probe, monitoring) can detect when the worker has actually restarted.  We bind it at module-load time so
 # tests and short-lived utility processes get a non-empty value without
 # any explicit init step; ``agent.py`` performs an eager top-level
 # import of this module so the bind happens single-threaded during

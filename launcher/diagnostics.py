@@ -10,12 +10,10 @@ disappearing silently. Also exposes :func:`log_exit_summary` — the
 single grep-friendly INFO line emitted at the top of ``main()``'s
 ``finally`` block so every launcher exit path is attributable.
 
-The original silent-exit observed in #168 left ``launcher.log`` ending
-at ``wizard spawned (pid=...)`` with no termination, timeout, or
-shutdown line. The hooks installed here ensure any future occurrence
-produces actionable evidence; the actual root cause (still unknown at
-the time of this module's introduction) will be diagnosed from the
-logs the hooks now produce.
+The original silent exit in #168 left ``launcher.log`` ending at a
+child-spawned line with no termination, timeout, or shutdown line.
+The hooks installed here make sure any later occurrence produces
+actionable evidence in the log.
 """
 
 from __future__ import annotations

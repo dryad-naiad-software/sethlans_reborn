@@ -19,8 +19,8 @@ from typing import Optional
 manager_id: Optional[str] = None
 
 # Populated at process startup — a fresh UUID4 string per manager boot.
-# Used by ``GET /api/health/`` so the wizard's restart poll can detect
-# when the manager has actually restarted (FR-14c / FR-15).  We generate
+# Used by ``GET /api/health/`` so the setup page can
+# detect when the manager has actually restarted.  We generate
 # it at module-load time so tests and short-lived utility processes get a
 # non-empty value without needing to call ``runtime_init`` first;
 # ``runtime_init.initialize_runtime_state`` overwrites it on full

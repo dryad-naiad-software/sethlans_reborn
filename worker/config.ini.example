@@ -4,8 +4,8 @@
 #   macOS:   ~/Library/Application Support/Sethlans/worker/config.json
 #   Linux:   $XDG_DATA_HOME/sethlans/worker/config.json
 #            (fallback ~/.local/share/sethlans/worker/config.json)
-# New installs should leave this file absent. The first-run enrollment
-# wizard populates the JSON config automatically.
+# New installs should leave this file absent. Enrollment (the setup
+# page, or SETHLANS_WORKER_ENROLLMENT_KEY) fills the JSON config.
 
 [manager]
 # The hostname or IP address of the Sethlans Manager server.
@@ -18,7 +18,7 @@ port = 8080
 # --- Authentication ---
 # api_token, cert_fingerprint, and manager_id live in the JSON config
 # store now — they are NOT env-var overridable (FR-28 exception list).
-# The first-run enrollment wizard writes them to the JSON file with
+# Enrollment writes them to the JSON file with
 # 0o600 permissions (POSIX) or restricted ACL (Windows).
 api_token =
 cert_fingerprint =
@@ -39,7 +39,7 @@ cpu_threads = 0
 # --- Compute method and graphics cards ---
 # Not read from this file. CPU or GPU, the GPU mode and the ticked graphics
 # cards are the "compute" section of the JSON config, set in the worker's
-# setup wizard and settings page. A new worker renders on the CPU only until
+# setup page and settings page. A new worker renders on the CPU only until
 # a person ticks a card. To set them for a whole process instead (CI, Docker),
 # use these environment variables; while any of the first three is set, the
 # worker pages cannot change the choice:

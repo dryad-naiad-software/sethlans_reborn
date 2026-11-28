@@ -4,10 +4,10 @@
 
 """Cross-process file-permission helpers.
 
-The Sethlans launcher, manager, worker, and wizard all need to
-restrict on-disk secret files (TLS keys, IPC secrets, setup tokens)
-to the owning user. POSIX uses ``os.chmod(path, 0o600)``; Windows
-delegates to pywin32's ACL APIs when available.
+Sethlans processes need to restrict on-disk secret files (TLS keys,
+IPC secrets, setup tokens) to the owning user. POSIX uses
+``os.chmod(path, 0o600)``; Windows delegates to pywin32's ACL APIs
+when available.
 
 ``SECRET_WRITE_FLAGS`` is the ``os.open`` flag set those writers use
 to create or truncate a file for writing. It includes ``O_BINARY``

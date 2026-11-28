@@ -9,7 +9,7 @@ The dev_*.py harness scripts spawn their target component as a
 subprocess. Before the fix, Ctrl+C in the parent terminal called
 ``proc.terminate()`` on the child after a 5 s grace — but never
 forwarded the SIGINT first, so the child's own polite-shutdown
-machinery (e.g. wizard's signal handler unblocking ``server.run()``)
+machinery (e.g. a signal handler that stops its server)
 never ran.
 
 These tests exercise the platform-specific spawn kwargs

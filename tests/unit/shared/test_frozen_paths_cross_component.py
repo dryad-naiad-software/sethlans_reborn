@@ -6,10 +6,10 @@ Cross-component frozen-path tests for ``shared/frozen_paths.py`` (issue #192).
 
 Verifies that ``get_manager_dir()``, ``get_worker_dir()``, and
 ``get_install_root()`` return the correct sibling-component paths regardless
-of which component process (launcher, wizard, tray_helper, worker, manager)
+of which component process (launcher, tray_helper, worker, manager)
 is the caller in frozen mode.
 
-Test plan references: TP-3, TP-6 through TP-13.
+Test plan references: TP-3, TP-6, TP-7, TP-10 through TP-13.
 """
 
 import sys
@@ -23,7 +23,6 @@ _COMPONENTS = [
     ('manager', 'run_manager.exe'),
     ('launcher', 'run_launcher.exe'),
     ('worker', 'run_worker.exe'),
-    ('wizard', 'run_wizard.exe'),
     ('tray_helper', 'run_tray_helper.exe'),
 ]
 
@@ -63,18 +62,6 @@ class TestFrozenModeCrossComponentPaths:
     # TP-7: launcher calling get_worker_dir
     def test_launcher_get_worker_dir(self, mocker, _layout):
         self._stub_caller(mocker, _layout, 'launcher', 'run_launcher.exe')
-        result = get_worker_dir()
-        assert result == _layout / 'worker'
-
-    # TP-8: wizard calling get_manager_dir
-    def test_wizard_get_manager_dir(self, mocker, _layout):
-        self._stub_caller(mocker, _layout, 'wizard', 'run_wizard.exe')
-        result = get_manager_dir()
-        assert result == _layout / 'manager'
-
-    # TP-9: wizard calling get_worker_dir
-    def test_wizard_get_worker_dir(self, mocker, _layout):
-        self._stub_caller(mocker, _layout, 'wizard', 'run_wizard.exe')
         result = get_worker_dir()
         assert result == _layout / 'worker'
 

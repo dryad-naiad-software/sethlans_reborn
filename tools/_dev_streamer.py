@@ -27,7 +27,7 @@ from typing import Mapping, Optional, Sequence
 
 # Issue #176 layer 2 — escalation timings for child-process shutdown.
 # A SIGINT to the child should normally trigger its own polite-shutdown
-# path (e.g. the wizard's signal handler unblocks server.run() in ~1s).
+# path (e.g. a signal handler that stops its server in about 1 s).
 # We allow 10 s before falling back to SIGTERM, then 3 s before SIGKILL.
 _CHILD_SIGINT_GRACE_SECONDS = 10.0
 _CHILD_TERM_GRACE_SECONDS = 3.0
@@ -135,7 +135,7 @@ def _terminate_child(proc: "subprocess.Popen[bytes]", prefix: str) -> int:
     """SIGINT -> SIGTERM -> SIGKILL cascade with status messages.
 
     Issue #176 layer 2: forward Ctrl+C cleanly so the child runs its
-    own polite-shutdown path (e.g. wizard's signal handler), waiting
+    own polite-shutdown path (its own signal handler), waiting
     up to :data:`_CHILD_SIGINT_GRACE_SECONDS`. Falls back to
     ``terminate()`` then ``kill()``. Each escalation prints its own
     status line so the operator isn't left wondering.

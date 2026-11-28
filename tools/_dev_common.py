@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Shared helpers for the ``tools/dev_*.py`` harness scripts.
 
-The five dev scripts (``dev_wizard.py``, ``dev_manager.py``,
-``dev_launcher.py``, ``dev_worker.py``, ``dev_clean.py``) share these
+The dev scripts (``dev_manager.py``, ``dev_launcher.py``,
+``dev_worker.py``, ``dev_clean.py``) share these
 cross-cutting helpers:
 
 * :func:`load_dotenv`     — minimal stdlib ``.env`` loader.
@@ -38,7 +38,6 @@ DEFAULT_DATA_ROOT = PROJECT_ROOT / "temp" / "dev-data"
 ENV_DATA_ROOT = "SETHLANS_DEV_DATA_ROOT"
 ENV_TLS_REUSE = "SETHLANS_DEV_TLS_REUSE"
 ENV_LOG_LEVEL = "SETHLANS_DEV_LOG_LEVEL"
-ENV_WIZARD_PORT = "SETHLANS_DEV_WIZARD_PORT"
 ENV_MANAGER_PORT = "SETHLANS_DEV_MANAGER_PORT"
 ENV_WORKER_UI_PORT = "SETHLANS_DEV_WORKER_UI_PORT"
 
@@ -137,7 +136,7 @@ def ensure_dev_cert(tls_dir: Path) -> tuple[Path, Path]:
     Reuses ``cert.pem`` + ``key.pem`` when both exist
     (``SETHLANS_DEV_TLS_REUSE=0`` forces regeneration). Delegates to
     :func:`shared.cert_utils.generate_self_signed_cert` so the cert
-    matches what the manager / wizard would produce in production.
+    matches what the manager would produce in production.
     """
     tls_dir.mkdir(parents=True, exist_ok=True)
     cert_path = tls_dir / "cert.pem"

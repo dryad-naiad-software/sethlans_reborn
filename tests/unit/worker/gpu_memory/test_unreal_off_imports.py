@@ -6,7 +6,7 @@ Unreal off keeps the Windows GPU memory backend out of the worker (GPU memory re
 
 A fresh interpreter runs the worker's real start path: ``agent.main()`` (with ``unreal_bridge.startup()``),
 the registration heartbeat, one periodic heartbeat and the Unreal poll parameters. Only the parts that are not
-Unreal's are stubbed: the setup phase (TLS, web server, wizard), the session monitor, logging setup, hardware
+Unreal's are stubbed: the setup phase (TLS, web server, enrollment), the session monitor, logging setup, hardware
 and card reports, and the manager (the heartbeat is captured, never sent). ``ctypes`` library loads and
 subprocess launches are recorded from the first line, so a ``pdh.dll`` load or an ``nvidia-smi`` run by any
 Sethlans code shows up. Runs on every OS; the data directory is a temporary one.

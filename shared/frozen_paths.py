@@ -78,7 +78,7 @@ def get_install_root() -> Path:
 
     Canonical install-tree anchor. Returns the same path regardless
     of which component's process is the caller (launcher, manager,
-    worker, wizard, tray_helper). Use this — NOT :func:`get_app_dir`
+    worker, tray_helper). Use this — NOT :func:`get_app_dir`
     — for bounds checks that must hold across component process
     boundaries (e.g. the launcher resolving the manager binary).
 
@@ -95,7 +95,7 @@ def get_install_root() -> Path:
           ``<Sethlans.app>/Contents/MacOS/sethlans`` (renamed from
           ``run_launcher`` at DMG staging). Install root is
           ``.parent.parent / "Resources" / "bin"``.
-        * Component (manager/worker/wizard/tray_helper): exe is
+        * Component (manager/worker/tray_helper): exe is
           ``<Sethlans.app>/Contents/Resources/bin/<component>/run_<component>``.
           Install root is ``.parent.parent`` directly.
 

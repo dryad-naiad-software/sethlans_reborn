@@ -593,8 +593,8 @@ cmd_worker() {
     # stdin redirected to an empty regular file so sys.stdin.isatty()
     # returns False; `< /dev/null` does NOT flip isatty on Git Bash
     # (MSYS leaves a Windows console handle attached). Without this
-    # the worker takes the browser-wizard path instead of unattended
-    # enrollment via SETHLANS_WORKER_ENROLLMENT_KEY.
+    # the worker could wait on the console; enrollment here is
+    # unattended, via SETHLANS_WORKER_ENROLLMENT_KEY.
     # SETHLANS_WORKER_DATA_DIR pins all runtime state into the repo
     # (logs, tools, assets, sentinel, TLS) so `clean` is trivial and
     # logs are next to the code for debugging.

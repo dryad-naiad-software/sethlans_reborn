@@ -83,7 +83,7 @@ def test_banner_prints_url_token_and_fingerprint_of_the_manager_cert(mocker, cap
     mocker.patch("launcher.caddy_wiring.manager_tls_paths", return_value=(cert, key))
     expected = get_cert_fingerprint(x509.load_pem_x509_certificate(cert.read_bytes()))
 
-    result = print_setup_banner(port=8081, wizard_path="/setup/", setup_token="TOKENVALUE")
+    result = print_setup_banner(port=8081, page_path="/setup/", setup_token="TOKENVALUE")
 
     out, err = capsys.readouterr()
     assert result is None

@@ -4,7 +4,7 @@
 """
 Internal ORM-based enrollment of the local worker.
 
-Used by the setup wizard when the chosen topology is ``manager_worker``.
+Used at first start when ``[setup] mode`` is ``manager_worker``.
 Bypasses the HTTP enrollment endpoint entirely — all database operations
 happen inside a single atomic transaction.
 """

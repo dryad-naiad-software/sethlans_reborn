@@ -10,7 +10,7 @@ Routes:
   GET  /api/health/    -- anonymous health probe (boot_id, worker_id, version)
   GET  /api/status     -- legacy dashboard snapshot (DEPRECATED -- new
                          probe consumers MUST use /api/health/; full
-                         removal deferred to Spec 4 of the wizard work)
+                         removal waits for the worker dashboard rewrite)
   GET  /api/cards/     -- anonymous graphics card list (runtime/handlers_cards)
   POST /api/control/*  -- authenticated control endpoints (cards/* in
                          runtime/handlers_cards)

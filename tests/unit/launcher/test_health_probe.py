@@ -11,7 +11,7 @@ Covers:
   bad envelope, non-JSON.
 * :func:`wait_for_health` rejects non-loopback URLs (NFR-6).
 * :func:`wait_for_health` returns False within 1 s when ``proc`` exits
-  before health (FR-7 — wizard-crash-fast-fail).
+  before health (FR-7 — child-crash-fast-fail).
 * Manager+worker serial polling shared-deadline arithmetic (FR-6).
 * :func:`probe_health_once` envelope-validation matrix.
 """
@@ -203,19 +203,17 @@ class TestWaitForHealthProcExit:
         assert wait_for_health(URL, proc=proc) is False
         urlopen.assert_not_called()
 
-    def test_wizard_crash_after_port_file_fast_fails_within_1s(
+    def test_child_crash_before_health_fast_fails_within_1s(
         self, mocker,
     ):
-        """FR-7 / AC-WizardCrashFastFail.
+        """FR-7: a child that crashes before serving HTTP.
 
-        Wizard writes its port file then crashes before serving HTTP.
-        wait_for_health(wizard_url, wizard_proc) must return False
+        wait_for_health(url, proc) must return False
         within 1 s (≤ 4 poll intervals at 250 ms cadence) instead of
         burning the full 30 s budget on a dead subprocess.
         """
         proc = mocker.MagicMock()
-        # Alive on first probe iteration (dead on second — wizard
-        # crashed after the port-file write was observed).
+        # Alive on first probe iteration, dead on the second.
         proc.poll.side_effect = [None, 1, 1]
         proc.returncode = 1
         # Probe always returns False (HTTP not yet up).
