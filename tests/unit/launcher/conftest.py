@@ -5,8 +5,7 @@
 
 Issue #163 introduces a process-wide :class:`threading.Event` in
 :mod:`launcher.supervision` (``_quit_requested``). It is consulted by
-every wizard-mode wait loop and by the cold-boot health probe in
-normal mode. Without test isolation, a test that sets the event would
+every launcher wait loop and by the cold-boot health probe. Without test isolation, a test that sets the event would
 poison every subsequent test in the same process — they would observe
 ``quit_requested`` instantly and skip their happy paths.
 

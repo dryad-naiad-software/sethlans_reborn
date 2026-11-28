@@ -42,8 +42,9 @@ SETUP_PATHS = [
 def test_setup_path_does_not_resolve(path):
     """The URL resolver MUST raise ``Resolver404`` for every setup path.
 
-    The wizard is now standalone; no manager URL pattern starts with
-    ``/api/setup/``.  Any route that resolves here is a regression.
+    The old wizard endpoints are gone; no normal-mode manager URL
+    pattern starts with ``/api/setup/``.  Any route that resolves here
+    is a regression.
     """
     resolver = get_resolver()
     with pytest.raises(Resolver404):

@@ -9,10 +9,10 @@ This module is responsible for:
 - Sending periodic heartbeats to maintain a live connection.
 - Triggering version synchronization based on heartbeat responses.
 
-Enrollment is handled by the first-run wizard (see ``wizard.py`` /
-``enrollment_client.py``). By the time ``register_with_manager()`` is
-called the worker has already obtained an API token via the wizard,
-so this module only exercises the authenticated heartbeat path.
+Enrollment happens before this (``enrollment_start`` /
+``setup_cli.enroll``). By the time ``register_with_manager()`` is
+called the worker already holds an API token, so this module only
+exercises the authenticated heartbeat path.
 """
 
 import logging
@@ -143,10 +143,10 @@ def register_with_manager():
     """
     Register with the manager via an authenticated heartbeat.
 
-    This function assumes the first-run wizard has already completed
-    enrollment and persisted an API token to the config store. If the
-    token is missing, registration fails — the caller should invoke
-    the wizard (agent.py does this on startup).
+    This function assumes enrollment has already persisted an API
+    token to the config store. If the token is missing, registration
+    fails; ``agent.py`` waits in ``enrollment_start.wait_until_enrolled``
+    before it gets here.
 
     After the first successful heartbeat, downloads ALL required
     Blender versions before allowing the worker to poll for jobs
@@ -159,7 +159,7 @@ def register_with_manager():
 
     if not config.API_TOKEN:
         logger.critical(
-            "No API token configured. The enrollment wizard must run "
+            "No API token configured. The worker must be enrolled "
             "before register_with_manager()."
         )
         return None

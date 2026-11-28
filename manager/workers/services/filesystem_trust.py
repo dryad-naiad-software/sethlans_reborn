@@ -5,7 +5,7 @@
 """
 Filesystem-trust bridge: manager writes the local worker config directly.
 
-When the setup wizard topology is ``manager_worker``, the manager must
+When ``[setup] mode`` is ``manager_worker``, the manager must
 bootstrap the co-located worker by writing its ``config.json`` with
 enrollment data (API token, certificate fingerprint, manager URL and ID).
 
@@ -66,8 +66,8 @@ def write_worker_config(
     write protocol.
 
     If *config_path* already exists, its contents are read and the
-    ``manager`` and ``enrollment`` keys are merged on top — existing
-    keys in other sections are preserved.
+    ``manager`` key is merged on top — existing keys in other
+    sections are preserved.
     """
     parsed = urllib.parse.urlparse(manager_url)
     host = parsed.hostname or "127.0.0.1"
@@ -80,9 +80,6 @@ def write_worker_config(
             "manager_id": manager_id,
             "host": host,
             "port": port,
-        },
-        "enrollment": {
-            "wizard_complete": True,
         },
     }
 
@@ -114,7 +111,7 @@ def _resolve_data_dir() -> Path:
 def _merge_existing(config_path: Path, new_data: dict) -> dict:
     """Read existing config and overlay *new_data* on top.
 
-    Keys outside ``manager`` and ``enrollment`` are preserved.
+    Keys outside ``manager`` are preserved.
     Returns the merged dict ready for writing.
     """
     existing: dict = {}

@@ -34,20 +34,18 @@ RUN apt-get update && \
 
 WORKDIR /app
 
-# Install all Python deps (manager + worker + wizard + dev/test)
+# Install all Python deps (manager + worker + dev/test)
 COPY manager/requirements.txt /tmp/manager-requirements.txt
 COPY worker/requirements.txt /tmp/worker-requirements.txt
-COPY wizard/requirements.txt /tmp/wizard-requirements.txt
 COPY requirements-dev.txt /tmp/requirements-dev.txt
 RUN pip install --no-cache-dir \
     -r /tmp/manager-requirements.txt \
     -r /tmp/worker-requirements.txt \
-    -r /tmp/wizard-requirements.txt \
     -r /tmp/requirements-dev.txt
 
-# Install Playwright Chromium browser + system deps. Required by the Phase 2
-# wizard frontend integration tests (tests/integration/frontend/test_phase2_*),
-# which drive a real headless Chromium via pytest-playwright. Without this,
+# Install Playwright Chromium browser + system deps. Required by the browser
+# integration tests (tests/integration/frontend/test_*_browser.py), which
+# drive a real headless Chromium via pytest-playwright. Without this,
 # every test errors with "Executable doesn't exist at .../chrome-headless-shell".
 # `--with-deps` works because the base image is debian-bookworm (apt-based).
 RUN python -m playwright install --with-deps chromium
@@ -61,7 +59,6 @@ COPY --chmod=0755 .tmp/caddy/linux-${TARGETARCH}/caddy /app/.venv-build/caddy/ca
 # Copy application source, tests, and tools
 COPY manager/ /app/manager/
 COPY worker/ /app/worker/
-COPY wizard/ /app/wizard/
 COPY shared/ /app/shared/
 COPY launcher/ /app/launcher/
 COPY tests/ /app/tests/

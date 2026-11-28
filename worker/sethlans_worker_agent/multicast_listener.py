@@ -5,14 +5,16 @@
 """
 Worker-side multicast discovery listener (FR-8, FR-9, FR-34).
 
-Wizard-only UDP multicast receiver. Joins ``239.150.74.50:8082`` for a
+Setup-time UDP multicast receiver. Joins ``239.150.74.50:8082`` for a
 bounded window, accumulates unique announcements keyed by
 ``manager_id`` (most recent wins; at most ``MAX_MANAGERS`` ids, the
 first heard; an id is printable text of at most 64 characters), and
 drops malformed or wrong-version datagrams with a debug / warning log.
 
-The listener is NOT started during normal operation — only from the
-first-run wizard. The socket is closed in a ``finally`` block.
+The listener is NOT started during normal operation, only by
+``setup_cli`` discovery (``--setup-discover``) and by enrollment at
+start (``enrollment_start``) when no manager address is set. The
+socket is closed in a ``finally`` block.
 """
 
 import json
@@ -46,7 +48,7 @@ _warned_versions: set = set()
 
 
 class MulticastListener:
-    """Bounded UDP multicast listener for wizard-time discovery."""
+    """Bounded UDP multicast listener for setup-time discovery."""
 
     def __init__(
         self,

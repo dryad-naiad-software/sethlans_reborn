@@ -14,7 +14,7 @@ Port semantics:
   Defaults to ``UI_PORT`` so the URL reported by ``system_monitor``
   to the manager is unchanged.
 * ``CADDY_LOOPBACK_PORT`` — plaintext loopback vhost Caddy binds on
-  127.0.0.1 (setup-wizard-only origin during the setup window).
+  127.0.0.1.
   Defaults to ``UI_PORT + 1``.
 * ``WAITRESS_UPSTREAM_PORT`` — plaintext loopback port Waitress binds;
   Caddy reverse-proxies both vhosts to this upstream. Defaults to

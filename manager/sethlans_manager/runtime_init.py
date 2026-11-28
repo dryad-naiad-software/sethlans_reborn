@@ -139,7 +139,8 @@ def initialize_runtime_state(cert, enrollment_cfg, bind_host, bind_port):
 
     runtime_state.manager_id = settings_row.manager_id
     # Fresh UUID per process start — used by GET /api/health/ so the
-    # setup-wizard restart poll can detect a completed restart (FR-14c).
+    # setup page's restart wait can tell a restarted manager from the
+    # old one.
     runtime_state.manager_boot_id = uuid.uuid4().hex
     runtime_state.cert_fingerprint = get_cert_fingerprint(cert)
     runtime_state.broadcaster_name = (

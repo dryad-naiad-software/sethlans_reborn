@@ -3,14 +3,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Wipe ``temp/dev-data/`` (or a single component subdir).
 
-Companion to the :mod:`tools.dev_wizard` / :mod:`tools.dev_manager` /
-:mod:`tools.dev_launcher` / :mod:`tools.dev_worker` harness scripts.
+Companion to the :mod:`tools.dev_manager` / :mod:`tools.dev_launcher` /
+:mod:`tools.dev_worker` harness scripts.
 After a dev iteration leaves the data dir in a weird state — half-set
 sentinels, stale TLS certs, an enrolled worker pinned to the wrong
 manager — run this to start fresh.
 
 CLI:
-    python tools/dev_clean.py [--component wizard|manager|launcher|worker|all]
+    python tools/dev_clean.py [--component manager|launcher|worker|all]
                               [--yes] [--dry-run]
 
 The ``--yes`` flag bypasses the confirmation prompt; useful for CI or
@@ -39,7 +39,7 @@ if str(_PROJECT_ROOT) not in sys.path:
 
 from tools import _dev_common as common  # noqa: E402
 
-VALID_COMPONENTS = ("wizard", "manager", "launcher", "worker", "all")
+VALID_COMPONENTS = ("manager", "launcher", "worker", "all")
 
 
 def _collect_targets(

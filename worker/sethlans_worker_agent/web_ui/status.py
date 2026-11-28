@@ -47,13 +47,12 @@ def get_status_snapshot():
 
     DEPRECATED: kept for the legacy dashboard at
     ``web_ui/static/index.html`` (the in-page polling loop).  New probe
-    consumers (Docker HEALTHCHECK, the standalone wizard's worker-only
-    redirect probe, monitoring) MUST use ``GET /api/health/`` instead --
+    consumers (Docker HEALTHCHECK, the launcher's health probe,
+    monitoring) MUST use ``GET /api/health/`` instead --
     that endpoint returns a tiny envelope (``boot_id``, ``worker_id``,
     ``version``) with the same shape as the manager's ``/api/health/``.
-    Full removal of this snapshot is deferred to Spec 4 of the wizard
-    work (worker dashboard rewrite).  Function body and return shape are
-    unchanged.
+    Full removal of this snapshot waits for the worker dashboard
+    rewrite.  Function body and return shape are unchanged.
 
     Spec 4 should additionally consider auth-gating this response --
     see the Security review section of

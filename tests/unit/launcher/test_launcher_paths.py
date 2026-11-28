@@ -93,11 +93,10 @@ class TestGetDataDir:
         """Issue #181: ``SETHLANS_SETTINGS_DIR`` overrides the per-OS default.
 
         Mirrors :func:`shared.settings_file.get_settings_dir` so the
-        launcher resolves to the same shared root the wizard / manager /
-        worker subprocesses do — without the override the launcher
-        polled ``%LOCALAPPDATA%\\Sethlans`` while the wizard wrote to
-        the dev tree under ``temp/dev-data``, hanging the wizard
-        hand-off (issue #180).
+        launcher resolves to the same shared root the manager / worker
+        subprocesses do — without the override the launcher polled
+        ``%LOCALAPPDATA%\\Sethlans`` while a child wrote to the dev
+        tree under ``temp/dev-data``, hanging the hand-off (issue #180).
         """
         override = (tmp_path / "shared-data").resolve()
         env = os.environ.copy()

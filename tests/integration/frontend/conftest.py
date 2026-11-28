@@ -4,17 +4,9 @@
 """
 Shared fixtures for frontend-backend contract integration tests.
 
-Two test families share this directory:
-
-* The legacy Angular contract tests verify that the live Django API
-  responds with shapes the Angular frontend expects.
-* The Phase 2 (Spec 2) Playwright tests drive the live wizard
-  subprocess in a real browser. They reuse the ``wizard_process``
-  fixture from :mod:`tests.integration.wizard.conftest` (re-exported
-  below) plus a ``browser_context_args`` override that disables HTTPS
-  errors — the wizard binds plain HTTP on loopback (issue #170) so
-  the override is defense-in-depth for environments that still front
-  it with TLS.
+The contract tests here check that the live Django API responds with the
+shapes the Angular frontend expects; the browser tests drive the built
+Angular app (or the setup page) in a real Chromium through Playwright.
 """
 
 from __future__ import annotations
@@ -22,18 +14,6 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
-# Re-export the wizard subprocess fixtures so Playwright tests in this
-# directory can request them. Pytest fixtures are picked up by name from
-# any conftest in the path; bringing them in via plain import + assigning
-# to a module-scoped fixture-decorated alias is the canonical way to
-# share fixtures across sibling test packages without moving them up to
-# tests/integration/conftest.py (which would broaden the blast radius).
-from tests.integration.wizard.conftest import (  # noqa: F401
-    wizard_data_dir,
-    wizard_secrets,
-    wizard_process,
-)
 
 # Re-export manager-side fixtures so contract tests in this directory
 # can build real Project / Asset / admin-authenticated APIClient
@@ -53,26 +33,6 @@ from tests.integration.manager.conftest import (  # noqa: F401
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 FRONTEND_ROOT = REPO_ROOT / "manager" / "frontend" / "src" / "app"
-
-
-# ---------------------------------------------------------------------
-# Playwright browser context overrides for the Phase 2 wizard tests.
-# ---------------------------------------------------------------------
-
-@pytest.fixture(scope="session")
-def browser_context_args(browser_context_args):
-    """Override the default Playwright browser context.
-
-    The wizard's loopback listener is plain HTTP (issue #170), so the
-    cert override is defensive — kept in case a future configuration
-    fronts it with TLS again. Disabling HTTPS errors here means a
-    single context can drive the whole flow even if the URL scheme
-    flips between pages.
-    """
-    return {
-        **browser_context_args,
-        "ignore_https_errors": True,
-    }
 
 
 # ---------------------------------------------------------------------

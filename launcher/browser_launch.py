@@ -70,13 +70,13 @@ def compute_cert_fingerprint(cert_path: Optional[Path] = None) -> str | None:
 
 def print_setup_banner(
     port: int,
-    wizard_path: str,
+    page_path: str,
     setup_token: str | None,
     cert_path: Optional[Path] = None,
     host: str = "localhost",
 ) -> None:
     """Print the setup URL, the token and the certificate's SHA-256 (SR nit 4)."""
-    url = f"https://{host}:{port}{wizard_path}"
+    url = f"https://{host}:{port}{page_path}"
     bar = "=" * 63
     print(bar)
     print("  Sethlans Setup")
@@ -105,7 +105,7 @@ def open_browser(
     setup_token: str | None = None,  # retained for API back-compat
     host: str = "localhost",
 ) -> None:
-    """Open browser to the wizard/dashboard URL (interactive only).
+    """Open browser to the setup page or dashboard URL (interactive only).
 
     ``setup_token`` is ignored in v2 (setup-token-entry FR-13): the
     URL never contains ``?token=`` because Chrome strips the query

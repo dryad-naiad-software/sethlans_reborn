@@ -5,9 +5,9 @@
 Health endpoint (``GET /api/health/``).
 
 Returns the manager boot_id (fresh UUID per process start) plus the
-manager version string.  Anonymous and always allowlisted by the setup
-gate so the Angular wizard can poll it during the restart flow
-(FR-14c / FR-15).
+manager version string.  Anonymous, so the launcher's health probe and
+the setup page's restart wait (a new ``boot_id`` means the manager
+restarted) can reach it before anyone logs in.
 """
 
 from drf_spectacular.utils import extend_schema

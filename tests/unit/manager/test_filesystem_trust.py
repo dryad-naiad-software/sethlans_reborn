@@ -113,14 +113,6 @@ class TestWriteWorkerConfigStructure:
         assert mgr["host"] == "127.0.0.1"
         assert mgr["port"] == 8080
 
-    def test_enrollment_section(self, config_path):
-        write_worker_config(
-            config_path, SAMPLE_TOKEN, SAMPLE_FINGERPRINT,
-            SAMPLE_URL, SAMPLE_MANAGER_ID,
-        )
-        data = json.loads(config_path.read_text(encoding="utf-8"))
-        assert data["enrollment"]["wizard_complete"] is True
-
     def test_json_indent_and_sort_keys(self, config_path):
         write_worker_config(
             config_path, SAMPLE_TOKEN, SAMPLE_FINGERPRINT,
@@ -179,7 +171,7 @@ class TestWriteWorkerConfigUrlParsing:
 
 class TestWriteWorkerConfigMerge:
 
-    def test_preserves_existing_keys_outside_manager_enrollment(
+    def test_preserves_existing_keys_outside_manager(
         self, config_path,
     ):
         config_path.parent.mkdir(parents=True, exist_ok=True)
@@ -199,7 +191,6 @@ class TestWriteWorkerConfigMerge:
         assert data["blender"]["version"] == "4.2.19"
         assert data["worker"]["gpu"] == "RTX 4090"
         assert "manager" in data
-        assert "enrollment" in data
 
     def test_overwrites_existing_manager_section(self, config_path):
         config_path.parent.mkdir(parents=True, exist_ok=True)

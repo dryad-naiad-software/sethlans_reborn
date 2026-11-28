@@ -4,9 +4,9 @@
 
 """Unit tests for ``shared/topology.py`` (issue #210).
 
-The wizard writes ``manager`` / ``manager_worker`` / ``worker_only`` to
-``topology.json``; the launcher and the tray must both map those (and
-the canonical ``worker`` / ``manager+worker`` forms) the same way.
+The launcher and the tray branch on ``[setup] mode`` (the D14 names
+``manager`` / ``manager_worker`` / ``worker``) through these helpers, so
+both must map every mode the same way.
 """
 
 from __future__ import annotations
@@ -14,34 +14,24 @@ from __future__ import annotations
 import pytest
 
 from shared import topology as topo
-from wizard.sethlans_wizard.handlers.topology import VALID_TOPOLOGIES
+from shared.settings_file import SETUP_MODES
 
 
 class TestNormalizeTopology:
 
-    @pytest.mark.parametrize(
-        ("raw", "expected"),
-        [
-            ("manager", topo.TOPOLOGY_MANAGER),
-            ("worker", topo.TOPOLOGY_WORKER),
-            ("manager+worker", topo.TOPOLOGY_BOTH),
-            ("manager_worker", topo.TOPOLOGY_BOTH),
-            ("worker_only", topo.TOPOLOGY_WORKER),
-        ],
-    )
-    def test_known_spellings_map_to_canonical(self, raw, expected):
-        assert topo.normalize_topology(raw) == expected
+    def test_every_setup_mode_is_known(self):
+        """Contract with ``sethlans.ini``: every D14 mode is recognized, and nothing else."""
+        assert topo.CANONICAL_TOPOLOGIES == SETUP_MODES
+        for value in SETUP_MODES:
+            assert topo.normalize_topology(value) == value
 
     @pytest.mark.parametrize(
-        "raw", ["", "universe", "WORKER_ONLY", " worker", None, 3, ["worker"]],
+        "raw",
+        ["", "universe", "worker_only", "manager+worker", "MANAGER", " worker", None, 3, ["worker"]],
     )
     def test_unknown_or_non_string_returns_none(self, raw):
+        """The old wizard spellings are unknown now; callers decide how to fail."""
         assert topo.normalize_topology(raw) is None
-
-    def test_every_wizard_spelling_is_recognized(self):
-        """Contract with the wizard: no value it can write is unknown."""
-        for value in VALID_TOPOLOGIES:
-            assert topo.normalize_topology(value) is not None, value
 
 
 class TestPredicates:
@@ -51,11 +41,8 @@ class TestPredicates:
         [
             ("manager", True, False),
             ("worker", False, True),
-            ("worker_only", False, True),
             ("manager_worker", True, True),
-            ("manager+worker", True, True),
             ("", False, False),
-            ("universe", False, False),
             (None, False, False),
         ],
     )

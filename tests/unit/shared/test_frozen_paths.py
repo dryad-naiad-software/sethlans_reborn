@@ -100,7 +100,6 @@ class TestFrozenModePaths:
             ('manager', 'run_manager.exe'),
             ('launcher', 'run_launcher.exe'),
             ('worker', 'run_worker.exe'),
-            ('wizard', 'run_wizard.exe'),
             ('tray_helper', 'run_tray_helper.exe'),
         ]:
             exe = bin_dir / component / binary

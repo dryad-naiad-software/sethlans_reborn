@@ -25,7 +25,7 @@ def get_data_dir() -> Path:
     """Return the Sethlans settings folder (lock, topology, IPC markers).
 
     Delegates to :func:`shared.settings_file.get_settings_dir` so the
-    launcher resolves the same folder as the wizard, manager, worker and
+    launcher resolves the same folder as the manager, worker and
     tray: ``SETHLANS_SETTINGS_DIR`` (absolute; a relative value raises
     ``ValueError``), else ``%LOCALAPPDATA%\\Sethlans`` on Windows,
     ``~/Library/Application Support/Sethlans`` on macOS,

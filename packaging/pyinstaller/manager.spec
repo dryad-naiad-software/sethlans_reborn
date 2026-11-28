@@ -181,7 +181,7 @@ for app in ['django.contrib.admin', 'django.contrib.auth',
     datas += collect_data_files(app, subdir='locale')
 datas += collect_data_files('rest_framework', subdir='locale')
 
-# Issue #196 (and sibling of wizard's #190): Django's password validator
+# Issue #196 (same fault as #190): Django's password validator
 # resource ``django/contrib/auth/common-passwords.txt.gz`` is a binary
 # data file at the package root — PyInstaller's static walker copies
 # ``.py`` files inside packages but NOT arbitrary non-Python resources,
