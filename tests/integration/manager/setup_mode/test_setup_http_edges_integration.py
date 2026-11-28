@@ -8,14 +8,15 @@ Edges of a real setup process, directly on Waitress and behind Caddy.
   security headers.
 * ``HEAD /api/health/`` answers 200.
 * A POST of about 70 KB gets 413 promptly (the client gives up after a
-  few seconds, so a stall fails the test instead of hanging it).
+  few seconds, so a stall fails the test instead of hanging it); straight
+  to Waitress, the 413 comes back before most of the body is sent.
 * A data folder below a junction the test made is refused (Windows).
 """
 import json
 import os
+import socket
 import sys
 import time
-from http.client import HTTPConnection
 
 import pytest
 
@@ -33,6 +34,7 @@ SECURITY_HEADERS = {
 BAD_HOST = {"error": "bad_host", "message": "This host name is not one of this machine's names."}
 OVERSIZE_BYTES = 70 * 1024
 PROMPT_S = 10.0
+FIRST_PART_BYTES = 1024  # of the oversize body, sent with the headers
 
 
 def _assert_security_headers(resp, api=True):
@@ -48,26 +50,39 @@ def _oversize_auth(port, ssl_context=None):
 
 
 def _oversize_status_direct(port):
-    """Status and elapsed time of an oversize POST straight to Waitress.
+    """Status and elapsed time of an oversize POST straight to Waitress (FR-WZ-2, #362).
 
-    Waitress answers 413 and closes without reading the rest of the body,
-    so the client's TCP stack often gets a reset before it has read the
-    413's body (through Caddy, a 502 instead of the 413 was seen on Windows, #319). The status
-    line and headers always arrive first; only those are checked here.
+    A raw socket sends the request line, the headers with the full
+    ``Content-Length`` and only the first ``FIRST_PART_BYTES`` of the body,
+    in one small send; then it reads the status line. The rest of the body
+    is never sent.
+
+    Waitress refuses on the ``Content-Length`` alone and closes without
+    reading the rest. ``HTTPConnection`` sent the whole body first, so on
+    macOS that close could land as a reset inside ``sendall``, before the
+    413 was read (#362). Here the one send goes out before the server has
+    even seen the headers, so the close cannot hit it, and nothing is sent
+    after the status line. A 413 while most of the body is unsent also
+    proves the server did not wait for the whole body. A reset, a closed
+    connection or a timeout before a status line fails the test; it never
+    counts as the 413.
     """
-    conn = HTTPConnection("127.0.0.1", port, timeout=PROMPT_S)
+    body = json.dumps({"token": "x" * OVERSIZE_BYTES}).encode()
+    head_lines = ["POST /api/setup/auth/ HTTP/1.1", f"Host: 127.0.0.1:{port}",
+                  "Content-Type: application/json", f"Content-Length: {len(body)}", "", ""]
+    head = "\r\n".join(head_lines).encode("ascii")
     start = time.monotonic()
-    try:
-        conn.request("POST", "/api/setup/auth/", body=json.dumps({"token": "x" * OVERSIZE_BYTES}).encode(),
-                     headers={"Content-Type": "application/json"})
-        resp = conn.getresponse()
+    with socket.create_connection(("127.0.0.1", port), timeout=PROMPT_S) as sock:
+        sock.sendall(head + body[:FIRST_PART_BYTES])
         try:
-            resp.read()
-        except ConnectionResetError:
-            pass
-        return resp.status, time.monotonic() - start
-    finally:
-        conn.close()
+            with sock.makefile("rb") as reader:
+                line = reader.readline(1024)
+        except OSError as exc:  # a reset or the timeout
+            pytest.fail(f"no status line for the oversize POST: {exc!r}")
+    elapsed = time.monotonic() - start
+    if not line.startswith(b"HTTP/1.1 "):
+        pytest.fail(f"no status line for the oversize POST, got {line!r}")
+    return int(line.split()[1]), elapsed
 
 
 @pytest.fixture
@@ -130,6 +145,7 @@ class TestSetupHttpEdgesIntegration:
         _assert_security_headers(resp)
 
     def test_oversize_post_gets_413_promptly_direct(self, setup_process):
+        """FR-WZ-2 (64 KiB body limit), #362: 413 on the headers, not after the body."""
         proc = setup_process()
 
         for _ in range(5):
