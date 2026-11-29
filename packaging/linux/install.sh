@@ -3,208 +3,272 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Linux install script embedded in the makeself .run archive.
+# Linux install script embedded in the makeself .run archive (FR-IN-3).
 #
-# Interactive: sudo ./sethlans-<version>-linux-x64.run
-# Unattended:  sudo SETHLANS_ENROLLMENT_KEY=<key> \
-#              ./sethlans-<version>-linux-x64.run \
-#              --unattended --topology=worker \
-#              --manager-host=https://studio:8080 \
-#              --enrollment-key-file=<path> --user=<username>
+# Install only:       sudo ./sethlans-<version>-linux-x64.run
+# Install and set up: sudo ./sethlans-<version>-linux-x64.run -- \
+#                         --setup-file=<answers file> [--user=<name>]
+#
+# makeself takes its own options before "--"; everything after it is passed
+# to this script.
+#
+# Without --setup-file, setup happens in the browser on the first start.
+# With it, after the files are installed, the launcher sets up from the
+# answers file as the target account (default: the account that ran sudo):
+#
+#   runuser -l <user> -c '<prefix>/bin/launcher/run_launcher --setup-file <path>
+#                         --setup-only --setup-result <new file>'
+#
+# so the answers file is read and checked as that account, and the
+# account's own login environment (XDG_DATA_HOME) decides where the
+# settings go. A failed setup fails the install.
 
 set -euo pipefail
+export LC_ALL=C
+
+SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=common.sh
+source "${SOURCE_DIR}/common.sh"
 
 # --- Defaults ---
 PREFIX="/opt/sethlans"
 SYMLINK_PATH="/usr/local/bin/sethlans"
 DESKTOP_DIR="/usr/share/applications"
-UNATTENDED=0
-TOPOLOGY=""
-MANAGER_HOST=""
-ENROLLMENT_KEY_FILE=""
-TARGET_USER="${SUDO_USER:-$(whoami)}"
+ICON_THEME_DIR="/usr/share/icons/hicolor"
+ICON_DIR="${ICON_THEME_DIR}/512x512/apps"
+SETUP_FILE=""
+SETUP_FILE_GIVEN=0
+NOT_INSTALLED="Nothing was installed."
 
-# --- Denylist for --prefix (prefix-match, not exact-match) ---
-DENIED_PREFIXES="/ /etc /bin /sbin /usr/bin /usr/sbin /boot /dev /proc /sys"
+usage() {
+    echo "Usage: sudo ./sethlans-<version>-linux-x64.run -- [OPTIONS]"
+    echo "   or: sudo ./install.sh [OPTIONS]   (from the extracted archive)"
+    echo ""
+    echo "Options:"
+    echo "  --prefix=<path>       Install location (default: /opt/sethlans)"
+    echo "  --setup-file=<path>   Set up from this answers file after installing"
+    echo "  --user=<name>         Account to set up (default: the account that ran sudo;"
+    echo "                        root only as --user=root)"
+    echo ""
+    echo "Without --setup-file, the setup page opens on the first start."
+}
 
-# --- Parse arguments ---
-while [ $# -gt 0 ]; do
-    case "$1" in
-        --prefix=*)
-            PREFIX="${1#*=}"
-            ;;
-        --unattended)
-            UNATTENDED=1
-            ;;
-        --topology=*)
-            TOPOLOGY="${1#*=}"
-            ;;
-        --manager-host=*)
-            MANAGER_HOST="${1#*=}"
-            ;;
-        --enrollment-key-file=*)
-            ENROLLMENT_KEY_FILE="${1#*=}"
-            ;;
-        --user=*)
-            TARGET_USER="${1#*=}"
-            ;;
-        --help|-h)
-            echo "Usage: install.sh [OPTIONS]"
-            echo ""
-            echo "Options:"
-            echo "  --prefix=<path>               Install location (default: /opt/sethlans)"
-            echo "  --unattended                   Non-interactive install"
-            echo "  --topology=<type>              manager|manager_worker|worker"
-            echo "  --manager-host=<url>           Manager URL for worker topology"
-            echo "  --enrollment-key-file=<path>   Path to file containing enrollment key"
-            echo "  --user=<username>              User to run enrollment as"
-            echo ""
-            echo "Enrollment key can also be passed via SETHLANS_ENROLLMENT_KEY env var."
-            exit 0
-            ;;
-        *)
-            echo "[WARNING] Unknown option: $1" >&2
-            ;;
-    esac
-    shift
-done
-
-# --- Validate --prefix against denylist (prefix-match) ---
-# Normalize prefix (remove trailing slash for comparison)
-NORM_PREFIX="${PREFIX%/}"
-for denied in $DENIED_PREFIXES; do
-    case "$NORM_PREFIX" in
-        "$denied"|"$denied"/*)
-            echo "[ERROR] Cannot install to ${PREFIX} — protected system path." >&2
-            exit 1
-            ;;
-    esac
-done
-
-# --- Check root privileges ---
-if [ "$(id -u)" -ne 0 ]; then
-    echo "[ERROR] This installer requires root privileges." >&2
-    echo "Run with: sudo $0 $*" >&2
-    exit 1
-fi
-
-echo "--- Installing Sethlans to ${PREFIX} ---"
-
-# --- Create install directory and copy files ---
-mkdir -p "${PREFIX}"
-# Force world-traversable perms on PREFIX. Under makeself, root's umask can
-# leave mkdir at 0700, which prevents non-root processes (GNOME Shell,
-# gtk-launch) from traversing /opt/sethlans to validate the .desktop file's
-# Exec= path, causing the app to silently disappear from the app grid.
-chmod 0755 "${PREFIX}"
-cp -R bin/ "${PREFIX}/bin/"
-cp -f LICENSE.txt "${PREFIX}/LICENSE.txt" 2>/dev/null || true
-cp -f version.json "${PREFIX}/version.json" 2>/dev/null || true
-
-# Create main executable symlink within install dir
-ln -sf "bin/launcher/run_launcher" "${PREFIX}/sethlans"
-
-# Make executables runnable
-find "${PREFIX}/bin" -type f -name "run_*" -exec chmod +x {} \;
-
-# Defensive: ensure the entire bin/ subtree is readable+traversable by all
-# users so non-root processes can resolve /opt/sethlans/sethlans ->
-# bin/launcher/run_launcher. Uses capital X so dirs and already-executable
-# files get +x, but plain data files don't.
-chmod -R go+rX "${PREFIX}/bin"
-
-# --- Create system-wide symlink ---
-mkdir -p "$(dirname "${SYMLINK_PATH}")"
-ln -sf "${PREFIX}/sethlans" "${SYMLINK_PATH}"
-echo "Created symlink: ${SYMLINK_PATH} -> ${PREFIX}/sethlans"
-
-# --- Install .desktop file ---
-if [ -f sethlans.desktop ]; then
-    sed "s|@PREFIX@|${PREFIX}|g" sethlans.desktop \
-        > "${DESKTOP_DIR}/sethlans.desktop"
-    chmod 644 "${DESKTOP_DIR}/sethlans.desktop"
-    # Update desktop database if available
-    if command -v update-desktop-database &>/dev/null; then
-        update-desktop-database "${DESKTOP_DIR}" 2>/dev/null || true
-    fi
-    echo "Installed desktop entry."
-fi
-
-# --- Install icon (source PNG is 512x512) ---
-if [ -f sethlans.png ]; then
-    ICON_DIR="/usr/share/icons/hicolor/512x512/apps"
-    mkdir -p "${ICON_DIR}"
-    cp sethlans.png "${ICON_DIR}/sethlans.png"
-    # Force world-readable perms on the icon. Under makeself, root's umask
-    # leaves the staged PNG at 0600, and `cp` preserves source perms — so
-    # GNOME Shell (running as the user) can't read the icon and the app
-    # entry falls back to the generic missing-icon placeholder.
-    chmod 644 "${ICON_DIR}/sethlans.png"
-    # Update icon cache if available
-    if command -v gtk-update-icon-cache &>/dev/null; then
-        gtk-update-icon-cache -f /usr/share/icons/hicolor/ 2>/dev/null || true
-    fi
-fi
-
-# --- Install uninstall script ---
-cp uninstall.sh "${PREFIX}/uninstall.sh"
-chmod +x "${PREFIX}/uninstall.sh"
-
-# --- Unattended configuration ---
-if [ "${UNATTENDED}" -eq 1 ]; then
-    echo "--- Performing unattended configuration ---"
-
-    # Validate TARGET_USER against passwd (no shell injection via eval)
-    if ! id "${TARGET_USER}" &>/dev/null; then
-        echo "[ERROR] User '${TARGET_USER}' does not exist." >&2
-        exit 1
-    fi
-    TARGET_HOME=$(getent passwd "${TARGET_USER}" | cut -d: -f6)
-    if [ -z "${TARGET_HOME}" ]; then
-        echo "[ERROR] Could not resolve home directory for user: ${TARGET_USER}" >&2
-        exit 1
-    fi
-    XDG_DATA="${TARGET_HOME}/.local/share/sethlans"
-
-    # Create data directory owned by target user
-    su -c "mkdir -p '${XDG_DATA}'" "${TARGET_USER}"
-
-    # Write topology.json (validate against allowlist to prevent injection)
-    if [ -n "${TOPOLOGY}" ]; then
-        case "${TOPOLOGY}" in
-            manager|manager_worker|worker) ;;
+parse_args() {
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --prefix=*)
+                PREFIX="${1#*=}"
+                ;;
+            --setup-file=*)
+                SETUP_FILE="${1#*=}"
+                SETUP_FILE_GIVEN=1
+                ;;
+            --user=*)
+                TARGET_USER="${1#*=}"
+                USER_GIVEN=1
+                ;;
+            --help|-h)
+                usage
+                exit 0
+                ;;
+            --prefix|--setup-file|--user)
+                fail 2 "$1 needs a value: $1=<value>"
+                ;;
             *)
-                echo "[ERROR] Invalid topology: ${TOPOLOGY}" >&2
-                echo "Allowed: manager, manager_worker, worker" >&2
-                exit 1
+                usage >&2
+                fail 2 "Unknown option: $1 (unattended setup takes an answers file: --setup-file=<path>). ${NOT_INSTALLED}"
                 ;;
         esac
-        printf '{"topology": "%s"}\n' "${TOPOLOGY}" | \
-            su -c "cat > '${XDG_DATA}/topology.json'" "${TARGET_USER}"
-        echo "Wrote topology: ${TOPOLOGY}"
+        shift
+    done
+    if [ "${SETUP_FILE_GIVEN}" -eq 1 ] && [ -z "${SETUP_FILE}" ]; then
+        fail 2 "--setup-file needs the path of the answers file."
+    fi
+    if [ "${USER_GIVEN}" -eq 1 ] && [ "${SETUP_FILE_GIVEN}" -eq 0 ]; then
+        fail 2 "--user is only used with --setup-file."
+    fi
+}
+
+check_prefix() {
+    refuse_unprintable "--prefix" "${PREFIX}"
+    case "${PREFIX}" in
+        /*) ;;
+        *) fail 1 "--prefix must be an absolute path: ${PREFIX}" ;;
+    esac
+    PREFIX="$(realpath -m -- "${PREFIX}")" || fail 1 "--prefix could not be resolved: ${PREFIX}"
+    refuse_unprintable "--prefix (resolved)" "${PREFIX}"
+    if is_system_dir "${PREFIX}"; then
+        fail 1 "Cannot install to ${PREFIX}: a system folder. Use a folder of its own, e.g. /opt/sethlans."
+    fi
+    if ! root_only_chain "${PREFIX}"; then
+        fail 1 "Cannot install to ${PREFIX}: ${ROOT_ONLY_RULE}"
+    fi
+    if [ -e "${PREFIX}" ] && [ ! -d "${PREFIX}" ]; then
+        fail 1 "Cannot install to ${PREFIX}: it is not a folder."
+    fi
+    if [ -d "${PREFIX}" ] && [ ! -f "${PREFIX}/${INSTALL_MARKER}" ] && [ -n "$(ls -A -- "${PREFIX}")" ]; then
+        fail 1 "Cannot install to ${PREFIX}: it holds other files and is not a Sethlans install folder (no ${INSTALL_MARKER}). Use an empty or new folder."
+    fi
+}
+
+require_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        echo "[ERROR] This installer requires root privileges. Run it with sudo:" >&2
+        echo "  sudo ./sethlans-<version>-linux-x64.run -- $*" >&2
+        echo "  (options for this script go after --; from the extracted archive: sudo $0 $*)" >&2
+        exit 1
+    fi
+}
+
+resolve_setup_file() {
+    # runuser -l starts in the user's home, so the path must be absolute. A relative
+    # one is taken from where the .run was started (makeself's USER_PWD).
+    case "${SETUP_FILE}" in
+        /*) ;;
+        *) SETUP_FILE="${USER_PWD:-${PWD}}/${SETUP_FILE}" ;;
+    esac
+    refuse_unprintable "--setup-file" "${SETUP_FILE}"
+}
+
+check_setup_file_readable() {
+    # Before anything is installed: the account itself must be able to read the file.
+    if ! runuser -u "${TARGET_USER}" -- test -r "${SETUP_FILE}" </dev/null; then
+        fail 2 "${TARGET_USER} cannot read the answers file ${SETUP_FILE}. ${NOT_INSTALLED}"
+    fi
+}
+
+install_files() {
+    echo "--- Installing Sethlans to ${PREFIX} ---"
+
+    # --- Create install directory and copy files ---
+    mkdir -p "${PREFIX}"
+    # Force world-traversable perms on PREFIX. Under makeself, root's umask can
+    # leave mkdir at 0700, which prevents non-root processes (GNOME Shell,
+    # gtk-launch) from traversing /opt/sethlans to validate the .desktop file's
+    # Exec= path, causing the app to silently disappear from the app grid.
+    chmod 0755 "${PREFIX}"
+    # The marker tells a later install and uninstall.sh that the folder is ours.
+    # Written fresh (noclobber: never through anything already at that name).
+    rm -f -- "${PREFIX:?}/${INSTALL_MARKER}"
+    (
+        set -o noclobber
+        printf 'Sethlans install folder. uninstall.sh removes only: %s\n' "${INSTALL_ENTRIES}" \
+            > "${PREFIX}/${INSTALL_MARKER}"
+    )
+    chmod 644 "${PREFIX}/${INSTALL_MARKER}"
+    # A reinstall replaces bin/ (cp -R into an existing bin/ would make bin/bin).
+    rm -rf -- "${PREFIX:?}/bin"
+    cp -R bin "${PREFIX}/bin"
+    cp -f LICENSE.txt "${PREFIX}/LICENSE.txt" 2>/dev/null || true
+    cp -f version.json "${PREFIX}/version.json" 2>/dev/null || true
+
+    # Create main executable symlink within install dir
+    ln -sf "bin/launcher/run_launcher" "${PREFIX}/sethlans"
+
+    # Make executables runnable
+    find "${PREFIX}/bin" -type f -name "run_*" -exec chmod +x {} \;
+
+    # Defensive: ensure the entire bin/ subtree is readable+traversable by all
+    # users so non-root processes can resolve /opt/sethlans/sethlans ->
+    # bin/launcher/run_launcher. Uses capital X so dirs and already-executable
+    # files get +x, but plain data files don't.
+    chmod -R go+rX "${PREFIX}/bin"
+
+    # --- Create system-wide symlink ---
+    mkdir -p "$(dirname "${SYMLINK_PATH}")"
+    ln -sf "${PREFIX}/sethlans" "${SYMLINK_PATH}"
+    echo "Created symlink: ${SYMLINK_PATH} -> ${PREFIX}/sethlans"
+
+    # --- Install .desktop file ---
+    if [ -f sethlans.desktop ]; then
+        sed "s|@PREFIX@|${PREFIX}|g" sethlans.desktop \
+            > "${DESKTOP_DIR}/sethlans.desktop"
+        chmod 644 "${DESKTOP_DIR}/sethlans.desktop"
+        # Update desktop database if available
+        if command -v update-desktop-database &>/dev/null; then
+            update-desktop-database "${DESKTOP_DIR}" 2>/dev/null || true
+        fi
+        echo "Installed desktop entry."
     fi
 
-    # Write setup_complete sentinel
-    su -c "touch '${XDG_DATA}/.setup_complete'" "${TARGET_USER}"
-
-    # Perform enrollment if key is available
-    ENROLLMENT_KEY="${SETHLANS_ENROLLMENT_KEY:-}"
-
-    if [ -n "${ENROLLMENT_KEY_FILE}" ] && [ -f "${ENROLLMENT_KEY_FILE}" ]; then
-        ENROLLMENT_KEY="$(cat "${ENROLLMENT_KEY_FILE}")"
+    # --- Install icon (source PNG is 512x512) ---
+    if [ -f sethlans.png ]; then
+        mkdir -p "${ICON_DIR}"
+        cp sethlans.png "${ICON_DIR}/sethlans.png"
+        # Force world-readable perms on the icon. Under makeself, root's umask
+        # leaves the staged PNG at 0600, and `cp` preserves source perms — so
+        # GNOME Shell (running as the user) can't read the icon and the app
+        # entry falls back to the generic missing-icon placeholder.
+        chmod 644 "${ICON_DIR}/sethlans.png"
+        # Update icon cache if available
+        if command -v gtk-update-icon-cache &>/dev/null; then
+            gtk-update-icon-cache -f "${ICON_THEME_DIR}/" 2>/dev/null || true
+        fi
     fi
 
-    if [ -n "${ENROLLMENT_KEY}" ] && [ -n "${MANAGER_HOST}" ]; then
-        echo "Performing worker enrollment as ${TARGET_USER}..."
-        # Pass secrets via inherited env var, never shell interpolation
-        SETHLANS_ENROLLMENT_KEY="${ENROLLMENT_KEY}" \
-        SETHLANS_WORKER_MANAGER_URL="${MANAGER_HOST}" \
-            su -m -c "'${PREFIX}/bin/worker/run_worker' --enroll-and-exit" \
-            "${TARGET_USER}" || {
-            echo "[WARNING] Enrollment failed. Worker may need manual enrollment." >&2
-        }
+    # --- Install the uninstall script and the shared pieces it sources ---
+    cp uninstall.sh "${PREFIX}/uninstall.sh"
+    chmod +x "${PREFIX}/uninstall.sh"
+    cp common.sh "${PREFIX}/common.sh"
+    chmod 644 "${PREFIX}/common.sh"
+}
+
+run_unattended_setup() {
+    make_result_dir || fail 2 "Sethlans is installed, but setup for ${TARGET_USER} could not start."
+    local result_file="${RESULT_DIR}/setup-result.json"
+    local command
+    command="$(printf '%q ' "${PREFIX}/bin/launcher/run_launcher" --setup-file "${SETUP_FILE}" \
+        --setup-only --setup-result "${result_file}")"
+
+    echo "--- Setting up Sethlans for ${TARGET_USER} from ${SETUP_FILE} ---"
+    # The Linux launcher has a console: its own lines, errors included, show here.
+    local code=0
+    runuser -l "${TARGET_USER}" -c "${command}" </dev/null 2>&1 | printable || code=$?
+
+    local raw
+    raw="$(read_result "${result_file}")"
+    if [ "${code}" -eq 0 ] && result_ok "${raw}"; then
+        echo "Setup done for ${TARGET_USER}."
+        return 0
     fi
+
+    echo "[ERROR] Sethlans is installed, but setup for ${TARGET_USER} failed (launcher exit ${code})." >&2
+    if [ -n "${raw}" ]; then
+        echo "[ERROR] Setup result: $(printf '%s' "${raw}" | printable)" >&2
+    else
+        echo "[ERROR] The launcher left no setup result." >&2
+    fi
+    echo "[ERROR] Setup log: ~${TARGET_USER}/.local/share/sethlans/logs/unattended-setup.log" >&2
+    echo "        (under \$XDG_DATA_HOME/sethlans/logs/ when ${TARGET_USER}'s login sets XDG_DATA_HOME)." >&2
+    if [ "${code}" -ne 0 ]; then
+        exit "${code}"
+    fi
+    exit 2
+}
+
+main() {
+    parse_args "$@"
+    check_prefix
+    require_root "$@"
+    if [ "${SETUP_FILE_GIVEN}" -eq 1 ]; then
+        resolve_target_user "--setup-file" "${NOT_INSTALLED}"
+        require_runuser "${NOT_INSTALLED}"
+        resolve_setup_file
+        check_setup_file_readable
+    fi
+
+    install_files
+
+    if [ "${SETUP_FILE_GIVEN}" -eq 1 ]; then
+        run_unattended_setup
+        echo "--- Sethlans installed to ${PREFIX} and set up for ${TARGET_USER} ---"
+        echo "${TARGET_USER} starts it with 'sethlans'."
+    else
+        echo "--- Sethlans installed successfully to ${PREFIX} ---"
+        echo "Run 'sethlans' to start the application; setup opens in the browser."
+    fi
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    main "$@"
 fi
-
-echo "--- Sethlans installed successfully to ${PREFIX} ---"
-echo "Run 'sethlans' to start the application."

@@ -66,9 +66,10 @@ cat > "${STAGING_DIR}/version.json" <<EOF
 {"version": "${VERSION}", "platform": "linux-x64"}
 EOF
 
-# Copy install/uninstall scripts
+# Copy install/uninstall scripts and the shared pieces both source
 cp "${SCRIPT_DIR}/install.sh" "${STAGING_DIR}/install.sh"
 cp "${SCRIPT_DIR}/uninstall.sh" "${STAGING_DIR}/uninstall.sh"
+cp "${SCRIPT_DIR}/common.sh" "${STAGING_DIR}/common.sh"
 cp "${SCRIPT_DIR}/sethlans.desktop" "${STAGING_DIR}/sethlans.desktop"
 chmod +x "${STAGING_DIR}/install.sh"
 chmod +x "${STAGING_DIR}/uninstall.sh"

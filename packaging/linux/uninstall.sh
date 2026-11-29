@@ -3,101 +3,286 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Uninstall script for Sethlans on Linux.
+# Uninstall script for Sethlans on Linux (FR-IN-5).
 # Placed in the install directory (e.g., /opt/sethlans/uninstall.sh)
 # by install.sh.
 #
-# Usage: sudo /opt/sethlans/uninstall.sh [--remove-data]
+# Usage: sudo /opt/sethlans/uninstall.sh [--remove-data [--user=<name>]]
+#
+# The install folder is the real folder of this script (links resolved). It
+# must hold install.sh's marker and bin/launcher/run_launcher; only the
+# entries install.sh puts there are removed, then the folder if it is empty.
+#
+# Data is kept unless --remove-data is given. Then the data of one account
+# only (--user, else the account that ran sudo) is removed by the launcher
+# itself, run as that account before the program files go:
+#
+#   runuser -l <user> -c 'env -u SETHLANS_SETTINGS_DIR -u SETHLANS_SETTINGS_FILE
+#       <install dir>/bin/launcher/run_launcher --remove-data
+#       --remove-data-result <new file>'
+#
+# It removes only Sethlans's own files and folders and prints what it left
+# and why. A partial or refused removal is reported but does not fail the
+# uninstall.
 
 set -euo pipefail
+export LC_ALL=C
 
-REMOVE_DATA=0
+INSTALL_DIR="$(dirname "$(readlink -f -- "${BASH_SOURCE[0]}")")"
 
-for arg in "$@"; do
-    case "$arg" in
-        --remove-data)
-            REMOVE_DATA=1
-            ;;
-        --help|-h)
-            echo "Usage: uninstall.sh [--remove-data]"
-            echo ""
-            echo "Options:"
-            echo "  --remove-data    Also remove user data (databases, configs, assets)"
-            echo ""
-            echo "Without --remove-data, only the application files are removed."
-            echo "User data in ~/.local/share/sethlans/ is preserved."
-            exit 0
-            ;;
-    esac
-done
+# A copy of common.sh's root_only_chain (a test keeps the bodies the same): the
+# folder, and common.sh in it, are checked before anything there is sourced.
+early_root_only_chain() {
+    # root_only_chain <canonical absolute path>: true when the path (or, while it
+    # does not exist yet, its nearest existing parent) and every parent up to /
+    # are owned by root (uid 0) and not group- or other-writable.
+    local path="$1" info uid mode
+    while [ ! -e "${path}" ] && [ "${path}" != "/" ]; do
+        path="${path%/*}"
+        path="${path:-/}"
+    done
+    while :; do
+        info="$(stat -c '%u %a' -- "${path}" 2>/dev/null)" || return 1
+        uid="${info%% *}"
+        mode="${info#* }"
+        [ "${uid}" = "0" ] || return 1
+        case "${mode}" in
+            ""|*[!0-7]*) return 1 ;;
+        esac
+        [ $((8#${mode} & 8#022)) -eq 0 ] || return 1
+        [ "${path}" = "/" ] && return 0
+        path="${path%/*}"
+        path="${path:-/}"
+    done
+}
 
-# Determine install directory (where this script lives)
-INSTALL_DIR="$(cd "$(dirname "$0")" && pwd)"
-SYMLINK_PATH="/usr/local/bin/sethlans"
-DESKTOP_FILE="/usr/share/applications/sethlans.desktop"
-ICON_FILE="/usr/share/icons/hicolor/512x512/apps/sethlans.png"
-
-# Check root privileges
-if [ "$(id -u)" -ne 0 ]; then
-    echo "[ERROR] Uninstall requires root privileges." >&2
-    echo "Run with: sudo $0 $*" >&2
+if [ ! -f "${INSTALL_DIR}/common.sh" ] || ! early_root_only_chain "${INSTALL_DIR}/common.sh"; then
+    echo "[ERROR] Refusing to uninstall from $(printf '%s' "${INSTALL_DIR}" | tr -cd '\040-\176'):" \
+        "Sethlans installs only into a folder that root owns and nobody else can write to" \
+        "(the default is /opt/sethlans), with its common.sh. Nothing was removed." >&2
     exit 1
 fi
+# shellcheck source=common.sh
+source "${INSTALL_DIR}/common.sh"
 
-echo "--- Uninstalling Sethlans from ${INSTALL_DIR} ---"
+REMOVE_DATA=0
+DATA_FAILED=0
+NOT_REMOVED="Nothing was removed."
+# How long to wait for stopped Sethlans processes to exit.
+STOP_WAIT_SECONDS=10
+PROC_DIR="/proc"
+SYMLINK_PATH="/usr/local/bin/sethlans"
+DESKTOP_DIR="/usr/share/applications"
+DESKTOP_FILE="${DESKTOP_DIR}/sethlans.desktop"
+ICON_THEME_DIR="/usr/share/icons/hicolor"
+ICON_FILE="${ICON_THEME_DIR}/512x512/apps/sethlans.png"
 
-# Stop running Sethlans processes. run_wizard is included so a
-# user uninstall during a stuck setup-wizard session does not leave
-# a zombie wizard holding port 8100-8104 + writing into the data
-# dir. DEVOPS-MED-3 (Phase F3).
-for proc in run_manager run_worker run_tray_helper run_launcher run_wizard; do
-    pkill -f "${proc}" 2>/dev/null || true
-done
+usage() {
+    echo "Usage: sudo ${INSTALL_DIR}/uninstall.sh [--remove-data [--user=<name>]]"
+    echo ""
+    echo "Options:"
+    echo "  --remove-data    Also remove one account's Sethlans data (settings, manager"
+    echo "                   and worker data); other files in those folders are kept"
+    echo "  --user=<name>    The account whose data to remove (default: the account"
+    echo "                   that ran sudo; root only as --user=root)"
+    echo ""
+    echo "Without --remove-data, only the application files are removed and all"
+    echo "Sethlans data is kept."
+}
 
-# Remove system symlink
-if [ -L "${SYMLINK_PATH}" ]; then
-    rm -f "${SYMLINK_PATH}"
-    echo "Removed symlink: ${SYMLINK_PATH}"
-fi
-
-# Remove desktop entry
-if [ -f "${DESKTOP_FILE}" ]; then
-    rm -f "${DESKTOP_FILE}"
-    if command -v update-desktop-database &>/dev/null; then
-        update-desktop-database /usr/share/applications/ 2>/dev/null || true
+parse_args() {
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --remove-data)
+                REMOVE_DATA=1
+                ;;
+            --user=*)
+                TARGET_USER="${1#*=}"
+                USER_GIVEN=1
+                ;;
+            --user)
+                fail 2 "--user needs a value: --user=<name>"
+                ;;
+            --help|-h)
+                usage
+                exit 0
+                ;;
+            *)
+                usage >&2
+                fail 2 "Unknown option: $1. ${NOT_REMOVED}"
+                ;;
+        esac
+        shift
+    done
+    if [ "${USER_GIVEN}" -eq 1 ] && [ "${REMOVE_DATA}" -eq 0 ]; then
+        fail 2 "--user is only used with --remove-data."
     fi
-    echo "Removed desktop entry."
-fi
+}
 
-# Remove icon
-if [ -f "${ICON_FILE}" ]; then
-    rm -f "${ICON_FILE}"
-    if command -v gtk-update-icon-cache &>/dev/null; then
-        gtk-update-icon-cache -f /usr/share/icons/hicolor/ 2>/dev/null || true
+require_root() {
+    if [ "$(id -u)" -ne 0 ]; then
+        echo "[ERROR] Uninstall requires root privileges." >&2
+        echo "Run with: sudo ${INSTALL_DIR}/uninstall.sh $*" >&2
+        exit 1
     fi
-fi
+}
 
-# Remove install directory
-rm -rf "${INSTALL_DIR}"
-echo "Removed install directory: ${INSTALL_DIR}"
+check_install_dir() {
+    refuse_unprintable "The install folder" "${INSTALL_DIR}"
+    if is_system_dir "${INSTALL_DIR}"; then
+        fail 1 "Refusing to uninstall from ${INSTALL_DIR}: a system folder. ${NOT_REMOVED}"
+    fi
+    if [ ! -f "${INSTALL_DIR}/${INSTALL_MARKER}" ] || [ ! -f "${INSTALL_DIR}/bin/launcher/run_launcher" ]; then
+        fail 1 "Refusing to uninstall from ${INSTALL_DIR}: it has no ${INSTALL_MARKER} or bin/launcher/run_launcher, so it is not a Sethlans install folder. ${NOT_REMOVED}"
+    fi
+}
 
-# Optionally remove user data
-if [ "${REMOVE_DATA}" -eq 1 ]; then
-    echo "[WARNING] Removing ALL user data (databases, configs, assets)..."
-    # Remove data for all users who have it
-    for user_home in /home/*; do
-        DATA_DIR="${user_home}/.local/share/sethlans"
-        if [ -d "${DATA_DIR}" ]; then
-            rm -rf "${DATA_DIR}"
-            echo "Removed data: ${DATA_DIR}"
+pids_running_from() {
+    # pids_running_from <folder>: the PIDs whose executable is under <folder>/.
+    local entry pid exe
+    for entry in "${PROC_DIR}"/[0-9]*; do
+        pid="${entry##*/}"
+        case "${pid}" in
+            *[!0-9]*) continue ;;
+        esac
+        exe="$(readlink -- "${entry}/exe" 2>/dev/null)" || continue
+        case "${exe}" in
+            "$1"/*) printf '%s\n' "${pid}" ;;
+        esac
+    done
+}
+
+stop_running_from() {
+    # stop_running_from <folder>: TERM what runs from it, then wait for it to end.
+    local pids waited=0
+    pids="$(pids_running_from "$1")"
+    [ -n "${pids}" ] || return 0
+    # shellcheck disable=SC2086 # one PID per word, digits only
+    kill -TERM ${pids} 2>/dev/null || true
+    while [ "${waited}" -lt "${STOP_WAIT_SECONDS}" ] && [ -n "$(pids_running_from "$1")" ]; do
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+stop_processes() {
+    # By executable path, so only this install's programs are stopped. The
+    # launcher first (it stops its own children and lets go of its lock,
+    # which --remove-data needs), then anything else left.
+    stop_running_from "${INSTALL_DIR}/bin/launcher"
+    stop_running_from "${INSTALL_DIR}/bin"
+    local left
+    left="$(pids_running_from "${INSTALL_DIR}/bin")"
+    if [ -n "${left}" ]; then
+        echo "[WARNING] Sethlans processes still running: $(printf '%s' "${left}" | tr '\n' ' ')" >&2
+    fi
+}
+
+remove_user_data() {
+    echo "--- Removing the Sethlans data of ${TARGET_USER} ---"
+    if ! make_result_dir; then
+        DATA_FAILED=1
+        echo "[WARNING] No data was removed; the uninstall goes on." >&2
+        return 0
+    fi
+    local result_file="${RESULT_DIR}/remove-data-result.json"
+    # The user's own login environment finds the folders setup used; the two
+    # SETHLANS_SETTINGS_* variables are dropped so nothing points it elsewhere.
+    local command
+    command="$(printf '%q ' env -u SETHLANS_SETTINGS_DIR -u SETHLANS_SETTINGS_FILE \
+        "${INSTALL_DIR}/bin/launcher/run_launcher" --remove-data --remove-data-result "${result_file}")"
+
+    # The Linux launcher has a console: its own Removed: and [LEFT] lines show here.
+    local code=0 raw
+    runuser -l "${TARGET_USER}" -c "${command}" </dev/null 2>&1 | printable || code=$?
+    raw="$(read_result "${result_file}")"
+    if [ "${code}" -eq 0 ] && result_ok "${raw}"; then
+        echo "Data removal for ${TARGET_USER} finished. Anything listed as left is not Sethlans's and was kept."
+        return 0
+    fi
+    DATA_FAILED=1
+    if [ -n "${raw}" ]; then
+        echo "[WARNING] Data removal result: $(printf '%s' "${raw}" | printable)" >&2
+    else
+        echo "[WARNING] The launcher left no data removal result." >&2
+    fi
+    echo "[WARNING] Data removal for ${TARGET_USER} was not complete (launcher exit ${code}); the uninstall goes on." >&2
+}
+
+remove_install_entries() {
+    # Only what install.sh put there; the marker last. Then the folder, if empty.
+    local name path
+    for name in ${INSTALL_ENTRIES}; do
+        [ "${name}" = "${INSTALL_MARKER}" ] && continue
+        path="${INSTALL_DIR}/${name}"
+        if [ "${name}" = "bin" ] && [ -d "${path}" ] && [ ! -L "${path}" ]; then
+            rm -rf -- "${path}"
+        elif [ -L "${path}" ] || [ -f "${path}" ]; then
+            rm -f -- "${path}"
         fi
     done
-    # Also check root's data dir
-    if [ -d "/root/.local/share/sethlans" ]; then
-        rm -rf "/root/.local/share/sethlans"
+    rm -f -- "${INSTALL_DIR:?}/${INSTALL_MARKER}"
+    if rmdir -- "${INSTALL_DIR}" 2>/dev/null; then
+        echo "Removed install directory: ${INSTALL_DIR}"
+    else
+        # shellcheck disable=SC2012 # names for the admin to read, filtered to printable ASCII
+        echo "[WARNING] Kept ${INSTALL_DIR}: it holds files Sethlans did not install:" \
+            "$(ls -A -- "${INSTALL_DIR}" | printable | tr '\n' ' ')" >&2
     fi
-else
-    echo "User data preserved. Use --remove-data to also remove data."
-fi
+}
 
-echo "--- Sethlans uninstalled successfully ---"
+remove_program_files() {
+    # Remove the system symlink if it is this install's
+    if [ -L "${SYMLINK_PATH}" ] && [ "$(readlink -- "${SYMLINK_PATH}")" = "${INSTALL_DIR}/sethlans" ]; then
+        rm -f -- "${SYMLINK_PATH}"
+        echo "Removed symlink: ${SYMLINK_PATH}"
+    fi
+
+    # Remove desktop entry
+    if [ -f "${DESKTOP_FILE}" ]; then
+        rm -f -- "${DESKTOP_FILE}"
+        if command -v update-desktop-database &>/dev/null; then
+            update-desktop-database "${DESKTOP_DIR}" 2>/dev/null || true
+        fi
+        echo "Removed desktop entry."
+    fi
+
+    # Remove icon
+    if [ -f "${ICON_FILE}" ]; then
+        rm -f -- "${ICON_FILE}"
+        if command -v gtk-update-icon-cache &>/dev/null; then
+            gtk-update-icon-cache -f "${ICON_THEME_DIR}/" 2>/dev/null || true
+        fi
+    fi
+
+    # After the data removal, which runs the launcher from here
+    remove_install_entries
+}
+
+main() {
+    parse_args "$@"
+    require_root "$@"
+    check_install_dir
+    if [ "${REMOVE_DATA}" -eq 1 ]; then
+        resolve_target_user "--remove-data" "${NOT_REMOVED}"
+        require_runuser "${NOT_REMOVED}"
+    fi
+
+    echo "--- Uninstalling Sethlans from ${INSTALL_DIR} ---"
+    stop_processes
+    if [ "${REMOVE_DATA}" -eq 1 ]; then
+        remove_user_data
+    fi
+    remove_program_files
+
+    if [ "${REMOVE_DATA}" -eq 0 ]; then
+        echo "User data preserved. Use --remove-data [--user=<name>] to also remove it."
+    elif [ "${DATA_FAILED}" -eq 1 ]; then
+        echo "[WARNING] Some Sethlans data of ${TARGET_USER} could not be removed; see the warnings above." >&2
+    fi
+    echo "--- Sethlans uninstalled ---"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+    main "$@"
+fi
