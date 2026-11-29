@@ -21,7 +21,10 @@ so the real per-user Sethlans folders are never touched:
 5. ``run_worker --setup-cards`` with ``{}``: exit 0 and one JSON line
    in the documented shape (the number of cards is not checked);
 6. ``run_manager --manage migrate --check`` must reach Django (#191),
-   and the launcher bundle size is printed. The leak scan runs again.
+   and the launcher bundle size is printed. The leak scan runs again;
+7. in a scratch folder of its own, ``run_manager --hash-password`` and
+   ``run_manager --setup --answers`` twice, saved then skipped
+   (FR-SM-6; ``_setup_smoke_answers``).
 
 A 120 s watchdog bounds the whole run. On any failure every process the
 smoke started is ended and the captured logs are printed, secrets
@@ -53,6 +56,7 @@ from _setup_smoke_checks import (  # noqa: E402
     cards_problems, health_problems, ini_problems, leak_problems,
     manager_answers, page_problems, smoke_parent,
 )
+from _setup_smoke_answers import AnswersSmoke  # noqa: E402
 from _setup_smoke_proc import (  # noqa: E402
     ChildTracker, SmokeFailure, child_env, free_ports, scratch_folders, write_token,
 )
@@ -112,10 +116,11 @@ class Smoke:
         self._handles: list = []
         self._dump_lock = threading.Lock()
         self._dumped = False
+        self.answers = AnswersSmoke(parent)
 
     @property
     def secrets(self) -> list[str]:
-        return [self.token, self.session, self.password]
+        return [self.token, self.session, self.password, self.answers.password]
 
     def start_setup(self) -> None:
         """Steps 1-2: the token, then ``run_manager --setup`` until its setup-mode health."""
@@ -195,6 +200,15 @@ class Smoke:
         print(f"#191 passed: --manage reached Django (rc={code})")
         self.check_leaks()
 
+    def check_answers(self) -> None:
+        """Step 7: unattended setup from an answers file, with the same ``run_manager``."""
+        self.answers.run(component_cmd(self.bin_root, "manager"))
+
+    def stop(self) -> None:
+        """End every process this run started, with its tree."""
+        self.children.stop()
+        self.answers.stop()
+
     def dump(self) -> None:
         """Print the logs once, secrets redacted (the watchdog and a failing step may both ask)."""
         with self._dump_lock:
@@ -203,18 +217,19 @@ class Smoke:
             self._dumped = True
             for handle in self._handles:
                 handle.flush()
-            dump_logs(*self.logs, redact=self.secrets)
+            dump_logs(*self.logs, self.answers.log, redact=self.secrets)
 
     def abort(self) -> None:
         """Watchdog: every process ended first, then the logs (the scratch folder stays)."""
-        for step in (self.children.stop, self.dump):
+        for step in (self.stop, self.dump):
             try:
                 step()
             except Exception as exc:  # noqa: BLE001 - the watchdog exits anyway
                 err(f"watchdog clean-up step failed: {exc!r}")
 
     def close(self) -> None:
-        self.children.stop()
+        self.stop()
+        self.answers.close()
         for handle in self._handles:
             handle.close()
         self._handles = []
@@ -234,6 +249,7 @@ def run(smoke: Smoke, launcher_dir: pathlib.Path) -> None:
     smoke.submit()
     smoke.check_cards()
     smoke.check_manage()
+    smoke.check_answers()
     print_launcher_size(launcher_dir)
 
 
@@ -255,7 +271,7 @@ def main(argv=None) -> int:
     try:
         run(smoke, launcher_dir)
     except Exception as exc:  # noqa: BLE001 - every failure dumps the logs and exits 1
-        smoke.children.stop()
+        smoke.stop()
         if not isinstance(exc, SmokeFailure):
             traceback.print_exc()
         err(f"SETUP SMOKE FAILED: {redact_text(str(exc), smoke.secrets)}")

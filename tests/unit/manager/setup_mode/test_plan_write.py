@@ -16,8 +16,6 @@ from shared.settings_file import read_settings
 from tests.unit.manager.setup_mode._helpers import FAKE_HASH, GOOD_PASSWORD, answers
 
 OLD = """[setup]
-token = wizard-token
-session_id = wizard-session
 note = kept
 
 [server]
@@ -92,6 +90,16 @@ class TestWriteSettings:
         assert dict(parser["database"]) == {"engine": "postgresql", "name": "old", "password": "old-db-pw",
                                             "conn_max_age": "120"}
         assert not parser.has_section("first_admin")
+
+    @pytest.mark.parametrize("start_at_login, expected", [(True, {"start_at_login": "true"}),
+                                                          (False, {"start_at_login": "false"}), (None, None)],
+                             ids=["on", "off", "not-given"])
+    def test_start_at_login_goes_to_the_launcher_section(self, old_file, tmp_path, start_at_login, expected):
+        """FR-UA-1, I: an answers file's [launcher] start_at_login pre-fills sethlans.ini [launcher];
+        the page never sends it, so it is then left alone."""
+        plan_module.write_settings(_plan(tmp_path / "data", ADMIN, start_at_login=start_at_login))
+        parser = read_settings(old_file)
+        assert (dict(parser["launcher"]) if parser.has_section("launcher") else None) == expected
 
     def test_new_file_is_owner_only(self, ini_path, tmp_path):
         result = plan_module.write_settings(_plan(tmp_path / "data", ADMIN))

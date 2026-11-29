@@ -124,7 +124,6 @@ class TestRunManagerCommandLine:
         ["--setup", "--manage", "check"],
         ["--hash-password", "--dev"],
         ["--setup", "--hash-password"],
-        ["--setup", "--answers", "a.ini"],
         ["--setup", "--bogus"],
     ])
     def test_bad_arguments_exit_2(self, tmp_path, args):

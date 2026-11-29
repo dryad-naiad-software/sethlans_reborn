@@ -80,10 +80,6 @@ SECTION_TLS = "tls"
 SECTION_FIRST_ADMIN = "first_admin"
 SECTION_LAUNCHER = "launcher"
 
-# The old wizard's keys of ``[setup]``; setup mode drops them when it
-# writes the setup-finished keys of the same section (setup_mode/plan.py).
-SETUP_WIZARD_KEYS = ("token", "session_id")
-
 
 def get_settings_dir() -> Path:
     """Return the settings folder: ``SETHLANS_SETTINGS_DIR`` or the OS default.

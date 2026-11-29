@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The first admin's username and email rules, shared by setup mode and the
-first start.
+The first admin's username, email and password-hash rules, shared by setup
+mode and the first start.
 
 Setup mode checks the username and writes it to ``[first_admin]``; the
 first start reads it back and creates the account. Both go through
@@ -14,20 +14,29 @@ Django's ``AbstractBaseUser.normalize_username`` (verified in Django
 5.2.4 ``django/contrib/auth/base_user.py``) is NFKC
 (``unicodedata.normalize("NFKC", username)``); it can change the length,
 so the length rule runs on the normalized name.
+
+:func:`hash_problems` checks a ready ``pbkdf2_sha256$`` hash: the first
+start's check of ``[first_admin] password_hash`` (FR-FS-1) and setup
+mode's check of an answers file's ``[admin] password_hash`` (FR-UA-2).
+It imports no database code, so setup mode can use it.
 """
 from typing import List, Tuple
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.hashers import get_hasher, identify_hasher, is_password_usable
 from django.contrib.auth.validators import UnicodeUsernameValidator
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 
 __all__ = [
-    "MAX_EMAIL_LENGTH", "MAX_USERNAME_LENGTH", "clean_username", "email_problems", "username_problems",
+    "HASH_OUTDATED", "MAX_EMAIL_LENGTH", "MAX_USERNAME_LENGTH", "clean_username",
+    "email_problems", "hash_problems", "username_problems",
 ]
 
 MAX_USERNAME_LENGTH = 150
 MAX_EMAIL_LENGTH = 254  # User.email's max_length
+HASH_PREFIX = "pbkdf2_sha256$"
+HASH_OUTDATED = "the password hash does not match this manager's hasher settings"
 
 
 def username_problems(username: str) -> list:
@@ -59,4 +68,30 @@ def email_problems(email: str, label: str = "the email address") -> list:
         validate_email(email)
     except ValidationError:
         return [f"{label} is not a valid email address"]
+    return []
+
+
+def hash_problems(password_hash: str) -> list:
+    """Why ``password_hash`` cannot be the admin's stored password (empty list when it can).
+
+    The exact prefix ``pbkdf2_sha256$``; decodable by its hasher; that
+    hasher is the configured default; usable; a non-empty salt and hash;
+    and the hasher would not update it (same iterations and salt size,
+    :data:`HASH_OUTDATED`). At most one reason; it never holds the hash.
+    """
+    if not password_hash.startswith(HASH_PREFIX):
+        return [f"the password hash does not start with {HASH_PREFIX}"]
+    try:
+        hasher = identify_hasher(password_hash)
+        decoded = hasher.decode(password_hash)
+    except ValueError:
+        return ["the password hash has an unknown format"]
+    if hasher.algorithm != get_hasher("default").algorithm:
+        return ["the password hash is not made with the default hasher"]
+    if not is_password_usable(password_hash):
+        return ["the password hash is not usable"]
+    if not decoded.get("salt") or not decoded.get("hash"):
+        return ["the password hash has an empty salt or hash"]
+    if hasher.must_update(password_hash):
+        return [HASH_OUTDATED]
     return []

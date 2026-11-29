@@ -18,14 +18,20 @@ can be sent back as received after editing. Keys the form only reports
 ``admin.accounts_exist``, ``cards_os_probe_failed``, ``enrollment``,
 ``worker.ui_password_set``, ``worker.compute_env_override``,
 ``worker.unreal_enabled_env``) are never read, so they are ignored.
+Unattended setup only (``Context.answers_file``): ``admin.password_hash``
+(``validate_admin``) and ``launcher.start_at_login`` (true or false, an
+answers file's ``[launcher] start_at_login``, FR-UA-1, written to
+``sethlans.ini [launcher]``, reserved for start at login, I). The setup
+page's submit ignores both.
 
 Sections by mode (FR-WZ-3): Server, Database and Admin for ``manager`` and
 ``manager_worker`` (and for a missing or unknown mode, so every error
 shows at once); Worker for ``manager_worker`` and ``worker``; Manager and
 Enrollment key for ``worker`` (``validate_worker``); the data folder for
-all. The Worker section needs a fresh ``--setup-cards`` answer; when that
-command fails, ``validate_worker.WorkerCliFailure`` is raised (nothing
-has been written).
+all. The Worker section needs a fresh ``--setup-cards`` answer
+(``Context.cards_answer`` when the caller already has one, as unattended
+setup does; else it runs the command); when that command fails,
+``validate_worker.WorkerCliFailure`` is raised (nothing has been written).
 """
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -55,6 +61,8 @@ class Context:
     stored: object                    # the current sethlans.ini (RawConfigParser)
     setup_port: int                   # the port setup itself is reached on (exempt from "in use")
     reserved_ports: Set[int] = field(default_factory=set)  # the manager's loopback listeners
+    cards_answer: Optional[dict] = None  # a fresh --setup-cards answer, when the caller has one
+    answers_file: bool = False  # unattended setup: password_hash and start_at_login are read
 
 
 def _mode(answers: dict, errors: fields.Errors) -> Optional[str]:
@@ -135,16 +143,24 @@ def _manager_sections(answers: dict, ctx: Context, root: Optional[Path], errors:
     # Checked even when the database failed, so every error shows at once;
     # without ``accounts`` the account checks are skipped (an error is
     # already recorded), and the password is hashed only when all is well.
-    admin_values = first_admin(answers, accounts, errors)
+    admin_values = first_admin(answers, accounts, errors, hash_allowed=ctx.answers_file)
     if accounts is None and not errors:  # pragma: no cover - every path to None records an error
         errors.add(fields.NON_FIELD, "The database could not be checked.")
     return host, port, database, admin_values
 
 
+def _start_at_login(answers: dict, errors: fields.Errors) -> Optional[bool]:
+    """``launcher.start_at_login``; ``None`` when not given (the file's value is kept)."""
+    launcher = fields.section(answers, "launcher", errors)
+    if launcher.get("start_at_login") is None:
+        return None
+    return fields.boolean(launcher, "start_at_login", "launcher.start_at_login", errors, default=False)
+
+
 @sensitive_variables("answers", "payload", "enrollment")
-def _worker_sections(answers: dict, mode: str, errors: fields.Errors):
+def _worker_sections(answers: dict, mode: str, ctx: Context, errors: fields.Errors):
     """``(--setup-apply payload, kept enrollment)``; raises ``WorkerCliFailure``."""
-    cards_answer = validate_worker.fresh_cards()
+    cards_answer = ctx.cards_answer if ctx.cards_answer is not None else validate_worker.fresh_cards()
     payload = validate_worker.worker_section(answers, cards_answer, errors)
     if mode != "worker":
         return payload, None
@@ -168,11 +184,12 @@ def validate(answers: object, ctx: Context) -> Tuple[fields.Errors, Optional[Pla
     root = _data_root(answers, errors, warnings)
     payload = kept = None
     if mode in validate_worker.WORKER_MODES:
-        payload, kept = _worker_sections(answers, mode, errors)
+        payload, kept = _worker_sections(answers, mode, ctx, errors)
+    start_at_login = _start_at_login(answers, errors) if ctx.answers_file else None
     host = port = database = admin_values = None
     if mode != "worker":  # last: the admin password is hashed only when all else is well
         host, port, database, admin_values = _manager_sections(answers, ctx, root, errors, warnings)
     if errors:
         return errors, None
     return errors, Plan(mode, root, host, port, database, admin_values, warnings,
-                        worker_apply=payload, enrollment=kept)
+                        worker_apply=payload, enrollment=kept, start_at_login=start_at_login)

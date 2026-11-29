@@ -31,47 +31,26 @@ def _parser(**values):
     return parser
 
 
-DECODED = {"salt": "c2FsdHNhbHQ", "hash": "ZGlnZXN0ZGlnZXN0"}
-
-
 class TestCheckHash:
-    @pytest.mark.parametrize("password_hash, case, reason", [
-        pytest.param(GOOD_HASH, {}, None, id="valid"),
-        pytest.param("pbkdf2_sha1$1000000$salt$digest", {}, "does not start with pbkdf2_sha256$", id="wrong-prefix"),
-        pytest.param(GOOD_HASH, {"decode": ValueError("bad")}, "unknown format", id="decode-fails"),
-        pytest.param(GOOD_HASH, {"default": "argon2"}, "not made with the default hasher", id="other-algorithm"),
-        pytest.param(GOOD_HASH, {"usable": False}, "is not usable", id="not-usable"),
-        pytest.param(GOOD_HASH, {"decode": {**DECODED, "salt": ""}}, "empty salt or hash", id="empty-salt"),
-        pytest.param(GOOD_HASH, {"decode": {**DECODED, "hash": ""}}, "empty salt or hash", id="empty-hash"),
-        pytest.param(GOOD_HASH, {"must_update": True}, "does not match this manager's hasher settings",
-                     id="must-update"),
+    @pytest.mark.parametrize("problems, reason", [
+        pytest.param([], None, id="valid"),
+        pytest.param(["the password hash is not usable"], "the password hash is not usable", id="problem"),
+        pytest.param([admin_from_hash.HASH_OUTDATED], f"{admin_from_hash.HASH_OUTDATED}; run Reset setup",
+                     id="outdated-says-reset"),
     ])
-    def test_hash_checks(self, mocker, password_hash, case, reason):
-        """FR-FS-1, D6: exact prefix, decodable, default hasher's algorithm, usable, non-empty salt and hash,
-        no update needed (same iterations and salt size); else exit 11 without the hash."""
-        hasher = mocker.Mock(algorithm="pbkdf2_sha256")
-        decode = case.get("decode", DECODED)
-        hasher.decode.side_effect = decode if isinstance(decode, Exception) else None
-        hasher.decode.return_value = decode
-        hasher.must_update.return_value = case.get("must_update", False)
-        identify = mocker.patch.object(admin_from_hash, "identify_hasher", return_value=hasher)
-        default = mocker.Mock(algorithm=case.get("default", "pbkdf2_sha256"))
-        mocker.patch.object(admin_from_hash, "get_hasher", return_value=default)
-        mocker.patch.object(admin_from_hash, "is_password_usable", return_value=case.get("usable", True))
+    def test_hash_problem_is_exit_11(self, mocker, problems, reason):
+        """FR-FS-1, D6: a problem of ``admin_fields.hash_problems`` (the rules are tested there) is exit 11
+        naming [first_admin]; an outdated hash also says to run Reset setup."""
+        checker = mocker.patch.object(admin_from_hash, "hash_problems", return_value=problems)
 
         if reason is None:
-            admin_from_hash.check_hash(password_hash)
-            hasher.decode.assert_called_once_with(password_hash)
-            hasher.must_update.assert_called_once_with(password_hash)
-            return
-        with pytest.raises(FirstStartError) as caught:
-            admin_from_hash.check_hash(password_hash)
-
-        assert caught.value.code == EXIT_FIRST_START_FAILED
-        assert f"[{SECTION}]" in caught.value.reason and reason in caught.value.reason
-        assert password_hash not in caught.value.reason
-        if reason.startswith("does not start"):
-            identify.assert_not_called()
+            admin_from_hash.check_hash(GOOD_HASH)
+        else:
+            with pytest.raises(FirstStartError) as caught:
+                admin_from_hash.check_hash(GOOD_HASH)
+            assert caught.value.code == EXIT_FIRST_START_FAILED
+            assert caught.value.reason == f"[{SECTION}] in the settings file is not usable: {reason}"
+        checker.assert_called_once_with(GOOD_HASH)
 
 
 class TestReadFirstAdmin:

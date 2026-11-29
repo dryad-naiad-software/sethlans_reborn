@@ -2,7 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Logging for setup mode: the console and ``<settings>/logs/setup-mode.log``.
+Logging for setup mode: the console (stderr) and ``<settings>/logs/setup-mode.log``
+(unattended setup: ``unattended-setup.log``, FR-UA-5).
 
 Setup mode logs into the settings folder, never into a data folder: the
 data folder is one of the answers, and the run-time logging module would
@@ -23,6 +24,7 @@ from shared.settings_file import get_settings_dir
 from shared.settings_file_io import ensure_owner_only_dir, make_owner_only
 
 LOG_FILE_NAME = "setup-mode.log"
+UNATTENDED_LOG_FILE_NAME = "unattended-setup.log"
 
 
 def logs_dir() -> Path:
@@ -54,7 +56,8 @@ class OwnerOnlyRotatingFileHandler(logging.handlers.RotatingFileHandler):
         return super()._open()
 
 
-def build_logging() -> dict:
+def build_logging(file_name: str = LOG_FILE_NAME) -> dict:
+    """The ``dictConfig`` of setup mode, logging to ``<settings>/logs/<file_name>``."""
     ensure_owner_only_dir(get_settings_dir())  # the settings folder itself first
     folder = ensure_owner_only_dir(logs_dir())
     handlers = ["console", "file"]
@@ -73,7 +76,7 @@ def build_logging() -> dict:
             "console": {"class": "logging.StreamHandler", "formatter": "standard"},
             "file": {
                 "class": "sethlans_manager.setup_mode.logging_setup.OwnerOnlyRotatingFileHandler",
-                "filename": str(folder / LOG_FILE_NAME),
+                "filename": str(folder / file_name),
                 "formatter": "standard",
                 "maxBytes": 1024 * 1024,
                 "backupCount": 3,

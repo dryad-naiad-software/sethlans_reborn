@@ -82,6 +82,16 @@ class TestSectionsByMode:
             check(answers(tmp_path, mode="manager_worker"))
         assert raised.value.result is failed
 
+    def test_cards_answer_of_the_context_is_used_without_running_setup_cards(
+            self, check, tmp_path, fake_worker_cli, ctx):
+        """FR-UA-7: a caller holding a fresh --setup-cards answer (unattended setup) passes it in the
+        context; validation uses it and does not run the 20 s command a second time."""
+        ctx.cards_answer = _cards_answer(password_set=False)
+        errors, plan = check(answers(tmp_path, mode="worker", manager={"keep_enrollment": False},
+                                     worker={"compute": "gpu", "cards": ["A"], "ui_password": GOOD_PASSWORD}), ctx)
+        assert set(errors) == {"manager.url", "manager.enrollment_key"}  # checked against the passed cards
+        assert fake_worker_cli.calls == []
+
 
 class TestWorkerSection:
 

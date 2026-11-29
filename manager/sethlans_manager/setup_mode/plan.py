@@ -10,9 +10,12 @@ replace), done last, after every check (D9). It sets ``[setup]``,
 ``[paths]``, ``[server] host/port``, replaces ``[database]`` (keeping
 ``conn_max_age``) and sets or removes ``[first_admin]``. Every other
 section and key is kept. The admin password is in it only as a hash.
+``[launcher] start_at_login`` is set when the answers gave it
+(``start_at_login`` not ``None``; only an answers file does).
 
 The ``worker`` mode runs no manager: its plan has no server, database or
-admin, and the write sets only ``[setup]`` and ``[paths]``, removes
+admin, and the write sets only ``[setup]`` and ``[paths]`` (and
+``[launcher]`` when ``start_at_login`` is given), removes
 ``[first_admin]`` (no first start will read it) and leaves ``[server]``
 and ``[database]`` as they were, for a later Reset setup back to a
 manager mode (FR-RS-4). The launcher starts only the worker for it.
@@ -36,6 +39,7 @@ from sethlans_manager.db_config import build_database_config
 
 SQLITE_ENGINE = "django.db.backends.sqlite3"
 KEPT_DATABASE_KEYS = ("conn_max_age",)
+KEY_START_AT_LOGIN = "start_at_login"
 
 
 @dataclass
@@ -50,6 +54,7 @@ class Plan:
     worker_apply: Optional[dict] = field(default=None, repr=False)
     worker_result: Optional[dict] = None
     enrollment: Optional[dict] = None
+    start_at_login: Optional[bool] = None
 
     @property
     def runs_manager(self) -> bool:
@@ -146,9 +151,9 @@ def write_settings(plan: Plan, path=None) -> WriteResult:
         parser.remove_section(settings_file.SECTION_FIRST_ADMIN)
         if plan.first_admin is not None:
             _set_all(parser, settings_file.SECTION_FIRST_ADMIN, plan.first_admin)
-        if parser.has_section(settings_file.SECTION_SETUP):
-            for key in settings_file.SETUP_WIZARD_KEYS:
-                parser.remove_option(settings_file.SECTION_SETUP, key)
+        if plan.start_at_login is not None:
+            _set_all(parser, settings_file.SECTION_LAUNCHER,
+                     {KEY_START_AT_LOGIN: "true" if plan.start_at_login else "false"})
         _set_all(parser, settings_file.SECTION_SETUP, {
             settings_file.KEY_SETUP_VERSION: settings_file.SETUP_FORMAT_VERSION,
             settings_file.KEY_SETUP_MODE: plan.mode,
