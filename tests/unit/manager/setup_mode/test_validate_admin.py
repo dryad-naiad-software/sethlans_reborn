@@ -116,6 +116,64 @@ class TestNewAdmin:
         assert errors["admin"] == ["Must be an object."]
 
 
+class TestPasswordHash:
+    """FR-UA-2: ``password_hash`` (an answers file's, from ``run_manager --hash-password``) in place of ``password``,
+    in unattended setup only (``Context.answers_file``)."""
+
+    @pytest.fixture
+    def unattended(self, ctx):
+        ctx.answers_file = True
+        return ctx
+
+    def test_checked_hash_is_written_as_given(self, check, tmp_path, hasher, mocker, unattended):
+        rules = mocker.patch("sethlans_manager.setup_mode.validate_admin.hash_problems", return_value=[])
+        errors, plan = check(answers(tmp_path, admin={"username": "boss", "password_hash": FAKE_HASH}), unattended)
+        assert errors == {}
+        assert plan.first_admin["password_hash"] == FAKE_HASH
+        rules.assert_called_once_with(FAKE_HASH)
+        hasher.assert_not_called()
+
+    @pytest.mark.parametrize("admin, message", [
+        pytest.param({"password": GOOD_PASSWORD, "password_hash": FAKE_HASH},
+                     "Give the password or its hash (password_hash), not both.", id="both"),
+        pytest.param({"password_hash": "   "}, "The password hash is required.", id="blank"),
+        pytest.param({"password_hash": 7}, "The password hash must be text.", id="not-text"),
+        pytest.param({"password_hash": FAKE_HASH, "problem": "the password hash is not usable"},
+                     "The password hash is not usable. Make it with run_manager --hash-password.", id="bad-hash"),
+    ])
+    def test_refused(self, check, tmp_path, hasher, mocker, unattended, admin, message):
+        problem = admin.pop("problem", None)
+        mocker.patch("sethlans_manager.setup_mode.validate_admin.hash_problems",
+                     return_value=[problem] if problem else [])
+        errors, plan = check(answers(tmp_path, admin={"username": "boss", **admin}), unattended)
+        assert plan is None
+        assert errors == {"admin.password_hash": [message]}
+        assert all(FAKE_HASH not in text for texts in errors.values() for text in texts)
+        hasher.assert_not_called()
+
+    @pytest.mark.parametrize("password, expected", [
+        pytest.param(None, {"admin.password": ["A password is required."]}, id="no-password"),
+        pytest.param("password", {"admin.password": ["This password is too common."]}, id="weak-password"),
+        pytest.param(GOOD_PASSWORD, {}, id="good-password"),
+    ])
+    def test_page_ignores_a_hash_and_still_checks_the_password(self, check, tmp_path, hasher, mocker, password,
+                                                               expected):
+        """FR-WZ-6: the setup page's submit (no answers file) ignores ``password_hash`` and
+        ``launcher.start_at_login``: the password is required, checked by Django's validators and hashed here."""
+        rules = mocker.patch("sethlans_manager.setup_mode.validate_admin.hash_problems", return_value=[])
+        hasher.return_value = "pbkdf2_sha256$1000000$madehere$madehere="
+        admin = {"username": "boss", "password_hash": FAKE_HASH}
+        if password is not None:
+            admin["password"] = password
+        errors, plan = check(answers(tmp_path, admin=admin, launcher={"start_at_login": True}))
+        assert errors == expected
+        rules.assert_not_called()
+        if not expected:
+            assert plan.first_admin["password_hash"] == hasher.return_value
+            hasher.assert_called_once_with(GOOD_PASSWORD)
+            assert plan.start_at_login is None
+
+
 class TestExistingUsername:
 
     def test_existing_username_without_replace_is_refused(self, check, tmp_path, probe):

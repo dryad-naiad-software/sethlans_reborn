@@ -41,9 +41,9 @@ from pathlib import Path
 from typing import Optional
 
 from django.contrib.auth import get_user_model
-from django.contrib.auth.hashers import get_hasher, identify_hasher, is_password_usable
 from django.db import IntegrityError, transaction
 
+from sethlans_manager.admin_fields import HASH_OUTDATED, hash_problems
 from sethlans_manager.first_start.common import FirstStartError, clean_username, email_problems
 from shared import settings_file
 from shared.manager_exit_codes import EXIT_FIRST_START_FAILED, EXIT_NO_ADMIN
@@ -51,7 +51,6 @@ from shared.manager_exit_codes import EXIT_FIRST_START_FAILED, EXIT_NO_ADMIN
 logger = logging.getLogger(__name__)
 
 SECTION = settings_file.SECTION_FIRST_ADMIN
-HASH_PREFIX = "pbkdf2_sha256$"
 ADMIN_FIELDS = ("is_superuser", "is_staff", "is_active")
 CREATED, UNCHANGED, REPLACED, ALREADY_APPLIED = "created", "unchanged", "replaced", "already_applied"
 
@@ -61,22 +60,11 @@ def _unusable(reason: str) -> FirstStartError:
 
 
 def check_hash(password_hash: str) -> None:
-    """The hash checks of step 1; raises :class:`FirstStartError` (exit 11)."""
-    if not password_hash.startswith(HASH_PREFIX):
-        raise _unusable(f"the password hash does not start with {HASH_PREFIX}")
-    try:
-        hasher = identify_hasher(password_hash)
-        decoded = hasher.decode(password_hash)
-    except ValueError:
-        raise _unusable("the password hash has an unknown format") from None
-    if hasher.algorithm != get_hasher("default").algorithm:
-        raise _unusable("the password hash is not made with the default hasher")
-    if not is_password_usable(password_hash):
-        raise _unusable("the password hash is not usable")
-    if not decoded.get("salt") or not decoded.get("hash"):
-        raise _unusable("the password hash has an empty salt or hash")
-    if hasher.must_update(password_hash):
-        raise _unusable("the password hash does not match this manager's hasher settings; run Reset setup")
+    """The hash checks of step 1 (``admin_fields.hash_problems``); raises :class:`FirstStartError` (exit 11)."""
+    problems = hash_problems(password_hash)
+    if problems:
+        problem = problems[0]
+        raise _unusable(f"{problem}; run Reset setup" if problem == HASH_OUTDATED else problem)
 
 
 def hash_digest(password_hash: str) -> str:

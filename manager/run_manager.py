@@ -16,6 +16,7 @@ Usage:
     python manager/run_manager.py --manage <cmd>   # Run a Django mgmt
                                                    # subcommand and exit
     python manager/run_manager.py --setup          # Setup mode (exit 10 saved)
+    python manager/run_manager.py --setup --answers <file>  # Unattended setup (exit 0/1/2, JSON line)
     python manager/run_manager.py --hash-password  # Password on stdin -> hash
 
 Phase 6 replaced the ``--dev`` fail-fast stub with a watchdog-based
@@ -60,13 +61,14 @@ if is_frozen():
 
 
 def _dispatch_setup_mode(argv) -> None:
-    """``--setup`` / ``--hash-password``: run before any run-time import.
+    """``--setup`` (``--answers``) / ``--hash-password``: run before any run-time import.
 
     Setup mode loads ``settings_setup`` (no database, no ``workers``
     app), so it must start before the imports below pull in the running
-    manager's modules. Never returns when one of the two flags is given.
+    manager's modules. Never returns when one of the flags is given
+    (``--answers`` alone is refused there: it needs ``--setup``).
     """
-    if '--setup' not in argv and '--hash-password' not in argv:
+    if not {'--setup', '--hash-password', '--answers'} & set(argv):
         return
     from sethlans_manager.setup_mode import main as setup_main
     sys.exit(setup_main(argv))

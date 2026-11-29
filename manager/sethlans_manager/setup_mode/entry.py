@@ -2,28 +2,37 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``run_manager --setup`` and ``run_manager --hash-password`` (FR-SM-1, -2, -5, FR-UA-2).
+``run_manager --setup``, ``run_manager --setup --answers <file>`` and
+``run_manager --hash-password`` (FR-SM-1, -2, -5, -6, FR-UA-2).
 
-Both set ``DJANGO_SETTINGS_MODULE`` to ``settings_setup`` by assignment
+All set ``DJANGO_SETTINGS_MODULE`` to ``settings_setup`` by assignment
 (a frozen bundle's start hook has already set the run-time module), run
 ``django.setup()``, and refuse to go on unless that module is in use and
 the ``workers`` app is neither installed nor imported.
 
-Exit codes: 0 stopped (or hash printed), 1 the password on stdin is not
-acceptable, 2 a usage or start failure (``--setup`` with ``--dev`` or
-``--manage``, no setup token, no front-end build in a frozen bundle, the
-port taken), 10 setup saved.
+Exit codes of ``--setup``: 0 stopped, 2 a usage or start failure
+(``--setup`` with ``--dev`` or ``--manage``, no setup token, no front-end
+build in a frozen bundle, the port taken), 10 setup saved.
+``--hash-password``: 0 hash printed, 1 the password on stdin is not
+acceptable, 2 a usage problem. ``--setup --answers <file>`` runs
+``unattended`` (no server, no setup token): 0 saved or skipped, 1 invalid
+answers, 2 a failure or a usage problem, always with one JSON result line
+on stdout (``result_line``).
 """
 import os
 import sys
+from typing import Optional
 
 # Importable before django.setup(): it reads no setting at import.
 from django.views.decorators.debug import sensitive_variables
 
 from shared.frozen_paths import is_frozen
 
+from sethlans_manager.setup_mode import result_line
+
 SETUP_SETTINGS = "sethlans_manager.settings_setup"
 KNOWN_FLAGS = frozenset({"--setup", "--hash-password"})
+ANSWERS_FLAG = "--answers"
 EXCLUSIVE_FLAGS = ("--dev", "--manage")
 EXIT_OK = 0
 EXIT_INVALID = 1
@@ -38,15 +47,40 @@ def _fail(message: str) -> int:
     return EXIT_USAGE
 
 
+def answers_path(argv) -> Optional[str]:
+    """The value after ``--answers`` (``None`` without one, or when it looks like a flag)."""
+    if ANSWERS_FLAG not in argv:
+        return None
+    index = argv.index(ANSWERS_FLAG) + 1
+    if index >= len(argv) or not argv[index] or argv[index].startswith("--"):
+        return None
+    return argv[index]
+
+
+def _answers_problem(argv) -> str:
+    if argv.count(ANSWERS_FLAG) > 1:
+        return "--answers can be given only once"
+    if "--setup" not in argv:
+        return "--answers needs --setup"
+    if answers_path(argv) is None:
+        return "--answers needs the path of the answers file"
+    return ""
+
+
 def _argument_problem(argv) -> str:
     if "--setup" in argv and "--hash-password" in argv:
         return "--setup and --hash-password cannot be combined"
     for flag in EXCLUSIVE_FLAGS:
         if flag in argv:
             return f"{flag} cannot be combined with --setup or --hash-password"
-    if "--answers" in argv:
-        return "--answers is not available yet"
-    unknown = [arg for arg in argv if arg not in KNOWN_FLAGS]
+    rest = list(argv)
+    if ANSWERS_FLAG in argv:
+        problem = _answers_problem(argv)
+        if problem:
+            return problem
+        index = argv.index(ANSWERS_FLAG)
+        del rest[index:index + 2]
+    unknown = [arg for arg in rest if arg not in KNOWN_FLAGS]
     if unknown:
         return f"Unknown arguments: {' '.join(unknown)}"
     return ""
@@ -154,15 +188,27 @@ def serve_setup() -> int:
     return serve.run(public_port)
 
 
+def _refuse(argv, problem: str) -> int:
+    """``[ERROR]`` on stderr, and with ``--answers`` the result line too; exit 2."""
+    if ANSWERS_FLAG in argv:
+        result_line.emit(sys.stdout, False, None, [problem])
+    return _fail(problem)
+
+
 def run(argv) -> int:
-    """Dispatch ``--setup`` or ``--hash-password``; return the exit code."""
+    """Dispatch ``--setup`` (with or without ``--answers``) or ``--hash-password``; return the exit code."""
     problem = _argument_problem(argv)
     if problem:
-        return _fail(problem)
+        return _refuse(argv, problem)
     os.environ["DJANGO_SETTINGS_MODULE"] = SETUP_SETTINGS
     problem = _setup_django()
     if problem:
-        return _fail(problem)
+        return _refuse(argv, problem)
     if "--hash-password" in argv:
         return hash_password(sys.stdin, sys.stdout, sys.stderr)
+    path = answers_path(argv)
+    if path is not None:
+        from sethlans_manager.setup_mode import unattended
+
+        return unattended.run(path)
     return serve_setup()

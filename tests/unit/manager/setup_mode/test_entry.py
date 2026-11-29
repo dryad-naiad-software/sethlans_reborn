@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """``setup_mode.entry``: arguments, the settings guard, the setup port and the start order."""
+import json
 import os
 import sys
 
@@ -17,16 +18,34 @@ class TestArgumentProblems:
         (["--setup", "--hash-password"], "--setup and --hash-password cannot be combined"),
         (["--setup", "--dev"], "--dev cannot be combined with --setup or --hash-password"),
         (["--hash-password", "--manage", "migrate"], "--manage cannot be combined with --setup or --hash-password"),
-        (["--setup", "--answers", "x.ini"], "--answers is not available yet"),
         (["--setup", "extra"], "Unknown arguments: extra"),
         (["--hash-password", "-v", "x"], "Unknown arguments: -v x"),
-    ])
+        (["--answers", "x.ini"], "--answers needs --setup"),
+        (["--hash-password", "--answers", "x.ini"], "--answers needs --setup"),
+        (["--setup", "--answers"], "--answers needs the path of the answers file"),
+        (["--setup", "--answers", "--setup"], "--answers needs the path of the answers file"),
+        (["--setup", "--answers", "a.ini", "--answers", "b.ini"], "--answers can be given only once"),
+        (["--setup", "--answers", "a.ini", "extra"], "Unknown arguments: extra"),
+    ], ids=["setup-hash", "dev", "manage", "extra", "hash-extra", "answers-alone", "answers-hash", "answers-no-value",
+            "answers-flag-value", "answers-twice", "answers-extra"])
     def test_problem_message(self, argv, expected):
+        """FR-SM-2, FR-SM-6: --answers needs --setup and one path value."""
         assert entry._argument_problem(argv) == expected
 
-    @pytest.mark.parametrize("argv", [["--setup"], ["--hash-password"]])
-    def test_single_flag_is_fine(self, argv):
+    @pytest.mark.parametrize("argv", [["--setup"], ["--hash-password"], ["--setup", "--answers", "a.ini"],
+                                      ["--answers", "a.ini", "--setup"]])
+    def test_accepted_arguments(self, argv):
+        """FR-SM-6: ``--setup --answers <file>`` in either order is accepted."""
         assert entry._argument_problem(argv) == ""
+
+    def test_answers_usage_problem_prints_the_result_line(self, mocker, capsys):
+        """FR-UA-5: with --answers a usage problem still gives one JSON result line on stdout, exit 2."""
+        setup = mocker.patch.object(entry, "_setup_django")
+        assert entry.run(["--setup", "--answers"]) == entry.EXIT_USAGE
+        out, err = capsys.readouterr()
+        assert json.loads(out) == {"ok": False, "mode": None, "errors": ["--answers needs the path of the answers file"]}
+        assert err.startswith("[ERROR] --answers needs")
+        setup.assert_not_called()
 
     def test_run_exits_2_before_touching_django(self, mocker, capsys, monkeypatch):
         monkeypatch.setenv("DJANGO_SETTINGS_MODULE", "sethlans_manager.settings")
@@ -58,6 +77,18 @@ class TestSettingsGuard:
         assert os.environ["DJANGO_SETTINGS_MODULE"] == entry.SETUP_SETTINGS
         serve.assert_not_called()
         assert "[ERROR] bad settings" in capsys.readouterr().err
+
+    def test_run_dispatches_answers_to_unattended(self, mocker, monkeypatch):
+        """FR-SM-6, FR-SM-5: --answers runs unattended setup with the path; no token, no server."""
+        from sethlans_manager.setup_mode import unattended
+
+        monkeypatch.setenv("DJANGO_SETTINGS_MODULE", "sethlans_manager.settings")
+        mocker.patch.object(entry, "_setup_django", return_value="")
+        run = mocker.patch.object(unattended, "run", return_value=1)
+        serve = mocker.patch.object(entry, "serve_setup")
+        assert entry.run(["--setup", "--answers", "answers.ini"]) == 1
+        run.assert_called_once_with("answers.ini")
+        serve.assert_not_called()
 
     def test_run_dispatches_hash_password(self, mocker, monkeypatch):
         monkeypatch.setenv("DJANGO_SETTINGS_MODULE", "sethlans_manager.settings")
