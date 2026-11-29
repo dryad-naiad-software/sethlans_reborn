@@ -26,6 +26,10 @@ import webbrowser
 from pathlib import Path
 from typing import Optional
 
+# FR-IN-2: the installer's firewall rules cover private and domain networks only.
+PUBLIC_NETWORK_NOTE = ("  Other machines reach this page only on networks Windows classes as Private or\n"
+                       "  Domain: the firewall rules do not cover networks classed Public.")
+
 
 def is_headless() -> bool:
     """Detect headless / non-interactive session.
@@ -84,6 +88,8 @@ def print_setup_banner(
     if setup_token:
         print(f"  Token:  {setup_token}")
         print("  (Copy it from here, or use Copy Setup Token in the tray.)")
+    if platform.system() == "Windows":
+        print(PUBLIC_NETWORK_NOTE)
     print(bar)
 
     fp = compute_cert_fingerprint(cert_path)

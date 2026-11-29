@@ -19,6 +19,11 @@ the settings location exported, plus its own ``extra``.
   file stays small while the manager runs; the start-failure lines are
   ``print()`` and not affected. ``manager.log`` keeps the full log.
 * :func:`start_worker`: ``run_worker`` with the web UI forced on.
+* :func:`start_unattended_setup`: ``run_manager --setup --answers
+  <file>`` (FR-UA-5), the one child given the ``SETHLANS_SETUP_*``
+  values (FR-LN-7), with stdout piped for its one JSON result line
+  (``launcher.unattended`` reads it to the end, so the pipe never fills)
+  and no stdin.
 
 :func:`failure_reason` is the last line that starts with ``[ERROR]``
 (how ``run_manager`` prints a start failure), cleaned by
@@ -78,18 +83,24 @@ def start_component(
     args: Sequence[str] = (),
     extra_env: Optional[Mapping[str, str]] = None,
     stderr_path: Optional[Path] = None,
+    pipe_stdout: bool = False,
 ) -> subprocess.Popen:
     """Start ``component`` (``manager``, ``worker`` or ``tray``) with a scrubbed env.
 
     stdout and stderr go to ``DEVNULL`` (the tray inherits the
     launcher's), except stderr when ``stderr_path`` is given: a new
-    owner-only file (:func:`open_owner_only_log`) receives it.
+    owner-only file (:func:`open_owner_only_log`) receives it. With
+    ``pipe_stdout`` stdout is a pipe the caller must read to the end, and
+    stdin is ``DEVNULL``.
     """
     exe = find_component_exe(component)
     cmd = [str(exe)] if is_frozen() else [sys.executable, str(exe)]
     cmd.extend(args)
     inherit = component == "tray"
     stdout = None if inherit else subprocess.DEVNULL
+    stdin = None
+    if pipe_stdout:
+        stdout, stdin = subprocess.PIPE, subprocess.DEVNULL
     stderr_file = None
     stderr = None if inherit else subprocess.DEVNULL
     if stderr_path is not None:
@@ -97,7 +108,7 @@ def start_component(
         stderr = stderr_file
     try:
         return subprocess.Popen(
-            cmd, stdout=stdout, stderr=stderr, env=child_env(extra_env),
+            cmd, stdin=stdin, stdout=stdout, stderr=stderr, env=child_env(extra_env),
             **popen_kwargs_for_component(),
         )
     finally:
@@ -109,6 +120,13 @@ def start_setup_mode(port: int, stderr_path: Optional[Path] = None) -> subproces
     """``run_manager --setup`` serving people on ``port`` (FR-LN-3)."""
     return start_component(
         "manager", ["--setup"], {SETUP_PORT_ENV: str(int(port))}, stderr_path,
+    )
+
+
+def start_unattended_setup(answers: Path, setup_env: Mapping[str, str], stderr_path: Path) -> subprocess.Popen:
+    """``run_manager --setup --answers <answers>`` with ``setup_env`` and stdout piped (FR-UA-5, FR-LN-7)."""
+    return start_component(
+        "manager", ["--setup", "--answers", str(answers)], setup_env, stderr_path, pipe_stdout=True,
     )
 
 

@@ -94,6 +94,17 @@ def test_banner_prints_url_token_and_fingerprint_of_the_manager_cert(mocker, cap
     assert shown.replace(":", "") == expected
 
 
+@pytest.mark.parametrize("system, shown", [("Windows", True), ("Linux", False)])
+def test_banner_says_public_networks_are_not_covered_on_windows(mocker, capsys, tmp_path, system, shown):
+    """FR-IN-2: on Windows the setup banner says networks classed Public are not covered by
+    the firewall rules."""
+    mocker.patch.object(browser_launch.platform, "system", return_value=system)
+
+    print_setup_banner(port=8080, page_path="/setup/", setup_token="T", cert_path=tmp_path / "none.pem")
+
+    assert ("classed Public" in capsys.readouterr().out) is shown
+
+
 @pytest.mark.parametrize("system, env, expected", [
     pytest.param("Windows", {"SESSIONNAME": "Console"}, False, id="windows-session"),
     pytest.param("Windows", {}, True, id="windows-no-session"),

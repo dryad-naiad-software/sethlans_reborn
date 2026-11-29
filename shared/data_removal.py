@@ -169,9 +169,11 @@ def _present(root: Path) -> bool:
     return not root.is_absolute() or root.exists() or is_link(root)
 
 
-def _plan(settings: Path, data: Path, same: bool, result: Removal) -> Dict[str, Tuple[Path, Tuple[str, ...]]]:
-    """The roots to clear and their names; refused roots go to ``left`` here."""
-    wanted = [(settings, settings_names() + ((MARKER_NAME,) if same else ()), "settings")]
+def _plan(settings: Path, data: Path, same: bool, result: Removal,
+          keep: Tuple[str, ...] = ()) -> Dict[str, Tuple[Path, Tuple[str, ...]]]:
+    """The roots to clear and their names (less ``keep``); refused roots go to ``left`` here."""
+    names = tuple(name for name in settings_names() if name not in keep)
+    wanted = [(settings, names + ((MARKER_NAME,) if same else ()), "settings")]
     if not same:
         wanted.insert(0, (data, (*COMPONENTS, MARKER_NAME), "data"))
     plan = {}
@@ -223,12 +225,15 @@ def _remove_roots(roots: Dict[str, Tuple[Path, tuple]], result: Removal) -> None
         result.removed.append(root)
 
 
-def remove_data(settings_dir, data_root=None) -> Removal:
+def remove_data(settings_dir, data_root=None, *, keep_settings_names=()) -> Removal:
     """Remove this account's Sethlans data (module doc); ``data_root`` None: the settings folder.
 
     Both folders are taken as given (normalised, not resolved). Returns
     :class:`Removal`; ``left`` names every folder or entry that stayed:
     refused folders, entries that could not be removed and foreign files.
+    ``keep_settings_names`` are settings-folder names the caller removes
+    itself afterwards (the launcher's lock file, held while this runs);
+    they are listed as left like any other entry.
     """
     settings = Path(os.path.normpath(os.fspath(settings_dir)))
     data = settings if data_root is None else Path(os.path.normpath(os.fspath(data_root)))
@@ -236,7 +241,7 @@ def remove_data(settings_dir, data_root=None) -> Removal:
     result = Removal([], [])
     roots = [settings] if same else [data, settings]
     present = [root for root in roots if root.is_absolute() and _present(root)]
-    plan = _plan(settings, data, same, result)
+    plan = _plan(settings, data, same, result, tuple(keep_settings_names))
     for root, names in plan.values():
         _clear(root, names, [other for other in present if not _same(other, root)], result)
     _remove_roots(plan, result)

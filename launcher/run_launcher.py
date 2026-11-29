@@ -2,24 +2,37 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Bootstrap launcher entry point (FR-LN-1, -5, -7; FR-RS).
+"""Bootstrap launcher entry point (FR-LN-1, -5, -7; FR-RS; FR-UA-5, -8; FR-IN-5).
 
 :func:`main` first scrubs the setup secrets out of the environment and
 exports the settings location (``child_env.prepare_launcher_environment``,
-FR-LN-7), before the tray, Caddy, the browser or any thread. It then
-takes the single-instance lock of the settings folder, handles
-``--reset-setup`` (``launcher.reset_setup``, owner Q4), starts the tray
-and the IPC poll thread, and runs ``launcher.machine_loop`` on the main
-thread. There is no splash window (OQ-10): the tray says "Sethlans is
-starting", and the launcher imports no Qt.
+FR-LN-7), before the tray, Caddy, the browser or any thread; it keeps
+the removed ``SETHLANS_SETUP_*`` values for the unattended setup child
+alone. Then, by the arguments:
 
-``--setup-file`` (unattended setup) is chunk 8: it plugs into
-``machine_loop.run_loop`` as its setup step.
+* ``--remove-data [--remove-data-result <file>]``: ``launcher.remove_data``
+  (FR-IN-5), then exit.
+* ``--setup-file <path> [--setup-only] [--setup-result <file>]``:
+  ``launcher.unattended`` takes the single-instance lock and runs setup
+  from the answers file before anything else starts (FR-UA-5). With
+  ``--setup-only``, or when setup was not saved, the launcher exits with
+  its code; otherwise it goes on as below with the lock still held, and
+  the loop starts in ``STARTING`` (FR-UA-8).
+* otherwise: the single-instance lock of the settings folder, then
+  ``--reset-setup`` (``launcher.reset_setup``, owner Q4).
+
+It then starts the tray and the IPC poll thread, and runs
+``launcher.machine_loop`` on the main thread. On Linux with no display
+(chunk 7 Q9) there is no tray: one log line says so, a stop signal is
+Quit, and Reset is ``--reset-setup`` while stopped. Windows and macOS
+always start the tray. There is no splash window
+(OQ-10): the tray says "Sethlans is starting", and the launcher imports
+no Qt.
 """
 
-import argparse
 import logging
 import os
+import platform
 import subprocess
 import sys
 import time
@@ -37,9 +50,11 @@ if not getattr(sys, "frozen", False):
         sys.path.insert(0, project_root)
 
 from launcher import (  # noqa: E402
-    cascade, child_env, components, diagnostics, machine_loop, reset_setup, setup_state, supervision, tray_ipc,
+    browser_launch, cascade, child_env, components, diagnostics, machine_loop, remove_data, reset_setup, setup_state,
+    supervision, tray_ipc, unattended,
 )
 from launcher import loop_decisions as ld  # noqa: E402
+from launcher.launcher_args import parse_args  # noqa: E402
 from launcher.loop_context import LoopContext  # noqa: E402
 from launcher.paths import get_data_dir  # noqa: E402
 from launcher.single_instance import acquire_single_instance_lock, release_lock  # noqa: E402
@@ -51,6 +66,11 @@ __version__ = get_version()
 _INSTANCE_LOCK = None  # type: ignore[var-annotated]
 TRAY_START_CHECK_SECONDS = 3.0
 LAUNCHER_PID_ENV = "SETHLANS_LAUNCHER_PID"
+NO_TRAY = ("No display: Sethlans runs without a tray. Stop it with a stop signal (SIGTERM, or Ctrl+C in its "
+           "terminal); reset setup with --reset-setup while it is stopped. The setup and worker pages stay "
+           "on the LAN.")
+ALREADY_RUNNING = ("Sethlans is already running for this account: use its tray, or, where it runs without a "
+                   "tray, stop it with a stop signal.")
 logger = logging.getLogger(__name__)
 
 
@@ -86,41 +106,31 @@ def _teardown_tray(tray: Optional[subprocess.Popen]) -> None:
             pass
 
 
-def _parse_args(argv=None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(description="Sethlans — Distributed Blender Rendering")
-    p.add_argument("--version", action="version", version=f"Sethlans {__version__}")
-    p.add_argument("--no-browser", action="store_true",
-                   help="Do not open a browser window on startup.")
-    p.add_argument("--print-url", action="store_true",
-                   help="Print the application URL and skip browser auto-open.")
-    p.add_argument("--reset-setup", action="store_true",
-                   help="Reset setup (keeps all data), then start setup. "
-                        "Refused while Sethlans runs: use Reset in the tray.")
-    return p.parse_args(argv)
-
-
-def _prepare_data_dir() -> Path:
-    """The settings folder and its ``logs`` folder, owner-only; logging configured."""
-    data_dir = get_data_dir()
-    ensure_owner_only_dir(data_dir)
+def _prepare_logs(data_dir: Path) -> None:
+    """The settings folder's ``logs`` folder, owner-only; logging configured."""
     ensure_owner_only_dir(data_dir / "logs")
     from launcher.logging_setup import configure as _configure_logging
     _configure_logging("launcher", data_dir=data_dir)
     logger.debug("Launcher starting; version=%s pid=%d data_dir=%s", __version__, os.getpid(), data_dir)
-    return data_dir
 
 
 def _pre_orchestration_setup(data_dir: Path):
     """Signals, stale markers, the tray and the IPC poll thread; return ``(tray, secret)``.
 
     The tray's state file is set to ``STARTING`` before the tray starts, so it never
-    shows the last run's state (``STOPPING``, or ``RUNNING`` after a crash).
+    shows the last run's state (``STOPPING``, or ``RUNNING`` after a crash). With no
+    display on Linux there is no tray (chunk 7 Q9): ``tray`` is ``None``, which the loop, the
+    cascade and the teardown all take; the poll thread still runs the broadcaster.
     """
     supervision.install_signal_handlers()
     tray_ipc.sweep_stale_markers(data_dir)
     setup_state.write_launcher_state(ld.STARTING)
     secret = tray_ipc.generate_secret()
-    tray = _spawn_tray(secret)
+    tray = None
+    if platform.system() == "Linux" and browser_launch.is_headless():
+        logger.warning(NO_TRAY)
+    else:
+        tray = _spawn_tray(secret)
     supervision.start_ipc_poll_thread(
         data_dir, secret=secret,
         tray_pid_provider=lambda: tray.pid if tray is not None else -1,
@@ -128,20 +138,20 @@ def _pre_orchestration_setup(data_dir: Path):
     return tray, secret
 
 
-def _run_orchestration(data_dir: Path, args, tray, secret) -> int:
-    """Run the launcher loop (``machine_loop.run_loop``)."""
+def _run_orchestration(data_dir: Path, args, tray, secret, setup_kind: Optional[str] = None) -> int:
+    """Run the launcher loop (``machine_loop.run_loop``); ``setup_kind``: how a setup just before ended."""
     ctx = LoopContext(
         settings_dir=data_dir, secret=secret, tray=tray,
-        no_browser=args.no_browser, print_url=args.print_url,
+        no_browser=args.no_browser, print_url=args.print_url, setup_kind=setup_kind,
     )
     return machine_loop.run_loop(ctx)
 
 
-def _boot(args, data_dir: Path) -> int:
+def _boot(args, data_dir: Path, setup_kind: Optional[str] = None) -> int:
     tray, secret = _pre_orchestration_setup(data_dir)
     try:
         try:
-            rc = _run_orchestration(data_dir, args, tray, secret)
+            rc = _run_orchestration(data_dir, args, tray, secret, setup_kind)
         except KeyboardInterrupt:
             print("\nSethlans shutting down...")
             rc = 0
@@ -160,28 +170,62 @@ def _already_running(args) -> int:
     if args.reset_setup:
         print(reset_setup.REFUSED, file=sys.stderr)
         return 1
-    print("Sethlans is already running. Check the system tray / running windows.", file=sys.stderr)
+    print(ALREADY_RUNNING, file=sys.stderr)
     return 0
 
 
-def _main(argv) -> int:
+def _take_lock() -> Optional[Path]:
+    """The settings folder made owner-only and its lock taken (held to the end), then its logs and
+    logging; ``None`` when another launcher holds the lock (no ``logs/`` is made then)."""
+    global _INSTANCE_LOCK
+    data_dir = get_data_dir()
+    ensure_owner_only_dir(data_dir)
+    _INSTANCE_LOCK = acquire_single_instance_lock(data_dir)
+    if _INSTANCE_LOCK is None:
+        return None
+    _prepare_logs(data_dir)
+    return data_dir
+
+
+def _unattended(args, setup_env) -> int:
+    """``--setup-file``: setup under the lock, then exit or go on into the loop (FR-UA-5, -8)."""
+    try:
+        outcome = unattended.run(args.setup_file, args.setup_result, setup_env, _take_lock)
+    finally:
+        setup_env.clear()  # FR-LN-7: the values were for that one child; nothing else gets them
+    if args.setup_only or outcome.code != unattended.EXIT_SAVED:
+        return outcome.code
+    return _boot(args, get_data_dir(), setup_kind=outcome.setup_kind)
+
+
+def _dispatch(args, setup_env) -> int:
+    if args.setup_file is None:
+        setup_env.clear()  # FR-LN-7: no unattended child, so nothing may keep the values
+    if args.remove_data:
+        return remove_data.run(args.remove_data_result)
+    if args.setup_file is not None:
+        return _unattended(args, setup_env)
+    data_dir = _take_lock()
+    if data_dir is None:
+        return _already_running(args)
+    if args.reset_setup:
+        reset_setup.reset_stopped()
+        print(reset_setup.DONE)
+    return _boot(args, data_dir)
+
+
+def _main(argv, setup_env=None) -> int:
     global _INSTANCE_LOCK
     diagnostics.install_diagnostics()
     started_at = time.monotonic()
     rc = 1
+    setup_env = {} if setup_env is None else setup_env
     try:
-        args = _parse_args(argv)
-        data_dir = _prepare_data_dir()
-        _INSTANCE_LOCK = acquire_single_instance_lock(data_dir)
-        if _INSTANCE_LOCK is None:
-            rc = _already_running(args)
-            return rc
-        if args.reset_setup:
-            reset_setup.reset_stopped()
-            print(reset_setup.DONE)
-        rc = _boot(args, data_dir)
+        args = parse_args(argv, __version__)
+        rc = _dispatch(args, setup_env)
         return rc
     finally:
+        setup_env.clear()  # FR-LN-7: on every path, also a usage error or a normal start
         diagnostics.finalize_main(
             rc=rc, started_at=started_at,
             shutdown_supervisors=_shutdown_supervisors_for_finally,
@@ -192,8 +236,10 @@ def _main(argv) -> int:
 
 def main(argv=None) -> int:
     """Launcher entry (module doc)."""
-    child_env.prepare_launcher_environment()  # FR-LN-7: before the tray, Caddy, the browser or any thread
-    return _main(argv)
+    removed = child_env.prepare_launcher_environment()  # FR-LN-7: before the tray, Caddy, the browser or any thread
+    setup_env = child_env.setup_answers_env(removed)
+    removed.clear()  # only the unattended setup child's values are kept, and only until it ran
+    return _main(argv, setup_env)
 
 
 if __name__ == "__main__":

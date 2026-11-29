@@ -1,17 +1,19 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Unit tests for :mod:`launcher.run_launcher` (FR-LN-5, FR-LN-7, owner Q4)."""
+"""Unit tests for :mod:`launcher.run_launcher` (FR-LN-5, FR-LN-7, FR-UA-5, FR-UA-8, FR-IN-5, owner Q4, chunk 7 Q9)."""
 
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 
 import pytest
 
-from launcher import reset_setup, run_launcher
+from launcher import loop_decisions as ld
+from launcher import reset_setup, run_launcher, unattended
 
 SECRETS = {"SETHLANS_ADMIN_PASSWORD": "admin-secret", "SETHLANS_SETUP_ADMIN_PASSWORD": "setup-secret",
            "SETHLANS_TRAY_IPC_SECRET": "stray"}
@@ -43,6 +45,7 @@ def boot(mocker, monkeypatch, settings_dir):
     mocker.patch("launcher.logging_setup.configure")
     mocker.patch.object(run_launcher.supervision, "install_signal_handlers")
     mocker.patch.object(run_launcher.supervision, "start_ipc_poll_thread")
+    m.headless = mocker.patch.object(run_launcher.browser_launch, "is_headless", return_value=False)
     m.seen_env = {}
 
     def popen(cmd, **kwargs):
@@ -111,3 +114,101 @@ def test_tray_starts_with_a_fresh_starting_state(boot, settings_dir):
         json.dumps({"state": "RUNNING", "port": 8080, "reason": None}), encoding="utf-8")
     assert run_launcher.main(["--no-browser"]) == 0
     assert boot.state_at_tray_start == {"state": "STARTING", "port": None, "reason": None}
+
+
+@pytest.mark.parametrize("system, tray", [("Linux", False), ("Windows", True), ("Darwin", True)])
+def test_only_headless_linux_runs_without_a_tray(boot, mocker, caplog, system, tray):
+    """Chunk 7 Q9 (headless Linux): with no display the launcher carries on without a tray,
+    with one clear log line, and the loop gets no tray; Windows and macOS start it as before."""
+    boot.headless.return_value = True
+    mocker.patch.object(run_launcher.platform, "system", return_value=system)
+
+    with caplog.at_level(logging.WARNING, logger="launcher.run_launcher"):
+        assert run_launcher.main(["--no-browser"]) == 0
+
+    assert boot.popen.called is tray
+    assert (boot.loop.call_args.args[0].tray is None) is not tray
+    assert (run_launcher.NO_TRAY in caplog.text) is not tray
+
+
+@pytest.fixture
+def setup_file(boot, mocker):
+    """``unattended.run`` mocked: records the env it got and what the launcher had then."""
+    boot.unattended = mocker.patch.object(run_launcher.unattended, "run")
+
+    def run(answers, result_path, setup_env, take_lock):
+        boot.unattended_env = dict(setup_env)
+        boot.passed_env = setup_env
+        boot.environ_then = dict(os.environ)
+        return boot.outcome
+
+    boot.unattended.side_effect = run
+    boot.outcome = unattended.Outcome(0, {"ok": True, "mode": "manager", "errors": []})
+    return boot
+
+
+def test_only_the_unattended_child_gets_the_setup_values(setup_file):
+    """FR-LN-7: the SETHLANS_SETUP_* values removed at start go to unattended setup alone
+    (never SETHLANS_ADMIN_* or the tray secret); the launcher's own environment stays clean;
+    --setup-only exits with setup's code and starts no tray or loop (FR-UA-5, -8)."""
+    assert run_launcher.main(["--setup-file", "a.ini", "--setup-only"]) == 0
+
+    assert setup_file.unattended_env == {"SETHLANS_SETUP_ADMIN_PASSWORD": "setup-secret"}
+    assert not set(SECRETS) & set(setup_file.environ_then)
+    setup_file.popen.assert_not_called()
+    setup_file.loop.assert_not_called()
+
+
+@pytest.mark.parametrize("code, result, loop_kind", [
+    pytest.param(0, {"ok": True, "mode": "manager", "errors": []}, ld.SETUP_UNATTENDED, id="saved-goes-on"),
+    pytest.param(0, {"ok": True, "mode": "manager", "errors": [], "skipped": "done"}, None, id="skipped-goes-on"),
+    pytest.param(1, {"ok": False, "mode": None, "errors": ["bad"]}, "exit", id="invalid-exits"),
+])
+def test_without_setup_only_a_saved_or_skipped_setup_goes_on(setup_file, code, result, loop_kind):
+    """FR-UA-8: without --setup-only a saved setup goes on into the loop as right after a
+    setup (STARTING, browser on RUNNING); a skipped one as a normal start; a failed one exits."""
+    setup_file.outcome = unattended.Outcome(code, result)
+
+    assert run_launcher.main(["--setup-file", "a.ini"]) == code
+
+    if loop_kind == "exit":
+        setup_file.loop.assert_not_called()
+    else:
+        assert setup_file.loop.call_args.args[0].setup_kind == loop_kind
+
+
+def test_unattended_clears_the_setup_values_once_it_ran(setup_file):
+    """8c review item 8, FR-LN-7: the SETHLANS_SETUP_* values are dropped from memory once
+    unattended setup has run."""
+    setup_env = {"SETHLANS_SETUP_ADMIN_PASSWORD": "setup-secret"}
+    args = run_launcher.parse_args(["--setup-file", "a.ini", "--setup-only"], "0")
+
+    assert run_launcher._unattended(args, setup_env) == 0
+
+    assert setup_file.unattended_env == {"SETHLANS_SETUP_ADMIN_PASSWORD": "setup-secret"} and setup_env == {}
+
+
+def test_what_starts_after_a_saved_unattended_setup_gets_no_setup_values(setup_file):
+    """8c review item 8, FR-LN-7: after a saved unattended setup the loop's children and the
+    tray get no SETHLANS_SETUP_* value, and the launcher holds none any more."""
+    seen = {}
+    setup_file.loop.side_effect = lambda ctx: seen.update(
+        env=run_launcher.child_env.child_env(), held=dict(setup_file.passed_env)) or 0
+
+    assert run_launcher.main(["--setup-file", "a.ini"]) == 0
+
+    for env in (seen["env"], setup_file.tray_env):
+        assert not [name for name in env if name.upper().startswith("SETHLANS_SETUP_")]
+    assert seen["held"] == {}
+
+
+def test_remove_data_takes_no_launcher_lock_and_starts_nothing(boot, mocker):
+    """FR-IN-5: --remove-data runs on its own (it takes the lock itself, without making the
+    settings folder or its log), with its result file, and returns its code."""
+    remove = mocker.patch.object(run_launcher.remove_data, "run", return_value=1)
+
+    assert run_launcher.main(["--remove-data", "--remove-data-result", "r.json"]) == 1
+
+    remove.assert_called_once_with("r.json")
+    boot.lock.assert_not_called()
+    boot.popen.assert_not_called()
