@@ -14,8 +14,11 @@ too. The mode is kept only in ``RUNNING``: no other menu depends on it.
 * :class:`Phase`: what the menu is built from. A change of any field
   rebuilds the menu.
 * :func:`edge_notice`: the notification for a change of phase, if any:
-  reaching ``RUNNING``, a new ``RUNNING`` reason (a child that ended),
-  and ``FAILED``.
+  entering ``STARTING`` ("Sethlans is starting", in place of the old
+  splash window, OQ-10), reaching ``RUNNING``, a new ``RUNNING`` reason
+  (a child that ended), and ``FAILED``. The tray's first phase counts as
+  a change from :data:`NO_PHASE`. A notice comes once per entry, never
+  again while the state stays.
 
 Reset is offered only where the launcher acts on it, ``RUNNING`` and
 ``FAILED`` (security L5); Copy Setup Token only in ``SETUP``.
@@ -34,6 +37,10 @@ from shared.tray.notifications import NotificationEvent
 
 RESET_STATES = frozenset({ls.RUNNING, ls.FAILED})
 NOTICE_TITLE = "Sethlans"
+# FAILED comes from a start that failed or from an unexpected error while
+# running, so its title names neither; the reason says which.
+FAILED_TITLE = "Sethlans stopped on an error"
+STARTING_MESSAGE = "Sethlans is starting."
 
 
 @dataclass(frozen=True)
@@ -60,6 +67,9 @@ class Phase:
         return self.state in RESET_STATES
 
 
+NO_PHASE = Phase("")  # before the tray's first read: no state
+
+
 def phase_from(state: ls.LauncherState, mode: Optional[str]) -> Phase:
     """The phase for a launcher state and a ``setup_finished()`` mode."""
     return Phase(state.state, state.port, state.reason, mode if state.state == ls.RUNNING else None)
@@ -73,7 +83,9 @@ def read_phase(settings_dir: Optional[Path] = None) -> Phase:
 def edge_notice(prev: Phase, nxt: Phase) -> Optional[NotificationEvent]:
     """The notification for the change ``prev`` -> ``nxt``, or ``None``."""
     if nxt.state == ls.FAILED and prev.state != ls.FAILED:
-        return NotificationEvent("Sethlans could not start", nxt.reason or "Open View Logs for details.")
+        return NotificationEvent(FAILED_TITLE, nxt.reason or "Open View Logs for details.")
+    if nxt.state == ls.STARTING:
+        return NotificationEvent(NOTICE_TITLE, STARTING_MESSAGE) if prev.state != ls.STARTING else None
     if nxt.state != ls.RUNNING:
         return None
     if prev.state != ls.RUNNING:

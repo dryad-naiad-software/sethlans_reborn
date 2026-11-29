@@ -28,9 +28,9 @@ A new manager starts only after the earlier one has ended: on Windows
 ``manager-start.log`` cannot be replaced while a process holds it, and
 that ``PermissionError`` is a clear start failure, never a hang.
 
-:func:`enter_running` clears ``last_failure``, writes the state, dismisses
-the splash and opens the browser only after an unattended setup (owner
-Q5; FR-LN-2); with ``--print-url`` it prints the address instead.
+:func:`enter_running` clears ``last_failure``, writes the state and
+opens the browser only after an unattended setup (owner Q5; FR-LN-2);
+with ``--print-url`` it prints the address instead.
 """
 from __future__ import annotations
 
@@ -143,7 +143,6 @@ def enter_running(ctx: LoopContext, note: Optional[str] = None) -> None:
     setup_state.clear_last_failure()
     ctx.accept_markers_from_now()  # before the tray can see RUNNING and offer Reset
     setup_state.write_launcher_state(ld.RUNNING, port=ctx.port, reason=note)
-    ctx.ready()
     logger.info("Sethlans is running (%s)", ctx.mode)
     if ctx.port is not None:
         _show_dashboard(ctx)

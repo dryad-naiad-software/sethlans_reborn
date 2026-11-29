@@ -14,14 +14,12 @@ Locks in the fix for:
   ``libglib2.0-0``, ``libfontconfig1``, and ``libdbus-1-3``.
 
 * Issue #111 — after #110, PySide6 imported cleanly but constructing any
-  widget (e.g. the splash screen's ``QLabel``) still segfaulted because Qt
+  widget (e.g. a ``QLabel``) still segfaulted because Qt
   6.5+ requires the xcb platform-plugin helper libraries even when using the
   offscreen platform. The missing ``libxcb-cursor0``/``libxcb-icccm4``/
   ``libxcb-keysyms1``/``libxcb-shape0``/``libxkbcommon-x11-0`` chain corrupts
   the heap inside shiboken6's ``BindingManager::findDerivedType`` and exits
-  with status 139. The branding assets under ``packaging/branding/`` were
-  also absent from the image, so the splash-success path never exercised the
-  real pixmap load.
+  with status 139. ``packaging/`` was also absent from the image.
 
 ``requirements-dev.txt`` pulls in ``PySide6-Essentials``, which is a Python-only
 wheel that links against system ``.so`` files. Without these packages present
@@ -167,12 +165,8 @@ def test_dockerfile_e2e_apt_teardown_preserved(dockerfile_e2e_text: str) -> None
 def test_dockerfile_copies_packaging_dir(dockerfile: Path) -> None:
     """Each manager Docker image must COPY packaging/ into the build.
 
-    The splash screen and other branded Qt surfaces load assets from
-    ``packaging/branding/`` (e.g. ``logo-text-dark.png``). Without the
-    directory present, splash rendering silently falls back to a text
-    label in CI and regressions in the real pixmap path (issue #111)
-    go undetected. Also makes ``pyinstaller/*.spec`` available to any
-    test that needs it.
+    The tests that read ``packaging/`` (the PyInstaller specs and their
+    helpers, the installer scripts) need it in the image (issue #111).
     """
     text = dockerfile.read_text(encoding="utf-8")
     matches = [
@@ -182,6 +176,5 @@ def test_dockerfile_copies_packaging_dir(dockerfile: Path) -> None:
     ]
     assert matches, (
         f"{dockerfile.name} is missing a `COPY packaging/` instruction. "
-        f"Splash/branded Qt surfaces need packaging/branding/ assets "
-        f"present in the image (issue #111)."
+        f"The packaging tests need packaging/ in the image (issue #111)."
     )

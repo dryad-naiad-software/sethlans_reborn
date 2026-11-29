@@ -20,8 +20,18 @@ finished mode. Each state returns the next ``loop_decisions.Decision``:
 A quit request (tray or signal) at any point raises ``QuitRequested``;
 the loop then stops everything in ``STOPPING``: the worker, the manager
 or setup mode, and the tray, in that order (FR-21; a second Quit kills
-at once), then Caddy, and deletes the token file. Any other error stops
-the children the same way and is raised to the caller.
+at once), then Caddy, and deletes the token file.
+
+An unexpected error raised from ``SETUP``, ``STARTING`` or ``RUNNING``
+(:data:`GUARDED_STATES`) is logged with its traceback in
+``launcher.log``; the worker and the manager or setup mode stop (the
+tray stays), and the loop goes to ``FAILED`` with the fixed reason
+:func:`unexpected_reason`, which holds no text of the error (FR-LN-6:
+the tray's reason is owner-only, and nothing of it reaches
+``last_failure`` or the setup page's health). Nothing is retried. An
+error in ``FAILED`` itself, or an unknown state, is raised to the
+caller after ``STOPPING``, so the loop never goes round on its own
+failure.
 
 ``setup/launcher_state.json`` is written on each state entry for the
 tray (6c).
@@ -42,6 +52,13 @@ logger = logging.getLogger(__name__)
 
 FAILED_POLL_SECONDS = 0.5
 SetupStep = Callable[[LoopContext, ld.Decision], ld.Decision]
+GUARDED_STATES = {ld.SETUP: "during setup", ld.STARTING: "while starting", ld.RUNNING: "while running"}
+
+
+def unexpected_reason(state: str) -> str:
+    """The tray's fixed reason for an unexpected error in ``state`` (no error text)."""
+    return (f"An unexpected error stopped Sethlans {GUARDED_STATES[state]}. "
+            "Open View Logs for details.")
 
 
 def initial_decision() -> ld.Decision:
@@ -68,9 +85,8 @@ def failed(ctx: LoopContext, reason: str) -> ld.Decision:
     _close_setup(ctx)
     ctx.accept_markers_from_now()  # before the tray can see FAILED
     setup_state.write_launcher_state(ld.FAILED, reason=reason)
-    logger.error("Sethlans could not start: %s", reason)
-    print(f"[ERROR] Sethlans could not start: {reason}", file=sys.stderr)
-    ctx.failed(reason)
+    logger.error("Sethlans stopped on an error: %s", reason)
+    print(f"[ERROR] Sethlans stopped on an error: {reason}", file=sys.stderr)
     while True:
         raise_if_quit()
         action = ld.ipc_precedence(*ctx.consume_markers())
@@ -96,6 +112,17 @@ def _step(ctx: LoopContext, decision: ld.Decision, setup: SetupStep) -> ld.Decis
     raise ValueError(f"Unknown launcher state {decision.state!r}")
 
 
+def _unexpected(ctx: LoopContext, state: str) -> ld.Decision:
+    """Called inside ``except``: log the traceback, stop the broadcaster (so the LAN is
+    not told about a manager that is stopping) and then the children, go to ``FAILED``."""
+    logger.exception("Unexpected error in the %s state; Sethlans goes to %s", state, ld.FAILED)
+    supervision.stop_broadcaster(ctx.params_dir)
+    cascade.cascade_quit(ctx.worker, ctx.manager or ctx.setup_proc, None,
+                         second_quit_check=ctx.second_quit_check)
+    ctx.worker = ctx.manager = ctx.setup_proc = None
+    return ld.Decision(ld.FAILED, reason=unexpected_reason(state))
+
+
 def stop_all(ctx: LoopContext) -> None:
     """``STOPPING`` (module doc); every step is attempted."""
     try:
@@ -114,18 +141,25 @@ def stop_all(ctx: LoopContext) -> None:
 
 
 def run_loop(ctx: LoopContext, setup: SetupStep = setup_step.enter_setup) -> int:
-    """Run the loop until a quit; 0 then. Other errors are raised after ``STOPPING``."""
+    """Run the loop until a quit; 0 then. Errors outside :data:`GUARDED_STATES`
+    are raised after ``STOPPING`` (module doc)."""
     try:
         decision = initial_decision()
         while True:
             raise_if_quit()
-            decision = _step(ctx, decision, setup)
+            try:
+                decision = _step(ctx, decision, setup)
+            except QuitRequested:
+                raise
+            except Exception:
+                if decision.state not in GUARDED_STATES:
+                    raise
+                decision = _unexpected(ctx, decision.state)
     except QuitRequested:
         if supervision.was_signalled():
             logger.info("Signal received; stopping")
         else:
             logger.info("Quit requested; stopping")
-        ctx.ready()
     finally:
         stop_all(ctx)
     return 0

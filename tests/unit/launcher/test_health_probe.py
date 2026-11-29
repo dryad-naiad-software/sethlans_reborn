@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Unit tests for ``launcher.health_probe`` (v2 splash phase states spec).
+"""Unit tests for ``launcher.health_probe`` (the launcher loop's health wait).
 
 Covers:
 

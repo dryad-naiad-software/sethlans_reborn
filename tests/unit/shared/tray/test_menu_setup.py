@@ -110,7 +110,7 @@ def test_failed_menu(qapp, settings_dir, notices):
     section = StatusSection(settings_dir, Phase("FAILED", reason="The database is down"),
                             threading.Event(), notices.append)
     menu = section.build_qmenu()
-    assert texts(menu) == ["Sethlans could not start", "The database is down", "---", "View Logs",
+    assert texts(menu) == ["Sethlans stopped on an error", "The database is down", "---", "View Logs",
                            "Reset setup...", "About Sethlans", "---", "Quit Sethlans"]
 
 

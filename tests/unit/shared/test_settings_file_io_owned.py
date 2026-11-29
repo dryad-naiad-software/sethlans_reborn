@@ -43,11 +43,25 @@ def test_fifo_is_refused_without_blocking(tmp_path):
         settings_file_io.read_owned_file(fifo, 1024)
 
 
-def test_file_of_another_user_is_refused(tmp_path, mocker):
-    """L1: a file another user owns is not trusted."""
+def test_file_of_another_user_is_refused_windows(tmp_path, mocker):
+    """L1 (Windows branch): a file whose owner SID is not this user's is not trusted."""
     path = tmp_path / "setup_token"
     path.write_bytes(b"token")
+    mocker.patch.object(settings_file_io, "_IS_WINDOWS", True)
     owned = mocker.patch.object(settings_file_io.owner_only_acl, "is_owned_by_current_user", return_value=False)
     with pytest.raises(OSError, match="not owned"):
         settings_file_io.read_owned_file(path, 1024)
     owned.assert_called_once_with(path)
+
+
+def test_posix_owner_is_checked_on_the_opened_file_not_the_path(tmp_path, mocker):
+    """6c security re-review low (POSIX branch): the owner is the opened file's own uid
+    (``fstat``), not a second look-up by path, so a path that looks owned (another file
+    swapped in after the open) does not make the opened file trusted."""
+    path = tmp_path / "setup_token"
+    path.write_bytes(b"token")
+    mocker.patch.object(settings_file_io, "_IS_WINDOWS", False)
+    mocker.patch.object(settings_file_io.owner_only_acl, "is_owned_by_current_user", return_value=True)
+    mocker.patch.object(settings_file_io.os, "geteuid", create=True, return_value=os.stat(path).st_uid + 1)
+    with pytest.raises(OSError, match="not owned"):
+        settings_file_io.read_owned_file(path, 1024)

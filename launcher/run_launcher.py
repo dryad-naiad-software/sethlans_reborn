@@ -9,8 +9,9 @@ exports the settings location (``child_env.prepare_launcher_environment``,
 FR-LN-7), before the tray, Caddy, the browser or any thread. It then
 takes the single-instance lock of the settings folder, handles
 ``--reset-setup`` (``launcher.reset_setup``, owner Q4), starts the tray
-and the IPC poll thread, and runs ``launcher.machine_loop`` with the
-splash, or headless with ``--no-browser`` / ``--print-url``.
+and the IPC poll thread, and runs ``launcher.machine_loop`` on the main
+thread. There is no splash window (OQ-10): the tray says "Sethlans is
+starting", and the launcher imports no Qt.
 
 ``--setup-file`` (unattended setup) is chunk 8: it plugs into
 ``machine_loop.run_loop`` as its setup step.
@@ -127,18 +128,16 @@ def _pre_orchestration_setup(data_dir: Path):
     return tray, secret
 
 
-def _run_orchestration(data_dir: Path, args, tray, secret, *,
-                       on_cold_boot_ready=None, on_startup_failed=None) -> int:
+def _run_orchestration(data_dir: Path, args, tray, secret) -> int:
     """Run the launcher loop (``machine_loop.run_loop``)."""
     ctx = LoopContext(
         settings_dir=data_dir, secret=secret, tray=tray,
         no_browser=args.no_browser, print_url=args.print_url,
-        on_ready=on_cold_boot_ready, on_failed=on_startup_failed,
     )
     return machine_loop.run_loop(ctx)
 
 
-def _main_headless(args, data_dir: Path) -> int:
+def _boot(args, data_dir: Path) -> int:
     tray, secret = _pre_orchestration_setup(data_dir)
     try:
         try:
@@ -150,17 +149,6 @@ def _main_headless(args, data_dir: Path) -> int:
         # FR-6: tray teardown reaches every exit path (incl. uncaught).
         _teardown_tray(tray)
     return rc
-
-
-def _main_with_splash(args, data_dir: Path) -> int:
-    """Splash-enabled path — Qt scoped to splash lifetime (FR-4)."""
-    from launcher.splash_runner import run_with_splash
-    return run_with_splash(
-        args, data_dir, __version__,
-        pre_orchestration_setup=_pre_orchestration_setup,
-        run_orchestration=_run_orchestration,
-        teardown_tray=_teardown_tray,
-    )
 
 
 def _shutdown_supervisors_for_finally() -> None:
@@ -191,9 +179,7 @@ def _main(argv) -> int:
         if args.reset_setup:
             reset_setup.reset_stopped()
             print(reset_setup.DONE)
-        use_splash = not (args.no_browser or args.print_url)
-        boot = _main_with_splash if use_splash else _main_headless
-        rc = boot(args, data_dir)
+        rc = _boot(args, data_dir)
         return rc
     finally:
         diagnostics.finalize_main(

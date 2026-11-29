@@ -4,7 +4,9 @@
 
 """Top-level entry point for the Sethlans tray helper.
 
-Installs SIGINT/SIGTERM handlers and delegates to ``shared.tray.app.main``.
+Installs SIGINT/SIGTERM handlers (``shared.tray.app.handle_stop_signal``:
+they only ask the tray to stop, so its shutdown still runs) and delegates
+to ``shared.tray.app.main``.
 Kept intentionally tiny so the frozen bundle has a single, unambiguous
 entry point for PyInstaller.
 """
@@ -25,22 +27,19 @@ if not getattr(sys, "frozen", False):
         sys.path.insert(0, project_root)
 
 
-def _shutdown(signum, frame):  # pragma: no cover - signal path
-    del frame
-    logging.getLogger(__name__).info(
-        "Tray received signal %s, shutting down.", signum,
-    )
-    sys.exit(0)
+def install_signal_handlers(handler) -> None:
+    """``handler`` for SIGINT and, where the OS has it, SIGTERM."""
+    signal.signal(signal.SIGINT, handler)
+    try:
+        signal.signal(signal.SIGTERM, handler)
+    except (AttributeError, ValueError):  # pragma: no cover - no SIGTERM here
+        pass
 
 
 def main() -> int:
-    signal.signal(signal.SIGINT, _shutdown)
-    try:
-        signal.signal(signal.SIGTERM, _shutdown)
-    except (AttributeError, ValueError):  # pragma: no cover - win
-        pass
     try:
         from shared.tray import app
+        install_signal_handlers(app.handle_stop_signal)
         app.main()
         return 0
     except Exception:  # pragma: no cover - top-level guard

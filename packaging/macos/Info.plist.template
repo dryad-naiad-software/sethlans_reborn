@@ -33,7 +33,7 @@
     <true/>
 
     <key>LSUIElement</key>
-    <false/>
+    <true/>
 
     <key>CFBundleIconFile</key>
     <string>sethlans.icns</string>

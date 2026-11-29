@@ -28,9 +28,13 @@ ICON_WIN = SPEC_DIR.parent / 'windows' / 'sethlans.ico'
 if str(SPEC_DIR) not in sys.path:
     sys.path.insert(0, str(SPEC_DIR))
 from version_info import make_version_info  # noqa: E402
+from tray_filter import QT_EXCLUDES, not_tray  # noqa: E402
 
 # --- Hidden imports ---
-# Launcher is minimal: stdlib + shared.frozen_paths only.
+# Launcher is minimal: stdlib + shared.frozen_paths only. No Qt: there is
+# no splash window, and the tray is its own bundle (tray_helper.spec), so
+# shared.tray / shared.run_tray are filtered out of the shared collection
+# and PySide6 is excluded (tray_filter).
 # `workers.multicast_broadcaster` is pure-stdlib (no Django) and is
 # imported by the launcher's BroadcasterSupervisor to run UDP discovery
 # in the frozen bundle (issue #101). Do NOT use
@@ -46,19 +50,8 @@ hiddenimports = [
     # launcher.caddy_wiring.manager_tls_paths imports it inside a function
     # so Caddy serves the manager's own TLS folder.
     'sethlans_manager.tls_setup',
-    # Startup splash (PySide6). The launcher imports PySide6 lazily
-    # from launcher.splash_runner when the splash path is enabled;
-    # PySide6 ships a PyInstaller hook that usually resolves these
-    # automatically, but declaring them explicitly keeps the bundle
-    # deterministic.
-    'PySide6.QtCore',
-    'PySide6.QtGui',
-    'PySide6.QtWidgets',
-    'launcher.splash',
-    'launcher.splash_runner',
-    'launcher.orchestration_thread',
 ]
-hiddenimports += collect_submodules('shared')
+hiddenimports += collect_submodules('shared', filter=not_tray)
 
 # --- Caddy binary ---
 # The launcher supervises Caddy as a child process (manager Phase 3+
@@ -82,20 +75,6 @@ if not _CADDY_SRC.is_file():
         "or `python tools/dev_setup.py` before building the launcher."
     )
 caddy_binaries = [(str(_CADDY_SRC), '.')]
-
-# --- Branding assets ---
-# The startup splash loads ``logo-text-dark.png`` via
-# ``shared.frozen_paths.get_branding_dir()`` which resolves to
-# ``sys._MEIPASS / 'branding'`` in frozen mode. PyInstaller copies the
-# file to that subdirectory of the bundle's contents dir.
-_BRANDING_SRC = PROJECT_ROOT / 'packaging' / 'branding' / 'logo-text-dark.png'
-if not _BRANDING_SRC.is_file():
-    raise SystemExit(
-        f"Branding asset not found at {_BRANDING_SRC}. "
-        "Expected packaging/branding/logo-text-dark.png to be "
-        "present in the repo before running the launcher build."
-    )
-branding_datas = [(str(_BRANDING_SRC), 'branding')]
 
 # --- VERSION file ---
 # The repo-root ``VERSION`` file is the single source of truth for the
@@ -121,7 +100,7 @@ a = Analysis(
     [str(LAUNCHER_DIR / 'run_launcher.py')],
     pathex=[str(LAUNCHER_DIR), str(PROJECT_ROOT), str(MANAGER_DIR)],
     binaries=caddy_binaries,
-    datas=branding_datas + version_datas,
+    datas=version_datas,
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
@@ -130,6 +109,7 @@ a = Analysis(
         'django',
         'rest_framework',
         'PIL',
+        *QT_EXCLUDES,
     ],
     noarchive=False,
 )
@@ -180,7 +160,8 @@ coll = COLLECT(
     name='launcher',
 )
 
-# On macOS, produce an .app bundle with a visible dock icon
+# On macOS, produce an .app bundle. LSUIElement True: menu-bar only, no
+# Dock tile (the launcher has no window; the tray is its only face).
 if sys.platform == 'darwin':
     icns_path = SPEC_DIR.parent / 'macos' / 'sethlans.icns'
     icon_arg = str(icns_path) if icns_path.exists() else None
@@ -190,7 +171,7 @@ if sys.platform == 'darwin':
         icon=icon_arg,
         bundle_identifier='com.dryadandnaiad.sethlans',
         info_plist={
-            'LSUIElement': False,
+            'LSUIElement': True,
             'CFBundleShortVersionString': _BUNDLE_VERSION,
             'CFBundleVersion': _BUNDLE_VERSION,
             'LSMinimumSystemVersion': '14.0',

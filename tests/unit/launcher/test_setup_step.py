@@ -65,7 +65,6 @@ def test_saved_setup_starts_the_mode_and_deletes_the_token_file(parts, tmp_path)
         call(ld.STARTING), call(ld.SETUP, port=PORT, reason=None)]
     parts.stop_broadcaster.assert_called_once_with(ctx.params_dir)
     parts.browser.assert_called_once_with(PORT, False, False, "/setup/")
-    ctx.on_ready.assert_called_once()
     assert (ctx.token, ctx.setup_kind, ctx.setup_proc) == ("fresh-token", ld.SETUP_BY_BROWSER, None)
     parts.state.clear_last_failure.assert_called_once()
     parts.state.delete_token.assert_called_once()

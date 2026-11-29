@@ -98,6 +98,7 @@ def test_tray_lazy_import_resolves_from_arbitrary_cwd(tmp_path):
         # gets a no-op rather than launching PySide6.
         "stub = types.ModuleType('shared.tray.app'); "
         "stub.main = lambda: None; "
+        "stub.handle_stop_signal = lambda signum, frame: None; "
         # We rely on the bootstrap inside run_tray.py to put the project
         # root on sys.path FIRST so ``shared`` resolves to the real
         # package; then we override only the deepest leaf module.

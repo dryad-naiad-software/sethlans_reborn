@@ -8,7 +8,7 @@ name: Sethlans Reborn CI
 # additionally handled by docker-test.yml using containerized test
 # images. This workflow covers ONLY the native GitHub-hosted matrix
 # (ubuntu/windows/macos) — catches platform-specific regressions Docker
-# cannot (e.g. Windows path handling, macOS PySide6 splash segfaults,
+# cannot (e.g. Windows path handling, macOS PySide6 tray segfaults,
 # native Linux without containerization) — plus the Angular unit tests
 # and the manager tests against MySQL and MariaDB service containers.
 #

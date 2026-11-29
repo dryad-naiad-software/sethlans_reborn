@@ -11,6 +11,10 @@ import pytest
 pytest.importorskip("PySide6", reason="PySide6 required for the tray")
 pytest.importorskip("pytestqt", reason="pytest-qt required for qapp")
 
+import signal  # noqa: E402
+import sys  # noqa: E402
+
+from shared import run_tray  # noqa: E402
 from shared.tray import app  # noqa: E402
 
 
@@ -24,6 +28,7 @@ def main_deps(mocker, settings_dir):
         "poller": mocker.patch.object(app, "QtStatePoller"),
         "timer": mocker.patch.object(app, "QTimer"),
         "install": mocker.patch.object(app.app_phase, "install"),
+        "first_notice": mocker.patch.object(app.app_phase, "first_notice"),
         "shutdown": mocker.patch.object(app, "_shutdown"),
     }
     return deps
@@ -31,10 +36,14 @@ def main_deps(mocker, settings_dir):
 
 def test_main_starts_the_poller_and_state_timer_in_every_mode(main_deps, settings_dir):
     """6c: the state timer follows the launcher, and the poller (which watches the
-    launcher process) runs in every mode, so a worker-only tray also exits with it."""
+    launcher process) runs in every mode, so a worker-only tray also exits with it. OQ-10:
+    the first phase's notice is queued last, so it comes once the tray is shown."""
     app.main()
     started = [c.args[1] for c in main_deps["timer"].singleShot.call_args_list]
-    assert started == [main_deps["poller"].return_value.start, main_deps["timer"].return_value.start]
+    assert started[:2] == [main_deps["poller"].return_value.start, main_deps["timer"].return_value.start]
+    assert len(started) == 3 and not main_deps["first_notice"].called
+    started[2]()
+    main_deps["first_notice"].assert_called_once()
     main_deps["timer"].return_value.setInterval.assert_called_once_with(app.STATE_POLL_MS)
     main_deps["install"].assert_called_once()
     main_deps["shutdown"].assert_called_once()
@@ -54,6 +63,41 @@ def test_shutdown_runs_even_if_exec_raises(main_deps):
     main_deps["shutdown"].assert_called_once()
 
 
+def test_a_stop_signal_during_exec_still_runs_the_shutdown(qapp, mocker, monkeypatch, settings_dir):
+    """7c concurrency review: SIGTERM (the launcher's terminate() on POSIX) or Ctrl+C,
+    raised while the real event loop runs, ends exec() through the stop timer, so the
+    shutdown runs and a copied setup token leaves the clipboard. (sys.exit in the
+    handler ended the process from inside a Qt slot and skipped the shutdown, and pytest
+    with it, silently; ``sys.exit`` is replaced here so such a handler fails the test.)"""
+    for name in ("_configure_logging", "QSystemTrayIcon", "QtStatePoller", "QObject"):
+        mocker.patch.object(app, name)
+    mocker.patch.object(app.launcher_watch, "init")
+    mocker.patch.object(app, "QApplication", return_value=qapp)
+    for name in ("install", "tick", "first_notice"):
+        mocker.patch.object(app.app_phase, name)
+    cleared = mocker.patch.object(app.clipboard, "clear_copied_token")
+    monkeypatch.setattr(app, "_stop_requested", False)
+    exits = []
+    monkeypatch.setattr(sys, "exit", lambda *args: exits.append(args))
+    raised = getattr(signal, "SIGTERM", signal.SIGINT)
+    previous = {s: signal.getsignal(s) for s in {signal.SIGINT, raised}}
+    guard = []  # only if the stop signal did not end exec()
+    guard_timer = app.QTimer()  # owned and stopped here, so it never quits a later test's qapp
+    guard_timer.setSingleShot(True)
+    guard_timer.timeout.connect(lambda: guard.append("timeout") or qapp.quit())
+    try:
+        run_tray.install_signal_handlers(app.handle_stop_signal)
+        app.QTimer.singleShot(0, lambda: signal.raise_signal(raised))
+        guard_timer.start(2000)
+        app.main()
+    finally:
+        guard_timer.stop()
+        for signum, handler in previous.items():
+            signal.signal(signum, handler)
+    assert (guard, exits) == ([], []) and app._stop_requested
+    cleared.assert_called_once()
+
+
 def test_poller_signals_are_queued_to_the_gui_thread(mocker):
     """6c review F3: the poller thread's signals reach the GUI thread through
     ``Qt.QueuedConnection``, and ``launcher_gone`` quits the tray (FR-19c)."""
@@ -67,8 +111,9 @@ def test_poller_signals_are_queued_to_the_gui_thread(mocker):
 
 
 def test_shutdown_order_and_static_disconnect(mocker):
-    """Shutdown: timer stop, stop_event, join, then the static QObject.disconnect
-    (the instance form raises in PySide6); every step runs even if one fails."""
+    """Shutdown: both timers stop, a copied setup token cleared (6c security low: a quit during
+    SETUP), stop_event, join, then the static QObject.disconnect (the instance form raises
+    in PySide6); every step runs even if one fails."""
     calls = []
     ctx = mocker.Mock()
     timer = mocker.Mock()
@@ -78,11 +123,14 @@ def test_shutdown_order_and_static_disconnect(mocker):
         raise RuntimeError("timer gone")
 
     timer.stop.side_effect = stop_fails
+    stop_timer = mocker.Mock()
+    stop_timer.stop.side_effect = lambda: calls.append("stop_timer")
     ctx.stop_event.set.side_effect = lambda: calls.append("stop")
     ctx.poller.join.side_effect = lambda timeout: calls.append(("join", timeout))
     disconnect = mocker.patch.object(app.QObject, "disconnect", side_effect=lambda p: calls.append("disconnect"))
-    app._shutdown(ctx, timer)
-    assert calls == ["timer", "stop", ("join", 3.0), "disconnect"]
+    mocker.patch.object(app.clipboard, "clear_copied_token", side_effect=lambda: calls.append("clipboard"))
+    app._shutdown(ctx, timer, stop_timer)
+    assert calls == ["timer", "stop_timer", "clipboard", "stop", ("join", 3.0), "disconnect"]
     disconnect.assert_called_once_with(ctx.poller)
 
 

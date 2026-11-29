@@ -16,10 +16,24 @@ worker-only tray also exits with its launcher. Its own notifications
 are not shown: the launcher's state and reason give them
 (``phase.edge_notice``).
 
-Shutdown after ``app.exec()``: the timer stops, then ``stop_event.set()``
--> ``poller.join(timeout=3.0)`` -> ``QObject.disconnect(poller)`` (the
-static form; the zero-arg instance form raises ``TypeError`` in
-PySide6).
+The first phase's notification ("Sethlans is starting" on a normal
+start, ``app_phase.first_notice``) is shown once the event loop runs,
+after the tray icon is shown.
+
+A stop signal (``handle_stop_signal``, installed by ``shared.run_tray``
+for SIGINT and SIGTERM) only sets a flag; the stop timer
+(:data:`STOP_POLL_MS`, GUI thread) sees it and calls ``app.quit()``, so
+``app.exec()`` returns and the shutdown below runs. (``sys.exit`` from the
+handler, which runs inside a Qt slot during ``exec()``, would end the
+process without it.) This covers the launcher's ``terminate()`` on POSIX
+(SIGTERM) and Ctrl+C. On Windows ``terminate()`` is ``TerminateProcess``,
+which no code in the tray can see, so nothing runs there.
+
+Shutdown after ``app.exec()``: the two timers stop, a setup token this tray
+copied leaves the clipboard (``clipboard.clear_copied_token``), then
+``stop_event.set()`` -> ``poller.join(timeout=3.0)`` ->
+``QObject.disconnect(poller)`` (the static form; the zero-arg instance
+form raises ``TypeError`` in PySide6).
 """
 
 from __future__ import annotations
@@ -35,7 +49,7 @@ from PySide6.QtCore import QObject, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from shared.settings_file import get_settings_dir, read_settings, settings_path
-from shared.tray import app_phase, launcher_watch, notifications
+from shared.tray import app_phase, clipboard, launcher_watch, notifications
 from shared.tray import launcher_state as ls
 from shared.tray.notifications import NotificationEvent
 from shared.tray.phase import Phase, read_phase
@@ -46,7 +60,24 @@ logger = logging.getLogger(__name__)
 _DEFAULT_LOOPBACK_PORT = 8088
 _LOOPBACK_KEYS = ("waitress_loopback_port_internal", "loopback_port")
 STATE_POLL_MS = 1000
+# Well inside the launcher's grace for the tray (cascade.TRAY_GRACE_SECONDS, 2 s).
+STOP_POLL_MS = 200
 _TOOLTIP = "Sethlans"
+_stop_requested = False  # set only by handle_stop_signal; read on the GUI thread
+
+
+def handle_stop_signal(signum, frame) -> None:
+    """Signal handler: ask the tray to stop. Sets a flag only (module doc)."""
+    del signum, frame
+    global _stop_requested
+    _stop_requested = True
+
+
+def quit_if_stop_requested(app) -> None:
+    """Stop timer slot: quit the event loop once a stop signal came."""
+    if _stop_requested:
+        logger.info("Tray received a stop signal; shutting down")
+        app.quit()
 
 
 def read_loopback_port(ini: Path) -> int:
@@ -117,10 +148,12 @@ def _guarded(what: str, step, *args, **kwargs) -> None:
         logger.exception("%s failed during shutdown", what)
 
 
-def _shutdown(ctx: _TrayContext, timer: Optional[QTimer] = None) -> None:
-    """Stop the timer and the poller; each step guarded; never raises."""
-    if timer is not None:
-        _guarded("timer.stop()", timer.stop)
+def _shutdown(ctx: _TrayContext, timer: Optional[QTimer] = None, stop_timer: Optional[QTimer] = None) -> None:
+    """Stop the timers, clear a copied token, stop the poller; each step guarded; never raises."""
+    for name, each in (("timer", timer), ("stop_timer", stop_timer)):
+        if each is not None:
+            _guarded(f"{name}.stop()", each.stop)
+    _guarded("clear_copied_token()", clipboard.clear_copied_token)  # a quit during SETUP
     _guarded("stop_event.set()", ctx.stop_event.set)
     poller = ctx.poller
     if poller is not None:
@@ -162,9 +195,13 @@ def main() -> None:
     # cross-thread signals need the loop running).
     QTimer.singleShot(0, ctx.poller.start)
     QTimer.singleShot(0, timer.start)
+    QTimer.singleShot(0, lambda: app_phase.first_notice(ctx))  # after tray.show()
+    stop_timer = QTimer()
+    stop_timer.timeout.connect(lambda: quit_if_stop_requested(app))
+    stop_timer.start(STOP_POLL_MS)
 
     tray.show()
     try:
         app.exec()
     finally:
-        _shutdown(ctx, timer)
+        _shutdown(ctx, timer, stop_timer)

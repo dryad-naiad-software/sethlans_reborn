@@ -124,6 +124,23 @@ def test_a_child_that_ends_is_reported_and_the_rest_runs_on(parts, mocker, tmp_p
     assert ctx.worker is None and ctx.manager is manager
 
 
+@pytest.mark.parametrize("ended, stops_broadcaster", [("manager", True), ("worker", False)])
+def test_a_manager_that_ends_stops_the_broadcaster(parts, mocker, monkeypatch, tmp_path, ended, stops_broadcaster):
+    """6b concurrency review low: a manager that ends in RUNNING no longer leaves the
+    broadcaster advertising it (its params go too); a worker that ends leaves it alone."""
+    mocker.patch.object(running.components, "failure_reason", return_value="stopped")
+    monkeypatch.setattr(supervision, "_broadcaster_supervisor", None)  # restored after the test
+    ctx = _ctx(tmp_path)
+    params = broadcasting(ctx)
+    getattr(ctx, ended).end(1)
+
+    with pytest.raises(QuitRequested):
+        running.run(ctx)
+
+    assert params.exists() is not stops_broadcaster
+    assert (supervision._get_broadcaster_supervisor_for_tests() is None) is stops_broadcaster
+
+
 def test_a_signal_stops_the_running_loop(mocker, tmp_path):
     """Concurrency review #1: SIGTERM/SIGINT (the handler only sets a flag) ends RUNNING
     within a poll, through the loop's quit path."""

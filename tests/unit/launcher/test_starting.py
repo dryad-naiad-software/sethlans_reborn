@@ -133,9 +133,9 @@ def test_a_worker_that_ends(parts, tmp_path, mode, expected):
     pytest.param(ld.SETUP_UNATTENDED, True, False, id="print-url-prints-instead"),
 ])
 def test_enter_running(parts, tmp_path, capsys, setup_kind, print_url, opens):
-    """FR-LN-2 with owner Q5, FR-LN-6: RUNNING clears last_failure, tells the tray, dismisses
-    the splash, opens the dashboard only after an unattended setup (--print-url prints its
-    address instead), and forgets the token."""
+    """FR-LN-2 with owner Q5, FR-LN-6: RUNNING clears last_failure, tells the tray, opens
+    the dashboard only after an unattended setup (--print-url prints its address instead),
+    and forgets the token."""
     ctx = make_ctx(tmp_path, setup_kind=setup_kind, token="t", port=PORT, mode="manager", print_url=print_url)
 
     starting.enter_running(ctx, None)
@@ -143,7 +143,6 @@ def test_enter_running(parts, tmp_path, capsys, setup_kind, print_url, opens):
     assert (f"https://localhost:{PORT}/" in capsys.readouterr().out) is print_url
     parts.state.clear_last_failure.assert_called_once()
     parts.state.write_launcher_state.assert_called_once_with(ld.RUNNING, port=PORT, reason=None)
-    ctx.on_ready.assert_called_once()
     assert ctx.markers_since is not None
     assert parts.browser.called is opens
     assert (ctx.setup_kind, ctx.token) == (None, None)

@@ -47,9 +47,9 @@ def test_reset_offered_only_where_the_launcher_acts_on_it(state):
 
 @pytest.mark.parametrize(("prev", "nxt", "expected"), [
     pytest.param(Phase("STARTING"), Phase("FAILED", reason="DB down"),
-                 ("Sethlans could not start", "DB down"), id="failed-with-reason"),
+                 ("Sethlans stopped on an error", "DB down"), id="failed-with-reason"),
     pytest.param(Phase("STARTING"), Phase("FAILED"),
-                 ("Sethlans could not start", "Open View Logs for details."), id="failed-no-reason"),
+                 ("Sethlans stopped on an error", "Open View Logs for details."), id="failed-no-reason"),
     pytest.param(Phase("FAILED", reason="a"), Phase("FAILED", reason="b"), None, id="still-failed"),
     pytest.param(Phase("STARTING"), Phase("RUNNING", 8080, mode="manager"),
                  ("Sethlans", "Sethlans is running."), id="running"),
@@ -60,8 +60,14 @@ def test_reset_offered_only_where_the_launcher_acts_on_it(state):
     pytest.param(Phase("RUNNING", reason="x", mode="worker"), Phase("RUNNING", mode="worker"), None,
                  id="reason-cleared"),
     pytest.param(Phase("STARTING"), Phase("SETUP", 8080), None, id="setup"),
+    pytest.param(phase.NO_PHASE, Phase("STARTING"), ("Sethlans", "Sethlans is starting."), id="first-starting"),
+    pytest.param(Phase("RUNNING", mode="manager"), Phase("STARTING"), ("Sethlans", "Sethlans is starting."),
+                 id="restart-starting"),
+    pytest.param(Phase("STARTING"), Phase("STARTING", 8080), None, id="still-starting"),
 ])
 def test_edge_notice(prev, nxt, expected):
-    """The launcher's state edges give the tray's notifications (FR-LN-6 reason, FR-LN-1 child ended)."""
+    """The launcher's state edges give the tray's notifications (FR-LN-6 reason, FR-LN-1 child
+    ended; OQ-10: "Sethlans is starting" once per entry into STARTING, in place of the splash;
+    one FAILED title for a failed start and for an unexpected error while running)."""
     notice = phase.edge_notice(prev, nxt)
     assert (notice if notice is None else (notice.title, notice.message)) == expected

@@ -76,6 +76,18 @@ def test_tick_rebuilds_on_a_launcher_state_change(qapp, ctx, settings_dir):
     assert [n.message for n in ctx.notices] == ["Sethlans is running."]
 
 
+def test_starting_notice_is_shown_once(qapp, ctx, settings_dir):
+    """OQ-10: the tray's first phase STARTING gives "Sethlans is starting" once; the
+    state polls that follow, while STARTING stays, show nothing more."""
+    tray = QSystemTrayIcon()
+    write_launcher_state(settings_dir, "STARTING")
+    app_phase.install(ctx, tray, Phase("STARTING"))
+    app_phase.first_notice(ctx)
+    app_phase.tick(ctx, tray)
+    app_phase.tick(ctx, tray)
+    assert [n.message for n in ctx.notices] == ["Sethlans is starting."]
+
+
 def test_tick_never_raises(qapp, ctx, mocker):
     """The state timer must keep running whatever a read does."""
     mocker.patch.object(app_phase.phase_mod, "read_phase", side_effect=RuntimeError("boom"))

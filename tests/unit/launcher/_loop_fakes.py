@@ -55,8 +55,8 @@ def broadcasting(ctx):
 
 
 def make_ctx(tmp_path, **fields) -> LoopContext:
-    """A context on ``tmp_path`` with splash callbacks as mocks."""
+    """A context on ``tmp_path`` with the test's tray PID and its own params folder."""
     values = dict(settings_dir=tmp_path, secret=SECRET, tray_pid_override=TRAY_PID,
-                  params_dir=tmp_path / "params", on_ready=MagicMock(), on_failed=MagicMock())
+                  params_dir=tmp_path / "params")
     values.update(fields)
     return LoopContext(**values)

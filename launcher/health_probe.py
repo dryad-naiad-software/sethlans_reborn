@@ -2,11 +2,11 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Cold-boot health-poll helper for the launcher splash dismissal path.
+"""Cold-boot health-poll helper for the launcher loop.
 
 This module owns the unified ``wait_for_health`` helper used by every
 state of the launcher loop that waits for a child (setup mode, the
-manager, the worker), so one helper drives the splash-dismissal contract.
+manager, the worker), so one helper drives the "is it up" contract.
 
 Contract (FR-3 / FR-5 / NFR-6):
 
