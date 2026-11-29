@@ -183,7 +183,7 @@ class Harness:
         for name, text in _FAKES.items():
             write_tool(self.fakes / name, text)
         self.events = root / "events.log"
-        for name in ("tmp", "proc", "apps"):
+        for name in ("tmp", "proc"):
             (root / name).mkdir()
 
     def shown(self, path: Path) -> str:
