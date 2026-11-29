@@ -3,15 +3,19 @@
 
 # -----------------------------------------------------------------------
 # SECURITY NOTE: Environment variables are visible via `docker inspect`.
-# For stronger secret isolation, use Docker Swarm secrets or Kubernetes
-# secrets. A future enhancement may add support for the _FILE pattern
-# (e.g., SETHLANS_SECURITY_SECRET_KEY_FILE) to read secrets from mounted
-# files.
+# The admin and worker page passwords therefore come from mounted files
+# (SETHLANS_ADMIN_PASSWORD_FILE, SETHLANS_WORKER_UI_PASSWORD_FILE; see
+# the secrets at the end of this file). An external database password
+# can come from one too: SETHLANS_DB_PASSWORD_FILE. The secret key
+# (SETHLANS_SECURITY_SECRET_KEY) and the enrollment keys
+# (SETHLANS_SECURITY_ENROLLMENT_KEY, SETHLANS_WORKER_ENROLLMENT_KEY) have
+# no _FILE form and stay variables.
 # -----------------------------------------------------------------------
 
 # NOTE: SQLite is suitable for single-instance manager deployments only.
 # Do not scale the manager service to multiple replicas with SQLite.
-# A future spec may add PostgreSQL support for multi-instance deployments.
+# For PostgreSQL instead, add docker-compose.postgres.yml (see that file);
+# that overlay still passes the database password as a variable.
 
 services:
   manager:
