@@ -9,8 +9,16 @@ script text. :func:`expand_macros` puts each no-argument ``!macro`` body
 in place of its ``!insertmacro`` line, so a check on a function or section
 sees the commands the installer really runs there; :func:`expand_defines`
 does the same for the scripts' own ``!define`` values.
+:func:`installer_sources` and :func:`installer_text` give the test modules
+one shared reading of ``sethlans.nsi`` and its includes.
 """
 import re
+from functools import lru_cache
+from pathlib import Path
+
+WINDOWS_DIR = Path(__file__).resolve().parents[2] / "packaging" / "windows"
+NSI_PATH = WINDOWS_DIR / "sethlans.nsi"
+INCLUDES = ("installer_helpers.nsh", "unattended_setup.nsh", "install_dir.nsh", "remove_data.nsh")
 
 _MACRO = re.compile(r"^!macro[ \t]+(\w+)[ \t]*\n(.*?)^!macroend\b", re.DOTALL | re.MULTILINE)
 _INSERT = re.compile(r"^[ \t]*!insertmacro[ \t]+(\w+)[ \t]*$", re.MULTILINE)
@@ -32,3 +40,20 @@ def block(text: str, start: str, end: str) -> str:
     match = re.search(pattern, text, re.DOTALL | re.MULTILINE)
     assert match, f"Expected a block starting {start!r}"
     return match.group(1)
+
+
+@lru_cache(maxsize=1)
+def installer_sources() -> str:
+    """sethlans.nsi, then the includes that hold its helpers, setup, install-folder and data-removal code."""
+    raw = NSI_PATH.read_text(encoding="utf-8")
+    texts = [raw]
+    for name in INCLUDES:
+        assert f'!include "{name}"' in raw, f"sethlans.nsi does not include {name}"
+        texts.append((WINDOWS_DIR / name).read_text(encoding="utf-8"))
+    return "\n".join(texts)
+
+
+@lru_cache(maxsize=1)
+def installer_text() -> str:
+    """:func:`installer_sources` with its no-argument macros and its defines expanded."""
+    return expand_defines(expand_macros(installer_sources()))

@@ -80,8 +80,11 @@ def _skipped_problems(answer: dict, skipped: bool) -> list[str]:
     return []
 
 
-def result_problems(code: int, stdout: bytes, *, skipped: bool) -> list[str]:
-    """``--setup --answers`` result: exit 0 and one JSON line, saved or (``skipped``) skipped (FR-UA-5)."""
+def result_problems(code: int, stdout: bytes, *, skipped: bool, mode: str = "manager") -> list[str]:
+    """``--setup --answers`` result: exit 0 and one JSON line, saved or (``skipped``) skipped (FR-UA-5).
+
+    The launcher's ``--setup-result`` file has the same one line (``tools/install_smoke.py``)."""
+    expected = dict(SAVED_RESULT, mode=mode)
     problems = [] if code == 0 else [f"exit code {code}, expected 0"]
     lines = stdout.decode("utf-8", errors="replace").splitlines()
     if len(lines) != 1:
@@ -92,9 +95,9 @@ def result_problems(code: int, stdout: bytes, *, skipped: bool) -> list[str]:
         return problems + [f"the result line is not JSON: {exc}"]
     if not isinstance(answer, dict):
         return problems + ["the result line is not a JSON object"]
-    core = {key: answer.get(key) for key in SAVED_RESULT}
-    if core != SAVED_RESULT or set(answer) - set(SAVED_RESULT) - {"skipped"}:
-        problems.append(f"the result is {answer!r}, expected {SAVED_RESULT!r}"
+    core = {key: answer.get(key) for key in expected}
+    if core != expected or set(answer) - set(expected) - {"skipped"}:
+        problems.append(f"the result is {answer!r}, expected {expected!r}"
                         + (" with 'skipped'" if skipped else ""))
     return problems + _skipped_problems(answer, skipped)
 

@@ -180,8 +180,6 @@ manager/sethlans.ini
 manager/sethlans.ini.lock
 manager/tls/
 manager/bin/
-**/topology.json
-**/.setup_complete
 **/broadcaster_params.json
 manager/caddy/
 worker/.dev-data/

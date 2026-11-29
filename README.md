@@ -38,7 +38,7 @@ Sethlans started as a Blender render farm. It is becoming a farm for **both Blen
 - **The artist's project is never modified.** Sethlans never changes the archive on the share or anything in it. Everything the farm needs (render queue settings, console variables, warm-up, file overlays) is applied to the worker's local copy, and each job's changes stay separate from every other job's.
 - **Automatic warm-up.** The first render of a project on a node runs a warm-up pass so shader and kernel compilation does not happen mid-render.
 - **Validation beyond exit codes.** Workers check render logs for cancelled compilations, memory-budget warnings, and GPU driver errors, and confirm the expected frame count before reporting success.
-- **Any GPU vendor.** NVIDIA is preferred on Linux, but nodes render with whatever GPU they have. AMD is supported, though Unreal's AMD support on Linux is still being tested.
+- **Any GPU vendor.** Nodes render with whatever GPU they have. AMD is supported, though Unreal's AMD support on Linux is still being tested.
 - **Per-shot timing records.** Render time per shot, node, GPU, and engine build is recorded so later versions can balance jobs by measured cost instead of frame count.
 
 ### Rollout
@@ -127,6 +127,7 @@ It also shows state-change notifications ("Sethlans is starting", "Sethlans is r
 - **Linux (GNOME):** GNOME 46+ on Wayland does not render tray icons natively. Install the [**AppIndicator and KStatusNotifierItem Support**](https://extensions.gnome.org/extension/615/appindicator-support/) GNOME Shell extension and enable it; the Sethlans tray icon will then appear in the top-right panel. KDE Plasma works out of the box — no extension required. X11 sessions (including XRDP) also work out of the box.
 - **Windows 11:** by default, tray icons are hidden in the overflow flyout (the caret/chevron to the left of the clock). To keep Sethlans always visible, drag the icon from the flyout onto the taskbar tray, or toggle it on under **Settings → Personalization → Taskbar → Other system tray icons**.
 - **macOS:** both the launcher app (`Sethlans.app`) and the tray helper run menu-bar-only (`LSUIElement=true` in their `Info.plist`). Sethlans appears in the right side of the menu bar and intentionally has no Dock icon, no App Switcher entry, and no window on launch.
+- **Headless Linux:** with no display (neither `DISPLAY` nor `WAYLAND_DISPLAY` set) there is no tray; the launcher logs one line saying so and carries on. Stop Sethlans with a stop signal (SIGTERM, or Ctrl+C / SIGINT in its terminal). To reset setup, stop it first, then run `sethlans --reset-setup`. The setup page and the worker page stay reachable on the LAN.
 
 ---
 
@@ -177,7 +178,150 @@ All endpoints are under `/api/`. Interactive Swagger documentation is available 
 
 ### Option A: Native Installer
 
-No installers have been released yet while the project is in alpha; build one yourself (see [Building Native Installers](#building-native-installers)). Releases will appear on the [Releases](https://github.com/dryad-naiad-software/sethlans_reborn/releases) page. The installer bundles the launcher, manager, worker, and tray helper into a single app. On first run, Sethlans opens the setup page in your browser, where you choose manager, worker or both, create the admin account and pick the data folder.
+No installers have been released yet while the project is in alpha; build one yourself (see [Building Native Installers](#building-native-installers)). Releases will appear on the [Releases](https://github.com/dryad-naiad-software/sethlans_reborn/releases) page. The installer bundles the launcher, manager, worker, and tray helper into a single app. On first run, Sethlans opens the setup page in your browser, where you choose manager, worker or both, create the admin account and pick the data folder. To set up with no page, see [Unattended install](#unattended-install).
+
+The installers build as `sethlans-<version>-windows-x64.exe`, `sethlans-<version>-linux-x64.run` and `sethlans-<version>-macos-arm64.dmg`.
+
+#### Unattended install
+
+Setup can run with no setup page, from an INI answers file. It applies the same checks and writes the same `sethlans.ini` as the page. It sets up the account that runs it; each account has its own settings folder (`%LOCALAPPDATA%\Sethlans`, `~/Library/Application Support/Sethlans` or `~/.local/share/sethlans`).
+
+The launcher does it with `--setup-file <path>`. With `--setup-only` it exits after setup; without it, Sethlans starts once setup is saved. `--setup-result <file>` writes the result as one JSON object, `{"ok", "mode", "errors"}`, plus `"skipped"` when nothing was applied; the file must not exist yet. The installers below call the same command for you.
+
+Exit codes: **0** saved, or skipped; **1** the answers, or a file they name, were refused; **2** any other failure or refusal. The reasons go to `logs/unattended-setup.log` in the settings folder. A refusal before setup itself starts (the Windows SYSTEM account, Sethlans already running for this account, a result file that cannot be created) goes only to the result file and stderr.
+
+##### The answers file
+
+An example for a worker-only machine:
+
+```ini
+[setup]
+mode = worker
+
+[paths]
+data_dir = /home/render/sethlans-data
+
+[worker]
+manager_url = https://manager.example.lan:8080
+enrollment_key_file = /home/render/sethlans-secrets/enrollment_key
+ui_password_file = /home/render/sethlans-secrets/worker_page_password
+compute = gpu
+cards = all
+```
+
+Every section and key:
+
+| Key | Modes | Meaning |
+|---|---|---|
+| `[setup] mode` | all | `manager`, `manager_worker` or `worker`. Required. |
+| `[paths] data_dir` | all | The data folder, an absolute path, with the same rules as on the setup page. Required. |
+| `[server] host` | manager modes | Bind address: `0.0.0.0`, `127.0.0.1` or an address of this machine. Required. |
+| `[server] port` | manager modes | The manager's HTTPS port, 1024-65535, free on that address. Required. |
+| `[database] engine` | manager modes | `sqlite` (default), `postgresql` or `mysql` (MySQL and MariaDB). |
+| `[database] name` | manager modes | SQLite: an absolute database file path (optional; default in the data folder). PostgreSQL and MySQL: the database name (required). |
+| `[database] host`, `port`, `user` | manager modes | The database server, for PostgreSQL and MySQL. `port` defaults to 5432 or 3306. |
+| `[database] password` | manager modes | The database password. Empty keeps the stored one. |
+| `[database] tls` | manager modes | Use TLS to the database. Default: on unless the host is this machine. |
+| `[database] tls_ca_file` | manager modes | Absolute path of the CA file. Needed for MySQL with TLS, and for PostgreSQL `verify-full` or `verify-ca`. |
+| `[database] tls_mode` | manager modes | PostgreSQL only: `verify-full` (default), `verify-ca` or `require`. |
+| `[admin] username`, `email` | manager modes | The first admin account. `username` is required unless `keep_existing` is true; `email` is optional. |
+| `[admin] password` \| `password_file` \| `password_hash` | manager modes | The admin password, inline, in a file, or as a hash from `run_manager --hash-password`. Give exactly one, unless `keep_existing` is true. |
+| `[admin] keep_existing` | manager modes | `true` keeps the database's admin accounts and makes none; the database must already have one. |
+| `[admin] replace_password` | manager modes | `true` when `username` already exists in the database: its password is replaced. Without it, setup is refused. |
+| `[worker] compute` | worker modes | `cpu`, `gpu` or `cpu_gpu`. Required. |
+| `[worker] cards` | worker modes | `none`, `all`, or a comma list of card keys (`pci:0000:01:00.0`, as the worker logs them). GPU rendering needs at least one card; cards of one brand only. |
+| `[worker] combine` | worker modes | Combine GPUs; needs two or more cards. |
+| `[worker] unreal_enabled` | worker modes | Turn on Unreal Engine rendering on this worker. |
+| `[worker] ui_password` \| `ui_password_file` | worker modes | The worker page password. Required unless the worker already has one. |
+| `[worker] manager_url` | `worker` | The manager, as `https://host` or `https://host:port` (port 8080 when none is given). |
+| `[worker] enrollment_key` \| `enrollment_key_file` | `worker` | The manager's enrollment key (16 letters and digits). |
+| `[manager] name` | `worker` | The manager's name, saved with the enrollment. Optional. |
+| `[manager] keep_enrollment` | `worker` | `true` keeps the worker's current enrollment instead of `manager_url` and the key. |
+| `[launcher] start_at_login` | all | Reserved for a later start-at-login option; written to `sethlans.ini`, not used yet. |
+
+"Manager modes" are `manager` and `manager_worker`; "worker modes" are `manager_worker` and `worker`. Keys of a section the mode does not use are ignored. True/false keys take `true`/`false`, `yes`/`no`, `on`/`off` or `1`/`0`, and default to false unless the table says otherwise.
+
+- **Unknown names are refused**, so a misspelt key never goes unnoticed. There is no `[DEFAULT]` section, and `%` is a plain character.
+- **Environment variables** `SETHLANS_SETUP_{SECTION}_{KEY}` override the file, e.g. `SETHLANS_SETUP_ADMIN_PASSWORD_FILE`. Setting one key of a group (`password`, `password_file`, `password_hash`) replaces the file's whole group. They still need an answers file to run.
+- **A password hash instead of a password:** `run_manager --hash-password` reads one password line on stdin, checks it against the password rules and prints a `pbkdf2_sha256$` hash for `[admin] password_hash`. In an install it is `bin/manager/run_manager` (Windows `bin\manager\run_manager.exe`, which has no console: pipe the password in and redirect the hash out). Only the admin password has a hash form.
+- **`*_file` secrets** must be absolute paths. Each holds one secret, UTF-8, at most 8 KiB; one trailing line ending is dropped. Inline values lose surrounding spaces, so a secret that starts or ends with a space needs a `*_file`.
+
+##### File safety
+
+The answers file and every `*_file` it names are refused unless only you, Administrators, SYSTEM or TrustedInstaller can own, change or read them (Linux and macOS: you or root). The folder holding each one must not be changeable by anyone else.
+
+- **Linux and macOS:** the file owned by you or root with no group or other permissions (`chmod 600`), in a folder you or root own that is not group- or other-writable.
+- **Windows:** a folder that lets Users or Authenticated Users add or change files is refused. That includes a file directly in `C:\` and most new folders on a second drive. A folder in your own user profile normally passes.
+- **Links and cloud files are refused:** a link, junction or other reparse point at the file's path is never followed. Files in OneDrive are usually cloud placeholders (reparse points), so keep the answers file outside OneDrive. Shared folders that other accounts can write to are refused by the folder rule.
+
+##### Running it again
+
+- **Setup already finished:** nothing is applied, the answers file is not read, and the exit code is 0 with `"skipped"`.
+- **The same file twice:** after a successful run, the file's path and SHA-256 go to `setup/answers_used`. The same file is skipped from then on, even after Reset setup and even with new `SETHLANS_SETUP_*` values, because that check runs before the variables are read. To apply answers again, run Reset setup (`--reset-setup`, with Sethlans stopped), then use an edited file.
+- **Delete the answers file afterwards.** It holds secrets, and Sethlans never changes, moves or copies it; the log warns about it. Delete the `*_file` secrets too.
+
+##### Windows
+
+```
+sethlans-<version>-windows-x64.exe /S /SETUP_FILE=C:\Users\<you>\SethlansSetup\answers.ini
+```
+
+- **Run it as the account that will use Sethlans.** The installer runs elevated, and the account running it is the one set up, so that account must be an administrator. The SYSTEM account is refused (exit 2, nothing installed), so deployment tools that install as SYSTEM need the two-step method below.
+- **Exit codes:** 0 installed and set up (or setup skipped), 1 installed but the answers were refused, 2 any other failure or refusal. Exit 2 with nothing installed means the install was refused before it began: the SYSTEM account, an account that could not be checked, a bad `/SETUP_FILE` path, an install folder outside Program Files, or an install folder that is a link or junction.
+- **The log** is `%LOCALAPPDATA%\Sethlans\logs\unattended-setup.log` for the account set up. Without `/S`, the installer's details list the reasons too.
+- **Use a local path.** The elevated installer does not see your mapped drive letters, and on a share the permissions checked are the file server's. Copy an answers file from a share to a local folder only you can change first.
+- **Program Files only.** Sethlans installs only under Program Files (`C:\Program Files\Sethlans` by default, or a folder under it with `/D=`, which must come last and be unquoted, even with spaces). The data folder is a separate setup choice and can be on any drive.
+- **Sethlans is not started.** Start it from the Start Menu as yourself afterwards.
+- **Another account (two steps).** Install as an administrator without `/SETUP_FILE`. Then, signed in as the other account, run the launcher from `cmd`:
+
+  ```
+  start /wait "" "C:\Program Files\Sethlans\bin\launcher\run_launcher.exe" --setup-file C:\Users\<them>\answers.ini --setup-only --setup-result C:\Users\<them>\setup-result.json
+  echo %ERRORLEVEL%
+  ```
+
+  `start /wait` is needed because the launcher has no console. Leave out `--setup-only` to start Sethlans right after setup.
+- **Firewall.** The installer adds three inbound rules: "Sethlans Manager (Caddy)", "Sethlans Discovery (UDP 8082)" and "Sethlans Worker Page (Caddy)". They cover networks Windows classes as Private or Domain, not Public. If the network is trusted, set it to Private in Windows. Otherwise, if you must allow a Public network, change each rule by hand from an elevated prompt and limit it to your local subnet, for example:
+
+  ```
+  netsh advfirewall firewall set rule name="Sethlans Manager (Caddy)" new profile=private,domain,public remoteip=localsubnet
+  ```
+
+  Public is off by default because Windows treats those networks as untrusted. Each install deletes and re-adds the rules, so the change is lost on the next install.
+
+##### Linux
+
+```bash
+sudo ./sethlans-<version>-linux-x64.run -- --setup-file=/abs/path/answers.ini --user=<name>
+```
+
+- **Script options go after `--`;** the `.run` takes its own options before it. `--user` defaults to the account that ran `sudo`; root is used only as `--user=root`.
+- **The account must be able to read the file;** the installer checks that before it installs anything. Paths must be plain printable ASCII.
+- **Setup runs as that account through `runuser -l`,** in its own login environment, so its `XDG_DATA_HOME` decides where the settings go. `SETHLANS_SETUP_*` variables do not get through; put every answer in the file or in `*_file` secrets.
+- **An account with a no-login shell** (such as `/usr/sbin/nologin`) cannot be set up, or have its data removed, this way.
+- **A failed setup fails the install** with the launcher's exit code. The program stays installed; the log is `~<name>/.local/share/sethlans/logs/unattended-setup.log`. Once set up, the account starts Sethlans with `sethlans`.
+- **Install folder:** `--prefix=<path>` (default `/opt/sethlans`). The folder and every parent up to `/` must be owned by root and not group- or other-writable. On a standard system the default qualifies. Where `/opt` (or any other parent) is group- or other-writable, the installer refuses it; pass an absolute `--prefix=<path>` (after `--`) to a folder whose whole chain is root-owned and not group- or other-writable.
+- **Firewall:** open 8080/tcp on a manager (or your `[server] port`) and 8081/tcp (the worker page) on a worker. A worker needs 8082/udp only while it looks for managers by their broadcast: when the setup page lists managers, or when it enrolls at start from `SETHLANS_WORKER_ENROLLMENT_KEY` without `SETHLANS_MANAGER_HOST` and `SETHLANS_MANAGER_PORT`. A worker set up unattended with `manager_url` does not. Open them to your LAN only, not to everyone. With ufw: `sudo ufw allow from <LAN subnet> to any port 8080 proto tcp` (the same for `8081 proto tcp` and `8082 proto udp`). With firewalld, add the ports to a zone that holds only your LAN, not the default zone: `sudo firewall-cmd --permanent --zone=<LAN zone> --add-port=8080/tcp`, then `sudo firewall-cmd --reload`.
+
+##### macOS
+
+```bash
+/Applications/Sethlans.app/Contents/MacOS/sethlans --setup-file /path/to/answers.ini
+```
+
+Add `--setup-only` to stop after setup, and `--setup-result <file>` for the result. The log is `~/Library/Application Support/Sethlans/logs/unattended-setup.log`.
+
+#### Uninstall
+
+Sethlans's settings and data are kept by default. Removing them is a separate choice, and removes only Sethlans's own files of **one account**: the account it runs as.
+
+- **Windows:** in the uninstaller, tick "Also remove the Sethlans settings and data of `<account>`" (unticked by default). Silent: `"C:\Program Files\Sethlans\uninstall.exe" /S /REMOVE_DATA=1`. Run like that, the uninstaller copies itself to `%TEMP%` and returns at once, so a script can neither wait for it nor read its exit code. To wait, copy `uninstall.exe` out of the install folder to a folder only you can write, such as your own `%TEMP%` (the copy runs elevated), and run the copy with `/S /REMOVE_DATA=1 _?=C:\Program Files\Sethlans` (`_?=` last and unquoted).
+- **Linux:** `sudo /opt/sethlans/uninstall.sh --remove-data`, for the account that ran `sudo` or `--user=<name>`. Without `--remove-data` only the program files go.
+- **macOS:** there is no uninstaller. Quit Sethlans from the menu bar, run `/Applications/Sethlans.app/Contents/MacOS/sethlans --remove-data` to remove your data, then delete `/Applications/Sethlans.app`. By hand instead, delete `~/Library/Application Support/Sethlans` and, if you chose another data folder, its `manager/`, `worker/` and `.sethlans-data`.
+- **Any account, any OS:** the launcher's own command, run as that account with Sethlans stopped: `sethlans --remove-data` (Windows: `start /wait "" "C:\Program Files\Sethlans\bin\launcher\run_launcher.exe" --remove-data --remove-data-result <new file>`). Use it to remove another account's data before uninstalling. It is refused while Sethlans runs and as the Windows SYSTEM account.
+
+What goes: in the data folder, `manager/`, `worker/` and the `.sethlans-data` marker; in the settings folder, `sethlans.ini`, the locks, `setup/`, `logs/`, `manager/`, `worker/`, the tray's marker files and an earlier setup's leftovers. Each folder is then removed only if it is empty. Anything else stays, and the command lists what it removed and what it left, with the reason. A folder that is a link, is owned or changeable by another account, or shows no sign of being Sethlans's is not touched.
+
+`--remove-data` exits 0 when done (files that are not Sethlans's may stay), 1 when something could not be removed or was refused, and 2 when the whole run was refused. It uses `SETHLANS_SETTINGS_DIR` when set; the uninstallers clear it, so they always use the account's own settings folder. A `sethlans.ini` that `SETHLANS_SETTINGS_FILE` puts outside the settings folder is not removed.
 
 ### Option B: Docker (server deployment)
 

@@ -14,7 +14,7 @@
 ; choice made at setup and can be on any drive.
 ;
 ; The check runs in .onVerifyInstDir (the directory page will not go on),
-; in .onInit for silent installs (/D= skips the page) before the upgrade
+; in .onInit for every install (/D= skips the page in silent mode) before the upgrade
 ; path removes anything, and again first thing in the Core section.
 
 !define INSTALL_DIR_REFUSED "Sethlans installs only under Program Files, where only administrators can change its programs. Your data folder is chosen separately during setup and can be on any drive."
@@ -30,12 +30,16 @@ Function InstallDirProblem
   Push $3
   Push $4
   StrCpy $0 ""
+  ; 0 is a failure; a length of NSIS_MAX_STRLEN or more means the buffer was
+  ; too small and holds no path. Either way the folder is refused.
   System::Call 'kernel32::GetFullPathName(t "$INSTDIR", i ${NSIS_MAX_STRLEN}, t .r1, p 0) i .r3'
   ${If} $3 = 0
+  ${OrIf} $3 >= ${NSIS_MAX_STRLEN}
     StrCpy $1 ""
   ${EndIf}
   System::Call 'kernel32::GetFullPathName(t "$PROGRAMFILES64", i ${NSIS_MAX_STRLEN}, t .r2, p 0) i .r3'
   ${If} $3 = 0
+  ${OrIf} $3 >= ${NSIS_MAX_STRLEN}
     StrCpy $2 ""
   ${EndIf}
   ; One trailing backslash goes, so "<Program Files>\" is not a folder under it.
@@ -85,11 +89,17 @@ Function .onVerifyInstDir
 FunctionEnd
 
 ; Refuse a folder that is not allowed: the reason, exit code 2, nothing
-; installed or removed. Clobbers $0.
+; installed or removed. When a Sethlans install is registered (in .onInit
+; the folder starts as its folder), say to uninstall it first. Clobbers $0
+; and $1. PRODUCT_UNINST_KEY comes from sethlans.nsi at insertion.
 !macro REFUSE_INSTALL_DIR
   Call InstallDirProblem
   Pop $0
   ${If} $0 != ""
+    ReadRegStr $1 HKLM "${PRODUCT_UNINST_KEY}" "UninstallString"
+    ${If} $1 != ""
+      StrCpy $0 "$0 If Sethlans is already installed outside Program Files, uninstall it first, then run this installer again."
+    ${EndIf}
     DetailPrint "$0"
     MessageBox MB_OK|MB_ICONSTOP "$0" /SD IDOK
     SetErrorLevel 2

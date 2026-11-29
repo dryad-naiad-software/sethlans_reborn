@@ -176,9 +176,15 @@ echo "=== 5/6 PyInstaller: launcher ==="
 echo "=== Setup-mode smoke ==="
 .venv-build/bin/python tools/setup_smoke.py --bin-root "${DIST_ROOT}"
 
-# The end-to-end install smoke (tools/install_smoke.py) still drives
-# the old wizard; it is left out of the build until it is rewritten for
-# setup mode.
+# Install smoke: tools/install_smoke.py, the same script CI runs. It
+# starts the frozen launcher with --setup-file (no --setup-only) in a
+# scratch folder of its own (its own per-user folders and free ports,
+# never the real Sethlans folders) and follows it to RUNNING: health and
+# the worker page over HTTPS through Caddy, the admin login, the setup
+# log, then a second start that skips the used answers file. Without a
+# display the launcher takes the headless no-tray path.
+echo "=== Install smoke ==="
+.venv-build/bin/python tools/install_smoke.py --bin-root "${DIST_ROOT}"
 
 echo "=== 6/6 .run installer (v$BUILD_VERSION) ==="
 bash "$RUN_SCRIPT" "$BUILD_VERSION"

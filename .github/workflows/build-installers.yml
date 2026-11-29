@@ -110,11 +110,16 @@ jobs:
         run: |
           # Caddy is in _internal/ per PyInstaller 6.x layout (binaries land
           # in the contents_directory, not next to the entry-point exe).
-          if (-not (Test-Path "dist\launcher\_internal\caddy.exe")) {
-            Write-Error "dist\launcher\_internal\caddy.exe not present — launcher.spec Caddy inclusion is broken (PyInstaller 6.x places binaries under _internal/)"
-            exit 1
+          # The launcher's Caddy fronts the manager, the worker's its own
+          # page; sethlans.nsi ties a firewall rule to each (FR-IN-2).
+          foreach ($bundle in 'launcher', 'worker') {
+            $caddy = "dist\$bundle\_internal\caddy.exe"
+            if (-not (Test-Path $caddy)) {
+              Write-Error "$caddy not present — $bundle.spec Caddy inclusion is broken (PyInstaller 6.x places binaries under _internal/)"
+              exit 1
+            }
+            Write-Host "Caddy bundled: $caddy"
           }
-          Write-Host "Caddy bundled: dist\launcher\_internal\caddy.exe"
 
       # --- Smoke Tests (FR-20) ---
       - name: Smoke test — Launcher --version
@@ -191,6 +196,19 @@ jobs:
         shell: pwsh
         run: |
           python tools/setup_smoke.py --bin-root dist
+
+      # Install smoke: tools/install_smoke.py runs the frozen launcher's
+      # unattended setup (--setup-file, no --setup-only) in a scratch
+      # folder (its own per-user folders, free ports) through to RUNNING:
+      # health and the worker page over HTTPS through Caddy, the admin
+      # login, the setup log and answers_used, then a second start that
+      # skips the used answers file. Local builds run the same script.
+      # Its own watchdog is 900 s; the step timeout is the backstop.
+      - name: Install smoke
+        timeout-minutes: 17
+        shell: pwsh
+        run: |
+          python tools/install_smoke.py --bin-root dist
 
       - name: Smoke test — Worker starts
         shell: pwsh
@@ -519,6 +537,16 @@ jobs:
         run: |
           python tools/setup_smoke.py --bin-root "${SMOKE_BIN}" --launcher-dir dist/launcher
 
+      # Install smoke (see the Windows job), against the app installed
+      # from the DMG: the launcher is the .app's Contents/MacOS/sethlans,
+      # the other components its Contents/Resources/bin (#236). macOS has
+      # no installer-level setup, so this is where --setup-file is taken
+      # through to RUNNING (FR-IN-4).
+      - name: Install smoke
+        timeout-minutes: 17
+        run: |
+          python tools/install_smoke.py --bin-root "${SMOKE_BIN}" --launcher-dir "${SMOKE_APP}/Contents/MacOS"
+
       - name: Notarize DMG
         if: >-
           (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
@@ -697,6 +725,13 @@ jobs:
         run: |
           python tools/setup_smoke.py --bin-root dist
 
+      # Install smoke (see the Windows job). There is no display here, so
+      # the launcher takes the headless no-tray path.
+      - name: Install smoke
+        timeout-minutes: 17
+        run: |
+          python tools/install_smoke.py --bin-root dist
+
       # --- GPG signing (conditional) ---
       - name: Import GPG key
         if: >-
@@ -743,11 +778,128 @@ jobs:
           if-no-files-found: warn
 
   # ---------------------------------------------------------------
+  # Real install: the built installers on fresh runners
+  # ---------------------------------------------------------------
+  # Each job installs the artifact its build job uploaded on a runner of
+  # its own, so no build or smoke step has touched Program Files, the
+  # firewall or the runner account's per-user Sethlans folder first. The
+  # checks change the whole machine, so they live in tools/ci/ and run on
+  # throwaway GitHub-hosted runners only. The scripts need the checkout
+  # and Python (stdlib only: tools/ci/install_check_files.py makes the
+  # owner-only answers files with shared.owner_only_acl).
+  install-check-windows:
+    name: Real install — Windows
+    needs: build-windows
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Download Windows installer
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-installer
+          path: ${{ runner.temp }}/installer
+
+      - name: Find the installer
+        shell: pwsh
+        run: |
+          $found = @(Get-ChildItem -Path "$env:RUNNER_TEMP\installer" -Filter 'sethlans-*-windows-x64.exe')
+          if ($found.Count -ne 1) { throw "expected one installer in the windows-installer artifact, found $($found.Count)" }
+          "INSTALL_CHECK_INSTALLER=$($found[0].FullName)" >> $env:GITHUB_ENV
+
+      # SYSTEM refusal (exit 2, nothing installed), bad answers (exit 1),
+      # a Block rule on the lower-cased manager Caddy path removed by the
+      # install, then the silent manager_worker install (exit 0, the save
+      # logged, sethlans.ini finished, the answers file unchanged, the
+      # three FR-IN-2 rules private and domain only). The script's own
+      # limits (120 s SYSTEM run, 2 x 600 s installs) total 22 min, so
+      # they fire first and print the logs; this is the backstop.
+      - name: Real install — refusals and silent install
+        timeout-minutes: 30
+        shell: pwsh
+        run: ./tools/ci/install_check_win_install.ps1 -Installer $env:INSTALL_CHECK_INSTALLER
+
+      # The installed launcher: health and the admin login through Caddy;
+      # the listeners on TCP 8080, TCP 8081 and UDP 8082 belong to the
+      # programs of the Sethlans firewall rules; stopped by its PID tree.
+      - name: Real install — the installed launcher runs
+        timeout-minutes: 10
+        shell: pwsh
+        run: ./tools/ci/install_check_win_run.ps1
+
+      # uninstall.exe /S /REMOVE_DATA=1 with a foreign file in the data
+      # folder and a decoy SETHLANS_SETTINGS_DIR: only Sethlans's own
+      # data, the firewall rules and Program Files\Sethlans go.
+      - name: Real install — silent uninstall with data removal
+        timeout-minutes: 10
+        shell: pwsh
+        run: ./tools/ci/install_check_win_uninstall.ps1
+
+  install-check-linux:
+    name: Real install — Linux
+    needs: build-linux
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python ${{ env.PYTHON_VERSION }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Download Linux installer
+        uses: actions/download-artifact@v8
+        with:
+          name: linux-installer
+          path: ${{ runner.temp }}/installer
+
+      - name: Find the installer
+        run: |
+          shopt -s nullglob
+          found=("${RUNNER_TEMP}"/installer/sethlans-*-linux-x64.run)
+          if [ "${#found[@]}" -ne 1 ]; then
+            echo "expected one .run in the linux-installer artifact, found ${#found[@]}"
+            exit 1
+          fi
+          echo "INSTALL_CHECK_INSTALLER=${found[0]}" >> "$GITHUB_ENV"
+
+      # The install folder: /opt/sethlans when /opt's whole chain is
+      # root-only, else the first of /srv, /usr/local, /usr/lib, /var/opt
+      # that is (every level's owner and mode are printed; on GitHub's
+      # image /opt is not, and the .run must refuse it). Then AC-11: a
+      # group-writable answers file is refused (exit 1, setup not
+      # finished); then sudo ./x.run -- --prefix=<it>
+      # --setup-file=<0600 file> --user=runner (exit 0, the save logged,
+      # sethlans.ini finished, the file unchanged).
+      - name: Real install — refusal and unattended install
+        timeout-minutes: 20
+        run: bash tools/ci/install_check_linux_install.sh "${INSTALL_CHECK_INSTALLER}"
+
+      # The installed launcher with no display (no tray): health and the
+      # admin login through Caddy; stopped with SIGTERM to its PID.
+      - name: Real install — the installed launcher runs
+        timeout-minutes: 10
+        run: bash tools/ci/install_check_linux_run.sh
+
+      # uninstall.sh --remove-data --user=runner with a foreign file in the
+      # data folder: only Sethlans's own data and the install go.
+      - name: Real install — uninstall with data removal
+        timeout-minutes: 10
+        run: bash tools/ci/install_check_linux_uninstall.sh
+
+  # ---------------------------------------------------------------
   # Release: create GitHub Release on tag push
   # ---------------------------------------------------------------
   release:
     name: Create GitHub Release
-    needs: [build-windows, build-macos, build-linux]
+    needs: [build-windows, build-macos, build-linux, install-check-windows, install-check-linux]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/v')
     environment: release

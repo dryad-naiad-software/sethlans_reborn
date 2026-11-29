@@ -139,10 +139,6 @@ echo "=== 4/6 PyInstaller: tray_helper ==="
 echo "=== 5/6 PyInstaller: launcher ==="
 "$VENV_PYI" packaging/pyinstaller/launcher.spec --noconfirm --clean 2>&1 | tail -3
 
-# The end-to-end install smoke (tools/install_smoke.py) still drives
-# the old wizard; it is left out of the build until it is rewritten for
-# setup mode.
-
 echo "=== 6/6 DMG (v$BUILD_VERSION) ==="
 bash "$DMG_SCRIPT" "$BUILD_VERSION"
 
@@ -173,6 +169,19 @@ ditto "$SMOKE_DIR/mnt/Sethlans.app" "$SMOKE_DIR/Sethlans.app"
 hdiutil detach "$SMOKE_DIR/mnt" -force >/dev/null
 .venv-build/bin/python tools/setup_smoke.py \
   --bin-root "$SMOKE_DIR/Sethlans.app/Contents/Resources/bin" --launcher-dir dist/launcher
+
+# Install smoke: tools/install_smoke.py, the same script CI runs, against
+# the same app copied out of the DMG. It starts the launcher
+# (Contents/MacOS/sethlans) with --setup-file (no --setup-only) in a
+# scratch folder of its own (its own per-user folders and free ports,
+# never the real Sethlans folders) and follows it to RUNNING: health and
+# the worker page over HTTPS through Caddy, the admin login, the setup
+# log, then a second start that skips the used answers file. macOS has no
+# installer-level setup, so this is where --setup-file reaches RUNNING.
+echo "=== Install smoke (from the DMG) ==="
+.venv-build/bin/python tools/install_smoke.py \
+  --bin-root "$SMOKE_DIR/Sethlans.app/Contents/Resources/bin" \
+  --launcher-dir "$SMOKE_DIR/Sethlans.app/Contents/MacOS"
 rm -rf "$SMOKE_DIR"
 trap - EXIT
 

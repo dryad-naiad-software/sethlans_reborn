@@ -4,10 +4,9 @@
 
 """General helpers shared by the build-time smoke tools in ``tools/``.
 
-Used by ``setup_smoke.py`` and the install-smoke tools
-(``install_smoke.py``, ``_install_smoke_driver.py``,
-``_install_smoke_liveness.py``). Stdlib only at import time; ``psutil``
-is imported where a process tree is ended.
+Used by ``setup_smoke.py`` and ``install_smoke.py`` with their helper
+modules. Stdlib only at import time; ``psutil`` is imported where a
+process tree is ended.
 
 Every HTTP helper goes through one opener with no proxy (the smokes
 only talk to loopback) and no redirects (an answer is the one from the
@@ -24,7 +23,6 @@ import ssl
 import subprocess
 import sys
 import threading
-import time
 import urllib.error
 import urllib.request
 from typing import Callable, Iterable, Optional
@@ -60,29 +58,6 @@ def bundle_size_bytes(bundle: pathlib.Path) -> int:
     return total
 
 
-def wait_for_port_file(
-    port_file: pathlib.Path,
-    proc: subprocess.Popen,
-    timeout_seconds: float,
-) -> int | None:
-    """Poll ``port_file`` until it holds a port number; return it.
-
-    Returns ``None`` if ``proc`` exits before the file is written or the
-    timeout elapses.
-    """
-    deadline = time.monotonic() + timeout_seconds
-    while time.monotonic() < deadline:
-        if port_file.is_file():
-            try:
-                return int(port_file.read_text(encoding="utf-8").strip())
-            except (OSError, ValueError):
-                pass
-        if proc.poll() is not None:
-            return None
-        time.sleep(0.25)
-    return None
-
-
 def _insecure_context() -> ssl.SSLContext:
     """TLS context for the self-signed certificate (no verification)."""
     ctx = ssl.create_default_context()
@@ -105,21 +80,12 @@ _OPENER = urllib.request.build_opener(
 )
 
 
-def http_get_ok(url: str) -> bool:
-    """GET url with TLS verification disabled (self-signed cert)."""
-    try:
-        with _OPENER.open(url, timeout=HTTP_TIMEOUT_SECONDS) as resp:
-            return resp.status == 200
-    except (urllib.error.URLError, urllib.error.HTTPError, OSError):
-        return False
-
-
 def http_get_json(url: str) -> tuple[int, dict | None]:
     """GET url with self-signed-cert tolerance; return (status, parsed).
 
-    Used by the ``/api/health/`` smoke check (issue #160). Returns
-    ``(0, None)`` on transport failure so callers can distinguish
-    "server not yet up" from "server up but bad envelope".
+    Used by the ``/api/health/`` checks (issue #160). Returns ``(0, None)``
+    on transport failure so callers can tell "server not yet up" from
+    "server up but bad envelope".
     """
     try:
         with _OPENER.open(url, timeout=HTTP_TIMEOUT_SECONDS) as resp:
@@ -158,37 +124,6 @@ def http_call(
         return exc.code, {k.lower(): v for k, v in exc.headers.items()}, exc.read()
     except (urllib.error.URLError, OSError):
         return 0, {}, b""
-
-
-def check_health_endpoint(
-    base_url: str,
-    log_out: pathlib.Path,
-    log_err: pathlib.Path,
-) -> bool:
-    """Issue #160: assert ``GET /api/health/`` returns 200 + envelope.
-
-    The launcher's cold-boot probe needs ``{boot_id, version}`` keys.
-    """
-    url = base_url.rstrip("/") + "/api/health/"
-    status, payload = http_get_json(url)
-    if status != 200:
-        err(f"HEALTH FAILED: GET {url} returned status {status}")
-        dump_logs(log_out, log_err)
-        return False
-    if not isinstance(payload, dict):
-        err(f"HEALTH FAILED: GET {url} did not return a JSON object")
-        dump_logs(log_out, log_err)
-        return False
-    missing = [k for k in ("boot_id", "version") if not payload.get(k)]
-    if missing:
-        err(
-            f"HEALTH FAILED: GET {url} envelope missing keys: "
-            f"{missing} (got {sorted(payload)})"
-        )
-        dump_logs(log_out, log_err)
-        return False
-    print(f"HEALTH passed: GET {url} -> 200 with {{boot_id, version}}")
-    return True
 
 
 def dump_logs(*paths: pathlib.Path, redact: Iterable[str] = ()) -> None:

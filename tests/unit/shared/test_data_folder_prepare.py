@@ -141,6 +141,8 @@ class TestRefusals:
 
     @windows_only
     def test_administrators_owned_component_is_refused(self, root, mocker):
+        """#381: the fix makes Sethlans's own folders the user's; one owned by Administrators that
+        Sethlans did not make is still refused, never taken over."""
         own_dir(root)
         own_dir(root / "manager")
         windows_owner(mocker, root / "manager", owner_only_acl.ADMINISTRATORS_SID)

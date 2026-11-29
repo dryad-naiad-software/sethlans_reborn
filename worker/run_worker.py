@@ -58,8 +58,12 @@ if not getattr(sys, 'frozen', False):
         sys.path.insert(0, project_root)
 
 if __name__ == "__main__":
+    # The probe and --list-unreal-editors first: the elevated installer runs the latter to write
+    # into the install folder, which must stay owned by Administrators (#381 security review).
     _run_known_folder_probe_if_requested(sys.argv)
     _run_list_unreal_editors_if_requested(sys.argv)
+    from shared.default_owner import use_token_user_as_default_owner
+    use_token_user_as_default_owner()  # #381: before the worker creates anything or starts a program
     _run_setup_command_if_requested(sys.argv)
     from sethlans_worker_agent.agent import main
     main()
