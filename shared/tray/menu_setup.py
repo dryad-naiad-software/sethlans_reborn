@@ -16,7 +16,7 @@
 :class:`StatusSection`, ``STARTING``, ``STOPPING``, ``FAILED``, and
 ``RUNNING`` when the settings file gives no mode::
 
-    <header>                      ("Sethlans could not start" in FAILED)
+    <header>                      (``phase.FAILED_TITLE`` in FAILED)
     <reason, when there is one>
     ---
     View Logs / Reset setup... (RUNNING and FAILED only) / About Sethlans
@@ -53,7 +53,7 @@ from shared.tray.menu_universal import (
     RESET_LABEL, VIEW_LOGS_LABEL, add_action, add_label, add_universal_actions, reason_line, set_enabled,
 )
 from shared.tray.notifications import NotificationEvent
-from shared.tray.phase import Phase
+from shared.tray.phase import FAILED_TITLE, Phase
 
 logger = logging.getLogger(__name__)
 
@@ -64,7 +64,7 @@ HEADERS = {
     ls.SETUP: "Sethlans setup is open",
     ls.STARTING: "Sethlans is starting...",
     ls.STOPPING: "Sethlans is stopping...",
-    ls.FAILED: "Sethlans could not start",
+    ls.FAILED: FAILED_TITLE,
     ls.RUNNING: "Sethlans is running",
 }
 

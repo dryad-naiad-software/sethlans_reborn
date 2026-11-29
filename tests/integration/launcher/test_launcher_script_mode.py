@@ -73,7 +73,7 @@ def test_launcher_imports_cleanly_from_arbitrary_cwd(tmp_path):
     ``from launcher import ...`` resolves.
     """
     # ``-c`` form: import-only smoke. Avoids running ``main()`` (which
-    # would block on the splash / orchestration paths) while still
+    # would start the tray and the launcher loop) while still
     # exercising the same module-load sequence as
     # ``python launcher/run_launcher.py``.
     bootstrap_probe = (

@@ -1,9 +1,13 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Unit tests for :mod:`launcher.machine_loop` (FR-LN-1; ``FAILED`` per owner Q2/Q3; FR-21)."""
+"""Unit tests for :mod:`launcher.machine_loop` (FR-LN-1; ``FAILED`` per owner Q2/Q3; FR-21;
+unexpected errors to ``FAILED`` per OQ-10)."""
 
 from __future__ import annotations
+
+import logging
+from unittest.mock import call
 
 import pytest
 
@@ -39,8 +43,8 @@ def test_initial_decision(parts, mocker, finished, expected, deletes_token):
 
 
 def test_states_follow_each_other_until_a_quit(parts, mocker, tmp_path):
-    """FR-LN-1: each state returns the next; a quit stops everything and returns 0, the
-    splash leaving through its success path (issue #163)."""
+    """FR-LN-1: each state returns the next; a quit stops everything and returns 0
+    (issue #163)."""
     mocker.patch.object(machine_loop.settings_file, "setup_finished", return_value=None)
     seen = []
 
@@ -58,22 +62,54 @@ def test_states_follow_each_other_until_a_quit(parts, mocker, tmp_path):
 
     assert seen == [ld.SETUP, "manager"]
     enter.assert_called_once_with(ctx, None)
-    ctx.on_ready.assert_called_once()
     parts.cascade.cascade_quit.assert_called_once()
 
 
-def test_an_unexpected_error_still_stops_the_children(parts, mocker, tmp_path):
-    """FR-6 (no orphans): any error stops the children and Caddy, then is raised."""
-    mocker.patch.object(machine_loop, "initial_decision", return_value=ld.Decision(ld.STARTING, mode="manager"))
-    mocker.patch.object(machine_loop.starting, "start_mode", side_effect=RuntimeError("bug"))
-    ctx = make_ctx(tmp_path, manager=FakeProc())
+@pytest.mark.parametrize(("state", "when"), [
+    (ld.SETUP, "during setup"), (ld.STARTING, "while starting"), (ld.RUNNING, "while running"),
+])
+def test_an_unexpected_step_error_goes_to_failed_with_a_fixed_reason(parts, mocker, tmp_path, caplog, state, when):
+    """OQ-10 (owner decision): an unexpected error in a loop step lands in FAILED instead of
+    killing the loop: the traceback goes to the log, the worker and the manager (or setup
+    mode) stop with the tray left up, after the broadcaster (so the LAN is not told about a
+    manager that is stopping), and the tray gets a fixed reason without the error's text
+    (FR-LN-6; nothing goes to last_failure). Nothing is retried."""
+    error = RuntimeError("password=hunter2 at C:/Users/someone")
+    mocker.patch.object(machine_loop, "initial_decision", return_value=ld.Decision(state, mode="manager"))
+    step = mocker.MagicMock(side_effect=error)
+    mocker.patch.object(machine_loop.starting, "start_mode", step)
+    mocker.patch.object(machine_loop.starting, "enter_running")
+    mocker.patch.object(machine_loop.running, "run", step)
+    order = []
+    mocker.patch.object(machine_loop.supervision, "stop_broadcaster", side_effect=lambda d: order.append("broadcaster"))
+    parts.cascade.cascade_quit.side_effect = lambda *a, **k: order.append("cascade")
+    worker, manager = FakeProc(1), FakeProc(2)
+    ctx = make_ctx(tmp_path, worker=worker, manager=manager)
+
+    with caplog.at_level(logging.ERROR, logger=machine_loop.__name__):
+        assert machine_loop.run_loop(ctx, setup=step) == 0  # the quit from FAILED
+
+    step.assert_called_once()
+    assert order[:2] == ["broadcaster", "cascade"]
+    assert parts.cascade.cascade_quit.call_args_list[0].args == (worker, manager, None)
+    reason = f"An unexpected error stopped Sethlans {when}. Open View Logs for details."
+    assert call(ld.FAILED, reason=reason) in parts.state.write_launcher_state.call_args_list
+    assert "hunter2" not in repr(parts.state.mock_calls)
+    parts.state.write_last_failure.assert_not_called()
+    assert any(r.exc_info and r.exc_info[1] is error for r in caplog.records)
+
+
+def test_an_error_in_failed_itself_is_raised_not_looped(parts, mocker, tmp_path):
+    """OQ-10: only SETUP, STARTING and RUNNING go to FAILED; an error in FAILED is raised
+    after STOPPING (FR-6, no orphans), so the loop never goes round on its own failure."""
+    mocker.patch.object(machine_loop, "initial_decision", return_value=ld.Decision(ld.FAILED, reason="db down"))
+    parts.stop_caddy.side_effect = [RuntimeError("bug"), None]
 
     with pytest.raises(RuntimeError, match="bug"):
-        machine_loop.run_loop(ctx)
+        machine_loop.run_loop(make_ctx(tmp_path, manager=FakeProc()))
 
     parts.cascade.cascade_quit.assert_called_once()
-    parts.stop_caddy.assert_called_once()
-    ctx.on_ready.assert_not_called()
+    assert parts.stop_caddy.call_count == 2
 
 
 def test_stop_all_stops_worker_then_manager_or_setup_then_tray(parts, tmp_path):
@@ -94,7 +130,7 @@ def test_stop_all_stops_worker_then_manager_or_setup_then_tray(parts, tmp_path):
 
 def test_failed_closes_setup_and_waits_for_quit(parts, tmp_path):
     """Owner Q2/Q3: FAILED stops Caddy and the broadcaster (nothing open or advertised on
-    the LAN), deletes the token file, shows the reason in the tray and the splash, retries
+    the LAN), deletes the token file, shows the reason in the tray, retries
     nothing, takes only tray requests made from now on, and leaves on Quit."""
     parts.markers.return_value = (None, None, "manager")  # a restart is not a retry
     ctx = make_ctx(tmp_path)
@@ -108,7 +144,6 @@ def test_failed_closes_setup_and_waits_for_quit(parts, tmp_path):
     parts.stop_caddy.assert_called_once()
     parts.state.delete_token.assert_called_once()
     parts.state.write_launcher_state.assert_called_once_with(ld.FAILED, reason="db down")
-    ctx.on_failed.assert_called_once_with("db down", "")
     parts.reset.assert_not_called()
 
 

@@ -22,7 +22,7 @@ import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Optional
 
 from launcher import supervision, tray_ipc
 from launcher.components import MANAGER_START_LOG, SETUP_START_LOG
@@ -34,16 +34,6 @@ EXIT_POLL_SECONDS = 0.25
 WORKER_HEALTH_PORT = 8081
 # The worker's own names for its public port (worker config: env first).
 WORKER_PORT_ENVS = ("SETHLANS_WORKER_CADDY_PUBLIC_TLS_PORT", "SETHLANS_WORKER_UI_PORT")
-
-
-def safe_invoke(cb: Optional[Callable[..., None]], *args) -> None:
-    """Invoke a splash callback, swallowing its exceptions (the splash is best-effort UI)."""
-    if cb is None:
-        return
-    try:
-        cb(*args)
-    except Exception:  # noqa: BLE001
-        logger.exception("splash callback raised; ignoring")
 
 
 def local_health_url(port: int) -> str:
@@ -78,8 +68,6 @@ class LoopContext:
     params_dir: Optional[Path] = None  # broadcaster_params.json (default: the manager's folder)
     no_browser: bool = False
     print_url: bool = False
-    on_ready: Optional[Callable[[], None]] = None
-    on_failed: Optional[Callable[[str, str], None]] = None
     manager: Optional[subprocess.Popen] = None
     worker: Optional[subprocess.Popen] = None
     setup_proc: Optional[subprocess.Popen] = None
@@ -108,14 +96,6 @@ class LoopContext:
     @property
     def setup_log(self) -> Path:
         return self.settings_dir / "logs" / SETUP_START_LOG
-
-    def ready(self) -> None:
-        """The splash's success path (idempotent there)."""
-        safe_invoke(self.on_ready)
-
-    def failed(self, reason: str) -> None:
-        """The splash's error card (idempotent there)."""
-        safe_invoke(self.on_failed, reason, "")
 
     def accept_markers_from_now(self) -> None:
         """Drop reset and restart requests made before now (security review L5)."""

@@ -10,6 +10,8 @@ phase (``phase.read_phase``: ``launcher_state.json`` and
 notification and installs a freshly built menu (leaving ``SETUP`` also
 clears a copied setup token from the clipboard); then it refreshes the
 sections in place (in-flight greying, the manager counts).
+:func:`first_notice` gives the first phase's notification once the tray
+is shown ("Sethlans is starting" on a normal start, OQ-10).
 
 Sections per phase:
 
@@ -102,6 +104,13 @@ def refresh_sections(ctx) -> None:
             section.refresh()
         except Exception:  # noqa: BLE001
             logger.exception("%s.refresh failed", type(section).__name__)
+
+
+def first_notice(ctx) -> None:
+    """The notification for the tray's first phase, a change from ``phase.NO_PHASE``."""
+    notice = phase_mod.edge_notice(phase_mod.NO_PHASE, ctx.phase)
+    if notice is not None:
+        ctx.notify(notice)
 
 
 def tick(ctx, tray: QSystemTrayIcon) -> None:

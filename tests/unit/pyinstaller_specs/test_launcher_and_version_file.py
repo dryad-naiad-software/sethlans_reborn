@@ -24,15 +24,16 @@ Locks in the fixes for:
 * Issue #106 — both ``launcher.spec`` and ``tray_helper.spec`` must
   bundle the repo-root ``VERSION`` file into the frozen contents dir
   (``sys._MEIPASS``) so ``shared.version.get_version()`` can read it
-  at runtime. Without the spec datas wiring, the splash surfaces a
+  at runtime. Without the spec datas wiring, the launcher reports a
   stale hardcoded version.
+
+The launcher's no-Qt rules (AC-21) are in ``tests/unit/test_launcher_spec_no_qt.py``,
+which needs no PyInstaller.
 """
 
 from __future__ import annotations
 
 import re
-
-import pytest
 
 
 class TestLauncherSpecBundlesWorkersBroadcaster:
@@ -122,45 +123,6 @@ class TestLauncherSpecBundlesWorkersBroadcaster:
             "package at build time (issue #101)."
         )
 
-    def test_branding_asset_included_in_datas(
-        self, launcher_spec_text: str,
-    ) -> None:
-        # The startup splash (launcher/splash.py) loads the wordmark
-        # via shared.frozen_paths.get_branding_dir(), which resolves
-        # to sys._MEIPASS / 'branding' in frozen mode. PyInstaller
-        # must therefore copy the PNG into that subdirectory of the
-        # bundle. Locking the ``logo-text-dark.png`` + ``'branding'``
-        # wire-up guards against a refactor that silently reverts to
-        # ``datas=[]`` and ships a bundle with no wordmark (spec TR-5).
-        assert "logo-text-dark.png" in launcher_spec_text, (
-            "launcher.spec must reference 'logo-text-dark.png' in its "
-            "datas= wiring so the frozen bundle ships the startup "
-            "splash wordmark."
-        )
-        assert "'branding'" in launcher_spec_text, (
-            "launcher.spec must place the wordmark into the 'branding' "
-            "subdirectory (shared.frozen_paths.get_branding_dir() "
-            "resolves to sys._MEIPASS / 'branding' in frozen mode)."
-        )
-
-    @pytest.mark.parametrize(
-        "module",
-        ["PySide6.QtCore", "PySide6.QtGui", "PySide6.QtWidgets"],
-    )
-    def test_qt_hidden_imports_declared(
-        self, launcher_spec_text: str, module: str,
-    ) -> None:
-        # PySide6 ships its own PyInstaller hook, but the launcher
-        # previously had no Qt deps; being explicit here makes the
-        # build deterministic and documents the splash dependency.
-        assert (
-            f"'{module}'" in launcher_spec_text
-            or f'"{module}"' in launcher_spec_text
-        ), (
-            f"launcher.spec must declare {module!r} as a hidden import "
-            "so the frozen launcher can load the startup splash."
-        )
-
     def test_workers_not_in_excludes(
         self, launcher_spec_text: str,
     ) -> None:
@@ -198,7 +160,7 @@ class TestBundlesVersionFile:
     so ``shared.version.get_version()`` can read it at runtime.
 
     Issue #106: before this fix the launcher had ``__version__ = "0.1.0"``
-    hardcoded and the splash surfaced a stale version. The fix routes
+    hardcoded and reported a stale version. The fix routes
     the launcher through ``shared.version.get_version()`` which resolves
     to ``sys._MEIPASS / 'VERSION'`` in frozen mode — but only if the
     spec copies the file into the bundle. This test locks that wiring.

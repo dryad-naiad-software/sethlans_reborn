@@ -98,6 +98,13 @@ jobs:
       - name: Run PyInstaller — Launcher
         run: pyinstaller packaging/pyinstaller/launcher.spec --noconfirm
 
+      # AC-21: the launcher has no splash and imports no Qt; only the tray
+      # helper bundles PySide6. The installed app holds both, so check the
+      # launcher's own PyInstaller output (files and the PYZ inside
+      # run_launcher) before anything signs or packages it.
+      - name: Launcher bundle has no Qt
+        run: python tools/check_launcher_no_qt.py dist/launcher
+
       - name: Assert Caddy binary bundled (Windows)
         shell: pwsh
         run: |
@@ -322,6 +329,13 @@ jobs:
       - name: Run PyInstaller — Launcher
         run: pyinstaller packaging/pyinstaller/launcher.spec --noconfirm
 
+      # AC-21: the launcher has no splash and imports no Qt; only the tray
+      # helper bundles PySide6. The installed app holds both, so check the
+      # launcher's own PyInstaller output (files and the PYZ inside
+      # run_launcher) before anything signs or packages it.
+      - name: Launcher bundle has no Qt
+        run: python tools/check_launcher_no_qt.py dist/launcher
+
       - name: Assert Caddy binary bundled (macOS)
         run: |
           # Caddy is in _internal/ per PyInstaller 6.x layout (binaries land
@@ -430,6 +444,19 @@ jobs:
           done
           echo "SMOKE_APP=${SMOKE_APP}" >> "$GITHUB_ENV"
           echo "SMOKE_BIN=${SMOKE_BIN}" >> "$GITHUB_ENV"
+
+      # AC-21 / OQ-10: the launcher has no window, so the shipped app is
+      # menu-bar only (no Dock tile). Read from the app installed out of
+      # the DMG, since build_dmg.sh writes the Info.plist the user gets.
+      - name: Installed app is menu-bar only
+        run: |
+          PLIST="${SMOKE_APP}/Contents/Info.plist"
+          VALUE="$(plutil -extract LSUIElement raw -o - "${PLIST}" 2>&1 || true)"
+          if [ "${VALUE}" != "true" ]; then
+            echo "LSUIElement in ${PLIST} is '${VALUE}', expected 'true': the installed app would show a Dock tile (AC-21)"
+            exit 1
+          fi
+          echo "Installed app is menu-bar only: LSUIElement=${VALUE}"
 
       - name: Smoke test — Launcher --version
         run: |
@@ -597,6 +624,13 @@ jobs:
 
       - name: Run PyInstaller — Launcher
         run: pyinstaller packaging/pyinstaller/launcher.spec --noconfirm
+
+      # AC-21: the launcher has no splash and imports no Qt; only the tray
+      # helper bundles PySide6. The installed app holds both, so check the
+      # launcher's own PyInstaller output (files and the PYZ inside
+      # run_launcher) before anything signs or packages it.
+      - name: Launcher bundle has no Qt
+        run: python tools/check_launcher_no_qt.py dist/launcher
 
       - name: Assert Caddy binary bundled (Linux)
         run: |

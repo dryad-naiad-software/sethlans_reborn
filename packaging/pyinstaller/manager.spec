@@ -30,6 +30,7 @@ ICON_WIN = SPEC_DIR.parent / 'windows' / 'sethlans.ico'
 if str(SPEC_DIR) not in sys.path:
     sys.path.insert(0, str(SPEC_DIR))
 from version_info import make_version_info  # noqa: E402
+from tray_filter import QT_EXCLUDES, not_tray  # noqa: E402
 
 # collect_submodules spawns isolated subprocesses that import each module
 # to walk its package tree. Our workers app's views/urls import DRF, which
@@ -56,7 +57,9 @@ hiddenimports += collect_submodules('sethlans_manager')
 hiddenimports += collect_submodules('rest_framework')
 hiddenimports += collect_submodules('drf_spectacular')
 hiddenimports += collect_submodules('django_filters')
-hiddenimports += collect_submodules('shared')
+# Without the tray (shared.tray, shared.run_tray) and so without Qt: the
+# tray is its own bundle (tray_helper.spec), and this program never imports it.
+hiddenimports += collect_submodules('shared', filter=not_tray)
 # whitenoise.runserver_nostatic: no-op when frozen, but Django imports every INSTALLED_APPS entry at startup.
 hiddenimports += collect_submodules('whitenoise')
 # Django pulls many submodules dynamically (INSTALLED_APPS models/admin,
@@ -217,7 +220,7 @@ a = Analysis(
     hookspath=[str(SPEC_DIR / 'hooks')],
     hooksconfig={},
     runtime_hooks=runtime_hooks,
-    excludes=[],
+    excludes=QT_EXCLUDES,
     noarchive=False,
 )
 

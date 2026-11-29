@@ -143,3 +143,43 @@ class TestSetupSmokeSteps:
         assert "wizard" not in text, (
             "build-installers.yml still builds, installs or smokes the old wizard"
         )
+
+
+LAUNCHER_BUILD_STEP = "Run PyInstaller — Launcher"
+NO_QT_STEP = "Launcher bundle has no Qt"
+# The first step of each job that signs, merges or packages the bundles.
+PACKAGING_STEPS = {
+    "build-windows": ("Sign executables (Authenticode)", "Build NSIS installer"),
+    "build-macos": ("Sign and notarize .app bundle", "Build DMG"),
+    "build-linux": ("Build .run installer",),
+}
+
+
+class TestLauncherNoQtStep:
+    """AC-21: CI checks the launcher's own PyInstaller output for Qt and the tray."""
+
+    @pytest.mark.parametrize("job", BUILD_JOBS)
+    def test_no_qt_check_follows_the_launcher_build(self, workflow, job):
+        """AC-21: every OS checks dist/launcher right after PyInstaller builds it, before
+        anything signs or packages it (the installed app also holds the Qt tray helper)."""
+        steps = workflow["jobs"][job]["steps"]
+        names = _names(steps)
+        check = names.index(NO_QT_STEP)
+        assert names.index(LAUNCHER_BUILD_STEP) + 1 == check
+        for later in PACKAGING_STEPS[job]:
+            assert check < names.index(later), f"{NO_QT_STEP!r} must run before {later!r}"
+        assert _step(steps, NO_QT_STEP)["run"].strip() == "python tools/check_launcher_no_qt.py dist/launcher"
+
+
+MENU_BAR_STEP = "Installed app is menu-bar only"
+
+
+def test_installed_macos_app_is_checked_menu_bar_only(macos_steps):
+    """AC-21 / OQ-10: CI reads LSUIElement from the app installed out of the DMG, since
+    build_dmg.sh writes the shipped Info.plist, and fails unless it is true."""
+    names = _names(macos_steps)
+    assert names.index(INSTALL_STEP) < names.index(MENU_BAR_STEP)
+    run = _step(macos_steps, MENU_BAR_STEP)["run"]
+    assert 'PLIST="${SMOKE_APP}/Contents/Info.plist"' in run
+    assert 'plutil -extract LSUIElement raw -o - "${PLIST}"' in run
+    assert '[ "${VALUE}" != "true" ]' in run and "exit 1" in run

@@ -177,17 +177,22 @@ def read_owned_file(path, limit: int) -> bytes:
     For small files other programs must not be able to plant (the tray's
     ``setup/launcher_state.json`` and ``setup/setup_token``): a symbolic
     link is refused, not followed; the open does not block on a FIFO; the
-    opened file must be a regular file (``fstat``) owned by this user
-    (``owner_only_acl.is_owned_by_current_user``). Any of these failing
+    opened file must be a regular file (``fstat``) owned by this user: on
+    POSIX the opened file's own uid (``fstat``, so a file swapped in at the
+    path after the open is not what is checked), on Windows
+    ``owner_only_acl.is_owned_by_current_user``. Any of these failing
     raises ``OSError``; ``FileNotFoundError`` is raised as it is. Windows
     retries a writer's replace like :func:`read_limited`.
     """
     path = Path(path)
     fd = _open_no_follow(path)
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
             raise OSError(f"{path.name} is not a regular file")
-        if not owner_only_acl.is_owned_by_current_user(path):
+        owned = (owner_only_acl.is_owned_by_current_user(path) if _IS_WINDOWS
+                 else st.st_uid == os.geteuid())
+        if not owned:
             raise OSError(f"{path.name} is not owned by the current user")
         chunks, size = [], 0
         while size <= limit:

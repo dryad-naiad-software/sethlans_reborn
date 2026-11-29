@@ -18,8 +18,8 @@ The ``SETUP`` state with the browser page (FR-LN-1, -3, -6; FR-SEC-1; D3).
 4. starts ``run_manager --setup`` (its stderr in ``logs/setup-start.log``)
    and prints the URL, the token and the certificate's SHA-256;
 5. once its ``/api/health/`` answers through Caddy, writes ``SETUP``
-   with the port (and the reason) for the tray, dismisses the splash and
-   opens the setup page (owner Q5: on entering ``SETUP`` only);
+   with the port (and the reason) for the tray and opens the setup page
+   (owner Q5: on entering ``SETUP`` only);
 6. waits for setup mode to end; the settings file then decides (D8,
    ``loop_decisions.decide_after_setup``). A finished setup deletes the
    token file (FR-SEC-1); the loop keeps the token for FR-LN-6.
@@ -71,7 +71,6 @@ def _serve() -> int:
 
 
 def _open_page(ctx: LoopContext, port: int) -> None:
-    ctx.ready()
     headless = browser_launch.is_headless()
     if ld.should_open_browser(ld.SETUP, setup_kind=None, headless=headless,
                               no_browser=ctx.no_browser or ctx.print_url):

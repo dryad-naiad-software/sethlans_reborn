@@ -18,7 +18,9 @@ loop on:
     through ``STARTING`` again;
 * a child that ends: :func:`on_process_ended` logs it and writes the
   reason for the tray; the other child and the launcher keep running (a
-  later decision adds restarts here).
+  later decision adds restarts here). A manager that ends also stops the
+  broadcaster (its params deleted), so the LAN is not told about a
+  manager that is gone.
 """
 from __future__ import annotations
 
@@ -61,6 +63,8 @@ def _reap(ctx: LoopContext) -> None:
         proc = getattr(ctx, name)
         if proc is not None and proc.poll() is not None:
             setattr(ctx, name, None)
+            if name == "manager":
+                supervision.stop_broadcaster(ctx.params_dir)
             on_process_ended(ctx, name, proc.returncode)
 
 

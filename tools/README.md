@@ -93,6 +93,14 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   keys. Run `python tools/check_ffmpeg_pins.py` (`--only <platform-id>`
   for one platform); exit 0 means all pins match. The `ffmpeg-pins`
   workflow runs it weekly and when the pins change.
+- `check_launcher_no_qt.py` — fails if the launcher's own PyInstaller
+  onedir output holds Qt or the tray (AC-21): a `PySide6`/`shiboken6`
+  folder, a Qt library (`Qt6*`, `libQt6*`, `QtCore*`), `shared/tray`
+  files, or tray/Qt modules in the PYZ inside `run_launcher` (read with
+  PyInstaller's `CArchiveReader`, so PyInstaller must be installed). Run
+  `python tools/check_launcher_no_qt.py dist/launcher`; exit 0 clean,
+  1 Qt found, 2 could not check. `build-installers.yml` runs it right
+  after the launcher build on every OS.
 - `ci_db_tls.sh` — CI only (`python-ci.yml`, MySQL/MariaDB job): makes a
   throwaway CA and a server certificate for 127.0.0.1, turns TLS on in
   the MySQL, MariaDB and PostgreSQL service containers, and checks a
