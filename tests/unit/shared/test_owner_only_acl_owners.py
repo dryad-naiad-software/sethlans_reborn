@@ -34,6 +34,7 @@ def windows(monkeypatch):
     monkeypatch.setattr(acl, "_is_windows", lambda: True)
     monkeypatch.setattr(acl, "_win_token_user_sid", lambda: USER)
     monkeypatch.setattr(acl, "_win_token_owner_sid", lambda: acl.ADMINISTRATORS_SID)
+    monkeypatch.setattr(acl, "_win_token_owner_groups", lambda: frozenset({acl.ADMINISTRATORS_SID}))
 
     def read(path):
         owner = owners[path]

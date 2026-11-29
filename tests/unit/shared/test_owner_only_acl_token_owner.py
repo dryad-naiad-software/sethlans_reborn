@@ -23,8 +23,9 @@ GOOD_ACES = [(0, OICI, USER), (0, OICI, acl.SYSTEM_SID)]
 @pytest.fixture()
 def elevated(monkeypatch):
     """A fake elevated token: user USER, default owner Administrators."""
-    state = {'owner': USER, 'token_owner': ADMINS}
+    state = {'owner': USER, 'token_owner': ADMINS, 'owner_groups': frozenset()}
     monkeypatch.setattr(acl, '_is_windows', lambda: True)
+    monkeypatch.setattr(acl, '_win_token_owner_groups', lambda: state['owner_groups'])
     monkeypatch.setattr(acl, '_win_token_user_sid', lambda: USER)
     monkeypatch.setattr(acl, '_win_token_owner_sid', lambda: state['token_owner'])
     monkeypatch.setattr(acl, '_win_read_security', lambda path: (True, state['owner'], list(GOOD_ACES)))
@@ -52,6 +53,14 @@ def test_token_owner_lookup_failure_falls_back_to_the_user(elevated, monkeypatch
     elevated['owner'] = USER
     assert acl.is_owned_by_current_user('D:\\x') is True
     assert acl.current_owner_sids() == frozenset({USER})
+
+
+def test_elevated_token_with_the_user_as_default_owner_still_accepts_administrators(elevated):
+    """#381 keeps #228: once ``default_owner`` makes the user the default owner, Administrators
+    (a token group with SE_GROUP_OWNER) still owns what this elevated process may own."""
+    elevated['token_owner'], elevated['owner_groups'], elevated['owner'] = USER, frozenset({ADMINS}), ADMINS
+    assert acl.current_owner_sids() == frozenset({USER, ADMINS})
+    assert acl.is_owned_by_current_user('D:\\x') is True
 
 
 def test_owner_only_verification_stays_exact(elevated):

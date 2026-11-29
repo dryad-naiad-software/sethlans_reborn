@@ -7,7 +7,8 @@
 # tools/ci/install_check_linux_{install,run,uninstall}.sh, which
 # build-installers.yml runs one after the other on a GitHub-hosted ubuntu
 # runner as the runner account (passwordless sudo). They install the real
-# .run into /opt/sethlans and use the account's own ~/.local/share/sethlans,
+# .run into a root-only folder (/opt/sethlans when it qualifies) and use the
+# account's own ~/.local/share/sethlans,
 # so they are for throwaway CI machines only, never a workstation.
 #
 # Everything the three scripts share lives under $RUNNER_TEMP/sethlans-install-ci.
@@ -18,7 +19,7 @@ set -euo pipefail
 # Throwaway GitHub-hosted runners only: self-hosted runners (real machines) set RUNNER_TEMP too.
 if [ "${RUNNER_ENVIRONMENT:-}" != "github-hosted" ]; then
     echo "INSTALL CHECK FAILED: RUNNER_ENVIRONMENT is '${RUNNER_ENVIRONMENT:-}', not 'github-hosted'." \
-        "These checks install into /opt, use sudo and remove Sethlans data, so they run only on" \
+        "These checks install into a system folder, use sudo and remove Sethlans data, so they run only on" \
         "GitHub-hosted runners. Nothing was changed." >&2
     exit 1
 fi
@@ -45,7 +46,13 @@ MANAGER_PORT=8080
 BASE_URL="https://127.0.0.1:${MANAGER_PORT}"
 
 TARGET_USER="$(id -un)"
-PREFIX="/opt/sethlans"
+# The install folder: the default /opt/sethlans when /opt qualifies, else the
+# first of the others whose whole chain is root-only (install.sh's rule).
+# Part 1 picks it (choose_prefix) and records it; parts 2 and 3 read it (load_prefix).
+DEFAULT_PREFIX="/opt/sethlans"
+PREFIX_CANDIDATES="${DEFAULT_PREFIX} /srv/sethlans /usr/local/sethlans /usr/lib/sethlans /var/opt/sethlans"
+PREFIX_FILE="${WORK}/prefix"
+PREFIX=""
 SYMLINK_PATH="/usr/local/bin/sethlans"
 DESKTOP_FILE="/usr/share/applications/sethlans.desktop"
 
@@ -99,4 +106,63 @@ installed_pids() {
             "${PREFIX}/bin/"*) printf '%s\n' "${entry##*/}" ;;
         esac
     done
+}
+
+# show_chain <path>: owner, group and mode of the path's nearest existing level and every parent up to /.
+show_chain() {
+    local path="$1"
+    while [ ! -e "${path}" ] && [ "${path}" != "/" ]; do
+        path="${path%/*}"
+        path="${path:-/}"
+    done
+    while :; do
+        stat -c '%A %U:%G %n' -- "${path}" || true
+        [ "${path}" = "/" ] && return 0
+        path="${path%/*}"
+        path="${path:-/}"
+    done
+}
+
+# root_only_chain <path>: true when its nearest existing level and every parent up to /
+# are owned by root and not group- or other-writable (install.sh's rule, checked independently).
+root_only_chain() {
+    local path="$1" info
+    while [ ! -e "${path}" ] && [ "${path}" != "/" ]; do
+        path="${path%/*}"
+        path="${path:-/}"
+    done
+    while :; do
+        info="$(stat -c '%u %a' -- "${path}" 2>/dev/null)" || return 1
+        [ "${info%% *}" = "0" ] || return 1
+        [ $((8#${info#* } & 8#022)) -eq 0 ] || return 1
+        [ "${path}" = "/" ] && return 0
+        path="${path%/*}"
+        path="${path:-/}"
+    done
+}
+
+# Part 1: the first candidate that does not exist yet and whose chain is root-only; recorded in PREFIX_FILE.
+choose_prefix() {
+    local candidate
+    for candidate in ${PREFIX_CANDIDATES}; do
+        echo "--- ${candidate} ---"
+        show_chain "${candidate}"
+        if [ -z "${PREFIX}" ] && [ ! -e "${candidate}" ] && root_only_chain "${candidate}"; then
+            PREFIX="${candidate}"
+        fi
+    done
+    [ -n "${PREFIX}" ] || fail "none of ${PREFIX_CANDIDATES} is new with a root-only chain on this runner"
+    printf '%s\n' "${PREFIX}" > "${PREFIX_FILE}"
+    echo "Install folder for the checks: ${PREFIX}"
+}
+
+# Parts 2 and 3: the install folder part 1 chose.
+load_prefix() {
+    [ -f "${PREFIX_FILE}" ] || fail "no install folder recorded in ${PREFIX_FILE}; part 1 did not run"
+    PREFIX="$(cat -- "${PREFIX_FILE}")"
+    [ -n "${PREFIX}" ] || fail "the install folder recorded in ${PREFIX_FILE} is empty"
+    case " ${PREFIX_CANDIDATES} " in
+        *" ${PREFIX} "*) ;;
+        *) fail "the recorded install folder '${PREFIX}' is not one of ${PREFIX_CANDIDATES}" ;;
+    esac
 }

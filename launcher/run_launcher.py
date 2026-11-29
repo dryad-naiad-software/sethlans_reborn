@@ -111,6 +111,8 @@ def _prepare_logs(data_dir: Path) -> None:
     ensure_owner_only_dir(data_dir / "logs")
     from launcher.logging_setup import configure as _configure_logging
     _configure_logging("launcher", data_dir=data_dir)
+    from shared.default_owner import log_kept_failure
+    log_kept_failure()  # #381: the windowed launcher's first report of it went nowhere
     logger.debug("Launcher starting; version=%s pid=%d data_dir=%s", __version__, os.getpid(), data_dir)
 
 
@@ -243,4 +245,6 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    from shared.default_owner import use_token_user_as_default_owner
+    use_token_user_as_default_owner()  # #381: before anything is created or started
     sys.exit(main() or 0)

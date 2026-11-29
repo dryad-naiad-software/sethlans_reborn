@@ -74,6 +74,10 @@ def _dispatch_setup_mode(argv) -> None:
     sys.exit(setup_main(argv))
 
 
+if __name__ == "__main__":  # a program start, not an import: before anything is created (#381)
+    from shared.default_owner import use_token_user_as_default_owner
+    use_token_user_as_default_owner()
+
 _dispatch_setup_mode(sys.argv[1:])
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'sethlans_manager.settings')

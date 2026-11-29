@@ -62,6 +62,11 @@ def _win_token_owner_sid() -> str:
     return _win.token_owner_sid()
 
 
+def _win_token_owner_groups() -> frozenset:
+    from shared import default_owner
+    return default_owner.owner_group_sids()
+
+
 def _win_create_dir(path: str, sddl: str) -> bool:
     return _win.create_dir(path, sddl)
 
@@ -140,19 +145,21 @@ def create_owner_only_file(path, *, shared: bool = False) -> int:
 def current_owner_sids() -> frozenset:
     """SIDs that own objects this process creates (Windows only).
 
-    The token user, plus the token's default owner (``TokenOwner``). For a
-    process elevated as a member of Administrators the default owner is
-    ``BUILTIN\\Administrators`` (S-1-5-32-544), so a plain ``mkdir`` gets
-    that owner (GitHub #228). Such an owner is a privileged account that
-    could take ownership anyway.
+    The token user, plus the token's default owner (``TokenOwner``) and its
+    groups that may own objects (``SE_GROUP_OWNER``). For a process elevated
+    as a member of Administrators that is ``BUILTIN\\Administrators``
+    (S-1-5-32-544), the default owner of a plain ``mkdir`` (GitHub #228)
+    until ``shared.default_owner`` makes it the user (#381). Such an owner
+    is a privileged account that could take ownership anyway.
     """
     if not _is_windows():
         raise OSError("current_owner_sids is only available on Windows")
     sids = {current_user_sid()}
-    try:
-        sids.add(_win_token_owner_sid())
-    except Exception:  # noqa: BLE001 - fall back to the user only (stricter)
-        pass
+    for lookup in (lambda: {_win_token_owner_sid()}, _win_token_owner_groups):
+        try:
+            sids |= set(lookup())
+        except Exception:  # noqa: BLE001 - fall back to fewer owners (stricter)
+            pass
     return frozenset(sids)
 
 

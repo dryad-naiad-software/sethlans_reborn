@@ -30,6 +30,7 @@ def windows(monkeypatch):
     monkeypatch.setattr(acl, '_is_windows', lambda: True)
     monkeypatch.setattr(acl, '_win_token_user_sid', lambda: USER)
     monkeypatch.setattr(acl, '_win_token_owner_sid', lambda: USER)  # a non-elevated token (#228)
+    monkeypatch.setattr(acl, '_win_token_owner_groups', frozenset)  # no group may own (#381)
     monkeypatch.setattr(acl, '_win_set_security', lambda path, sddl: state['written'].append((path, sddl)))
 
     def read(path):
@@ -48,6 +49,16 @@ class TestApply:
         acl.apply_owner_only('D:\\uecache')
         assert windows['written'] == [
             ('D:\\uecache', f'O:{USER}D:P(A;OICI;FA;;;{USER})(A;OICI;FA;;;SY)')]
+
+    def test_created_folder_names_the_user_when_the_default_owner_is_administrators(self, windows, monkeypatch,
+                                                                                    tmp_path):
+        """#381: an elevated token's default owner is Administrators; a folder made owner-only is
+        still owned by the token user (the owner is in its security descriptor)."""
+        monkeypatch.setattr(acl, '_win_token_owner_sid', lambda: ADMINS)
+        made = []
+        monkeypatch.setattr(acl, '_win_create_dir', lambda path, sddl: made.append(sddl) or True)
+        acl.create_owner_only_dir(tmp_path / 'worker')
+        assert made == [f'O:{USER}D:P(A;OICI;FA;;;{USER})(A;OICI;FA;;;SY)']
 
     def test_sid_comes_from_the_token_not_username(self, windows, monkeypatch):
         monkeypatch.setenv('USERNAME', 'Administrator')

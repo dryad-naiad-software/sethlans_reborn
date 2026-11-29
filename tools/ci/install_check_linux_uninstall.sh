@@ -18,6 +18,7 @@
 
 # shellcheck source=install_check_linux_common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/install_check_linux_common.sh"
+load_prefix
 
 FOREIGN_FILE="${DATA_DIR}/not-sethlans.txt"
 UNINSTALL_LOG="${WORK}/uninstall-output.log"

@@ -10,9 +10,14 @@
 #   1. Owner-only answers files (FR-UA-3): a good manager_worker one (0600,
 #      in a 0700 folder, owned by the runner account), the secrets in 0600
 #      *_file files, and a group-writable (0660) copy of the good one.
-#   2. AC-11: sudo ./x.run -- --setup-file=<the 0660 copy> --user=<runner>
-#      exits 1 and setup is not finished.
-#   3. sudo ./x.run -- --setup-file=<the good one> --user=<runner> exits 0;
+#   2. The install folder: /opt/sethlans when /opt's chain is root-only,
+#      else the first candidate whose chain is (choose_prefix; every level
+#      is printed). When the default does not qualify, the .run must refuse
+#      it with install.sh's root-only message.
+#   3. AC-11: sudo ./x.run -- --prefix=<it> --setup-file=<the 0660 copy>
+#      --user=<runner> gets past the install folder check, exits 1 and
+#      setup is not finished.
+#   4. The same with the good file exits 0;
 #      the answers files are unchanged, unattended-setup.log reports the
 #      save and sethlans.ini is finished as manager_worker.
 #
@@ -66,7 +71,7 @@ EOF
 
 prepare_answers() {
     local path
-    for path in "${PREFIX}" "${SETTINGS_DIR}" "${WORK}"; do
+    for path in "${SETTINGS_DIR}" "${WORK}"; do
         [ ! -e "${path}" ] || fail "${path} already exists; the check needs a fresh runner"
     done
     python "${FILES_HELPER}" dir "${WORK}" || fail "could not make ${WORK}"
@@ -80,16 +85,53 @@ prepare_answers() {
     pass "answers files in ${ANSWERS_DIR} (one of them group-writable)"
 }
 
+INSTALL_LOG="${WORK}/installer-output.log"
+
 run_installer() {
-    # run_installer <answers file>: the .run's exit code on stdout; its output in the log.
+    # run_installer <.run options...>: the .run's exit code on stdout; its output in
+    # the job log and in INSTALL_LOG.
     local code=0
-    sudo "${RUN_FILE}" -- "--setup-file=$1" "--user=${TARGET_USER}" </dev/null >&2 || code=$?
+    sudo "${RUN_FILE}" -- "$@" </dev/null 2>&1 | tee "${INSTALL_LOG}" >&2 || code=$?
     echo "${code}"
+}
+
+run_setup_install() {
+    # run_setup_install <answers file>: run_installer into PREFIX with that file.
+    run_installer "--prefix=${PREFIX}" "--setup-file=$1" "--user=${TARGET_USER}"
+}
+
+assert_files_installed() {
+    # The .run got past its install folder and root checks and copied the files,
+    # so a later failure is the setup's, not an early refusal.
+    if grep -qF 'Cannot install to' "${INSTALL_LOG}" || ! grep -qF -- "--- Installing Sethlans to ${PREFIX} ---" "${INSTALL_LOG}"; then
+        fail "the .run stopped before installing into ${PREFIX} ($1); see its output above"
+    fi
+}
+
+# When /opt does not qualify, the default /opt/sethlans must be refused with
+# install.sh's root-only message (a refusal before root or setup checks: nothing is installed).
+check_default_prefix_refused() {
+    local code
+    if [ "${PREFIX}" = "${DEFAULT_PREFIX}" ]; then
+        pass "the default ${DEFAULT_PREFIX} qualifies on this runner"
+        return 0
+    fi
+    if root_only_chain "${DEFAULT_PREFIX}"; then
+        echo "${DEFAULT_PREFIX} exists already; its refusal is not checked"
+        return 0
+    fi
+    code="$(run_installer)"
+    [ "${code}" -eq 1 ] || fail "the .run into the default ${DEFAULT_PREFIX} (not root-only here) exited ${code}, expected 1"
+    grep -qF "Cannot install to ${DEFAULT_PREFIX}: Sethlans installs only into a folder that root owns" "${INSTALL_LOG}" \
+        || fail "the .run did not give the root-only refusal for ${DEFAULT_PREFIX}"
+    [ ! -e "${DEFAULT_PREFIX}" ] || fail "the refused install made ${DEFAULT_PREFIX}"
+    pass "the default ${DEFAULT_PREFIX} is refused here (its chain is not root-only), nothing installed"
 }
 
 check_group_writable_refused() {
     local code mode
-    code="$(run_installer "${GROUP_WRITABLE_ANSWERS}")"
+    code="$(run_setup_install "${GROUP_WRITABLE_ANSWERS}")"
+    assert_files_installed "group-writable answers file, exit ${code}"
     [ "${code}" -eq 1 ] || { show_logs; fail "the .run with a group-writable answers file exited ${code}, expected 1 (AC-11)"; }
     mode="$(setup_finished "${SETTINGS_INI}")"
     [ -z "${mode}" ] || fail "a group-writable answers file finished setup (mode ${mode})"
@@ -102,7 +144,8 @@ check_group_writable_refused() {
 
 check_good_install() {
     local code mode
-    code="$(run_installer "${GOOD_ANSWERS}")"
+    code="$(run_setup_install "${GOOD_ANSWERS}")"
+    assert_files_installed "good answers file, exit ${code}"
     [ "${code}" -eq 0 ] || { show_logs; fail "the .run with good answers exited ${code}, expected 0"; }
     sha256sum --check --quiet -- "${HASHES_FILE}" || fail "an answers file was changed"
     grep -qF 'saved (mode manager_worker)' "${SETUP_LOG}" || { show_logs; fail "${SETUP_LOG} does not report the save"; }
@@ -118,6 +161,8 @@ check_good_install() {
 }
 
 prepare_answers
+choose_prefix
+check_default_prefix_refused
 check_group_writable_refused
 check_good_install
 echo "Install check part 1 passed."

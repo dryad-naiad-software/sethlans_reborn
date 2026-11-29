@@ -7,7 +7,7 @@
 # headless (chunk 7 Q9). CI runners only (see install_check_linux_common.sh),
 # after part 1.
 #
-#   1. Starts the installed `sethlans --no-browser` as the runner account,
+#   1. Starts the installed `<prefix>/sethlans --no-browser` as the runner account,
 #      with no DISPLAY or WAYLAND_DISPLAY, so the no-tray path runs; its log
 #      must say so.
 #   2. Waits for https://127.0.0.1:8080/api/health/ through the manager's
@@ -22,6 +22,7 @@
 
 # shellcheck source=install_check_linux_common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/install_check_linux_common.sh"
+load_prefix
 
 READY_SECONDS=240
 STOP_SECONDS=30

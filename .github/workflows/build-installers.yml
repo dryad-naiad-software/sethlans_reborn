@@ -870,9 +870,14 @@ jobs:
           fi
           echo "INSTALL_CHECK_INSTALLER=${found[0]}" >> "$GITHUB_ENV"
 
-      # AC-11: a group-writable answers file is refused (exit 1, setup not
-      # finished); then sudo ./x.run -- --setup-file=<0600 file> --user=runner
-      # (exit 0, the save logged, sethlans.ini finished, the file unchanged).
+      # The install folder: /opt/sethlans when /opt's whole chain is
+      # root-only, else the first of /srv, /usr/local, /usr/lib, /var/opt
+      # that is (every level's owner and mode are printed; on GitHub's
+      # image /opt is not, and the .run must refuse it). Then AC-11: a
+      # group-writable answers file is refused (exit 1, setup not
+      # finished); then sudo ./x.run -- --prefix=<it>
+      # --setup-file=<0600 file> --user=runner (exit 0, the save logged,
+      # sethlans.ini finished, the file unchanged).
       - name: Real install — refusal and unattended install
         timeout-minutes: 20
         run: bash tools/ci/install_check_linux_install.sh "${INSTALL_CHECK_INSTALLER}"

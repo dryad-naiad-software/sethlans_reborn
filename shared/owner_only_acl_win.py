@@ -71,6 +71,8 @@ def _api():
             (kernel32.LocalFree, [vp], vp),
             (advapi32.OpenProcessToken, [wintypes.HANDLE, dword, ctypes.POINTER(wintypes.HANDLE)], boolean),
             (advapi32.GetTokenInformation, [wintypes.HANDLE, ctypes.c_int, vp, dword, pdword], boolean),
+            (advapi32.SetTokenInformation, [wintypes.HANDLE, ctypes.c_int, vp, dword], boolean),
+            (advapi32.ConvertStringSidToSidW, [wintypes.LPCWSTR, pvp], boolean),
             (advapi32.ConvertSidToStringSidW, [vp, pvp], boolean),
             (advapi32.ConvertStringSecurityDescriptorToSecurityDescriptorW,
              [wintypes.LPCWSTR, dword, pvp, pdword], boolean),
