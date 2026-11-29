@@ -83,7 +83,7 @@ function Test-ProgramRemoval {
         Get-ChildItem -LiteralPath $InstDir -Recurse -Force | Select-Object -First 40 FullName | Out-Host
         Fail "the uninstall left $InstDir"
     }
-    if (Test-Path -LiteralPath $UninstallKey) { Fail "the uninstall left $UninstallKey" }
+    Assert-NoUninstallKey 'the uninstall'
     Write-Pass 'program removal: no firewall rules, no install folder, no uninstall key'
 }
 

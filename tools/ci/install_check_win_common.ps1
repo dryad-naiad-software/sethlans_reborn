@@ -47,7 +47,14 @@ $WorkerPagePort = 8081
 $DiscoveryPort = 8082
 
 $InstDir = Join-Path $env:ProgramFiles 'Sethlans'
-$UninstallKey = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Sethlans'
+# The uninstall key in both registry views. The NSIS installer is a 32-bit program and
+# sethlans.nsi has no SetRegView 64, so its HKLM writes land in the 32-bit view
+# (WOW6432Node); the checks require it there and nowhere else.
+$UninstallKeys = [ordered]@{
+    '32-bit (WOW6432Node)' = 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\Sethlans'
+    '64-bit' = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Sethlans'
+}
+$ProductUninstallView = '32-bit (WOW6432Node)'
 $SettingsDir = Join-Path $env:LOCALAPPDATA 'Sethlans'
 $SettingsIni = Join-Path $SettingsDir 'sethlans.ini'
 $SetupLog = Join-Path $SettingsDir 'logs\unattended-setup.log'
@@ -74,6 +81,35 @@ function Write-Pass([string]$Message) {
 # No SETHLANS_* variable may steer the installer, launcher or uninstaller (each check sets what it needs).
 function Clear-SethlansEnv {
     Get-ChildItem env: | Where-Object { $_.Name -like 'SETHLANS_*' } | ForEach-Object { Remove-Item "env:$($_.Name)" }
+}
+
+# The registry views (names from $UninstallKeys) that hold a Sethlans uninstall key.
+function Get-UninstallKeyViews {
+    return , @($UninstallKeys.Keys | Where-Object { Test-Path -LiteralPath $UninstallKeys[$_] })
+}
+
+# No uninstall key in either view; $When names the moment for the message.
+function Assert-NoUninstallKey([string]$When) {
+    $views = Get-UninstallKeyViews
+    if ($views.Count -ne 0) {
+        Fail "$When left the uninstall key in the $($views -join ' and ') view: $(($views | ForEach-Object { $UninstallKeys[$_] }) -join ', ')"
+    }
+}
+
+# The uninstall key in exactly the product's view, with an UninstallString; returns that string.
+function Assert-UninstallKey {
+    $views = Get-UninstallKeyViews
+    Write-Host "Uninstall key found in: $(if ($views.Count) { $views -join ', ' } else { 'no view' })"
+    if ($views.Count -ne 1 -or $views[0] -ne $ProductUninstallView) {
+        Fail "expected the uninstall key only in the $ProductUninstallView view ($($UninstallKeys[$ProductUninstallView])), found it in: $(if ($views.Count) { $views -join ', ' } else { 'no view' })"
+    }
+    $key = $UninstallKeys[$ProductUninstallView]
+    $item = Get-ItemProperty -LiteralPath $key -ErrorAction SilentlyContinue
+    if ($null -eq $item -or -not ($item.PSObject.Properties.Name -contains 'UninstallString') -or -not $item.UninstallString) {
+        Fail "the uninstall key $key has no UninstallString value"
+    }
+    Write-Pass "uninstall key in the $ProductUninstallView view: UninstallString = $($item.UninstallString)"
+    return $item.UninstallString
 }
 
 function Get-Sha256([string]$Path) {
@@ -130,6 +166,7 @@ function Get-RulesOnSethlansPrograms {
         $match = $programs | Where-Object { Test-SamePath $_ $filter.Program }
         if ($match) {
             $rule = $filter | Get-NetFirewallRule
+            if ($null -eq $rule) { Fail "no firewall rule found for the application filter on $($filter.Program)" }
             $found += [pscustomobject]@{
                 DisplayName = $rule.DisplayName; Action = "$($rule.Action)"; Direction = "$($rule.Direction)"
                 Enabled = "$($rule.Enabled)"; Profile = "$($rule.Profile)"; Program = $filter.Program; Rule = $rule

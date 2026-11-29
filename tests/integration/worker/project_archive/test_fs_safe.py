@@ -150,10 +150,13 @@ ADMINS = 'S-1-5-32-544'
 
 @pytest.fixture()
 def elevated_owner(monkeypatch):
-    """GitHub #228: simulate an elevated token, under which a plain mkdir is owned by Administrators."""
+    """GitHub #228: simulate an elevated token, under which a plain mkdir is owned by Administrators.
+
+    The token's owner groups (#381) are part of the model, so the real token of an elevated
+    runner does not leak in."""
     acl = owner_only_acl
     real_read = acl._win_read_security
-    token = {'owner': ADMINS}
+    token = {'owner': ADMINS, 'owner_groups': frozenset({ADMINS})}
 
     def read(path):
         protected, owner, aces = real_read(path)
@@ -161,6 +164,7 @@ def elevated_owner(monkeypatch):
 
     monkeypatch.setattr(acl, '_win_read_security', read)
     monkeypatch.setattr(acl, '_win_token_owner_sid', lambda: token['owner'])
+    monkeypatch.setattr(acl, '_win_token_owner_groups', lambda: token['owner_groups'])
     return token
 
 
@@ -188,5 +192,6 @@ def test_administrators_owner_is_refused_for_a_non_elevated_token(tmp_path, elev
     output.mkdir()
     (output / 'out.png').write_bytes(b'png')
     elevated_owner['owner'] = owner_only_acl.current_user_sid()  # token default owner = the user
+    elevated_owner['owner_groups'] = frozenset()  # and no group may own (#381)
     with pytest.raises(PermissionError, match='not owned'):
         fs_safe.open_output_file(output / 'out.png', output)

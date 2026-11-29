@@ -23,9 +23,11 @@ load_prefix
 FOREIGN_FILE="${DATA_DIR}/not-sethlans.txt"
 UNINSTALL_LOG="${WORK}/uninstall-output.log"
 
-for path in "${DATA_DIR}/manager" "${DATA_DIR}/worker" "${SETTINGS_INI}" "${PREFIX}/uninstall.sh"; do
+for path in "${DATA_DIR}/manager" "${DATA_DIR}/worker" "${SETTINGS_INI}"; do
     [ -e "${path}" ] || fail "${path} is missing before the uninstall; nothing to check the removal against"
 done
+# Root-owned (0700 under makeself's umask), so checked as root.
+require_root_path -x "${PREFIX}/uninstall.sh" "${PREFIX}/uninstall.sh is missing before the uninstall"
 echo "A file Sethlans did not make; the uninstall must keep it." > "${FOREIGN_FILE}"
 
 code=0
@@ -45,9 +47,7 @@ fi
 pass "data removal: Sethlans data and settings gone, the foreign file kept"
 
 for path in "${PREFIX}" "${SYMLINK_PATH}" "${DESKTOP_FILE}"; do
-    if [ -e "${path}" ] || [ -L "${path}" ]; then
-        fail "the uninstall left ${path}"
-    fi
+    require_root_gone "${path}"
 done
 pass "program removal: ${PREFIX}, ${SYMLINK_PATH} and the desktop entry are gone"
 echo "Install check part 3 passed."

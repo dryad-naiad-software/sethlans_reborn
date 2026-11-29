@@ -166,3 +166,30 @@ load_prefix() {
         *) fail "the recorded install folder '${PREFIX}' is not one of ${PREFIX_CANDIDATES}" ;;
     esac
 }
+
+# Root-owned install items are checked as root: under makeself (umask 077) a file
+# install.sh copies and only `chmod +x`es, such as uninstall.sh, is 0700 root, so
+# a test as the runner account would miss it. A test as the runner could also
+# miss a path below a folder it cannot search and so pass "gone" checks vacuously.
+root_stat() {
+    local path
+    for path in "$@"; do
+        sudo stat -c '%A %U:%G %n' -- "${path}" 2>&1 || true
+    done
+}
+
+# require_root_path <test flag> <path> <failure message>: `sudo test <flag> <path>` must hold.
+require_root_path() {
+    if ! sudo test "$1" "$2"; then
+        root_stat "$2" "$(dirname -- "$2")"
+        fail "$3"
+    fi
+}
+
+# require_root_gone <path>: neither the path nor a link of that name is there, seen as root.
+require_root_gone() {
+    if sudo test -e "$1" || sudo test -L "$1"; then
+        root_stat "$1"
+        fail "the uninstall left $1"
+    fi
+}

@@ -132,7 +132,7 @@ function Test-SystemRefusal {
     $code = Invoke-AsSystem "/S /SETUP_FILE=$GoodAnswers"
     if ($code -ne 2) { Fail ("the installer run as SYSTEM with /SETUP_FILE exited {0} (0x{0:X8}), expected 2" -f $code) }
     if (Test-Path -LiteralPath $InstDir) { Fail "the SYSTEM refusal left $InstDir" }
-    if (Test-Path -LiteralPath $UninstallKey) { Fail "the SYSTEM refusal left the uninstall key $UninstallKey" }
+    Assert-NoUninstallKey 'the SYSTEM refusal'
     $systemSettings = Join-Path $env:SystemRoot 'System32\config\systemprofile\AppData\Local\Sethlans'
     if (Test-Path -LiteralPath $systemSettings) { Fail "the SYSTEM refusal made $systemSettings" }
     if ((Get-RulesNamed $BlockRuleName).Count -ne 1) { Fail 'the SYSTEM refusal changed the firewall (the Block rule is gone)' }
@@ -174,6 +174,7 @@ function Test-SethlansRules {
         # NetSecurity profile flags: Domain 1, Private 2, Public 4.
         if ([int]$rule.Rule.Profile -ne 3) { Fail "'$($want.Name)' profile is $($rule.Profile), expected Domain, Private only" }
         $ports = $rule.Rule | Get-NetFirewallPortFilter
+        if ($null -eq $ports) { Fail "'$($want.Name)' has no port filter" }
         if ("$($ports.Protocol)" -ne $want.Protocol -or "$($ports.LocalPort)" -ne $want.LocalPort) {
             Fail "'$($want.Name)' is $($ports.Protocol) port $($ports.LocalPort), expected $($want.Protocol) port $($want.LocalPort)"
         }
@@ -193,8 +194,7 @@ function Test-GoodInstall {
     $hashes = Get-Content -LiteralPath $HashesFile -Raw | ConvertFrom-Json
     if ((Get-Sha256 $GoodAnswers) -ne $hashes.good -or (Get-Sha256 $BadAnswers) -ne $hashes.bad) { Fail 'an answers file was changed' }
     # Part 3 checks these are gone; make sure they were there.
-    $uninstallString = (Get-ItemProperty -LiteralPath $UninstallKey -Name UninstallString -ErrorAction SilentlyContinue).UninstallString
-    if (-not $uninstallString) { Fail "the install wrote no UninstallString under $UninstallKey" }
+    $null = Assert-UninstallKey
     if (-not (Test-Path -LiteralPath (Join-Path $InstDir 'uninstall.exe'))) { Fail "the install wrote no $InstDir\uninstall.exe" }
     Write-Pass 'good answers: exit 0, the save logged, sethlans.ini finished, answers files unchanged'
     Test-SethlansRules

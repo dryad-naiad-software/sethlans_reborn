@@ -124,7 +124,10 @@ check_default_prefix_refused() {
     [ "${code}" -eq 1 ] || fail "the .run into the default ${DEFAULT_PREFIX} (not root-only here) exited ${code}, expected 1"
     grep -qF "Cannot install to ${DEFAULT_PREFIX}: Sethlans installs only into a folder that root owns" "${INSTALL_LOG}" \
         || fail "the .run did not give the root-only refusal for ${DEFAULT_PREFIX}"
-    [ ! -e "${DEFAULT_PREFIX}" ] || fail "the refused install made ${DEFAULT_PREFIX}"
+    if sudo test -e "${DEFAULT_PREFIX}"; then
+        root_stat "${DEFAULT_PREFIX}"
+        fail "the refused install made ${DEFAULT_PREFIX}"
+    fi
     pass "the default ${DEFAULT_PREFIX} is refused here (its chain is not root-only), nothing installed"
 }
 
@@ -151,12 +154,13 @@ check_good_install() {
     grep -qF 'saved (mode manager_worker)' "${SETUP_LOG}" || { show_logs; fail "${SETUP_LOG} does not report the save"; }
     mode="$(setup_finished "${SETTINGS_INI}")"
     [ "${mode}" = "manager_worker" ] || fail "sethlans.ini setup is '${mode}', expected finished as manager_worker"
-    [ -x "${PREFIX}/bin/launcher/run_launcher" ] || fail "${PREFIX}/bin/launcher/run_launcher is missing"
-    # Part 3 checks these are gone; make sure they were there.
-    [ -L "${SYMLINK_PATH}" ] && [ "$(readlink -- "${SYMLINK_PATH}")" = "${PREFIX}/sethlans" ] \
-        || fail "${SYMLINK_PATH} does not point to ${PREFIX}/sethlans"
-    [ -f "${DESKTOP_FILE}" ] || fail "the install wrote no ${DESKTOP_FILE}"
-    [ -x "${PREFIX}/uninstall.sh" ] || fail "the install wrote no ${PREFIX}/uninstall.sh"
+    # Root-owned items, checked as root (see require_root_path). Part 3 checks they are gone.
+    require_root_path -x "${PREFIX}/bin/launcher/run_launcher" "${PREFIX}/bin/launcher/run_launcher is missing or not executable"
+    require_root_path -L "${SYMLINK_PATH}" "the install made no link ${SYMLINK_PATH}"
+    [ "$(sudo readlink -- "${SYMLINK_PATH}")" = "${PREFIX}/sethlans" ] \
+        || { root_stat "${SYMLINK_PATH}"; fail "${SYMLINK_PATH} does not point to ${PREFIX}/sethlans"; }
+    require_root_path -f "${DESKTOP_FILE}" "the install wrote no ${DESKTOP_FILE}"
+    require_root_path -x "${PREFIX}/uninstall.sh" "the install wrote no executable ${PREFIX}/uninstall.sh"
     pass "good answers: exit 0, the save logged, sethlans.ini finished, answers files unchanged"
 }
 

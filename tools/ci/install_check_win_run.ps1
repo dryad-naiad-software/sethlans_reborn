@@ -63,7 +63,8 @@ function Get-UdpOwners([int]$Port) {
 function Assert-Owners([int[]]$Owners, [hashtable]$Rule, [string]$Listener) {
     if ($Owners.Count -eq 0) { Fail "nothing is listening on $Listener" }
     foreach ($id in $Owners) {
-        $path = (Get-Process -Id $id -ErrorAction SilentlyContinue).Path
+        $owner = Get-Process -Id $id -ErrorAction SilentlyContinue
+        $path = if ($null -ne $owner) { $owner.Path } else { $null }
         if (-not $path -or -not (Test-SamePath $path $Rule.Program)) {
             Fail "$Listener is owned by PID $id ($path), not by $($Rule.Program), the program of '$($Rule.Name)'"
         }
@@ -78,8 +79,9 @@ function Test-Login([string]$Password) {
             -SkipCertificateCheck -TimeoutSec 15 -ErrorAction Stop
         return @{ Status = [int]$r.StatusCode; Body = $r.Content }
     } catch {
-        $response = $_.Exception.Response
-        if ($null -eq $response) { Fail "the login request failed: $($_.Exception.Message)" }
+        $exception = $_.Exception
+        $response = if ($exception.PSObject.Properties.Name -contains 'Response') { $exception.Response } else { $null }
+        if ($null -eq $response) { Fail "the login request failed: $($exception.Message)" }
         return @{ Status = [int]$response.StatusCode; Body = '' }
     }
 }
@@ -87,7 +89,9 @@ function Test-Login([string]$Password) {
 function Test-AdminLogin {
     $password = (Get-Content -LiteralPath $AdminPasswordFile -Raw).TrimEnd("`r", "`n")
     $good = Test-Login $password
-    if ($good.Status -ne 200 -or ($good.Body | ConvertFrom-Json).username -ne $AdminUser) {
+    $answer = if ($good.Status -eq 200) { $good.Body | ConvertFrom-Json -ErrorAction SilentlyContinue } else { $null }
+    $username = if ($null -ne $answer -and $answer.PSObject.Properties.Name -contains 'username') { $answer.username } else { '' }
+    if ($good.Status -ne 200 -or $username -ne $AdminUser) {
         Fail "the admin login answered $($good.Status), expected 200 with username $AdminUser"
     }
     $bad = Test-Login ($password + 'x')
