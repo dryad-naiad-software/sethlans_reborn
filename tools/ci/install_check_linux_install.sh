@@ -145,6 +145,21 @@ check_group_writable_refused() {
     pass "AC-11: the group-writable answers file is refused (exit 1), setup not finished"
 }
 
+require_mode() {
+    # require_mode <path> <mode>: <path> is <mode> and root:root, checked as root (#382).
+    local got
+    got="$(sudo stat -c '%a %U:%G' -- "$1" 2>&1)" || got="missing"
+    [ "${got}" = "$2 root:root" ] || { root_stat "$1"; fail "#382: ${1} is '${got}', expected '$2 root:root'"; }
+}
+
+check_file_modes() {
+    require_mode "${PREFIX}/LICENSE.txt" 644
+    require_mode "${PREFIX}/version.json" 644
+    require_mode "${PREFIX}/uninstall.sh" 755
+    test -r "${PREFIX}/LICENSE.txt" || { root_stat "${PREFIX}/LICENSE.txt"; fail "#382: ${TARGET_USER} cannot read ${PREFIX}/LICENSE.txt"; }
+    pass "#382: LICENSE.txt and version.json 644, uninstall.sh 755, all root:root; LICENSE.txt readable by ${TARGET_USER}"
+}
+
 check_good_install() {
     local code mode
     code="$(run_setup_install "${GOOD_ANSWERS}")"
@@ -161,6 +176,7 @@ check_good_install() {
         || { root_stat "${SYMLINK_PATH}"; fail "${SYMLINK_PATH} does not point to ${PREFIX}/sethlans"; }
     require_root_path -f "${DESKTOP_FILE}" "the install wrote no ${DESKTOP_FILE}"
     require_root_path -x "${PREFIX}/uninstall.sh" "the install wrote no executable ${PREFIX}/uninstall.sh"
+    check_file_modes
     pass "good answers: exit 0, the save logged, sethlans.ini finished, answers files unchanged"
 }
 

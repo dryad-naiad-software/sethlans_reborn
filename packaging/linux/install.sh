@@ -137,11 +137,23 @@ check_setup_file_readable() {
     fi
 }
 
+make_dirs() {
+    # make_dirs <folder>: mkdir -p with every new folder 0755. makeself runs this
+    # script under umask 077, so a plain mkdir -p would leave new parents
+    # (/opt, an icon theme folder) at 0700, closed to everyone but root (#382).
+    (umask 022 && mkdir -p -- "$1")
+}
+
 install_files() {
     echo "--- Installing Sethlans to ${PREFIX} ---"
 
+    # Every file placed below gets an explicit mode: makeself extracts the
+    # archive and runs this script under umask 077, so the staged files are
+    # 0600/0700 and cp keeps that (#382). Files are placed with install -m,
+    # or written under umask 022 and then chmod-ed.
+
     # --- Create install directory and copy files ---
-    mkdir -p "${PREFIX}"
+    make_dirs "${PREFIX}"
     # Force world-traversable perms on PREFIX. Under makeself, root's umask can
     # leave mkdir at 0700, which prevents non-root processes (GNOME Shell,
     # gtk-launch) from traversing /opt/sethlans to validate the .desktop file's
@@ -152,6 +164,7 @@ install_files() {
     rm -f -- "${PREFIX:?}/${INSTALL_MARKER}"
     (
         set -o noclobber
+        umask 022
         printf 'Sethlans install folder. uninstall.sh removes only: %s\n' "${INSTALL_ENTRIES}" \
             > "${PREFIX}/${INSTALL_MARKER}"
     )
@@ -159,8 +172,12 @@ install_files() {
     # A reinstall replaces bin/ (cp -R into an existing bin/ would make bin/bin).
     rm -rf -- "${PREFIX:?}/bin"
     cp -R bin "${PREFIX}/bin"
-    cp -f LICENSE.txt "${PREFIX}/LICENSE.txt" 2>/dev/null || true
-    cp -f version.json "${PREFIX}/version.json" 2>/dev/null || true
+    if [ -f LICENSE.txt ]; then
+        install -m 0644 LICENSE.txt "${PREFIX}/LICENSE.txt"
+    fi
+    if [ -f version.json ]; then
+        install -m 0644 version.json "${PREFIX}/version.json"
+    fi
 
     # Create main executable symlink within install dir
     ln -sf "bin/launcher/run_launcher" "${PREFIX}/sethlans"
@@ -171,18 +188,23 @@ install_files() {
     # Defensive: ensure the entire bin/ subtree is readable+traversable by all
     # users so non-root processes can resolve /opt/sethlans/sethlans ->
     # bin/launcher/run_launcher. Uses capital X so dirs and already-executable
-    # files get +x, but plain data files don't.
-    chmod -R go+rX "${PREFIX}/bin"
+    # files get +x, but plain data files don't. This is what makes bin/ work
+    # under makeself's umask 077: the chmod +x above only sets u+x there, and
+    # this adds read (and x where any x is set) for group and others (#382).
+    # go-w: whatever the staged modes were, nobody but root can change bin/.
+    chmod -R go+rX,go-w "${PREFIX}/bin"
 
     # --- Create system-wide symlink ---
-    mkdir -p "$(dirname "${SYMLINK_PATH}")"
+    make_dirs "$(dirname "${SYMLINK_PATH}")"
     ln -sf "${PREFIX}/sethlans" "${SYMLINK_PATH}"
     echo "Created symlink: ${SYMLINK_PATH} -> ${PREFIX}/sethlans"
 
     # --- Install .desktop file ---
     if [ -f sethlans.desktop ]; then
-        sed "s|@PREFIX@|${PREFIX}|g" sethlans.desktop \
-            > "${DESKTOP_DIR}/sethlans.desktop"
+        # A minimal system may have no applications folder yet (#384).
+        make_dirs "${DESKTOP_DIR}"
+        (umask 022 && sed "s|@PREFIX@|${PREFIX}|g" sethlans.desktop \
+            > "${DESKTOP_DIR}/sethlans.desktop")
         chmod 644 "${DESKTOP_DIR}/sethlans.desktop"
         # Update desktop database if available
         if command -v update-desktop-database &>/dev/null; then
@@ -193,13 +215,12 @@ install_files() {
 
     # --- Install icon (source PNG is 512x512) ---
     if [ -f sethlans.png ]; then
-        mkdir -p "${ICON_DIR}"
-        cp sethlans.png "${ICON_DIR}/sethlans.png"
-        # Force world-readable perms on the icon. Under makeself, root's umask
-        # leaves the staged PNG at 0600, and `cp` preserves source perms — so
-        # GNOME Shell (running as the user) can't read the icon and the app
-        # entry falls back to the generic missing-icon placeholder.
-        chmod 644 "${ICON_DIR}/sethlans.png"
+        make_dirs "${ICON_DIR}"
+        # World-readable with an explicit mode. Under makeself, root's umask
+        # leaves the staged PNG at 0600, and `cp` would keep it — so GNOME
+        # Shell (running as the user) couldn't read the icon and the app entry
+        # would fall back to the generic missing-icon placeholder (#93, #382).
+        install -m 0644 sethlans.png "${ICON_DIR}/sethlans.png"
         # Update icon cache if available
         if command -v gtk-update-icon-cache &>/dev/null; then
             gtk-update-icon-cache -f "${ICON_THEME_DIR}/" 2>/dev/null || true
@@ -207,10 +228,10 @@ install_files() {
     fi
 
     # --- Install the uninstall script and the shared pieces it sources ---
-    cp uninstall.sh "${PREFIX}/uninstall.sh"
-    chmod +x "${PREFIX}/uninstall.sh"
-    cp common.sh "${PREFIX}/common.sh"
-    chmod 644 "${PREFIX}/common.sh"
+    # 0755 like the other program files: reading it (or --help) needs no root;
+    # running it does, which uninstall.sh checks itself.
+    install -m 0755 uninstall.sh "${PREFIX}/uninstall.sh"
+    install -m 0644 common.sh "${PREFIX}/common.sh"
 }
 
 run_unattended_setup() {

@@ -108,6 +108,18 @@ def test_reinstall_replaces_bin_and_writes_the_marker(harness) -> None:
     assert not (prefix / "bin" / "bin").exists()
 
 
+def test_missing_applications_folder_is_created(harness) -> None:
+    """#384: with no applications folder (a minimal system), the install makes it and places the
+    desktop entry instead of stopping half-way after bin/."""
+    staging = harness.staging()
+    apps = harness.root / "apps"
+    assert not apps.exists()
+    run = harness.install(f"--prefix={harness.shown(harness.root / 'opt' / 'sethlans')}", real_files=True, cwd=staging)
+    assert run.code == 0, run.stderr
+    assert (apps / "sethlans.desktop").is_file()
+    assert "installed successfully" in run.stdout
+
+
 @pytest.mark.parametrize("sudo_user, user_arg", [
     (None, None),          # no sudo account and no --user
     ("root", None),        # sudo from a root shell
