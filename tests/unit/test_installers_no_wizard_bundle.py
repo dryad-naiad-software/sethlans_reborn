@@ -12,13 +12,17 @@ requires or signs that bundle would break every installer build.
 The Windows installer keeps two cleanup steps for good, because an older
 install may still run the wizard or hold its firewall rule (FR-IN-1/2):
 the ``run_wizard.exe`` taskkill and the "Sethlans Wizard (Setup)" rule
-delete, in both the upgrade path and the uninstaller.
+delete. The taskkill runs in the upgrade path and the uninstaller;
+the rule delete runs on every install (the Core section) and in the
+uninstaller. Both live in macros, which the checks expand first.
 """
 
 import re
 from pathlib import Path
 
 import pytest
+
+from tests.unit._nsis_text import expand_macros
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 NSI_PATH = REPO_ROOT / "packaging" / "windows" / "sethlans.nsi"
@@ -32,7 +36,7 @@ OLD_WIZARD_RULE = "Sethlans Wizard (Setup)"
 @pytest.fixture(scope="module")
 def nsi_contents() -> str:
     assert NSI_PATH.is_file(), f"Expected NSI script at {NSI_PATH}"
-    return NSI_PATH.read_text(encoding="utf-8")
+    return expand_macros(NSI_PATH.read_text(encoding="utf-8"))
 
 
 def _code_lines(text: str, comment: str) -> list[str]:
@@ -55,20 +59,24 @@ def test_nsi_installs_no_wizard_bundle(nsi_contents: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "block_pattern",
-    [r"Function \.onInit\b(.*?)\bFunctionEnd", r'Section "Uninstall"(.*?)\bSectionEnd'],
-    ids=["onInit_upgrade", "uninstall"],
+    "block_pattern,needle,why",
+    [
+        (r"Function \.onInit\b(.*?)\bFunctionEnd", r'"\$SYSDIR\\taskkill\.exe"\s+/F\s+/IM\s+run_wizard\.exe',
+         "Keep the run_wizard.exe taskkill: an older install may still run the wizard."),
+        (r'Section "Uninstall"(.*?)\bSectionEnd', r'"\$SYSDIR\\taskkill\.exe"\s+/F\s+/IM\s+run_wizard\.exe',
+         "Keep the run_wizard.exe taskkill: an older install may still run the wizard."),
+        (r'Section "Sethlans Core"(.*?)\bSectionEnd', re.escape(f'delete rule name="{OLD_WIZARD_RULE}"'),
+         f"Keep the {OLD_WIZARD_RULE!r} firewall delete: older installs added that rule."),
+        (r'Section "Uninstall"(.*?)\bSectionEnd', re.escape(f'delete rule name="{OLD_WIZARD_RULE}"'),
+         f"Keep the {OLD_WIZARD_RULE!r} firewall delete: older installs added that rule."),
+    ],
+    ids=["taskkill_upgrade", "taskkill_uninstall", "rule_install", "rule_uninstall"],
 )
-def test_nsi_keeps_old_wizard_cleanup(nsi_contents: str, block_pattern: str) -> None:
+def test_nsi_keeps_old_wizard_cleanup(nsi_contents: str, block_pattern: str, needle: str, why: str) -> None:
+    """FR-IN-1/2: an older install may still run the wizard or hold its firewall rule."""
     match = re.search(block_pattern, nsi_contents, re.DOTALL)
     assert match, f"Expected a block matching {block_pattern!r} in sethlans.nsi."
-    body = match.group(1)
-    assert re.search(r"taskkill\s+/F\s+/IM\s+run_wizard\.exe", body), (
-        "Keep the run_wizard.exe taskkill: an older install may still run the wizard."
-    )
-    assert f'delete rule name="{OLD_WIZARD_RULE}"' in body, (
-        f"Keep the {OLD_WIZARD_RULE!r} firewall delete: older installs added that rule."
-    )
+    assert re.search(needle, match.group(1)), why
 
 
 @pytest.mark.parametrize("script", BUILD_SCRIPTS, ids=lambda p: p.name)

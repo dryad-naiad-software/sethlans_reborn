@@ -65,7 +65,10 @@ hiddenimports += collect_submodules('shared', filter=not_tray)
 #
 # Source path: .venv-build/caddy/caddy[.exe] — populated by
 # tools/fetch_caddy.py via the CI workflows and dev-setup script.
-# Destination: '.' → root of the one-dir bundle, next to run_launcher.
+# Destination: '.' is the bundle's contents directory: PyInstaller 6
+# puts binaries in _internal/ (sys._MEIPASS), not next to run_launcher,
+# so it lands at _internal/caddy[.exe] (shared.frozen_paths.get_caddy_path).
+# The Windows installer's manager firewall rule names that path.
 _CADDY_NAME = 'caddy.exe' if sys.platform == 'win32' else 'caddy'
 _CADDY_SRC = PROJECT_ROOT / '.venv-build' / 'caddy' / _CADDY_NAME
 if not _CADDY_SRC.is_file():
