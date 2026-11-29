@@ -15,7 +15,11 @@
 #      runtime user's home; /data is mode 700; the loopback-only status
 #      endpoint answers 200 with a JSON object; the Blender build cache
 #      runner started with its folder under /data (nothing in the image
-#      turns Blender fetching off); `docker stop` exits 0.
+#      turns Blender fetching off); the admin logs in over HTTPS the way
+#      the web app does (CSRF cookie, then POST /api/auth/login/ -> 200
+#      and the username; the session cookie works on /api/auth/user/; a
+#      wrong password -> 401); the setup routes are gone (GET
+#      /api/setup/form/ -> 404); `docker stop` exits 0.
 #   B. Recreate (#297): `docker rm`, then a new container on the same
 #      volumes. Healthy again, same cert fingerprint, same FFmpeg file
 #      (same inode: not downloaded again), state files still in /data,
@@ -29,13 +33,21 @@
 #      -> the container exits 12 and logs why, no traceback. Then the
 #      README fallback (`python manage.py createsuperuser` with the
 #      entrypoint cleared) creates an admin on that volume.
+#   F. MariaDB through PyMySQL: a mariadb container on a user network
+#      (started before A so it initialises while A-E run) and a manager
+#      with SETHLANS_DB_ENGINE=mysql, the password from
+#      SETHLANS_DB_PASSWORD_FILE, and a new data volume. Healthy,
+#      /api/health/ answers, the admin from the password file logs in,
+#      no SQLite file appears in /data, and the admin's row is in the
+#      MariaDB database.
 #
-# Admin (FR-DK-3): containers A-C get the first admin the way the
+# Admin (FR-DK-3): containers A-C and F get the first admin the way the
 # compose file gives it: SETHLANS_ADMIN_USERNAME plus
 # SETHLANS_ADMIN_PASSWORD_FILE naming a read-only file mounted under
-# /run/secrets/ (as a Compose secret is). A creates the account from it
-# (logged by username, the password never logged); B and C reuse the
-# database, where the account exists already.
+# /run/secrets/ (as a Compose secret is). A and F create the account
+# from it (logged by username, the password never logged); B and C
+# reuse A's database, where the account exists already. The login
+# checks send the password on curl's stdin, never in an argv.
 #
 # FFmpeg: before the first start a stand-in `ffmpeg` (a shell script
 # that answers `-version`) is put where the image says the bundled copy
@@ -44,9 +56,10 @@
 # checkable: the file's inode must not change, and nothing may appear
 # under the runtime user's home.
 #
-# Containers, volumes and the temporary host folder are always removed;
-# logs are printed on failure. Needs docker, curl, openssl and timeout
-# (all on GitHub's Ubuntu runners). No GPU.
+# Containers, volumes, the network and the temporary host folder are
+# always removed; logs are printed on failure. Needs docker, curl,
+# openssl, awk and timeout (all on GitHub's Ubuntu runners), and pulls
+# mariadb:11.4. No GPU.
 #
 # Usage:
 #   tools/manager_boot_smoke.sh <image> [deadline_seconds]
@@ -79,6 +92,22 @@ NOADMIN_VOLUME="${PREFIX}-noadmin"
 ADMIN_USER="smoke-admin"
 ADMIN_SECRET_IN=/run/secrets/sethlans_admin_password
 SECRET_DIR=$(mktemp -d)
+# Step F: MariaDB on a user network, reached by its network alias.
+DB_IMAGE=mariadb:11.4
+DB_CTR="${PREFIX}-db"
+DB_HOST=mariadb
+DB_NAME=sethlans
+DB_USER=sethlans
+DB_SECRET_IN=/run/secrets/sethlans_db_password
+NETWORK="${PREFIX}-net"
+F_DATA_VOLUME="${PREFIX}-f-data"   # the step F manager's /data
+EXTRA_LOG_CTR=""  # a second container fail() also shows (step F: MariaDB)
+# Admin login checks: session cookies and the response body, kept in
+# the 700 folder.
+COOKIE_JAR="${SECRET_DIR}/cookies"
+LOGIN_BODY_FILE="${SECRET_DIR}/login_body"
+LOGIN_CODE=""
+LOGIN_BODY=""
 
 remove_host_dir() {
     [ -n "${HOST_DIR}" ] && [ -d "${HOST_DIR}" ] || return 0
@@ -92,11 +121,13 @@ remove_host_dir() {
 
 cleanup() {
     local n
-    for n in a b c d e; do
-        # -v: also drop the anonymous volumes of image VOLUMEs left unmounted.
+    for n in a b c d e f db; do
+        # -v: also drop the anonymous volumes of image VOLUMEs left
+        # unmounted (and MariaDB's /var/lib/mysql).
         docker rm -fv "${PREFIX}-${n}" >/dev/null 2>&1 || true
     done
-    docker volume rm "${VOLUMES[@]}" "${NOADMIN_VOLUME}" >/dev/null 2>&1 || true
+    docker network rm "${NETWORK}" >/dev/null 2>&1 || true
+    docker volume rm "${VOLUMES[@]}" "${NOADMIN_VOLUME}" "${F_DATA_VOLUME}" >/dev/null 2>&1 || true
     remove_host_dir
     rm -rf "${SECRET_DIR}" || true
 }
@@ -114,6 +145,11 @@ fail() {
         echo "--- end logs ---"
         echo "--- health-check log ---"
         docker inspect --format '{{json .State.Health}}' "${CUR}" 2>&1 || true
+    fi
+    if [ -n "${EXTRA_LOG_CTR}" ] && [ "${EXTRA_LOG_CTR}" != "${CUR}" ]; then
+        echo "--- last 50 log lines of ${EXTRA_LOG_CTR} ---"
+        docker logs --tail 50 "${EXTRA_LOG_CTR}" 2>&1 || echo "(could not fetch logs)"
+        echo "--- end logs ---"
     fi
     exit 1
 }
@@ -254,6 +290,81 @@ print(url)
     echo "OK: ${out} answers 200 with a JSON object"
 }
 
+# Log in to CUR the way the web app does: GET /api/auth/csrf/ for the
+# csrftoken cookie, then POST /api/auth/login/ with it as X-CSRFToken
+# (plus Origin/Referer, as a browser sends) and the cookie jar in
+# ${COOKIE_JAR}. Sets LOGIN_CODE (HTTP status) and LOGIN_BODY. The JSON
+# body goes in on stdin (printf is a builtin), so the password is never
+# in an argv or the log. <good|bad>: the admin's password, or a wrong
+# one. Runs in the main shell (not in $(...)) so fail() can dump logs.
+login_attempt() {
+    local base token
+    base="https://127.0.0.1:$(host_port)"
+    rm -f "${COOKIE_JAR}" "${LOGIN_BODY_FILE}"
+    curl -fsSk --max-time 10 -c "${COOKIE_JAR}" -o /dev/null "${base}/api/auth/csrf/" \
+        || fail "GET ${base}/api/auth/csrf/ failed"
+    token=$(awk '$6 == "csrftoken" { print $7 }' "${COOKIE_JAR}" 2>/dev/null || true)
+    [ -n "${token}" ] || fail "GET /api/auth/csrf/ set no csrftoken cookie"
+    LOGIN_CODE=$(
+        if [ "$1" = "good" ]; then
+            printf '{"username": "%s", "password": "%s"}' "${ADMIN_USER}" "${ADMIN_PASSWORD}"
+        else
+            printf '{"username": "%s", "password": "%s"}' "${ADMIN_USER}" "wrong-${ADMIN_PASSWORD}"
+        fi | curl -sSk --max-time 10 -b "${COOKIE_JAR}" -c "${COOKIE_JAR}" -o "${LOGIN_BODY_FILE}" \
+            -w '%{http_code}' -H "Content-Type: application/json" -H "X-CSRFToken: ${token}" \
+            -H "Origin: ${base}" -H "Referer: ${base}/" \
+            --data-binary @- "${base}/api/auth/login/" || true
+    )
+    LOGIN_BODY=$(cat "${LOGIN_BODY_FILE}" 2>/dev/null || true)
+}
+
+# AC-13: the admin logs in (200 + username), the session cookie it got
+# is accepted, and a wrong password is refused with 401.
+check_admin_login() {
+    local body
+    login_attempt good
+    [ "${LOGIN_CODE}" = "200" ] || fail "admin login answered HTTP ${LOGIN_CODE}, expected 200: ${LOGIN_BODY}"
+    grep -qE "\"username\": ?\"${ADMIN_USER}\"" <<< "${LOGIN_BODY}" \
+        || fail "admin login body does not name '${ADMIN_USER}': ${LOGIN_BODY}"
+    body=$(curl -fsSk --max-time 10 -b "${COOKIE_JAR}" "https://127.0.0.1:$(host_port)/api/auth/user/") \
+        || fail "GET /api/auth/user/ with the login session failed"
+    grep -qE "\"username\": ?\"${ADMIN_USER}\"" <<< "${body}" \
+        || fail "GET /api/auth/user/ with the login session: ${body}"
+    echo "OK: admin '${ADMIN_USER}' logs in (200) and the session works"
+    login_attempt bad
+    [ "${LOGIN_CODE}" = "401" ] || fail "login with a wrong password answered HTTP ${LOGIN_CODE}, expected 401: ${LOGIN_BODY}"
+    grep -q "Invalid credentials" <<< "${LOGIN_BODY}" || fail "unexpected wrong-password body: ${LOGIN_BODY}"
+    echo "OK: wrong password -> 401"
+    rm -f "${COOKIE_JAR}" "${LOGIN_BODY_FILE}"
+}
+
+# AC-13: the running manager has no setup routes (setup mode only).
+check_setup_routes_gone() {
+    local code
+    code=$(curl -sSk --max-time 10 -o /dev/null -w '%{http_code}' \
+        "https://127.0.0.1:$(host_port)/api/setup/form/") || true
+    [ "${code}" = "404" ] || fail "GET /api/setup/form/ answered HTTP ${code} on the running manager, expected 404"
+    echo "OK: GET /api/setup/form/ -> 404 (no setup routes)"
+}
+
+# Put the FFmpeg stand-in where the image itself says the bundled copy
+# lives, in the data volume $1 (so the path must resolve under /data).
+# Prints the path.
+place_ffmpeg_stand_in() {
+    docker run --rm --entrypoint python -v "$1:/data" "${IMAGE}" -c '
+import sys
+sys.path[:0] = ["/app", "/app/manager"]
+from shared.frozen_paths import get_data_dir
+from workers.services.parts_check.ffmpeg_download_pkg.locate import get_ffmpeg_dir
+target = get_ffmpeg_dir(get_data_dir("manager"))
+target.mkdir(parents=True, exist_ok=True)
+stub = target / "ffmpeg"
+stub.write_text("#!/bin/sh\necho ffmpeg version 0-smoke-stand-in\n")
+stub.chmod(0o755)
+print(stub)
+'
+}
+
 for vol in "${VOLUMES[@]}"; do
     docker volume create "${vol}" >/dev/null
 done
@@ -272,33 +383,49 @@ export SETHLANS_SECURITY_SECRET_KEY
 ADMIN_PASSWORD="$(openssl rand -base64 24)"
 chmod 700 "${SECRET_DIR}"
 (umask 077 && printf '%s\n' "${ADMIN_PASSWORD}" > "${SECRET_DIR}/admin_password")
+# Step F's database password, made and handed over the same way (the
+# manager reads it from SETHLANS_DB_PASSWORD_FILE). Hex, so it needs no
+# quoting anywhere. The MariaDB container gets it (and a root password)
+# by variable name, so neither is on a command line; both are throwaway.
+DB_PASSWORD="$(openssl rand -hex 16)"
+(umask 077 && printf '%s\n' "${DB_PASSWORD}" > "${SECRET_DIR}/db_password")
 docker run --rm --user 0:0 --entrypoint sh -v "${SECRET_DIR}:/x" "${IMAGE}" \
-    -c 'chown 1000:1000 /x/admin_password && chmod 0600 /x/admin_password' \
-    || fail "could not hand the admin password file to uid 1000"
+    -c 'chown 1000:1000 /x/admin_password /x/db_password && chmod 0600 /x/admin_password /x/db_password' \
+    || fail "could not hand the password files to uid 1000"
 SETHLANS_ADMIN_USERNAME="${ADMIN_USER}"
 SETHLANS_ADMIN_PASSWORD_FILE="${ADMIN_SECRET_IN}"
 export SETHLANS_ADMIN_USERNAME SETHLANS_ADMIN_PASSWORD_FILE
 ADMIN_ARGS=(-e SETHLANS_ADMIN_USERNAME -e SETHLANS_ADMIN_PASSWORD_FILE
             -v "${SECRET_DIR}/admin_password:${ADMIN_SECRET_IN}:ro")
+MARIADB_PASSWORD="${DB_PASSWORD}"
+MARIADB_ROOT_PASSWORD="$(openssl rand -hex 16)"
+export MARIADB_PASSWORD MARIADB_ROOT_PASSWORD
+# On GitHub Actions, mask the passwords: if one ever reaches a log,
+# fail() prints that log into the public CI output.
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    echo "::add-mask::${ADMIN_PASSWORD}"
+    echo "::add-mask::${DB_PASSWORD}"
+    echo "::add-mask::${MARIADB_ROOT_PASSWORD}"
+fi
 
-# Put the FFmpeg stand-in where the image itself says the bundled copy
-# lives (so the path must resolve under /data).
-FFMPEG_PATH=$(docker run --rm --entrypoint python -v "${VOLUMES[0]}:/data" "${IMAGE}" -c '
-import sys
-sys.path[:0] = ["/app", "/app/manager"]
-from shared.frozen_paths import get_data_dir
-from workers.services.parts_check.ffmpeg_download_pkg.locate import get_ffmpeg_dir
-target = get_ffmpeg_dir(get_data_dir("manager"))
-target.mkdir(parents=True, exist_ok=True)
-stub = target / "ffmpeg"
-stub.write_text("#!/bin/sh\necho ffmpeg version 0-smoke-stand-in\n")
-stub.chmod(0o755)
-print(stub)
-') || fail "could not place the FFmpeg stand-in"
+FFMPEG_PATH=$(place_ffmpeg_stand_in "${VOLUMES[0]}") || fail "could not place the FFmpeg stand-in"
 case "${FFMPEG_PATH}" in
     /data/*) echo "FFmpeg stand-in: ${FFMPEG_PATH}" ;;
     *) fail "image resolves the bundled FFmpeg outside /data: ${FFMPEG_PATH}" ;;
 esac
+
+# Step F's MariaDB, started now so its pull and first-run initialisation
+# overlap A-E. Same image and health check as the manager-external-db
+# job in python-ci.yml. MARIADB_USER gets all rights on MARIADB_DATABASE
+# only, as a deployment's own account would.
+docker network create "${NETWORK}" >/dev/null || fail "could not create network ${NETWORK}"
+docker run -d --name "${DB_CTR}" --network "${NETWORK}" --network-alias "${DB_HOST}" \
+    -e MARIADB_ROOT_PASSWORD -e MARIADB_DATABASE="${DB_NAME}" \
+    -e MARIADB_USER="${DB_USER}" -e MARIADB_PASSWORD \
+    --health-cmd "healthcheck.sh --connect --innodb_initialized" \
+    --health-interval 5s --health-timeout 5s --health-retries 30 --health-start-period 30s \
+    "${DB_IMAGE}" >/dev/null || fail "could not start ${DB_IMAGE}"
+echo "Started ${DB_IMAGE} for step F"
 
 # --- A. first container -------------------------------------------------
 echo "== A: first start of ${IMAGE}"
@@ -309,6 +436,9 @@ fingerprint=$(served_fingerprint)
 [ -n "${fingerprint}" ] || fail "could not read the certificate served on port 8080"
 [ "${fingerprint}" = "$(stored_fingerprint)" ] || fail "served cert (${fingerprint}) is not /data/tls/cert.pem"
 echo "OK: Caddy serves /data/tls/cert.pem (${fingerprint})"
+check_admin_login
+check_setup_routes_gone
+# Read after the logins, so a password logged by them is caught too.
 logs=$(docker logs "${CUR}" 2>&1 || true)
 grep -q "Created the admin account '${ADMIN_USER}' from SETHLANS_ADMIN_USERNAME" <<< "${logs}" \
     || fail "no admin account created from SETHLANS_ADMIN_USERNAME + SETHLANS_ADMIN_PASSWORD_FILE"
@@ -416,6 +546,48 @@ out=$(docker run --rm --entrypoint "" -e SETHLANS_SECURITY_SECRET_KEY -e DJANGO_
     python manage.py createsuperuser --noinput --username smoke-cli --email "" 2>&1) \
     || fail "python manage.py createsuperuser failed: ${out}"
 echo "OK: python manage.py createsuperuser works with the entrypoint cleared"
+
+# --- F. MariaDB through PyMySQL -----------------------------------------
+echo "== F: first start against ${DB_IMAGE} through PyMySQL"
+CUR="${DB_CTR}"
+wait_healthy
+EXTRA_LOG_CTR="${DB_CTR}"
+docker volume create "${F_DATA_VOLUME}" >/dev/null
+# A new /data has no FFmpeg: the stand-in keeps the start offline (no download).
+place_ffmpeg_stand_in "${F_DATA_VOLUME}" >/dev/null || fail "could not place the FFmpeg stand-in"
+# The image's SETHLANS_DB_NAME default is the SQLite path, so the name
+# is always given. TLS off, said outright: the running manager's
+# [database] tls default is already false (db_tls.py), and this MariaDB
+# has no certificate the manager could verify (PyMySQL needs a CA file
+# for MySQL TLS).
+DB_ARGS=(-e SETHLANS_DB_ENGINE=mysql -e SETHLANS_DB_HOST="${DB_HOST}" -e SETHLANS_DB_PORT=3306
+         -e SETHLANS_DB_NAME="${DB_NAME}" -e SETHLANS_DB_USER="${DB_USER}"
+         -e SETHLANS_DB_PASSWORD_FILE="${DB_SECRET_IN}" -e SETHLANS_DB_TLS=false
+         -v "${SECRET_DIR}/db_password:${DB_SECRET_IN}:ro")
+VOLUME_ARGS=(-v "${F_DATA_VOLUME}:/data")
+start_container f 8080 --network "${NETWORK}" "${DB_ARGS[@]}" "${FAST_HEALTH[@]}"
+wait_healthy
+check_https
+check_admin_login
+logs=$(docker logs "${CUR}" 2>&1 || true)
+grep -q "Created the admin account '${ADMIN_USER}' from SETHLANS_ADMIN_USERNAME" <<< "${logs}" \
+    || fail "no admin account created on MariaDB from SETHLANS_ADMIN_USERNAME + SETHLANS_ADMIN_PASSWORD_FILE"
+if grep -qF -e "${ADMIN_PASSWORD}" -e "${DB_PASSWORD}" <<< "${logs}"; then
+    fail "a password appears in the logs"
+fi
+docker exec "${CUR}" test ! -e /data/db.sqlite3 || fail "the manager made /data/db.sqlite3 instead of using MariaDB"
+# Ask MariaDB itself, over TCP as the manager's account (MYSQL_PWD
+# passed by name, so the password stays off the command line).
+MYSQL_PWD="${DB_PASSWORD}"
+export MYSQL_PWD
+users=$(docker exec -e MYSQL_PWD "${DB_CTR}" mariadb --host=127.0.0.1 --protocol=tcp --user="${DB_USER}" \
+    --batch --skip-column-names --execute "SELECT username FROM auth_user" "${DB_NAME}" 2>&1) \
+    || fail "could not read auth_user from MariaDB: ${users}"
+grep -qx "${ADMIN_USER}" <<< "${users}" || fail "admin '${ADMIN_USER}' is not in MariaDB's auth_user: ${users}"
+echo "OK: manager runs on MariaDB (admin row in ${DB_NAME}.auth_user, no SQLite file in /data)"
+docker rm -fv "${CUR}" "${DB_CTR}" >/dev/null || fail "docker rm failed"
+CUR=""
+EXTRA_LOG_CTR=""
 
 echo
 echo "PASS: manager boot smoke"
