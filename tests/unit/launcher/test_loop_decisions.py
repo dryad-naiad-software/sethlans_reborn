@@ -32,31 +32,37 @@ FRESH = Decision(ld.SETUP, token=ld.TOKEN_FRESH, reason=REASON, last_failure=REA
 FAILED = Decision(ld.FAILED, reason=REASON)
 
 
-@pytest.mark.parametrize("exit_code, right_after_setup, expected", [
-    pytest.param(11, True, SAME, id="after-setup-11-same-token"),
-    pytest.param(12, True, SAME, id="after-setup-12-same-token"),
-    pytest.param(13, True, SAME, id="after-setup-13-same-token"),
-    pytest.param(1, True, SAME, id="after-setup-other-same-token"),
-    pytest.param(12, False, FRESH, id="normal-start-12-fresh-token"),
-    pytest.param(11, False, FAILED, id="normal-start-11-failed-setup-closed"),
-    pytest.param(13, False, FAILED, id="normal-start-13-failed-setup-closed"),
-    pytest.param(1, False, FAILED, id="normal-start-other-failed"),
-])
-def test_decide_after_manager_exit(exit_code, right_after_setup, expected):
-    """FR-LN-6 (same token right after setup) and owner Q2/Q3: on a normal start
-    12 re-opens setup with a fresh token; 11 and 13 fail in the tray with setup
-    closed and no retry."""
-    assert ld.decide_after_manager_exit(exit_code, right_after_setup=right_after_setup, reason=REASON) == expected
+BROWSER, UNATTENDED = ld.SETUP_BY_BROWSER, ld.SETUP_UNATTENDED
 
 
-@pytest.mark.parametrize("right_after_setup, expected", [
-    pytest.param(True, SAME, id="after-setup-same-token"),
-    pytest.param(False, FAILED, id="normal-start-failed"),
+@pytest.mark.parametrize("exit_code, setup_kind, expected", [
+    pytest.param(11, BROWSER, SAME, id="after-setup-11-same-token"),
+    pytest.param(12, BROWSER, SAME, id="after-setup-12-same-token"),
+    pytest.param(13, BROWSER, SAME, id="after-setup-13-same-token"),
+    pytest.param(1, BROWSER, SAME, id="after-setup-other-same-token"),
+    pytest.param(11, UNATTENDED, FRESH, id="after-unattended-setup-fresh-token"),
+    pytest.param(12, None, FRESH, id="normal-start-12-fresh-token"),
+    pytest.param(11, None, FAILED, id="normal-start-11-failed-setup-closed"),
+    pytest.param(13, None, FAILED, id="normal-start-13-failed-setup-closed"),
+    pytest.param(1, None, FAILED, id="normal-start-other-failed"),
 ])
-def test_decide_after_worker_exit(right_after_setup, expected):
+def test_decide_after_manager_exit(exit_code, setup_kind, expected):
+    """FR-LN-6 (same token right after a browser setup) and owner Q2/Q3: on a normal start
+    12 re-opens setup with a fresh token; 11 and 13 fail in the tray with setup closed and
+    no retry. After an unattended setup (8c) there was no page or token: setup opens with
+    a fresh one."""
+    assert ld.decide_after_manager_exit(exit_code, setup_kind=setup_kind, reason=REASON) == expected
+
+
+@pytest.mark.parametrize("setup_kind, expected", [
+    pytest.param(BROWSER, SAME, id="after-setup-same-token"),
+    pytest.param(UNATTENDED, FRESH, id="after-unattended-setup-fresh-token"),
+    pytest.param(None, FAILED, id="normal-start-failed"),
+])
+def test_decide_after_worker_exit(setup_kind, expected):
     """FR-LN-6 and owner Q3 for worker-only mode: the worker is what the mode stands on;
     it has no "no admin" ending, so a normal start never re-opens setup."""
-    assert ld.decide_after_worker_exit(right_after_setup=right_after_setup, reason=REASON) == expected
+    assert ld.decide_after_worker_exit(setup_kind=setup_kind, reason=REASON) == expected
 
 
 @pytest.mark.parametrize("entering, setup_kind, headless, no_browser, expected", [

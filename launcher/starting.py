@@ -70,7 +70,7 @@ def _launch_manager(ctx: LoopContext) -> Optional[str]:
     return None
 
 
-def _start_manager(ctx: LoopContext, right_after: bool) -> Optional[ld.Decision]:
+def _start_manager(ctx: LoopContext) -> Optional[ld.Decision]:
     """``None`` once the manager answers, else the decision for its failure."""
     reason = _launch_manager(ctx)
     code = -1
@@ -85,7 +85,7 @@ def _start_manager(ctx: LoopContext, right_after: bool) -> Optional[ld.Decision]
     ctx.manager = None
     supervision.stop_broadcaster(ctx.params_dir)
     logger.warning("The manager did not start: %s", reason)
-    return ld.decide_after_manager_exit(code, right_after_setup=right_after, reason=reason)
+    return ld.decide_after_manager_exit(code, setup_kind=ctx.setup_kind, reason=reason)
 
 
 def _start_worker(ctx: LoopContext) -> Optional[str]:
@@ -109,11 +109,10 @@ def _start_worker(ctx: LoopContext) -> Optional[str]:
 def start_mode(ctx: LoopContext, mode: str) -> ld.Decision:
     """Run ``STARTING`` for ``mode``; return ``RUNNING`` or the failure decision."""
     ctx.mode = mode
-    right_after = ctx.setup_kind is not None
     setup_state.write_launcher_state(ld.STARTING)
     setup_state.delete_token()  # setup is closed now; the loop keeps the token for FR-LN-6
     if has_manager(mode):
-        failed = _start_manager(ctx, right_after)
+        failed = _start_manager(ctx)
         if failed is not None:
             return failed
     else:
@@ -125,7 +124,7 @@ def start_mode(ctx: LoopContext, mode: str) -> ld.Decision:
         if note is not None:
             logger.warning("The worker did not start: %s", note)
             if not has_manager(mode):
-                return ld.decide_after_worker_exit(right_after_setup=right_after, reason=note)
+                return ld.decide_after_worker_exit(setup_kind=ctx.setup_kind, reason=note)
     return ld.Decision(ld.RUNNING, mode=mode, reason=note)
 
 

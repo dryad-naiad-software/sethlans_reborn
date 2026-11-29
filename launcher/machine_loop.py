@@ -10,7 +10,9 @@ finished (``settings_file.setup_finished``), else in ``STARTING`` for the
 finished mode. Each state returns the next ``loop_decisions.Decision``:
 
 * ``SETUP``: the setup step (``setup_step.enter_setup``, the browser page;
-  chunk 8 passes the unattended one as ``setup_step``);
+  ``setup`` is a seam for tests). Unattended setup is no loop state: it
+  runs before the loop (``launcher.unattended``), and the caller sets
+  ``ctx.setup_kind`` so its first start counts as right after a setup;
 * ``STARTING``: ``starting.start_mode``;
 * ``RUNNING``: ``starting.enter_running``, then ``running.run``;
 * ``FAILED`` (owner Q2/Q3): Caddy stops, so nothing is open on the LAN;

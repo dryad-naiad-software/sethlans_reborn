@@ -27,9 +27,12 @@ The ``SETUP`` state with the browser page (FR-LN-1, -3, -6; FR-SEC-1; D3).
 It returns the next ``Decision``. A quit request raises
 ``QuitRequested`` (the loop stops everything).
 
-Unattended setup (``--setup-file``, chunk 8) is another setup step with
-this signature, passed to ``machine_loop.run_loop`` in place of this one;
-it ends with ``loop_decisions.SETUP_UNATTENDED`` as ``ctx.setup_kind``.
+Unattended setup (``--setup-file``) is not a loop state: it runs before
+the loop (``launcher.unattended``), which then starts in ``STARTING``
+with ``loop_decisions.SETUP_UNATTENDED`` as ``ctx.setup_kind``. A first
+start that fails after it comes here with a fresh token
+(``loop_decisions.token_after_setup``): no page was open, so there is no
+token to keep.
 """
 from __future__ import annotations
 
@@ -51,7 +54,7 @@ def _token(ctx: LoopContext, policy: str) -> str:
     if policy == ld.TOKEN_SAME and ctx.token:
         setup_state.rewrite_token(ctx.token)
         return ctx.token
-    if policy == ld.TOKEN_SAME:
+    if policy == ld.TOKEN_SAME:  # not expected: only a browser setup asks for the same token
         logger.error("No earlier setup token to keep; writing a fresh one")
     return setup_state.write_fresh_token()
 

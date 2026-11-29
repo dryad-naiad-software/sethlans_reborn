@@ -24,12 +24,15 @@ LOG = ("logs", "manager-start.log")
                  {"SETHLANS_CONSOLE_LOG_LEVEL": "WARNING"}, id="manager"),
     pytest.param(lambda tmp: components.start_worker(), [], {"SETHLANS_WORKER_UI_ENABLED": "true"}, id="worker"),
     pytest.param(lambda tmp: components.start_tray("s"), [], {"SETHLANS_TRAY_IPC_SECRET": "s"}, id="tray"),
+    pytest.param(lambda tmp: components.start_unattended_setup(Path("/a.ini"), {"SETHLANS_SETUP_X": "1"},
+                                                               tmp / "u.log"),
+                 ["--setup", "--answers", str(Path("/a.ini"))], {"SETHLANS_SETUP_X": "1"}, id="unattended-setup"),
 ])
 def test_every_child_gets_child_env_with_its_own_extra(mocker, tmp_path, start, args, extra):
     """FR-LN-7: each child's environment is ``child_env`` (the scrub, tested in
     ``test_child_env``) plus only its own extra: the setup port for setup mode,
     the console log level for the manager (F5), the UI flag for the worker,
-    the IPC secret for the tray alone."""
+    the IPC secret for the tray alone, the setup values for unattended setup alone."""
     mocker.patch.object(components, "find_component_exe", return_value=tmp_path / "run_x.py")
     mocker.patch.object(components, "is_frozen", return_value=False)
     env = mocker.patch.object(components, "child_env", return_value={"FROM_CHILD_ENV": "1"})
@@ -92,3 +95,16 @@ def test_tray_keeps_the_launcher_console_others_discard_output(mocker, tmp_path)
     assert (tray["stdout"], tray["stderr"]) == (None, None)
     assert tray["env"]["SETHLANS_TRAY_IPC_SECRET"] == "s"
     assert (worker["stdout"], worker["stderr"]) == (subprocess.DEVNULL, subprocess.DEVNULL)
+
+
+def test_unattended_setup_pipes_stdout_for_its_result_line(mocker, tmp_path):
+    """FR-UA-5: unattended setup's one JSON result line comes back on a stdout pipe (read to
+    the end by ``launcher.unattended``); no stdin; stderr is its own owner-only file."""
+    mocker.patch.object(components, "find_component_exe", return_value=tmp_path / "run_manager.py")
+    popen = mocker.patch.object(components.subprocess, "Popen")
+
+    components.start_unattended_setup(tmp_path / "a.ini", {}, tmp_path / "logs" / "unattended-start.log")
+
+    kwargs = popen.call_args.kwargs
+    assert (kwargs["stdout"], kwargs["stdin"]) == (subprocess.PIPE, subprocess.DEVNULL)
+    assert Path(kwargs["stderr"].name) == tmp_path / "logs" / "unattended-start.log"

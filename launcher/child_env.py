@@ -18,9 +18,10 @@ The environment the launcher gives its children (FR-LN-7, FR-SF-1).
   ``SETHLANS_SETTINGS_DIR``, so every child resolves the same
   ``sethlans.ini`` and settings folder as the launcher.
 
-It returns the removed values. The one child allowed to see them is
-``run_manager --setup --answers`` (unattended setup, chunk 8), which gets
-them through ``extra``; until then the caller drops them.
+It returns the removed values. The one child allowed to see any of them
+is ``run_manager --setup --answers`` (unattended setup,
+``launcher.unattended``), which gets the ``SETHLANS_SETUP_*`` ones
+(:func:`setup_answers_env`) through ``extra``; no other child gets them.
 
 :func:`child_env` builds each child's environment: a copy of
 ``os.environ``, scrubbed again (nothing put back since start leaks),
@@ -38,7 +39,8 @@ from typing import Mapping, MutableMapping, Optional
 
 from shared import settings_file
 
-SCRUB_PREFIXES = ("SETHLANS_SETUP_", "SETHLANS_ADMIN_")
+SETUP_PREFIX = "SETHLANS_SETUP_"
+SCRUB_PREFIXES = (SETUP_PREFIX, "SETHLANS_ADMIN_")
 TRAY_SECRET_ENV = "SETHLANS_TRAY_IPC_SECRET"
 SCRUB_NAMES = frozenset({TRAY_SECRET_ENV})
 
@@ -73,6 +75,11 @@ def prepare_launcher_environment() -> dict:
     removed = scrub(os.environ)
     os.environ.update(settings_location())
     return removed
+
+
+def setup_answers_env(removed: Mapping[str, str]) -> dict:
+    """The ``SETHLANS_SETUP_*`` values of ``removed``, for the unattended setup child only."""
+    return {name: value for name, value in removed.items() if name.upper().startswith(SETUP_PREFIX)}
 
 
 def child_env(extra: Optional[Mapping[str, str]] = None) -> dict:

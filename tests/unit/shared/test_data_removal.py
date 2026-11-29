@@ -176,3 +176,12 @@ def test_folder_removed_only_in_part_is_listed(tmp_path, mocker):
     key = root / "manager" / "tls" / "manager.key"
     assert result.left == [(root / "manager", f"could not be removed completely (permission denied: {key})"),
                            (root, KEPT)]
+
+
+def test_a_kept_settings_name_stays_for_the_caller(tmp_path):
+    """FR-IN-5 (8c review): the launcher keeps its held lock file out of the removal and removes it
+    last itself; it is listed as left like any other entry, and the marker still goes."""
+    root = _tree(tmp_path / "Sethlans", "sethlans.ini", ".launcher.lock", "manager/db.sqlite3", ".sethlans-data")
+    result = remove_data(root, root, keep_settings_names=(".launcher.lock",))
+    assert sorted(os.listdir(root)) == [".launcher.lock"]
+    assert result.left == [(root, KEPT), (root / ".launcher.lock", FOREIGN)]
