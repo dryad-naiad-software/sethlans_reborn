@@ -18,7 +18,8 @@ short name, a junction, a symlink, a ``subst`` drive) reaches the same
 file and so the same lock. The folder is named by ``os.path.realpath``.
 ``--reset-setup`` uses the lock to tell whether Sethlans runs.
 
-No Django / third-party deps — stdlib only.
+No Django / third-party deps — stdlib only (the name comes from
+``shared.launcher_names``).
 """
 
 from __future__ import annotations
@@ -28,7 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-LOCKFILE_NAME = ".launcher.lock"
+from shared.launcher_names import LAUNCHER_LOCK_NAME as LOCKFILE_NAME
 
 
 @dataclass

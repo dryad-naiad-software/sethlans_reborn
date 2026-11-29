@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Optional
 
 from shared import settings_file
+from shared.launcher_names import LAUNCHER_STATE_NAME
 from shared.settings_file_io import read_owned_file
 
 logger = logging.getLogger(__name__)
@@ -44,7 +45,7 @@ FAILED = "FAILED"
 STOPPING = "STOPPING"
 STATES = frozenset({SETUP, STARTING, RUNNING, FAILED, STOPPING})
 
-STATE_FILE_NAME = "launcher_state.json"
+STATE_FILE_NAME = LAUNCHER_STATE_NAME
 MAX_STATE_BYTES = 4096
 # The launcher caps a reason at 500 characters (setup_state.MAX_REASON_CHARS).
 MAX_REASON_CHARS = 500

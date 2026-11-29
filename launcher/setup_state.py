@@ -30,11 +30,12 @@ from pathlib import Path
 from typing import Optional
 
 from shared import settings_file
+from shared.launcher_names import LAUNCHER_STATE_NAME
 from shared.settings_file_io import atomic_replace, ensure_owner_only_dir
 
 TOKEN_FILE_NAME = settings_file.SETUP_TOKEN_NAME
 LAST_FAILURE_NAME = settings_file.LAST_FAILURE_NAME
-STATE_FILE_NAME = "launcher_state.json"
+STATE_FILE_NAME = LAUNCHER_STATE_NAME
 # Well inside the 4096 bytes setup mode reads of last_failure (leftovers.MAX_FAILURE_BYTES).
 MAX_REASON_CHARS = 500
 
