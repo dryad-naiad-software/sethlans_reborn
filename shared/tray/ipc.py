@@ -33,13 +33,12 @@ import sys
 import tempfile
 from pathlib import Path
 
+from shared.launcher_names import MARKER_QUIT, MARKER_RESET, MARKER_RESTART
+
 logger = logging.getLogger(__name__)
 
 ENV_SECRET = "SETHLANS_TRAY_IPC_SECRET"
 
-MARKER_RESTART = ".restart_requested"
-MARKER_QUIT = ".quit_requested"
-MARKER_RESET = ".reset_requested"
 
 # Marker file name -> the ``action`` the launcher expects in its payload,
 # and the targets ``launcher.tray_ipc`` accepts for it.

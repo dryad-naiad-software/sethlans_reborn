@@ -75,6 +75,8 @@ hiddenimports = [
     'shared.tray.phase',
     'shared.tray.poller',
     'shared.tray.reset_confirm',
+    # Marker, lock and state file names shared with the launcher.
+    'shared.launcher_names',
     # The setup mode's manager / worker test (has_manager, has_worker).
     'shared.topology',
     'shared.frozen_paths',

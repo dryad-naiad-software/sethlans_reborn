@@ -16,10 +16,10 @@ from typing import List, Optional
 from shared.frozen_paths import get_worker_dir
 from shared.settings_file import LAST_FAILURE_NAME, SETUP_SUBDIR, get_settings_dir
 from shared.settings_file_io import read_limited
+from shared.setup_leftovers import PENDING_SETUP_NAME, settings_leftovers
 
 logger = logging.getLogger(__name__)
 
-PENDING_SETUP_NAME = "pending_setup.json"
 MAX_FAILURE_BYTES = 4096
 
 
@@ -40,14 +40,7 @@ def remove_pending_setup(settings_dir: Optional[Path] = None) -> bool:
 def leftover_paths(settings_dir: Optional[Path] = None) -> List[str]:
     """Paths of the earlier setup's files that still exist."""
     root = settings_dir or get_settings_dir()
-    candidates = [
-        root / "manager" / "manager.ini",
-        root / "topology.json",
-        root / ".setup_complete",
-        root / "wizard",
-        root / "worker" / ".setup_complete",
-        get_worker_dir() / "config.ini",
-    ]
+    candidates = [*settings_leftovers(root), get_worker_dir() / "config.ini"]
     return [str(path) for path in candidates if path.exists()]
 
 

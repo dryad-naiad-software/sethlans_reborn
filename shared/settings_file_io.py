@@ -171,6 +171,18 @@ def _open_no_follow(path: Path) -> int:
     raise AssertionError("unreachable")  # pragma: no cover
 
 
+def read_capped(fd: int, limit: int) -> bytes:
+    """Read from ``fd`` until end of file or ``limit + 1`` bytes (so a caller can tell "too big")."""
+    chunks, size = [], 0
+    while size <= limit:
+        chunk = os.read(fd, limit + 1 - size)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        size += len(chunk)
+    return b"".join(chunks)
+
+
 def read_owned_file(path, limit: int) -> bytes:
     """Read at most ``limit + 1`` bytes of a regular file this user owns.
 
@@ -194,14 +206,7 @@ def read_owned_file(path, limit: int) -> bytes:
                  else st.st_uid == os.geteuid())
         if not owned:
             raise OSError(f"{path.name} is not owned by the current user")
-        chunks, size = [], 0
-        while size <= limit:
-            chunk = os.read(fd, limit + 1 - size)
-            if not chunk:
-                break
-            chunks.append(chunk)
-            size += len(chunk)
-        return b"".join(chunks)
+        return read_capped(fd, limit)
     finally:
         os.close(fd)
 

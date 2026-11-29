@@ -46,13 +46,11 @@ from typing import Optional
 # Re-exported for backward compatibility with code that imported the
 # helper from this module before it moved to ``shared.file_acls``.
 from shared.file_acls import tighten_acls_windows  # noqa: F401
+from shared.launcher_names import MARKER_QUIT, MARKER_RESET, MARKER_RESTART
 from shared.settings_file_io import read_limited
 
 logger = logging.getLogger(__name__)
 
-MARKER_RESTART = ".restart_requested"
-MARKER_QUIT = ".quit_requested"
-MARKER_RESET = ".reset_requested"
 
 ACTION_QUIT = "quit"
 ACTION_RESTART = "restart"

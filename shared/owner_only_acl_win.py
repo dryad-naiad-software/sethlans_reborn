@@ -6,7 +6,9 @@ Windows security-descriptor calls for ``shared.owner_only_acl`` (ctypes only).
 
 ``ctypes.wintypes`` and the DLLs are loaded on first use, inside ``_api``,
 so importing this module is safe on every platform. Callers go through
-``shared.owner_only_acl``; nothing else should import this module.
+``shared.owner_only_acl``; nothing else should import this module except
+``shared.owner_only_acl_win_access`` (owner and ACEs with their access
+masks, by name or by open file).
 """
 import contextlib
 import sys
@@ -27,6 +29,11 @@ _TOKEN_USER_CLASS = 1
 _TOKEN_OWNER_CLASS = 4
 _SDDL_REVISION_1 = 1
 _SID_OFFSET_IN_ACE = 8  # ACE_HEADER (4 bytes) + ACCESS_MASK (4 bytes)
+_MASK_OFFSET_IN_ACE = 4  # the ACCESS_MASK follows the 4-byte ACE_HEADER in every ACE type
+# The ACE types whose SID is read (header, mask, SID): ACCESS_ALLOWED and
+# ACCESS_ALLOWED_CALLBACK. Every other type gets '' (no SID conversion, so a
+# deny or unknown ACE adds no failure point); the _OBJECT forms put GUIDs first.
+_SID_READ_ACE_TYPES = frozenset({0x0, 0x9})
 _ERROR_ALREADY_EXISTS = 183
 _GENERIC_READ = 0x80000000
 _GENERIC_WRITE = 0x40000000
@@ -39,6 +46,9 @@ _INVALID_HANDLE_VALUE = (1 << 64) - 1 if sys.maxsize > 2 ** 32 else (1 << 32) - 
 
 # One ACE: (ace_type, ace_flags, sid string or '' for a non-allowed ACE).
 Ace = Tuple[int, int, str]
+# One ACE with its access mask: (ace_type, ace_flags, mask, sid string, or ''
+# for every ACE type other than ACCESS_ALLOWED and ACCESS_ALLOWED_CALLBACK).
+AccessAce = Tuple[int, int, int, str]
 
 _api_cache = {}
 _api_lock = threading.Lock()  # leaf lock
@@ -70,6 +80,8 @@ def _api():
             (advapi32.SetNamedSecurityInfoW, [wintypes.LPWSTR, ctypes.c_int, dword, vp, vp, vp, vp], dword),
             (advapi32.GetNamedSecurityInfoW,
              [wintypes.LPCWSTR, ctypes.c_int, dword, pvp, pvp, pvp, pvp, pvp], dword),
+            (advapi32.GetSecurityInfo,
+             [wintypes.HANDLE, ctypes.c_int, dword, pvp, pvp, pvp, pvp, pvp], dword),
             (advapi32.GetAce, [vp, dword, pvp], boolean),
             (kernel32.CreateDirectoryW, [wintypes.LPCWSTR, vp], boolean),
             (kernel32.CreateFileW,
@@ -224,21 +236,27 @@ def set_security(path: str, sddl: str) -> None:
         api['kernel32'].LocalFree(psd)
 
 
-def _read_aces(api, pdacl) -> List[Ace]:
+def _read_ace_entries(api, pdacl) -> List[AccessAce]:
     ctypes = api['ctypes']
     ace_count = ctypes.cast(pdacl, ctypes.POINTER(ctypes.c_uint16))[2]  # ACL.AceCount
-    aces = []
+    entries = []
     for index in range(ace_count):
         pace = ctypes.c_void_p()
         if not api['advapi32'].GetAce(pdacl, index, ctypes.byref(pace)):
             raise _last_error(api, 'GetAce')
         header = ctypes.cast(pace, ctypes.POINTER(ctypes.c_uint8))
         ace_type, ace_flags = header[0], header[1]
+        mask = ctypes.cast(ctypes.c_void_p(pace.value + _MASK_OFFSET_IN_ACE), ctypes.POINTER(ctypes.c_uint32))[0]
         sid = ''
-        if ace_type == _ACCESS_ALLOWED_ACE_TYPE:
+        if ace_type in _SID_READ_ACE_TYPES:
             sid = _sid_to_string(api, ctypes.c_void_p(pace.value + _SID_OFFSET_IN_ACE))
-        aces.append((ace_type, ace_flags, sid))
-    return aces
+        entries.append((ace_type, ace_flags, mask, sid))
+    return entries
+
+
+def _read_aces(api, pdacl) -> List[Ace]:
+    return [(ace_type, ace_flags, sid if ace_type == _ACCESS_ALLOWED_ACE_TYPE else '')
+            for ace_type, ace_flags, _mask, sid in _read_ace_entries(api, pdacl)]
 
 
 def read_security(path: str) -> Tuple[bool, str, Optional[List[Ace]]]:
