@@ -57,17 +57,22 @@ def scratch_folders(root: pathlib.Path) -> dict[str, pathlib.Path]:
     return {name: root / name for name in ("home", "localappdata", "appdata", "tmp")}
 
 
-def child_env(base: Mapping[str, str], root: pathlib.Path, settings: pathlib.Path,
+def child_env(base: Mapping[str, str], root: pathlib.Path, settings: Optional[pathlib.Path],
               ports: Mapping[str, int]) -> dict:
     """The environment of every child: ``base`` without its ``SETHLANS_*``,
     ``DJANGO_SETTINGS_MODULE`` and ``XDG_*_HOME``, with the settings, the
-    per-user folders and the temp folder under ``root``, and the ports."""
+    per-user folders and the temp folder under ``root``, and the ports.
+
+    With ``settings`` ``None`` no ``SETHLANS_SETTINGS_DIR`` is set, so the
+    child finds its settings folder the installed way, in the per-user
+    folders under ``root`` (``tools/install_smoke.py``)."""
     env = {key: value for key, value in base.items()
            if not key.upper().startswith("SETHLANS_") and key.upper() != "DJANGO_SETTINGS_MODULE"
            and not _XDG_HOME.fullmatch(key.upper())}
     folders = scratch_folders(root)
+    if settings is not None:
+        env["SETHLANS_SETTINGS_DIR"] = str(settings)
     env.update({
-        "SETHLANS_SETTINGS_DIR": str(settings),
         "HOME": str(folders["home"]),
         "USERPROFILE": str(folders["home"]),
         "LOCALAPPDATA": str(folders["localappdata"]),

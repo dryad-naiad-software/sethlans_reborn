@@ -134,6 +134,53 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   `--setup-cards` answer, the leak scan). Each returns a list of
   problems, so every one is printed before the smoke fails. Stdlib
   only.
+- `install_smoke.py` — build-time smoke of the frozen launcher's
+  unattended setup, through to `RUNNING`. Runs the built launcher and
+  `run_manager` against a fresh scratch folder that stands in for the
+  per-user folders, so the launcher finds its settings folder the way
+  an installed Sethlans does; every port is a free one and the real
+  Sethlans folders are never touched. Step 1: `run_manager
+  --hash-password` hashes the admin password, and an owner-only
+  `manager_worker` answers file (SQLite, the admin by hash, the worker
+  page password from a `*_file`) is written in an owner-only folder.
+  Step 2: `--setup-file <answers> --setup-result <file> --no-browser`,
+  without `--setup-only`: the result says saved, the launcher reaches
+  `RUNNING`, the manager's health answers `mode: normal` through Caddy,
+  the worker page's health answers, the admin logs in,
+  `unattended-setup.log` and `setup/answers_used` are written, the
+  answers file is unchanged, and no old setup file or plain password is
+  left anywhere. Step 3: the same command again is skipped, setup stays
+  finished, and the launcher reaches `RUNNING` again. A 900 s watchdog
+  bounds the run; on a failure the logs are printed with the passwords
+  redacted. Run `python tools/install_smoke.py --bin-root DIR
+  [--launcher-dir DIR] [--manager-port N]` (default launcher dir
+  `<bin-root>/launcher`; on macOS point it at
+  `Sethlans.app/Contents/MacOS`; default port: a free one); exit 0
+  passed, 1 failed. `build-installers.yml` and the three
+  `build_*_installer.sh` scripts run it after the setup-mode smoke.
+- `ci/install_check_*` — the real-install checks that the
+  `install-check-windows` and `install-check-linux` jobs of
+  `build-installers.yml` run on fresh GitHub-hosted runners. They
+  install the built installer for real (Program Files, the firewall,
+  `/opt/sethlans`, the runner account's own settings folder), so they
+  are for throwaway CI machines only, never a workstation. Each OS has
+  three parts run in order: `_install` (refusals such as SYSTEM on
+  Windows and a group-writable answers file on Linux, then the
+  unattended install and, on Windows, the three firewall rules),
+  `_run` (the installed launcher reaches health through Caddy and the
+  admin logs in; Windows also checks the listening programs against
+  the firewall rules; Linux runs headless with no tray) and
+  `_uninstall` (data removal keeps a foreign file and, on Windows, a
+  decoy `SETHLANS_SETTINGS_DIR` folder). `_common` holds their shared
+  paths and helpers; `install_check_files.py` makes the owner-only
+  answers and secret files with `shared.owner_only_acl` and checks that
+  setup is finished.
+- `_install_smoke_files.py`, `_install_smoke_checks.py`,
+  `_install_smoke_run.py`, `_install_smoke_teardown.py` — the pieces
+  of `install_smoke.py`: its scratch folders, environment and answers
+  file; the checks that need no running process (each returns a list
+  of problems); one launcher start with its deadlines; and ending the
+  launcher's process tree by the PIDs it started, never by name.
 - `_smoke_common.py` — general helpers shared by `setup_smoke.py` and
   the install-smoke tools (`install_smoke.py` and its `_install_smoke_*`
   helpers): HTTP calls through one opener with no proxy and no

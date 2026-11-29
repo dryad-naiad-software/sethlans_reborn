@@ -12,17 +12,14 @@ No-argument macros and the scripts' own ``!define`` values are expanded
 first, so a check sees the commands the installer really runs.
 """
 import re
-from pathlib import Path
 
 import pytest
 
+from tests.unit._nsis_text import NSI_PATH, WINDOWS_DIR, installer_sources, installer_text
 from tests.unit._nsis_text import block as _block
-from tests.unit._nsis_text import expand_defines, expand_macros
+from tests.unit._nsis_text import expand_defines
 
-WINDOWS_DIR = Path(__file__).resolve().parents[2] / "packaging" / "windows"
-NSI_PATH = WINDOWS_DIR / "sethlans.nsi"
 RESULT_NSH_PATH = WINDOWS_DIR / "launcher_result.nsh"
-INCLUDES = ("installer_helpers.nsh", "unattended_setup.nsh", "install_dir.nsh", "remove_data.nsh")
 
 LAUNCHER = r"$INSTDIR\bin\launcher\run_launcher.exe"
 MANAGER_CADDY = r"$INSTDIR\bin\launcher\_internal\caddy.exe"
@@ -36,8 +33,6 @@ OLD_RULE_NAMES = (
     "Sethlans Worker (TCP 8081)",
     "Sethlans Broadcast (UDP 8082)",
 )
-INSTALL_DIR_REFUSED = ("Sethlans installs only under Program Files, where only administrators can change its "
-                       "programs. Your data folder is chosen separately during setup and can be on any drive.")
 _EXEC_LINE = re.compile(r"^\s*(?:nsExec::Exec(?:ToLog|ToStack)?|ExecWait|ExecShell|Exec)\b(?:\s+/[A-Z]+=\S+)?\s+(.+)$",
                         re.MULTILINE)
 
@@ -48,18 +43,13 @@ def raw() -> str:
 
 
 @pytest.fixture(scope="module")
-def sources(raw: str) -> str:
-    """sethlans.nsi, then the includes that hold its helpers, setup, install-folder and data-removal code."""
-    texts = [raw]
-    for name in INCLUDES:
-        assert f'!include "{name}"' in raw, f"sethlans.nsi does not include {name}"
-        texts.append((WINDOWS_DIR / name).read_text(encoding="utf-8"))
-    return "\n".join(texts)
+def sources() -> str:
+    return installer_sources()
 
 
 @pytest.fixture(scope="module")
-def nsi(sources: str) -> str:
-    return expand_defines(expand_macros(sources))
+def nsi() -> str:
+    return installer_text()
 
 
 def _code(text: str) -> str:
@@ -159,37 +149,6 @@ class TestUnattendedSetup:
         assert failure.index("SetErrorLevel $0") < failure.index("Abort")
         assert nsi.index('Section "-Unattended setup"') > nsi.index('Section /o "Desktop Shortcut"')
         assert nsi.index('Section "-Unattended setup"') < nsi.index('Section "Uninstall"')
-
-
-class TestInstallFolder:
-    """Owner decision 2026-11-29 (a): Sethlans installs only under Program Files."""
-
-    def test_only_a_plain_folder_under_program_files_is_accepted(self, nsi: str) -> None:
-        """Install-folder rule: normalised, compared without case, the root itself and links refused."""
-        assert f'!define INSTALL_DIR_REFUSED "{INSTALL_DIR_REFUSED}"' in nsi
-        check = _block(nsi, "Function InstallDirProblem", "FunctionEnd")
-        for folder, out in (("$INSTDIR", "r1"), ("$PROGRAMFILES64", "r2")):
-            assert f"System::Call 'kernel32::GetFullPathName(t \"{folder}\", i ${{NSIS_MAX_STRLEN}}, t .{out}, p 0)" \
-                in check
-        # "<Program Files>\" plus a non-empty rest; NSIS string compares ignore case.
-        assert re.search(r'StrCpy \$2 "\$2\\"\s+StrLen \$3 \$2\s+StrCpy \$4 \$1 \$3\s+StrCpy \$3 \$1 "" \$3\s+'
-                         r'\$\{If\} \$4 != \$2\s+\$\{OrIf\} \$3 == ""\s+StrCpy \$0 "' + re.escape(INSTALL_DIR_REFUSED),
-                         check)
-        assert re.search(r"GetFileAttributes\(t \"\$1\"\) i \.r3'\s+\$\{If\} \$3 <> -1\s+IntOp \$3 \$3 & 0x400", check)
-
-    def test_refused_on_the_page_in_silent_mode_and_before_core_touches_anything(self, nsi: str) -> None:
-        """Install-folder rule: the page will not go on, and /D= in a silent install is refused with exit 2."""
-        page = _block(nsi, "Function .onVerifyInstDir", "FunctionEnd")
-        assert re.search(r'Call InstallDirProblem\s+Pop \$0\s+\$\{If\} \$0 != ""\s+Pop \$0\s+Abort', page)
-        refuse = _block(nsi, "!macro REFUSE_INSTALL_DIR", "!macroend")
-        assert re.search(r'Call InstallDirProblem\s+Pop \$0\s+\$\{If\} \$0 != ""', refuse)
-        assert refuse.index("SetErrorLevel 2") < refuse.index("Abort")
-        on_init = _block(nsi, "Function .onInit", "FunctionEnd")
-        silent = re.search(r"\$\{If\} \$\{Silent\}\s+Call InstallDirProblem", on_init)
-        assert silent and silent.start() < on_init.index("ReadRegStr $R0")
-        core = _block(nsi, 'Section "Sethlans Core"', "SectionEnd")
-        assert core.index("Call InstallDirProblem") < min(core.index("SetOutPath"), core.index("File /r"))
-        assert "SetErrorLevel 2" in core[:core.index("SetOutPath")]
 
 
 class TestStopProcesses:

@@ -171,12 +171,12 @@ Function .onInit
     !insertmacro CHECK_SETUP_FILE
   ${EndIf}
 
-  ; A silent install skips the directory page (/D= sets the folder), so
-  ; the Program Files rule is checked here, before the upgrade removes
-  ; anything; the page checks it for interactive installs.
-  ${If} ${Silent}
-    !insertmacro REFUSE_INSTALL_DIR
-  ${EndIf}
+  ; The Program Files rule, before the upgrade removes anything. A silent
+  ; install skips the directory page (/D= sets the folder); an interactive
+  ; one starts from the previous install's folder, so an old install
+  ; elsewhere is refused here rather than uninstalled first (uninstall it,
+  ; then install again). The page checks any folder chosen later.
+  !insertmacro REFUSE_INSTALL_DIR
 
   ; --- Auto-upgrade: detect and remove prior installation ---
   ReadRegStr $R0 HKLM "${PRODUCT_UNINST_KEY}" "UninstallString"
@@ -202,6 +202,17 @@ Function .onInit
     ; Run the previous uninstaller silently with _?=$INSTDIR so it blocks until done
     ; and does not self-delete. It keeps the user's data (no /REMOVE_DATA).
     ; We then clean up the leftover uninstaller + bin dir.
+    ; UninstallString is stored already quoted ('"$INSTDIR\uninstall.exe"'),
+    ; so drop those quotes first and quote the path once here; quoting it
+    ; twice made the command ""...\uninstall.exe"" (issue #379).
+    StrCpy $R1 $R0 1
+    ${If} $R1 == '"'
+      StrCpy $R0 $R0 "" 1
+      StrCpy $R1 $R0 "" -1
+      ${If} $R1 == '"'
+        StrCpy $R0 $R0 -1
+      ${EndIf}
+    ${EndIf}
     ExecWait '"$R0" /S _?=$INSTDIR'
 
     Delete "$INSTDIR\uninstall.exe"

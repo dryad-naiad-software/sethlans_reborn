@@ -38,7 +38,6 @@ manager/media/
 manager/caddy/
 manager/staticfiles/
 **/broadcaster_params.json
-**/.setup_complete
 worker/config.ini
 worker/.dev-data/
 

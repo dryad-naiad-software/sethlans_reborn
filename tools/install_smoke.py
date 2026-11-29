@@ -2,254 +2,270 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""End-to-end frozen install smoke (issue #197).
+"""Build-time install smoke: the frozen launcher's unattended setup through to RUNNING (setup-rebuild chunk 8f).
 
-Spawns the real frozen launcher against an isolated temp data dir,
-drives the wizard walk-through via HTTP, waits for the apply pipeline
-to write ``.setup_complete``, and probes the manager's
-``/api/health/``. Catches the five frozen-mode-only bugs (#190, #191,
-#192, #195, #196) that integration tests miss because they source-mode
-the launcher and / or monkey-patch the apply pipeline.
+Runs the built launcher (``--launcher-dir``, default ``<bin-root>/launcher``;
+on macOS ``Sethlans.app/Contents/MacOS``) and ``run_manager`` from
+``--bin-root`` against a fresh scratch folder. The launcher gets no
+``SETHLANS_SETTINGS_DIR``: its per-user folders point into the scratch
+folder, so it finds its settings folder the installed way, and the
+answers file names that folder as the data folder, as setup pre-fills it
+(``_install_smoke_files``). The real per-user Sethlans folders are never
+touched; every port is a free one.
 
-This tool is a BUILD-TIME smoke. It is intentionally slow
-(~60-90 s wall-clock against a real bundle) and is wired into all
-three platform build scripts after the wizard smoke and before the
-installer packaging step. See ``development/specs/install_smoke_e2e.md``
-for the full functional requirements.
+1. ``run_manager --hash-password`` hashes the admin password (FR-UA-2);
+   the answers file (``manager_worker``, SQLite, the admin by hash, the
+   worker page password from a ``*_file``) and the secret file are
+   owner-only in owner-only folders (FR-UA-1, -3).
+2. ``<launcher> --setup-file <answers> --setup-result <file> --no-browser``,
+   no ``--setup-only`` (FR-UA-5, -8, FR-IN-4): the result file says saved;
+   the launcher reaches ``RUNNING`` on the chosen port with the worker up;
+   ``/api/health/`` answers ``mode: normal`` over HTTPS through Caddy and
+   the worker page's health answers; the admin logs in
+   (``POST /api/auth/login/``); ``logs/unattended-setup.log`` reports the
+   save; ``setup/answers_used`` lists the file's SHA-256 (FR-UA-6); the
+   answers file is unchanged (FR-UA-4); setup is finished with no
+   ``[first_admin]`` left; no old setup file or setup token (AC-7).
+   After the stop, neither plain password is in any other file (AC-5).
+3. The same command again: the result says skipped, the log says nothing
+   was applied, setup stays finished with the same ``completed_at``, and
+   the launcher goes on to ``RUNNING`` with a new manager (FR-UA-6, -8).
+
+Each start is ended through its own process tree (``ProcessTree``: the
+PIDs this tool started and what they started, never by name). A 900 s
+watchdog bounds the whole run. On any failure the logs are printed with
+the passwords redacted.
+
+Usage: python tools/install_smoke.py --bin-root DIR [--launcher-dir DIR] [--manager-port N]
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import pathlib
+import secrets
 import shutil
-import subprocess
 import sys
 import tempfile
-import time
+import threading
+import traceback
 
-# Expose tools/ (sibling helpers) on sys.path.
 _HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(_HERE))
+sys.path.insert(0, str(_HERE.parent))
 
-from _install_smoke_driver import drive_install  # noqa: E402
-from _install_smoke_teardown import terminate_process_tree  # noqa: E402
-from _smoke_common import (  # noqa: E402
-    dump_logs, err, install_wall_clock_watchdog,
+from _install_smoke_checks import (  # noqa: E402
+    finished_problems, health_problems, leak_problems, log_problems, login_problems, old_file_problems,
+    read_log_from, read_result, read_state, state_problems, unchanged_problems,
 )
+from _install_smoke_files import (  # noqa: E402
+    MODE, WORKER_UI_PORT_ENV, answers_text, launcher_cmd, launcher_env, make_scratch, pick_ports, settings_folder,
+)
+from _install_smoke_run import LauncherRun, stop_all  # noqa: E402
+from _setup_smoke_answers import hash_problems, result_problems, used_problems, write_owner_only  # noqa: E402
+from _setup_smoke_checks import ADMIN_USERNAME, smoke_parent  # noqa: E402
+from _setup_smoke_proc import ChildTracker, SmokeFailure  # noqa: E402
+from _smoke_common import dump_logs, err, http_call, http_get_json, install_wall_clock_watchdog, redact_text  # noqa: E402
+from setup_smoke import component_cmd  # noqa: E402
 
-WALL_CLOCK_BUDGET_SECONDS = 300
-# Must match launcher.setup_helpers.CADDY_PUBLIC_TLS_PORT (8080) — the
-# port Caddy binds in front of the manager and the one the smoke
-# probes via HTTPS. If a production manager is already running on
-# 8080 the smoke will collide; kill it first.
-DEFAULT_MANAGER_PORT = 8080
-LOG_TAIL_DIR_PREFIX = "install_smoke_"
-
-
-def _binary_name(component: str) -> str:
-    suffix = ".exe" if sys.platform == "win32" else ""
-    return f"run_{component}{suffix}"
-
-
-def _locate_binaries(
-    dist_root: pathlib.Path,
-) -> dict[str, pathlib.Path]:
-    """Return ``{component: exe_path}`` for launcher/manager/wizard.
-
-    Raises ``FileNotFoundError`` (with ``MISSING BINARY`` prefix) on
-    the first missing binary so the smoke can exit 2 before spawning
-    anything.
-    """
-    binaries: dict[str, pathlib.Path] = {}
-    for component in ("launcher", "manager", "wizard"):
-        exe = dist_root / component / _binary_name(component)
-        if not exe.is_file():
-            raise FileNotFoundError(f"MISSING BINARY: {exe}")
-        binaries[component] = exe
-    return binaries
+WALL_CLOCK_SECONDS = 900
+HASH_SECONDS = 60
+RESULT_SECONDS = 300  # more than the launcher's own 240 s bound on the setup child
+RUNNING_SECONDS = 300  # a cold manager start (migrate, collectstatic), then the worker
+LOG_NAME = "unattended-setup.log"
 
 
-def _spawn_launcher(
-    launcher_exe: pathlib.Path,
-    data_dir: pathlib.Path,
-    log_out: pathlib.Path,
-    log_err: pathlib.Path,
-) -> subprocess.Popen:
-    """Spawn the frozen launcher with the smoke's isolated data dir.
-
-    Per #199 the smoke MUST set all three env vars (shared + per-component)
-    so the manager and worker subprocesses also resolve their data dirs
-    inside ``data_dir``. Without ``SETHLANS_MANAGER_DATA_DIR`` the manager's
-    DB lands in the real ``%LOCALAPPDATA%\\Sethlans\\manager\\``, polluting
-    user state and false-flagging smoke re-runs. ``--no-browser``
-    suppresses the open-browser side-effect of FR-L3 / FR-L11.
-    """
-    env = os.environ.copy()
-    env["SETHLANS_SETTINGS_DIR"] = str(data_dir)
-    env["SETHLANS_MANAGER_DATA_DIR"] = str(data_dir / "manager")
-    env["SETHLANS_WORKER_DATA_DIR"] = str(data_dir / "worker")
-
-    # Issue #198: spawn in a dedicated process group/session so tear-down
-    # can enumerate + signal the launcher's full descendant tree
-    # (run_manager.exe, run_wizard.exe, caddy.exe). Windows: a NEW
-    # process group + no console window. POSIX: a new session so psutil
-    # (or os.killpg) can reach every descendant.
-    popen_kwargs: dict = {}
-    if sys.platform == "win32":
-        popen_kwargs["creationflags"] = (
-            subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
-        )
-    else:
-        popen_kwargs["start_new_session"] = True
-
-    out_fh = open(log_out, "w", encoding="utf-8")
-    err_fh = open(log_err, "w", encoding="utf-8")
-    proc = subprocess.Popen(
-        [str(launcher_exe), "--no-browser"],
-        stdout=out_fh, stderr=err_fh, env=env, **popen_kwargs,
-    )
-    # Stash file handles on the Popen so the caller can close them at
-    # teardown. ``stdout``/``stderr`` Popen attributes are ``None`` when
-    # files (not pipes) are used so we can't rely on those.
-    proc._smoke_out_fh = out_fh  # type: ignore[attr-defined]
-    proc._smoke_err_fh = err_fh  # type: ignore[attr-defined]
-    return proc
+def _fail_on(problems: list[str], step: str) -> None:
+    if problems:
+        raise SmokeFailure(f"{step}: " + "; ".join(problems))
 
 
-def _close_log_handles(proc: subprocess.Popen) -> None:
-    """Close the smoke's captured stdout/stderr file handles."""
-    for attr in ("_smoke_out_fh", "_smoke_err_fh"):
-        fh = getattr(proc, attr, None)
-        if fh is None:
-            continue
-        try:
-            fh.close()
-        except OSError:
-            pass
+class InstallSmoke:
+    """One run: its scratch folder, environment, answers and launcher starts."""
+
+    def __init__(self, bin_root: pathlib.Path, launcher_dir: pathlib.Path, manager_port: int):
+        self.manager = component_cmd(bin_root, "manager")
+        self.launcher = launcher_cmd(launcher_dir, sys.platform)
+        self.root = pathlib.Path(tempfile.mkdtemp(prefix="sethlans-install-smoke-",
+                                                  dir=smoke_parent(os.environ, sys.platform)))
+        make_scratch(self.root)
+        self.settings = settings_folder(self.root, sys.platform)
+        self.port, ports = pick_ports(manager_port)
+        self.base_url = f"https://127.0.0.1:{self.port}"
+        self.worker_url = f"https://127.0.0.1:{ports[WORKER_UI_PORT_ENV]}"
+        self.env = launcher_env(os.environ, self.root, ports)
+        self.hashing = ChildTracker(dict(self.env, SETHLANS_SETTINGS_DIR=str(self.root / "hash-settings")))
+        self.password = "Smoke-" + secrets.token_urlsafe(24)
+        self.ui_password = "Smoke-ui-" + secrets.token_urlsafe(24)
+        self.answers = self.ui_file = None
+        self.sha256 = ""
+        self.runs: list[LauncherRun] = []
+        self._dumped = threading.Lock()
+
+    @property
+    def secrets(self) -> list[str]:
+        return [self.password, self.ui_password]
+
+    def write_answers(self) -> None:
+        """Step 1 (the hash in a settings folder of its own, so the launcher's is still new)."""
+        code, out, errs = self.hashing.run(self.manager + ["--hash-password"], (self.password + "\n").encode(),
+                                           HASH_SECONDS)
+        password_hash, problems = hash_problems(code, out)
+        if self.password.encode() in out + errs:
+            problems.append("the plain admin password is in the output")
+        _fail_on(problems, "--hash-password")
+        self.ui_file = write_owner_only(self.root / "secrets", "ui-password.txt", self.ui_password + "\n")
+        self.answers = write_owner_only(self.root / "answers", "answers.ini",
+                                        answers_text(self.settings, self.port, password_hash, self.ui_file))
+        self.sha256 = hashlib.sha256(self.answers.read_bytes()).hexdigest()
+        print(f"Step 1 passed: hashed by run_manager; owner-only answers file {self.answers}")
+
+    def start(self, number: int, *, skipped: bool) -> LauncherRun:
+        """Start the launcher with the answers file; wait for its setup result."""
+        result = self.root / f"result-{number}.json"
+        argv = self.launcher + ["--setup-file", str(self.answers), "--setup-result", str(result), "--no-browser"]
+        run = LauncherRun(argv, self.env, (self.root / f"launcher-{number}.stdout.log",
+                                           self.root / f"launcher-{number}.stderr.log"))
+        self.runs.append(run)
+
+        def probe():
+            data = read_result(result)
+            if data is None:
+                return None, ["no setup result yet"]
+            return data, result_problems(0, data, skipped=skipped, mode=MODE)  # the launcher runs on: no exit code
+
+        run.wait_for("the setup result" + (" (skipped)" if skipped else " (saved)"), probe, RESULT_SECONDS)
+        return run
+
+    def wait_running(self, run: LauncherRun, old_boot: str = "") -> str:
+        """``RUNNING`` and the manager's health through Caddy; a new ``boot_id`` (a hard stop on
+        Windows leaves the last state file behind). Returns the ``boot_id``."""
+        state_file = self.settings / "setup" / "launcher_state.json"
+
+        def probe():
+            problems = state_problems(read_state(state_file), self.port)
+            if problems:
+                return None, problems
+            status, payload = http_get_json(self.base_url + "/api/health/")
+            problems = health_problems(status, payload, mode="normal")
+            if not problems and payload["boot_id"] == old_boot:
+                problems = ["the manager health still shows the first start's boot_id"]
+            return (payload or {}).get("boot_id"), problems
+
+        return run.wait_for("RUNNING with the manager's health", probe, RUNNING_SECONDS)
+
+    def first_start(self) -> tuple[str, str]:
+        """Step 2; returns ``(completed_at, boot_id)``."""
+        run = self.start(1, skipped=False)
+        boot_id = self.wait_running(run)
+        _fail_on(health_problems(*http_get_json(self.worker_url + "/api/health/"), mode=None), "worker page health")
+        status, _, body = http_call(self.base_url + "/api/auth/login/", "POST",
+                                    {"username": ADMIN_USERNAME, "password": self.password})
+        _fail_on(login_problems(status, body, ADMIN_USERNAME), "admin login")
+        text, _size = read_log_from(self.settings / "logs" / LOG_NAME, 0)
+        completed_at, problems = finished_problems(self.settings / "sethlans.ini", MODE)
+        problems += (log_problems(text, self.answers, skipped=False, mode=MODE)
+                     + used_problems(self.settings / "setup" / "answers_used", self.sha256)
+                     + unchanged_problems(self.answers, self.sha256) + old_file_problems(self.root, self.settings))
+        _fail_on(problems, "after the first start")
+        print("Step 2 passed: saved, RUNNING, manager and worker page health, the admin logs in, the log and "
+              "answers_used written, the answers file unchanged")
+        self.stop_runs()
+        _fail_on(leak_problems(self.root, {"admin password": self.password, "worker page password": self.ui_password},
+                               {"worker page password": self.ui_file}), "leak scan")
+        return completed_at, boot_id
+
+    def second_start(self, completed_at: str, old_boot: str) -> None:
+        """Step 3."""
+        log = self.settings / "logs" / LOG_NAME
+        _text, offset = read_log_from(log, 0)
+        run = self.start(2, skipped=True)
+        text, _size = read_log_from(log, offset)
+        again, problems = finished_problems(self.settings / "sethlans.ini", MODE)
+        if again != completed_at:
+            problems.append(f"[setup] completed_at changed from {completed_at!r} to {again!r}")
+        _fail_on(problems + log_problems(text, self.answers, skipped=True, mode=MODE), "after the second setup")
+        self.wait_running(run, old_boot)
+        _fail_on(unchanged_problems(self.answers, self.sha256), "after the second start")
+        print("Step 3 passed: the second run skipped, setup still finished, RUNNING again")
+        self.stop_runs()
+
+    def stop_runs(self) -> None:
+        left = stop_all(self.runs)
+        if left:
+            raise SmokeFailure(f"still running after the stop: PIDs {', '.join(left)}")
+
+    def dump(self) -> None:
+        """Print the logs once, passwords redacted (the watchdog and a failing step may both ask)."""
+        if not self._dumped.acquire(blocking=False):
+            return
+        logs = [path for run in self.runs for path in run.logs]
+        folder = self.settings / "logs"
+        logs += sorted(path for path in folder.glob("*.log") if path.is_file()) if folder.is_dir() else []
+        dump_logs(*logs, redact=self.secrets)
+
+    def abort(self) -> None:
+        """Watchdog: every process ended at once, then the logs (the scratch folder stays)."""
+        steps = [self.hashing.stop] + [run.kill for run in self.runs] + [self.dump]
+        for step in steps:
+            try:
+                step()
+            except Exception as exc:  # noqa: BLE001 - the watchdog exits anyway
+                err(f"watchdog clean-up step failed: {exc!r}")
+
+    def close(self) -> None:
+        stop_all(self.runs)
+        for run in self.runs:
+            run.close()
+        shutil.rmtree(self.root, ignore_errors=True)
 
 
-def _archive_logs(
-    log_out: pathlib.Path, log_err: pathlib.Path,
-) -> pathlib.Path | None:
-    """Copy launcher stdout/stderr into ``.tmp/install_smoke_<ts>/``.
-
-    FR-SMOKE11(2): persist full logs for post-mortem so the operator
-    can debug a failure even after the temp data dir is wiped.
-    """
-    repo_root = _HERE.parent
-    tmp_root = repo_root / ".tmp"
-    try:
-        tmp_root.mkdir(parents=True, exist_ok=True)
-    except OSError as exc:
-        err(f"could not create {tmp_root}: {exc}")
-        return None
-    ts = time.strftime("%Y%m%d-%H%M%S")
-    archive_dir = tmp_root / f"{LOG_TAIL_DIR_PREFIX}{ts}"
-    try:
-        archive_dir.mkdir(parents=True, exist_ok=True)
-        for src in (log_out, log_err):
-            if src.is_file():
-                shutil.copy2(src, archive_dir / src.name)
-    except OSError as exc:
-        err(f"could not archive logs to {archive_dir}: {exc}")
-        return None
-    return archive_dir
+def run(smoke: InstallSmoke) -> None:
+    print(f"Install smoke: scratch {smoke.root}, settings {smoke.settings}, manager port {smoke.port}")
+    smoke.write_answers()
+    smoke.second_start(*smoke.first_start())
 
 
-def _build_argparser() -> argparse.ArgumentParser:
+def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument(
-        "--dist-root", default="dist",
-        help="Path to the PyInstaller dist tree (default: dist)",
-    )
-    parser.add_argument(
-        "--manager-port", type=int, default=DEFAULT_MANAGER_PORT,
-        help=(
-            f"Port the manager binds and the smoke probes via HTTPS "
-            f"(default: {DEFAULT_MANAGER_PORT}). Avoids the 8080 "
-            "production default and the 8100 wizard-smoke pin."
-        ),
-    )
-    parser.add_argument(
-        "--skip-install-smoke", action="store_true",
-        help=(
-            "Skip the install smoke entirely (FR-BUILD4). Build "
-            "scripts never pass this by default; developers may add "
-            "it manually for iteration."
-        ),
-    )
-    return parser
+    parser.add_argument("--bin-root", required=True, help="folder holding manager/run_manager")
+    parser.add_argument("--launcher-dir",
+                        help="folder holding the launcher (run_launcher, or the macOS app's sethlans); "
+                             "default: <bin-root>/launcher")
+    parser.add_argument("--manager-port", type=int, default=0,
+                        help="the manager's HTTPS port in the answers file (default: a free port)")
+    args = parser.parse_args(argv)
+    if not 0 <= args.manager_port <= 65535:
+        parser.error("--manager-port must be 0 (a free port) or a port number")
+    args.bin_root = pathlib.Path(args.bin_root).resolve()
+    args.launcher_dir = (pathlib.Path(args.launcher_dir).resolve() if args.launcher_dir
+                         else args.bin_root / "launcher")
+    return args
 
 
-def _run_smoke(
-    binaries: dict[str, pathlib.Path], manager_port: int,
-) -> int:
-    """Provision tmp dir, spawn launcher, drive install, tear down."""
-    tmp = pathlib.Path(
-        tempfile.mkdtemp(prefix="sethlans-install-smoke-"),
-    )
-    log_out = tmp / "launcher-stdout.log"
-    log_err = tmp / "launcher-stderr.log"
-
-    print(f"Install smoke: tmp data dir {tmp}")
-    print(f"Install smoke: manager port {manager_port}")
-
-    launcher_proc = _spawn_launcher(
-        binaries["launcher"], tmp, log_out, log_err,
-    )
+def main(argv=None) -> int:
+    args = parse_args(argv)
     try:
-        ok = drive_install(
-            launcher_proc=launcher_proc,
-            data_dir=tmp,
-            manager_port=manager_port,
-            log_out=log_out,
-            log_err=log_err,
-        )
-    finally:
-        # #198: kill the entire launcher tree (run_manager.exe, etc.)
-        # so the next PyInstaller --clean build does not collide on
-        # locked _internal/*.pyd files.
-        terminate_process_tree(launcher_proc)
-        _close_log_handles(launcher_proc)
-
-    if not ok:
-        err("--- launcher logs (FR-SMOKE11 dump) ---")
-        dump_logs(log_out, log_err)
-        archive = _archive_logs(log_out, log_err)
-        if archive is not None:
-            err(f"Full logs preserved at {archive}")
-        # Tear down temp dir AFTER the dump so anything read above is
-        # still on disk. FR-SMOKE12: tear-down runs unconditionally.
-        shutil.rmtree(tmp, ignore_errors=True)
+        smoke = InstallSmoke(args.bin_root, args.launcher_dir, args.manager_port)
+    except (OSError, SmokeFailure) as exc:
+        err(f"INSTALL SMOKE FAILED: {exc}")
         return 1
-
-    shutil.rmtree(tmp, ignore_errors=True)
-    print("Install smoke passed")
-    return 0
-
-
-def main() -> int:
-    args = _build_argparser().parse_args()
-
-    if args.skip_install_smoke:
-        print("install smoke skipped")
-        return 0
-
-    install_wall_clock_watchdog(WALL_CLOCK_BUDGET_SECONDS)
-
-    dist_root = pathlib.Path(args.dist_root).resolve()
-    if not dist_root.is_dir():
-        err(f"ERROR: dist root not found at {dist_root}")
-        return 2
+    install_wall_clock_watchdog(WALL_CLOCK_SECONDS, on_expire=smoke.abort)
     try:
-        binaries = _locate_binaries(dist_root)
-    except FileNotFoundError as exc:
-        err(str(exc))
-        return 2
-
-    return _run_smoke(binaries, args.manager_port)
+        run(smoke)
+    except Exception as exc:  # noqa: BLE001 - every failure dumps the logs and exits 1
+        stop_all(smoke.runs)
+        if not isinstance(exc, SmokeFailure):
+            traceback.print_exc()
+        err(f"INSTALL SMOKE FAILED: {redact_text(str(exc), smoke.secrets)}")
+        smoke.dump()
+        return 1
+    finally:
+        smoke.close()
+    print("All install smoke checks passed.")
+    return 0
 
 
 if __name__ == "__main__":
