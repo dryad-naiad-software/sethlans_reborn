@@ -5,6 +5,8 @@
 ; Sethlans NSIS Installer Script
 ; Builds a Windows installer from PyInstaller output directories.
 
+Unicode true
+
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
@@ -12,6 +14,10 @@
 ; Unreal Engine editor firewall rules (issue #233); defines
 ; AddUnrealEditorFirewallRules and (un.)DeleteUnrealEditorFirewallRules.
 !include "unreal_firewall.nsh"
+; (un.)ReadSethlansResult: reads the launcher's JSON result files.
+!include "launcher_result.nsh"
+; InstallDirProblem, .onVerifyInstDir, REFUSE_INSTALL_DIR: Program Files only.
+!include "install_dir.nsh"
 
 ; --- Installer metadata ---
 !define PRODUCT_NAME "Sethlans"
@@ -40,6 +46,9 @@ InstallDirRegKey HKLM "${PRODUCT_REG_KEY}" "InstallDir"
 RequestExecutionLevel admin
 
 ; --- UI configuration ---
+; No "Run Sethlans" box on the finish page: the installer is elevated, and Sethlans must
+; never start with its token (FR-IN-1). People start it from the Start
+; Menu as themselves.
 !define MUI_ABORTWARNING
 !define MUI_ICON "sethlans.ico"
 !define MUI_UNICON "sethlans.ico"
@@ -47,6 +56,8 @@ RequestExecutionLevel admin
 ; --- Pages ---
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "..\..\LICENSE"
+; Only folders under Program Files are accepted (install_dir.nsh).
+!define MUI_DIRECTORYPAGE_TEXT_TOP "${INSTALL_DIR_REFUSED}"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
@@ -54,50 +65,118 @@ RequestExecutionLevel admin
 
 !insertmacro MUI_UNPAGE_CONFIRM
 ; Custom page: data-removal opt-in checkbox (interactive uninstall only).
-; Skipped on silent uninstalls — the silent path reads /REMOVE_DATA=1
+; Skipped on silent uninstalls; the silent path reads /REMOVE_DATA=1
 ; from the command line in un.onInit instead.
 UninstPage custom un.RemoveDataPage un.RemoveDataPageLeave
 !insertmacro MUI_UNPAGE_INSTFILES
 
 !insertmacro MUI_LANGUAGE "English"
 
-; --- Silent install parameters ---
-; /TOPOLOGY=manager|manager_worker|worker
-; /MANAGER_HOST=https://host:port
-; /AUTOSTART=0|1
-; /SKIP_WIZARD=0|1
-; Enrollment key: via SETHLANS_ENROLLMENT_KEY env var (never CLI arg)
+; --- Install parameters ---
+; /S                  silent install (NSIS built-in)
+; /SETUP_FILE=<path>  after installing, set Sethlans up from this answers
+;                     file (absolute path) for the account running the
+;                     installer, which becomes the Sethlans user (OQ-1):
+;                       run_launcher.exe --setup-file <path> --setup-only
+;                                        --setup-result <new file>
+;                     Refused for the SYSTEM account. Secrets come from the
+;                     file's *_file entries or SETHLANS_SETUP_* variables,
+;                     never from this command line. A silent caller gets
+;                     the exit code (0 set up, 1 invalid answers, 2 any
+;                     other failure) and the reasons in
+;                     <settings folder>\logs\unattended-setup.log. A refusal
+;                     before installing (SYSTEM, an account that cannot be
+;                     checked, a bad path) is exit 2 with nothing installed.
+;                     Interactive runs also list the reasons in the details.
 ;
-; --- Silent uninstall parameters ---
-; /S                — silent uninstall (NSIS built-in)
-; /REMOVE_DATA=1    — also wipe %LOCALAPPDATA%\Sethlans (databases,
-;                     configs, render outputs). Mirrors the Linux
-;                     uninstall.sh --remove-data flag. Default is
-;                     to PRESERVE user data.
+; --- Uninstall parameters ---
+; /S                  silent uninstall (NSIS built-in)
+; /REMOVE_DATA=1      also remove the Sethlans settings and data of the
+;                     account running the uninstaller (FR-IN-5), through
+;                     run_launcher.exe --remove-data. Only Sethlans's own
+;                     names go; other files, and the folders that hold
+;                     them, stay. Default: keep everything.
 ;
-; Example (silent + wipe data):
+; Example (silent + remove data):
 ;   uninstall.exe /S /REMOVE_DATA=1
 
-Var TOPOLOGY
-Var MANAGER_HOST
-Var AUTOSTART
-Var SKIP_WIZARD
+; The three programs the firewall rules are tied to (FR-IN-2). PyInstaller 6
+; puts a bundle's binaries in its _internal contents directory.
+!define MANAGER_CADDY_EXE "$INSTDIR\bin\launcher\_internal\caddy.exe"
+!define WORKER_EXE "$INSTDIR\bin\worker\run_worker.exe"
+!define WORKER_CADDY_EXE "$INSTDIR\bin\worker\_internal\caddy.exe"
+!define LAUNCHER_EXE "$INSTDIR\bin\launcher\run_launcher.exe"
+
+Var SETUP_FILE
 Var REMOVE_DATA
 Var RemoveDataCheckbox
+Var ExecCode
+
+; StrContains and RunForOutput.
+!include "installer_helpers.nsh"
+; IsSystemAccount, REFUSE_SETUP, CHECK_SETUP_FILE and RunUnattendedSetup.
+!include "unattended_setup.nsh"
+; un.RemoveDataPage(Leave) and un.RemoveSethlansData.
+!include "remove_data.nsh"
+
+; Stop every Sethlans process so files can be replaced or removed; used by
+; the upgrade path and the uninstaller. The launcher goes first, so it
+; restarts nothing; /T also ends the Caddy children of the launcher and the
+; worker (caddy.exe is never stopped by name: other programs use it too).
+!macro SETHLANS_STOP_PROCESSES
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /T /IM run_launcher.exe'
+  Pop $ExecCode
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM run_manager.exe'
+  Pop $ExecCode
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /T /IM run_worker.exe'
+  Pop $ExecCode
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM run_tray_helper.exe'
+  Pop $ExecCode
+  ; Older installs shipped a separate setup wizard; stop it too so its
+  ; files can go. Kept for good, like its firewall rule delete.
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM run_wizard.exe'
+  Pop $ExecCode
+!macroend
+
+; Delete every Sethlans firewall rule (FR-IN-2); used before the install adds
+; its rules and by the uninstaller. First every rule on the three programs,
+; which also clears "Block" rules Windows made when someone dismissed a
+; firewall prompt (a block rule beats an allow rule); then the rule names
+; of older installs (Windows Firewall accepts duplicate names).
+!macro SETHLANS_DELETE_FIREWALL_RULES
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all program="${MANAGER_CADDY_EXE}"'
+  Pop $ExecCode
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all program="${WORKER_EXE}"'
+  Pop $ExecCode
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name=all program="${WORKER_CADDY_EXE}"'
+  Pop $ExecCode
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="Sethlans Manager (TCP 8080)"'
+  Pop $ExecCode
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="Sethlans Worker (TCP 8081)"'
+  Pop $ExecCode
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="Sethlans Broadcast (UDP 8082)"'
+  Pop $ExecCode
+  ; Added only by older installs (the old setup wizard); never re-added.
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="Sethlans Wizard (Setup)"'
+  Pop $ExecCode
+!macroend
 
 Function .onInit
-  ; Read silent install parameters
   ${GetParameters} $0
+  StrCpy $SETUP_FILE ""
+  ${GetOptions} $0 "/SETUP_FILE=" $SETUP_FILE
 
-  StrCpy $TOPOLOGY ""
-  StrCpy $MANAGER_HOST ""
-  StrCpy $AUTOSTART "1"
-  StrCpy $SKIP_WIZARD "0"
+  ; --- Unattended setup checks (FR-IN-1), before any file is touched ---
+  ${If} $SETUP_FILE != ""
+    !insertmacro CHECK_SETUP_FILE
+  ${EndIf}
 
-  ${GetOptions} $0 "/TOPOLOGY=" $TOPOLOGY
-  ${GetOptions} $0 "/MANAGER_HOST=" $MANAGER_HOST
-  ${GetOptions} $0 "/AUTOSTART=" $AUTOSTART
-  ${GetOptions} $0 "/SKIP_WIZARD=" $SKIP_WIZARD
+  ; A silent install skips the directory page (/D= sets the folder), so
+  ; the Program Files rule is checked here, before the upgrade removes
+  ; anything; the page checks it for interactive installs.
+  ${If} ${Silent}
+    !insertmacro REFUSE_INSTALL_DIR
+  ${EndIf}
 
   ; --- Auto-upgrade: detect and remove prior installation ---
   ReadRegStr $R0 HKLM "${PRODUCT_UNINST_KEY}" "UninstallString"
@@ -113,13 +192,7 @@ Function .onInit
     ${EndIf}
 
     ; Kill running Sethlans processes to release file locks BEFORE uninstaller runs
-    nsExec::ExecToLog 'taskkill /F /IM run_manager.exe'
-    nsExec::ExecToLog 'taskkill /F /IM run_worker.exe'
-    nsExec::ExecToLog 'taskkill /F /IM run_tray_helper.exe'
-    nsExec::ExecToLog 'taskkill /F /IM run_launcher.exe'
-    ; Older installs shipped a separate setup wizard; stop it too so the
-    ; upgrade can remove its files. Kept for good, like its firewall rule.
-    nsExec::ExecToLog 'taskkill /F /IM run_wizard.exe'
+    !insertmacro SETHLANS_STOP_PROCESSES
 
     ; Remove the Unreal editor rules named in the prior install's record
     ; file (issue #233) before its uninstaller deletes that file. Older
@@ -127,29 +200,23 @@ Function .onInit
     Call DeleteUnrealEditorFirewallRules
 
     ; Run the previous uninstaller silently with _?=$INSTDIR so it blocks until done
-    ; and does not self-delete. We then clean up the leftover uninstaller + bin dir.
+    ; and does not self-delete. It keeps the user's data (no /REMOVE_DATA).
+    ; We then clean up the leftover uninstaller + bin dir.
     ExecWait '"$R0" /S _?=$INSTDIR'
 
     Delete "$INSTDIR\uninstall.exe"
     RMDir /r "$INSTDIR\bin"
-
-    ; Remove stale firewall rules from the prior install. Windows Firewall
-    ; accepts duplicate rule names by appending, so without this an upgrade
-    ; would yield two of every rule (one stale, one fresh) after the install
-    ; section re-adds them. Mirrors the uninstaller's delete block.
-    nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Sethlans Manager (TCP 8080)"'
-    nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Sethlans Worker (TCP 8081)"'
-    nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Sethlans Broadcast (UDP 8082)"'
-    ; Added only by older installs (the old setup wizard); never re-added.
-    nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Sethlans Wizard (Setup)"'
-
-    ; NOTE: %LOCALAPPDATA%\Sethlans is intentionally preserved to keep user data.
+    ; The old firewall rules go in the Core section, on every install.
   upgrade_done:
 FunctionEnd
 
 ; --- Main install section ---
 Section "Sethlans Core" SEC_CORE
   SectionIn RO  ; Required, cannot be deselected
+
+  ; The Program Files rule once more, before any file goes in
+  ; (install_dir.nsh); a refusal stops here with exit code 2.
+  !insertmacro REFUSE_INSTALL_DIR
 
   SetOutPath "$INSTDIR"
 
@@ -195,33 +262,21 @@ Section "Sethlans Core" SEC_CORE
   IntFmt $0 "0x%08X" $0
   WriteRegDWORD HKLM "${PRODUCT_UNINST_KEY}" "EstimatedSize" $0
 
-  ; Handle silent install configuration
-  StrCmp $TOPOLOGY "" skip_silent_config
-    ; Write topology.json to data dir
-    ReadEnvStr $1 LOCALAPPDATA
-    CreateDirectory "$1\Sethlans"
-    FileOpen $0 "$1\Sethlans\topology.json" w
-    FileWrite $0 '{"topology": "$TOPOLOGY"}'
-    FileClose $0
-
-    ; Write setup_complete sentinel if SKIP_WIZARD=1
-    StrCmp $SKIP_WIZARD "1" 0 skip_sentinel
-      FileOpen $0 "$1\Sethlans\.setup_complete" w
-      FileWrite $0 "setup complete"
-      FileClose $0
-
-      ; Perform enrollment if key is in environment
-      ReadEnvStr $2 SETHLANS_ENROLLMENT_KEY
-      StrCmp $2 "" skip_enrollment
-        nsExec::ExecToLog '"$INSTDIR\bin\worker\run_worker.exe" --enroll-and-exit'
-      skip_enrollment:
-    skip_sentinel:
-  skip_silent_config:
-
-  ; Add Windows Firewall rules (Private, Public, Domain profiles)
-  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="Sethlans Manager (TCP 8080)" dir=in action=allow protocol=TCP localport=8080 profile=private,public,domain program="$INSTDIR\bin\manager\run_manager.exe"'
-  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="Sethlans Worker (TCP 8081)" dir=in action=allow protocol=TCP localport=8081 profile=private,public,domain program="$INSTDIR\bin\worker\run_worker.exe"'
-  nsExec::ExecToLog 'netsh advfirewall firewall add rule name="Sethlans Broadcast (UDP 8082)" dir=in action=allow protocol=UDP localport=8082 profile=private,public,domain program="$INSTDIR\bin\manager\run_manager.exe"'
+  ; --- Windows Firewall (FR-IN-2) ---
+  ; First every Sethlans rule, old names included.
+  !insertmacro SETHLANS_DELETE_FIREWALL_RULES
+  ; Then three inbound allow rules, private and domain profiles only
+  ; (networks classed Public are not covered):
+  ;  - the manager's Caddy: the setup page and the manager, on whichever
+  ;    port they use (8080, or the first free of 8080-8089 for setup);
+  ;  - the worker's discovery receiver, multicast on UDP 8082;
+  ;  - the worker's own Caddy: the worker page (8081 by default).
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall add rule name="Sethlans Manager (Caddy)" dir=in action=allow protocol=TCP profile=private,domain program="${MANAGER_CADDY_EXE}"'
+  Pop $ExecCode
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall add rule name="Sethlans Discovery (UDP 8082)" dir=in action=allow protocol=UDP localport=8082 profile=private,domain program="${WORKER_EXE}"'
+  Pop $ExecCode
+  nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall add rule name="Sethlans Worker Page (Caddy)" dir=in action=allow protocol=TCP profile=private,domain program="${WORKER_CADDY_EXE}"'
+  Pop $ExecCode
 
   ; One rule per supported Unreal Engine editor on this machine (issue #233).
   ; Engines installed later get theirs when the installer is re-run.
@@ -238,6 +293,30 @@ SectionEnd
 ; --- Desktop shortcut (optional) ---
 Section /o "Desktop Shortcut" SEC_DESKTOP
   CreateShortCut "$DESKTOP\Sethlans.lnk" "$INSTDIR\bin\launcher\run_launcher.exe"
+SectionEnd
+
+; --- Unattended setup (FR-IN-1, OQ-1), last, so a failure leaves the
+; program installed and only the setup undone ---
+
+Section "-Unattended setup" SEC_SETUP
+  ${If} $SETUP_FILE != ""
+    SetOutPath "$INSTDIR"
+    Call RunUnattendedSetup
+    Pop $0
+    ${If} $0 == "0"
+      DetailPrint "Unattended setup finished."
+    ${Else}
+      ReadEnvStr $1 SETHLANS_SETTINGS_DIR
+      ${If} $1 == ""
+        ReadEnvStr $1 LOCALAPPDATA
+        StrCpy $1 "$1\Sethlans"
+      ${EndIf}
+      DetailPrint "Unattended setup failed; the log is $1\logs\unattended-setup.log"
+      SetErrorLevel $0
+      MessageBox MB_OK|MB_ICONSTOP "Sethlans is installed, but unattended setup from $SETUP_FILE failed. See the details here and $1\logs\unattended-setup.log." /SD IDOK
+      Abort "Unattended setup failed."
+    ${EndIf}
+  ${EndIf}
 SectionEnd
 
 ; --- Section descriptions ---
@@ -265,38 +344,6 @@ Function un.onInit
   ${EndIf}
 FunctionEnd
 
-; --- Custom MUI page: data-removal checkbox ---
-; Shown only on interactive uninstalls (NSIS auto-skips custom
-; UninstPage entries when the uninstaller runs with /S).
-; Default: unchecked — preserve user data.
-Function un.RemoveDataPage
-  !insertmacro MUI_HEADER_TEXT "Remove User Data" \
-    "Choose whether to also delete user data."
-
-  nsDialogs::Create 1018
-  Pop $0
-  ${If} $0 == error
-    Abort
-  ${EndIf}
-
-  ${NSD_CreateLabel} 0 0 100% 40u "By default the uninstaller PRESERVES your Sethlans user data (databases, configs, render outputs) under %LOCALAPPDATA%\Sethlans so you can reinstall later without losing work.$\r$\n$\r$\nCheck the box below to also delete that data. This cannot be undone."
-
-  ${NSD_CreateCheckbox} 0 50u 100% 12u \
-    "Also remove user data (settings, database, render outputs)"
-  Pop $RemoveDataCheckbox
-
-  nsDialogs::Show
-FunctionEnd
-
-Function un.RemoveDataPageLeave
-  ${NSD_GetState} $RemoveDataCheckbox $0
-  ${If} $0 == ${BST_CHECKED}
-    StrCpy $REMOVE_DATA "1"
-  ${Else}
-    StrCpy $REMOVE_DATA "0"
-  ${EndIf}
-FunctionEnd
-
 ; --- Uninstaller ---
 Section "Uninstall"
   ; Stop services if running. run_launcher.exe is included alongside
@@ -304,21 +351,20 @@ Section "Uninstall"
   ; single-instance lock and supervises the others; without killing
   ; it first, RMDir /r on $INSTDIR\bin can fail with file-locked
   ; errors and leave a zombie launcher process running. The .onInit
-  ; upgrade path (line 100) already kills it for the same reason —
-  ; this matches the symmetry. DEVOPS-MED-2 (Phase F3).
-  nsExec::ExecToLog 'taskkill /F /IM run_manager.exe'
-  nsExec::ExecToLog 'taskkill /F /IM run_worker.exe'
-  nsExec::ExecToLog 'taskkill /F /IM run_tray_helper.exe'
-  nsExec::ExecToLog 'taskkill /F /IM run_launcher.exe'
-  ; The old setup wizard (older installs only). Kept for good.
-  nsExec::ExecToLog 'taskkill /F /IM run_wizard.exe'
+  ; upgrade path already kills it for the same reason.
+  !insertmacro SETHLANS_STOP_PROCESSES
 
-  ; Remove Windows Firewall rules
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Sethlans Manager (TCP 8080)"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Sethlans Worker (TCP 8081)"'
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Sethlans Broadcast (UDP 8082)"'
-  ; Added only by older installs (the old setup wizard). Kept for good.
-  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Sethlans Wizard (Setup)"'
+  ; User data: kept unless asked (silent: /REMOVE_DATA=1 in un.onInit;
+  ; interactive: the checkbox page). Runs before bin\ goes, since it
+  ; needs the launcher.
+  ${If} $REMOVE_DATA == "1"
+    Call un.RemoveSethlansData
+  ${Else}
+    DetailPrint "Sethlans settings and data were kept. Uninstall with /REMOVE_DATA=1 to remove them."
+  ${EndIf}
+
+  ; Remove Windows Firewall rules (FR-IN-2), the same list the install clears.
+  !insertmacro SETHLANS_DELETE_FIREWALL_RULES
   ; Unreal editor rules listed in $INSTDIR's record file (issue #233);
   ; also deletes the record file so RMDir "$INSTDIR" below can succeed.
   Call un.DeleteUnrealEditorFirewallRules
@@ -339,20 +385,4 @@ Section "Uninstall"
   ; Remove registry keys
   DeleteRegKey HKLM "${PRODUCT_UNINST_KEY}"
   DeleteRegKey HKLM "${PRODUCT_REG_KEY}"
-
-  ; Optionally remove user data. Mirrors `uninstall.sh --remove-data`
-  ; on Linux. Driven by:
-  ;   - silent: /REMOVE_DATA=1 parsed in un.onInit
-  ;   - interactive: checkbox on the un.RemoveDataPage MUI page
-  ; Default ($REMOVE_DATA == "0") preserves %LOCALAPPDATA%\Sethlans
-  ; (databases, configs, render outputs) so reinstalls keep state.
-  ${If} $REMOVE_DATA == "1"
-    ReadEnvStr $0 LOCALAPPDATA
-    ${If} $0 != ""
-      RMDir /r "$0\Sethlans"
-      DetailPrint "Removed user data: $0\Sethlans"
-    ${EndIf}
-  ${Else}
-    DetailPrint "User data preserved at %LOCALAPPDATA%\Sethlans. Pass /REMOVE_DATA=1 to also wipe data on silent uninstall."
-  ${EndIf}
 SectionEnd

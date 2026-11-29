@@ -97,7 +97,7 @@ Function ${UN}DeleteUnrealEditorFirewallRules
     IfErrors dur_close
     !insertmacro _SETHLANS_UNREAL_PARSE_LINE
     StrCmp $R1 "" dur_loop
-    nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="$R1"'
+    nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall delete rule name="$R1"'
     Pop $1
     Goto dur_loop
   dur_close:
@@ -150,7 +150,7 @@ Function AddUnrealEditorFirewallRules
     StrCmp $R1 "" aur_loop
     StrCmp $R2 "" aur_loop
     DetailPrint "Allowing $R2 through Windows Firewall ($R1)."
-    nsExec::ExecToLog 'netsh advfirewall firewall add rule name="$R1" dir=in action=allow protocol=TCP profile=private,public,domain program="$R2"'
+    nsExec::ExecToLog '"$SYSDIR\netsh.exe" advfirewall firewall add rule name="$R1" dir=in action=allow protocol=TCP profile=private,public,domain program="$R2"'
     Pop $1
     Goto aur_loop
   aur_close:

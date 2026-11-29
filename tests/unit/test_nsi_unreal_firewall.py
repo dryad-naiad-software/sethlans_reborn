@@ -72,9 +72,9 @@ class TestIncludeAndHeader:
 class TestAddRules:
 
     def test_add_is_inbound_tcp_allow_all_profiles_program_scoped(self, nsh: str) -> None:
-        adds = re.findall(r"netsh advfirewall firewall add rule [^']*", nsh)
+        adds = re.findall(r"\"\$SYSDIR\\netsh\.exe\" advfirewall firewall add rule [^']*", nsh)
         assert adds == [
-            'netsh advfirewall firewall add rule name="$R1" dir=in action=allow protocol=TCP '
+            '"$SYSDIR\\netsh.exe" advfirewall firewall add rule name="$R1" dir=in action=allow protocol=TCP '
             'profile=private,public,domain program="$R2"'
         ]
         # Program-scoped on purpose: TraceLog falls back to a random port.
@@ -116,8 +116,8 @@ class TestDeleteSymmetry:
         body = _delete_function(nsh)
         assert 'FileOpen $0 "$INSTDIR\\${UNREAL_RULES_FILE}" r' in body
         assert 'FileOpen $0 "$INSTDIR\\${UNREAL_RULES_FILE}" r' in _add_function(nsh)
-        assert re.findall(r"netsh advfirewall firewall delete rule [^']*", nsh) == [
-            'netsh advfirewall firewall delete rule name="$R1"']
+        assert re.findall(r"\"\$SYSDIR\\netsh\.exe\" advfirewall firewall delete rule [^']*", nsh) == [
+            '"$SYSDIR\\netsh.exe" advfirewall firewall delete rule name="$R1"']
         assert 'Delete "$INSTDIR\\${UNREAL_RULES_FILE}"' in body
         # Both sides parse lines the same way.
         assert body.count("!insertmacro _SETHLANS_UNREAL_PARSE_LINE") == 1

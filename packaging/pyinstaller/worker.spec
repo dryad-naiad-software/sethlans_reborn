@@ -136,11 +136,14 @@ hiddenimports += ['sethlans_worker_agent.unreal_executor.executor']
 # Phase 5 of the worker Waitress migration introduced a Caddy front
 # proxy for TLS termination. The worker supervises Caddy as a child
 # process (sethlans_worker_agent.caddy_supervisor), so the frozen
-# worker bundle must ship the Caddy binary alongside run_worker.
+# worker bundle must ship its own Caddy binary.
 #
 # Source path: .venv-build/caddy/caddy[.exe] — populated by
 # tools/fetch_caddy.py via the CI workflows and dev-setup script.
-# Destination: '.' → root of the one-dir bundle, next to run_worker.
+# Destination: '.' is the bundle's contents directory: PyInstaller 6
+# puts binaries in _internal/ (sys._MEIPASS), not next to run_worker,
+# so it lands at _internal/caddy[.exe] (shared.frozen_paths.get_caddy_path).
+# The Windows installer's worker-page firewall rule names that path.
 _CADDY_NAME = 'caddy.exe' if sys.platform == 'win32' else 'caddy'
 _CADDY_SRC = PROJECT_ROOT / '.venv-build' / 'caddy' / _CADDY_NAME
 if not _CADDY_SRC.is_file():
