@@ -26,10 +26,13 @@ result due a re-test) is confirmed by ``stop_due`` and takes no lock.  A
 failing check of one key is logged and the other keys still stop.
 """
 
+import math
+
 import pytest
 
 from workers.models import Job, Worker
 from workers.services import fits_nowhere, machine_sweep
+from workers.views import stuck_jobs
 
 from .fits_nowhere_helpers import (
     GPU, GPU_TOTAL, LOWER, dnf_record, error_of, go_offline, statuses, stop_text, sweep_sql,
@@ -148,6 +151,17 @@ class TestCheapSweeps:
             'check': mocker.patch.object(machine_sweep, 'check', wraps=machine_sweep.check),
         }
 
+    @pytest.fixture
+    def no_stuck_check(self, monkeypatch):
+        """Issue #365: the heartbeat's stuck-job check never runs in this test.
+
+        ``_rendering`` puts a job of the key RENDERING on an offline machine; a due check
+        (``stuck_jobs._last_stuck_check``, 30 s debounce per process) requeues it in the
+        heartbeat request and the sweep then rightly stops the key.  The read's cost when
+        the key is ruled out is the claim here, so the debounce is pinned, not left to order.
+        """
+        monkeypatch.setattr(stuck_jobs, '_last_stuck_check', math.inf)
+
     @staticmethod
     def _no_lock(sql, spies):
         assert not [query for query in sql if 'FOR UPDATE' in query], sql
@@ -167,7 +181,7 @@ class TestCheapSweeps:
 
     @pytest.mark.parametrize('rule_out', ['_fits_elsewhere', '_rendering', '_testing'])
     def test_a_ruled_out_key_is_still_one_read(self, asset, worker, make_worker_client, spies, rule_out,
-                                               django_capture_on_commit_callbacks):
+                                               no_stuck_check, django_capture_on_commit_callbacks):
         tested, client = worker
         job = render_job(asset)
         dnf_record(asset, job.unreal_target_sha256, tested)
