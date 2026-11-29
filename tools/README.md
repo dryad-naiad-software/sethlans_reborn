@@ -2,35 +2,36 @@
 
 Developer-side scripts that wrap the project's components for local
 iteration. Production entry points stay in their respective packages
-(`launcher/run_launcher.py`, `wizard/run_wizard.py`,
-`manager/run_manager.py`, `worker/run_worker.py`); these scripts are
-thin wrappers around them.
+(`launcher/run_launcher.py`, `manager/run_manager.py`,
+`worker/run_worker.py`); these scripts are thin wrappers around them.
 
 ## Dev-mode harness scripts
 
-Five scripts let a developer run any single component (or the full
+Four scripts let a developer run any single component (or the full
 launcher stack) against a project-local `temp/dev-data/` directory,
 with credentials printed to stdout for copy-paste and `.env` for
 overrides.
 
-- `dev_wizard.py` — runs the standalone wizard. Generates a fresh setup
-  token + IPC secret, picks a free loopback port (8099/8101..8104),
-  and spawns `wizard/run_wizard.py`. Output prefixed `[wizard]`.
 - `dev_manager.py` — runs the Django manager. Provisions a clean
   `<dev-data>/manager/` data dir, generates a self-signed cert, and
   forwards `--port` to the manager. Output prefixed `[manager]`.
-- `dev_launcher.py` — runs the full launcher (wizard + manager + worker
-  + tray). Generates a tray IPC secret and exports it as
-  `SETHLANS_TRAY_IPC_SECRET`. Output prefixed `[launcher]`.
-- `dev_worker.py` — runs the worker agent. Seeds a default UI password
-  (`dev`) so the embedded web UI is testable. Optional `--manager-url`
+- `dev_launcher.py` — runs the full launcher (the setup page, then the
+  manager and/or worker, the tray and Caddy) with `temp/dev-data/` as
+  its settings folder. Passes `--no-browser`, `--print-url` and
+  `--reset-setup` through. The launcher makes its own tray IPC secret,
+  so the script sets none. Output (including the setup URL and token
+  while setup runs) prefixed `[launcher]`.
+- `dev_worker.py` — runs the worker agent with its page turned on.
+  Seeds the worker page password (`--ui-password`, default
+  `sethlans-dev`; `--no-password-seed` skips it) so the page is
+  testable. Optional `--manager-url`
   + `--enrollment-key` for testing enrollment against a `dev_manager`
   instance. Output prefixed `[worker]`.
 - `dev_clean.py` — wipes `temp/dev-data/` (or a single component
   subdir). Confirms before deleting; `--yes` skips the prompt;
   `--dry-run` lists targets only.
 
-All five share helpers in `_dev_common.py` (free-port picker, .env
+All four share helpers in `_dev_common.py` (free-port picker, .env
 loader, banner printer, subprocess streamer, dev cert generator).
 
 ### `.env` overrides
@@ -43,38 +44,35 @@ Common ones:
 
 - `SETHLANS_DEV_DATA_ROOT` — relocate dev data root (default
   `temp/dev-data`).
-- `SETHLANS_DEV_WIZARD_PORT` / `SETHLANS_DEV_MANAGER_PORT` /
-  `SETHLANS_DEV_WORKER_UI_PORT` — pin a specific port.
+- `SETHLANS_DEV_MANAGER_PORT` / `SETHLANS_DEV_WORKER_UI_PORT` — pin a
+  specific port.
 - `SETHLANS_DEV_TLS_REUSE` — `1` (default) to reuse the cached dev
   cert, `0` to regenerate.
 - `SETHLANS_DEV_LOG_LEVEL` — pass-through log level.
 
 Pre-existing `SETHLANS_*` env vars the components honour
-(`SETHLANS_WIZARD_PORT`, `SETHLANS_MANAGER_HOST`,
-`SETHLANS_TRAY_IPC_SECRET`, etc.) pass through unchanged.
+(`SETHLANS_MANAGER_HOST`, `SETHLANS_TLS_CERT_FILE`, etc.) pass through
+unchanged.
 
 ### Data dir layout
 
 ```
-temp/dev-data/
-  wizard/          # consumed by tools/dev_wizard.py
-    .setup_token   # chmod-600; consumed-and-unlinked by wizard
-    .ipc_secret    # chmod-600; consumed-and-unlinked by wizard
-    setup_token    # tray-readable copy (FR-L13)
-    tls/cert.pem   # self-signed dev cert
-    tls/key.pem
+temp/dev-data/     # the settings folder (SETHLANS_SETTINGS_DIR)
+  sethlans.ini     # written by the setup page
+  setup/           # the launcher's setup files (setup token, launcher state)
+  logs/            # launcher.log and the setup-mode logs
   manager/
     tls/cert.pem
     tls/key.pem
   worker/
-    config.json    # written by worker on first start
-  launcher/        # reserved (launcher writes log files here)
+    config.json    # the worker's config: enrollment, page password hash
 ```
 
-The worker's `config.ini` lives in the source tree
-(`worker/config.ini`, gitignored) and is updated by `dev_worker.py`'s
-`--ui-password` seeding. `dev_clean.py` does NOT touch it; delete by
-hand if you want a fully fresh worker.
+`dev_worker.py` writes the page password as a `pbkdf2_sha256` hash to
+`worker.ui_password_hash` in `temp/dev-data/worker/config.json`, beside
+the enrollment the worker saves there; it touches nothing in the
+source tree. `python tools/dev_clean.py --component=worker` deletes
+that folder, which resets both the password and the enrollment.
 
 ### Ctrl+C semantics
 
@@ -86,7 +84,7 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
 
 - `_dev_bootstrap.py` — Django + Caddyfile bootstrap helpers used by
   `sethlans.sh` / `sethlans.ps1`.
-- `_dev_common.py` — shared helpers for the five `dev_*.py` scripts.
+- `_dev_common.py` — shared helpers for the four dev harness scripts.
 - `check_ffmpeg_pins.py` — downloads every pinned FFmpeg URL in the
   manager's FFmpeg `constants.py` (HTTPS only) and checks its SHA-256
   against the pin; also fails on empty/placeholder digests or mismatched
@@ -107,6 +105,40 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   verified TLS session with PyMySQL and psycopg. Linux runners only.
 - `fetch_caddy.py` — populates `.venv-build/caddy/` with the Caddy
   binary used by frozen builds.
-- `wizard_smoke.py` — smoke test for the wizard backend.
+- `setup_smoke.py` — build-time smoke of the frozen setup mode. Runs
+  the built `run_manager` and `run_worker` from `--bin-root` against a
+  fresh scratch folder (every per-user and temp folder of the children
+  points into it): writes an owner-only setup token, starts
+  `run_manager --setup` and checks its health (`mode: setup`, a
+  `boot_id`), gets the setup page, then authenticates and submits a
+  `manager`-mode setup on SQLite. The submit must answer 200 and setup
+  mode must exit 10 within 10 s, leaving an owner-only `sethlans.ini`
+  with `[setup] version=1`, `mode=manager`, a `completed_at` and a
+  `pbkdf2_sha256$` admin hash, and no secret in any other file. It then
+  checks that `run_worker --setup-cards` answers one JSON line in the
+  documented shape, that `run_manager --manage migrate --check` reaches
+  Django (#191), and prints the launcher bundle size. A 120 s watchdog
+  bounds the run; on a failure it ends every process it started and
+  prints the logs with secrets redacted. Run
+  `python tools/setup_smoke.py --bin-root dist [--launcher-dir DIR]`
+  (default launcher dir `<bin-root>/launcher`); exit 0 passed, 1
+  failed. `build-installers.yml` and the three `build_*_installer.sh`
+  scripts run it.
+- `_setup_smoke_proc.py` — the processes and environment of
+  `setup_smoke.py`: starts each child in its own process group and ends
+  its whole process tree on stop (also from the watchdog), picks free
+  loopback ports, and points every per-user and temp folder of a child
+  into the scratch folder.
+- `_setup_smoke_checks.py` — the checks of `setup_smoke.py` that need
+  no running process (health, page, `sethlans.ini`, the
+  `--setup-cards` answer, the leak scan). Each returns a list of
+  problems, so every one is printed before the smoke fails. Stdlib
+  only.
+- `_smoke_common.py` — general helpers shared by `setup_smoke.py` and
+  the install-smoke tools (`install_smoke.py` and its `_install_smoke_*`
+  helpers): HTTP calls through one opener with no proxy and no
+  redirects, log dumps with secrets redacted, process-tree ends, the
+  wall-clock watchdog, the bundle size, and the `--manage` (#191)
+  check.
 - `run_*.{sh,ps1}` — test/CI runners.
 - `build_*.sh` — installer build scripts.
