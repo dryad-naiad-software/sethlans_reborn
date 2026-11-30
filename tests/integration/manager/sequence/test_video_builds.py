@@ -14,7 +14,8 @@ then the whole video by concat (quoted list, ``-safe 0`` with
 stores them under index-named folders and ends DONE; a failing ffmpeg and
 a raising task leave the items ERROR and the version final; a joined MP4
 whose frame count misses fails, a WebM is encoded from the frames; a
-PARTLY_DONE version builds its DONE shots and no whole video.
+PARTLY_DONE version builds its DONE shots and no whole video.  Build
+folders, shutdown and cancel checks: ``test_video_build_folders.py``.
 """
 
 import os
@@ -177,13 +178,6 @@ class TestFailures:
                                  FakeFfmpeg(frames=13), video={'preset': 'web_vp9'})
         assert (submission.video_status, submission.video_error) == (
             'ERROR', "The joined video has 13 frames; its shots have 14.")
-
-    def test_a_build_past_its_time_budget_fails(self, admin_client, asset, worker_with_token,
-                                                django_capture_on_commit_callbacks):
-        with mock.patch('workers.video_sequence_build.BUILD_SECONDS', 0):
-            submission = self._built(admin_client, asset, worker_with_token, django_capture_on_commit_callbacks,
-                                     FakeFfmpeg())
-        assert {s.video_error for s in shots_of(submission)} == {"The build took longer than 1 hour."}
 
     def test_semaphore_is_held_only_during_each_run(self, admin_client, asset, worker_with_token,
                                                     django_capture_on_commit_callbacks):

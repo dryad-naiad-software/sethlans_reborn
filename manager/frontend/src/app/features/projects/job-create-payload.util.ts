@@ -8,7 +8,7 @@ import {
 } from './render-payload.util';
 import { CreateJobRequest } from '../../core/services/job.service';
 import { CreateTiledJobRequest } from '../../core/services/tiled-job.service';
-import { CreateAnimationRequest } from '../../core/services/animation.service';
+import { CreateAnimationRequest, VideoFramerate } from '../../core/services/animation.service';
 
 interface FormValues {
   name: string | null;
@@ -28,7 +28,7 @@ interface FormValues {
   animTilingConfig: string | null;
   generateVideo: boolean | null;
   videoPreset: string | null;
-  videoFramerate: number | null;
+  videoFramerate: VideoFramerate | null;
   videoContainer: string | null;
   videoCodec: string | null;
   videoCrf: number | null;

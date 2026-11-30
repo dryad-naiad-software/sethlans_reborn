@@ -2,173 +2,157 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for video assembly command building and validation.
+Unit tests for the animation video build: the ffmpeg command, the frame
+list and the frame links (video-output spec VO-RATE-3, VO-ENC-2, VO-ENC-4,
+VO-ENC-6, VO-ENC-8, VO-VID-12; spec test 12).
 """
 
 import os
-import tempfile
+from types import SimpleNamespace
 
 import pytest
 
-from workers.video_assembler import (
-    build_ffmpeg_command,
-    _validate_path_in_media_root,
-    _prepare_temp_frames,
-)
+from workers import video_assembler, video_sequence_build
+from workers.video_assembler import VideoBuildError, build_ffmpeg_command, frame_files, link_frames
+
+H264 = {'codec': 'libx264', 'container': 'mp4', 'framerate': 24, 'crf': 23}
+
+
+@pytest.fixture(autouse=True)
+def _ffmpeg_path(monkeypatch):
+    monkeypatch.setattr('workers.video_ffmpeg.resolve_ffmpeg_executable', lambda: 'ffmpeg')
+
+
+def _settings(**changes):
+    return {**H264, **changes}
 
 
 class TestBuildFfmpegCommand:
-    """Tests for build_ffmpeg_command()."""
 
-    def test_h264_command(self):
-        cmd = build_ffmpeg_command(
-            '/tmp/frame_%04d.png', '/tmp/out.mp4',
-            {'codec': 'libx264', 'container': 'mp4', 'framerate': 24, 'crf': 23},
-        )
-        # Spec wizard-ffmpeg-rewrite: first argv element is the
-        # parts-check resolved path (or 'ffmpeg' fallback when no
-        # resolved path is published yet).  The rest of the command
-        # is asserted exactly.
+    def test_vo_enc_h264_command(self):
+        """VO-ENC-2 (start number 1), VO-ENC-4 (progress, no stdin), VO-ENC-8 (crop to even)."""
+        cmd = build_ffmpeg_command('/tmp/frame_%06d.png', '/tmp/out.mp4', H264)
         assert cmd[1:] == [
-            '-y',
-            '-framerate', '24',
-            '-i', '/tmp/frame_%04d.png',
-            '-c:v', 'libx264',
-            '-pix_fmt', 'yuv420p',
-            '-crf', '23',
+            '-y', '-nostdin', '-progress', 'pipe:1', '-nostats',
+            '-framerate', '24', '-start_number', '1', '-i', '/tmp/frame_%06d.png',
+            '-vf', 'crop=trunc(iw/2)*2:trunc(ih/2)*2',
+            '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '23',
             '/tmp/out.mp4',
         ]
 
-    def test_h265_command(self):
-        cmd = build_ffmpeg_command(
-            '/tmp/frame_%04d.png', '/tmp/out.mp4',
-            {'codec': 'libx265', 'container': 'mp4', 'framerate': 30, 'crf': 28},
-        )
-        assert '-c:v' in cmd
-        assert cmd[cmd.index('-c:v') + 1] == 'libx265'
-        assert '-crf' in cmd
-        assert cmd[cmd.index('-crf') + 1] == '28'
+    @pytest.mark.parametrize('codec, container, crop', [
+        ('libx264', 'mp4', True), ('libx265', 'mp4', True), ('libvpx-vp9', 'webm', True), ('prores_ks', 'mov', False),
+    ])
+    def test_vo_enc_8_only_4_2_0_codecs_crop_odd_sizes(self, codec, container, crop):
+        cmd = build_ffmpeg_command('f_%06d.png', 'o.' + container, _settings(codec=codec, container=container))
+        assert ('-vf' in cmd) == crop
+        if crop:
+            assert cmd.index('-vf') < cmd.index('-c:v')
 
-    def test_vp9_command_has_bitrate_zero(self):
-        cmd = build_ffmpeg_command(
-            '/tmp/frame_%04d.png', '/tmp/out.webm',
-            {'codec': 'libvpx-vp9', 'container': 'webm', 'framerate': 24, 'crf': 31},
-        )
-        assert '-b:v' in cmd
-        assert cmd[cmd.index('-b:v') + 1] == '0'
-        assert '-crf' in cmd
+    @pytest.mark.parametrize('rate, text', [([24000, 1001], '24000/1001'), ([30000, 1001], '30000/1001'),
+                                            ([60000, 1001], '60000/1001'), (120, '120')], ids=str)
+    def test_vo_rate_3_rate_goes_to_the_image2_input_as_a_fraction(self, rate, text):
+        cmd = build_ffmpeg_command('f_%06d.png', 'o.mp4', _settings(framerate=rate))
+        assert cmd[cmd.index('-framerate') + 1] == text and cmd.index('-framerate') < cmd.index('-i')
 
-    def test_prores_command_no_crf(self):
-        cmd = build_ffmpeg_command(
-            '/tmp/frame_%04d.png', '/tmp/out.mov',
-            {'codec': 'prores_ks', 'container': 'mov', 'framerate': 24, 'crf': 0},
-        )
-        assert '-crf' not in cmd
-        assert '-profile:v' in cmd
-        assert cmd[cmd.index('-profile:v') + 1] == '3'
-        assert '-pix_fmt' in cmd
-        assert cmd[cmd.index('-pix_fmt') + 1] == 'yuva444p10le'
+    def test_vo_enc_8_prores_command_no_crf_and_no_crop(self):
+        cmd = build_ffmpeg_command('f.png', 'o.mov', _settings(codec='prores_ks', container='mov', crf=0))
+        assert '-crf' not in cmd and cmd[cmd.index('-pix_fmt') + 1] == 'yuva444p10le'
 
-    def test_rejects_invalid_codec(self):
-        with pytest.raises(ValueError, match="Invalid codec"):
-            build_ffmpeg_command(
-                '/tmp/f.png', '/tmp/o.mp4',
-                {'codec': 'libfake', 'container': 'mp4', 'framerate': 24, 'crf': 23},
-            )
-
-    def test_rejects_invalid_container(self):
-        with pytest.raises(ValueError, match="Invalid container"):
-            build_ffmpeg_command(
-                '/tmp/f.png', '/tmp/o.avi',
-                {'codec': 'libx264', 'container': 'avi', 'framerate': 24, 'crf': 23},
-            )
-
-    def test_rejects_framerate_zero(self):
-        with pytest.raises(ValueError, match="Invalid framerate"):
-            build_ffmpeg_command(
-                '/tmp/f.png', '/tmp/o.mp4',
-                {'codec': 'libx264', 'container': 'mp4', 'framerate': 0, 'crf': 23},
-            )
-
-    def test_rejects_framerate_too_high(self):
-        with pytest.raises(ValueError, match="Invalid framerate"):
-            build_ffmpeg_command(
-                '/tmp/f.png', '/tmp/o.mp4',
-                {'codec': 'libx264', 'container': 'mp4', 'framerate': 121, 'crf': 23},
-            )
-
-    def test_rejects_framerate_non_int(self):
-        with pytest.raises(ValueError, match="Invalid framerate"):
-            build_ffmpeg_command(
-                '/tmp/f.png', '/tmp/o.mp4',
-                {'codec': 'libx264', 'container': 'mp4', 'framerate': 'fast', 'crf': 23},
-            )
-
-    def test_rejects_crf_too_high(self):
-        with pytest.raises(ValueError, match="Invalid crf"):
-            build_ffmpeg_command(
-                '/tmp/f.png', '/tmp/o.mp4',
-                {'codec': 'libx264', 'container': 'mp4', 'framerate': 24, 'crf': 52},
-            )
-
-    def test_rejects_crf_negative(self):
-        with pytest.raises(ValueError, match="Invalid crf"):
-            build_ffmpeg_command(
-                '/tmp/f.png', '/tmp/o.mp4',
-                {'codec': 'libx264', 'container': 'mp4', 'framerate': 24, 'crf': -1},
-            )
-
-    def test_shell_false_explicit(self):
-        """Verify the spec requirement that shell=False is explicit."""
-        # The build_ffmpeg_command doesn't call subprocess, but verify
-        # the returned list is suitable for shell=False
-        cmd = build_ffmpeg_command(
-            '/tmp/f.png', '/tmp/o.mp4',
-            {'codec': 'libx264', 'container': 'mp4', 'framerate': 24, 'crf': 23},
-        )
-        assert isinstance(cmd, list)
-        assert all(isinstance(arg, str) for arg in cmd)
+    @pytest.mark.parametrize('changes, message', [
+        ({'codec': 'libfake'}, 'Invalid codec'), ({'container': 'avi'}, 'Invalid container'),
+        ({'framerate': 0}, 'Invalid framerate'), ({'framerate': True}, 'Invalid framerate'),
+        ({'crf': 52}, 'Invalid crf'),
+    ], ids=['codec', 'container', 'rate-0', 'rate-true', 'crf'])
+    def test_security_review_allowlists_still_apply(self, changes, message):
+        with pytest.raises(ValueError, match=message):
+            build_ffmpeg_command('f.png', 'o.mp4', _settings(**changes))
 
 
-class TestValidatePathInMediaRoot:
-    """Tests for MEDIA_ROOT containment check."""
-
-    def test_path_inside_media_root(self, settings, tmp_path):
-        settings.MEDIA_ROOT = str(tmp_path)
-        test_file = tmp_path / "test.png"
-        test_file.touch()
-        assert _validate_path_in_media_root(str(test_file)) is True
-
-    def test_path_outside_media_root(self, settings, tmp_path):
-        settings.MEDIA_ROOT = str(tmp_path / "media")
-        (tmp_path / "media").mkdir()
-        outside = tmp_path / "outside.png"
-        outside.touch()
-        assert _validate_path_in_media_root(str(outside)) is False
+def _animation(start=1, end=5, step=2):
+    return SimpleNamespace(pk=7, start_frame=start, end_frame=end, frame_step=step, tiling_config='NONE')
 
 
-class TestPrepareFrames:
-    """Tests for frame file preparation/normalization."""
+@pytest.fixture
+def media(settings, tmp_path):
+    root = tmp_path / 'media'
+    (root / 'out').mkdir(parents=True)
+    settings.MEDIA_ROOT = str(root)
+    return root
 
-    def test_creates_sequential_filenames(self):
-        with tempfile.TemporaryDirectory() as src_dir:
-            # Create source files with non-contiguous numbering
-            src1 = os.path.join(src_dir, "original_001.png")
-            src2 = os.path.join(src_dir, "original_003.png")
-            src3 = os.path.join(src_dir, "original_005.png")
-            for f in [src1, src2, src3]:
-                with open(f, 'w') as fp:
-                    fp.write("test")
 
-            with tempfile.TemporaryDirectory() as temp_dir:
-                frame_files = [
-                    (1, src1),
-                    (2, src2),
-                    (3, src3),
-                ]
-                pattern = _prepare_temp_frames(frame_files, temp_dir, '.png')
+def _done(monkeypatch, names):
+    monkeypatch.setattr(video_assembler, '_done_names', lambda _animation: names)
 
-                assert 'frame_%04d.png' in pattern
-                assert os.path.exists(os.path.join(temp_dir, 'frame_0001.png'))
-                assert os.path.exists(os.path.join(temp_dir, 'frame_0002.png'))
-                assert os.path.exists(os.path.join(temp_dir, 'frame_0003.png'))
+
+class TestFrameFiles:
+    """VO-VID-12, VO-ENC-2: the whole frame list, each a checked regular file; nothing skipped."""
+
+    def test_vo_vid_12_every_frame_in_order(self, media, monkeypatch):
+        for number in (1, 3, 5):
+            (media / 'out' / f'f{number}.png').write_bytes(b'x')
+        _done(monkeypatch, {5: 'out/f5.png', 1: 'out/f1.png', 3: 'out/f3.png', 2: 'out/f1.png'})
+        paths = frame_files(_animation())
+        assert [os.path.basename(path) for path in paths] == ['f1.png', 'f3.png', 'f5.png']
+
+    @pytest.mark.parametrize('names', [{1: 'out/f1.png', 5: 'out/f1.png'}, {1: 'out/f1.png', 3: '', 5: 'out/f1.png'},
+                                       {1: 'out/f1.png', 3: 'out/gone.png', 5: 'out/f1.png'}],
+                             ids=['no-row', 'empty-name', 'no-file'])
+    def test_vo_vid_12_a_missing_frame_fails_the_build(self, media, monkeypatch, names):
+        (media / 'out' / 'f1.png').write_bytes(b'x')
+        _done(monkeypatch, names)
+        with pytest.raises(VideoBuildError, match=r'^Frame 3 has no rendered file; render it again\.$'):
+            frame_files(_animation())
+
+    def test_vo_enc_2_a_sibling_folder_sharing_the_prefix_is_outside(self, media, monkeypatch, tmp_path):
+        (tmp_path / 'media2').mkdir()
+        (tmp_path / 'media2' / 'f.png').write_bytes(b'x')
+        _done(monkeypatch, {1: '../media2/f.png'})
+        with pytest.raises(VideoBuildError, match=r'^Frame 1 is outside the media folder\.$'):
+            frame_files(_animation(1, 1, 1))
+
+
+class TestLinkFrames:
+    """VO-ENC-2: contiguous links from 1 with the format's extension; hard link, else symlink, never a copy."""
+
+    def test_vo_enc_2_hard_links_numbered_from_1_with_the_format_extension(self, tmp_path):
+        sources = []
+        for name in ('0042.jpeg', 'odd-name', '0099.PNG'):
+            (tmp_path / name).write_bytes(name.encode())
+            sources.append(str(tmp_path / name))
+        folder = tmp_path / 'build'
+        folder.mkdir()
+        pattern = link_frames(sources, str(folder), '.png')
+        assert pattern == os.path.join(str(folder), 'frame_%06d.png')
+        assert sorted(os.listdir(folder)) == ['frame_000001.png', 'frame_000002.png', 'frame_000003.png']
+        assert all(os.path.samefile(folder / f'frame_{n:06d}.png', source) for n, source in enumerate(sources, 1))
+
+    def test_vo_enc_2_symlink_when_no_hard_link(self, tmp_path, monkeypatch):
+        made = []
+        monkeypatch.setattr(os, 'link', _refuse)
+        monkeypatch.setattr(os, 'symlink', lambda source, target: made.append((source, target)))
+        link_frames(['/m/a.png'], str(tmp_path), '.png')
+        assert made == [('/m/a.png', os.path.join(str(tmp_path), 'frame_000001.png'))]
+
+    def test_vo_enc_2_no_link_fails_the_build_and_nothing_is_copied(self, tmp_path, monkeypatch):
+        (tmp_path / 'a.png').write_bytes(b'x')
+        folder = tmp_path / 'build'
+        folder.mkdir()
+        monkeypatch.setattr(os, 'link', _refuse)
+        monkeypatch.setattr(os, 'symlink', _refuse)
+        with pytest.raises(VideoBuildError, match=r'^The frames could not be linked for ffmpeg \(the media folder'):
+            link_frames([str(tmp_path / 'a.png')], str(folder), '.png')
+        assert os.listdir(folder) == []
+
+    def test_vo_enc_2_a_percent_sign_in_the_build_folder_fails(self, tmp_path):
+        with pytest.raises(VideoBuildError, match='pattern'):
+            link_frames([], str(tmp_path / '100%'), '.png')
+
+
+def _refuse(*_args, **_kwargs):
+    raise OSError('no links here')
+
+
+def test_vo_enc_6_one_assembly_semaphore_shared_with_the_sequence_builds():
+    assert video_sequence_build._assembly_semaphore is video_assembler._assembly_semaphore
+    assert video_assembler._max_concurrent == 2

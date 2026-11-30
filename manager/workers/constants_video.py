@@ -29,6 +29,13 @@ VIDEO_PRESETS = {
     'archive_prores': {'container': 'mov', 'codec': 'prores_ks', 'crf': 0},
 }
 
+# The fractional video frame rates an animation video may use besides a
+# whole number 1-120 (video-output VO-RATE-1, VO-RATE-2), as exact
+# ``(num, den)`` pairs, with the text the UI shows.  FFmpeg gets them as
+# ``-framerate num/den``; Blender's own presets for them are ``fps`` 24 / 30
+# / 60 with ``fps_base`` 1.001, which the video rate never sets (VO-RATE-4).
+NTSC_RATES = {(24000, 1001): '23.976', (30000, 1001): '29.97', (60000, 1001): '59.94'}
+
 # Allowed video codecs for ffmpeg command construction.
 VIDEO_CODECS = frozenset({'libx264', 'libx265', 'libvpx-vp9', 'prores_ks'})
 

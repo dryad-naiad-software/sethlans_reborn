@@ -79,6 +79,13 @@ describe('Animation downloads as plain links', () => {
     expect(link(el, 'download-frames')).not.toBeNull();
   });
 
+  it('dialog: an NTSC video rate shows as text, 23.976 fps (VO-RATE-5)', () => {
+    const el = renderDialog(makeAnimation({ video_settings: {
+      preset: 'web_h264', container: 'mp4', codec: 'libx264', crf: 23, framerate: [24000, 1001],
+    } }));
+    expect(el.textContent).toContain('Video: mp4 (libx264) 23.976 fps');
+  });
+
   it('frames section: Download All (ZIP) is an <a download> link to the API', () => {
     const anim = makeAnimation({ id: 42 });
     configure(anim);

@@ -11,7 +11,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { JobService, Job } from '../../core/services/job.service';
 import { TiledJob } from '../../core/services/tiled-job.service';
 import { Animation, AnimationService } from '../../core/services/animation.service';
-import { parseRenderSettings } from './render-payload.util';
+import { parseRenderSettings, framerateText } from './render-payload.util';
 import { JobPrefillData } from './job-create-form.types';
 import { AnimationFilmstripComponent } from './animation-filmstrip.component';
 import { AnimationVideoPlayerComponent } from './animation-video-player.component';
@@ -89,7 +89,7 @@ export interface JobResultDialogData {
               <span>Engine: {{ anim.render_engine }}</span><span>Device: {{ anim.render_device }}</span>
               <span>Time: {{ formatTime(anim.total_render_time_seconds) }}</span><span>Resolution: {{ animParsed.resolutionX }}x{{ animParsed.resolutionY }}</span>
               <span>Samples: {{ animParsed.samples }}</span>
-              @if (anim.video_settings) {<span>Video: {{ anim.video_settings.container }} ({{ anim.video_settings.codec }}) {{ anim.video_settings.framerate }} fps</span>}
+              @if (anim.video_settings) {<span>Video: {{ anim.video_settings.container }} ({{ anim.video_settings.codec }}) {{ framerateText(anim.video_settings.framerate) }} fps</span>}
             </div></div>
         }}
       }
@@ -142,6 +142,7 @@ export class JobResultDialogComponent {
   filmstripFrames: FilmstripFrame[] = [];
   loadingFrames = false;
   readonly formatTime = formatTime;
+  readonly framerateText = framerateText;
 
   private static readonly noParsed = { samples: undefined, resolutionX: undefined, resolutionY: undefined };
   readonly parsed = this.data.job ? parseRenderSettings(this.data.job.render_settings) : JobResultDialogComponent.noParsed;

@@ -140,6 +140,19 @@ def remove_folder(root_name, *parts):
     return _rmtree(path, shown)
 
 
+def media_path(name):
+    """The unresolved absolute path of the storage name ``name`` (``/``-separated), checked as for removal.
+
+    Used for a write target too (video-output VO-ENC-3: a finished video is
+    moved there with ``os.replace``, which never follows a link at the target).
+
+    Raises:
+        ValueError: a name part is not a plain name, or the path resolves
+            outside its storage folder.
+    """
+    return _checked(str(name).split('/'))
+
+
 def remove_file(name):
     """Remove the stored file ``name`` (a storage name, ``/``-separated); returns whether it is gone.
 

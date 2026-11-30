@@ -16,10 +16,14 @@ for management commands, tests and the reloader's parent.  It:
    id is never touched);
 3. settles shot discoveries whose ``shots`` job ended while no callback ran
    (``sequence_discovery.settle_open_discoveries``);
-4. starts the queue's thread;
-5. queues every PENDING item, through ``sequence_assembly.advance`` of each
+4. removes ``MEDIA_ROOT/.video-build/`` whole (video-output VO-ENC-7: what
+   stopped builds left), before any build of this process can start: the
+   queue does not accept work yet and animation builds are started only by
+   requests, which the listeners do not take yet;
+5. starts the queue's thread;
+6. queues every PENDING item, through ``sequence_assembly.advance`` of each
    submission that has one;
-6. removes the storage folders of deleted versions that a delete could not
+7. removes the storage folders of deleted versions that a delete could not
    remove at the time (``sequence_delete.remove_orphan_folders``).
 
 Each step logs and swallows its own failure, so the server still starts.
@@ -92,9 +96,11 @@ def on_server_start():
         return video_queue.boot_id()
     from .services.sequence_delete import remove_orphan_folders
     from .services.sequence_discovery import settle_open_discoveries
+    from .video_build_files import remove_build_root
     boot = str(uuid.uuid4())
     reset = _step("resetting interrupted builds", reset_stale, boot)
     settled = _step("settling shot discoveries", settle_open_discoveries)
+    _step("removing the video build folder", remove_build_root)
     video_queue.start(boot)
     queued = _step("queuing pending builds", queue_pending)
     removed = _step("removing the files of deleted versions", remove_orphan_folders)

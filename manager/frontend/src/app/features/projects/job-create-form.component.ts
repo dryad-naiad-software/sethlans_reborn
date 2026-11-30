@@ -15,7 +15,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
-import { AnimationService } from '../../core/services/animation.service';
+import { AnimationService, VideoFramerate } from '../../core/services/animation.service';
 import { FFmpegStatusService } from '../../core/services/ffmpeg-status.service';
 import { RENDER_ENGINES, RENDER_DEVICES, TILING_OPTIONS, ANIMATION_TILING_OPTIONS,
   OUTPUT_FORMATS, TILED_OUTPUT_FORMATS, HDR_FORMATS } from './render-payload.util';
@@ -193,7 +193,7 @@ export class JobCreateFormComponent {
     animTilingConfig: new FormControl('NONE', Validators.required),
     generateVideo: new FormControl(false),
     videoPreset: new FormControl('web_h264'),
-    videoFramerate: new FormControl(24, [Validators.min(1), Validators.max(120)]),
+    videoFramerate: new FormControl<VideoFramerate>(24),
     videoContainer: new FormControl('mp4'),
     videoCodec: new FormControl('libx264'),
     videoCrf: new FormControl(23, [Validators.min(0), Validators.max(51)]),

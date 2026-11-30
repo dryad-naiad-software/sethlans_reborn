@@ -106,7 +106,29 @@ def validate_render_settings(render_settings):
             )
 
     _validate_color_depth(render_settings)
+    _validate_frame_rate(render_settings)
     return render_settings
+
+
+# Blender's hard limits of ``RenderSettings.fps`` and ``.fps_base`` (5.2.2, bl_rna probe; VO-RATE-4).
+FPS_RANGE = (1, 32767)
+FPS_BASE_RANGE = (0.00001, 1000000)
+
+
+def _validate_frame_rate(render_settings):
+    """``render.fps``: an exact int 1-32767; ``render.fps_base``: an int or float (not bool), 0.00001-1000000."""
+    fps = render_settings.get(RenderSettings.FPS)
+    if RenderSettings.FPS in render_settings and not (
+            type(fps) is int and FPS_RANGE[0] <= fps <= FPS_RANGE[1]):
+        raise serializers.ValidationError(
+            f"'{RenderSettings.FPS}' must be a whole number from {FPS_RANGE[0]} to {FPS_RANGE[1]}."
+        )
+    base = render_settings.get(RenderSettings.FPS_BASE)
+    if RenderSettings.FPS_BASE in render_settings and not (
+            type(base) in (int, float) and FPS_BASE_RANGE[0] <= base <= FPS_BASE_RANGE[1]):
+        raise serializers.ValidationError(
+            f"'{RenderSettings.FPS_BASE}' must be a number from 0.00001 to 1000000."
+        )
 
 
 def _reject_null_image_keys(render_settings):

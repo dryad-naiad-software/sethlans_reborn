@@ -21,33 +21,33 @@ result; this module only reads rows and writes files.
   (``sound_cut.cut_shot``, D15).  Whole sound: the shot cuts joined.
 * Merged copy: one video and one audio stream (``build_mux_command``).
 
-Frames are read in place or through links, never copied
-(``video_sequence_frames``).  Each ffmpeg run holds the assembly semaphore
-shared with the animation assembler only while it runs, and one build may
-take at most :data:`BUILD_SECONDS` in all (the WebM fallback chains four
-runs).  Every path is a manager storage path checked under ``MEDIA_ROOT``,
+Frames are read in place or through links in the build folder, never
+copied (``video_sequence_frames``).  Each ffmpeg run holds the assembly
+semaphore shared with the animation assembler only while it runs.  No
+wall-clock limit applies (video-output VO-ENC-5): each run has the stall
+watchdog of ``video_ffmpeg_run``, and before each run (before and after
+waiting for the semaphore) the version is read again, so a canceled or
+deleted version starts no further run.  The result is renamed into storage with
+``os.replace`` (``video_build_files.move_into_media``), never read or
+copied.  Every path is a manager storage path checked under ``MEDIA_ROOT``,
 every ffmpeg argument a list element.  A failure raises :class:`BuildError` with
 a message the manager wrote; ffmpeg's own output only goes to the log.
 """
 
 import logging
 import os
-import shutil
-import time
-import uuid
 import wave
 from dataclasses import dataclass
 
-from django.core.files import File
-
 from .constants_sequence import FRAME_EXTENSIONS
 from .models import Job, SequenceShot, SequenceSubmission
-from .models.upload_paths_sequence import checked_path, result_name, submission_dir
+from .models.upload_paths_sequence import checked_path, result_name
 from .services import parts_check
 from .services.sound_cut import cut_shot, join
 from .video_assembler import _assembly_semaphore
+from .video_build_files import StoreError, move_into_media
 from .video_ffmpeg import (
-    FFMPEG_TIMEOUT_SECONDS, build_concat_command, build_mux_command, build_probe_command,
+    build_concat_command, build_mux_command, build_probe_command,
     build_sequence_video_command, concat_list_text, run_ffmpeg_output,
 )
 from .video_probe import FrameProbe, problem
@@ -56,9 +56,6 @@ from .video_sequence_frames import FrameError, frame_paths, frame_pattern
 logger = logging.getLogger(__name__)
 
 NO_FFMPEG = "FFmpeg is not available on this system."
-TOO_LONG = "The build took longer than 1 hour."
-# The most one build may take, all its ffmpeg runs together.
-BUILD_SECONDS = FFMPEG_TIMEOUT_SECONDS
 
 
 class BuildError(Exception):
@@ -67,14 +64,17 @@ class BuildError(Exception):
 
 @dataclass
 class Build:
-    """What a builder works on: the submission, the shot index (``None`` for the whole), the rate, its folders."""
+    """What a builder works on: the submission, the shot index (``None`` for the whole), the rate, its folders.
+
+    ``temp`` is the build folder under ``MEDIA_ROOT/.video-build/``; ``links``
+    a folder inside it for the frame links.
+    """
 
     submission: SequenceSubmission
     index: object
     rate: tuple
     temp: str
     links: str
-    deadline: float
 
     @property
     def subject(self):
@@ -102,13 +102,28 @@ def _need_ffmpeg():
         raise BuildError(NO_FFMPEG)
 
 
+CANCELED = "The version was canceled."
+DELETED = "The version was deleted."
+
+
+def _still_wanted(ctx):
+    """Raise when the version was deleted or canceled since the build began."""
+    canceled = SequenceSubmission.objects.filter(pk=ctx.submission.pk).values_list('cancel_requested', flat=True).first()
+    if canceled is None:
+        raise BuildError(DELETED)
+    if canceled:
+        raise BuildError(CANCELED)
+
+
 def _ffmpeg(ctx, cmd, on_line=None):
-    """One ffmpeg run within the build's time left, holding the assembly semaphore only meanwhile."""
+    """One ffmpeg run (stall watchdog, no time limit), holding the assembly semaphore only meanwhile.
+
+    ``FFmpegStopped`` (the manager is stopping) passes through: it is no build failure.
+    """
+    _still_wanted(ctx)
     with _assembly_semaphore:
-        remaining = ctx.deadline - time.monotonic()
-        if remaining <= 0:
-            raise BuildError(TOO_LONG)
-        code, stderr = run_ffmpeg_output(cmd, ctx.subject, timeout=remaining, on_line=on_line)
+        _still_wanted(ctx)
+        code, stderr = run_ffmpeg_output(cmd, ctx.subject, on_line=on_line)
     if code is None:
         raise BuildError(stderr)
     if code != 0:
@@ -235,25 +250,24 @@ _BUILDERS = {
 
 
 def build(key, temp):
-    """Build the item ``key`` in ``temp`` and store it; returns the stored name.
+    """Build the item ``key`` in the build folder ``temp`` and move it into storage.
+
+    Returns ``(stored name, (st_ino, st_dev) of the moved file)``.
+
+    The caller removes ``temp`` (the frame links in it too).
 
     Raises:
-        BuildError: the inputs are missing or ffmpeg failed.
+        BuildError: the inputs are missing, ffmpeg failed or the move failed.
     """
     submission_id, index, item = key
     submission = SequenceSubmission.objects.select_related('discovery').filter(pk=submission_id).first()
     if submission is None:
-        raise BuildError("The version was deleted.")
+        raise BuildError(DELETED)
     rate = (submission.discovery.frame_rate_num, submission.discovery.frame_rate_den)
-    links = checked_path(storage(), f'{submission_dir(submission.project_id, submission.pk)}/links-{uuid.uuid4().hex}')
-    ctx = Build(submission, index, rate, temp, links, time.monotonic() + BUILD_SECONDS)
-    try:
-        path, extension = _BUILDERS[(index is None, item)](ctx)
-    finally:
-        shutil.rmtree(links, ignore_errors=True)
+    ctx = Build(submission, index, rate, temp, os.path.join(temp, 'links'))
+    path, extension = _BUILDERS[(index is None, item)](ctx)
     name = result_name(submission.project_id, submission.pk, index, item, extension)
-    checked_path(storage(), name)
-    with open(path, 'rb') as handle:
-        stored = storage().save(name, File(handle))
-    checked_path(storage(), stored)
-    return stored
+    try:
+        return name, move_into_media(path, name)
+    except StoreError as exc:
+        raise BuildError(str(exc)) from None

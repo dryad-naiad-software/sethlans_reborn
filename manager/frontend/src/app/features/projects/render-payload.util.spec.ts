@@ -12,7 +12,26 @@ import {
   TILING_OPTIONS,
   ANIMATION_TILING_OPTIONS,
   OUTPUT_FORMATS,
+  VIDEO_FRAMERATES,
+  framerateText,
+  sameFramerate,
 } from './render-payload.util';
+
+describe('video frame rates (VO-RATE-5)', () => {
+  it('offers the original list, NTSC rates as their exact pairs, in order', () => {
+    expect(VIDEO_FRAMERATES.map(r => r.label)).toEqual(
+      ['15', '23.976', '24', '25', '29.97', '30', '48', '50', '59.94', '60', '120']);
+    expect(VIDEO_FRAMERATES.filter(r => Array.isArray(r.value)).map(r => r.value))
+      .toEqual([[24000, 1001], [30000, 1001], [60000, 1001]]);
+  });
+
+  it('shows a rate as text and compares pairs by value', () => {
+    expect([24, [24000, 1001], [30000, 1001], [60000, 1001]].map(
+      r => framerateText(r as number | [number, number]))).toEqual(['24', '23.976', '29.97', '59.94']);
+    expect(sameFramerate([30000, 1001], [30000, 1001])).toBeTrue();
+    expect(sameFramerate([30000, 1001], 30)).toBeFalse();
+  });
+});
 
 describe('render-payload.util', () => {
 

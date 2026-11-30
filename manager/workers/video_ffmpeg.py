@@ -16,29 +16,31 @@ and the same ``-movie_timescale``, so every frame and every edit list lasts
 a whole number of ticks and shot videos join by stream copy; the concat
 list is written by :func:`concat_list_text` and its command always pairs
 ``-safe 0`` with ``-protocol_whitelist file``.
+
+Every encode, concat and mux carries ``-nostdin -progress pipe:1 -nostats``
+for the stall watchdog of the runner (:mod:`workers.video_ffmpeg_run`,
+re-exported here); the ``framecrc`` probe never does, its stdout is the
+packet list.
 """
 
-import logging
 import math
 import os
-import shutil
-import subprocess
-import tempfile
-import threading
-import time
 
 from .constants_video import (
     TIMESCALE_CONTAINERS, TRACK_TIMESCALE_BASE, VIDEO_AUDIO_CODECS, VIDEO_CODECS, VIDEO_CONTAINERS,
 )
+# The runner lives in its own module; these names stay importable from here.
+from .video_ffmpeg_run import (  # noqa: F401 -- re-exported
+    STALL_MESSAGE, STALL_SECONDS, STDERR_KEEP, FFmpegStopped, run_ffmpeg, run_ffmpeg_output, stop_all, stopping,
+)
 
-logger = logging.getLogger(__name__)
-
-# The longest a single ffmpeg run may take.
-FFMPEG_TIMEOUT_SECONDS = 3600
-STDERR_KEEP = 2000
-# At most this much of ffmpeg's stderr is kept (the end of it); the rest is discarded.
-STDERR_TAIL_BYTES = 64 * 1024
 RATE_NUM_MAX, RATE_DEN_MAX = 1_000_000, 1_001
+# Before the inputs of every encode, concat and mux (VO-ENC-4): no stdin,
+# progress as ``key=value`` lines on stdout for the watchdog, no stats on stderr.
+PROGRESS_ARGS = ('-nostdin', '-progress', 'pipe:1', '-nostats')
+# VO-ENC-8: 4:2:0 codecs need an even width and height; an odd one loses its last column or row.
+YUV420_CODECS = frozenset({'libx264', 'libx265', 'libvpx-vp9'})
+CROP_TO_EVEN = 'crop=trunc(iw/2)*2:trunc(ih/2)*2'
 
 
 def resolve_ffmpeg_executable():
@@ -114,7 +116,11 @@ def timescale_args(container, rate):
 
 def build_ffmpeg_command(frame_pattern, output_path, video_settings):
     """
-    Build the ffmpeg argument list from video_settings.
+    Build the ffmpeg argument list of an animation video from video_settings.
+
+    The frames are ``frame_pattern`` numbered from 1 (VO-ENC-2); the rate
+    goes to the image2 input as ``-framerate`` (an int or ``num/den``,
+    VO-RATE-3); 4:2:0 codecs crop an odd size to even (VO-ENC-8).
 
     First argv element is the parts-check resolved path (single argv
     element — never string-formatted, never wrapped in a shell).
@@ -124,16 +130,18 @@ def build_ffmpeg_command(frame_pattern, output_path, video_settings):
     """
     codec, container, crf = _checked(video_settings)
     rate = rate_text(video_settings.get('framerate'))
-    cmd = [resolve_ffmpeg_executable(), '-y', '-framerate', rate, '-i', frame_pattern, '-c:v', codec]
-    cmd.extend(_codec_args(codec, crf, container))
-    cmd.append(output_path)
+    cmd = [resolve_ffmpeg_executable(), '-y', *PROGRESS_ARGS, '-framerate', rate, '-start_number', '1',
+           '-i', frame_pattern]
+    if codec in YUV420_CODECS:
+        cmd.extend(['-vf', CROP_TO_EVEN])
+    cmd.extend(['-c:v', codec, *_codec_args(codec, crf, container), output_path])
     return cmd
 
 
 def build_sequence_video_command(frame_pattern, output_path, video_settings, rate, start_number=0, frames=None):
     """FR-SV-3: frames to a shot video at ``-framerate num/den`` with the fixed track timescale (D13)."""
     codec, container, crf = _checked(video_settings)
-    cmd = [resolve_ffmpeg_executable(), '-y', '-nostdin', '-framerate', rate_text(rate),
+    cmd = [resolve_ffmpeg_executable(), '-y', *PROGRESS_ARGS, '-framerate', rate_text(rate),
            '-start_number', str(int(start_number)), '-i', frame_pattern]
     if frames is not None:
         cmd.extend(['-frames:v', str(int(frames))])
@@ -159,7 +167,7 @@ def build_concat_command(list_path, output_path, container, rate):
     """D13: join shot videos by stream copy; ``-safe 0`` always with ``-protocol_whitelist file``."""
     if container not in VIDEO_CONTAINERS:
         raise ValueError(f"Invalid container '{container}'.")
-    return [resolve_ffmpeg_executable(), '-y', '-nostdin', '-f', 'concat', '-safe', '0',
+    return [resolve_ffmpeg_executable(), '-y', *PROGRESS_ARGS, '-f', 'concat', '-safe', '0',
             '-protocol_whitelist', 'file', '-i', list_path, '-c', 'copy',
             *timescale_args(container, rate), output_path]
 
@@ -168,7 +176,7 @@ def build_mux_command(video_path, wav_path, output_path, container, rate):
     """FR-SV-6: one video and one audio stream, the video copied, the audio codec from the fixed map."""
     if container not in VIDEO_AUDIO_CODECS:
         raise ValueError(f"Invalid container '{container}'.")
-    return [resolve_ffmpeg_executable(), '-y', '-nostdin', '-i', video_path, '-i', wav_path,
+    return [resolve_ffmpeg_executable(), '-y', *PROGRESS_ARGS, '-i', video_path, '-i', wav_path,
             '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', *VIDEO_AUDIO_CODECS[container],
             *timescale_args(container, rate), output_path]
 
@@ -177,88 +185,3 @@ def build_probe_command(video_path):
     """List a video's packets (``framecrc`` on stdout, by stream copy; U-8, ffmpeg only, no ffprobe)."""
     return [resolve_ffmpeg_executable(), '-hide_banner', '-nostdin', '-v', 'error',
             '-i', video_path, '-map', '0:v:0', '-c', 'copy', '-f', 'framecrc', '-']
-
-
-def prepare_temp_frames(frame_files, temp_dir, extension):
-    """
-    Create sequentially-named symlinks (or copies on Windows) in temp_dir.
-
-    Returns the frame pattern string for ffmpeg input.
-    """
-    for idx, src_path in frame_files:
-        dest_name = f"frame_{idx:04d}{extension}"
-        dest_path = os.path.join(temp_dir, dest_name)
-        try:
-            os.symlink(src_path, dest_path)
-        except OSError:
-            # Windows fallback: copy instead of symlink
-            shutil.copy2(src_path, dest_path)
-
-    return os.path.join(temp_dir, f"frame_%04d{extension}")
-
-
-def _tail(handle):
-    size = handle.seek(0, os.SEEK_END)
-    handle.seek(max(0, size - STDERR_TAIL_BYTES))
-    return handle.read().decode('utf-8', 'replace')
-
-
-def _stream(cmd, err, timeout, on_line):
-    """Run ``cmd`` feeding each stdout line to ``on_line``; kill it at ``timeout`` seconds."""
-    with subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err,
-                          text=True, shell=False) as proc:
-        started = time.monotonic()
-        timer = threading.Timer(timeout, proc.kill)
-        timer.daemon = True
-        timer.start()
-        try:
-            for line in proc.stdout:
-                on_line(line)
-            code = proc.wait()
-        except BaseException:
-            proc.kill()
-            raise
-        finally:
-            timer.cancel()
-            timer.join()
-    if time.monotonic() - started >= timeout:
-        raise subprocess.TimeoutExpired(cmd, timeout)
-    return code
-
-
-def run_ffmpeg_output(cmd, subject, timeout=FFMPEG_TIMEOUT_SECONDS, on_line=None):
-    """Run ffmpeg; return ``(returncode, the last 64 KiB of stderr)``, ``(None, message)`` on timeout.
-
-    stdout is discarded, or each line goes to ``on_line`` as it comes.
-    stderr goes to a temporary file, so a chatty run never fills memory.
-    """
-    logger.info("Running ffmpeg for %s: %s", subject, ' '.join(cmd))
-    with tempfile.TemporaryFile() as err:
-        try:
-            if on_line is None:
-                code = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err,
-                                      timeout=timeout, shell=False).returncode
-            else:
-                code = _stream(cmd, err, timeout, on_line)
-        except subprocess.TimeoutExpired:
-            if timeout == FFMPEG_TIMEOUT_SECONDS:
-                return None, 'FFmpeg timed out after 1 hour.'
-            return None, f'FFmpeg timed out after {round(timeout)} seconds.'
-        return code, _tail(err)
-
-
-def run_ffmpeg(cmd, subject):
-    """
-    Run ffmpeg and return (success, error_message) tuple.
-
-    ``subject`` names what is being built in the log lines, e.g.
-    ``'animation 7'``. Returns (True, None) on success, (False,
-    error_msg) on failure.
-    """
-    code, stderr = run_ffmpeg_output(cmd, subject)
-    if code is None:
-        return False, stderr
-    if code != 0:
-        logger.error("FFmpeg failed for %s (exit %d): %s", subject, code, stderr)
-        return False, (stderr or 'Unknown ffmpeg error')[:STDERR_KEEP]
-    return True, None

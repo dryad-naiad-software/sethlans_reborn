@@ -179,9 +179,3 @@ class TestProbeAndRunner:
         script = "print('#tb 0: 1/90000'); print('0, 0, 0, 3750, 10, 0x1')"
         code, _ = run_ffmpeg_output([sys.executable, '-c', script], 'test', on_line=lines.append)
         assert code == 0 and [line.strip() for line in lines] == ['#tb 0: 1/90000', '0, 0, 0, 3750, 10, 0x1']
-
-    @pytest.mark.parametrize('stream', [False, True], ids=['plain', 'streamed'])
-    def test_timeout(self, stream):
-        cmd = [sys.executable, '-c', 'import time; time.sleep(30)']
-        code, message = run_ffmpeg_output(cmd, 'test', timeout=0.5, on_line=(lambda _l: None) if stream else None)
-        assert code is None and message.startswith('FFmpeg timed out after')

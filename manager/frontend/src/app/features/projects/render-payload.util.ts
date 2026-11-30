@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import type { VideoFramerate } from '../../core/services/animation.service';
+
 /** Map output format values to their file extensions. */
 export const FORMAT_EXTENSIONS: Record<string, string> = {
   'PNG': '.png', 'JPEG': '.jpg', 'OPEN_EXR': '.exr',
@@ -135,6 +137,43 @@ export const VIDEO_PRESETS: Record<string, { label: string; container: string; c
   'archive_prores': { label: 'Archive (MOV/ProRes)', container: 'mov', codec: 'prores_ks', crf: 0 },
   'web_vp9': { label: 'Web (WebM/VP9)', container: 'webm', codec: 'libvpx-vp9', crf: 31 },
 };
+
+/**
+ * Video frame rates (VO-RATE-5). Whole rates go to the API as an int; the
+ * NTSC rates go as their exact pair, the only pairs the manager accepts.
+ * The pairs are frozen: the form holds the shared array itself.
+ */
+const ntsc = (num: number, den: number): readonly [number, number] => Object.freeze([num, den] as [number, number]);
+
+export const VIDEO_FRAMERATES: readonly { readonly label: string; readonly value: VideoFramerate }[] = [
+  { label: '15', value: 15 },
+  { label: '23.976', value: ntsc(24000, 1001) },
+  { label: '24', value: 24 },
+  { label: '25', value: 25 },
+  { label: '29.97', value: ntsc(30000, 1001) },
+  { label: '30', value: 30 },
+  { label: '48', value: 48 },
+  { label: '50', value: 50 },
+  { label: '59.94', value: ntsc(60000, 1001) },
+  { label: '60', value: 60 },
+  { label: '120', value: 120 },
+];
+
+/** Compare two rates by value; pairs are arrays, so `===` is not enough. */
+export function sameFramerate(
+  a: VideoFramerate | null | undefined, b: VideoFramerate | null | undefined,
+): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) return a[0] === b[0] && a[1] === b[1];
+  return a === b;
+}
+
+/** The rate as text: 24 -> '24', [24000, 1001] -> '23.976'. */
+export function framerateText(rate: VideoFramerate | null | undefined): string {
+  if (rate == null) return '';
+  if (typeof rate === 'number') return String(rate);
+  const known = VIDEO_FRAMERATES.find(r => sameFramerate(r.value, rate));
+  return known ? known.label : `${rate[0]}/${rate[1]}`;
+}
 
 /** Container format MIME types for video playback. */
 export const CONTAINER_CONTENT_TYPES: Record<string, string> = {
