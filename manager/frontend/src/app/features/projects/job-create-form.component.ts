@@ -24,13 +24,14 @@ import { RenderType, JobCreateDialogData } from './job-create-form.types';
 import { parseJobCreateError } from './job-create-form.errors';
 import { VideoOutputSectionComponent } from './video-output-section.component';
 import { ResolutionInputComponent } from './resolution-input.component';
+import { TilingWarningComponent } from './tiling-warning.component';
 
 @Component({
   selector: 'app-job-create-form',
   standalone: true,
   imports: [
     FormsModule, ReactiveFormsModule, MatDialogModule, MatFormFieldModule,
-    MatInputModule, MatSelectModule, MatRadioModule,
+    MatInputModule, MatSelectModule, MatRadioModule, TilingWarningComponent,
     MatButtonModule, MatIconModule, MatSnackBarModule, VideoOutputSectionComponent, ResolutionInputComponent,
   ],
   template: `
@@ -97,6 +98,8 @@ import { ResolutionInputComponent } from './resolution-input.component';
                 <mat-option [value]="f.value">{{ f.label }}</mat-option>
               }</mat-select></mat-form-field>
         </div>
+        <app-tiling-warning [engine]="form.value.renderEngine" [grid]="renderType === 'tiled'
+          ? form.value.tilingConfig : renderType === 'animation' ? form.value.animTilingConfig : null" />
         @if (form.value.outputFormat === 'JPEG') {
           <div class="form-row"><mat-form-field><mat-label>JPEG Quality (1-100)</mat-label>
             <input matInput type="number" formControlName="jpegQuality" /></mat-form-field></div>
