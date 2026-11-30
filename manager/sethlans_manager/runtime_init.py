@@ -19,6 +19,7 @@ import uuid
 from pathlib import Path
 from typing import Optional
 
+from shared.lan_address import primary_ipv4
 from shared.settings_file import read_settings
 
 logger = logging.getLogger(__name__)
@@ -55,28 +56,30 @@ def get_enrollment_config(ini_path: Optional[Path] = None) -> dict:
 
 
 def detect_primary_ipv4() -> typing.Optional[str]:
-    """Return the first non-loopback IPv4 from an enumeration of NICs.
+    """Return this machine's LAN IPv4 address, or ``None``.
 
-    Skips ``docker``/``br-``/``veth``/``vEthernet`` virtual bridges.
-    Returns ``None`` when nothing suitable is available — the
-    broadcaster thread will log an ERROR and exit cleanly in that case.
+    :func:`shared.lan_address.primary_ipv4`: the OS's routing choice,
+    else the first address on an interface that is up; never loopback
+    or link-local (#389).
     """
-    try:
-        import psutil
-    except ImportError:
-        return None
+    return primary_ipv4()
 
-    skip_prefixes = ("docker", "br-", "veth", "vEthernet")
-    for iface, addrs in psutil.net_if_addrs().items():
-        if any(iface.startswith(p) for p in skip_prefixes):
-            continue
-        for addr in addrs:
-            if addr.family != socket.AF_INET:
-                continue
-            ip = addr.address
-            if ip and not ip.startswith("127."):
-                return ip
-    return None
+
+def _advertised_ip(enrollment_cfg: dict, bind_host: str) -> str:
+    """The announced address: the ``advertised_ip`` setting, else the LAN address, else *bind_host*."""
+    override = enrollment_cfg.get("advertised_ip")
+    if override:
+        return override
+    detected = detect_primary_ipv4()
+    if detected:
+        logger.info("Announcing this machine's LAN address %s", detected)
+        return detected
+    logger.warning(
+        "No LAN IPv4 address found (only loopback, link-local or down "
+        "interfaces); announcing %s. Set SETHLANS_ENROLLMENT_ADVERTISED_IP "
+        "to choose the address.", bind_host,
+    )
+    return bind_host
 
 
 def apply_enrollment_key_env_override() -> None:
@@ -147,11 +150,7 @@ def initialize_runtime_state(cert, enrollment_cfg, bind_host, bind_port):
         enrollment_cfg.get("name") or "Sethlans Manager"
     )
     runtime_state.broadcaster_host = socket.gethostname()
-    runtime_state.broadcaster_ip = (
-        enrollment_cfg.get("advertised_ip")
-        or detect_primary_ipv4()
-        or bind_host
-    )
+    runtime_state.broadcaster_ip = _advertised_ip(enrollment_cfg, bind_host)
     runtime_state.broadcaster_port = int(bind_port)
     runtime_state.broadcaster_version = manager_version
 

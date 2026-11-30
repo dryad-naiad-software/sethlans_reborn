@@ -17,3 +17,14 @@ def test_full_registration_reports_the_blender_platform(mocker):
     info = hardware_detection.get_system_info()
 
     assert info['blender_platform'] == 'windows-arm64'
+
+
+def test_payload_reports_the_address_at_call_time(mocker):
+    """#389: a worker started before its network was up reports the address it gets later."""
+    mocker.patch.object(tool_manager_instance, 'scan_for_local_blenders', return_value=[])
+    for name in ('detect_gpu_devices', 'get_gpu_device_details', 'get_cpu_name'):
+        mocker.patch.object(hardware_detection, name, return_value=None)
+    mocker.patch.object(hardware_detection, 'primary_ipv4', side_effect=[None, '192.0.2.10'])
+
+    assert hardware_detection.get_system_info()['ip_address'] == '127.0.0.1'
+    assert hardware_detection.get_system_info()['ip_address'] == '192.0.2.10'

@@ -17,7 +17,7 @@ import logging
 from sethlans_worker_agent import config, job_processor, blender_executor
 from sethlans_worker_agent.web_ui.auth import is_password_configured
 from sethlans_worker_agent.hardware_detection import (
-    HOSTNAME, IP_ADDRESS, OS_INFO,
+    HOSTNAME, OS_INFO, current_ip_address,
     get_gpu_device_details, get_cpu_thread_count,
 )
 from sethlans_worker_agent import system_monitor
@@ -115,7 +115,7 @@ def get_status_snapshot():
     return {
         'worker': {
             'hostname': HOSTNAME,
-            'ip_address': IP_ADDRESS,
+            'ip_address': current_ip_address(),
             'os': OS_INFO,
             'worker_id': worker_id,
             'registration_status': registration_status,

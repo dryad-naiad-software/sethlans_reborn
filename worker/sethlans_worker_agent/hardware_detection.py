@@ -21,6 +21,7 @@ from collections import defaultdict
 import psutil
 
 from shared.blender_sources import current_platform_id
+from shared.lan_address import primary_ipv4
 from sethlans_worker_agent.cpu_detection import get_cpu_name  # noqa: F401
 from sethlans_worker_agent.gpu_select_helper import KNOWN_BACKENDS
 from sethlans_worker_agent.tool_manager import tool_manager_instance
@@ -31,31 +32,19 @@ logger = logging.getLogger(__name__)
 HOSTNAME = socket.gethostname()
 
 
-def _resolve_ip_address(hostname, timeout_seconds=5.0):
-    """Resolve hostname to an IPv4 address with a hard timeout.
+def current_ip_address():
+    """This machine's LAN IPv4 address now, else ``127.0.0.1``.
 
-    macOS ``.local`` hostnames go through mDNSResponder, which can block
-    indefinitely on ephemeral runners or machines with a flaky network
-    setup (issue #122). ``socket.gethostbyname`` has no timeout
-    parameter, so we run it in a daemon helper thread and fall back to
-    ``127.0.0.1`` if the lookup does not finish in time. The daemon
-    thread is abandoned on timeout; it does not prevent process exit.
+    :func:`shared.lan_address.primary_ipv4` (#389), not a host name
+    lookup: ``gethostbyname`` returns whichever address the OS lists
+    first (a disconnected adapter's 169.254 address, or ``127.0.1.1`` on
+    Debian), and on macOS it can block on mDNS (#122). No name lookup
+    and no packet is sent. Read at each use, not once at import, so a
+    worker started before its network is up reports the address it gets.
     """
-    result = {"value": None}
-
-    def _lookup():
-        try:
-            result["value"] = socket.gethostbyname(hostname)
-        except OSError:
-            pass
-
-    t = threading.Thread(target=_lookup, name="ip-resolve", daemon=True)
-    t.start()
-    t.join(timeout=timeout_seconds)
-    return result["value"] or "127.0.0.1"
+    return primary_ipv4() or "127.0.0.1"
 
 
-IP_ADDRESS = _resolve_ip_address(HOSTNAME)
 OS_INFO = f"{platform.system()} {platform.release()}"
 
 # --- Module-level caches ---
@@ -280,7 +269,7 @@ def get_system_info():
 
     return {
         "hostname": HOSTNAME,
-        "ip_address": IP_ADDRESS,
+        "ip_address": current_ip_address(),
         "os": OS_INFO,
         "cpu_name": get_cpu_name(),
         "blender_platform": current_platform_id(),  # the build the manager keeps for this worker (BS-WK-8)
