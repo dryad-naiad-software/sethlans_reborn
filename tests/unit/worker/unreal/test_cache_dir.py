@@ -15,6 +15,8 @@ import pytest
 from sethlans_worker_agent.unreal_executor import cache_dir
 from shared import owner_only_acl
 
+from ._no_file_system import block_file_system
+
 windows_only = pytest.mark.skipif(sys.platform != 'win32', reason='CACHE_DIR rules are Windows paths (phase 1)')
 
 
@@ -52,11 +54,9 @@ class TestLexicalRules:
         cache_dir.check_cache_dir_text(r'C:\Users\me\OneDriveX\cache', env=env)
 
     def test_unc_rejected_before_any_filesystem_call(self, monkeypatch):
-        def boom(*args, **kwargs):
-            raise AssertionError('filesystem touched')
-
-        monkeypatch.setattr(os.path, 'realpath', boom)
-        monkeypatch.setattr(os.path, 'islink', boom)
+        """FR-WC-3: a UNC path is refused lexically, before any file system call;
+        #408: only ``cache_dir``'s own ``os`` and ``open`` are blocked."""
+        block_file_system(monkeypatch, cache_dir)
         with pytest.raises(cache_dir.CacheDirError):
             cache_dir.resolve_cache_dir(r'\\attacker\share\cache', env={})
 
@@ -220,12 +220,10 @@ class TestPrepare:
 
 
 def test_not_a_fixed_disk_is_refused_before_realpath(monkeypatch):
-    def boom(*args, **kwargs):
-        raise AssertionError('filesystem touched')
-
+    """FR-WC-3: a drive that is not a fixed disk is refused before any file
+    system call; #408: only ``cache_dir``'s own ``os`` and ``open`` are blocked."""
     monkeypatch.setattr(cache_dir.detection, 'is_fixed_drive', lambda path: False)
-    monkeypatch.setattr(os.path, 'realpath', boom)
-    monkeypatch.setattr(os.path, 'islink', boom)
+    block_file_system(monkeypatch, cache_dir)
     with pytest.raises(cache_dir.CacheDirError, match='fixed local disk'):
         cache_dir._check_no_links(r'V:\uecache', {})
 

@@ -12,7 +12,7 @@ from pathlib import Path
 import psutil
 import pytest
 
-from sethlans_worker_agent.unreal_executor import command, process_runner, user_state
+from sethlans_worker_agent.unreal_executor import command, orphans, process_runner, user_state
 from sethlans_worker_agent.unreal_executor.job_object import JobObject
 from sethlans_worker_agent.unreal_executor.runner_types import MB, WARMUP_SUCCESS, RunSpec
 
@@ -93,7 +93,22 @@ def child_writing(log, lines_code):
     """))
 
 
+def ledger_entry_alive(entry) -> bool:
+    """The very process a ledger entry names still runs (a reused PID is another process)."""
+    try:
+        proc = psutil.Process(entry['pid'])
+        same = abs(proc.create_time() - float(entry['create_time'])) <= orphans.CREATE_TIME_TOLERANCE
+        return same and proc.status() != psutil.STATUS_ZOMBIE
+    except psutil.Error:
+        return False
+
+
 def test_runner_quit_grace_terminates_the_whole_tree(tmp_path, profile):
+    """FR-UE-11: after the quit grace the runner ends the whole tree.
+
+    #256: a terminated process can take a moment to be gone on a busy
+    machine, so the ledger is polled within a bound, not checked once.
+    """
     log = tmp_path / 'phase.log'
     code = ("subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); time.sleep(1); "
             "log.write('[Warm] done, quitting\\n'); time.sleep(60)")
@@ -102,7 +117,7 @@ def test_runner_quit_grace_terminates_the_whole_tree(tmp_path, profile):
     assert outcome.reason == 'exited_after_grace' and outcome.quit_forced and outcome.survivors == ()
     ledger = json.loads((tmp_path / 'procs.json').read_text())['procs']
     assert len(ledger) >= 2  # the root and its grandchild (plus a venv launcher hop)
-    assert not any(alive(entry['pid']) for entry in ledger)
+    assert wait_until(lambda: not any(ledger_entry_alive(entry) for entry in ledger))
 
 
 def test_runner_child_sees_the_isolation_environment(tmp_path, profile):
