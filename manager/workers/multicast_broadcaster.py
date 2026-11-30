@@ -139,15 +139,6 @@ class MulticastBroadcaster(threading.Thread):
                     socket.IP_MULTICAST_LOOP,
                     1,
                 )
-                if (
-                    self._interface_ip
-                    and self._interface_ip != "0.0.0.0"
-                ):
-                    sock.setsockopt(
-                        socket.IPPROTO_IP,
-                        socket.IP_MULTICAST_IF,
-                        socket.inet_aton(self._interface_ip),
-                    )
             except OSError as exc:
                 logger.error(
                     "Multicast broadcaster setsockopt failed: %s — "
@@ -155,10 +146,11 @@ class MulticastBroadcaster(threading.Thread):
                 )
                 return
 
+            interface = self._set_interface(sock)
             logger.info(
                 "Broadcasting on %s:%d via interface %s every %.1fs",
                 MULTICAST_GROUP, MULTICAST_PORT,
-                self._interface_ip, INTERVAL_SECONDS,
+                interface, INTERVAL_SECONDS,
             )
             self._run_loop(sock)
         finally:
@@ -167,20 +159,43 @@ class MulticastBroadcaster(threading.Thread):
             except OSError:
                 pass
 
+    def _set_interface(self, sock: socket.socket) -> str:
+        """Send on the announced address's interface; return the interface used.
+
+        When the OS refuses that interface (an address that is not on
+        this machine, such as an ``advertised_ip`` behind NAT, or an
+        interface that went down), the announcement goes out on the
+        OS's default multicast interface instead, with a WARNING, rather
+        than stopping discovery (#389). The announced ``ip`` is unchanged.
+        """
+        default = "default (chosen by the OS)"
+        if not self._interface_ip or self._interface_ip == "0.0.0.0":
+            return default
+        try:
+            sock.setsockopt(
+                socket.IPPROTO_IP,
+                socket.IP_MULTICAST_IF,
+                socket.inet_aton(self._interface_ip),
+            )
+        except OSError as exc:
+            logger.warning(
+                "Multicast interface %s refused: %s — sending discovery "
+                "announcements on the default interface instead; they "
+                "still announce %s", self._interface_ip, exc,
+                self._interface_ip,
+            )
+            return default
+        return self._interface_ip
+
     def _run_loop(self, sock: socket.socket) -> None:
         """Emit ``_payload`` every ``INTERVAL_SECONDS`` until stopped.
 
         The stop event is polled every ``_STOP_POLL_INTERVAL`` seconds so
         shutdown completes well under the 5-second budget in AC-4.
         """
+        failing = False
         while not self._stop_event.is_set():
-            try:
-                sock.sendto(
-                    self._payload,
-                    (MULTICAST_GROUP, MULTICAST_PORT),
-                )
-            except OSError as exc:
-                logger.warning("Multicast send failed: %s", exc)
+            failing = self._send_once(sock, failing)
 
             # Wait out the interval in short chunks, exiting early if
             # the stop event fires.
@@ -190,6 +205,29 @@ class MulticastBroadcaster(threading.Thread):
                 if self._stop_event.wait(slice_):
                     break
                 remaining -= slice_
+
+    def _send_once(self, sock: socket.socket, failing: bool) -> bool:
+        """Send one announcement; return whether sends are failing now.
+
+        The first failure of a run of failures is a WARNING and the rest
+        DEBUG (an offline machine would otherwise log every 3 s); the
+        first success after them is one INFO.
+        """
+        try:
+            sock.sendto(self._payload, (MULTICAST_GROUP, MULTICAST_PORT))
+        except OSError as exc:
+            if failing:
+                logger.debug("Multicast send failed again: %s", exc)
+            else:
+                logger.warning(
+                    "Multicast send failed: %s — retrying every %.1fs; "
+                    "further failures are logged at DEBUG", exc,
+                    INTERVAL_SECONDS,
+                )
+            return True
+        if failing:
+            logger.info("Multicast sends are working again")
+        return False
 
     def stop(self) -> None:
         """Signal the loop to exit on its next stop-event check."""

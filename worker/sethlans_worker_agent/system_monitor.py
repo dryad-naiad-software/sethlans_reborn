@@ -34,8 +34,8 @@ from sethlans_worker_agent.hardware_detection import (  # noqa: F401
     get_system_info,
     _filter_preferred_gpus,
     HOSTNAME,
-    IP_ADDRESS,
     OS_INFO,
+    current_ip_address,
 )
 
 logger = logging.getLogger(__name__)
@@ -69,7 +69,7 @@ def _get_ui_url():
     if not config.UI_ENABLED:
         return None
     if config.UI_BIND_ADDRESS in ('0.0.0.0', '127.0.0.1', 'localhost', '::1'):
-        ui_host = IP_ADDRESS
+        ui_host = current_ip_address()
     else:
         ui_host = config.UI_BIND_ADDRESS
     return f"https://{ui_host}:{config.UI_PORT}"

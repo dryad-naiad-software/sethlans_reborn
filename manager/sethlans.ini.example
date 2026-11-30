@@ -197,9 +197,12 @@ port = 8080
 # name = Studio A Render Farm
 
 # Advertised IPv4 address for multicast discovery.  When unset, the
-# manager auto-picks the first non-loopback IPv4 from an enumeration
-# of NICs (skipping docker/VM virtual bridges).  Pin this on multi-NIC
-# studio hosts that have both a studio LAN NIC and a private
+# manager uses the address the OS routes LAN traffic from, else the
+# first IPv4 on an interface that is up (skipping Docker/VM virtual
+# bridges); never a loopback (127.x) or link-local (169.254.x) address.
+# A full-tunnel VPN can carry the route and win, and a multi-NIC host
+# may pick the wrong network: set this to choose the address.  Pin it
+# on studio hosts that have both a studio LAN NIC and a private
 # render-network NIC.  (env: SETHLANS_ENROLLMENT_ADVERTISED_IP)
 # advertised_ip = 192.168.1.50
 
