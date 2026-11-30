@@ -180,6 +180,9 @@ class RenderSettings:
     RESOLUTION_X = "render.resolution_x"
     RESOLUTION_Y = "render.resolution_y"
     RESOLUTION_PERCENTAGE = "render.resolution_percentage"
+    # The scene's frame rate (video-output VO-RATE-4); a video's rate never sets it.
+    FPS = "render.fps"
+    FPS_BASE = "render.fps_base"
 
     # Image Output Settings
     IMAGE_FILE_FORMAT = "render.image_settings.file_format"

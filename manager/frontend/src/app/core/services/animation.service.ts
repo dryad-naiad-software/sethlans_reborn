@@ -20,11 +20,14 @@ export interface AnimationFrame {
   render_time_seconds: number | null;
 }
 
+/** A whole fps, or an NTSC rate as its exact pair, e.g. [24000, 1001] (VO-RATE-1). */
+export type VideoFramerate = number | readonly [number, number];
+
 export interface VideoSettings {
   preset: string;
   container: string;
   codec: string;
-  framerate: number;
+  framerate: VideoFramerate;
   crf: number;
 }
 

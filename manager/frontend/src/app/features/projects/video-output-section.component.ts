@@ -14,7 +14,7 @@ import { MatExpansionModule } from '@angular/material/expansion';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subscription } from 'rxjs';
-import { VIDEO_PRESETS, HDR_FORMATS } from './render-payload.util';
+import { VIDEO_PRESETS, HDR_FORMATS, VIDEO_FRAMERATES, sameFramerate } from './render-payload.util';
 
 @Component({
   selector: 'app-video-output-section',
@@ -57,7 +57,11 @@ import { VIDEO_PRESETS, HDR_FORMATS } from './render-payload.util';
             </mat-form-field>
             <mat-form-field>
               <mat-label>Framerate (fps)</mat-label>
-              <input matInput type="number" [formControl]="framerateCtrl" />
+              <mat-select [formControl]="framerateCtrl" [compareWith]="sameFramerate">
+                @for (r of framerates; track r.label) {
+                  <mat-option [value]="r.value">{{ r.label }}</mat-option>
+                }
+              </mat-select>
             </mat-form-field>
           </div>
           <mat-expansion-panel [expanded]="presetCtrl.value === 'custom'">
@@ -118,6 +122,10 @@ export class VideoOutputSectionComponent implements OnInit, OnDestroy {
   readonly presetEntries = Object.entries(VIDEO_PRESETS).map(
     ([key, val]) => ({ key, label: val.label }),
   );
+
+  /** VO-RATE-5: the rate is chosen from a list; NTSC rates are exact pairs. */
+  readonly framerates = VIDEO_FRAMERATES;
+  readonly sameFramerate = sameFramerate;
 
   private subs: Subscription[] = [];
 

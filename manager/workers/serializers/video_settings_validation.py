@@ -21,7 +21,7 @@ Public callables are imported by ``animations.AnimationSerializer``:
 from rest_framework import serializers
 
 from ..constants_video import (
-    VIDEO_PRESETS, VIDEO_CODECS, VIDEO_CONTAINERS,
+    NTSC_RATES, VIDEO_PRESETS, VIDEO_CODECS, VIDEO_CONTAINERS,
     VIDEO_CODEC_CONTAINER_MAP, VIDEO_COMPATIBLE_FORMATS,
 )
 
@@ -93,13 +93,26 @@ def expand_and_validate_video_settings(video_settings, file_format, require_fram
         return video_settings
 
     # Validate framerate (required for both modes)
-    framerate = video_settings.get('framerate')
-    if not isinstance(framerate, int) or not (1 <= framerate <= 120):
-        raise serializers.ValidationError(
-            {"video_settings": "Framerate must be an integer between 1 and 120."}
-        )
+    if not is_allowed_framerate(video_settings.get('framerate')):
+        raise serializers.ValidationError({"video_settings": FRAMERATE_MESSAGE})
 
     return video_settings
+
+
+FRAMERATE_MESSAGE = (
+    "Framerate must be a whole number from 1 to 120, "
+    "or [24000, 1001], [30000, 1001] or [60000, 1001]."
+)
+
+
+def is_allowed_framerate(framerate):
+    """VO-RATE-1: an exact int 1-120 (``True`` is not one), or one of the
+    ``NTSC_RATES`` pairs as a two-item list of exact ints."""
+    if type(framerate) is int:
+        return 1 <= framerate <= 120
+    if type(framerate) is list and len(framerate) == 2 and all(type(item) is int for item in framerate):
+        return tuple(framerate) in NTSC_RATES
+    return False
 
 
 def _expand_preset(video_settings, preset):

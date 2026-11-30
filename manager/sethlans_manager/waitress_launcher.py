@@ -218,6 +218,7 @@ def launch(
     # D16: the build queue starts in the serving process only, once.
     from workers.video_startup import on_server_start
     on_server_start()
+    from workers.video_ffmpeg import stop_all as stop_ffmpeg_runs
     # Issue #292: the Blender series fetch starts in the serving
     # process only, never from apps.ready() for management commands.
     from workers.release_cache_startup import start_release_cache_populate
@@ -249,6 +250,10 @@ def launch(
         try:
             stop_waitress_listeners()
         finally:
-            # A download in progress stops between chunks and goes back to
-            # QUEUED before the process ends (BS-MGR-6).
-            blender_cache_runner.stop(join_timeout=BLENDER_CACHE_JOIN_SECONDS)
+            try:
+                # VO-ENC-9: no ffmpeg run outlives the manager.
+                stop_ffmpeg_runs()
+            finally:
+                # A download in progress stops between chunks and goes back to
+                # QUEUED before the process ends (BS-MGR-6).
+                blender_cache_runner.stop(join_timeout=BLENDER_CACHE_JOIN_SECONDS)

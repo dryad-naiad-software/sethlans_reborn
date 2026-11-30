@@ -9,7 +9,8 @@ A shot's stored frames are named ``<frame, 7 digits>.<ext>`` in their shot
 folder, so ffmpeg reads them in place with a ``%07d`` pattern and the shot's
 first frame as start number.  Where that does not hold (a renamed file, or
 the frames of several shots for the WebM fallback) they are hard-linked,
-else symbolic-linked, under one numbered name each into a folder **inside
+else symbolic-linked (:func:`link_frame`, also used by the animation
+videos), under one numbered name each into a folder **inside
 ``MEDIA_ROOT``** (same volume, so a hard link needs no privilege); a frame
 that cannot be linked fails the build instead of being copied.  The caller
 removes the folder.
@@ -45,7 +46,14 @@ def frame_paths(storage, shot):
     return paths
 
 
-def _link(source, target):
+def link_frame(source, target):
+    """Hard-link ``source`` as ``target``, else symbolic-link it; never a copy (VO-ENC-2).
+
+    Used by the sequence builds and the animation videos.
+
+    Raises:
+        FrameError: neither link could be made.
+    """
     try:
         os.link(source, target)
     except OSError:
@@ -67,5 +75,5 @@ def frame_pattern(frames, extension, link_folder):
         raise FrameError("The media folder's path cannot be given to ffmpeg as a pattern.")
     os.makedirs(link_folder, exist_ok=True)
     for position, (_number, path) in enumerate(frames, 1):
-        _link(path, os.path.join(link_folder, f'{position:07d}.{extension}'))
+        link_frame(path, os.path.join(link_folder, f'{position:07d}.{extension}'))
     return os.path.join(link_folder, f'%07d.{extension}'), 1

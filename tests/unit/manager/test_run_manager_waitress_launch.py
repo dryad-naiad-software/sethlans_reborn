@@ -52,6 +52,8 @@ class TestLaunchDualListeners:
         # here and is stopped on shutdown.
         self.blender_cache_start = mocker.patch("workers.services.blender_cache.runner.start_for_server")
         self.blender_cache_stop = mocker.patch("workers.services.blender_cache.runner.stop")
+        # VO-ENC-9: running ffmpeg builds are killed on shutdown.
+        self.ffmpeg_stop = mocker.patch("workers.video_ffmpeg.stop_all")
 
     def setup_method(self):
         waitress_launcher._servers.clear()
@@ -268,7 +270,7 @@ class TestLaunchDualListeners:
     def test_shutdown_stops_the_blender_cache_runner_after_the_listeners(self, mocker, tmp_path, listeners_error):
         """BS-MGR-6: on shutdown, after the listeners, the Blender cache runner is stopped
         (a download in progress goes back to QUEUED) and joined for ``BLENDER_CACHE_JOIN_SECONDS``, also when
-        stopping the listeners raises."""
+        stopping the listeners raises.  VO-ENC-9: every running ffmpeg is killed before the runner stop."""
         events = []
         mocker.patch.object(waitress_launcher.waitress, "create_server", side_effect=lambda *a, **k: mocker.MagicMock())
         mocker.patch.object(waitress_launcher, "get_waitress_tuning", return_value={})
@@ -282,9 +284,11 @@ class TestLaunchDualListeners:
                 raise listeners_error
         mocker.patch.object(waitress_launcher, "stop_waitress_listeners", side_effect=stop_listeners)
         self.blender_cache_stop.side_effect = lambda **kwargs: events.append(("runner", kwargs))
+        self.ffmpeg_stop.side_effect = lambda: events.append("ffmpeg")
         waitress_launcher._shutdown_event.set()
 
         with pytest.raises(OSError) if listeners_error else contextlib.nullcontext():
             waitress_launcher.launch(public_port=8090, internal_port=8088, ini_path=tmp_path / "manager.ini")
 
-        assert events == ["listeners", ("runner", {"join_timeout": waitress_launcher.BLENDER_CACHE_JOIN_SECONDS})]
+        assert events == ["listeners", "ffmpeg",
+                          ("runner", {"join_timeout": waitress_launcher.BLENDER_CACHE_JOIN_SECONDS})]

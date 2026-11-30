@@ -8,8 +8,9 @@ sequence spec D16, FR-SD-9, AC-24).
 Covers: under a new boot id an item ASSEMBLING under an old boot id is
 PENDING again, queued and built; one ASSEMBLING under the current boot id
 is left alone; the hook settles stale discoveries, starts the queue once
-and returns the same boot id when called again; a management command and
-the app registry never reset anything or start the queue.
+and returns the same boot id when called again; ``.video-build/`` is
+removed before the queue accepts work (video-output VO-ENC-7); a management
+command and the app registry never reset anything or start the queue.
 """
 
 from unittest import mock
@@ -19,6 +20,7 @@ from django.core.management import call_command
 
 from workers import video_queue, video_startup
 from workers.models import SequenceShot, SequenceSubmission
+from workers.video_build_files import remove_build_root
 
 from ..unreal_helpers import unreal_asset
 from .build_helpers import (
@@ -101,6 +103,21 @@ class TestStartHook:
                 mock.patch('workers.services.sequence_discovery.settle_open_discoveries', return_value=0):
             boot = video_startup.on_server_start()
         assert video_queue.boot_id() == boot
+
+    def test_vo_enc_7_the_build_folder_goes_before_the_queue_accepts_work(self, asset, tmp_path):
+        """VO-ENC-7: ``.video-build/`` (what stopped builds left) is removed whole before the queue opens."""
+        leftover = tmp_path / 'media' / '.video-build' / ('f' * 32)
+        leftover.mkdir(parents=True)
+        (leftover / 'out.mp4').write_bytes(b'half')
+        seen = []
+
+        def remove():
+            seen.append(video_queue.is_accepting())
+            return remove_build_root()
+        with mock.patch('workers.video_build_files.remove_build_root', side_effect=remove), \
+                mock.patch.object(video_queue, 'start', side_effect=video_queue.start_manual_for_tests):
+            video_startup.on_server_start()
+        assert seen == [False] and not (tmp_path / 'media' / '.video-build').exists()
 
 
 class TestNotServing:

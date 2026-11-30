@@ -12,6 +12,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from tests._ffmpeg_processes import fresh_ffmpeg_processes  # noqa: F401 - autouse, VO-ENC-9
+
 
 @pytest.fixture
 def fake_project_id():
