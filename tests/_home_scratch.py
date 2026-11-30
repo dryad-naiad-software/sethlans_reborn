@@ -17,6 +17,8 @@ made (#343).
 
 * :func:`scratch_folder` (a generator for fixtures) makes one and, at
   teardown, removes it and the parent when that is left empty;
+* :func:`off_system_folder` (a generator for fixtures) is ``tmp_path`` itself on
+  every OS but macOS, and a :func:`scratch_folder` there;
 * :func:`sweep_stale` (once per session) removes ``<uuid hex>`` folders
   older than a day that killed runs left behind.
 
@@ -27,6 +29,7 @@ import errno
 import os
 import re
 import shutil
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -83,6 +86,14 @@ def scratch_folder(root: Optional[Path] = None):
     finally:
         remove_tree(folder)
         remove_root_if_empty(root)
+
+
+def off_system_folder(tmp_path):
+    """Yield ``tmp_path``, or on macOS (where it is under ``/private/var``) a :func:`scratch_folder`."""
+    if sys.platform != "darwin":
+        yield tmp_path
+        return
+    yield from scratch_folder()
 
 
 def sweep_stale(root: Optional[Path] = None, *, max_age: float = STALE_SECONDS,
