@@ -130,14 +130,27 @@ def build_manager_env(
     return env
 
 
+# Every secret the manager, the worker, the launcher or the tray reads from
+# the environment (names searched in manager/, shared/, launcher/, worker/).
+SECRET_VARS = (
+    "SETHLANS_SECURITY_SECRET_KEY", "SETHLANS_SECURITY_ENROLLMENT_KEY", "SETHLANS_WORKER_ENROLLMENT_KEY",
+    "DJANGO_SUPERUSER_PASSWORD", "SETHLANS_ADMIN_PASSWORD", "SETHLANS_ADMIN_PASSWORD_FILE",
+    "SETHLANS_DB_PASSWORD", "SETHLANS_DB_PASSWORD_FILE",
+    "SETHLANS_WORKER_UI_PASSWORD", "SETHLANS_WORKER_UI_PASSWORD_FILE", "SETHLANS_TRAY_IPC_SECRET",
+)
+
+
 def build_caddy_env(manager_env):
     """The environment for the manager's Caddy: the scratch per-user folders of ``manager_env`` and no secrets.
 
     Caddy keeps its own data and config under the per-user folders
-    (#387); it needs none of the manager's settings.
+    (#387); it needs none of the manager's settings. It starts from the
+    test process's environment, so every secret there (a CI container may
+    set ``SETHLANS_SECURITY_SECRET_KEY``) is dropped as well.
     """
     manager_data = Path(manager_env["SETHLANS_MANAGER_DATA_DIR"])
-    return scratch_home.apply(os.environ.copy(), manager_data.parent, settings_dir=manager_data)
+    env = {name: value for name, value in os.environ.items() if name.upper() not in SECRET_VARS}
+    return scratch_home.apply(env, manager_data.parent, settings_dir=manager_data)
 
 
 def build_worker_env(

@@ -23,7 +23,7 @@ import pytest
 from sethlans_worker_agent import tls_setup
 from shared import frozen_paths, settings_file
 from tests.e2e import caddy_process, scratch_home
-from tests.e2e.env_config import build_caddy_env, build_manager_env, build_worker_env
+from tests.e2e.env_config import SECRET_VARS, build_caddy_env, build_manager_env, build_worker_env
 
 CHECKED_VARS = scratch_home.PER_USER_VARS + scratch_home.INHERITED_PATH_VARS
 
@@ -98,8 +98,11 @@ class _StartedCaddy:
 
 
 def test_caddy_starts_with_the_scratch_env_and_no_manager_secrets(tmp_path, monkeypatch):
+    """#387: Caddy gets scratch per-user folders and no secret, also one the test process's env holds (CI)."""
     real, scratch = tmp_path / "real-profile", (tmp_path / "scratch").resolve()
     _pretend_real_profile(monkeypatch, real)
+    for name in SECRET_VARS:
+        monkeypatch.setenv(name, "a-secret-from-the-callers-environment")
     manager_env = _manager_env(scratch)
     data = Path(manager_env["SETHLANS_MANAGER_DATA_DIR"])
     monkeypatch.setattr(caddy_process, "_find_caddy_binary", lambda: data / "caddy.exe")
@@ -114,4 +117,5 @@ def test_caddy_starts_with_the_scratch_env_and_no_manager_secrets(tmp_path, monk
     outside = {name: proc.env.get(name) for name in scratch_home.PER_USER_VARS
                if not proc.env.get(name) or not _under(proc.env[name], scratch)}
     assert not outside, f"Caddy's per-user folders outside {scratch}: {outside}"
-    assert "SETHLANS_SECURITY_SECRET_KEY" not in proc.env and "DJANGO_SUPERUSER_PASSWORD" not in proc.env
+    leaked = sorted(name for name in proc.env if name.upper() in SECRET_VARS)
+    assert not leaked, f"secrets passed to Caddy: {leaked}"
