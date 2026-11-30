@@ -5,7 +5,8 @@
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialogModule } from '@angular/material/dialog';
-import { of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { of, throwError } from 'rxjs';
 import { ProjectJobActionsComponent } from './project-job-actions.component';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
@@ -140,6 +141,34 @@ describe('ProjectJobActionsComponent', () => {
       tick();
 
       expect(component.deleted.emit).toHaveBeenCalled();
+    }));
+
+    it('a refused animation delete shows the server text (409)', fakeAsync(() => {
+      const busy = 'A video of this animation is still being built; delete it once the build has ended.';
+      mockAnimationService.delete.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 409, error: { error: busy } })));
+      createComponent(makeRow({ type: 'animation', id: 5 }));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const open = spyOn((component as any).snackBar, 'open');
+      spyOn(component.deleted, 'emit');
+
+      component.onDelete();
+      tick();
+
+      expect(open).toHaveBeenCalledWith(busy, 'Dismiss', jasmine.any(Object));
+      expect(component.deleted.emit).not.toHaveBeenCalled();
+    }));
+
+    it('a delete failing without a body keeps the generic text', fakeAsync(() => {
+      mockJobService.delete.and.returnValue(throwError(() => new HttpErrorResponse({ status: 500 })));
+      createComponent(makeRow({ type: 'single', id: 1 }));
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const open = spyOn((component as any).snackBar, 'open');
+
+      component.onDelete();
+      tick();
+
+      expect(open).toHaveBeenCalledWith('Failed to delete job', 'Dismiss', jasmine.any(Object));
     }));
 
     it('should not call delete when dialog is dismissed', fakeAsync(() => {

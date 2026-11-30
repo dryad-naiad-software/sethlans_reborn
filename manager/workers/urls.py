@@ -6,6 +6,7 @@ from django.urls import include, path, register_converter
 from rest_framework.routers import DefaultRouter
 
 from .url_converters import BlenderPlatformConverter, BlenderVersionConverter
+from .views.animation_videos import AnimationVideoViewSet
 from .views.blender_builds import BlenderBuildArchiveView, BlenderBuildView
 from .views import (
     WorkerHeartbeatViewSet, JobViewSet, AnimationViewSet,
@@ -35,6 +36,7 @@ router.register(r'projects', ProjectViewSet, basename='project')
 router.register(r'jobs', JobViewSet, basename='job')
 router.register(r'heartbeat', WorkerHeartbeatViewSet, basename='heartbeat')
 router.register(r'animations', AnimationViewSet, basename='animation')
+router.register(r'animation-videos', AnimationVideoViewSet, basename='animation-video')
 router.register(r'assets', AssetViewSet, basename='asset')
 router.register(r'tiled-jobs', TiledJobViewSet, basename='tiledjob')
 router.register(r'queue-settings', QueueSettingViewSet, basename='queuesetting')

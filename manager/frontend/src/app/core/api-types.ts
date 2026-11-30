@@ -4,6 +4,76 @@
  */
 
 export interface paths {
+    "/api/animation-videos/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The videos of animations: list, make another, retry, download, delete. */
+        get: operations["animation_videos_list"];
+        put?: never;
+        /** @description Make another video of a DONE animation with new settings (VO-VID-5). */
+        post: operations["animation_videos_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/animation-videos/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The videos of animations: list, make another, retry, download, delete. */
+        get: operations["animation_videos_retrieve"];
+        put?: never;
+        post?: never;
+        /** @description Delete a video that is not being built; its file goes after the commit (VO-VID-6). */
+        delete: operations["animation_videos_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/animation-videos/{id}/download/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The ``DONE`` video's file as an attachment (VO-VID-6, #398). */
+        get: operations["animation_videos_download_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/animation-videos/{id}/retry/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Build a failed video again with its own settings (VO-VID-6). */
+        post: operations["animation_videos_retry_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/animations/": {
         parameters: {
             query?: never;
@@ -58,13 +128,7 @@ export interface paths {
          */
         put: operations["animations_update"];
         post?: never;
-        /**
-         * @description API endpoint for creating and managing multi-frame animation jobs.
-         *
-         *     A POST request to this endpoint will create a parent `Animation` object
-         *     and automatically spawn a child `Job` for each frame in the sequence,
-         *     or a grid of `Job`s for tiled animations.
-         */
+        /** @description Delete the animation with its rows locked in the shared order first (VO-VID lock rule). */
         delete: operations["animations_destroy"];
         options?: never;
         head?: never;
@@ -87,23 +151,6 @@ export interface paths {
         };
         /** @description The animation's DONE frames as a streamed zip, every frame checked first (VO-ZIP-1..3). */
         get: operations["animations_download_retrieve"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/animations/{id}/download-video/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** @description Download the assembled video file for this animation. */
-        get: operations["animations_download_video_retrieve"];
         put?: never;
         post?: never;
         delete?: never;
@@ -146,23 +193,6 @@ export interface paths {
          *     child DONE) catches up: it can be assembled or completed here.
          */
         post: operations["animations_requeue_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/animations/{id}/retry-video/": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** @description Retry failed video assembly for this animation. */
-        post: operations["animations_retry_video_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1889,24 +1919,9 @@ export interface components {
             readonly thumbnail: string | null;
             /** @description List of child frames for tiled animations. */
             readonly frames: components["schemas"]["AnimationFrame"][];
-            /** @description Video assembly config: preset, container, codec, etc. */
+            /** @description Settings of a first video, made once every frame is done (create only). */
             video_settings?: unknown;
-            /**
-             * @description Current state of video assembly.
-             *
-             *     * `PENDING` - Pending
-             *     * `ASSEMBLING` - Assembling
-             *     * `DONE` - Done
-             *     * `ERROR` - Error
-             */
-            readonly video_status: (components["schemas"]["VideoStatusEnum"] | components["schemas"]["NullEnum"]) | null;
-            /**
-             * Format: uri
-             * @description The assembled video file.
-             */
-            readonly video_file: string | null;
-            /** @description Error message from failed video assembly. */
-            readonly video_error: string;
+            readonly videos: components["schemas"]["AnimationVideo"][];
             /** @description Why the animation is in ERROR (failed frames). */
             readonly error_message: string;
         };
@@ -1940,6 +1955,31 @@ export interface components {
          * @enum {string}
          */
         AnimationFrameStatusEnum: "PENDING" | "RENDERING" | "ASSEMBLING" | "DONE" | "ERROR";
+        /** @description One video of an animation (read only). */
+        AnimationVideo: {
+            readonly id: number;
+            readonly animation: number;
+            /** @description The expanded video settings: preset, container, codec, crf, framerate. */
+            readonly settings: unknown;
+            readonly status: components["schemas"]["VideoStatusEnum"];
+            /** @description Why the last build failed. */
+            readonly error: string;
+            /** Format: uri */
+            readonly file: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly completed_at: string | null;
+            /** @description The video's download link while it is DONE, else null. */
+            readonly download_url: string | null;
+        };
+        /** @description The body of ``POST /api/animation-videos/`` ("make another video"). */
+        AnimationVideoCreate: {
+            /** @description The DONE animation to make the video from. */
+            animation: number;
+            /** @description As at animation create: preset (or custom container, codec, crf) and framerate. */
+            video_settings: unknown;
+        };
         /** @description Serializer for the `Asset` model, handling file uploads. */
         Asset: {
             readonly id: number;
@@ -2528,24 +2568,9 @@ export interface components {
             readonly thumbnail?: string | null;
             /** @description List of child frames for tiled animations. */
             readonly frames?: components["schemas"]["AnimationFrame"][];
-            /** @description Video assembly config: preset, container, codec, etc. */
+            /** @description Settings of a first video, made once every frame is done (create only). */
             video_settings?: unknown;
-            /**
-             * @description Current state of video assembly.
-             *
-             *     * `PENDING` - Pending
-             *     * `ASSEMBLING` - Assembling
-             *     * `DONE` - Done
-             *     * `ERROR` - Error
-             */
-            readonly video_status?: (components["schemas"]["VideoStatusEnum"] | components["schemas"]["NullEnum"]) | null;
-            /**
-             * Format: uri
-             * @description The assembled video file.
-             */
-            readonly video_file?: string | null;
-            /** @description Error message from failed video assembly. */
-            readonly video_error?: string;
+            readonly videos?: components["schemas"]["AnimationVideo"][];
             /** @description Why the animation is in ERROR (failed frames). */
             readonly error_message?: string;
         };
@@ -3851,6 +3876,205 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    animation_videos_list: {
+        parameters: {
+            query?: {
+                animation?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnimationVideo"][];
+                };
+            };
+        };
+    };
+    animation_videos_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnimationVideoCreate"];
+                "application/x-www-form-urlencoded": components["schemas"]["AnimationVideoCreate"];
+                "multipart/form-data": components["schemas"]["AnimationVideoCreate"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnimationVideo"];
+                };
+            };
+            /** @description Invalid video settings. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "..."} */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "..."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    animation_videos_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this animation video. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnimationVideo"];
+                };
+            };
+        };
+    };
+    animation_videos_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this animation video. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "..."} */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "..."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    animation_videos_download_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this animation video. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The video file, typed by its container. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": string;
+                    "video/quicktime": string;
+                    "video/webm": string;
+                };
+            };
+            /** @description {"error": "No video available for download."} */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    animation_videos_retry_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this animation video. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnimationVideo"];
+                };
+            };
+            /** @description {"error": "..."} */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "..."} */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "..."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     animations_list: {
         parameters: {
             query?: {
@@ -3974,6 +4198,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description {"error": "A video of this animation is still being built; ..."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     animations_partial_update: {
@@ -4048,28 +4279,6 @@ export interface operations {
             };
         };
     };
-    animations_download_video_retrieve: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A unique integer value identifying this animation. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Animation"];
-                };
-            };
-        };
-    };
     animations_pause_create: {
         parameters: {
             query?: never;
@@ -4099,34 +4308,6 @@ export interface operations {
         };
     };
     animations_requeue_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description A unique integer value identifying this animation. */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Animation"];
-                "application/x-www-form-urlencoded": components["schemas"]["Animation"];
-                "multipart/form-data": components["schemas"]["Animation"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Animation"];
-                };
-            };
-        };
-    };
-    animations_retry_video_create: {
         parameters: {
             query?: never;
             header?: never;

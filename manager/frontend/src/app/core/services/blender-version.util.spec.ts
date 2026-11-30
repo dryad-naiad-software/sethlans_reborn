@@ -151,7 +151,7 @@ describe('blender-version.util', () => {
           render_engine: 'CYCLES', render_device: 'GPU', cycles_feature_set: 'EXPERIMENTAL',
           render_settings: {}, tiling_config: 'NONE', submitted_at: '2025-06-02T00:00:00Z',
           completed_at: null, total_render_time_seconds: 0, thumbnail: null, frames: [],
-          video_settings: null, video_status: null, video_file: null, video_error: null,
+          videos: [],
         };
         expect(showsCyclesFeatureSet(animation)).toBeTrue();
         animation.effective_blender_version = { series: '5.1', resolved_version: '5.1.0' };

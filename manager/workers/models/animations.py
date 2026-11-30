@@ -10,17 +10,11 @@ from ..constants import (
     TilingConfiguration, RenderEngine, CyclesFeatureSet,
     RenderDevice,
 )
-from ..constants_video import VideoStatus
 from .upload_paths import (
-    animation_frame_output_upload_path, animation_video_upload_path,
-    thumbnail_upload_path,
+    animation_frame_output_upload_path, thumbnail_upload_path,
 )
 from .projects import Project, Asset
 from .jobs import JobStatus
-
-_VIDEO_SETTINGS_REQUIRED_KEYS = frozenset(
-    {'preset', 'container', 'codec', 'framerate', 'crf'}
-)
 
 
 class AnimationFrameStatus(models.TextChoices):
@@ -95,24 +89,6 @@ class Animation(models.Model):
         null=True, blank=True, max_length=512,
         help_text="A preview thumbnail of the latest completed frame.",
     )
-    video_settings = models.JSONField(
-        null=True, blank=True, default=None,
-        help_text="Video assembly config: preset, container, codec, etc.",
-    )
-    video_status = models.CharField(
-        max_length=20, choices=VideoStatus.choices,
-        null=True, blank=True, default=None,
-        help_text="Current state of video assembly.",
-    )
-    video_file = models.FileField(
-        upload_to=animation_video_upload_path,
-        null=True, blank=True, max_length=512,
-        help_text="The assembled video file.",
-    )
-    video_error = models.TextField(
-        blank=True, default='',
-        help_text="Error message from failed video assembly.",
-    )
     error_message = models.TextField(
         blank=True, default='',
         help_text="Why the animation is in ERROR (failed frames).",
@@ -128,23 +104,6 @@ class Animation(models.Model):
         if self.frame_step <= 0:
             raise ValidationError({
                 'frame_step': 'frame_step must be a positive integer.'
-            })
-        if self.video_settings is not None:
-            self._validate_video_settings_schema()
-
-    def _validate_video_settings_schema(self):
-        if not isinstance(self.video_settings, dict):
-            raise ValidationError({
-                'video_settings': 'video_settings must be a JSON object.'
-            })
-        missing = _VIDEO_SETTINGS_REQUIRED_KEYS - set(
-            self.video_settings.keys()
-        )
-        if missing:
-            raise ValidationError({
-                'video_settings': (
-                    f"Missing required keys: {', '.join(sorted(missing))}"
-                )
             })
 
     def get_tile_counts(self):

@@ -24,7 +24,7 @@ from tests.row_lock_sql import captured_sql
 
 from workers.constants import TilingConfiguration
 from workers.models import (
-    Animation, AnimationFrame, AnimationFrameStatus, Job, JobStatus,
+    Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, Job, JobStatus,
     TiledJob, TiledJobStatus,
 )
 from workers.parent_status import _claim_assembly, refresh_tiled_job
@@ -89,10 +89,9 @@ class TestCascadeRequeueDispatch:
         anim = Animation.objects.create(
             project=project, asset=asset, name='AnM2Done1',
             output_file_pattern='//render/f_####.png', start_frame=1, end_frame=2,
-            video_settings={'preset': 'web_h264', 'framerate': 24, 'container': 'mp4',
-                            'codec': 'libx264', 'crf': 23},
-            video_status='PENDING',
         )
+        video = AnimationVideo.objects.create(animation=anim, settings={
+            'preset': 'web_h264', 'framerate': 24, 'container': 'mp4', 'codec': 'libx264', 'crf': 23})
         for n in (1, 2):
             Job.objects.create(
                 name=f'AnM2F{n}', asset=asset, animation=anim,
@@ -105,7 +104,8 @@ class TestCascadeRequeueDispatch:
 
         anim.refresh_from_db()
         assert anim.status == JobStatus.DONE
-        assert anim.video_status == 'ASSEMBLING'  # video trigger honoured
+        video.refresh_from_db()
+        assert video.status == 'ASSEMBLING'  # video trigger honoured
 
     @patch('workers.image_assembler.assemble_animation_frame_image',
            side_effect=_fake_frame_assembly)

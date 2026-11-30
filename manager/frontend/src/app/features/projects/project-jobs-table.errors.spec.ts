@@ -11,54 +11,20 @@ import { childErrorMessage, groupFailedChildren } from './project-jobs-table.uti
 import { JobService, Job } from '../../core/services/job.service';
 import { TiledJobService, TiledJob } from '../../core/services/tiled-job.service';
 import { AnimationService, Animation } from '../../core/services/animation.service';
-import { Asset } from '../../core/services/asset.service';
-import { Project } from '../../core/services/project.service';
+import { makeAnimation as animationRow, makeJob, makeTiledJob as tiledRow } from './project-jobs-table.fixtures';
 
 // Issue #218: failed jobs must show their error_message in the routed
 // project detail jobs table, for single, tiled and animation rows alike.
 
-const BLENDER = { series: '4.2', resolved_version: '4.2.1' };
-const RENDER = {
-  blender_version: null, effective_blender_version: BLENDER, render_engine: 'CYCLES',
-  render_device: 'ANY', cycles_feature_set: 'SUPPORTED', render_settings: {},
-};
-
-function makeJob(overrides: Partial<Job> = {}): Job {
-  return {
-    ...RENDER, id: 1, name: 'Single Job', asset: null as unknown as Asset,
-    output_file_pattern: '//render/####.png', start_frame: 1, end_frame: 1,
-    status: 'QUEUED', is_paused: false, status_display: 'Queued',
-    assigned_worker: null, assigned_worker_hostname: null,
-    animation: null, tiled_job: null, animation_frame: null,
-    submitted_at: '2025-06-03T00:00:00Z', started_at: null, completed_at: null,
-    last_output: '', error_message: '', render_time_seconds: null,
-    output_file: null, thumbnail: null, ...overrides,
-  };
-}
-
-function makeTiledJob(overrides: Partial<TiledJob> = {}): TiledJob {
-  return {
-    ...RENDER, id: 'tiled-uuid', name: 'Tiled Job', status: 'RENDERING', progress: '3/4',
-    total_tiles: 4, completed_tiles: 3, project: 'proj-uuid',
-    project_details: null as unknown as Project, asset: null as unknown as Asset,
-    final_resolution_x: 1920, final_resolution_y: 1080, tile_count_x: 2, tile_count_y: 2,
-    submitted_at: '2025-06-02T00:00:00Z', completed_at: null,
-    total_render_time_seconds: 0, output_file: null, thumbnail: null, ...overrides,
-  };
-}
-
-function makeAnimation(overrides: Partial<Animation> = {}): Animation {
-  return {
-    ...RENDER, id: 7, name: 'Walk Cycle', status: 'DONE', progress: '3/3',
-    total_frames: 3, completed_frames: 3, project: 'proj-uuid',
-    project_details: null as unknown as Project, asset: null as unknown as Asset,
-    output_file_pattern: '//render/walk_####.png', start_frame: 1, end_frame: 3, frame_step: 1,
-    tiling_config: 'NONE', submitted_at: '2025-06-01T00:00:00Z', completed_at: null,
-    total_render_time_seconds: 0, thumbnail: null, frames: [],
-    video_settings: null, video_status: null, video_file: null, video_error: null,
-    ...overrides,
-  };
-}
+// The shared rows, with this spec's defaults: a tiled job still rendering, a DONE animation.
+const makeTiledJob = (overrides: Partial<TiledJob> = {}): TiledJob => tiledRow({
+  status: 'RENDERING', progress: '3/4', total_tiles: 4, completed_tiles: 3, tile_count_x: 2, tile_count_y: 2,
+  completed_at: null, total_render_time_seconds: 0, ...overrides,
+});
+const makeAnimation = (overrides: Partial<Animation> = {}): Animation => animationRow({
+  id: 7, status: 'DONE', progress: '3/3', total_frames: 3, completed_frames: 3, end_frame: 3,
+  total_render_time_seconds: 0, ...overrides,
+});
 
 describe('ProjectJobsTableComponent error messages (#218)', () => {
   let fixture: ComponentFixture<ProjectJobsTableComponent>;

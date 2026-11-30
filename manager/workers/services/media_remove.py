@@ -153,6 +153,30 @@ def media_path(name):
     return _checked(str(name).split('/'))
 
 
+def remove_empty_folder(name):
+    """Remove the folder ``name`` (a storage name, ``/``-separated) only if it is empty; returns whether it is gone.
+
+    A link or junction, a file, or a folder that still holds anything is
+    left (``os.rmdir`` never removes contents).
+
+    Raises:
+        ValueError: a name part is not a plain name, or the path resolves
+            outside its storage folder.
+    """
+    names = str(name).split('/')
+    path = _checked(names)
+    status, gone = _lstat(path, '/'.join(names))
+    if status is None:
+        return gone
+    if _is_link(path, status) or not stat.S_ISDIR(status.st_mode):
+        return False
+    try:
+        os.rmdir(path)
+    except OSError:
+        return False
+    return True
+
+
 def remove_file(name):
     """Remove the stored file ``name`` (a storage name, ``/``-separated); returns whether it is gone.
 

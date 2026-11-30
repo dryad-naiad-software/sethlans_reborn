@@ -99,7 +99,9 @@ class TestVideoAssemblyUnavailableErrorShape:
             "/api/animations/", animation_payload, format="json",
         )
         assert resp.status_code == 201
-        assert resp.data["video_settings"] is None
+        # Video-output VO-VID-3: ``video_settings`` is write-only; the
+        # animation's videos come back as ``videos``.
+        assert resp.data["videos"] == []
 
     def test_ready_state_accepts_video_settings(
         self, admin_client, animation_payload, video_settings,
@@ -113,9 +115,12 @@ class TestVideoAssemblyUnavailableErrorShape:
         )
         assert resp.status_code == 201
         # Preset expansion still fires (defensive guard runs first,
-        # then the regular validation pipeline expands the preset).
-        assert resp.data["video_settings"]["codec"] == "libx264"
-        assert resp.data["video_settings"]["container"] == "mp4"
+        # then the regular validation pipeline expands the preset); the
+        # expanded settings live on the first video (VO-VID-3).
+        [video] = resp.data["videos"]
+        assert video["settings"]["codec"] == "libx264"
+        assert video["settings"]["container"] == "mp4"
+        assert video["status"] == "PENDING"
 
     def test_response_body_is_indexable_by_field_name(
         self, admin_client, animation_payload, video_settings,
@@ -145,8 +150,11 @@ class TestFrontendErrorParserAlignment:
 
     The form's ``fail()`` handler delegates to the ``parseJobCreateError``
     helper in ``job-create-form.errors.ts``.  This test verifies that
-    helper recognizes both closed-vocab codes from the spec — the
-    contract is the code, not the prose (FR §131, FR §137).
+    helper recognizes the create-time closed-vocab code — the contract
+    is the code, not the prose (FR §131).  The create form never sends
+    a PATCH, so it has no ``video_settings_immutable`` branch (video-output
+    VO-VID-3); that refusal is covered by
+    ``test_animation_video_immutable_contract.py``.
 
     Tightened from the original soft-assertion form (which documented
     the gap) after commit ``9fb40d21`` flagged the drift.  The fallback
@@ -181,22 +189,6 @@ class TestFrontendErrorParserAlignment:
         ), (
             "parseJobCreateError must branch on the closed-vocab "
             "string 'video_assembly_unavailable' (spec FR §131)."
-        )
-
-    def test_form_parser_recognizes_video_settings_immutable(
-        self, job_create_form_errors_ts,
-    ):
-        """Spec FR §137 — PATCH rejection emits
-        ``video_settings_immutable``.  The parser must surface a
-        distinct ``can't be changed after creation`` message."""
-        assert (
-            "'video_settings_immutable'"
-            in job_create_form_errors_ts
-            or '"video_settings_immutable"'
-            in job_create_form_errors_ts
-        ), (
-            "parseJobCreateError must branch on the closed-vocab "
-            "string 'video_settings_immutable' (spec FR §137)."
         )
 
     def test_form_parser_walks_video_settings_key(

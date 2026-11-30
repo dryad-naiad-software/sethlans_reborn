@@ -23,8 +23,7 @@ from .models import (
     Worker,
 )
 from .manifest_generator import update_project_manifest
-from .parent_dispatch import (  # noqa: F401  (_trigger_video_assembly re-exported)
-    _trigger_video_assembly,
+from .parent_dispatch import (
     dispatch_for_job,
     dispatch_tiled_animation,
 )

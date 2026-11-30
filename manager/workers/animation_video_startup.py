@@ -4,12 +4,14 @@
 """
 Server-start recovery of interrupted animation video builds (issue #295).
 
-An animation's video is built in a thread of the serving process
+An animation video (an ``AnimationVideo`` row, video-output VO-VID-8) is
+built in a thread of the serving process
 (``video_assembler.assemble_animation_video``, started by
-``parent_dispatch._trigger_video_assembly`` or the retry-video action).
-When that process stops mid-build, the row stays ``ASSEMBLING`` with no
-thread behind it.  :func:`reset_interrupted_assemblies` marks those rows
-``ERROR`` so the user can retry them.
+``parent_dispatch._trigger_video_assembly`` or by a create or retry on
+``/api/animation-videos/``).  When that process stops mid-build, the row
+stays ``ASSEMBLING`` with no thread behind it.
+:func:`reset_interrupted_assemblies` marks those rows ``ERROR`` so the user
+can retry them.
 
 That is only right in a serving process that is starting, before it can
 start a build of its own:
@@ -31,8 +33,8 @@ must never reset: they would mark its running builds failed.  This is
 the same gate as the Blender series fetch (#292) and the parts check
 (#294).
 
-Every build is started by a request (a job update, retry-video, a
-requeue or a project cancel), so resetting before the listeners start
+Every build is started by a request (a job update, a video create or
+retry, a requeue or a project cancel), so resetting before the listeners start
 cannot touch a build of this process.  The sequence build queue
 (``video_startup``) keeps its own reset of sequence items by boot id.
 """
@@ -42,6 +44,7 @@ import threading
 
 from django.db import OperationalError, ProgrammingError
 
+from .constants_video import VideoStatus
 from .release_cache_startup import is_runserver_serving_process
 
 logger = logging.getLogger(__name__)
@@ -53,16 +56,16 @@ _done = False
 
 
 def reset_interrupted_assemblies() -> int:
-    """Mark every animation ``ASSEMBLING`` as ``ERROR``; returns how many.
+    """Mark every animation video ``ASSEMBLING`` as ``ERROR``; returns how many.
 
-    A database without the column yet (migrations not run) is skipped
+    A database without the table yet (migrations not run) is skipped
     and counts as none.
     """
-    from .models import Animation
+    from .models import AnimationVideo
 
     try:
-        updated = Animation.objects.filter(video_status='ASSEMBLING').update(
-            video_status='ERROR', video_error=INTERRUPTED_MESSAGE,
+        updated = AnimationVideo.objects.filter(status=VideoStatus.ASSEMBLING).update(
+            status=VideoStatus.ERROR, error=INTERRUPTED_MESSAGE,
         )
     except (OperationalError, ProgrammingError) as exc:
         # Usually a database not migrated yet; "database is locked" and the
@@ -71,7 +74,7 @@ def reset_interrupted_assemblies() -> int:
         return 0
     if updated:
         logger.info(
-            "Reset %d animation(s) from ASSEMBLING to ERROR "
+            "Reset %d animation video(s) from ASSEMBLING to ERROR "
             "(server restart recovery).", updated,
         )
     return updated

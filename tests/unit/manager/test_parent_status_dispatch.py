@@ -57,14 +57,14 @@ class TestDispatchForJob:
         on_commit[0]()
         assemble.assert_called_once_with('tj')
 
-    @patch.object(dispatch, '_trigger_video_for')
+    @patch.object(dispatch, '_trigger_video_assembly')
     @patch.object(dispatch, 'refresh_untiled_animation', return_value=False)
     def test_failed_untiled_frame_does_not_trigger_video(self, refresh, video):
         dispatch.dispatch_for_job(_job(JobStatus.ERROR, animation_id=7))
         refresh.assert_called_once_with(7)
         video.assert_not_called()
 
-    @patch.object(dispatch, '_trigger_video_for')
+    @patch.object(dispatch, '_trigger_video_assembly')
     @patch.object(dispatch, 'refresh_untiled_animation', return_value=True)
     def test_completed_untiled_animation_triggers_video(self, refresh, video):
         dispatch.dispatch_for_job(_job(JobStatus.DONE, animation_id=7))

@@ -107,6 +107,20 @@ def move_into_media(source, name):
     return moved.st_ino, moved.st_dev
 
 
+def remove_stored_video(name):
+    """Remove the stored video ``name``, then its folder if that is left empty (``media_remove`` rules).
+
+    Used for an animation video's ``.../videos/<video id>/<slug>.<container>``;
+    a failure is logged, never raised; what is left stays on disk until the
+    chunk 5 start sweep (VO-DEL-6) exists.
+    """
+    try:
+        media_remove.remove_file(name)
+        media_remove.remove_empty_folder(name.rsplit('/', 1)[0])
+    except ValueError as exc:
+        logger.warning("Could not remove the video file %s: %s", name, exc)
+
+
 def is_same_file(name, identity):
     """Whether the stored file ``name`` is still the file of ``identity`` (``(st_ino, st_dev)``)."""
     try:

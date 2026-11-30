@@ -20,13 +20,14 @@ the callbacks queued after it (the video thread start too, #225).
 """
 
 import logging
-import threading
 
 from django.db import transaction
 
 from .constants import TilingConfiguration, UnrealKind
-from .models import Animation, AnimationFrame, AnimationFrameStatus
+from .constants_video import VideoStatus
+from .models import Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, JobStatus
 from .parent_status import (
+    lock_parent,
     refresh_animation_frame,
     refresh_tiled_animation,
     refresh_tiled_job,
@@ -36,54 +37,38 @@ from .parent_status import (
 logger = logging.getLogger(__name__)
 
 
-def _trigger_video_assembly(animation):
+def _trigger_video_assembly(animation_id):
     """
-    Atomic CAS trigger for video assembly after animation completion.
+    VO-VID-4: claim the animation's ``PENDING`` video once it is DONE.
 
-    Uses filter(pk=..., video_status='PENDING').update() to ensure
-    exactly one concurrent handler wins the race to spawn the assembly
-    thread.
-
-    Short-circuits when ``animation.video_settings is None`` (per spec
-    FR §141, wizard-ffmpeg-rewrite).  Race-impossibility argument:
-    animations created during the FFmpeg loading window have
-    ``video_settings = None`` (the admin UI grey-out and the create
-    serializer's ``validate_video_settings`` guard block that path),
-    AND ``video_settings`` is immutable after creation (the update
-    serializer rejects any change with
-    ``code="video_settings_immutable"``).  An animation can therefore
-    never enter the assembly path with FFmpeg not-yet-ready.
+    Only the video made at animation create can be ``PENDING`` (a video
+    made later or retried starts ``ASSEMBLING``).  In one transaction the
+    Animation row is locked first (``lock_parent``, the VO-VID lock rule),
+    then that video is claimed with a compare-and-set
+    ``filter(pk=..., status=PENDING).update(status=ASSEMBLING)``; only a
+    claim that changed a row starts the build thread, on commit
+    (``robust``, #225).  An animation without a ``PENDING`` video, or no
+    longer DONE under the lock, starts nothing.
 
     NOTE: this handler MUST NOT call ``instance.save()`` — issue #10
     in development/code_review_findings.md is the recurring footgun.
-    All state writes use ``Animation.objects.filter(pk=...).update(...)``.
     """
-    from .video_assembler import assemble_animation_video
-
-    if animation.video_settings is None:
-        return
+    from .video_assembler import schedule_build
 
     with transaction.atomic():
-        updated = Animation.objects.filter(
-            pk=animation.pk,
-            video_status='PENDING',
-        ).update(video_status='ASSEMBLING')
-        if updated == 1:
-            transaction.on_commit(
-                lambda aid=animation.pk: threading.Thread(
-                    target=assemble_animation_video,
-                    args=(aid,),
-                    daemon=True,
-                ).start(),
-                robust=True,
-            )
-
-
-def _trigger_video_for(animation_id):
-    """Fetch the animation and run the video-assembly CAS trigger."""
-    animation = Animation.objects.filter(pk=animation_id).first()
-    if animation is not None:
-        _trigger_video_assembly(animation)
+        animation = lock_parent(Animation, animation_id)
+        if animation is None or animation.status != JobStatus.DONE:
+            return
+        pending = AnimationVideo.objects.filter(
+            animation_id=animation_id, status=VideoStatus.PENDING,
+        ).values_list('pk', flat=True).first()
+        if pending is None:
+            return
+        claimed = AnimationVideo.objects.filter(pk=pending, status=VideoStatus.PENDING).update(
+            status=VideoStatus.ASSEMBLING,
+        )
+        if claimed == 1:
+            schedule_build(pending)
 
 
 def dispatch_tiled_job(tiled_job_id):
@@ -100,14 +85,14 @@ def dispatch_tiled_job(tiled_job_id):
 def dispatch_untiled_animation(animation_id):
     """Refresh a non-tiled Animation; trigger video when it is DONE."""
     if refresh_untiled_animation(animation_id):
-        _trigger_video_for(animation_id)
+        _trigger_video_assembly(animation_id)
 
 
 def dispatch_tiled_animation(animation_id):
     """Refresh a tiled Animation from its frames; video when DONE."""
     if refresh_tiled_animation(animation_id):
         logger.info(f"All frames for Animation {animation_id} are complete.")
-        _trigger_video_for(animation_id)
+        _trigger_video_assembly(animation_id)
 
 
 def dispatch_frame_only(frame_id):

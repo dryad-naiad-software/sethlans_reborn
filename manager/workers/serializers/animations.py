@@ -20,11 +20,8 @@ from .validation_utils import (
     validate_cycles_feature_set, validate_output_pattern_extension, validate_render_settings,
     validate_tiled_render,
 )
-from .video_settings_validation import (
-    validate_video_settings_create_guard,
-    expand_and_validate_video_settings,
-    raise_video_settings_immutable,
-)
+from .animation_videos import AnimationVideoSerializer, validated_video_settings
+from .video_settings_validation import raise_video_settings_immutable
 
 
 def _validate_tiled_animation(animation):
@@ -87,6 +84,13 @@ class AnimationSerializer(serializers.ModelSerializer):
         required=False, allow_null=True,
     )
     effective_blender_version = EffectiveBlenderVersionSerializer(read_only=True)
+    # VO-VID-3: the first video's settings, write-only and on create only;
+    # perform_create pops them and makes the AnimationVideo row.
+    video_settings = serializers.JSONField(
+        write_only=True, required=False, allow_null=True,
+        help_text="Settings of a first video, made once every frame is done (create only).",
+    )
+    videos = AnimationVideoSerializer(many=True, read_only=True)
 
     class Meta:
         model = Animation
@@ -99,7 +103,7 @@ class AnimationSerializer(serializers.ModelSerializer):
             'render_settings', 'tiling_config',
             'submitted_at', 'completed_at',
             'total_render_time_seconds', 'thumbnail', 'frames',
-            'video_settings', 'video_status', 'video_file', 'video_error',
+            'video_settings', 'videos',
             'error_message',
         ]
         read_only_fields = (
@@ -107,7 +111,7 @@ class AnimationSerializer(serializers.ModelSerializer):
             'submitted_at', 'completed_at',
             'total_render_time_seconds', 'asset', 'project_details',
             'thumbnail', 'frames', 'effective_blender_version',
-            'video_status', 'video_file', 'video_error', 'error_message',
+            'videos', 'error_message',
         )
         extra_kwargs = {
             'project': {'write_only': True}
@@ -116,14 +120,6 @@ class AnimationSerializer(serializers.ModelSerializer):
     def validate_render_settings(self, value):
         """Validate render_settings field values."""
         return validate_render_settings(value)
-
-    def validate_video_settings(self, value):
-        """Reject video_settings creates while FFmpeg is not ready.
-
-        Delegates to the shared helper in ``video_settings_validation``;
-        see that module for the full rationale (spec FR §128-133).
-        """
-        return validate_video_settings_create_guard(value)
 
     def validate(self, data):
         """
@@ -160,30 +156,14 @@ class AnimationSerializer(serializers.ModelSerializer):
                     f"tiled rendering. Tiled jobs support: {allowed}."
                 )
 
-        # Expand + validate video_settings BEFORE the immutability
-        # check so a no-op PATCH like ``{"preset": "1080p", "framerate":
-        # 30}`` (which expands to the same dict already persisted)
-        # compares equal to ``self.instance.video_settings`` (which is
-        # ALWAYS stored in expanded form).  Without this ordering, every
-        # legitimate PATCH that round-trips video_settings would fire a
-        # spurious ``video_settings_immutable`` rejection.
-        video_settings = data.get('video_settings')
-        if video_settings is not None:
-            data['video_settings'] = expand_and_validate_video_settings(
-                video_settings, file_format
-            )
-            data['video_status'] = 'PENDING'
-
-        # video_settings is immutable after creation (spec FR §135-138).
-        # Without this, the post-save signal handler's race-impossibility
-        # argument collapses: an admin could PATCH video_settings to
-        # non-null after a frame completes and assembly would fire
-        # against a not-yet-ready FFmpeg.  Any change — adding,
-        # removing, or replacing — is rejected with the closed-vocab
-        # code ``video_settings_immutable``.
+        # VO-VID-3: an update never carries video settings (a PATCH writes
+        # no video row); another video is made with POST /api/animation-videos/.
         if self.instance is not None and 'video_settings' in data:
-            if data['video_settings'] != self.instance.video_settings:
-                raise_video_settings_immutable()
+            raise_video_settings_immutable()
+        # On create: FFmpeg ready, the format, the settings and the rate
+        # (VO-RATE-1), expanded as stored on the AnimationVideo row.
+        if self.instance is None and data.get('video_settings') is not None:
+            data['video_settings'] = validated_video_settings(data['video_settings'], file_format)
 
         # Run model-level clean() validation only on CREATE.  On
         # update, ``data`` is partial (PATCH) and ``Animation(**data)``
@@ -193,7 +173,7 @@ class AnimationSerializer(serializers.ModelSerializer):
         # is already valid; the partial fields are validated by the
         # field-level validators above.
         if self.instance is None:
-            instance = Animation(**data)
+            instance = Animation(**{key: value for key, value in data.items() if key != 'video_settings'})
             try:
                 instance.clean()
             except DjangoValidationError as e:

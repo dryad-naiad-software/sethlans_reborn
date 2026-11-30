@@ -9,11 +9,11 @@
  * strings.  Recognizes:
  *
  *  - ``name`` / ``detail`` / ``non_field_errors`` — generic DRF fields.
- *  - ``video_settings`` with closed-vocabulary codes
- *    ``video_assembly_unavailable`` (spec FR §131) and
- *    ``video_settings_immutable`` (spec FR §137).  The contract is the
+ *  - ``video_settings`` with the closed-vocabulary code
+ *    ``video_assembly_unavailable`` (spec FR §131).  The contract is the
  *    code, not the prose — matching is on the literal string in the
- *    array, NOT on a translated message.
+ *    array, NOT on a translated message.  Any other ``video_settings``
+ *    text is shown as sent.
  *
  * Falls through to a generic ``Failed to create job`` message for
  * unrecognized shapes.
@@ -22,9 +22,6 @@
 const VIDEO_ASSEMBLY_UNAVAILABLE_MSG =
   'Video assembly is preparing — refresh in a moment, ' +
   'or skip the video output for now.';
-
-const VIDEO_SETTINGS_IMMUTABLE_MSG =
-  "Video settings can't be changed after the animation is created.";
 
 export function parseJobCreateError(
   errorBody: Record<string, unknown> | undefined,
@@ -43,9 +40,6 @@ export function parseJobCreateError(
   if (Array.isArray(videoErrors) && videoErrors.length > 0) {
     if (videoErrors.includes('video_assembly_unavailable')) {
       return VIDEO_ASSEMBLY_UNAVAILABLE_MSG;
-    }
-    if (videoErrors.includes('video_settings_immutable')) {
-      return VIDEO_SETTINGS_IMMUTABLE_MSG;
     }
     return `Video settings rejected: ${videoErrors[0]}`;
   }

@@ -31,14 +31,19 @@ SIZE = [64, 36]
 
 
 @contextlib.contextmanager
-def ffmpeg_ready():
-    """Report FFmpeg ready for the video create guard, restoring the prior state after."""
+def ffmpeg_state(status):
+    """Report FFmpeg as ``status`` (``ready``, ``installing``, ...) to the parts check, restoring the prior state after."""
     prior = parts_registry.get_status('ffmpeg')
-    parts_registry._publish('ffmpeg', parts_registry.Status(status='ready'))
+    parts_registry._publish('ffmpeg', parts_registry.Status(status=status))
     try:
         yield
     finally:
         parts_registry._publish('ffmpeg', prior)
+
+
+def ffmpeg_ready():
+    """Report FFmpeg ready for the video create guard, restoring the prior state after."""
+    return ffmpeg_state('ready')
 
 
 def small_shots_body(**overrides):
