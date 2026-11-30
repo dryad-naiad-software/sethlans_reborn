@@ -31,6 +31,8 @@ from shared.frozen_paths import get_data_dir
 from . import registry
 from .ffmpeg_download import (
     FFMPEG_VERSION,
+    VERIFY_TIMED_OUT_ERROR,
+    VerifyTimedOutError,
     cleanup_stale_partials,
     download_and_install_bundled,
     get_ffmpeg_binary,
@@ -69,6 +71,8 @@ def _check_override(override: str) -> Optional[registry.Status]:
           if the path is not a regular file.
         - ``Status(status="failed", error="override_path_unverifiable")``
           if verify_runs fails or the major version is < 8.
+        - ``Status(status="failed", error="verify_runs_timed_out")``
+          if every verify attempt only timed out (issue #411).
         - ``None`` is never returned from this branch — every code
           path resolves to a definitive Status.
     """
@@ -81,14 +85,19 @@ def _check_override(override: str) -> Optional[registry.Status]:
         return registry.Status(
             status="failed", error="override_path_invalid",
         )
-    if not verify_runs(resolved):
+    try:
+        runs = verify_runs(resolved)
+        major = parse_major_version(resolved) if runs else None
+    except VerifyTimedOutError:
+        logger.error("sethlans.ini override %r timed out", resolved)
+        return registry.Status(status="failed", error=VERIFY_TIMED_OUT_ERROR)
+    if not runs:
         logger.error(
             "sethlans.ini override %r failed verify_runs", resolved,
         )
         return registry.Status(
             status="failed", error="override_path_unverifiable",
         )
-    major = parse_major_version(resolved)
     if major is None or major < MIN_MAJOR_VERSION:
         logger.error(
             "sethlans.ini override %r reports major version %r "
@@ -113,18 +122,28 @@ def _check_path_lookup() -> Optional[registry.Status]:
     binary is found — the caller continues to the bundled-presence
     check.  A PATH binary with major < 8 is treated the same as
     "no PATH binary" because the bundled fallback is the right
-    upgrade path; we don't fail closed here.
+    upgrade path; we don't fail closed here.  A PATH binary whose
+    verification only timed out (issue #411) also falls through: the
+    bundled copy is the designed fallback for any PATH binary we
+    cannot use, and its own check reports a time-out if it has one.
     """
     path = shutil.which("ffmpeg")
     if not path:
         return None
-    if not verify_runs(path):
+    try:
+        runs = verify_runs(path)
+        major = parse_major_version(path) if runs else None
+    except VerifyTimedOutError:
+        logger.warning(
+            "PATH ffmpeg %r timed out; falling through to bundled.", path,
+        )
+        return None
+    if not runs:
         logger.info(
             "PATH ffmpeg %r failed verify_runs; falling through to "
             "bundled.", path,
         )
         return None
-    major = parse_major_version(path)
     if major is None or major < MIN_MAJOR_VERSION:
         logger.info(
             "PATH ffmpeg %r reports major %r (< %d); falling through "
@@ -144,12 +163,20 @@ def _check_bundled_present(data_dir: Path) -> Optional[registry.Status]:
 
     Returns a ready Status when the binary exists and verify_runs
     passes; ``None`` otherwise (caller proceeds to the download path).
+    A verification that only timed out (issue #411) returns
+    ``failed("verify_runs_timed_out")`` instead: the binary is not shown
+    to be broken, and a fresh download would only time out again.
     """
     bundled_dir = get_ffmpeg_dir(data_dir)
     binary = get_ffmpeg_binary(bundled_dir)
     if binary is None:
         return None
-    if not verify_runs(binary):
+    try:
+        runs = verify_runs(binary)
+    except VerifyTimedOutError:
+        logger.error("Bundled ffmpeg at %s timed out; not redownloading.", binary)
+        return registry.Status(status="failed", error=VERIFY_TIMED_OUT_ERROR)
+    if not runs:
         logger.warning(
             "Bundled ffmpeg at %s failed verify_runs; will redownload.",
             binary,

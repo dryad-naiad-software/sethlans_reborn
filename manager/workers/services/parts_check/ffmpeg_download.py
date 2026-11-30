@@ -34,7 +34,10 @@ from .ffmpeg_download_pkg.constants import (
     ffmpeg_binary_name,
 )
 from .ffmpeg_download_pkg.install import download_and_install_bundled
-from .ffmpeg_download_pkg.verify import verify_runs, parse_major_version
+from .ffmpeg_download_pkg.verify import (
+    VERIFY_TIMED_OUT_ERROR, VerifyTimedOutError, verify_runs,
+    parse_major_version,
+)
 from .ffmpeg_download_pkg.cleanup import cleanup_stale_partials, cleanup_paths
 from .ffmpeg_download_pkg.locate import get_ffmpeg_binary, get_ffmpeg_dir
 
@@ -47,6 +50,8 @@ __all__ = [
     "is_placeholder",
     "ffmpeg_binary_name",
     "download_and_install_bundled",
+    "VERIFY_TIMED_OUT_ERROR",
+    "VerifyTimedOutError",
     "verify_runs",
     "parse_major_version",
     "cleanup_stale_partials",
