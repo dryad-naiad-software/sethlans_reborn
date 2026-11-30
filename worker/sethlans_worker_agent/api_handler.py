@@ -22,7 +22,7 @@ import requests
 
 from sethlans_worker_agent import config
 from sethlans_worker_agent.tls_adapter import get_session
-from sethlans_worker_agent.api_conflict import NO_LONGER_ASSIGNED, is_job_conflict
+from sethlans_worker_agent.api_conflict import NO_LONGER_ASSIGNED, conflict_reason, is_job_conflict
 from sethlans_worker_agent.api_auth import (
     get_auth_headers,
     handle_auth_response,
@@ -154,10 +154,9 @@ def claim_job(job_id: int, worker_id: int) -> bool:
             return False
         if resp.status_code == 200:
             return True
-        elif resp.status_code == 409:
-            logger.warning(
-                f"Job {job_id} was claimed by another worker."
-            )
+        elif resp.status_code == 409:  # the manager's own reason, not a guess (#400)
+            logger.warning("Manager refused the claim of job %s: %s", job_id,
+                           conflict_reason(resp) or resp.text[:200])
         else:
             logger.error(
                 f"Failed to claim job {job_id}. "

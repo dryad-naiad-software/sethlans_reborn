@@ -135,11 +135,12 @@ def _build_poll_params(free_prefs, unreal_params=None):
     }
     if free_prefs:
         params['device_prefs'] = ','.join(free_prefs)
-    installed = tool_manager_instance.scan_for_local_blenders()
+    # Only versions the manager has heard of: its claim check refuses the rest (#400). None at all
+    # means no Blender jobs (the manager's poll filter).
+    reported = system_monitor.reported_blender_versions()
+    installed = [b['version'] for b in tool_manager_instance.scan_for_local_blenders() if b['version'] in reported]
     if installed:
-        params['available_versions'] = ','.join(
-            b['version'] for b in installed
-        )
+        params['available_versions'] = ','.join(installed)
     if unreal_params is None:  # Unreal while an Unreal card is free (FR-PC-CAP-5); {} when disabled.
         unreal_params = _unreal_poll_params()
     params.update(unreal_params)

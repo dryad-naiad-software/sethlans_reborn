@@ -7,6 +7,8 @@ Shared fixtures for worker agent unit tests.
 """
 import pytest
 
+from tests.unit.worker._loop_isolation import no_unreported_blender_installs  # noqa: F401 (autouse, #400)
+
 
 @pytest.fixture(autouse=True)
 def _reset_api_auth_state():

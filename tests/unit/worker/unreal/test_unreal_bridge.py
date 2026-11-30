@@ -10,7 +10,7 @@ payload wiring (FR-WD-8, spec chunk 4) and is tested there.
 """
 import pytest
 
-from sethlans_worker_agent import job_processor, unreal_bridge
+from sethlans_worker_agent import job_processor, system_monitor, unreal_bridge
 from sethlans_worker_agent.job_lifecycle import process_claimed_job
 
 from ..executors._fakes import blender_job, fail_imports, install_capacity, key
@@ -88,6 +88,7 @@ class TestImportIsolation:
             'sethlans_worker_agent.job_processor.tool_manager_instance.scan_for_local_blenders',
             return_value=[{'version': '4.2.1'}],
         )
+        mocker.patch.object(system_monitor, '_answered_blenders', frozenset({'4.2.1'}))  # the manager knows it (#400)
         install_capacity(gpu_slot_count=1, cpu_slot_count=1)
         return job_processor._build_poll_params(['GPU', 'CPU', 'ANY'])
 

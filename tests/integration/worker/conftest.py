@@ -42,6 +42,13 @@ def tool_manager(tmp_tools_dir, mocker):
 
 
 @pytest.fixture(autouse=True)
+def _no_answered_heartbeat_yet(monkeypatch):
+    """#400: what the manager was told about Blender does not leak from one test's heartbeat to the next."""
+    monkeypatch.setattr(system_monitor, '_answered_blenders', frozenset())
+    monkeypatch.setattr(system_monitor, '_last_heartbeat_answered', False)
+
+
+@pytest.fixture(autouse=True)
 def _reset_api_auth_state():
     """Reset the api_auth module's threading.Event between tests."""
     from sethlans_worker_agent import api_auth
