@@ -20,7 +20,7 @@ import sys
 
 import pytest
 
-from tests._home_scratch import scratch_folder, sweep_stale
+from tests._home_scratch import off_system_folder, sweep_stale
 
 from .caddy_front import CaddyFront, caddy_binary_or_skip, make_cert
 from .manager_process import ManagerProcess
@@ -50,10 +50,7 @@ def _sweep_stale_home_scratch():
 @pytest.fixture
 def data_root(tmp_path):
     """A data folder (not yet created) that setup's system-folder check accepts."""
-    if sys.platform != "darwin":
-        yield tmp_path / "data"
-        return
-    for holder in scratch_folder():
+    for holder in off_system_folder(tmp_path):
         yield holder / "data"
 
 

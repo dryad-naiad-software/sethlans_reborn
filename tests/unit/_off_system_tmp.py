@@ -11,19 +11,14 @@ fixture is a unique folder under ``~/.cache/sethlans-tests``
 own ``tmp_path``. A test module (or conftest) opts in with
 ``tmp_path = off_system_tmp_path_fixture()``.
 """
-import sys
-
 import pytest
 
-from tests._home_scratch import scratch_folder
+from tests._home_scratch import off_system_folder
 
 
 def off_system_tmp_path_fixture():
     @pytest.fixture
     def tmp_path(tmp_path):
-        if sys.platform != "darwin":
-            yield tmp_path
-            return
-        yield from scratch_folder()
+        yield from off_system_folder(tmp_path)
 
     return tmp_path
