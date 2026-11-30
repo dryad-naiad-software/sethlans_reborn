@@ -88,7 +88,7 @@ class TestDelete:
         finish_pieces(client, worker, deleted)
         root = os.path.join(media, 'sequences')
         folder = os.path.join(root, str(deleted.project_id), str(deleted.pk))
-        with mock.patch('workers.services.sequence_delete.shutil.rmtree', side_effect=PermissionError('in use')), \
+        with mock.patch('workers.services.media_remove.shutil.rmtree', side_effect=PermissionError('in use')), \
                 mock.patch('workers.services.sequence_create._update_manifest') as manifest, \
                 django_capture_on_commit_callbacks(execute=True):
             assert admin_client.delete(f'{SUBMISSIONS}{deleted.pk}/').status_code == 204
