@@ -181,14 +181,17 @@ def test_the_manager_is_asked_before_the_online_sources(installer, monkeypatch, 
                                                         outcome):
     """BS-WK-4, BS-WK-7, BS-WK-10: the manager is asked first. A build it supplies is extracted with no
     online request (release list included); only an unavailable manager sends the install online; a
-    fetching manager ends a waiting install at once with WAITING, nothing online and nothing extracted."""
+    fetching manager ends a waiting install at once with WAITING (carrying the manager's hint, D10), nothing
+    online and nothing extracted."""
     installer.release.set()
     supplied = tmp_path / 'blender-4.5.8-linux-x64.tar.xz'
     asked, extracted = [], []
+    hint = 7 if answer is ManagerAnswer.WAIT else None
 
     def fetch(version, platform_id, dest_dir, *, stop=None, wait=False):
         asked.append((version, platform_id, dest_dir, wait))
-        return ManagerResult(answer, state=state, archive=supplied if answer is ManagerAnswer.SUPPLIED else None)
+        return ManagerResult(answer, state=state, archive=supplied if answer is ManagerAnswer.SUPPLIED else None,
+                             retry_after=hint)
     monkeypatch.setattr(blender_install.blender_from_manager, 'fetch', fetch)
 
     def extract(archive, _dest):
@@ -198,7 +201,7 @@ def test_the_manager_is_asked_before_the_online_sources(installer, monkeypatch, 
 
     result = blender_install.install(VERSION, blocking=False, wait_for_manager=True)
 
-    assert (result.outcome, result.manager_state) == (outcome, state)
+    assert (result.outcome, result.manager_state, result.retry_after) == (outcome, state, hint)
     assert asked == [(VERSION, 'linux-x64', tmp_path, True)]
     assert (installer.lookups, installer.downloads) == (online, online)
     assert extracted == ([] if outcome is blender_install.InstallOutcome.WAITING else [str(supplied)])

@@ -26,7 +26,9 @@ its own plain session, never the manager's (BS-WK-5). With
 build ends the install at once with ``WAITING`` and no online request; the
 caller asks again later. ``InstallResult.manager_state`` is the manager's
 answer (``"ready"``, ``"queued"``, ``"fetching"``, ``"failed"``,
-``"not_wanted"``), or None when it gave none or was not asked.
+``"not_wanted"``), or None when it gave none or was not asked; on
+``WAITING``, ``InstallResult.retry_after`` is the manager's checked hint for
+the next ask (D10), or None.
 
 A non-blocking call that finds the lock held returns ``BUSY`` at once:
 version sync skips the version this round, with no back-off. A blocking
@@ -76,6 +78,7 @@ class InstallResult:
     exe_path: Optional[str] = None
     error: Optional[str] = None
     manager_state: Optional[str] = None
+    retry_after: Optional[int] = None  # WAITING only: the manager's hint for the next ask, seconds (D10)
 
     @property
     def ok(self) -> bool:
@@ -163,7 +166,7 @@ def _install_locked(version: str, stop, on_step, wait_for_manager: bool) -> Inst
         got = blender_from_manager.fetch(version, platform_id, tm.blender_dir, stop=stop, wait=wait_for_manager)
         state = got.state
         if got.answer is ManagerAnswer.WAIT:
-            return InstallResult(InstallOutcome.WAITING, manager_state=state)
+            return InstallResult(InstallOutcome.WAITING, manager_state=state, retry_after=got.retry_after)
         archive = got.archive if got.answer is ManagerAnswer.SUPPLIED else _download_online(
             tm, version, platform_id, stop)
         return replace(_extract(tm, archive, version, platform_id, stop, on_step), manager_state=state)

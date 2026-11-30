@@ -9,7 +9,10 @@ Cached Blender builds for enrolled workers (BS-MGR-9 .. BS-MGR-13).
 - READY with its file present: 200 ``{version, platform, file_name, sha256, size}``;
 - FAILED, retry time not come: 404 ``{"status": "failed"}``;
 - QUEUED, FAILED-due or FETCHING while this process's runner thread is
-  alive: 202 ``{"status": "queued" | "fetching"}``;
+  alive: 202 ``{"status": "queued" | "fetching", "retry_after": <2-60>}``
+  with the same seconds in a ``Retry-After`` header (D10 as amended
+  2026-11-29, BS-WK-10; ``services.blender_cache.retry_hint``). A
+  ``queued`` answer wakes an idle runner once per round (``runner.wake_if_idle``);
 - otherwise (not wanted, or no live runner): 404 ``{"status": "not_wanted"}``.
 
 A wanted build without a row gets its QUEUED row here (only that row; no
@@ -26,6 +29,8 @@ accept only a full version and the six platform ids; the file path is built
 from the row and checked to stay under the cache root.
 """
 
+import time
+
 from django.http import FileResponse
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, OpenApiTypes, extend_schema, inline_serializer
@@ -37,7 +42,7 @@ from rest_framework.views import APIView
 from ..constants import BlenderBuildStatus
 from ..models import BlenderBuild
 from ..permissions import IsWorker
-from ..services.blender_cache import paths, runner, wanted
+from ..services.blender_cache import paths, progress, retry_hint, runner, wanted
 
 _PATH_PARAMETERS = [
     OpenApiParameter('version', OpenApiTypes.STR, OpenApiParameter.PATH,
@@ -48,11 +53,21 @@ _PATH_PARAMETERS = [
 ]
 _STATUS_SCHEMA = inline_serializer(
     name='BlenderBuildState',
-    fields={'status': serializers.CharField(
-        help_text="202: 'queued' or 'fetching' (ask again later). 404: 'failed' or 'not_wanted' "
-                  "(fetch the build elsewhere); the archive route answers 404 'not_ready' when "
-                  "no READY build with its file exists.")},
+    fields={
+        'status': serializers.CharField(
+            help_text="202: 'queued' or 'fetching' (ask again later). 404: 'failed' or 'not_wanted' "
+                      "(fetch the build elsewhere); the archive route answers 404 'not_ready' when "
+                      "no READY build with its file exists."),
+        'retry_after': serializers.IntegerField(
+            required=False, min_value=retry_hint.MIN_SECONDS, max_value=retry_hint.MAX_SECONDS,
+            help_text="202 only: seconds (2-60) to wait before asking again, from what the manager is "
+                      "doing (checking a file already in place: short; downloading: from its progress). "
+                      "The Retry-After header carries the same value."),
+    },
 )
+_RETRY_AFTER_HEADER = OpenApiParameter(
+    'Retry-After', OpenApiTypes.INT, OpenApiParameter.HEADER, response=[202],
+    description="Seconds (2-60) to wait before asking again; the same value as retry_after.")
 _METADATA_SCHEMA = inline_serializer(
     name='BlenderBuildMetadata',
     fields={
@@ -66,8 +81,15 @@ _METADATA_SCHEMA = inline_serializer(
 
 
 def _state(value):
-    code = status.HTTP_202_ACCEPTED if value in ('queued', 'fetching') else status.HTTP_404_NOT_FOUND
-    return Response({'status': value}, status=code)
+    """404 ``{"status": value}``: the manager cannot supply the build (``failed``, ``not_wanted``)."""
+    return Response({'status': value}, status=status.HTTP_404_NOT_FOUND)
+
+
+def _pending(value, row, woke=False):
+    """202 for ``queued``/``fetching`` with the ``retry_after`` hint in the body and the header."""
+    seconds = retry_hint.retry_after_seconds(value, row.pk, progress.current(), time.monotonic(), woke)
+    return Response({'status': value, 'retry_after': seconds}, status=status.HTTP_202_ACCEPTED,
+                    headers={'Retry-After': str(seconds)})
 
 
 def _row(version, platform):
@@ -98,7 +120,9 @@ def _pending_answer(row):
         return _state('failed')
     if not runner.is_alive():
         return _state('not_wanted')
-    return _state('fetching' if row.status == BlenderBuildStatus.FETCHING else 'queued')
+    if row.status == BlenderBuildStatus.FETCHING:
+        return _pending('fetching', row)
+    return _pending('queued', row, woke=runner.wake_if_idle(row.pk))
 
 
 class BlenderBuildView(APIView):
@@ -109,10 +133,11 @@ class BlenderBuildView(APIView):
 
     @extend_schema(
         tags=['Worker Agent'],
-        parameters=_PATH_PARAMETERS,
+        parameters=[*_PATH_PARAMETERS, _RETRY_AFTER_HEADER],
         responses={
             200: _METADATA_SCHEMA,
-            202: OpenApiResponse(_STATUS_SCHEMA, description="The manager is fetching the build."),
+            202: OpenApiResponse(_STATUS_SCHEMA, description="The manager is fetching the build; ask "
+                                                             "again after retry_after seconds."),
             404: OpenApiResponse(_STATUS_SCHEMA, description="The manager cannot supply the build."),
         },
     )

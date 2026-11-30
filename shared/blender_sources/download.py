@@ -64,7 +64,11 @@ def _check_entry(entry: BuildEntry) -> None:
         raise BlenderSourcesError(f"no SHA-256 published for {entry.file}")
 
 
-def write_verified_body(response, part: Path, sha256: str, max_bytes: int, stop) -> None:
+def _no_progress(_written, _total) -> None:
+    return None
+
+
+def write_verified_body(response, part: Path, sha256: str, max_bytes: int, stop, progress=None) -> None:
     """Stream the body into ``part`` and check it against ``sha256``.
 
     Raises ``SourceFailure`` for source faults (``Content-Length`` or bytes
@@ -72,13 +76,18 @@ def write_verified_body(response, part: Path, sha256: str, max_bytes: int, stop)
     mismatch), ``DownloadStoppedError`` when ``stop`` is set and ``OSError``
     for a local write error. Also used by the worker's manager step (BS-WK-5),
     with the manager's ``size`` as ``max_bytes``. The caller removes ``part``
-    on failure.
+    on failure. ``progress``, when given, is called as ``progress(written, total)``
+    once before the first chunk (``written`` 0) and after each chunk written;
+    ``total`` is the declared ``Content-Length``, or None.
     """
     declared = response.headers.get("Content-Length")
-    if declared is not None and declared.isdigit() and int(declared) > max_bytes:
+    total = int(declared) if declared is not None and declared.isdigit() else None
+    if total is not None and total > max_bytes:
         raise SourceFailure("too large")
     deadline = time.monotonic() + STALL_BUDGET_SECONDS
     hasher, written = hashlib.sha256(), 0
+    report = progress or _no_progress
+    report(0, total)
     with open(part, "wb") as handle:
         chunks = response.iter_content(chunk_size=CHUNK_BYTES)
         while True:
@@ -97,21 +106,26 @@ def write_verified_body(response, part: Path, sha256: str, max_bytes: int, stop)
                 raise SourceFailure("too large")
             handle.write(chunk)  # an OSError here is local: it ends the call
             hasher.update(chunk)
+            report(written, total)
     if hasher.hexdigest() != sha256.lower():
         raise SourceFailure("checksum mismatch")
 
 
-def _attempt(session, source: str, entry: BuildEntry, part: Path, max_bytes: int, stop) -> None:
+def _attempt(session, source: str, entry: BuildEntry, part: Path, max_bytes: int, stop, progress) -> None:
     url = f"{source}Blender{series_of(entry.version)}/{entry.file}"
     response = sources.get_checked(session, url, DOWNLOAD_TIMEOUT)
     try:
-        write_verified_body(response, part, entry.sha256, max_bytes, stop)
+        write_verified_body(response, part, entry.sha256, max_bytes, stop, progress)
     finally:
         response.close()
 
 
-def download_build(entry: BuildEntry, dest_dir, session=None, stop=None, max_bytes: int = MAX_BYTES) -> Path:
+def download_build(entry: BuildEntry, dest_dir, session=None, stop=None, max_bytes: int = MAX_BYTES,
+                   progress=None) -> Path:
     """Download and verify ``entry`` into ``dest_dir``; return the archive's path.
+
+    ``progress`` goes to :func:`write_verified_body` for each attempt: every
+    source tried starts again at 0.
 
     Raises ``BlenderSourcesError`` (bad entry, ``verify=False`` session, bad
     source setting), ``DownloadStoppedError`` when ``stop`` is set,
@@ -134,7 +148,7 @@ def download_build(entry: BuildEntry, dest_dir, session=None, stop=None, max_byt
             if stop is not None and stop.is_set():
                 raise DownloadStoppedError("download stopped")
             try:
-                _attempt(session, source, entry, part, max_bytes, stop)
+                _attempt(session, source, entry, part, max_bytes, stop, progress)
                 os.replace(part, final)
             except SourceFailure as exc:
                 _remove(part)

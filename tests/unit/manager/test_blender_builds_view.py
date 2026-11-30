@@ -37,7 +37,7 @@ def test_a_lost_requeue_answers_from_the_row_as_it_is_now(mocker, row_now, code,
 
     response = blender_builds._ready_answer(_row(BlenderBuildStatus.READY))
 
-    assert (response.status_code, response.data) == (code, {'status': state})
+    assert (response.status_code, response.data['status']) == (code, state)
     requeue.assert_called_once_with(5, BlenderBuildStatus.READY)
     objects.filter.assert_called_once_with(pk=5)
     wake.assert_not_called()
