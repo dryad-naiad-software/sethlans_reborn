@@ -72,14 +72,15 @@ class TestTiledJobSpawning:
             assert rs[RenderSettings.RESOLUTION_X] == 1920
             assert rs[RenderSettings.RESOLUTION_Y] == 1080
 
-        # Verify one specific tile's borders: tile_0_0 should be
-        # bottom-left corner (0.0 to 0.5)
+        # Verify one specific tile's borders: tile_0_0 should be the
+        # bottom-left corner, up to the middle edges (960, 540), each sent
+        # half a pixel inside the edge (#392).
         tile_0_0 = tile_jobs.get(name='BorderTest1_Tile_0_0')
         rs = tile_0_0.render_settings
         assert rs[RenderSettings.BORDER_MIN_X] == 0.0
-        assert rs[RenderSettings.BORDER_MAX_X] == 0.5
+        assert rs[RenderSettings.BORDER_MAX_X] == (960 + 0.5) / 1920
         assert rs[RenderSettings.BORDER_MIN_Y] == 0.0
-        assert rs[RenderSettings.BORDER_MAX_Y] == 0.5
+        assert rs[RenderSettings.BORDER_MAX_Y] == (540 + 0.5) / 1080
 
     def test_create_2x2_tiled_job_spawns_4_jobs(
         self, admin_client, project, asset,
@@ -101,6 +102,30 @@ class TestTiledJobSpawning:
         assert resp.status_code == 201
         tiled_job = TiledJob.objects.get(name='Small2x2Tj')
         assert Job.objects.filter(tiled_job=tiled_job).count() == 4
+
+    def test_percentage_too_small_for_the_grid_is_rejected(
+        self, admin_client, project, asset,
+    ):
+        """#392 / VO-TILE-6: 16x16 at 10 % is 1 px, too small for 2 tiles; 400, no rows."""
+        resp = admin_client.post(
+            TILED_JOBS_URL,
+            data={
+                'name': 'PctTooSmall',
+                'project': str(project.pk),
+                'asset_id': asset.pk,
+                'final_resolution_x': 16,
+                'final_resolution_y': 16,
+                'tile_count_x': 2,
+                'tile_count_y': 2,
+                'render_settings': {RenderSettings.RESOLUTION_PERCENTAGE: 10},
+            },
+            format='json',
+        )
+
+        assert resp.status_code == 400, resp.data
+        assert resp.data == {'non_field_errors': ['A size of 1 px cannot be split into 2 tiles.']}
+        assert not TiledJob.objects.exists()
+        assert not Job.objects.exists()
 
     def test_tile_jobs_output_pattern_has_png_extension(
         self, admin_client, project, asset,

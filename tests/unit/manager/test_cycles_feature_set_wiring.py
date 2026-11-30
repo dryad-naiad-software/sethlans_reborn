@@ -165,7 +165,8 @@ def _parent(series, engine=RenderEngine.CYCLES, feature_set=SUP, settings=None, 
         id=7, name='P', asset=asset, blender_version=blender_version,
         effective_blender_version=blender_version or asset.project.blender_version,
         render_engine=engine, render_device='GPU', cycles_feature_set=feature_set,
-        render_settings=dict(settings or {}),
+        # A tiled animation needs its resolution to place the tile edges (#392).
+        render_settings={RenderSettings.RESOLUTION_X: 100, RenderSettings.RESOLUTION_Y: 50, **(settings or {})},
         # TiledJob
         tile_count_x=2, tile_count_y=1, final_resolution_x=100, final_resolution_y=50,
         # Animation

@@ -26,6 +26,7 @@ from django.db.models import Sum
 from PIL import Image
 from .models import Job, TiledJob, TiledJobStatus, JobStatus, AnimationFrame, AnimationFrameStatus
 from .constants import FORMAT_EXTENSIONS, PILLOW_FORMAT_NAMES, RenderSettings
+from . import tiling
 from .image_utils import generate_thumbnail
 from .parent_status_rules import assembly_failure_reason
 
@@ -57,9 +58,13 @@ def _get_format_config(render_settings):
 def _stitch_tiles(jobs, size, tile_counts, render_settings):
     """Paste each tile job's output into one image.
 
+    Tiles are placed on the same whole-pixel edges the spawners used
+    (``tiling.tile_edges``, #392), and each tile must be exactly its edge
+    span, otherwise ``ValueError`` (VO-TILE-3).
+
     Args:
         jobs: DONE tile jobs (names end in ``_Tile_<y>_<x>``).
-        size: ``(width, height)`` of the final image.
+        size: ``(width, height)`` of the final image (the effective size).
         tile_counts: ``(tile_count_x, tile_count_y)``.
         render_settings: parent render settings (output format).
 
@@ -68,8 +73,7 @@ def _stitch_tiles(jobs, size, tile_counts, render_settings):
     """
     pillow_format, file_ext, image_mode, save_kwargs = _get_format_config(render_settings)
     final_image = Image.new(image_mode, size)
-    tile_width = size[0] // tile_counts[0]
-    tile_height = size[1] // tile_counts[1]
+    edges = (tiling.tile_edges(size[0], tile_counts[0]), tiling.tile_edges(size[1], tile_counts[1]))
 
     for job in jobs:
         match = TILE_COORD_REGEX.search(job.name)
@@ -77,15 +81,34 @@ def _stitch_tiles(jobs, size, tile_counts, render_settings):
             logger.warning(f"Could not parse tile coordinates from job name '{job.name}'. Skipping.")
             continue
         tile_y, tile_x = map(int, match.groups())
-        paste_xy = (tile_x * tile_width, (tile_counts[1] - 1 - tile_y) * tile_height)
-        with Image.open(job.output_file.path) as tile_image:
-            if image_mode == 'RGB':
-                tile_image = tile_image.convert('RGB')
-            final_image.paste(tile_image, paste_xy)
+        _paste_tile(final_image, job, (tile_x, tile_y), edges, image_mode)
 
     buffer = io.BytesIO()
     final_image.save(buffer, format=pillow_format, **save_kwargs)
     return buffer.getvalue(), file_ext
+
+
+def _paste_tile(final_image, job, tile_xy, edges, image_mode):
+    """Check tile ``(x, y)``'s size and paste it at its edges.
+
+    Blender's border y grows upward, so tile row ``y`` sits
+    ``height - edge_y[y + 1]`` pixels from the top of the image.
+    """
+    tile_x, tile_y = tile_xy
+    edges_x, edges_y = edges
+    label = f"{tile_y}_{tile_x}"
+    if tile_x >= len(edges_x) - 1 or tile_y >= len(edges_y) - 1:
+        raise ValueError(f"Tile {label} is outside the {len(edges_x) - 1}x{len(edges_y) - 1} grid.")
+    expected = (edges_x[tile_x + 1] - edges_x[tile_x], edges_y[tile_y + 1] - edges_y[tile_y])
+    with Image.open(job.output_file.path) as tile_image:
+        if tile_image.size != expected:
+            raise ValueError(
+                f"Tile {label} is {tile_image.size[0]}x{tile_image.size[1]} px, "
+                f"expected {expected[0]}x{expected[1]}."
+            )
+        if image_mode == 'RGB':
+            tile_image = tile_image.convert('RGB')
+        final_image.paste(tile_image, (edges_x[tile_x], edges_y[-1] - edges_y[tile_y + 1]))
 
 
 def _save_status(obj, update_fields=None):
@@ -209,9 +232,13 @@ def assemble_tiled_job_image(tiled_job_id):
     completed_jobs = tiled_job.jobs.filter(status=JobStatus.DONE).order_by('name')
 
     try:
+        # The effective size (VO-TILE-6): the size every tile was rendered at.
+        size = tiling.tiled_render_size(
+            tiled_job.final_resolution_x, tiled_job.final_resolution_y,
+            tiled_job.render_settings,
+        )
         image_bytes, file_ext = _stitch_tiles(
-            completed_jobs,
-            (tiled_job.final_resolution_x, tiled_job.final_resolution_y),
+            completed_jobs, size,
             (tiled_job.tile_count_x, tiled_job.tile_count_y),
             tiled_job.render_settings,
         )

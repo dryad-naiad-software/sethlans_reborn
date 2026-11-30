@@ -10,6 +10,7 @@ import re
 
 from rest_framework import serializers
 
+from .. import tiling
 from ..constants import (
     DEFAULT_OUTPUT_FORMAT,
     FORMAT_COLOR_DEPTHS,
@@ -40,6 +41,22 @@ NON_NULL_IMAGE_KEYS = (
     RenderSettings.IMAGE_QUALITY,
     RenderSettings.IMAGE_COLOR_DEPTH,
 )
+
+
+def validate_tiled_render(res_x, res_y, render_settings, tile_counts):
+    """Reject, on create, a tiled render whose tiles cannot be placed (#392).
+
+    The tile edges need the resolution; the effective size (percentage
+    honoured) must be within Blender's maximum and split into tiles of at
+    least one pixel.  Raised from ``validate()``, so the 400 body is
+    ``{"non_field_errors": [...]}``.
+    """
+    if res_x is None or res_y is None:
+        raise serializers.ValidationError(tiling.MISSING_TILED_RESOLUTION)
+    try:
+        tiling.check_tiled_render(res_x, res_y, render_settings, *tile_counts)
+    except ValueError as exc:
+        raise serializers.ValidationError(str(exc))
 
 
 def _quoted(values):

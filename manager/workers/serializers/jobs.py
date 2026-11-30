@@ -17,6 +17,7 @@ from .job_renderer import JobRendererFieldsMixin, ensure_feature_supported
 # strategy at call time: tests patch it on this module (#217 races).
 from .validation_utils import (  # noqa: F401
     validate_cycles_feature_set, validate_output_pattern_extension, validate_render_settings,
+    validate_tiled_render,
 )
 
 # Valid job status transitions: QUEUED->RENDERING->DONE/ERROR/CANCELED
@@ -118,6 +119,12 @@ class TiledJobSerializer(serializers.ModelSerializer):
             instance.clean()
         except DjangoValidationError as e:
             raise serializers.ValidationError(e.message_dict)
+        if self.instance is None:
+            # #392: tiles are spawned only on create.
+            validate_tiled_render(
+                instance.final_resolution_x, instance.final_resolution_y, instance.render_settings,
+                (instance.tile_count_x, instance.tile_count_y),
+            )
 
         return data
 

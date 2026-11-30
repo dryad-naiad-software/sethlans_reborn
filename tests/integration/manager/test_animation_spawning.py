@@ -12,7 +12,8 @@ time aggregation.
 import pytest
 
 from workers.constants import TilingConfiguration
-from workers.models import Animation, Job, JobStatus
+from workers.models import Animation, AnimationFrame, Job, JobStatus
+from workers.tiling import MISSING_TILED_RESOLUTION
 
 ANIMATIONS_URL = '/api/animations/'
 
@@ -199,3 +200,32 @@ class TestTiledAnimationOutputPattern:
                 f"Tiled animation tile job '{job.name}' output_file_pattern "
                 f"'{job.output_file_pattern}' missing .png extension"
             )
+
+    def test_tiled_animation_without_resolution_is_rejected(
+        self, admin_client, project, asset,
+    ):
+        """#392: the tile edges need the size, so no resolution is a 400.
+
+        The serializer's ``validate()`` rejects it before anything is
+        saved; the 400 must leave no animation, frame or job.
+        """
+        resp = admin_client.post(
+            ANIMATIONS_URL,
+            data={
+                'name': 'TiledNoRes1',
+                'project': str(project.pk),
+                'asset_id': asset.pk,
+                'output_file_pattern': '//render/frame_####.png',
+                'start_frame': 1,
+                'end_frame': 2,
+                'frame_step': 1,
+                'tiling_config': TilingConfiguration.TILE_2X2,
+            },
+            format='json',
+        )
+
+        assert resp.status_code == 400, resp.data
+        assert resp.data == {'non_field_errors': [MISSING_TILED_RESOLUTION]}
+        assert not Animation.objects.filter(name='TiledNoRes1').exists()
+        assert not AnimationFrame.objects.exists()
+        assert not Job.objects.exists()

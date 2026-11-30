@@ -43,6 +43,15 @@ that poll without it, ``poll_without_available_versions`` and
 ``pre_change_order`` entries to empty lists); nothing else in the
 snapshot changed. The worker and heartbeat answers gain
 ``blender_platform`` (BS-MGR-1), stripped through ``NEW_KEYS_BY_KIND``.
+
+Documented change (#392): a tile border is now sent half a pixel inside
+its whole-pixel edge, ``(edge + 0.5) / size``, instead of
+``round(i / n, 6)``, so Blender's float32 crop lands on the exact edge.
+The 2x2 tiles on 640x480 keep ``0.0`` and ``1.0`` at the image sides;
+their interior borders were edited by hand from ``0.5`` to ``0.50078125``
+(x, 320.5 / 640) and ``0.5010416666666667`` (y, 240.5 / 480), 48 values in
+the ``admin_job_list``, ``poll_with_available_versions`` and
+``poll_worker_params`` captures; nothing else in the snapshot changed.
 """
 
 import json
