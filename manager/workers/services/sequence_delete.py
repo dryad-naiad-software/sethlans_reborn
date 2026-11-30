@@ -11,8 +11,9 @@ ASSEMBLING on the submission or one of its shots), refuses the delete with
 409; otherwise the submission row is deleted, and its jobs, shots and
 frames cascade.  The shared ``shots`` job and pilot are not the version's
 and stay.  After commit the storage folder
-``sequences/<project>/<submission>/`` is removed (its path checked under
-``MEDIA_ROOT``) and the project manifest is refreshed, even when the
+``sequences/<project>/<submission>/`` is removed through
+:mod:`.media_remove` (unresolved path, parent checked, a link removed as a
+link only, #393) and the project manifest is refreshed, even when the
 folder cannot be removed yet; such a folder is removed at the next server
 start (:func:`remove_orphan_folders`, from the D16 start hook).  A work-queue task
 for a deleted version finds no row and does nothing.
@@ -20,7 +21,6 @@ for a deleted version finds no row and does nothing.
 
 import logging
 import os
-import shutil
 
 from django.db import transaction
 from django.db.models import Q
@@ -29,6 +29,7 @@ from ..constants_video import VideoStatus
 from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
 from ..models.upload_paths_sequence import checked_path, submission_dir
 from ..parent_status import lock_parent, take_write_lock
+from . import media_remove
 from .row_locks import lock_own_rows
 from .sequence_sound import RetryRefused
 
@@ -53,21 +54,23 @@ def _storage():
 def _remove_folder(project_id, submission_id):
     """Remove the version's storage folder; returns whether it is gone.
 
-    A path outside ``MEDIA_ROOT`` is refused and logged.  A folder that
-    cannot be removed now (on Windows a file a zip download still has open)
-    is logged and left for :func:`remove_orphan_folders` at the next start.
+    A path outside ``MEDIA_ROOT``, or one reached through a link, is refused
+    and logged; a link or junction at the folder's place is removed as a
+    link only, never what it points to (#393).  A folder that cannot be
+    removed now (on Windows a file a zip download still has open) is logged
+    and left for :func:`remove_orphan_folders` at the next start; a plain
+    file in the folder's place is logged and left (the sweep lists folders only).
     """
     try:
-        path = checked_path(_storage(), submission_dir(project_id, submission_id))
+        gone = media_remove.remove_folder(*submission_dir(project_id, submission_id).split('/'))
     except ValueError:
-        logger.error("Not removing the files of sequence submission %s: path outside MEDIA_ROOT.", submission_id)
+        logger.error("Not removing the files of sequence submission %s: "
+                     "path outside MEDIA_ROOT or reached through a link.", submission_id)
         return False
-    try:
-        if os.path.isdir(path):
-            shutil.rmtree(path)
-    except OSError as exc:
-        logger.warning("Could not remove the files of sequence submission %s yet (%s); "
-                       "they are removed at the next server start.", submission_id, exc.__class__.__name__)
+    if not gone:
+        logger.warning("Could not remove the storage of sequence submission %s (reason logged above); "
+                       "a version folder left there is removed at the next server start, anything else stays.",
+                       submission_id)
         return False
     logger.info("Removed the files of sequence submission %s.", submission_id)
     return True
@@ -81,18 +84,36 @@ def _after_delete(project_id, submission_id):
         _update_manifest(project_id)
 
 
-def _orphans(root):
-    """``(project folder name, submission id)`` of version folders under ``root`` with no submission row."""
-    found = []
-    for project in sorted(os.listdir(root)):
-        project_dir = os.path.join(root, project)
-        if not os.path.isdir(project_dir):
-            continue
+def _is_link(entry):
+    return entry.is_symlink() or entry.is_junction()
+
+
+def _version_ids(project_dir):
+    """Ids of the version folders in ``project_dir``; a link entry is listed too (it is removed as a link)."""
+    with os.scandir(project_dir) as entries:
         # ASCII digits only: ``str.isdigit`` also accepts characters such as '²' that ``int`` refuses.
-        ids = [int(name) for name in os.listdir(project_dir)
-               if name.isascii() and name.isdigit() and os.path.isdir(os.path.join(project_dir, name))]
+        return [int(entry.name) for entry in entries
+                if entry.name.isascii() and entry.name.isdigit()
+                and (_is_link(entry) or entry.is_dir(follow_symlinks=False))]
+
+
+def _orphans(root):
+    """``(project folder name, submission id)`` of version folders under ``root`` with no submission row.
+
+    A project folder that is a link or junction is never entered (#393).
+    """
+    found = []
+    with os.scandir(root) as entries:
+        projects = sorted(entries, key=lambda entry: entry.name)
+    for entry in projects:
+        if _is_link(entry):
+            logger.warning("Not sweeping the sequence folder %s: it is a link.", entry.name)
+            continue
+        if not entry.is_dir(follow_symlinks=False):
+            continue
+        ids = _version_ids(entry.path)
         alive = set(SequenceSubmission.objects.filter(pk__in=ids).values_list('pk', flat=True))
-        found += [(project, pk) for pk in sorted(set(ids) - alive)]
+        found += [(entry.name, pk) for pk in sorted(set(ids) - alive)]
     return found
 
 
