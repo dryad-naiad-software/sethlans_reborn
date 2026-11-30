@@ -15,10 +15,14 @@ import tempfile
 import time
 from pathlib import Path
 
+import pytest
+
+from tests.e2e import blender_cache
 from tests.e2e.helpers import (
     admin_login,
     poll_for_completion,
 )
+from tests.e2e.log_capture import peek_log_files
 from tests.e2e.process_manager import (
     ADMIN_PASSWORD,
     ADMIN_USERNAME,
@@ -76,6 +80,7 @@ class TestRobustness:
             cls.test_secrets["secret_key"],
             cls.port,
         )
+        blender_cache.prepare(cls.manager_env)
         cls.worker_data_dir = cls.temp_dir / "worker_data"
         cls.worker_env = build_worker_env(
             cls.test_secrets["enrollment_key"],
@@ -86,6 +91,7 @@ class TestRobustness:
         setup_database(cls.manager_env)
         cls.manager_proc = start_manager(cls.manager_env, cls.port)
         wait_for_manager(cls.base_url, proc=cls.manager_proc)
+        cls.blender_seeded = blender_cache.seed(cls.manager_env)
 
         cls.session = manager_session(cls.manager_env)
         admin_login(
@@ -134,9 +140,9 @@ class TestRobustness:
                 cls.manager_proc,
             )
         try:
+            blender_cache.save(cls.manager_env)
+        finally:
             shutil.rmtree(cls.temp_dir, ignore_errors=True)
-        except Exception:
-            pass
 
     def _submit_job(self, name):
         """Helper to submit a simple CPU render job."""
@@ -190,6 +196,23 @@ class TestRobustness:
                 f"Status: {result['status']}, "
                 f"Error: {result.get('error_message', 'N/A')}"
             )
+
+    def test_blender_comes_from_the_cache_not_a_download(self):
+        """#388: a class started with the e2e Blender cache warm downloads no Blender.
+
+        Stands alone: the worker installs Blender at registration, so this
+        waits for its download line, then checks that the manager took the
+        seeded build without a download and the worker got it from the
+        manager, not online.
+        """
+        if not self.blender_seeded:
+            pytest.skip("the e2e Blender cache was empty when this class started (a cold first class)")
+        worker_out = blender_cache.wait_for_worker_fetch(lambda: "\n".join(peek_log_files(self.worker_proc)))
+        manager_log = blender_cache.manager_log(self.manager_env)
+        assert blender_cache.REUSED_LINE in manager_log
+        assert not blender_cache.ONLINE_LINE.search(manager_log), "the manager downloaded Blender"
+        assert blender_cache.FROM_MANAGER_LINE in worker_out
+        assert not blender_cache.ONLINE_LINE.search(worker_out), "the worker downloaded Blender online"
 
     def test_paused_job_exclusion(self):
         """A paused job should not be claimed by the worker."""

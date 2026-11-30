@@ -86,8 +86,8 @@ jobs:
         id: blender-cache
         uses: actions/cache@v5
         with:
-          path: worker/sethlans_worker_agent/managed_tools
-          key: ${{ runner.os }}-blender-cache-lts-${{ hashFiles('worker/sethlans_worker_agent/config.py') }}
+          path: ~/.cache/sethlans-e2e/blender
+          key: ${{ runner.os }}-blender-cache-lts-${{ hashFiles('manager/workers/migrations/*.py') }}
       - name: Cache Caddy binary
         uses: actions/cache@v5
         with:
@@ -165,8 +165,8 @@ jobs:
         id: blender-cache
         uses: actions/cache@v5
         with:
-          path: worker/sethlans_worker_agent/managed_tools
-          key: ${{ runner.os }}-blender-cache-lts-${{ hashFiles('worker/sethlans_worker_agent/config.py') }}
+          path: ~/.cache/sethlans-e2e/blender
+          key: ${{ runner.os }}-blender-cache-lts-${{ hashFiles('manager/workers/migrations/*.py') }}
       - name: Cache Caddy binary
         uses: actions/cache@v5
         with:

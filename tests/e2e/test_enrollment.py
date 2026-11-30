@@ -17,9 +17,9 @@ These tests exercise the real flow end-to-end:
   enrolls at start from ``SETHLANS_WORKER_ENROLLMENT_KEY``
   (setup-rebuild FR-WK-6; the worker's setup wizard is gone, FR-WK-7).
 
-Data-dir isolation is critical — see ``env_config.py`` for the
-platform-branched ``LOCALAPPDATA`` / ``XDG_DATA_HOME`` / ``HOME``
-overrides that keep each test's JSON config store inside a tempdir.
+Data-dir isolation is critical: ``env_config.build_worker_env`` points
+every per-user folder under the test's tmp dir (``scratch_home``, #387), so
+each test's JSON config store stays inside it.
 
 Setup helpers live in ``tests/e2e/enrollment_helpers.py`` so this
 module stays under the 300-line cap.

@@ -96,8 +96,14 @@ def start_caddy(
     loopback_plaintext_port: int,
     cert_path: Path,
     key_path: Path,
+    env: dict,
 ) -> subprocess.Popen:
     """Start Caddy as a test subprocess and return the Popen handle.
+
+    ``env`` comes from ``env_config.build_caddy_env``: Caddy keeps its own
+    data and config under the per-user folders (``XDG_DATA_HOME`` /
+    ``XDG_CONFIG_HOME``, else ``APPDATA`` or ``HOME``), so it must get the
+    scratch ones, never the pytest process's (#387).
 
     The caller is responsible for calling :func:`stop_caddy` (or
     ``kill_process_tree`` via ``process_manager``) during teardown.
@@ -133,6 +139,7 @@ def start_caddy(
         "stdout": stdout_f,
         "stderr": stderr_f,
         "close_fds": True,
+        "env": env,
     }
     if platform.system() == "Windows":
         # CREATE_NEW_PROCESS_GROUP keeps Caddy out of the parent's
