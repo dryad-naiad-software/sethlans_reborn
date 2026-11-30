@@ -6,14 +6,15 @@ import logging
 import os
 
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, IntegerField, OuterRef, Subquery, Value
+from django.db.models.functions import Coalesce
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
 
 from .. import tiling
 from ..constants import FORMAT_EXTENSIONS, RenderEngine, RenderSettings, TilingConfiguration
-from ..models import Animation, AnimationFrame, Job, JobStatus
+from ..models import Animation, AnimationFrame, AnimationFrameStatus, Job, JobStatus
 from ..parent_dispatch import dispatch_animation
 from ..permissions import IsAdmin
 from ..serializers import AnimationSerializer
@@ -23,6 +24,13 @@ from .animation_video_actions import AnimationVideoActionsMixin
 from .cascade_actions import CascadeChildActionsMixin
 
 logger = logging.getLogger(__name__)
+
+
+def _done_count(model, done_status):
+    """The animation's ``model`` rows in ``done_status``, as a count subquery (0 when none)."""
+    counted = model.objects.filter(animation=OuterRef('pk'), status=done_status).order_by().values(
+        'animation').annotate(_n=Count('pk')).values('_n')
+    return Coalesce(Subquery(counted, output_field=IntegerField()), Value(0))
 
 
 @extend_schema_view(
@@ -56,15 +64,15 @@ class AnimationViewSet(
         dispatch_animation(parent_pk)
 
     def get_queryset(self):
+        # #399: one correlated count subquery per relation.  Two Count()s
+        # over the joined 'jobs' and 'frames' multiplied each other (done
+        # frames x tile jobs); a subquery is an index range scan on the
+        # child's FK plus a status filter, with no GROUP BY on the animation row.
         return Animation.objects.annotate(
-            annotated_completed_jobs=Count(
-                'jobs', filter=Q(jobs__status=JobStatus.DONE)
-            ),
-            annotated_completed_frames=Count(
-                'frames', filter=Q(frames__status='DONE')
-            ),
+            annotated_completed_jobs=_done_count(Job, JobStatus.DONE),
+            annotated_completed_frames=_done_count(AnimationFrame, AnimationFrameStatus.DONE),
         ).select_related(
-            'project', 'asset', 'asset__project',
+            'project', 'project__blender_version', 'asset', 'asset__project',
             'blender_version', 'asset__project__blender_version',
         ).prefetch_related(
             'frames'
