@@ -28,7 +28,7 @@ outside ``MEDIA_ROOT``.
 import logging
 import os
 
-from django.http import FileResponse, StreamingHttpResponse
+from django.http import FileResponse
 from django.utils.text import slugify
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -40,12 +40,11 @@ from ..constants_sequence import ShotStatus
 from ..constants_video import CONTAINER_CONTENT_TYPES, VideoStatus
 from ..models import SequenceFrame, SequenceShot, SequenceSubmission
 from ..models.upload_paths_sequence import checked_path
-from .zip_stream import SLOTS, SlotStream
+from .zip_stream import SLOTS, ZIP_BUSY, readable_file, zip_response
 
 logger = logging.getLogger(__name__)
 
 NOT_AVAILABLE = "Not available."
-ZIP_BUSY = "Too many zip downloads at once; try again shortly."
 FRAMES_MISSING = "A frame file of this version is missing or unreadable ({entry}); render its shot again."
 FRAME_EXTENSIONS = ('png', 'exr')
 _SHOT = r'shots/(?P<index>[0-9]{1,6})'
@@ -100,10 +99,6 @@ def _content_type(extension):
     return 'audio/wav' if extension == 'wav' else CONTAINER_CONTENT_TYPES.get(extension, 'application/octet-stream')
 
 
-def _readable(path):
-    return os.path.isfile(path) and os.access(path, os.R_OK)
-
-
 def _entries(rows, whole):
     """``(entries, problem)``: ``(arcname, path)`` of frame rows ``(index, name, frame, file name)``.
 
@@ -121,7 +116,7 @@ def _entries(rows, whole):
         except ValueError:
             logger.warning("Zip download: frame file %s resolves outside MEDIA_ROOT.", file_name)
             return [], entry
-        if extension not in FRAME_EXTENSIONS or not _readable(path):
+        if extension not in FRAME_EXTENSIONS or not readable_file(path):
             return [], entry
         entries.append((f'{int(index):04d}_{slug}/{entry}' if whole else entry, path))
     return entries, None
@@ -175,15 +170,11 @@ class SequenceDownloadsMixin:
             return Response({'error': FRAMES_MISSING.format(entry=problem)}, status=status.HTTP_409_CONFLICT)
         if not entries:
             return _not_available()
+        name = download_name(submission, 'zip', shot)
         lease = SLOTS.take()
-        if lease is None:
+        response = None if lease is None else zip_response(entries, lease, name)
+        if response is None:
             return Response({'error': ZIP_BUSY}, status=status.HTTP_429_TOO_MANY_REQUESTS)
-        try:
-            response = StreamingHttpResponse(SlotStream(entries, lease), content_type='application/zip')
-        except BaseException:
-            lease.give_back()
-            raise
-        response['Content-Disposition'] = f'attachment; filename="{download_name(submission, "zip", shot)}"'
         return response
 
     @staticmethod

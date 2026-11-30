@@ -2,7 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Streaming frame zips (Unreal sequence rendering FR-SL-2, D17).
+Streaming frame zips: the Unreal sequence frames (sequence rendering
+FR-SL-2, D17, ``sequence_downloads``) and the Blender animation frames
+(video-output VO-ZIP-1..3, ``animation_downloads``).
 
 A zip is written on the fly while the client reads it: ``zipfile`` writes
 into :class:`_Sink`, an in-memory buffer without ``seek`` or ``tell``, so
@@ -12,9 +14,13 @@ at most about one chunk is held in memory, and nothing is spooled to disk.
 Entries are stored, not compressed (PNG and EXR are compressed already).
 
 At most ``SETHLANS_MAX_CONCURRENT_ZIP_DOWNLOADS`` (default 2) zips stream
-at once (:data:`SLOTS`).  The view takes a slot (a :class:`Lease`) before
-it builds the response; :class:`SlotStream` gives it back exactly once,
-when the stream ends, fails, or is closed.  Django's
+at once (:data:`SLOTS`).  A view takes a slot (a :class:`Lease`, 429 when
+none is free), checks every frame (the animation view after the take, the
+sequence view before it; on a refusal it gives the slot back), then calls
+:func:`zip_response`: it renews the lease with :meth:`Lease.keep` (``None``,
+answered 429, when the lease expired during the checks) and builds the
+response.  :class:`SlotStream` gives the slot back exactly once, when the
+stream ends, fails, or is closed.  Django's
 ``StreamingHttpResponse.close()`` (run by the WSGI server when the response
 finishes or the client disconnects) closes the stream, so a dropped
 download frees its slot even when it never started.
@@ -43,16 +49,23 @@ import time
 import zipfile
 
 from django.conf import settings
+from django.http import StreamingHttpResponse
 
 logger = logging.getLogger(__name__)
 
 CHUNK = 1024 * 1024
 DEFAULT_ZIP_DOWNLOADS = 2
 DEFAULT_IDLE_SECONDS = 300
+ZIP_BUSY = "Too many zip downloads at once; try again shortly."
 
 
 def _setting(name, default):
     return max(1, int(getattr(settings, name, default)))
+
+
+def readable_file(path):
+    """Whether ``path`` is a regular file this process can read (checked before a zip streams)."""
+    return os.path.isfile(path) and os.access(path, os.R_OK)
 
 
 class Lease:
@@ -66,6 +79,10 @@ class Lease:
 
     def renew(self):
         self.seen = time.monotonic()
+
+    def keep(self):
+        """Renew the lease unless it has expired already (then ``False``: its slot was reused)."""
+        return self._slots.keep(self)
 
     def give_back(self):
         self._slots.give_back(self)
@@ -103,6 +120,13 @@ class ZipSlots:
             lease = Lease(self)
             self._leases.add(lease)
             return lease
+
+    def keep(self, lease):
+        with self._lock:
+            if lease.expired or lease.returned:
+                return False
+            lease.renew()
+            return True
 
     def give_back(self, lease):
         with self._lock:
@@ -201,3 +225,23 @@ class SlotStream:
             self._chunks.close()
         finally:
             self._lease.give_back()
+
+
+def zip_response(entries, lease, filename):
+    """The streamed zip response of ``entries`` under ``lease``, or ``None`` when the lease expired.
+
+    The lease is renewed first: the checks before it may have taken longer
+    than the idle time, and a lease expired by then would stream an empty
+    200.  ``None`` (the slot was reused meanwhile) is answered 429 by the
+    caller.  The lease is given back on ``None`` and on any failure.
+    """
+    try:
+        if not lease.keep():
+            lease.give_back()
+            return None
+        response = StreamingHttpResponse(SlotStream(entries, lease), content_type='application/zip')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response
+    except BaseException:
+        lease.give_back()
+        raise

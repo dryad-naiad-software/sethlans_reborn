@@ -76,7 +76,6 @@ import { CONTAINER_CONTENT_TYPES } from './render-payload.util';
 export class AnimationVideoPlayerComponent {
   @Input() anim!: Animation;
   @Output() retryRequested = new EventEmitter<void>();
-  @Output() downloadRequested = new EventEmitter<void>();
 
   get videoMimeType(): string {
     const container = this.anim.video_settings?.container ?? 'mp4';

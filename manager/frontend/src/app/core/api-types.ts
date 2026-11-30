@@ -85,7 +85,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Download a zip archive of all completed frame output files for this animation. */
+        /** @description The animation's DONE frames as a streamed zip, every frame checked first (VO-ZIP-1..3). */
         get: operations["animations_download_retrieve"];
         put?: never;
         post?: never;
@@ -1985,6 +1985,8 @@ export interface components {
         BlenderBuildState: {
             /** @description 202: 'queued' or 'fetching' (ask again later). 404: 'failed' or 'not_wanted' (fetch the build elsewhere); the archive route answers 404 'not_ready' when no READY build with its file exists. */
             status: string;
+            /** @description 202 only: seconds (2-60) to wait before asking again, from what the manager is doing (checking a file already in place: short; downloading: from its progress). The Retry-After header carries the same value. */
+            retry_after?: number;
         };
         CardActionDetail: {
             detail: string;
@@ -4014,13 +4016,35 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The animation's DONE frames as a streamed zip. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Animation"];
+                    "application/zip": string;
                 };
+            };
+            /** @description {"error": "No completed frames available for download."} */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "A frame file of this animation is missing or unreadable ..."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "Too many zip downloads at once; try again shortly."} */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4471,9 +4495,11 @@ export interface operations {
                     "application/json": components["schemas"]["BlenderBuildMetadata"];
                 };
             };
-            /** @description The manager is fetching the build. */
+            /** @description The manager is fetching the build; ask again after retry_after seconds. */
             202: {
                 headers: {
+                    /** @description Seconds (2-60) to wait before asking again; the same value as retry_after. */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

@@ -74,7 +74,7 @@ function createComponent(
   dialogData: JobResultDialogData,
   jobServiceSpy: jasmine.SpyObj<JobService>,
 ): JobResultDialogComponent {
-  const mockAnimationService = jasmine.createSpyObj('AnimationService', ['download']);
+  const mockAnimationService = jasmine.createSpyObj('AnimationService', ['retryVideo', 'downloadUrl', 'downloadVideoUrl']);
   const mockDialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
 
   TestBed.configureTestingModule({

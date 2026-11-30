@@ -102,8 +102,9 @@ export class AnimationService {
     return this.http.post<Animation>(`${this.baseUrl}/`, data);
   }
 
-  download(id: number): Observable<Blob> {
-    return this.http.get(`${this.baseUrl}/${id}/download/`, { responseType: 'blob' });
+  /** A plain link to the frames zip (session cookie, never a blob: VO-ZIP-5). */
+  downloadUrl(id: number): string {
+    return `${this.baseUrl}/${id}/download/`;
   }
 
   pause(id: number): Observable<{ paused: number }> {
@@ -126,7 +127,8 @@ export class AnimationService {
     return this.http.post<{ status: string }>(`${this.baseUrl}/${id}/retry-video/`, {});
   }
 
-  downloadVideo(id: number): Observable<Blob> {
-    return this.http.get(`${this.baseUrl}/${id}/download-video/`, { responseType: 'blob' });
+  /** A plain link to the assembled video (VO-ZIP-5). */
+  downloadVideoUrl(id: number): string {
+    return `${this.baseUrl}/${id}/download-video/`;
   }
 }
