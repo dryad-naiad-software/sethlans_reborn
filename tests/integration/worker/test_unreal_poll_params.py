@@ -12,7 +12,7 @@ cards in use (``unreal_cards.current_keys``) are the two fake cards.
 """
 import pytest
 
-from sethlans_worker_agent import config_unreal, job_processor
+from sethlans_worker_agent import config_unreal, job_processor, system_monitor
 from sethlans_worker_agent.cards import unreal_cards
 from tests._unreal_worker_state import (  # noqa: F401
     BUILD_58, enable_unreal, reachable, unreal_runtime_reset,
@@ -41,6 +41,7 @@ def _blenders(mocker):
         'sethlans_worker_agent.job_processor.tool_manager_instance.scan_for_local_blenders',
         return_value=[{'version': '4.2.1'}, {'version': '4.5.0'}],
     )
+    mocker.patch.object(system_monitor, '_answered_blenders', frozenset({'4.2.1', '4.5.0'}))  # the manager knows both (#400)
     saved = job_processor._capacity
     yield
     job_processor._capacity = saved

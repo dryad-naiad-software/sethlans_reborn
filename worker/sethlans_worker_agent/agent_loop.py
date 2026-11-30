@@ -100,6 +100,8 @@ def _run_loop_iteration(worker_id):
     if not is_busy:
         version_sync.process_pending_downloads()
         version_sync.process_pending_removals(active_jobs)
+        # A Blender installed in this pass reaches the manager before the poll can claim a job for it (#400).
+        system_monitor.report_new_installs(is_busy=is_busy, active_jobs=active_jobs)
 
     skip_wait = agent._should_skip_polling()
     if skip_wait is not None:

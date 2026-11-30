@@ -24,6 +24,7 @@ from sethlans_worker_agent import version_sync
 from sethlans_worker_agent.cards import choice as card_choice
 from sethlans_worker_agent.cards import payload as card_payload
 from sethlans_worker_agent.cards import remote as card_remote
+from sethlans_worker_agent.tool_manager import tool_manager_instance
 
 # Re-export hardware detection functions for backward compatibility
 from sethlans_worker_agent.hardware_detection import (  # noqa: F401
@@ -46,6 +47,11 @@ WORKER_ID = None
 # Tracks whether all required versions are installed and the worker
 # is ready to poll for jobs. Set after successful registration download.
 _versions_ready = False
+
+# #400, main loop thread only: the Blender versions in the last heartbeat the manager answered (what
+# its claim check accepts; kept when a later heartbeat goes unanswered), and whether the last one was.
+_answered_blenders = frozenset()
+_last_heartbeat_answered = False
 
 
 def _get_ui_cert_fingerprint():
@@ -100,6 +106,42 @@ def _add_active_job_ids(payload):
         payload['active_job_ids'] = sorted(job_processor.get_unfinished_job_ids())
     except Exception:
         logger.exception("Could not list unfinished jobs for the heartbeat.")
+
+
+def _note_reported(payload, answered):
+    """Remember what this heartbeat told the manager about Blender (#400)."""
+    global _answered_blenders, _last_heartbeat_answered
+    _last_heartbeat_answered = answered
+    blenders = (payload.get('available_tools') or {}).get('blender')
+    if answered and blenders is not None:
+        _answered_blenders = frozenset(blenders)
+
+
+def reported_blender_versions():
+    """The Blender versions the manager's claim check accepts: the last answered heartbeat's (#400).
+
+    The poll advertises only installed versions in this set, so it never offers a job whose claim
+    would be refused. Empty before the first answered heartbeat.
+    """
+    return _answered_blenders
+
+
+def report_new_installs(is_busy=False, active_jobs=None):
+    """Send a heartbeat now when an installed Blender is not yet known to the manager (#400).
+
+    The poll leaves such a version out (``reported_blender_versions``), so an install in this loop
+    pass (version sync after the heartbeat, or a queued download) would wait a pass for its jobs;
+    this resend lets this pass's poll offer it. Nothing is sent when the last heartbeat got no
+    answer: the next pass's heartbeat carries the list. Returns True when the heartbeat was sent.
+    """
+    if not WORKER_ID or not _last_heartbeat_answered:
+        return False
+    new = {b['version'] for b in tool_manager_instance.scan_for_local_blenders()} - _answered_blenders
+    if not new:
+        return False
+    logger.info(f"Telling the manager about newly installed Blender {', '.join(sorted(new))} before polling.")
+    send_heartbeat(is_busy=is_busy, active_jobs=active_jobs)
+    return True
 
 
 def _process_heartbeat_versions(response_data, is_busy=False, active_jobs=None):
@@ -184,6 +226,7 @@ def register_with_manager():
         return None
 
     logger.info(f"Heartbeat successful. Worker is registered as ID: {WORKER_ID}")
+    _note_reported(payload, answered=True)
 
     card_choice.apply_manager_dismissals(response_data)  # FR-CR-6, from this authenticated answer only
 
@@ -237,6 +280,7 @@ def send_heartbeat(is_busy=False, active_jobs=None):
     card_payload.add_to(payload)
 
     response_data = api_handler.send_authenticated_heartbeat(payload)
+    _note_reported(payload, answered=bool(response_data))  # before version sync installs anything
     if response_data:
         card_choice.apply_manager_dismissals(response_data)
         ready = _process_heartbeat_versions(

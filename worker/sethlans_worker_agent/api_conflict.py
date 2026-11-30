@@ -29,7 +29,8 @@ class JobNoLongerAssigned(Exception):
         self.reason = reason
 
 
-def _reason(response):
+def conflict_reason(response):
+    """The manager's reason from a 4xx JSON body (``error`` or ``detail``), or '' (#400 uses it for claims)."""
     try:
         body = response.json()
     except ValueError:
@@ -52,6 +53,6 @@ def is_job_conflict(response, job_id, action):
     logger.info(
         "Manager rejected the %s for job %s: the job was canceled, "
         "requeued or reassigned meanwhile. %s",
-        action, job_id, _reason(response),
+        action, job_id, conflict_reason(response),
     )
     return True
