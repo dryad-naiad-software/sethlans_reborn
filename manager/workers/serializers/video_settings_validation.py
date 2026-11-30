@@ -2,10 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared video_settings validation logic for the Animation serializer.
+Shared video_settings validation logic for animation videos.
 
 Split out of ``animations.py`` to keep that file under the 300-line cap.
-Public callables are imported by ``animations.AnimationSerializer``:
+Public callables are used by ``animation_videos.validated_video_settings``
+(animation create and ``POST /api/animation-videos/``) and by
+``animations.AnimationSerializer``:
 
 - ``validate_video_settings_create_guard`` — defensive create-time guard
   that rejects video_settings while FFmpeg is not yet ready
@@ -13,9 +15,9 @@ Public callables are imported by ``animations.AnimationSerializer``:
 - ``expand_and_validate_video_settings`` — preset expansion + format
   compatibility + framerate range checks; mutates and returns the dict.
 - ``raise_video_settings_immutable`` — builds the closed-vocab DRF error
-  for the post-create immutability rule (spec FR §135-138,
-  ``code="video_settings_immutable"`` propagated to the leaf
-  ``ErrorDetail``).
+  refusing ``video_settings`` on an animation update (video-output
+  VO-VID-3; ``code="video_settings_immutable"`` propagated to the leaf
+  ``ErrorDetail``, whose text names ``/api/animation-videos/``).
 """
 
 from rest_framework import serializers
@@ -84,6 +86,9 @@ def expand_and_validate_video_settings(video_settings, file_format, require_fram
         raise serializers.ValidationError(
             {"video_settings": "The 'preset' key is required."}
         )
+    # Each name is checked as text before any lookup: a list or object is a 400, not a TypeError.
+    if not isinstance(preset, str):
+        raise serializers.ValidationError({"video_settings": "The 'preset' must be text."})
 
     if preset != 'custom':
         _expand_preset(video_settings, preset)
@@ -131,11 +136,11 @@ def _validate_custom_settings(video_settings):
     """Validate custom mode container, codec, and crf values."""
     container = video_settings.get('container')
     codec = video_settings.get('codec')
-    if container not in VIDEO_CONTAINERS:
+    if not isinstance(container, str) or container not in VIDEO_CONTAINERS:
         raise serializers.ValidationError(
             {"video_settings": f"Invalid container '{container}'."}
         )
-    if codec not in VIDEO_CODECS:
+    if not isinstance(codec, str) or codec not in VIDEO_CODECS:
         raise serializers.ValidationError(
             {"video_settings": f"Invalid codec '{codec}'."}
         )
@@ -154,14 +159,20 @@ def _validate_custom_settings(video_settings):
         )
 
 
+VIDEO_SETTINGS_IMMUTABLE = (
+    "An animation's video settings cannot be changed; make another video "
+    "with POST /api/animation-videos/."
+)
+
+
 def raise_video_settings_immutable():
-    """Raise the closed-vocab DRF error for the immutability rule.
+    """Raise the closed-vocab DRF error refusing ``video_settings`` on an update (VO-VID-3).
 
     ``serializers.ValidationError(detail=dict, code=...)`` silently drops
     the ``code`` kwarg (DRF wraps the leaves with
-    ``ErrorDetail(... code='invalid')``).  Per spec FR §131 the frontend
-    matches on the leaf string, but any future API consumer (mobile, CLI,
-    integration tests) that introspects
+    ``ErrorDetail(... code='invalid')``).  The frontend shows the leaf
+    text, but any API consumer (mobile, CLI, integration tests) that
+    introspects
     ``response.data['video_settings'][0].code`` needs the code propagated
     to the leaf — so we construct the ``ErrorDetail`` ourselves with the
     closed-vocab code attached.
@@ -169,7 +180,7 @@ def raise_video_settings_immutable():
     raise serializers.ValidationError({
         "video_settings": [
             serializers.ErrorDetail(
-                "video_settings_immutable",
+                VIDEO_SETTINGS_IMMUTABLE,
                 code="video_settings_immutable",
             ),
         ],

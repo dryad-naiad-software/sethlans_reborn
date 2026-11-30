@@ -8,6 +8,7 @@ from .projects import Project, Asset
 from .workers import Worker
 from .jobs import JobStatus, TiledJobStatus, TiledJob, Job
 from .animations import AnimationFrameStatus, Animation, AnimationFrame
+from .animation_videos import AnimationVideo
 from .queue_setting import QueueSetting
 from .manager_settings import ManagerSettings
 from .yield_events import WorkerYieldEvent
@@ -21,7 +22,7 @@ __all__ = [
     "Project", "Asset",
     "Worker",
     "JobStatus", "TiledJobStatus", "TiledJob", "Job",
-    "AnimationFrameStatus", "Animation", "AnimationFrame",
+    "AnimationFrameStatus", "Animation", "AnimationFrame", "AnimationVideo",
     "QueueSetting",
     "ManagerSettings",
     "WorkerYieldEvent",

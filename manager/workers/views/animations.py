@@ -6,21 +6,22 @@ import logging
 import os
 
 from django.db import transaction
-from django.db.models import Count, IntegerField, OuterRef, Subquery, Value
+from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery, Value
 from django.db.models.functions import Coalesce
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema, extend_schema_view
-from rest_framework import viewsets
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
+from rest_framework import status, viewsets
+from rest_framework.response import Response
 
 from .. import tiling
 from ..constants import FORMAT_EXTENSIONS, RenderEngine, RenderSettings, TilingConfiguration
-from ..models import Animation, AnimationFrame, AnimationFrameStatus, Job, JobStatus
+from ..models import Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, Job, JobStatus
 from ..parent_dispatch import dispatch_animation
 from ..permissions import IsAdmin
 from ..serializers import AnimationSerializer
 from ..serializers.validation_utils import blender_has_cycles_feature_set
+from ..services.animation_delete import delete_animation
 from .animation_downloads import AnimationDownloadsMixin
-from .animation_video_actions import AnimationVideoActionsMixin
 from .cascade_actions import CascadeChildActionsMixin
 
 logger = logging.getLogger(__name__)
@@ -39,13 +40,14 @@ def _done_count(model, done_status):
     create=extend_schema(tags=['Management UI']),
     update=extend_schema(tags=['Management UI']),
     partial_update=extend_schema(tags=['Management UI']),
-    destroy=extend_schema(tags=['Management UI']),
+    destroy=extend_schema(tags=['Management UI'], responses={
+        204: None, 409: OpenApiResponse(description='{"error": "A video of this animation is still being built; ..."}')}),
     pause=extend_schema(tags=['Management UI']),
     unpause=extend_schema(tags=['Management UI']),
     requeue=extend_schema(tags=['Management UI']),
 )
 class AnimationViewSet(
-    AnimationDownloadsMixin, AnimationVideoActionsMixin, CascadeChildActionsMixin, viewsets.ModelViewSet,
+    AnimationDownloadsMixin, CascadeChildActionsMixin, viewsets.ModelViewSet,
 ):
     """
     API endpoint for creating and managing multi-frame animation jobs.
@@ -75,8 +77,15 @@ class AnimationViewSet(
             'project', 'project__blender_version', 'asset', 'asset__project',
             'blender_version', 'asset__project__blender_version',
         ).prefetch_related(
-            'frames'
+            'frames', Prefetch('videos', queryset=AnimationVideo.objects.order_by('id')),
         ).order_by('-submitted_at')
+
+    def destroy(self, request, *args, **kwargs):
+        """Delete the animation with its rows locked in the shared order first (VO-VID lock rule)."""
+        refused = delete_animation(self.get_object())
+        if refused is not None:
+            return Response({'error': refused.message}, status=refused.status)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @transaction.atomic
     def perform_create(self, serializer):
@@ -84,7 +93,11 @@ class AnimationViewSet(
         Spawns individual `Job` objects for each frame of the animation after the parent
         `Animation` object is created. Handles both standard and tiled animations.
         """
+        # VO-VID-3: the first video's settings become its own row, in this transaction.
+        video_settings = serializer.validated_data.pop('video_settings', None)
         animation = serializer.save()
+        if video_settings is not None:
+            AnimationVideo.objects.create(animation=animation, settings=video_settings)
         logger.info(f"Created new animation '{animation.name}' (ID: {animation.id}). Spawning jobs...")
 
         # Prepare the base render settings that will be injected into child jobs.

@@ -109,6 +109,20 @@ def animation_video_upload_path(instance, filename):
     return f'assets/{project_short_id}/outputs/{anim_dir}/video/{filename}'
 
 
+# ``animation_video_upload_path`` above is no longer used by any model; it
+# stays defined because migration 0014 imports it by name.
+
+
+def animation_video_name(animation, video_id, container):
+    """VO-VID-10: the manager-made storage name of one video of ``animation``.
+
+    ``assets/<project uuid>/outputs/<slug>-<animation id>/videos/<video id>/<slug>.<container>``;
+    a retry of the same video reuses it.
+    """
+    slug = slugify(animation.name) or 'animation'
+    return f'assets/{animation.project_id}/outputs/{slug}-{animation.pk}/videos/{video_id}/{slug}.{container}'
+
+
 def thumbnail_upload_path(instance, filename):
     """
     Generates a descriptive upload path for a thumbnail.

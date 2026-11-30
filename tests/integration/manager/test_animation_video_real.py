@@ -26,7 +26,7 @@ from workers import video_assembler
 from workers.video_ffmpeg import build_probe_command, resolve_ffmpeg_executable, run_ffmpeg_output
 from workers.video_probe import FrameProbe
 
-from .animation_video_helpers import assemble, created, done_frames
+from .animation_video_helpers import assemble, created, done_frames, video_of
 
 pytestmark = [
     pytest.mark.django_db,
@@ -65,9 +65,9 @@ def test_vo_enc_ntsc_mp4_from_odd_frames_is_cropped_exact_and_renamed(admin_clie
         written.update(path=cmd[-1], identity=(status.st_ino, status.st_dev))
         return result
     with mock.patch.object(video_assembler, 'run_ffmpeg', run):
-        animation = assemble(animation)
-    assert (animation.video_status, animation.video_error) == ('DONE', '')
-    stored = os.path.join(str(media), *animation.video_file.name.split('/'))
+        video = assemble(video_of(animation))
+    assert (video.status, video.error) == ('DONE', '')
+    stored = os.path.join(str(media), *video.file.name.split('/'))
     status = os.stat(stored)
     assert (status.st_ino, status.st_dev) == written['identity'] and not os.path.exists(written['path'])
     assert os.listdir(media / '.video-build') == []

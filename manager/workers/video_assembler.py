@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Video assembly engine for animations (video-output spec VO-ENC-1..3,
-VO-ENC-8, VO-VID-12).
+VO-ENC-8, VO-VID-9, VO-VID-10, VO-VID-12).
 
 Runs ffmpeg in a background thread to assemble rendered frames into a
 video file.  A concurrency semaphore (shared with the sequence builds)
@@ -23,19 +23,24 @@ A build:
 3. runs ffmpeg into ``out.<container>`` in that folder (no wall-clock
    limit; a stall watchdog);
 4. renames the result to its storage name with ``os.replace`` (never read
-   into memory) and records it with ``update()`` under the Animation row
-   lock; the build folder is removed in ``finally``.  Until each video has
-   its own record (chunk 4), the storage name carries the build folder's
-   hex (``<slug>-<hex>.<container>`` in the ``animation_video_upload_path``
-   folder), so a build never overwrites a file a DONE row points to; the
-   previous file is removed only after the row update commits.  A row no
-   longer ASSEMBLING loses only this build's own file.
+   into memory) under ``animation_video_name`` (VO-VID-10:
+   ``.../videos/<video id>/<slug>.<container>``, the same name on a
+   retry) and records it; the build folder is removed in ``finally``.
+
+Each build makes one ``AnimationVideo`` (VO-VID-9).  Every status write is
+a short transaction that first locks the Animation row (``lock_parent``,
+the VO-VID lock rule) and then updates the video row only while it is
+still ASSEMBLING (``QuerySet.update()``, never ``save()``).  When the final
+write changes no row (the video or its animation was deleted meanwhile),
+the moved file is removed again, only while it is still this build's own
+file, and an INFO line is logged.
 
 A run stopped with the manager (``FFmpegStopped``) is not a failure: the
 row stays ASSEMBLING and the next start's reset marks it interrupted.  An
 unexpected error stores only its class name; the details go to the log.
-
-All database writes are ``QuerySet.update()`` (no ``post_save``).
+The ERROR write is tried up to ``FAIL_ATTEMPTS`` times, so one database
+error does not leave the row ASSEMBLING (and its animation blocked) until
+the next start.
 """
 
 import logging
@@ -43,20 +48,23 @@ import os
 import threading
 
 from django.conf import settings
-from django.db import transaction
-from django.utils.text import slugify
+from django.db import DatabaseError, transaction
+from django.utils import timezone
 
 from .constants import FORMAT_EXTENSIONS, RenderSettings, TilingConfiguration
 from .constants_video import VideoStatus
-from .models.upload_paths import animation_video_upload_path
+from .models.upload_paths import animation_video_name
 from .models.upload_paths_sequence import checked_path
 from .parent_status import lock_parent
-from .services import media_remove
-from .video_build_files import StoreError, move_into_media, new_build_folder, remove_build_folder
+from .video_build_files import (
+    StoreError, is_same_file, move_into_media, new_build_folder, remove_build_folder, remove_stored_video,
+)
 from .video_ffmpeg import FFmpegStopped, build_ffmpeg_command, run_ffmpeg
 from .video_sequence_frames import FrameError, link_frame
 
 logger = logging.getLogger(__name__)
+
+FAIL_ATTEMPTS = 3
 
 _max_concurrent = getattr(settings, 'SETHLANS_MAX_CONCURRENT_ASSEMBLIES', 2)
 _assembly_semaphore = threading.Semaphore(_max_concurrent)
@@ -115,101 +123,114 @@ def link_frames(paths, folder, extension):
     return os.path.join(folder, f'frame_%06d{extension}')
 
 
-def assemble_animation_video(animation_id):
-    """
-    Assemble rendered frames into a video file using ffmpeg.
+def start_build(video_id):
+    """Start the build thread of the video ``video_id``."""
+    threading.Thread(
+        target=assemble_animation_video, args=(video_id,), daemon=True, name=f'animation-video-{video_id}',
+    ).start()
 
-    This function is intended to run in a background daemon thread.
-    It acquires the concurrency semaphore, builds the video and records
-    the result.
 
-    Args:
-        animation_id: Primary key of the Animation to assemble.
+def schedule_build(video_id):
+    """Start the build of ``video_id`` once the current transaction commits (``robust``, #225)."""
+    transaction.on_commit(lambda: start_build(video_id), robust=True)
+
+
+def assemble_animation_video(video_id):
     """
-    from .models import Animation
+    Build the ``AnimationVideo`` ``video_id`` from its animation's frames.
+
+    Runs in a background daemon thread.  It acquires the concurrency
+    semaphore, builds the video and records the result.
+    """
+    from .models import AnimationVideo
     from .services import parts_check
 
-    try:
-        animation = Animation.objects.select_related('project').get(pk=animation_id)
-    except Animation.DoesNotExist:
-        logger.error("Animation %d not found for video assembly.", animation_id)
+    video = AnimationVideo.objects.select_related('animation__project').filter(pk=video_id).first()
+    if video is None:
+        logger.error("Animation video %d not found for video assembly.", video_id)
         return
 
     # Check ffmpeg availability via the parts-check (authoritative).
     if parts_check.get_status('ffmpeg').status != 'ready':
-        _fail(animation_id, 'FFmpeg is not available on this system.')
+        _fail(video, 'FFmpeg is not available on this system.')
         return
 
     try:
         with _assembly_semaphore:
-            _run_assembly(animation)
+            _run_assembly(video)
     except Exception:
-        logger.exception("Unexpected error in video assembly for animation %d.", animation_id)
+        logger.exception("Unexpected error in the build of animation video %d.", video_id)
 
 
-def _fail(animation_id, message):
-    from .models import Animation
-    Animation.objects.filter(pk=animation_id).update(video_status=VideoStatus.ERROR, video_error=message[:2000])
+def _assembling(video):
+    """VO-VID-9: lock the Animation row, then the video row's queryset while it is ASSEMBLING."""
+    from .models import Animation, AnimationVideo
+    lock_parent(Animation, video.animation_id)
+    return AnimationVideo.objects.filter(pk=video.pk, status=VideoStatus.ASSEMBLING)
 
 
-def _build(animation, folder):
+def _fail(video, message):
+    """Record the failure (ASSEMBLING rows only); a database error is retried, then logged."""
+    for attempt in range(1, FAIL_ATTEMPTS + 1):
+        try:
+            with transaction.atomic():
+                _assembling(video).update(status=VideoStatus.ERROR, error=message[:2000])
+            return
+        except DatabaseError:
+            if attempt == FAIL_ATTEMPTS:
+                logger.exception("Animation video %d could not be marked failed; it stays ASSEMBLING "
+                                 "until the next start.", video.pk)
+                return
+            logger.warning("Marking animation video %d failed hit a database error; trying again.", video.pk)
+
+
+def _build(video, folder):
     """Steps 1-3 in ``folder``; returns the path of the finished video."""
+    animation = video.animation
     output_format = (animation.render_settings or {}).get(RenderSettings.IMAGE_FILE_FORMAT, 'PNG')
     if output_format not in FORMAT_EXTENSIONS:
         raise VideoBuildError(f"Unknown output format '{output_format}'.")
     pattern = link_frames(frame_files(animation), folder, FORMAT_EXTENSIONS[output_format])
-    output_path = os.path.join(folder, f"out.{animation.video_settings['container']}")
+    output_path = os.path.join(folder, f"out.{video.settings['container']}")
     try:
-        cmd = build_ffmpeg_command(pattern, output_path, animation.video_settings)
+        cmd = build_ffmpeg_command(pattern, output_path, video.settings)
     except ValueError as exc:
         raise VideoBuildError(str(exc)) from None
-    success, error_msg = run_ffmpeg(cmd, f"animation {animation.pk}")
+    success, error_msg = run_ffmpeg(cmd, f"animation {animation.pk} video {video.pk}")
     if not success:
         raise VideoBuildError(error_msg)
     return output_path
 
 
-def _remove(name):
-    try:
-        media_remove.remove_file(name)
-    except ValueError as exc:
-        logger.warning("Could not remove %s: %s", name, exc)
-
-
-def _store(animation, output_path, build_name):
-    """Step 4: move the video into storage under a name of its own and record it."""
-    from .models import Animation
-    container = animation.video_settings['container']
-    name = animation_video_upload_path(animation, f"{slugify(animation.name) or 'animation'}-{build_name}.{container}")
-    move_into_media(output_path, name)
+def _store(video, output_path):
+    """Step 4: move the video into storage under its VO-VID-10 name and record it."""
+    name = animation_video_name(video.animation, video.pk, video.settings['container'])
+    identity = move_into_media(output_path, name)
     with transaction.atomic():
-        lock_parent(Animation, animation.pk)
-        mine = Animation.objects.filter(pk=animation.pk, video_status=VideoStatus.ASSEMBLING)
-        old = mine.values_list('video_file', flat=True).first()
-        done = mine.update(video_file=name, video_status=VideoStatus.DONE, video_error='')
-        if done and old and old != name:
-            transaction.on_commit(lambda: _remove(old), robust=True)
+        done = _assembling(video).update(
+            file=name, status=VideoStatus.DONE, error='', completed_at=timezone.now())
     if not done:
-        logger.info("Animation %d is no longer assembling its video; removing the new file %s.", animation.pk, name)
-        _remove(name)
+        logger.info("Animation video %d is no longer assembling; removing its new file %s.", video.pk, name)
+        if is_same_file(name, identity):
+            remove_stored_video(name)
         return
-    logger.info("Video assembly complete for animation %d.", animation.pk)
+    logger.info("Video %d of animation %d is built.", video.pk, video.animation_id)
 
 
-def _run_assembly(animation):
+def _run_assembly(video):
     """Core assembly logic, called while holding the semaphore."""
     folder_name = None
     try:
         folder_name, folder = new_build_folder()
-        _store(animation, _build(animation, folder), folder_name)
+        _store(video, _build(video, folder))
     except FFmpegStopped:
-        logger.info("Video assembly for animation %d stopped with the manager; it stays ASSEMBLING.", animation.pk)
+        logger.info("The build of animation video %d stopped with the manager; it stays ASSEMBLING.", video.pk)
     except (VideoBuildError, StoreError) as exc:
-        logger.warning("Video assembly for animation %d failed: %s", animation.pk, exc)
-        _fail(animation.pk, str(exc))
+        logger.warning("The build of animation video %d failed: %s", video.pk, exc)
+        _fail(video, str(exc))
     except Exception as exc:
-        logger.exception("Error during video assembly for animation %d.", animation.pk)
-        _fail(animation.pk, f"The build failed ({type(exc).__name__}).")
+        logger.exception("Error during the build of animation video %d.", video.pk)
+        _fail(video, f"The build failed ({type(exc).__name__}).")
     finally:
         if folder_name is not None:
             remove_build_folder(folder_name)

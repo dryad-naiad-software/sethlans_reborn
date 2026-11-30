@@ -20,7 +20,7 @@ import pytest
 
 from workers.constants import TilingConfiguration
 from workers.models import (
-    Animation, AnimationFrame, AnimationFrameStatus, Job, JobStatus,
+    Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, Job, JobStatus,
 )
 
 ANIMATIONS_URL = '/api/animations/'
@@ -37,8 +37,8 @@ def _untiled(project, asset, name, frames=3):
         project=project, asset=asset, name=name,
         output_file_pattern='//render/f_####.png',
         start_frame=1, end_frame=frames,
-        video_settings=VIDEO_SETTINGS, video_status='PENDING',
     )
+    AnimationVideo.objects.create(animation=anim, settings=VIDEO_SETTINGS)
     jobs = [
         Job.objects.create(
             name=f'{name}_F{n}', asset=asset, animation=anim,
@@ -69,6 +69,10 @@ def _tiled(admin_client, project, asset, name):
     anim = Animation.objects.get(name=name)
     f1, f2 = anim.frames.order_by('frame_number')
     return anim, f1, f2
+
+
+def _video_status(anim):
+    return AnimationVideo.objects.get(animation=anim).status
 
 
 def _tiles(frame):
@@ -112,7 +116,7 @@ class TestUntiledAnimationFrameFailure:
         assert '1 of 3 frames did not complete (1 failed)' in anim.error_message
         assert 'segfault in frame 2' in anim.error_message
         # Partial success never assembles a video with missing frames.
-        assert anim.video_status == 'PENDING'
+        assert _video_status(anim) == 'PENDING'
 
     def test_requeue_failed_frame_then_done(self, admin_client, project, asset):
         anim, jobs = _untiled(project, asset, 'UnFail003')
@@ -132,7 +136,7 @@ class TestUntiledAnimationFrameFailure:
         _set(retry, JobStatus.DONE)
         anim.refresh_from_db()
         assert anim.status == JobStatus.DONE
-        assert anim.video_status == 'ASSEMBLING'
+        assert _video_status(anim) == 'ASSEMBLING'
 
     def test_cascade_requeue_returns_animation_to_active(
         self, admin_client, project, asset,
@@ -158,7 +162,7 @@ class TestUntiledAnimationFrameFailure:
         assert anim.status == JobStatus.DONE
         assert anim.total_render_time_seconds == 6
         assert anim.error_message == ''
-        assert anim.video_status == 'ASSEMBLING'
+        assert _video_status(anim) == 'ASSEMBLING'
 
 
 @pytest.mark.django_db

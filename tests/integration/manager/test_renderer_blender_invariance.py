@@ -52,6 +52,14 @@ their interior borders were edited by hand from ``0.5`` to ``0.50078125``
 (x, 320.5 / 640) and ``0.5010416666666667`` (y, 240.5 / 480), 48 values in
 the ``admin_job_list``, ``poll_with_available_versions`` and
 ``poll_worker_params`` captures; nothing else in the snapshot changed.
+
+Documented removal (video-output VO-VID-2, VO-VID-3): each animation video
+is its own ``AnimationVideo`` record, so an animation no longer has
+``video_settings``, ``video_status``, ``video_file`` or ``video_error``
+(``video_settings`` is write-only on create).  Those four keys were
+deleted by hand from the ``animation_create`` and ``animation_create_tiled``
+captures; nothing else in the snapshot changed.  The new ``videos`` list is
+stripped through ``NEW_KEYS_BY_KIND``.
 """
 
 import json

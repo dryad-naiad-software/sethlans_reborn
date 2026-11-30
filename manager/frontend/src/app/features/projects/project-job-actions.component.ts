@@ -10,7 +10,7 @@ import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { Observable, filter, switchMap } from 'rxjs';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
-import { AnimationService } from '../../core/services/animation.service';
+import { AnimationService, animationVideoErrorText } from '../../core/services/animation.service';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 import { JobTableRow } from './project-jobs-table.util';
 
@@ -221,7 +221,9 @@ export class ProjectJobActionsComponent {
         this.snackBar.open(`${typeLabel.charAt(0).toUpperCase() + typeLabel.slice(1)} deleted`, 'Dismiss', { duration: 3000 });
         this.deleted.emit();
       },
-      error: () => this.snackBar.open(`Failed to delete ${typeLabel}`, 'Dismiss', { duration: 5000 }),
+      // The server's {"error"} text, e.g. a 409 while a video of the animation builds.
+      error: (err: unknown) => this.snackBar.open(
+        animationVideoErrorText(err, `Failed to delete ${typeLabel}`), 'Dismiss', { duration: 5000 }),
     });
   }
 

@@ -11,10 +11,10 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { JobService, Job } from '../../core/services/job.service';
 import { TiledJob } from '../../core/services/tiled-job.service';
 import { Animation, AnimationService } from '../../core/services/animation.service';
-import { parseRenderSettings, framerateText } from './render-payload.util';
+import { parseRenderSettings } from './render-payload.util';
 import { JobPrefillData } from './job-create-form.types';
 import { AnimationFilmstripComponent } from './animation-filmstrip.component';
-import { AnimationVideoPlayerComponent } from './animation-video-player.component';
+import { AnimationVideosComponent } from './animation-videos.component';
 import { ImagePreviewComponent } from './image-preview.component';
 import { FilmstripFrame, fromAnimationFrame, fromJob } from './filmstrip-frame';
 import { formatTime } from './project-jobs-table.util';
@@ -32,7 +32,7 @@ export interface JobResultDialogData {
   standalone: true,
   imports: [
     MatDialogModule, MatButtonModule, MatIconModule, MatSnackBarModule,
-    MatProgressSpinnerModule, AnimationFilmstripComponent, AnimationVideoPlayerComponent,
+    MatProgressSpinnerModule, AnimationFilmstripComponent, AnimationVideosComponent,
     ImagePreviewComponent,
   ],
   template: `
@@ -67,10 +67,7 @@ export interface JobResultDialogData {
             </div></div>
         }}
         @case ('animation') { @if (data.animation; as anim) {
-          @if (anim.video_status === 'ASSEMBLING' || anim.video_status === 'DONE' || anim.video_status === 'ERROR') {
-            <app-animation-video-player [anim]="anim"
-              (retryRequested)="onRetryVideo()" />
-          } @else if (loadingFrames) {
+          @if (loadingFrames) {
             <div class="loading-frames"><mat-spinner diameter="32" /></div>
           } @else {
             <div class="image-container">
@@ -89,8 +86,8 @@ export interface JobResultDialogData {
               <span>Engine: {{ anim.render_engine }}</span><span>Device: {{ anim.render_device }}</span>
               <span>Time: {{ formatTime(anim.total_render_time_seconds) }}</span><span>Resolution: {{ animParsed.resolutionX }}x{{ animParsed.resolutionY }}</span>
               <span>Samples: {{ animParsed.samples }}</span>
-              @if (anim.video_settings) {<span>Video: {{ anim.video_settings.container }} ({{ anim.video_settings.codec }}) {{ framerateText(anim.video_settings.framerate) }} fps</span>}
             </div></div>
+          <app-animation-videos [animation]="anim" />
         }}
       }
     </mat-dialog-content>
@@ -99,11 +96,6 @@ export interface JobResultDialogData {
         <mat-icon>replay</mat-icon> Re-render
       </button>
       @if (data.type === 'animation') { @if (data.animation; as anim) {
-        @if (anim.video_status === 'DONE') {
-          <a mat-stroked-button class="download-video" [href]="animationService.downloadVideoUrl(anim.id)" download>
-            <mat-icon>movie</mat-icon> Download Video
-          </a>
-        }
         <a mat-stroked-button class="download-frames" [href]="animationService.downloadUrl(anim.id)" download>
           <mat-icon>archive</mat-icon> Download All (ZIP)
         </a>
@@ -142,7 +134,6 @@ export class JobResultDialogComponent {
   filmstripFrames: FilmstripFrame[] = [];
   loadingFrames = false;
   readonly formatTime = formatTime;
-  readonly framerateText = framerateText;
 
   private static readonly noParsed = { samples: undefined, resolutionX: undefined, resolutionY: undefined };
   readonly parsed = this.data.job ? parseRenderSettings(this.data.job.render_settings) : JobResultDialogComponent.noParsed;
@@ -190,14 +181,6 @@ export class JobResultDialogComponent {
   onRerender(): void {
     const prefill = this.buildPrefill();
     this.dialogRef.close({ action: 'rerender', prefill });
-  }
-
-  onRetryVideo(): void {
-    if (!this.data.animation) return;
-    this.animationService.retryVideo(this.data.animation.id).subscribe({
-      next: () => this.snackBar.open('Video assembly restarted', 'Dismiss', { duration: 3000 }),
-      error: () => this.snackBar.open('Failed to retry video assembly', 'Dismiss', { duration: 5000 }),
-    });
   }
 
   private buildPrefill(): JobPrefillData {

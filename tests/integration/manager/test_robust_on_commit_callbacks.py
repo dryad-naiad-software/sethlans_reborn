@@ -9,7 +9,8 @@ A non-robust callback that raises stops the loop: every later callback is
 dropped and the exception escapes into a caller whose write has already
 committed.  The video-assembly thread start and the two thumbnail
 callbacks, the project manifest update and the video retry thread start
-are now registered with ``robust=True`` (as tile assembly already was,
+(``video_assembler.schedule_build``, video-output VO-VID-4..6) are now
+registered with ``robust=True`` (as tile assembly already was,
 #219), so Django logs the error and runs the rest.
 
 The tests need a real commit (``transaction=True``):
@@ -21,9 +22,8 @@ from unittest.mock import MagicMock
 import pytest
 from django.db import transaction
 
-from workers import parent_dispatch, signals, thumbnail_signals
-from workers.views import animation_video_actions
-from workers.models import Animation, AnimationFrame, Job
+from workers import parent_dispatch, signals, thumbnail_signals, video_assembler
+from workers.models import Animation, AnimationFrame, AnimationVideo, Job
 
 VIDEO_SETTINGS = {
     'preset': 'web_h264', 'framerate': 24, 'container': 'mp4',
@@ -59,16 +59,16 @@ def _animation(project, asset, name, **extra):
 def test_failing_video_thread_start_keeps_later_callbacks(mocker, project, asset):
     thread = MagicMock()
     thread.return_value.start.side_effect = RuntimeError('cannot start thread')
-    mocker.patch.object(parent_dispatch.threading, 'Thread', thread)
-    anim = _animation(project, asset, 'RobustVid1',
-                      video_settings=VIDEO_SETTINGS, video_status='PENDING')
+    mocker.patch.object(video_assembler.threading, 'Thread', thread)
+    anim = _animation(project, asset, 'RobustVid1', status='DONE')
+    video = AnimationVideo.objects.create(animation=anim, settings=VIDEO_SETTINGS)
 
     assert _commit_with_later_callback(
-        lambda: parent_dispatch._trigger_video_assembly(anim),
+        lambda: parent_dispatch._trigger_video_assembly(anim.pk),
     )
     thread.return_value.start.assert_called_once()
-    anim.refresh_from_db()
-    assert anim.video_status == 'ASSEMBLING'
+    video.refresh_from_db()
+    assert video.status == 'ASSEMBLING'
 
 
 @pytest.mark.django_db(transaction=True)
@@ -119,15 +119,15 @@ def test_failing_video_retry_thread_start_keeps_later_callbacks(
 ):
     thread = MagicMock()
     thread.return_value.start.side_effect = RuntimeError('cannot start thread')
-    mocker.patch.object(animation_video_actions.threading, 'Thread', thread)
-    anim = _animation(project, asset, 'RobustRetry1',
-                      video_settings=VIDEO_SETTINGS, video_status='ERROR')
+    mocker.patch.object(video_assembler.threading, 'Thread', thread)
+    anim = _animation(project, asset, 'RobustRetry1', status='DONE')
+    video = AnimationVideo.objects.create(animation=anim, settings=VIDEO_SETTINGS, status='ERROR')
     responses = []
 
     assert _commit_with_later_callback(lambda: responses.append(
-        admin_client.post(f'/api/animations/{anim.pk}/retry-video/'),
+        admin_client.post(f'/api/animation-videos/{video.pk}/retry/'),
     ))
     assert responses[0].status_code == 200, responses[0].data
     thread.return_value.start.assert_called_once()
-    anim.refresh_from_db()
-    assert anim.video_status == 'ASSEMBLING'
+    video.refresh_from_db()
+    assert video.status == 'ASSEMBLING'

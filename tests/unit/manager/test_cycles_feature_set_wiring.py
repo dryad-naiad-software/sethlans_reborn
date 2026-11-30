@@ -181,6 +181,7 @@ def _spawn(module, view_class, parent, mocker):
     if hasattr(module, 'AnimationFrame'):
         mocker.patch.object(module, 'AnimationFrame').objects.create.return_value = SimpleNamespace(id=3)
     serializer = MagicMock()
+    serializer.validated_data = {}  # as a real serializer without video settings (no AnimationVideo row)
     serializer.save.return_value = parent
     view_class.perform_create.__wrapped__(view_class(), serializer)
     job_class.objects.bulk_create.assert_called_once()

@@ -2,7 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Issue #295: the reset of interrupted animation videos, without a database.
+Issue #295: the reset of interrupted animation videos, without a database
+(``AnimationVideo`` rows, video-output VO-VID-8).
 
 The gate (management commands never reset; Waitress ``launch()`` and
 runserver's serving process do) runs against the test database in
@@ -16,7 +17,7 @@ import pytest
 from django.db import DatabaseError, OperationalError, ProgrammingError
 
 from workers import animation_video_startup as video_startup
-from workers.models import Animation
+from workers.models import AnimationVideo
 
 
 @pytest.fixture(autouse=True)
@@ -54,29 +55,29 @@ class TestResetInterruptedAssemblies:
 
     @pytest.fixture
     def query(self, mocker):
-        return mocker.patch.object(Animation.objects, 'filter')
+        return mocker.patch.object(AnimationVideo.objects, 'filter')
 
     @pytest.mark.parametrize('error', [OperationalError, ProgrammingError], ids=['operational', 'programming'])
     def test_unmigrated_database_is_skipped_with_a_warning(self, mocker, query, error):
         """No table or column yet (or a locked database): nothing reset, no raise, a warning logged."""
-        query.return_value.update.side_effect = error('no such column: video_status')
+        query.return_value.update.side_effect = error('no such table: workers_animationvideo')
         warn = mocker.patch.object(video_startup.logger, 'warning')
         assert video_startup.reset_interrupted_assemblies() == 0
         warn.assert_called_once()
-        assert 'no such column: video_status' in str(warn.call_args.args[1])
+        assert 'no such table: workers_animationvideo' in str(warn.call_args.args[1])
 
     def test_other_database_errors_are_not_hidden(self, query):
         query.return_value.update.side_effect = DatabaseError('disk I/O error')
         with pytest.raises(DatabaseError):
             video_startup.reset_interrupted_assemblies()
 
-    def test_marks_assembling_rows_error_and_logs_the_count(self, mocker, query):
+    def test_vo_vid_8_marks_assembling_videos_error_and_logs_the_count(self, mocker, query):
         query.return_value.update.return_value = 2
         log = mocker.patch.object(video_startup.logger, 'info')
         assert video_startup.reset_interrupted_assemblies() == 2
-        query.assert_called_once_with(video_status='ASSEMBLING')
+        query.assert_called_once_with(status='ASSEMBLING')
         query.return_value.update.assert_called_once_with(
-            video_status='ERROR', video_error=video_startup.INTERRUPTED_MESSAGE,
+            status='ERROR', error=video_startup.INTERRUPTED_MESSAGE,
         )
         log.assert_called_once()
 

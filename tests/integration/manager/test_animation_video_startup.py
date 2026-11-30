@@ -11,7 +11,8 @@ server's running video builds failed.  The reset now runs once in the
 Waitress serving process, from ``waitress_launcher.launch`` before the
 listeners start, and in runserver's serving process; never for a
 management command.  These tests run the real ``ready()`` and the real
-``launch()`` (with fake listeners) against the test database.
+``launch()`` (with fake listeners) against the test database.  The rows
+reset are ``AnimationVideo`` rows (video-output VO-VID-8).
 """
 
 import sys
@@ -21,7 +22,7 @@ from django.apps import apps
 
 from sethlans_manager import waitress_launcher
 from workers import animation_video_startup as video_startup
-from workers.models import Animation
+from workers.models import Animation, AnimationVideo
 
 MANAGEMENT_ARGVS = [
     ['manage.py', 'check'],
@@ -45,18 +46,20 @@ def _fresh_reset_state(monkeypatch):
 
 @pytest.fixture
 def assembling(project, asset):
-    """An animation whose video a live server is building right now."""
-    return Animation.objects.create(
+    """An animation video (VO-VID-8) a live server is building right now."""
+    animation = Animation.objects.create(
         name='LiveBuild', project=project, asset=asset,
-        output_file_pattern='frame_####.png', start_frame=1, end_frame=2, frame_step=1,
-        video_settings={'preset': 'web_h264', 'framerate': 24},
-        video_status='ASSEMBLING', video_error='',
+        output_file_pattern='frame_####.png', start_frame=1, end_frame=2, frame_step=1, status='DONE',
+    )
+    return AnimationVideo.objects.create(
+        animation=animation, status='ASSEMBLING',
+        settings={'preset': 'web_h264', 'framerate': 24, 'container': 'mp4', 'codec': 'libx264', 'crf': 23},
     )
 
 
-def _video_state(animation):
-    animation.refresh_from_db()
-    return animation.video_status, animation.video_error
+def _video_state(video):
+    video.refresh_from_db()
+    return video.status, video.error
 
 
 class TestReadyResetsForRunserverOnly:
@@ -92,7 +95,7 @@ class TestReadyResetsForRunserverOnly:
         self.config.ready()
         assert _video_state(assembling) == ('ERROR', video_startup.INTERRUPTED_MESSAGE)
         # A build this process starts afterwards is not reset by a second ready().
-        Animation.objects.filter(pk=assembling.pk).update(video_status='ASSEMBLING', video_error='')
+        AnimationVideo.objects.filter(pk=assembling.pk).update(status='ASSEMBLING', error='')
         self.config.ready()
         assert _video_state(assembling) == ('ASSEMBLING', '')
 
@@ -136,6 +139,6 @@ class TestWaitressLaunchResets:
         assert seen_by_listener == [expected, expected]
 
     def test_other_video_states_are_untouched(self, assembling, tmp_path):
-        Animation.objects.filter(pk=assembling.pk).update(video_status='DONE')
+        AnimationVideo.objects.filter(pk=assembling.pk).update(status='DONE')
         self._launch(tmp_path)
         assert _video_state(assembling) == ('DONE', '')

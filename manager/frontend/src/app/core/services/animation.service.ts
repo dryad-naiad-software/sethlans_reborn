@@ -31,6 +31,23 @@ export interface VideoSettings {
   crf: number;
 }
 
+export type AnimationVideoStatus = 'PENDING' | 'ASSEMBLING' | 'DONE' | 'ERROR';
+
+/** One video of an animation (VO-VID-1); an animation may have several. */
+export interface AnimationVideo {
+  id: number;
+  animation: number;
+  settings: VideoSettings;
+  status: AnimationVideoStatus;
+  error: string;
+  /** The media URL (range requests work there): for playing. */
+  file: string | null;
+  created_at: string;
+  completed_at: string | null;
+  /** The attachment link, set only while the video is DONE. */
+  download_url: string | null;
+}
+
 export interface Animation {
   id: number;
   name: string;
@@ -57,10 +74,7 @@ export interface Animation {
   total_render_time_seconds: number;
   thumbnail: string | null;
   frames: AnimationFrame[];
-  video_settings: VideoSettings | null;
-  video_status: 'PENDING' | 'ASSEMBLING' | 'DONE' | 'ERROR' | null;
-  video_file: string | null;
-  video_error: string | null;
+  videos: AnimationVideo[];
 }
 
 export interface CreateAnimationRequest {
@@ -82,6 +96,7 @@ export interface CreateAnimationRequest {
 export class AnimationService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiBaseUrl}/animations`;
+  private readonly videosUrl = `${environment.apiBaseUrl}/animation-videos`;
 
   list(filters?: { project?: string }): Observable<Animation[]> {
     let params = new HttpParams();
@@ -126,12 +141,48 @@ export class AnimationService {
     return this.http.delete<void>(`${this.baseUrl}/${id}/`);
   }
 
-  retryVideo(id: number): Observable<{ status: string }> {
-    return this.http.post<{ status: string }>(`${this.baseUrl}/${id}/retry-video/`, {});
+  listVideos(animationId: number): Observable<AnimationVideo[]> {
+    const params = new HttpParams().set('animation', animationId);
+    return this.http.get<AnimationVideo[]>(`${this.videosUrl}/`, { params });
   }
 
-  /** A plain link to the assembled video (VO-ZIP-5). */
-  downloadVideoUrl(id: number): string {
-    return `${this.baseUrl}/${id}/download-video/`;
+  pollVideos(animationId: number, onError?: PollErrorHandler): Observable<AnimationVideo[]> {
+    return poll(() => this.listVideos(animationId), onError);
   }
+
+  /** "Make another video" of a DONE animation (VO-VID-5). */
+  createVideo(animationId: number, videoSettings: VideoSettings): Observable<AnimationVideo> {
+    return this.http.post<AnimationVideo>(`${this.videosUrl}/`, {
+      animation: animationId, video_settings: videoSettings,
+    });
+  }
+
+  retryVideo(videoId: number): Observable<AnimationVideo> {
+    return this.http.post<AnimationVideo>(`${this.videosUrl}/${videoId}/retry/`, {});
+  }
+
+  deleteVideo(videoId: number): Observable<void> {
+    return this.http.delete<void>(`${this.videosUrl}/${videoId}/`);
+  }
+}
+
+const VIDEO_SETTINGS_CODES: Record<string, string> = {
+  video_assembly_unavailable: 'Video assembly is preparing; try again in a moment.',
+};
+
+/**
+ * The text of a refused video request: the server's `error`
+ * (409 / 400), else its `video_settings` (or other field) messages.
+ */
+export function animationVideoErrorText(error: unknown, fallback: string): string {
+  const body = (error as { error?: unknown } | null)?.error;
+  if (!body || typeof body !== 'object') return fallback;
+  const record = body as Record<string, unknown>;
+  for (const key of ['error', 'detail']) {
+    if (typeof record[key] === 'string') return record[key] as string;
+  }
+  const messages = Object.values(record).flatMap(v => (Array.isArray(v) ? v : [v]))
+    .filter((m): m is string => typeof m === 'string')
+    .map(m => VIDEO_SETTINGS_CODES[m] ?? m);
+  return messages.length ? messages.join(' ') : fallback;
 }

@@ -5,17 +5,20 @@
 Frontend-backend contract tests for animation update-time
 ``video_settings_immutable`` rejection shape.
 
-Spec FR §135-138 / AC §480 — PATCHing ``video_settings`` to a
-different value (or to ``None``) on an existing animation returns 400
-with the closed-vocab code ``video_settings_immutable`` under the
-``video_settings`` field key.  Same dict-keyed shape as the create-time
-rejection in ``test_animation_video_contract.py``, so the frontend
-needs only ONE error-parsing branch for both paths.
+Video-output VO-VID-3 — a PATCH carrying ``video_settings`` (another
+value, the same value or ``None``) on an existing animation returns 400
+with the closed-vocab code ``video_settings_immutable`` on the leaf
+under the ``video_settings`` field key.  The leaf text names
+``/api/animation-videos/``, where another video is made.  Same
+dict-keyed shape as the create-time rejection in
+``test_animation_video_contract.py``.
 """
 
 from __future__ import annotations
 
 import pytest
+
+from workers.serializers.video_settings_validation import VIDEO_SETTINGS_IMMUTABLE
 
 from ._animation_video_contract_helpers import seed_status
 
@@ -27,9 +30,10 @@ class TestVideoSettingsImmutableErrorShape:
     """Spec AC §480 — PATCH rejection emits the immutability code.
 
     The serializer raises with a dict-keyed payload
-    (``{"video_settings": ["video_settings_immutable"]}``), so the
-    frontend can use the same ``err.error?.['video_settings']?.[0]``
-    access pattern as the create-time rejection.
+    (``{"video_settings": ["<text naming /api/animation-videos/>"]}``,
+    code ``video_settings_immutable``), so the frontend can use the same
+    ``err.error?.['video_settings']?.[0]`` access pattern as the
+    create-time rejection.
     """
 
     def _create_with_video(
@@ -58,9 +62,9 @@ class TestVideoSettingsImmutableErrorShape:
         assert "video_settings" in resp.data
         # Standard DRF dict-keyed shape.  The frontend uses the same
         # extraction pattern as the create-time rejection.
-        assert "video_settings_immutable" in str(
-            resp.data["video_settings"],
-        )
+        leaf = resp.data["video_settings"][0]
+        assert leaf.code == "video_settings_immutable"
+        assert "/api/animation-videos/" in str(leaf)
 
     def test_patch_to_null_is_also_rejected(
         self, admin_client, animation_payload, video_settings,
@@ -77,7 +81,7 @@ class TestVideoSettingsImmutableErrorShape:
             format="json",
         )
         assert resp.status_code == 400
-        assert "video_settings_immutable" in str(resp.data)
+        assert resp.data["video_settings"][0].code == "video_settings_immutable"
 
     def test_immutability_error_is_under_video_settings_key(
         self, admin_client, animation_payload, video_settings,
@@ -103,7 +107,7 @@ class TestVideoSettingsImmutableErrorShape:
             if isinstance(body.get("video_settings"), list)
             else None
         )
-        assert first_code == "video_settings_immutable", (
+        assert first_code == VIDEO_SETTINGS_IMMUTABLE, (
             f"Frontend access pattern returned {first_code!r}; "
             f"full body: {body!r}"
         )

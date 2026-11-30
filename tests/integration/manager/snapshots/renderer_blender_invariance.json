@@ -985,11 +985,7 @@
         "thumbnail": null,
         "tiling_config": "NONE",
         "total_frames": 2,
-        "total_render_time_seconds": 0,
-        "video_error": "",
-        "video_file": null,
-        "video_settings": null,
-        "video_status": null
+        "total_render_time_seconds": 0
       },
       "status": 201
     },
@@ -1073,11 +1069,7 @@
         "thumbnail": null,
         "tiling_config": "2x2",
         "total_frames": 1,
-        "total_render_time_seconds": 0,
-        "video_error": "",
-        "video_file": null,
-        "video_settings": null,
-        "video_status": null
+        "total_render_time_seconds": 0
       },
       "status": 201
     },

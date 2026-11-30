@@ -53,6 +53,8 @@ NEW_KEYS_BY_KIND = {
         # Unreal sequence rendering (D2): pieces' submission and lead-in.
         'sequence_submission', 'unreal_lead_in_frames',
     }),
+    # Video-output VO-VID-3: an animation's videos are their own records.
+    'animation': frozenset({'videos'}),
     'worker': frozenset({
         'unreal_capabilities', 'gpu_memory',
         'card_status', 'card_alert_dismissals', 'dismissed_card_alerts',
