@@ -14,7 +14,6 @@ line cap.
 import hashlib
 import json
 import logging
-import platform
 import secrets
 import shutil
 import socket
@@ -24,6 +23,7 @@ import time
 from pathlib import Path
 
 from sethlans_worker_agent.enrollment_key import compute_proof, normalize
+from tests.e2e import blender_cache, scratch_home
 from tests.e2e.helpers import admin_login
 from tests.e2e.process_manager import (
     ADMIN_PASSWORD,
@@ -66,22 +66,14 @@ def proof_body(enrollment_key: str, hostname: str) -> dict:
 
 
 def resolve_worker_config_path(worker_data_dir: Path) -> Path:
-    """Return the per-OS path to the worker's ``config.json``.
+    """Return the path of the worker's ``config.json`` under a worker env built on ``worker_data_dir``.
 
-    Mirrors ``worker.sethlans_worker_agent.config_store.paths.get_data_dir()``
-    with the test-specific env-var overrides applied — knowing the path
+    ``build_worker_env`` points the worker's settings folder at
+    ``<worker_data_dir>/settings`` on every OS (#387); knowing the path
     lets the tests read the persisted ``cert_fingerprint`` after the
     worker enrolls.
     """
-    system = platform.system()
-    if system == "Windows":
-        return worker_data_dir / "Sethlans" / "worker" / "config.json"
-    if system == "Darwin":
-        return (
-            worker_data_dir / "Library" / "Application Support"
-            / "Sethlans" / "worker" / "config.json"
-        )
-    return worker_data_dir / "sethlans" / "worker" / "config.json"
+    return scratch_home.worker_identity_dir(worker_data_dir) / "config.json"
 
 
 def fetch_live_cert_fingerprint(host: str, port: int) -> str:
@@ -156,6 +148,7 @@ class EnrollmentHarness:
             self.test_secrets["secret_key"],
             self.port,
         )
+        blender_cache.prepare(self.manager_env)
         # CA bundle for one-off unauthenticated requests (the admin
         # ``session`` carries login cookies those tests must not send).
         self.ca_bundle = str(manager_cert_path(self.manager_env))
@@ -168,6 +161,7 @@ class EnrollmentHarness:
         setup_database(self.manager_env)
         self.manager_proc = start_manager(self.manager_env, self.port)
         wait_for_manager(self.base_url, proc=self.manager_proc)
+        blender_cache.seed(self.manager_env)
         self.session = manager_session(self.manager_env)
         admin_login(
             self.session, self.base_url, ADMIN_USERNAME, ADMIN_PASSWORD,
@@ -192,6 +186,6 @@ class EnrollmentHarness:
         if self.manager_proc:
             kill_process_tree(self.manager_proc)
         try:
+            blender_cache.save(self.manager_env)
+        finally:
             shutil.rmtree(self.temp_dir, ignore_errors=True)
-        except Exception:
-            logger.exception("Temp dir cleanup failed: %s", self.temp_dir)

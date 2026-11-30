@@ -5,8 +5,10 @@
 """
 Session-scoped pytest fixtures for E2E tests.
 
-Provides Blender cache management and session-wide cleanup of
-temporary artifacts (databases, rendered output, Blender installs).
+Provides session-wide cleanup of temporary artifacts (databases,
+rendered output, Blender installs). The Blender builds kept across
+classes and sessions are in ``tests.e2e.blender_cache`` (#388), which the
+render harnesses call directly from ``setup_class``.
 
 HTTPS clients verify the manager's self-signed certificate via
 ``tests.e2e.tls_trust`` rather than disabling verification.
@@ -21,28 +23,6 @@ from pathlib import Path
 import pytest
 
 logger = logging.getLogger(__name__)
-
-# Persistent cache directory across pytest sessions to avoid
-# re-downloading Blender on every run.
-_CACHE_DIR_NAME = "sethlans_e2e_cache"
-
-
-@pytest.fixture(scope="session")
-def blender_cache_dir():
-    """
-    Session-scoped fixture providing a persistent Blender cache directory.
-
-    The cache lives under the system temp directory and persists across
-    pytest sessions so Blender is downloaded at most once.
-
-    Yields:
-        pathlib.Path: Path to the Blender cache directory.
-    """
-    cache_dir = Path(tempfile.gettempdir()) / _CACHE_DIR_NAME
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    logger.info("Blender cache directory: %s", cache_dir)
-    yield cache_dir
-    # Do NOT delete the cache — it persists across sessions.
 
 
 @pytest.fixture(scope="session")

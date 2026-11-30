@@ -24,21 +24,15 @@ Enrollment changes (worker-enrollment spec, FR-15/FR-24/FR-28/FR-32):
   the "post-enrollment credential triple" and are managed exclusively
   by the JSON config store).
 
-- Worker data-dir isolation: the worker's JSON config store lives in a
-  per-user OS data directory (``%LOCALAPPDATA%\\Sethlans\\worker`` on
-  Windows, ``$XDG_DATA_HOME/sethlans/worker`` on Linux,
-  ``~/Library/Application Support/Sethlans/worker`` on macOS). An E2E
-  test that runs the real worker subprocess MUST redirect this to a
-  per-test tmp path, otherwise (a) the user's real worker config gets
-  clobbered and (b) stale state from a prior test leaks into the next.
-  We redirect by overriding the platform-specific env var that
-  ``worker.sethlans_worker_agent.config_store.paths.get_data_dir()``
-  reads: ``LOCALAPPDATA`` on Windows, ``XDG_DATA_HOME`` on Linux,
-  and ``HOME`` on macOS. (Option B in the spec task notes.)
+- Per-user folders (#387): both builders always point every per-user
+  location (the Sethlans settings folder, ``HOME``/``USERPROFILE``,
+  ``LOCALAPPDATA``/``APPDATA``, the ``XDG_*_HOME`` folders) under the
+  test's scratch root through ``tests.e2e.scratch_home.apply``. There is
+  no opt-out: a subprocess never reads or writes the real per-user
+  Sethlans folder, and no state leaks from one test into the next.
 """
 
 import os
-import platform
 import secrets as _py_secrets
 import socket
 from pathlib import Path
@@ -47,6 +41,8 @@ from pathlib import Path
 # ``manager/`` on the pythonpath, so ``workers.enrollment_key`` is
 # importable from test code without any sys.path gymnastics.
 from workers.enrollment_key import generate_key as _generate_crockford_key
+
+from tests.e2e import scratch_home
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -69,7 +65,6 @@ def find_free_port():
 
 def build_manager_env(
     db_path, media_root, enrollment_key, secret_key, port,
-    *, tls_data_dir=None,
 ):
     """
     Build the environment dict for the manager subprocess.
@@ -92,14 +87,18 @@ def build_manager_env(
     pointing at the Caddy port for the banner label only; Waitress
     never reads it.
 
-    ``tls_data_dir`` (optional): absolute path where the manager will
-    write ``tls/cert.pem`` + ``tls/key.pem``. Pointing this at a per-
-    test tmp directory keeps each run isolated and gives the Caddy
-    subprocess a known cert/key path inside ``manager_data_dir`` (the
-    Caddyfile template validates that the cert/key paths resolve
-    underneath the data dir).
+    The scratch root is the folder holding ``db_path`` (each harness's
+    temp dir). Under it: ``manager_data/`` is the manager's data folder
+    (``SETHLANS_MANAGER_DATA_DIR``: logs, the Blender cache, the bundled
+    FFmpeg) and settings folder (so ``sethlans.ini`` stays there), with
+    ``manager_data/tls/`` holding ``cert.pem`` + ``key.pem`` inside it as
+    the Caddyfile template requires; every other per-user location is
+    under ``home/`` (``scratch_home``, #387).
     """
-    env = os.environ.copy()
+    root = Path(db_path).resolve().parent
+    manager_data = root / "manager_data"
+    # First, so the paths set below are not dropped as inherited ones.
+    env = scratch_home.apply(os.environ.copy(), root, settings_dir=manager_data)
     # Ensure the project root, manager/, and worker/ are on PYTHONPATH
     # so the subprocess can import shared.frozen_paths (project root),
     # sethlans_manager (manager/), and sethlans_worker_agent (worker/).
@@ -124,54 +123,38 @@ def build_manager_env(
         "DJANGO_SUPERUSER_EMAIL": ADMIN_EMAIL,
         "PYTHONDONTWRITEBYTECODE": "1",
     })
-    if tls_data_dir is None:
-        # Default: place TLS cert/key inside the same per-test tmp
-        # tree that owns the DB and media root. The Caddy subprocess
-        # (started by ``start_manager``) validates that cert/key paths
-        # resolve inside its ``manager_data_dir`` — anchoring them at
-        # ``<tmp>/manager_data/tls/`` keeps that invariant true without
-        # requiring every call site to pass the path explicitly.
-        tls_data_dir = Path(db_path).resolve().parent / "manager_data" / "tls"
-    tls_data_dir = Path(tls_data_dir)
+    tls_data_dir = manager_data / "tls"
     tls_data_dir.mkdir(parents=True, exist_ok=True)
     env["SETHLANS_TLS_DATA_DIR"] = str(tls_data_dir)
-    # Anchor the manager's source-mode state dir (``state_dir``) at the
-    # per-test tmp tree, the parent of ``tls_data_dir``. Logs,
-    # ``sethlans.ini``, the bundled FFmpeg install and the other manager
-    # state then land there instead of in ``manager/`` in the repo.
-    env["SETHLANS_MANAGER_DATA_DIR"] = str(tls_data_dir.parent)
+    env["SETHLANS_MANAGER_DATA_DIR"] = str(manager_data)
     return env
 
 
-def _apply_worker_data_dir(env, worker_data_dir):
-    """Point the worker's per-OS user-data dir at ``worker_data_dir``.
+# Every secret the manager, the worker, the launcher or the tray reads from
+# the environment (names searched in manager/, shared/, launcher/, worker/).
+SECRET_VARS = (
+    "SETHLANS_SECURITY_SECRET_KEY", "SETHLANS_SECURITY_ENROLLMENT_KEY", "SETHLANS_WORKER_ENROLLMENT_KEY",
+    "DJANGO_SUPERUSER_PASSWORD", "SETHLANS_ADMIN_PASSWORD", "SETHLANS_ADMIN_PASSWORD_FILE",
+    "SETHLANS_DB_PASSWORD", "SETHLANS_DB_PASSWORD_FILE",
+    "SETHLANS_WORKER_UI_PASSWORD", "SETHLANS_WORKER_UI_PASSWORD_FILE", "SETHLANS_TRAY_IPC_SECRET",
+)
 
-    The worker's ``config_store.paths.get_data_dir()`` resolves the per-OS
-    data directory from well-known platform env vars. We override those
-    env vars on the subprocess so the resolved path lands inside a
-    per-test tmp directory, keeping the user's real
-    ``~/AppData/Local/Sethlans`` (or equivalent) untouched.
+
+def build_caddy_env(manager_env):
+    """The environment for the manager's Caddy: the scratch per-user folders of ``manager_env`` and no secrets.
+
+    Caddy keeps its own data and config under the per-user folders
+    (#387); it needs none of the manager's settings. It starts from the
+    test process's environment, so every secret there (a CI container may
+    set ``SETHLANS_SECURITY_SECRET_KEY``) is dropped as well.
     """
-    worker_data_dir = Path(worker_data_dir)
-    worker_data_dir.mkdir(parents=True, exist_ok=True)
-    system = platform.system()
-    if system == "Windows":
-        # get_data_dir() returns LOCALAPPDATA/Sethlans/worker, so we
-        # point LOCALAPPDATA at the tmp parent and ``Sethlans/worker``
-        # gets auto-created underneath on first write.
-        env["LOCALAPPDATA"] = str(worker_data_dir)
-    elif system == "Darwin":
-        # get_data_dir() returns HOME/Library/Application Support/...
-        # Overriding HOME is heavy-handed but it's the only hook the
-        # paths.py module exposes on macOS.
-        env["HOME"] = str(worker_data_dir)
-    else:
-        # Linux / other POSIX — XDG_DATA_HOME is the documented override.
-        env["XDG_DATA_HOME"] = str(worker_data_dir)
+    manager_data = Path(manager_env["SETHLANS_MANAGER_DATA_DIR"])
+    env = {name: value for name, value in os.environ.items() if name.upper() not in SECRET_VARS}
+    return scratch_home.apply(env, manager_data.parent, settings_dir=manager_data)
 
 
 def build_worker_env(
-    enrollment_key, manager_host, manager_port, worker_data_dir=None,
+    enrollment_key, manager_host, manager_port, worker_data_dir,
 ):
     """
     Build the environment dict for the worker subprocess.
@@ -182,13 +165,13 @@ def build_worker_env(
     ``SETHLANS_MANAGER_ENROLLMENT_KEY`` — the manager-namespaced name
     no longer exists in the codebase.
 
-    ``worker_data_dir`` (optional): a per-test path used to redirect
-    the worker's JSON config store away from the user's real data dir.
-    If omitted, the worker will write to the user's real data dir
-    which pollutes it across test runs — callers should always pass
-    an explicit path from the test's tmp fixture.
+    ``worker_data_dir`` (required) is the worker's scratch root: its
+    settings folder is ``<worker_data_dir>/settings`` (identity and data
+    in ``settings/worker/``, see ``scratch_home.worker_identity_dir``) and
+    every other per-user location is under ``<worker_data_dir>/home``
+    (#387).
     """
-    env = os.environ.copy()
+    env = scratch_home.apply(os.environ.copy(), worker_data_dir)
     env.update({
         "SETHLANS_MANAGER_HOST": manager_host,
         "SETHLANS_MANAGER_PORT": str(manager_port),
@@ -209,9 +192,7 @@ def build_worker_env(
     # are IGNORED by config.py (logged + dropped). Setting them to ""
     # as the old code did accomplishes nothing — the JSON config store
     # that enrollment fills is authoritative. Instead of setting them, we
-    # isolate the JSON config store via the per-test data dir below.
-    if worker_data_dir is not None:
-        _apply_worker_data_dir(env, worker_data_dir)
+    # isolate the JSON config store via the per-test data dir (above).
     return env
 
 

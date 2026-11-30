@@ -20,6 +20,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
+from tests.e2e import blender_cache
 from tests.e2e.helpers import admin_login
 from tests.e2e.log_capture import peek_log_files
 from tests.e2e.process_manager import (
@@ -82,6 +83,7 @@ class CoreWorkflowsHarness:
             cls.test_secrets["secret_key"],
             cls.port,
         )
+        blender_cache.prepare(cls.manager_env)
         cls.worker_data_dir = cls.temp_dir / "worker_data"
         cls.worker_env = build_worker_env(
             cls.test_secrets["enrollment_key"],
@@ -92,6 +94,7 @@ class CoreWorkflowsHarness:
         setup_database(cls.manager_env)
         cls.manager_proc = start_manager(cls.manager_env, cls.port)
         wait_for_manager(cls.base_url, proc=cls.manager_proc)
+        blender_cache.seed(cls.manager_env)
 
         cls.session = manager_session(cls.manager_env)
         admin_login(
@@ -153,9 +156,9 @@ class CoreWorkflowsHarness:
                 cls.manager_proc,
             )
         try:
+            blender_cache.save(cls.manager_env)
+        finally:
             shutil.rmtree(cls.temp_dir, ignore_errors=True)
-        except Exception:
-            pass
 
     def teardown_method(self, method):
         """Dump worker and manager logs on test failure for CI debugging.

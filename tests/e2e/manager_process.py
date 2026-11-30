@@ -23,7 +23,7 @@ from tests.e2e.caddy_process import (
     wait_for_waitress_plaintext,
     wait_for_caddy,
 )
-from tests.e2e.env_config import RUN_MANAGER, find_free_port
+from tests.e2e.env_config import RUN_MANAGER, build_caddy_env, find_free_port
 from tests.e2e.log_capture import (
     open_log_files,
     peek_log_files,
@@ -49,7 +49,7 @@ def _resolve_manager_data_dir(env):
         raise RuntimeError(
             "Caddy+Waitress e2e harness requires "
             "SETHLANS_TLS_DATA_DIR to be set in the manager env dict "
-            "(call build_manager_env with tls_data_dir=...). Without "
+            "(build the env with build_manager_env). Without "
             "an explicit per-test TLS directory, the manager writes "
             "to manager/tls/ which Caddy cannot reach under its "
             "manager_data_dir containment check."
@@ -157,6 +157,7 @@ def start_manager(env, port):
             loopback_plaintext_port=loopback_plaintext_port,
             cert_path=cert_path,
             key_path=key_path,
+            env=build_caddy_env(env),
         )
     except Exception:
         # Waitress is already running — tear it down so the test

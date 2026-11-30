@@ -27,6 +27,7 @@ from pathlib import Path
 
 import requests
 
+from tests.e2e import blender_cache
 from tests.e2e import worker_stop_procs as procs
 from tests.e2e.enrollment_helpers import resolve_worker_config_path
 from tests.e2e.helpers import admin_login
@@ -140,6 +141,7 @@ class WorkerStopHarness:
             cls.db_path, media_root, secrets["enrollment_key"],
             secrets["secret_key"], cls.port,
         )
+        blender_cache.prepare(cls.manager_env)
         worker_data_dir = cls.temp_dir / "worker_data"
         cls.worker_env = build_worker_env(
             secrets["enrollment_key"], "127.0.0.1", cls.port,
@@ -162,6 +164,7 @@ class WorkerStopHarness:
         setup_database(cls.manager_env)
         cls.manager_proc = start_manager(cls.manager_env, cls.port)
         wait_for_manager(cls.base_url, proc=cls.manager_proc)
+        blender_cache.seed(cls.manager_env)
         cls.session = manager_session(cls.manager_env)
         admin_login(cls.session, cls.base_url, ADMIN_USERNAME, ADMIN_PASSWORD)
         cls.start_worker_process()
@@ -194,7 +197,11 @@ class WorkerStopHarness:
             cls.session.close()
         if cls.temp_dir is not None:
             procs.sweep(cls.temp_dir.name)
-            shutil.rmtree(cls.temp_dir, ignore_errors=True)
+            try:
+                if getattr(cls, "manager_env", None):
+                    blender_cache.save(cls.manager_env)
+            finally:
+                shutil.rmtree(cls.temp_dir, ignore_errors=True)
 
     def teardown_method(self, method):
         """Log the tail of every worker log of this class (failure triage)."""
