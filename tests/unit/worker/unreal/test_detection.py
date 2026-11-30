@@ -14,6 +14,8 @@ import pytest
 
 from sethlans_worker_agent.unreal_executor import detection
 
+from ._no_file_system import block_file_system, file_system_touched
+
 windows_only = pytest.mark.skipif(sys.platform != 'win32', reason='Windows detection (phase 1)')
 
 DEFAULT_UE58 = Path(r'C:\Program Files\Epic Games\UE_5.8')
@@ -51,6 +53,18 @@ def marketplace_launcher_dat(path: Path, ue58: Path, ue57: Path, extra=()):
          "AppVersion": version, "AppName": name} for loc, name, version in entries]}
     path.write_text(json.dumps(data, indent=1), encoding='utf-8-sig')
     return path
+
+
+@pytest.fixture()
+def no_file_system(monkeypatch):
+    """Any file system use by ``detection`` raises ``AssertionError('filesystem touched')``.
+
+    Only ``detection``'s own names are replaced (issue #408): its ``os``,
+    its ``open`` and its ``Path`` (it makes a ``Path`` only to look at an
+    install on disk).
+    """
+    block_file_system(monkeypatch, detection)
+    monkeypatch.setattr(detection, 'Path', file_system_touched)
 
 
 @pytest.fixture()
@@ -117,14 +131,9 @@ class TestNonLocalCandidatesNeverTouchTheFilesystem:
         r'\\attacker\share\UE_5.8', '//attacker/share/UE_5.8', r'\\?\C:\UE_5.8',
         r'\\.\C:\UE_5.8', r'relative\UE_5.8', '/opt/UE_5.8', 'C:UE_5.8',
     ])
-    def test_rejected_before_stat(self, monkeypatch, candidate):
-        def boom(*args, **kwargs):
-            raise AssertionError('filesystem touched')
-
-        for name in ('stat', 'lstat'):
-            monkeypatch.setattr(os, name, boom)
-        monkeypatch.setattr(os.path, 'realpath', boom)
-        monkeypatch.setattr(os.path, 'exists', boom)
+    def test_rejected_before_stat(self, monkeypatch, no_file_system, candidate):
+        """FR-WD-1, AC-8: a non-local candidate is refused lexically, before any
+        file system call (no NTLM to a UNC share); #408: scoped to ``detection``."""
         monkeypatch.setattr(detection, '_program_files_roots', lambda: [])
         locator = detection.ConfiguredPathLocator(candidate)
         assert detection.detect_engines([locator], system='Windows') == []
@@ -142,12 +151,10 @@ class TestNonLocalCandidatesNeverTouchTheFilesystem:
 
 class TestDriveAndSizeLimits:
 
-    def test_mapped_network_drive_is_refused_before_realpath(self, monkeypatch):
-        def boom(*args, **kwargs):
-            raise AssertionError('filesystem touched')
-
+    def test_mapped_network_drive_is_refused_before_realpath(self, monkeypatch, no_file_system):
+        """FR-WD-1 (fixed drives only): a drive that is not a fixed disk is refused before any
+        file system call; #408: scoped to ``detection``."""
         monkeypatch.setattr(detection, 'is_fixed_drive', lambda path: False)
-        monkeypatch.setattr(os.path, 'realpath', boom)
         monkeypatch.setattr(detection, '_program_files_roots', lambda: [])
         locator = detection.ConfiguredPathLocator(r'V:\applications\UE_5.8')
         assert detection.detect_engines([locator], system='Windows') == []

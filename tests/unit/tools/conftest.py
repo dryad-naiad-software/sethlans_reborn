@@ -48,8 +48,10 @@ if str(_TOOLS_DIR) not in sys.path:
 IS_WINDOWS = sys.platform == "win32"
 DEFAULT_SHELL = "ps1" if IS_WINDOWS else "sh"
 
-# Generous timeout — first PowerShell invocation can be slow on cold caches.
-SCRIPT_TIMEOUT = 60
+# A run takes about a second on a dev machine, but one passed 60 s on a busy
+# hosted runner (#256; likely a cold PowerShell start or its first WMI query,
+# Get-CimInstance). The bound only stops a real hang.
+SCRIPT_TIMEOUT = 180
 
 _UNAME_PLATFORM = {"Linux": "linux", "Darwin": "darwin"}
 
@@ -172,11 +174,23 @@ def run_clean(project_root: Path, env=None, args=(), *, command="clean", shell=N
             if xdg and Path(xdg).is_absolute() and "XDG_DATA_HOME" not in (inner_env or {}):
                 env["XDG_DATA_HOME"] = runner.bash_path(xdg)
         env["PATH"] = runner.child_path(shell, project_root, env)
-    return subprocess.run(
-        argv,
-        cwd=str(project_root),
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=SCRIPT_TIMEOUT,
-    )
+    try:
+        return subprocess.run(
+            argv,
+            cwd=str(project_root),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=SCRIPT_TIMEOUT,
+        )
+    except subprocess.TimeoutExpired as exc:
+        # #256: show how far the script got, so a stall names its step.
+        pytest.fail(f"{shell} {command} ran over {SCRIPT_TIMEOUT} s\n"
+                    f"stdout:\n{_timeout_text(exc.stdout)}\nstderr:\n{_timeout_text(exc.stderr)}")
+
+
+def _timeout_text(output) -> str:
+    """``TimeoutExpired`` output: bytes on POSIX even with ``text=True``, str on Windows, or None."""
+    if isinstance(output, bytes):
+        return output.decode(errors="replace")
+    return output or ""

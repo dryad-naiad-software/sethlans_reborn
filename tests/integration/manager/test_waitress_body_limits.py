@@ -39,6 +39,7 @@ from sethlans_manager.waitress_body_limits import limit_request_bodies
 
 LARGE = 1024 * 1024  # above the small limit, below the test ceiling
 CEILING = 2 * 1024 * 1024  # the server's max_request_body_size here
+EXPECT = 'Expect: 100-continue\r\n'
 
 
 class _Recorder:
@@ -151,6 +152,38 @@ def _post_streamed(port, path, total, *, chunked, extra='', chunk=16 * 1024):
         return answer[0] if answer else b''
 
 
+def _recv(sock, until=None):
+    """Read to EOF, or only until *until* has arrived; a reset fails the test."""
+    data = b''
+    while until is None or until not in data:
+        chunk = sock.recv(65536)
+        if not chunk:
+            assert until is None, f'closed before {until!r}: {data!r}'
+            return data
+        data += chunk
+    return data
+
+
+def _post_over_limit(port, path, *, chunked, expect=False):
+    """Send exactly the body that passes the small limit, then read to EOF.
+
+    Issue #410: Waitress stops reading at the byte that ends the request
+    (``SMALL_BODY_LIMIT + 1`` raw body bytes, chunk framing included) and
+    closes after the 413. Bytes sent past it would still be unread at
+    close, so the server's TCP stack would send a reset, and on Windows a
+    reset drops the answer not yet read. With nothing unread the server
+    closes cleanly. With *expect* the body follows ``100 Continue``.
+    """
+    framing = 'Transfer-Encoding: chunked\r\n' if chunked else f'Content-Length: {LARGE}\r\n'
+    body = f'{LARGE:x}\r\n'.encode() if chunked else b''  # one chunk, declared larger than sent
+    body += b'x' * (SMALL_BODY_LIMIT + 1 - len(body))
+    with socket.create_connection(('127.0.0.1', port), timeout=10) as sock:
+        sock.sendall(_head(port, path, framing + (EXPECT if expect else '')))
+        response = _recv(sock, until=b'\r\n\r\n') if expect else b''
+        sock.sendall(body)
+        return response + _recv(sock)
+
+
 def _post_chunked(port, path, total, extra=''):
     """Send a chunked body of *total* bytes; return the final status."""
     return _status(_post_streamed(port, path, total, chunked=True, extra=extra))
@@ -175,8 +208,10 @@ class TestSmallPaths:
         assert app.calls == [('/api/heartbeat/', SMALL_BODY_LIMIT)]
 
     def test_chunked_body_over_the_limit_refused(self, serve):
+        """#260: a chunked body is refused once it passes the small limit;
+        #410: the client stops at that byte, so the 413 is never lost to a reset."""
         port, app = serve()
-        assert _post_chunked(port, '/api/enroll/', LARGE) == 413
+        assert _status(_post_over_limit(port, '/api/enroll/', chunked=True)) == 413
         assert app.calls == []
 
     def test_chunked_body_under_the_limit_accepted(self, serve):
@@ -215,9 +250,6 @@ class TestInternalListener:
         assert app.calls == [('/api/status/public/', 10)]
 
 
-EXPECT = 'Expect: 100-continue\r\n'
-
-
 class TestExpectContinue:
     """With ``Expect: 100-continue`` Waitress sends ``100 Continue`` even
     for an oversized ``Content-Length``, then reads the body only up to
@@ -225,8 +257,10 @@ class TestExpectContinue:
 
     @pytest.mark.parametrize('chunked', [False, True])
     def test_over_limit_gets_100_then_413(self, serve, chunked):
+        """#260: ``100 Continue``, then 413 once the body passes the small limit;
+        #410: the client stops at that byte, so the 413 is never lost to a reset."""
         port, app = serve()
-        response = _post_streamed(port, '/api/enroll/', LARGE, chunked=chunked, extra=EXPECT)
+        response = _post_over_limit(port, '/api/enroll/', chunked=chunked, expect=True)
         assert _statuses(response) == [100, 413]
         assert app.calls == []
 
