@@ -12,7 +12,6 @@ import { JobService, Job } from '../../core/services/job.service';
 import { TiledJob } from '../../core/services/tiled-job.service';
 import { Animation, AnimationService } from '../../core/services/animation.service';
 import { parseRenderSettings } from './render-payload.util';
-import { triggerBlobDownload } from '../../core/services/download.util';
 import { JobPrefillData } from './job-create-form.types';
 import { AnimationFilmstripComponent } from './animation-filmstrip.component';
 import { AnimationVideoPlayerComponent } from './animation-video-player.component';
@@ -70,7 +69,7 @@ export interface JobResultDialogData {
         @case ('animation') { @if (data.animation; as anim) {
           @if (anim.video_status === 'ASSEMBLING' || anim.video_status === 'DONE' || anim.video_status === 'ERROR') {
             <app-animation-video-player [anim]="anim"
-              (retryRequested)="onRetryVideo()" (downloadRequested)="onDownloadVideo()" />
+              (retryRequested)="onRetryVideo()" />
           } @else if (loadingFrames) {
             <div class="loading-frames"><mat-spinner diameter="32" /></div>
           } @else {
@@ -99,17 +98,16 @@ export interface JobResultDialogData {
       <button mat-stroked-button (click)="onRerender()">
         <mat-icon>replay</mat-icon> Re-render
       </button>
-      @if (data.type === 'animation') {
-        @if (data.animation?.video_status === 'DONE') {
-          <button mat-stroked-button color="primary" (click)="onDownloadVideo()">
+      @if (data.type === 'animation') { @if (data.animation; as anim) {
+        @if (anim.video_status === 'DONE') {
+          <a mat-stroked-button class="download-video" [href]="animationService.downloadVideoUrl(anim.id)" download>
             <mat-icon>movie</mat-icon> Download Video
-          </button>
+          </a>
         }
-        <button mat-raised-button color="primary" (click)="onDownloadAll()"
-                [disabled]="downloading">
+        <a mat-stroked-button class="download-frames" [href]="animationService.downloadUrl(anim.id)" download>
           <mat-icon>archive</mat-icon> Download All (ZIP)
-        </button>
-      } @else {
+        </a>
+      }} @else {
         <a mat-raised-button color="primary" [href]="downloadUrl" download>
           <mat-icon>download</mat-icon> Download Image
         </a>
@@ -136,14 +134,13 @@ export interface JobResultDialogData {
 export class JobResultDialogComponent {
   readonly data: JobResultDialogData = inject(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<JobResultDialogComponent>);
-  private readonly animationService = inject(AnimationService);
+  readonly animationService = inject(AnimationService);
   private readonly jobService = inject(JobService);
   private readonly snackBar = inject(MatSnackBar);
 
   selectedFilmstripFrame: FilmstripFrame | null = null;
   filmstripFrames: FilmstripFrame[] = [];
   loadingFrames = false;
-  downloading = false;
   readonly formatTime = formatTime;
 
   private static readonly noParsed = { samples: undefined, resolutionX: undefined, resolutionY: undefined };
@@ -199,32 +196,6 @@ export class JobResultDialogComponent {
     this.animationService.retryVideo(this.data.animation.id).subscribe({
       next: () => this.snackBar.open('Video assembly restarted', 'Dismiss', { duration: 3000 }),
       error: () => this.snackBar.open('Failed to retry video assembly', 'Dismiss', { duration: 5000 }),
-    });
-  }
-
-  onDownloadVideo(): void {
-    if (!this.data.animation) return;
-    const anim = this.data.animation;
-    const ext = anim.video_settings?.container ?? 'mp4';
-    const name = anim.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-    this.animationService.downloadVideo(anim.id).subscribe({
-      next: (blob) => triggerBlobDownload(blob, `${name}.${ext}`),
-      error: () => this.snackBar.open('Failed to download video', 'Dismiss', { duration: 5000 }),
-    });
-  }
-
-  onDownloadAll(): void {
-    if (!this.data.animation) return;
-    this.downloading = true;
-    this.animationService.download(this.data.animation.id).subscribe({
-      next: (blob) => {
-        triggerBlobDownload(blob, `${this.data.animation!.name}.zip`);
-        this.downloading = false;
-      },
-      error: () => {
-        this.downloading = false;
-        this.snackBar.open('Failed to download animation', 'Dismiss', { duration: 5000 });
-      },
     });
   }
 

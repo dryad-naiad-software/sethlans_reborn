@@ -86,6 +86,12 @@ describe('AnimationService', () => {
     req.flush(null);
   });
 
+  it('builds plain download links without making a request (VO-ZIP-5)', () => {
+    expect(service.downloadUrl(7)).toBe('/api/animations/7/download/');
+    expect(service.downloadVideoUrl(7)).toBe('/api/animations/7/download-video/');
+    httpMock.expectNone(() => true);
+  });
+
   it('should POST /api/animations/ on create()', () => {
     const payload: CreateAnimationRequest = {
       name: 'Walk Cycle', project: 'proj-uuid', asset_id: 1,

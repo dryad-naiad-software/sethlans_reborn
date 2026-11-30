@@ -6,9 +6,7 @@ import { Component, EventEmitter, Input, Output, OnChanges, SimpleChanges, injec
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDividerModule } from '@angular/material/divider';
-import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Animation, AnimationFrame, AnimationService } from '../../core/services/animation.service';
-import { triggerBlobDownload } from '../../core/services/download.util';
 import { formatTime } from './project-jobs-table.util';
 
 const GRID_PAGE_SIZE = 16;
@@ -21,7 +19,7 @@ export interface FrameClickEvent {
 @Component({
   selector: 'app-animation-frames-section',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule, MatDividerModule, MatSnackBarModule],
+  imports: [MatButtonModule, MatIconModule, MatDividerModule],
   template: `
     <div class="section">
       <div class="section-header">
@@ -55,9 +53,9 @@ export interface FrameClickEvent {
             Next <mat-icon>chevron_right</mat-icon>
           </button>
         </div>
-        <button mat-raised-button color="primary" (click)="onDownload()" [disabled]="downloading">
+        <a mat-stroked-button class="download-frames" [href]="animationService.downloadUrl(animation.id)" download>
           <mat-icon>archive</mat-icon> Download All (ZIP)
-        </button>
+        </a>
       </div>
       <mat-divider />
     </div>
@@ -94,14 +92,12 @@ export class AnimationFramesSectionComponent implements OnChanges {
   @Input() animation!: Animation;
   @Output() frameClick = new EventEmitter<FrameClickEvent>();
 
-  private readonly animationService = inject(AnimationService);
-  private readonly snackBar = inject(MatSnackBar);
+  readonly animationService = inject(AnimationService);
   readonly formatTime = formatTime;
 
   currentPage = 1;
   totalPages = 1;
   visibleFrames: AnimationFrame[] = [];
-  downloading = false;
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['animation']) {
@@ -122,20 +118,6 @@ export class AnimationFramesSectionComponent implements OnChanges {
   onFrameClick(frame: AnimationFrame): void {
     const idx = this.animation.frames.findIndex(f => f.id === frame.id);
     this.frameClick.emit({ animation: this.animation, frameIndex: idx >= 0 ? idx : 0 });
-  }
-
-  onDownload(): void {
-    this.downloading = true;
-    this.animationService.download(this.animation.id).subscribe({
-      next: (blob) => {
-        triggerBlobDownload(blob, `${this.animation.name}.zip`);
-        this.downloading = false;
-      },
-      error: () => {
-        this.downloading = false;
-        this.snackBar.open('Failed to download animation', 'Dismiss', { duration: 5000 });
-      },
-    });
   }
 
   private updateVisible(): void {

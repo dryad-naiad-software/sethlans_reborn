@@ -4,19 +4,12 @@
 
 import logging
 import os
-import tempfile
-import zipfile
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Count, Q
-from django.http import FileResponse
-from django.utils.text import slugify
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
-from rest_framework.decorators import action
-from rest_framework.response import Response
 
 from .. import tiling
 from ..constants import FORMAT_EXTENSIONS, RenderEngine, RenderSettings, TilingConfiguration
@@ -25,12 +18,11 @@ from ..parent_dispatch import dispatch_animation
 from ..permissions import IsAdmin
 from ..serializers import AnimationSerializer
 from ..serializers.validation_utils import blender_has_cycles_feature_set
+from .animation_downloads import AnimationDownloadsMixin
 from .animation_video_actions import AnimationVideoActionsMixin
 from .cascade_actions import CascadeChildActionsMixin
 
 logger = logging.getLogger(__name__)
-
-MAX_DOWNLOADABLE_FRAMES = 1000
 
 
 @extend_schema_view(
@@ -45,7 +37,7 @@ MAX_DOWNLOADABLE_FRAMES = 1000
     requeue=extend_schema(tags=['Management UI']),
 )
 class AnimationViewSet(
-    AnimationVideoActionsMixin, CascadeChildActionsMixin, viewsets.ModelViewSet,
+    AnimationDownloadsMixin, AnimationVideoActionsMixin, CascadeChildActionsMixin, viewsets.ModelViewSet,
 ):
     """
     API endpoint for creating and managing multi-frame animation jobs.
@@ -169,74 +161,3 @@ class AnimationViewSet(
 
         Job.objects.bulk_create(jobs_to_create)
         logger.info(f"Successfully spawned {len(jobs_to_create)} jobs for animation ID {animation.id}.")
-
-    @extend_schema(tags=['Management UI'])
-    @action(detail=True, methods=['get'], url_path='download')
-    def download(self, request, pk=None):
-        """
-        Download a zip archive of all completed frame output files for this animation.
-        """
-        animation = self.get_object()
-        media_root = os.path.realpath(settings.MEDIA_ROOT)
-
-        # Determine frame source based on tiling configuration.
-        if animation.tiling_config == TilingConfiguration.NONE:
-            source_items = Job.objects.filter(
-                animation=animation, status='DONE'
-            ).order_by('start_frame')
-            frame_entries = [
-                (job.start_frame, job.output_file) for job in source_items
-            ]
-        else:
-            source_items = AnimationFrame.objects.filter(
-                animation=animation, status='DONE'
-            ).order_by('frame_number')
-            frame_entries = [
-                (frame.frame_number, frame.output_file) for frame in source_items
-            ]
-
-        # Enforce hard frame limit.
-        if len(frame_entries) > MAX_DOWNLOADABLE_FRAMES:
-            return Response(
-                {"error": "Animation exceeds maximum downloadable frame count (1000)."},
-                status=413,
-            )
-
-        if not frame_entries:
-            return Response(
-                {"error": "No completed frames available for download."},
-                status=404,
-            )
-
-        # Collect valid files, skipping missing or out-of-bounds ones.
-        valid_files = []
-        for frame_number, file_field in frame_entries:
-            if not file_field:
-                continue
-            abs_path = os.path.realpath(file_field.path)
-            if not abs_path.startswith(media_root) or not os.path.isfile(abs_path):
-                logger.warning(
-                    "Animation %s frame %d: skipping invalid path %s.",
-                    animation.id, frame_number, abs_path,
-                )
-                continue
-            valid_files.append((frame_number, abs_path))
-
-        if not valid_files:
-            return Response(
-                {"error": "No completed frames available for download."},
-                status=404,
-            )
-
-        # Build zip archive.
-        tmp = tempfile.SpooledTemporaryFile(max_size=50 * 1024 * 1024)
-        with zipfile.ZipFile(tmp, 'w', zipfile.ZIP_DEFLATED) as zf:
-            for frame_number, file_path in valid_files:
-                ext = os.path.splitext(file_path)[1] or '.png'
-                zf.write(file_path, arcname=f"frame_{frame_number:04d}{ext}")
-        tmp.seek(0)
-
-        safe_name = slugify(animation.name) or 'animation'
-        response = FileResponse(tmp, content_type='application/zip')
-        response['Content-Disposition'] = f'attachment; filename="{safe_name}.zip"'
-        return response
