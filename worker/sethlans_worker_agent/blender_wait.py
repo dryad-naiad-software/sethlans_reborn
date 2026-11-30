@@ -14,14 +14,35 @@ manager step and the online step both failed: one failure) waits
 ``min(60 * 2**attempts, 1800)`` s before the next try. A busy or stopped
 install is not a failure (BS-WK-3).
 
-**Manager wait (BS-WK-10, D10).** While the manager answers ``queued`` or
-``fetching``, the install returns ``WAITING`` with no online request. The
-wait table keeps, per version, the time of the first such answer and the
-next ask (+60 s); until then the version is skipped. Once 30 min have
-passed since the first answer, the next attempt no longer waits: a
-``queued``/``fetching`` answer then goes online at once. A ``ready``
-answer, a successful install, or the version leaving the download actions
-(``keep_waits``) clears the entry. A wait is not a failure: no back-off.
+**Manager wait (BS-WK-10, D10 as amended 2026-11-29: a sliding wait).**
+While the manager answers ``queued`` or ``fetching``, the install returns
+``WAITING`` with no online request. The wait table keeps, per version, the
+time of the first such answer, the manager's last answer, the step and the
+next ask; until the next ask the version is skipped. The delay to the next
+ask (``next_delay``):
+
+- the manager's hint (``retry_after``, already checked to 2-60 s by
+  ``blender_from_manager``; clamped to 2-60 s again here) when it sent one;
+- else the sliding step: 5, 10, 20, 40, then 60 s for every later ask
+  (``ASK_STEPS``). Each unhinted ask with the same answer moves one step
+  on (a hinted ask does not); an answer that differs from the last one
+  (``queued`` -> ``fetching``) starts again at 5 s.
+
+Once 30 min have passed since the first answer (a changed answer does not
+move that time), the next attempt no longer waits: a ``queued``/``fetching``
+answer then goes online at once. A ``ready`` answer, a successful install,
+or the version leaving the download actions (``keep_waits``) clears the
+entry. A wait is not a failure: no back-off.
+
+Version sync runs only on a main-loop pass, inside the heartbeat, because
+it acts on the heartbeat's answer (the required versions). So while the
+worker is idle the loop's wait is ``loop_wait(normal)``: the normal wait
+(the heartbeat interval while no Blender is installed, else the job polling
+interval), cut to the time until the earliest next ask, but never below
+``LOOP_WAIT_FLOOR`` (2 s). The pass that wakes then sends the heartbeat
+version sync needs. With no next ask ahead the wait is the normal one, so
+heartbeats come no more often than before. While rendering, the loop keeps
+its normal wait (version sync then only queues downloads).
 
 Times come from ``_clock`` (``time.monotonic``; tests replace it). Each
 table has its own leaf lock, never held while installing or logging.
@@ -33,14 +54,16 @@ from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional
 
 from sethlans_worker_agent import blender_install
+from sethlans_worker_agent.blender_from_manager import RETRY_AFTER_MAX, RETRY_AFTER_MIN
 
 logger = logging.getLogger(__name__)
 
 _clock = time.monotonic  # injectable for tests
 
 BACKOFF_BASE, BACKOFF_MAX = 60, 1800  # seconds
-ASK_AGAIN_SECONDS = 60  # D10: ask a fetching manager again after 60 s
+ASK_STEPS = (5, 10, 20, 40, 60)  # D10: the sliding delays to the next ask; the last one repeats
 MAX_WAIT_SECONDS = 30 * 60  # D10: then go online
+LOOP_WAIT_FLOOR = RETRY_AFTER_MIN  # the main loop never waits less for an ask than the shortest hint
 
 _failed_lock = threading.Lock()  # leaf; guards _failed_versions
 _failed_versions: Dict[str, Dict] = {}  # version -> {'attempts': n, 'next_retry': clock time}
@@ -52,11 +75,20 @@ _wait_lock = threading.Lock()  # leaf; guards _waits
 class _Wait:
     first_answer: float  # clock time of the first queued/fetching answer
     next_ask: float
+    state: Optional[str] = None  # the manager's last answer
+    step: int = 0  # unhinted asks so far with that answer (the index into ASK_STEPS, capped at its last)
 
 
 _waits: Dict[str, _Wait] = {}
 
 _NOT_TRIED = (blender_install.InstallOutcome.BUSY, blender_install.InstallOutcome.STOPPED)
+
+
+def next_delay(step: int, retry_after: Optional[int] = None) -> int:
+    """Seconds to the next ask: the manager's hint clamped to 2-60 s, else ``ASK_STEPS[step]`` (D10)."""
+    if retry_after is not None:
+        return min(max(retry_after, RETRY_AFTER_MIN), RETRY_AFTER_MAX)
+    return ASK_STEPS[min(step, len(ASK_STEPS) - 1)]
 
 
 def is_in_backoff(version: str) -> bool:
@@ -102,15 +134,43 @@ def wait_expired(version: str) -> bool:
         return bool(entry and _clock() - entry.first_answer >= MAX_WAIT_SECONDS)
 
 
-def record_wait(version: str) -> None:
-    """The manager answered ``queued``/``fetching``: ask again in 60 s."""
+def seconds_to_next_ask() -> Optional[float]:
+    """Seconds until the earliest next ask still to come, or None when no wait has one ahead.
+
+    An entry whose next ask has passed is left out: its ask runs on the next
+    loop pass anyway, and one kept by a back-off or a busy worker would
+    otherwise pull the loop down to its floor for good.
+    """
+    now = _clock()
+    with _wait_lock:
+        ahead = [entry.next_ask for entry in _waits.values() if entry.next_ask > now]
+    return min(ahead) - now if ahead else None
+
+
+def loop_wait(normal: float) -> float:
+    """The main loop's wait: ``normal``, or less so the next pass (heartbeat, then version sync) comes when
+    the earliest next ask is due; never below ``LOOP_WAIT_FLOOR`` unless ``normal`` itself is (D10)."""
+    due = seconds_to_next_ask()
+    return normal if due is None else min(normal, max(LOOP_WAIT_FLOOR, due))
+
+
+def record_wait(version: str, state: Optional[str] = None, retry_after: Optional[int] = None) -> int:
+    """The manager answered ``state`` (``queued``/``fetching``): set the next ask (see the module text).
+
+    Returns the delay in seconds.
+    """
     now = _clock()
     with _wait_lock:
         entry = _waits.get(version)
         if entry is None:
-            _waits[version] = _Wait(first_answer=now, next_ask=now + ASK_AGAIN_SECONDS)
-        else:
-            entry.next_ask = now + ASK_AGAIN_SECONDS
+            entry = _waits[version] = _Wait(first_answer=now, next_ask=now, state=state)
+        elif entry.state != state:
+            entry.state, entry.step = state, 0  # a changed answer starts the slide again
+        delay = next_delay(entry.step, retry_after)
+        entry.next_ask = now + delay
+        if retry_after is None:
+            entry.step = min(entry.step + 1, len(ASK_STEPS) - 1)
+    return delay
 
 
 def clear_wait(version: str) -> None:
@@ -161,7 +221,8 @@ def attempt(version: str) -> Optional[bool]:
         return None
     result = _install(version)
     if result.outcome is blender_install.InstallOutcome.WAITING:
-        record_wait(version)
+        delay = record_wait(version, result.manager_state, result.retry_after)
+        logger.debug(f"Blender {version}: asking the manager again in {delay}s ({result.manager_state}).")
         return None
     if result.outcome in _NOT_TRIED:
         return None  # another install holds the version's lock, or shutdown: no back-off (BS-WK-3)

@@ -101,6 +101,20 @@ def test_each_failure_moves_to_the_next_source_and_leaves_no_part(
         f"Blender 4.5.8 linux-x64: build from a.test failed: {reason}"]
 
 
+def test_progress_is_reported_per_attempt_from_zero(three_sources, tmp_path):
+    """D10 sliding wait (the manager's ``retry_after`` hint): ``progress(written, total)`` is called at 0
+    before the first chunk and after each chunk, with the declared ``Content-Length`` (None when absent);
+    a fallback to the next source starts again at 0."""
+    calls = []
+    bad = FakeResponse(chunks=[b'x' * 3], headers={"Content-Length": "3"})
+    good = FakeResponse(chunks=[BODY[:4], BODY[4:]])
+    session = FakeSession({build_url(A): bad, build_url(B): good})
+
+    download_build(entry(), tmp_path, session=session, progress=lambda *call: calls.append(call))
+
+    assert calls == [(0, 3), (3, 3), (0, None), (4, None), (len(BODY), None)]
+
+
 def test_a_local_write_error_ends_the_call(three_sources, tmp_path, mocker):
     """BS-DL-3: an ``OSError`` while writing is not the source's fault: no other source is tried."""
     handle = mock.MagicMock()

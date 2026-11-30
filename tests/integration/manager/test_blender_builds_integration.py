@@ -11,16 +11,22 @@ a temporary folder (``settings.BLENDER_CACHE_ROOT``). Under pytest no runner
 thread starts (fetching is off), so "runner alive" is marked by replacing
 ``runner.is_alive``: the one thing outside the parts under test.
 
-Covers Blender sources BS-MGR-1, BS-MGR-5, BS-MGR-9..12 and BS-MGR-15.
+Covers Blender sources BS-MGR-1, BS-MGR-5, BS-MGR-9..12, BS-MGR-15 and the
+202 ``retry_after`` hint (D10 sliding wait, BS-WK-10).
 """
 
+from datetime import timedelta
+from types import SimpleNamespace
+
 import pytest
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from workers.constants import BlenderBuildStatus
 from workers.models import Asset, BlenderBuild, Job, Project, SupportedBlenderVersion, Worker
-from workers.services.blender_cache import runner
+from workers.services.blender_cache import progress, runner
+from workers.views import blender_builds
 
 VERSION, PLATFORM = '4.5.8', 'linux-x64'
 FILE_NAME = 'blender-4.5.8-linux-x64.tar.xz'
@@ -35,6 +41,7 @@ def _forget_runner():
     """The views wake the runner's module Event; leave no runner state behind."""
     yield
     runner.reset_for_tests()
+    progress.reset_for_tests()
 
 
 @pytest.fixture
@@ -114,13 +121,16 @@ class TestBlenderBuildEndpointsIntegration:
 
     @pytest.mark.parametrize('alive, expected', [
         (False, (404, {'status': 'not_wanted'})),
-        (True, (202, {'status': 'queued'})),
+        (True, (202, {'status': 'queued', 'retry_after': 3})),
     ])
     def test_wanted_missing_build_gets_a_queued_row(self, worker_client, monkeypatch, alive, expected):
-        """BS-MGR-5, BS-MGR-10: the request inserts only that row; 202 only while a runner can fetch it."""
+        """BS-MGR-5, BS-MGR-10: the request inserts only that row; 202 only while a runner can fetch it.
+        D10 sliding wait: queued with an idle runner hints 3 s in the body and ``Retry-After``; a 404 has
+        neither."""
         monkeypatch.setattr(runner, 'is_alive', lambda: alive)
         response = worker_client.get(META_URL)
         assert (response.status_code, response.json()) == expected
+        assert response.get('Retry-After') == ('3' if alive else None)
         row = BlenderBuild.objects.get()
         assert (row.version, row.platform, row.file_name, row.status) == (
             VERSION, PLATFORM, FILE_NAME, BlenderBuildStatus.QUEUED)
@@ -129,10 +139,48 @@ class TestBlenderBuildEndpointsIntegration:
         """BS-MGR-9, BS-MGR-11: a READY row whose file is gone answers queued, and its archive is 404."""
         row = _ready_row(cache_root, with_file=False)
         response = worker_client.get(META_URL)
-        assert (response.status_code, response.json()) == (202, {'status': 'queued'})
+        assert (response.status_code, response.json()) == (202, {'status': 'queued', 'retry_after': 3})
         row.refresh_from_db()
         assert row.status == BlenderBuildStatus.QUEUED
         assert worker_client.get(ARCHIVE_URL).status_code == 404
+
+    @pytest.mark.parametrize('retry_in, expected, wakes', [
+        (timedelta(minutes=-1), [(202, {'status': 'queued', 'retry_after': 3})]
+         + [(202, {'status': 'queued', 'retry_after': 15})] * 2, 1),
+        (timedelta(minutes=29), [(404, {'status': 'failed'})] * 3, 0),
+    ], ids=['due-wakes-once', 'not-due'])
+    def test_a_due_failed_build_wakes_the_runner_once(
+            self, worker_client, cache_root, runner_alive, monkeypatch, retry_in, expected, wakes):
+        """D10 sliding wait, BS-WK-10, BS-MGR-10: a FAILED build whose retry time has come answers queued
+        and wakes the idle runner once however often it is asked; only the ask that woke it gets the short
+        hint, the others 15 s. One not yet due answers 404 failed and wakes nothing."""
+        row = _ready_row(cache_root, with_file=False)
+        BlenderBuild.objects.filter(pk=row.pk).update(
+            status=BlenderBuildStatus.FAILED, next_try_at=timezone.now() + retry_in)
+        woken = []
+        monkeypatch.setattr(runner, 'wake', lambda: woken.append(True))
+
+        answers = [worker_client.get(META_URL) for _ in range(3)]
+
+        assert [(a.status_code, a.json()) for a in answers] == expected
+        assert len(woken) == wakes
+
+    def test_fetching_answer_carries_the_hint_in_body_and_header(
+            self, worker_client, cache_root, runner_alive, monkeypatch):
+        """D10 sliding wait, BS-WK-10, BS-MGR-10: a FETCHING build answers 202 with ``retry_after`` from
+        the runner's recorded download (a quarter in 10 s: the remaining 30 s), and the ``Retry-After``
+        header holds the same seconds."""
+        row = _ready_row(cache_root, with_file=False)
+        BlenderBuild.objects.filter(pk=row.pk).update(status=BlenderBuildStatus.FETCHING)
+        report = progress.downloading(row.pk, clock=lambda: 100.0)
+        report(0, 100)
+        report(25, 100)
+        monkeypatch.setattr(blender_builds, 'time', SimpleNamespace(monotonic=lambda: 110.0))
+
+        response = worker_client.get(META_URL)
+
+        assert (response.status_code, response.json()) == (202, {'status': 'fetching', 'retry_after': 30})
+        assert response['Retry-After'] == '30'
 
 
 SUPPORTED_URL = '/api/supported-versions/'

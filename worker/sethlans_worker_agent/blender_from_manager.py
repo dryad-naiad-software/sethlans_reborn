@@ -16,6 +16,10 @@ session (``tls_adapter.get_session()``) with the worker token:
   (BS-WK-5). Result ``SUPPLIED``.
 - 202 ``queued``/``fetching``: ``WAIT`` when the caller waits for the
   manager (version sync, BS-WK-10); otherwise one WARNING and ``UNAVAILABLE``.
+  ``WAIT`` carries the manager's hint for the next ask (D10): the body's
+  ``retry_after``, else the ``Retry-After`` header, when it is a whole
+  number of seconds from 2 to 60 (``ManagerResult.retry_after``). A
+  missing, non-integer or out-of-range hint counts as none.
 - Anything else (another status, no answer, a refused answer, an archive
   answer other than 200, too many bytes, a checksum mismatch): one WARNING
   and ``UNAVAILABLE``, so the caller goes online at once.
@@ -35,7 +39,7 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Tuple
 
 import requests
 
@@ -53,6 +57,7 @@ METADATA_TIMEOUT = (5, 15)  # (connect, read) seconds; the metadata answer is sm
 MAX_JSON_BYTES = 64 * 1024
 WAIT_STATES = ("queued", "fetching")
 KNOWN_STATES = frozenset(WAIT_STATES + ("failed", "not_wanted", "not_ready"))
+RETRY_AFTER_MIN, RETRY_AFTER_MAX = 2, 60  # D10: the manager's hint is used only inside these seconds
 
 
 class ManagerAnswer(enum.Enum):
@@ -66,6 +71,7 @@ class ManagerResult:
     answer: ManagerAnswer
     state: Optional[str] = None  # the manager's answer: "ready", "queued", "fetching", "failed", "not_wanted"
     archive: Optional[Path] = None
+    retry_after: Optional[int] = None  # WAIT only: the manager's checked hint for the next ask, seconds (D10)
 
 
 class _Unavailable(Exception):
@@ -126,6 +132,26 @@ def _state_of(body: object) -> Optional[str]:
     return state if isinstance(state, str) and state in KNOWN_STATES else None
 
 
+def _hint_seconds(value: object) -> Optional[int]:
+    """``value`` when it is an int (not a bool) inside ``RETRY_AFTER_MIN..MAX``, else None."""
+    if type(value) is not int or not RETRY_AFTER_MIN <= value <= RETRY_AFTER_MAX:
+        return None
+    return value
+
+
+def _header_seconds(value: object) -> Optional[int]:
+    """A ``Retry-After`` header in its delta-seconds form (ASCII digits), checked as ``_hint_seconds``;
+    an HTTP date is not used."""
+    text = value.strip() if isinstance(value, str) else ""
+    return _hint_seconds(int(text)) if text.isascii() and text.isdigit() and len(text) <= 3 else None
+
+
+def _retry_after_of(body: object, response) -> Optional[int]:
+    """The manager's hint for the next ask: the body's ``retry_after``, else the ``Retry-After`` header (D10)."""
+    hint = _hint_seconds(body.get("retry_after")) if isinstance(body, dict) else None
+    return hint if hint is not None else _header_seconds(response.headers.get("Retry-After"))
+
+
 def _checked_metadata(body: object, version: str, platform_id: str):
     """``(file_name, sha256, size)`` from a 200 answer, or ``_Unavailable`` (BS-WK-6)."""
     if not isinstance(body, dict):
@@ -143,9 +169,10 @@ def _checked_metadata(body: object, version: str, platform_id: str):
     return file_name, sha256, size
 
 
-def _metadata(session, url: str, auth: dict, version: str, platform_id: str, wait: bool):
-    """``(state, metadata)``: ``("ready", (file_name, sha256, size))``, or ``(<wait state>, None)``
-    for a wait; raises ``_Unavailable`` otherwise."""
+def _metadata(session, url: str, auth: dict, version: str, platform_id: str,
+              wait: bool) -> Tuple[Optional[Tuple[str, str, int]], Optional[ManagerResult]]:
+    """``(metadata, None)`` for a ready build (``metadata`` = ``(file_name, sha256, size)``), or
+    ``(None, <WAIT result>)`` for a wait; raises ``_Unavailable`` otherwise."""
     response = _get(session, url, auth, METADATA_TIMEOUT)
     try:
         body = _json_body(response)
@@ -153,11 +180,11 @@ def _metadata(session, url: str, auth: dict, version: str, platform_id: str, wai
     finally:
         response.close()
     if code == 200:
-        return "ready", _checked_metadata(body, version, platform_id)
+        return _checked_metadata(body, version, platform_id), None
     state = _state_of(body)
     if code == 202 and state in WAIT_STATES:
         if wait:
-            return state, None
+            return None, ManagerResult(ManagerAnswer.WAIT, state=state, retry_after=_retry_after_of(body, response))
         raise _Unavailable(f"the manager is still fetching it ({state})", state)
     raise _Unavailable(f"HTTP {code}" + (f" ({state})" if state else ""), state)
 
@@ -178,9 +205,9 @@ def _download(session, url: str, auth: dict, part: Path, sha256: str, size: int,
 def _from_manager(base: str, auth: dict, version: str, platform_id: str, dest_dir: Path, stop,
                   wait: bool) -> ManagerResult:
     session = _pinned_session(base)
-    state, metadata = _metadata(session, base, auth, version, platform_id, wait)
-    if metadata is None:
-        return ManagerResult(ManagerAnswer.WAIT, state=state)
+    metadata, waiting = _metadata(session, base, auth, version, platform_id, wait)
+    if waiting is not None:
+        return waiting
     file_name, sha256, size = metadata
     dest_dir.mkdir(parents=True, exist_ok=True)
     final, part = dest_dir / file_name, dest_dir / f"{file_name}.part"

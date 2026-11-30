@@ -14,7 +14,9 @@ One fetch of one cached Blender build, run only by the runner thread (BS-MGR-3a,
    with the runner's stop event, then ``os.replace`` into
    ``<root>/<version>/``. A regular file already there with the entry's
    SHA-256 is kept without a download. No session is passed: ``download_build`` makes a
-   plain one, so no credentials can follow a redirect (BS-DL-7).
+   plain one, so no credentials can follow a redirect (BS-DL-7). The phase
+   and the download progress go to ``progress`` (in memory) for the 202
+   ``retry_after`` hint (D10, BS-WK-10), and are cleared when the fetch ends.
 4. **Result**: READY with ``sha256``, ``size`` and ``source``; or FAILED
    with the error text (500 characters at most) and ``next_try_at`` = now +
    30 min. Both are conditional on the row still being FETCHING. When the
@@ -40,7 +42,7 @@ from shared.blender_sources import BlenderSourcesError, DownloadStoppedError, do
 from ...constants import BlenderBuildStatus
 from ...models import BlenderBuild
 from ...models.blender_builds import ERROR_MAX_LENGTH, SOURCE_MAX_LENGTH
-from . import paths, wanted
+from . import paths, progress, wanted
 
 logger = logging.getLogger(__name__)
 
@@ -120,10 +122,11 @@ def _place(row: BlenderBuild, root: Path, stop):
     final = paths.build_path(root, row.version, row.file_name)
     if final is None:
         raise ValueError(f"refusing to place {row.file_name} outside {root}")
+    progress.begin(row.pk, progress.CHECKING)
     if _matches(final, entry.sha256, stop):
         logger.info("Blender cache: %s is already in place; not downloaded again.", row.file_name)
         return final, entry
-    downloaded = download_build(entry, paths.part_dir(root), stop=stop)
+    downloaded = download_build(entry, paths.part_dir(root), stop=stop, progress=progress.downloading(row.pk))
     os.replace(downloaded, final)
     return final, entry
 
@@ -144,6 +147,14 @@ def _succeed(row: BlenderBuild, final: Path, entry) -> None:
 
 def fetch(row: BlenderBuild, root: Path, stop) -> None:
     """Fetch one claimed (FETCHING) row; never raises."""
+    progress.begin(row.pk)
+    try:
+        _fetch(row, root, stop)
+    finally:
+        progress.clear(row.pk)
+
+
+def _fetch(row: BlenderBuild, root: Path, stop) -> None:
     try:
         root.mkdir(parents=True, exist_ok=True)
         problem = _free_bytes_error(root)

@@ -13,6 +13,7 @@ import logging
 
 import pytest
 import requests
+from requests.structures import CaseInsensitiveDict
 
 from shared.blender_sources.errors import SourceFailure
 from sethlans_worker_agent import blender_from_manager, config, tls_adapter
@@ -29,9 +30,9 @@ AUTH = {'Authorization': 'Token t0ken'}
 
 
 class FakeResponse:
-    def __init__(self, status, body=b''):
+    def __init__(self, status, body=b'', headers=None):
         self.status_code = status
-        self.headers = {}
+        self.headers = CaseInsensitiveDict(headers or {})
         self.body = json.dumps(body).encode() if isinstance(body, dict) else body
         self.closed = False
 
@@ -120,13 +121,33 @@ def test_a_ready_build_is_streamed_with_its_size_as_the_limit(manager, caplog):
     assert _warnings(caplog) == []
 
 
-def test_a_fetching_manager_means_wait_with_no_archive_request(manager, caplog):
-    """BS-WK-5, BS-WK-10: a 202 ``queued`` answer to a waiting caller is WAIT; nothing else is asked."""
-    manager.answer({META_URL: FakeResponse(202, {'status': 'queued'})})
+@pytest.mark.parametrize('body_hint, header, retry_after', [
+    (None, None, None),
+    (7, None, 7),
+    (None, ' 9 ', 9),
+    (2, '60', 2),
+    ('x', '60', 60),
+    (1, None, None),
+    (61, None, None),
+    (2.5, None, None),
+    (True, None, None),
+    ('5', None, None),
+    (None, '-5', None),
+    (None, '0005', None),
+    (None, 'Wed, 21 Oct 2026 07:28:00 GMT', None),
+], ids=['no-hint', 'body', 'header', 'body-before-header', 'bad-body-then-header', 'body-below-2', 'body-above-60',
+        'body-float', 'body-bool', 'body-string', 'header-negative', 'header-too-long', 'header-http-date'])
+def test_a_fetching_manager_means_wait_with_its_checked_hint(manager, caplog, body_hint, header, retry_after):
+    """BS-WK-5, BS-WK-10, D10: a 202 ``queued`` answer to a waiting caller is WAIT and nothing else is asked.
+    The hint is the body's integer ``retry_after``, else the ``Retry-After`` header's delta-seconds, each only
+    from 2 to 60 s; anything else (out of range, a float, a bool, a string in the body, an HTTP date) is no
+    hint."""
+    body = {'status': 'queued'} if body_hint is None else {'status': 'queued', 'retry_after': body_hint}
+    manager.answer({META_URL: FakeResponse(202, body, {} if header is None else {'Retry-After': header})})
 
     result = blender_from_manager.fetch(VERSION, PLATFORM, manager.dest, wait=True)
 
-    assert result == ManagerResult(ManagerAnswer.WAIT, state='queued')
+    assert result == ManagerResult(ManagerAnswer.WAIT, state='queued', retry_after=retry_after)
     assert [url for url, *_ in manager.session.calls] == [META_URL]
     assert _warnings(caplog) == []
 

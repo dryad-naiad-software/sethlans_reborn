@@ -34,7 +34,7 @@ from typing import Optional
 
 from django.db import close_old_connections, connections
 
-from . import fetcher, paths, sweep, wanted
+from . import fetcher, paths, progress, sweep, wanted
 
 logger = logging.getLogger(__name__)
 
@@ -45,11 +45,37 @@ _wake = threading.Event()
 _stop = threading.Event()
 _lock = threading.Lock()
 _state = {'thread': None, 'started': False}
+_woken: set = set()  # rows woken for since the last round began (wake_if_idle)
 
 
 def wake() -> None:
     """Ask the runner for a round now (no-op when no runner runs)."""
     _wake.set()
+
+
+def wake_if_idle(pk: int) -> bool:
+    """Wake an idle runner for row ``pk`` (QUEUED, or FAILED-due) a worker asked for (D10, BS-WK-10).
+
+    With no fetch in progress, the runner would claim the row only at its next
+    round (up to 10 min). A runner that is fetching claims every due row in
+    the same round, so it is not woken. One wake per row per round: repeated
+    asks do not wake again until the next round begins (``_loop`` forgets the
+    wakes), so a claim that failed can be woken for again. True only for the
+    call that woke the runner: only that answer gets the short hint.
+    """
+    if progress.current() is not None:
+        return False
+    with _lock:
+        if pk in _woken:
+            return False
+        _woken.add(pk)
+    wake()
+    return True
+
+
+def _forget_wakes() -> None:
+    with _lock:
+        _woken.clear()
 
 
 def is_alive() -> bool:
@@ -103,6 +129,7 @@ def _loop(stop) -> None:
     try:
         while not stop.is_set():
             _wake.clear()  # a wake during the round below starts the next round at once
+            _forget_wakes()
             _round(stop)
             if stop.is_set():
                 break
@@ -159,5 +186,6 @@ def reset_for_tests() -> None:
     stop()
     with _lock:
         _state.update(thread=None, started=False)
+        _woken.clear()
     _stop.clear()
     _wake.clear()

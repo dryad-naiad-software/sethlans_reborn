@@ -17,7 +17,7 @@ import pytest
 from shared.blender_sources import BlenderSourcesError, BuildEntry, DownloadStoppedError
 from workers.constants import BlenderBuildStatus
 from workers.models import BlenderBuild
-from workers.services.blender_cache import fetcher, runner, wanted
+from workers.services.blender_cache import fetcher, progress, runner, wanted
 
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=dt_timezone.utc)
 GIB = 1024 ** 3
@@ -62,7 +62,7 @@ def fetch_env(monkeypatch, mocker, tmp_path):
     env.find = mocker.patch.object(fetcher, 'find_build', return_value=BuildEntry(
         '4.5.8', 'linux-x64', FILE, 'AB' * 32, 'https://mirror.test/release/'))
 
-    def download(entry, dest_dir, stop=None):
+    def download(entry, dest_dir, stop=None, progress=None):
         env.downloads.append((entry.file, dest_dir, stop))
         dest_dir.mkdir(parents=True, exist_ok=True)
         (dest_dir / entry.file).write_bytes(BODY)
@@ -153,6 +153,34 @@ def test_a_file_already_in_place_is_kept_only_with_the_listed_sha256(objects, fe
     assert final.read_bytes() == BODY
     ready = objects.filter.return_value.update.call_args.kwargs
     assert (ready['status'], ready['sha256'], ready['size']) == (BlenderBuildStatus.READY, BODY_SHA, len(BODY))
+
+
+@pytest.mark.parametrize('outcome', ['ready', 'failed'])
+def test_a_fetch_records_its_phases_for_the_hint_and_clears_them(objects, fetch_env, monkeypatch, outcome):
+    """D10 sliding wait, BS-WK-10: the fetch records that it reads the release list, then checks the file
+    in place, then downloads (the download's own progress callback reports the bytes); the record is gone
+    when the fetch ends, ready or failed."""
+    seen = []
+    fetch_env.find.side_effect = lambda *a: seen.append(progress.current().phase) or fetch_env.find.return_value
+    monkeypatch.setattr(fetcher, '_matches', lambda *a: seen.append(progress.current().phase) or False)
+
+    def download(entry, dest_dir, stop=None, progress=None):
+        progress(0, len(BODY))
+        progress(len(BODY), len(BODY))
+        seen.append(fetcher.progress.current())
+        if outcome == 'failed':
+            raise BlenderSourcesError('every source failed')
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        (dest_dir / entry.file).write_bytes(BODY)
+        return dest_dir / entry.file
+    monkeypatch.setattr(fetcher, 'download_build', download)
+    objects.filter.return_value.update.return_value = 1
+
+    fetcher.fetch(_row(), fetch_env.root, None)
+
+    assert seen[:2] == [progress.LOOKING_UP, progress.CHECKING]
+    assert (seen[2].pk, seen[2].phase, seen[2].done, seen[2].total) == (5, progress.DOWNLOADING, len(BODY), len(BODY))
+    assert progress.current() is None
 
 
 def test_a_link_to_the_right_bytes_does_not_count_as_the_build_in_place(tmp_path):

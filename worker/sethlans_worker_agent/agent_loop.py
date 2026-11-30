@@ -18,10 +18,17 @@ without modification.
 import logging
 
 from sethlans_worker_agent import (
-    api_handler, config, job_processor, system_monitor, version_sync,
+    api_handler, blender_wait, config, job_processor, system_monitor, version_sync,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _loop_wait(normal, is_busy):
+    """The wait after this pass: ``normal``, cut while idle so the next pass comes when a manager wait's
+    next ask is due (``blender_wait.loop_wait``, D10). That pass's heartbeat is the call version sync
+    needs; with no ask ahead, or while rendering, the wait is ``normal``."""
+    return normal if is_busy else blender_wait.loop_wait(normal)
 
 
 def _should_skip_polling():
@@ -96,14 +103,14 @@ def _run_loop_iteration(worker_id):
 
     skip_wait = agent._should_skip_polling()
     if skip_wait is not None:
-        agent._shutdown_event.wait(skip_wait)
+        agent._shutdown_event.wait(_loop_wait(skip_wait, is_busy))
         return
 
     # Capacity gate (FR-6). Source of truth is WorkerCapacity.is_full(),
     # NOT _active_jobs.
     if job_processor.capacity_is_full():
         logger.debug("Worker at capacity. Skipping poll.")
-        agent._shutdown_event.wait(config.JOB_POLLING_INTERVAL_SECONDS)
+        agent._shutdown_event.wait(_loop_wait(config.JOB_POLLING_INTERVAL_SECONDS, is_busy))
         return
 
     thread = job_processor.get_and_claim_job(worker_id)
@@ -111,5 +118,6 @@ def _run_loop_iteration(worker_id):
         with agent._active_threads_lock:
             agent._active_threads.append(thread)
 
-    logger.debug(f"Loop finished. Sleeping for {config.JOB_POLLING_INTERVAL_SECONDS} seconds.")
-    agent._shutdown_event.wait(config.JOB_POLLING_INTERVAL_SECONDS)
+    wait = _loop_wait(config.JOB_POLLING_INTERVAL_SECONDS, is_busy)
+    logger.debug(f"Loop finished. Sleeping for {wait} seconds.")
+    agent._shutdown_event.wait(wait)
