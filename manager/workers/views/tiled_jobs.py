@@ -11,6 +11,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
 
+from .. import tiling
 from ..constants import FORMAT_EXTENSIONS, RenderEngine, RenderSettings
 from ..models import Job, JobStatus, TiledJob
 from ..parent_dispatch import dispatch_tiled_job
@@ -81,8 +82,11 @@ class TiledJobViewSet(CascadeChildActionsMixin, viewsets.ModelViewSet):
         jobs_to_create = []
         tile_count_x = tiled_job.tile_count_x
         tile_count_y = tiled_job.tile_count_y
-        tile_width = 1.0 / tile_count_x
-        tile_height = 1.0 / tile_count_y
+        # Effective size (VO-TILE-6); TiledJobSerializer.validate checked it.
+        size_x, size_y = tiling.tiled_render_size(
+            tiled_job.final_resolution_x, tiled_job.final_resolution_y,
+            tiled_job.render_settings,
+        )
 
         tile_output_dir = os.path.join("tiled_jobs", str(tiled_job.id))
         output_format = tiled_job.render_settings.get(
@@ -92,23 +96,11 @@ class TiledJobViewSet(CascadeChildActionsMixin, viewsets.ModelViewSet):
 
         for y in range(tile_count_y):
             for x in range(tile_count_x):
-                border_min_x = x * tile_width
-                border_max_x = (x + 1) * tile_width
-                border_min_y = y * tile_height
-                border_max_y = (y + 1) * tile_height
-
                 tile_render_settings = base_render_settings.copy()
-                tile_render_settings.update({
-                    RenderSettings.RESOLUTION_X: tiled_job.final_resolution_x,
-                    RenderSettings.RESOLUTION_Y: tiled_job.final_resolution_y,
-                    RenderSettings.RESOLUTION_PERCENTAGE: 100,
-                    RenderSettings.USE_BORDER: True,
-                    RenderSettings.CROP_TO_BORDER: True,
-                    RenderSettings.BORDER_MIN_X: round(border_min_x, 6),
-                    RenderSettings.BORDER_MAX_X: round(border_max_x, 6),
-                    RenderSettings.BORDER_MIN_Y: round(border_min_y, 6),
-                    RenderSettings.BORDER_MAX_Y: round(border_max_y, 6),
-                })
+                # #392: whole-pixel edges, half-pixel borders, effective size.
+                tile_render_settings.update(tiling.tile_render_settings(
+                    size_x, size_y, tile_count_x, tile_count_y, x, y,
+                ))
 
                 output_pattern = os.path.join(
                     tile_output_dir, f"tile_{y}_{x}_####{tile_ext}"

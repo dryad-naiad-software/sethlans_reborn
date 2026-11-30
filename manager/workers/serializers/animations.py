@@ -11,19 +11,36 @@ from ..models import (
     Animation, AnimationFrame, Asset, Project, JobStatus,
     SupportedBlenderVersion,
 )
-from ..constants import PILLOW_COMPATIBLE_FORMATS, RenderSettings
+from ..constants import PILLOW_COMPATIBLE_FORMATS, RenderSettings, TilingConfiguration
 from .projects import ProjectSerializer
 from .assets import AssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
 from .job_renderer import ensure_feature_supported
 from .validation_utils import (
     validate_cycles_feature_set, validate_output_pattern_extension, validate_render_settings,
+    validate_tiled_render,
 )
 from .video_settings_validation import (
     validate_video_settings_create_guard,
     expand_and_validate_video_settings,
     raise_video_settings_immutable,
 )
+
+
+def _validate_tiled_animation(animation):
+    """#392: a tiled animation's tiles must be placeable (create only)."""
+    if animation.tiling_config == TilingConfiguration.NONE:
+        return
+    render_settings = animation.render_settings or {}
+    try:
+        tile_counts = animation.get_tile_counts()
+    except ValueError as exc:
+        raise serializers.ValidationError(str(exc))
+    validate_tiled_render(
+        render_settings.get(RenderSettings.RESOLUTION_X),
+        render_settings.get(RenderSettings.RESOLUTION_Y),
+        render_settings, tile_counts,
+    )
 
 
 class AnimationFrameSerializer(serializers.ModelSerializer):
@@ -181,6 +198,7 @@ class AnimationSerializer(serializers.ModelSerializer):
                 instance.clean()
             except DjangoValidationError as e:
                 raise serializers.ValidationError(e.message_dict)
+            _validate_tiled_animation(instance)
 
         return data
 

@@ -137,5 +137,9 @@ class TestBlender4Children:
     @pytest.mark.parametrize('shape', ALL_SHAPES)
     def test_default_engine_is_cycles_with_key(self, admin_client, asset, shape):
         # No engine, feature set or render settings sent: the model defaults apply.
-        children = _children(admin_client, shape, asset)
+        # Only a tiled animation sends its resolution, which the tile edges need (#392).
+        fields = {}
+        if shape == 'tiled_animation':
+            fields['render_settings'] = {RenderSettings.RESOLUTION_X: 640, RenderSettings.RESOLUTION_Y: 360}
+        children = _children(admin_client, shape, asset, **fields)
         _assert_key(children, 'SUPPORTED')

@@ -18,6 +18,7 @@ from rest_framework import viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from .. import tiling
 from ..constants import FORMAT_EXTENSIONS, RenderEngine, RenderSettings, TilingConfiguration
 from ..models import Animation, AnimationFrame, Job, JobStatus
 from ..parent_dispatch import dispatch_animation
@@ -122,8 +123,12 @@ class AnimationViewSet(
                 f"with config {animation.tiling_config}"
             )
             tile_count_x, tile_count_y = animation.get_tile_counts()
-            tile_width = 1.0 / tile_count_x
-            tile_height = 1.0 / tile_count_y
+            # Effective size (VO-TILE-6); AnimationSerializer.validate checked it.
+            size_x, size_y = tiling.tiled_render_size(
+                animation.render_settings.get(RenderSettings.RESOLUTION_X),
+                animation.render_settings.get(RenderSettings.RESOLUTION_Y),
+                animation.render_settings,
+            )
             output_format = animation.render_settings.get(
                 RenderSettings.IMAGE_FILE_FORMAT, 'PNG'
             )
@@ -135,27 +140,11 @@ class AnimationViewSet(
 
                 for y in range(tile_count_y):
                     for x in range(tile_count_x):
-                        border_min_x = x * tile_width
-                        border_max_x = (x + 1) * tile_width
-                        border_min_y = y * tile_height
-                        border_max_y = (y + 1) * tile_height
-
                         tile_render_settings = base_render_settings.copy()
-                        tile_render_settings.update({
-                            RenderSettings.RESOLUTION_X: animation.render_settings.get(
-                                RenderSettings.RESOLUTION_X
-                            ),
-                            RenderSettings.RESOLUTION_Y: animation.render_settings.get(
-                                RenderSettings.RESOLUTION_Y
-                            ),
-                            RenderSettings.RESOLUTION_PERCENTAGE: 100,
-                            RenderSettings.USE_BORDER: True,
-                            RenderSettings.CROP_TO_BORDER: True,
-                            RenderSettings.BORDER_MIN_X: round(border_min_x, 6),
-                            RenderSettings.BORDER_MAX_X: round(border_max_x, 6),
-                            RenderSettings.BORDER_MIN_Y: round(border_min_y, 6),
-                            RenderSettings.BORDER_MAX_Y: round(border_max_y, 6),
-                        })
+                        # #392: whole-pixel edges, half-pixel borders, effective size.
+                        tile_render_settings.update(tiling.tile_render_settings(
+                            size_x, size_y, tile_count_x, tile_count_y, x, y,
+                        ))
 
                         tile_output_dir = os.path.join("tiled_anim_frames", str(anim_frame.id))
                         output_pattern = os.path.join(

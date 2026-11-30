@@ -8,9 +8,64 @@ Tests the tile coordinate regex and assembly orchestration logic.
 All Django ORM calls are mocked.
 """
 
+import io
 from unittest.mock import MagicMock, patch
 
-from workers.image_assembler import TILE_COORD_REGEX
+import pytest
+from PIL import Image
+
+from workers.image_assembler import TILE_COORD_REGEX, _stitch_tiles
+
+
+def _tile_job(name, size, color):
+    """A DONE tile job whose output is an in-memory PNG of *size* in *color*."""
+    buffer = io.BytesIO()
+    Image.new('RGBA', size, color).save(buffer, format='PNG')
+    buffer.seek(0)
+    job = MagicMock()
+    job.name = name
+    job.output_file.path = buffer
+    return job
+
+
+class TestStitchTiles:
+    """Tile size check and paste positions (#392, VO-TILE-3, VO-TILE-4)."""
+
+    def test_pastes_uneven_tiles_at_their_edges_y_from_bottom(self):
+        """VO-TILE-4: 2x2 on 5x3 (x edges 0,2,5; y edges 0,1,3) pastes each tile at (edge_x[x], 3 - edge_y[y+1])."""
+        colors = {(0, 0): (255, 0, 0, 255), (1, 0): (0, 255, 0, 255),
+                  (0, 1): (0, 0, 255, 255), (1, 1): (255, 255, 0, 255)}
+        spans_x, spans_y = [(0, 2), (2, 5)], [(0, 1), (1, 3)]
+        jobs = [
+            _tile_job(f"P_Tile_{y}_{x}", (spans_x[x][1] - spans_x[x][0], spans_y[y][1] - spans_y[y][0]), color)
+            for (x, y), color in colors.items()
+        ]
+
+        data, ext = _stitch_tiles(jobs, (5, 3), (2, 2), {})
+
+        assert ext == '.png'
+        with Image.open(io.BytesIO(data)) as result:
+            assert result.size == (5, 3)
+            # Row 0 at the top is tile row y=1; row 2 at the bottom is tile row y=0.
+            assert [[result.getpixel((px, py)) for px in range(5)] for py in range(3)] == [
+                [colors[(0, 1)]] * 2 + [colors[(1, 1)]] * 3,
+                [colors[(0, 1)]] * 2 + [colors[(1, 1)]] * 3,
+                [colors[(0, 0)]] * 2 + [colors[(1, 0)]] * 3,
+            ]
+
+    def test_tile_one_pixel_narrow_fails_with_size_message(self):
+        """#392, VO-TILE-3: a 639 px tile where the 3x3 split of 1920x1080 expects 640 fails the stitch."""
+        job = _tile_job("P_Tile_0_1", (639, 360), (0, 0, 0, 255))
+
+        with pytest.raises(ValueError, match=r"^Tile 0_1 is 639x360 px, expected 640x360\.$"):
+            _stitch_tiles([job], (1920, 1080), (3, 3), {})
+
+    def test_tile_outside_the_grid_fails(self):
+        """VO-TILE-4: a tile name past the grid has no edges and fails the stitch."""
+        job = _tile_job("P_Tile_0_2", (2, 2), (0, 0, 0, 255))
+
+        with pytest.raises(ValueError, match=r"^Tile 0_2 is outside the 2x2 grid\.$"):
+            _stitch_tiles([job], (4, 4), (2, 2), {})
 
 
 class TestTileCoordRegex:

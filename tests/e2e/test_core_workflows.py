@@ -15,6 +15,7 @@ log dumps) lives in ``tests/e2e/core_workflows_harness.py``.
 
 import pytest
 
+from tests.e2e import tiled_render_checks as checks
 from tests.e2e.core_workflows_harness import (
     ANIMATION_BLEND,
     FAST_RENDER_SETTINGS,
@@ -105,47 +106,61 @@ class TestCoreWorkflows(CoreWorkflowsHarness):
         assert result["total_frames"] == 3
         assert result["completed_frames"] == 3
 
+    def _post(self, path, body):
+        resp = self.session.post(f"{self.base_url}{path}", json=body, timeout=30)
+        assert resp.status_code in (200, 201), f"POST {path} failed: {resp.status_code} {resp.text}"
+        return resp.json()
+
+    def _create_tiled_job_with_held_tile(self):
+        """Create the 3x3 tiled job and pause one tile before any tile can be claimed (#267 pattern)."""
+        self._post("/api/queue-settings/pause/", {})
+        try:
+            tiled = self._post("/api/tiled-jobs/", {
+                "name": "E2E Tiled Render", "project": self.project_id, "asset_id": self.scene_asset_id,
+                "final_resolution_x": checks.SIZE, "final_resolution_y": checks.SIZE,
+                "tile_count_x": checks.GRID, "tile_count_y": checks.GRID,
+                "render_engine": "CYCLES", "render_device": "CPU", "render_settings": checks.EXACT_SETTINGS,
+            })
+            jobs = checks.tile_jobs(self.session, self.base_url, tiled["id"])
+            self._post(f"/api/jobs/{jobs[checks.HELD_TILE]['id']}/pause/", {})
+        finally:
+            self._post("/api/queue-settings/resume/", {})
+        return tiled["id"], jobs
+
     def test_tiled_render(self):
-        """Submit a 2x2 tiled job and verify assembly."""
-        resp = self.session.post(
-            f"{self.base_url}/api/tiled-jobs/",
-            json={
-                "name": "E2E Tiled Render",
-                "project": self.project_id,
-                "asset_id": self.scene_asset_id,
-                "final_resolution_x": 128,
-                "final_resolution_y": 128,
-                "tile_count_x": 2,
-                "tile_count_y": 2,
-                "render_engine": "CYCLES",
-                "render_device": "CPU",
-                "render_settings": FAST_RENDER_SETTINGS,
-            },
-            timeout=30,
-        )
-        assert resp.status_code == 201, (
-            f"Tiled job creation failed: {resp.status_code} {resp.text}"
-        )
-        tiled_id = resp.json()["id"]
-        tiled_url = f"{self.base_url}/api/tiled-jobs/{tiled_id}/"
+        """#392, spec test 7 (VO-TILE-1, VO-TILE-3): a 3x3 tiled render is pixel-exact.
 
-        # 1200s covers the 4-tile render and the cold-start allowance
-        # if this test runs first under pytest -k.
-        result = poll_for_completion(
-            self.session, tiled_url, timeout=1200,
-        )
-        assert result["status"] == "DONE", (
-            f"Tiled job did not complete. Status: {result['status']}"
-        )
-        assert result["total_tiles"] == 4
-        assert result["completed_tiles"] == 4
+        At 96x96 the old ``round(i / 3, 6)`` borders give tiles 31, 33 and
+        32 px wide. Every tile must be exactly 32x32 px, and the assembled
+        image must equal a plain render of the same scene and settings
+        pixel for pixel. One tile is held back so the others can be measured
+        before the assembler deletes the tile files; the held tile is
+        checked by the assembler's own size check (VO-TILE-3). Besides
+        denoising and adaptive sampling, ``render.dither_intensity`` is 0:
+        the 8-bit dither noise follows the pixel position inside the
+        rendered buffer, so a cropped tile would get other noise than the
+        same region of the plain render.
+        """
+        tiled_id, jobs = self._create_tiled_job_with_held_tile()
+        plain = self._post("/api/jobs/", {
+            "name": "E2E Plain Render For Tiles", "asset_id": self.scene_asset_id,
+            "output_file_pattern": "renders/plain_for_tiles_####.png", "start_frame": 1, "end_frame": 1,
+            "render_engine": "CYCLES", "render_device": "CPU", "render_settings": checks.PLAIN_SETTINGS,
+        })
 
-        output_file = result.get("output_file")
-        if output_file:
-            img = verify_image_output(
-                self.session, output_file, self.base_url,
-            )
-            assert img.width == 128 and img.height == 128, (
-                f"Assembled image has wrong dimensions: "
-                f"{img.width}x{img.height}"
-            )
+        # 1200 s covers the cold-start allowance if this test runs first under pytest -k.
+        problems = checks.tile_size_problems(self.session, self.base_url, jobs, timeout=1200)
+        assert not problems, problems
+
+        self._post(f"/api/jobs/{jobs[checks.HELD_TILE]['id']}/unpause/", {})
+        result = poll_for_completion(self.session, f"{self.base_url}/api/tiled-jobs/{tiled_id}/", timeout=600)
+        assert result["status"] == "DONE", f"Tiled job: {result['status']} {result.get('error_message')}"
+        assert result["completed_tiles"] == result["total_tiles"] == checks.GRID * checks.GRID
+        assembled = checks.download_image(self.session, self.base_url, result["output_file"])
+        assert assembled.size == (checks.SIZE, checks.SIZE)
+
+        plain_done = checks.wait_done(self.session, self.base_url, plain["id"], timeout=600)
+        reference = checks.download_image(self.session, self.base_url, plain_done["output_file"])
+        assert reference.size == (checks.SIZE, checks.SIZE)
+        box = checks.differing_box(assembled, reference)
+        assert box is None, f"the assembled image differs from the plain render in {box}"
