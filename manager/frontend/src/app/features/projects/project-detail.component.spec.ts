@@ -56,11 +56,11 @@ describe('ProjectDetailComponent', () => {
     paramMapSubject = new BehaviorSubject(convertToParamMap({ id: 'abc-uuid-123' }));
 
     const mockJobService = jasmine.createSpyObj('JobService', ['pollList']);
-    const mockTiledJobService = jasmine.createSpyObj('TiledJobService', ['pollList']);
-    const mockAnimationService = jasmine.createSpyObj('AnimationService', ['pollList']);
+    const mockTiledJobService = jasmine.createSpyObj('TiledJobService', ['list']);
+    const mockAnimationService = jasmine.createSpyObj('AnimationService', ['list']);
     mockJobService.pollList.and.returnValue(of([]));
-    mockTiledJobService.pollList.and.returnValue(of([]));
-    mockAnimationService.pollList.and.returnValue(of([]));
+    mockTiledJobService.list.and.returnValue(of([]));
+    mockAnimationService.list.and.returnValue(of([]));
 
     await TestBed.configureTestingModule({
       imports: [ProjectDetailComponent, NoopAnimationsModule],

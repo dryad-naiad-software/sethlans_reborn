@@ -87,12 +87,10 @@ describe('ProjectDetailComponent renderer handling', () => {
     projectService = jasmine.createSpyObj<ProjectService>('ProjectService', ['get', 'delete']);
     assetService = jasmine.createSpyObj<AssetService>('AssetService', ['list']);
     jobService = jasmine.createSpyObj<JobService>('JobService', ['pollList', 'list']);
-    const tiled = jasmine.createSpyObj<TiledJobService>('TiledJobService', ['pollList', 'list']);
-    const anims = jasmine.createSpyObj<AnimationService>('AnimationService', ['pollList', 'list']);
+    const tiled = jasmine.createSpyObj<TiledJobService>('TiledJobService', ['list']);
+    const anims = jasmine.createSpyObj<AnimationService>('AnimationService', ['list']);
     jobService.pollList.and.returnValue(of([]));
-    tiled.pollList.and.returnValue(of([]));
     tiled.list.and.returnValue(of([]));
-    anims.pollList.and.returnValue(of([]));
     anims.list.and.returnValue(of([]));
     const sequences = jasmine.createSpyObj<SequenceService>('SequenceService', ['pollList', 'list']);
     sequences.pollList.and.returnValue(of([]));
