@@ -104,18 +104,6 @@ export class AnimationService {
     return this.http.get<Animation[]>(`${this.baseUrl}/`, { params });
   }
 
-  pollList(filters?: { project?: string }, onError?: PollErrorHandler): Observable<Animation[]> {
-    return poll(() => this.list(filters), onError);
-  }
-
-  get(id: number): Observable<Animation> {
-    return this.http.get<Animation>(`${this.baseUrl}/${id}/`);
-  }
-
-  pollDetail(id: number, onError?: PollErrorHandler): Observable<Animation> {
-    return poll(() => this.get(id), onError);
-  }
-
   create(data: CreateAnimationRequest): Observable<Animation> {
     return this.http.post<Animation>(`${this.baseUrl}/`, data);
   }

@@ -70,15 +70,6 @@ describe('AnimationService', () => {
     req.flush([]);
   });
 
-  it('should GET /api/animations/{id}/ on get()', () => {
-    service.get(1).subscribe(anim => {
-      expect(anim.id).toBe(1);
-    });
-    const req = httpMock.expectOne('/api/animations/1/');
-    expect(req.request.method).toBe('GET');
-    req.flush(MOCK_ANIM);
-  });
-
   it('should DELETE /api/animations/{id}/ on delete()', () => {
     service.delete(1).subscribe();
     const req = httpMock.expectOne('/api/animations/1/');

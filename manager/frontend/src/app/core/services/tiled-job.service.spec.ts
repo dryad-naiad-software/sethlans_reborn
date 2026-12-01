@@ -63,15 +63,6 @@ describe('TiledJobService', () => {
     req.flush([]);
   });
 
-  it('should GET /api/tiled-jobs/{id}/ on get()', () => {
-    service.get('tiled-uuid-1').subscribe(job => {
-      expect(job.id).toBe('tiled-uuid-1');
-    });
-    const req = httpMock.expectOne('/api/tiled-jobs/tiled-uuid-1/');
-    expect(req.request.method).toBe('GET');
-    req.flush(MOCK_TILED);
-  });
-
   it('should DELETE /api/tiled-jobs/{id}/ on delete()', () => {
     service.delete('tiled-uuid-1').subscribe();
     const req = httpMock.expectOne('/api/tiled-jobs/tiled-uuid-1/');
