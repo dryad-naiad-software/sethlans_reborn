@@ -465,6 +465,23 @@ docker exec <manager container> python manage.py show_enrollment_key
 
 A GPU worker (NVIDIA or ROCm) starts with no graphics card ticked and renders on the CPU until its card choice is made. Choose GPU (or CPU and GPU) and tick the cards from the manager or the worker page, or set `SETHLANS_COMPUTE_METHOD=gpu` and `SETHLANS_COMPUTE_CARDS` (comma-separated PCI addresses, such as `pci:0000:01:00.0`, as the worker logs them at start under `Graphics cards (operating system list ...)`) in `.env`. Setting any of `SETHLANS_COMPUTE_METHOD`, `SETHLANS_COMPUTE_GPU_MODE` or `SETHLANS_COMPUTE_CARDS` fixes the whole card choice; the manager and the worker pages cannot change it. Leave all three unset to choose from the manager. `.env.example` lists these and `SETHLANS_COMPUTE_ALLOW_MANAGER_CHANGES`.
 
+### Finding the manager from other machines
+
+The manager announces itself every 3 seconds (UDP multicast to `239.150.74.50:8082`), and a worker's setup page lists the managers it hears. On Docker's own network these announcements stay inside Docker, so workers on other machines do not hear them. Give those workers the manager's address instead: `https://<host>:8080`, where `<host>` is the Docker host's name or LAN address. Type it on the worker's setup page, or, for an unattended worker, set `SETHLANS_MANAGER_HOST` and `SETHLANS_MANAGER_PORT`. A worker that itself runs in a container on Docker's own network does not hear any manager's announcements either, so it always needs those two settings.
+
+For workers to find the manager by its announcements, run the manager with host networking. This is off by default and works with Docker Engine on a Linux host only. Docker Desktop (Windows, macOS, and Docker Desktop for Linux) runs containers in a virtual machine; its host networking is an opt-in setting that works at the TCP and UDP level, and Docker's documentation does not say that multicast reaches the LAN. It has not been tested with Sethlans, so on Docker Desktop give workers the address.
+
+To turn it on, uncomment `network_mode: host` in the `manager` service of `docker-compose.yml` and comment out its `ports:` lines (with host networking Docker ignores the port mapping and only warns). The manager then uses the host's network directly and announces the host's LAN address. Before you switch:
+
+- **Ports.** The container's ports are now the host's ports, so these must be free on the host: 8080/tcp (the HTTPS port, on all addresses), and 8088, 8089 and 8090/tcp on 127.0.0.1 (the manager's own loopback ports). A Sethlans manager installed on the same host uses the same ports, so the two cannot run at once. The announcements are sent to UDP port 8082; the manager does not listen on it. For another HTTPS port, add `SETHLANS_MANAGER_PORT=<port>` to the manager's `environment:` (there is no port mapping any more) and give workers that port; for the bundled worker, set `SETHLANS_MANAGER_PORT=<port>` in `.env`.
+- **Local users.** The manager's loopback ports (8088, 8089, 8090) are then open to every user and program on the host, as with a manager installed on the host. 8090 serves the whole manager without TLS, and a program that takes one of these ports first receives the manager's traffic, logins included. Use host networking only on a host where you trust every local account.
+- **Firewall.** The host's firewall now applies to the manager as to a manager installed on the host: open 8080/tcp (or your port) to your LAN. Docker no longer opens 8080 for you; it stays closed unless your firewall allows it.
+- **The bundled worker.** The `worker` service can no longer reach the manager by the name `manager`, because a host-network container is not on the compose network. Set `SETHLANS_MANAGER_HOST` in `.env` to the host's LAN address (for example `192.0.2.10`). If the host's firewall limits 8080/tcp to your LAN, also allow the compose network's subnet (shown by `docker network inspect <project>_default`), not all of Docker's addresses.
+- **PostgreSQL.** The PostgreSQL overlay (`docker-compose.postgres.yml`) does not work with host networking as it stands: the manager reaches the database by the name `db`.
+- **Address.** On a host with several networks, set `SETHLANS_ENROLLMENT_ADVERTISED_IP` in `.env` to the LAN address workers should use; the announcements then go out on that address's network.
+
+The TLS certificate stays the same when you switch (it is kept in `/data`), so workers that have pinned it do not need to enroll again; only the bundled worker's address changes, as above.
+
 ---
 
 ## Supported Render Configuration (Blender)

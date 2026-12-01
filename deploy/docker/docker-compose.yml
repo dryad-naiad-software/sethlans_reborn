@@ -23,6 +23,24 @@ services:
     build:
       context: ../../
       dockerfile: deploy/docker/manager/Dockerfile
+    # Host networking (Docker Engine on a Linux host only; off by
+    # default). On Docker's own network the manager's discovery
+    # announcements (UDP multicast to 239.150.74.50:8082) stay inside
+    # Docker, so workers on other machines must be given its address
+    # (https://<host>:8080). For them to find the manager by its
+    # announcements, uncomment network_mode and comment out ports:
+    # (Docker ignores ports: with host networking). The container's
+    # ports are then the host's: 8080/tcp, and 8088, 8089 and 8090/tcp
+    # on 127.0.0.1, must be free on the host. Every user and program on
+    # the host can then reach them; use host networking only on a host
+    # whose local accounts you trust. For another HTTPS port, add
+    # SETHLANS_MANAGER_PORT to environment: below.
+    # The worker service below can then no longer reach the manager by
+    # the name "manager": set SETHLANS_MANAGER_HOST in .env to the
+    # host's LAN address (and SETHLANS_MANAGER_PORT, for another HTTPS
+    # port). For the same reason host networking does not work with
+    # docker-compose.postgres.yml (the database is reached as "db").
+    # network_mode: host
     ports:
       - "8080:8080"
     # All manager state (database, media, the optional sethlans.ini,
