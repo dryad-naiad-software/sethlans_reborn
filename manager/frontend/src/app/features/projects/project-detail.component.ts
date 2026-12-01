@@ -15,6 +15,7 @@ import { Subscription, switchMap, filter } from 'rxjs';
 import { ProjectService, ProjectDetail } from '../../core/services/project.service';
 import { AssetService, Asset } from '../../core/services/asset.service';
 import { poll } from '../../core/services/polling.util';
+import { serverErrorText } from '../../core/services/server-error-text.util';
 import { JobCreateFormComponent } from './job-create-form.component';
 import { JobCreateDialogData, JobPrefillData } from './job-create-form.types';
 import { ProjectJobsTableComponent } from './project-jobs-table.component';
@@ -166,9 +167,9 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
         this.snackBar.open('Project deleted', 'Dismiss', { duration: 3000 });
         this.router.navigate(['/projects']);
       },
-      error: () => {
+      error: (err: unknown) => {
         this.deleting = false;
-        this.snackBar.open('Failed to delete project', 'Dismiss', { duration: 5000 });
+        this.snackBar.open(serverErrorText(err, 'Failed to delete project'), 'Dismiss', { duration: 5000 });
       },
     });
   }

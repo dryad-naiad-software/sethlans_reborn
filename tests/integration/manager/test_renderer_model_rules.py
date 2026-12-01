@@ -202,6 +202,6 @@ def test_manifest_describes_shared_project_asset(settings, tmp_path, unreal_proj
     settings.MEDIA_ROOT = str(tmp_path)
     Asset.objects.create(name='RulesManifest', project=unreal_project, **SHARED)
     update_project_manifest(str(unreal_project.pk))
-    manifest = Path(tmp_path) / 'assets' / str(unreal_project.pk)[:8] / 'manifest.txt'
+    manifest = Path(tmp_path) / 'assets' / str(unreal_project.pk) / 'manifest.txt'  # VO-DEL-1
     text = manifest.read_text(encoding='utf-8')
     assert '- RulesManifest (Archive: incoming/scene.zip (Scene/Scene.uproject))' in text

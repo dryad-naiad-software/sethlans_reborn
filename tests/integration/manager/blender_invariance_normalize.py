@@ -117,8 +117,16 @@ _SPAWNED_PATTERN = re.compile(
     rf'^(?P<root>tiled_jobs|tiled_anim_frames){_SEP}(?P<pk>[^\\/]+){_SEP}(?P<rest>[^\\/]+)$',
 )
 
-# ``assets/<project id[:8]>/<uuid4 hex[:8]>.blend`` and similar.
+# ``assets/<project uuid>/<uuid4 hex[:8]>.blend`` and similar: the project's
+# folder (video-output VO-DEL-1, canonical 36-character form) first, then
+# the 8-hex file names.
+_PROJECT_UUID_SEGMENT = re.compile(
+    r'(?<![^/])assets/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?=/)')
 _HEX8_SEGMENT = re.compile(r'(?<=/)[0-9a-f]{8}(?=[/.])')
+
+
+def _normalize_media(name):
+    return _HEX8_SEGMENT.sub('<hex8>', _PROJECT_UUID_SEGMENT.sub('assets/<project-uuid>', name))
 
 
 def canonical(value, indent=None):
@@ -227,7 +235,7 @@ def _normalize_field(key, item, kind, labels):
     if key in TIMESTAMP_KEYS and isinstance(item, str) and _DRF_TIMESTAMP.match(item):
         return TIMESTAMP
     if key in MEDIA_KEYS and isinstance(item, str):
-        return _HEX8_SEGMENT.sub('<hex8>', item)
+        return _normalize_media(item)
     if key == 'output_file_pattern' and isinstance(item, str):
         return normalize_pattern(item, labels)
     ref = ID_REFS.get(kind, {}).get(key)

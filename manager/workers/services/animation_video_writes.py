@@ -17,8 +17,8 @@ raised only after the transaction ends; a settings error raises DRF's
 starts only on commit (``video_assembler.schedule_build``, ``robust``), and
 a file is removed only on commit (``video_build_files.remove_stored_video``:
 the ``media_remove`` file rule, then the emptied ``videos/<id>/`` folder; a
-failure is logged, and what is left stays on disk until the chunk 5 start
-sweep, VO-DEL-6, exists).
+failure is logged, and what is left is removed by the next start sweep,
+``media_sweep``, VO-DEL-6, once over an hour old).
 
 A ``PENDING`` video of a DONE animation is an orphan of a DONE claim that
 did not run.  A create or retry that finds one claims it (VO-VID-4) and

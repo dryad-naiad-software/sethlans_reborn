@@ -4,26 +4,40 @@
 """
 Unit tests for manager/workers/models/upload_paths.py.
 
-All instance objects are mocks — no Django DB access.
+All instance objects are mocks — no Django DB access.  Every path is under
+the project's full-uuid folder (video-output VO-DEL-1).
 """
 
+import re
 import uuid
+from pathlib import Path
 from unittest.mock import MagicMock
 
+import pytest
+
+from workers.models import Animation, AnimationFrame, Project, upload_paths
 from workers.models.upload_paths import (
     asset_upload_path,
     job_output_upload_path,
     tiled_job_output_upload_path,
     animation_frame_output_upload_path,
+    animation_video_upload_path,
+    project_media_dir,
     thumbnail_upload_path,
 )
 
 
+PROJECT_DIR = "assets/12345678-1234-5678-1234-567812345678/"  # ``fake_project_id``, VO-DEL-1
+MIGRATION_NAMES = (
+    'asset_upload_path', 'job_output_upload_path', 'tiled_job_output_upload_path',
+    'animation_frame_output_upload_path', 'animation_video_upload_path', 'thumbnail_upload_path',
+)
+
+
 class TestAssetUploadPath:
-    def test_includes_project_short_id(self, mock_asset):
+    def test_includes_project_uuid(self, mock_asset):
         path = asset_upload_path(mock_asset, "scene.blend")
-        # Project short id is first 8 chars
-        assert "assets/12345678/" in path
+        assert path.startswith(PROJECT_DIR)
 
     def test_preserves_extension(self, mock_asset):
         path = asset_upload_path(mock_asset, "scene.blend")
@@ -36,7 +50,7 @@ class TestAssetUploadPath:
     def test_no_extension(self, mock_asset):
         path = asset_upload_path(mock_asset, "noext")
         # Should end with empty extension
-        assert path.startswith("assets/12345678/")
+        assert path.startswith(PROJECT_DIR)
 
     def test_generates_unique_segment(self, mock_asset):
         path1 = asset_upload_path(mock_asset, "file.blend")
@@ -48,7 +62,7 @@ class TestAssetUploadPath:
 class TestJobOutputUploadPath:
     def test_standalone_job_path(self, mock_job):
         path = job_output_upload_path(mock_job, "render.png")
-        assert path.startswith("assets/12345678/outputs/")
+        assert path.startswith(PROJECT_DIR + "outputs/")
         assert "render.png" in path
         assert "test-job-001" in path
 
@@ -77,7 +91,7 @@ class TestTiledJobOutputUploadPath:
         path = tiled_job_output_upload_path(
             mock_tiled_job, "output.png"
         )
-        assert path.startswith("assets/12345678/outputs/")
+        assert path.startswith(PROJECT_DIR + "outputs/")
 
 
 class TestAnimationFrameOutputUploadPath:
@@ -92,19 +106,19 @@ class TestAnimationFrameOutputUploadPath:
         path = animation_frame_output_upload_path(
             mock_animation_frame, "out.png"
         )
-        assert path.startswith("assets/12345678/outputs/")
+        assert path.startswith(PROJECT_DIR + "outputs/")
 
 
 class TestThumbnailUploadPath:
     def test_job_thumbnail_path(self, mock_job):
+        del mock_job.project  # a Job has no ``project``; its project comes through its asset
         path = thumbnail_upload_path(mock_job, "thumb.png")
-        assert "thumbnails/" in path
+        assert path.startswith(PROJECT_DIR + "thumbnails/")
         assert path.endswith(".png")
 
     def test_tiled_job_thumbnail(self, mock_tiled_job):
         path = thumbnail_upload_path(mock_tiled_job, "t.png")
-        assert "thumbnails/" in path
-        assert "12345678" in path
+        assert path.startswith(PROJECT_DIR + "thumbnails/")
 
     def test_unknown_project_fallback(self):
         """Instance with no project/asset/animation attributes."""
@@ -123,5 +137,44 @@ class TestThumbnailUploadPath:
         assert "aaaabbbb" in path
 
     def test_extension_defaults_to_png(self, mock_job):
+        del mock_job.project  # as in a real Job
         path = thumbnail_upload_path(mock_job, "noext")
         assert path.endswith(".png")
+
+
+class TestFullProjectUuidFolder:
+    """VO-DEL-1: one folder per project, ``assets/<full project uuid>/``, so a project delete removes it whole."""
+
+    @pytest.mark.parametrize('given', [uuid.UUID('12345678-1234-5678-1234-567812345678'),
+                                       '12345678-1234-5678-1234-567812345678'.upper()],
+                             ids=['uuid', 'upper-case-text'])
+    def test_project_media_dir_is_the_canonical_36_character_form(self, given):
+        """VO-DEL-1: the folder name is the canonical form, whatever form of the id is given."""
+        assert project_media_dir(given) + '/' == PROJECT_DIR
+
+    def test_project_media_dir_refuses_a_non_uuid(self):
+        """VO-DEL-1: an old 8-character id is no project id; nothing is built from it."""
+        with pytest.raises(ValueError):
+            project_media_dir('12345678')
+
+    @pytest.mark.parametrize('build, folder', [
+        (lambda animation: animation_video_upload_path(animation, 'v.mp4'), 'outputs/walk-cycle-99/video/'),
+        (lambda animation: thumbnail_upload_path(animation, 't.png'), 'thumbnails/'),
+        (lambda animation: thumbnail_upload_path(AnimationFrame(animation=animation, frame_number=5), 't.png'),
+         'thumbnails/'),
+    ], ids=['animation-video', 'animation-thumbnail', 'frame-thumbnail'])
+    def test_animation_paths_are_under_the_full_uuid(self, fake_project_id, build, folder):
+        """VO-DEL-1: the paths the classes above leave out, on real (unsaved) model instances, so the
+        thumbnail's project lookup takes the branch a real Animation or AnimationFrame takes."""
+        animation = Animation(id=99, name='Walk Cycle', project=Project(id=fake_project_id))
+        assert build(animation).startswith(PROJECT_DIR + folder)
+
+    def test_names_the_migrations_import_still_exist(self):
+        """VO-DEL-1: old migrations import six upload_to functions by name; each must stay defined."""
+        migrations = Path(upload_paths.__file__).resolve().parent.parent / 'migrations'
+        used = set()
+        for path in migrations.glob('*.py'):
+            used.update(re.findall(r'workers\.models\.upload_paths\.(\w+)', path.read_text(encoding='utf-8')))
+
+        assert set(MIGRATION_NAMES) <= used
+        assert sorted(name for name in used if not callable(getattr(upload_paths, name, None))) == []

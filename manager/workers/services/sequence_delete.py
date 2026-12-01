@@ -40,7 +40,8 @@ STILL_BUILDING = "A video or sound file of this version is still being built."
 _ITEMS = ('video_status', 'sound_status', 'sound_video_status')
 
 
-def _assembling():
+def items_assembling():
+    """The filter of a version or shot with a video or sound item ``ASSEMBLING`` (also the project delete's)."""
     query = Q()
     for field in _ITEMS:
         query |= Q(**{field: VideoStatus.ASSEMBLING})
@@ -117,12 +118,14 @@ def _orphans(root):
     return found
 
 
-def remove_orphan_folders():
-    """Server start (D16 hook): remove version folders whose submission was deleted; returns how many.
+def remove_orphan_folders(budget=None):
+    """Server start (media sweep step 5): remove version folders whose submission was deleted; returns how many.
 
     Skipped when the database has no submission at all: a swapped or empty
     database must never wipe every version folder.  Each removal is logged
-    with the folder's ids.
+    with the folder's ids.  Once ``budget`` (a ``media_sweep_folders.SweepBudget``)
+    is spent, each folder not yet removed is counted in ``budget.left`` and
+    left for the next start.
     """
     try:
         root = checked_path(_storage(), 'sequences')
@@ -135,6 +138,9 @@ def remove_orphan_folders():
         return 0
     removed = 0
     for project, pk in _orphans(root):
+        if budget is not None and budget.spent():
+            budget.skip()
+            continue
         if _remove_folder(project, pk):
             removed += 1
             logger.info("Start sweep removed the folder of deleted sequence submission %s (project %s).", pk, project)
@@ -157,7 +163,7 @@ def delete_submission(submission_id):
             raise SequenceSubmission.DoesNotExist
         if JobStatus.RENDERING in states:
             raise RetryRefused(409, STILL_RENDERING)
-        building = _assembling()
+        building = items_assembling()
         if (SequenceSubmission.objects.filter(building, pk=submission.pk).exists()
                 or SequenceShot.objects.filter(building, submission=submission).exists()):
             raise RetryRefused(409, STILL_BUILDING)

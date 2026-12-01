@@ -13,6 +13,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { Subscription, filter, switchMap } from 'rxjs';
 import { ProjectService, Project } from '../../core/services/project.service';
+import { serverErrorText } from '../../core/services/server-error-text.util';
 import { CreateProjectDialogComponent } from './create-project-dialog.component';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 
@@ -123,7 +124,8 @@ export class ProjectListComponent implements OnInit, OnDestroy {
       switchMap(() => this.projectService.delete(project.id)),
     ).subscribe({
       next: () => this.snackBar.open('Project deleted', 'Dismiss', { duration: 3000 }),
-      error: () => this.snackBar.open('Failed to delete project', 'Dismiss', { duration: 5000 }),
+      error: (err: unknown) =>
+        this.snackBar.open(serverErrorText(err, 'Failed to delete project'), 'Dismiss', { duration: 5000 }),
     });
   }
 }

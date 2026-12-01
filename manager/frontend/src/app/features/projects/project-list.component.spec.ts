@@ -4,6 +4,7 @@
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -126,6 +127,24 @@ describe('ProjectListComponent', () => {
       expect(snackBar.open).toHaveBeenCalledWith(
         'Project deleted', 'Dismiss', { duration: 3000 }
       );
+    });
+
+    it('should show the server error text on a refused delete (409)', () => {
+      const busy = 'A render of this project is still running; cancel its jobs first.';
+      spyOn(dialog, 'open').and.returnValue({ afterClosed: () => of(true) } as any);
+      mockProjectService.delete.and.returnValue(throwError(() =>
+        new HttpErrorResponse({ status: 409, error: { error: busy } })));
+      component.confirmDelete(MOCK_PROJECTS[0]);
+      expect(snackBar.open).toHaveBeenCalledWith(busy, 'Dismiss', { duration: 5000 });
+    });
+
+    it('should show the generic message when the body has no error', () => {
+      spyOn(dialog, 'open').and.returnValue({ afterClosed: () => of(true) } as any);
+      mockProjectService.delete.and.returnValue(throwError(() =>
+        new HttpErrorResponse({ status: 404, error: { detail: 'Not found.' } })));
+      component.confirmDelete(MOCK_PROJECTS[0]);
+      expect(snackBar.open).toHaveBeenCalledWith(
+        'Failed to delete project', 'Dismiss', { duration: 5000 });
     });
 
     it('should not delete when dialog is dismissed', () => {

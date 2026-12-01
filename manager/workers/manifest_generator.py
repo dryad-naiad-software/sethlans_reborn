@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from .constants import AssetSourceType
 from .models import Project, Job, Animation, TiledJob, Asset
+from .models.upload_paths import project_media_dir
 from .renderers import UnsupportedRendererError, strategy_for_source_type
 
 logger = logging.getLogger(__name__)
@@ -72,9 +73,8 @@ def update_project_manifest(project_id: str):
         return
 
     try:
-        # Define the path for the manifest file using the short UUID
-        project_short_id = str(project.id)[:8]
-        manifest_path = Path(settings.MEDIA_ROOT) / 'assets' / project_short_id / 'manifest.txt'
+        # VO-DEL-1: in the project's own media folder, ``assets/<project uuid>/``.
+        manifest_path = Path(settings.MEDIA_ROOT) / project_media_dir(project.id) / 'manifest.txt'
         manifest_path.parent.mkdir(parents=True, exist_ok=True)
 
         # Gather data

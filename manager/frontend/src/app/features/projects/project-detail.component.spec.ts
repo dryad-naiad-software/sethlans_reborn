@@ -4,6 +4,7 @@
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, throwError, BehaviorSubject } from 'rxjs';
@@ -123,12 +124,23 @@ describe('ProjectDetailComponent', () => {
         'Project deleted', 'Dismiss', { duration: 3000 });
     });
 
-    it('should show error snackbar and reset deleting on failure', () => {
-      mockProjectService.delete.and.returnValue(throwError(() => new Error()));
+    it('should show the generic message and reset deleting when the body has no error', () => {
+      mockProjectService.delete.and.returnValue(throwError(() =>
+        new HttpErrorResponse({ status: 404, error: { detail: 'Not found.' } })));
       component.deleteProject();
       expect(component.deleting).toBeFalse();
       expect(snackBar.open).toHaveBeenCalledWith(
         'Failed to delete project', 'Dismiss', { duration: 5000 });
+    });
+
+    it('should show the server error text on a refused delete (409)', () => {
+      const busy = 'A file of this project is still being built; try again when it is done.';
+      mockProjectService.delete.and.returnValue(throwError(() =>
+        new HttpErrorResponse({ status: 409, error: { error: busy } })));
+      component.deleteProject();
+      expect(component.deleting).toBeFalse();
+      expect(snackBar.open).toHaveBeenCalledWith(busy, 'Dismiss', { duration: 5000 });
+      expect(mockRouter.navigate).not.toHaveBeenCalled();
     });
   });
 

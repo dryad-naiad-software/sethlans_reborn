@@ -80,7 +80,7 @@ class TestUpdateProjectManifest:
         )
 
         manifest = (
-            tmp_path / "assets" / "12345678" / "manifest.txt"
+            tmp_path / "assets" / "12345678-abcd-1234-5678-abcdef012345" / "manifest.txt"
         )
         assert manifest.exists()
         content = manifest.read_text(encoding="utf-8")
@@ -121,7 +121,7 @@ class TestUpdateProjectManifest:
         )
 
         manifest = (
-            tmp_path / "assets" / "aabbccdd" / "manifest.txt"
+            tmp_path / "assets" / "aabbccdd-0000-0000-0000-000000000000" / "manifest.txt"
         )
         content = manifest.read_text(encoding="utf-8")
         assert "Building Scene" in content
@@ -155,7 +155,7 @@ class TestUpdateProjectManifest:
         )
 
         manifest = (
-            tmp_path / "assets" / "11111111" / "manifest.txt"
+            tmp_path / "assets" / "11111111-0000-0000-0000-000000000000" / "manifest.txt"
         )
         content = manifest.read_text(encoding="utf-8")
         assert "No jobs found" in content
@@ -191,7 +191,7 @@ class TestUpdateProjectManifest:
         )
 
         manifest = (
-            tmp_path / "assets" / "22222222" / "manifest.txt"
+            tmp_path / "assets" / "22222222-0000-0000-0000-000000000000" / "manifest.txt"
         )
         content = manifest.read_text(encoding="utf-8")
         assert "[Animation] Walk Cycle" in content
@@ -228,7 +228,7 @@ class TestUpdateProjectManifest:
         )
 
         manifest = (
-            tmp_path / "assets" / "33333333" / "manifest.txt"
+            tmp_path / "assets" / "33333333-0000-0000-0000-000000000000" / "manifest.txt"
         )
         content = manifest.read_text(encoding="utf-8")
         assert "[Tiled Job] Hi-Res Render" in content

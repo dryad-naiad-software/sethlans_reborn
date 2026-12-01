@@ -6,7 +6,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -72,7 +72,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -138,7 +138,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -204,7 +204,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -270,7 +270,7 @@
           "animation": "<animation:AnimMain>",
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -327,7 +327,7 @@
           "animation": "<animation:AnimMain>",
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -384,7 +384,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -450,7 +450,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -516,7 +516,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -582,7 +582,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -648,7 +648,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -702,7 +702,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneAlt>",
             "name": "SceneAlt",
@@ -756,7 +756,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -810,7 +810,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -864,7 +864,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -921,7 +921,7 @@
     "animation_create": {
       "body": {
         "asset": {
-          "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+          "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
           "created_at": "<timestamp>",
           "id": "<asset:SceneMain>",
           "name": "SceneMain",
@@ -992,7 +992,7 @@
     "animation_create_tiled": {
       "body": {
         "asset": {
-          "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+          "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
           "created_at": "<timestamp>",
           "id": "<asset:SceneMain>",
           "name": "SceneMain",
@@ -1099,7 +1099,7 @@
     },
     "asset_create_valid": {
       "body": {
-        "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+        "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
         "created_at": "<timestamp>",
         "id": "<asset:SceneMain>",
         "name": "SceneMain",
@@ -1125,7 +1125,7 @@
     },
     "asset_create_valid_explicit_project": {
       "body": {
-        "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+        "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
         "created_at": "<timestamp>",
         "id": "<asset:SceneAlt>",
         "name": "SceneAlt",
@@ -1170,7 +1170,7 @@
         "animation": null,
         "animation_frame": null,
         "asset": {
-          "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+          "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
           "created_at": "<timestamp>",
           "id": "<asset:SceneMain>",
           "name": "SceneMain",
@@ -1305,7 +1305,7 @@
         "animation": null,
         "animation_frame": null,
         "asset": {
-          "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+          "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
           "created_at": "<timestamp>",
           "id": "<asset:SceneMain>",
           "name": "SceneMain",
@@ -1394,7 +1394,7 @@
           "animation": "<animation:AnimMain>",
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -1451,7 +1451,7 @@
           "animation": "<animation:AnimMain>",
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -1508,7 +1508,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -1574,7 +1574,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -1640,7 +1640,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -1706,7 +1706,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -1772,7 +1772,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -1826,7 +1826,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -1880,7 +1880,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -1946,7 +1946,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2012,7 +2012,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2078,7 +2078,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2155,7 +2155,7 @@
           "animation": "<animation:AnimMain>",
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2212,7 +2212,7 @@
           "animation": "<animation:AnimMain>",
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2269,7 +2269,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2335,7 +2335,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2401,7 +2401,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2467,7 +2467,7 @@
           "animation": "<animation:AnimTiled>",
           "animation_frame": "<frame:AnimTiled#1>",
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2533,7 +2533,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2587,7 +2587,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2641,7 +2641,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneAlt>",
             "name": "SceneAlt",
@@ -2695,7 +2695,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2749,7 +2749,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2815,7 +2815,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2881,7 +2881,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -2947,7 +2947,7 @@
           "animation": null,
           "animation_frame": null,
           "asset": {
-            "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+            "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
             "created_at": "<timestamp>",
             "id": "<asset:SceneMain>",
             "name": "SceneMain",
@@ -3068,7 +3068,7 @@
     "tiled_job_create": {
       "body": {
         "asset": {
-          "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+          "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
           "created_at": "<timestamp>",
           "id": "<asset:SceneMain>",
           "name": "SceneMain",
@@ -3140,7 +3140,7 @@
         "animation": null,
         "animation_frame": null,
         "asset": {
-          "blend_file": "http://testserver/media/assets/<hex8>/<hex8>.blend",
+          "blend_file": "http://testserver/media/assets/<project-uuid>/<hex8>.blend",
           "created_at": "<timestamp>",
           "id": "<asset:SceneMain>",
           "name": "SceneMain",

@@ -16,15 +16,18 @@ for management commands, tests and the reloader's parent.  It:
    id is never touched);
 3. settles shot discoveries whose ``shots`` job ended while no callback ran
    (``sequence_discovery.settle_open_discoveries``);
-4. removes ``MEDIA_ROOT/.video-build/`` whole (video-output VO-ENC-7: what
-   stopped builds left), before any build of this process can start: the
-   queue does not accept work yet and animation builds are started only by
-   requests, which the listeners do not take yet;
+4. sweeps the media folder (``media_sweep.sweep_at_start``, video-output
+   VO-DEL-6): ``.video-build/`` whole (VO-ENC-7: what stopped builds
+   left), the folders of deleted projects, orphan files of live projects
+   and the storage folders of deleted versions
+   (``sequence_delete.remove_orphan_folders``).  It runs before any build of
+   this process can start: the queue does not accept work yet (the
+   parts-check thread queues builds as soon as it does) and animation
+   builds are started only by requests, which the listeners do not take
+   yet;
 5. starts the queue's thread;
 6. queues every PENDING item, through ``sequence_assembly.advance`` of each
-   submission that has one;
-7. removes the storage folders of deleted versions that a delete could not
-   remove at the time (``sequence_delete.remove_orphan_folders``).
+   submission that has one.
 
 Each step logs and swallows its own failure, so the server still starts.
 The manager runs one serving process; several would need a lease.
@@ -94,16 +97,14 @@ def on_server_start():
     """D16 start hook of the serving process; returns the boot id (the running one when called again)."""
     if video_queue.is_accepting():
         return video_queue.boot_id()
-    from .services.sequence_delete import remove_orphan_folders
+    from .services.media_sweep import sweep_at_start
     from .services.sequence_discovery import settle_open_discoveries
-    from .video_build_files import remove_build_root
     boot = str(uuid.uuid4())
     reset = _step("resetting interrupted builds", reset_stale, boot)
     settled = _step("settling shot discoveries", settle_open_discoveries)
-    _step("removing the video build folder", remove_build_root)
+    _step("sweeping the media folder", sweep_at_start)
     video_queue.start(boot)
     queued = _step("queuing pending builds", queue_pending)
-    removed = _step("removing the files of deleted versions", remove_orphan_folders)
-    logger.info("Build queue ready: %s builds reset, %s discoveries settled, %s versions queued, "
-                "%s deleted versions' folders removed.", reset, settled, queued, removed)
+    logger.info("Build queue ready: %s builds reset, %s discoveries settled, %s versions queued.",
+                reset, settled, queued)
     return boot
