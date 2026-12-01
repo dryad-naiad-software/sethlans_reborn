@@ -183,6 +183,36 @@ def test_signal_during_sleep_is_seen_on_next_pass(monkeypatch):
     manager.terminate.assert_called_once_with()
 
 
+@pytest.mark.parametrize("polls, caddy_failed, signalled, code", [
+    ([None], False, True, 0),
+    ([None, 3], False, False, 3),
+    ([None, None], True, False, 1),
+])
+def test_supervise_polls_and_stops_the_broadcaster(monkeypatch, polls, caddy_failed, signalled, code):
+    """#416: announcements start from the wait loop; on every exit they stop after the
+    manager's SIGTERM (if it still runs) and before Caddy."""
+    manager, caddy = _fake_manager(polls), _fake_caddy()
+    order = []
+    broadcaster = MagicMock()
+    broadcaster.stop.side_effect = lambda: order.append("broadcaster")
+    manager.terminate.side_effect = lambda: order.append("manager")
+    caddy.stop.side_effect = lambda **_k: order.append("caddy")
+    stop = ce.StopFlag()
+
+    def _sleep(_seconds):
+        stop.requested = signalled
+        if caddy_failed:
+            caddy.error_event.set()
+
+    monkeypatch.setattr(ce, "time", types.SimpleNamespace(sleep=_sleep))
+
+    assert ce.supervise(manager, caddy, stop, broadcaster) == code
+    broadcaster.poll.assert_called_once_with()
+    expected = ["broadcaster", "caddy"] if code == 3 else ["manager", "broadcaster", "caddy"]
+    assert order == expected
+    assert broadcaster.stop.call_count == 1
+
+
 def test_stop_all_kills_manager_that_ignores_sigterm():
     manager, caddy = _fake_manager([None]), _fake_caddy()
     manager.wait.side_effect = [
@@ -236,10 +266,9 @@ def test_spawn_manager_runs_run_manager_with_args(monkeypatch):
     args, kwargs = popen.call_args
     assert args == ([sys.executable, str(ce.RUN_MANAGER_PY), "--dev"],)
     assert kwargs["cwd"] == str(ce.MANAGER_DIR)
-    # No launcher broadcaster in the container: the manager must not
-    # write broadcaster_params.json into its code dir (#296).
-    assert kwargs["env"]["SETHLANS_MANAGER_PUBLISH_BROADCASTER_PARAMS"] == "0"
-    assert kwargs["env"]["PATH"] == ce.os.environ["PATH"]
+    # #416: the manager inherits the container's env and is not told to
+    # skip publishing broadcaster_params.json (it goes to /data).
+    assert "env" not in kwargs
     assert ce.RUN_MANAGER_PY.is_file()
     assert ce.RUN_MANAGER_PY.parent.name == "manager"
 

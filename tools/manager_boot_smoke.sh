@@ -15,10 +15,13 @@
 #      runtime user's home; /data is mode 700; the loopback-only status
 #      endpoint answers 200 with a JSON object; the Blender build cache
 #      runner started with its folder under /data (nothing in the image
-#      turns Blender fetching off); the admin logs in over HTTPS the way
-#      the web app does (CSRF cookie, then POST /api/auth/login/ -> 200
-#      and the username; the session cookie works on /api/auth/user/; a
-#      wrong password -> 401); the setup routes are gone (GET
+#      turns Blender fetching off); the entrypoint started the discovery
+#      broadcaster (#416; on the default bridge the announcements stay
+#      inside Docker, but the socket setup and the log line are the
+#      same); the admin logs in over HTTPS the way the web app does
+#      (CSRF cookie, then POST /api/auth/login/ -> 200 and the
+#      username; the session cookie works on /api/auth/user/; a wrong
+#      password -> 401); the setup routes are gone (GET
 #      /api/setup/form/ -> 404); `docker stop` exits 0.
 #   B. Recreate (#297): `docker rm`, then a new container on the same
 #      volumes. Healthy again, same cert fingerprint, same FFmpeg file
@@ -253,6 +256,20 @@ check_blender_cache_runner() {
     echo "OK: Blender cache runner started under /data/blender"
 }
 
+# The entrypoint must start the discovery broadcaster once the manager
+# has published its params in /data (#416). The broadcaster logs this
+# line after its socket setup, before the first send.
+check_broadcasting() {
+    local end=$((SECONDS + LOG_WAIT_S)) line=""
+    while [ "${SECONDS}" -lt "${end}" ]; do
+        line=$(docker logs "${CUR}" 2>&1 | grep -m 1 "Broadcasting on 239.150.74.50:8082" || true)
+        [ -n "${line}" ] && break
+        sleep 2
+    done
+    [ -n "${line}" ] || fail "the container sent no discovery announcements (#416) within ${LOG_WAIT_S}s"
+    echo "OK: discovery broadcaster started: ${line}"
+}
+
 ffmpeg_inode() {
     docker exec "${CUR}" stat -c %i "${FFMPEG_PATH}" 2>/dev/null || echo "missing"
 }
@@ -453,6 +470,7 @@ mode=$(docker exec "${CUR}" stat -c %a /data 2>/dev/null || echo "?")
 echo "OK: /data is mode 700"
 check_loopback_status
 check_blender_cache_runner
+check_broadcasting
 docker stop -t 20 "${CUR}" >/dev/null || fail "docker stop failed"
 rc=$(state_of '{{.State.ExitCode}}')
 [ "${rc}" = "0" ] || fail "exit code ${rc} after docker stop, expected 0"

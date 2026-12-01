@@ -1,13 +1,12 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Tests for ``_publish_broadcaster_params`` and its container opt-out (#296).
+"""Tests for ``_publish_broadcaster_params`` and its opt-out (#296).
 
-Natively the manager writes ``broadcaster_params.json`` for the
-launcher's broadcaster. In the Docker image no launcher broadcaster
-runs and the manager's code dir is root-owned, so the container
-entrypoint sets ``SETHLANS_MANAGER_PUBLISH_BROADCASTER_PARAMS=0`` and
-the manager must write nothing there.
+The manager writes ``broadcaster_params.json`` for the broadcaster (the
+launcher's natively, the container entrypoint's in Docker, #416).
+``SETHLANS_MANAGER_PUBLISH_BROADCASTER_PARAMS=0`` turns that off, and
+the manager must then write nothing.
 """
 
 from __future__ import annotations

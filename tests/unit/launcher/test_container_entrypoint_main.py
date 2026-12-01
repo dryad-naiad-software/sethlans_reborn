@@ -39,6 +39,7 @@ def main_env(monkeypatch):
     monkeypatch.setattr(ce, "spawn_manager", spawn)
     supervise = MagicMock(return_value=0)
     monkeypatch.setattr(ce, "supervise", supervise)
+    monkeypatch.setattr(ce, "ContainerBroadcaster", MagicMock())
     return caddy, spawn, supervise
 
 
@@ -49,6 +50,23 @@ def test_main_starts_caddy_then_manager_with_args(main_env):
     caddy.start.assert_called_once_with()
     spawn.assert_called_once_with(["--dev"])
     supervise.assert_called_once()
+
+
+def test_main_clears_stale_params_then_hands_the_broadcaster_to_supervise(main_env, monkeypatch, tmp_path):
+    """#416: the broadcaster reads the manager's folder; an old file is gone before the manager starts."""
+    _caddy, spawn, supervise = main_env
+    order = []
+    broadcaster = MagicMock()
+    broadcaster.clear_stale_params.side_effect = lambda: order.append("clear")
+    spawn.side_effect = lambda _a: order.append("manager") or MagicMock()
+    factory = MagicMock(return_value=broadcaster)
+    monkeypatch.setattr(ce, "ContainerBroadcaster", factory)
+    monkeypatch.setattr(ce, "broadcaster_params_dir", lambda: tmp_path)
+
+    assert ce.main([], stop=ce.StopFlag()) == 0
+    factory.assert_called_once_with(tmp_path)
+    assert order == ["clear", "manager"]
+    assert supervise.call_args.args[3] is broadcaster
 
 
 @pytest.mark.parametrize("error", [ValueError("bad port"), CertificateError("bad cert")])

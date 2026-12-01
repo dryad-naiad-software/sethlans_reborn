@@ -24,7 +24,7 @@ from shared.settings_file import read_settings
 
 logger = logging.getLogger(__name__)
 
-# Set to "0" by launcher/container_entrypoint.py; see
+# "0" turns publishing off (the launcher integration tests set it); see
 # _publish_broadcaster_params.
 PUBLISH_BROADCASTER_PARAMS_ENV = "SETHLANS_MANAGER_PUBLISH_BROADCASTER_PARAMS"
 
@@ -170,9 +170,9 @@ def _publish_broadcaster_params() -> None:
     Phase 3 and formalised with the Phase 7 deletions).
 
     Skipped when ``SETHLANS_MANAGER_PUBLISH_BROADCASTER_PARAMS`` is
-    ``0`` / ``false`` / ``no`` / ``off``. The container entrypoint sets
-    that: no launcher broadcaster runs in the image, so nothing reads
-    the file, and the manager's code dir is not writable there (#296).
+    ``0`` / ``false`` / ``no`` / ``off``. The Docker image publishes as
+    usual: ``SETHLANS_MANAGER_DATA_DIR`` puts the file in ``/data``,
+    where the container entrypoint starts the broadcaster from it (#416).
     """
     import json
     import tempfile
