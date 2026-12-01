@@ -21,11 +21,16 @@ launcher main loop, so this module does the same job in the container:
 3. Run ``manager/run_manager.py`` (Waitress on loopback) as a child.
    Any command-line arguments (for example ``--dev``) are passed on.
 
-Then it waits:
+Then it waits, and once the manager has published its
+``broadcaster_params.json`` it starts the discovery announcements (see
+:mod:`launcher.container_broadcaster`, issue #416):
 
-* SIGTERM / SIGINT (``docker stop``): stop the manager and Caddy, exit 0.
-* The manager exits on its own: stop Caddy, exit with the manager's code.
-* Caddy gives up after its restart budget: stop the manager, exit 1.
+* SIGTERM / SIGINT (``docker stop``): stop the announcements, the
+  manager and Caddy, exit 0.
+* The manager exits on its own: stop the announcements and Caddy, exit
+  with the manager's code.
+* Caddy gives up after its restart budget: stop the announcements and
+  the manager, exit 1.
 """
 
 from __future__ import annotations
@@ -83,17 +88,16 @@ for _path in (str(MANAGER_DIR), str(PROJECT_ROOT)):
     if _path not in sys.path:
         sys.path.insert(0, _path)
 
+from launcher.broadcaster_supervisor import broadcaster_params_dir  # noqa: E402
 from launcher.caddy_launcher import (  # noqa: E402
     CADDYFILE_PATH_ENV,
     build_manager_caddy_supervisor,
 )
+from launcher.container_broadcaster import ContainerBroadcaster  # noqa: E402
 from launcher.container_checks import data_dir_problem  # noqa: E402
 from launcher.setup_helpers import (  # noqa: E402
     CADDY_LOOPBACK_PORT,
     CADDY_PUBLIC_TLS_PORT,
-)
-from sethlans_manager.runtime_init import (  # noqa: E402
-    PUBLISH_BROADCASTER_PARAMS_ENV,
 )
 from sethlans_manager.tls_setup import (  # noqa: E402
     get_config_file_path,
@@ -160,21 +164,27 @@ def build_supervisor():
 def spawn_manager(args: List[str]) -> subprocess.Popen:
     """Start ``run_manager.py`` with the container's stdio and env.
 
-    No launcher broadcaster runs in the container, so the manager is
-    told not to publish ``broadcaster_params.json`` into its (read-only)
-    code dir.
+    The manager publishes ``broadcaster_params.json`` into the data
+    folder (``/data``), where the entrypoint picks it up (#416).
     """
     cmd = [sys.executable, str(RUN_MANAGER_PY), *args]
-    env = dict(os.environ)
-    env[PUBLISH_BROADCASTER_PARAMS_ENV] = "0"
     logger.info("Starting manager: %s", " ".join(cmd))
-    return subprocess.Popen(cmd, cwd=str(MANAGER_DIR), env=env)
+    return subprocess.Popen(cmd, cwd=str(MANAGER_DIR))
 
 
-def stop_all(manager: Optional[subprocess.Popen], caddy) -> None:
-    """Stop the manager (SIGTERM, then SIGKILL) and Caddy."""
+def stop_all(
+    manager: Optional[subprocess.Popen], caddy,
+    broadcaster: Optional[ContainerBroadcaster] = None,
+) -> None:
+    """Stop the manager (SIGTERM, then SIGKILL), the announcements and Caddy.
+
+    The manager gets its SIGTERM first, so the broadcaster's short join
+    overlaps the manager's shutdown instead of delaying it.
+    """
     if manager is not None and manager.poll() is None:
         manager.terminate()
+    if broadcaster is not None:
+        broadcaster.stop()
     caddy.stop(timeout=CADDY_STOP_TIMEOUT)
     if manager is None:
         return
@@ -196,22 +206,31 @@ def exit_code_for(returncode: int) -> int:
     return returncode
 
 
-def supervise(manager: subprocess.Popen, caddy, stop: StopFlag) -> int:
-    """Wait for a stop signal, a manager exit or a Caddy failure."""
+def supervise(
+    manager: subprocess.Popen, caddy, stop: StopFlag,
+    broadcaster: Optional[ContainerBroadcaster] = None,
+) -> int:
+    """Wait for a stop signal, a manager exit or a Caddy failure.
+
+    Each pass also lets *broadcaster* start once the manager's params
+    are there.
+    """
     while True:
         if stop.requested:
             logger.info("Stop signal received; stopping manager and Caddy")
-            stop_all(manager, caddy)
+            stop_all(manager, caddy, broadcaster)
             return 0
         returncode = manager.poll()
         if returncode is not None:
             logger.error("Manager exited (code %s); stopping Caddy", returncode)
-            stop_all(None, caddy)
+            stop_all(None, caddy, broadcaster)
             return exit_code_for(returncode)
         if caddy.error_event.is_set():
             logger.error("Caddy failed and will not restart; stopping manager")
-            stop_all(manager, caddy)
+            stop_all(manager, caddy, broadcaster)
             return 1
+        if broadcaster is not None:
+            broadcaster.poll()
         time.sleep(POLL_SECONDS)
 
 
@@ -244,13 +263,15 @@ def main(
     if stop.requested:
         stop_all(None, caddy)
         return 0
+    broadcaster = ContainerBroadcaster(broadcaster_params_dir())
+    broadcaster.clear_stale_params()
     try:
         manager = spawn_manager(args)
     except OSError:
         logger.exception("Could not start the manager")
         stop_all(None, caddy)
         return 1
-    return supervise(manager, caddy, stop)
+    return supervise(manager, caddy, stop, broadcaster)
 
 
 if __name__ == "__main__":

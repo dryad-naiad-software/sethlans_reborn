@@ -17,8 +17,8 @@ adds a network read path requires a security re-review and a
 relocation plan.
 
 Input flow: the Django manager, after ``initialize_runtime_state()``
-populates ``runtime_state`` (manager_id, cert fingerprint, advertised
-IP etc.), atomically writes
+populates ``runtime_state``, atomically writes the announcement's
+inputs (manager_id, name, host, advertised IP, port, version) to
 ``<manager_data_dir>/broadcaster_params.json``. The launcher polls
 for that file and, once observed, starts the broadcaster thread
 in-process. This file-based IPC keeps the launcher independent of
