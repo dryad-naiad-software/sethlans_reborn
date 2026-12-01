@@ -65,6 +65,18 @@ class TestBuildFolder:
     def test_vo_enc_7_nothing_to_remove_is_fine(self, media):
         assert remove_build_root() is True
 
+    def test_vo_del_6_a_build_root_left_behind_is_a_warning_not_cleared(self, media, mocker):
+        """VO-DEL-6 step 1 / VO-ENC-7: when the removal leaves the folder, the log says so (WARNING), never
+        "cleared"; the next start retries."""
+        mocker.patch.object(video_build_files.media_remove, 'remove_folder', return_value=False)
+        log = mocker.patch.object(video_build_files, 'logger')
+
+        assert remove_build_root() is False
+
+        log.warning.assert_called_once_with(mocker.ANY, BUILD_ROOT)
+        assert 'not fully cleared' in log.warning.call_args.args[0]
+        log.info.assert_not_called()
+
 
 class TestMoveIntoMedia:
 

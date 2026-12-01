@@ -17,7 +17,7 @@ therefore takes, in one transaction and before the collector runs:
 3. the Animation row (``lock_parent``); gone means nothing to delete;
 
 then refuses with 409 while one of its videos is ``ASSEMBLING`` (as the
-project delete of chunk 5 will), and deletes.  Every row the collector
+project delete does, ``project_delete``), and deletes.  Every row the collector
 deletes is then already held by this transaction, in the shared order.
 """
 

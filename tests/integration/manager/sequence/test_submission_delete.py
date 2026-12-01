@@ -121,8 +121,10 @@ class TestDelete:
         assert os.path.isdir(folder)
 
     def test_start_hook_runs_the_sweep(self, db, media):
+        # VO-DEL-6: the version sweep is step 5 of the media sweep, which runs only in a media folder that is ours.
         with mock.patch('workers.services.sequence_delete.remove_orphan_folders', return_value=0) as sweep, \
+                mock.patch('workers.services.media_sweep.media_is_ours', return_value=True), \
                 mock.patch('workers.video_startup.video_queue') as queue:
             queue.is_accepting.return_value = False
             video_startup.on_server_start()
-        sweep.assert_called_once_with()
+        sweep.assert_called_once_with(mock.ANY)

@@ -21,6 +21,8 @@ from tests.unit.manager._blender_cache_links import make_link
 from workers.services import media_remove
 
 KINDS = ['junction', 'symlink']
+PROJECT = '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'
+SIBLING = '1a2b3c4d-5e6f-4a5b-8c7d-9e8f7a6b5c4d'
 
 
 @pytest.fixture
@@ -69,6 +71,24 @@ def test_folder_failure_is_logged_per_file_then_removed_at_the_next_try(media, m
     assert media_remove.remove_folder('sequences', 'p2', '7') is True
     assert not os.path.lexists(folder)
     assert (media / 'sequences' / 'p2').is_dir()
+
+
+@pytest.mark.parametrize('kind', KINDS)
+@pytest.mark.parametrize('target', ['media_root', 'sibling_project'])
+def test_project_folder_that_is_a_link_goes_as_a_link_only(media, kind, target):
+    """VO-DEL-3, #393: the project delete removes assets/<project uuid>; when that is a link or junction to
+    MEDIA_ROOT or to a sibling project's folder, only the link goes and every file behind it remains."""
+    sibling = media / 'assets' / SIBLING
+    sibling.mkdir(parents=True)
+    (sibling / 'scene.blend').write_bytes(b'blend')
+    files = _target_files(media)  # before the link exists: rglob may walk through a junction
+    link = media / 'assets' / PROJECT
+    make_link(kind, link, media if target == 'media_root' else sibling)
+
+    assert media_remove.remove_folder('assets', PROJECT) is True
+
+    assert not os.path.lexists(link)
+    assert _target_files(media) == files
 
 
 @pytest.mark.parametrize('kind', KINDS)

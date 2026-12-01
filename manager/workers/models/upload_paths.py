@@ -7,10 +7,23 @@ from pathlib import Path
 from django.utils.text import slugify
 
 
+def project_media_dir(project_id):
+    """VO-DEL-1: ``assets/<project uuid>``, the one media folder of a Blender project's files.
+
+    The canonical 36-character form, so a project delete removes the whole
+    folder by the project's id.  Rows made before keep their stored names
+    (the old 8-character folders, which nothing removes).
+
+    Raises:
+        ValueError: ``project_id`` is not a UUID.
+    """
+    return f'assets/{uuid.UUID(str(project_id))}'
+
+
 def asset_upload_path(instance, filename):
     """
-    Generates a unique upload path for an asset file using short UUIDs.
-    Example: media/assets/<project_short_id>/<asset_short_uuid><ext>
+    Generates a unique upload path for an asset file.
+    Example: media/assets/<project uuid>/<asset_short_uuid><ext>
 
     Args:
         instance (Asset): The asset instance being saved.
@@ -20,9 +33,8 @@ def asset_upload_path(instance, filename):
         str: The generated file path.
     """
     extension = Path(filename).suffix
-    project_short_id = str(instance.project.id)[:8]
     asset_short_uuid = uuid.uuid4().hex[:8]
-    return f'assets/{project_short_id}/{asset_short_uuid}{extension}'
+    return f'{project_media_dir(instance.project_id)}/{asset_short_uuid}{extension}'
 
 
 def job_output_upload_path(instance, filename):
@@ -30,8 +42,8 @@ def job_output_upload_path(instance, filename):
     Generates a descriptive upload path for a Job's output file.
     - For animation frames, it groups them under a slugified animation name directory.
     - For standalone jobs, it creates a slugified job name directory.
-    Example (Animation): media/assets/<proj_id>/outputs/my-cool-animation-999/<filename>
-    Example (Standalone): media/assets/<proj_id>/outputs/my-test-job-123/<filename>
+    Example (Animation): media/assets/<project uuid>/outputs/my-cool-animation-999/<filename>
+    Example (Standalone): media/assets/<project uuid>/outputs/my-test-job-123/<filename>
 
     Args:
         instance (Job): The job instance being saved.
@@ -40,8 +52,6 @@ def job_output_upload_path(instance, filename):
     Returns:
         str: The generated file path.
     """
-    project_short_id = str(instance.asset.project.id)[:8]
-
     # Check if the job is part of an animation
     if instance.animation:
         # Group by slugified parent animation name and ID
@@ -52,13 +62,13 @@ def job_output_upload_path(instance, filename):
         slug = slugify(instance.name)
         job_dir = f"{slug}-{instance.id}"
 
-    return f'assets/{project_short_id}/outputs/{job_dir}/{filename}'
+    return f'{project_media_dir(instance.asset.project_id)}/outputs/{job_dir}/{filename}'
 
 
 def tiled_job_output_upload_path(instance, filename):
     """
     Generates a descriptive upload path for a TiledJob's final assembled output.
-    Example: media/assets/<proj_id>/outputs/my-tiled-render-abc12345/<filename>
+    Example: media/assets/<project uuid>/outputs/my-tiled-render-abc12345/<filename>
 
     Args:
         instance (TiledJob): The TiledJob instance being saved.
@@ -67,16 +77,15 @@ def tiled_job_output_upload_path(instance, filename):
     Returns:
         str: The generated file path.
     """
-    project_short_id = str(instance.project.id)[:8]
     slug = slugify(instance.name)
     job_dir = f"{slug}-{str(instance.id)[:8]}"
-    return f'assets/{project_short_id}/outputs/{job_dir}/{filename}'
+    return f'{project_media_dir(instance.project_id)}/outputs/{job_dir}/{filename}'
 
 
 def animation_frame_output_upload_path(instance, filename):
     """
     Generates a descriptive upload path for an assembled AnimationFrame output.
-    Example: media/assets/<proj_id>/outputs/my-cool-animation-456/<filename>
+    Example: media/assets/<project uuid>/outputs/my-cool-animation-456/<filename>
 
     Args:
         instance (AnimationFrame): The AnimationFrame instance being saved.
@@ -85,16 +94,15 @@ def animation_frame_output_upload_path(instance, filename):
     Returns:
         str: The generated file path.
     """
-    project_short_id = str(instance.animation.project.id)[:8]
     slug = slugify(instance.animation.name)
     anim_dir = f"{slug}-{instance.animation.id}"
-    return f'assets/{project_short_id}/outputs/{anim_dir}/{filename}'
+    return f'{project_media_dir(instance.animation.project_id)}/outputs/{anim_dir}/{filename}'
 
 
 def animation_video_upload_path(instance, filename):
     """
     Generates a descriptive upload path for an Animation's assembled video file.
-    Example: media/assets/<proj_id>/outputs/<slug>-<animation_id>/video/<filename>
+    Example: media/assets/<project uuid>/outputs/<slug>-<animation_id>/video/<filename>
 
     Args:
         instance (Animation): The animation instance being saved.
@@ -103,10 +111,9 @@ def animation_video_upload_path(instance, filename):
     Returns:
         str: The generated file path.
     """
-    project_short_id = str(instance.project.id)[:8]
     slug = slugify(instance.name)
     anim_dir = f"{slug}-{instance.id}"
-    return f'assets/{project_short_id}/outputs/{anim_dir}/video/{filename}'
+    return f'{project_media_dir(instance.project_id)}/outputs/{anim_dir}/video/{filename}'
 
 
 # ``animation_video_upload_path`` above is no longer used by any model; it
@@ -120,14 +127,16 @@ def animation_video_name(animation, video_id, container):
     a retry of the same video reuses it.
     """
     slug = slugify(animation.name) or 'animation'
-    return f'assets/{animation.project_id}/outputs/{slug}-{animation.pk}/videos/{video_id}/{slug}.{container}'
+    return f'{project_media_dir(animation.project_id)}/outputs/{slug}-{animation.pk}/videos/{video_id}/{slug}.{container}'
 
 
 def thumbnail_upload_path(instance, filename):
     """
     Generates a descriptive upload path for a thumbnail.
     The final name is a slug of the instance's name, its primary key, and a suffix.
-    Example: media/assets/<proj_id>/thumbnails/my-cool-job-123_thumbnail.png
+    Example: media/assets/<project uuid>/thumbnails/my-cool-job-123_thumbnail.png
+    An instance with no project (none of the models) keeps the old
+    ``assets/unknown_project/`` folder.
 
     Args:
         instance (Model): The model instance being saved.
@@ -162,7 +171,7 @@ def thumbnail_upload_path(instance, filename):
             pk = str(pk)[:8]
         base_stem = f"{slugify(name)}-{pk}"
 
-    project_short_id = str(project_id)[:8] if project_id else "unknown_project"
+    folder = project_media_dir(project_id) if project_id else "assets/unknown_project"
     final_filename = f"{base_stem}_thumbnail{extension}"
 
-    return f'assets/{project_short_id}/thumbnails/{final_filename}'
+    return f'{folder}/thumbnails/{final_filename}'

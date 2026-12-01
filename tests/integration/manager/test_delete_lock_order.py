@@ -16,7 +16,10 @@ pk, all before the collector's first write (its ``SET_NULL`` of
 selects its Job rows through a subquery (no join, so no Asset row lock
 on MariaDB); the locked sets (read back by re-running the captured
 statements after rolling the delete back); a project deleted meanwhile
-deletes nothing; Blender deletes take no lock; 204, rows gone, then 404.
+deletes nothing (a project delete then answers 404, video-output VO-DEL-2);
+a Blender project delete locks Project, Job, TiledJob, AnimationFrame and
+Animation rows (VO-DEL-2), a Blender asset delete takes no lock; 204, rows
+gone, then 404.
 """
 
 import re
@@ -158,12 +161,10 @@ class TestUnrealDeleteResults:
 class TestProjectGone:
     """Issues #287, #288: a project deleted meanwhile; the delete returns without deleting."""
 
-    @pytest.mark.parametrize('target', ['project', 'asset'])
-    def test_deletes_nothing(self, admin_client, scene, monkeypatch, mocker, target):
-        viewset, model = (ProjectViewSet, Project) if target == 'project' else (AssetViewSet, Asset)
-        project_vanishes(monkeypatch, viewset)
-        url, _expected = targets(scene)[target]
-        delete = mocker.spy(model, 'delete')
+    def test_asset_delete_deletes_nothing(self, admin_client, scene, monkeypatch, mocker):
+        project_vanishes(monkeypatch, AssetViewSet)
+        url, _expected = targets(scene)['asset']
+        delete = mocker.spy(Asset, 'delete')
         status, sqls = delete_captured(admin_client, url)
         assert status == 204
         assert delete.call_count == 0
@@ -171,18 +172,48 @@ class TestProjectGone:
         assert [table for _i, table, _sql in locks] == ['workers_project']
         assert not [i for i in collector_writes(sqls) if i > locks[0][0]], sqls
 
+    def test_project_delete_answers_404_and_deletes_nothing(self, admin_client, scene, monkeypatch):
+        """VO-DEL-2: the service finds the project gone before any lock; no write follows that read."""
+        project_vanishes(monkeypatch, ProjectViewSet)
+        url, _expected = targets(scene)['project']
+        status, sqls = delete_captured(admin_client, url)
+        assert status == 404
+        assert not lock_statements(sqls)
+        lookup = max(i for i, sql in enumerate(sqls) if sql.startswith('SELECT "workers_project"."renderer"'))
+        assert not [i for i in collector_writes(sqls) if i > lookup], sqls
+
+
+BLENDER_PROJECT = ['workers_project', 'workers_job', 'workers_tiledjob', 'workers_animationframe',
+                   'workers_animation']
+
+
+def _blender_writes(sqls):
+    """The collector's writes, without ``take_write_lock``'s zero-row write on the Job rows."""
+    return [i for i in collector_writes(sqls) if '__write_lock__' not in sqls[i]]
+
 
 @pytest.mark.django_db
 class TestBlenderDeletes:
-    """Blender keeps the plain delete: no project write lock, no row lock."""
+    """VO-DEL-2: a Blender project delete locks its rows first; a Blender asset delete stays plain."""
 
-    def test_project_and_asset_delete_take_no_lock(self, admin_client, project, asset):
+    def test_asset_delete_takes_no_lock_and_project_delete_locks_in_order(self, admin_client, project, asset):
         second = Asset.objects.create(project=project, name='BlendSecond', blend_file=asset.blend_file.name)
         for owner in (asset, second):
             Job.objects.create(name=f'BlendDel{owner.pk}', asset=owner, output_file_pattern='//r/b.png')
-        for url in (f'/api/assets/{asset.pk}/', f'/api/projects/{project.pk}/'):
-            status, sqls = delete_captured(admin_client, url)
-            assert status == 204
-            assert not [sql for sql in sqls if 'FOR UPDATE' in sql or sql.startswith(PROJECT_WRITE_LOCK)]
+        status, sqls = delete_captured(admin_client, f'/api/assets/{asset.pk}/')
+        assert status == 204
+        assert not [sql for sql in sqls if 'FOR UPDATE' in sql or sql.startswith(PROJECT_WRITE_LOCK)]
+        status, sqls = delete_captured(admin_client, f'/api/projects/{project.pk}/')
+        assert status == 204
+        locks = lock_statements(sqls)
+        assert [table for _i, table, _sql in locks] == BLENDER_PROJECT
+        for _i, table, sql in locks:
+            assert locked_tables(sql) == {table}, sql
+            assert postgres_lock_error(sql) is None, sql
+            assert 'JOIN' not in sql, sql
+            if table != 'workers_project':
+                assert re.search(rf'ORDER BY (1|"{table}"\."id") ASC\s*(/\*|$)', sql), sql
+        assert locks[-1][0] < _blender_writes(sqls)[0]
+        assert not [sql for sql in sqls if sql.startswith(PROJECT_WRITE_LOCK)]
         assert not Project.objects.filter(pk=project.pk).exists()
         assert not Asset.objects.exists() and not Job.objects.exists()

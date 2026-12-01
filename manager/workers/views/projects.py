@@ -6,9 +6,10 @@ import logging
 
 from django.db import transaction
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema, extend_schema_view
-from rest_framework import viewsets
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
+from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from ..models import Asset, Job, JobStatus, Project
@@ -17,9 +18,9 @@ from ..permissions import IsAdmin
 from ..renderers import get_strategy
 from ..renderers.unreal_project_measurement import project_annotations
 from ..serializers.unreal_measurement import ProjectDetailSerializer
-from ..services.delete_locks import lock_for_delete
+from ..services.animation_video_writes import Refused
+from ..services.project_delete import delete_project
 from ..services.sequence_discovery import settle_canceled_shots_jobs
-from .job_pilot_actions import measures_pilots
 from .unreal_measurement import UnrealMeasurementActionsMixin
 
 logger = logging.getLogger(__name__)
@@ -31,7 +32,12 @@ logger = logging.getLogger(__name__)
     create=extend_schema(tags=['Management UI']),
     update=extend_schema(tags=['Management UI']),
     partial_update=extend_schema(tags=['Management UI']),
-    destroy=extend_schema(tags=['Management UI']),
+    destroy=extend_schema(tags=['Management UI'], responses={
+        204: OpenApiResponse(description="Deleted; the project's media folders are removed after commit."),
+        404: OpenApiResponse(description='No such project (or it was deleted meanwhile).'),
+        409: OpenApiResponse(description='{"error": "A render of this project is still running; cancel its jobs '
+                                         'first."} or {"error": "A file of this project is still being built; '
+                                         'try again when it is done."}')}),
     cancel_all_jobs=extend_schema(tags=['Management UI']),
 )
 class ProjectViewSet(UnrealMeasurementActionsMixin, viewsets.ModelViewSet):
@@ -52,25 +58,30 @@ class ProjectViewSet(UnrealMeasurementActionsMixin, viewsets.ModelViewSet):
         """The ``unreal_measurement`` summary as subqueries: a list adds no query (FR-PM-7)."""
         return super().get_queryset().annotate(**project_annotations())
 
-    def perform_destroy(self, instance):
-        """Take the delete's locks first, in D15 order, then delete (issue #287).
+    def destroy(self, request, *args, **kwargs):
+        """VO-DEL-2: 204, 404 when the project is gone, 409 ``{"error": ...}`` while it is busy."""
+        try:
+            self.perform_destroy(self.get_object())
+        except Refused as refused:
+            return Response({'error': refused.message}, status=refused.status)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
-        For a renderer with measurement records: the Project row, the
-        project's Job rows, the Worker rows of its records, its records,
-        discoveries and submissions, each by pk
-        (``delete_locks.lock_for_delete``), before Django's delete
-        collector runs.  A project deleted meanwhile deletes
-        nothing.  Other renderers keep the plain delete.
+    def perform_destroy(self, instance):
+        """Delete through ``services.project_delete.delete_project`` for every renderer (VO-DEL-2).
+
+        Its locks come first (D15 order for a renderer with measurement
+        records, issue #287; Project, Job, ..., Animation rows for Blender),
+        then the refusals, the delete and, on commit, the project's media
+        folders.  A project deleted after ``get_object`` is a 404.
+
+        Raises:
+            NotFound: the project is gone.
+            Refused: a job is RENDERING or a file is being built (409).
         """
-        if not measures_pilots(instance.renderer):
-            return super().perform_destroy(instance)
-        with transaction.atomic():
-            # ``asset_id__in`` (a subquery, not a join): MariaDB's plain
-            # FOR UPDATE would also lock the joined Asset rows.
-            jobs = Job.objects.filter(asset_id__in=Asset.objects.filter(project=instance).values('pk'))
-            if lock_for_delete(get_strategy(instance.renderer), instance.pk, jobs, project=instance):
-                instance.delete()
-        return None
+        try:
+            delete_project(instance.pk)
+        except Project.DoesNotExist:
+            raise NotFound() from None
 
     @action(detail=True, methods=['post'], url_path='cancel_all_jobs')
     def cancel_all_jobs(self, request, pk=None):

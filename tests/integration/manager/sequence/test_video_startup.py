@@ -9,8 +9,10 @@ Covers: under a new boot id an item ASSEMBLING under an old boot id is
 PENDING again, queued and built; one ASSEMBLING under the current boot id
 is left alone; the hook settles stale discoveries, starts the queue once
 and returns the same boot id when called again; ``.video-build/`` is
-removed before the queue accepts work (video-output VO-ENC-7); a management
-command and the app registry never reset anything or start the queue.
+removed before the queue accepts work (video-output VO-ENC-7); the whole
+start sweep runs before the queue starts, and its failure does not stop the
+start (VO-DEL-6); a management command and the app registry never reset
+anything or start the queue.
 """
 
 from unittest import mock
@@ -118,6 +120,17 @@ class TestStartHook:
                 mock.patch.object(video_queue, 'start', side_effect=video_queue.start_manual_for_tests):
             video_startup.on_server_start()
         assert seen == [False] and not (tmp_path / 'media' / '.video-build').exists()
+
+    def test_vo_del_6_the_sweep_runs_before_the_queue_starts(self, asset):
+        """VO-DEL-6: the start sweep is a ``_step`` before ``video_queue.start``; its failure still opens the queue."""
+        calls = mock.Mock()
+        calls.start.side_effect = video_queue.start_manual_for_tests
+        calls.sweep.side_effect = RuntimeError('media share gone')
+        with mock.patch('workers.services.media_sweep.sweep_at_start', calls.sweep), \
+                mock.patch.object(video_queue, 'start', calls.start):
+            boot = video_startup.on_server_start()
+        assert [name for name, _args, _kwargs in calls.mock_calls] == ['sweep', 'start']
+        assert video_queue.boot_id() == boot
 
 
 class TestNotServing:

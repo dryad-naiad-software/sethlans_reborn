@@ -17,6 +17,7 @@ import pytest
 
 from tests.unit.manager._blender_cache_links import make_link
 from workers.services import sequence_delete
+from workers.services.media_sweep_folders import SweepBudget
 
 KINDS = ['junction', 'symlink']
 
@@ -70,3 +71,22 @@ def test_sweep_skips_a_linked_project_folder(settings, tmp_path, mocker, kind):
     assert not os.path.lexists(root / 'real' / '5')
     assert os.path.lexists(root / 'linked')
     assert (target / '7' / 'frame.png').is_file()
+
+
+def test_sweep_with_a_spent_budget_counts_instead_of_removing(settings, tmp_path, mocker):
+    """VO-DEL-6 step 5, concurrency review N1: once the start sweep's budget is spent, each orphan version
+    folder is counted in ``left`` and kept for the next start."""
+    root = tmp_path / 'media' / 'sequences'
+    (root / 'p1' / '5').mkdir(parents=True)
+    (root / 'p1' / '6').mkdir()
+    settings.MEDIA_ROOT = str(tmp_path / 'media')
+    mocker.patch.object(sequence_delete, 'checked_path', return_value=str(root))
+    model = mocker.patch.object(sequence_delete, 'SequenceSubmission')
+    model.objects.exists.return_value = True
+    model.objects.filter.return_value.values_list.return_value = []
+    budget = SweepBudget(0)
+
+    assert sequence_delete.remove_orphan_folders(budget) == 0
+
+    assert budget.left == 2
+    assert sorted(os.listdir(root / 'p1')) == ['5', '6']

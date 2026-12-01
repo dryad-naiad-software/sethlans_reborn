@@ -84,7 +84,11 @@ def remove_build_root():
     except ValueError as exc:
         logger.warning("Could not remove the video build folder: %s", exc)
         return False
-    logger.info("Video build folder %s cleared.", BUILD_ROOT)
+    if gone:
+        logger.info("Video build folder %s cleared.", BUILD_ROOT)
+    else:
+        logger.warning("Video build folder %s not fully cleared (reason logged above); the next start retries.",
+                       BUILD_ROOT)
     return gone
 
 
@@ -111,8 +115,8 @@ def remove_stored_video(name):
     """Remove the stored video ``name``, then its folder if that is left empty (``media_remove`` rules).
 
     Used for an animation video's ``.../videos/<video id>/<slug>.<container>``;
-    a failure is logged, never raised; what is left stays on disk until the
-    chunk 5 start sweep (VO-DEL-6) exists.
+    a failure is logged, never raised; what is left is removed by the next
+    start sweep (``media_sweep``, VO-DEL-6) once over an hour old.
     """
     try:
         media_remove.remove_file(name)

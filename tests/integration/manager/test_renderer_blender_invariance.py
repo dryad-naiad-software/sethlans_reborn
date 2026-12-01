@@ -60,6 +60,14 @@ is its own ``AnimationVideo`` record, so an animation no longer has
 deleted by hand from the ``animation_create`` and ``animation_create_tiled``
 captures; nothing else in the snapshot changed.  The new ``videos`` list is
 stripped through ``NEW_KEYS_BY_KIND``.
+
+Documented change (video-output VO-DEL-1): a Blender project's media folder
+is ``assets/<full project uuid>/`` instead of ``assets/<project id[:8]>/``,
+so a project delete can remove it whole.  The comparator now maps that
+canonical-UUID folder to ``assets/<project-uuid>`` (8-hex file names stay
+``<hex8>``), and the 49 ``blend_file`` values were edited by hand from
+``assets/<hex8>/<hex8>.blend`` to ``assets/<project-uuid>/<hex8>.blend``;
+nothing else in the snapshot changed.
 """
 
 import json
