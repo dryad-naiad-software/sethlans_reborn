@@ -29,19 +29,7 @@ from workers.services.parts_check.ffmpeg_download_pkg.download import (
     ChecksumMismatchError,
     DownloadFailedError,
 )
-
-
-CLOSED_VOCAB_ERRORS = {
-    "download_failed",
-    "checksum_mismatch",
-    "extraction_unsafe",
-    "extraction_failed",
-    "verify_runs_failed",
-    "version_below_8",
-    "override_path_invalid",
-    "override_path_unverifiable",
-    "placeholder_sha",
-}
+from tests.unit.manager._parts_check_vocab import CLOSED_VOCAB_ERRORS
 
 
 def _binary_name() -> str:

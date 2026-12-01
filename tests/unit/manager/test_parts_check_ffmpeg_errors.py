@@ -25,19 +25,7 @@ import pytest
 
 from workers.services.parts_check import ffmpeg as ffmpeg_part
 from workers.services.parts_check import registry
-
-
-CLOSED_VOCAB_ERRORS = {
-    "download_failed",
-    "checksum_mismatch",
-    "extraction_unsafe",
-    "extraction_failed",
-    "verify_runs_failed",
-    "version_below_8",
-    "override_path_invalid",
-    "override_path_unverifiable",
-    "placeholder_sha",
-}
+from tests.unit.manager._parts_check_vocab import CLOSED_VOCAB_ERRORS
 
 
 @pytest.fixture(autouse=True)

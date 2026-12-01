@@ -22,8 +22,11 @@ Orchestrates the per-spec Tech §220-230 sequence:
     4. Extract to ``<final_dir>.partial``
        ->  failed("extraction_failed") on generic extraction error
     5. POSIX-only: chmod 0o755 on the binary inside the .partial dir
-    6. verify_runs against the binary inside the .partial dir
+    6. verify_runs against the binary inside the .partial dir (a
+       time-out is retried with longer limits first, see ``verify``)
        ->  failed("verify_runs_failed") on subprocess error
+       ->  failed("verify_runs_timed_out") when every attempt only
+           timed out (issue #411)
     7. os.replace('<final_dir>.partial', '<final_dir>')
     8. Delete '<final_dir>.tmp'
     9. Remove any back-off marker; return ready(source="bundled", ...)
@@ -55,7 +58,7 @@ from .extract import (
     ExtractionFailedError, ExtractionUnsafeError, extract_archive,
 )
 from .locate import get_ffmpeg_binary
-from .verify import verify_runs
+from .verify import VERIFY_TIMED_OUT_ERROR, VerifyTimedOutError, verify_runs
 
 logger = logging.getLogger(__name__)
 
@@ -178,7 +181,13 @@ def _extract_and_verify(
         cleanup_paths(tmp_archive, partial_dir)
         return "verify_runs_failed"
     _make_chmod_755(binary)
-    if not verify_runs(binary):
+    try:
+        runs = verify_runs(binary)
+    except VerifyTimedOutError:
+        # Issue #411: a slow first run is not a broken binary.
+        cleanup_paths(tmp_archive, partial_dir)
+        return VERIFY_TIMED_OUT_ERROR
+    if not runs:
         cleanup_paths(tmp_archive, partial_dir)
         return "verify_runs_failed"
     return None
