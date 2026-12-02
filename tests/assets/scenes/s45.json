@@ -1,0 +1,28 @@
+{
+  "s45.blend": {
+    "scene_name": "Shot",
+    "engine": "CYCLES",
+    "engine_choice": "CYCLES",
+    "frame_start": 0,
+    "frame_end": 48,
+    "frame_current": -3,
+    "frame_step": 2,
+    "resolution_x": 1280,
+    "resolution_y": 720,
+    "resolution_percentage": 50,
+    "fps": 30,
+    "fps_base": 1.0010000467300415,
+    "eevee_samples": 64,
+    "cycles_samples": 37,
+    "cycles_feature_set": "EXPERIMENTAL",
+    "camera_name": "CamMain",
+    "uses_compositor": false,
+    "saved_with": "4.5",
+    "min_blender": "3.6",
+    "scene_count": 2,
+    "scene_names": [
+      "Scene",
+      "Shot"
+    ]
+  }
+}
