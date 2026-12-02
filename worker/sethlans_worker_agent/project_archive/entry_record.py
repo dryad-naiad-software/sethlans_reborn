@@ -28,9 +28,10 @@ import re
 from dataclasses import dataclass
 from typing import Dict, List, Tuple
 
-from sethlans_worker_agent.project_archive import fs_safe, zip_rules
+from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.project_archive.layout import COMPLETE_NAME, TREE_NAME
 from sethlans_worker_agent.project_archive.safe_extract import FileRecord
+from shared.archive_rules import zip_rules
 
 SCHEMA = 1
 MAX_RECORD_BYTES = 64 * 1024 * 1024

@@ -18,6 +18,7 @@ the worker (``shared`` stays independent of it); the unit test
 the two in step.
 """
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Tuple
 
@@ -75,8 +76,8 @@ EXTENSION_DIRS: Dict[str, ExtensionRule] = {}
 
 
 def fold_key(relpath: str) -> Tuple[str, ...]:
-    """Case-insensitive identity of a ``/``-separated path (as NTFS compares)."""
-    return tuple(fold_component(part) for part in relpath.split('/'))
+    """Case-insensitive identity of a ``/``-separated path (NFC, then as NTFS compares; SC-ZIP-1)."""
+    return tuple(fold_component(part) for part in unicodedata.normalize('NFC', relpath).split('/'))
 
 
 def is_skipped_child(name: str) -> bool:

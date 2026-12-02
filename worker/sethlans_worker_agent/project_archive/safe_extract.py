@@ -35,9 +35,10 @@ import zlib
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Tuple
 
-from sethlans_worker_agent.project_archive import fs_safe, zip_precheck, zip_scan
+from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.project_archive.abort import NEVER, Abort
-from sethlans_worker_agent.project_archive.errors import UnsafeArchiveError
+from shared.archive_rules import zip_precheck, zip_scan
+from shared.archive_rules.errors import UnsafeArchiveError
 
 CHUNK = 1024 * 1024
 _LOCAL = struct.Struct('<4s2B4HL2L2H')

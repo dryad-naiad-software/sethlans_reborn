@@ -27,9 +27,9 @@ import zipfile
 from dataclasses import dataclass
 from typing import Dict, List, Set, Tuple
 
-from sethlans_worker_agent.project_archive import zip_rules
-from sethlans_worker_agent.project_archive.errors import UnsafeArchiveError
-from sethlans_worker_agent.project_archive.zip_precheck import MAX_ENTRIES
+from shared.archive_rules import zip_rules
+from shared.archive_rules.errors import UnsafeArchiveError
+from shared.archive_rules.zip_precheck import MAX_ENTRIES
 
 ENTRY_RATIO_LIMIT = 200
 ENTRY_RATIO_MIN_BYTES = 1024 * 1024

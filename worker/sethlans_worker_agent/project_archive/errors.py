@@ -16,23 +16,19 @@ Two families matter to the executor:
 
 ``AbortedError`` reports a cancel or a shutdown seen by a phase loop; its
 ``cause`` is ``'canceled'`` or ``'shutdown'``.
+
+``ArchiveError`` and ``UnsafeArchiveError`` live in ``shared.archive_rules``
+(Blender scenes SC-ZIP-1) and are re-exported here, so every
+``except ArchiveError`` keeps working.
 """
+from shared.archive_rules.errors import ArchiveError, UnsafeArchiveError
 
-
-class ArchiveError(Exception):
-    """A content or local failure; ``str(exc)`` is the job's error message."""
-
-
-class UnsafeArchiveError(ArchiveError):
-    """The archive (or one entry) breaks an extraction rule (FR-PA-6/7)."""
-
-    def __init__(self, reason: str, entry: str = ''):
-        self.reason = reason
-        self.entry = entry
-        text = f"Unsafe Unreal project archive: {reason}"
-        if entry:
-            text += f" (entry {entry[:200]!r})"
-        super().__init__(text)
+__all__ = [
+    'ArchiveError', 'UnsafeArchiveError', 'UnsafeOverlayError', 'ArchiveTooLargeError', 'ArchiveChangedError',
+    'ArchivePinMismatchError', 'OverlayPinMismatchError', 'CacheKeyCollisionError', 'InsufficientDiskError',
+    'UprojectNotFoundError', 'WorkingCopyError', 'CacheUnavailableError', 'PrepTimeoutError',
+    'ShareUnavailableError', 'ShareStallError', 'AbortedError',
+]
 
 
 class UnsafeOverlayError(ArchiveError):

@@ -8,7 +8,7 @@ test pins the two copies together: a rule change on one side fails here.
 """
 import pytest
 
-from sethlans_worker_agent.project_archive import zip_precheck, zip_rules, zip_scan
+from shared.archive_rules import zip_precheck, zip_rules, zip_scan
 from shared.project_packager import rules
 
 # Names the packager may see on disk. Backslashes and unencodable names are
@@ -37,8 +37,10 @@ def test_packager_is_stricter_where_the_worker_would_misread_a_name(component):
 
 
 def test_fold_key_agrees():
-    for path in ('Content/Straße/A', 'content/ǅ/x', 'C/İ', 'C/ß'):
+    """FR-PK-14; SC-ZIP-1: both sides fold NFC spellings of one name together."""
+    for path in ('Content/Straße/A', 'content/ǅ/x', 'C/İ', 'C/ß', 'C/Cafe\u0301'):
         assert rules.fold_key(path) == zip_rules.fold_key(path)
+    assert zip_rules.fold_key('C/Cafe\u0301') == zip_rules.fold_key('C/CAF\u00c9')
 
 
 def test_limits_agree():

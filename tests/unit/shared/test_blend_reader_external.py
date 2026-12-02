@@ -1,0 +1,147 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""
+External files: the path collection and ``resolve_external`` (Blender
+scenes SC-RD-7, test 3).
+
+Paths are read by DNA name: ``name`` in ``IM``, ``LI``, ``SO``, ``VF``,
+``MC`` and ``filepath`` in ``CF``, ``VO``. The ``s50z.zip`` blocks are
+real; the other kinds, linked, packed, generated and viewer blocks are
+hand-built from ``s50c.blend``'s own DNA.
+"""
+import itertools
+
+import pytest
+
+from shared.blend_reader import BlendReadError, ReaderLimits, read_blend_file, read_zip_entry, resolve_external
+from shared.blend_reader.blocks import Block
+from shared.blend_reader.external import EXACT, SEQUENCE, TILES, ExternalPath, external_path
+from shared.blend_reader.limits import TIMEOUT_MESSAGE, Deadline
+from shared.blend_reader.resolve import (
+    ABSOLUTE, CASE_ONLY, NOT_IN_ZIP, NOT_RELATIVE, NOT_UPLOADED, OUTSIDE,
+)
+from shared.blend_reader.sdna import Accessor
+from tests.unit.shared._blend_builder import SCENES, BlendFile, struct_bytes
+
+ENTRIES = (
+    'shots/a.blend', 'shots/tex/red.png', 'lib/props.blend', 'top.png', 'seq/f_0001.png', 'seq/f_0002.png',
+    'udim/c.1001.png', 'uv/t.u1_v1.png', 'jp/x_0001.jp2',
+)
+
+RESOLVE = [
+    ('//tex/red.png', EXACT, None),
+    ('//../lib\\props.blend', EXACT, None),
+    ('//../lib/props.blend', EXACT, None),
+    ('//../top.png', EXACT, None),
+    ('//../../top.png', EXACT, OUTSIDE),
+    ('/home/me/top.png', EXACT, ABSOLUTE),
+    ('C:\\textures\\top.png', EXACT, ABSOLUTE),
+    ('\\\\host\\share\\top.png', EXACT, ABSOLUTE),
+    ('//TEX/red.png', EXACT, CASE_ONLY),
+    ('//../udim/c.<UDIM>.png', TILES, None),
+    ('//../uv/t.<UVTILE>.png', TILES, None),
+    ('//../seq/f_0007.png', SEQUENCE, None),
+    ('//../SEQ/f_0001.png', SEQUENCE, CASE_ONLY),
+    ('//tex/blue.png', EXACT, NOT_IN_ZIP),
+    ('tex/red.png', EXACT, NOT_RELATIVE),
+    ('//../jp/x_0005.jp2', SEQUENCE, None),
+    ('//../udim/c.1005.png', TILES, None),
+]
+
+
+@pytest.mark.parametrize('path, match, reason', RESOLVE)
+def test_resolve_external_sorts_each_path(path, match, reason):
+    """SC-RD-7: // relative with \\ or /, .., absolute, exact case, sequences and tiles.
+
+    Review L2: a sequence's digit run lies before the extension (x_0005.jp2);
+    review L3: a tiled image saved without a token (c.1005.png) matches its tiles.
+    """
+    result = resolve_external([ExternalPath(path, 'image', match)], ENTRIES, 'shots/a.blend')
+    expected = [] if reason is None else [{'path': path, 'kind': 'image', 'reason': reason}]
+    assert result == {'external_files': 1, 'missing_files': expected, 'missing_more': 0, 'unchecked': 0}
+
+
+def test_sequences_are_dict_lookups_and_tiles_have_a_comparison_budget():
+    """Security review F1: sequences never compare names one by one; tiles stop at pattern_checks."""
+    paths = [ExternalPath('//seq/f_0009.png', 'image', SEQUENCE), ExternalPath('//udim/c.<UDIM>.png', 'image', TILES)]
+    result = resolve_external(paths, ENTRIES, 'a.blend', ReaderLimits(pattern_checks=0))
+    assert (result['missing_files'], result['unchecked']) == ([], 1)
+
+
+def test_resolve_checks_the_deadline_on_every_path():
+    """Security review F1: resolve_external stops at the read's deadline (injected clock)."""
+    ticks = itertools.count(0, 50)
+    deadline = Deadline(120, clock=lambda: next(ticks))
+    paths = [ExternalPath(f'//gone/{n}.png', 'image') for n in range(5)]
+    with pytest.raises(BlendReadError, match=TIMEOUT_MESSAGE):
+        resolve_external(paths, ENTRIES, 'a.blend', ReaderLimits(), deadline)
+
+
+def test_for_a_blend_asset_every_path_is_missing():
+    """SC-RD-7: a .blend asset has no zip, so every unpacked path is missing."""
+    paths = [ExternalPath('//tex/red.png', 'image'), ExternalPath('C:\\x.png', 'image')]
+    missing = resolve_external(paths, None, 'scene.blend')['missing_files']
+    assert [item['reason'] for item in missing] == [NOT_UPLOADED, ABSOLUTE]
+
+
+def test_more_than_200_missing_are_counted():
+    """SC-RD-7: missing_files holds at most 200 entries; missing_more counts the rest."""
+    paths = [ExternalPath(f'//gone/{n}.png', 'image') for n in range(205)]
+    result = resolve_external(paths, ENTRIES, 'a.blend')
+    assert (result['external_files'], len(result['missing_files']), result['missing_more']) == (205, 200, 5)
+
+
+def test_s50z_paths_are_read_from_the_dna_name_field():
+    """SC-RD-7: IM and LI paths of a real 5.0 file; all found in its zip."""
+    scene = read_zip_entry(SCENES / 's50z.zip', 's50.blend')
+    assert sorted(scene.paths, key=lambda item: item.path) == [
+        ExternalPath('//lib/props.blend', 'library', EXACT),
+        ExternalPath('//seq/f_0001.png', 'image', SEQUENCE),
+        ExternalPath('//tex/red.png', 'image', EXACT),
+        ExternalPath('//udim/c.<UDIM>.png', 'image', TILES),
+    ]
+    assert resolve_external(scene.paths, scene.entries, 's50.blend')['missing_files'] == []
+
+
+def test_a_packed_library_in_a_real_45_file_is_skipped():
+    """SC-RD-7: s45p.blend's library is packed (Library.packedfile), so it is no external file."""
+    assert read_blend_file(SCENES / 's45p.blend').paths == []
+
+
+@pytest.fixture(scope='module')
+def dna():
+    return BlendFile.load('s50c.blend').dna
+
+
+HAND_BUILT = [
+    ('IM', 'Image', {'id.name': b'IM//wrong.png', 'name': b'//right.png'}, ExternalPath('//right.png', 'image')),
+    ('LI', 'Library', {'name': b'//lib\\props.blend'}, ExternalPath('//lib\\props.blend', 'library')),
+    ('SO', 'bSound', {'name': b'//snd/a.wav'}, ExternalPath('//snd/a.wav', 'sound')),
+    ('VF', 'VFont', {'name': b'//font.ttf'}, ExternalPath('//font.ttf', 'font')),
+    ('MC', 'MovieClip', {'name': b'//clip/m_001.png', 'source': 1}, ExternalPath('//clip/m_001.png', 'movie', SEQUENCE)),
+    ('CF', 'CacheFile', {'filepath': b'//sim.abc'}, ExternalPath('//sim.abc', 'cache')),
+    ('VO', 'Volume', {'filepath': b'//v/smoke_01.vdb', 'is_sequence': 1},
+     ExternalPath('//v/smoke_01.vdb', 'volume', SEQUENCE)),
+    ('IM', 'Image', {'name': b'//c.1001.png', 'source': 6}, ExternalPath('//c.1001.png', 'image', TILES)),
+    ('IM', 'Image', {'name': b'//linked.png', 'id.lib': 1}, None),
+    ('IM', 'Image', {'name': b'//gen.png', 'source': 4}, None),
+    ('IM', 'Image', {'name': b'//viewer.png', 'source': 5}, None),
+    ('IM', 'Image', {'name': b'//packed.png', 'packedfiles.first': 1}, None),
+    ('IM', 'Image', {'name': b''}, None),
+    ('LI', 'Library', {'name': b'//packed.blend', 'packedfile': 1}, None),
+    ('LI', 'Library', {'name': b'//archive.blend', 'archive_parent_library': 1}, None),
+    ('SO', 'bSound', {'name': b'//packed.wav', 'packedfile': 1}, None),
+    ('VO', 'Volume', {'filepath': b'//packed.vdb', 'packedfile': 1}, None),
+    ('VF', 'VFont', {'name': b'<builtin>'}, None),
+    ('VF', 'VFont', {'name': b'//packed.ttf', 'packedfile': 1}, None),
+]
+
+
+@pytest.mark.parametrize('code, struct_name, values, expected', HAND_BUILT,
+                         ids=[f'{case[0]}-{index}' for index, case in enumerate(HAND_BUILT)])
+def test_hand_built_blocks(dna, code, struct_name, values, expected):
+    """SC-RD-7: the struct's own path field by DNA name; linked, packed, generated, viewer, builtin skipped."""
+    data = struct_bytes(dna, struct_name, values)
+    block = Block(code.encode() + b'\0\0', dna.index[struct_name], 1, len(data), 1, data)
+    assert external_path(Accessor(dna), block) == expected
