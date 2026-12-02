@@ -1,0 +1,27 @@
+{
+  "bmw27.blend": {
+    "scene_name": "Scene",
+    "engine": "CYCLES",
+    "engine_choice": "CYCLES",
+    "frame_start": 1,
+    "frame_end": 1000,
+    "frame_current": 1,
+    "frame_step": 1,
+    "resolution_x": 1920,
+    "resolution_y": 1080,
+    "resolution_percentage": 50,
+    "fps": 60,
+    "fps_base": 1.0,
+    "eevee_samples": null,
+    "cycles_samples": 35,
+    "cycles_feature_set": "EXPERIMENTAL",
+    "camera_name": "Camera",
+    "uses_compositor": true,
+    "saved_with": "2.77",
+    "min_blender": "2.70",
+    "scene_count": 1,
+    "scene_names": [
+      "Scene"
+    ]
+  }
+}
