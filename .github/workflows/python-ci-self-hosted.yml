@@ -11,9 +11,17 @@ name: Sethlans Reborn CI (Self-Hosted)
 # `tools/run_ci.ps1` on Windows), or directly through the GitHub
 # Actions UI / `gh workflow run python-ci-self-hosted.yml`.
 #
+# The `target` input picks which self-hosted runner to use, so each
+# machine's hardware can be tested on its own: `all` (default) runs
+# both jobs, `linux-gpu` only the self-hosted Linux GPU runner,
+# `macos` only the self-hosted Apple Silicon runner. The job that is
+# not chosen shows as skipped, not failed.
+#
 # The cloud-runner counterpart (GitHub-hosted ubuntu/windows/macos
 # matrix) lives in python-ci.yml and continues to auto-fire on push
 # and PR.
+
+run-name: "Self-Hosted CI: ${{ inputs.ref || github.ref_name }} (target: ${{ inputs.target || 'all' }})"
 
 on:
   workflow_dispatch:
@@ -23,11 +31,21 @@ on:
         required: false
         default: "master"
         type: string
+      target:
+        description: "Which self-hosted runner to use"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - linux-gpu
+          - macos
 
 jobs:
   # --- Self-Hosted Linux GPU Runner ---
   build-and-test-self-hosted-linux:
     name: Test on Self-Hosted Linux GPU (Python ${{ matrix.python-version }})
+    if: ${{ (inputs.target || 'all') == 'all' || inputs.target == 'linux-gpu' }}
     runs-on: [self-hosted, linux, x64, gpu]
     strategy:
       fail-fast: false
@@ -124,6 +142,7 @@ jobs:
   # --- Self-Hosted Apple Silicon Mac Runner ---
   build-and-test-self-hosted-macos:
     name: Test on Self-Hosted Apple Silicon (Python ${{ matrix.python-version }})
+    if: ${{ (inputs.target || 'all') == 'all' || inputs.target == 'macos' }}
     runs-on: [self-hosted, macos, arm64]
     strategy:
       fail-fast: false

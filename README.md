@@ -551,6 +551,8 @@ npm install
 npm test
 ```
 
+Self-hosted CI (the self-hosted Linux GPU runner and the self-hosted Apple Silicon runner) does not run on push or pull request; start it with `bash tools/run_ci.sh` (or `tools/run_ci.ps1`). Add `--target linux-gpu` or `--target macos` (`-Target` in PowerShell) to run on one runner only; the default, `all`, runs both.
+
 ### Linting
 
 ```bash
