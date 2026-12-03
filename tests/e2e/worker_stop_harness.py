@@ -19,7 +19,6 @@ collect it on its own.
 
 import contextlib
 import logging
-import shutil
 import sqlite3
 import tempfile
 import time
@@ -48,6 +47,7 @@ from tests.e2e.process_manager import (
     wait_for_manager,
     wait_for_worker,
 )
+from tests.e2e.tree_cleanup import remove_tree
 
 logger = logging.getLogger(__name__)
 
@@ -201,7 +201,7 @@ class WorkerStopHarness:
                 if getattr(cls, "manager_env", None):
                     blender_cache.save(cls.manager_env)
             finally:
-                shutil.rmtree(cls.temp_dir, ignore_errors=True)
+                remove_tree(cls.temp_dir)
 
     def teardown_method(self, method):
         """Log the tail of every worker log of this class (failure triage)."""

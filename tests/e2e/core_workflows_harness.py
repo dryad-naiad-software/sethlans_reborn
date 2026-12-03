@@ -16,7 +16,6 @@ does not collect it on its own.
 """
 
 import logging
-import shutil
 import tempfile
 from pathlib import Path
 
@@ -39,6 +38,7 @@ from tests.e2e.process_manager import (
     wait_for_manager,
     wait_for_worker,
 )
+from tests.e2e.tree_cleanup import remove_tree
 
 logger = logging.getLogger(__name__)
 
@@ -158,7 +158,7 @@ class CoreWorkflowsHarness:
         try:
             blender_cache.save(cls.manager_env)
         finally:
-            shutil.rmtree(cls.temp_dir, ignore_errors=True)
+            remove_tree(cls.temp_dir)
 
     def teardown_method(self, method):
         """Dump worker and manager logs on test failure for CI debugging.
