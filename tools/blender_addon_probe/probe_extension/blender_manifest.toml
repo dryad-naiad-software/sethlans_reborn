@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+schema_version = "1.0.0"
+id = "sethlans"
+version = "0.0.0"
+name = "Sethlans"
+tagline = "Send the open scene to a Sethlans render farm"
+maintainer = "Dryad and Naiad Software LLC"
+type = "add-on"
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-2.0-or-later"]
+copyright = ["2025 Dryad and Naiad Software LLC"]
+
+[permissions]
+network = "Send scenes to your Sethlans render farm manager"
+files = "Read and pack the scene's files for upload"

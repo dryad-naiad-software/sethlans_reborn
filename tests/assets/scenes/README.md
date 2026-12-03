@@ -67,8 +67,16 @@ its `EXPERIMENTAL` feature set and shows `test_scene.blend`'s engine as
 of the zip (decompressed with the `zstandard` module that Blender bundles). It
 stops the script if a file holds any 12 characters of the output folder's
 absolute path, the user's home folder name or login, the host name, `_build`,
-`sethlans_reborn`, a `/Users/` or `/home/` path, or a drive-letter path.
-Blender's own struct and field names (the DNA1 block) are not searched.
+`sethlans_reborn`, a `/Users/` or `/home/` path, a drive-letter path, a path
+that climbs with `/..`, or a home folder's usual name (`/Desktop`,
+`/Documents`, `/Downloads`, `/AppData`, in any case). Blender's own struct
+and field names (the DNA1 block) are not searched.
+
+`reset()` replaces the factory startup's sequencer with a new, empty one: the
+old one keeps a last image folder, `//../../../../Desktop/`
+(`Editing.act_imagedir`), that Python cannot clear. `s45.blend`,
+`s45p.blend` and `s45v.blend` were rebuilt with Blender 4.5.17 for this; their
+JSON files did not change.
 
 ## Notes
 
