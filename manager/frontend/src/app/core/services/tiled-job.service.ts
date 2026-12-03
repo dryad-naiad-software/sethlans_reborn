@@ -7,7 +7,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { Project } from './project.service';
-import { Asset } from './asset.service';
+import { JobAsset } from './asset.service';
+import { CyclesFeatureSet } from './scene-info.types';
 import { EffectiveBlenderVersion } from './job.service';
 
 export interface TiledJob {
@@ -19,7 +20,7 @@ export interface TiledJob {
   completed_tiles: number;
   project: string;
   project_details: Project;
-  asset: Asset;
+  asset: JobAsset;
   final_resolution_x: number;
   final_resolution_y: number;
   tile_count_x: number;
@@ -47,6 +48,8 @@ export interface CreateTiledJobRequest {
   tile_count_y: number;
   render_engine: string;
   render_device: string;
+  /** Blender scenes SC-FM-3: 'SCENE' keeps the scene's own feature set. */
+  cycles_feature_set?: CyclesFeatureSet;
   render_settings?: Record<string, unknown>;
 }
 

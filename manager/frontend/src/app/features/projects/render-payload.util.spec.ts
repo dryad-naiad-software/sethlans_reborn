@@ -4,9 +4,9 @@
 
 import {
   generateOutputFilePattern,
-  buildRenderSettings,
-  buildTiledRenderSettings,
+  buildOutputSettings,
   parseTilingConfig,
+  parseRenderSettings,
   RENDER_ENGINES,
   RENDER_DEVICES,
   TILING_OPTIONS,
@@ -76,68 +76,37 @@ describe('render-payload.util', () => {
     });
   });
 
-  describe('buildRenderSettings', () => {
-    it('should include samples, resolution_x, resolution_y, and file_format', () => {
-      const result = buildRenderSettings(128, 1920, 1080);
-      expect(result).toEqual({
-        'cycles.samples': 128,
-        'render.resolution_x': 1920,
-        'render.resolution_y': 1080,
-        'render.image_settings.file_format': 'PNG',
-      });
-    });
-
-    it('should handle small values', () => {
-      const result = buildRenderSettings(1, 1, 1);
-      expect(result).toEqual({
-        'cycles.samples': 1,
-        'render.resolution_x': 1,
-        'render.resolution_y': 1,
-        'render.image_settings.file_format': 'PNG',
-      });
+  describe('buildOutputSettings', () => {
+    it('should give only the file format for PNG', () => {
+      expect(buildOutputSettings()).toEqual({ 'render.image_settings.file_format': 'PNG' });
     });
 
     it('should include jpeg quality when format is JPEG', () => {
-      const result = buildRenderSettings(128, 1920, 1080, 'JPEG', 85);
-      expect(result['render.image_settings.quality']).toBe(85);
-      expect(result['render.image_settings.file_format']).toBe('JPEG');
+      expect(buildOutputSettings('JPEG', 85)).toEqual({
+        'render.image_settings.file_format': 'JPEG',
+        'render.image_settings.quality': 85,
+      });
     });
 
     it('should include color_depth for OPEN_EXR format', () => {
-      const result = buildRenderSettings(128, 1920, 1080, 'OPEN_EXR', 90, '32');
+      const result = buildOutputSettings('OPEN_EXR', 90, '32');
       expect(result['render.image_settings.color_depth']).toBe('32');
       expect(result['render.image_settings.file_format']).toBe('OPEN_EXR');
+      expect(result['render.image_settings.quality']).toBeUndefined();
     });
 
-    it('should not include quality or color_depth for PNG', () => {
-      const result = buildRenderSettings(128, 1920, 1080, 'PNG');
-      expect(result['render.image_settings.quality']).toBeUndefined();
-      expect(result['render.image_settings.color_depth']).toBeUndefined();
+    it('should not include samples or resolution keys', () => {
+      const keys = Object.keys(buildOutputSettings('PNG'));
+      expect(keys.some(k => k.includes('samples') || k.includes('resolution'))).toBeFalse();
     });
   });
 
-  describe('buildTiledRenderSettings', () => {
-    it('should only include samples and file_format (no resolution)', () => {
-      const result = buildTiledRenderSettings(256);
-      expect(result).toEqual({
-        'cycles.samples': 256,
-        'render.image_settings.file_format': 'PNG',
+  /** Blender scenes SC-FM-3: a re-render reads back only the keys the job sent. */
+  describe('parseRenderSettings', () => {
+    it('reads Eevee samples and the percentage, and leaves unsent keys undefined', () => {
+      expect(parseRenderSettings({ 'eevee.taa_render_samples': 32, 'render.resolution_percentage': 50 })).toEqual({
+        samples: 32, resolutionX: undefined, resolutionY: undefined, resolutionPercentage: 50,
       });
-    });
-
-    it('should include jpeg quality when format is JPEG', () => {
-      const result = buildTiledRenderSettings(128, 'JPEG', 75);
-      expect(result).toEqual({
-        'cycles.samples': 128,
-        'render.image_settings.file_format': 'JPEG',
-        'render.image_settings.quality': 75,
-      });
-    });
-
-    it('should not include resolution keys', () => {
-      const result = buildTiledRenderSettings(128);
-      expect(result['render.resolution_x']).toBeUndefined();
-      expect(result['render.resolution_y']).toBeUndefined();
     });
   });
 

@@ -13,6 +13,8 @@ import {
   RESOLUTION_PRESETS, ResolutionGroup, ResolutionPreset,
   PRESET_GROUP_LABELS, findPresetByXY,
 } from './resolution-presets';
+import { effectiveSize } from './scene-prefill.util';
+import { numberErrorText } from './job-create-form.validators';
 
 @Component({
   selector: 'app-resolution-input',
@@ -52,12 +54,24 @@ import {
         <mat-form-field>
           <mat-label>Resolution X</mat-label>
           <input matInput type="number" [formControl]="resolutionXCtrl" />
+          <mat-error>{{ errorText(resolutionXCtrl) }}</mat-error>
         </mat-form-field>
         <mat-form-field>
           <mat-label>Resolution Y</mat-label>
           <input matInput type="number" [formControl]="resolutionYCtrl" />
+          <mat-error>{{ errorText(resolutionYCtrl) }}</mat-error>
         </mat-form-field>
+        @if (percentageCtrl; as pctCtrl) {
+          <mat-form-field>
+            <mat-label>Scale %</mat-label>
+            <input matInput type="number" [formControl]="pctCtrl" />
+            <mat-error>{{ errorText(pctCtrl) }}</mat-error>
+          </mat-form-field>
+        }
       </div>
+      @if (showFinalSize && finalSize) {
+        <p class="final-size">Final size: {{ finalSize }} px</p>
+      }
     </div>
   `,
   styles: [`
@@ -68,10 +82,17 @@ import {
     .preset-select { width: 100%; }
     .resolution-xy { display: flex; flex-direction: column; gap: 8px; }
     .resolution-xy mat-form-field { width: 100%; }
+    .final-size { margin: 0; font-size: 13px; }
   `],
 })
 export class ResolutionInputComponent implements OnInit, OnDestroy {
   @Input() parentForm!: FormGroup;
+  /** Start in custom mode even when X/Y match a preset (the scene's own size, SC-FM-2). */
+  @Input() startCustom = false;
+  /** Show the final size `floor(x × % / 100)` × `floor(y × % / 100)` (tiled renders, SC-FM-2). */
+  @Input() showFinalSize = false;
+
+  readonly errorText = numberErrorText;
 
   readonly groupOrder: ResolutionGroup[] = ['horizontal', 'cinema', 'vertical', 'square'];
   readonly groupLabels = PRESET_GROUP_LABELS;
@@ -96,11 +117,23 @@ export class ResolutionInputComponent implements OnInit, OnDestroy {
   get resolutionYCtrl() {
     return this.parentForm.get('resolutionY') as FormControl<number | null>;
   }
+  /** The Scale % control, when the parent form has one. */
+  get percentageCtrl(): FormControl<number | null> | null {
+    return this.parentForm.get('resolutionPercentage') as FormControl<number | null> | null;
+  }
+
+  /** `W×H` at the chosen scale, the size a tiled render ends up with; '' while a value is missing. */
+  get finalSize(): string {
+    const x = this.resolutionXCtrl.value, y = this.resolutionYCtrl.value;
+    const pct = this.percentageCtrl ? this.percentageCtrl.value : 100;
+    if (typeof x !== 'number' || typeof y !== 'number' || typeof pct !== 'number') return '';
+    return `${effectiveSize(x, pct)}×${effectiveSize(y, pct)}`;
+  }
 
   ngOnInit(): void {
     const x = this.resolutionXCtrl.value;
     const y = this.resolutionYCtrl.value;
-    const match = (typeof x === 'number' && typeof y === 'number')
+    const match = (!this.startCustom && typeof x === 'number' && typeof y === 'number')
       ? findPresetByXY(x, y)
       : null;
 

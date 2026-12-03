@@ -224,14 +224,18 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description API endpoint for uploading and managing .blend file assets.
-         *     Assets are uploaded as multipart/form-data.
+         * @description API endpoint for uploading and managing scene assets (a .blend or a .zip
+         *     holding one, Blender scenes SC-UP) and shared-project assets.
+         *     Scenes are uploaded as multipart/form-data, streamed to disk and hashed
+         *     on the way (#269); see ``AssetSceneActionsMixin`` for the scene actions.
          */
         get: operations["assets_list"];
         put?: never;
         /**
-         * @description API endpoint for uploading and managing .blend file assets.
-         *     Assets are uploaded as multipart/form-data.
+         * @description API endpoint for uploading and managing scene assets (a .blend or a .zip
+         *     holding one, Blender scenes SC-UP) and shared-project assets.
+         *     Scenes are uploaded as multipart/form-data, streamed to disk and hashed
+         *     on the way (#269); see ``AssetSceneActionsMixin`` for the scene actions.
          */
         post: operations["assets_create"];
         delete?: never;
@@ -248,28 +252,87 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * @description API endpoint for uploading and managing .blend file assets.
-         *     Assets are uploaded as multipart/form-data.
+         * @description API endpoint for uploading and managing scene assets (a .blend or a .zip
+         *     holding one, Blender scenes SC-UP) and shared-project assets.
+         *     Scenes are uploaded as multipart/form-data, streamed to disk and hashed
+         *     on the way (#269); see ``AssetSceneActionsMixin`` for the scene actions.
          */
         get: operations["assets_retrieve"];
         /**
-         * @description API endpoint for uploading and managing .blend file assets.
-         *     Assets are uploaded as multipart/form-data.
+         * @description API endpoint for uploading and managing scene assets (a .blend or a .zip
+         *     holding one, Blender scenes SC-UP) and shared-project assets.
+         *     Scenes are uploaded as multipart/form-data, streamed to disk and hashed
+         *     on the way (#269); see ``AssetSceneActionsMixin`` for the scene actions.
          */
         put: operations["assets_update"];
         post?: never;
         /**
-         * @description API endpoint for uploading and managing .blend file assets.
-         *     Assets are uploaded as multipart/form-data.
+         * @description API endpoint for uploading and managing scene assets (a .blend or a .zip
+         *     holding one, Blender scenes SC-UP) and shared-project assets.
+         *     Scenes are uploaded as multipart/form-data, streamed to disk and hashed
+         *     on the way (#269); see ``AssetSceneActionsMixin`` for the scene actions.
          */
         delete: operations["assets_destroy"];
         options?: never;
         head?: never;
         /**
-         * @description API endpoint for uploading and managing .blend file assets.
-         *     Assets are uploaded as multipart/form-data.
+         * @description API endpoint for uploading and managing scene assets (a .blend or a .zip
+         *     holding one, Blender scenes SC-UP) and shared-project assets.
+         *     Scenes are uploaded as multipart/form-data, streamed to disk and hashed
+         *     on the way (#269); see ``AssetSceneActionsMixin`` for the scene actions.
          */
         patch: operations["assets_partial_update"];
+        trace?: never;
+    };
+    "/api/assets/{id}/choose-blend/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Choose the ``.blend`` of a zip scene and read it (SC-UP-5). */
+        post: operations["assets_choose_blend_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{id}/read-scene/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Read a ``failed`` scene again, for example after "busy" (SC-UP-5). */
+        post: operations["assets_read_scene_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets/{id}/scene/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The scene file, for a worker holding a RENDERING job on the asset (SC-UP-8). */
+        get: operations["assets_scene_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/auth/csrf/": {
@@ -1153,14 +1216,7 @@ export interface paths {
          */
         put: operations["projects_update"];
         post?: never;
-        /**
-         * @description API endpoint for creating, retrieving, and managing rendering projects.
-         *
-         *     Projects serve as the top-level organizational entity for assets and jobs.
-         *     Create-time rules (for Blender: at least one supported version must
-         *     exist, and the default version is used when none is given) live in
-         *     the renderer strategy and run from ``ProjectSerializer.create``.
-         */
+        /** @description VO-DEL-2: 204, 404 when the project is gone, 409 ``{"error": ...}`` while it is busy. */
         delete: operations["projects_destroy"];
         options?: never;
         head?: never;
@@ -1877,7 +1933,7 @@ export interface components {
             /** Format: uuid */
             project: string;
             readonly project_details: components["schemas"]["Project"];
-            readonly asset: components["schemas"]["Asset"];
+            readonly asset: components["schemas"]["JobAsset"];
             asset_id: number;
             output_file_pattern: string;
             /** Format: int64 */
@@ -1980,7 +2036,13 @@ export interface components {
             /** @description As at animation create: preset (or custom container, codec, crf) and framerate. */
             video_settings: unknown;
         };
-        /** @description Serializer for the `Asset` model, handling file uploads. */
+        /**
+         * @description Serializer for the `Asset` model, handling scene uploads.
+         *
+         *     ``blend_file`` is write-only and accepted only on create (SC-UP-3);
+         *     the stored file has no URL. ``blend_path`` picks the ``.blend`` inside
+         *     a zip on create (SC-UP-5).
+         */
         Asset: {
             readonly id: number;
             /** @description A unique name for the asset file. */
@@ -1994,9 +2056,38 @@ export interface components {
             source_type?: components["schemas"]["SourceTypeEnum"];
             /**
              * Format: uri
-             * @description The uploaded .blend file (required for blend_file assets).
+             * @description The uploaded .blend or .zip scene (required for blend_file assets); never served by URL.
              */
             blend_file: string;
+            /** @description A zip scene: the .blend inside it (create only; else choose it with choose-blend/). */
+            blend_path?: string;
+            /** @description The uploaded file's base name. */
+            readonly file_name: string;
+            /**
+             * @description 'blend' or 'zip', from the file's extension and first bytes.
+             *
+             *     * `blend` - .blend file
+             *     * `zip` - .zip with a .blend inside
+             */
+            readonly scene_kind: components["schemas"]["SceneKindEnum"];
+            /** @description Lowercase hex SHA-256 of the scene file. */
+            readonly scene_sha256: string;
+            /** @description Size of the scene file in bytes. */
+            readonly scene_size: number | null;
+            /** @description A zip scene: the .blend files inside it, sorted. */
+            readonly blend_candidates: unknown;
+            /**
+             * @description 'ready', 'choose' (pick the .blend first) or 'failed' (jobs still allowed).
+             *
+             *     * `ready` - Ready
+             *     * `choose` - Choose the .blend
+             *     * `failed` - Read failed
+             */
+            readonly scene_status: components["schemas"]["SceneStatusEnum"];
+            /** @description The scene's own settings, read at upload. */
+            readonly scene_info: unknown;
+            /** @description Why the scene read failed. */
+            readonly scene_error: string;
             /** @description Path of the project .zip relative to the Sethlans share root, '/'-separated. */
             archive_path?: string;
             /** @description Relative path of the .uproject inside the archive. */
@@ -2067,12 +2158,17 @@ export interface components {
             /** Format: date-time */
             requested_at: string;
         };
+        ChooseBlendRequest: {
+            /** @description One of the asset's blend_candidates. */
+            blend_path: string;
+        };
         /**
          * @description * `SUPPORTED` - Supported
          *     * `EXPERIMENTAL` - Experimental
+         *     * `SCENE` - The scene's own
          * @enum {string}
          */
-        CyclesFeatureSetEnum: "SUPPORTED" | "EXPERIMENTAL";
+        CyclesFeatureSetEnum: "SUPPORTED" | "EXPERIMENTAL" | "SCENE";
         DashboardStats: {
             workers: {
                 [key: string]: unknown;
@@ -2239,7 +2335,7 @@ export interface components {
             readonly id: number;
             /** @description A unique name for the render job within its asset. */
             name: string;
-            readonly asset: components["schemas"]["Asset"];
+            readonly asset: components["schemas"]["JobAsset"];
             asset_id: number;
             /** @description Output file path pattern (e.g., //render/#.png) */
             output_file_pattern: string;
@@ -2317,6 +2413,55 @@ export interface components {
              * @description A preview thumbnail of the final render.
              */
             readonly thumbnail: string | null;
+        };
+        /**
+         * @description The asset of a job's payload (SC-UP-9): no scene_info, no candidates, no file URL.
+         *
+         *     A Blender (``blend_file``) asset gives exactly :data:`SCENE_FIELDS`; the
+         *     worker builds the download URL from the id. A shared-project (Unreal)
+         *     asset also gives the delivery fields its worker reads
+         *     (:data:`UNREAL_FIELDS`), which a Blender asset leaves out.
+         *
+         *     The delivery fields are declared ``required=False`` and not read-only,
+         *     so the OpenAPI schema lists them as optional (spectacular marks every
+         *     read-only field required; review D-M2). This serializer is only ever
+         *     nested ``read_only=True`` and never takes input.
+         */
+        JobAsset: {
+            readonly id: number;
+            /** @description A unique name for the asset file. */
+            readonly name: string;
+            /**
+             * @description 'blend' or 'zip', from the file's extension and first bytes.
+             *
+             *     * `blend` - .blend file
+             *     * `zip` - .zip with a .blend inside
+             */
+            readonly scene_kind: components["schemas"]["SceneKindEnum"];
+            /** @description Lowercase hex SHA-256 of the scene file. */
+            readonly scene_sha256: string;
+            /** @description Size of the scene file in bytes. */
+            readonly scene_size: number | null;
+            /** @description A zip scene: the chosen .blend inside the zip; '' for a .blend scene. */
+            readonly blend_path: string;
+            /**
+             * @description How the scene data reaches the workers. Cannot change after creation.
+             *
+             *     * `blend_file` - Uploaded .blend file
+             *     * `shared_project` - Project archive on a share
+             */
+            source_type?: components["schemas"]["SourceTypeEnum"];
+            /** @description Path of the project .zip relative to the Sethlans share root, '/'-separated. */
+            archive_path?: string;
+            /** @description Relative path of the .uproject inside the archive. */
+            uproject_path?: string;
+            /** @description Lowercase hex SHA-256 of the archive bytes (mandatory for shared_project assets). */
+            archive_sha256?: string;
+            /** @description Optional overlay directory relative to the Sethlans share root. */
+            overlay_path?: string;
+            /** @description Overlay digest (mandatory whenever overlay_path is set). */
+            overlay_sha256?: string;
+            project_details?: components["schemas"]["Project"];
         };
         JobReleaseError: {
             error: string;
@@ -2526,7 +2671,7 @@ export interface components {
             /** Format: uuid */
             project?: string;
             readonly project_details?: components["schemas"]["Project"];
-            readonly asset?: components["schemas"]["Asset"];
+            readonly asset?: components["schemas"]["JobAsset"];
             asset_id?: number;
             output_file_pattern?: string;
             /** Format: int64 */
@@ -2574,7 +2719,13 @@ export interface components {
             /** @description Why the animation is in ERROR (failed frames). */
             readonly error_message?: string;
         };
-        /** @description Serializer for the `Asset` model, handling file uploads. */
+        /**
+         * @description Serializer for the `Asset` model, handling scene uploads.
+         *
+         *     ``blend_file`` is write-only and accepted only on create (SC-UP-3);
+         *     the stored file has no URL. ``blend_path`` picks the ``.blend`` inside
+         *     a zip on create (SC-UP-5).
+         */
         PatchedAsset: {
             readonly id?: number;
             /** @description A unique name for the asset file. */
@@ -2588,9 +2739,38 @@ export interface components {
             source_type?: components["schemas"]["SourceTypeEnum"];
             /**
              * Format: uri
-             * @description The uploaded .blend file (required for blend_file assets).
+             * @description The uploaded .blend or .zip scene (required for blend_file assets); never served by URL.
              */
             blend_file?: string;
+            /** @description A zip scene: the .blend inside it (create only; else choose it with choose-blend/). */
+            blend_path?: string;
+            /** @description The uploaded file's base name. */
+            readonly file_name?: string;
+            /**
+             * @description 'blend' or 'zip', from the file's extension and first bytes.
+             *
+             *     * `blend` - .blend file
+             *     * `zip` - .zip with a .blend inside
+             */
+            readonly scene_kind?: components["schemas"]["SceneKindEnum"];
+            /** @description Lowercase hex SHA-256 of the scene file. */
+            readonly scene_sha256?: string;
+            /** @description Size of the scene file in bytes. */
+            readonly scene_size?: number | null;
+            /** @description A zip scene: the .blend files inside it, sorted. */
+            readonly blend_candidates?: unknown;
+            /**
+             * @description 'ready', 'choose' (pick the .blend first) or 'failed' (jobs still allowed).
+             *
+             *     * `ready` - Ready
+             *     * `choose` - Choose the .blend
+             *     * `failed` - Read failed
+             */
+            readonly scene_status?: components["schemas"]["SceneStatusEnum"];
+            /** @description The scene's own settings, read at upload. */
+            readonly scene_info?: unknown;
+            /** @description Why the scene read failed. */
+            readonly scene_error?: string;
             /** @description Path of the project .zip relative to the Sethlans share root, '/'-separated. */
             archive_path?: string;
             /** @description Relative path of the .uproject inside the archive. */
@@ -2620,7 +2800,7 @@ export interface components {
             readonly id?: number;
             /** @description A unique name for the render job within its asset. */
             name?: string;
-            readonly asset?: components["schemas"]["Asset"];
+            readonly asset?: components["schemas"]["JobAsset"];
             asset_id?: number;
             /** @description Output file path pattern (e.g., //render/#.png) */
             output_file_pattern?: string;
@@ -2778,7 +2958,7 @@ export interface components {
             /** Format: uuid */
             project?: string;
             readonly project_details?: components["schemas"]["Project"];
-            readonly asset?: components["schemas"]["Asset"];
+            readonly asset?: components["schemas"]["JobAsset"];
             asset_id?: number;
             /** Format: int64 */
             final_resolution_x?: number;
@@ -3036,6 +3216,19 @@ export interface components {
             /** @description Resolved patch version, e.g. '4.2.3'. */
             version: string;
         };
+        /**
+         * @description * `blend` - .blend file
+         *     * `zip` - .zip with a .blend inside
+         * @enum {string}
+         */
+        SceneKindEnum: "blend" | "zip";
+        /**
+         * @description * `ready` - Ready
+         *     * `choose` - Choose the .blend
+         *     * `failed` - Read failed
+         * @enum {string}
+         */
+        SceneStatusEnum: "ready" | "choose" | "failed";
         SequenceCancel: {
             status: string;
             canceled: number;
@@ -3512,7 +3705,7 @@ export interface components {
             /** Format: uuid */
             project: string;
             readonly project_details: components["schemas"]["Project"];
-            readonly asset: components["schemas"]["Asset"];
+            readonly asset: components["schemas"]["JobAsset"];
             asset_id: number;
             /** Format: int64 */
             final_resolution_x: number;
@@ -4502,6 +4695,113 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Asset"];
                 };
+            };
+        };
+    };
+    assets_choose_blend_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this asset. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseBlendRequest"];
+            };
+        };
+        responses: {
+            /** @description The asset, read with the chosen .blend. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Asset"];
+                };
+            };
+            /** @description Not a zip scene, not a candidate, or a bad body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"blend_path": ["The .blend was already chosen."]} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The body is larger than 16 KiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assets_read_scene_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this asset. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The asset with its new read. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Asset"];
+                };
+            };
+            /** @description {"scene_status": ["Only a scene whose read failed can be read again."]} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assets_scene_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this asset. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            /** @description No RENDERING job of this worker on the asset, or no scene file. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -6046,8 +6346,22 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
+            /** @description Deleted; the project's media folders are removed after commit. */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such project (or it was deleted meanwhile). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "A render of this project is still running; cancel its jobs first."} or {"error": "A file of this project is still being built; try again when it is done."} */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

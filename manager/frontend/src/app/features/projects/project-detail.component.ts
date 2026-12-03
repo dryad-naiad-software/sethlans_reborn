@@ -23,6 +23,7 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-
 import { SequenceSubmitDialogComponent, SequenceSubmitDialogData } from './sequence-submit-dialog.component';
 import { SequenceShotRequest, SequenceVersionsComponent } from './sequence-versions.component';
 import { UnrealMeasurementKeysComponent } from './unreal-measurement-keys.component';
+import { ProjectSceneSectionComponent } from './project-scene-section.component';
 
 @Component({
   selector: 'app-project-detail',
@@ -31,6 +32,7 @@ import { UnrealMeasurementKeysComponent } from './unreal-measurement-keys.compon
     DatePipe, RouterLink, MatButtonModule, MatIconModule,
     MatDividerModule, MatProgressSpinnerModule, MatSnackBarModule,
     MatDialogModule, ProjectJobsTableComponent, SequenceVersionsComponent, UnrealMeasurementKeysComponent,
+    ProjectSceneSectionComponent,
   ],
   template: `
     @if (loading) {
@@ -67,6 +69,10 @@ import { UnrealMeasurementKeysComponent } from './unreal-measurement-keys.compon
         </div>
       }
       <app-unreal-measurement-keys [keys]="project.unreal_measurement?.keys ?? null" />
+      @if (asset && asset.scene_status) {
+        <app-project-scene-section [asset]="asset" (assetChange)="setAsset($event)" (stale)="fetchAsset(project.id)"
+          [blenderSeries]="project.blender_version_details?.series ?? null" />
+      }
       <mat-divider />
       <div class="jobs-header">
         <h2>Jobs</h2>
@@ -82,7 +88,7 @@ import { UnrealMeasurementKeysComponent } from './unreal-measurement-keys.compon
             </button>
           }
           <button mat-raised-button color="primary" (click)="openCreateRender()"
-                  [disabled]="!asset || project.renderer === 'UNREAL'">
+                  [disabled]="!asset || project.renderer === 'UNREAL' || asset.scene_status === 'choose'">
             <mat-icon>add</mat-icon> Create Job
           </button>
         </div>
@@ -193,9 +199,12 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   }
 
   openCreateRender(prefill?: JobPrefillData): void {
-    if (!this.project || !this.asset || this.project.renderer === 'UNREAL') return;
+    if (!this.project || !this.asset || this.project.renderer === 'UNREAL' || this.asset.scene_status === 'choose') return;
     const data: JobCreateDialogData = {
       projectId: this.project.id, assetId: this.asset.id,
+      // Blender scenes SC-FM-2: prefill from the scene's own settings once its read is ready.
+      sceneInfo: this.asset.scene_status === 'ready' ? this.asset.scene_info : null,
+      blenderSeries: this.project.blender_version_details?.series ?? null,
       ...(prefill ? { prefill } : {}),
     };
     this.dialog.open(JobCreateFormComponent, { width: '700px', data });
@@ -213,7 +222,13 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
       .subscribe(() => this.versions?.refresh());
   }
 
-  private fetchAsset(projectId: string): void {
+  /** A scene call answered with the refreshed asset: the job form reads it from here. */
+  setAsset(asset: Asset): void {
+    this.asset = asset;
+    this.assets = this.assets.map(a => (a.id === asset.id ? asset : a));
+  }
+
+  fetchAsset(projectId: string): void {
     this.assetSub?.unsubscribe();
     this.assetSub = this.assetService.list({ project: projectId }).subscribe({
       next: (assets) => { this.assets = assets; this.asset = assets.length > 0 ? assets[0] : null; },

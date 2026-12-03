@@ -93,6 +93,19 @@ class TsShapes:
         base = self.bases.get(interface)
         return {**self.fields(base), **self.interfaces[interface]} if base else self.interfaces[interface]
 
+    def literals(self, ts_type: str) -> set:
+        """The values of a union of string literals and aliases of them (``null`` as ``None``)."""
+        found = set()
+        for member in _split_top(self.aliases.get(ts_type, ts_type), '|'):
+            if member == 'null':
+                found.add(None)
+            elif member[0] in '\'"':
+                found.add(member[1:-1])
+            else:
+                assert member in self.aliases, f"{member!r} is neither a string literal nor an alias"
+                found |= self.literals(member)
+        return found
+
     def errors(self, value, ts_type: str, path: str = '$', generic: str | None = None) -> list[str]:
         """Why ``value`` does not match ``ts_type`` (empty when it does)."""
         members = _split_top(ts_type, '|')

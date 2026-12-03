@@ -7,7 +7,8 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { poll, PollErrorHandler } from './polling.util';
-import { Asset } from './asset.service';
+import { JobAsset } from './asset.service';
+import { CyclesFeatureSet } from './scene-info.types';
 import { MachineRow } from './unreal-measurement.model';
 
 export interface EffectiveBlenderVersion {
@@ -18,7 +19,7 @@ export interface EffectiveBlenderVersion {
 export interface Job {
   id: number;
   name: string;
-  asset: Asset;
+  asset: JobAsset;
   output_file_pattern: string;
   start_frame: number;
   end_frame: number;
@@ -61,6 +62,8 @@ export interface CreateJobRequest {
   end_frame: number;
   render_engine: string;
   render_device: string;
+  /** Blender scenes SC-FM-3: 'SCENE' keeps the scene's own feature set. */
+  cycles_feature_set?: CyclesFeatureSet;
   render_settings?: Record<string, unknown>;
 }
 

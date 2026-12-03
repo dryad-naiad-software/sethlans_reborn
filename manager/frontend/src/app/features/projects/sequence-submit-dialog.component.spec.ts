@@ -10,6 +10,7 @@ import { of, throwError } from 'rxjs';
 import { SequenceService } from '../../core/services/sequence.service';
 import { Project } from '../../core/services/project.service';
 import { Asset } from '../../core/services/asset.service';
+import { unrealAssetFixture } from '../../core/services/asset.fixtures';
 import { SequenceSubmitDialogComponent, SequenceSubmitDialogData } from './sequence-submit-dialog.component';
 import { HOSTILE, discovery, text, version } from './sequence.fixtures';
 
@@ -17,9 +18,7 @@ const PROJECT: Project = {
   id: 'unreal-uuid', name: 'U', renderer: 'UNREAL', blender_version: null, blender_version_details: null,
   engine_build: '5.8.4', unreal_sound: true, created_at: '2026-11-01T00:00:00Z',
 };
-const ASSET: Asset = {
-  id: 5, name: 'snap', blend_file: null, created_at: '2026-11-01T00:00:00Z', project: PROJECT.id, project_details: PROJECT,
-};
+const ASSET: Asset = unrealAssetFixture(PROJECT, { id: 5, name: 'snap', created_at: '2026-11-01T00:00:00Z' });
 
 describe('SequenceSubmitDialogComponent', () => {
   let fixture: ComponentFixture<SequenceSubmitDialogComponent>;

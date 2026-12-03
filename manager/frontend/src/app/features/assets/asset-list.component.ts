@@ -23,7 +23,7 @@ import { AssetService, Asset } from '../../core/services/asset.service';
       <button mat-raised-button color="primary" (click)="fileInput.click()">
         <mat-icon>upload</mat-icon> Upload Asset
       </button>
-      <input #fileInput type="file" accept=".blend" hidden
+      <input #fileInput type="file" accept=".blend,.zip" hidden
              (change)="onFileSelected($event)" />
     </div>
 
@@ -35,9 +35,9 @@ import { AssetService, Asset } from '../../core/services/asset.service';
           <th mat-header-cell *matHeaderCellDef>Name</th>
           <td mat-cell *matCellDef="let a">{{ a.name }}</td>
         </ng-container>
-        <ng-container matColumnDef="blend_file">
+        <ng-container matColumnDef="file_name">
           <th mat-header-cell *matHeaderCellDef>File</th>
-          <td mat-cell *matCellDef="let a">{{ a.blend_file }}</td>
+          <td mat-cell *matCellDef="let a">{{ a.file_name }}</td>
         </ng-container>
         <ng-container matColumnDef="created_at">
           <th mat-header-cell *matHeaderCellDef>Uploaded</th>
@@ -58,7 +58,7 @@ export class AssetListComponent implements OnInit {
 
   assets: Asset[] = [];
   loading = true;
-  displayedColumns = ['name', 'blend_file', 'created_at'];
+  displayedColumns = ['name', 'file_name', 'created_at'];
 
   ngOnInit(): void {
     this.assetService.list().subscribe({

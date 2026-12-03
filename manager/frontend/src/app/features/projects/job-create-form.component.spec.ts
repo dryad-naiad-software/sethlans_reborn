@@ -125,10 +125,10 @@ describe('JobCreateFormComponent', () => {
         name: 'My Render', asset_id: 42,
         output_file_pattern: '//render/my_render_####.png',
         start_frame: 1, end_frame: 1,
-        render_engine: 'CYCLES', render_device: 'ANY',
+        render_engine: 'CYCLES', render_device: 'ANY', cycles_feature_set: 'SCENE',
         render_settings: {
           'cycles.samples': 128, 'render.resolution_x': 1920,
-          'render.resolution_y': 1080,
+          'render.resolution_y': 1080, 'render.resolution_percentage': 100,
           'render.image_settings.file_format': 'PNG',
         },
       });
@@ -159,9 +159,9 @@ describe('JobCreateFormComponent', () => {
         name: 'Tiled Job', project: 'proj-uuid', asset_id: 42,
         final_resolution_x: 1920, final_resolution_y: 1080,
         tile_count_x: 4, tile_count_y: 4,
-        render_engine: 'CYCLES', render_device: 'ANY',
+        render_engine: 'CYCLES', render_device: 'ANY', cycles_feature_set: 'SCENE',
         render_settings: {
-          'cycles.samples': 128,
+          'cycles.samples': 128, 'render.resolution_percentage': 100,
           'render.image_settings.file_format': 'PNG',
         },
       });
@@ -179,10 +179,10 @@ describe('JobCreateFormComponent', () => {
         output_file_pattern: '//render/walk_cycle_####.png',
         start_frame: 1, end_frame: 250, frame_step: 1,
         tiling_config: 'NONE',
-        render_engine: 'CYCLES', render_device: 'ANY',
+        render_engine: 'CYCLES', render_device: 'ANY', cycles_feature_set: 'SCENE',
         render_settings: {
           'cycles.samples': 128, 'render.resolution_x': 1920,
-          'render.resolution_y': 1080,
+          'render.resolution_y': 1080, 'render.resolution_percentage': 100,
           'render.image_settings.file_format': 'PNG',
         },
       });

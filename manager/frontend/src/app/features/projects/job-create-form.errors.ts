@@ -9,6 +9,9 @@
  * strings.  Recognizes:
  *
  *  - ``name`` / ``detail`` / ``non_field_errors`` — generic DRF fields.
+ *  - ``asset_id`` — the scene refusals (Blender scenes SC-UP-6: the scene
+ *    needs a newer Blender, a zip's .blend is not chosen, the scene must
+ *    be uploaded again), then the frame keys (frames below 0, SC-UP-7).
  *  - ``video_settings`` with the closed-vocabulary code
  *    ``video_assembly_unavailable`` (spec FR §131).  The contract is the
  *    code, not the prose — matching is on the literal string in the
@@ -18,6 +21,14 @@
  * Falls through to a generic ``Failed to create job`` message for
  * unrecognized shapes.
  */
+
+/** The frame fields whose refusals are shown as sent. */
+const FRAME_KEYS = ['start_frame', 'end_frame', 'frame_step'];
+
+/** The first message of a DRF field error list, else `undefined`. */
+function firstMessage(value: unknown): string | undefined {
+  return Array.isArray(value) && typeof value[0] === 'string' ? value[0] : undefined;
+}
 
 const VIDEO_ASSEMBLY_UNAVAILABLE_MSG =
   'Video assembly is preparing — refresh in a moment, ' +
@@ -35,6 +46,14 @@ export function parseJobCreateError(
   const nonFieldMsg =
     (errorBody?.['non_field_errors'] as string[] | undefined)?.[0];
   if (nonFieldMsg) return nonFieldMsg;
+
+  const sceneMsg = firstMessage(errorBody?.['asset_id']);
+  if (sceneMsg) return sceneMsg;
+
+  for (const key of FRAME_KEYS) {
+    const frameMsg = firstMessage(errorBody?.[key]);
+    if (frameMsg) return frameMsg;
+  }
 
   const videoErrors = errorBody?.['video_settings'];
   if (Array.isArray(videoErrors) && videoErrors.length > 0) {

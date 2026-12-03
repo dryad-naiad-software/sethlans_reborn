@@ -1,0 +1,126 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<h2 mat-dialog-title>Create Job</h2>
+<mat-dialog-content>
+  <mat-radio-group [(ngModel)]="renderType" (ngModelChange)="onRenderTypeChange()"
+                   class="type-selector">
+    <mat-radio-button value="single"><mat-icon>image</mat-icon> Single</mat-radio-button>
+    <mat-radio-button value="tiled"><mat-icon>grid_view</mat-icon> Tiled</mat-radio-button>
+    <mat-radio-button value="animation"><mat-icon>movie</mat-icon> Animation</mat-radio-button>
+  </mat-radio-group>
+  @if (!scene) {
+    <p class="scene-note" role="note">{{ noSceneNotice }}</p>
+  }
+  @if (engineNote) {
+    <p class="scene-note" role="note">{{ engineNote }}</p>
+  }
+  <form [formGroup]="form" class="render-form">
+    <div class="form-row">
+      <mat-form-field><mat-label>Name</mat-label>
+        <input matInput formControlName="name" /></mat-form-field>
+      <mat-form-field><mat-label>Engine</mat-label>
+        <mat-select formControlName="renderEngine" (selectionChange)="onEngineChange()">
+          @for (e of engines; track e.value) {
+            <mat-option [value]="e.value">{{ e.label }}</mat-option>
+          }</mat-select></mat-form-field>
+      <mat-form-field><mat-label>Device</mat-label>
+        <mat-select formControlName="renderDevice">
+          @for (d of devices; track d.value) {
+            <mat-option [value]="d.value">{{ d.label }}</mat-option>
+          }</mat-select></mat-form-field>
+    </div>
+    <div class="form-row">
+      @if (form.value.renderEngine !== 'WORKBENCH') {
+        <mat-form-field><mat-label>Samples</mat-label>
+          <input matInput type="number" formControlName="samples" />
+          @if (scene && form.value.samples == null) { <mat-hint>{{ sceneDefaultHint }}</mat-hint> }
+          <mat-error>{{ numberErrorText(form.controls.samples) }}</mat-error>
+        </mat-form-field>
+      }
+      @if (featureSetShown) {
+        <mat-form-field><mat-label>Cycles Feature Set</mat-label>
+          <mat-select formControlName="featureSet">
+            @for (f of featureSets; track f.value) {
+              <mat-option [value]="f.value">{{ f.label }}</mat-option>
+            }</mat-select></mat-form-field>
+      }
+    </div>
+    <app-resolution-input [parentForm]="form" [startCustom]="!!scene"
+                          [showFinalSize]="isTiled"></app-resolution-input>
+    <div class="form-row">
+      @if (renderType === 'single') {
+        <mat-form-field><mat-label>Frame</mat-label>
+          <input matInput type="number" formControlName="frame" />
+          @if (form.controls.frame.hasError('min')) { <mat-error>{{ negativeFrameError }}</mat-error> }
+        </mat-form-field>
+      }
+      @if (renderType === 'tiled') {
+        <mat-form-field><mat-label>Tiling</mat-label>
+          <mat-select formControlName="tilingConfig">
+            @for (t of tilingOptions; track t.value) {
+              <mat-option [value]="t.value">{{ t.label }}</mat-option>
+            }</mat-select></mat-form-field>
+      }
+      @if (renderType === 'animation') {
+        <mat-form-field><mat-label>Start Frame</mat-label>
+          <input matInput type="number" formControlName="startFrame" />
+          @if (form.controls.startFrame.hasError('min')) { <mat-error>{{ negativeFrameError }}</mat-error> }
+        </mat-form-field>
+        <mat-form-field><mat-label>End Frame</mat-label>
+          <input matInput type="number" formControlName="endFrame" />
+          @if (form.controls.endFrame.hasError('min')) {
+            <mat-error>{{ negativeFrameError }}</mat-error>
+          } @else if (form.hasError('endFrameBeforeStart')) {
+            <mat-error>End frame must be >= start frame</mat-error>
+          }</mat-form-field>
+        <mat-form-field><mat-label>Frame Step</mat-label>
+          <input matInput type="number" formControlName="frameStep" /></mat-form-field>
+        <mat-form-field><mat-label>Tiling</mat-label>
+          <mat-select formControlName="animTilingConfig"
+                      (selectionChange)="resetFormatIfNeeded()">
+            @for (t of animTilingOptions; track t.value) {
+              <mat-option [value]="t.value">{{ t.label }}</mat-option>
+            }</mat-select></mat-form-field>
+      }
+      <mat-form-field><mat-label>Output Format</mat-label>
+        <mat-select formControlName="outputFormat">
+          @for (f of availableFormats; track f.value) {
+            <mat-option [value]="f.value">{{ f.label }}</mat-option>
+          }</mat-select></mat-form-field>
+    </div>
+    <app-tiling-warning [engine]="form.value.renderEngine" [usesCompositor]="scene?.uses_compositor ?? null"
+      [grid]="renderType === 'tiled' ? form.value.tilingConfig
+        : renderType === 'animation' ? form.value.animTilingConfig : null" />
+    @if (form.value.outputFormat === 'JPEG') {
+      <div class="form-row"><mat-form-field><mat-label>JPEG Quality (1-100)</mat-label>
+        <input matInput type="number" formControlName="jpegQuality" /></mat-form-field></div>
+    }
+    @if (form.value.outputFormat === 'OPEN_EXR' || form.value.outputFormat === 'OPEN_EXR_MULTILAYER') {
+      <div class="form-row"><mat-form-field><mat-label>Color Depth</mat-label>
+        <mat-select formControlName="colorDepth">
+          <mat-option value="16">Half Float (16-bit)</mat-option>
+          <mat-option value="32">Full Float (32-bit)</mat-option>
+        </mat-select></mat-form-field></div>
+    }
+    @if (renderType === 'animation') {
+      <app-video-output-section [parentForm]="form"
+        [outputFormat]="form.value.outputFormat ?? ''"
+        [assemblyReady]="videoAssemblyReady()"
+        [assemblyLoading]="ffmpegStatus.loading()" />
+      @if (framerateNote && form.value.generateVideo) {
+        <p class="scene-note" role="note">{{ framerateNote }}</p>
+      }
+    }
+  </form>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button mat-dialog-close>Cancel</button>
+  <button mat-flat-button color="primary"
+          [disabled]="form.invalid || submitting" (click)="onSubmit()">
+    @switch (renderType) {
+      @case ('single') { Create Job }
+      @case ('tiled') { Create Tiled Job }
+      @case ('animation') { Create Animation }
+    }
+  </button>
+</mat-dialog-actions>

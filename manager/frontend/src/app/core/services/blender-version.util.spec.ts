@@ -9,6 +9,7 @@ import { TiledJob } from './tiled-job.service';
 import { Animation } from './animation.service';
 import { Project } from './project.service';
 import { Asset } from './asset.service';
+import { blenderAssetFixture } from './asset.fixtures';
 
 /**
  * Issue #244: Blender 5.0 removed Cycles' "feature set" setting. The display
@@ -33,10 +34,7 @@ const PROJECT: Project = {
   engine_build: '', created_at: '2025-06-01T00:00:00Z',
 };
 
-const ASSET: Asset = {
-  id: 5, name: 'snapshot', blend_file: '/media/scene.blend',
-  created_at: '2025-06-01T00:00:00Z', project: PROJECT.id, project_details: PROJECT,
-};
+const ASSET: Asset = blenderAssetFixture(PROJECT, { id: 5, name: 'snapshot' });
 
 describe('blender-version.util', () => {
   describe('blenderHasFeatureSet', () => {

@@ -7,11 +7,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { HttpEventType } from '@angular/common/http';
 import { AssetService, Asset } from './asset.service';
+import { blenderAssetFixture } from './asset.fixtures';
 
-const MOCK_ASSET: Asset = {
-  id: 1, name: 'scene.blend', blend_file: '/media/assets/scene.blend',
-  created_at: '2025-06-01T00:00:00Z', project: 'abc-123-uuid',
-  project_details: {
+const MOCK_ASSET: Asset = blenderAssetFixture({
     id: 'abc-123-uuid', name: 'Test', blender_version: 1,
     renderer: 'BLENDER', engine_build: '',
     blender_version_details: {
@@ -20,8 +18,7 @@ const MOCK_ASSET: Asset = {
       added_at: '2025-01-01T00:00:00Z', last_patch_check: null,
     },
     created_at: '2025-06-01T00:00:00Z',
-  },
-};
+});
 
 describe('AssetService', () => {
   let service: AssetService;
@@ -86,4 +83,20 @@ describe('AssetService', () => {
     expect(body.get('blend_file')).toBeTruthy();
     req.flush(MOCK_ASSET);
   });
+
+  /** Blender scenes SC-UP-5, SC-FM-1: the scene calls the upload dialog and project page make. */
+  const sceneCalls: [string, (s: AssetService) => unknown, string, unknown][] = [
+    ['chooseBlend', s => s.chooseBlend(3, 'shots/a.blend').subscribe(), '/api/assets/3/choose-blend/',
+      { blend_path: 'shots/a.blend' }],
+    ['readScene', s => s.readScene(3).subscribe(), '/api/assets/3/read-scene/', {}],
+  ];
+  for (const [name, call, url, body] of sceneCalls) {
+    it(`should POST ${url} on ${name}()`, () => {
+      call(service);
+      const req = httpMock.expectOne(url);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual(body);
+      req.flush(MOCK_ASSET);
+    });
+  }
 });

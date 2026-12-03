@@ -1,0 +1,120 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { of } from 'rxjs';
+import { JobCreateFormComponent } from './job-create-form.component';
+import { JobCreateDialogData, RenderType } from './job-create-form.types';
+import { Job, JobService } from '../../core/services/job.service';
+import { TiledJob, TiledJobService } from '../../core/services/tiled-job.service';
+import { Animation, AnimationService } from '../../core/services/animation.service';
+import { SceneInfo } from '../../core/services/scene-info.types';
+import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
+
+/**
+ * Blender scenes SC-FM-5: only the frame fields the render type shows are
+ * validated, so s45's current frame -3 blocks a single job but not a tiled
+ * job or an animation. SC-FM-2 with the SC-RD-6 ranges: the samples
+ * validators follow the engine. The validator rules themselves are in
+ * job-create-form.validators.spec.ts.
+ */
+describe('JobCreateFormComponent frame fields and samples validators', () => {
+  let fixture: ComponentFixture<JobCreateFormComponent>;
+  let component: JobCreateFormComponent;
+  let jobs: jasmine.SpyObj<JobService>;
+  let tiled: jasmine.SpyObj<TiledJobService>;
+  let animations: jasmine.SpyObj<AnimationService>;
+
+  async function setup(sceneInfo: SceneInfo | null): Promise<void> {
+    jobs = jasmine.createSpyObj<JobService>('JobService', ['create']);
+    jobs.create.and.returnValue(of({ name: 'Shot 010' } as Job));
+    tiled = jasmine.createSpyObj<TiledJobService>('TiledJobService', ['create']);
+    tiled.create.and.returnValue(of({ name: 'Shot 010' } as TiledJob));
+    animations = jasmine.createSpyObj<AnimationService>('AnimationService', ['create']);
+    animations.create.and.returnValue(of({ name: 'Shot 010' } as Animation));
+    const data: JobCreateDialogData = { projectId: 'proj-uuid', assetId: 42, sceneInfo, blenderSeries: '4.5' };
+    await TestBed.configureTestingModule({
+      imports: [JobCreateFormComponent, NoopAnimationsModule],
+      providers: [
+        provideHttpClient(), provideHttpClientTesting(),
+        { provide: JobService, useValue: jobs },
+        { provide: TiledJobService, useValue: tiled },
+        { provide: AnimationService, useValue: animations },
+        { provide: MatDialogRef, useValue: jasmine.createSpyObj('MatDialogRef', ['close']) },
+        { provide: MAT_DIALOG_DATA, useValue: data },
+      ],
+    }).compileComponents();
+    fixture = TestBed.createComponent(JobCreateFormComponent);
+    component = fixture.componentInstance;
+    component.form.controls.name.setValue('Shot 010');
+    fixture.detectChanges();
+  }
+
+  function switchTo(type: RenderType): void {
+    component.renderType = type;
+    component.onRenderTypeChange();
+    fixture.detectChanges();
+  }
+
+  it('blocks a single job on the negative current frame of s45', async () => {
+    await setup(s45SceneInfo());
+    expect(component.form.invalid).toBeTrue();
+    component.onSubmit();
+    expect(jobs.create).not.toHaveBeenCalled();
+  });
+
+  it('submits a tiled job from s45, whose frame fields are hidden', async () => {
+    await setup(s45SceneInfo());
+    switchTo('tiled');
+    expect(component.form.valid).toBeTrue();
+    component.onSubmit();
+    expect(tiled.create).toHaveBeenCalledTimes(1);
+  });
+
+  it("submits an animation from s45 with the scene's frames 0 to 48 step 2", async () => {
+    await setup(s45SceneInfo());
+    switchTo('animation');
+    expect(component.form.valid).toBeTrue();
+    component.onSubmit();
+    expect(animations.create.calls.mostRecent().args[0]).toEqual(jasmine.objectContaining({
+      start_frame: 0, end_frame: 48, frame_step: 2,
+    }));
+  });
+
+  it('lets a negative frame start block only the animation', async () => {
+    await setup(s45SceneInfo({ frame_start: -5, frame_current: 1 }));
+    expect(component.form.valid).withContext('single').toBeTrue();
+    switchTo('tiled');
+    expect(component.form.valid).withContext('tiled').toBeTrue();
+    switchTo('animation');
+    expect(component.form.controls.startFrame.hasError('min')).toBeTrue();
+  });
+
+  it('makes samples required without scene values and moves the range with the engine', async () => {
+    await setup(null);
+    const samples = component.form.controls.samples;
+    samples.setValue(null);
+    expect(samples.hasError('required')).toBeTrue();
+    samples.setValue(20_000_000);
+    expect(samples.hasError('max')).withContext('Cycles').toBeTrue();
+    component.form.controls.renderEngine.setValue('BLENDER_EEVEE_NEXT');
+    component.onEngineChange();
+    expect(samples.valid).withContext('Eevee').toBeTrue();
+    component.form.controls.renderEngine.setValue('WORKBENCH');
+    component.onEngineChange();
+    expect(samples.disabled).withContext('Workbench').toBeTrue();
+  });
+
+  it('shows the samples error text', async () => {
+    await setup(s45SceneInfo());
+    component.form.controls.samples.setValue(12.5);
+    component.form.controls.samples.markAsTouched();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Whole numbers only');
+  });
+});
