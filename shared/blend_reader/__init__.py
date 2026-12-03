@@ -8,8 +8,9 @@ pure Python without Blender (Blender scenes SC-RD-3 to SC-RD-10, OQ-2 (a)).
 Standard library only (``compression.zstd`` for zstd), no Django and no
 third-party package. Modules: ``header`` (file header), ``source``
 (decompression), ``blocks`` (the forward pass and its limits), ``sdna``
-(the file's DNA), ``idprops``, ``scene`` (SC-RD-6), ``external`` and
-``resolve`` (SC-RD-7), ``scene_warnings`` (SC-RD-8), ``read`` (a file or a
+(the file's DNA), ``idprops``, ``scene`` and ``samples`` (SC-RD-6),
+``external`` and ``resolve`` (SC-RD-7), ``strips`` (the sequencer's strip
+files, SC-RD-11), ``scene_warnings`` (SC-RD-8), ``read`` (a file or a
 zip entry), ``reply`` (SC-RD-10) and ``child`` (the child process's
 stdin/stdout side). The layout decoding is adapted from BAT 1.23
 (blender-asset-tracer, GPL-2.0-or-later); see ``header`` and ``sdna``.

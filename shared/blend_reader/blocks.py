@@ -16,7 +16,10 @@ Kept, as raw prefixes (decoded once ``DNA1``, written last, has arrived):
   at the first block that is not ``DATA``. ``ToolSettings``' struct index
   is known only once ``DNA1`` is read, so ``Pass.finish`` then cuts the run
   at the first ``ToolSettings``; of the tail it keeps only the ``Editing``
-  struct (the scene's sequencer, SC-RD-8's camera rule);
+  struct (the scene's sequencer, SC-RD-8's camera rule) and the strip
+  structs ``Sequence``, ``Strip`` and ``StripElem`` (SC-RD-11). They were
+  charged to the run's pot during the pass, so keeping them adds no pot
+  and raises no peak;
 * the first ``object_bytes`` of every ``OB`` block;
 * the first ``external_bytes`` of every ``IM``, ``LI``, ``SO``, ``MC``,
   ``VO``, ``VF`` and ``CF`` block.
@@ -48,6 +51,10 @@ DNA1 = b'DNA1'
 ENDB = b'ENDB'
 TOOL_SETTINGS = 'ToolSettings'
 EDITING = 'Editing'
+STRIP = 'Sequence'         # a sequencer strip (``Strip`` in Blender's code)
+STRIP_DATA = 'Strip'       # its data (``StripData`` in Blender's code)
+STRIP_ELEM = 'StripElem'   # one element (file name) of the data
+TAIL_STRUCTS = (EDITING, STRIP, STRIP_DATA, STRIP_ELEM)
 
 
 @dataclass
@@ -68,7 +75,7 @@ class Pass:
     scenes: List[Block] = field(default_factory=list)
     scene_count: int = 0
     runs: List[List[Block]] = field(default_factory=list)  # the DATA run after each kept SC block
-    editing: List[Block] = field(default_factory=list)  # Editing structs from the runs' tails
+    tail: List[Block] = field(default_factory=list)  # Editing and strip structs from the runs' tails
     objects: List[Block] = field(default_factory=list)
     externals: List[Block] = field(default_factory=list)
     by_old: Dict[int, Block] = field(default_factory=dict)
@@ -84,14 +91,14 @@ class Pass:
     def finish(self) -> None:
         """Cut each run at ``ToolSettings`` and index kept blocks by old address."""
         tool = self.dna.index.get(TOOL_SETTINGS)
-        editing = self.dna.index.get(EDITING)
+        tail = {self.dna.index[name] for name in TAIL_STRUCTS if name in self.dna.index}
         for run, drops in zip(self.runs, self.run_drops):
             cut = next((i for i, block in enumerate(run) if block.sdna == tool), None)
             self.incomplete.append(drops and cut is None)
             cut = len(run) if cut is None else cut
-            self.editing += [block for block in run[cut:] if block.sdna == editing]
+            self.tail += [block for block in run[cut:] if block.sdna in tail]
             del run[cut:]
-        kept = [*self.scenes, *self.objects, *self.externals, *self.editing]
+        kept = [*self.scenes, *self.objects, *self.externals, *self.tail]
         kept += [block for run in self.runs for block in run]
         for block in kept:
             self.by_old.setdefault(block.old, block)

@@ -8,8 +8,9 @@ The scene's own settings (Blender scenes SC-RD-6).
 that does not resolve to a kept ``SC`` block, the first ``SC`` block. Each
 value is read by DNA name from the kept prefixes and is ``None`` when it is
 missing, unreadable or outside its range. Cycles' samples and feature set
-come from the ``cycles`` ID-property group, in ``ID.system_properties``
-(5.0) or else ``ID.properties`` (4.5 and older).
+come from the ``cycles`` ID-property group (``samples``; square samples in
+old files, D7). The 2.7x engines ``BLENDER_RENDER`` and ``BLENDER_GAME``
+map to Eevee, as Blender 2.80+ switches them on load (D10).
 
 ``no_camera`` follows Blender's render check (SC-RD-8): with no
 ``Scene.camera``, Blender takes a camera object from the view layer
@@ -21,7 +22,8 @@ needs none. It is ``True`` only when all three are known to be absent.
 from typing import Optional
 
 from shared.blend_reader.blocks import EDITING, EXTERNAL_CODES, GLOB, OBJECT, SCENE, Block, Pass
-from shared.blend_reader.idprops import IDP_GROUP, IDP_INT, IdProps
+from shared.blend_reader.idprops import IdProps
+from shared.blend_reader.samples import CyclesGroup
 from shared.blend_reader.sdna import Accessor
 from shared.blend_reader.text import ENGINE_CHARS, NAME_CHARS, text_from_bytes
 from shared.blend_reader.versions import version_text
@@ -36,8 +38,9 @@ ENGINE_CHOICES = {
     'BLENDER_EEVEE': 'BLENDER_EEVEE_NEXT',
     'BLENDER_EEVEE_NEXT': 'BLENDER_EEVEE_NEXT',
     'BLENDER_WORKBENCH': 'WORKBENCH',
+    'BLENDER_RENDER': 'BLENDER_EEVEE_NEXT',  # 2.7x; versioning_280.cc switches it to Eevee (D10)
+    'BLENDER_GAME': 'BLENDER_EEVEE_NEXT',
 }
-FEATURE_SETS = {0: 'SUPPORTED', 1: 'EXPERIMENTAL'}
 
 SCENE_KEYS = (
     'scene_name', 'engine', 'engine_choice', 'frame_start', 'frame_end', 'frame_current', 'frame_step',
@@ -88,18 +91,21 @@ class SceneReader:
         raw = self.get('r.engine')
         return None if raw is None else text_from_bytes(raw, ENGINE_CHARS)
 
-    def _cycles_group(self) -> Optional[Block]:
-        for path in ('id.system_properties', 'id.properties'):
-            group = self.props.child(self.props.root(self.get(path)), 'cycles', IDP_GROUP)
-            if group is not None:
-                return group
-        return None
+    def _has_field(self, path: str) -> bool:
+        return self.struct is not None and self.acc.dna.field(self.struct, path) is not None
+
+    def _glob(self, path: str):
+        glob = self.result.glob
+        return None if glob is None else self.acc.value(glob.data, self.acc.dna.struct_name(glob.sdna), path)
 
     def _cycles(self):
-        group = self._cycles_group()
-        samples = self.props.int_value(self.props.child(group, 'samples', IDP_INT))
-        feature = self.props.int_value(self.props.child(group, 'feature_set', IDP_INT))
-        return ranged(samples, 1, 16_777_216), FEATURE_SETS.get(feature)
+        if self.scene is None:
+            return None, None
+        version = self.result.header.version
+        cycles = CyclesGroup(self.props, self.get, self._has_field, version)
+        subversion = self._glob('subversion')
+        samples = cycles.samples(version, subversion if isinstance(subversion, int) else None)
+        return samples, cycles.feature_set()
 
     def _camera(self) -> Optional[str]:
         pointer = self.get('camera')
@@ -154,12 +160,6 @@ class SceneReader:
         """External-file blocks the kept budget dropped, so never checked (SC-RD-7)."""
         return sum(self.result.dropped[code] for code in EXTERNAL_CODES)
 
-    def _min_blender(self) -> Optional[str]:
-        glob = self.result.glob
-        if glob is None:
-            return None
-        return version_text(self.acc.value(glob.data, self.acc.dna.struct_name(glob.sdna), 'minversion'))
-
     def values(self) -> dict:
         """The SC-RD-6 ``scene_info`` values, in ``SCENE_KEYS`` order."""
         engine = self._engine()
@@ -184,7 +184,7 @@ class SceneReader:
             'camera_name': self._camera(),
             'uses_compositor': self._compositor(),
             'saved_with': version_text(self.result.header.version),
-            'min_blender': self._min_blender(),
+            'min_blender': version_text(self._glob('minversion')),
             'scene_count': self.result.scene_count,
             'scene_names': [name for name in names if name is not None],
         }

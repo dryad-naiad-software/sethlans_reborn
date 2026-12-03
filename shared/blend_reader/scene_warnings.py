@@ -10,7 +10,9 @@ warnings, in this order: ``saved_with`` newer than the project while
 ``min_blender`` is within it; an engine Sethlans does not render; a
 negative current frame; no camera (``ReadNotes.no_camera``, Blender's own
 rule, see ``scene.SceneReader.no_camera``); missing external files;
-external files the kept budget left unchecked; settings it left unread.
+external files the kept budget or the strip caps left unchecked (SC-RD-11);
+settings the budget left unread. The 2.7x engines map to Eevee and give
+no engine warning (D10).
 """
 from dataclasses import dataclass
 from typing import List, Optional
@@ -25,7 +27,7 @@ class ReadNotes:
     """What the read found beyond the ``scene_info`` values."""
     no_camera: bool = False      # no camera, no camera object, no sequencer strips
     partial: bool = False        # a scene, global, object or ID-property prefix was dropped
-    unchecked_files: int = 0     # external files dropped by the budget or not compared
+    unchecked_files: int = 0     # external files dropped by the budget or not compared, strip shortfalls
 
 
 def needs_newer_blender(info: dict, version: Optional[str]) -> bool:

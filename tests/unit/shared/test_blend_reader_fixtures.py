@@ -4,7 +4,8 @@
 """
 The scene reader on every chunk 0 fixture, ``test_scene.blend`` (4.5,
 plain) and ``bmw27.blend`` (2.77, gzip) (Blender scenes SC-RD-3 to
-SC-RD-6, test 1).
+SC-RD-6, test 1), and the chunk 1b sequencer fixtures ``s45v.blend`` and
+``s50v.zip``.
 
 Every SC-RD-6 key equals the fixture's JSON, and no field the reader
 reads lies past its kept prefix.
@@ -22,7 +23,9 @@ CASES = [
     ('scenes/s50.blend', None, 's50.json'),
     ('scenes/s50c.blend', None, 's50c.json'),
     ('test_scene.blend', None, 'test_scene.json'),
-    ('bmw27.blend', None, 'bmw27.json'),
+    ('bmw27.blend', None, 'bmw27.json'),  # cycles_samples 1225: 35 squared (D7, AC-12)
+    ('scenes/s45v.blend', None, 's45v.json'),
+    ('scenes/s50v.zip', 's50v.blend', 's50v.json'),
     ('scenes/s50z.zip', 's50.blend', 's50z.json'),
     ('scenes/s50z.zip', 'other.blend', 's50z.json'),
     ('scenes/s50z.zip', 'lib/props.blend', 's50z.json'),
