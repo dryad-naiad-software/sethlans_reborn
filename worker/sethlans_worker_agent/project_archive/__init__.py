@@ -2,9 +2,14 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Project-archive pipeline for shared-project assets (Unreal foundation FR-PA).
+The pristine-entry cache shared by the Unreal project-archive pipeline
+(Unreal foundation FR-PA) and the Blender scene cache (Blender scenes
+SC-WK-10).
 
-This package deliberately contains no imports (FR-WX-1, Dom N-5): core
-worker code reaches it only through ``unreal_bridge``. Windows-only
-modules are imported inside functions.
+This package deliberately contains no imports. It is shared worker code:
+core worker code reaches the Unreal parts only through ``unreal_bridge``
+(FR-WX-1, Dom N-5), and ``scene_cache`` imports the renderer-neutral
+modules directly. Those never import ``unreal_executor`` (``cache_root``
+holds the cache-root pieces ``recovery`` needs). Windows-only modules are
+imported inside functions.
 """

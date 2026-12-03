@@ -93,8 +93,9 @@ class TestEnumValues:
     """Verify enum DB values match the spec."""
 
     def test_yield_reason_count(self):
-        """Six YieldReason values per FR-9b, the two worker stops (#247) and BS-WK-11's missing version."""
-        assert len(YieldReason.choices) == 9
+        """Six YieldReason values per FR-9b, the two worker stops (#247), BS-WK-11's missing version and
+        Blender scenes SC-WK-4's changed scene."""
+        assert len(YieldReason.choices) == 10
 
     def test_yield_reason_db_values(self):
         expected = {
@@ -107,6 +108,7 @@ class TestEnumValues:
             "worker_shutdown",
             "worker_hardware_changed",
             "blender_version_missing",
+            "scene_changed",  # Blender scenes SC-WK-4
         }
         actual = {choice[0] for choice in YieldReason.choices}
         assert actual == expected

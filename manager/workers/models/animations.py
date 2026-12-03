@@ -69,7 +69,7 @@ class Animation(models.Model):
     )
     cycles_feature_set = models.CharField(
         max_length=50, choices=CyclesFeatureSet.choices,
-        default=CyclesFeatureSet.SUPPORTED,
+        default=CyclesFeatureSet.SCENE,
     )
     render_settings = models.JSONField(
         default=dict, blank=True,

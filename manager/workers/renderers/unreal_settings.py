@@ -44,7 +44,7 @@ EXR_MESSAGE = "EXR output is set by sequence renders only."
 # Model defaults of the Blender-only job fields: sending them unchanged is allowed.
 _BLENDER_DEFAULTS = (
     ('render_engine', RenderEngine.CYCLES),
-    ('cycles_feature_set', CyclesFeatureSet.SUPPORTED),
+    ('cycles_feature_set', CyclesFeatureSet.SCENE),
 )
 
 

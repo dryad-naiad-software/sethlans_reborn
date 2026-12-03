@@ -6,8 +6,10 @@ Startup recovery of ``CACHE_DIR`` (Unreal foundation FR-PA-18, FR-WC-4,
 FR-WC-6, Sec N2).
 
 ``recover(prepared, limits, keep_job_logs, sweep=...)`` runs once before
-the worker polls, only when Unreal is enabled and the cache dir was
-prepared (``unreal_executor.cache_dir``). In order:
+the worker polls: for the Unreal cache when Unreal is enabled and its
+cache dir was prepared (``unreal_executor.cache_dir``), and for the
+Blender scene cache with ``keep_job_logs=0`` and no sweep (Blender scenes
+SC-WK-1). In order:
 
 0. The process must hold the owner lock on ``CACHE_DIR`` (FR-WC-6);
    otherwise nothing is touched and Unreal stays disabled.
@@ -38,6 +40,11 @@ The executor must run this once, and successfully, before it reports
 ``UNREAL`` in its poll parameters.
 
 Failures other than in steps 0 and 2 are logged and never fatal.
+
+Messages are built from the cache's ``name`` ("Unreal cache" by default,
+which keeps Unreal's wording word for word; "Scene cache" for Blender
+scenes, lower-case in ``work_reason``). A root whose volume cannot be read gets ``volume_reason``. The
+opened cache registers with its volume's ledger (shared eviction, D11).
 """
 import logging
 import os
@@ -47,16 +54,33 @@ import uuid
 from dataclasses import dataclass
 from typing import Callable, List, Optional
 
-from sethlans_worker_agent.project_archive import fs_safe, owner_lock, recovery_index
+from sethlans_worker_agent.project_archive import cache_root as cache_dir
+from sethlans_worker_agent.project_archive import fs_safe, owner_lock, recovery_index, volume_ledger
 from sethlans_worker_agent.project_archive.cache import ArchiveCache, CacheLimits, Entry
 from sethlans_worker_agent.project_archive.errors import CacheUnavailableError
 from sethlans_worker_agent.project_archive.layout import FIXED_DIRS, INDEX_NAME, CacheLayout
-from sethlans_worker_agent.unreal_executor import cache_dir
 
 logger = logging.getLogger(__name__)
 
-WORK_REASON = "could not clear Unreal working directories (orphaned process?)"
+DEFAULT_NAME = 'Unreal cache'
 SWEEP_REASON = "the Unreal orphan sweep failed"
+VOLUME_REASON = "the cache folder's volume could not be read"
+
+
+def _short(name: str) -> str:
+    """'Unreal cache' -> 'Unreal'; the word recovery messages use."""
+    return name[:-len(' cache')] if name.endswith(' cache') else name
+
+
+def work_reason(name: str = DEFAULT_NAME) -> str:
+    """'could not clear Unreal working directories ...' (UC3-3, word for word); other caches lower-case ('scene')."""
+    word = _short(name)
+    if name != DEFAULT_NAME:
+        word = word.lower()
+    return f"could not clear {word} working directories (orphaned process?)"
+
+
+WORK_REASON = work_reason()
 _KEEP_AT_ROOT = frozenset({owner_lock.LOCK_FILENAME, cache_dir.ACL_MARKER, 'trash'})
 
 
@@ -86,14 +110,14 @@ def _ensure_child(layout: CacheLayout, name: str, asides: List) -> None:
         fs_safe.ensure_owned_dir(path)
         return
     except OSError as exc:
-        logger.warning("Unreal cache child %s/ is not usable (%s); replacing it.", name, exc)
+        logger.warning("%s child %s/ is not usable (%s); replacing it.", layout.name, name, exc)
     try:
         aside = _set_aside(layout, path)
         if aside is not None:
             asides.append(aside)
         fs_safe.ensure_owned_dir(path)
     except OSError as exc:
-        raise CacheUnavailableError(f"Unreal cache child {name}/ could not be recreated: {exc}") from exc
+        raise CacheUnavailableError(f"{layout.name} child {name}/ could not be recreated: {exc}") from exc
 
 
 def _prepare_children(layout: CacheLayout) -> None:
@@ -118,7 +142,7 @@ def _move_untrusted(layout: CacheLayout) -> None:
             fs_safe.remove_tree(path)
         elif fs_safe.move_aside(path, layout.trash) is None:
             logger.warning("Could not move untrusted %s to trash.", path)
-    logger.warning("Unreal cache dir %s was untrusted; its previous content was moved to trash.", layout.root)
+    logger.warning("%s dir %s was untrusted; its previous content was moved to trash.", layout.name, layout.root)
 
 
 def _clear_children(directory, fatal: bool) -> bool:
@@ -155,7 +179,7 @@ def prune_job_dirs(layout: CacheLayout, keep_job_logs: int, jobs=None) -> None:
             jobs = [(entry.stat(follow_symlinks=False).st_mtime_ns, entry.name) for entry in listing]
     for _mtime, name in sorted(jobs, reverse=True)[max(keep_job_logs, 0):]:
         if not fs_safe.remove_tree(layout.j / name):
-            logger.warning("Could not prune old Unreal job directory %s.", name)
+            logger.warning("Could not prune old %s job directory %s.", _short(layout.name), name)
 
 
 def _clear(layout: CacheLayout, keep_job_logs: int) -> bool:
@@ -179,7 +203,7 @@ def _reconcile(layout: CacheLayout) -> List[Entry]:
     try:
         return recovery_index.reconcile(layout)
     except Exception:  # noqa: BLE001 - step 3 is never fatal
-        logger.exception("Unreal cache index reconciliation failed; starting with an empty index.")
+        logger.exception("%s index reconciliation failed; starting with an empty index.", layout.name)
         return []
 
 
@@ -202,22 +226,27 @@ def _clean(layout: CacheLayout, prepared, keep_job_logs: int):
             _move_untrusted(layout)
         _prepare_children(layout)
         if not _clear(layout, keep_job_logs):
-            return prepared, WORK_REASON
+            return prepared, work_reason(layout.name)
         if not prepared.content_trusted:
             prepared = cache_dir.mark_content_trusted(prepared)
     except (CacheUnavailableError, cache_dir.CacheDirError) as exc:
         return prepared, str(exc)
     except OSError as exc:
-        logger.exception("Unreal cache recovery failed.")
-        return prepared, f"{WORK_REASON} ({type(exc).__name__})"
+        logger.exception("%s recovery failed.", layout.name)
+        return prepared, f"{work_reason(layout.name)} ({type(exc).__name__})"
     return prepared, ''
 
 
 def recover(prepared: cache_dir.PreparedCacheDir, limits: CacheLimits, *, keep_job_logs: int,
             sweep: Optional[Callable[[], object]] = None, disk_usage: Callable = shutil.disk_usage,
-            clock: Callable[[], float] = time.time) -> RecoveryResult:
-    """Run FR-PA-18 on ``prepared.path``; see the module docstring. Never raises."""
-    layout = CacheLayout(prepared.path)
+            clock: Callable[[], float] = time.time, name: str = DEFAULT_NAME,
+            entry_label: str = 'Unreal archive') -> RecoveryResult:
+    """Run FR-PA-18 on ``prepared.path``; see the module docstring. Never raises.
+
+    The cache shares the volume ledger of its root's volume (Blender scenes
+    SC-WK-6) and is registered on it; ``name`` labels its messages and log lines.
+    """
+    layout = CacheLayout(prepared.path, name=name)
     if not owner_lock.held_for_process(prepared.path):
         return RecoveryResult(None, prepared, owner_lock.OWNER_LOCK_REASON)
     reason = _run_sweep(sweep)
@@ -226,6 +255,12 @@ def recover(prepared: cache_dir.PreparedCacheDir, limits: CacheLimits, *, keep_j
     prepared, reason = _clean(layout, prepared, keep_job_logs)
     if reason:
         return RecoveryResult(None, prepared, reason)
-    cache = ArchiveCache(layout, limits, disk_usage=disk_usage, clock=clock)
+    try:
+        volume = volume_ledger.for_root(layout.root)
+    except OSError as exc:
+        return RecoveryResult(None, prepared, f"{VOLUME_REASON} ({type(exc).__name__})")
+    cache = ArchiveCache(layout, limits, disk_usage=disk_usage, clock=clock, volume=volume, name=name,
+                         entry_label=entry_label)
     cache.load(_reconcile(layout))
+    volume.register(cache)
     return RecoveryResult(cache, prepared)

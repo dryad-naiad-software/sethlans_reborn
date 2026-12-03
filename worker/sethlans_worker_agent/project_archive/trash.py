@@ -17,6 +17,10 @@ delete a live entry published at the same path.
   Then the failed ``trash/`` deletes are retried, outside the lock.
 * ``take_move_locked(key16)`` lets ``publish`` claim the pending move for
   its key after it moved the directory aside itself.
+* ``dispose_one`` drops the key from ``cache.removing`` as soon as the rename
+  into ``trash/`` succeeded, before the (possibly long) delete: the key's
+  ``p/<key16>`` is free then, so a job wanting that archive again caches it
+  normally instead of meeting a collision (R2-1/UC3-6).
 
 Bytes stay in ``ledger.pending_trash`` until they are really gone.
 """
@@ -39,7 +43,7 @@ class TrashQueue:
 
     def _done(self, size: int) -> None:
         with self._cache.lock:
-            self._cache.ledger.pending_trash = max(self._cache.ledger.pending_trash - size, 0)
+            self._cache.ledger.volume.add_pending(-size)
 
     def _trash_dir(self) -> Optional[Path]:
         try:
@@ -48,19 +52,28 @@ class TrashQueue:
             logger.error("%s", exc)
             return None
 
-    def dispose_one(self, path: Path, size: int, key: str) -> None:
-        """Move one entry directory to ``trash/`` and delete it (or queue the move)."""
+    def dispose_one(self, path: Path, size: int, key: str) -> bool:
+        """Move one entry directory to ``trash/`` and delete it (or queue the move).
+
+        Returns True when it already dropped ``key`` from ``cache.removing`` (after the
+        rename), so the caller must not drop it again: by then the key may belong to a
+        newer removal of a re-published entry.
+        """
         if not fs_safe.lexists(path):
             self._done(size)
-            return
+            return False
         trash = self._trash_dir()
         moved = fs_safe.move_aside(path, trash) if trash is not None else None
         if moved is None:
-            logger.warning("Unreal cache entry %s could not be moved to trash; retried later.", key)
+            logger.warning("%s entry %s could not be moved to trash; retried later.", self._cache.name, key)
             with self._cache.lock:
                 self._moves.append((Path(path), size, key))
-            return
+            return False
+        # R2-1/UC3-6: p/<key16> is free once renamed; a publish may use the key during the slow delete.
+        with self._cache.lock:
+            self._cache.removing.discard(key)
         self.delete(moved, size)
+        return True
 
     def delete(self, path, size: int) -> None:
         """Delete a ``trash/`` path; keep its bytes pending on failure."""
@@ -97,7 +110,7 @@ class TrashQueue:
             for path, size, key in moves:
                 if self._cache.entry_for_key_locked(key) is not None:
                     # Re-published under this key: the directory there is live now.
-                    self._cache.ledger.pending_trash = max(self._cache.ledger.pending_trash - size, 0)
+                    self._cache.ledger.volume.add_pending(-size)
                     continue
                 moved = fs_safe.move_aside(path, trash) if trash is not None and fs_safe.lexists(path) else None
                 if moved is not None:
@@ -105,7 +118,7 @@ class TrashQueue:
                 elif fs_safe.lexists(path):
                     self._moves.append((path, size, key))
                 else:
-                    self._cache.ledger.pending_trash = max(self._cache.ledger.pending_trash - size, 0)
+                    self._cache.ledger.volume.add_pending(-size)
         return moved_items
 
     def retry(self) -> None:

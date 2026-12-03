@@ -19,7 +19,7 @@ import logging
 import threading
 from typing import Any, Dict
 
-from sethlans_worker_agent import api_handler, config, executors, job_resources
+from sethlans_worker_agent import api_handler, config, executors, job_resources, scene_cache
 from sethlans_worker_agent.job_report import report_result as _report_result
 from sethlans_worker_agent.executors import ExecutionContext, UnsupportedRendererError
 
@@ -137,6 +137,7 @@ def _process_claimed_job_inner(job_data: Dict[str, Any]):
         _report_result(job_data, result, job_processor)
     finally:
         _run_after_report(job_id, result)
+        scene_cache.evict_old()  # SC-WK-6: age eviction after the report, outside any scene scope
 
 
 def _run_after_report(job_id, result):

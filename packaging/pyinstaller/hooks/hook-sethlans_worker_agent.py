@@ -21,7 +21,7 @@ hiddenimports += [
     'sethlans_worker_agent.job_processor',
     'sethlans_worker_agent.blender_executor',
     'sethlans_worker_agent.tool_manager',
-    'sethlans_worker_agent.asset_manager',
+    'sethlans_worker_agent.scene_cache',
     'sethlans_worker_agent.system_monitor',
     'sethlans_worker_agent.config_store',
     'sethlans_worker_agent.config_store.paths',

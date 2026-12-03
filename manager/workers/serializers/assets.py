@@ -2,50 +2,66 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Serializer for the Asset model, handling file uploads.
+Serializers for the Asset model: scene uploads (Blender scenes SC-UP,
+SC-AS) and the slim asset of a job's payload (SC-UP-9).
 """
 
+from django.db import IntegrityError, transaction
 from rest_framework import serializers
 
 from ..constants import AssetSourceType
+from ..constants_scene import (
+    BLEND_PATH_LENGTH, BLEND_PATH_ON_UPDATE, MAX_SCENE_FILE_SIZE, NOT_A_CANDIDATE, NOT_REPLACEABLE, SceneKind,
+)
 from ..models import Asset, Project
+from ..services.project_delete import remove_scene_folder
+from ..services.scene_info import upload as scene_upload
 from .projects import ProjectSerializer
 from .renderer_checks import check_immutable_and_consistent, resolve_source_strategy
 
-# 10 GB — asset-specific limit (separate from Django's global setting)
-MAX_BLEND_FILE_SIZE = 10 * 1024 * 1024 * 1024
-
-# .blend files start with one of these magic byte sequences:
-# - Uncompressed: b'BLENDER' (7 bytes)
-# - Gzip-compressed: b'\x1f\x8b' (2 bytes)
-# - Zstd-compressed (Blender 3.0+): b'\x28\xb5\x2f\xfd' (4 bytes)
-BLEND_MAGIC_BYTES = b'BLENDER'
-GZIP_MAGIC_BYTES = b'\x1f\x8b'
-ZSTD_MAGIC_BYTES = b'\x28\xb5\x2f\xfd'
+# The old name of the 10 GiB scene cap; ``body_limits`` and its tests read it.
+MAX_BLEND_FILE_SIZE = MAX_SCENE_FILE_SIZE
 
 # The path rules check leading/trailing spaces themselves (FR-MU-6/7/15),
 # so DRF must hand them the raw value.
 _UNTRIMMED = {'trim_whitespace': False}
 
+PROJECT_GONE = "The project no longer exists."
+
+# SC-AS-2: every scene column is read-only; ``blend_path`` is written only on create.
+SCENE_READ_FIELDS = (
+    'file_name', 'scene_kind', 'scene_sha256', 'scene_size', 'blend_candidates',
+    'scene_status', 'scene_info', 'scene_error',
+)
+
 
 class AssetSerializer(serializers.ModelSerializer):
     """
-    Serializer for the `Asset` model, handling file uploads.
+    Serializer for the `Asset` model, handling scene uploads.
+
+    ``blend_file`` is write-only and accepted only on create (SC-UP-3);
+    the stored file has no URL. ``blend_path`` picks the ``.blend`` inside
+    a zip on create (SC-UP-5).
     """
     project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all())
     project_details = ProjectSerializer(source='project', read_only=True)
+    blend_path = serializers.CharField(
+        required=False, allow_blank=True, max_length=BLEND_PATH_LENGTH, trim_whitespace=False,
+        help_text="A zip scene: the .blend inside it (create only; else choose it with choose-blend/).",
+    )
 
     class Meta:
         model = Asset
         fields = [
-            'id', 'name', 'source_type', 'blend_file',
+            'id', 'name', 'source_type', 'blend_file', 'blend_path', *SCENE_READ_FIELDS,
             'archive_path', 'uproject_path', 'archive_sha256',
             'overlay_path', 'overlay_sha256',
             'created_at', 'project', 'project_details',
         ]
-        read_only_fields = ['created_at', 'project_details']
+        read_only_fields = ['created_at', 'project_details', *SCENE_READ_FIELDS]
         extra_kwargs = {
             'project': {'write_only': True},
+            'blend_file': {'write_only': True},
             'archive_path': _UNTRIMMED,
             'overlay_path': _UNTRIMMED,
             'uproject_path': _UNTRIMMED,
@@ -61,72 +77,132 @@ class AssetSerializer(serializers.ModelSerializer):
         return AssetSourceType.BLEND_FILE
 
     def get_fields(self):
-        """Require ``blend_file`` exactly for ``blend_file`` assets (FR-MR-10).
+        """Require ``blend_file`` exactly for new ``blend_file`` assets (FR-MR-10).
 
         ``Asset.blend_file`` is ``blank=True`` (shared-project assets have
         none), which would make DRF build it ``required=False``.  Restoring
-        ``required`` here lets DRF's own field code produce today's errors
-        byte for byte: a missing key, ``blend_file=''`` and a PUT without a
-        file.  Schema generation has no ``initial_data`` and shows it required.
+        ``required`` here lets DRF's own field code produce the errors for
+        a missing key and ``blend_file=''``.  An update never takes a file
+        (SC-UP-3).  Schema generation has no ``initial_data`` and shows it
+        required.
         """
         fields = super().get_fields()
         fields['blend_file'].required = (
-            self._effective_source_type() == AssetSourceType.BLEND_FILE
+            self.instance is None
+            and self._effective_source_type() == AssetSourceType.BLEND_FILE
         )
         return fields
 
+    def validate_blend_file(self, value):
+        """SC-UP-1: ``.blend`` or ``.zip`` by extension and first bytes, at most 10 GiB."""
+        if self.instance is not None:
+            raise serializers.ValidationError(NOT_REPLACEABLE)
+        value.scene_kind = scene_upload.scene_kind(value, MAX_BLEND_FILE_SIZE)
+        return value
+
     def validate(self, attrs):
-        """Generic immutability checks, then the source type's strategy."""
+        """Generic immutability checks, the source type's strategy, then the zip rules (SC-UP-4)."""
+        if self.instance is not None and 'blend_path' in attrs:
+            raise serializers.ValidationError({'blend_path': [BLEND_PATH_ON_UPDATE]})
         check_immutable_and_consistent(self.instance, attrs)
         source_type = (
             self.instance.source_type if self.instance is not None
             else attrs.get('source_type', AssetSourceType.BLEND_FILE)
         )
         strategy = resolve_source_strategy(source_type)
-        return strategy.validate_asset(attrs, self.instance)
+        attrs = strategy.validate_asset(attrs, self.instance)
+        uploaded = attrs.get('blend_file')
+        blend_path = attrs.pop('blend_path', '')
+        if self.instance is None and uploaded:
+            attrs['_scene'] = self._scene_choice(uploaded, blend_path)
+        elif blend_path:
+            raise serializers.ValidationError({'blend_path': [NOT_A_CANDIDATE]})
+        return attrs
+
+    @staticmethod
+    def _scene_choice(uploaded, blend_path):
+        """``(candidates, chosen .blend)`` of a new scene file (SC-UP-4, SC-UP-5)."""
+        if uploaded.scene_kind != SceneKind.ZIP:
+            if blend_path:
+                raise serializers.ValidationError({'blend_path': [NOT_A_CANDIDATE]})
+            return (), ''
+        with scene_upload.local_path(uploaded) as path:
+            candidates = scene_upload.zip_candidates(path)
+        return candidates, scene_upload.chosen_blend(candidates, blend_path)
 
     def create(self, validated_data):
-        """Insert the asset with the project locked first, then the hook (FR-PM-10)."""
+        """Read the scene first, insert the row once with every column, then the hook (SC-AS-3, FR-PM-10)."""
+        scene = validated_data.pop('_scene', None)
+        uploaded = validated_data.get('blend_file')
+        if scene is not None and uploaded:
+            candidates, blend_path = scene
+            with scene_upload.local_path(uploaded) as path:
+                validated_data.update(scene_upload.scene_columns(
+                    uploaded, uploaded.scene_kind, path, candidates, blend_path, validated_data['project']))
         source_type = validated_data.get('source_type', AssetSourceType.BLEND_FILE)
         strategy = resolve_source_strategy(source_type)
-        # Blender: no transaction, so a .blend upload holds no lock (FR-PM-8).
+        # Blender: no transaction, so a scene upload holds no lock (FR-PM-8).
         with strategy.locked_write(validated_data['project']):
-            asset = super().create(validated_data)
+            asset = self._insert(validated_data)
             strategy.after_asset_create(asset)
         return asset
 
-    def validate_blend_file(self, value):
+    def _insert(self, validated_data):
+        """The row insert; a project deleted during the scene read gives 400, its scene folder removed (C23-3).
+
+        The file was stored (``FileField.pre_save``) before the insert failed,
+        recreating ``SCENE_ROOT/<project>`` after the delete removed it. No
+        transaction is opened here (FR-PM-8: a scene upload holds no write
+        lock): a Blender upload runs in autocommit, so the foreign key fails
+        on the INSERT itself and the connection stays usable. Inside a
+        caller's transaction the error is raised as it is.
         """
-        Validate the uploaded .blend file:
-        1. File extension must be .blend
-        2. File size must not exceed 10 GB
-        3. File must start with the BLENDER magic bytes
-        """
-        # Extension check
-        if not value.name.lower().endswith('.blend'):
-            raise serializers.ValidationError(
-                "Only .blend files are accepted."
-            )
+        project = validated_data['project']
+        try:
+            return super().create(validated_data)
+        except IntegrityError:
+            if (not validated_data.get('blend_file') or transaction.get_connection().in_atomic_block
+                    or Project.objects.filter(pk=project.pk).exists()):
+                raise
+        remove_scene_folder(project.pk)
+        raise serializers.ValidationError({'project': [PROJECT_GONE]})
 
-        # Size check
-        if value.size > MAX_BLEND_FILE_SIZE:
-            raise serializers.ValidationError(
-                f"File exceeds "
-                f"{MAX_BLEND_FILE_SIZE // (1024 * 1024)}MB limit."
-            )
 
-        # Magic bytes check — Blender files may be uncompressed,
-        # gzip-compressed, or zstd-compressed.
-        header = value.read(7)
-        value.seek(0)
-        is_valid = (
-            header[:7] == BLEND_MAGIC_BYTES
-            or header[:2] == GZIP_MAGIC_BYTES
-            or header[:4] == ZSTD_MAGIC_BYTES
-        )
-        if not is_valid:
-            raise serializers.ValidationError(
-                "File does not appear to be a valid .blend file."
-            )
+class JobAssetSerializer(serializers.ModelSerializer):
+    """The asset of a job's payload (SC-UP-9): no scene_info, no candidates, no file URL.
 
-        return value
+    A Blender (``blend_file``) asset gives exactly :data:`SCENE_FIELDS`; the
+    worker builds the download URL from the id. A shared-project (Unreal)
+    asset also gives the delivery fields its worker reads
+    (:data:`UNREAL_FIELDS`), which a Blender asset leaves out.
+
+    The delivery fields are declared ``required=False`` and not read-only,
+    so the OpenAPI schema lists them as optional (spectacular marks every
+    read-only field required; review D-M2). This serializer is only ever
+    nested ``read_only=True`` and never takes input.
+    """
+    project_details = ProjectSerializer(source='project', required=False)
+
+    SCENE_FIELDS = ('id', 'name', 'scene_kind', 'scene_sha256', 'scene_size', 'blend_path')
+    UNREAL_FIELDS = (
+        'source_type', 'archive_path', 'uproject_path', 'archive_sha256',
+        'overlay_path', 'overlay_sha256', 'project_details',
+    )
+
+    class Meta:
+        model = Asset
+        fields = [
+            'id', 'name', 'scene_kind', 'scene_sha256', 'scene_size', 'blend_path',
+            'source_type', 'archive_path', 'uproject_path', 'archive_sha256',
+            'overlay_path', 'overlay_sha256', 'project_details',
+        ]
+        read_only_fields = ['id', 'name', 'scene_kind', 'scene_sha256', 'scene_size', 'blend_path']
+        extra_kwargs = {name: {'required': False} for name in (
+            'source_type', 'archive_path', 'uproject_path', 'archive_sha256', 'overlay_path', 'overlay_sha256',
+        )}
+
+    def to_representation(self, instance):
+        if instance.source_type == AssetSourceType.SHARED_PROJECT:
+            return super().to_representation(instance)
+        # Plain columns only: no project query for a Blender job's poll.
+        return {key: getattr(instance, key) for key in self.SCENE_FIELDS}

@@ -31,7 +31,7 @@ from typing import Any, Dict, Optional, Set
 from sethlans_worker_agent import api_handler, config
 from sethlans_worker_agent import capacity as capacity_module
 from sethlans_worker_agent import job_claim, job_resources, job_selection
-from sethlans_worker_agent import system_monitor, unreal_bridge
+from sethlans_worker_agent import scene_cache, system_monitor, unreal_bridge
 from sethlans_worker_agent.capacity import card_check, card_profile, rebuild
 from sethlans_worker_agent.cards import env_brands as cards_env_brands
 from sethlans_worker_agent.cards import startup_log as cards_startup_log
@@ -136,10 +136,10 @@ def _build_poll_params(free_prefs, unreal_params=None):
     if free_prefs:
         params['device_prefs'] = ','.join(free_prefs)
     # Only versions the manager has heard of: its claim check refuses the rest (#400). None at all
-    # means no Blender jobs (the manager's poll filter).
+    # means no Blender jobs (the manager's poll filter), as while the scene cache is unusable (SC-WK-2).
     reported = system_monitor.reported_blender_versions()
     installed = [b['version'] for b in tool_manager_instance.scan_for_local_blenders() if b['version'] in reported]
-    if installed:
+    if installed and scene_cache.blender_jobs_allowed():
         params['available_versions'] = ','.join(installed)
     if unreal_params is None:  # Unreal while an Unreal card is free (FR-PC-CAP-5); {} when disabled.
         unreal_params = _unreal_poll_params()

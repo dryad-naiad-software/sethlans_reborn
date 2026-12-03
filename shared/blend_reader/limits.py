@@ -37,7 +37,9 @@ MIB = 1024 * KIB
 STRIP_STRIDE_MAX = 4 * KIB  # [Proposed] the largest StripElem stride accepted (SC-RD-11, F3)
 MAX_MISSES = 1_000          # [Proposed] reads past a kept prefix recorded by name; the rest are counted
 
-TIMEOUT_MESSAGE = "reading the scene took longer than 120 s"
+READ_SECONDS = 120  # the one read time limit: the child's deadline, the parent's kill and the message
+TIMEOUT_MESSAGE = f"reading the scene took longer than {READ_SECONDS} s"
+JOB_MEMORY_LIMIT = 1024 * MIB  # Windows: the parent's Job ProcessMemoryLimit; the child refuses to read without it
 
 
 @dataclass(frozen=True)
@@ -64,7 +66,7 @@ class ReaderLimits:
     strip_elements: int = 4_096       # [Proposed] element names read per image strip
     strip_element_reads: int = 65_536  # [Proposed] element reads per file
     meta_depth: int = 32              # [Proposed] nested meta strips
-    seconds: float = 120.0
+    seconds: float = float(READ_SECONDS)
 
 
 class Deadline:

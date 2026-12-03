@@ -12,6 +12,9 @@ serializer rule in the renderer strategies (``workers/renderers/``).
 
 A non-empty ``blend_file`` for ``blend_file`` assets stays a serializer
 rule, not a database rule, so the migration cannot fail on legacy rows.
+Likewise the scene columns (Blender scenes SC-AS-1): the database only
+keeps them empty on ``shared_project`` rows; that a new ``blend_file``
+asset has them set is the serializer's rule.
 """
 
 from django.db import models
@@ -36,6 +39,15 @@ PROJECT_RENDERER_FIELDS_CONSISTENT = models.CheckConstraint(
     ),
 )
 
+# Blender scenes SC-AS-1: an Unreal (shared-project) asset has no scene.
+# ``blend_candidates`` (a JSON list) is left out: a JSON equality in a
+# CHECK compiles differently per backend (``JSON_EXTRACT`` on MySQL); the
+# shared-project serializer never writes it.
+_SCENE_FIELDS_EMPTY = Q(
+    scene_kind='', scene_sha256='', scene_size__isnull=True, file_name='', blend_path='',
+    scene_status='', scene_info__isnull=True, scene_error='',
+)
+
 ASSET_SOURCE_FIELDS_CONSISTENT = models.CheckConstraint(
     condition=(
         Q(
@@ -44,6 +56,7 @@ ASSET_SOURCE_FIELDS_CONSISTENT = models.CheckConstraint(
         )
         | (
             Q(source_type=_SHARED_PROJECT, blend_file='')
+            & _SCENE_FIELDS_EMPTY
             & ~Q(archive_path='') & ~Q(uproject_path='') & ~Q(archive_sha256='')
             & (
                 Q(overlay_path='', overlay_sha256='')
@@ -54,8 +67,8 @@ ASSET_SOURCE_FIELDS_CONSISTENT = models.CheckConstraint(
     name='asset_source_fields_consistent',
     violation_error_message=(
         "A .blend file asset cannot carry archive fields; a shared-project asset "
-        "needs archive_path, uproject_path and archive_sha256, no .blend file, "
-        "and overlay_sha256 exactly when overlay_path is set."
+        "needs archive_path, uproject_path and archive_sha256, no .blend file "
+        "or scene fields, and overlay_sha256 exactly when overlay_path is set."
     ),
 )
 

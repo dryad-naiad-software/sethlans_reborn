@@ -7,7 +7,9 @@ The pristine-entry cache: entry states, refcounts, the byte ledger and
 
 One ``threading.Lock``, the **index lock**, guards the in-memory index,
 entry states (``ready`` / ``evicting`` / ``quarantined``), refcounts, the
-byte ledger, the set of keys being removed and ``index.json`` writes. No
+cache's own byte counters, the set of keys being removed and ``index.json``
+writes; the volume-wide counters sit in the shared ``VolumeLedger`` under
+its leaf lock, always taken after this one (Blender scenes SC-WK-6). No
 network I/O and no file-tree walk happens while it is held; deletions of
 whole entries happen outside it (``dispose``, via ``TrashQueue``).
 
@@ -23,7 +25,9 @@ whole entries happen outside it (``dispose``, via ``TrashQueue``).
   in-memory integrity anchor (Sec S1). The on-disk record is checked
   against it on every use.
 * A key between ``begin_eviction_locked`` and the end of ``dispose`` is in
-  ``removing``; ``publish`` refuses such a key (Conc C9).
+  ``removing``; ``publish`` refuses such a key (Conc C9), and
+  ``publish_blocked`` lets a populate see that before it fetches anything
+  (Blender scenes C23-4).
 
 ``index.json`` is an LRU and size ledger keyed by the **full** SHA-256:
 ``{"schema": 1, "entries": {sha: {size_bytes, last_used, source_unc}}}``.
@@ -43,6 +47,7 @@ from sethlans_worker_agent.project_archive.layout import CacheLayout, key16
 from sethlans_worker_agent.project_archive.ledger import ByteLedger
 from sethlans_worker_agent.project_archive.populate_lock import PopulateLocks
 from sethlans_worker_agent.project_archive.trash import TrashQueue
+from sethlans_worker_agent.project_archive.volume_ledger import VolumeLedger
 
 logger = logging.getLogger(__name__)
 
@@ -66,18 +71,27 @@ class Entry:
 class CacheLimits:
     cache_max_bytes: int
     min_free_bytes: int
+    max_age_seconds: int = 0  # idle entries older than this go (0: off; Blender scenes SC-WK-6)
 
 
 class ArchiveCache:
-    """Process-wide pristine cache for one ``CACHE_DIR`` (owner lock held)."""
+    """Process-wide pristine cache for one cache root (owner lock held).
+
+    ``volume`` is the shared ledger of the root's volume (``volume_ledger.for_root``);
+    without one the cache keeps a private ledger (tests). ``name`` labels log lines and
+    ``entry_label`` the "<label> <key> cached" line ("Unreal archive" keeps Unreal's wording).
+    """
 
     def __init__(self, layout: CacheLayout, limits: CacheLimits, *,
                  disk_usage: Callable = shutil.disk_usage, clock: Callable[[], float] = time.time,
-                 populate_locks: Optional[PopulateLocks] = None):
+                 populate_locks: Optional[PopulateLocks] = None, volume: Optional[VolumeLedger] = None,
+                 name: str = 'Unreal cache', entry_label: str = 'Unreal archive'):
         self.layout = layout
         self.limits = limits
-        self.lock = threading.Lock()  # the index lock
-        self.ledger = ByteLedger()
+        self.name = name
+        self.entry_label = entry_label
+        self.lock = threading.Lock()  # the index lock; the volume ledger's lock nests inside it
+        self.ledger = ByteLedger(volume=volume)
         self.populate_locks = populate_locks or PopulateLocks()
         self.trash = TrashQueue(self)
         self.removing: Set[str] = set()  # key16s being disposed (guarded by the index lock)
@@ -119,6 +133,24 @@ class ArchiveCache:
     def entry_dir(self, sha256: str) -> Path:
         return self.layout.entry_dir(sha256)
 
+    def publish_blocked(self, sha256: str) -> str:
+        """The key when publishing ``sha256`` now would raise ``CacheKeyCollisionError``, else '' (C23-4).
+
+        Its key is being disposed, or ``p/<key16>`` is held by a job and is not
+        the same ``ready`` archive (a quarantined entry still in use, another pin).
+        """
+        key = key16(sha256)
+        with self.lock:
+            if key in self.removing:
+                return key
+            holder = self.entry_for_key_locked(key)
+            in_use = holder is not None and holder.refcount > 0
+            return key if in_use and not (holder.sha256 == sha256 and holder.state == READY) else ''
+
+    def close(self) -> None:
+        """Leave the volume's list of caches (shared eviction, D11)."""
+        self.ledger.volume.unregister(self)
+
     # -- refcounted use --------------------------------------------------------
     def acquire(self, sha256: str, touch: bool = True) -> bool:
         """Refcount a ``ready`` entry; ``touch`` updates its LRU time (a job's use)."""
@@ -151,7 +183,7 @@ class ArchiveCache:
             if entry is None or entry.state == EVICTING:
                 return
             if entry.state != QUARANTINED:
-                logger.error("Quarantining Unreal cache entry %s: %s", key16(sha256), reason)
+                logger.error("Quarantining %s entry %s: %s", self.name, key16(sha256), reason)
             entry.state, entry.reason = QUARANTINED, reason
             self._persist_locked()
             if entry.refcount == 0:
@@ -179,12 +211,19 @@ class ArchiveCache:
         idle = [e for e in self._entries.values() if e.state == READY and e.refcount == 0]
         return sorted(idle, key=lambda e: e.last_used)
 
+    def idle_older_than_locked(self, cutoff: float) -> List[Entry]:
+        """Idle `ready` entries last used before `cutoff` (age eviction, SC-WK-6)."""
+        return [e for e in self.lru_candidates_locked() if e.last_used < cutoff]
+
+    def now(self) -> float:
+        return self._clock()
+
     def _begin_removal_locked(self, entry: Entry) -> Tuple[Path, int, str]:
         """Mark ``entry`` evicting and drop it from the index; returns what ``dispose`` needs."""
         entry.state = EVICTING
         del self._entries[entry.sha256]
         self.ledger.pristine_total -= entry.size_bytes
-        self.ledger.pending_trash += entry.size_bytes
+        self.ledger.volume.add_pending(entry.size_bytes)
         self.removing.add(key16(entry.sha256))
         self._persist_locked()
         return self.layout.entry_dir(entry.sha256), entry.size_bytes, key16(entry.sha256)
@@ -199,11 +238,13 @@ class ArchiveCache:
     def dispose(self, items) -> None:
         """Rename entry directories to ``trash/`` and delete them synchronously (never in place)."""
         for path, size, key in items:
+            released = False
             try:
-                self.trash.dispose_one(path, size, key)
+                released = self.trash.dispose_one(path, size, key)
             finally:
-                with self.lock:
-                    self.removing.discard(key)
+                if not released:  # R2-1: dispose_one drops the key itself right after the rename
+                    with self.lock:
+                        self.removing.discard(key)
 
     def delete_trash(self, path: Path, size: int) -> None:
         """Delete one ``trash/`` path; keep its bytes in ``pending_trash`` on failure."""

@@ -6,7 +6,9 @@ from django import forms
 from django.contrib import admin
 
 from .constants import PILOT_TARGET_FIELDS, AssetSourceType, UnrealKind
+from .constants_scene import SceneKind
 from .models import Worker, Job, Animation, Asset, SupportedBlenderVersion
+from .scene_files import kind_from_head, read_head
 from .services.job_kind_rules import is_piece
 
 
@@ -88,12 +90,19 @@ class AnimationAdmin(admin.ModelAdmin):
     readonly_fields = ('submitted_at', 'completed_at')
 
 
+ADMIN_BLEND_ONLY = "The admin takes a .blend file only; upload a .zip scene through the API."
+
+
 class AssetAdminForm(forms.ModelForm):
-    """Require a file for ``blend_file`` assets.
+    """Require a ``.blend`` file for new ``blend_file`` assets.
 
     ``Asset.blend_file`` is ``blank=True`` (shared-project assets have no
     file), so the model form alone would accept a ``.blend`` asset with
     none.  The API enforces the same rule in ``AssetSerializer.get_fields``.
+    A scene file is never replaced (Blender scenes SC-UP-3), so the change
+    form has no file field and needs none.  The admin takes a plain
+    ``.blend`` only (by its first bytes): a zip needs the API's zip checks
+    and a chosen ``.blend``, which the admin cannot give (review D-M1).
     """
 
     class Meta:
@@ -103,14 +112,38 @@ class AssetAdminForm(forms.ModelForm):
     def clean(self):
         cleaned = super().clean()
         source_type = cleaned.get('source_type', AssetSourceType.BLEND_FILE)
-        if source_type == AssetSourceType.BLEND_FILE and not cleaned.get('blend_file'):
-            self.add_error('blend_file', "A .blend file asset requires a file.")
+        adding = self.instance.pk is None
+        uploaded = cleaned.get('blend_file')
+        if adding and source_type == AssetSourceType.BLEND_FILE:
+            if not uploaded:
+                self.add_error('blend_file', "A .blend file asset requires a file.")
+            elif kind_from_head(read_head(uploaded)) != SceneKind.BLEND:
+                self.add_error('blend_file', ADMIN_BLEND_ONLY)
         return cleaned
 
 
 @admin.register(Asset)
 class AssetAdmin(admin.ModelAdmin):
+    """Assets; a scene file has no URL (SceneStorage), so it is shown by name only.
+
+    The scene columns are written by the API's upload, choose-blend and
+    read-scene (SC-AS-2); a scene added here gets its kind, size and hash
+    at save but is not read (``models.scene_fill``).
+    """
     form = AssetAdminForm
-    list_display = ('name', 'blend_file', 'created_at')
+    list_display = ('name', 'file_name', 'scene_status', 'created_at')
     search_fields = ('name',)
     date_hierarchy = 'created_at'
+    readonly_fields = (
+        'stored_file', 'scene_kind', 'scene_sha256', 'scene_size', 'file_name', 'blend_path',
+        'blend_candidates', 'scene_status', 'scene_info', 'scene_error',
+    )
+
+    @admin.display(description='Stored scene file')
+    def stored_file(self, obj):
+        return obj.blend_file.name if obj and obj.blend_file else ''
+
+    def get_exclude(self, request, obj=None):
+        """The change form has no file field: a scene is never replaced, and it has no URL to show."""
+        exclude = tuple(super().get_exclude(request, obj) or ())
+        return exclude + ('blend_file',) if obj is not None else exclude

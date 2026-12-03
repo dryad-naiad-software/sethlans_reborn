@@ -18,21 +18,21 @@ import subprocess
 import sys
 from pathlib import Path
 
+from shared import win_job
+
 logger = logging.getLogger(__name__)
 
 
-# Windows Job Object state (issue #108). The launcher attaches every
-# spawned Caddy to this Job, configured with KILL_ON_JOB_CLOSE. When the
+# Windows Job Object (issue #108). The launcher attaches every spawned
+# Caddy to one Job with KILL_ON_JOB_CLOSE (``shared.win_job``). When the
 # launcher process exits (normally, via taskkill, or via a crash) the
-# kernel closes the handle and kills every attached Caddy. This is the
-# Windows analogue of the Linux ``PR_SET_PDEATHSIG`` path above.
+# kernel closes the handle and kills every attached Caddy: the Windows
+# analogue of the Linux ``PR_SET_PDEATHSIG`` path below.
 #
 # The handle is created lazily on the first Windows spawn, cached for
 # the lifetime of the Python process, and never closed by us — the
 # kernel closing it is what triggers the kill-on-close behaviour.
 _windows_job_handle = None
-_JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x2000
-_JobObjectExtendedLimitInformation = 9
 
 
 def set_linux_pdeathsig() -> None:
@@ -59,126 +59,19 @@ def posix_preexec() -> None:  # pragma: no cover - exercised in child process
     set_linux_pdeathsig()
 
 
-def _CreateJobObjectW():
-    """Create an unnamed Job Object. Returns a HANDLE (int) or 0 on failure.
-
-    Factored as a module-level indirection so tests can monkeypatch it
-    without touching ``ctypes``. Import is lazy so POSIX never loads
-    ``windll``.
-    """
-    import ctypes
-    from ctypes import wintypes
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    fn = kernel32.CreateJobObjectW
-    fn.argtypes = [ctypes.c_void_p, wintypes.LPCWSTR]
-    fn.restype = wintypes.HANDLE
-    return fn(None, None)
-
-
-def _SetInformationJobObject(handle, flags: int) -> int:
-    """Configure Job with ``LimitFlags = flags``. Returns BOOL (1/0)."""
-    import ctypes
-    from ctypes import wintypes
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-
-    class _JOBOBJECT_BASIC_LIMIT_INFORMATION(ctypes.Structure):
-        _fields_ = [
-            ("PerProcessUserTimeLimit", ctypes.c_int64),
-            ("PerJobUserTimeLimit", ctypes.c_int64),
-            ("LimitFlags", wintypes.DWORD),
-            ("MinimumWorkingSetSize", ctypes.c_size_t),
-            ("MaximumWorkingSetSize", ctypes.c_size_t),
-            ("ActiveProcessLimit", wintypes.DWORD),
-            ("Affinity", ctypes.c_void_p),
-            ("PriorityClass", wintypes.DWORD),
-            ("SchedulingClass", wintypes.DWORD),
-        ]
-
-    class _IO_COUNTERS(ctypes.Structure):
-        _fields_ = [
-            ("ReadOperationCount", ctypes.c_uint64),
-            ("WriteOperationCount", ctypes.c_uint64),
-            ("OtherOperationCount", ctypes.c_uint64),
-            ("ReadTransferCount", ctypes.c_uint64),
-            ("WriteTransferCount", ctypes.c_uint64),
-            ("OtherTransferCount", ctypes.c_uint64),
-        ]
-
-    class _JOBOBJECT_EXTENDED_LIMIT_INFORMATION(ctypes.Structure):
-        _fields_ = [
-            ("BasicLimitInformation", _JOBOBJECT_BASIC_LIMIT_INFORMATION),
-            ("IoInfo", _IO_COUNTERS),
-            ("ProcessMemoryLimit", ctypes.c_size_t),
-            ("JobMemoryLimit", ctypes.c_size_t),
-            ("PeakProcessMemoryUsed", ctypes.c_size_t),
-            ("PeakJobMemoryUsed", ctypes.c_size_t),
-        ]
-
-    fn = kernel32.SetInformationJobObject
-    fn.argtypes = [
-        wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
-    ]
-    fn.restype = wintypes.BOOL
-    info = _JOBOBJECT_EXTENDED_LIMIT_INFORMATION()
-    info.BasicLimitInformation.LimitFlags = flags
-    return fn(
-        handle,
-        _JobObjectExtendedLimitInformation,
-        ctypes.byref(info),
-        ctypes.sizeof(info),
-    )
-
-
-def _AssignProcessToJobObject(job_handle, proc_handle: int) -> int:
-    """Attach ``proc_handle`` to ``job_handle``. Returns BOOL (1/0)."""
-    import ctypes
-    from ctypes import wintypes
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    fn = kernel32.AssignProcessToJobObject
-    fn.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
-    fn.restype = wintypes.BOOL
-    return fn(job_handle, proc_handle)
-
-
 def _ensure_windows_job_handle():
-    """Lazily create + configure the launcher-owned Job. Returns handle or None.
+    """Lazily create the launcher-owned Job. Returns its handle or None.
 
-    Caches the handle in ``_windows_job_handle``. Returns ``None`` on
-    any failure; caller is expected to log and continue (best-effort
-    per spec FR-4).
+    Caches the handle in ``_windows_job_handle``. ``None`` on any
+    failure (``win_job`` logs why); the caller continues (best-effort
+    per spec FR-4) and the next spawn tries again.
     """
     global _windows_job_handle
     if _windows_job_handle is not None:
         return _windows_job_handle
-    try:
-        handle = _CreateJobObjectW()
-    except Exception as exc:
-        logger.warning(
-            "CreateJobObjectW raised (%s); Caddy orphan prevention "
-            "disabled.", exc,
-        )
-        return None
-    if not handle:
-        logger.warning(
-            "CreateJobObjectW returned NULL; Caddy orphan prevention "
-            "disabled.",
-        )
-        return None
-    try:
-        ok = _SetInformationJobObject(
-            handle, _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-        )
-    except Exception as exc:
-        logger.warning(
-            "SetInformationJobObject raised (%s); Caddy orphan "
-            "prevention disabled.", exc,
-        )
-        return None
-    if not ok:
-        logger.warning(
-            "SetInformationJobObject returned 0; Caddy orphan "
-            "prevention disabled.",
-        )
+    handle = win_job.create_job()
+    if handle is None:
+        logger.warning("Caddy orphan prevention disabled (no Job Object).")
         return None
     _windows_job_handle = handle
     return handle
@@ -196,28 +89,8 @@ def _attach_to_windows_job(proc: subprocess.Popen) -> None:
     job_handle = _ensure_windows_job_handle()
     if job_handle is None:
         return
-
-    # proc._handle is a _winapi.Handle on Windows; int() yields the raw
-    # HANDLE value that ctypes can pass straight to the Win32 call.
-    try:
-        proc_handle = int(proc._handle)
-    except Exception as exc:
-        logger.warning("Cannot read Caddy process handle: %s", exc)
-        return
-
-    try:
-        ok = _AssignProcessToJobObject(job_handle, proc_handle)
-    except Exception as exc:
-        logger.warning(
-            "AssignProcessToJobObject raised (%s); Caddy will not be "
-            "killed automatically when launcher exits.", exc,
-        )
-        return
-    if not ok:
-        logger.warning(
-            "AssignProcessToJobObject returned 0; Caddy will not be "
-            "killed automatically when launcher exits.",
-        )
+    if not win_job.assign_process(job_handle, proc):
+        logger.warning("Caddy will not be killed automatically when launcher exits.")
 
 
 def spawn(

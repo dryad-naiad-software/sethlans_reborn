@@ -19,7 +19,7 @@ from pathlib import Path
 from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 
-from ..constants import AssetSourceType, Renderer
+from ..constants import AssetSourceType, CyclesFeatureSet, RenderEngine, RenderSettings, Renderer
 from ..models import SupportedBlenderVersion
 from .base import RendererStrategy
 
@@ -32,6 +32,34 @@ ARCHIVE_FIELDS = (
     'overlay_path', 'overlay_sha256',
 )
 _SUPPORTED_FEATURES = frozenset({'tiled_job', 'animation'})
+# A job update touching any of these re-derives ``cycles.feature_set`` (review m1).
+_FEATURE_SET_KEYS = frozenset({'cycles_feature_set', 'blender_version', 'asset', 'render_engine', 'render_settings'})
+_KEY = RenderSettings.CYCLES_FEATURE_SET
+
+
+def feature_set_settings(attrs, instance):
+    """``render_settings`` with ``cycles.feature_set`` as the job's fields say (SC-FM-3, #244, review m1).
+
+    The tiled-job and animation views' rule: no key on Blender 5.0 and
+    later (a raw one is removed too), the job's value for a Cycles job that
+    is not ``SCENE``, else the settings as they are. On an update, a key
+    equal to the job's old non-``SCENE`` value is the one this rule put
+    there, so it is removed first and derived again.
+    """
+    from ..serializers.validation_utils import blender_has_cycles_feature_set, effective_blender_version
+
+    def value(name, default):
+        return attrs.get(name, getattr(instance, name, default))
+    settings = dict(value('render_settings', None) or {})
+    old = getattr(instance, 'cycles_feature_set', CyclesFeatureSet.SCENE)
+    if old != CyclesFeatureSet.SCENE and settings.get(_KEY) == old:
+        settings.pop(_KEY)
+    feature_set = value('cycles_feature_set', CyclesFeatureSet.SCENE)
+    if not blender_has_cycles_feature_set(effective_blender_version(attrs, instance)):
+        settings.pop(_KEY, None)
+    elif value('render_engine', RenderEngine.CYCLES) == RenderEngine.CYCLES and feature_set != CyclesFeatureSet.SCENE:
+        settings[_KEY] = feature_set
+    return settings
 
 
 class BlenderStrategy(RendererStrategy):
@@ -101,9 +129,23 @@ class BlenderStrategy(RendererStrategy):
         job_serializers.validate_output_pattern_extension(attrs)
         # #244: no experimental feature set on Blender 5.0 and later.
         validate_cycles_feature_set(attrs, instance)
+        if instance is not None and _FEATURE_SET_KEYS & attrs.keys():
+            # Review m1: an update never leaves a stale feature-set key behind.
+            settings = feature_set_settings(attrs, instance)
+            if settings != attrs.get('render_settings', instance.render_settings):
+                attrs['render_settings'] = settings
         return attrs
 
     def prepare_job_create(self, validated, asset):
+        """A Cycles job with a feature set other than ``SCENE`` sends it (Blender scenes SC-FM-3).
+
+        As the tiled-job and animation views do for their child jobs; never
+        on Blender 5.0 and later (#244; a raw key is removed, review m1),
+        and never for ``SCENE`` (:func:`feature_set_settings`).
+        """
+        settings = feature_set_settings(validated, None)
+        if settings != (validated.get('render_settings') or {}):
+            validated['render_settings'] = settings
         return validated
 
     def poll_q(self, params, worker=None):

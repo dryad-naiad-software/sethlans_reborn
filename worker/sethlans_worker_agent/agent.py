@@ -109,6 +109,10 @@ def main(argv=None):
     # a no-op unless SETHLANS_UNREAL_ENABLED (NF-6). Guarded: never raises.
     from sethlans_worker_agent import unreal_bridge
     unreal_bridge.startup()
+    # Blender scene cache (SC-WK-1/2): owner lock, recovery and the start-up clean before the
+    # first poll; when it cannot be opened, no Blender job is polled and a thread retries. Never raises.
+    from sethlans_worker_agent import scene_cache
+    scene_cache.startup(stop_event=_shutdown_event)
 
     worker_id = None
 

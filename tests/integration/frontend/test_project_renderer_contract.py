@@ -143,14 +143,15 @@ class TestAssetInterface:
         _assert_blender_project(rows[asset.pk]["project_details"], project_ts, default_version)
         _assert_unreal_project(rows[unreal_asset.pk]["project_details"], project_ts)
 
-    def test_shared_project_blend_file_is_null(self, admin_client, asset, unreal_asset):
+    def test_blend_file_is_never_read_back(self, admin_client, asset, unreal_asset):
+        """Blender scenes SC-UP-3: ``blend_file`` is write-only (a scene has no URL). The TypeScript
+        ``Asset`` still declares it, nullable, until chunk 4 drops it (SC-FM-6)."""
         asset_ts = _interface(ASSET_TS, "Asset")
         resp = admin_client.get("/api/assets/")
         rows = {row["id"]: row for row in resp.json()}
 
-        assert rows[unreal_asset.pk]["blend_file"] is None
+        assert "blend_file" not in rows[unreal_asset.pk] and "blend_file" not in rows[asset.pk]
         assert "| null" in asset_ts["blend_file"]
-        assert isinstance(rows[asset.pk]["blend_file"], str)
 
 
 @pytest.mark.django_db

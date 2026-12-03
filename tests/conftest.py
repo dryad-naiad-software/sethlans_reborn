@@ -20,3 +20,25 @@ def _no_real_screen_read(monkeypatch):
     from sethlans_worker_agent.cards import screens
     monkeypatch.setattr(screens, '_platform_marks', lambda platform_name, inventory: None)
     yield
+
+
+@pytest.fixture(scope='session', autouse=True)
+def _scene_folders(tmp_path_factory):
+    """Scene files and upload temporaries of this session go to a temporary folder (Blender scenes SC-UP-2/3).
+
+    Without it, an in-process upload or the start sweep's upload-folder
+    step would use the source tree's ``manager/scenes`` and
+    ``manager/upload-tmp``. A test may still point either elsewhere with the
+    ``settings`` fixture.
+    """
+    # Set on the settings themselves, not with ``override_settings``: its holder would hide
+    # ``settings.SETTINGS_MODULE`` (None) for the whole session (setup mode's settings guard reads it).
+    from django.conf import settings
+    root = tmp_path_factory.mktemp('scene-roots')
+    (root / 'upload-tmp').mkdir()  # the settings make it at import; Django needs it to exist
+    saved = settings.SCENE_ROOT, settings.FILE_UPLOAD_TEMP_DIR
+    settings.SCENE_ROOT, settings.FILE_UPLOAD_TEMP_DIR = root / 'scenes', str(root / 'upload-tmp')
+    try:
+        yield
+    finally:
+        settings.SCENE_ROOT, settings.FILE_UPLOAD_TEMP_DIR = saved

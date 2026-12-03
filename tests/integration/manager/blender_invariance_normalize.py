@@ -43,6 +43,9 @@ NEW_KEYS_BY_KIND = {
     'asset': frozenset({
         'source_type', 'archive_path', 'uproject_path', 'archive_sha256',
         'overlay_path', 'overlay_sha256',
+        # Blender scenes SC-AS-1: the scene columns (read-only).
+        'scene_kind', 'scene_sha256', 'scene_size', 'file_name', 'blend_path', 'blend_candidates',
+        'scene_status', 'scene_info', 'scene_error',
     }),
     'job': frozenset({
         'renderer', 'engine_build', 'routing_note', 'unreal_kind',

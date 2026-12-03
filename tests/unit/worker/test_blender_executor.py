@@ -12,6 +12,7 @@ from sethlans_worker_agent.blender_executor import (
     _last_output_lines,
     _output_lock,
 )
+from tests.unit.worker._scene_fake import fake_scene
 
 
 class TestGetLastOutputLine:
@@ -40,10 +41,7 @@ class TestCommandConstruction:
     def test_single_frame_uses_f_flag(self, mocker, tmp_path):
         """Verify single-frame jobs use -f flag."""
         # We mock everything to prevent actual subprocess execution.
-        mocker.patch(
-            'sethlans_worker_agent.asset_manager.ensure_asset_is_available',
-            return_value=str(tmp_path / 'scene.blend')
-        )
+        fake_scene(mocker, tmp_path / 'scene.blend')
         mocker.patch(
             'sethlans_worker_agent.tool_manager.tool_manager_instance'
             '.get_blender_executable_path',
@@ -144,10 +142,7 @@ class TestCommandConstruction:
 
     def test_frame_range_uses_animation_flags(self, mocker, tmp_path):
         """Verify multi-frame jobs use -s/-e/-a flags."""
-        mocker.patch(
-            'sethlans_worker_agent.asset_manager.ensure_asset_is_available',
-            return_value=str(tmp_path / 'scene.blend')
-        )
+        fake_scene(mocker, tmp_path / 'scene.blend')
         mocker.patch(
             'sethlans_worker_agent.tool_manager.tool_manager_instance'
             '.get_blender_executable_path',

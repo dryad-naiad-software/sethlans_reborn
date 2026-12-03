@@ -201,22 +201,27 @@ class TestLibPathCleanupByPlatform:
 
 
 class TestExecutorUsesEnvCleanup:
-    """blender_executor and blender_thumbnail pass env and cwd."""
+    """The render's and the thumbnail's Popen pass env and cwd.
+
+    The render's Popen moved from blender_executor.py to blender_run.py
+    (Blender scenes SC-WK-4 split); ``blend_path`` there is the job's
+    work-copy ``.blend`` (SC-WK-9), so cwd is the folder holding it and
+    relative ``//`` paths resolve inside the work copy.
+    """
 
     def test_executor_popen_kwargs_include_env_key(self):
-        """blender_executor.py's Popen kwargs include 'env'."""
-        import sethlans_worker_agent.blender_executor as mod
+        """blender_run.py's Popen kwargs include 'env'."""
+        import sethlans_worker_agent.blender_run as mod
         with open(mod.__file__) as f:
             source = f.read()
-        assert 'env_cleanup.clean_env_for_blender' in source
-        assert '"env": env_cleanup.clean_env_for_blender' in source
+        assert '"env": env_cleanup.clean_env_for_blender(blend_path)' in source
 
     def test_executor_popen_kwargs_include_cwd(self):
-        """blender_executor.py's Popen kwargs include 'cwd'."""
-        import sethlans_worker_agent.blender_executor as mod
+        """blender_run.py's Popen kwargs include 'cwd' (the work copy's .blend folder)."""
+        import sethlans_worker_agent.blender_run as mod
         with open(mod.__file__) as f:
             source = f.read()
-        assert '"cwd": os.path.dirname(local_blend_file_path)' in source
+        assert '"cwd": os.path.dirname(blend_path)' in source
 
     def test_thumbnail_popen_kwargs_include_env_key(self):
         """blender_thumbnail.py's Popen kwargs include 'env'."""

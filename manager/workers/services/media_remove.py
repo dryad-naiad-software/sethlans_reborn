@@ -2,7 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Safe removal of folders and files under ``MEDIA_ROOT`` (#393).
+Safe removal of folders and files under ``MEDIA_ROOT`` (#393), and of
+scene folders and files under ``SCENE_ROOT`` with the same rules (Blender
+scenes SC-UP-10: ``remove_scene_folder``, ``remove_scene_file``).
 
 The path is built from the real ``MEDIA_ROOT`` and the given names and is
 never resolved.  Before anything is removed:
@@ -34,6 +36,7 @@ import logging
 import os
 import shutil
 import stat
+import uuid
 
 from django.conf import settings
 
@@ -50,19 +53,19 @@ def _plain(name):
     return text
 
 
-def _checked(names):
-    """The unresolved absolute path of ``names`` under the real ``MEDIA_ROOT``, or ``ValueError``."""
+def _checked(names, root_setting='MEDIA_ROOT'):
+    """The unresolved absolute path of ``names`` under the real root (``MEDIA_ROOT``), or ``ValueError``."""
     names = [_plain(name) for name in names]
     if not names:
         raise ValueError("No name given.")
-    root = os.path.realpath(settings.MEDIA_ROOT)
+    root = os.path.realpath(getattr(settings, root_setting))
     path = os.path.join(root, *names)
     if len(names) == 1:
         expected_parent = root
     else:
         store = os.path.realpath(os.path.join(root, names[0]))
         if store == root or os.path.commonpath([root, store]) != root:
-            raise ValueError(f"Storage folder {names[0]!r} does not resolve to a folder below MEDIA_ROOT.")
+            raise ValueError(f"Storage folder {names[0]!r} does not resolve to a folder below {root_setting}.")
         expected_parent = os.path.join(store, *names[1:-1])
     # normcase: a name whose letter case differs from the disk is no link on a case-insensitive file system.
     if os.path.normcase(os.path.realpath(os.path.dirname(path))) != os.path.normcase(expected_parent):
@@ -99,8 +102,8 @@ def _lstat(path, shown):
         return None, False
 
 
-def _rmtree(path, shown):
-    root = os.path.realpath(settings.MEDIA_ROOT)
+def _rmtree(path, shown, root_setting='MEDIA_ROOT'):
+    root = os.path.realpath(getattr(settings, root_setting))
 
     def onexc(_func, failed, exc):
         try:
@@ -116,6 +119,20 @@ def _rmtree(path, shown):
     return not os.path.lexists(path)
 
 
+def _remove_folder(names, root_setting):
+    path = _checked(names, root_setting)
+    shown = '/'.join(str(name) for name in names)
+    status, gone = _lstat(path, shown)
+    if status is None:
+        return gone
+    if _is_link(path, status):
+        return _remove_link(path, shown)
+    if not stat.S_ISDIR(status.st_mode):
+        logger.warning("Not removing %s: it is not a folder.", shown)
+        return False
+    return _rmtree(path, shown, root_setting)
+
+
 def remove_folder(root_name, *parts):
     """Remove ``MEDIA_ROOT/<root_name>/<parts...>``; returns whether it is gone.
 
@@ -126,18 +143,20 @@ def remove_folder(root_name, *parts):
         ValueError: a name is not a plain name, or the path resolves outside
             its storage folder.
     """
-    names = (root_name, *parts)
-    path = _checked(names)
-    shown = '/'.join(str(name) for name in names)
-    status, gone = _lstat(path, shown)
-    if status is None:
-        return gone
-    if _is_link(path, status):
-        return _remove_link(path, shown)
-    if not stat.S_ISDIR(status.st_mode):
-        logger.warning("Not removing %s: it is not a folder.", shown)
-        return False
-    return _rmtree(path, shown)
+    return _remove_folder((root_name, *parts), 'MEDIA_ROOT')
+
+
+def remove_scene_folder(project_id):
+    """Remove ``SCENE_ROOT/<project uuid>`` (Blender scenes SC-UP-10); returns whether it is gone.
+
+    ``remove_folder``'s rules with ``SCENE_ROOT`` as the root: the parent's
+    ``realpath`` must be the real ``SCENE_ROOT``, and a link or junction
+    there is removed as a link only.
+
+    Raises:
+        ValueError: ``project_id`` is not a UUID.
+    """
+    return _remove_folder((str(uuid.UUID(str(project_id))),), 'SCENE_ROOT')
 
 
 def media_path(name):
@@ -177,7 +196,7 @@ def remove_empty_folder(name):
     return True
 
 
-def remove_file(name):
+def remove_file(name, root_setting='MEDIA_ROOT'):
     """Remove the stored file ``name`` (a storage name, ``/``-separated); returns whether it is gone.
 
     A link or junction there is removed as a link only.  A real folder there
@@ -188,7 +207,7 @@ def remove_file(name):
             outside its storage folder.
     """
     names = str(name).split('/')
-    path = _checked(names)
+    path = _checked(names, root_setting)
     shown = '/'.join(names)
     status, gone = _lstat(path, shown)
     if status is None:
@@ -206,3 +225,16 @@ def remove_file(name):
         logger.warning("Could not remove %s: %s", shown, exc.__class__.__name__)
         return False
     return True
+
+
+def remove_scene_file(name):
+    """Remove the scene file ``name`` (a ``SceneStorage`` name, ``<project uuid>/<file>``) under ``SCENE_ROOT``.
+
+    ``remove_file``'s rules with ``SCENE_ROOT`` as the root (Blender scenes
+    SC-UP-10); returns whether it is gone.
+
+    Raises:
+        ValueError: a name part is not a plain name, or the path resolves
+            outside its project folder.
+    """
+    return remove_file(name, 'SCENE_ROOT')

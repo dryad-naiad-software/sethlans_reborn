@@ -13,7 +13,7 @@ the fake OS card list is joined with the cached Blender list by
 ``compute_capacity_profile`` builds the slots. Only the OS probe, the
 Blender detection cache, the saved file and the CPU count are faked.
 
-``FakeBlender`` replaces ``subprocess.Popen`` inside ``blender_executor``.
+``FakeBlender`` replaces ``subprocess.Popen`` inside ``blender_run``.
 It runs the generated render script against the fake ``bpy`` of
 ``tests/unit/worker/_fake_bpy.py`` and records which device entries the
 script switched on, then writes the output file and exits 0.
@@ -28,13 +28,14 @@ import sys
 import threading
 from types import ModuleType, SimpleNamespace
 
-from sethlans_worker_agent import api_handler, asset_manager, blender_executor, config
+from sethlans_worker_agent import api_handler, blender_run, config
 from sethlans_worker_agent import config_compute, job_processor
 from sethlans_worker_agent.cards import inventory, os_probe, startup_log
 from sethlans_worker_agent.cards.os_probe import OsCard
 from sethlans_worker_agent.tool_manager import tool_manager_instance
 
 from tests.unit.worker._fake_bpy import FakePrefs, make_scene
+from tests.unit.worker._scene_fake import fake_scene
 
 # Three cards of one family; card B sits between the two that tests tick.
 _CARDS = (
@@ -112,7 +113,7 @@ class _FakeProcess:
 
 
 class FakeBlender:
-    """Stands in for ``subprocess.Popen`` in ``blender_executor``.
+    """Stands in for ``subprocess.Popen`` in ``blender_run``.
 
     ``runs`` maps job id to ``{'command', 'enabled', 'device', 'compute_type'}``
     where ``enabled`` lists the ``(type, id)`` entries left switched on.
@@ -169,16 +170,16 @@ def install_render_path(mocker, monkeypatch, tmp_path, overlap=0):
     mocker.patch.object(config, 'WORKER_TEMP_DIR', str(tmp_path / 'temp'))
     mocker.patch.object(config, 'WORKER_OUTPUT_DIR', str(tmp_path / 'output'))
     mocker.patch.object(config, 'IDLE_DETECTION_ENABLED', False)
-    mocker.patch.object(asset_manager, 'ensure_asset_is_available', return_value=str(blend))
+    fake_scene(mocker, blend)  # the job's scene scope (Blender scenes SC-WK-3)
     # The job path only looks up installed versions (BS-WK-11): report the job's version as installed.
     mocker.patch.object(tool_manager_instance, 'get_blender_executable_path', return_value='fake-blender')
     mocker.patch.object(tool_manager_instance, 'acquire_version')
     mocker.patch.object(tool_manager_instance, 'release_version')
     blender = FakeBlender(monkeypatch, overlap=overlap)
     popen = mocker.Mock(side_effect=blender.popen)
-    # Only blender_executor's view of subprocess changes; other code keeps the real Popen.
+    # Only blender_run's view of subprocess changes; other code keeps the real Popen.
     fake_subprocess = SimpleNamespace(Popen=popen, PIPE=subprocess.PIPE, TimeoutExpired=subprocess.TimeoutExpired)
-    mocker.patch.object(blender_executor, 'subprocess', fake_subprocess)
+    mocker.patch.object(blender_run, 'subprocess', fake_subprocess)
     api = {
         'poll': mocker.patch.object(api_handler, 'poll_for_available_jobs', return_value=[]),
         'claim': mocker.patch.object(api_handler, 'claim_job', return_value=True),

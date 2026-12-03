@@ -76,7 +76,7 @@ class TestVersionChange:
 
     @pytest.mark.parametrize('kind', ALL_KINDS)
     def test_5x_to_4x_override_keeps_supported(self, admin_client, asset52, kind):
-        pk = created_pk(post(admin_client, kind, asset52))
+        pk = created_pk(post(admin_client, kind, asset52, cycles_feature_set='SUPPORTED'))
         resp = patch(admin_client, kind, pk, {'blender_version': version('4.2').pk})
         assert resp.status_code == 200, resp.data
         assert _pair(kind, pk) == ('SUPPORTED', '4.2')
@@ -94,7 +94,8 @@ class TestFeatureSetChange:
 
     @pytest.mark.parametrize('kind', ALL_KINDS)
     def test_experimental_on_5x_job_version_row_refused(self, admin_client, asset, kind):
-        pk = created_pk(post(admin_client, kind, asset, blender_version=version('5.0').pk))
+        pk = created_pk(post(admin_client, kind, asset, blender_version=version('5.0').pk,
+                             cycles_feature_set='SUPPORTED'))
         resp = patch(admin_client, kind, pk, {'cycles_feature_set': 'EXPERIMENTAL'})
         assert feature_set_error(resp) == expected_message('5.0')
         assert _pair(kind, pk) == ('SUPPORTED', '5.0')

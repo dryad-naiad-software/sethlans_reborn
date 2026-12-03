@@ -71,6 +71,7 @@ class InsufficientDiskError(ArchiveError):
     """A disk reservation does not fit even after eviction (FR-PA-11)."""
 
     def __init__(self, need: int, available: int, budget: int):
+        self.need, self.available, self.budget = need, max(available, 0), budget  # bytes (Blender scenes SC-WK-5)
         gib = 1024 ** 3
         super().__init__(
             f"Insufficient local disk for Unreal project cache: need {need / gib:.1f} GiB, "

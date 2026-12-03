@@ -60,7 +60,7 @@ class TiledJob(models.Model):
     )
     render_engine = models.CharField(max_length=50, choices=RenderEngine.choices, default=RenderEngine.CYCLES)
     render_device = models.CharField(max_length=10, choices=RenderDevice.choices, default=RenderDevice.ANY)
-    cycles_feature_set = models.CharField(max_length=50, choices=CyclesFeatureSet.choices, default=CyclesFeatureSet.SUPPORTED)
+    cycles_feature_set = models.CharField(max_length=50, choices=CyclesFeatureSet.choices, default=CyclesFeatureSet.SCENE)
     render_settings = models.JSONField(default=dict, blank=True, help_text="Global render settings for all tiles.")
     total_render_time_seconds = models.IntegerField(default=0)
     output_file = models.FileField(upload_to=tiled_job_output_upload_path, null=True, blank=True,
@@ -154,7 +154,7 @@ class Job(models.Model):
         db_index=True,
     )
     cycles_feature_set = models.CharField(
-        max_length=50, choices=CyclesFeatureSet.choices, default=CyclesFeatureSet.SUPPORTED,
+        max_length=50, choices=CyclesFeatureSet.choices, default=CyclesFeatureSet.SCENE,
     )
     render_settings = models.JSONField(
         default=dict, blank=True,

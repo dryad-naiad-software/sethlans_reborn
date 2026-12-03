@@ -64,6 +64,9 @@ NOT_ASSIGNED = 'no_longer_assigned'
 # The job's exact Blender version is not installed (BS-WK-11): handed back
 # with this yield reason, counted by the manager like a hardware change.
 BLENDER_VERSION_MISSING = 'blender_version_missing'
+# The job's cached scene changed during the job (Blender scenes SC-WK-4): output deleted,
+# handed back with this yield reason, counted like a missing Blender version.
+SCENE_CHANGED = 'scene_changed'
 CANCELED = 'canceled'
 STOP_WAIT_SECONDS = 10
 STOPPED_MESSAGE = "Stopped by the worker."

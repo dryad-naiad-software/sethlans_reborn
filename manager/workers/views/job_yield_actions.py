@@ -14,11 +14,13 @@ VALID_STATUS_TRANSITIONS — it is only permitted through this
 dedicated endpoint.
 
 Counting (#246, #247): a yield is not a failure, so it does not count
-against the auto-requeue limit, except ``worker_hardware_changed`` and
-``blender_version_missing``: they go through ``requeue_or_fail`` (shared
-``auto_requeue_count``, ERROR above the limit). A scene that itself resets
-the GPU driver reads as a hardware change, and a job whose exact Blender
-version no worker has installed would otherwise be handed back for ever.
+against the auto-requeue limit, except ``worker_hardware_changed``,
+``blender_version_missing`` and ``scene_changed``: they go through
+``requeue_or_fail`` (shared ``auto_requeue_count``, ERROR above the limit).
+A scene that itself resets the GPU driver reads as a hardware change, a job
+whose exact Blender version no worker has installed would otherwise be
+handed back for ever, and so would a job whose scene keeps changing on the
+worker during the render (Blender scenes SC-WK-4).
 
 Old process (#247): a hand-back that carries a ``worker_boot_id`` other
 than the worker's current one comes from a process that has since been
@@ -44,11 +46,14 @@ logger = logging.getLogger(__name__)
 
 HARDWARE_CHANGED_MESSAGE = "Auto-requeued: worker hardware changed"
 BLENDER_VERSION_MISSING_MESSAGE = "Auto-requeued: Blender version missing on worker"
+# Blender scenes SC-WK-4: the worker's cached scene changed during the job.
+SCENE_CHANGED_MESSAGE = "Auto-requeued: scene changed on worker"
 
 # Counted hand-backs: reason -> requeue message (auto_requeue_count).
 COUNTED_REASONS = {
     YieldReason.WORKER_HARDWARE_CHANGED: HARDWARE_CHANGED_MESSAGE,
     YieldReason.BLENDER_VERSION_MISSING: BLENDER_VERSION_MISSING_MESSAGE,
+    YieldReason.SCENE_CHANGED: SCENE_CHANGED_MESSAGE,
 }
 
 

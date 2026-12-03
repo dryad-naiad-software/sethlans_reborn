@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import logging
+from functools import partial
 
 from django.db import transaction
 from django_filters.rest_framework import DjangoFilterBackend
@@ -12,11 +13,24 @@ from rest_framework.parsers import FileUploadParser, MultiPartParser
 
 from ..models import Asset, Job
 from ..renderers import UnsupportedRendererError, strategy_for_source_type
+from ..services import media_remove
 from ..services.delete_locks import lock_for_delete
 from ..permissions import IsAdminOrWorkerReadOnly
 from ..serializers import AssetSerializer
+from .asset_scene_actions import AssetSceneActionsMixin
 
 logger = logging.getLogger(__name__)
+
+
+def remove_deleted_scene(name):
+    """Remove a deleted asset's scene file (review D-M5); never raises, the start sweep is the fallback."""
+    try:
+        gone = media_remove.remove_scene_file(name)
+    except (OSError, ValueError) as exc:
+        logger.warning("Not removing a deleted asset's scene file: %s", exc.__class__.__name__)
+        return
+    if not gone:
+        logger.warning("A deleted asset's scene file stays until the next start sweep.")
 
 
 @extend_schema_view(
@@ -27,13 +41,16 @@ logger = logging.getLogger(__name__)
     partial_update=extend_schema(tags=['Management UI']),
     destroy=extend_schema(tags=['Management UI']),
 )
-class AssetViewSet(viewsets.ModelViewSet):
+class AssetViewSet(AssetSceneActionsMixin, viewsets.ModelViewSet):
     """
-    API endpoint for uploading and managing .blend file assets.
-    Assets are uploaded as multipart/form-data.
+    API endpoint for uploading and managing scene assets (a .blend or a .zip
+    holding one, Blender scenes SC-UP) and shared-project assets.
+    Scenes are uploaded as multipart/form-data, streamed to disk and hashed
+    on the way (#269); see ``AssetSceneActionsMixin`` for the scene actions.
     """
     permission_classes = [IsAdminOrWorkerReadOnly]
-    queryset = Asset.objects.all()
+    # #430: the nested project and its Blender version in the same query (no N+1 on the list).
+    queryset = Asset.objects.select_related('project__blender_version')
     serializer_class = AssetSerializer
     parser_classes = (MultiPartParser, FileUploadParser)
     filter_backends = [DjangoFilterBackend]
@@ -49,18 +66,27 @@ class AssetViewSet(viewsets.ModelViewSet):
         (``delete_locks.lock_for_delete``), before Django's delete collector
         runs.  An asset whose project was deleted meanwhile deletes nothing.
         Assets without measurements keep the plain delete.
+
+        A scene file (up to 10 GiB) is removed once the delete commits, not
+        only by the next start sweep (review D-M5); a failure, such as a file
+        in use on Windows, is logged and left to the sweep.
         """
         try:
             strategy = strategy_for_source_type(instance.source_type)
         except UnsupportedRendererError:
             strategy = None
-        if strategy is None or not strategy.supports('pilot_measurement'):
-            return super().perform_destroy(instance)
+        scene_name = instance.blend_file.name if instance.blend_file else ''
         with transaction.atomic():
+            if strategy is None or not strategy.supports('pilot_measurement'):
+                instance.delete()
             # ``project_id``, never the lazy ``instance.project``: a project
             # deleted meanwhile is found under the lock (``lock_for_delete``).
-            if lock_for_delete(strategy, instance.project_id, Job.objects.filter(asset=instance), asset=instance):
+            elif lock_for_delete(strategy, instance.project_id, Job.objects.filter(asset=instance), asset=instance):
                 instance.delete()
+            else:
+                return None
+            if scene_name:
+                transaction.on_commit(partial(remove_deleted_scene, scene_name), robust=True)
         return None
 
     def create(self, request, *args, **kwargs):

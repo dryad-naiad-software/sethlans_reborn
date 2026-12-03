@@ -107,8 +107,9 @@ class TestUnrealStrategy:
         return {'start_frame': 1, 'end_frame': 1, 'output_file_pattern': 'out/f_####.png',
                 'render_settings': dict(UNREAL_SETTINGS), **extra}
 
-    @pytest.mark.parametrize('extra', [{}, {'cycles_feature_set': SUP}])
-    def test_create_with_supported_or_omitted_passes(self, unreal, extra):
+    # The default an Unreal job may send unchanged is SCENE (Blender scenes SC-FM-3).
+    @pytest.mark.parametrize('extra', [{}, {'cycles_feature_set': CyclesFeatureSet.SCENE}])
+    def test_create_with_default_or_omitted_passes(self, unreal, extra):
         attrs = self._create_attrs(**extra)
         assert unreal.validate_job(attrs, MagicMock(), None) is attrs
 
@@ -125,7 +126,7 @@ class TestUnrealStrategy:
 
     def test_does_not_run_blender_version_rule(self, unreal, mocker):
         spy = mocker.patch.object(validation_utils, 'validate_cycles_feature_set')
-        unreal.validate_job(self._create_attrs(cycles_feature_set=SUP), MagicMock(), None)
+        unreal.validate_job(self._create_attrs(cycles_feature_set=CyclesFeatureSet.SCENE), MagicMock(), None)
         spy.assert_not_called()
 
 

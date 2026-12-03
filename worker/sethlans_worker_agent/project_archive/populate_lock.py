@@ -56,6 +56,11 @@ class PopulateLocks:
         with self._dict_lock:
             return len(self._locks)
 
+    def pins(self) -> frozenset:
+        """Pins whose populate lock is held or awaited (being filled); shared eviction skips them."""
+        with self._dict_lock:
+            return frozenset(self._locks)
+
     @contextmanager
     def hold(self, pin: str, abort: Abort = NEVER) -> Iterator[None]:
         """Hold the populate lock for ``pin``; waiting checks ``abort`` every poll."""

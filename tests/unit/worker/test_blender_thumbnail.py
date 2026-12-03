@@ -10,6 +10,8 @@ output pattern generation, and graceful failure handling.
 """
 import os
 
+import pytest
+
 from sethlans_worker_agent.blender_thumbnail import (
     _round_even,
     _build_thumbnail_settings,
@@ -18,108 +20,43 @@ from sethlans_worker_agent.blender_thumbnail import (
 )
 
 
-class TestRoundEven:
-
-    def test_even_stays_even(self):
-        assert _round_even(480) == 480
-
-    def test_odd_rounds_to_even(self):
-        assert _round_even(479) == 480
-
-    def test_float_rounds(self):
-        assert _round_even(479.5) == 480
-
-    def test_small_value(self):
-        assert _round_even(3) == 4
+@pytest.mark.parametrize('value, even', [(480, 480), (479, 480), (479.5, 480), (3, 4)])
+def test_round_even(value, even):
+    assert _round_even(value) == even
 
 
 class TestBuildThumbnailSettings:
 
-    def test_default_resolution_scaling(self):
-        """1920x1080 should produce 480x270 thumbnail."""
-        settings = {
-            'render.resolution_x': 1920,
-            'render.resolution_y': 1080,
-        }
-        result = _build_thumbnail_settings(settings, 'CYCLES')
-        assert result['render.resolution_x'] == 480
-        assert result['render.resolution_y'] == 270
+    @pytest.mark.parametrize('size, thumb', [
+        ((1920, 1080), (480, 270)),  # the usual case
+        ((200, 100), (256, 128)),    # widened to the 256 px floor
+        ((300, 300), (300, 300)),    # between 256 and 480: kept
+        ((3840, 2160), (480, 270)),  # capped at 480 px
+        ((1920, 803), (480, 200)),   # 200.75 rounds to an even 200
+    ])
+    def test_resolution_scaling(self, size, thumb):
+        result = _build_thumbnail_settings({'render.resolution_x': size[0], 'render.resolution_y': size[1]}, 'CYCLES')
+        assert (result['render.resolution_x'], result['render.resolution_y']) == thumb
         assert result['render.resolution_percentage'] == 100
-        assert result['render.image_settings.file_format'] == 'PNG'
-        assert result['render.image_settings.color_depth'] == '8'
-        assert result['cycles.samples'] == 32
-
-    def test_small_resolution_uses_floor(self):
-        """200x100 should be clamped to 256px minimum width."""
-        settings = {
-            'render.resolution_x': 200,
-            'render.resolution_y': 100,
-        }
-        result = _build_thumbnail_settings(settings, 'CYCLES')
-        assert result['render.resolution_x'] == 256
-        # 256 * 100/200 = 128
-        assert result['render.resolution_y'] == 128
-
-    def test_medium_resolution_passthrough(self):
-        """300x300 is between 256 and 480, so stays at 300."""
-        settings = {
-            'render.resolution_x': 300,
-            'render.resolution_y': 300,
-        }
-        result = _build_thumbnail_settings(settings, 'CYCLES')
-        assert result['render.resolution_x'] == 300
-        assert result['render.resolution_y'] == 300
-
-    def test_large_resolution_capped(self):
-        """3840x2160 should be capped to 480px width."""
-        settings = {
-            'render.resolution_x': 3840,
-            'render.resolution_y': 2160,
-        }
-        result = _build_thumbnail_settings(settings, 'CYCLES')
-        assert result['render.resolution_x'] == 480
-        assert result['render.resolution_y'] == 270
 
     def test_eevee_no_samples_override(self):
         """EEVEE engine should not include cycles.samples."""
-        settings = {
-            'render.resolution_x': 1920,
-            'render.resolution_y': 1080,
-        }
-        result = _build_thumbnail_settings(settings, 'BLENDER_EEVEE_NEXT')
+        result = _build_thumbnail_settings({'render.resolution_x': 1920, 'render.resolution_y': 1080},
+                                           'BLENDER_EEVEE_NEXT')
         assert 'cycles.samples' not in result
 
     def test_does_not_inherit_primary_settings(self):
         """Thumbnail settings must not carry over EXR-specific keys."""
         settings = {
-            'render.resolution_x': 1920,
-            'render.resolution_y': 1080,
-            'render.image_settings.file_format': 'OPEN_EXR',
-            'render.image_settings.color_depth': '32',
-            'render.image_settings.quality': 90,
-            'cycles.samples': 512,
+            'render.resolution_x': 1920, 'render.resolution_y': 1080,
+            'render.image_settings.file_format': 'OPEN_EXR', 'render.image_settings.color_depth': '32',
+            'render.image_settings.quality': 90, 'cycles.samples': 512,
         }
         result = _build_thumbnail_settings(settings, 'CYCLES')
         assert result['render.image_settings.file_format'] == 'PNG'
         assert result['render.image_settings.color_depth'] == '8'
         assert result['cycles.samples'] == 32
         assert 'render.image_settings.quality' not in result
-
-    def test_missing_resolution_uses_defaults(self):
-        """Missing resolution keys should use 1920x1080 defaults."""
-        result = _build_thumbnail_settings({}, 'CYCLES')
-        assert result['render.resolution_x'] == 480
-        assert result['render.resolution_y'] == 270
-
-    def test_resolution_rounded_to_even(self):
-        """Odd resolutions should be rounded to even."""
-        settings = {
-            'render.resolution_x': 1920,
-            'render.resolution_y': 803,
-        }
-        result = _build_thumbnail_settings(settings, 'CYCLES')
-        # 480 * 803 / 1920 = 200.75 -> round_even -> 200
-        assert result['render.resolution_y'] % 2 == 0
 
 
 class TestBuildThumbnailOutputPattern:

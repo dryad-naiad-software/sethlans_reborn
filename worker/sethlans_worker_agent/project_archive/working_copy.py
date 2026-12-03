@@ -201,9 +201,11 @@ def _bytes(plan: _Plan, rels) -> int:
     return sum(fs_safe.lstat(plan.sources[rel]).st_size for rel in rels)
 
 
-def _write(plan: _Plan, project: Path, mode: str, reserve, abort: Abort, link) -> str:
+def _write(plan: _Plan, project: Path, mode: str, reserve, abort: Abort, link,
+           copy_rule: Callable[[str], bool] = is_copy_glob, label: str = 'Unreal working copy') -> str:
+    """Link or copy every planned file; ``copy_rule`` names the files always copied (tree mode passes its own)."""
     order = sorted(plan.sources)
-    copies = {rel for rel in order if rel in plan.forced_copies or is_copy_glob(rel) or mode != 'hardlink'}
+    copies = {rel for rel in order if rel in plan.forced_copies or copy_rule(rel) or mode != 'hardlink'}
     linking, used = mode == 'hardlink', ('hardlink' if mode == 'hardlink' else 'copy')
     with ExitStack() as stack:
         planned = stack.enter_context(reserve(_bytes(plan, copies)))
@@ -220,7 +222,7 @@ def _write(plan: _Plan, project: Path, mode: str, reserve, abort: Abort, link) -
                     link(fs_safe.long_path(plan.sources[rel]), fs_safe.long_path(dst))
                     continue
                 except OSError as exc:
-                    logger.warning("Hard links failed in the Unreal working copy (%s); copying instead.", exc)
+                    logger.warning("Hard links failed in the %s (%s); copying instead.", label, exc)
                     linking, used = False, 'copy(fallback)'
                     rest = [r for r in order[index:] if r not in copies]
                     fallback = stack.enter_context(reserve(_bytes(plan, rest)))

@@ -87,7 +87,8 @@ class TestCreateAllowed:
     def test_field_omitted_on_5x_project(self, admin_client, asset52, kind):
         resp = post(admin_client, kind, asset52)
         created_pk(resp)
-        assert resp.data['cycles_feature_set'] == 'SUPPORTED'
+        # The default is the scene's own feature set (Blender scenes SC-FM-3).
+        assert resp.data['cycles_feature_set'] == 'SCENE'
 
     @pytest.mark.parametrize('kind', ALL_KINDS)
     def test_experimental_on_4x_project(self, admin_client, asset, kind):
@@ -184,14 +185,20 @@ def _unreal_post(client, asset, **extra):
 class TestUnrealJobs:
     """The #244 rule is Blender's: Unreal keeps its own feature set rule."""
 
-    def test_supported_created(self, admin_client, unreal):
-        resp = _unreal_post(admin_client, unreal, cycles_feature_set='SUPPORTED')
+    def test_default_scene_created(self, admin_client, unreal):
+        # Blender scenes SC-FM-3: the default an Unreal job may send unchanged is SCENE.
+        resp = _unreal_post(admin_client, unreal, cycles_feature_set='SCENE')
         assert resp.status_code == 201, resp.data
+
+    def test_supported_refused_by_unreal_rule(self, admin_client, unreal):
+        resp = _unreal_post(admin_client, unreal, cycles_feature_set='SUPPORTED')
+        assert resp.status_code == 400
+        assert resp.data['cycles_feature_set'] == ['cycles_feature_set is not applicable to Unreal jobs.']
 
     def test_omitted_created(self, admin_client, unreal):
         resp = _unreal_post(admin_client, unreal)
         assert resp.status_code == 201, resp.data
-        assert Job.objects.get(pk=resp.data['id']).cycles_feature_set == 'SUPPORTED'
+        assert Job.objects.get(pk=resp.data['id']).cycles_feature_set == 'SCENE'
 
     def test_experimental_refused_by_unreal_rule(self, admin_client, unreal):
         resp = _unreal_post(admin_client, unreal, cycles_feature_set='EXPERIMENTAL')

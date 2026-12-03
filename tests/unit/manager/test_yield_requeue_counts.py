@@ -21,7 +21,9 @@ import pytest
 from workers.constants import YieldReason
 from workers.models.jobs import JobStatus
 from workers.views import stuck_jobs
-from workers.views.job_yield_actions import BLENDER_VERSION_MISSING_MESSAGE, JobYieldActionsMixin, _hand_back
+from workers.views.job_yield_actions import (
+    BLENDER_VERSION_MISSING_MESSAGE, SCENE_CHANGED_MESSAGE, JobYieldActionsMixin, _hand_back,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -195,6 +197,23 @@ def test_blender_version_missing_is_counted_by_requeue_or_fail(mock_job, count, 
     assert (mock_job.auto_requeue_count, mock_job.yield_requeue_count) == (count + 1, 0)
     if expected == JobStatus.QUEUED:
         assert mock_job.error_message == BLENDER_VERSION_MISSING_MESSAGE
+
+
+@pytest.mark.parametrize("count, expected", [
+    (stuck_jobs._MAX_AUTO_REQUEUE - 1, JobStatus.QUEUED),
+    (stuck_jobs._MAX_AUTO_REQUEUE, JobStatus.ERROR),
+], ids=["below-limit", "at-limit"])
+def test_scene_changed_is_counted_by_requeue_or_fail(mock_job, count, expected):
+    """Blender scenes SC-WK-4: ``scene_changed`` is counted like ``blender_version_missing``."""
+    mock_job.auto_requeue_count = count
+    with patch.object(stuck_jobs, "transaction") as tx:
+        tx.get_connection.return_value.in_atomic_block = True
+        status = _hand_back(mock_job, YieldReason.SCENE_CHANGED)
+
+    assert status == expected and mock_job.status == expected
+    assert (mock_job.auto_requeue_count, mock_job.yield_requeue_count) == (count + 1, 0)
+    if expected == JobStatus.QUEUED:
+        assert mock_job.error_message == SCENE_CHANGED_MESSAGE == "Auto-requeued: scene changed on worker"
 
 
 # ---------------------------------------------------------------------------

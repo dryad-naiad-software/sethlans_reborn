@@ -45,15 +45,21 @@ Forward requirements for chunk 6 (``project_archive``):
   it is not a reparse point (``os.lstat`` + ``FILE_ATTRIBUTE_REPARSE_POINT``);
 * on every cache acquire, ``verify_owner_only(CACHE_DIR)`` and reject a
   reparse point anywhere on the entry's path.
+
+``PreparedCacheDir``, ``ACL_MARKER``, ``ACL_REASON``, ``CacheDirError`` and
+``mark_content_trusted`` live in ``project_archive.cache_root`` (Blender
+scenes SC-WK-10) and are re-exported here.
 """
 import logging
 import os
 import re
 import tempfile
-from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Mapping, Optional, Tuple
 
+from sethlans_worker_agent.project_archive.cache_root import (  # noqa: F401 - re-exported (SC-WK-10)
+    ACL_MARKER, ACL_REASON, CacheDirError, PreparedCacheDir, mark_content_trusted,
+)
 from sethlans_worker_agent.unreal_executor import detection
 from shared import owner_only_acl
 
@@ -63,24 +69,11 @@ ALLOWLIST = re.compile(r'^[A-Za-z]:\\[A-Za-z0-9_.\-\\]*\Z', re.ASCII)
 _DRIVE_ROOT = re.compile(r'^[A-Za-z]:\\*\Z', re.ASCII)
 MAX_LENGTH = 120
 ONEDRIVE_VARS = ('OneDrive', 'OneDriveCommercial', 'OneDriveConsumer')
-ACL_MARKER = '.acl-applied'
 OWNER_LOCK_NAME = '.owner.lock'
-ACL_REASON = "cache dir ACL could not be applied or verified"
 OWNER_REASON = "cache dir is owned by another account; remove it or choose another path"
 UNMARKED_REASON = "cache dir is not empty and was not created by Sethlans; remove it or choose another path"
 LINK_REASON = "invalid SETHLANS_UNREAL_CACHE_DIR, it or a parent folder is a symlink or junction"
 _INVALID = "invalid SETHLANS_UNREAL_CACHE_DIR, "
-
-
-class CacheDirError(ValueError):
-    """``CACHE_DIR`` is unusable; the message is the disabled reason."""
-
-
-@dataclass(frozen=True)
-class PreparedCacheDir:
-    path: Path
-    content_trusted: bool
-    created: bool = False
 
 
 def check_cache_dir_text(path: str, env: Optional[Mapping[str, str]] = None) -> None:
@@ -205,12 +198,3 @@ def complete_cache_dir(prepared: PreparedCacheDir) -> None:
             pass
     except OSError as exc:
         raise CacheDirError(f"SETHLANS_UNREAL_CACHE_DIR is not writable ({type(exc).__name__})") from exc
-
-
-def mark_content_trusted(prepared: PreparedCacheDir) -> PreparedCacheDir:
-    """Record that recovery cleaned the directory (chunk 6, owner lock held)."""
-    if not (owner_only_acl.verify_owner_only(prepared.path)
-            and owner_only_acl.is_owned_by_current_user(prepared.path)):
-        raise CacheDirError(ACL_REASON)
-    (prepared.path / ACL_MARKER).write_text('cleaned by Sethlans recovery\n', encoding='ascii')
-    return replace(prepared, content_trusted=True)

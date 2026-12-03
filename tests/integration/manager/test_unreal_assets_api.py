@@ -49,7 +49,7 @@ class TestCreate:
         assert (asset.archive_path, asset.overlay_path) == ('incoming/ACOM.zip', 'project-fixes/v1')
         assert (asset.archive_sha256, asset.overlay_sha256) == (ARCHIVE_SHA, OVERLAY_SHA)
         assert not asset.blend_file
-        assert resp.data['blend_file'] is None
+        assert 'blend_file' not in resp.data  # write-only (Blender scenes SC-UP-3)
 
     @pytest.mark.parametrize('value', [
         '/incoming/x.zip', 'C:\\x.zip', r'\\host\share\x.zip', '//host/x.zip', r'\\?\C:\x.zip',

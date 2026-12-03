@@ -41,32 +41,33 @@ def _validate(uploaded_file):
 # ---- Extension validation ------------------------------------------------
 
 class TestExtensionValidation:
-    """File extension must be '.blend' (case-insensitive)."""
+    """File extension must be '.blend' or '.zip' (case-insensitive)."""
 
     def test_txt_extension_rejected(self):
         f = _blend_file(name="scene.txt")
-        with pytest.raises(ValidationError, match="Only .blend files"):
+        with pytest.raises(ValidationError, match="Only .blend or .zip files"):
             _validate(f)
 
     def test_exe_extension_rejected(self):
         f = _blend_file(name="scene.exe")
-        with pytest.raises(ValidationError, match="Only .blend files"):
+        with pytest.raises(ValidationError, match="Only .blend or .zip files"):
             _validate(f)
 
     def test_blend1_extension_rejected(self):
         """'.blend1' is a Blender backup, not a valid upload."""
         f = _blend_file(name="scene.blend1")
-        with pytest.raises(ValidationError, match="Only .blend files"):
+        with pytest.raises(ValidationError, match="Only .blend or .zip files"):
             _validate(f)
 
     def test_no_extension_rejected(self):
         f = _blend_file(name="scene")
-        with pytest.raises(ValidationError, match="Only .blend files"):
+        with pytest.raises(ValidationError, match="Only .blend or .zip files"):
             _validate(f)
 
     def test_dot_blend_dot_zip_rejected(self):
+        # A .zip name with .blend bytes: the kind needs the extension and the magic (Blender scenes SC-UP-1).
         f = _blend_file(name="scene.blend.zip")
-        with pytest.raises(ValidationError, match="Only .blend files"):
+        with pytest.raises(ValidationError, match="valid .blend or .zip file"):
             _validate(f)
 
 

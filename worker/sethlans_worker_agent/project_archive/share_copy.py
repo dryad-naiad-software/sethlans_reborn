@@ -34,13 +34,12 @@ import os
 import stat
 import time
 import uuid
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
 from sethlans_worker_agent.project_archive import fs_safe, stream_worker
 from sethlans_worker_agent.project_archive.abort import NEVER, Abort
-from sethlans_worker_agent.project_archive.entry_record import SourceInfo
+from sethlans_worker_agent.project_archive.entry_record import CopiedArchive, SourceInfo  # noqa: F401 - re-exported
 from sethlans_worker_agent.project_archive.errors import (
     ArchiveChangedError, ArchiveError, ArchivePinMismatchError, ArchiveTooLargeError, ShareUnavailableError,
 )
@@ -49,14 +48,6 @@ from shared.unreal.unc import validate_unc_path
 logger = logging.getLogger(__name__)
 
 CHUNK = 8 * 1024 * 1024
-
-
-@dataclass(frozen=True)
-class CopiedArchive:
-    path: Path
-    sha256: str
-    size: int
-    source: SourceInfo
 
 
 def default_share_validator(path) -> str:

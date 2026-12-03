@@ -35,24 +35,27 @@ MIGRATION_NAMES = (
 
 
 class TestAssetUploadPath:
-    def test_includes_project_uuid(self, mock_asset):
+    """Blender scenes SC-UP-3: ``<project uuid>/<hex8>.<scene_kind>`` under SCENE_ROOT."""
+
+    SCENE_DIR = "12345678-1234-5678-1234-567812345678/"
+
+    @pytest.mark.parametrize('kind', ['blend', 'zip'])
+    def test_project_uuid_folder_and_kind_extension(self, mock_asset, kind):
+        mock_asset.scene_kind = kind
         path = asset_upload_path(mock_asset, "scene.blend")
-        assert path.startswith(PROJECT_DIR)
+        assert re.fullmatch(rf"{self.SCENE_DIR}[0-9a-f]{{8}}\.{kind}", path), path
 
-    def test_preserves_extension(self, mock_asset):
-        path = asset_upload_path(mock_asset, "scene.blend")
-        assert path.endswith(".blend")
+    @pytest.mark.parametrize('client_name', ["archive.zip", "noext", "../../x.exe", "scene.BLEND"])
+    def test_client_name_never_sets_the_extension(self, mock_asset, client_name):
+        mock_asset.scene_kind = 'blend'
+        assert asset_upload_path(mock_asset, client_name).endswith(".blend")
 
-    def test_different_extension(self, mock_asset):
-        path = asset_upload_path(mock_asset, "archive.zip")
-        assert path.endswith(".zip")
-
-    def test_no_extension(self, mock_asset):
-        path = asset_upload_path(mock_asset, "noext")
-        # Should end with empty extension
-        assert path.startswith(PROJECT_DIR)
+    def test_blank_kind_is_blend(self, mock_asset):
+        mock_asset.scene_kind = ''
+        assert asset_upload_path(mock_asset, "scene.zip").endswith(".blend")
 
     def test_generates_unique_segment(self, mock_asset):
+        mock_asset.scene_kind = 'blend'
         path1 = asset_upload_path(mock_asset, "file.blend")
         path2 = asset_upload_path(mock_asset, "file.blend")
         # UUID segment should differ

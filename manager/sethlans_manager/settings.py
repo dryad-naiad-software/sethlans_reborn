@@ -237,6 +237,9 @@ MEDIA_ROOT = os.getenv('SETHLANS_MEDIA_ROOT', _default_media_root)
 # Cached Blender builds for workers: never under MEDIA_ROOT, which /media/
 # serves to anyone (workers.services.blender_cache).
 BLENDER_CACHE_ROOT = get_data_dir('manager') / 'blender'
+# Uploaded scene files (Blender scenes SC-UP-3): never under MEDIA_ROOT;
+# workers download them through GET /api/assets/<id>/scene/ (SC-UP-8).
+SCENE_ROOT = get_data_dir('manager') / 'scenes'
 
 # --- Session Cookie Configuration ---
 SESSION_COOKIE_HTTPONLY = True  # Default, but explicit for clarity
@@ -269,6 +272,15 @@ WORKERS_DELETE_OLD_THUMBNAILS = True
 from .body_limits import SMALL_BODY_LIMIT  # noqa: E402
 DATA_UPLOAD_MAX_MEMORY_SIZE = SMALL_BODY_LIMIT  # 128 KiB
 # Size above which an uploaded file is streamed to a temporary file
-# instead of held in memory; ``upload_helpers.MAX_UPLOAD_SIZE`` also
-# reads it as the output-file cap.
-FILE_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024 * 1024  # 10 GB
+# instead of held in memory: Django's default again (#269, Blender scenes
+# SC-UP-2). The output-file cap is ``upload_helpers.MAX_UPLOAD_SIZE``.
+FILE_UPLOAD_MAX_MEMORY_SIZE = 2_621_440  # 2.5 MB
+# Temporary upload files go beside SCENE_ROOT, so storing a scene is a
+# rename, never a copy, and never Linux /tmp (which can be tmpfs). Made
+# here too, since Django's system check (files.E001) needs it to exist for
+# every command; the serving process's start sweep empties it (SC-UP-10).
+FILE_UPLOAD_TEMP_DIR = str(get_data_dir('manager') / 'upload-tmp')
+try:
+    os.makedirs(FILE_UPLOAD_TEMP_DIR, exist_ok=True)
+except OSError:  # a read-only data folder: the system check names the folder
+    pass

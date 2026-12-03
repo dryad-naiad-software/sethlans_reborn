@@ -33,7 +33,9 @@ is rendered again.
 import logging
 
 from sethlans_worker_agent import config
-from sethlans_worker_agent.blender_stop import BLENDER_VERSION_MISSING, WORKER_HARDWARE_CHANGED, WORKER_SHUTDOWN
+from sethlans_worker_agent.blender_stop import (
+    BLENDER_VERSION_MISSING, SCENE_CHANGED, WORKER_HARDWARE_CHANGED, WORKER_SHUTDOWN,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -52,10 +54,11 @@ def _answer_status(response):
 def hand_back(job_id, reason) -> bool:
     """Return a job the worker stopped to the queue; never raises.
 
-    Only for the worker-shutdown reasons and a missing Blender version.
+    Only for the worker-shutdown reasons, a missing Blender version and a
+    scene that changed during the job (Blender scenes SC-WK-4).
     Returns True when the manager took it back or it was already gone (409).
     """
-    if reason not in (WORKER_SHUTDOWN, WORKER_HARDWARE_CHANGED, BLENDER_VERSION_MISSING):
+    if reason not in (WORKER_SHUTDOWN, WORKER_HARDWARE_CHANGED, BLENDER_VERSION_MISSING, SCENE_CHANGED):
         logger.info("Job %s is no longer assigned to this worker; not reporting it.", job_id)
         return False
     from sethlans_worker_agent import api_handler, boot_id

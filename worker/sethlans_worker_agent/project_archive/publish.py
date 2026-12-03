@@ -38,6 +38,7 @@ from sethlans_worker_agent.project_archive.entry_record import (
 )
 from sethlans_worker_agent.project_archive.errors import ArchiveError, CacheKeyCollisionError
 from sethlans_worker_agent.project_archive.layout import key16
+from sethlans_worker_agent.project_archive.read_only import require_sealed
 
 logger = logging.getLogger(__name__)
 
@@ -63,12 +64,17 @@ def _move_to_trash_locked(cache: ArchiveCache, path):
     return moved
 
 
-def publish(cache: ArchiveCache, tmp_dir, record: CompleteRecord) -> bool:
+def publish(cache: ArchiveCache, tmp_dir, record: CompleteRecord, *, read_only: bool = False) -> bool:
     """Publish ``tmp_dir`` as the entry for ``record.sha256``, acquired once.
 
     Returns True when ``tmp_dir`` became the entry, False when the identical
     entry already in use was shared (``tmp_dir`` was discarded).
+    ``read_only`` (Blender scenes SC-WK-3): every file must already be
+    read-only (``read_only.seal``) before the ``os.replace``; Unreal entries
+    pass False and are published as before.
     """
+    if read_only:
+        require_sealed(tmp_dir, record)
     final = cache.entry_dir(record.sha256)
     disk_digest = _existing_matches(final, record) if fs_safe.lexists(final) else None
     to_delete: List[Tuple[object, int]] = []
@@ -109,7 +115,7 @@ def _publish_locked(cache, tmp_dir, record, final, disk_digest, to_delete) -> bo
             cache.trash.queue_move_locked(final, size, key)  # its bytes stay accounted
             raise
     else:
-        cache.ledger.pending_trash = max(cache.ledger.pending_trash - size, 0)
+        cache.ledger.volume.add_pending(-size)
     os.replace(fs_safe.long_path(tmp_dir), fs_safe.long_path(final))
     cache.register_locked(sha, record.total_bytes, record.source.unc, acquired=True,
                           digest=record_digest(record))

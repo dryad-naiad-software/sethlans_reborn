@@ -227,7 +227,7 @@ def blender_has_cycles_feature_set(version):
     return parsed is None or parsed < CYCLES_FEATURE_SET_REMOVED_IN
 
 
-def _effective_blender_version(attrs, instance):
+def effective_blender_version(attrs, instance):
     """The version the job renders with: its own override, else its asset's project's."""
     if 'blender_version' in attrs:
         version = attrs['blender_version']
@@ -263,7 +263,7 @@ def validate_cycles_feature_set(attrs, instance=None):
     )
     if feature_set != CyclesFeatureSet.EXPERIMENTAL:
         return
-    version = _effective_blender_version(attrs, instance)
+    version = effective_blender_version(attrs, instance)
     if blender_has_cycles_feature_set(version):
         return
     cutoff = '.'.join(str(part) for part in CYCLES_FEATURE_SET_REMOVED_IN)

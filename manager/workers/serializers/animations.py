@@ -13,9 +13,9 @@ from ..models import (
 )
 from ..constants import PILLOW_COMPATIBLE_FORMATS, RenderSettings, TilingConfiguration
 from .projects import ProjectSerializer
-from .assets import AssetSerializer
+from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
-from .job_renderer import ensure_feature_supported
+from .job_renderer import check_blender_scene, ensure_feature_supported
 from .validation_utils import (
     validate_cycles_feature_set, validate_output_pattern_extension, validate_render_settings,
     validate_tiled_render,
@@ -75,7 +75,8 @@ class AnimationSerializer(serializers.ModelSerializer):
 
     project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all())
     project_details = ProjectSerializer(source='project', read_only=True)
-    asset = AssetSerializer(read_only=True)
+    # D-M3: the slim asset (SC-UP-9); the scene read is on /api/assets/<id>/.
+    asset = JobAssetSerializer(read_only=True)
     asset_id = serializers.PrimaryKeyRelatedField(
         queryset=Asset.objects.all(), source='asset', write_only=True
     )
@@ -137,6 +138,7 @@ class AnimationSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "The selected Asset does not belong to the selected Project."
             )
+        check_blender_scene(asset, data, self.instance)
         validate_cycles_feature_set(data, self.instance)
 
         # Validate output_file_pattern extension matches format

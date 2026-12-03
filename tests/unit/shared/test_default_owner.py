@@ -102,7 +102,7 @@ def _start_calls(path: Path) -> tuple[list[str], list[str]]:
     """``(calls in the first __main__ block, every call the program makes at its start)``, in order.
 
     The start is the module's top-level code (functions and classes are not run at import), so
-    run_manager's module-level ``_dispatch_setup_mode`` counts as well as each ``main()``.
+    run_manager's module-level ``dispatch_before_django`` counts as well as each ``main()``.
     """
     tree = ast.parse(path.read_text(encoding="utf-8"))
     blocks = [node for node in tree.body if _is_main_block(node)]
@@ -120,7 +120,9 @@ def _start_calls(path: Path) -> tuple[list[str], list[str]]:
 # (what must run before the call, the first real start calls the call must come before)
 ORDER = {
     "launcher/run_launcher.py": ((), ("main",)),
-    "manager/run_manager.py": ((), ("_dispatch_setup_mode", "main")),
+    # dispatch_before_django (run_manager_flags.py) runs every pre-Django flag: --read-scene, --setup,
+    # --hash-password. The call is named here, not the flags, so a moved dispatch keeps the check.
+    "manager/run_manager.py": ((), ("dispatch_before_django", "main")),
     "worker/run_worker.py": (WORKER_FIRST, ("_run_setup_command_if_requested", "main")),
 }
 

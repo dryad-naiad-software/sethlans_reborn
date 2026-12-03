@@ -35,6 +35,9 @@ manager/sethlans.ini.lock
 manager/.sethlans.ini.*.tmp
 manager/logs/
 manager/media/
+manager/scenes/
+manager/upload-tmp/
+manager/blender/
 manager/caddy/
 manager/staticfiles/
 **/broadcaster_params.json

@@ -139,6 +139,24 @@ hiddenimports += [
     'bs4',
 ]
 
+# The scene reader's child (run_manager --read-scene, Blender scenes SC-RD-2):
+# the frozen manager runs itself with the flag. run_manager.py reaches it
+# statically (run_manager_flags -> shared.blend_reader.launch -> the package);
+# zstd-compressed .blend files need the 3.14 stdlib compression.zstd and its
+# _zstd extension (imported inside a function since #432); on Windows the child imports its Job check (shared.win_job,
+# shared.win_job_check) inside a function. Naming them keeps them in the bundle if analysis misses one
+# (a missing name is logged as "Hidden import ... not found").
+hiddenimports += [
+    'run_manager_flags',
+    'shared.blend_reader',
+    'shared.blend_reader.child',
+    'shared.blend_reader.launch',
+    'shared.win_job',
+    'shared.win_job_check',
+    'compression.zstd',
+    '_zstd',
+]
+
 # Pillow image codec plugins for image assembly
 hiddenimports += [
     'PIL.JpegImagePlugin',

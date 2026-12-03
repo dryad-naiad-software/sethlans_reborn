@@ -88,23 +88,31 @@ class StreamJob:
             self._run_cleanup()
 
 
-def _wait(job: StreamJob, abort: Abort, stall_seconds: float, poll_seconds: float, clock, what: str) -> None:
+def _wait(job: StreamJob, abort: Abort, stall_seconds: float, poll_seconds: float, clock, what: str,
+          stall_message: Optional[str], label: str) -> None:
     next_log = clock() + PROGRESS_LOG_SECONDS
     while not job.done.wait(poll_seconds):
         abort.check()
         count, last = job.snapshot()
         now = clock()
         if now - last > stall_seconds:
-            raise ShareStallError(f"No data from the Sethlans share for {stall_seconds:g} s while {what}.")
+            raise ShareStallError(stall_message or
+                                  f"No data from the Sethlans share for {stall_seconds:g} s while {what}.")
         if now >= next_log:
-            logger.info("Unreal share transfer (%s): %d bytes so far.", what, count)
+            logger.info("%s (%s): %d bytes so far.", label, what, count)
             next_log = now + PROGRESS_LOG_SECONDS
 
 
 def run(target: Callable[[StreamJob], object], *, what: str, abort: Abort, stall_seconds: float,
         cleanup: Callable[[], None], poll_seconds: float = 1.0,
-        clock: Callable[[], float] = time.monotonic):
-    """Run ``target(job)`` on a daemon worker and wait for it; see the module docstring."""
+        clock: Callable[[], float] = time.monotonic, stall_message: Optional[str] = None,
+        label: str = 'Unreal share transfer'):
+    """Run ``target(job)`` on a daemon worker and wait for it; see the module docstring.
+
+    ``stall_message`` is the stall error's text, from the caller (the
+    Blender scene download names the manager, never the share; SC-WK-3);
+    ``label`` names the transfer in the progress log and the thread.
+    """
     job = StreamJob(cleanup, clock)
 
     def body():
@@ -115,7 +123,8 @@ def run(target: Callable[[StreamJob], object], *, what: str, abort: Abort, stall
         finally:
             job.finish()
 
-    thread = threading.Thread(target=body, name=f'unreal-share-{uuid.uuid4().hex[:8]}', daemon=True)
+    prefix = 'unreal-share' if label == 'Unreal share transfer' else 'stream'
+    thread = threading.Thread(target=body, name=f'{prefix}-{uuid.uuid4().hex[:8]}', daemon=True)
     try:
         thread.start()
     except BaseException as exc:
@@ -123,7 +132,7 @@ def run(target: Callable[[StreamJob], object], *, what: str, abort: Abort, stall
         job.finish()
         raise
     try:
-        _wait(job, abort, stall_seconds, poll_seconds, clock, what)
+        _wait(job, abort, stall_seconds, poll_seconds, clock, what, stall_message, label)
     except BaseException:
         job.abandon()
         raise

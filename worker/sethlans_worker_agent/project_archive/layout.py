@@ -21,16 +21,24 @@ exists is used only after an ``lstat`` shows no reparse point and its
 owner is the token user. ``verify_root`` repeats the owner-only check of
 ``CACHE_DIR`` itself and also rejects a reparse point, which
 ``verify_owner_only`` alone (it follows links) would not.
+
+A child that fails its check raises ``CacheUnavailableError`` with
+"<name> child <child>/ is unusable (<class name>)": no local path reaches a
+job error (Blender scenes SC-WK-5); the full text is logged at WARNING.
+``name`` is the cache's label ("Unreal cache" by default, "Scene cache").
 """
+import logging
 import os
 import re
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.project_archive.errors import CacheUnavailableError
 from shared import owner_only_acl
+
+logger = logging.getLogger(__name__)
 
 FIXED_DIRS = ('p', 'w', 'o', 'j', 'downloads', 'trash')
 INDEX_NAME = 'index.json'
@@ -48,6 +56,7 @@ def key16(sha256: str) -> str:
 @dataclass(frozen=True)
 class CacheLayout:
     root: Path
+    name: str = field(default='Unreal cache', compare=False)
 
     @property
     def p(self) -> Path:
@@ -102,7 +111,7 @@ class CacheLayout:
             try:
                 fs_safe.ensure_owned_dir(self.root / name)
             except OSError as exc:
-                raise CacheUnavailableError(f"Unreal cache child {name}/ is unusable: {exc}") from exc
+                raise self._unusable(name, exc) from exc
 
     def check_child(self, name: str) -> Path:
         """The fixed child ``name`` after an owner and reparse check."""
@@ -110,8 +119,13 @@ class CacheLayout:
         try:
             fs_safe.check_owned_dir(path)
         except OSError as exc:
-            raise CacheUnavailableError(f"Unreal cache child {name}/ is unusable: {exc}") from exc
+            raise self._unusable(name, exc) from exc
         return path
+
+    def _unusable(self, child: str, exc: OSError) -> CacheUnavailableError:
+        """The path-free error for a failed child check; the full text goes to the local log (SC-WK-5)."""
+        logger.warning("%s child %s/ is unusable: %s", self.name, child, exc)
+        return CacheUnavailableError(f"{self.name} child {child}/ is unusable ({type(exc).__name__})")
 
     def verify_root(self) -> None:
         """Owner-only ACL and owner of ``CACHE_DIR``, and no reparse point (FR-WC-4)."""
