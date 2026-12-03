@@ -13,10 +13,9 @@ import zipfile
 
 import pytest
 
-from sethlans_worker_agent.project_archive import (
-    eviction, populate, safe_extract, working_copy, zip_precheck, zip_scan,
-)
+from sethlans_worker_agent.project_archive import eviction, populate, safe_extract, working_copy
 from sethlans_worker_agent.project_archive.abort import Abort
+from shared.archive_rules import zip_precheck, zip_scan
 from shared.project_packager import MANIFEST_NAME, PackagerError, package, scan
 from tests.integration.worker.project_archive import _helpers as worker_h
 

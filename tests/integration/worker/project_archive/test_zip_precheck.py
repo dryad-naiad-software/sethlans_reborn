@@ -9,8 +9,9 @@ import zipfile
 
 import pytest
 
-from sethlans_worker_agent.project_archive import safe_extract, zip_precheck
-from sethlans_worker_agent.project_archive.errors import UnsafeArchiveError
+from sethlans_worker_agent.project_archive import safe_extract
+from shared.archive_rules import zip_precheck
+from shared.archive_rules.errors import UnsafeArchiveError
 
 from ._helpers import make_zip, patch_bytes, write_eocd, write_zip64_eocd
 

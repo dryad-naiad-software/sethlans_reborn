@@ -42,10 +42,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Set
 
-from sethlans_worker_agent.project_archive import fs_safe, zip_rules
+from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.project_archive.abort import NEVER, Abort
 from sethlans_worker_agent.project_archive.errors import UprojectNotFoundError, WorkingCopyError
 from sethlans_worker_agent.project_archive.layout import CacheLayout
+from shared.archive_rules import zip_rules
 
 logger = logging.getLogger(__name__)
 

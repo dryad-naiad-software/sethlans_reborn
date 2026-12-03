@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Relative-path rules for archive entries and overlay files (Unreal
-foundation FR-PA-6 rules 1-2, reused by FR-PA-12 and ``.complete.json``).
+foundation FR-PA-6 rules 1-2, reused by FR-PA-12 and ``.complete.json``;
+Blender scene zips, SC-ZIP-1/2).
 
 ``normalize_relpath(name, is_dir)`` maps ``\\`` to ``/``, strips a single
 trailing ``/`` from a directory entry and rejects (``ValueError`` naming
@@ -17,9 +18,12 @@ the rule):
    shape ``~\\d``.
 
 ``fold_key`` is the case-insensitive identity used for the duplicate and
-file/directory-conflict checks (per-character fold, as NTFS compares).
+file/directory-conflict checks: Unicode NFC first, so two spellings of one
+name are duplicates (Blender scenes SC-ZIP-1), then a per-character fold,
+as NTFS compares.
 """
 import re
+import unicodedata
 from typing import Tuple
 
 from shared.unreal.unc import fold_component
@@ -80,5 +84,5 @@ def components(relpath: str) -> Tuple[str, ...]:
 
 
 def fold_key(relpath: str) -> Tuple[str, ...]:
-    """Case-insensitive identity of a relpath (per component, NTFS-like)."""
-    return tuple(fold_component(part) for part in relpath.split('/'))
+    """Case-insensitive identity of a relpath (NFC, then per component, NTFS-like)."""
+    return tuple(fold_component(part) for part in unicodedata.normalize('NFC', relpath).split('/'))

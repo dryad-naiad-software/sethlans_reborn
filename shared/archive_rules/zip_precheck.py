@@ -29,7 +29,7 @@ import os
 import struct
 from dataclasses import dataclass
 
-from sethlans_worker_agent.project_archive.errors import UnsafeArchiveError
+from shared.archive_rules.errors import UnsafeArchiveError
 
 MAX_ENTRIES = 200_000
 MAX_CD_BYTES = 64 * 1024 * 1024

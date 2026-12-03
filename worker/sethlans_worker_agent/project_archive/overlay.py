@@ -33,11 +33,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Tuple
 
-from sethlans_worker_agent.project_archive import fs_safe, stream_worker, zip_rules
+from sethlans_worker_agent.project_archive import fs_safe, stream_worker
 from sethlans_worker_agent.project_archive.abort import NEVER, Abort
 from sethlans_worker_agent.project_archive.errors import (
     OverlayPinMismatchError, ShareUnavailableError, UnsafeOverlayError,
 )
+from shared.archive_rules import zip_rules
 from shared.unreal.unc import validate_unc_path
 
 MAX_FILES = 10_000

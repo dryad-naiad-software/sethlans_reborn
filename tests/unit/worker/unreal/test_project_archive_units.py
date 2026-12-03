@@ -10,10 +10,11 @@ import threading
 
 import pytest
 
-from sethlans_worker_agent.project_archive import entry_record, layout, ledger, zip_rules
+from sethlans_worker_agent.project_archive import entry_record, layout, ledger
 from sethlans_worker_agent.project_archive.abort import Abort
 from sethlans_worker_agent.project_archive.errors import AbortedError, PrepTimeoutError
 from sethlans_worker_agent.project_archive.populate_lock import PopulateLocks
+from shared.archive_rules import zip_rules
 
 ACCEPT = ['Demo/Demo.uproject', 'Demo/Content/Maps/Main.umap', 'a.b.c', 'Demo/CONSOLE.txt', 'Demo/COM10',
           'Demo/x~y', 'ß/Straße.txt']
