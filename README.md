@@ -24,7 +24,7 @@ Sethlans started as a Blender render farm. It is becoming a farm for **both Blen
 
 | | Blender | Unreal Engine |
 |---|---|---|
-| **Project delivery** | Upload a `.blend` file (implemented), or a `.zip` with the `.blend` and its linked assets (planned) | The project is kept as a `.zip` on a shared network path (UNC). Workers copy it locally, extract it, and render from the local copy. Nothing is uploaded to the manager, since Unreal projects run to many gigabytes |
+| **Project delivery** | Upload a `.blend` file, or a `.zip` with the `.blend` and its linked assets (both implemented; see [Scene uploads](#scene-uploads)) | The project is kept as a `.zip` on a shared network path (UNC). Workers copy it locally, extract it, and render from the local copy. Nothing is uploaded to the manager, since Unreal projects run to many gigabytes |
 | **Engine versions** | Workers download and cache any registered Blender version | Unreal Engine 5.8 to start. Workers use a local install that must match the job's **exact** engine build (version and changelist) |
 | **Rendering** | Blender in background mode | `UnrealEditor-Cmd` running Movie Render Queue headless, one process per GPU |
 | **Animations** | One job per frame (optionally tiled) | Whole shots packed into jobs balanced by frame count; long shots are split and short ones grouped |
@@ -47,7 +47,7 @@ Sethlans started as a Blender render farm. It is becoming a farm for **both Blen
 2. **Data model and API:** renderer field, Unreal job settings, shared-project delivery, exact-build routing, farm and per-project console variables.
 3. **Animations:** shot-aware job packing, the audio job and muxing, multiple GPUs per node, and tiled stills.
 4. **Linux and macOS together:** engine and GPU detection on both, plus network-share resolution through the mount table.
-5. **Project archives:** Blender `.zip` project uploads, and the manager packaging an Unreal project folder into a `.zip` on the right share.
+5. **Project archives:** Blender `.zip` project uploads (implemented), and the manager packaging an Unreal project folder into a `.zip` on the right share (planned).
 6. **Dashboard:** renderer picker, Unreal job forms, per-project console variables, worker capability display.
 7. **Documentation and helper scripts:** node setup, share mounting, warm-up.
 
@@ -148,6 +148,16 @@ Parent TiledJob spawns an NxN grid of child Jobs → each tile rendered independ
 **Animations:**
 Spawns one Job per frame (or NxN tile Jobs per frame if tiling is enabled) → tracks per-frame progress → optional FFmpeg video assembly → `DONE` when all frames complete.
 
+### Scene uploads
+
+A Blender scene is uploaded when you create a project: a `.blend` file, or a `.zip` that holds one, up to 10 GiB.
+
+- **Preparing the scene.** Workers render only what the upload holds. File > External Data > Pack Resources packs images, sounds, fonts and volumes into the `.blend`; linked libraries need Pack Linked Libraries (same menu). Movie clips, image sequences, Alembic and USD caches, and simulation caches on disk cannot be packed: upload a `.zip` instead. For a zip, keep paths relative (File > External Data > Make Paths Relative), keep every file in the `.blend`'s folder or below it, and zip that folder. Match the letter case of every file name: on Linux workers `Tex.png` and `tex.png` are different files.
+- **Zip rules.** A zip is refused as a whole, with a message naming the rule, if it holds an absolute path or `..`, a link, an encrypted entry, compression other than stored or deflate, two names that differ only in letter case, a name Windows cannot store or one that looks like a Windows short name (`~` and a digit, as in `tex~1.png`), a file name that is also a folder of another entry, a folder entry holding data, or a zip-bomb compression ratio. It may hold at most 200,000 entries, 64 GiB unpacked, and 100 `.blend` files.
+- **Reading the scene.** The manager reads the scene at upload: engine, samples, resolution, frame range and frame rate. The job forms open with these values, and only the values you change are sent; the rest come from the scene itself. A failed read never fails the upload: the forms then use fixed defaults and send every value, and an admin can read the scene again.
+- **Several `.blend` files.** A zip with more than one `.blend` asks you to choose the scene to render, in the upload dialog or later on the project page. Jobs are refused until one is chosen.
+- **On the worker.** Each worker downloads a scene once into its scene cache, keyed by the scene's SHA-256, and checks the hash. Each render gets its own work copy; the cached files stay read-only. When the scene cache and the Unreal project cache are on the same disk (the default, both under the worker data folder), they share its free space. When space runs short, the cache that needs room evicts its own idle entries first, oldest first; if that is not enough and the other cache's idle entries can cover the rest, the other cache evicts its idle entries too, oldest first. Nothing in use is evicted. Idle scenes also go after a number of days (see the `SETHLANS_SCENES_*` settings under [Running the worker directly](#running-the-worker-directly)).
+
 ---
 
 ## API Endpoints
@@ -157,7 +167,7 @@ All endpoints are under `/api/`. Interactive Swagger documentation is available 
 | Endpoint | Description |
 |---|---|
 | `projects/` | CRUD + pause/unpause actions |
-| `assets/` | `.blend` file upload (multipart) |
+| `assets/` | Scene upload (multipart): a `.blend`, or a `.zip` holding one, up to 10 GiB; the scene is read at upload. Actions: `choose-blend/` picks the `.blend` of a zip (admin), `read-scene/` reads a failed scene again (admin), `scene/` serves the scene file to a worker rendering a job on it |
 | `jobs/` | Job distribution: poll, claim, cancel, yield-requeue, update status, upload output |
 | `animations/` | Create animations (auto-spawns child Jobs per frame) |
 | `tiled-jobs/` | Create tiled jobs (auto-spawns tile Jobs in NxN grid) |
@@ -394,6 +404,15 @@ For unattended / Docker deployments, set environment variables instead. With `SE
 | `SETHLANS_WORKER_ENROLLMENT_KEY` | Shared enrollment key |
 | `SETHLANS_WORKER_UI_PASSWORD_FILE` | File holding the worker page password, on one line. There is no default password: with none set, the page's control actions are refused |
 
+The Blender scene cache (see [Scene uploads](#scene-uploads)) has four settings, section `scenes` of the worker's config, each overridden by `SETHLANS_SCENES_<KEY>`. They are read at start, so a change needs a worker restart; a value out of range or not a whole number falls back to its default with a warning.
+
+| Env Var | Description | Default |
+|---|---|---|
+| `SETHLANS_SCENES_CACHE_MAX_GB` | Most disk space the cached scenes may use, in GiB (5 to 100,000) | `50` |
+| `SETHLANS_SCENES_MIN_FREE_GB` | Free disk space, in GiB, a scene download must leave (1 to 10,000) | `20` |
+| `SETHLANS_SCENES_MAX_AGE_DAYS` | Days an unused scene stays cached; `0` turns this off (0 to 3,650) | `14` |
+| `SETHLANS_SCENES_STALL_SECONDS` | Seconds with no data before a scene download from the manager fails (10 to 3,600) | `120` |
+
 Worker configuration is stored in a JSON config file at the OS-appropriate per-user data directory.
 
 ---
@@ -602,7 +621,7 @@ worker/                                  Worker agent (client)
     job_processor.py                     Job polling, claiming, resource locking
     blender_executor.py                  Blender subprocess execution
     tool_manager.py                      Blender download/version management
-    asset_manager.py                     .blend file caching
+    scene_cache/                         Blender scene cache: download once per scene hash, a work copy per render
     system_monitor.py                    GPU/CPU detection, worker registration
     setup_cli/                           One-shot setup commands the setup page runs (--setup-cards, -discover, -apply)
   run_worker.py                          Worker entry point
