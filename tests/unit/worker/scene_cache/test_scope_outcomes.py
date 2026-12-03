@@ -21,7 +21,7 @@ from sethlans_worker_agent.scene_cache import SceneEntryBusy, runtime
 from sethlans_worker_agent.scene_cache.acquire import acquire
 from tests.unit.worker._scene_fake import FakeScene
 
-from ._world import BLEND, LocalFetch, asset, make_scene_cache, sha256
+from ._world import BLEND, LocalFetch, asset, make_scene_cache, sha256, write_frame
 
 TM = 'sethlans_worker_agent.tool_manager.tool_manager_instance'
 
@@ -117,8 +117,7 @@ def test_a_changed_scene_keeps_a_cancel_or_stop_and_deletes_its_output(mocker, e
     mocker.patch('sethlans_worker_agent.scene_cache.acquire', side_effect=scene.acquire)
 
     def render(command, **kwargs):
-        env.output.parent.mkdir(parents=True, exist_ok=True)
-        env.output.write_bytes(b'partial')
+        write_frame(env.output, b'partial')
         return proc
     env.popen.side_effect = render
     arrange(mocker, proc)

@@ -77,13 +77,15 @@ def _project_with_scene(run, session) -> tuple:
 
 def _assert_data_layout(run) -> None:
     """AC-8: the data folder holds the manager's database and media and the worker's tools and
-    assets, root, ``manager`` and ``worker`` owner-only; the settings folder holds the identity."""
+    scene cache (Blender scenes SC-WK-1; the old ``assets`` folder is gone, SC-WK-8), root,
+    ``manager`` and ``worker`` owner-only; the settings folder holds the identity."""
     data, settings = run.data_root, run.settings_dir
     for path in (data / "manager" / "db.sqlite3", settings / "sethlans.ini", settings / "worker" / "config.json",
                  settings / "manager" / "secret_key"):
         assert path.is_file(), path
-    for path in (data / "manager" / "media", data / "worker" / "tools", data / "worker" / "assets"):
+    for path in (data / "manager" / "media", data / "worker" / "tools", data / "worker" / "scenes"):
         assert path.is_dir(), path
+    assert not os.path.lexists(data / "worker" / "assets"), "the old worker asset folder is still there"
     for path in (data, data / "manager", data / "worker"):
         assert owner_only_acl.verify_owner_only(path), path
 

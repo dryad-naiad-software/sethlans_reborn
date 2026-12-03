@@ -22,7 +22,7 @@ from sethlans_worker_agent.scene_cache import runtime
 from sethlans_worker_agent.scene_cache.acquire import acquire
 from tests.unit.worker._scene_fake import FakeScene
 
-from ._world import BLEND, LocalFetch, asset, make_scene_cache, sha256
+from ._world import BLEND, LocalFetch, asset, make_scene_cache, sha256, write_frame
 
 
 def _process(mocker, code=0):
@@ -130,7 +130,7 @@ def test_a_changed_scene_deletes_the_output_and_hands_the_job_back(mocker, env):
     output = env.tmp / 'output' / 'out' / 'frame_0001.png'
 
     def render(command, **kwargs):
-        output.write_bytes(b'png')
+        write_frame(output, b'png')
         cached = sc.archive.entry_dir(sha256(BLEND)) / 'tree' / 'scene.blend'
         os.utime(cached, ns=(0, os.stat(cached).st_mtime_ns + 10 ** 9))  # changed during the job
         return _process(mocker)

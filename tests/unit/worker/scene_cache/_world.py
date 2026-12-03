@@ -91,6 +91,18 @@ class LocalFetch:
         return fetch
 
 
+def write_frame(path: Path, data: bytes) -> None:
+    """A frame the fake Blender writes, stamped 1 s from now: clearly after the job's start time.
+
+    Linux takes file times from a coarser clock than ``time.time()``, so a file written right after
+    the start could otherwise look older than it and be kept by ``remove_partial_output``.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+    later = time.time() + 1
+    os.utime(path, (later, later))
+
+
 def rewrite_keeping_stat(path: Path, data: bytes) -> None:
     """Change a read-only cached file's bytes (same size), then put its time and read-only bit back."""
     st = os.stat(path)
