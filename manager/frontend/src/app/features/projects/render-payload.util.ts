@@ -24,22 +24,17 @@ export function generateOutputFilePattern(name: string, format = 'PNG'): string 
 }
 
 /**
- * Build the render_settings object for a single job or animation.
- * Tiled jobs do NOT include resolution in render_settings.
- * Conditionally includes format-specific keys (JPEG quality, EXR color depth).
+ * The output-format keys of `render_settings` (always sent: they name the
+ * output files, Blender scenes SC-FM-3). Format-specific keys (JPEG quality,
+ * EXR color depth) only for their formats. Tiled renders cannot pick EXR,
+ * so they never get a color depth.
  */
-export function buildRenderSettings(
-  samples: number,
-  resolutionX: number,
-  resolutionY: number,
+export function buildOutputSettings(
   outputFormat = 'PNG',
   jpegQuality = 90,
   colorDepth = '16',
 ): Record<string, unknown> {
   const settings: Record<string, unknown> = {
-    'cycles.samples': samples,
-    'render.resolution_x': resolutionX,
-    'render.resolution_y': resolutionY,
     'render.image_settings.file_format': outputFormat,
   };
   if (outputFormat === 'JPEG') {
@@ -47,25 +42,6 @@ export function buildRenderSettings(
   }
   if (outputFormat === 'OPEN_EXR' || outputFormat === 'OPEN_EXR_MULTILAYER') {
     settings['render.image_settings.color_depth'] = colorDepth;
-  }
-  return settings;
-}
-
-/**
- * Build render_settings for tiled jobs (no resolution keys).
- * EXR formats are blocked for tiled jobs, so color_depth is never included.
- */
-export function buildTiledRenderSettings(
-  samples: number,
-  outputFormat = 'PNG',
-  jpegQuality = 90,
-): Record<string, unknown> {
-  const settings: Record<string, unknown> = {
-    'cycles.samples': samples,
-    'render.image_settings.file_format': outputFormat,
-  };
-  if (outputFormat === 'JPEG') {
-    settings['render.image_settings.quality'] = jpegQuality;
   }
   return settings;
 }
@@ -182,19 +158,24 @@ export const CONTAINER_CONTENT_TYPES: Record<string, string> = {
   'mov': 'video/quicktime',
 };
 
+/** Read a number key of `render_settings`, else `undefined`. */
+function numberSetting(renderSettings: Record<string, unknown>, key: string): number | undefined {
+  const value = renderSettings[key];
+  return typeof value === 'number' ? value : undefined;
+}
+
 /**
- * Reverse of buildRenderSettings(). Extracts display-friendly values
- * from the render_settings JSON returned by the API.
+ * Display-friendly values from the render_settings JSON returned by the API.
+ * A key the job did not send (the scene's own value was used) is `undefined`.
  */
 export function parseRenderSettings(
   renderSettings: Record<string, unknown>,
-): { samples?: number; resolutionX?: number; resolutionY?: number } {
+): { samples?: number; resolutionX?: number; resolutionY?: number; resolutionPercentage?: number } {
   return {
-    samples: typeof renderSettings['cycles.samples'] === 'number'
-      ? renderSettings['cycles.samples'] : undefined,
-    resolutionX: typeof renderSettings['render.resolution_x'] === 'number'
-      ? renderSettings['render.resolution_x'] : undefined,
-    resolutionY: typeof renderSettings['render.resolution_y'] === 'number'
-      ? renderSettings['render.resolution_y'] : undefined,
+    samples: numberSetting(renderSettings, 'cycles.samples')
+      ?? numberSetting(renderSettings, 'eevee.taa_render_samples'),
+    resolutionX: numberSetting(renderSettings, 'render.resolution_x'),
+    resolutionY: numberSetting(renderSettings, 'render.resolution_y'),
+    resolutionPercentage: numberSetting(renderSettings, 'render.resolution_percentage'),
   };
 }

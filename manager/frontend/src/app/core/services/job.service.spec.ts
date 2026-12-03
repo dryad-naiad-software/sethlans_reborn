@@ -9,9 +9,8 @@ import { JobService, Job, CreateJobRequest } from './job.service';
 
 const MOCK_JOB: Job = {
   id: 1, name: 'Test Job',
-  asset: { id: 1, name: 'scene.blend', blend_file: '/media/scene.blend',
-    created_at: '2025-06-01T00:00:00Z', project: 'abc-uuid',
-    project_details: null as any },
+  asset: { id: 1, name: 'scene.blend', scene_kind: 'blend', scene_sha256: 'a'.repeat(64),
+    scene_size: 1024, blend_path: '' },
   output_file_pattern: '//render/test_####.png',
   start_frame: 1, end_frame: 1,
   status: 'QUEUED', is_paused: false, status_display: 'Queued',

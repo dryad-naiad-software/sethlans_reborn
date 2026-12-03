@@ -14,7 +14,7 @@ Unreal row, so the fixtures in ``*.component.unreal.spec.ts`` stay honest:
   ``GET /api/projects/`` objects and in ``Asset.project_details``;
 * an Unreal row returns ``null`` exactly where the TS type admits
   ``| null`` (``blender_version``, ``blender_version_details``,
-  ``Asset.blend_file``, ``Job.effective_blender_version``);
+  ``Job.effective_blender_version``);
 * ``renderer`` is one of the TS union literals.
 
 Chunk 1's ``UnrealStrategy`` stub rejects Unreal creation through the
@@ -131,7 +131,7 @@ class TestProjectInterface:
 
 @pytest.mark.django_db
 class TestAssetInterface:
-    """``Asset.project_details`` / ``Asset.blend_file`` <-> ``GET /api/assets/``."""
+    """``Asset.project_details`` <-> ``GET /api/assets/`` (the scene fields: test_scene_asset_contract)."""
 
     def test_project_details_match_ts_for_both_renderers(
         self, admin_client, asset, unreal_asset, default_version, project_ts,
@@ -142,16 +142,6 @@ class TestAssetInterface:
 
         _assert_blender_project(rows[asset.pk]["project_details"], project_ts, default_version)
         _assert_unreal_project(rows[unreal_asset.pk]["project_details"], project_ts)
-
-    def test_blend_file_is_never_read_back(self, admin_client, asset, unreal_asset):
-        """Blender scenes SC-UP-3: ``blend_file`` is write-only (a scene has no URL). The TypeScript
-        ``Asset`` still declares it, nullable, until chunk 4 drops it (SC-FM-6)."""
-        asset_ts = _interface(ASSET_TS, "Asset")
-        resp = admin_client.get("/api/assets/")
-        rows = {row["id"]: row for row in resp.json()}
-
-        assert "blend_file" not in rows[unreal_asset.pk] and "blend_file" not in rows[asset.pk]
-        assert "| null" in asset_ts["blend_file"]
 
 
 @pytest.mark.django_db

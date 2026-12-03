@@ -4,8 +4,7 @@
 
 import { Component, inject } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
-import { FormsModule, ReactiveFormsModule, FormGroup, FormControl, Validators,
-  AbstractControl, ValidationErrors } from '@angular/forms';
+import { FormsModule, ReactiveFormsModule, FormGroup, FormControl, Validators } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -17,15 +16,34 @@ import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService, VideoFramerate } from '../../core/services/animation.service';
 import { FFmpegStatusService } from '../../core/services/ffmpeg-status.service';
+import { CyclesFeatureSet, SceneInfo } from '../../core/services/scene-info.types';
+import { blenderHasFeatureSet } from '../../core/services/blender-version.util';
 import { RENDER_ENGINES, RENDER_DEVICES, TILING_OPTIONS, ANIMATION_TILING_OPTIONS,
   OUTPUT_FORMATS, TILED_OUTPUT_FORMATS, HDR_FORMATS } from './render-payload.util';
-import { buildSingleJobPayload, buildTiledJobPayload, buildAnimationPayload } from './job-create-payload.util';
+import { buildSingleJobPayload, buildTiledJobPayload, buildAnimationPayload,
+  SceneContext } from './job-create-payload.util';
+import { NEGATIVE_FRAME_ERROR, NO_SCENE_NOTICE, SCENE_DEFAULT_HINT,
+  sceneSamples, scenePrefill, sceneVideoFramerate, unknownEngineNote } from './scene-prefill.util';
+import { PERCENTAGE_VALIDATORS, RESOLUTION_VALIDATORS, frameRangeValidator, numberErrorText,
+  samplesValidators } from './job-create-form.validators';
 import { RenderType, JobCreateDialogData } from './job-create-form.types';
 import { parseJobCreateError } from './job-create-form.errors';
 import { VideoOutputSectionComponent } from './video-output-section.component';
 import { ResolutionInputComponent } from './resolution-input.component';
 import { TilingWarningComponent } from './tiling-warning.component';
 
+/** The Cycles feature set choices (SC-FM-2); `SCENE` sends no `cycles.feature_set` key. */
+const FEATURE_SETS: { value: CyclesFeatureSet; label: string }[] = [
+  { value: 'SCENE', label: "Scene's own" },
+  { value: 'SUPPORTED', label: 'Supported' },
+  { value: 'EXPERIMENTAL', label: 'Experimental' },
+];
+
+/**
+ * The create form for single jobs, tiled jobs and animations. With the
+ * asset's scene values it opens with the scene's own settings and sends
+ * only what the user changed (Blender scenes SC-FM-2, SC-FM-3).
+ */
 @Component({
   selector: 'app-job-create-form',
   standalone: true,
@@ -34,109 +52,14 @@ import { TilingWarningComponent } from './tiling-warning.component';
     MatInputModule, MatSelectModule, MatRadioModule, TilingWarningComponent,
     MatButtonModule, MatIconModule, MatSnackBarModule, VideoOutputSectionComponent, ResolutionInputComponent,
   ],
-  template: `
-    <h2 mat-dialog-title>Create Job</h2>
-    <mat-dialog-content>
-      <mat-radio-group [(ngModel)]="renderType" (ngModelChange)="resetFormatIfNeeded()"
-                       class="type-selector">
-        <mat-radio-button value="single"><mat-icon>image</mat-icon> Single</mat-radio-button>
-        <mat-radio-button value="tiled"><mat-icon>grid_view</mat-icon> Tiled</mat-radio-button>
-        <mat-radio-button value="animation"><mat-icon>movie</mat-icon> Animation</mat-radio-button>
-      </mat-radio-group>
-      <form [formGroup]="form" class="render-form">
-        <div class="form-row">
-          <mat-form-field><mat-label>Name</mat-label>
-            <input matInput formControlName="name" /></mat-form-field>
-          <mat-form-field><mat-label>Engine</mat-label>
-            <mat-select formControlName="renderEngine">
-              @for (e of engines; track e.value) {
-                <mat-option [value]="e.value">{{ e.label }}</mat-option>
-              }</mat-select></mat-form-field>
-          <mat-form-field><mat-label>Device</mat-label>
-            <mat-select formControlName="renderDevice">
-              @for (d of devices; track d.value) {
-                <mat-option [value]="d.value">{{ d.label }}</mat-option>
-              }</mat-select></mat-form-field>
-        </div>
-        <div class="form-row">
-          <mat-form-field><mat-label>Samples</mat-label>
-            <input matInput type="number" formControlName="samples" /></mat-form-field>
-        </div>
-        <app-resolution-input [parentForm]="form"></app-resolution-input>
-        <div class="form-row">
-          @if (renderType === 'single') {
-            <mat-form-field><mat-label>Frame</mat-label>
-              <input matInput type="number" formControlName="frame" /></mat-form-field>
-          }
-          @if (renderType === 'tiled') {
-            <mat-form-field><mat-label>Tiling</mat-label>
-              <mat-select formControlName="tilingConfig">
-                @for (t of tilingOptions; track t.value) {
-                  <mat-option [value]="t.value">{{ t.label }}</mat-option>
-                }</mat-select></mat-form-field>
-          }
-          @if (renderType === 'animation') {
-            <mat-form-field><mat-label>Start Frame</mat-label>
-              <input matInput type="number" formControlName="startFrame" /></mat-form-field>
-            <mat-form-field><mat-label>End Frame</mat-label>
-              <input matInput type="number" formControlName="endFrame" />
-              @if (form.hasError('endFrameBeforeStart')) {
-                <mat-error>End frame must be >= start frame</mat-error>
-              }</mat-form-field>
-            <mat-form-field><mat-label>Frame Step</mat-label>
-              <input matInput type="number" formControlName="frameStep" /></mat-form-field>
-            <mat-form-field><mat-label>Tiling</mat-label>
-              <mat-select formControlName="animTilingConfig"
-                          (selectionChange)="resetFormatIfNeeded()">
-                @for (t of animTilingOptions; track t.value) {
-                  <mat-option [value]="t.value">{{ t.label }}</mat-option>
-                }</mat-select></mat-form-field>
-          }
-          <mat-form-field><mat-label>Output Format</mat-label>
-            <mat-select formControlName="outputFormat">
-              @for (f of availableFormats; track f.value) {
-                <mat-option [value]="f.value">{{ f.label }}</mat-option>
-              }</mat-select></mat-form-field>
-        </div>
-        <app-tiling-warning [engine]="form.value.renderEngine" [grid]="renderType === 'tiled'
-          ? form.value.tilingConfig : renderType === 'animation' ? form.value.animTilingConfig : null" />
-        @if (form.value.outputFormat === 'JPEG') {
-          <div class="form-row"><mat-form-field><mat-label>JPEG Quality (1-100)</mat-label>
-            <input matInput type="number" formControlName="jpegQuality" /></mat-form-field></div>
-        }
-        @if (form.value.outputFormat === 'OPEN_EXR' || form.value.outputFormat === 'OPEN_EXR_MULTILAYER') {
-          <div class="form-row"><mat-form-field><mat-label>Color Depth</mat-label>
-            <mat-select formControlName="colorDepth">
-              <mat-option value="16">Half Float (16-bit)</mat-option>
-              <mat-option value="32">Full Float (32-bit)</mat-option>
-            </mat-select></mat-form-field></div>
-        }
-        @if (renderType === 'animation') {
-          <app-video-output-section [parentForm]="form"
-            [outputFormat]="form.value.outputFormat ?? ''"
-            [assemblyReady]="videoAssemblyReady()"
-            [assemblyLoading]="ffmpegStatus.loading()" />
-        }
-      </form>
-    </mat-dialog-content>
-    <mat-dialog-actions align="end">
-      <button mat-button mat-dialog-close>Cancel</button>
-      <button mat-flat-button color="primary"
-              [disabled]="form.invalid || submitting" (click)="onSubmit()">
-        @switch (renderType) {
-          @case ('single') { Create Job }
-          @case ('tiled') { Create Tiled Job }
-          @case ('animation') { Create Animation }
-        }
-      </button>
-    </mat-dialog-actions>
-  `,
+  templateUrl: './job-create-form.component.html',
   styles: [`
     .type-selector { display: flex; gap: 24px; margin-bottom: 16px; }
     .type-selector mat-icon { vertical-align: middle; margin-right: 4px; }
     .render-form { display: flex; flex-direction: column; gap: 8px; }
     .form-row { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
     .form-row mat-form-field { flex: 1; min-width: 120px; }
+    .scene-note { font-size: 13px; margin: 0 0 8px; }
   `],
 })
 export class JobCreateFormComponent {
@@ -152,7 +75,17 @@ export class JobCreateFormComponent {
   devices = RENDER_DEVICES;
   tilingOptions = TILING_OPTIONS;
   animTilingOptions = ANIMATION_TILING_OPTIONS;
-  renderType: RenderType = 'single';
+  readonly featureSets = FEATURE_SETS;
+  readonly noSceneNotice = NO_SCENE_NOTICE;
+  readonly negativeFrameError = NEGATIVE_FRAME_ERROR;
+  readonly sceneDefaultHint = SCENE_DEFAULT_HINT;
+  readonly numberErrorText = numberErrorText;
+  /** The scene's own settings; `null` when there are none (SC-FM-4). */
+  readonly scene: SceneInfo | null = this.data.sceneInfo ?? null;
+  readonly engineNote = unknownEngineNote(this.scene);
+  private readonly framerate = sceneVideoFramerate(this.scene);
+  readonly framerateNote = this.framerate.note;
+  renderType: RenderType = this.data.prefill?.renderType ?? 'single';
   submitting = false;
   readonly videoAssemblyReady = this.ffmpegStatus.videoAssemblyReady;
 
@@ -162,6 +95,17 @@ export class JobCreateFormComponent {
       return TILED_OUTPUT_FORMATS;
     }
     return OUTPUT_FORMATS;
+  }
+
+  /** A tiled job or a tiled animation: the form shows the final size. */
+  get isTiled(): boolean {
+    return this.renderType === 'tiled'
+      || (this.renderType === 'animation' && this.form.value.animTilingConfig !== 'NONE');
+  }
+
+  /** The feature set field: Cycles on a Blender below 5.0 (#244). */
+  get featureSetShown(): boolean {
+    return this.form.value.renderEngine === 'CYCLES' && blenderHasFeatureSet(this.data.blenderSeries);
   }
 
   resetFormatIfNeeded(): void {
@@ -174,65 +118,101 @@ export class JobCreateFormComponent {
     }
   }
 
+  private readonly initial = scenePrefill(this.scene, this.data.prefill);
+
   form = new FormGroup({
     name: new FormControl('', [
       Validators.required, Validators.minLength(4), Validators.maxLength(40),
     ]),
-    renderEngine: new FormControl('CYCLES', Validators.required),
-    renderDevice: new FormControl('ANY', Validators.required),
-    samples: new FormControl(128, [Validators.required, Validators.min(1)]),
-    resolutionX: new FormControl(1920, [Validators.required, Validators.min(1)]),
-    resolutionY: new FormControl(1080, [Validators.required, Validators.min(1)]),
+    renderEngine: new FormControl<string | null>(this.initial.renderEngine, Validators.required),
+    renderDevice: new FormControl(this.data.prefill?.renderDevice ?? 'ANY', Validators.required),
+    // Validators per engine: syncSamplesControl().
+    samples: new FormControl<number | null>(this.initial.samples),
+    featureSet: new FormControl<CyclesFeatureSet>(this.initial.featureSet),
+    resolutionX: new FormControl<number | null>(this.initial.resolutionX, RESOLUTION_VALIDATORS),
+    resolutionY: new FormControl<number | null>(this.initial.resolutionY, RESOLUTION_VALIDATORS),
+    resolutionPercentage: new FormControl<number | null>(this.initial.resolutionPercentage, PERCENTAGE_VALIDATORS),
     resolutionMode: new FormControl<'preset' | 'custom' | null>('preset', Validators.required),
     resolutionPreset: new FormControl<string | null>('fhd1080', Validators.required),
     outputFormat: new FormControl('PNG', Validators.required),
     jpegQuality: new FormControl(90, [Validators.required, Validators.min(1), Validators.max(100)]),
     colorDepth: new FormControl('16', Validators.required),
-    frame: new FormControl(1, [Validators.required, Validators.min(1)]),
-    tilingConfig: new FormControl('4x4', Validators.required),
-    startFrame: new FormControl(1, [Validators.required, Validators.min(1)]),
-    endFrame: new FormControl(250, [Validators.required, Validators.min(1)]),
-    frameStep: new FormControl(1, [Validators.required, Validators.min(1)]),
-    animTilingConfig: new FormControl('NONE', Validators.required),
+    frame: new FormControl<number | null>(this.initial.frame, [Validators.required, Validators.min(0)]),
+    tilingConfig: new FormControl(this.data.prefill?.tilingConfig ?? '4x4', Validators.required),
+    startFrame: new FormControl<number | null>(this.initial.startFrame, [Validators.required, Validators.min(0)]),
+    endFrame: new FormControl<number | null>(this.initial.endFrame, [Validators.required, Validators.min(0)]),
+    frameStep: new FormControl<number | null>(this.initial.frameStep, [Validators.required, Validators.min(1)]),
+    animTilingConfig: new FormControl(this.data.prefill?.animTilingConfig ?? 'NONE', Validators.required),
     generateVideo: new FormControl(false),
     videoPreset: new FormControl('web_h264'),
-    videoFramerate: new FormControl<VideoFramerate>(24),
+    videoFramerate: new FormControl<VideoFramerate>(this.framerate.rate),
     videoContainer: new FormControl('mp4'),
     videoCodec: new FormControl('libx264'),
     videoCrf: new FormControl(23, [Validators.min(0), Validators.max(51)]),
-  }, { validators: [JobCreateFormComponent.frameRangeValidator] });
+  }, { validators: [frameRangeValidator] });
 
   constructor() {
     this.ffmpegStatus.load().subscribe();
-    if (!this.data.prefill) return;
-    const p = this.data.prefill;
-    this.renderType = p.renderType;
-    this.form.patchValue({
-      renderEngine: p.renderEngine ?? 'CYCLES', renderDevice: p.renderDevice ?? 'ANY',
-      samples: p.samples ?? 128, resolutionX: p.resolutionX ?? 1920,
-      resolutionY: p.resolutionY ?? 1080, frame: p.frame ?? 1,
-      tilingConfig: p.tilingConfig ?? '4x4', startFrame: p.startFrame ?? 1,
-      endFrame: p.endFrame ?? 250, frameStep: p.frameStep ?? 1,
-      animTilingConfig: p.animTilingConfig ?? 'NONE',
-    });
+    this.syncSamplesControl();
+    this.syncFrameControls();
   }
 
-  private static frameRangeValidator(g: AbstractControl): ValidationErrors | null {
-    const s = g.get('startFrame')?.value, e = g.get('endFrame')?.value;
-    return s != null && e != null && e < s ? { endFrameBeforeStart: true } : null;
+  onRenderTypeChange(): void {
+    this.syncFrameControls();
+    this.resetFormatIfNeeded();
+  }
+
+  /**
+   * Only the shown frame fields count: `frame` for a single job, start, end
+   * and step for an animation, none for a tiled job (which renders the
+   * scene's current frame). `getRawValue()` still reads the hidden ones.
+   */
+  private syncFrameControls(): void {
+    const c = this.form.controls;
+    const single = this.renderType === 'single', animation = this.renderType === 'animation';
+    for (const [ctrl, on] of [[c.frame, single], [c.startFrame, animation], [c.endFrame, animation],
+      [c.frameStep, animation]] as const) {
+      if (on) ctrl.enable({ emitEvent: false }); else ctrl.disable({ emitEvent: false });
+    }
+    this.form.updateValueAndValidity({ emitEvent: false });
+    // SC-FM-5: a negative prefilled frame shows its error at once.
+    if (c.frame.enabled && c.frame.invalid) c.frame.markAsTouched();
+  }
+
+  /** The engine changed: show the scene's samples for it (SC-FM-2); Workbench has none. */
+  onEngineChange(): void {
+    if (this.scene) {
+      this.form.controls.samples.setValue(sceneSamples(this.scene, this.form.controls.renderEngine.value));
+    }
+    this.syncSamplesControl();
+  }
+
+  /**
+   * The samples range follows the engine; Workbench hides the field, so it
+   * must not block the form. Empty means the scene's own samples; with no
+   * scene values every value is sent, so it is required.
+   */
+  private syncSamplesControl(): void {
+    const samples = this.form.controls.samples;
+    const engine = this.form.controls.renderEngine.value;
+    samples.setValidators(samplesValidators(engine, !this.scene));
+    if (engine === 'WORKBENCH') samples.disable();
+    else samples.enable();
+    samples.updateValueAndValidity();
   }
 
   onSubmit(): void {
     if (this.form.invalid) return;
     this.submitting = true;
     const v = this.form.getRawValue();
+    const scene: SceneContext = { info: this.scene, featureSetShown: this.featureSetShown };
     const h = { next: (r: { name: string }) => this.done(r.name), error: (e: { error?: Record<string, unknown> }) => this.fail(e) };
     if (this.renderType === 'single') {
-      this.jobService.create(buildSingleJobPayload(v, this.data.assetId)).subscribe(h);
+      this.jobService.create(buildSingleJobPayload(v, this.data.assetId, scene)).subscribe(h);
     } else if (this.renderType === 'tiled') {
-      this.tiledJobService.create(buildTiledJobPayload(v, this.data.projectId, this.data.assetId)).subscribe(h);
+      this.tiledJobService.create(buildTiledJobPayload(v, this.data.projectId, this.data.assetId, scene)).subscribe(h);
     } else {
-      this.animationService.create(buildAnimationPayload(v, this.data.projectId, this.data.assetId)).subscribe(h);
+      this.animationService.create(buildAnimationPayload(v, this.data.projectId, this.data.assetId, scene)).subscribe(h);
     }
   }
 

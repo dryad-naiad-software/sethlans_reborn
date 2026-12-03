@@ -115,13 +115,20 @@ describe('CreateProjectDialogComponent', () => {
       expect(component.selectedFile).toBe(file);
     });
 
-    it('should reject non-.blend files', () => {
+    it('should accept .zip files', () => {
+      const file = new File(['data'], 'scene.zip');
+      const event = { target: { files: [file] } } as unknown as Event;
+      component.onFileSelected(event);
+      expect(component.selectedFile).toBe(file);
+    });
+
+    it('should reject files that are neither .blend nor .zip', () => {
       const file = new File(['data'], 'image.png');
       const event = { target: { files: [file] } } as unknown as Event;
       component.onFileSelected(event);
       expect(component.selectedFile).toBeNull();
       expect(snackBar.open).toHaveBeenCalledWith(
-        'Only .blend files are accepted', 'Dismiss', { duration: 5000 });
+        'Only .blend or .zip files are accepted', 'Dismiss', { duration: 5000 });
     });
 
     it('should do nothing if no file selected', () => {
@@ -164,12 +171,15 @@ describe('CreateProjectDialogComponent', () => {
         'new-proj-uuid', 'scene.blend', component.selectedFile!);
     });
 
-    it('should close dialog with project on upload success', () => {
+    it('should show the scene read after the upload and close with the project on Done', () => {
       mockProjectService.create.and.returnValue(of(MOCK_PROJECT));
       const uploadResponse = new HttpResponse({ body: { id: 1 } });
       mockAssetService.upload.and.returnValue(of(uploadResponse as any));
 
       component.onSubmit();
+      expect(mockDialogRef.close).not.toHaveBeenCalled();
+      expect(component.asset).toEqual({ id: 1 } as any);
+      component.done();
       expect(mockDialogRef.close).toHaveBeenCalledWith(MOCK_PROJECT);
     });
 

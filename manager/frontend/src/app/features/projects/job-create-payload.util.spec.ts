@@ -3,13 +3,15 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import {
-  buildSingleJobPayload, buildTiledJobPayload, buildAnimationPayload,
+  buildSingleJobPayload, buildTiledJobPayload, buildAnimationPayload, SceneContext,
 } from './job-create-payload.util';
+import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
 
 /**
- * Issue #244: pins the current create-job payloads. The create forms offer no
- * Cycles feature set today, so none is sent and the manager's default applies.
- * A later 4.x-only feature set selector would be a legitimate change to this.
+ * Issue #244, Blender scenes SC-FM-3: with the feature set field unchanged
+ * (or hidden), the payload sends `cycles_feature_set` `SCENE` and never a
+ * `cycles.feature_set` render setting; the manager adds that key only for
+ * a job whose own value is not `SCENE`.
  */
 
 type FormValues = Parameters<typeof buildSingleJobPayload>[0];
@@ -17,7 +19,7 @@ type FormValues = Parameters<typeof buildSingleJobPayload>[0];
 function formValues(overrides: Partial<FormValues> = {}): FormValues {
   return {
     name: 'Shot 010', renderEngine: 'CYCLES', renderDevice: 'GPU',
-    samples: 128, resolutionX: 1920, resolutionY: 1080,
+    samples: 128, featureSet: 'SCENE', resolutionX: 1920, resolutionY: 1080, resolutionPercentage: 100,
     outputFormat: 'PNG', jpegQuality: 90, colorDepth: '8',
     frame: 1, tilingConfig: '2x2',
     startFrame: 1, endFrame: 10, frameStep: 1, animTilingConfig: '2x2',
@@ -34,11 +36,12 @@ function allKeys(value: unknown): string[] {
     .flatMap(([key, child]) => [key, ...allKeys(child)]);
 }
 
-function expectNoFeatureSet(payload: object): void {
-  expect(allKeys(payload).filter(k => k.includes('feature_set'))).toEqual([]);
+function expectNoFeatureSet(payload: { cycles_feature_set?: string; render_settings?: object }): void {
+  expect(payload.cycles_feature_set).toBe('SCENE');
+  expect(allKeys(payload.render_settings).filter(k => k.includes('feature_set'))).toEqual([]);
 }
 
-describe('job-create-payload.util (no Cycles feature set sent today, #244)', () => {
+describe('job-create-payload.util (feature set SCENE when unchanged, #244)', () => {
   for (const engine of ['CYCLES', 'BLENDER_EEVEE_NEXT', 'WORKBENCH']) {
     describe(`with render engine ${engine}`, () => {
       const v = formValues({ renderEngine: engine });
@@ -70,5 +73,33 @@ describe('job-create-payload.util (no Cycles feature set sent today, #244)', () 
     );
     expect(payload.video_settings).toBeUndefined();
     expectNoFeatureSet(payload);
+  });
+});
+
+/**
+ * Blender scenes SC-FM-3, test 25: each payload diffs against the scene in
+ * its own resolution mode. Unchanged s45 values (1280x720 at 50 %): a tiled
+ * job still sends its 100 % size and the percentage, a tiled animation X, Y
+ * and the percentage, an untiled render neither (#397).
+ */
+describe('job-create-payload.util with scene values (SC-FM-3)', () => {
+  const scene: SceneContext = { info: s45SceneInfo(), featureSetShown: true };
+  const v = formValues({
+    samples: 37, featureSet: 'EXPERIMENTAL', resolutionX: 1280, resolutionY: 720, resolutionPercentage: 50,
+  });
+  const format = { 'render.image_settings.file_format': 'PNG' };
+
+  it('always sends the final size and the percentage for a tiled job', () => {
+    const payload = buildTiledJobPayload(v, 'project-uuid', 7, scene);
+    expect([payload.final_resolution_x, payload.final_resolution_y]).toEqual([1280, 720]);
+    expect(payload.render_settings).toEqual({ ...format, 'render.resolution_percentage': 50 });
+  });
+
+  it('always sends X, Y and the percentage for a tiled animation, none for an untiled one', () => {
+    expect(buildAnimationPayload(v, 'project-uuid', 7, scene).render_settings).toEqual({
+      ...format, 'render.resolution_x': 1280, 'render.resolution_y': 720, 'render.resolution_percentage': 50,
+    });
+    const untiled = formValues({ ...v, animTilingConfig: 'NONE' });
+    expect(buildAnimationPayload(untiled, 'project-uuid', 7, scene).render_settings).toEqual(format);
   });
 });

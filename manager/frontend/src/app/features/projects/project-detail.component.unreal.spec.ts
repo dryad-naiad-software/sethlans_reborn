@@ -13,6 +13,7 @@ import { ProjectJobsTableComponent } from './project-jobs-table.component';
 import { JobCreateFormComponent } from './job-create-form.component';
 import { ProjectService, Project, ProjectDetail } from '../../core/services/project.service';
 import { AssetService, Asset } from '../../core/services/asset.service';
+import { blenderAssetFixture, unrealAssetFixture } from '../../core/services/asset.fixtures';
 import { JobService, Job } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
@@ -50,14 +51,12 @@ const BLENDER_PROJECT: ProjectDetail = {
   engine_build: '', created_at: '2025-06-01T00:00:00Z', unreal_measurement: null,
 };
 
-function assetFor(project: Project, blendFile: string | null): Asset {
-  return {
-    id: 5, name: 'snapshot', blend_file: blendFile, created_at: '2025-06-01T00:00:00Z',
-    project: project.id, project_details: project,
-  };
+function assetFor(project: Project, kind: 'blend' | 'unreal'): Asset {
+  const fixture = kind === 'blend' ? blenderAssetFixture : unrealAssetFixture;
+  return fixture(project, { id: 5, name: 'snapshot' });
 }
 
-const UNREAL_ASSET = assetFor(UNREAL_PROJECT, null);
+const UNREAL_ASSET = assetFor(UNREAL_PROJECT, 'unreal');
 
 const UNREAL_JOB: Job = {
   id: 11, name: 'Unreal Still', asset: UNREAL_ASSET,
@@ -209,7 +208,7 @@ describe('ProjectDetailComponent renderer handling', () => {
 
   describe('Blender project (unchanged behaviour)', () => {
     it('shows the Blender version, enables Create Job and shows no sequence UI', () => {
-      render(BLENDER_PROJECT, [assetFor(BLENDER_PROJECT, '/media/scene.blend')]);
+      render(BLENDER_PROJECT, [assetFor(BLENDER_PROJECT, 'blend')]);
       expect(text(fixture.nativeElement.querySelector('.subtitle'))).toContain('Blender 4.2 (4.2.1)');
       expect(createJobButton()?.disabled).toBeFalse();
       expect(renderSequenceButton()).toBeNull();
@@ -223,7 +222,7 @@ describe('ProjectDetailComponent renderer handling', () => {
     });
 
     it('opens the job form from Re-render', () => {
-      render(BLENDER_PROJECT, [assetFor(BLENDER_PROJECT, '/media/scene.blend')]);
+      render(BLENDER_PROJECT, [assetFor(BLENDER_PROJECT, 'blend')]);
       const dialog = fixture.debugElement.injector.get(MatDialog);
       const open = spyOn(dialog, 'open');
       const table = fixture.debugElement.query(By.directive(ProjectJobsTableComponent));
@@ -231,7 +230,7 @@ describe('ProjectDetailComponent renderer handling', () => {
       const prefill = { renderType: 'single' as const, samples: 64 };
       jobsTable.rerender.emit(prefill);
       expect(open).toHaveBeenCalledWith(JobCreateFormComponent, {
-        width: '700px', data: { projectId: 'blender-uuid', assetId: 5, prefill },
+        width: '700px', data: { projectId: 'blender-uuid', assetId: 5, sceneInfo: null, blenderSeries: '4.2', prefill },
       });
     });
   });

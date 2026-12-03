@@ -8,7 +8,8 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { poll, PollErrorHandler } from './polling.util';
 import { Project } from './project.service';
-import { Asset } from './asset.service';
+import { JobAsset } from './asset.service';
+import { CyclesFeatureSet } from './scene-info.types';
 import { EffectiveBlenderVersion } from './job.service';
 
 export interface AnimationFrame {
@@ -57,7 +58,7 @@ export interface Animation {
   completed_frames: number;
   project: string;
   project_details: Project;
-  asset: Asset;
+  asset: JobAsset;
   output_file_pattern: string;
   start_frame: number;
   end_frame: number;
@@ -88,6 +89,8 @@ export interface CreateAnimationRequest {
   tiling_config: string;
   render_engine: string;
   render_device: string;
+  /** Blender scenes SC-FM-3: 'SCENE' keeps the scene's own feature set. */
+  cycles_feature_set?: CyclesFeatureSet;
   render_settings?: Record<string, unknown>;
   video_settings?: VideoSettings;
 }

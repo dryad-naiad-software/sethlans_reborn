@@ -11,6 +11,7 @@ import { of, throwError, BehaviorSubject } from 'rxjs';
 import { ProjectDetailComponent } from './project-detail.component';
 import { ProjectService, Project, ProjectDetail } from '../../core/services/project.service';
 import { AssetService, Asset } from '../../core/services/asset.service';
+import { blenderAssetFixture } from '../../core/services/asset.fixtures';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
@@ -30,11 +31,7 @@ const MOCK_PROJECT: Project = {
 
 const MOCK_DETAIL: ProjectDetail = { ...MOCK_PROJECT, unreal_measurement: null };
 
-const MOCK_ASSET: Asset = {
-  id: 1, name: 'scene.blend', blend_file: '/media/scene.blend',
-  created_at: '2025-06-01T00:00:00Z', project: 'abc-uuid-123',
-  project_details: MOCK_PROJECT,
-};
+const MOCK_ASSET: Asset = blenderAssetFixture(MOCK_PROJECT);
 
 describe('ProjectDetailComponent', () => {
   let component: ProjectDetailComponent;

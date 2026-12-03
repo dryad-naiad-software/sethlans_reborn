@@ -1,0 +1,71 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<h2 mat-dialog-title>New Project</h2>
+<mat-dialog-content>
+  @if (!asset) {
+    <form [formGroup]="form" class="form-fields">
+      <mat-form-field class="full-width">
+        <mat-label>Project Name</mat-label>
+        <input matInput formControlName="name" />
+        @if (form.controls.name.hasError('minlength') ||
+             form.controls.name.hasError('maxlength')) {
+          <mat-hint>4 - 40 characters</mat-hint>
+        }
+      </mat-form-field>
+
+      <mat-form-field class="full-width">
+        <mat-label>Blender Version</mat-label>
+        <mat-select formControlName="blenderVersion">
+          @for (v of versions; track v.id) {
+            <mat-option [value]="v.id">
+              {{ v.series }} ({{ v.resolved_version }})
+              @if (v.is_default) { — Default }
+            </mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <p class="packing-rules">{{ packingRules }}</p>
+      <div class="file-row">
+        <button mat-stroked-button type="button" (click)="fileInput.click()"
+                [disabled]="uploading">
+          <mat-icon>upload_file</mat-icon>
+          {{ selectedFile ? selectedFile.name : 'Choose .blend or .zip file' }}
+        </button>
+        <input #fileInput type="file" accept=".blend,.zip" hidden
+               (change)="onFileSelected($event)" />
+      </div>
+    </form>
+  } @else {
+    <p>Project <strong>{{ project?.name }}</strong> created with scene {{ asset.file_name }}.</p>
+    <app-scene-read-panel [asset]="asset" [busy]="busy"
+      [blenderSeries]="project?.blender_version_details?.series ?? null"
+      (chooseBlend)="chooseBlend($event)" (readAgain)="readAgain()" />
+  }
+
+  @if (uploading && uploadProgress < 100) {
+    <div class="progress-section">
+      <p>Uploading...</p>
+      <mat-progress-bar mode="determinate" [value]="uploadProgress" />
+      <p class="progress-label">{{ uploadProgress }}%</p>
+    </div>
+  } @else if (uploading || busy) {
+    <div class="progress-section">
+      <p>Reading the scene…</p>
+      <mat-progress-bar mode="indeterminate" />
+    </div>
+  }
+</mat-dialog-content>
+
+<mat-dialog-actions align="end">
+  @if (asset) {
+    <button mat-flat-button color="primary" [disabled]="busy" (click)="done()">Done</button>
+  } @else {
+    <button mat-button mat-dialog-close [disabled]="uploading">Cancel</button>
+    <button mat-flat-button color="primary"
+            [disabled]="form.invalid || !selectedFile || uploading"
+            (click)="onSubmit()">
+      Create Project
+    </button>
+  }
+</mat-dialog-actions>

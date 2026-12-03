@@ -13,12 +13,22 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { HttpEventType } from '@angular/common/http';
+import { Observable } from 'rxjs';
 import { ProjectService, Project } from '../../core/services/project.service';
-import { AssetService } from '../../core/services/asset.service';
+import { AssetService, Asset } from '../../core/services/asset.service';
 import {
   SupportedVersionService,
   SupportedVersion,
 } from '../../core/services/supported-version.service';
+import { SceneReadPanelComponent, sceneCallErrorText } from './scene-read-panel.component';
+
+/** U1: how to pack a scene so the workers find every file. */
+export const PACKING_RULES =
+  'Upload a .blend with its files packed (File > External Data > Pack Resources), or a .zip holding the ' +
+  '.blend and its textures, linked files and caches in folders beside it. Keep paths relative ' +
+  '(File > External Data > Make Paths Relative). Letter case in file names must match.';
+
+const SCENE_EXTENSIONS = ['.blend', '.zip'];
 
 @Component({
   selector: 'app-create-project-dialog',
@@ -26,66 +36,14 @@ import {
   imports: [
     ReactiveFormsModule, MatDialogModule, MatFormFieldModule,
     MatInputModule, MatSelectModule, MatButtonModule, MatIconModule,
-    MatProgressBarModule, MatSnackBarModule,
+    MatProgressBarModule, MatSnackBarModule, SceneReadPanelComponent,
   ],
-  template: `
-    <h2 mat-dialog-title>New Project</h2>
-    <mat-dialog-content>
-      <form [formGroup]="form" class="form-fields">
-        <mat-form-field class="full-width">
-          <mat-label>Project Name</mat-label>
-          <input matInput formControlName="name" />
-          @if (form.controls.name.hasError('minlength') ||
-               form.controls.name.hasError('maxlength')) {
-            <mat-hint>4 - 40 characters</mat-hint>
-          }
-        </mat-form-field>
-
-        <mat-form-field class="full-width">
-          <mat-label>Blender Version</mat-label>
-          <mat-select formControlName="blenderVersion">
-            @for (v of versions; track v.id) {
-              <mat-option [value]="v.id">
-                {{ v.series }} ({{ v.resolved_version }})
-                @if (v.is_default) { — Default }
-              </mat-option>
-            }
-          </mat-select>
-        </mat-form-field>
-
-        <div class="file-row">
-          <button mat-stroked-button type="button" (click)="fileInput.click()"
-                  [disabled]="uploading">
-            <mat-icon>upload_file</mat-icon>
-            {{ selectedFile ? selectedFile.name : 'Choose .blend file' }}
-          </button>
-          <input #fileInput type="file" accept=".blend" hidden
-                 (change)="onFileSelected($event)" />
-        </div>
-
-        @if (uploading) {
-          <div class="progress-section">
-            <p>Uploading...</p>
-            <mat-progress-bar mode="determinate" [value]="uploadProgress" />
-            <p class="progress-label">{{ uploadProgress }}%</p>
-          </div>
-        }
-      </form>
-    </mat-dialog-content>
-
-    <mat-dialog-actions align="end">
-      <button mat-button mat-dialog-close [disabled]="uploading">Cancel</button>
-      <button mat-flat-button color="primary"
-              [disabled]="form.invalid || !selectedFile || uploading"
-              (click)="onSubmit()">
-        Create Project
-      </button>
-    </mat-dialog-actions>
-  `,
+  templateUrl: './create-project-dialog.component.html',
   styles: [`
     .form-fields { display: flex; flex-direction: column; gap: 16px; min-width: 400px; }
     .full-width { width: 100%; }
     .file-row { display: flex; align-items: center; }
+    .packing-rules { font-size: 13px; margin: 0; }
     .progress-section { margin-top: 8px; }
     .progress-label { text-align: right; font-size: 12px; color: rgba(0,0,0,0.6); }
   `],
@@ -97,10 +55,16 @@ export class CreateProjectDialogComponent implements OnInit {
   private readonly versionService = inject(SupportedVersionService);
   private readonly snackBar = inject(MatSnackBar);
 
+  readonly packingRules = PACKING_RULES;
   versions: SupportedVersion[] = [];
   selectedFile: File | null = null;
   uploading = false;
   uploadProgress = 0;
+  /** The created project and its uploaded asset; the dialog then shows the scene read. */
+  project: Project | null = null;
+  asset: Asset | null = null;
+  /** A choose-blend or read-scene call is running. */
+  busy = false;
 
   form = new FormGroup({
     name: new FormControl('', [
@@ -128,8 +92,8 @@ export class CreateProjectDialogComponent implements OnInit {
     const input = event.target as HTMLInputElement;
     if (!input.files?.length) return;
     const file = input.files[0];
-    if (!file.name.toLowerCase().endsWith('.blend')) {
-      this.snackBar.open('Only .blend files are accepted', 'Dismiss', { duration: 5000 });
+    if (!SCENE_EXTENSIONS.some(ext => file.name.toLowerCase().endsWith(ext))) {
+      this.snackBar.open('Only .blend or .zip files are accepted', 'Dismiss', { duration: 5000 });
       return;
     }
     this.selectedFile = file;
@@ -153,6 +117,42 @@ export class CreateProjectDialogComponent implements OnInit {
     });
   }
 
+  /** SC-FM-1: choose the .blend of a zip; the manager reads it before it answers. */
+  chooseBlend(blendPath: string): void {
+    if (this.asset) this.sceneCall(this.assetService.chooseBlend(this.asset.id, blendPath));
+  }
+
+  /** SC-FM-1: read a failed scene again. */
+  readAgain(): void {
+    if (this.asset) this.sceneCall(this.assetService.readScene(this.asset.id));
+  }
+
+  done(): void {
+    this.dialogRef.close(this.project);
+  }
+
+  private sceneCall(call: Observable<Asset>): void {
+    this.busy = true;
+    call.subscribe({
+      next: (asset) => { this.asset = asset; this.busy = false; },
+      error: (err) => {
+        this.busy = false;
+        this.snackBar.open(sceneCallErrorText(err, 'Reading the scene failed'), 'Dismiss', { duration: 5000 });
+        this.refreshAsset();
+      },
+    });
+  }
+
+  /** After a refused call: fetch the asset again, so the dialog shows its current state. */
+  private refreshAsset(): void {
+    const current = this.asset;
+    if (!current || !this.project) return;
+    this.assetService.list({ project: this.project.id }).subscribe({
+      next: (assets) => { this.asset = assets.find(a => a.id === current.id) ?? current; },
+      error: () => { /* keep what is shown; the snackbar already reported the refusal */ },
+    });
+  }
+
   private uploadAsset(project: Project): void {
     this.assetService
       .upload(project.id, this.selectedFile!.name, this.selectedFile!)
@@ -163,14 +163,16 @@ export class CreateProjectDialogComponent implements OnInit {
           }
           if (event.type === HttpEventType.Response) {
             this.uploading = false;
-            this.dialogRef.close(project);
+            this.project = project;
+            this.asset = event.body;
+            // No body to show the scene read from: nothing more to do here.
+            if (!event.body) this.done();
           }
         },
         error: (err) => {
           this.uploading = false;
           this.projectService.delete(project.id).subscribe();
-          const msg = err.error?.blend_file?.[0] || err.error?.detail || 'Asset upload failed';
-          this.snackBar.open(msg, 'Dismiss', { duration: 5000 });
+          this.snackBar.open(sceneCallErrorText(err, 'Asset upload failed'), 'Dismiss', { duration: 5000 });
         },
       });
   }
