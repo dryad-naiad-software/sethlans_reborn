@@ -15,7 +15,6 @@ import hashlib
 import json
 import logging
 import secrets
-import shutil
 import socket
 import ssl
 import tempfile
@@ -40,6 +39,7 @@ from tests.e2e.process_manager import (
     start_worker,
     wait_for_manager,
 )
+from tests.e2e.tree_cleanup import remove_tree
 
 logger = logging.getLogger(__name__)
 
@@ -188,4 +188,4 @@ class EnrollmentHarness:
         try:
             blender_cache.save(self.manager_env)
         finally:
-            shutil.rmtree(self.temp_dir, ignore_errors=True)
+            remove_tree(self.temp_dir)

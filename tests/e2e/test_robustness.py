@@ -10,7 +10,6 @@ project exclusion (jobs from paused projects are not claimed).
 """
 
 import logging
-import shutil
 import tempfile
 import time
 from pathlib import Path
@@ -39,6 +38,7 @@ from tests.e2e.process_manager import (
     wait_for_manager,
     wait_for_worker,
 )
+from tests.e2e.tree_cleanup import remove_tree
 
 logger = logging.getLogger(__name__)
 
@@ -142,7 +142,7 @@ class TestRobustness:
         try:
             blender_cache.save(cls.manager_env)
         finally:
-            shutil.rmtree(cls.temp_dir, ignore_errors=True)
+            remove_tree(cls.temp_dir)
 
     def _submit_job(self, name):
         """Helper to submit a simple CPU render job."""
