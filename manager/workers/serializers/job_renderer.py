@@ -13,12 +13,18 @@ bases that have ``_declared_fields``, so a plain mixin's
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
-from ..constants import UnrealKind
+from shared.blend_reader.scene_warnings import needs_newer_blender
+
+from ..constants import AssetSourceType, UnrealKind
+from ..constants_scene import (
+    CHOOSE_FIRST, NEGATIVE_FRAME, UPLOAD_AGAIN, SceneKind, SceneStatus, needs_newer_message,
+)
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..renderers.unreal_routing import _is_worker_request
 from .machine_results import MachineResultSerializer, machine_results
 from .machine_rows import MachineRowSerializer, expect_page_keys, job_machines
 from .renderer_checks import check_immutable_and_consistent, resolve_strategy
+from .validation_utils import effective_blender_version
 
 _FEATURE_LABELS = {'tiled_job': 'Tiled jobs', 'animation': 'Animations'}
 
@@ -40,6 +46,56 @@ def ensure_feature_supported(asset, feature):
             f"{_FEATURE_LABELS[feature]} are not supported for "
             f"{strategy.label} projects yet."
         )
+
+
+_SCENE_KEYS = frozenset({'asset', 'blender_version'})
+_FRAME_KEYS = ('start_frame', 'end_frame')
+
+
+def _scene_error(asset, attrs, instance):
+    """The SC-UP-6 refusal for ``asset``'s scene, or ``None``.
+
+    A zip with no chosen ``.blend`` is refused whatever its status: one
+    saved through the ORM has a blank status, and its worker would refuse
+    every job (review D-M1).
+    """
+    if asset.scene_status == SceneStatus.CHOOSE or (asset.scene_kind == SceneKind.ZIP and not asset.blend_path):
+        return CHOOSE_FIRST
+    if not asset.scene_sha256:
+        return UPLOAD_AGAIN
+    info = asset.scene_info if isinstance(asset.scene_info, dict) else {}
+    version = effective_blender_version(attrs, instance)
+    series = getattr(version, 'series', None)
+    if needs_newer_blender(info, series):
+        return needs_newer_message(info.get('min_blender'), series)
+    return None
+
+
+def check_blender_scene(asset, attrs, instance=None):
+    """Refuse a Blender job, tiled job or animation its scene cannot render (Blender scenes SC-UP-6, SC-UP-7).
+
+    Beside ``ensure_feature_supported``, from the ``validate()`` of the
+    Job, TiledJob and Animation serializers. Only a ``.blend``/``.zip``
+    asset is checked; ``asset`` may be ``None`` (nothing to check). The
+    scene is checked on create, and on an update that changes the asset or
+    the Blender version, so a worker's status PATCH is never refused. A
+    ``failed`` read still allows jobs (SC-AS-2).
+
+    Raises:
+        rest_framework.exceptions.ValidationError: 400, under ``asset_id``
+            and the frame keys.
+    """
+    asset = attrs.get('asset') or asset or getattr(instance, 'asset', None)
+    if getattr(asset, 'source_type', None) != AssetSourceType.BLEND_FILE:
+        return
+    errors = {key: [NEGATIVE_FRAME] for key in _FRAME_KEYS
+              if isinstance(attrs.get(key), int) and attrs[key] < 0}
+    if instance is None or _SCENE_KEYS & attrs.keys():
+        message = _scene_error(asset, attrs, instance)
+        if message is not None:
+            errors['asset_id'] = [message]
+    if errors:
+        raise serializers.ValidationError(errors)
 
 
 class JobRendererFieldsMixin(serializers.Serializer):

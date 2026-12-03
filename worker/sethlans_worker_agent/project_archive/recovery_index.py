@@ -59,10 +59,10 @@ def load_index(layout: CacheLayout) -> Dict[str, dict]:
     except FileNotFoundError:
         return {}
     except (OSError, ValueError) as exc:
-        logger.warning("Ignoring the Unreal cache index: %s", exc)
+        logger.warning("Ignoring the %s index: %s", layout.name, exc)
         return {}
     if not isinstance(data, dict) or data.get('schema') != INDEX_SCHEMA or not isinstance(data.get('entries'), dict):
-        logger.warning("Ignoring the Unreal cache index: unknown format.")
+        logger.warning("Ignoring the %s index: unknown format.", layout.name)
         return {}
     return {sha: meta for sha, meta in data['entries'].items() if _meta_ok(sha, meta)}
 
@@ -73,10 +73,10 @@ def _indexed_entry(layout: CacheLayout, sha: str, meta: dict):
         fs_safe.check_owned_dir(entry_dir)
         record = read_record(entry_dir)
     except (OSError, RecordError) as exc:
-        logger.warning("Dropping Unreal cache index key %s: %s", sha[:16], exc)
+        logger.warning("Dropping %s index key %s: %s", layout.name, sha[:16], exc)
         return None
     if record.sha256 != sha:
-        logger.warning("Dropping Unreal cache index key %s: .complete.json names another archive.", sha[:16])
+        logger.warning("Dropping %s index key %s: .complete.json names another archive.", layout.name, sha[:16])
         return None
     return Entry(sha, record.total_bytes, float(meta['last_used']), meta.get('source_unc', ''),
                  record_digest=record_digest(record))
@@ -95,7 +95,7 @@ def reconcile(layout: CacheLayout) -> List[Entry]:
     for name in names:
         if name in kept:
             continue
-        logger.info("Discarding unindexed Unreal cache directory p/%s.", name)
+        logger.info("Discarding unindexed %s directory p/%s.", layout.name, name)
         path = layout.p / name
         moved = fs_safe.move_aside(path, layout.trash)
         if moved is not None:

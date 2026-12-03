@@ -26,6 +26,7 @@ import json
 import os
 import re
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Dict, List, Tuple
 
 from sethlans_worker_agent.project_archive import fs_safe
@@ -47,6 +48,15 @@ class SourceInfo:
     unc: str
     size: int
     mtime_ns: int
+
+
+@dataclass(frozen=True)
+class CopiedArchive:
+    """A fetched, pin-checked local copy (``share_copy`` for Unreal, the scene download for Blender)."""
+    path: Path
+    sha256: str
+    size: int
+    source: SourceInfo
 
 
 @dataclass(frozen=True)

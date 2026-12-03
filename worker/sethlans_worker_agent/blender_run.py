@@ -1,0 +1,180 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""
+The Blender subprocess of one job: launch, watch, stop, and read its result
+(split out of ``blender_executor``, Blender scenes SC-WK-4).
+
+``run_process`` starts Blender in its own process group with the job's
+work copy as ``cwd`` and environment (SC-WK-9), streams its output, and
+polls every 2 s for a worker shutdown or the job's own stop, the manager
+(cancel, or no longer ours) and the yield event. ``collect_result`` turns
+the outcome into the executor's 10-tuple, running the EXR/HDR thumbnail
+pass inside the caller's scene scope.
+
+Thread-safe dict of the last Blender stdout line per job id. Lock
+ordering: ``_output_lock`` is below the WorkerCapacity lock, the
+``_active_jobs_lock`` and the ``_recent_jobs_lock`` in job_processor.
+"""
+import logging
+import os
+import subprocess
+import threading
+import time
+from dataclasses import dataclass, field
+from typing import Any, List
+
+import psutil
+
+from sethlans_worker_agent import blender_failure, blender_stop, env_cleanup
+from sethlans_worker_agent.blender_yield import handle_yield
+from sethlans_worker_agent.format_utils import EXR_HDR_FORMATS
+
+logger = logging.getLogger(__name__)
+
+_last_output_lines = {}
+_output_lock = threading.Lock()
+
+
+def get_last_output_line(job_id):
+    """Return the last Blender stdout line for a given job, or None."""
+    with _output_lock:
+        return _last_output_lines.get(job_id)
+
+
+def _stream_reader(stream, output_list, job_id=None):
+    """Read a subprocess stream line by line into a list."""
+    try:
+        for line in iter(stream.readline, ''):
+            output_list.append(line)
+            if job_id is not None:
+                with _output_lock:
+                    _last_output_lines[job_id] = line.rstrip()
+    finally:
+        stream.close()
+
+
+@dataclass
+class RunOutcome:
+    stdout_lines: List[str] = field(default_factory=list)
+    stderr_lines: List[str] = field(default_factory=list)
+    return_code: int = -1
+    was_canceled: bool = False
+    was_yielded: bool = False
+    grace_outcome: str = "aborted"
+    error_message: str = ""
+    yield_monitor: Any = None
+
+
+def _watch(process, job_id, job_data, render_engine, yield_event, outcome: RunOutcome,
+           manual_stop_event, shutdown_event) -> None:
+    """Poll until Blender exits, the job is stopped or canceled, or it yields."""
+    while process.poll() is None:
+        if blender_stop.stop_on_shutdown(shutdown_event, process, job_id, job_data):  # #246, #247
+            return
+        try:  # manager check: canceled by the user, or no longer ours (#246)
+            verdict = blender_stop.check_manager(job_id, process, job_data)
+            if verdict is not None:
+                outcome.was_canceled = verdict == blender_stop.CANCELED
+                return
+        except psutil.NoSuchProcess:
+            if not psutil.pid_exists(process.pid):
+                return
+        if yield_event is not None and yield_event.is_set():  # FR-6
+            outcome.was_yielded, outcome.grace_outcome = handle_yield(
+                process, job_id, render_engine, outcome.yield_monitor, manual_stop_event, shutdown_event)
+            return
+        time.sleep(2)
+
+
+def run_process(command, blend_path, job_data, *, yield_monitor_factory, manual_stop_event, shutdown_event,
+                resolved_output_pattern, temp_script_path) -> RunOutcome:
+    """Run Blender for the job and wait for it; the settings script is deleted afterwards."""
+    job_id = job_data.get('id')
+    outcome = RunOutcome()
+    try:
+        popen_kwargs = {
+            "stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
+            "encoding": 'utf-8', "errors": 'surrogateescape',
+            "cwd": os.path.dirname(blend_path),
+            "env": env_cleanup.clean_env_for_blender(blend_path),
+        }
+        popen_kwargs.update(blender_stop.popen_group_kwargs())  # own process group/session (#247)
+        logger.info(f"[Job {job_id}] Blender subprocess starting...")
+        process = subprocess.Popen(command, **popen_kwargs)
+        logger.info(f"Blender subprocess launched with PID: {process.pid}")
+        if yield_monitor_factory is not None:
+            outcome.yield_monitor = yield_monitor_factory(process.pid)
+        yield_event = outcome.yield_monitor.yield_event if outcome.yield_monitor else None
+        readers = [threading.Thread(target=_stream_reader, args=(process.stdout, outcome.stdout_lines, job_id),
+                                    daemon=True),
+                   threading.Thread(target=_stream_reader, args=(process.stderr, outcome.stderr_lines), daemon=True)]
+        for reader in readers:
+            reader.start()
+        _watch(process, job_id, job_data, job_data.get('render_engine', 'CYCLES'), yield_event, outcome,
+               manual_stop_event, shutdown_event)
+        for reader in readers:
+            reader.join(timeout=10)
+        logger.info(f"[Job {job_id}] Blender subprocess finished.")
+        outcome.return_code = blender_stop.wait_for_exit(
+            process, job_id, job_data, killed=outcome.was_canceled or outcome.was_yielded)
+        if not (outcome.was_canceled or outcome.was_yielded):
+            blender_stop.mark_if_cut_short(shutdown_event, job_data, outcome.return_code, resolved_output_pattern)
+        logger.info(f"Blender exit code: {outcome.return_code}")
+    except Exception as e:
+        outcome.error_message = f"Unexpected error during Blender execution: {e}"
+        logger.critical(outcome.error_message, exc_info=True)
+        outcome.return_code = -1
+    finally:
+        if outcome.yield_monitor is not None:  # must be in finally
+            outcome.yield_monitor.stop()
+        with _output_lock:
+            _last_output_lines.pop(job_id, None)
+        if temp_script_path and os.path.exists(temp_script_path):
+            os.remove(temp_script_path)
+    return outcome
+
+
+def _log_output(job_id, outcome: RunOutcome) -> None:
+    for lines, level, label in [(outcome.stdout_lines, logger.debug, "STDOUT"),
+                                (outcome.stderr_lines, logger.warning, "STDERR")]:
+        if lines:
+            level(f"--- [Job {job_id}] Blender {label} ---")
+            for line in lines:
+                if line.strip():
+                    level(f"[Job {job_id}] {line.strip()}")
+
+
+def collect_result(outcome: RunOutcome, job_data, *, blender_path, blend_path, blender_format,
+                   resolved_output_pattern, reservation, shutdown_event):
+    """The executor's 10-tuple for a finished run; the thumbnail pass runs here (in the scene scope)."""
+    job_id = job_data.get('id')
+    start_frame, end_frame = job_data.get('start_frame', 1), job_data.get('end_frame', 1)
+    stdout_output, stderr_output = "".join(outcome.stdout_lines), "".join(outcome.stderr_lines)
+    error_message, success, final_output_path, thumbnail_path = outcome.error_message, False, None, None
+    _log_output(job_id, outcome)
+    single = resolved_output_pattern.replace("####", f"{start_frame:04d}") if start_frame == end_frame else None
+    if outcome.was_canceled:
+        error_message = "Job was canceled by user request."
+    elif job_data.get(blender_stop.STOPPED_KEY):  # never by exit code: may be 0 after a kill
+        error_message = blender_stop.STOPPED_MESSAGE
+    elif outcome.was_yielded and outcome.grace_outcome == "finished":
+        logger.info("Render completed during yield grace period.")  # treated as success
+        success, final_output_path = True, single
+    elif outcome.was_yielded:
+        error_message = "Job yielded to artist."
+    elif outcome.return_code == 0:
+        logger.info("Render command completed successfully.")
+        success, final_output_path = True, single
+    elif not error_message:
+        error_message = blender_failure.describe_blender_failure(outcome.return_code, stderr_output)
+        blender_failure.request_recheck_if_check_failed(outcome.return_code, stderr_output)  # #239
+    if success and blender_format in EXR_HDR_FORMATS and start_frame == end_frame:
+        from sethlans_worker_agent.blender_thumbnail import render_exr_hdr_thumbnail
+        thumbnail_path = render_exr_hdr_thumbnail(job_data, blender_path, blend_path, start_frame,
+                                                  resolved_output_pattern, reservation, stop_event=shutdown_event)
+    logger.info(f"[Job {job_id}] Result: " + (
+        'SUCCESS' if success else 'YIELDED' if outcome.was_yielded else
+        'CANCELED' if outcome.was_canceled else 'FAILED'))
+    return (success, outcome.was_canceled, outcome.was_yielded, stdout_output, stderr_output, error_message,
+            final_output_path, thumbnail_path, outcome.yield_monitor, outcome.grace_outcome)

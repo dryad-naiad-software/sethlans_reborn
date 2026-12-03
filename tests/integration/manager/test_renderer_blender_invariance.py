@@ -68,6 +68,18 @@ canonical-UUID folder to ``assets/<project-uuid>`` (8-hex file names stay
 ``<hex8>``), and the 49 ``blend_file`` values were edited by hand from
 ``assets/<hex8>/<hex8>.blend`` to ``assets/<project-uuid>/<hex8>.blend``;
 nothing else in the snapshot changed.
+
+Documented change (Blender scenes chunk 2, SC-UP-1/3/9, SC-FM-3, #269),
+by script: the 49 ``blend_file`` media URLs deleted (write-only); a job's
+and tiled job's ``asset`` is the slim poll asset, so 135 ``created_at``,
+``project`` and ``project_details`` keys deleted there; the default feature
+set is ``SCENE``, so 47 ``cycles_feature_set`` values became ``SCENE`` and
+30 child ``cycles.feature_set: SUPPORTED`` keys were deleted; the two upload
+messages now name ".blend or .zip"; ``asset_put_without_file`` is 200 (an
+update takes no file). The scene columns go through ``NEW_KEYS_BY_KIND``.
+Review D-M3, by script: an animation's ``asset`` is the slim poll asset
+too, so the 6 ``created_at``, ``project`` and ``project_details`` keys of
+``animation_create`` and ``animation_create_tiled`` were deleted.
 """
 
 import json

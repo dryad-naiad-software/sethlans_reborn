@@ -10,15 +10,13 @@ returns. The thumbnail upload in api_handler is in
 test_upload_with_thumbnail.py.
 """
 import pytest
+from tests.unit.worker._scene_fake import fake_scene
 
 
 @pytest.fixture()
 def _mock_executor_deps(mocker, tmp_path):
     """Patch all heavy deps of execute_blender_job for format flag tests."""
-    mocker.patch(
-        'sethlans_worker_agent.asset_manager.ensure_asset_is_available',
-        return_value=str(tmp_path / 'scene.blend'),
-    )
+    fake_scene(mocker, tmp_path / 'scene.blend')
     mocker.patch(
         'sethlans_worker_agent.tool_manager.tool_manager_instance'
         '.get_blender_executable_path',

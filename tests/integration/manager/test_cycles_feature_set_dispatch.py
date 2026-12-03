@@ -8,7 +8,9 @@ Tiled jobs and animations hand ``cycles.feature_set`` to workers inside
 each child Job's ``render_settings``. Blender 5.0 and later has no such
 setting, so for those versions no child carries the key, even when the
 request put it into ``render_settings`` by hand. On 4.x with Cycles every
-child carries the parent's value; on 4.x with another engine none does.
+child carries the parent's value, unless it is ``SCENE`` (the default,
+the scene's own; Blender scenes SC-FM-3); on 4.x with another engine none
+does.
 """
 
 import pytest
@@ -57,12 +59,13 @@ def _children(client, shape, asset, **fields):
     return children
 
 
-def _assert_no_key(children, engine):
+def _assert_no_key(children, engine, feature_set='SCENE'):
+    # ``feature_set`` is the parent's; the default is the scene's own (Blender scenes SC-FM-3).
     for child in children:
         assert FEATURE_SET_KEY not in child.render_settings, child.render_settings
         assert child.render_settings[ENGINE_KEY] == engine
         assert child.render_settings[FORMAT_KEY] == 'PNG'
-        assert child.cycles_feature_set == 'SUPPORTED'
+        assert child.cycles_feature_set == feature_set
 
 
 def _assert_key(children, value):
@@ -94,7 +97,7 @@ class TestBlender5Children:
         children = _children(admin_client, shape, asset52, render_engine='CYCLES',
                              cycles_feature_set='SUPPORTED',
                              render_settings=_settings(**{FEATURE_SET_KEY: manual}))
-        _assert_no_key(children, 'CYCLES')
+        _assert_no_key(children, 'CYCLES', 'SUPPORTED')
 
     @pytest.mark.parametrize('shape', ALL_SHAPES)
     def test_hand_written_key_removed_for_eevee(self, admin_client, asset52, shape):
@@ -135,11 +138,15 @@ class TestBlender4Children:
         _assert_no_key(children, engine)
 
     @pytest.mark.parametrize('shape', ALL_SHAPES)
-    def test_default_engine_is_cycles_with_key(self, admin_client, asset, shape):
-        # No engine, feature set or render settings sent: the model defaults apply.
+    def test_default_feature_set_is_the_scenes_own_without_key(self, admin_client, asset, shape):
+        # Blender scenes SC-FM-3: no engine, feature set or render settings sent, so
+        # the defaults apply: Cycles with the scene's own feature set, sent as no key.
         # Only a tiled animation sends its resolution, which the tile edges need (#392).
         fields = {}
         if shape == 'tiled_animation':
             fields['render_settings'] = {RenderSettings.RESOLUTION_X: 640, RenderSettings.RESOLUTION_Y: 360}
         children = _children(admin_client, shape, asset, **fields)
-        _assert_key(children, 'SUPPORTED')
+        for child in children:
+            assert FEATURE_SET_KEY not in child.render_settings, child.render_settings
+            assert child.render_settings[ENGINE_KEY] == 'CYCLES'
+            assert child.cycles_feature_set == 'SCENE'

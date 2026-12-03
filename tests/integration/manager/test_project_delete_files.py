@@ -41,6 +41,7 @@ class Undo(Exception):
 def media(settings, tmp_path):
     root = tmp_path / 'media'
     settings.MEDIA_ROOT = str(root)
+    settings.SCENE_ROOT = tmp_path / 'scenes'  # Blender scenes SC-UP-3: scene files live here
     return root
 
 
@@ -73,7 +74,8 @@ class TestDeleteRemovesFolders:
         and files elsewhere under ``MEDIA_ROOT`` stay.
         """
         folders = _fill(media, project)
-        assert Path(asset.blend_file.path).parent == folders[0]  # VO-DEL-1: the blend file is in the folder
+        scene_folder = media.parent / 'scenes' / str(project.pk)
+        assert Path(asset.blend_file.path).parent == scene_folder  # SC-UP-3: the scene is in SCENE_ROOT/<uuid>
         sibling = Project.objects.create(name='SiblingProject', blender_version=default_version)
         kept = [*_fill(media, sibling), media / 'assets' / str(project.pk)[:8] / 'old.blend',
                 media / 'frames' / '1.png', media / 'assets' / 'loose.txt']
@@ -90,6 +92,7 @@ class TestDeleteRemovesFolders:
             callback()
 
         assert not any(folder.exists() for folder in folders)
+        assert not scene_folder.exists()  # SC-UP-10, test 13a
         assert all(path.exists() for path in kept)
         assert (kept[0] / 'outputs' / 'frame_0001.png').is_file()
 

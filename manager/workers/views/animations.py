@@ -14,7 +14,7 @@ from rest_framework import status, viewsets
 from rest_framework.response import Response
 
 from .. import tiling
-from ..constants import FORMAT_EXTENSIONS, RenderEngine, RenderSettings, TilingConfiguration
+from ..constants import CyclesFeatureSet, FORMAT_EXTENSIONS, RenderEngine, RenderSettings, TilingConfiguration
 from ..models import Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, Job, JobStatus
 from ..parent_dispatch import dispatch_animation
 from ..permissions import IsAdmin
@@ -106,7 +106,8 @@ class AnimationViewSet(
         if not blender_has_cycles_feature_set(animation.effective_blender_version):
             # #244: Blender 5.0+ has no cycles.feature_set; send no key at all.
             base_render_settings.pop(RenderSettings.CYCLES_FEATURE_SET, None)
-        elif animation.render_engine == RenderEngine.CYCLES:
+        elif animation.render_engine == RenderEngine.CYCLES and animation.cycles_feature_set != CyclesFeatureSet.SCENE:
+            # Blender scenes SC-FM-3: SCENE keeps the scene's own feature set (no key).
             base_render_settings[RenderSettings.CYCLES_FEATURE_SET] = animation.cycles_feature_set
 
         jobs_to_create = []

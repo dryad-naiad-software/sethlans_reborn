@@ -213,7 +213,7 @@ class TestBoundedWaitAndEarlyChecks:
         assert job['_renderer_reservation'].retained is True
 
     def test_shutdown_before_the_downloads_starts_nothing(self, mocker, executor_env):
-        asset = mocker.patch('sethlans_worker_agent.asset_manager.ensure_asset_is_available')
+        asset = mocker.patch('sethlans_worker_agent.scene_cache.acquire')
         version = mocker.patch(
             'sethlans_worker_agent.tool_manager.tool_manager_instance.get_blender_executable_path')
         shutdown = threading.Event()

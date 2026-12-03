@@ -7,6 +7,7 @@ Shared fixtures for worker agent unit tests.
 """
 import pytest
 
+from tests._scene_cache_state import fresh_volume_ledgers_and_open_scene_gate  # noqa: F401 (autouse, UC3-5, C23-5)
 from tests.unit.worker._loop_isolation import no_unreported_blender_installs  # noqa: F401 (autouse, #400)
 
 

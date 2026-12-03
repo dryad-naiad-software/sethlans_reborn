@@ -194,6 +194,8 @@ test_e2e_db.sqlite3
 /media/
 manager/media/
 manager/blender/
+manager/scenes/
+manager/upload-tmp/
 manual_test_output/
 /chat_template.txt
 /tools/results/

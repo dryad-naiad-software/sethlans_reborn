@@ -93,6 +93,21 @@ def unpinned_session() -> requests.Session:
     return s
 
 
+def pinned_session() -> requests.Session:
+    """A new session pinned to the manager's certificate, for one thread's transfer; the caller closes it.
+
+    Not the per-thread cached session of :func:`get_session`: the Blender
+    scene download runs on its own copy thread, which builds this session
+    and closes it when done (Blender scenes SC-WK-3). It is never unpinned:
+    with no fingerprint known, :class:`PinUnavailableError` is raised.
+    """
+    fingerprint = _current_pin()
+    if not fingerprint:
+        raise PinUnavailableError("The manager's certificate fingerprint is not known; the scene is not "
+                                  "downloaded unpinned.")
+    return _new_session(fingerprint)
+
+
 def _stored_pin() -> Tuple[str, bool, bool]:
     """``(fingerprint, has_token, read_ok)`` from one strict read of the config store."""
     try:

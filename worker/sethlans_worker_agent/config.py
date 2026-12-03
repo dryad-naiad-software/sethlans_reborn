@@ -200,7 +200,10 @@ SYSTEM_BLENDER_EXECUTABLE = None
 # /opt/sethlans are not treated as writable.
 _DATA_DIR = config_store.get_data_dir()
 MANAGED_TOOLS_DIR = _DATA_DIR / 'tools'
-MANAGED_ASSETS_DIR = _DATA_DIR / 'assets'
+# Blender scenes SC-WK-1: the scene cache root. The old per-URL asset folder is
+# only deleted at start, under the scene cache's owner lock (SC-WK-8).
+SCENE_CACHE_DIR = _DATA_DIR / 'scenes'
+LEGACY_ASSETS_DIR = _DATA_DIR / 'assets'
 WORKER_OUTPUT_DIR = _DATA_DIR / 'output'
 WORKER_TEMP_DIR = _DATA_DIR / 'temp'
 WORKER_LOG_DIR = _DATA_DIR / 'logs'

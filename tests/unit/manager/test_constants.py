@@ -49,7 +49,9 @@ class TestCyclesFeatureSet:
         assert CyclesFeatureSet.EXPERIMENTAL.value == "EXPERIMENTAL"
 
     def test_choices_count(self):
-        assert len(CyclesFeatureSet.choices) == 2
+        # Blender scenes SC-FM-3 adds SCENE, the scene's own feature set (the default).
+        assert len(CyclesFeatureSet.choices) == 3
+        assert CyclesFeatureSet.SCENE.value == "SCENE"
 
 
 # ---- RenderDevice ----

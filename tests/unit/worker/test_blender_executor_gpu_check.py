@@ -23,6 +23,7 @@ from sethlans_worker_agent.cards.in_use import CardInUse
 from sethlans_worker_agent.gpu_device_script import (
     GPU_CHECK_EXIT_CODE, GPU_CHECK_MARKER,
 )
+from tests.unit.worker._scene_fake import fake_scene
 
 _DETAIL = (
     "0 Blender device entries match OPTIX 'CUDA_NVIDIA GeForce RTX 4080_0000:01:00_OptiX'; "
@@ -54,10 +55,7 @@ def _fake_process(mocker, return_code, stderr_lines):
 @pytest.fixture
 def executor_env(mocker, tmp_path):
     """Patch execute_blender_job's dependencies; return the tool manager mocks."""
-    mocker.patch(
-        'sethlans_worker_agent.asset_manager.ensure_asset_is_available',
-        return_value=str(tmp_path / 'scene.blend'),
-    )
+    fake_scene(mocker, tmp_path / 'scene.blend')
     tm = 'sethlans_worker_agent.tool_manager.tool_manager_instance'
     mocker.patch(f'{tm}.get_blender_executable_path',
                  return_value=str(tmp_path / 'blender'))

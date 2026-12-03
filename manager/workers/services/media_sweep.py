@@ -20,8 +20,14 @@ process is in flight.  Steps:
    restored database never claims an older media folder (security N1);
 3. remove the folders of deleted projects (:mod:`.media_sweep_folders`);
 4. remove the orphan files of live projects (:mod:`.media_sweep_files`);
+4a. the scene folders of deleted projects and the orphan scene files of
+   live projects under ``SCENE_ROOT`` (Blender scenes SC-UP-10,
+   :mod:`.media_sweep_scenes`);
 5. ``sequence_delete.remove_orphan_folders`` (version folders whose
    submission was deleted).
+
+Whatever step 2 decided, ``FILE_UPLOAD_TEMP_DIR`` is created and emptied
+(SC-UP-2, SC-UP-10): no upload of this process is in flight yet.
 
 Steps 3-5 share a time budget of :data:`SWEEP_SECONDS`: once it is spent,
 the entries not yet looked at are left for the next start (the launcher
@@ -37,7 +43,7 @@ import stat
 
 from django.conf import settings
 
-from . import media_sweep_files, media_sweep_folders
+from . import media_sweep_files, media_sweep_folders, media_sweep_scenes
 
 logger = logging.getLogger(__name__)
 
@@ -147,10 +153,12 @@ def media_is_ours(root):
 
 
 def _sweep_projects(root, budget):
-    """Steps 3-4 within ``budget``; ``(folders removed, files removed)``."""
+    """Steps 3-4a within ``budget``; ``(folders removed, files removed)``."""
     folders, live = media_sweep_folders.remove_deleted_projects(root, budget)
     files = _guarded("removing orphan files", media_sweep_files.remove_orphan_files, root, live, budget) or 0
-    return folders, files
+    scene_folders, scene_files = _guarded(
+        "sweeping the scene folder", media_sweep_scenes.sweep_scenes, budget) or (0, 0)
+    return folders + scene_folders, files + scene_files
 
 
 def _sweep_owned(root):
@@ -171,6 +179,7 @@ def sweep_at_start():
         and version folders), all 0 when steps 3-5 were skipped.
     """
     root = os.path.realpath(settings.MEDIA_ROOT)
+    _guarded("emptying the upload folder", media_sweep_scenes.empty_upload_folder)
     build_root = _guarded("removing the video build folder", _remove_build_root)
     ours = _guarded("checking the media folder marker", media_is_ours, root)
     folders, files, versions, left = _sweep_owned(root) if ours else (0, 0, 0, 0)

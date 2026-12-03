@@ -5,9 +5,9 @@
 The scene reader: a ``.blend``'s own settings and external files, read in
 pure Python without Blender (Blender scenes SC-RD-3 to SC-RD-10, OQ-2 (a)).
 
-Standard library only (``compression.zstd`` for zstd), no Django and no
-third-party package. Modules: ``header`` (file header), ``source``
-(decompression), ``blocks`` (the forward pass and its limits), ``sdna``
+Standard library only (``compression.zstd`` for zstd, imported only when a
+zstd file is opened, #432), no Django and no third-party package.
+Modules: ``header`` (file header), ``source`` (decompression), ``blocks`` (the forward pass and its limits), ``sdna``
 (the file's DNA), ``idprops``, ``scene`` and ``samples`` (SC-RD-6),
 ``external`` and ``resolve`` (SC-RD-7), ``strips`` (the sequencer's strip
 files, SC-RD-11), ``scene_warnings`` (SC-RD-8), ``read`` (a file or a

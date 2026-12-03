@@ -41,7 +41,7 @@ class TestBlendFileExtensionValidation:
             admin_client, project, 'scene.png', VALID_BLEND_CONTENT,
         )
         assert resp.status_code == 400
-        assert 'Only .blend files' in str(resp.data)
+        assert 'Only .blend or .zip files' in str(resp.data)
 
     def test_blend_extension_accepted(self, admin_client, project):
         resp = _upload(
@@ -68,7 +68,7 @@ class TestBlendFileExtensionValidation:
             admin_client, project, 'scenefile', VALID_BLEND_CONTENT,
         )
         assert resp.status_code == 400
-        assert 'Only .blend files' in str(resp.data)
+        assert 'Only .blend or .zip files' in str(resp.data)
 
     def test_blend_substring_not_accepted(self, admin_client, project):
         """A filename like 'scene.blend.zip' must be rejected."""
@@ -95,7 +95,7 @@ class TestBlendFileMagicBytesValidation:
             admin_client, project, 'scene.blend', bad_content,
         )
         assert resp.status_code == 400
-        assert 'valid .blend file' in str(resp.data)
+        assert 'valid .blend or .zip file' in str(resp.data)
 
     def test_partial_magic_bytes_rejected(self, admin_client, project):
         partial = b'BLEND' + b'\x00' * 59
@@ -103,7 +103,7 @@ class TestBlendFileMagicBytesValidation:
             admin_client, project, 'scene.blend', partial,
         )
         assert resp.status_code == 400
-        assert 'valid .blend file' in str(resp.data)
+        assert 'valid .blend or .zip file' in str(resp.data)
 
     def test_empty_file_rejected(self, admin_client, project):
         resp = _upload(

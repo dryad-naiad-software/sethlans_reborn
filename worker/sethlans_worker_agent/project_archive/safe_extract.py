@@ -89,7 +89,8 @@ class OpenedArchive:
         try:
             self._zf = zipfile.ZipFile(self.path)
         except (zipfile.BadZipFile, OSError, ValueError, NotImplementedError) as exc:
-            raise UnsafeArchiveError(f"unreadable zip ({exc})") from exc
+            # r2-L1 (SC-WK-5): no OSError text, which names the local zip path
+            raise UnsafeArchiveError(f"unreadable zip ({getattr(exc, 'strerror', None) or type(exc).__name__})") from exc
         try:
             self.scan = zip_scan.scan(self._zf, max_uncompressed)
         except BaseException:
@@ -124,7 +125,7 @@ class OpenedArchive:
                 _check_local_header(raw, entry.info)
                 parent = os.path.dirname(target)
                 fs_safe_makedirs(parent)
-                _assert_inside(root_real, parent, target, parents)
+                _assert_inside(root_real, parent, target, parents, entry.relpath)
                 records.append(self._extract_file(entry, parent, target, abort, on_bytes))
         return ExtractResult(files=tuple(records), dirs=tuple(sorted(dirs)),
                              total_bytes=sum(r.size for r in records))
@@ -165,14 +166,17 @@ def fs_safe_makedirs(path: str) -> None:
     os.makedirs(fs_safe.long_path(path), exist_ok=True)
 
 
-def _assert_inside(root_real: str, parent: str, target: str, cache: Dict[str, str]) -> None:
-    """Defense in depth: the resolved target lies under the resolved root (FR-PA-7)."""
+def _assert_inside(root_real: str, parent: str, target: str, cache: Dict[str, str], relpath: str) -> None:
+    """Defense in depth: the resolved target lies under the resolved root (FR-PA-7).
+
+    The error names the zip-relative ``relpath``, never the local target path (r2-L1, SC-WK-5).
+    """
     parent_real = cache.get(parent)
     if parent_real is None:
         parent_real = cache[parent] = os.path.normcase(os.path.realpath(parent))
     target_real = os.path.join(parent_real, os.path.normcase(os.path.basename(target)))
     if os.path.commonpath([root_real, target_real]) != root_real:
-        raise UnsafeArchiveError("entry resolves outside the extraction directory", target)
+        raise UnsafeArchiveError("entry resolves outside the extraction directory", relpath)
 
 
 def _discard(path: str) -> None:

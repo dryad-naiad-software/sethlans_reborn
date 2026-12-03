@@ -22,6 +22,7 @@ from shared.blend_reader.resolve import (
     ABSOLUTE, CASE_ONLY, NOT_IN_ZIP, NOT_RELATIVE, NOT_UPLOADED, OUTSIDE,
 )
 from shared.blend_reader.sdna import Accessor
+from tests._zstd_support import needs_zstd
 from tests.unit.shared._blend_builder import SCENES, BlendFile, struct_bytes
 
 ENTRIES = (
@@ -128,6 +129,7 @@ def test_more_than_200_missing_are_counted():
     assert (result['external_files'], len(result['missing_files']), result['missing_more']) == (205, 200, 5)
 
 
+@needs_zstd
 def test_s50z_paths_are_read_from_the_dna_name_field():
     """SC-RD-7: IM and LI paths of a real 5.0 file; all found in its zip."""
     scene = read_zip_entry(SCENES / 's50z.zip', 's50.blend')

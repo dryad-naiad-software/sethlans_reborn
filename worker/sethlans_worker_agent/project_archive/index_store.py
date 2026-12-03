@@ -37,7 +37,7 @@ def write_index(layout, entries) -> None:
             owner_only_acl.apply_owner_only(temp)
         os.replace(temp, layout.index)
     except OSError as exc:
-        logger.error("Could not write the Unreal cache index: %s", exc)
+        logger.error("Could not write the %s index: %s", getattr(layout, 'name', 'Unreal cache'), exc)
         try:
             os.unlink(temp)
         except OSError:

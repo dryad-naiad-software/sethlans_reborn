@@ -34,6 +34,28 @@ def _round_even(n):
     return int(round(n / 2.0) * 2)
 
 
+RES_X, RES_Y = 'render.resolution_x', 'render.resolution_y'
+
+# Blender scenes SC-TH-1: a job without resolution keys renders at the scene's own size, so the
+# thumbnail is sized inside Blender from the scene's resolution_x/_y and resolution_percentage
+# (RNA names verified in the spec's table, rna_scene.cc), with the same rule as _build_thumbnail_settings.
+SCENE_SIZE_SCRIPT = """
+# Thumbnail size from the scene's own resolution and scale (no resolution keys in the job).
+for scene in bpy.data.scenes:
+    _r = scene.render
+    _x = _r.resolution_x * _r.resolution_percentage // 100
+    _y = _r.resolution_y * _r.resolution_percentage // 100
+    _tx = int(round(min(480, max(256, _x)) / 2.0) * 2)
+    _ty = int(round((_tx * _y / _x if _x > 0 else _tx * 9 / 16) / 2.0) * 2)
+    _r.resolution_x, _r.resolution_y, _r.resolution_percentage = _tx, max(2, _ty), 100
+"""
+
+
+def uses_scene_size(render_settings) -> bool:
+    """True when the job sends no resolution: the thumbnail reads the scene's own size (SC-TH-1)."""
+    return not (RES_X in render_settings and RES_Y in render_settings)
+
+
 def _build_thumbnail_settings(render_settings, render_engine):
     """
     Build a fresh render_settings dict for the thumbnail pass.
@@ -41,30 +63,22 @@ def _build_thumbnail_settings(render_settings, render_engine):
     Only reads resolution dimensions from the primary render_settings
     to compute scaled thumbnail dimensions. All other keys are set
     from scratch to avoid inheriting EXR color depth, JPEG quality,
-    or custom resolution percentages.
+    or custom resolution percentages. Without both resolution keys no
+    resolution is set here: ``SCENE_SIZE_SCRIPT`` sizes the thumbnail from
+    the scene inside Blender (SC-TH-1).
     """
-    orig_x = render_settings.get('render.resolution_x', 1920)
-    orig_y = render_settings.get('render.resolution_y', 1080)
-
-    # Clamp width: at least 256px, at most 480px
-    thumb_x = _round_even(min(480, max(256, orig_x)))
-
-    # Scale height proportionally, preserving aspect ratio
-    if orig_x > 0:
-        thumb_y = _round_even(thumb_x * orig_y / orig_x)
-    else:
-        thumb_y = _round_even(thumb_x * 9 / 16)
-
-    # Ensure at least 2px height
-    thumb_y = max(2, thumb_y)
-
     thumb_settings = {
-        'render.resolution_x': thumb_x,
-        'render.resolution_y': thumb_y,
-        'render.resolution_percentage': 100,
         'render.image_settings.file_format': 'PNG',
         'render.image_settings.color_depth': '8',
     }
+    if not uses_scene_size(render_settings):
+        orig_x, orig_y = render_settings[RES_X], render_settings[RES_Y]
+        thumb_x = _round_even(min(480, max(256, orig_x)))  # clamp width: at least 256px, at most 480px
+        if orig_x > 0:  # scale height proportionally, preserving aspect ratio
+            thumb_y = _round_even(thumb_x * orig_y / orig_x)
+        else:
+            thumb_y = _round_even(thumb_x * 9 / 16)
+        thumb_settings.update({RES_X: thumb_x, RES_Y: max(2, thumb_y), 'render.resolution_percentage': 100})
 
     # Reduce Cycles samples for fast preview
     if render_engine == 'CYCLES':
@@ -142,6 +156,8 @@ def render_exr_hdr_thumbnail(
             job_id, render_engine, render_device, thumb_settings,
             reservation=reservation,
         )
+        if uses_scene_size(render_settings):
+            script_content += SCENE_SIZE_SCRIPT
 
         os.makedirs(config.WORKER_TEMP_DIR, exist_ok=True)
         with tempfile.NamedTemporaryFile(

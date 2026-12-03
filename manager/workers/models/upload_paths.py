@@ -22,19 +22,25 @@ def project_media_dir(project_id):
 
 def asset_upload_path(instance, filename):
     """
-    Generates a unique upload path for an asset file.
-    Example: media/assets/<project uuid>/<asset_short_uuid><ext>
+    Generates a unique storage name for an asset's scene file (Blender scenes SC-UP-3).
+
+    ``<project uuid>/<asset_short_uuid>.<scene_kind>``, relative to
+    ``SCENE_ROOT`` (``SceneStorage``), with the project's canonical
+    36-character UUID, the folder a project delete removes.  The extension
+    is the detected kind (``instance.scene_kind``, ``blend`` when blank),
+    never the client's file name.  Migrations 0001 and 0021 reference this
+    function by name.
 
     Args:
         instance (Asset): The asset instance being saved.
-        filename (str): The original filename of the uploaded file.
+        filename (str): The original filename of the uploaded file (not used).
 
     Returns:
-        str: The generated file path.
+        str: The generated storage name.
     """
-    extension = Path(filename).suffix
+    kind = instance.scene_kind or 'blend'
     asset_short_uuid = uuid.uuid4().hex[:8]
-    return f'{project_media_dir(instance.project_id)}/{asset_short_uuid}{extension}'
+    return f'{uuid.UUID(str(instance.project_id))}/{asset_short_uuid}.{kind}'
 
 
 def job_output_upload_path(instance, filename):

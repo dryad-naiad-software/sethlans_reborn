@@ -12,6 +12,7 @@ ANY-job-on-GPU gate bug fixed during #48 code review.
 from sethlans_worker_agent.capacity.profile import SlotReservation
 
 from .executors._fakes import fake_cards
+from tests.unit.worker._scene_fake import fake_scene
 
 _CARDS = fake_cards(1)
 _GPU_SLOT = SlotReservation(job_id=3, device_used='GPU', card_keys=(_CARDS[0].key,), cards=_CARDS)
@@ -26,10 +27,7 @@ class TestCpuThreadsFlag:
 
         Returns the captured command list populated by the mocked Popen.
         """
-        mocker.patch(
-            'sethlans_worker_agent.asset_manager.ensure_asset_is_available',
-            return_value=str(tmp_path / 'scene.blend')
-        )
+        fake_scene(mocker, tmp_path / 'scene.blend')
         mocker.patch(
             'sethlans_worker_agent.tool_manager.tool_manager_instance'
             '.get_blender_executable_path',

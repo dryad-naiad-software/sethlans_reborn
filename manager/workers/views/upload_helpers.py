@@ -9,17 +9,15 @@ import logging
 import os
 import re
 
-from django.conf import settings as django_settings
 from PIL import Image
 
 from ..constants import FORMAT_EXTENSIONS
 
 logger = logging.getLogger(__name__)
 
-# 10 GB default, overridable via settings
-MAX_UPLOAD_SIZE = getattr(
-    django_settings, 'FILE_UPLOAD_MAX_MEMORY_SIZE', 10 * 1024 * 1024 * 1024
-)
+# The output-file cap, 10 GiB, is its own constant (#269): it once read
+# FILE_UPLOAD_MAX_MEMORY_SIZE, which is now Django's 2.5 MB default.
+MAX_UPLOAD_SIZE = 10 * 1024 * 1024 * 1024
 
 # Magic bytes for non-Pillow-readable formats
 _EXR_MAGIC = b'\x76\x2f\x31\x01'

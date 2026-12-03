@@ -19,6 +19,7 @@ from tests.unit.worker._card_choice import (
     capacity_for, card, igpu, inv, rtx_a, rtx_b, section, xt_03, xt_23,
 )
 from tests.unit.worker._fake_bpy import CPU, FakePrefs, check_failures, install_fake_bpy, list_mismatches, run_script
+from tests.unit.worker._scene_fake import fake_scene
 
 RTX_A_CUDA = ('CUDA', RTX_A_ID[:-len('_OptiX')], 'NVIDIA GeForce RTX 4080')
 RTX_A_OPTIX = ('OPTIX', RTX_A_ID, 'NVIDIA GeForce RTX 4080')
@@ -219,8 +220,7 @@ class TestThumbnailAndExecutorDevice:
         assert "'HIP', 'combined'," in scripts[0]
 
     def test_any_job_on_the_combined_slot_renders_on_the_gpu(self, mocker, capacity, scripts, tmp_path):
-        mocker.patch('sethlans_worker_agent.asset_manager.ensure_asset_is_available',
-                     return_value=str(tmp_path / 'scene.blend'))
+        fake_scene(mocker, tmp_path / 'scene.blend')
         manager = 'sethlans_worker_agent.tool_manager.tool_manager_instance'
         mocker.patch(f'{manager}.get_blender_executable_path', return_value=str(tmp_path / 'blender'))
         mocker.patch(f'{manager}.acquire_version')

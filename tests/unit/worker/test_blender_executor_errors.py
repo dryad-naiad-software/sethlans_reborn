@@ -12,6 +12,7 @@ tests guard against regression.
 
 from sethlans_worker_agent import blender_stop
 from sethlans_worker_agent.blender_executor import execute_blender_job
+from tests.unit.worker._scene_fake import failing_scene, fake_scene
 
 EXPECTED_TUPLE_LENGTH = 10
 
@@ -20,11 +21,7 @@ class TestAssetNotAvailable:
     """Error path: ensure_asset_is_available returns None."""
 
     def test_returns_10_tuple(self, mocker, sample_job_data):
-        mocker.patch(
-            'sethlans_worker_agent.asset_manager'
-            '.ensure_asset_is_available',
-            return_value=None,
-        )
+        failing_scene(mocker)
         mocker.patch(
             'sethlans_worker_agent.config.WORKER_TEMP_DIR', '/tmp/w'
         )
@@ -35,11 +32,7 @@ class TestAssetNotAvailable:
         assert len(result) == EXPECTED_TUPLE_LENGTH
 
     def test_success_is_false(self, mocker, sample_job_data):
-        mocker.patch(
-            'sethlans_worker_agent.asset_manager'
-            '.ensure_asset_is_available',
-            return_value=None,
-        )
+        failing_scene(mocker)
         mocker.patch(
             'sethlans_worker_agent.config.WORKER_TEMP_DIR', '/tmp/w'
         )
@@ -49,11 +42,7 @@ class TestAssetNotAvailable:
         assert result[0] is False
 
     def test_was_canceled_is_false(self, mocker, sample_job_data):
-        mocker.patch(
-            'sethlans_worker_agent.asset_manager'
-            '.ensure_asset_is_available',
-            return_value=None,
-        )
+        failing_scene(mocker)
         mocker.patch(
             'sethlans_worker_agent.config.WORKER_TEMP_DIR', '/tmp/w'
         )
@@ -63,11 +52,7 @@ class TestAssetNotAvailable:
         assert result[1] is False
 
     def test_was_yielded_is_false(self, mocker, sample_job_data):
-        mocker.patch(
-            'sethlans_worker_agent.asset_manager'
-            '.ensure_asset_is_available',
-            return_value=None,
-        )
+        failing_scene(mocker)
         mocker.patch(
             'sethlans_worker_agent.config.WORKER_TEMP_DIR', '/tmp/w'
         )
@@ -77,11 +62,7 @@ class TestAssetNotAvailable:
         assert result[2] is False
 
     def test_error_message_not_empty(self, mocker, sample_job_data):
-        mocker.patch(
-            'sethlans_worker_agent.asset_manager'
-            '.ensure_asset_is_available',
-            return_value=None,
-        )
+        failing_scene(mocker)
         mocker.patch(
             'sethlans_worker_agent.config.WORKER_TEMP_DIR', '/tmp/w'
         )
@@ -91,11 +72,7 @@ class TestAssetNotAvailable:
         assert result[5], "error_msg (index 5) must be a non-empty string"
 
     def test_output_path_is_none(self, mocker, sample_job_data):
-        mocker.patch(
-            'sethlans_worker_agent.asset_manager'
-            '.ensure_asset_is_available',
-            return_value=None,
-        )
+        failing_scene(mocker)
         mocker.patch(
             'sethlans_worker_agent.config.WORKER_TEMP_DIR', '/tmp/w'
         )
@@ -114,7 +91,7 @@ class TestBlenderVersionNotInstalled:
         tm = 'sethlans_worker_agent.tool_manager.tool_manager_instance'
         lookup = mocker.patch(f'{tm}.get_blender_executable_path', return_value=None)
         install = mocker.patch('sethlans_worker_agent.blender_install.install')
-        asset = mocker.patch('sethlans_worker_agent.asset_manager.ensure_asset_is_available')
+        asset = mocker.patch('sethlans_worker_agent.scene_cache.acquire')
         acquire = mocker.patch(f'{tm}.acquire_version')
         popen = mocker.patch('subprocess.Popen')
 
@@ -134,11 +111,7 @@ class TestRenderScriptGenerationFailure:
     """Error path: generate_render_config_script raises an exception."""
 
     def _apply_mocks(self, mocker, tmp_path, sample_job_data):
-        mocker.patch(
-            'sethlans_worker_agent.asset_manager'
-            '.ensure_asset_is_available',
-            return_value=str(tmp_path / 'scene.blend'),
-        )
+        fake_scene(mocker, tmp_path / 'scene.blend')
         mocker.patch(
             'sethlans_worker_agent.tool_manager'
             '.tool_manager_instance'

@@ -76,7 +76,8 @@ class TestAdditiveFields:
         }, format='json')
         assert resp.status_code == 201, resp.data
         assert (resp.data['renderer'], resp.data['engine_build'], resp.data['routing_note']) == ('BLENDER', '', None)
-        assert resp.data['asset']['source_type'] == 'blend_file'
+        # Blender scenes SC-UP-9: a Blender job's asset is the slim poll asset, without source_type.
+        assert 'source_type' not in resp.data['asset'] and resp.data['asset']['scene_kind'] == 'blend'
 
     def test_job_renderer_is_read_only(self, admin_client, asset):
         resp = admin_client.post(JOBS_URL, {
@@ -240,8 +241,9 @@ class TestBlendFileRequiredness:
 
     def test_get_fields_follows_instance_and_list_shapes(self, asset):
         from workers.serializers import AssetSerializer
-        assert AssetSerializer(asset).fields['blend_file'].required is True
+        # Blender scenes SC-UP-3: an update never takes a scene file, so an instance never requires one.
+        assert AssetSerializer(asset).fields['blend_file'].required is False
         many = AssetSerializer(Asset.objects.all(), many=True)
-        assert many.child.fields['blend_file'].required is True
+        assert many.child.fields['blend_file'].required is False  # a list of stored rows, as above
         shared = AssetSerializer(data={'source_type': 'shared_project'})
         assert shared.fields['blend_file'].required is False

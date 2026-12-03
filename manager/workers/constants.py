@@ -71,9 +71,13 @@ class RenderEngine(models.TextChoices):
 class CyclesFeatureSet(models.TextChoices):
     """
     Defines the supported feature sets for the Cycles render engine.
+
+    ``SCENE`` (the default, Blender scenes SC-FM-3) keeps the scene's own
+    feature set: the manager sends no ``cycles.feature_set`` key.
     """
     SUPPORTED = 'SUPPORTED', 'Supported'
     EXPERIMENTAL = 'EXPERIMENTAL', 'Experimental'
+    SCENE = 'SCENE', "The scene's own"
 
 
 class RenderDevice(models.TextChoices):
@@ -177,6 +181,7 @@ class RenderSettings:
     # General Settings
     RENDER_ENGINE = "render.engine"
     SAMPLES = "cycles.samples"
+    EEVEE_SAMPLES = "eevee.taa_render_samples"  # Blender scenes SC-FM-3
     RESOLUTION_X = "render.resolution_x"
     RESOLUTION_Y = "render.resolution_y"
     RESOLUTION_PERCENTAGE = "render.resolution_percentage"
@@ -265,6 +270,8 @@ class YieldReason(models.TextChoices):
         'worker_hardware_changed', 'Worker Hardware Changed')
     BLENDER_VERSION_MISSING = (
         'blender_version_missing', 'Blender Version Missing')
+    # Blender scenes SC-WK-4: the cached scene changed during the job (counted).
+    SCENE_CHANGED = ('scene_changed', 'Scene Changed')
 
 
 class GraceOutcome(models.TextChoices):

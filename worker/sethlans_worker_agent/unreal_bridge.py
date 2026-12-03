@@ -7,7 +7,10 @@ Guarded entry points from the Blender-era worker into Unreal code
 
 ``job_processor``, ``job_claim`` and ``system_monitor`` call Unreal code
 only through this module. Nothing from ``unreal_executor``,
-``unreal_share`` or ``project_archive`` is imported at module level.
+``unreal_share`` or ``project_archive`` is imported at module level here.
+``project_archive`` is shared worker code since Blender scenes SC-WK-10:
+``scene_cache`` imports its renderer-neutral modules directly, and they
+never import ``unreal_executor``.
 Each function wraps a function-local import plus the call in
 ``try/except Exception``; on failure it logs ERROR once per process (per
 function) and returns a safe value, so it never raises into the poll

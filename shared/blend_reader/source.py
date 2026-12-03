@@ -10,6 +10,11 @@ The compression comes from the first bytes: gzip (``1f 8b``) through
 set explicitly); anything else is read as plain and checked by the header
 parser. No third-party package is used.
 
+``compression.zstd`` is imported only when a zstd file is opened (#432):
+a Python built without zstd (no ``_zstd``) still imports the reader and
+reads plain and gzip files, and a zstd file is then a ``BlendReadError``
+(``NO_ZSTD_MESSAGE``) like any other unreadable file.
+
 ``Source`` counts the decompressed bytes against a cap, checks the
 deadline on every 1 MiB read or skipped, and turns every decompression or
 I/O failure into ``BlendReadError`` (naming the error's class only, so no
@@ -22,7 +27,6 @@ import io
 import os
 import zipfile
 import zlib
-from compression import zstd
 
 from shared.blend_reader.errors import BlendReadError
 from shared.blend_reader.limits import NO_DEADLINE, Deadline
@@ -31,12 +35,22 @@ GZIP_MAGIC = b'\x1f\x8b'
 ZSTD_MAGIC = b'\x28\xb5\x2f\xfd'
 ZSTD_WINDOW_LOG_MAX = 24
 CHUNK = 1024 * 1024
-_READ_ERRORS = (OSError, EOFError, ValueError, zlib.error, zipfile.BadZipFile, zstd.ZstdError)
+_READ_ERRORS = (OSError, EOFError, ValueError, zlib.error, zipfile.BadZipFile)
+NO_ZSTD_MESSAGE = "this Python has no zstd support; zstd-compressed .blend files can't be read"
 
 
 def damaged(exc: BaseException) -> BlendReadError:
     """A read error naming only the class of ``exc`` (its text may hold a local path)."""
     return BlendReadError(f"damaged .blend data ({type(exc).__name__})")
+
+
+def load_zstd():
+    """The standard library's ``compression.zstd``, or ``BlendReadError`` when this Python has none (#432)."""
+    try:
+        import compression.zstd as zstd
+    except ImportError:
+        raise BlendReadError(NO_ZSTD_MESSAGE) from None
+    return zstd
 
 
 class Prefixed(io.RawIOBase):
@@ -62,10 +76,16 @@ class Prefixed(io.RawIOBase):
 
 
 class Source:
-    """Decompressed ``.blend`` bytes, at most ``cap`` of them."""
+    """Decompressed ``.blend`` bytes, at most ``cap`` of them.
 
-    def __init__(self, stream, cap: int, size: int | None = None, deadline: Deadline = NO_DEADLINE):
+    ``errors`` are the exceptions turned into ``damaged``: ``_READ_ERRORS``
+    plus the decompressor's own (``ZstdError`` for zstd).
+    """
+
+    def __init__(self, stream, cap: int, size: int | None = None, deadline: Deadline = NO_DEADLINE,
+                 errors: tuple = _READ_ERRORS):
         self._stream = stream
+        self._errors = errors
         self._cap = cap
         self._size = size  # set only for a plain, seekable regular file
         self._deadline = deadline
@@ -89,7 +109,7 @@ class Source:
                 self._count(len(data))
                 parts.append(data)
                 wanted -= len(data)
-        except _READ_ERRORS as exc:
+        except self._errors as exc:
             raise damaged(exc) from exc
         return b''.join(parts)
 
@@ -107,10 +127,23 @@ class Source:
         amount = min(size, available)
         try:
             self._stream.seek(amount, os.SEEK_CUR)
-        except _READ_ERRORS as exc:
+        except self._errors as exc:
             raise damaged(exc) from exc
         self._count(amount)
         return amount
+
+
+def _zstd_source(stream, cap: int, deadline: Deadline) -> Source:
+    """A ``Source`` decompressing zstd; ``compression.zstd`` is imported here only (#432)."""
+    zstd = load_zstd()
+    errors = _READ_ERRORS + (zstd.ZstdError,)
+    try:
+        options = {zstd.DecompressionParameter.window_log_max: ZSTD_WINDOW_LOG_MAX}
+        source = Source(zstd.ZstdFile(stream, mode='rb', options=options), cap, deadline=deadline, errors=errors)
+    except errors as exc:
+        raise damaged(exc) from exc
+    source.compression = 'zstd'
+    return source
 
 
 def open_source(raw, cap: int, plain_size: int | None = None, deadline: Deadline = NO_DEADLINE) -> Source:
@@ -130,9 +163,7 @@ def open_source(raw, cap: int, plain_size: int | None = None, deadline: Deadline
             source = Source(gzip.GzipFile(fileobj=stream, mode='rb'), cap, deadline=deadline)
             source.compression = 'gzip'
         elif head == ZSTD_MAGIC:
-            options = {zstd.DecompressionParameter.window_log_max: ZSTD_WINDOW_LOG_MAX}
-            source = Source(zstd.ZstdFile(stream, mode='rb', options=options), cap, deadline=deadline)
-            source.compression = 'zstd'
+            source = _zstd_source(stream, cap, deadline)
         else:
             source = Source(stream, cap, size=plain_size, deadline=deadline)
     except _READ_ERRORS as exc:

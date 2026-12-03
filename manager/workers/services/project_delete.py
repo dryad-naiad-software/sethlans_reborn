@@ -29,10 +29,11 @@
    created or retried meanwhile (VO-VID lock rule).
 3. Deletes the project (Django's collector).
 4. On commit (``robust=True``) removes ``MEDIA_ROOT/assets/<project uuid>``
-   and ``MEDIA_ROOT/sequences/<project uuid>`` through
-   :mod:`.media_remove` (a link there is removed as a link only), and
-   nothing else (VO-DEL-5).  A failure is logged; what is left is removed by
-   the next start sweep (``media_sweep``).
+   and ``MEDIA_ROOT/sequences/<project uuid>``, and for a Blender project
+   ``SCENE_ROOT/<project uuid>`` (Blender scenes SC-UP-10, which amends
+   VO-DEL-5), through :mod:`.media_remove` (a link there is removed as a
+   link only), and nothing else.  A failure is logged; what is left is
+   removed by the next start sweep (``media_sweep``).
 """
 
 import logging
@@ -40,6 +41,7 @@ import uuid
 
 from django.db import transaction
 
+from ..constants import Renderer
 from ..constants_video import VideoStatus
 from ..models import (
     Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, Asset, Job, JobStatus, Project,
@@ -143,6 +145,28 @@ def remove_project_folders(project_pk):
     return gone
 
 
+def remove_scene_folder(project_pk):
+    """SC-UP-10: remove ``SCENE_ROOT/<uuid>`` of a deleted Blender project; returns whether it is gone."""
+    name = str(uuid.UUID(str(project_pk)))
+    try:
+        gone = media_remove.remove_scene_folder(name)
+    except ValueError as exc:
+        logger.warning("Not removing the scene folder %s of deleted project: %s", name, exc)
+        return False
+    if gone:
+        logger.info("Removed the scene folder of deleted project %s.", name)
+    else:
+        logger.warning("Could not remove the scene folder of deleted project %s; the next start sweep removes it.",
+                       name)
+    return gone
+
+
+def _remove_files(project_pk, renderer):
+    remove_project_folders(project_pk)
+    if renderer == Renderer.BLENDER:
+        remove_scene_folder(project_pk)
+
+
 def delete_project(project_pk):
     """VO-DEL-2: delete the project with its rows locked first, then (after commit) its media folders.
 
@@ -160,5 +184,5 @@ def delete_project(project_pk):
         if refused is not None:
             raise refused
         Project.objects.filter(pk=project_pk).delete()
-        transaction.on_commit(lambda: remove_project_folders(project_pk), robust=True)
+        transaction.on_commit(lambda: _remove_files(project_pk, renderer), robust=True)
     logger.info("Deleted project %s.", project_pk)

@@ -12,7 +12,7 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
 
 from .. import tiling
-from ..constants import FORMAT_EXTENSIONS, RenderEngine, RenderSettings
+from ..constants import CyclesFeatureSet, FORMAT_EXTENSIONS, RenderEngine, RenderSettings
 from ..models import Job, JobStatus, TiledJob
 from ..parent_dispatch import dispatch_tiled_job
 from ..permissions import IsAdmin
@@ -76,7 +76,8 @@ class TiledJobViewSet(CascadeChildActionsMixin, viewsets.ModelViewSet):
         if not blender_has_cycles_feature_set(tiled_job.effective_blender_version):
             # #244: Blender 5.0+ has no cycles.feature_set; send no key at all.
             base_render_settings.pop(RenderSettings.CYCLES_FEATURE_SET, None)
-        elif tiled_job.render_engine == RenderEngine.CYCLES:
+        elif tiled_job.render_engine == RenderEngine.CYCLES and tiled_job.cycles_feature_set != CyclesFeatureSet.SCENE:
+            # Blender scenes SC-FM-3: SCENE keeps the scene's own feature set (no key).
             base_render_settings[RenderSettings.CYCLES_FEATURE_SET] = tiled_job.cycles_feature_set
 
         jobs_to_create = []

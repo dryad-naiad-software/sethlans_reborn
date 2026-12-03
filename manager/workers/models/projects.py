@@ -11,8 +11,14 @@ from django.utils.text import slugify
 from shared.unreal.validation import overrides_sha256
 
 from ..constants import AssetSourceType, Renderer
+from ..constants_scene import (
+    BLEND_PATH_LENGTH, FILE_NAME_LENGTH, SCENE_ERROR_LENGTH, SCENE_KIND_LENGTH, SCENE_STATUS_LENGTH,
+    SceneKind, SceneStatus,
+)
 from ..constants_sequence import LEAD_IN_MS_DEFAULT, PIECE_SECONDS_DEFAULT
+from ..storage import SceneStorage
 from .renderer_constraints import ASSET_SOURCE_FIELDS_CONSISTENT, PROJECT_RENDERER_FIELDS_CONSISTENT
+from .scene_fill import fill_scene_fields
 from .upload_paths import asset_upload_path
 
 
@@ -100,12 +106,18 @@ class Project(models.Model):
 
 class Asset(models.Model):
     """
-    Represents the scene data of a project: an uploaded `.blend` file, or
-    (``source_type='shared_project'``) a project archive on the Sethlans share.
+    Represents the scene data of a project: an uploaded `.blend` or `.zip`
+    scene (Blender scenes SC-UP), or (``source_type='shared_project'``) a
+    project archive on the Sethlans share.
 
     Accepts:
-      - a normal Django File/InMemoryUploadedFile,
+      - a normal Django File/UploadedFile,
       - OR raw bytes (wrapped into a ContentFile automatically).
+
+    The scene file lives under ``SCENE_ROOT`` (``SceneStorage``, SC-UP-3).
+    The scene columns (SC-AS-1) are set by the API at upload and by
+    choose-blend and read-scene; a file saved here without its hash gets
+    its kind, size and SHA-256 at ``save()`` (``scene_fill``).
     """
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='assets')
     name = models.CharField(
@@ -119,8 +131,36 @@ class Asset(models.Model):
     )
     blend_file = models.FileField(
         upload_to=asset_upload_path,
+        storage=SceneStorage(),
         blank=True,
-        help_text="The uploaded .blend file (required for blend_file assets).",
+        help_text="The uploaded .blend or .zip scene (required for blend_file assets); never served by URL.",
+    )
+    # Blender scenes SC-AS-1: all read-only in the API (SC-AS-2).
+    scene_kind = models.CharField(
+        max_length=SCENE_KIND_LENGTH, choices=SceneKind.choices, blank=True, default='',
+        help_text="'blend' or 'zip', from the file's extension and first bytes.",
+    )
+    scene_sha256 = models.CharField(
+        max_length=64, blank=True, default='', help_text="Lowercase hex SHA-256 of the scene file.",
+    )
+    scene_size = models.PositiveBigIntegerField(null=True, blank=True, help_text="Size of the scene file in bytes.")
+    file_name = models.CharField(
+        max_length=FILE_NAME_LENGTH, blank=True, default='', help_text="The uploaded file's base name.",
+    )
+    blend_path = models.CharField(
+        max_length=BLEND_PATH_LENGTH, blank=True, default='',
+        help_text="A zip scene: the chosen .blend inside the zip; '' for a .blend scene.",
+    )
+    blend_candidates = models.JSONField(
+        default=list, blank=True, help_text="A zip scene: the .blend files inside it, sorted.",
+    )
+    scene_status = models.CharField(
+        max_length=SCENE_STATUS_LENGTH, choices=SceneStatus.choices, blank=True, default='',
+        help_text="'ready', 'choose' (pick the .blend first) or 'failed' (jobs still allowed).",
+    )
+    scene_info = models.JSONField(null=True, blank=True, help_text="The scene's own settings, read at upload.")
+    scene_error = models.CharField(
+        max_length=SCENE_ERROR_LENGTH, blank=True, default='', help_text="Why the scene read failed.",
     )
     archive_path = models.CharField(
         max_length=512, blank=True, default='',
@@ -168,6 +208,9 @@ class Asset(models.Model):
         # ValueError, not AttributeError, from ``hasattr(value, 'read')``.
         if not value:
             return
+        # A stored file (an update): ``hasattr(value, 'read')`` would open it and leave it open.
+        if getattr(value, '_committed', False):
+            return
 
         # Case 2: a file-like object with no `.name`
         # Guard against Django's FieldFile (which already has a name attribute)
@@ -181,4 +224,5 @@ class Asset(models.Model):
 
     def save(self, *args, **kwargs):
         self._ensure_blend_file_is_named_file()
+        fill_scene_fields(self)
         super().save(*args, **kwargs)

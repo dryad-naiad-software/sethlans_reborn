@@ -224,3 +224,10 @@ def test_dockerignore_excludes_the_source_ffmpeg_folder(ignore_file):
     # never be copied into an image.
     lines = {line.strip() for line in _text(ignore_file).splitlines()}
     assert "manager/bin/" in lines
+
+
+@pytest.mark.parametrize("ignore_file", DOCKERIGNORES, ids=lambda p: p.name)
+def test_dockerignore_excludes_the_source_data_folders(ignore_file):
+    """Review D-M6: scenes (up to 10 GiB), upload temp files and cached Blender builds stay out of images."""
+    lines = {line.strip() for line in _text(ignore_file).splitlines()}
+    assert {"manager/scenes/", "manager/upload-tmp/", "manager/blender/"} <= lines

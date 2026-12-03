@@ -13,6 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from shared.blend_reader import REPLY_KEYS, child
+from tests._zstd_support import needs_zstd
 from tests.unit.shared._blend_builder import SCENES
 
 
@@ -23,6 +24,7 @@ def _run(request) -> tuple:
     return code, json.loads(out.getvalue())
 
 
+@needs_zstd
 def test_a_read_prints_exactly_the_reply_keys():
     """SC-RD-10: a successful read prints one object with exactly the SC-RD-6/7/8 keys."""
     code, reply = _run({'path': str(SCENES / 's50z.zip'), 'kind': 'zip', 'blend_path': 's50.blend',
@@ -70,6 +72,8 @@ def test_memory_error_exits_3_and_prints_nothing(monkeypatch):
     out, exits = io.StringIO(), []
     request = json.dumps({'path': 'x', 'kind': 'blend', 'blend_path': 'x'}).encode()
     monkeypatch.setattr(child, 'read_scene', out_of_memory)
+    monkeypatch.setattr(child, 'apply_limits', lambda: None)  # never on the test process itself
+    monkeypatch.setattr(child, 'job_limit_reason', lambda: None)
     monkeypatch.setattr(sys, 'stdin', SimpleNamespace(buffer=io.BytesIO(request)))
     monkeypatch.setattr(sys, 'stdout', out)
     child.main(exit_now=exits.append)

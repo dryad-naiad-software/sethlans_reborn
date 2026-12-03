@@ -10,9 +10,9 @@ from rest_framework import serializers
 from ..models import Job, TiledJob, JobStatus, Asset, Project, SupportedBlenderVersion
 from ..constants import PILLOW_COMPATIBLE_FORMATS, RenderSettings
 from .projects import ProjectSerializer
-from .assets import AssetSerializer
+from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
-from .job_renderer import JobRendererFieldsMixin, ensure_feature_supported
+from .job_renderer import JobRendererFieldsMixin, check_blender_scene, ensure_feature_supported
 # ``validate_output_pattern_extension`` is looked up here by the Blender
 # strategy at call time: tests patch it on this module (#217 races).
 from .validation_utils import (  # noqa: F401
@@ -48,7 +48,7 @@ class TiledJobSerializer(serializers.ModelSerializer):
 
     project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all())
     project_details = ProjectSerializer(source='project', read_only=True)
-    asset = AssetSerializer(read_only=True)
+    asset = JobAssetSerializer(read_only=True)
     asset_id = serializers.PrimaryKeyRelatedField(
         queryset=Asset.objects.all(), source='asset', write_only=True
     )
@@ -99,6 +99,7 @@ class TiledJobSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "The selected Asset does not belong to the selected Project."
             )
+        check_blender_scene(asset, data, self.instance)
         validate_cycles_feature_set(data, self.instance)
 
         # Validate format is Pillow-compatible for tiled rendering
@@ -173,7 +174,7 @@ class JobSerializer(JobRendererFieldsMixin, serializers.ModelSerializer):
         source='get_status_display', read_only=True,
         help_text="The human-readable status of the job."
     )
-    asset = AssetSerializer(read_only=True)
+    asset = JobAssetSerializer(read_only=True)
     asset_id = serializers.PrimaryKeyRelatedField(
         queryset=Asset.objects.select_related('project'), source='asset', write_only=True
     )
@@ -212,8 +213,10 @@ class JobSerializer(JobRendererFieldsMixin, serializers.ModelSerializer):
         return value
 
     def validate(self, data):
-        """Renderer checks, then the strategy's rules (Blender: pattern extension)."""
-        return self.validate_for_renderer(data)
+        """Renderer checks, the strategy's rules (Blender: pattern extension), then the scene (SC-UP-6/7)."""
+        data = self.validate_for_renderer(data)
+        check_blender_scene(None, data, self.instance)
+        return data
 
     class Meta:
         model = Job

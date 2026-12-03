@@ -36,7 +36,7 @@ def _stopped_job():
 class TestStopPoints:
 
     def test_before_the_download(self, mocker, executor_env):
-        asset = mocker.patch('sethlans_worker_agent.asset_manager.ensure_asset_is_available')
+        asset = mocker.patch('sethlans_worker_agent.scene_cache.acquire')
         shutdown = threading.Event()
         job = _stopped_job()
 

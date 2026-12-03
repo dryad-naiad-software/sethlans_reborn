@@ -17,6 +17,7 @@ from shared.blend_reader.child import read_scene
 from shared.blend_reader.external import ELEMENTS, EXACT, FRAME, ExternalPath
 from shared.blend_reader.resolve import CASE_ONLY, NOT_IN_ZIP, NOT_UPLOADED
 from shared.blend_reader.strips import strip_layout
+from tests._zstd_support import needs_zstd
 from tests.unit.shared._blend_builder import SCENES, StripFile, patch_dna, set_type_length
 
 IMAGE, META, MOVIE, SOUND, SCENE, CROSS = 0, 1, 3, 4, 2, 8
@@ -34,6 +35,7 @@ S50V_PATHS = [
 ]
 
 
+@needs_zstd
 def test_s50v_strips_give_exactly_their_paths():
     """SC-RD-11, D8, AC-11: every strip kind (two-level meta included), each file once.
 
@@ -44,6 +46,7 @@ def test_s50v_strips_give_exactly_their_paths():
     assert (scene.paths, scene.unchecked, scene.dropped_files) == (S50V_PATHS, 0, 0)
 
 
+@needs_zstd
 def test_s50v_reply_lists_the_missing_strip_files_and_checks_everything():
     """SC-RD-11, SC-RD-7, AC-11: the left-out and the case-only image carry SC-RD-7's reasons; no "not checked"."""
     reply = read_scene({'path': str(SCENES / 's50v.zip'), 'kind': 'zip', 'blend_path': 's50v.blend'})
@@ -55,6 +58,7 @@ def test_s50v_reply_lists_the_missing_strip_files_and_checks_everything():
     assert reply['warnings'] == ["2 external files are not in the upload; they will render as missing."]
 
 
+@needs_zstd
 def test_s50v_cache_sequence_is_found_by_another_frame():
     """SC-RD-7, D8, AC-11, #427: the real CacheFile is found by its frame rule, not only by its own file."""
     scene = read_zip_entry(SCENES / 's50v.zip', 's50v.blend')

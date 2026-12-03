@@ -15,7 +15,7 @@ import pytest
 from django.contrib import admin
 from django.core.files.uploadedfile import SimpleUploadedFile
 
-from workers.admin import AssetAdmin, AssetAdminForm
+from workers.admin import ADMIN_BLEND_ONLY, AssetAdmin, AssetAdminForm
 from workers.models import Asset, Job
 
 VALID_BLEND = b'BLENDER' + bytes(57)
@@ -53,6 +53,16 @@ class TestAssetAdminForm:
         upload = SimpleUploadedFile('scene.blend', VALID_BLEND)
         form = _form(project, files={'blend_file': upload})
         assert form.is_valid(), form.errors
+
+    @pytest.mark.parametrize('name, data', [
+        ('scene.zip', b'PK' + bytes(60)), ('scene.blend', b'PK' + bytes(60)),
+        ('scene.blend', b'not a scene'),
+    ], ids=['zip', 'zip bytes named .blend', 'no magic'])
+    def test_only_a_blend_is_taken_on_add(self, project, name, data):
+        """Review D-M1: a zip saved here would have no chosen .blend and skip the zip checks."""
+        form = _form(project, files={'blend_file': SimpleUploadedFile(name, data)})
+        assert not form.is_valid()
+        assert form.errors['blend_file'] == [ADMIN_BLEND_ONLY]
 
     def test_shared_project_asset_needs_no_file(self, project):
         form = _form(project, source_type='shared_project')
