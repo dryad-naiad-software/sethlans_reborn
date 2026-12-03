@@ -19,6 +19,12 @@
     workflow's `ref` input is also wired into actions/checkout so the
     job tests the requested ref, not just the workflow file ref.
 
+    -Target picks which self-hosted runner runs, so each machine's
+    hardware can be tested on its own: "all" (default) runs both,
+    "linux-gpu" only the self-hosted Linux GPU runner, "macos" only
+    the self-hosted Apple Silicon runner. The job that is not chosen
+    shows as skipped in the run.
+
     The cloud-runner CI (GitHub-hosted ubuntu/windows/macos matrix in
     python-ci.yml, plus docker-test.yml / docker-publish.yml) still
     auto-fires on push and PR - this script does NOT need to be run
@@ -29,6 +35,10 @@
     branch, falling back to "master" if the working tree is in a
     detached-HEAD state.
 
+.PARAMETER Target
+    Which self-hosted runner to use: all (default), linux-gpu, or
+    macos. Any other value is refused before anything is dispatched.
+
 .PARAMETER Help
     Show the help block and exit.
 
@@ -36,6 +46,8 @@
     pwsh tools/run_ci.ps1
     pwsh tools/run_ci.ps1 -Ref master
     pwsh tools/run_ci.ps1 -Ref my-feature-branch
+    pwsh tools/run_ci.ps1 -Target linux-gpu
+    pwsh tools/run_ci.ps1 -Ref master -Target macos
     pwsh tools/run_ci.ps1 -Help
 
 .NOTES
@@ -49,14 +61,18 @@
         - git on PATH (only used to resolve the current branch when
           -Ref is omitted).
 
+    The run name shows the ref and the target.
+
     Tip: tail the run with `gh run watch` after dispatch.
 
-    Last Modified: 2026-04-25
+    Last Modified: 2026-12-03
 #>
 
 [CmdletBinding()]
 param(
     [string]$Ref = "",
+    [ValidateSet("all", "linux-gpu", "macos", IgnoreCase = $false)]
+    [string]$Target = "all",
     [switch]$Help
 )
 
@@ -86,8 +102,16 @@ if ([string]::IsNullOrEmpty($Ref)) {
     }
 }
 
-Write-Host "Dispatching $Workflow on ref '$Ref'..."
-& gh workflow run $Workflow --ref $Ref -f "ref=$Ref"
+# The target input is sent only when it is not the default: GitHub
+# refuses inputs the ref's workflow file does not declare, so a branch
+# cut before the input existed still dispatches with the default.
+$DispatchArgs = @("-f", "ref=$Ref")
+if ($Target -ne "all") {
+    $DispatchArgs += @("-f", "target=$Target")
+}
+
+Write-Host "Dispatching $Workflow on ref '$Ref' (target: $Target)..."
+& gh workflow run $Workflow --ref $Ref @DispatchArgs
 if ($LASTEXITCODE -ne 0) {
     Write-Error "gh workflow run failed (exit $LASTEXITCODE)."
     exit $LASTEXITCODE
