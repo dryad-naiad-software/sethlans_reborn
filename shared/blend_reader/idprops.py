@@ -8,7 +8,8 @@ A group (``IDProperty.type`` ``IDP_GROUP`` = 6) lists its children in
 ``data.group``; each child is its own ``IDProperty`` block, reached by its
 old address. A pointer resolves only to a kept block. A walk stops at
 ``list_steps`` steps or at a pointer already seen, and its result is then
-``None``.
+``None``. ``find`` tells an absent child (``ABSENT``) from one that cannot
+be read (``None``), which the square-samples rule needs (SC-RD-6, D7).
 """
 from typing import Dict, Optional
 
@@ -21,8 +22,11 @@ IDP_GROUP = 6
 _IDPROP = 'IDProperty'
 
 
+ABSENT = object()  # the group was read in full and has no such child
+
+
 class _Aborted(Exception):
-    """A list walk hit its step cap or a cycle."""
+    """A list walk hit its step cap, a cycle or an unreadable link."""
 
 
 class IdProps:
@@ -46,28 +50,41 @@ class IdProps:
 
     def _children(self, group: Block):
         seen, pointer = set(), self._get(group, 'data.group.first')
-        while pointer:
-            if pointer in seen or len(seen) >= self._steps:
-                raise _Aborted()
+        while pointer != 0:
+            if pointer is None or pointer in seen or len(seen) >= self._steps:
+                raise _Aborted()  # unreadable, a cycle or the step cap
             seen.add(pointer)
             child = self._block(pointer)
             if child is None:
-                return
+                raise _Aborted()
             yield child
             pointer = self._get(child, 'next')
 
-    def child(self, group: Optional[Block], name: str, kind: int) -> Optional[Block]:
-        """The child ``name`` of type ``kind`` in ``group``; ``None`` if absent or unreadable."""
+    def find(self, group: Optional[Block], name: str):
+        """The child ``name`` of ``group`` (any type), ``ABSENT``, or ``None`` when unreadable."""
         if group is None or self._get(group, 'type') != IDP_GROUP:
             return None
+        unreadable = False
         try:
             for child in self._children(group):
                 raw = self._get(child, 'name')
+                unreadable = unreadable or raw is None
                 if raw is not None and text_from_bytes(raw) == name:
-                    return child if self._get(child, 'type') == kind else None
+                    return child
         except _Aborted:
             return None
-        return None
+        return None if unreadable else ABSENT
+
+    def kind(self, prop: Block) -> Optional[int]:
+        """``IDProperty.type`` of ``prop``."""
+        return self._get(prop, 'type')
+
+    def child(self, group: Optional[Block], name: str, kind: int) -> Optional[Block]:
+        """The child ``name`` of type ``kind`` in ``group``; ``None`` if absent or unreadable."""
+        found = self.find(group, name)
+        if found is None or found is ABSENT:
+            return None
+        return found if self.kind(found) == kind else None
 
     def root(self, pointer) -> Optional[Block]:
         """The group an ``ID.properties`` or ``ID.system_properties`` pointer names."""

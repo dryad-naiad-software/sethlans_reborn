@@ -15,17 +15,21 @@ Skipped: an ID with ``id.lib`` set (linked from a library); an image whose
 empty path; anything packed (``Image.packedfiles.first``, ``packedfile`` of
 a sound, volume, font or library, or a 5.0 archive library's
 ``archive_parent_library``). Sequences (image source 2, movie clip source
-1, ``Volume.is_sequence``) and tiles (image source 6, or a ``<UDIM>`` /
-``<UVTILE>`` token) are marked for pattern matching.
+1) and tiles (image source 6, or a ``<UDIM>`` / ``<UVTILE>`` token) are
+marked for pattern matching. A volume or cache with ``is_sequence`` is
+marked ``FRAME``: Blender opens another frame only when digits end right
+at the extension (``BLI_path_frame_get``), else the stored file (D8).
+Sequencer strips add their own paths (``strips``); a strip of one
+numbered sequence is one ``ELEMENTS`` path that lists each element read.
 """
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from shared.blend_reader.blocks import Block
 from shared.blend_reader.sdna import Accessor
 from shared.blend_reader.text import PATH_CHARS, text_from_bytes
 
-EXACT, SEQUENCE, TILES = 'exact', 'sequence', 'tiles'
+EXACT, SEQUENCE, TILES, FRAME, ELEMENTS = 'exact', 'sequence', 'tiles', 'frame', 'elements'
 TILE_TOKENS = ('<UDIM>', '<UVTILE>')
 BUILTIN_FONT = '<builtin>'
 IMA_SRC_SEQUENCE, IMA_SRC_GENERATED, IMA_SRC_VIEWER, IMA_SRC_TILED = 2, 4, 5, 6
@@ -54,7 +58,27 @@ _PACKED = {
 class ExternalPath:
     path: str
     kind: str
-    match: str = EXACT  # EXACT, SEQUENCE or TILES
+    match: str = EXACT  # EXACT, SEQUENCE, TILES, FRAME or ELEMENTS
+    elements: Tuple[str, ...] = ()  # ELEMENTS: every path read, each looked up exactly
+
+
+def path_key(item: ExternalPath) -> tuple:
+    """Two paths with one key are the same external file: an ``ELEMENTS`` strip by its
+    first and last element, count and kind; any other path by (path, kind, match)."""
+    if item.match == ELEMENTS:
+        return (item.elements[0], item.elements[-1], len(item.elements), item.kind)
+    return (item.path, item.kind, item.match)
+
+
+def unique(paths: List[ExternalPath]) -> List[ExternalPath]:
+    """``paths`` without duplicates (``path_key``), in order."""
+    seen, out = set(), []
+    for item in paths:
+        key = path_key(item)
+        if key not in seen:
+            seen.add(key)
+            out.append(item)
+    return out
 
 
 def _match(code: bytes, get, path: str) -> str:
@@ -65,8 +89,8 @@ def _match(code: bytes, get, path: str) -> str:
         return SEQUENCE if source == IMA_SRC_SEQUENCE else EXACT
     if code == b'MC\0\0':
         return SEQUENCE if get('source') == MCLIP_SRC_SEQUENCE else EXACT
-    if code == b'VO\0\0':
-        return SEQUENCE if get('is_sequence') else EXACT
+    if code in (b'VO\0\0', b'CF\0\0'):
+        return FRAME if get('is_sequence') else EXACT
     return EXACT
 
 

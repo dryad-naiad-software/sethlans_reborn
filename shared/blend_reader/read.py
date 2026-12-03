@@ -9,11 +9,13 @@ SC-RD-3 to SC-RD-7).
 scene-zip rules again (SC-ZIP-2), opens the chosen entry with
 ``ZipFile.open`` and reads it; the entry is then read to its end, so its
 CRC is checked, and too many or too few bytes for the entry fail the read.
-Both return a ``SceneRead``: the SC-RD-6 values, the external paths, the
+Both return a ``SceneRead``: the SC-RD-6 values, the external paths (the
+data blocks', then the sequencer strips', SC-RD-11; each file once), the
 zip's file entries (``None`` for a ``.blend``), the reads that fell past a
-kept prefix, and what SC-RD-8 needs besides the values (the camera rule,
-and what the kept budget dropped). Both take one ``Deadline`` for the
-whole read; error texts name an exception's class only, never a path.
+kept prefix, and what SC-RD-8 needs besides the values (the camera rule, what
+the kept budget dropped, and the strip paths that could not be checked).
+Both take one ``Deadline`` for the whole read; error texts name an
+exception's class only, never a path.
 """
 import os
 import time
@@ -25,11 +27,12 @@ from shared.archive_rules.limits import SCENE_MAX_UNCOMPRESSED
 from shared.archive_rules.scene_zip import open_scene_zip
 from shared.blend_reader.blocks import read_blocks
 from shared.blend_reader.errors import BlendReadError
-from shared.blend_reader.external import ExternalPath, collect
+from shared.blend_reader.external import ExternalPath, collect, unique
 from shared.blend_reader.limits import Deadline, ReaderLimits
 from shared.blend_reader.scene import SceneReader
 from shared.blend_reader.sdna import Accessor
 from shared.blend_reader.source import CHUNK, open_source
+from shared.blend_reader.strips import strip_paths
 
 Clock = Callable[[], float]
 
@@ -43,6 +46,7 @@ class SceneRead:
     no_camera: bool = False
     partial: bool = False
     dropped_files: int = 0
+    unchecked: int = 0  # strip paths that could not be checked (SC-RD-11)
 
 
 class _Counted:
@@ -63,9 +67,11 @@ def read_source(raw, limits: ReaderLimits, deadline: Deadline, plain_size: Optio
     result = read_blocks(open_source(raw, limits.max_decompressed, plain_size, deadline), limits, deadline)
     acc = Accessor(result.dna)
     reader = SceneReader(result, acc, limits.list_steps)
-    return SceneRead(values=reader.values(), paths=collect(acc, result.externals), entries=None,
+    strips = strip_paths(result, acc, limits, deadline)
+    paths = unique(collect(acc, result.externals) + strips.paths)  # a clip and a strip of one file: once
+    return SceneRead(values=reader.values(), paths=paths, entries=None,
                      misses=acc.misses, no_camera=reader.no_camera(), partial=reader.partial(),
-                     dropped_files=reader.dropped_files())
+                     dropped_files=reader.dropped_files(), unchecked=strips.unchecked)
 
 
 def read_blend_file(path, limits: ReaderLimits = ReaderLimits(), clock: Clock = time.monotonic,

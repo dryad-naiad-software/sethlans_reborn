@@ -13,7 +13,7 @@
     "fps": 60,
     "fps_base": 1.0,
     "eevee_samples": null,
-    "cycles_samples": 35,
+    "cycles_samples": 1225,
     "cycles_feature_set": "EXPERIMENTAL",
     "camera_name": "Camera",
     "uses_compositor": true,

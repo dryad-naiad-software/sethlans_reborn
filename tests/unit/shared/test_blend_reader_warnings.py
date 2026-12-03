@@ -17,14 +17,21 @@ from tests.unit.shared._blend_builder import SCENES, BlendFile
     ('BLENDER_EEVEE', 'BLENDER_EEVEE_NEXT'),
     ('BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE_NEXT'),
     ('BLENDER_WORKBENCH', 'WORKBENCH'),
+    ('BLENDER_RENDER', 'BLENDER_EEVEE_NEXT'),
+    ('BLENDER_GAME', 'BLENDER_EEVEE_NEXT'),
     ('OCTANE', None),
 ])
 def test_engine_mapping(tmp_path, engine, choice):
-    """SC-RD-6: Scene.r.engine maps to the job's engine choice; an unknown engine to null."""
+    """SC-RD-6, SC-RD-8: Scene.r.engine maps to the job's engine choice; an unknown engine to null and a warning.
+
+    D10, AC-12: the 2.7x engines map to Eevee, as Blender 2.80+ switches them, with no engine warning.
+    """
     blend = BlendFile.load('s45.blend')
     blend.set(blend.scene('Shot'), 'r.engine', engine.encode())
     values = read_blend_file(blend.write(tmp_path / 'scene.blend')).values
     assert (values['engine'], values['engine_choice']) == (engine, choice)
+    engine_warned = any('render engine' in warning for warning in scene_warnings(values, 0, '4.5'))
+    assert engine_warned is (choice is None)
 
 
 def test_a_negative_current_frame_is_read_and_warned():

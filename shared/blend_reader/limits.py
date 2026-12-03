@@ -15,6 +15,14 @@ per run) and every other kept prefix (``kept_total``), so a long scene
 run cannot push out the object and external-file prefixes after it. Each
 kept block also costs ``block_overhead`` bytes, so many tiny blocks are
 bounded too. ``DNA1`` has its own caps (``dna_*``).
+
+The sequencer walk (SC-RD-11) has its own caps: ``max_strips`` strips per
+file, ``strip_elements`` element names per image strip,
+``strip_element_reads`` element reads per file and ``meta_depth`` nested
+meta strips. ``STRIP_STRIDE_MAX`` bounds the ``StripElem`` stride taken
+from the file's DNA, and ``MAX_MISSES`` the reads past a kept prefix that
+``sdna.Accessor`` records. The values marked [Proposed] are the spec's
+proposed values (chunk 1b).
 """
 import time
 from dataclasses import dataclass
@@ -25,6 +33,9 @@ from shared.blend_reader.errors import BlendReadError
 
 KIB = 1024
 MIB = 1024 * KIB
+
+STRIP_STRIDE_MAX = 4 * KIB  # [Proposed] the largest StripElem stride accepted (SC-RD-11, F3)
+MAX_MISSES = 1_000          # [Proposed] reads past a kept prefix recorded by name; the rest are counted
 
 TIMEOUT_MESSAGE = "reading the scene took longer than 120 s"
 
@@ -49,6 +60,10 @@ class ReaderLimits:
     block_overhead: int = 256         # charged per kept block
     list_steps: int = 10_000
     pattern_checks: int = 1_000_000   # tile-name comparisons in resolve_external
+    max_strips: int = 10_000          # [Proposed] sequencer strips walked per file, all scenes and metas
+    strip_elements: int = 4_096       # [Proposed] element names read per image strip
+    strip_element_reads: int = 65_536  # [Proposed] element reads per file
+    meta_depth: int = 32              # [Proposed] nested meta strips
     seconds: float = 120.0
 
 

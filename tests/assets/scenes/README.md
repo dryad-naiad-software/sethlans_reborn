@@ -1,8 +1,11 @@
 # Scene-reader fixtures
 
-Small `.blend` files and one zip for the scene reader's tests, made by
+Small `.blend` files and two zips for the scene reader's tests, made by
 `make_fixtures.py` with a Blender 4.5 build and a Blender 5.0 build. Each
 fixture has a `<fixture>.json` with the values the reader must give (SC-RD-6).
+`make_fixtures.py` builds the chunk 0 fixtures; `fixture_vse.py` the
+sequencer fixtures (chunk 1b); `fixture_common.py` holds their shared
+helpers and `fixture_privacy.py` the privacy check.
 
 | File | Blender | What it holds |
 |---|---|---|
@@ -11,6 +14,8 @@ fixture has a `<fixture>.json` with the values the reader must give (SC-RD-6).
 | `s50.blend` | 5.0, zstd | Eevee 16 samples, Cycles samples never set, compositor on; refers to the zip's images and library |
 | `s50c.blend` | 5.0, plain | Cycles 64 samples |
 | `s50z.zip` | 5.0 | `s50.blend` (the same bytes as above), `tex/red.png`, an image sequence `seq/f_0001.png`..`f_0003.png`, UDIM tiles `udim/c.1001.png` and `c.1002.png`, a linked library `lib/props.blend` with its own image `lib/wood.png`, and a second `.blend` (`other.blend`, Workbench) |
+| `s50v.zip` | 5.0, zstd | `s50v.blend`: a sequencer with every strip kind (a single image, a numbered three-image strip `media/seq/f_0001.png`..`0003`, two named images `slide_a.png` and `slide_b.png`, a movie `media/clip.mp4` rendered from a colour strip, a sound `media/tone.wav`, scene, clip, mask, colour, text, adjustment and cross strips, and a meta holding `media/inmeta.png` and a second meta with `media/deep.mp4`), and an Alembic cache sequence `cache/c_0001.abc`, `c_0002.abc` imported with `is_sequence`. The zip leaves out `slide_b.png` and holds `single.png` as `Single.png` (a case-only match) |
+| `s45v.blend` | 4.5, plain | The same sequencer and cache, as a `.blend` asset (no media beside it) |
 
 ## Regenerate
 
@@ -21,8 +26,11 @@ From the repository root, run the script once with each Blender build:
 <blender 5.0>/blender --background --factory-startup --python-exit-code 1 --python tests/assets/scenes/make_fixtures.py
 ```
 
-Add `-- --out <folder>` to write somewhere else. The script renders nothing
-and takes a few seconds per build. Any other Blender version stops with an
+Add `-- --out <folder>` to write somewhere else, and `-- --only <names>` (for
+example `--only s50v`, or `s45,s45p` with 4.5) to build only some fixtures;
+the names are `s45`, `s45p`, `s45v` (4.5) and `s50z`, `s50c`, `s50v` (5.0).
+The script renders only the two-frame movie of the sequencer fixtures and
+takes a few seconds per build. Any other Blender version stops with an
 error, and so does a setting Blender did not keep (for example a negative
 current frame, which Blender clamps to 0 unless negative frames are allowed).
 
@@ -46,10 +54,12 @@ before the save:
 `test_scene.json` and `bmw27.json` describe `../test_scene.blend` (Blender
 4.5) and `../bmw27.blend` (2.77, gzip). They hold the values **stored in the
 files**, read from their DNA, not what `bpy` shows: Blender updates old files
-when it opens them. For `bmw27.blend`, `bpy` shows 1225 Cycles samples (the
-file stores 35 with square samples on) and 64 Eevee samples (the file has no
-Eevee settings, so `null`); Blender 5.0 also drops its `EXPERIMENTAL` feature
-set and shows `test_scene.blend`'s engine as `BLENDER_EEVEE`.
+when it opens them. The one exception is `cycles_samples`, which the reader
+reports as Blender renders it (D7): `bmw27.blend` stores 35 with square
+samples on, so 1225, as `bpy` shows. `bpy` also shows 64 Eevee samples for
+`bmw27.blend` (the file has no Eevee settings, so `null`); Blender 5.0 drops
+its `EXPERIMENTAL` feature set and shows `test_scene.blend`'s engine as
+`BLENDER_EEVEE`.
 
 ## Privacy check
 
@@ -62,6 +72,11 @@ Blender's own struct and field names (the DNA1 block) are not searched.
 
 ## Notes
 
+- The sequencer fixtures give every strip, sound, clip and cache its `//`
+  path directly, so no absolute path is stored. The movie's render output
+  path is overwritten before the save, and the Alembic files are exported
+  before the file is first saved: Alembic stores the saved file's path in
+  its archive description.
 - Linking leaves the library's absolute build path in `Library.name` after
   the NUL that ends the relative path. The script overwrites it with
   underscores before setting the real `//` path, and builds in `<out>/_build`

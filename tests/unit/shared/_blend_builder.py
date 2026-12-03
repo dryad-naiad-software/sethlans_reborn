@@ -144,3 +144,78 @@ def struct_bytes(dna: Dna, struct_name: str, values: dict) -> bytes:
     for path, value in values.items():
         set_field(dna, struct_name, body, path, value)
     return bytes(body)
+
+
+def patch_dna(blend: BlendFile, old: bytes, new: bytes) -> None:
+    """Rename one DNA name or type in ``blend``'s ``DNA1`` and parse the DNA again.
+
+    The lengths may differ by a multiple of 4, so the sections stay aligned.
+    """
+    assert (len(new) - len(old)) % 4 == 0
+    block = blend.find(b'DNA1')[0]
+    at = bytes(block.body).index(b'\0' + old + b'\0') + 1
+    block.body[at:at + len(old)] = new
+    block.length = len(block.body)
+    blend.dna = parse_dna(bytes(block.body), 8)
+
+
+def set_type_length(blend: BlendFile, type_name: str, size: int) -> None:
+    """Set the ``TLEN`` entry of ``type_name`` in ``blend``'s ``DNA1`` and parse the DNA again."""
+    body = blend.find(b'DNA1')[0].body
+    raw = bytes(body)
+    offset = raw.index(b'TYPE')
+    count = struct.unpack_from('<i', raw, offset + 4)[0]
+    types = raw[offset + 8:].split(b'\0', count)[:count]
+    tlen = raw.index(b'TLEN') + 4 + 2 * types.index(type_name.encode())
+    struct.pack_into('<H', body, tlen, size)
+    blend.dna = parse_dna(bytes(body), 8)
+
+
+class StripFile:
+    """``s45.blend`` with hand-built sequencer blocks in scene ``Scene``'s run, after its ``Editing``.
+
+    The blocks are ``DATA`` blocks of the file's own ``Sequence``, ``Strip``
+    and ``StripElem`` structs (SC-RD-11), as Blender writes them.
+    """
+
+    def __init__(self, blend: BlendFile = None):
+        self.blend = blend or BlendFile.load('s45.blend')
+        self.editing = self.blend.by_old(self.blend.get(self.blend.scene('Scene'), 'ed'))
+        self._at = self.blend.blocks.index(self.editing) + 1
+        self._old = 0x50_0000_0000
+
+    def data(self, struct_name: str, values: dict = None, body: bytes = None, count: int = 1) -> RawBlock:
+        """Insert a ``DATA`` block of ``struct_name`` after the blocks added before."""
+        if body is None:
+            body = struct_bytes(self.blend.dna, struct_name, values or {})
+        self._old += 0x1000
+        block = RawBlock(b'DATA', self.blend.dna.index[struct_name], self._old, len(body), count, bytearray(body))
+        self.blend.blocks.insert(self._at, block)
+        self._at += 1
+        return block
+
+    def elements(self, names, stride: int = None) -> RawBlock:
+        """A ``StripElem`` array of ``names`` (bytes), ``stride`` bytes apart."""
+        stride = stride or self.blend.dna.struct('StripElem').size
+        offset = self.blend.dna.field('StripElem', 'name').offset
+        body = bytearray(stride * len(names))
+        for number, name in enumerate(names):
+            start = number * stride + offset
+            body[start:start + len(name)] = name
+        return self.data('StripElem', body=bytes(body), count=len(names))
+
+    def strip(self, kind: int, directory: bytes = None, names=(), elements: RawBlock = None) -> RawBlock:
+        """A ``Sequence`` of ``kind``; with a ``directory``, its ``Strip`` data and elements."""
+        values = {'type': kind}
+        if directory is not None:
+            if elements is None and names:
+                elements = self.elements(names)
+            data = self.data('Strip', {'dir': directory, 'stripdata': elements.old if elements else 0})
+            values['strip'] = data.old
+        return self.data('Sequence', values)
+
+    def link(self, strips, owner: RawBlock = None) -> None:
+        """Chain ``strips`` by ``next`` and make them the list of ``owner`` (a meta) or the ``Editing``."""
+        for strip, after in zip(strips, strips[1:]):
+            self.blend.set(strip, 'next', after.old)
+        self.blend.set(owner or self.editing, 'seqbase.first', strips[0].old if strips else 0)

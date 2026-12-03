@@ -23,7 +23,9 @@ fields refer to it.
 ``Accessor.value`` reads a field from a kept block prefix. A field missing
 from the DNA is ``None``; a field beyond the kept prefix, or too small for
 its type, is ``None`` too and is recorded in ``misses``, never read out of
-bounds.
+bounds. ``misses`` keeps its first ``MAX_MISSES`` entries and counts the
+rest in ``misses_more``, so no read pattern grows it without bound
+(SC-RD-11).
 """
 import re
 import struct
@@ -31,7 +33,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple, Union
 
 from shared.blend_reader.errors import BlendReadError
-from shared.blend_reader.limits import NO_DEADLINE, Deadline, ReaderLimits
+from shared.blend_reader.limits import MAX_MISSES, NO_DEADLINE, Deadline, ReaderLimits
 
 DAMAGED = "unreadable .blend: damaged DNA1"
 _INT32 = struct.Struct('<i')
@@ -184,7 +186,14 @@ class Accessor:
     def __init__(self, dna: Dna):
         self.dna = dna
         self.misses: List[str] = []
+        self.misses_more = 0
         self._pointer = struct.Struct('<I' if dna.pointer_size == 4 else '<Q')
+
+    def _miss(self, name: str) -> None:
+        if len(self.misses) < MAX_MISSES:
+            self.misses.append(name)
+        else:
+            self.misses_more += 1
 
     def value(self, data: Optional[bytes], struct_name: Optional[str], path: str, base: int = 0) -> Value:
         """A pointer or number, or the raw bytes of a ``char`` array; else ``None``."""
@@ -195,7 +204,7 @@ class Accessor:
             return None
         start = base + field.offset
         if start < 0 or start + field.size > len(data):
-            self.misses.append(f'{struct_name}.{path}')
+            self._miss(f'{struct_name}.{path}')
             return None
         if field.is_pointer:
             if field.size < self._pointer.size:

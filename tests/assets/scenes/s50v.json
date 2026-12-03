@@ -1,0 +1,28 @@
+{
+  "s50v.blend": {
+    "scene_name": "Scene",
+    "engine": "BLENDER_EEVEE",
+    "engine_choice": "BLENDER_EEVEE_NEXT",
+    "frame_start": 1,
+    "frame_end": 2,
+    "frame_current": 1,
+    "frame_step": 1,
+    "resolution_x": 1920,
+    "resolution_y": 1080,
+    "resolution_percentage": 100,
+    "fps": 24,
+    "fps_base": 1.0,
+    "eevee_samples": 64,
+    "cycles_samples": null,
+    "cycles_feature_set": null,
+    "camera_name": null,
+    "uses_compositor": false,
+    "saved_with": "5.0",
+    "min_blender": "4.5",
+    "scene_count": 2,
+    "scene_names": [
+      "MovieSrc",
+      "Scene"
+    ]
+  }
+}

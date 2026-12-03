@@ -16,7 +16,7 @@ import pytest
 
 from shared.blend_reader import BlendReadError, ReaderLimits, read_blend_file, read_zip_entry, resolve_external
 from shared.blend_reader.blocks import Block
-from shared.blend_reader.external import EXACT, SEQUENCE, TILES, ExternalPath, external_path
+from shared.blend_reader.external import EXACT, FRAME, SEQUENCE, TILES, ExternalPath, external_path
 from shared.blend_reader.limits import TIMEOUT_MESSAGE, Deadline
 from shared.blend_reader.resolve import (
     ABSOLUTE, CASE_ONLY, NOT_IN_ZIP, NOT_RELATIVE, NOT_UPLOADED, OUTSIDE,
@@ -60,6 +60,42 @@ def test_resolve_external_sorts_each_path(path, match, reason):
     result = resolve_external([ExternalPath(path, 'image', match)], ENTRIES, 'shots/a.blend')
     expected = [] if reason is None else [{'path': path, 'kind': 'image', 'reason': reason}]
     assert result == {'external_files': 1, 'missing_files': expected, 'missing_more': 0, 'unchecked': 0}
+
+
+FRAME_ENTRIES = ('cache/c_0001.abc', 'vol/v_0001_den.vdb', 'vol/smoke_0001.vdb')
+
+
+@pytest.mark.parametrize('path, match, reason', [
+    ('//cache/c_0002.abc', FRAME, None),
+    ('//vol/smoke_0007.vdb', FRAME, None),
+    ('//vol/v_0002_den.vdb', FRAME, NOT_IN_ZIP),
+    ('//vol/v_0001_den.vdb', FRAME, None),
+    ('//cache/c_0002.abc', EXACT, NOT_IN_ZIP),
+], ids=['cache frame', 'volume frame', 'digits not at the extension', 'that file itself', 'cache not a sequence'])
+def test_volume_and_cache_sequences_follow_blenders_frame_rule(path, match, reason):
+    """SC-RD-7, D8, #427: with is_sequence, any frame matches only when its digits end at the extension.
+
+    Otherwise Blender opens the stored file, so it is matched exactly (BLI_path_frame_get).
+    """
+    result = resolve_external([ExternalPath(path, 'cache', match)], FRAME_ENTRIES, 'a.blend')
+    assert result['missing_files'] == ([] if reason is None else [{'path': path, 'kind': 'cache', 'reason': reason}])
+
+
+ARABIC = ('seq/f_\u0660\u0660\u0660\u0661.png', 'vol/v_\u0660\u0661.vdb', 'udim/c.\u0661\u0660\u0660\u0661.png')
+
+
+@pytest.mark.parametrize('path, match', [
+    ('//seq/f_\u0660\u0660\u0660\u0662.png', SEQUENCE),
+    ('//vol/v_\u0660\u0662.vdb', FRAME),
+    ('//udim/c.\u0661\u0660\u0660\u0662.png', TILES),
+    ('//seq/f_0002.png', SEQUENCE),
+], ids=['sequence', 'frame', 'tile', 'ASCII against non-ASCII'])
+def test_non_ascii_digits_are_no_frame_numbers(path, match):
+    """SC-RD-7, F5: digit runs are ASCII [0-9], as Blender's isdigit; other digits match only exactly."""
+    result = resolve_external([ExternalPath(path, 'image', match)], ARABIC, 'a.blend')
+    assert result['missing_files'] == [{'path': path, 'kind': 'image', 'reason': NOT_IN_ZIP}]
+    exact = resolve_external([ExternalPath('//' + ARABIC[0], 'image', SEQUENCE)], ARABIC, 'a.blend')
+    assert exact['missing_files'] == []
 
 
 def test_sequences_are_dict_lookups_and_tiles_have_a_comparison_budget():
@@ -122,7 +158,9 @@ HAND_BUILT = [
     ('MC', 'MovieClip', {'name': b'//clip/m_001.png', 'source': 1}, ExternalPath('//clip/m_001.png', 'movie', SEQUENCE)),
     ('CF', 'CacheFile', {'filepath': b'//sim.abc'}, ExternalPath('//sim.abc', 'cache')),
     ('VO', 'Volume', {'filepath': b'//v/smoke_01.vdb', 'is_sequence': 1},
-     ExternalPath('//v/smoke_01.vdb', 'volume', SEQUENCE)),
+     ExternalPath('//v/smoke_01.vdb', 'volume', FRAME)),
+    ('CF', 'CacheFile', {'filepath': b'//cache/c_0001.abc', 'is_sequence': 1},
+     ExternalPath('//cache/c_0001.abc', 'cache', FRAME)),
     ('IM', 'Image', {'name': b'//c.1001.png', 'source': 6}, ExternalPath('//c.1001.png', 'image', TILES)),
     ('IM', 'Image', {'name': b'//linked.png', 'id.lib': 1}, None),
     ('IM', 'Image', {'name': b'//gen.png', 'source': 4}, None),

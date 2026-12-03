@@ -61,7 +61,7 @@ def read_scene(request: dict, limits: ReaderLimits = ReaderLimits(),
     external = resolve_external(scene.paths, scene.entries, request['blend_path'], limits, deadline)
     missing = len(external['missing_files']) + external['missing_more']
     notes = ReadNotes(no_camera=scene.no_camera, partial=scene.partial,
-                      unchecked_files=scene.dropped_files + external['unchecked'])
+                      unchecked_files=scene.dropped_files + scene.unchecked + external['unchecked'])
     warnings = scene_warnings(scene.values, missing, request.get('project_version'), notes)
     return build_reply(scene.values, external, warnings)
 
