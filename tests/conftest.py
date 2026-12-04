@@ -7,6 +7,33 @@ Top-level test fixtures shared across all test stages.
 import pytest
 
 
+@pytest.fixture(scope='session', autouse=True)
+def _manager_log_file(tmp_path_factory):
+    """The manager's file log of this session goes to a per-run temporary folder (#442).
+
+    pytest-django runs ``django.setup()`` before any conftest, so
+    ``workers.apps.ready`` has already applied ``logging_config.LOGGING``
+    with the checkout's ``manager/logs/manager.log`` (a 5 MB rotating
+    file). A full run writes about that much, so a later run rolled the
+    file over mid-test, which fails on Windows while another handle holds
+    it open. Here the ``file`` handler of the same settings dict points at
+    a fresh file that never rolls over (``maxBytes`` 0: a test that keeps
+    an older handler on the same file cannot trip a rename) and the config
+    is applied again (``dictConfig`` closes the old handlers). Not
+    restored, so teardown logging stays out of the checkout too. Yields
+    the log file's path.
+
+    That first ``django.setup()`` still makes ``manager/logs/`` and opens
+    ``manager.log`` there (an empty file on a fresh checkout); nothing is
+    written to it.
+    """
+    from sethlans_manager import logging_config
+    log_file = tmp_path_factory.mktemp('manager-logs') / 'manager.log'
+    logging_config.LOGGING['handlers']['file'].update(filename=log_file, maxBytes=0)
+    logging_config.configure()
+    yield log_file
+
+
 @pytest.fixture(autouse=True)
 def _no_real_screen_read(monkeypatch):
     """No in-process test reads the real screen marks (DXGI outputs, DRM connectors).

@@ -11,6 +11,7 @@ and that ``LOGS_DIR`` is created at import time.
 
 import importlib
 import logging
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -50,12 +51,18 @@ def test_configure_applies_dictconfig():
     mock_dict_config.assert_called_once_with(logging_config.LOGGING)
 
 
-def test_configure_idempotent():
+def test_configure_idempotent(monkeypatch, _manager_log_file):
     """Calling ``configure()`` twice does not raise, and root still works.
 
     ``dictConfig`` replaces the existing handlers on each call with a
-    fresh set built from the dict — no accumulation, no errors.
+    fresh set built from the dict — no accumulation, no errors. The file
+    handler stays on the session's log file, without rollover (#442): an
+    earlier test that reloaded ``logging_config`` left its own path and
+    the 5 MB limit in the dict.
     """
+    file_handler = logging_config.LOGGING['handlers']['file']
+    monkeypatch.setitem(file_handler, 'filename', _manager_log_file)
+    monkeypatch.setitem(file_handler, 'maxBytes', 0)
     logging_config.configure()
     logging_config.configure()  # Must not raise.
 
@@ -64,6 +71,26 @@ def test_configure_idempotent():
     handler_classes = {type(h).__name__ for h in root.handlers}
     assert 'StreamHandler' in handler_classes
     assert 'RotatingFileHandler' in handler_classes
+
+
+def test_suite_file_log_is_outside_the_checkout(_manager_log_file):
+    """#442: under the suite the manager's file log is a per-run temporary file, never the
+    checkout's ``manager/logs/manager.log``, whose 5 MB rollover mid-run failed tests on Windows;
+    and it never rolls over, so two handlers on the file cannot trip a rename."""
+    handlers = [
+        handler
+        for name in ('', 'workers', 'django')
+        for handler in logging.getLogger(name).handlers
+        if isinstance(handler, logging.FileHandler)
+    ]
+    assert {Path(handler.baseFilename) for handler in handlers} == {_manager_log_file}
+    assert [handler.maxBytes for handler in handlers] == [0] * len(handlers)
+    assert not _manager_log_file.is_relative_to(logging_config.BASE_DIR)
+
+    logging.getLogger('workers').info('issue 442 marker line')
+    for handler in logging.getLogger('workers').handlers:
+        handler.flush()
+    assert b'issue 442 marker line' in _manager_log_file.read_bytes()  # the handler uses the locale encoding
 
 
 def test_logs_dir_created(tmp_path, monkeypatch):
