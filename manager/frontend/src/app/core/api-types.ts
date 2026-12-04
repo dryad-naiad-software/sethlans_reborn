@@ -447,6 +447,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/blender-addon/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Download the Blender add-on (install it in Blender with Install from Disk). Built from the add-on source shipped with this manager, so it has the manager's version. */
+        get: operations["blender_addon_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/blender-builds/{version}/{platform}/": {
         parameters: {
             query?: never;
@@ -476,6 +493,92 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client-pairing/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Make a pairing code for an editor plug-in (today the Blender add-on). It works once, for 10 minutes; making a new one voids the user's other unused code of the same kind. */
+        post: operations["client_pairing_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client-pairing/redeem/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Redeem a pairing code for a client token (one per computer). The token is in this answer only; the manager keeps its hash. */
+        post: operations["client_pairing_redeem_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client-tokens/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The connected computers, and the calling computer's own token (``me``). */
+        get: operations["client_tokens_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client-tokens/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description The connected computers, and the calling computer's own token (``me``). */
+        delete: operations["client_tokens_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/client-tokens/me/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description This computer's connection (GET), or its Disconnect (DELETE). */
+        get: operations["client_tokens_me_retrieve"];
+        put?: never;
+        post?: never;
+        /** @description This computer's connection (GET), or its Disconnect (DELETE). */
+        delete: operations["client_tokens_me_destroy"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2163,6 +2266,36 @@ export interface components {
             blend_path: string;
         };
         /**
+         * @description * `blender` - Blender
+         * @enum {string}
+         */
+        ClientKindEnum: "blender";
+        /** @description A connected computer in ``GET /api/client-tokens/`` (BA-MGR-7). */
+        ClientToken: {
+            readonly id: number;
+            /** @description The computer's name, as the client sent it. */
+            readonly name: string;
+            readonly client_kind: components["schemas"]["ClientKindEnum"];
+            readonly username: string;
+            /** @description The token's first characters, shown in the list. */
+            readonly key_prefix: string;
+            readonly client_version: string;
+            /** @description The editor's version (Blender: blender_version). */
+            readonly host_version: string;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly last_used_at: string | null;
+            readonly last_used_ip: string | null;
+        };
+        /** @description ``GET /api/client-tokens/me/`` (BA-MGR-8). */
+        ClientTokenMe: {
+            token_id: number;
+            name: string;
+            username: string;
+            addon_version: string;
+        };
+        /**
          * @description * `SUPPORTED` - Supported
          *     * `EXPERIMENTAL` - Experimental
          *     * `SCENE` - The scene's own
@@ -2180,6 +2313,10 @@ export interface components {
                 [key: string]: unknown;
             };
             recent_completions: unknown[];
+        };
+        /** @description A ``{"detail": "..."}`` body of a 4xx or 5xx answer. */
+        Detail: {
+            detail: string;
         };
         DismissCardAlertRequest: {
             /** @description Id of an alert the worker reported (32 hex). */
@@ -2651,6 +2788,41 @@ export interface components {
              */
             previous?: string | null;
             results: components["schemas"]["SequenceSubmission"][];
+        };
+        /** @description 201 answer of ``POST /api/client-pairing/`` (BA-MGR-3). */
+        PairingCode: {
+            /** @description The code as XXXX-XXXX; it works once, for 10 minutes. */
+            code: string;
+            /** Format: date-time */
+            expires_at: string;
+            /** @description SHA-256 of the manager's certificate, 64 lowercase hex. */
+            cert_fingerprint: string;
+        };
+        /** @description Body of ``POST /api/client-pairing/``: none, or ``{"client_kind": "blender"}``. */
+        PairingCodeRequest: {
+            /** @default blender */
+            client_kind: components["schemas"]["ClientKindEnum"];
+        };
+        /**
+         * @description Body of ``POST /api/client-pairing/redeem/`` (BA-MGR-4).
+         *
+         *     Exactly the keys of ``REDEEM_KEYS[client_kind]``; any other key is 400.
+         *     The editor version (``blender_version``) is returned as ``host_version``.
+         */
+        PairingRedeemRequest: {
+            code: string;
+            computer_name: string;
+            client_kind: components["schemas"]["ClientKindEnum"];
+            client_version: string;
+            blender_version: string;
+        };
+        /** @description 201 answer of ``POST /api/client-pairing/redeem/``; the token is shown only here. */
+        PairingRedeemResponse: {
+            token: string;
+            token_id: number;
+            name: string;
+            username: string;
+            addon_version: string;
         };
         /**
          * @description Serializer for the `Animation` model.
@@ -4954,6 +5126,33 @@ export interface operations {
             };
         };
     };
+    blender_addon_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
     blender_builds_retrieve: {
         parameters: {
             query?: never;
@@ -5027,6 +5226,231 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlenderBuildState"];
+                };
+            };
+        };
+    };
+    client_pairing_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PairingCodeRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairingCode"];
+                };
+            };
+            /** @description {"detail": "Unknown keys: ..."} or {"client_kind": [...]} */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    client_pairing_redeem_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PairingRedeemRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairingRedeemResponse"];
+                };
+            };
+            /** @description A field error object, or {"detail": "Unknown keys: ..."}. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    client_tokens_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientToken"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    client_tokens_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this client token. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    client_tokens_me_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClientTokenMe"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    client_tokens_me_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
                 };
             };
         };
