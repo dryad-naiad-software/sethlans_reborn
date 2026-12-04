@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
 
-from sethlans_worker_agent.project_archive import eviction, populate, working_tree
+from sethlans_worker_agent.project_archive import disk_text, eviction, populate, working_tree
 from sethlans_worker_agent.project_archive.entry_record import stat_mismatches
 from sethlans_worker_agent.project_archive.errors import (
     AbortedError, ArchiveChangedError, ArchiveError, ArchivePinMismatchError, CacheKeyCollisionError,
@@ -57,8 +57,9 @@ from sethlans_worker_agent.scene_cache.errors import (
 
 logger = logging.getLogger(__name__)
 
-GIB = 1024 ** 3
 UNAVAILABLE = "Scene cache unavailable: "
+DISK_FULL = "Not enough disk space for the scene: "
+DISK_FULL_CACHE = "Not enough room in the scene cache for the scene: "
 CACHE_CHECK_FAILED = "a cache folder failed its owner or link check"
 SCENE_CHANGED_IN_COPY = "Scene download failed: the scene changed while it was copied"
 
@@ -78,9 +79,9 @@ def _own_text(exc: BaseException) -> Optional[str]:
         return PIN_MISMATCH
     if isinstance(exc, UnsafeArchiveError):
         return f"Unsafe scene zip: {exc.reason}" + (f" ({exc.entry})" if exc.entry else '')
-    if isinstance(exc, InsufficientDiskError):
-        return (f"Not enough disk space for the scene: {exc.need / GIB:.1f} GiB needed, "
-                f"{exc.available / GIB:.1f} GiB free")
+    if isinstance(exc, InsufficientDiskError):  # #441: the disk's real free space and the [scenes] setting
+        subject = DISK_FULL_CACHE if exc.cache_full else DISK_FULL
+        return subject + disk_text.shortage_text(exc, 'scenes')
     if isinstance(exc, working_tree.ScenePathTooLongError):
         return str(exc)
     if isinstance(exc, (SceneDownloadError, ShareUnavailableError)):  # fetch.py's own texts

@@ -30,7 +30,8 @@ D11) and age eviction (SC-WK-6).
    other caches free the shortfall from their own idle entries, oldest
    first, each under its own index lock (no code holds two cache locks).
 5. ``free`` is read **once** more and the check repeated; if it still does
-   not fit, ``InsufficientDiskError`` is raised (its text is unchanged).
+   not fit, ``InsufficientDiskError`` is raised with the figures of that
+   last read (need, free, ``MIN_FREE``, reserved, ``CACHE_MAX``; #441).
 
 Eviction is never decided on an unchanged ``free`` value, so it cannot
 over-evict. Callers hold at most their own populate lock (FR-PA-10).
@@ -97,13 +98,17 @@ def _plan_locked(cache: ArchiveCache, required: int, populate_bytes: Optional[in
 
 
 def _last_try_locked(cache: ArchiveCache, required: int, populate_bytes: Optional[int]):
-    """``(reservation or None, bytes available)``; index lock held."""
-    volume = cache.ledger.volume
-    with volume.lock:
+    """``(reservation, None)`` or ``(None, InsufficientDiskError figures)``; index lock held."""
+    ledger, limits = cache.ledger, cache.limits
+    with ledger.volume.lock:
         free = cache.free_bytes()
         if _fits_locked(cache, free, required, populate_bytes):
-            return _new_reservation_locked(cache, required, populate_bytes), 0
-        return None, free - volume.reserved_locked() - cache.limits.min_free_bytes
+            return _new_reservation_locked(cache, required, populate_bytes), None
+        return None, {
+            'free': free, 'min_free': limits.min_free_bytes, 'reserved': ledger.volume.reserved_locked(),
+            'budget': limits.cache_max_bytes, 'cache_used': ledger.pristine_total + ledger.in_flight_populate,
+            'cache_full': ledger.disk_fits_locked(free, required, limits.min_free_bytes),
+        }
 
 
 def reserve(cache: ArchiveCache, required: int, *, populate_bytes: Optional[int] = None):
@@ -128,10 +133,10 @@ def reserve(cache: ArchiveCache, required: int, *, populate_bytes: Optional[int]
     if ask_others:
         shared_eviction.evict_idle_for(cache, required)
     with cache.lock:
-        reservation, available = _last_try_locked(cache, required, populate_bytes)
+        reservation, figures = _last_try_locked(cache, required, populate_bytes)
     if reservation is not None:
         return reservation
-    raise InsufficientDiskError(required, available, cache.limits.cache_max_bytes)
+    raise InsufficientDiskError(max(required, populate_bytes or 0), **figures)
 
 
 def evict_older_than(cache: ArchiveCache, seconds: float) -> int:

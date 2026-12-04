@@ -53,6 +53,9 @@ WORKER_ENV = {
     "SETHLANS_IDLE_DETECTION_ENABLED": "false",
     "SETHLANS_WORKER_HEARTBEAT_INTERVAL": "5",
     "SETHLANS_WORKER_POLLING_INTERVAL": "3",
+    # #441: the scene cache keeps [scenes] MIN_FREE_GB free (default 20 GiB) and refuses every
+    # scene below it; a runner's drive often has less. 1 is the lowest the setting takes.
+    "SETHLANS_SCENES_MIN_FREE_GB": "1",
 }
 FETCH_SWITCH = "SETHLANS_DISABLE_RELEASE_FETCH"
 # The earlier setup's files (AC-7, FR-DEL).

@@ -21,6 +21,7 @@ Two families matter to the executor:
 (Blender scenes SC-ZIP-1) and are re-exported here, so every
 ``except ArchiveError`` keeps working.
 """
+from sethlans_worker_agent.project_archive import disk_text
 from shared.archive_rules.errors import ArchiveError, UnsafeArchiveError
 
 __all__ = [
@@ -68,14 +69,28 @@ class CacheKeyCollisionError(ArchiveError):
 
 
 class InsufficientDiskError(ArchiveError):
-    """A disk reservation does not fit even after eviction (FR-PA-11)."""
+    """A disk reservation does not fit even after eviction (FR-PA-11).
 
-    def __init__(self, need: int, available: int, budget: int):
-        self.need, self.available, self.budget = need, max(available, 0), budget  # bytes (Blender scenes SC-WK-5)
-        gib = 1024 ** 3
-        super().__init__(
-            f"Insufficient local disk for Unreal project cache: need {need / gib:.1f} GiB, "
-            f"available {max(available, 0) / gib:.1f} GiB (budget {budget / gib:.1f} GiB).")
+    The figures are bytes (Blender scenes SC-WK-5, issue #441): ``need`` (the
+    work's size), ``free`` (the disk's free space), ``min_free`` (what the
+    worker keeps free), ``reserved`` (already set aside for other jobs on the
+    volume), ``budget`` (the cache's ``CACHE_MAX``) and ``cache_used`` (what
+    the cache already holds or is filling). ``cache_full`` is true when the
+    disk had room and ``CACHE_MAX`` did not. ``available`` is what the disk
+    could still give: ``free - reserved - min_free``, never below 0.
+
+    ``str()`` is the Unreal job's message, naming the ``[unreal]`` settings;
+    the scene cache builds its own (``scene_cache.acquire``).
+    """
+
+    def __init__(self, need: int, *, free: int, min_free: int, reserved: int = 0, budget: int = 0,
+                 cache_used: int = 0, cache_full: bool = False):
+        self.need, self.free, self.min_free, self.reserved = need, free, min_free, reserved
+        self.budget, self.cache_used, self.cache_full = budget, cache_used, cache_full
+        self.available = max(free - reserved - min_free, 0)
+        subject = ("Not enough room in the Unreal project cache: " if cache_full
+                   else "Insufficient local disk for Unreal project cache: ")
+        super().__init__(subject + disk_text.shortage_text(self, 'unreal'))
 
 
 class UprojectNotFoundError(ArchiveError):

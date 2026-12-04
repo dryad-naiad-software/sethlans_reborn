@@ -150,7 +150,9 @@ def test_job_errors_carry_no_local_path_and_the_log_keeps_it(caplog, exc, expect
 
 @pytest.mark.parametrize('exc, expected', [
     (SceneDownloadError('HTTP 404'), 'Scene download failed: HTTP 404'),
-    (InsufficientDiskError(2 * GIB, GIB, 50 * GIB), 'Not enough disk space for the scene: 2.0 GiB needed, 1.0 GiB free'),
+    (InsufficientDiskError(2 * GIB, free=GIB, min_free=GIB, budget=50 * GIB),
+     'Not enough disk space for the scene: it needs 2.0 GiB; the disk has 1.0 GiB free and this worker keeps '
+     '1 GiB free ([scenes] MIN_FREE_GB).'),
     (ScenePathTooLongError(261, 'shot/tex/a.png'),
      'Scene path too long for Blender on Windows (261 characters, limit 259): shot/tex/a.png'),
 ], ids=['download', 'disk', 'path-too-long'])

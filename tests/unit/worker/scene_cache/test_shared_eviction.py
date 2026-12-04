@@ -110,7 +110,7 @@ def test_not_enough_idle_bytes_anywhere_evicts_nothing_and_keeps_the_unreal_erro
     _fill(unreal, disk, [('a', 10, 1)])
     _fill(scenes, disk, [('1', 10, 1)])
 
-    with pytest.raises(InsufficientDiskError, match=r'^Insufficient local disk for Unreal project cache: need '):
+    with pytest.raises(InsufficientDiskError, match=r'^Insufficient local disk for Unreal project cache: it needs '):
         eviction.reserve(unreal, 50)
 
     assert unreal.state(_sha('a')) == 'ready' and scenes.state(_sha('1')) == 'ready'
