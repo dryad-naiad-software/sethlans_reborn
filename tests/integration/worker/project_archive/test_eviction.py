@@ -94,7 +94,7 @@ def test_nothing_is_evicted_when_even_all_idle_entries_are_not_enough(tmp_path):
     pin, size = _populate(tmp_path, cache, 'only', 5000)
     disk.sizes[pin] = size
     disk.base = MIN_FREE
-    with pytest.raises(InsufficientDiskError, match=r'^Insufficient local disk for Unreal project cache: need '):
+    with pytest.raises(InsufficientDiskError, match=r'^Insufficient local disk for Unreal project cache: it needs '):
         eviction.reserve(cache, size * 10)
     assert cache.state(pin) == 'ready'
 

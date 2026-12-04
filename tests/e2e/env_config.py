@@ -185,6 +185,9 @@ def build_worker_env(
         # regardless of host keyboard/mouse activity (e.g., active CI
         # runners on artist workstations like macOS Apple Silicon).
         "SETHLANS_IDLE_DETECTION_ENABLED": "false",
+        # #441: the scene cache keeps [scenes] MIN_FREE_GB free (default 20 GiB) and refuses every
+        # scene below it; a runner's drive often has less. 1 is the lowest the setting takes.
+        "SETHLANS_SCENES_MIN_FREE_GB": "1",
         "PYTHONDONTWRITEBYTECODE": "1",
     })
     # FR-28 exception list: SETHLANS_MANAGER_API_TOKEN,

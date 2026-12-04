@@ -20,9 +20,9 @@ from pathlib import Path
 
 import pytest
 
-from sethlans_worker_agent import tls_setup
+from sethlans_worker_agent import config, config_scenes, tls_setup
 from shared import frozen_paths, settings_file
-from tests.e2e import caddy_process, scratch_home
+from tests.e2e import caddy_process, scratch_home, setup_harness
 from tests.e2e.env_config import SECRET_VARS, build_caddy_env, build_manager_env, build_worker_env
 
 CHECKED_VARS = scratch_home.PER_USER_VARS + scratch_home.INHERITED_PATH_VARS
@@ -85,6 +85,20 @@ def test_every_per_user_location_is_under_the_scratch_root(build, component, own
     }
     outside = {what: path for what, path in resolved.items() if not path or not _under(path, scratch)}
     assert not outside, f"outside {scratch}: {outside}"
+
+
+@pytest.mark.parametrize("build", [
+    lambda tmp: _worker_env(tmp / "scratch"),
+    lambda tmp: setup_harness.WORKER_ENV,  # the launcher-started worker of the setup e2e tests
+], ids=["build_worker_env", "setup_harness"])
+def test_e2e_workers_keep_the_lowest_scene_reserve(tmp_path, build):
+    """#441: e2e workers must not depend on the runner's free disk; the worker accepts the value (no fallback)."""
+    env = build(tmp_path)
+
+    def from_env(section, key, default):
+        return env.get(config._env_var_name(section, key), default)
+
+    assert config_scenes.load(from_env)["MIN_FREE_GB"] == 1
 
 
 class _StartedCaddy:

@@ -9,7 +9,12 @@ Errors of the Blender scene cache (Blender scenes SC-WK-5).
 * "Scene download failed: <reason>"
 * "Scene check failed: its SHA-256 differs from the manager's"
 * "Unsafe scene zip: <reason> (<entry>)"
-* "Not enough disk space for the scene: <need> GiB needed, <free> GiB free"
+* "Not enough disk space for the scene: it needs <size>; the disk has <size> free
+  and this worker keeps <n> GiB free ([scenes] MIN_FREE_GB)." (#441; with
+  "(<size> of it set aside for other jobs)" after the free space when other
+  jobs hold reservations)
+* "Not enough room in the scene cache for the scene: it needs <size>; the cache
+  may hold <n> GiB ([scenes] CACHE_MAX_GB) and what is already cached takes <size>."
 * "Scene cache unavailable: <reason>"
 * "Scene path too long for Blender on Windows (<n> characters, limit 259): <relative path>"
 * "Invalid scene data from the manager."
