@@ -3,8 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Privacy check for the scene fixtures: no build path, user or host name.
 
+Also refused: a path that climbs with ``/..`` (``//../../Desktop/``) and the
+usual home-folder names (Desktop, Documents, Downloads, AppData), in any case.
+
 ``make_fixtures.py`` runs it on every file it saves and on every member of
-the zip. It runs in Blender's Python (3.11), which bundles ``zstandard``.
+the zip. It runs in Blender's Python (3.11), which bundles ``zstandard``, and
+in the test suite's Python 3.14, which has ``compression.zstd``.
 Blender can leave old text after the NUL of a fixed-size string, so the
 whole decompressed file is searched, except the DNA1 block (Blender's own
 struct and field names).
@@ -20,15 +24,26 @@ from pathlib import Path
 
 FIXED = (b"_build", b"sethlans_reborn", b"/users/", b"\\users\\", b"/home/", b"\\home\\")
 DRIVE_PATH = re.compile(rb"(?<![a-z0-9])[a-z]:[\\/][a-z0-9_. -]{4}")
+# A path that climbs out of the fixture folder (``//../``), and a home folder's usual names.
+CLIMB = re.compile(rb"[\\/]\.\.[\\/]")
+HOME_FOLDER = re.compile(rb"[\\/](?:desktop|documents|downloads|appdata)(?=[\\/\x00])")
 WINDOW = 12  # any 12 characters of the output folder's absolute path
 _NEEDLES = set()
 
 
-def configure(out):
-    """Set the forbidden strings for fixtures written under ``out``."""
+def configure(out, names=None):
+    """Set the forbidden strings for fixtures written under ``out``.
+
+    ``names`` are the user and host names to refuse; None (when building)
+    takes this machine's home folder name, login and host name. A test that
+    checks fixtures built elsewhere passes ``()``: this machine's names say
+    nothing about them, and a short one may be an ordinary Blender word.
+    """
     _NEEDLES.clear()
     _NEEDLES.update(FIXED)
-    for name in (Path.home().name, getpass.getuser(), socket.gethostname()):
+    if names is None:
+        names = (Path.home().name, getpass.getuser(), socket.gethostname())
+    for name in names:
         if name:
             _NEEDLES.add(name.lower().encode("utf-8"))
     text = str(Path(out).resolve()).lower()
@@ -40,8 +55,12 @@ def configure(out):
 def decompress(data):
     """The plain bytes of a zstd, gzip or plain file."""
     if data[:4] == b"\x28\xb5\x2f\xfd":
-        import zstandard  # bundled with Blender
+        try:
+            import zstandard  # bundled with Blender
+        except ImportError:  # the test suite's Python 3.14 has zstd in the standard library
+            from compression import zstd
 
+            return zstd.decompress(data)
         reader = zstandard.ZstdDecompressor().stream_reader(io.BytesIO(data), read_across_frames=True)
         return reader.read()
     if data[:2] == b"\x1f\x8b":
@@ -57,7 +76,9 @@ def problems(data):
     cut = plain.rfind(b"SDNANAME")
     plain = (plain[:cut] if cut > 0 else plain).lower()
     found = sorted(n.decode("utf-8", "replace") for n in _NEEDLES if n in plain)
-    return found + [m.group().decode("latin-1") for m in DRIVE_PATH.finditer(plain)]
+    for pattern in (DRIVE_PATH, CLIMB, HOME_FOLDER):
+        found += [m.group().decode("latin-1") for m in pattern.finditer(plain)]
+    return found
 
 
 def check_bytes(name, data):

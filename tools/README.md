@@ -105,6 +105,22 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   verified TLS session with PyMySQL and psycopg. Linux runners only.
 - `fetch_caddy.py` — populates `.venv-build/caddy/` with the Caddy
   binary used by frozen builds.
+- `blender_addon_probe/` — the Blender add-on probe (add-on spec,
+  chunk 0). `fetch_blender.py` downloads Blender builds from
+  download.blender.org through `shared.blender_sources` (published
+  SHA-256 checked, also for an archive already downloaded) and unpacks
+  each into its own folder; `run_probe.py` runs every probe step on one or
+  more builds in `--background --factory-startup` with scratch user
+  folders, against a loopback Caddy with a throwaway manager-style
+  certificate, and writes one JSON report per build plus a summary table.
+  `--ui` adds a short windowed run (desktop only; it quits by itself).
+  The scripts that run inside Blender are in `in_blender/`; the
+  stand-in add-on that is installed into the scratch folder is in
+  `probe_extension/`. `blender-addon-probe.yml` runs it on GitHub-hosted
+  Linux and macOS; the self-hosted Apple Silicon runner runs it only on a
+  dispatch (never on a pull request):
+  `gh workflow run blender-addon-probe.yml --ref <branch> -f target=self-hosted-mac`
+  (`-f target=all` runs both).
 - `setup_smoke.py` — build-time smoke of the frozen setup mode. Runs
   the built `run_manager` and `run_worker` from `--bin-root` against a
   fresh scratch folder (every per-user and temp folder of the children

@@ -17,6 +17,8 @@ downloads/
 eggs/
 .eggs/
 lib/
+# The Blender add-on fixtures' linked library (tests/assets/blender_addon/README.md).
+!tests/assets/blender_addon/lib/
 lib64/
 parts/
 sdist/

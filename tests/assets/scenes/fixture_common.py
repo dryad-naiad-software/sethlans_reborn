@@ -29,6 +29,10 @@ def reset():
     win = bpy.context.window_manager.windows[0]
     bpy.data.batch_remove([w for w in bpy.data.workspaces if w != win.workspace])
     bpy.data.batch_remove([s for s in bpy.data.screens if s != win.screen])
+    # The factory startup's sequencer keeps a last image folder, //../../../../Desktop/, that
+    # Python cannot reach (Editing.act_imagedir): replace it with a new, empty sequencer.
+    win.scene.sequence_editor_clear()
+    win.scene.sequence_editor_create()
     return win.scene
 
 

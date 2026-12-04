@@ -1,0 +1,290 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Blender add-on probe (Blender add-on spec, chunk 0). Runs
+# tools/blender_addon_probe/ on Blender 4.2 LTS, 4.5 LTS and the newest
+# 5.x, CPU only, against a loopback Caddy with a throwaway certificate.
+# Each Blender build is downloaded from download.blender.org and checked
+# against its published SHA-256 (also when it comes from the cache). The
+# JSON reports and a summary table are uploaded as an artifact. On Linux
+# it also probes the Blender snap.
+#
+# Jobs:
+# - probe: GitHub-hosted ubuntu-latest and macos-latest. Runs on pull
+#   requests that touch the probe, and on a dispatch with target
+#   `hosted` (default) or `all`.
+# - probe-self-hosted-mac: the self-hosted Apple Silicon runner (the
+#   maintainer's own Mac). Dispatch only, never on a pull request: run
+#   `gh workflow run blender-addon-probe.yml --ref <branch> -f target=self-hosted-mac`
+#   (or `-f target=all`). There is no `ref` input: the run checks out the
+#   branch picked with `--ref` (default: master).
+
+name: Blender Add-on Probe
+
+run-name: "Blender Add-on Probe: ${{ github.ref_name }} (target: ${{ inputs.target || 'hosted' }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Which runners to use"
+        required: false
+        default: "hosted"
+        type: choice
+        options:
+          - hosted
+          - self-hosted-mac
+          - all
+  pull_request:
+    branches: [master]
+    paths:
+      - 'tools/blender_addon_probe/**'
+      - 'tests/assets/blender_addon/**'
+      - '.github/workflows/blender-addon-probe.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blender-addon-probe-${{ github.event_name }}-${{ github.ref }}-${{ inputs.target || 'hosted' }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # bash -eo pipefail on every step (a bare `run:` gets bash -e only).
+    shell: bash
+
+env:
+  BLENDER_VERSIONS_WANTED: "4.2 4.5 5"
+  PROBE_ROOT: temp/blender_probe
+  PROBE_OUT: temp/probe_reports
+  CADDY_DIR: .venv-build/caddy
+
+jobs:
+  probe:
+    name: Probe on ${{ matrix.os }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.target != 'self-hosted-mac' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            caddy: linux-amd64
+          - os: macos-latest
+            caddy: darwin-arm64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Install the probe's Python packages
+        # Same pins as the worker (used as constraints; nothing else from it is installed).
+        run: python -m pip install requests beautifulsoup4 cryptography psutil -c worker/requirements.txt
+
+      - name: Install Blender's system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgl1 libglu1-mesa libx11-6 libxi6 libxxf86vm1 libxfixes3 \
+            libxrender1 libxkbcommon0 libsm6 libice6
+
+      - name: Resolve the Blender versions
+        id: versions
+        run: |
+          # An assignment, so a failed resolve fails the step (inside an echo it would not).
+          list="$(python tools/blender_addon_probe/fetch_blender.py --dest "$PROBE_ROOT" --resolve-only $BLENDER_VERSIONS_WANTED)"
+          [ -n "$list" ] || { echo "::error::no Blender versions resolved"; exit 1; }
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+          echo "key=${list// /_}" >> "$GITHUB_OUTPUT"
+
+      # Restore and save are separate steps so the verified downloads are
+      # cached even when a later probe step fails. fetch_blender.py checks a
+      # restored archive against the published SHA-256 again and downloads
+      # it anew when it does not match.
+      - name: Restore the Blender downloads
+        id: blender-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.PROBE_ROOT }}/_downloads
+          key: blender-probe-${{ runner.os }}-${{ runner.arch }}-${{ steps.versions.outputs.key }}
+
+      - name: Download, verify and unpack Blender
+        id: fetch
+        env:
+          VERSIONS: ${{ steps.versions.outputs.list }}
+        run: |
+          mkdir -p "$PROBE_ROOT"
+          python tools/blender_addon_probe/fetch_blender.py --dest "$PROBE_ROOT" $VERSIONS \
+            | tee "$PROBE_ROOT/fetched.txt"
+
+      - name: Save the Blender downloads
+        if: ${{ always() && steps.fetch.outcome == 'success' && steps.blender-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.PROBE_ROOT }}/_downloads
+          key: blender-probe-${{ runner.os }}-${{ runner.arch }}-${{ steps.versions.outputs.key }}
+
+      # Same path and key as python-ci.yml, so the Caddy cache is shared.
+      - name: Cache Caddy
+        uses: actions/cache@v5
+        with:
+          path: .venv-build/caddy
+          key: caddy-${{ hashFiles('tools/caddy.lock') }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Fetch Caddy
+        run: python tools/fetch_caddy.py --target-dir "$CADDY_DIR" --platform ${{ matrix.caddy }}
+
+      - name: Run the probe
+        run: |
+          args=()
+          while read -r version exe; do args+=(--blender "$exe"); done < "$PROBE_ROOT/fetched.txt"
+          python tools/blender_addon_probe/run_probe.py --caddy "$CADDY_DIR/caddy" \
+            --work temp/probe_work --out "$PROBE_OUT" "${args[@]}"
+
+      # Snap track checked in the Snap Store (api.snapcraft.io, 2026-12-03):
+      # 4.5lts/stable holds 4.5.17.
+      - name: Probe the Blender snap (Linux, item 9)
+        if: runner.os == 'Linux'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          sudo snap install blender --classic --channel=4.5lts/stable
+          python tools/blender_addon_probe/run_probe.py --caddy "$CADDY_DIR/caddy" \
+            --work temp/probe_work_snap --out "$PROBE_OUT" --label linux-snap --blender /snap/bin/blender
+
+      - name: Write the summary
+        if: always()
+        run: cat "$PROBE_OUT"/summary-*.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: blender-addon-probe-${{ matrix.os }}
+          path: ${{ env.PROBE_OUT }}
+          if-no-files-found: warn
+
+  # --- Self-hosted Apple Silicon Mac: dispatch only, never a pull request ---
+  # The runner is the maintainer's own Mac and keeps its workspace between
+  # runs. Everything this job writes stays in the workspace (venv, Blender,
+  # scratch HOME and Blender user folders, TMPDIR; pip runs without a
+  # cache), apart from the runner's own cache and artifact uploads. It uses
+  # the pyenv Python that python-ci-self-hosted.yml installs and does not
+  # install, rebuild or select (`pyenv global`) one itself.
+  probe-self-hosted-mac:
+    name: Probe on self-hosted Apple Silicon
+    if: ${{ github.event_name == 'workflow_dispatch' && (inputs.target == 'self-hosted-mac' || inputs.target == 'all') }}
+    runs-on: [self-hosted, macos, arm64]
+    timeout-minutes: 60
+    env:
+      SETHLANS_SELF_HOSTED_RUNNER: "true"
+      PYTHON_VERSION: "3.14.4"
+      PIP_NO_CACHE_DIR: "1"
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Scratch TMPDIR and venv
+        run: |
+          # Homebrew's bin directory holds pyenv on Apple Silicon.
+          export PATH="/opt/homebrew/bin:$PATH"
+          PY_BIN="$(pyenv root)/versions/$PYTHON_VERSION/bin/python"
+          if [ ! -x "$PY_BIN" ]; then
+            echo "::error::Python $PYTHON_VERSION is not installed in pyenv on this runner. Run the self-hosted CI once (gh workflow run python-ci-self-hosted.yml -f target=macos), or on the Mac: pyenv install $PYTHON_VERSION"
+            exit 1
+          fi
+          # Temp files of Python, Blender and Caddy stay inside the workspace.
+          mkdir -p temp/probe_tmp
+          echo "TMPDIR=$PWD/temp/probe_tmp" >> "$GITHUB_ENV"
+          "$PY_BIN" -m venv venv
+          echo "PATH=$PWD/venv/bin:$PATH" >> "$GITHUB_ENV"
+          echo "VIRTUAL_ENV=$PWD/venv" >> "$GITHUB_ENV"
+
+      - name: Install the probe's Python packages
+        run: python -m pip install requests beautifulsoup4 cryptography psutil -c worker/requirements.txt
+
+      - name: Resolve the Blender versions
+        id: versions
+        run: |
+          list="$(python tools/blender_addon_probe/fetch_blender.py --dest "$PROBE_ROOT" --resolve-only $BLENDER_VERSIONS_WANTED)"
+          [ -n "$list" ] || { echo "::error::no Blender versions resolved"; exit 1; }
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+          echo "key=${list// /_}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Blender downloads
+        id: blender-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.PROBE_ROOT }}/_downloads
+          key: blender-probe-${{ runner.os }}-${{ runner.arch }}-${{ steps.versions.outputs.key }}
+
+      - name: Download, verify and unpack Blender
+        id: fetch
+        env:
+          VERSIONS: ${{ steps.versions.outputs.list }}
+        run: |
+          mkdir -p "$PROBE_ROOT"
+          python tools/blender_addon_probe/fetch_blender.py --dest "$PROBE_ROOT" $VERSIONS \
+            | tee "$PROBE_ROOT/fetched.txt"
+
+      - name: Save the Blender downloads
+        if: ${{ always() && steps.fetch.outcome == 'success' && steps.blender-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.PROBE_ROOT }}/_downloads
+          key: blender-probe-${{ runner.os }}-${{ runner.arch }}-${{ steps.versions.outputs.key }}
+
+      - name: Cache Caddy
+        uses: actions/cache@v5
+        with:
+          path: .venv-build/caddy
+          key: caddy-${{ hashFiles('tools/caddy.lock') }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Fetch Caddy (macOS arm64)
+        run: python tools/fetch_caddy.py --target-dir "$CADDY_DIR" --platform darwin-arm64
+
+      - name: Run the probe
+        run: |
+          args=()
+          while read -r version exe; do args+=(--blender "$exe"); done < "$PROBE_ROOT/fetched.txt"
+          python tools/blender_addon_probe/run_probe.py --caddy "$CADDY_DIR/caddy" \
+            --work temp/probe_work --out "$PROBE_OUT" --label darwin-arm64-self-hosted "${args[@]}"
+
+      - name: Write the summary
+        if: always()
+        run: cat "$PROBE_OUT"/summary-*.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: blender-addon-probe-self-hosted-macos
+          path: ${{ env.PROBE_OUT }}
+          if-no-files-found: warn
+
+      # The workspace stays on the Mac between runs: detach any Blender .dmg
+      # still mounted inside it, then remove the unpacked builds, the
+      # downloads (already saved to the cache), the scratch HOME and Blender
+      # user folders, TMPDIR, the reports (already uploaded) and the venv.
+      # Caddy stays in .venv-build/caddy for its cache save, as in
+      # python-ci-self-hosted.yml; the next checkout cleans it.
+      - name: Clean up the workspace
+        if: always()
+        run: |
+          for mount in "$PROBE_ROOT"/*/_mount; do
+            [ -d "$mount" ] || continue
+            hdiutil detach "$mount" -force || echo "::warning::could not detach $mount"
+          done
+          rm -rf "$PROBE_ROOT" temp/probe_work temp/probe_tmp "$PROBE_OUT" venv
