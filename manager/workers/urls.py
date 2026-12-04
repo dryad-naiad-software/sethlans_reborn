@@ -7,6 +7,7 @@ from rest_framework.routers import DefaultRouter
 
 from .url_converters import BlenderPlatformConverter, BlenderVersionConverter
 from .views.animation_videos import AnimationVideoViewSet
+from .views.blender_addon import blender_addon_view
 from .views.blender_builds import BlenderBuildArchiveView, BlenderBuildView
 from .views.client_pairing import client_pairing_view
 from .views.client_pairing_redeem import client_pairing_redeem_view
@@ -106,6 +107,8 @@ urlpatterns = [
     # Editor plug-in pairing (Blender add-on BA-MGR-3, -4).
     path('client-pairing/', client_pairing_view, name='client-pairing'),
     path('client-pairing/redeem/', client_pairing_redeem_view, name='client-pairing-redeem'),
+    # The Blender add-on zip, built from the shipped source (BA-MGR-9).
+    path('blender-addon/', blender_addon_view, name='blender-addon'),
     # Include all router URLs at the root of /api/
     path('', include(router.urls)),
 ]

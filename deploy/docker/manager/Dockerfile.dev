@@ -34,9 +34,13 @@ RUN npm ci --prefix /app/manager/frontend
 
 # Caddy fronts the manager's loopback Waitress listeners with TLS on
 # 8080, as in the production image. Source (manager/, shared/,
-# launcher/) is bind-mounted at runtime in the source-tree layout.
+# launcher/, blender_addon/) is bind-mounted at runtime in the
+# source-tree layout; LICENSE and VERSION, which the Blender add-on
+# build reads from the app root, are copied in.
 COPY --chmod=0755 .tmp/caddy/linux-${TARGETARCH}/caddy /app/.venv-build/caddy/caddy
 COPY deploy/docker/manager/Caddyfile /etc/caddy/Caddyfile
+COPY LICENSE /app/LICENSE
+COPY VERSION /app/VERSION
 
 WORKDIR /app/manager
 

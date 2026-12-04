@@ -76,11 +76,13 @@ COPY manager/ /app/manager/
 COPY worker/ /app/worker/
 COPY shared/ /app/shared/
 COPY launcher/ /app/launcher/
+COPY blender_addon/ /app/blender_addon/
 COPY tests/ /app/tests/
 COPY tools/ /app/tools/
 COPY packaging/ /app/packaging/
 COPY pytest.ini /app/pytest.ini
 COPY VERSION /app/VERSION
+COPY LICENSE /app/LICENSE
 
 ENV DJANGO_SETTINGS_MODULE=sethlans_manager.settings \
     SETHLANS_SECURITY_DEBUG=true \

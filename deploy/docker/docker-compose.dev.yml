@@ -26,11 +26,13 @@ services:
       - "8080:8080"
       - "4200:4200"
     # Source-tree layout: the manager imports shared/ from the parent of
-    # manager/, and the container entrypoint lives in launcher/.
+    # manager/, and the container entrypoint lives in launcher/. The
+    # manager builds the Blender add-on zip from blender_addon/.
     volumes:
       - ../../manager:/app/manager
       - ../../shared:/app/shared
       - ../../launcher:/app/launcher
+      - ../../blender_addon:/app/blender_addon
       - frontend-node-modules:/app/manager/frontend/node_modules
       - dev-db:/data
     environment:

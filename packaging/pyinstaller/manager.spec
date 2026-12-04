@@ -31,6 +31,7 @@ if str(SPEC_DIR) not in sys.path:
     sys.path.insert(0, str(SPEC_DIR))
 from version_info import make_version_info  # noqa: E402
 from tray_filter import QT_EXCLUDES, not_tray  # noqa: E402
+from addon_datas import manager_addon_datas  # noqa: E402
 
 # collect_submodules spawns isolated subprocesses that import each module
 # to walk its package tree. Our workers app's views/urls import DRF, which
@@ -216,6 +217,11 @@ datas += collect_data_files(
     'django.contrib.auth',
     includes=['common-passwords.txt.gz'],
 )
+
+# VERSION, LICENSE and the Blender add-on source at sys._MEIPASS, where
+# shared.version.get_version() and shared.blender_addon_build look when
+# frozen (without VERSION the manager reports 0.0.0+unknown).
+datas += manager_addon_datas(PROJECT_ROOT)
 
 # Angular frontend build output
 if FRONTEND_DIST.exists():
