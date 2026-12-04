@@ -9,6 +9,7 @@ away from the user's real folders, and the committed fixtures in
 ``tests/assets/blender_addon/`` pass the fixture privacy rule.
 """
 
+import argparse
 import importlib.util
 import os
 import socket
@@ -17,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from tests._zstd_support import needs_zstd
-from tools.blender_addon_probe import blender_run, report
+from tools.blender_addon_probe import blender_run, report, run_probe
 
 ROOT = Path(__file__).resolve().parents[3]
 FIXTURES = ROOT / "tests" / "assets" / "blender_addon"
@@ -155,6 +156,17 @@ def test_redact_replaces_the_machine_folders(tmp_path):
     out = report.redact(raw, {"<work>": work, "<blender>": build})
     assert out == {"binary_path": "<blender>" + os.sep + "blender", "warnings": ["Error: cannot read '<work>/x.blend'"],
                    "count": 2, "other": "C:/elsewhere/y"}
+
+
+def test_relative_path_arguments_become_absolute(tmp_path, monkeypatch):
+    """PR #440 CI: relative --caddy path with Popen cwd; every path argument is made absolute first."""
+    monkeypatch.chdir(tmp_path)
+    args = argparse.Namespace(caddy=Path(".venv-build/caddy/caddy"), blender=[Path("b/blender")],
+                              work=Path("temp/w"), out=Path("temp/o"))
+    run_probe.absolute_paths(args)
+    assert args.caddy == tmp_path / ".venv-build" / "caddy" / "caddy"
+    assert args.blender == [tmp_path / "b" / "blender"]
+    assert (args.work, args.out) == (tmp_path / "temp" / "w", tmp_path / "temp" / "o")
 
 
 def test_scratch_env_moves_every_user_folder(tmp_path):

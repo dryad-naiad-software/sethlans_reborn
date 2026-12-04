@@ -20,6 +20,7 @@ windowed step (``in_blender/probe_ui.py``) on a desktop; CI never passes it.
 
 import argparse
 import json
+import os
 import platform
 import re
 import sys
@@ -35,6 +36,19 @@ from tools.blender_addon_probe import steps  # noqa: E402
 from tools.blender_addon_probe.tls_target import CaddyTarget  # noqa: E402
 
 VERSION_RE = re.compile(r"Blender (\d+\.\d+\.\d+)")
+
+
+def absolute_paths(args):
+    """Make every path argument absolute against the current folder, before any child starts.
+
+    Caddy starts with its own folder as ``cwd``, where a relative program path
+    no longer resolves (PR #440 CI). ``abspath``, not ``resolve``: links are
+    kept, so ``/snap/bin/blender`` still starts the snap.
+    """
+    args.caddy = Path(os.path.abspath(args.caddy))
+    args.blender = [Path(os.path.abspath(b)) for b in args.blender]
+    args.work, args.out = Path(os.path.abspath(args.work)), Path(os.path.abspath(args.out))
+    return args
 
 
 def blender_version(exe, env):
@@ -82,7 +96,7 @@ def main(argv=None):
     parser.add_argument("--allow-gpu", action="store_true",
                         help="item 18: also render the newest build's Eevee scene on the older builds (GPU)")
     parser.add_argument("--label", default="%s-%s" % (platform.system().lower(), platform.machine().lower()))
-    args = parser.parse_args(argv)
+    args = absolute_paths(parser.parse_args(argv))
     work, out = args.work.resolve(), args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     env = br.scratch_env(work / "host")
