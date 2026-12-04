@@ -103,6 +103,7 @@ OUTSIDE = {
     'regenerate enrollment key': lambda w: w.client.post('/api/auth/regenerate_enrollment_key/'),
     'system shutdown': lambda w: w.client.post('/api/system/shutdown/'),
     'make a pairing code': lambda w: w.client.post(PAIRING_URL, format='json'),
+    'add-on download': lambda w: w.client.get('/api/blender-addon/'),
 }
 
 

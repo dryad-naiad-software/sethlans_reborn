@@ -67,6 +67,10 @@ def _copies(dockerfile: Path) -> dict:
     ("/app/shared/", "shared/"),
     ("/app/launcher/", "launcher/"),
     ("/app/manager/", "manager/"),
+    # The Blender add-on build reads these from the app root at runtime.
+    ("/app/blender_addon/", "blender_addon/"),
+    ("/app/LICENSE", "LICENSE"),
+    ("/app/VERSION", "VERSION"),
 ])
 def test_image_keeps_source_tree_layout(dest, src):
     assert _copies(DOCKERFILE).get(dest) == src
@@ -177,6 +181,7 @@ def test_dev_entrypoint_runs_container_entrypoint_in_dev_mode():
     "../../manager:/app/manager",
     "../../shared:/app/shared",
     "../../launcher:/app/launcher",
+    "../../blender_addon:/app/blender_addon",
     "../../worker/sethlans_worker_agent:/app/sethlans_worker_agent",
 ])
 def test_dev_compose_mounts_source_tree(mount):

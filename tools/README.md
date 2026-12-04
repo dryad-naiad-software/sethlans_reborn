@@ -85,6 +85,10 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
 - `_dev_bootstrap.py` — Django + Caddyfile bootstrap helpers used by
   `sethlans.sh` / `sethlans.ps1`.
 - `_dev_common.py` — shared helpers for the four dev harness scripts.
+- `build_blender_addon.py` — writes the Blender add-on zip
+  (`blender_addon/sethlans`, the repo `LICENSE`, version from `VERSION`)
+  with the build the manager serves: `python tools/build_blender_addon.py
+  temp/sethlans.zip` (`--version X.Y.Z` to stamp another version).
 - `check_ffmpeg_pins.py` — downloads every pinned FFmpeg URL in the
   manager's FFmpeg `constants.py` (HTTPS only) and checks its SHA-256
   against the pin; also fails on empty/placeholder digests or mismatched

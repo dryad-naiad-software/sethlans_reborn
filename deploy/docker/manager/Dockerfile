@@ -36,10 +36,16 @@ COPY deploy/docker/manager/Caddyfile /etc/caddy/Caddyfile
 
 # Same layout as the source tree: the manager finds the repo-root
 # shared/ package as the parent of manager/ (issue #296), and the
-# container entrypoint lives in launcher/.
+# container entrypoint lives in launcher/. The manager builds the
+# Blender add-on zip at runtime from blender_addon/sethlans/, with the
+# version from VERSION and the repository LICENSE inside the zip; all
+# three sit at the app root, as in the source tree.
 COPY shared/ /app/shared/
 COPY launcher/ /app/launcher/
 COPY manager/ /app/manager/
+COPY blender_addon/ /app/blender_addon/
+COPY LICENSE /app/LICENSE
+COPY VERSION /app/VERSION
 
 WORKDIR /app/manager
 
