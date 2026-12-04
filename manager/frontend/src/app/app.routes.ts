@@ -45,6 +45,20 @@ export const routes: Routes = [
             .then(m => m.WorkerListComponent),
       },
       {
+        path: 'plugins',
+        loadComponent: () =>
+          import('./features/plugins/plugins-page.component')
+            .then(m => m.PluginsPageComponent),
+      },
+      {
+        // The Blender add-on's "Get a code" button opens this URL (BA-WEB-1).
+        path: 'connect-blender',
+        data: { clientKind: 'blender' },
+        loadComponent: () =>
+          import('./features/plugins/connect-page.component')
+            .then(m => m.ConnectPageComponent),
+      },
+      {
         path: 'settings',
         loadComponent: () =>
           import('./features/settings/settings.component')

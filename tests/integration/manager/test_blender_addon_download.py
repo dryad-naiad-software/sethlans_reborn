@@ -11,6 +11,7 @@ and a bad version are each a 503, and neither is kept: the next good
 request builds the zip. The per-process zip cache is emptied around every
 test.
 """
+from contextlib import nullcontext
 from unittest import mock
 
 import pytest
@@ -97,3 +98,21 @@ def test_a_failed_build_is_503_and_not_kept(csrf_client, tmp_path, builds, broke
     assert good.status_code == 200
     assert good.content == build_addon_zip(get_version())
     assert builds.call_count == 2
+
+
+def _source_missing(tmp_path):
+    return mock.patch.object(blender_addon_build, 'addon_source_dir', return_value=tmp_path / 'none')
+
+
+@pytest.mark.parametrize('broken, status, content_type', [
+    (lambda tmp_path: nullcontext(), 200, 'application/zip'),
+    (_source_missing, 503, 'application/json'),
+], ids=['ready', 'source folder missing'])
+def test_head_names_the_version_without_a_body(csrf_client, tmp_path, broken, status, content_type):
+    """BA-MGR-9, BA-WEB-2: the web page reads the version from HEAD's attachment name; no body is sent."""
+    with broken(tmp_path):
+        resp = csrf_client.head(URL)
+    assert (resp.status_code, resp['Content-Type']) == (status, content_type)
+    assert resp.content == b''
+    if status == 200:
+        assert resp['Content-Disposition'] == f'attachment; filename="sethlans-{get_version()}.zip"'
