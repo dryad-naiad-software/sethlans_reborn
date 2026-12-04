@@ -11,6 +11,7 @@ from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
 from rest_framework.parsers import FileUploadParser, MultiPartParser
 
+from ..client_token_scope import ClientTokenScopeMixin
 from ..models import Asset, Job
 from ..renderers import UnsupportedRendererError, strategy_for_source_type
 from ..services import media_remove
@@ -41,7 +42,7 @@ def remove_deleted_scene(name):
     partial_update=extend_schema(tags=['Management UI']),
     destroy=extend_schema(tags=['Management UI']),
 )
-class AssetViewSet(AssetSceneActionsMixin, viewsets.ModelViewSet):
+class AssetViewSet(ClientTokenScopeMixin, AssetSceneActionsMixin, viewsets.ModelViewSet):
     """
     API endpoint for uploading and managing scene assets (a .blend or a .zip
     holding one, Blender scenes SC-UP) and shared-project assets.

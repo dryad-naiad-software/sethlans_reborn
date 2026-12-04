@@ -15,6 +15,7 @@ from .yield_events import WorkerYieldEvent
 from .unreal_measurement import UnrealMeasurement
 from .sequences import SequenceDiscovery, SequenceSubmission
 from .sequence_parts import SequenceFrame, SequenceShot
+from .client_tokens import ClientKind, ClientPairingCode, ClientToken
 
 __all__ = [
     "SupportedBlenderVersion",
@@ -28,4 +29,5 @@ __all__ = [
     "WorkerYieldEvent",
     "UnrealMeasurement",
     "SequenceDiscovery", "SequenceSubmission", "SequenceShot", "SequenceFrame",
+    "ClientKind", "ClientPairingCode", "ClientToken",
 ]

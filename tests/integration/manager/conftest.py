@@ -19,6 +19,7 @@ from rest_framework.test import APIClient
 
 from tests._ffmpeg_processes import fresh_ffmpeg_processes  # noqa: F401 - autouse, VO-ENC-9
 from .scene_helpers import csrf_client, scene_roots  # noqa: F401 - Blender scenes fixtures
+from .client_token_helpers import fresh_client_limiters, pairing_clock  # noqa: F401 - Blender add-on BA-MGR fixtures
 from workers import enrollment_key
 from workers.models import (
     SupportedBlenderVersion, Project, Asset, Worker,

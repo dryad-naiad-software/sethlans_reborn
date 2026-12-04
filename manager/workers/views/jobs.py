@@ -12,6 +12,7 @@ from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
+from ..client_token_scope import ClientTokenScopeMixin
 from ..models import Job, JobStatus, QueueSetting
 from ..permissions import IsAdmin, IsWorker
 from ..renderers.unreal_machine import piece_target_annotation
@@ -48,6 +49,7 @@ logger = logging.getLogger(__name__)
     yield_requeue=extend_schema(tags=['Worker Agent']),
 )
 class JobViewSet(
+    ClientTokenScopeMixin,
     JobPilotActionsMixin,
     JobMemoryReportMixin,
     JobSequenceActionsMixin,
