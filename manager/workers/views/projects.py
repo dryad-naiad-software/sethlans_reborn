@@ -12,6 +12,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
+from ..client_token_scope import ClientTokenScopeMixin
 from ..models import Asset, Job, JobStatus, Project
 from ..parent_dispatch import dispatch_parents
 from ..permissions import IsAdmin
@@ -40,7 +41,7 @@ logger = logging.getLogger(__name__)
                                          'try again when it is done."}')}),
     cancel_all_jobs=extend_schema(tags=['Management UI']),
 )
-class ProjectViewSet(UnrealMeasurementActionsMixin, viewsets.ModelViewSet):
+class ProjectViewSet(ClientTokenScopeMixin, UnrealMeasurementActionsMixin, viewsets.ModelViewSet):
     """
     API endpoint for creating, retrieving, and managing rendering projects.
 

@@ -8,6 +8,9 @@ from rest_framework.routers import DefaultRouter
 from .url_converters import BlenderPlatformConverter, BlenderVersionConverter
 from .views.animation_videos import AnimationVideoViewSet
 from .views.blender_builds import BlenderBuildArchiveView, BlenderBuildView
+from .views.client_pairing import client_pairing_view
+from .views.client_pairing_redeem import client_pairing_redeem_view
+from .views.client_tokens import ClientTokenViewSet
 from .views import (
     WorkerHeartbeatViewSet, JobViewSet, AnimationViewSet,
     AssetViewSet, ProjectViewSet, QueueSettingViewSet,
@@ -43,6 +46,8 @@ router.register(r'queue-settings', QueueSettingViewSet, basename='queuesetting')
 router.register(r'supported-versions', SupportedBlenderVersionViewSet, basename='supportedversion')
 router.register(r'sequence-discoveries', SequenceDiscoveryViewSet, basename='sequence-discovery')
 router.register(r'sequence-submissions', SequenceSubmissionViewSet, basename='sequence-submission')
+# Connected computers of the editor plug-ins (Blender add-on BA-MGR-7, -8).
+router.register(r'client-tokens', ClientTokenViewSet, basename='client-token')
 
 urlpatterns = [
     path('stats/', dashboard_stats, name='dashboard-stats'),
@@ -98,6 +103,9 @@ urlpatterns = [
         BlenderBuildArchiveView.as_view(),
         name='blender-build-archive',
     ),
+    # Editor plug-in pairing (Blender add-on BA-MGR-3, -4).
+    path('client-pairing/', client_pairing_view, name='client-pairing'),
+    path('client-pairing/redeem/', client_pairing_redeem_view, name='client-pairing-redeem'),
     # Include all router URLs at the root of /api/
     path('', include(router.urls)),
 ]

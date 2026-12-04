@@ -14,6 +14,7 @@ from rest_framework import status, viewsets
 from rest_framework.response import Response
 
 from .. import tiling
+from ..client_token_scope import ClientTokenScopeMixin
 from ..constants import CyclesFeatureSet, FORMAT_EXTENSIONS, RenderEngine, RenderSettings, TilingConfiguration
 from ..models import Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, Job, JobStatus
 from ..parent_dispatch import dispatch_animation
@@ -47,7 +48,7 @@ def _done_count(model, done_status):
     requeue=extend_schema(tags=['Management UI']),
 )
 class AnimationViewSet(
-    AnimationDownloadsMixin, CascadeChildActionsMixin, viewsets.ModelViewSet,
+    ClientTokenScopeMixin, AnimationDownloadsMixin, CascadeChildActionsMixin, viewsets.ModelViewSet,
 ):
     """
     API endpoint for creating and managing multi-frame animation jobs.
@@ -92,7 +93,10 @@ class AnimationViewSet(
         """
         Spawns individual `Job` objects for each frame of the animation after the parent
         `Animation` object is created. Handles both standard and tiled animations.
+        A client token's create is checked first (BA-MGR-6), since this method
+        does not call ``super().perform_create``.
         """
+        self.check_client_create(serializer)
         # VO-VID-3: the first video's settings become its own row, in this transaction.
         video_settings = serializer.validated_data.pop('video_settings', None)
         animation = serializer.save()
