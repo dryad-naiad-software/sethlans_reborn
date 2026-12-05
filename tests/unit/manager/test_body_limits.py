@@ -20,6 +20,7 @@ Covers:
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -31,6 +32,7 @@ from sethlans_manager.body_limits import (
     body_limit_for_path,
     is_upload_path,
 )
+from sethlans_manager.caddy_body_classes import over_regex
 from sethlans_manager.caddy_template import (
     body_limit_directives,
     render_manager_caddyfile,
@@ -147,6 +149,21 @@ def _site_blocks(text):
     return text[public_start:loopback_start], text[loopback_start:]
 
 
+class TestOverRegex:
+    """#319: the ``Content-Length`` matcher is the limit, to the byte, written without ``{n}``."""
+
+    @pytest.mark.parametrize('value, over', [
+        ('0', False), ('65535', False), ('65536', False), ('0065536', False), ('', False),
+        ('65537', True), ('0065537', True), ('70000', True), ('99999', True), ('100000', True),
+    ])
+    def test_matches_only_numbers_above_the_limit(self, value, over):
+        assert bool(re.fullmatch(over_regex(65536), value)) is over
+
+    def test_has_no_braces_and_handles_a_nine_digit(self):
+        assert '{' not in over_regex(65536)
+        assert re.fullmatch(over_regex(199), '200') and not re.fullmatch(over_regex(199), '199')
+
+
 class TestCaddyfileBodyLimits:
     def test_public_vhost_has_per_route_limits(self, rendered):
         public, _ = _site_blocks(rendered)
@@ -162,6 +179,24 @@ class TestCaddyfileBodyLimits:
             '    request_body @small_body {\n'
             f'        max_size {SMALL_BODY_LIMIT}\n    }}\n'
         ) in public
+
+    def test_public_vhost_limits_setup_paths_to_the_setup_limit(self, rendered):
+        """#319: Caddy refuses a setup body over Waitress's setup limit itself; loopback has no such matcher."""
+        public, loopback = _site_blocks(rendered)
+        assert '    @setup_body {\n        path /api/setup/*\n    }\n' in public
+        assert (
+            '    request_body @setup_body {\n'
+            f'        max_size {body_limits.SETUP_BODY_LIMIT}\n    }}\n'
+        ) in public
+        assert '@setup_body' not in loopback
+
+    def test_setup_content_length_over_the_limit_is_answered_413(self, rendered):
+        """#319: a length over the setup limit is refused from the headers, on setup paths only."""
+        public, loopback = _site_blocks(rendered)
+        assert '    respond @setup_too_long 413\n' in public
+        line = f'        header_regexp Content-Length `{over_regex(body_limits.SETUP_BODY_LIMIT)}`\n'
+        assert line in public
+        assert '@setup_too_long' not in loopback
 
     def test_limits_come_before_the_proxy(self, rendered):
         public, loopback = _site_blocks(rendered)
