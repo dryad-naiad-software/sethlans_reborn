@@ -51,3 +51,16 @@ HEADLESS_PHASES = frozenset({"warmup", "render"})
 # RestartServices (:340-351) never calls InitializeBridge. (TraceLog's TCP
 # control listener on 0.0.0.0:1985 has no switch in 5.8.4; see the #233 notes.)
 NETWORK_FLAGS = ("-UDPMESSAGING_TRANSPORT_ENABLE=0",)
+
+# Every UE launch (UP-MW-1): plugins a farm launch never loads. The Sethlans
+# editor plugin is for artists; installed engine-wide it would load its editor
+# module in farm launches too (commandlets included), enable its dependencies,
+# and a missing or incompatible binary would end the launch. Command-line
+# plugins are configured before the project's and the enabled-by-default ones,
+# and a disabled plugin that is not installed is skipped. The engine reads only
+# the first "DisablePlugins=" in its command line (PluginManager.cpp:1587 and
+# :1477, FParse::Value), found case-insensitively after any non-alphanumeric
+# character (CString.h:723-726, Strifind), so the worker emits exactly one
+# such token; a further plugin joins it, comma-separated.
+DISABLED_PLUGINS = ("SethlansUnreal",)
+PLUGIN_FLAGS = ("-DisablePlugins=" + ",".join(DISABLED_PLUGINS),)

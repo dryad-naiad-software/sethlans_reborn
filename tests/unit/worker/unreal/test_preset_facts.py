@@ -164,7 +164,7 @@ class TestStatic:
         """FR-GC-6, AC-24: the farm defaults (every launch's CVars and flags) hold no texture-streaming CVar."""
         values = [*farm_defaults.FARM_CVARS, *farm_defaults.FARM_CRITICAL_CVARS, *farm_defaults.AUDIO_CVARS,
                   *farm_defaults.AUDIO_FLAGS, *farm_defaults.RENDER_FLAGS, *farm_defaults.HEADLESS_FLAGS,
-                  *farm_defaults.NETWORK_FLAGS]
+                  *farm_defaults.NETWORK_FLAGS, *farm_defaults.PLUGIN_FLAGS]
         assert not [v for v in values if STREAMING_CVAR.search(v)]
 
 
