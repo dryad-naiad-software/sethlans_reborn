@@ -22,6 +22,7 @@ from pathlib import Path
 from tests.e2e import blender_cache
 from tests.e2e.helpers import admin_login
 from tests.e2e.log_capture import peek_log_files
+from tests.e2e.setup_guard import run_guarded_setup
 from tests.e2e.process_manager import (
     ADMIN_PASSWORD,
     ADMIN_USERNAME,
@@ -58,11 +59,23 @@ FAST_RENDER_SETTINGS = {
 class CoreWorkflowsHarness:
     """Manager + worker lifecycle shared by the core workflow tests."""
 
+    # Safe partial state for teardown_class in every subclass (#457).
+    manager_proc = None
+    worker_proc = None
+    manager_env = None
+    temp_dir = None
+
     @classmethod
     def setup_class(cls):
-        """Start manager and worker, create project and upload assets."""
-        cls.manager_proc = None
-        cls.worker_proc = None
+        """Start manager and worker, create project and upload assets.
+
+        pytest skips ``teardown_class`` when this raises, so a failed boot
+        cleans up itself (#457).
+        """
+        run_guarded_setup(cls, cls._boot_stack)
+
+    @classmethod
+    def _boot_stack(cls):
         cls.manager_stdout = ""
         cls.manager_stderr = ""
         cls.worker_stdout = ""
@@ -146,19 +159,28 @@ class CoreWorkflowsHarness:
 
     @classmethod
     def teardown_class(cls):
-        """Stop worker and manager, clean up temp files."""
-        if cls.worker_proc:
-            cls.worker_stdout, cls.worker_stderr = kill_process_tree(
-                cls.worker_proc,
-            )
-        if cls.manager_proc:
-            cls.manager_stdout, cls.manager_stderr = kill_process_tree(
-                cls.manager_proc,
-            )
+        """Stop worker and manager, clean up temp files.
+
+        Copes with a partly started state (a failed ``setup_class``).
+        """
         try:
-            blender_cache.save(cls.manager_env)
+            if cls.worker_proc:
+                cls.worker_stdout, cls.worker_stderr = kill_process_tree(
+                    cls.worker_proc,
+                )
         finally:
-            remove_tree(cls.temp_dir)
+            try:
+                if cls.manager_proc:
+                    cls.manager_stdout, cls.manager_stderr = (
+                        kill_process_tree(cls.manager_proc)
+                    )
+            finally:
+                try:
+                    if cls.manager_env is not None:
+                        blender_cache.save(cls.manager_env)
+                finally:
+                    if cls.temp_dir is not None:
+                        remove_tree(cls.temp_dir)
 
     def teardown_method(self, method):
         """Dump worker and manager logs on test failure for CI debugging.

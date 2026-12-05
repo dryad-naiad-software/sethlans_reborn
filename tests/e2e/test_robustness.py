@@ -22,6 +22,7 @@ from tests.e2e.helpers import (
     poll_for_completion,
 )
 from tests.e2e.log_capture import peek_log_files
+from tests.e2e.setup_guard import run_guarded_setup
 from tests.e2e.process_manager import (
     ADMIN_PASSWORD,
     ADMIN_USERNAME,
@@ -55,11 +56,19 @@ FAST_RENDER_SETTINGS = {
 class TestRobustness:
     """Robustness tests for queue draining and paused projects."""
 
+    # Safe partial state for teardown_class (#457).
+    manager_proc = None
+    worker_proc = None
+    manager_env = None
+    temp_dir = None
+
     @classmethod
     def setup_class(cls):
-        """Start a fresh manager and worker pair."""
-        cls.manager_proc = None
-        cls.worker_proc = None
+        """Start a fresh manager and worker pair (cleans up if boot fails, #457)."""
+        run_guarded_setup(cls, cls._boot_stack)
+
+    @classmethod
+    def _boot_stack(cls):
         cls.manager_stdout = ""
         cls.manager_stderr = ""
         cls.worker_stdout = ""
@@ -131,18 +140,24 @@ class TestRobustness:
     @classmethod
     def teardown_class(cls):
         """Stop all processes and clean up."""
-        if cls.worker_proc:
-            cls.worker_stdout, cls.worker_stderr = kill_process_tree(
-                cls.worker_proc,
-            )
-        if cls.manager_proc:
-            cls.manager_stdout, cls.manager_stderr = kill_process_tree(
-                cls.manager_proc,
-            )
         try:
-            blender_cache.save(cls.manager_env)
+            if cls.worker_proc:
+                cls.worker_stdout, cls.worker_stderr = kill_process_tree(
+                    cls.worker_proc,
+                )
         finally:
-            remove_tree(cls.temp_dir)
+            try:
+                if cls.manager_proc:
+                    cls.manager_stdout, cls.manager_stderr = (
+                        kill_process_tree(cls.manager_proc)
+                    )
+            finally:
+                try:
+                    if cls.manager_env is not None:
+                        blender_cache.save(cls.manager_env)
+                finally:
+                    if cls.temp_dir is not None:
+                        remove_tree(cls.temp_dir)
 
     def _submit_job(self, name):
         """Helper to submit a simple CPU render job."""
