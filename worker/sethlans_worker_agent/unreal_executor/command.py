@@ -11,6 +11,7 @@ function, ``_finish``, which appends, in this order and exactly once::
 
     -RenderOffscreen                           warm-up and render (headless; not the prep commandlet)
     -UDPMESSAGING_TRANSPORT_ENABLE=0           every launch (no UdpMessaging listener, #233)
+    -DisablePlugins=SethlansUnreal             every launch (UP-MW-1; UE reads only the first such token)
     -dx12 -graphicsadapter=<N>                 warm-up and render: DX12 on the chosen card (FR-CU-2, B5)
     [-csvCaptureFrames=5000000 -csvGpuStats]   pilot render only
                                                (an audio job's render has farm_defaults.AUDIO_FLAGS after
@@ -32,9 +33,10 @@ single-slot launch (render per card AC-4).
   path, ``-ZenDataPath=``, ``-LocalDataCachePath=``, ``SETHLANS_UE_JOB_PARAMS``)
   matches ``^[A-Za-z]:\\`` with no ``.`` or ``..`` component; the script
   paths lie under ``CACHE_DIR`` and match the FR-WC-3 allowlist;
-* the Zen tokens, ``-notraceserver``, (warm-up and render) ``-dx12`` and
-  ``-graphicsadapter=N`` with ``N`` 0-63, and (pilot) the CSV tokens appear
-  exactly once each, in the order above; the prep carries neither adapter
+* the Zen tokens, ``-notraceserver``, ``-DisablePlugins=SethlansUnreal``,
+  (warm-up and render) ``-dx12`` and ``-graphicsadapter=N`` with ``N`` 0-63,
+  and (pilot) the CSV tokens appear exactly once each, in the order above; no
+  other token contains ``disableplugins=``; the prep carries neither adapter
   token; the audio flags only on an audio render; no other ``-ini:Engine:``,
   ``-ZenDataPath=``, ``-LocalDataCachePath=`` or ``-csv`` token appears;
 * ``-DPCVars=`` is the last token.
@@ -212,6 +214,7 @@ def _finish(ctx: LaunchContext, phase: str, head: Sequence[str], merged, params_
     if phase in farm_defaults.HEADLESS_PHASES:
         args += list(farm_defaults.HEADLESS_FLAGS)
     args += list(farm_defaults.NETWORK_FLAGS)
+    args += list(farm_defaults.PLUGIN_FLAGS)
     if phase in ADAPTER_PHASES:
         args += adapter_flags(ctx.graphics_adapter)
     if pilot_launch:
