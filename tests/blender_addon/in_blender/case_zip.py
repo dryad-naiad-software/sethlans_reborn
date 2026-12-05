@@ -167,7 +167,7 @@ def numbered_strip_is_one_leftover():
         write_png(os.path.join(project, "strip", f"s_{n:04d}.png"))
     scene = bpy.context.scene
     editor = scene.sequence_editor_create()
-    strips = getattr(editor, 'strips', None) or editor.sequences  # 4.4+ strips; 4.2 sequences
+    strips = editor.strips if hasattr(editor, 'strips') else editor.sequences  # 4.4+ strips; 4.2 sequences
     strip = strips.new_image("Frames", os.path.join(project, "strip", "s_0001.png"), 1, 1)
     for n in (2, 3):
         strip.elements.append(f"s_{n:04d}.png")
