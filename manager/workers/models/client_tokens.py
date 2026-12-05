@@ -2,10 +2,11 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Client pairing codes and client tokens (Blender add-on BA-MGR-1).
+Client pairing codes and client tokens (Blender add-on BA-MGR-1, Unreal
+plugin UP-MGR-1).
 
-A logged-in user makes a short-lived pairing code; an editor plug-in
-(today the Blender add-on) redeems it once for a per-computer token.
+A logged-in user makes a short-lived pairing code; an editor plug-in (the
+Blender add-on or the Unreal plugin) redeems it once for a per-computer token.
 Only SHA-256 hashes of codes and tokens are stored, never the values;
 revoking a token deletes its row.  Both rows belong to the user who made
 the code and go with that user (``CASCADE``).
@@ -22,6 +23,7 @@ from django.db import models
 class ClientKind(models.TextChoices):
     """The editor plug-ins that can pair with the manager."""
     BLENDER = 'blender', 'Blender'
+    UNREAL = 'unreal', 'Unreal'
 
 
 class ClientPairingCode(models.Model):
