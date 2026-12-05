@@ -39,6 +39,20 @@ def scratch_env(scratch, base=None):
     return env
 
 
+def addon_env(scratch, base=None):
+    """``scratch_env`` with Blender's user folder inside the home folder (``USERPROFILE`` on Windows, else ``HOME``).
+
+    The Sethlans add-on keeps its token only in a folder inside the user's
+    home (BA-NET-6), so a Blender that runs the installed add-on needs this
+    layout.
+    """
+    env = scratch_env(scratch, base)
+    home = env["USERPROFILE" if os.name == "nt" else "HOME"]
+    env["BLENDER_USER_RESOURCES"] = str(Path(home) / "blender_user")
+    Path(env["BLENDER_USER_RESOURCES"]).mkdir(parents=True, exist_ok=True)
+    return env
+
+
 def run(exe, args, env, cwd=None, timeout=TIMEOUT):
     """Run Blender; return ``{"exit", "output"}`` (all of stdout and stderr).
 
