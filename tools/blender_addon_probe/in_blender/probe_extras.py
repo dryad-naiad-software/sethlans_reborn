@@ -193,4 +193,5 @@ def main():
     result_path.write_text(json.dumps(result, indent=1), encoding="utf-8")
 
 
-main()
+if __name__ == "__main__":  # Blender runs --python scripts as __main__; the add-on tests import the builders
+    main()

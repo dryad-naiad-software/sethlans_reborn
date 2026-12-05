@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Starting Blender for the add-on probe, never with the user's real Blender folders (chunk 0).
 
-Every run gets an environment whose Blender user folder
-(``BLENDER_USER_RESOURCES``) and home folders (``HOME``, ``APPDATA``,
+Every run gets an environment, with no inherited Blender folder override,
+whose Blender user folder (``BLENDER_USER_RESOURCES``) and home folders (``HOME``, ``APPDATA``,
 ``LOCALAPPDATA``, the XDG folders) point into one scratch folder, so the
 user's Blender settings, extensions and caches are never read or written.
 """
@@ -16,13 +16,21 @@ from pathlib import Path
 
 HOME_VARS = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_CONFIG_HOME", "XDG_DATA_HOME",
              "XDG_CACHE_HOME")
+BLENDER_FOLDER_VARS = ("BLENDER_USER_", "BLENDER_SYSTEM_")
 TIMEOUT = 300  # seconds per Blender run; each probe step takes a few seconds
 
 
 def scratch_env(scratch, base=None):
-    """A copy of ``base`` (default ``os.environ``) with every user folder under ``scratch``."""
+    """A copy of ``base`` (default ``os.environ``) with every user folder under ``scratch``.
+
+    Every inherited ``BLENDER_USER_*`` and ``BLENDER_SYSTEM_*`` override
+    (``BLENDER_USER_EXTENSIONS``, ``BLENDER_USER_CONFIG``, ...) is dropped
+    first: Blender would honour it over ``BLENDER_USER_RESOURCES`` and read
+    or write the real folder it names.
+    """
     scratch = Path(scratch).resolve()
-    env = dict(os.environ if base is None else base)
+    env = {name: value for name, value in (os.environ if base is None else base).items()
+           if not name.upper().startswith(BLENDER_FOLDER_VARS)}
     env["BLENDER_USER_RESOURCES"] = str(scratch / "blender_user")
     for name in HOME_VARS:
         env[name] = str(scratch / "home" / name.lower())
