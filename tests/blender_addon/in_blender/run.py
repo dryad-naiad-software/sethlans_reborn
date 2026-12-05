@@ -57,16 +57,6 @@ def extras_skip_reason(system, env, version):
     return MACOS_VM_TEXT if system == "Darwin" and hosted and version.startswith("4.2.") else ''
 
 
-def case_env(scratch):
-    """Scratch user folders (``blender_run.scratch_env``, no inherited Blender folder override) with Blender's
-    user folder inside the home folder."""
-    env = br.scratch_env(scratch)
-    home = env["USERPROFILE" if os.name == "nt" else "HOME"]
-    env["BLENDER_USER_RESOURCES"] = str(Path(home) / "blender_user")
-    Path(env["BLENDER_USER_RESOURCES"]).mkdir(parents=True, exist_ok=True)
-    return env
-
-
 class Build:
     """One Blender build's work folder, environment and results."""
 
@@ -77,7 +67,7 @@ class Build:
         if self.work.exists():
             shutil.rmtree(self.work)
         self.work.mkdir(parents=True)
-        self.env = case_env(self.work / "scratch")
+        self.env = br.addon_env(self.work / "scratch")
         self.results = []
 
     def blender(self, args, timeout=TIMEOUT):
