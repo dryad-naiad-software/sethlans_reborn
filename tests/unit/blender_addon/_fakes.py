@@ -81,9 +81,16 @@ def stored_connection(token=TOKEN):
 
 def good_report(**changes):
     """A child report that passes the schema (BA-PK-1)."""
-    report = {"blender": "4.5.17", "scene": "Scene", "pack_errors": [], "leftover": [], "refused": []}
+    report = {"blender": "4.5.17", "scene": "Scene", "pack_errors": [], "leftover": [], "refused": [],
+              "truncated": False}
     report.update(changes)
     return report
+
+
+def leftover(path, kind, raw=None, library='', sequence='', tree=False):
+    """One leftover of a child report; ``raw`` defaults to a ``//`` path (a stored relative path)."""
+    raw = "//" + os.path.basename(str(path)) if raw is None else raw
+    return {"path": str(path), "kind": kind, "raw": raw, "library": library, "sequence": sequence, "tree": tree}
 
 
 class FakeResponse:

@@ -16,6 +16,11 @@ The scene's files for the pre-flight, read from ``bpy.data`` (BA-PF-3, BA-PF-4).
   library, not the files it names), and the disk caches of the cache walk;
 - ``packable`` (PF-W8): the external files packing will put into the copy.
 
+A file the zip of the project folder could not carry is marked in its
+reason (``paths.route_problem``): "; absolute path" when the scene stores
+it (or its library) by an absolute path, "; leaves the project folder" when
+its ``//`` path climbs above the ``.blend``'s folder.
+
 Packed items are skipped.  Each list drops empty paths and paths under
 Blender's own resource folders, and keeps one entry per path
 (``paths.tidy``).  ``data`` and ``abspath`` are ``bpy.data`` and
@@ -25,7 +30,7 @@ Blender's own resource folders, and keeps one entry per path
 import os
 
 from ..core.facts import FileItem
-from ..core.paths import expand_tile, tidy
+from ..core.paths import expand_tile, route_problem, tidy
 from . import cache_walk
 
 SKIPPED_SOURCES = frozenset({'GENERATED', 'VIEWER'})
@@ -33,7 +38,6 @@ REASONS = {
     'SEQUENCE': "image sequence", 'MOVIE': "movie", 'clip': "movie clip", 'cache': "cache file",
     'volume': "only the first frame would be packed", 'missing': "missing",
 }
-ABSOLUTE_NOTE = "; absolute path"
 
 
 def is_packed(idb):
@@ -49,8 +53,9 @@ class _Lists:
         self.abspath = abspath
         self.missing, self.unpackable, self.packable = [], [], []
 
-    def _reason(self, reason, raw):
-        return reason + ('' if raw.startswith('//') else ABSOLUTE_NOTE)
+    def _reason(self, reason, raw, library):
+        problem = route_problem(raw, library.filepath if library is not None else '')
+        return f"{reason}; {problem}" if problem else reason
 
     def missing_or(self, path, kind):
         """``True`` (and listed as missing) when ``path`` is not on disk."""
@@ -65,7 +70,7 @@ class _Lists:
             return
         if library is not None:
             reason = cache_walk.LINKED_REASON.format(library=library.name)
-            self.unpackable.append(FileItem(path, cache_walk.KIND_LINKED, self._reason(reason, raw)))
+            self.unpackable.append(FileItem(path, cache_walk.KIND_LINKED, self._reason(reason, raw, library)))
         else:
             self.packable.append(FileItem(path, kind, ''))
 
@@ -75,7 +80,7 @@ class _Lists:
             return
         if library is not None:
             kind, reason = cache_walk.KIND_LINKED, cache_walk.LINKED_REASON.format(library=library.name)
-        self.unpackable.append(FileItem(path, kind, self._reason(reason, raw)))
+        self.unpackable.append(FileItem(path, kind, self._reason(reason, raw, library)))
 
     def path_of(self, idb):
         raw = idb.filepath
@@ -139,7 +144,9 @@ def _caches(lists, found):
         if entry.packable:
             lists.packable.append(FileItem(entry.path, entry.kind, ''))
         elif not lists.missing_or(entry.path, entry.kind):
-            lists.unpackable.append(FileItem(entry.path, entry.kind, entry.reason))
+            problem = route_problem(entry.raw, entry.anchor)
+            reason = f"{entry.reason}; {problem}" if problem else entry.reason
+            lists.unpackable.append(FileItem(entry.path, entry.kind, reason))
 
 
 def file_lists(data, abspath, version, resource_roots=()):

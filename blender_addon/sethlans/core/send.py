@@ -9,12 +9,14 @@ The send task: pack, project, upload, job (BA-UP-1, BA-PK-1).
 found no error and the user accepted the warnings.  Steps:
 
 1. pack a copy in a child Blender; PF-E12, PF-E11, PF-E10 stop here;
+   when leftovers lie in the project folder, zip them with the copy
+   (BA-ZIP); PF-E10 then applies to the zip;
 2. create the project when *New* is chosen (posts ``("project", ...)``,
    so a later failure leaves the panel on that project);
 3. PF-E13 for the new project stops here, before any upload; otherwise
-   new leftovers (PF-W6) or PF-W9 post ``("findings", ...)`` and wait for
-   **Send anyway** or Cancel;
-4. upload the packed copy;
+   new leftovers (PF-W6), files the zip left out (PF-W2) or PF-W9 post
+   ``("findings", ...)`` and wait for **Send anyway** or Cancel;
+4. upload the packed copy, or the zip (``scene.zip`` with ``blend_path``);
 5. create the job or the animation.
 
 The work folder is removed when the task ends, whatever the outcome; while
@@ -22,11 +24,13 @@ the send waits on findings or uploads, the folder is touched every minute,
 so ``clean_outbox`` in another Blender never takes it for a leftover.
 """
 
+import dataclasses
 import functools
+import os
 import re
 import time
 
-from . import pack_child, payloads, preflight
+from . import pack_child, payloads, preflight, zip_package
 from .api import Client
 from .errors import AddonError, ApiError, Blocked, Cancelled, clean_text
 from .facts import PROJECT_NEW, WARNING
@@ -35,6 +39,7 @@ from .task import KEEPALIVE_INTERVAL
 PACK_STAGE = "Packing a copy…"
 PROJECT_STAGE = "Creating the project…"
 UPLOAD_STAGE = "Uploading…"
+ZIP_STAGE = "Zipping the project folder…"
 JOB_STAGE = "Creating the job…"
 NOT_CREATED_TEXT = "The scene was uploaded but the job was not created: {reason}"
 CANCELLED_AFTER_UPLOAD = "Cancelled. The scene was uploaded but the job was not created."
@@ -107,6 +112,47 @@ def _pack(ctx, plan, workdir):
     return report, size
 
 
+@dataclasses.dataclass(frozen=True)
+class Upload:
+    """The file to upload: its path, its name, its size, ``blend_path`` for a zip (else ``None``)."""
+
+    path: str
+    file_name: str
+    size: int
+    blend_path: str | None
+    selection: zip_package.Selection
+
+
+def _package(ctx, report, size, facts, plan, workdir, keepalive):
+    """The packed copy alone, or the zip of the project folder when leftovers lie in it (BA-ZIP-1)."""
+    out_blend = pack_child.workdir_files(workdir)[0]
+    selection = zip_package.select(report['leftover'], plan.blend_path, plan.store_folder, size, ctx.cancel_event)
+    if not selection.use_zip:
+        return Upload(out_blend, payloads.upload_file_name(plan.blend_path), size, None, selection)
+    zip_path = os.path.join(workdir, payloads.ZIP_FILE_NAME)
+    least = zip_package.least_size(selection, size)
+    if least > preflight.MAX_SCENE_BYTES:  # PF-E10 without writing a zip the manager would refuse
+        return Upload(zip_path, payloads.ZIP_FILE_NAME, least, selection.blend_arcname, selection)
+    ctx.stage(ZIP_STAGE)
+
+    def progress(done, total):
+        ctx.stage_percent(ZIP_STAGE, done, total)
+        keepalive()
+
+    zip_size = zip_package.build(selection, out_blend, size, zip_path, ctx.cancel_event, progress)
+    return Upload(zip_path, payloads.ZIP_FILE_NAME, zip_size, selection.blend_arcname, selection)
+
+
+def _after_package(ctx, report, size, facts, plan, workdir):
+    """Pack errors stop here; then the upload and the findings after packing (and zipping)."""
+    _stop_on_errors(ctx, [f for f in preflight.pack_findings(report, size, facts, plan) if f.level != WARNING])
+    ctx.check_cancel()
+    upload = _package(ctx, report, size, facts, plan, workdir, _Keepalive(workdir))
+    found = preflight.pack_findings(report, upload.size, facts, plan, upload.selection.handled,
+                                    upload.blend_path is not None)
+    return upload, found + preflight.zip_findings(upload.selection, facts, report['truncated'])
+
+
 def _stop_on_errors(ctx, findings):
     """Post the findings and stop the send when any of them is an error."""
     if preflight.has_errors(findings):
@@ -164,7 +210,7 @@ def run_send(ctx, facts, plan, connection):
     try:
         ctx.stage(PACK_STAGE)
         report, size = _pack(ctx, plan, workdir)
-        after_pack = preflight.pack_findings(report, size, facts, plan)
+        upload, after_pack = _after_package(ctx, report, size, facts, plan, workdir)
         _stop_on_errors(ctx, after_pack)
         ctx.check_cancel()
         project = _project(ctx, client, plan)
@@ -181,9 +227,8 @@ def run_send(ctx, facts, plan, connection):
             ctx.progress(done, total)
             keepalive()
 
-        out_blend = pack_child.workdir_files(workdir)[0]
-        asset = client.upload_scene(project['id'], payloads.asset_name(plan.blend_path), out_blend,
-                                    payloads.upload_file_name(plan.blend_path), progress)
+        asset = client.upload_scene(project['id'], payloads.asset_name(plan.blend_path), upload.path,
+                                    upload.file_name, progress, upload.blend_path)
         asset_id = asset.get('id') if isinstance(asset, dict) else None
         if asset_id is None:
             raise ApiError("The manager's answer has no scene id.")

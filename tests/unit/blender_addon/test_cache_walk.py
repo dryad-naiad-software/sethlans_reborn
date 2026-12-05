@@ -129,3 +129,10 @@ def test_rigid_body_world_cache(shot):
     scenes = [F.scene("Empty"), F.scene("Physics", F.point_cache(disk=True))]
     found = walk(F.data(shot, scenes=scenes))
     assert listed(found) == [(str(shot.parent / "blendcache_shot"), 'cache', False)]
+
+
+@pytest.mark.parametrize("base, raw", [("//", "//7"), ("//bakes", "//bakes/7"), ("//bakes/", "//bakes/7"),
+                                       ("//bakes" + chr(92), "//bakes" + chr(92) + "7")])
+def test_bake_raw_keeps_a_relative_directory_relative(base, raw):
+    """BA-ZIP-1: a bake folder's stored path is ``<bake_directory>/<id>``; ``//`` must not become ``/7``."""
+    assert cache_walk.bake_raw(base, 7) == raw

@@ -235,9 +235,11 @@ class Client:
         """``POST /api/projects/`` (not abortable)."""
         return self.call('POST', '/api/projects/', body, abortable=False)
 
-    def upload_scene(self, project_id, name, file_path, file_name, progress=None):
-        """``POST /api/assets/`` (multipart: ``project``, ``name``, ``blend_file``)."""
+    def upload_scene(self, project_id, name, file_path, file_name, progress=None, blend_path=None):
+        """``POST /api/assets/`` (multipart: ``project``, ``name``, ``blend_path`` for a zip, ``blend_file``)."""
         fields = [('project', project_id), ('name', name)]
+        if blend_path is not None:
+            fields.append(('blend_path', blend_path))
         return self.upload('/api/assets/', fields, 'blend_file', file_path, file_name, progress)
 
     def create_job(self, body):

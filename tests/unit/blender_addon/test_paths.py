@@ -87,3 +87,21 @@ def test_names_folder_through_an_administrative_share(store_folder):
     if not drive.endswith(":") or not os.path.isdir(share):
         pytest.skip("no administrative share of this drive is reachable here")
     assert paths.names_folder(share + "\\connection.json", store_folder) is True
+
+
+@pytest.mark.parametrize('raw, library, problem', [
+    ("//seq/f_0001.png", '', None),
+    ("//lib\\..\\tex/x.png", '', None),
+    ("//../tex/x.png", "//lib/props.blend", None),
+    ("", '', None),
+    ("/abs/x.png", '', paths.ABSOLUTE_TEXT),
+    ("C:\\x\\y.png", '', paths.ABSOLUTE_TEXT),
+    ("//tex/x.png", "C:/libs/props.blend", paths.ABSOLUTE_TEXT),
+    ("//../shot/x.png", '', paths.LEAVES_TEXT),
+    ("//../../x.png", "//lib/props.blend", paths.LEAVES_TEXT),
+], ids=['relative', 'climb-back-inside', 'library-relative', 'unknown', 'posix-absolute', 'drive-absolute',
+        'absolute-library', 'leaves-the-folder', 'leaves-through-the-library'])
+def test_route_problem(raw, library, problem):
+    """BA-ZIP-2: a stored path is followed in the zip only through // paths (its own and its library's) that never
+    climb above the .blend's folder, since the zip unpacks under a folder of another name; '' is not known."""
+    assert paths.route_problem(raw, library) == problem
