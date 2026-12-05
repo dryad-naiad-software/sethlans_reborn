@@ -23,20 +23,30 @@ redirects; nothing here sets a tunnel, and a pinned connection has
 hex SHA-256 of the DER certificate.
 """
 
+import errno
 import hashlib
 import hmac
 import http.client
 import os
 import re
+import selectors
 import socket
 import ssl
 import threading
+import time
 
 from .errors import Cancelled, CertificateChanged, NetworkError, clean_text
 
 CONNECT_TIMEOUT = 10
 READ_TIMEOUT = 60
 FINGERPRINT_RE = re.compile(r"[0-9a-f]{64}")
+# A connect waits in slices this long, checking cancel between them: a shutdown does not
+# wake a blocked connect() on every OS (macOS answers ENOTCONN and keeps waiting).
+CONNECT_SLICE = 0.1
+# connect_ex() answers for a connect still in progress (WSAEWOULDBLOCK is 10035 on Windows).
+_IN_PROGRESS = frozenset({errno.EINPROGRESS, errno.EWOULDBLOCK, errno.EALREADY, 10035})
+# On Windows ``errno`` gives the WSA values (10051, 10065), as the connect reports them.
+_UNREACHABLE = frozenset({errno.ENETUNREACH, errno.EHOSTUNREACH})
 
 
 def make_context():
@@ -73,6 +83,8 @@ def network_reason(exc):
         return "the connection was refused"
     if isinstance(exc, ConnectionResetError):
         return "the connection was reset"
+    if isinstance(exc, OSError) and exc.errno in _UNREACHABLE:
+        return "the network or host is unreachable"
     if isinstance(exc, ssl.SSLError):
         return f"TLS error ({clean_text(exc.reason or exc.__class__.__name__, 80)})"
     if isinstance(exc, socket.gaierror):
@@ -125,12 +137,68 @@ class SocketHolder:
                 pass
 
 
+def _cancel_check(is_cancelled):
+    if is_cancelled is not None and is_cancelled():
+        raise Cancelled()
+
+
+def _socket_error(code):
+    """``OSError(code)`` (its usual subclass) with the system's text; ``os.strerror`` lacks Windows socket codes."""
+    text = os.strerror(code)
+    if os.name == 'nt' and text.lower().startswith('unknown error'):
+        try:
+            import ctypes
+            text = ctypes.FormatError(code).strip()
+        except (ImportError, AttributeError, OSError):
+            text = errno.errorcode.get(code, f"socket error {code}")
+    return OSError(code, text)
+
+
+def _wait_writable(sock, seconds):
+    """``True`` when the connect of ``sock`` finished (well or not) within ``seconds``.
+
+    ``DefaultSelector`` (epoll, kqueue, poll) has no 1024-descriptor limit; on
+    Windows it reports a failed connect as writable.  A closed socket is ``OSError``.
+    """
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(sock, selectors.EVENT_WRITE)
+            return bool(selector.select(seconds))
+    except (OSError, ValueError, KeyError):
+        raise OSError(errno.EBADF, "the connection was closed") from None
+
+
+def _connect_in_slices(sock, address, timeout, is_cancelled):
+    """Connect ``sock`` without blocking for long: wait in ``CONNECT_SLICE`` steps up to ``timeout``.
+
+    ``Cancelled`` between slices when cancel is set; ``TimeoutError`` after
+    ``timeout``; the connect's own error as ``OSError``.  The socket ends
+    with ``timeout`` as its timeout.
+    """
+    sock.setblocking(False)
+    code = sock.connect_ex(address)
+    if code and code not in _IN_PROGRESS:
+        raise _socket_error(code)
+    deadline = time.monotonic() + timeout
+    while code:
+        _cancel_check(is_cancelled)
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("timed out")
+        if _wait_writable(sock, min(CONNECT_SLICE, left)):
+            code = sock.getsockopt(socket.SOL_SOCKET, socket.SO_ERROR)
+            if code:
+                raise _socket_error(code)
+            break
+    sock.settimeout(timeout)
+
+
 def _connect_tcp(host, port, timeout, holder, is_cancelled):
     """A TCP connection, as ``socket.create_connection`` makes it, but each socket is published first.
 
     Every address of ``host`` is tried in turn; the last ``OSError`` is
-    raised when none connects.  ``Cancelled`` when cancel is set before a
-    connect starts.
+    raised when none connects.  ``Cancelled`` when cancel is set, checked
+    before a connect starts and every ``CONNECT_SLICE`` while it waits.
     """
     last = None
     for family, kind, proto, _name, address in socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM):
@@ -138,10 +206,8 @@ def _connect_tcp(host, port, timeout, holder, is_cancelled):
         try:
             if holder is not None:
                 holder.publish(sock)
-            if is_cancelled is not None and is_cancelled():
-                raise Cancelled()
-            sock.settimeout(timeout)
-            sock.connect(address)
+            _cancel_check(is_cancelled)
+            _connect_in_slices(sock, address, timeout, is_cancelled)
             return sock
         except OSError as exc:
             sock.close()
