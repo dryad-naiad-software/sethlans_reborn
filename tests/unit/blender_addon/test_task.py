@@ -12,11 +12,12 @@ import types
 
 import pytest
 
+from blender_addon.sethlans.core import connection, tls_client
 from blender_addon.sethlans.core import task as task_module
 from blender_addon.sethlans.core.errors import Cancelled
 from blender_addon.sethlans.core.task import Task, TaskBusy, TaskContext, TaskSlot
 
-from ._fakes import FakePopen
+from ._fakes import FINGERPRINT, TOKEN, URL, FakeManager, FakePopen
 
 WAIT = 5
 
@@ -116,3 +117,21 @@ class TestTaskContext:
         ctx.cancel()
         with pytest.raises(Cancelled):
             ctx.wait_for_resume(keepalive, interval=0.001)
+
+
+@pytest.mark.parametrize("status, data, final", [
+    (201, {"token": TOKEN, "token_id": 7, "name": "studio-pc", "username": "artist", "addon_version": "1.0.0"}, 'done'),
+    (403, {"detail": "The code is wrong, used or expired."}, 'error'),
+])
+def test_ended_redeem_task_keeps_no_code(user_folder, monkeypatch, status, data, final):
+    """BA-NET-5 step 5 (security S2): once a redeem task ends, it holds neither the code nor the token."""
+    code = "".join(["ABCD", "EFGH"])  # built at run time, so the test's own constant is not what is found
+    manager = FakeManager({('POST', '/api/client-pairing/redeem/'): (status, data)})
+    monkeypatch.setattr(tls_client, 'open_pinned', manager.open_pinned)
+    task = Task('redeem', connection.redeem, (URL, FINGERPRINT, code, str(user_folder), "1.0.0", "4.5.17")).start()
+    messages = _finish(task)
+    manager.close()
+    assert messages[-1][0] == final
+    held = [vars(task), vars(task.ctx)]
+    assert (task._args, task._target, task.ctx.secrets) == (None, None, [])
+    assert not any(code in repr(value) or TOKEN in repr(value) for found in held for value in found.values())

@@ -13,6 +13,8 @@ leftovers (BA-PF-4).
   ``u<(n-1001)%10+1>_v<(n-1001)//10+1>``.
 - ``tidy``: drops empty paths and paths under Blender's own resource roots,
   and keeps the first of each ``path_key``.
+- ``names_folder``: the packing child's PF-E12 check (BA-PK-1 step 1): does
+  a path name anything inside a folder, whatever form it is written in?
 """
 
 import os
@@ -60,3 +62,67 @@ def tidy(items, resource_roots=()):
 def outside_folder(items, folder):
     """The items whose path is not inside ``folder`` (PF-W8)."""
     return tuple(item for item in items if not is_under(item.path, folder))
+
+
+# Windows device-namespace paths (\\?\C:\..., \\.\GLOBALROOT\..., \\?\Volume{...}, \??\C:\...) are refused outright.
+DEVICE_PREFIXES = ('\\\\?\\', '\\\\.\\', '\\??\\')
+SHARE_PREFIX = '\\\\'
+
+
+def _real_key(path):
+    try:
+        return os.path.normcase(os.path.realpath(path))
+    except (OSError, ValueError):
+        return os.path.normcase(os.path.abspath(path))
+
+
+def _identity(path):
+    """``(st_dev, st_ino)`` of ``path`` (links followed), or ``None`` when it cannot be read."""
+    try:
+        info = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    return info.st_dev, info.st_ino
+
+
+def _ancestors(path):
+    """``path`` made absolute, then each parent up to its root."""
+    current = os.path.abspath(path)
+    while True:
+        yield current
+        parent = os.path.dirname(current)
+        if parent == current:
+            return
+        current = parent
+
+
+def names_folder(path, folder):
+    r"""``True`` when ``path`` names ``folder`` or anything inside it (PF-E12, BA-PK-1 step 1).
+
+    Three checks, any one refuses: a Windows device-namespace path
+    (``\\?\``, ``\\.\``, ``\??\``, also written with ``/``); the text check
+    (``realpath`` + ``normcase``, compared by parts); and file identity: the
+    path or any of its existing parents is the folder itself (``st_dev``,
+    ``st_ino``, links followed).  Identity catches what text cannot: an
+    administrative share (``\\localhost\C$\...``), a link, a case difference
+    on a case-insensitive file system.  A path that does not exist yet is
+    checked through its parents.  Where the folder has no usable identity
+    (it cannot be read, or its file system reports ``st_ino`` 0), the check
+    fails closed: every share path (``\\...``) is refused.
+    """
+    if not path or not folder:
+        return False
+    spelled = path.replace('/', '\\')
+    if spelled.startswith(DEVICE_PREFIXES):
+        return True
+    target = _identity(folder)
+    no_identity = target is None or not target[1]
+    if no_identity and spelled.startswith(SHARE_PREFIX):
+        return True  # no identity to compare, and a share could be the folder (decided before any host lookup)
+    path_key, folder_key = _real_key(path), _real_key(folder)
+    try:
+        if os.path.commonpath([path_key, folder_key]) == folder_key:
+            return True
+    except ValueError:  # another drive, or a share against a drive path
+        pass
+    return False if no_identity else any(_identity(candidate) == target for candidate in _ancestors(path))

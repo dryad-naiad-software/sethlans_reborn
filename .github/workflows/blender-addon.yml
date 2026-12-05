@@ -1,0 +1,332 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+# Blender add-on tests in real Blender (Blender add-on spec, tests 19-22a).
+# Runs tests/blender_addon/in_blender/run.py, CPU only, against Blender
+# 4.2.23, 4.5.17 and 5.3.0. Each build comes from download.blender.org
+# through tools/blender_addon_probe/fetch_blender.py and is checked against
+# its published SHA-256, also when the archive comes from the cache.
+#
+# Jobs:
+# - addon-tests: GitHub-hosted ubuntu-latest, windows-latest and
+#   macos-latest (arm64), one job per OS and Blender version. Runs on pull
+#   requests and pushes to master that touch the add-on, its tests or
+#   anything run.py and fetch_blender.py import or read (see `paths`),
+#   and on a dispatch with target `hosted` (the default). On the hosted
+#   macOS runner, run.py itself skips the extras cases with Blender 4.2
+#   (its Blender segfaults building them there; it reads
+#   GITHUB_ACTIONS and RUNNER_ENVIRONMENT, which the runner sets).
+# - addon-tests-self-hosted-mac: the self-hosted Apple Silicon runner (the
+#   maintainer's own Mac), where the 4.2 extras cases run. Dispatch only,
+#   never on a pull request or push:
+#   `gh workflow run blender-addon.yml --ref <branch> -f target=self-hosted-mac`
+#   Without `-f ref=...` the run checks out the branch picked with --ref
+#   (the `ref` input has no default on purpose).
+#
+# One job per OS and version rather than one job per OS: the three
+# builds download, unpack and test in parallel, each build has its own
+# cache entry, a hung Blender only times out its own job, and run.py stops
+# at the first build whose install fails, which would hide the others.
+
+name: Blender Add-on Tests
+
+run-name: "Blender Add-on Tests: ${{ inputs.ref || github.ref_name }} (target: ${{ inputs.target || 'hosted' }})"
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Git ref (branch, tag or SHA) to test; empty = the ref picked with --ref"
+        required: false
+        default: ""
+        type: string
+      target:
+        description: "Which runners to use"
+        required: false
+        default: "hosted"
+        type: choice
+        options:
+          - hosted
+          - self-hosted-mac
+  pull_request:
+    branches: [master]
+    paths:
+      - 'blender_addon/**'
+      - 'shared/__init__.py'
+      - 'shared/blender_addon_build.py'
+      - 'shared/blender_sources/**'
+      - 'shared/deterministic_zip.py'
+      - 'shared/frozen_paths.py'
+      - 'shared/version.py'
+      - 'VERSION'
+      - 'tests/__init__.py'
+      - 'tests/assets/blender_addon/**'
+      - 'tests/blender_addon/**'
+      - 'tests/integration/__init__.py'
+      - 'tests/integration/blender_addon/__init__.py'
+      - 'tests/integration/blender_addon/_addon_server.py'
+      - 'tests/unit/__init__.py'
+      - 'tests/unit/worker/__init__.py'
+      - 'tests/unit/worker/_tls_loopback.py'
+      - 'tools/blender_addon_probe/**'
+      - 'worker/requirements.txt'
+      - '.github/workflows/blender-addon.yml'
+  push:
+    branches: [master]
+    paths:
+      - 'blender_addon/**'
+      - 'shared/__init__.py'
+      - 'shared/blender_addon_build.py'
+      - 'shared/blender_sources/**'
+      - 'shared/deterministic_zip.py'
+      - 'shared/frozen_paths.py'
+      - 'shared/version.py'
+      - 'VERSION'
+      - 'tests/__init__.py'
+      - 'tests/assets/blender_addon/**'
+      - 'tests/blender_addon/**'
+      - 'tests/integration/__init__.py'
+      - 'tests/integration/blender_addon/__init__.py'
+      - 'tests/integration/blender_addon/_addon_server.py'
+      - 'tests/unit/__init__.py'
+      - 'tests/unit/worker/__init__.py'
+      - 'tests/unit/worker/_tls_loopback.py'
+      - 'tools/blender_addon_probe/**'
+      - 'worker/requirements.txt'
+      - '.github/workflows/blender-addon.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: blender-addon-${{ github.event_name }}-${{ inputs.ref || github.ref }}-${{ inputs.target || 'hosted' }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # bash -eo pipefail on every step, Git Bash on Windows (a bare `run:`
+    # would get bash -e only, and PowerShell on Windows).
+    shell: bash
+
+env:
+  PYTHONUNBUFFERED: "1"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  addon-tests:
+    name: Blender ${{ matrix.blender }} on ${{ matrix.os }}
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.target == 'hosted' }}
+    runs-on: ${{ matrix.os }}
+    # A download, an unpack and six Blender runs; run.py gives each Blender
+    # run at most 10 minutes.
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        # Keep in step with BLENDER_VERSIONS in addon-tests-self-hosted-mac.
+        blender: ["4.2.23", "4.5.17", "5.3.0"]
+    steps:
+      # An empty `ref` (push, pull request, dispatch without -f ref=...)
+      # checks out the event's own commit.
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+          cache: pip
+          cache-dependency-path: worker/requirements.txt
+
+      # run.py needs cryptography and urllib3, fetch_blender.py requests and
+      # beautifulsoup4: the worker's pinned requirements hold all four and
+      # little else (no Django, PySide6 or Playwright).
+      - name: Install the Python packages
+        run: python -m pip install -r worker/requirements.txt
+
+      - name: Install Blender's system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libegl1 libgl1 libglu1-mesa libx11-6 libxi6 libxxf86vm1 libxfixes3 \
+            libxrender1 libxkbcommon0 libsm6 libice6
+
+      # Short folders outside the checkout: fetch_blender.py has no long-path
+      # handling and the unpacked Windows build nests deep (Windows: D:\a\_temp).
+      - name: Choose the scratch folders
+        run: |
+          echo "BLENDER_ROOT=$RUNNER_TEMP/bl" >> "$GITHUB_ENV"
+          echo "ADDON_WORK=$RUNNER_TEMP/bt" >> "$GITHUB_ENV"
+
+      # Restore and save are separate steps so a verified download is cached
+      # even when the tests fail. fetch_blender.py checks a restored archive
+      # against the published SHA-256 again and downloads it anew when it
+      # does not match.
+      - name: Restore the Blender download
+        id: blender-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/bl/_downloads
+          key: blender-addon-${{ runner.os }}-${{ runner.arch }}-${{ matrix.blender }}
+
+      - name: Download, verify and unpack Blender ${{ matrix.blender }}
+        id: fetch
+        env:
+          VERSION: ${{ matrix.blender }}
+        run: |
+          mkdir -p "$BLENDER_ROOT"
+          # Python on Windows ends printed lines with CRLF; drop the CR so
+          # the path read back below has no trailing \r.
+          python tools/blender_addon_probe/fetch_blender.py --dest "$BLENDER_ROOT" "$VERSION" \
+            | tr -d '\r' | tee "$BLENDER_ROOT/fetched.txt"
+
+      - name: Save the Blender download
+        if: ${{ always() && steps.fetch.outcome == 'success' && steps.blender-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/bl/_downloads
+          key: blender-addon-${{ runner.os }}-${{ runner.arch }}-${{ matrix.blender }}
+
+      - name: Run the add-on tests
+        run: |
+          args=()
+          while read -r version exe; do args+=(--blender "$exe"); done < "$BLENDER_ROOT/fetched.txt"
+          [ "${#args[@]}" -gt 0 ] || { echo "::error::fetch_blender.py printed no Blender"; exit 1; }
+          python tests/blender_addon/in_blender/run.py --work "$ADDON_WORK" "${args[@]}" \
+            | tee "$RUNNER_TEMP/addon-tests.log"
+
+      - name: Write the summary
+        if: always()
+        run: |
+          {
+            echo "### Blender ${{ matrix.blender }} on ${{ matrix.os }}"
+            echo '```'
+            grep -E '^(Blender [0-9.]+:|  \[(fail|skip)\])' "$RUNNER_TEMP/addon-tests.log" || echo "no results"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the case results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: blender-addon-tests-${{ matrix.os }}-${{ matrix.blender }}
+          path: |
+            ${{ runner.temp }}/addon-tests.log
+            ${{ runner.temp }}/bt/**/*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # --- Self-hosted Apple Silicon Mac: dispatch only, never a pull request or push ---
+  # The runner is the maintainer's own Mac and keeps its workspace between
+  # runs. Everything this job writes stays in the workspace (venv, Blender,
+  # the tests' scratch folders, TMPDIR; pip runs without a cache), apart from
+  # the runner's own cache and artifact uploads. It uses the pyenv Python
+  # that python-ci-self-hosted.yml installs and does not install, rebuild or
+  # select (`pyenv global`) one itself. All three builds run in one job: the
+  # runner takes one job at a time, so a matrix would only repeat the setup.
+  addon-tests-self-hosted-mac:
+    name: Add-on tests on self-hosted Apple Silicon
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.target == 'self-hosted-mac' }}
+    runs-on: [self-hosted, macos, arm64]
+    timeout-minutes: 60
+    env:
+      SETHLANS_SELF_HOSTED_RUNNER: "true"
+      PYTHON_VERSION: "3.14.4"
+      PIP_NO_CACHE_DIR: "1"
+      # Keep in step with the addon-tests matrix.
+      BLENDER_VERSIONS: "4.2.23 4.5.17 5.3.0"
+      BLENDER_ROOT: temp/blender_addon_ci
+      ADDON_WORK: temp/blender_addon_tests
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Scratch TMPDIR and venv
+        run: |
+          # Homebrew's bin directory holds pyenv on Apple Silicon.
+          export PATH="/opt/homebrew/bin:$PATH"
+          PY_BIN="$(pyenv root)/versions/$PYTHON_VERSION/bin/python"
+          if [ ! -x "$PY_BIN" ]; then
+            echo "::error::Python $PYTHON_VERSION is not installed in pyenv on this runner. Run the self-hosted CI once (gh workflow run python-ci-self-hosted.yml -f target=macos), or on the Mac: pyenv install $PYTHON_VERSION"
+            exit 1
+          fi
+          # Temp files of Python and Blender stay inside the workspace.
+          mkdir -p temp/blender_addon_tmp
+          echo "TMPDIR=$PWD/temp/blender_addon_tmp" >> "$GITHUB_ENV"
+          "$PY_BIN" -m venv venv
+          echo "PATH=$PWD/venv/bin:$PATH" >> "$GITHUB_ENV"
+          echo "VIRTUAL_ENV=$PWD/venv" >> "$GITHUB_ENV"
+
+      - name: Install the Python packages
+        run: python -m pip install -r worker/requirements.txt
+
+      - name: Restore the Blender downloads
+        id: blender-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ env.BLENDER_ROOT }}/_downloads
+          key: blender-addon-self-hosted-${{ runner.os }}-${{ runner.arch }}-4.2.23_4.5.17_5.3.0
+
+      - name: Download, verify and unpack Blender
+        id: fetch
+        run: |
+          mkdir -p "$BLENDER_ROOT"
+          python tools/blender_addon_probe/fetch_blender.py --dest "$BLENDER_ROOT" $BLENDER_VERSIONS \
+            | tee "$BLENDER_ROOT/fetched.txt"
+
+      - name: Save the Blender downloads
+        if: ${{ always() && steps.fetch.outcome == 'success' && steps.blender-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ env.BLENDER_ROOT }}/_downloads
+          key: blender-addon-self-hosted-${{ runner.os }}-${{ runner.arch }}-4.2.23_4.5.17_5.3.0
+
+      - name: Run the add-on tests
+        run: |
+          args=()
+          while read -r version exe; do args+=(--blender "$exe"); done < "$BLENDER_ROOT/fetched.txt"
+          [ "${#args[@]}" -gt 0 ] || { echo "::error::fetch_blender.py printed no Blender"; exit 1; }
+          python tests/blender_addon/in_blender/run.py --work "$ADDON_WORK" "${args[@]}" \
+            | tee temp/addon-tests.log
+
+      - name: Write the summary
+        if: always()
+        run: |
+          {
+            echo "### Self-hosted Apple Silicon"
+            echo '```'
+            grep -E '^(Blender [0-9.]+:|  \[(fail|skip)\])' temp/addon-tests.log || echo "no results"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the case results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: blender-addon-tests-self-hosted-macos
+          path: |
+            temp/addon-tests.log
+            ${{ env.ADDON_WORK }}/**/*.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # The workspace stays on the Mac between runs: detach any Blender .dmg
+      # still mounted inside it, then remove the unpacked builds, the
+      # downloads (already saved to the cache), the tests' scratch folders,
+      # TMPDIR, the log (already uploaded) and the venv.
+      - name: Clean up the workspace
+        if: always()
+        run: |
+          for mount in "$BLENDER_ROOT"/*/_mount; do
+            [ -d "$mount" ] || continue
+            hdiutil detach "$mount" -force || echo "::warning::could not detach $mount"
+          done
+          rm -rf "$BLENDER_ROOT" "$ADDON_WORK" temp/blender_addon_tmp temp/addon-tests.log venv

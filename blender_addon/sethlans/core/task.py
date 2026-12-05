@@ -189,6 +189,9 @@ class Task:
         except Exception:  # a handler failed; the fallback text is posted
             pass
         finally:
+            # The arguments and secrets (a pairing code, the token) are not kept once the task ends (BA-NET-5).
+            self._target = self._args = None
+            self.ctx.secrets.clear()
             # ``finished`` first: a main thread that drains the final message may start the next task at once.
             # Each task has its own queue, so the next task's messages never mix with this one's.
             self.finished.set()

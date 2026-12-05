@@ -178,6 +178,15 @@ def test_scratch_env_moves_every_user_folder(tmp_path):
     assert env["PATH"] == "/bin"
 
 
+def test_scratch_env_drops_blender_folder_overrides(tmp_path):
+    """Chunk 0 isolation (also the add-on test runner): no inherited BLENDER_USER_*/BLENDER_SYSTEM_* reaches Blender."""
+    base = {"PATH": "/bin", "BLENDER_USER_EXTENSIONS": "/real/ext", "BLENDER_USER_CONFIG": "/real/config",
+            "BLENDER_SYSTEM_SCRIPTS": "/real/scripts", "BLENDER_USER_RESOURCES": "/real"}
+    env = blender_run.scratch_env(tmp_path, base=base)
+    assert [name for name in env if name.startswith("BLENDER_")] == ["BLENDER_USER_RESOURCES"]
+    assert Path(env["BLENDER_USER_RESOURCES"]).is_relative_to(tmp_path.resolve())
+
+
 def _privacy_module():
     spec = importlib.util.spec_from_file_location("fixture_privacy",
                                                   ROOT / "tests" / "assets" / "scenes" / "fixture_privacy.py")
