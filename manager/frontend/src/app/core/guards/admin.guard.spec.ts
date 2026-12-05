@@ -3,13 +3,20 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import {
+  ActivatedRouteSnapshot,
+  Router,
+  RouterStateSnapshot,
+  UrlTree,
+  provideRouter,
+} from '@angular/router';
 import { BehaviorSubject, of, throwError } from 'rxjs';
 import { adminGuard } from './admin.guard';
 import { AuthService, UserInfo } from '../services/auth.service';
 
 describe('adminGuard', () => {
-  let routerSpy: jasmine.SpyObj<Router>;
+  let router: Router;
+  let navigateSpy: jasmine.Spy;
   let authStub: AuthServiceStub;
 
   /**
@@ -28,35 +35,37 @@ describe('adminGuard', () => {
   }
 
   beforeEach(() => {
-    routerSpy = jasmine.createSpyObj('Router', ['navigate']);
     authStub = new AuthServiceStub();
 
     TestBed.configureTestingModule({
       providers: [
-        { provide: Router, useValue: routerSpy },
+        provideRouter([]),
         { provide: AuthService, useValue: authStub },
       ],
     });
+    router = TestBed.inject(Router);
+    navigateSpy = spyOn(router, 'navigate').and.resolveTo(true);
   });
 
-  function runGuard(): boolean | Promise<boolean> {
+  const state = { url: '/admin/system-status' } as RouterStateSnapshot;
+
+  function runGuard(): boolean | Promise<boolean | UrlTree> {
     return TestBed.runInInjectionContext(() =>
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (adminGuard as any)({}, {}),
-    ) as boolean | Promise<boolean>;
+      adminGuard({} as ActivatedRouteSnapshot, state),
+    ) as boolean | Promise<boolean | UrlTree>;
   }
 
   /** Helper: subscribe to the guard observable and resolve the first value. */
-  async function runGuardAsync(): Promise<boolean> {
+  async function runGuardAsync(): Promise<boolean | UrlTree> {
     const result = runGuard();
     if (typeof result === 'boolean') return result;
     // CanActivateFn may also return Observable<boolean> | Promise<boolean>;
     // pipe through a Promise to await any async path.
-    return await new Promise<boolean>((resolve, reject) => {
+    return await new Promise<boolean | UrlTree>((resolve, reject) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const r: any = result;
       if (r && typeof r.subscribe === 'function') {
-        r.subscribe({ next: (v: boolean) => resolve(v), error: reject });
+        r.subscribe({ next: (v: boolean | UrlTree) => resolve(v), error: reject });
       } else if (r && typeof r.then === 'function') {
         r.then(resolve, reject);
       } else {
@@ -70,7 +79,7 @@ describe('adminGuard', () => {
       authStub._user = { username: 'admin', is_staff: true };
       const result = runGuard();
       expect(result).toBeTrue();
-      expect(routerSpy.navigate).not.toHaveBeenCalled();
+      expect(navigateSpy).not.toHaveBeenCalled();
       expect(authStub.getCurrentUser).not.toHaveBeenCalled();
     });
 
@@ -78,7 +87,7 @@ describe('adminGuard', () => {
       authStub._user = { username: 'alice', is_staff: false };
       const result = runGuard();
       expect(result).toBeFalse();
-      expect(routerSpy.navigate).toHaveBeenCalledOnceWith(['/']);
+      expect(navigateSpy).toHaveBeenCalledOnceWith(['/']);
     });
   });
 
@@ -90,7 +99,7 @@ describe('adminGuard', () => {
       const result = await runGuardAsync();
       expect(result).toBeTrue();
       expect(authStub.getCurrentUser).toHaveBeenCalledTimes(1);
-      expect(routerSpy.navigate).not.toHaveBeenCalled();
+      expect(navigateSpy).not.toHaveBeenCalled();
     });
 
     it('should redirect to / when fetch resolves to non-staff user', async () => {
@@ -99,16 +108,18 @@ describe('adminGuard', () => {
       );
       const result = await runGuardAsync();
       expect(result).toBeFalse();
-      expect(routerSpy.navigate).toHaveBeenCalledOnceWith(['/']);
+      expect(navigateSpy).toHaveBeenCalledOnceWith(['/']);
     });
 
-    it('should redirect to /login on getCurrentUser() failure', async () => {
+    it('#450: should redirect to /login?returnUrl=<requested page> on getCurrentUser() failure', async () => {
       authStub.getCurrentUser.and.returnValue(
         throwError(() => new Error('401')),
       );
       const result = await runGuardAsync();
-      expect(result).toBeFalse();
-      expect(routerSpy.navigate).toHaveBeenCalledOnceWith(['/login']);
+      expect(result).toBeInstanceOf(UrlTree);
+      expect(router.serializeUrl(result as UrlTree))
+        .toBe('/login?returnUrl=%2Fadmin%2Fsystem-status');
+      expect(navigateSpy).not.toHaveBeenCalled();
     });
   });
 });
