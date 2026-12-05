@@ -15,9 +15,50 @@ leftovers (BA-PF-4).
   and keeps the first of each ``path_key``.
 - ``names_folder``: the packing child's PF-E12 check (BA-PK-1 step 1): does
   a path name anything inside a folder, whatever form it is written in?
+- ``route_problem``: why a file the scene names by its stored path cannot
+  be found inside the zip of the project folder (BA-ZIP-2): an absolute
+  path, or a relative one that climbs above the ``.blend``'s folder.
 """
 
 import os
+import re
+
+ABSOLUTE_TEXT = "absolute path"
+LEAVES_TEXT = "leaves the project folder"
+_SEPARATORS = re.compile(r"[\\/]")
+
+
+def _climb(stored, depth, folder_only):
+    """The folder depth after following ``stored`` (``//`` already removed), or ``None`` once above the root."""
+    parts = [part for part in _SEPARATORS.split(stored) if part not in ('', '.')]
+    for part in parts[:-1] if folder_only else parts:
+        depth = depth - 1 if part == '..' else depth + 1
+        if depth < 0:
+            return None
+    return depth
+
+
+def route_problem(raw, library=''):
+    """``ABSOLUTE_TEXT``, ``LEAVES_TEXT`` or ``None`` for a stored path.
+
+    ``raw`` is the path as the scene stores it, ``library`` the stored path
+    of the library file it is relative to (``''`` for the open file).  A
+    path is followed only through ``//`` paths and only inside the
+    ``.blend``'s folder, since a zip unpacks under a folder of another name.
+    An empty ``raw`` (not known) gives ``None``.
+    """
+    if not raw:
+        return None
+    depth = 0
+    for stored, folder_only in ((library, True), (raw, False)):
+        if not stored:
+            continue
+        if not stored.startswith('//'):
+            return ABSOLUTE_TEXT
+        depth = _climb(stored[2:], depth, folder_only)
+        if depth is None:
+            return LEAVES_TEXT
+    return None
 
 
 def path_key(path):

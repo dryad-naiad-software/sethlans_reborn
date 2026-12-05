@@ -11,6 +11,12 @@ that need the packing child's report (PF-E10, -E11, -E12, -W6) are in
 ``version_findings``, run here for an existing project and by the send task
 after a new project's create answer.
 
+PF-W2 lists only the files the zip of the project folder will not carry
+(``zip_package.stays_out``: outside the project folder, or stored by an
+absolute path or one leaving the folder); after zipping, ``zip_findings``
+lists the files the zip left out (a link, a name the manager refuses, a
+file it does not carry) and says when the child's list was cut.
+
 PF-E13 follows the manager's own job rule: the file's minimum Blender (the
 ``FileGlobal.minversion`` the running Blender writes, from ``FILE_MIN_BLENDER``)
 newer than the project's series, compared as ``(major, minor)``.
@@ -20,8 +26,9 @@ import os
 
 from .errors import clean_text
 from .facts import ERROR, PROJECT_EXISTING, PROJECT_NEW, RENDER_ANIMATION, WARNING, FileItem, finding
-from .paths import outside_folder, path_key
+from .paths import is_under, outside_folder, path_key
 from .payloads import ENGINES, FORMAT_EXTENSIONS, slug
+from .zip_package import OUTSIDE_REASON, leftover_route, not_zipped, stays_out
 
 MAX_FRAME = 1048574
 NAME_MIN, NAME_MAX = 4, 40
@@ -53,6 +60,7 @@ TEXTS = {
     'PF-E8': "Pick a project, or choose New.",
     'PF-E9': "A send is already running.",
     'PF-E10': "The packed file is {size} GiB; the manager takes up to 10 GiB.",
+    'PF-E10-ZIP': "The zip of the project folder is {size} GiB; the manager takes up to 10 GiB.",
     'PF-E11': "The saved file renders scene '{saved}', but this panel shows '{shown}'. "
               "Switch to '{shown}' and save, or switch back.",
     'PF-E12': "The scene references a Sethlans connection file; it was not sent.",
@@ -60,7 +68,9 @@ TEXTS = {
               "Choose a project with Blender {minimum} or newer, or change this project's "
               "Blender version on the manager's project page.",
     'PF-W1': "{n} files are missing on this computer; they render as missing.",
-    'PF-W2': "{n} files cannot be packed into the .blend; they will be missing on the farm.",
+    'PF-W2': "{n} files cannot be packed or zipped; they will be missing on the farm.",
+    'PF-W2-CUT': "The packed copy's list of files that stay outside it was cut at 500; more files may be "
+                 "missing on the farm.",
     'PF-W3': "The scene has no camera; Blender will not render it.",
     'PF-W4': "The scene writes {scene}; the farm renders frames as {chosen}.",
     'PF-W5': "File Output nodes write files the farm does not collect.",
@@ -171,9 +181,9 @@ def _warnings(facts, plan):
     if facts.missing_files:
         warnings.append(finding(WARNING, 'PF-W1', TEXTS['PF-W1'].format(n=len(facts.missing_files)),
                                 facts.missing_files))
-    if facts.unpackable:
-        warnings.append(finding(WARNING, 'PF-W2', TEXTS['PF-W2'].format(n=len(facts.unpackable)),
-                                facts.unpackable))
+    left_out = stays_out(facts.unpackable, facts.filepath)
+    if left_out:
+        warnings.append(finding(WARNING, 'PF-W2', TEXTS['PF-W2'].format(n=len(left_out)), left_out))
     if not facts.has_camera:
         warnings.append(finding(WARNING, 'PF-W3', TEXTS['PF-W3']))
     if facts.file_format not in FORMAT_EXTENSIONS:
@@ -217,11 +227,22 @@ def _gib(size):
     return f"{size / GIB:.1f}"
 
 
-def pack_findings(report, packed_size, facts, plan):
+def _leftover_reason(entry, folder):
+    reason = LEFTOVER_REASONS.get(entry['kind'], "could not be packed")
+    route = leftover_route(entry)
+    if route:
+        reason = f"{reason}; {route}"
+    return reason if is_under(entry['path'], folder) else f"{reason}; {OUTSIDE_REASON}"
+
+
+def pack_findings(report, packed_size, facts, plan, handled=frozenset(), zipped=False):
     """The rules after packing: PF-E12, PF-E11, PF-E10 (errors) and PF-W6 (new leftovers).
 
     ``report`` is the checked child report (``pack_child.read_report``);
-    ``packed_size`` the copy's size in bytes, ``None`` when no copy was made.
+    ``packed_size`` the upload's size in bytes (the zip's when ``zipped``),
+    ``None`` when no copy was made.  ``handled`` holds the ``path_key`` of
+    the leftovers the zip step zipped or listed (``zip_package.Selection``),
+    which PF-W6 does not repeat.
     """
     if report['refused']:
         items = [FileItem(path, 'refused', "inside the add-on's user folder") for path in report['refused']]
@@ -232,14 +253,34 @@ def pack_findings(report, packed_size, facts, plan):
                                       shown=clean_text(plan.scene_name, SCENE_CHARS))
         found.append(finding(ERROR, 'PF-E11', text))
     if packed_size is not None and packed_size > MAX_SCENE_BYTES:
-        found.append(finding(ERROR, 'PF-E10', TEXTS['PF-E10'].format(size=_gib(packed_size))))
-    known = {path_key(item.path) for item in facts.unpackable + facts.missing_files}
+        text = TEXTS['PF-E10-ZIP' if zipped else 'PF-E10'].format(size=_gib(packed_size))
+        found.append(finding(ERROR, 'PF-E10', text))
+    known = {path_key(item.path) for item in facts.unpackable + facts.missing_files} | set(handled)
+    folder = os.path.dirname(plan.blend_path)
     new = []
     for entry in report['leftover']:
         key = path_key(entry['path'])
         if key not in known:
             known.add(key)
-            new.append(FileItem(entry['path'], entry['kind'], LEFTOVER_REASONS.get(entry['kind'], "could not be packed")))
+            new.append(FileItem(entry['path'], entry['kind'], _leftover_reason(entry, folder)))
     if new:
         found.append(finding(WARNING, 'PF-W6', TEXTS['PF-W6'].format(n=len(new)), new))
+    return found
+
+
+def zip_findings(selection, facts, truncated=False):
+    """PF-W2 after the zip step (BA-ZIP-3, BA-PK-1).
+
+    Lists the files the zip left out (``selection.skipped``, but not those
+    PF-W1 listed as missing) and the in-folder files of the first PF-W2
+    list it does not carry ("not zipped"); a second PF-W2 says when the
+    child's list of leftovers was cut (``truncated``), so the send pauses
+    for **Send anyway**.
+    """
+    missing = {path_key(item.path) for item in facts.missing_files}
+    items = [item for item in selection.skipped if path_key(item.path) not in missing]
+    items += not_zipped(facts.unpackable, facts.filepath, selection)
+    found = [finding(WARNING, 'PF-W2', TEXTS['PF-W2'].format(n=len(items)), items)] if items else []
+    if truncated:
+        found.append(finding(WARNING, 'PF-W2', TEXTS['PF-W2-CUT']))
     return found

@@ -15,9 +15,9 @@ import pytest
 from blender_addon.sethlans.core import pack_child, preflight
 from blender_addon.sethlans.core.errors import AddonError, PackError
 
-from ._fakes import FakePopen, dir_link, good_report, private_folder, scene_facts, send_plan
+from ._fakes import FakePopen, dir_link, good_report, leftover, private_folder, scene_facts, send_plan
 
-LEFT = {"path": "/projects/shot/seq/f_0001.png", "kind": "image"}
+LEFT = leftover("/projects/shot/seq/f_0001.png", "image", "//seq/f_0001.png", sequence="image")
 SCHEMA_KEYS = "Packing failed: the report's keys are wrong"
 SCHEMA_TEXT = "Packing failed: the report's 'blender' or 'scene' is not a short text"
 SCHEMA_LEFT = "Packing failed: the report's 'leftover' is not a list of path and kind entries"
@@ -31,7 +31,7 @@ def _report_file(tmp_path, data):
 
 class TestReport:
     def test_good_report_is_accepted(self, tmp_path):
-        """BA-PK-1: a JSON object with exactly the five keys, right types and caps is the report."""
+        """BA-PK-1: a JSON object with exactly the six keys, right types and caps is the report."""
         report = good_report(leftover=[LEFT] * 500, pack_errors=["x" * 1024])
         assert pack_child.read_report(_report_file(tmp_path, report)) == report
 
@@ -39,16 +39,23 @@ class TestReport:
         (good_report(extra=1), SCHEMA_KEYS),
         ({k: v for k, v in good_report().items() if k != 'scene'}, SCHEMA_KEYS),
         (good_report(scene=5), SCHEMA_TEXT),
-        (good_report(leftover=[{"path": 1, "kind": "image"}]), SCHEMA_LEFT),
+        (good_report(leftover=[dict(LEFT, path=1)]), SCHEMA_LEFT),
         (good_report(leftover=[LEFT] * 501), SCHEMA_LEFT),
-        (good_report(leftover=[{"path": "x" * 1025, "kind": "image"}]), SCHEMA_LEFT),
+        (good_report(leftover=[dict(LEFT, path="x" * 1025)]), SCHEMA_LEFT),
+        (good_report(leftover=[dict(LEFT, sequence=["image"])]), SCHEMA_LEFT),
+        (good_report(leftover=[dict(LEFT, sequence="frames")]), SCHEMA_LEFT),
+        (good_report(leftover=[dict(LEFT, tree=1)]), SCHEMA_LEFT),
+        (good_report(leftover=[{"path": "/p/a.png", "kind": "image"}]), SCHEMA_LEFT),
+        (good_report(truncated="no"), "Packing failed: the report's 'truncated' is not true or false"),
         (b"{not json", "Packing failed: the report is not JSON"),
         (b"[" * 1000000 + b"]" * 1000000, "Packing failed: the report is not JSON"),
         (None, "Packing failed: Blender wrote no report."),
     ], ids=['unknown-key', 'missing-scene', 'wrong-type', 'wrong-entry-type', 'too-many-entries', 'string-too-long',
-            'not-json', 'nested-too-deep', 'no-report'])
+            'sequence-not-text', 'unknown-sequence-rule', 'tree-not-bool', 'entry-without-new-keys',
+            'truncated-not-bool', 'not-json', 'nested-too-deep', 'no-report'])
     def test_bad_report_fails_with_its_message(self, tmp_path, data, text):
-        """BA-PK-1: anything but the exact schema (keys, types, 500 entries, 1024 characters) is "Packing failed"."""
+        """BA-PK-1 / BA-ZIP-2: anything but the exact schema (keys, types, the leftover's sequence rule and tree flag,
+        truncated, 500 entries, 1024 characters) is "Packing failed"."""
         path = tmp_path / "report.json" if data is None else _report_file(tmp_path, data)
         with pytest.raises(PackError) as caught:
             pack_child.read_report(path)

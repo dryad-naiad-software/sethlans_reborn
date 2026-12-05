@@ -63,7 +63,8 @@ def _image(path, source='FILE', lib=None, packed=False):
 
 
 def test_file_lists_sort_by_what_packing_does(tmp_path):
-    """BA-PF-4: packed and built-in items skipped; an absolute path says so; linked files and caches sorted."""
+    """BA-PF-4: packed and built-in items skipped; an absolute path says so (BA-ZIP-2: also a linked file whose
+    library is stored by an absolute path); linked files and caches sorted."""
     blend = tmp_path / "shot" / "shot.blend"
     F.filled(blend.parent, "tex/a.png", "seq/f_0001.png", "ext/x.bphys")
     absolute = str(F.filled(tmp_path / "elsewhere", "b.png") / "b.png")
@@ -78,7 +79,7 @@ def test_file_lists_sort_by_what_packing_does(tmp_path):
     assert missing == ()
     assert [(os.path.basename(os.path.normpath(i.path)), i.kind, i.reason) for i in unpackable] == [
         ("b.png", 'image', "image sequence; absolute path"),
-        ("wood.png", 'linked', "used by linked file lib.blend"),
+        ("wood.png", 'linked', "used by linked file lib.blend; absolute path"),
         ("f_0001.png", 'image', "image sequence"),
         ("ext", 'cache', "disk cache"),
     ]

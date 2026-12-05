@@ -10,8 +10,8 @@ The send task starts a background Blender on the saved file (``core/pack_child.p
             --python-exit-code 3 --python pack_script.py -- <out.blend> <report.json> <add-on user folder>
 
 The add-on is not enabled there (``--factory-startup``), so this script
-loads ``cache_walk.py`` (beside it) and ``core/paths.py`` by path; both
-import nothing from the add-on.  Steps:
+loads ``cache_walk.py`` and ``leftover_walk.py`` (beside it) and
+``core/paths.py`` by path; they import nothing from the add-on.  Steps:
 
 1. Every path of ``blend_paths`` and of the cache walk is checked against
    the user folder with ``paths.names_folder``: a Windows device-namespace
@@ -22,18 +22,22 @@ import nothing from the add-on.  Steps:
    report names it and nothing is packed or saved.
 2. ``pack_all``, then ``pack_libraries``; a ``RuntimeError`` (a missing
    image, say) is kept in ``pack_errors``, the rest is still packed.
-3. The leftovers: ``blend_paths`` again plus the cache walk after packing,
-   with every cache path the walk knows replaced by the caches that hold
-   data, plus each volume sequence (``pack_all`` keeps only its first
-   frame); empty paths and Blender's own resources dropped, one entry per
-   path, each with the kind of the data-block that holds it (else
-   ``other``).  Paths stay in ``abspath`` form, as the main thread lists
-   them, so the parent's PF-W6 never repeats a PF-W2 file.
+3. The leftovers (``leftover_walk.collect``): unpacked data-blocks, volume
+   sequences (``pack_all`` keeps only their first frame), sequencer image
+   and movie strips, the cache walk's caches holding data, then any other
+   ``blend_paths`` path; each with its stored path, its library's, whether
+   it is a sequence and whether it names a cache folder.  Empty paths and
+   Blender's own resources dropped, one entry per path, normalized
+   ``abspath`` form as the main thread lists them, so the parent's PF-W6
+   never repeats a PF-W2 file.  At most 500; ``truncated`` says more were
+   cut.
 4. The copy is saved to ``<out.blend>`` (``copy=True``): the open file on
    disk is never written.
 
-The report is ``{"blender", "scene", "pack_errors", "leftover", "refused"}``
-(at most 500 entries per list, 1024 characters per string), UTF-8 JSON.
+The report is ``{"blender", "scene", "pack_errors", "leftover", "refused",
+"truncated"}`` (at most 500 entries per list, 1024 characters per string),
+UTF-8 JSON; each leftover is ``{"path", "kind", "raw", "library",
+"sequence", "tree"}``.
 An exception exits 3 (``--python-exit-code``), which the parent reports.
 """
 
@@ -48,11 +52,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MAX_ENTRIES = 500
 MAX_CHARS = 1024
 USAGE = "pack_script.py needs: -- <out.blend> <report.json> <add-on user folder>"
-# Data-block collections with a file path, and the kind of their files.
-KINDS = (
-    ('images', 'image'), ('movieclips', 'movie'), ('cache_files', 'cache'), ('volumes', 'volume'),
-    ('sounds', 'sound'), ('fonts', 'font'), ('libraries', 'library'),
-)
 
 
 def _load(name, path):
@@ -64,13 +63,7 @@ def _load(name, path):
 
 cache_walk = _load("sethlans_pack_cache_walk", os.path.join(HERE, "cache_walk.py"))
 paths = _load("sethlans_pack_paths", os.path.join(HERE, os.pardir, "core", "paths.py"))
-
-
-class Item:
-    __slots__ = ('path', 'kind')
-
-    def __init__(self, path, kind):
-        self.path, self.kind = path, kind
+leftover_walk = _load("sethlans_pack_leftover_walk", os.path.join(HERE, "leftover_walk.py"))
 
 
 def _cut(text):
@@ -96,34 +89,11 @@ def refused(user_folder):
     return inside
 
 
-def kind_map():
-    """``path_key`` -> the kind of the data-block that holds the path; ``linked`` for a linked one's."""
-    kinds = {}
-    for attr, kind in KINDS:
-        for idb in getattr(bpy.data, attr):
-            if not idb.filepath:
-                continue
-            if attr == 'libraries':
-                kinds.setdefault(paths.path_key(bpy.path.abspath(idb.filepath)), kind)
-                continue
-            path = bpy.path.abspath(idb.filepath, library=idb.library)
-            kinds.setdefault(paths.path_key(path), 'linked' if idb.library is not None else kind)
-    return kinds
-
-
 def leftovers(resource_roots):
-    """Step 3: what stays outside the packed copy."""
-    found = walk(True)
-    known_caches = {paths.path_key(path) for path in found.candidates}
-    items = [Item(entry.path, entry.kind) for entry in found.entries]
-    items += [Item(bpy.path.abspath(vol.filepath, library=vol.library), 'volume')
-              for vol in bpy.data.volumes if vol.is_sequence and vol.filepath]
-    kinds = kind_map()
-    for path in blend_paths():
-        key = paths.path_key(path)
-        if key not in known_caches:
-            items.append(Item(path, kinds.get(key, 'other')))
-    return paths.tidy(items, resource_roots)[:MAX_ENTRIES]
+    """Step 3: what stays outside the packed copy; ``(report entries, truncated)``."""
+    found, truncated = leftover_walk.collect(bpy.data, bpy.path.abspath, blend_paths(), walk(True), resource_roots,
+                                             paths)
+    return [item.report(_cut) for item in found], truncated
 
 
 def pack(report):
@@ -141,11 +111,12 @@ def main(argv):
         raise ValueError(USAGE)
     out_blend, report_path, user_folder = argv
     report = {'blender': _cut(bpy.app.version_string), 'scene': _cut(bpy.context.scene.name),
-              'pack_errors': [], 'leftover': [], 'refused': [_cut(path) for path in refused(user_folder)][:MAX_ENTRIES]}
+              'pack_errors': [], 'leftover': [], 'truncated': False,
+              'refused': [_cut(path) for path in refused(user_folder)][:MAX_ENTRIES]}
     if not report['refused']:
         pack(report)
         roots = (bpy.utils.resource_path('LOCAL'), bpy.utils.resource_path('SYSTEM'))
-        report['leftover'] = [{'path': _cut(item.path), 'kind': item.kind} for item in leftovers(roots)]
+        report['leftover'], report['truncated'] = leftovers(roots)
         bpy.ops.wm.save_as_mainfile(filepath=out_blend, copy=True, compress=True, relative_remap=False)
     with open(report_path, 'w', encoding='utf-8') as handle:
         json.dump(report, handle, ensure_ascii=False)

@@ -134,6 +134,7 @@ def run_build(exe, work):
     build.case("case_offline.py", [], online=False)
     build.case("case_facts.py", [fixtures, extras, skip])
     build.case("case_pack.py", [fixtures, extras, skip])
+    build.case("case_zip.py", [fixtures, extras, skip])
     with serving(build.work, {ME_PATH: json_answer(200, ME_ANSWER)}) as server:
         build.case("case_tls.py", [server.url, server.fingerprint])
         reached = [r.path for r in server.requests]

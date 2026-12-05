@@ -49,12 +49,17 @@ class Entry:
 
     ``packable`` is ``True`` only for a local object's Geometry Nodes disk
     bake before packing on Blender 4.3 and newer: ``pack_all`` packs it.
+    ``raw`` is the path as stored (``//blendcache_<stem>`` for the implied
+    point cache folder), ``anchor`` the stored path of the library file it
+    is relative to (``''`` for the open file), ``tree`` whether it names a
+    folder (every cache but a Mesh Cache file).
     """
 
-    __slots__ = ('path', 'kind', 'reason', 'owner', 'packable')
+    __slots__ = ('path', 'kind', 'reason', 'owner', 'packable', 'raw', 'anchor', 'tree')
 
-    def __init__(self, path, kind, reason, owner, packable=False):
+    def __init__(self, path, kind, reason, owner, packable=False, raw='', anchor='', tree=True):
         self.path, self.kind, self.reason, self.owner, self.packable = path, kind, reason, owner, packable
+        self.raw, self.anchor, self.tree = raw, anchor, tree
 
     def __repr__(self):
         return f"Entry({self.path!r}, {self.kind!r}, packable={self.packable})"
@@ -86,6 +91,11 @@ def has_files(folder, recursive=False):
     return any(files for _root, _dirs, files in os.walk(folder))
 
 
+def bake_raw(directory, bake_id):
+    """The stored form of a bake's folder, ``<bake_directory>/<bake_id>`` (a ``//`` directory stays relative)."""
+    return directory + ('' if directory.endswith(('/', '\\')) else '/') + str(bake_id)
+
+
 class _Walker:
     def __init__(self, data, abspath, version, after_pack):
         self.data = data
@@ -94,13 +104,16 @@ class _Walker:
         self.after_pack = after_pack
         self.result = Walk()
 
-    def add(self, path, library, owner, reason=CACHE_REASON, packable=False):
+    def add(self, path, library, owner, stored, reason=CACHE_REASON, packable=False, tree=True):
+        """List a cache; ``stored`` is ``(raw path, the library it is resolved against or None)``."""
         path = os.path.normpath(path)  # lexical only (no realpath), as both lists are compared
         if library is not None:
             kind, reason = KIND_LINKED, LINKED_REASON.format(library=library.name)
         else:
             kind = KIND_CACHE
-        self.result.entries.append(Entry(path, kind, reason, owner, packable))
+        raw, anchor = stored
+        self.result.entries.append(Entry(path, kind, reason, owner, packable, raw,
+                                         anchor.filepath if anchor is not None else '', tree))
 
     def resolve(self, path, library):
         return self.abspath(path, library=library) if path else ''
@@ -108,13 +121,13 @@ class _Walker:
     # --- point caches ---------------------------------------------------
 
     def cache_folder(self, library):
-        """``blendcache_<stem>`` beside the library file, or beside the open file."""
+        """``(blendcache_<stem> beside the library file or the open file, its stored form)``."""
         base = self.abspath(library.filepath) if library is not None else self.data.filepath
         if not base:
-            return ''
+            return '', ''
         name = os.path.basename(base)
         stem = name[:-6] if len(name) > 6 else name  # Blender drops the last 6 characters (".blend")
-        return os.path.join(os.path.dirname(base), CACHE_FOLDER_PREFIX + stem)
+        return os.path.join(os.path.dirname(base), CACHE_FOLDER_PREFIX + stem), "//" + CACHE_FOLDER_PREFIX + stem
 
     def point_cache(self, cache, owner_library, owner):
         """A point cache and each item of its ``point_caches`` list."""
@@ -122,31 +135,33 @@ class _Walker:
         for item in items:
             library = owner_library if owner_library is not None and item.use_library_path else None
             external = self.result.candidate(self.resolve(item.filepath, library))
-            folder = self.result.candidate(self.cache_folder(library))
+            folder, folder_raw = self.cache_folder(library)
+            self.result.candidate(folder)
             if item.use_external:
                 if has_files(external):
-                    self.add(external, owner_library, owner)
+                    self.add(external, owner_library, owner, (item.filepath, library))
             elif item.use_disk_cache and has_files(folder):
-                self.add(folder, owner_library, owner)
+                self.add(folder, owner_library, owner, (folder_raw, library))
 
     # --- modifiers ------------------------------------------------------
 
     def fluid(self, mod, library, owner):
         if mod.fluid_type != 'DOMAIN':
             return
-        folder = self.result.candidate(self.resolve(mod.domain_settings.cache_directory, library))
+        raw = mod.domain_settings.cache_directory
+        folder = self.result.candidate(self.resolve(raw, library))
         if has_files(folder, recursive=True):
-            self.add(folder, library, owner)
+            self.add(folder, library, owner, (raw, library))
 
     def ocean(self, mod, library, owner):
         path = self.result.candidate(self.resolve(mod.filepath, library))
         if path and mod.is_cached:
-            self.add(path, library, owner)
+            self.add(path, library, owner, (mod.filepath, library))
 
     def mesh_cache(self, mod, library, owner):
         path = self.result.candidate(self.resolve(mod.filepath, library))
         if path:
-            self.add(path, library, owner)
+            self.add(path, library, owner, (mod.filepath, library), tree=False)
 
     def dynamic_paint(self, mod, library, owner):
         canvas = mod.canvas_settings
@@ -173,7 +188,8 @@ class _Walker:
             if self.bake_target(mod, bake) != 'DISK' or not has_files(folder, recursive=True):
                 continue
             packable = self.has_bake_target and library is None and not self.after_pack
-            self.add(folder, library, owner, BAKE_REASON, packable)
+            raw = bake.directory if bake.use_custom_path else bake_raw(mod.bake_directory, bake.bake_id)
+            self.add(folder, library, owner, (raw, library), BAKE_REASON, packable)
 
     def modifier(self, mod, library, owner):
         kind = mod.type

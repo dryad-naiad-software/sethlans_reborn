@@ -110,11 +110,11 @@ def engine_names_map():
 
 @CASES.case
 def check_lists_findings():
-    """BA-PF-1: Check puts the pre-flight findings in module memory (not connected, missing, unpackable, File Output)."""
+    """BA-PF-1, BA-ZIP-1: Check lists not connected, missing and File Output; in-folder unpackables are carried by the zip."""
     mixed()
     bpy.ops.sethlans.check()
     codes = {f.code for f in module("glue.state").STATE.findings}
-    expect({'PF-E2', 'PF-W1', 'PF-W2', 'PF-W5'} <= codes, f"codes: {sorted(codes)}")
+    expect({'PF-E2', 'PF-W1', 'PF-W5'} <= codes and 'PF-W2' not in codes, f"codes: {sorted(codes)}")
 
 
 @CASES.case
