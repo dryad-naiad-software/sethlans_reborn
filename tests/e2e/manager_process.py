@@ -146,9 +146,8 @@ def start_manager(env, port):
 
     # Block until Waitress is listening — also confirms the TLS cert
     # has been generated inside manager_data_dir so Caddy can read it.
-    wait_for_waitress_plaintext(waitress_public_port, proc)
-
     try:
+        wait_for_waitress_plaintext(waitress_public_port, proc)
         caddy_proc = start_caddy(
             manager_data_dir=manager_data_dir,
             public_tls_port=port,
@@ -159,9 +158,9 @@ def start_manager(env, port):
             key_path=key_path,
             env=build_caddy_env(env),
         )
-    except Exception:
+    except BaseException:
         # Waitress is already running — tear it down so the test
-        # doesn't leak a subprocess on Caddy-side failures.
+        # doesn't leak a subprocess on Caddy-side or Waitress-wait failures (#457).
         kill_process_tree(proc)
         raise
     try:
