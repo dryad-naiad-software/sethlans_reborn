@@ -95,8 +95,7 @@ def _top_level_index(body, matches):
 def test_manager_spec_bundles_version_and_addon():
     """#445, BA-AD-8: manager.spec adds the helper's VERSION, LICENSE and add-on entries before Analysis.
 
-    Read with ``ast`` (a comment does not count); needs no PyInstaller, so it is
-    not in ``pyinstaller_specs/``, which is skipped without it.
+    Read with ``ast`` (a comment does not count); no PyInstaller install is needed.
     """
     body = ast.parse((ROOT / "packaging" / "pyinstaller" / "manager.spec").read_text(encoding="utf-8")).body
     imported = _top_level_index(body, lambda n: isinstance(n, ast.ImportFrom) and n.module == "addon_datas"
