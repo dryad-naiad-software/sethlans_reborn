@@ -12,7 +12,7 @@ import {
   HttpTestingController,
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
-import { Router } from '@angular/router';
+import { Router, UrlTree, provideRouter } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { authInterceptor } from './auth.interceptor';
 import { AuthService } from '../services/auth.service';
@@ -20,15 +20,12 @@ import { AuthService } from '../services/auth.service';
 describe('authInterceptor — generic auth error handling', () => {
   let http: HttpClient;
   let httpMock: HttpTestingController;
-  let routerSpy: jasmine.SpyObj<Router> & { url: string };
+  let router: Router;
+  let navigateSpy: jasmine.Spy;
   let snackBarSpy: jasmine.SpyObj<MatSnackBar>;
   let authSpy: jasmine.SpyObj<AuthService>;
 
   function configure(currentUrl: string) {
-    routerSpy = jasmine.createSpyObj<Router>(
-      'Router', ['navigate'],
-    ) as jasmine.SpyObj<Router> & { url: string };
-    (routerSpy as { url: string }).url = currentUrl;
     snackBarSpy = jasmine.createSpyObj('MatSnackBar', ['open']);
     authSpy = jasmine.createSpyObj('AuthService', ['setUnauthenticated']);
 
@@ -36,11 +33,14 @@ describe('authInterceptor — generic auth error handling', () => {
       providers: [
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
-        { provide: Router, useValue: routerSpy },
+        provideRouter([]),
         { provide: MatSnackBar, useValue: snackBarSpy },
         { provide: AuthService, useValue: authSpy },
       ],
     });
+    router = TestBed.inject(Router);
+    spyOnProperty(router, 'url', 'get').and.returnValue(currentUrl);
+    navigateSpy = spyOn(router, 'navigateByUrl').and.resolveTo(true);
     http = TestBed.inject(HttpClient);
     httpMock = TestBed.inject(HttpTestingController);
   }
@@ -48,15 +48,18 @@ describe('authInterceptor — generic auth error handling', () => {
   afterEach(() => httpMock.verify());
 
   describe('401 handling', () => {
-    it('redirects 401 on non-login URL to /login', () => {
-      configure('/dashboard');
+    it('#450: redirects 401 to /login with the current page as returnUrl', () => {
+      configure('/projects/7?tab=jobs');
       http.get('/api/projects/').subscribe({ error: () => {} });
       const req = httpMock.expectOne('/api/projects/');
       req.flush({ detail: 'auth required' }, {
         status: 401, statusText: 'Unauthorized',
       });
       expect(authSpy.setUnauthenticated).toHaveBeenCalled();
-      expect(routerSpy.navigate).toHaveBeenCalledOnceWith(['/login']);
+      expect(navigateSpy).toHaveBeenCalledTimes(1);
+      const target = navigateSpy.calls.mostRecent().args[0] as UrlTree;
+      expect(router.serializeUrl(target).split('?')[0]).toBe('/login');
+      expect(target.queryParams['returnUrl']).toBe('/projects/7?tab=jobs');
     });
 
     it('does NOT redirect 401 on login URL', () => {
@@ -66,7 +69,7 @@ describe('authInterceptor — generic auth error handling', () => {
       req.flush({ detail: 'bad creds' }, {
         status: 401, statusText: 'Unauthorized',
       });
-      expect(routerSpy.navigate).not.toHaveBeenCalled();
+      expect(navigateSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -79,7 +82,7 @@ describe('authInterceptor — generic auth error handling', () => {
         status: 403, statusText: 'Forbidden',
       });
       expect(snackBarSpy.open).toHaveBeenCalled();
-      expect(routerSpy.navigate).not.toHaveBeenCalled();
+      expect(navigateSpy).not.toHaveBeenCalled();
     });
   });
 
@@ -89,7 +92,7 @@ describe('authInterceptor — generic auth error handling', () => {
       http.get('/api/projects/').subscribe({ error: () => {} });
       const req = httpMock.expectOne('/api/projects/');
       req.flush({}, { status: 418, statusText: 'Teapot' });
-      expect(routerSpy.navigate).not.toHaveBeenCalled();
+      expect(navigateSpy).not.toHaveBeenCalled();
     });
 
     it('does not navigate on 500', () => {
@@ -97,7 +100,7 @@ describe('authInterceptor — generic auth error handling', () => {
       http.get('/api/projects/').subscribe({ error: () => {} });
       const req = httpMock.expectOne('/api/projects/');
       req.flush({}, { status: 500, statusText: 'ISE' });
-      expect(routerSpy.navigate).not.toHaveBeenCalled();
+      expect(navigateSpy).not.toHaveBeenCalled();
     });
 
     it('does not auto-redirect on 503', () => {
@@ -108,7 +111,7 @@ describe('authInterceptor — generic auth error handling', () => {
         { detail: 'Service unavailable' },
         { status: 503, statusText: 'Service Unavailable' },
       );
-      expect(routerSpy.navigate).not.toHaveBeenCalled();
+      expect(navigateSpy).not.toHaveBeenCalled();
     });
   });
 });

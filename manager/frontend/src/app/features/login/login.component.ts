@@ -9,7 +9,7 @@ import {
   FormGroup,
   Validators,
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -17,6 +17,10 @@ import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { AuthService } from '../../core/services/auth.service';
+import {
+  RETURN_URL_PARAM,
+  returnUrlTree,
+} from '../../core/services/login-redirect.util';
 
 @Component({
   selector: 'app-login',
@@ -88,6 +92,7 @@ import { AuthService } from '../../core/services/auth.service';
 export class LoginComponent {
   private readonly fb = inject(FormBuilder);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly authService = inject(AuthService);
 
   form: FormGroup = this.fb.group({
@@ -106,7 +111,11 @@ export class LoginComponent {
     this.errorMessage = '';
     const { username, password } = this.form.value;
     this.authService.login(username, password).subscribe({
-      next: () => this.router.navigate(['/']),
+      // Back to the page the user asked for before signing in (#450).
+      next: () => this.router.navigateByUrl(returnUrlTree(
+        this.router,
+        this.route.snapshot.queryParamMap.get(RETURN_URL_PARAM),
+      )),
       error: (err: HttpErrorResponse) => {
         this.submitting = false;
         this.errorMessage =
