@@ -2,7 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``POST /api/client-pairing/``: make a pairing code (Blender add-on BA-MGR-3).
+``POST /api/client-pairing/``: make a pairing code (Blender add-on BA-MGR-3,
+Unreal plugin UP-MGR-1).
 
 Session auth with CSRF; staff that is not a worker (``IsAdminNotWorker``).
 The answer carries the code, its expiry and the manager's certificate
@@ -47,7 +48,7 @@ TOO_MANY_CODES = "Too many codes; wait a few minutes."
         503: DetailSerializer,
     },
     description=(
-        "Make a pairing code for an editor plug-in (today the Blender add-on). "
+        "Make a pairing code for an editor plug-in (the Blender add-on or the Unreal plugin). "
         "It works once, for 10 minutes; making a new one voids the user's other "
         "unused code of the same kind."
     ),

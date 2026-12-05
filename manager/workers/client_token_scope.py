@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The scope of a client token (Blender add-on BA-MGR-6).
+The scope of a client token (Blender add-on BA-MGR-6, Unreal plugin UP-MGR-3..6).
 
 ``ClientTokenGateMixin`` fits any ``APIView``: it adds
 ``ClientTokenAuthentication`` after session and DRF token auth, and its
@@ -10,9 +10,11 @@ The scope of a client token (Blender add-on BA-MGR-6).
 ``client_scope_key`` outside ``CLIENT_KIND_ACTIONS[kind]`` before the view's
 own permissions run, so an ``@action(permission_classes=...)`` cannot skip
 it.  The kind always comes from ``request.auth.client_kind``.
+``SethlansShareView`` has only this gate.
 
-``ClientTokenScopeMixin`` is the first base of the project, asset, job and
-animation viewsets.  For a client token's ``create`` the order is fixed:
+``ClientTokenScopeMixin`` is the first base of the project, asset, job,
+animation and sequence-submission viewsets.  For a client token's
+``create`` the order is fixed:
 
 1. kind selector (403): a project's ``renderer``, an asset's ``source_type``;
 2. unknown body keys (400, ``{"detail": "Unknown keys: ..."}``);
@@ -20,8 +22,11 @@ animation viewsets.  For a client token's ``create`` the order is fixed:
 4. ``check_client_create`` (403): the related row's renderer.
 
 A body that is not a mapping skips steps 1 and 2; validation answers 400.
-Lists filter only ``('project', 'list')`` and ``('asset', 'list')`` to the
-kind's renderers; every other queryset is unchanged.  Callers that are not
+A viewset whose own ``create`` does not call ``super().create()`` calls
+``check_client_keys`` itself (sequence submissions, which have no step 1
+and no step 4 checker).  Lists filter only ``('project', 'list')`` (to the
+kind's renderers) and ``('asset', 'list')`` (to the kind's renderers and
+source types); every other queryset is unchanged.  Callers that are not
 client tokens see no change at all.
 """
 
@@ -44,17 +49,18 @@ _KIND_SELECTORS = {
     'asset': ('source_type', AssetSourceType.BLEND_FILE, CLIENT_KIND_SOURCE_TYPES),
 }
 
-# The list filters per basename: the lookup that must be in the kind's renderers.
+# The list filters per basename: each lookup must be in the kind's set of that table.
 _LIST_FILTERS = {
-    'project': 'renderer__in',
-    'asset': 'project__renderer__in',
+    'project': (('renderer__in', CLIENT_KIND_RENDERERS),),
+    'asset': (('project__renderer__in', CLIENT_KIND_RENDERERS), ('source_type__in', CLIENT_KIND_SOURCE_TYPES)),
 }
 
 
 def denied_message(client_kind) -> str:
-    """``Not allowed for a Blender connection.``"""
+    """``Not allowed for a Blender connection.`` / ``Not allowed for an Unreal connection.``"""
     label = dict(ClientKind.choices).get(client_kind, str(client_kind))
-    return f"Not allowed for a {label} connection."
+    article = 'an' if label[:1] in ('A', 'E', 'I', 'O', 'U') else 'a'
+    return f"Not allowed for {article} {label} connection."
 
 
 def client_token_of(request):
@@ -126,15 +132,16 @@ class ClientTokenGateMixin:
 
 
 class ClientTokenScopeMixin(ClientTokenGateMixin):
-    """The gate plus the create and list rules of the four scoped viewsets (BA-MGR-6)."""
+    """The gate plus the create and list rules of the scoped viewsets (BA-MGR-6, UP-MGR-3, -5)."""
 
     def get_queryset(self):
         queryset = super().get_queryset()
         client_token = client_token_of(getattr(self, 'request', None))
-        lookup = _LIST_FILTERS.get(getattr(self, 'basename', None))
-        if client_token is None or lookup is None or getattr(self, 'action', None) != 'list':
+        lookups = _LIST_FILTERS.get(getattr(self, 'basename', None))
+        if client_token is None or lookups is None or getattr(self, 'action', None) != 'list':
             return queryset
-        return queryset.filter(**{lookup: CLIENT_KIND_RENDERERS.get(client_token.client_kind, ())})
+        kind = client_token.client_kind
+        return queryset.filter(**{lookup: table.get(kind, ()) for lookup, table in lookups})
 
     def create(self, request, *args, **kwargs):
         if client_token_of(request) is not None:

@@ -14,6 +14,10 @@ sent to workers; each worker is configured with its share locally.
   (``update_fields``), so a concurrent enrollment-key rotation is never
   overwritten and ``enrollment_key_updated_at`` does not change.
 * ``GET`` is open to any authenticated caller except a worker token.
+* A client token passes only ``ClientTokenGateMixin``'s gate
+  (UP-MGR-6): an Unreal token may ``GET``; ``PUT``, ``HEAD`` and
+  ``OPTIONS`` are 403 for every client token, and a Blender token is 403
+  on ``GET`` too.  The view's own permissions run after the gate.
 
 Changing or clearing the root never touches existing assets: workers
 still configured with the old root stop matching and are refused Unreal
@@ -30,6 +34,7 @@ from rest_framework.views import APIView
 
 from shared.unreal.unc import is_single_label_host, validate_unc_dir
 
+from ..client_token_scope import ClientTokenGateMixin
 from ..models import ManagerSettings
 from ..permissions import IsAdminNotWorker, IsAuthenticatedNonWorker
 from ..serializers.sethlans_share import SethlansShareResponseSerializer, SethlansShareSerializer
@@ -48,8 +53,12 @@ def _loggable(value):
     return ''.join(ch if ch.isprintable() else repr(ch)[1:-1] for ch in value)
 
 
-class SethlansShareView(APIView):
+class SethlansShareView(ClientTokenGateMixin, APIView):
     """Read or set the farm's Sethlans share root."""
+
+    def client_scope_key(self, request):
+        """``('sethlans-share', <method>)``: the gate's key for this ``APIView`` (UP-MGR-6)."""
+        return 'sethlans-share', request.method.lower()
 
     def get_permissions(self):
         if self.request.method == 'PUT':

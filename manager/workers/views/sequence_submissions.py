@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``/api/sequence-submissions/`` (Unreal sequence rendering FR-SQ-4,
-FR-SQ-10, FR-SQ-11, FR-SR-3, FR-SL-5): admin only.
+FR-SQ-10, FR-SQ-11, FR-SR-3, FR-SL-5): admin only.  An Unreal client token
+may create a version and nothing else (``ClientTokenScopeMixin``, UP-MGR-5).
 
 ``POST`` (body class ``RESULT_BODY_LIMIT``) creates a version: planned at
 once when its shots are known (QUEUED), else DISCOVERING until the
@@ -27,6 +28,7 @@ from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
 
+from ..client_token_scope import ClientTokenScopeMixin
 from ..constants import UnrealKind
 from ..constants_sequence import ShotStatus
 from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
@@ -76,7 +78,7 @@ def submission_counts():
     retrieve=extend_schema(tags=_TAGS),
 )
 class SequenceSubmissionViewSet(
-    SequenceControlMixin, SequenceDownloadsMixin,
+    ClientTokenScopeMixin, SequenceControlMixin, SequenceDownloadsMixin,
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet,
 ):
     """Versions of Unreal sequence renders (admin only)."""
@@ -127,7 +129,14 @@ class SequenceSubmissionViewSet(
         },
     )
     def create(self, request, *args, **kwargs):
-        """Submit a sequence render: a new version (FR-SQ-2, FR-SQ-4)."""
+        """Submit a sequence render: a new version (FR-SQ-2, FR-SQ-4).
+
+        A client token's keys are checked first (UP-MGR-5; raises 400), as
+        this ``create`` does not call ``super().create()``.  The re-read
+        through ``get_queryset()`` finds the new row: the mixin filters lists
+        only.
+        """
+        self.check_client_keys(request)
         unknown = unknown_keys(request.data, CREATE_KEYS)
         if unknown:
             return Response({'detail': f"Unknown keys: {', '.join(unknown)}."}, status=status.HTTP_400_BAD_REQUEST)
