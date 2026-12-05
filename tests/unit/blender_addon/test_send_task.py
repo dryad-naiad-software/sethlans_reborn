@@ -1,0 +1,199 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""
+The send task in its thread (BA-UP-1, BA-PK-1).
+
+The manager is a ``FakeManager`` behind ``tls_client.open_pinned`` and the
+packing child a ``FakePopen`` behind ``pack_child.run_child``; the task's
+progress clock is constant, so progress is posted for the first and last
+chunk only. Every thread is joined (``tasks`` fixture).
+"""
+import functools
+import os
+import re
+import types
+
+import pytest
+
+from blender_addon.sethlans.core import pack_child, send, tls_client
+from blender_addon.sethlans.core.facts import PROJECT_NEW
+from blender_addon.sethlans.core.task import Task
+
+from ._fakes import (BLEND, PROJECT_ID, TOKEN, URL, FakeManager, FakePopen, good_report, scene_facts, send_plan,
+                     stored_connection)
+
+PID = PROJECT_ID
+NEW = dict(project_mode=PROJECT_NEW, project_id=None, project_series=None)
+PROJECT = {"id": PID, "name": "Shot project", "renderer": "BLENDER", "blender_version_details": {"major": 4, "minor": 5}}
+CREATE, ASSETS, JOBS = ('POST', '/api/projects/'), ('POST', '/api/assets/'), ('POST', '/api/jobs/')
+ANSWERS = {CREATE: (201, PROJECT), ASSETS: (201, {"id": "a-1"}), JOBS: (201, {"id": "j-1"})}
+WAIT = 5
+
+
+@pytest.fixture
+def env(user_folder, monkeypatch, request, tasks):
+    folder = user_folder
+    manager, popen = FakeManager(ANSWERS), FakePopen()
+    request.addfinalizer(manager.close)
+    monkeypatch.setattr(tls_client, 'open_pinned', manager.open_pinned)
+    monkeypatch.setattr(pack_child, 'run_child', functools.partial(pack_child.run_child, popen=popen))
+
+    def make(fact_changes=None, **plan_changes):
+        plan = send_plan(store_folder=str(folder), **plan_changes)
+        task = Task('send', send.run_send, (scene_facts(**(fact_changes or {})), plan, stored_connection()),
+                    clock=lambda: 0.0)
+        tasks.append(task)
+        return task
+
+    return types.SimpleNamespace(folder=folder, manager=manager, popen=popen, make=make)
+
+
+def _finish(task):
+    task.thread.join(WAIT)
+    assert not task.is_alive()
+    return task.drain()
+
+
+def _until(task, kind):
+    """Messages up to and including the first of ``kind`` (blocking, with a deadline)."""
+    found = []
+    while not found or found[-1][0] != kind:
+        found.append(task.messages.get(timeout=WAIT))
+    return found
+
+
+def _outbox(env):
+    return os.listdir(env.folder / "outbox")
+
+
+class TestSend:
+    def test_messages_in_order_on_success(self, env):
+        """BA-UP-1: pack, create the project, upload, create the job; one final done; outbox removed.
+        BA-PK-1: the child's fixed argv, no shell, output to the log file."""
+        task = env.make(**NEW).start()
+        msgs = _finish(task)
+        assert [m[0] for m in msgs] == ['stage', 'stage', 'project', 'stage', 'progress', 'progress', 'stage', 'done']
+        assert msgs[0] == ('stage', "Packing a copy…") and msgs[-2] == ('stage', "Creating the job…")
+        assert msgs[2] == ('project', {"id": PID, "name": "Shot project", "series": (4, 5)})
+        assert msgs[5][1] == msgs[5][2]
+        assert msgs[-1] == ('done', {"kind": "job", "job_id": "j-1", "job_name": "Shot one", "project_id": PID,
+                                     "project_name": "Shot project", "url": f"{URL}/projects/{PID}"})
+        manager = env.manager
+        assert manager.calls == [CREATE, ASSETS, JOBS]
+        assert manager.conn_for('/api/projects/').json_body() == {"name": "Shot project", "renderer": "BLENDER"}
+        assert manager.conn_for('/api/jobs/').json_body()["asset_id"] == "a-1"
+        assert {conn.headers['Authorization'] for conn in manager.conns} == {f"Bearer {TOKEN}"}
+        [proc] = env.popen.procs
+        assert proc.argv[:11] == ["blender-bin", "--background", "--factory-startup", "--disable-autoexec",
+                                  "--offline-mode", BLEND, "--python-exit-code", "3", "--python", "pack_script.py", "--"]
+        workdir = os.path.dirname(proc.argv[-3])
+        assert os.path.dirname(proc.argv[-2]) == workdir and proc.argv[-1] == str(env.folder)
+        assert os.path.dirname(workdir) == str(env.folder / "outbox")
+        assert re.fullmatch(r"[0-9a-f]{32}", os.path.basename(workdir))
+        assert proc.kwargs['shell'] is False
+        assert _outbox(env) == []
+
+    @pytest.mark.parametrize('step, calls, final', [
+        ('pack', [], ('cancelled', "Cancelled.")),
+        ('upload', [ASSETS], ('cancelled', "Cancelled.")),
+        ('job', [ASSETS], ('cancelled', "Cancelled. The scene was uploaded but the job was not created.")),
+    ])
+    def test_cancel_stops_the_step_and_cleans_up(self, env, step, calls, final):
+        """BA-UP-1 / BA-PK-1: Cancel during pack kills the child; during the upload it cuts the socket; at the job
+        step (after the upload's answer) no job is created and the message says the scene was uploaded. The
+        outbox is removed every time. (A Cancel after a create request is sent: test_client.py.)"""
+        task = env.make()
+        env.manager.cancel_event = task.ctx.cancel_event
+        if step == 'pack':
+            env.popen.on_wait = lambda proc: task.cancel()
+        elif step == 'upload':
+            env.manager.hook = lambda conn: task.cancel()
+        else:
+            env.manager.answer_hook = lambda conn: task.cancel()
+        msgs = _finish(task.start())
+        assert msgs[-1] == final
+        assert env.manager.calls == calls
+        if step == 'pack':
+            assert env.popen.procs[0].killed
+        if step == 'upload':
+            assert env.manager.conns[-1].is_cut()
+        assert _outbox(env) == []
+
+    @pytest.mark.parametrize('failing, answer, text', [
+        (ASSETS, {"detail": "The scene is not a .blend file."}, "The scene is not a .blend file."),
+        (JOBS, {"name": ["This field is required."]},
+         "The scene was uploaded but the job was not created: name: This field is required."),
+    ], ids=['upload-fails', 'job-create-fails'])
+    def test_failure_after_project_create_keeps_the_project(self, env, failing, answer, text):
+        """BA-UP-1 partial results: the created project is posted (the panel switches to it); a failed job create
+        says the scene was uploaded; BA-UP-6 field errors name the field."""
+        env.manager.answers[failing] = (400, answer)
+        msgs = _finish(env.make(**NEW).start())
+        assert ('project', {"id": PID, "name": "Shot project", "series": (4, 5)}) in msgs
+        assert msgs[-1] == ('error', text)
+        assert _outbox(env) == []
+
+    def test_pf_e13_for_a_new_project_stops_before_upload(self, env):
+        """BA-UP-1 step 3 / PF-E13: a new project whose series cannot open the file stops the send before any
+        upload; the project stays and is posted."""
+        env.manager.answers[CREATE] = (201, dict(PROJECT, blender_version_details={"major": 4, "minor": 2}))
+        msgs = _finish(env.make(dict(blender_version=(5, 3, 0)), **NEW).start())
+        assert ('project', {"id": PID, "name": "Shot project", "series": (4, 2)}) in msgs
+        [findings] = [m[1] for m in msgs if m[0] == 'findings']
+        assert [f.code for f in findings] == ['PF-E13']
+        assert msgs[-1] == ('error', findings[0].text)
+        assert env.manager.calls == [CREATE]
+        assert _outbox(env) == []
+
+    def test_child_that_cannot_start_is_a_pack_failure(self, env):
+        """BA-PK-1: a Blender binary that cannot be started is "Packing failed: ...", never an unexpected error."""
+        env.popen.start_error = FileNotFoundError(2, "No such file or directory")
+        msgs = _finish(env.make().start())
+        assert msgs[-1][0] == 'error' and msgs[-1][1].startswith("Packing failed: ")
+        assert env.manager.calls == []
+        assert _outbox(env) == []
+
+    def test_created_project_without_uuid_stops_before_upload(self, env):
+        """BA-UP-4 / BA-UP-5: a created project's id goes into a form field and a URL, so a non-UUID id is an
+        error and nothing is uploaded."""
+        env.manager.answers[CREATE] = (201, dict(PROJECT, id="../p-1"))
+        msgs = _finish(env.make(**NEW).start())
+        assert msgs[-1] == ('error', "The manager's answer has no valid project id.")
+        assert env.manager.calls == [CREATE]
+        assert _outbox(env) == []
+
+    def test_findings_pause_keeps_the_work_folder_fresh(self, env, monkeypatch):
+        """BA-UP-1 step 3 / BA-PK-1: while it waits for Send anyway the task touches its work folder (keep-alive),
+        so clean_outbox in another Blender does not remove it."""
+        touched = []
+        task = env.make()
+
+        def touch(workdir):
+            touched.append(workdir)
+            task.resume()
+
+        monkeypatch.setattr(send, 'KEEPALIVE_INTERVAL', 0.001)
+        monkeypatch.setattr(pack_child, 'touch_workdir', touch)
+        env.popen.report = good_report(leftover=[{"path": os.path.join(os.path.dirname(BLEND), "a.vdb"),
+                                                  "kind": "volume"}])
+        msgs = _finish(task.start())
+        assert msgs[-1][0] == 'done'
+        assert touched[0] == os.path.dirname(env.popen.procs[0].argv[-3])
+
+    @pytest.mark.parametrize('answer, final, calls', [
+        ('resume', 'done', [ASSETS, JOBS]),
+        ('cancel', 'cancelled', []),
+    ], ids=['send-anyway', 'cancel'])
+    def test_new_leftovers_pause_for_send_anyway(self, env, answer, final, calls):
+        """BA-UP-1 step 3 / PF-W6: new leftovers post findings and wait for Send anyway; Cancel ends the wait."""
+        env.popen.report = good_report(leftover=[{"path": os.path.join(os.path.dirname(BLEND), "a.vdb"),
+                                                  "kind": "volume"}])
+        task = env.make().start()
+        paused = _until(task, 'findings')
+        assert [f.code for f in paused[-1][1]] == ['PF-W6']
+        assert env.manager.calls == []
+        getattr(task, answer)()
+        msgs = _finish(task)
+        assert msgs[-1][0] == final
+        assert env.manager.calls == calls
