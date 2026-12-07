@@ -155,16 +155,20 @@ class TestSetupHttpEdgesIntegration:
         assert proc.proc.poll() is None
         assert Client(proc.waitress_port).auth(proc.token).status == 200  # still serving
 
-    @pytest.mark.skipif(sys.platform == "win32",
-                        reason="#319: Caddy sometimes answers 502 instead of 413 on Windows")
     def test_oversize_post_gets_413_promptly_behind_caddy(self, behind_caddy):
+        """FR-WZ-2, #319: Caddy answers 413 for a body over the setup limit itself, every time.
+
+        70 KiB is over setup mode's 64 KiB but under the small 128 KiB limit,
+        the size that used to reach Waitress and race its reset (502 or a
+        dropped connection instead of the 413). Caddy's own 413 has no body;
+        Waitress's says "Too Large".
+        """
         proc, front, context = behind_caddy
 
-        # On Windows a 502 was seen here instead of the 413 (#319).
         for _ in range(5):
             resp = _oversize_auth(front.port, context)
             assert resp.status == 413, resp.raw
-            assert b"Too Large" in resp.raw
+            assert resp.raw == b"", resp.raw  # Caddy's own 413, not Waitress's
         assert Client(front.port, ssl_context=context).auth(proc.token).status == 200
 
     @pytest.mark.skipif(sys.platform != "win32", reason="junctions are a Windows feature")

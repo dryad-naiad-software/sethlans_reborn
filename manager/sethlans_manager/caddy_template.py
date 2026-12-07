@@ -22,7 +22,8 @@ spec, "Caddy TLS hardening invariants"):
 * ``request_body`` limits per route (issue #260): each path class of
   :mod:`sethlans_manager.body_limits` keeps its own limit, every other
   path gets the small one (:mod:`caddy_body_classes`); the loopback
-  vhost is small on every path
+  vhost is small on every path; ``/api/setup/*`` gets setup mode's own
+  limit, :data:`body_limits.SETUP_BODY_LIMIT`, on the public vhost (issue #319)
 * Access log disabled by default; if enabled, ``Authorization``,
   ``X-Setup-Token``, ``Cookie`` headers AND query-string keys
   ``token``, ``setup_token``, ``password``, ``api_key``, ``secret``
@@ -44,7 +45,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Union
 
-from sethlans_manager.caddy_body_classes import body_limit_directives
+from sethlans_manager.caddy_body_classes import body_limit_directives, setup_body_limit_directives
 
 __all__ = ['body_limit_directives', 'render_manager_caddyfile']
 
@@ -227,6 +228,7 @@ def render_manager_caddyfile(
         "    respond @loopback_only 404\n"
         "\n"
         + body_limit_directives(allow_uploads=True)
+        + setup_body_limit_directives()
         + "\n"
         "    reverse_proxy 127.0.0.1:" + str(uvi_port) + " {\n"
         "        transport http {\n"

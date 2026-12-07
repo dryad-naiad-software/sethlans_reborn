@@ -23,6 +23,7 @@
 #   - request_body limits per route, one matcher per class of
 #     body_limits.BODY_CLASSES (issue #260; kept equal to
 #     caddy_body_classes.body_limit_directives() by a unit test)
+#   - no /api/setup/* limit here: the container never runs setup mode (issue #319)
 
 {
     admin off
