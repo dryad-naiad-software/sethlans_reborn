@@ -40,7 +40,7 @@ describe('authGuard', () => {
 
     afterEach(() => httpMock.verify());
 
-    // DRF answers a browser with no session 403; a client token gets 401.
+    // DRF answers a browser with no session 401 (#454, once 403); a client token gets 401.
     for (const status of [401, 403]) {
       it(`#450: lands on /login?returnUrl=/connect-blender when the user check is ${status}`, fakeAsync(() => {
         void router.navigateByUrl('/connect-blender');

@@ -5012,7 +5012,14 @@ export interface operations {
                     "application/json": components["schemas"]["EnrollmentKeyNotice"];
                 };
             };
-            /** @description Not logged in, or not an administrator */
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5038,7 +5045,14 @@ export interface operations {
                     "application/json": components["schemas"]["EnrollmentKeyNotice"];
                 };
             };
-            /** @description Not logged in, or not an administrator */
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5099,7 +5113,14 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not logged in, or not an administrator */
+            /** @description Not logged in */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an administrator */
             403: {
                 headers: {
                     [name: string]: unknown;

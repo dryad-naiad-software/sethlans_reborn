@@ -36,7 +36,8 @@ _NOTICE = inline_serializer(
     },
 )
 _COMMON = {
-    403: OpenApiResponse(description="Not logged in, or not an administrator"),
+    401: OpenApiResponse(description="Not logged in"),
+    403: OpenApiResponse(description="Not an administrator"),
 }
 
 

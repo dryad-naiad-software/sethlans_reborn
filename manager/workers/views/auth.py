@@ -110,7 +110,8 @@ def user_view(request):
         200: OpenApiResponse(
             description="New enrollment key in hyphenated display form.",
         ),
-        403: OpenApiResponse(description="Not logged in, or not an administrator"),
+        401: OpenApiResponse(description="Not logged in"),
+        403: OpenApiResponse(description="Not an administrator"),
     },
     description=(
         "Rotate the shared worker enrollment key.  Writes the new key "

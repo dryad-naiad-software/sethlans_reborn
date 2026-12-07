@@ -24,15 +24,13 @@ from django.db.models import Exists, OuterRef
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status, viewsets
-from rest_framework.authentication import (
-    SessionAuthentication,
-    TokenAuthentication,
-)
+from rest_framework.authentication import TokenAuthentication
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 
 from ..models import SupportedBlenderVersion, Worker
 from ..permissions import HeartbeatViewSetPermission
+from ..session_auth import BrowserSessionAuthentication
 from ..serializers import WorkerSerializer
 from ..services.machine_tests import ensure_for_worker
 # Module import, attributes read at call time: ``worker_reconcile`` imports
@@ -93,7 +91,7 @@ class WorkerHeartbeatViewSet(
     force re-enroll) require ``IsAdminNotWorker`` (issue #220).
     """
 
-    authentication_classes = [TokenAuthentication, SessionAuthentication]
+    authentication_classes = [TokenAuthentication, BrowserSessionAuthentication]
     # ``list`` admin-only, other actions IsAuthenticated (issue #220).
     permission_classes = [HeartbeatViewSetPermission]
 

@@ -16,7 +16,6 @@ import logging
 
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
-from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import action
 from rest_framework.permissions import BasePermission
 from rest_framework.response import Response
@@ -26,6 +25,7 @@ from shared.version import get_version
 from ..client_token_auth import ClientTokenAuthentication
 from ..models import ClientKind, ClientToken
 from ..permissions import IsAdminNotWorker
+from ..session_auth import BrowserSessionAuthentication
 from ..serializers.client_tokens import ClientTokenMeSerializer, ClientTokenSerializer, DetailSerializer
 
 logger = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ def _revoke(client_token, user):
 class ClientTokenViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
     """The connected computers, and the calling computer's own token (``me``)."""
 
-    authentication_classes = [SessionAuthentication]
+    authentication_classes = [BrowserSessionAuthentication]
     permission_classes = [IsAdminNotWorker]
     serializer_class = ClientTokenSerializer
     queryset = ClientToken.objects.select_related('user').order_by('-created_at')

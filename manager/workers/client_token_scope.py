@@ -32,7 +32,7 @@ client tokens see no change at all.
 
 from collections.abc import Mapping
 
-from rest_framework.authentication import SessionAuthentication, TokenAuthentication
+from rest_framework.authentication import TokenAuthentication
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .client_token_auth import ClientTokenAuthentication, bearer_keyword
@@ -41,6 +41,7 @@ from .client_token_kinds import (
 )
 from .constants import AssetSourceType, Renderer
 from .models import ClientKind, ClientToken
+from .session_auth import BrowserSessionAuthentication
 from .strict_json import unknown_keys
 
 # Step 1 per basename: (body key, its default, the per-kind table of allowed values).
@@ -100,7 +101,7 @@ _CREATE_CHECKERS = {
 class ClientTokenGateMixin:
     """Client tokens may call only their kind's actions (BA-MGR-6, the gate)."""
 
-    authentication_classes = [SessionAuthentication, TokenAuthentication, ClientTokenAuthentication]
+    authentication_classes = [BrowserSessionAuthentication, TokenAuthentication, ClientTokenAuthentication]
 
     def client_scope_key(self, request):
         """``(basename, action)`` on a viewset; an ``APIView`` overrides it.
@@ -121,8 +122,9 @@ class ClientTokenGateMixin:
     def get_authenticate_header(self, request):
         """``Bearer`` for a ``Bearer`` request, so a revoked token is 401 here too.
 
-        DRF takes the header from the first authenticator only (session, so
-        403); browser and worker-token answers stay as they are.
+        DRF takes the header from the first authenticator only: the browser
+        session class (``Session``, so a browser with no session is 401, #454)
+        or, for a ``Token`` request, none (403); worker-token answers stay as they are.
         """
         if bearer_keyword(request) and any(
             isinstance(auth, ClientTokenAuthentication) for auth in self.get_authenticators()

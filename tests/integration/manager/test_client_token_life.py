@@ -58,16 +58,14 @@ def test_a_refused_token_is_401_with_bearer(admin_user, project, scene_roots, sp
     assert resp['WWW-Authenticate'] == 'Bearer'
 
 
-@pytest.mark.parametrize('header, url', [
-    ('Token 0123456789abcdef0123456789abcdef01234567', JOBS_URL),
-    (None, PROJECTS_URL),
-], ids=['bad DRF token on jobs', 'no Authorization on projects'])
-def test_other_callers_keep_their_403(db, header, url):
-    """BA-MGR-6: only a ``Bearer`` request gets the Bearer challenge; a worker's bad token stays 403."""
+def test_other_callers_keep_their_403(db):
+    """BA-MGR-6: only a ``Bearer`` request gets the Bearer challenge; a worker's bad token stays 403.
+
+    (No Authorization at all is a browser with no session: 401, see ``test_session_401.py``, #454.)
+    """
     client = APIClient()
-    if header:
-        client.credentials(HTTP_AUTHORIZATION=header)
-    resp = client.get(url)
+    client.credentials(HTTP_AUTHORIZATION='Token 0123456789abcdef0123456789abcdef01234567')
+    resp = client.get(JOBS_URL)
     assert resp.status_code == 403
     assert 'WWW-Authenticate' not in resp
 

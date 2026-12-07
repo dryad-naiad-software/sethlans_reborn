@@ -16,7 +16,6 @@ import logging
 from django.views.decorators.debug import sensitive_variables
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
-from rest_framework.authentication import SessionAuthentication
 from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
 from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
@@ -25,6 +24,7 @@ from sethlans_manager import runtime_state
 
 from ..permissions import IsAdminNotWorker
 from ..rate_limiter import InMemoryRateLimiter
+from ..session_auth import BrowserSessionAuthentication
 from ..serializers.client_tokens import DetailSerializer, PairingCodeRequestSerializer, PairingCodeSerializer
 from ..services import client_pairing
 
@@ -54,7 +54,7 @@ TOO_MANY_CODES = "Too many codes; wait a few minutes."
     ),
 )
 @api_view(['POST'])
-@authentication_classes([SessionAuthentication])
+@authentication_classes([BrowserSessionAuthentication])
 @permission_classes([IsAdminNotWorker])
 # JSON only: a form or multipart body is 415 before anything is read.
 @parser_classes([JSONParser])

@@ -177,7 +177,8 @@ class TestOrderAndAccess:
         _refused((rendering[0], rendering[1], admin_client), report_body(rendering[1]), code=403)
 
     def test_an_anonymous_caller_cannot_report(self, rendering):
-        resp = _refused((rendering[0], rendering[1], APIClient()), report_body(rendering[1]), code=403)
+        """#454: no credentials at all is 401 (a browser with no session), not 403."""
+        resp = _refused((rendering[0], rendering[1], APIClient()), report_body(rendering[1]), code=401)
         assert 'detail' in resp.data
 
     def test_the_driver_default_is_the_records(self, rendering):
