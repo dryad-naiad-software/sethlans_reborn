@@ -38,9 +38,10 @@ class TestPermissions:
 
     def test_put_requires_an_admin(self, user_client, worker_with_token):
         _worker, worker_client = worker_with_token
-        for client in (user_client, worker_client, APIClient()):
+        # An anonymous caller is 401 (#454: a browser with no session goes to log in).
+        for client, status in ((user_client, 403), (worker_client, 403), (APIClient(), 401)):
             resp = client.put(URL, {'sethlans_share': CANONICAL}, format='json')
-            assert resp.status_code == 403
+            assert resp.status_code == status
         assert _stored() == ''
 
     def test_put_refuses_a_staff_worker_account(self, worker_with_token):
@@ -59,7 +60,7 @@ class TestPermissions:
             assert resp.status_code == 200
             assert resp.data == {'sethlans_share': CANONICAL}
         assert worker_client.get(URL).status_code == 403
-        assert APIClient().get(URL).status_code == 403
+        assert APIClient().get(URL).status_code == 401  # #454: no session
 
 
 @pytest.mark.django_db

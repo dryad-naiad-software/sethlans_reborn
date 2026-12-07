@@ -23,7 +23,6 @@ from django.http import HttpResponse
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
-from rest_framework.authentication import SessionAuthentication
 from rest_framework.negotiation import DefaultContentNegotiation
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
@@ -33,6 +32,7 @@ from shared.blender_addon_build import AddonSourceMissing, AddonVersionInvalid, 
 from shared.version import get_version
 
 from ..permissions import IsAdminNotWorker
+from ..session_auth import BrowserSessionAuthentication
 from ..serializers.client_tokens import DetailSerializer
 
 logger = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ class JsonAnswersNegotiation(DefaultContentNegotiation):
 class BlenderAddonView(APIView):
     """Serve the add-on zip as an attachment (BA-MGR-9)."""
 
-    authentication_classes = [SessionAuthentication]
+    authentication_classes = [BrowserSessionAuthentication]
     permission_classes = [IsAdminNotWorker]
     renderer_classes = [JSONRenderer]
     content_negotiation_class = JsonAnswersNegotiation

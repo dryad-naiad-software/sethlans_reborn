@@ -69,15 +69,15 @@ class TestEnrollmentKeyNoticeIntegration:
 
     @pytest.mark.parametrize('caller', ['anonymous', 'user', 'worker', 'staff_worker'])
     def test_non_admin_is_refused(self, caller, request):
-        """FR-WZ-9: an anonymous caller, a logged-in non-admin, a worker token and a worker account made
-        staff get 403 (session authentication comes first, so DRF answers 403, not 401); none can see the
+        """FR-WZ-9: an anonymous caller gets 401 (#454: a browser with no session is sent to log in); a
+        logged-in non-admin, a worker token and a worker account made staff get 403; none can see the
         key, dismiss the notice or rotate the key (``IsAdminNotWorker``)."""
         _known_key()
         client = _caller(caller, request)
 
         for method, url in ((client.get, NOTICE_URL), (client.post, NOTICE_URL), (client.post, REGENERATE_URL)):
             resp = method(url)
-            assert resp.status_code == 403, (url, resp.content)
+            assert resp.status_code == (401 if caller == 'anonymous' else 403), (url, resp.content)
             body = resp.content.decode()
             assert 'enrollment_key' not in resp.json()
             assert enrollment_key.format_display(TEST_ENROLLMENT_KEY_CANONICAL) not in body

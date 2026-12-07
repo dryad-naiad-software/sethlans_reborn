@@ -23,13 +23,12 @@ once on load.
 from drf_spectacular.utils import (
     OpenApiResponse, PolymorphicProxySerializer, extend_schema,
 )
-from rest_framework.authentication import (
-    SessionAuthentication, TokenAuthentication,
-)
+from rest_framework.authentication import TokenAuthentication
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from ..session_auth import BrowserSessionAuthentication
 from ..serializers.ffmpeg_status import (
     FFmpegStatusAdminSerializer, FFmpegStatusSerializer,
 )
@@ -39,7 +38,7 @@ from ..services import parts_check
 class FFmpegStatusView(APIView):
     """Role-aware FFmpeg status endpoint."""
 
-    authentication_classes = [TokenAuthentication, SessionAuthentication]
+    authentication_classes = [TokenAuthentication, BrowserSessionAuthentication]
     permission_classes = [IsAuthenticated]
 
     @extend_schema(

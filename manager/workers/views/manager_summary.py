@@ -15,10 +15,7 @@ from __future__ import annotations
 import logging
 
 from drf_spectacular.utils import extend_schema
-from rest_framework.authentication import (
-    SessionAuthentication,
-    TokenAuthentication,
-)
+from rest_framework.authentication import TokenAuthentication
 from rest_framework.decorators import (
     api_view,
     authentication_classes,
@@ -29,6 +26,8 @@ from rest_framework.response import Response
 
 from sethlans_manager import runtime_state
 from sethlans_manager.bind_config import get_manager_bind
+
+from ..session_auth import BrowserSessionAuthentication
 
 logger = logging.getLogger(__name__)
 
@@ -62,7 +61,7 @@ def _build_summary_payload() -> dict:
 
 @extend_schema(tags=["Manager"])
 @api_view(["GET"])
-@authentication_classes([SessionAuthentication, TokenAuthentication])
+@authentication_classes([BrowserSessionAuthentication, TokenAuthentication])
 @permission_classes([IsAuthenticated, IsAdminUser])
 def manager_summary_view(request):
     """GET /api/manager/summary/ — admin-only post-setup summary."""
