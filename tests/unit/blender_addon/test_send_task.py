@@ -10,18 +10,20 @@ progress clock is constant, so progress is posted for the first and last
 chunk only. Every thread is joined (``tasks`` fixture).
 """
 import functools
+import io
 import os
 import re
 import types
+import zipfile
 
 import pytest
 
-from blender_addon.sethlans.core import pack_child, send, tls_client
+from blender_addon.sethlans.core import pack_child, preflight, send, tls_client
 from blender_addon.sethlans.core.facts import PROJECT_NEW
 from blender_addon.sethlans.core.task import Task
 
-from ._fakes import (BLEND, PROJECT_ID, TOKEN, URL, FakeManager, FakePopen, good_report, scene_facts, send_plan,
-                     stored_connection)
+from ._fakes import (BLEND, COPY_BYTES, PROJECT_DIR, PROJECT_ID, TOKEN, URL, FakeManager, FakePopen, good_report,
+                     leftover, scene_facts, send_plan, stored_connection)
 
 PID = PROJECT_ID
 NEW = dict(project_mode=PROJECT_NEW, project_id=None, project_series=None)
@@ -29,6 +31,8 @@ PROJECT = {"id": PID, "name": "Shot project", "renderer": "BLENDER", "blender_ve
 CREATE, ASSETS, JOBS = ('POST', '/api/projects/'), ('POST', '/api/assets/'), ('POST', '/api/jobs/')
 ANSWERS = {CREATE: (201, PROJECT), ASSETS: (201, {"id": "a-1"}), JOBS: (201, {"id": "j-1"})}
 WAIT = 5
+# A leftover outside the project folder: never zipped, so it stays a PF-W6 finding.
+OUTSIDE_VDB = os.path.join(os.path.dirname(PROJECT_DIR), "other", "a.vdb")
 
 
 @pytest.fixture
@@ -175,8 +179,7 @@ class TestSend:
 
         monkeypatch.setattr(send, 'KEEPALIVE_INTERVAL', 0.001)
         monkeypatch.setattr(pack_child, 'touch_workdir', touch)
-        env.popen.report = good_report(leftover=[{"path": os.path.join(os.path.dirname(BLEND), "a.vdb"),
-                                                  "kind": "volume"}])
+        env.popen.report = good_report(leftover=[leftover(OUTSIDE_VDB, "volume")])
         msgs = _finish(task.start())
         assert msgs[-1][0] == 'done'
         assert touched[0] == os.path.dirname(env.popen.procs[0].argv[-3])
@@ -187,8 +190,7 @@ class TestSend:
     ], ids=['send-anyway', 'cancel'])
     def test_new_leftovers_pause_for_send_anyway(self, env, answer, final, calls):
         """BA-UP-1 step 3 / PF-W6: new leftovers post findings and wait for Send anyway; Cancel ends the wait."""
-        env.popen.report = good_report(leftover=[{"path": os.path.join(os.path.dirname(BLEND), "a.vdb"),
-                                                  "kind": "volume"}])
+        env.popen.report = good_report(leftover=[leftover(OUTSIDE_VDB, "volume")])
         task = env.make().start()
         paused = _until(task, 'findings')
         assert [f.code for f in paused[-1][1]] == ['PF-W6']
@@ -197,3 +199,67 @@ class TestSend:
         msgs = _finish(task)
         assert msgs[-1][0] == final
         assert env.manager.calls == calls
+
+
+def _project_folder(tmp_path, names):
+    folder = tmp_path / "work" / "shot"
+    for name in names:
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(name.encode("utf-8"))
+    return folder
+
+
+def _uploaded_zip(env):
+    body = bytes(env.manager.conn_for('/api/assets/').body)
+    start, end = body.index(b"PK\x03\x04"), body.rindex(b"\r\n--sethlans-")
+    return body, zipfile.ZipFile(io.BytesIO(body[start:end]))
+
+
+class TestSendZip:
+    def test_leftovers_in_the_project_folder_are_sent_in_a_zip(self, env, tmp_path):
+        """BA-ZIP-1 / BA-ZIP-4: an image sequence inside the .blend's folder is zipped with the packed copy and sent
+        as scene.zip, with blend_path naming the .blend in it; the stage shows the zip's share; outbox removed."""
+        folder = _project_folder(tmp_path, ["seq/f_0001.png", "seq/f_0002.png", "notes.txt"])
+        blend = str(folder / "shot.blend")
+        env.popen.report = good_report(leftover=[leftover(folder / "seq" / "f_0001.png", "image", sequence="image")])
+        msgs = _finish(env.make(dict(filepath=blend), blend_path=blend).start())
+        assert msgs[-1][0] == 'done'
+        assert ('stage', "Zipping the project folder… 100 %") in msgs
+        body, uploaded = _uploaded_zip(env)
+        assert b'filename="scene.zip"' in body
+        assert b'name="blend_path"\r\n\r\nshot.blend\r\n' in body
+        assert uploaded.namelist() == ["shot.blend", "seq/f_0001.png", "seq/f_0002.png"]
+        assert uploaded.read("shot.blend") == COPY_BYTES
+        assert _outbox(env) == []
+
+    def test_files_the_zip_leaves_out_pause_for_send_anyway(self, env, tmp_path):
+        """BA-ZIP-3 / BA-UP-1 step 3 / BA-PK-1: a leftover whose name the manager refuses is left out of the zip
+        and listed under PF-W2 after packing, and a cut child list adds its PF-W2; the send waits for Send anyway,
+        then uploads the zip without it."""
+        folder = _project_folder(tmp_path, ["seq/f_0001.png", "tex/ABC~1.png"])
+        blend = str(folder / "shot.blend")
+        env.popen.report = good_report(leftover=[leftover(folder / "seq" / "f_0001.png", "image", sequence="image"),
+                                                 leftover(folder / "tex" / "ABC~1.png", "image")], truncated=True)
+        task = env.make(dict(filepath=blend), blend_path=blend).start()
+        found, cut = _until(task, 'findings')[-1][1]
+        assert (found.code, [item.path for item in found.items]) == ('PF-W2', [str(folder / "tex" / "ABC~1.png")])
+        assert cut.code == 'PF-W2' and cut.text.startswith("The packed copy's list of files")
+        task.resume()
+        assert _finish(task)[-1][0] == 'done'
+        assert _uploaded_zip(env)[1].namelist() == ["shot.blend", "seq/f_0001.png"]
+
+    def test_zip_surely_over_10_gib_stops_before_it_is_written(self, env, tmp_path, monkeypatch):
+        """BA-ZIP-4 / PF-E10: when the packed copy and the stored files alone pass the upload limit (lowered here),
+        the send stops with the zip's PF-E10 text before any zip is written or anything is sent."""
+        monkeypatch.setattr(preflight, 'MAX_SCENE_BYTES', 40)
+        folder = _project_folder(tmp_path, ["seq/f_0001.png"])
+        blend = str(folder / "shot.blend")
+        env.popen.report = good_report(leftover=[leftover(folder / "seq" / "f_0001.png", "image", sequence="image")])
+        msgs = _finish(env.make(dict(filepath=blend), blend_path=blend).start())
+        [findings] = [m[1] for m in msgs if m[0] == 'findings']
+        assert [f.code for f in findings] == ['PF-E10']
+        assert findings[0].text.startswith("The zip of the project folder is ")
+        assert not any(m[0] == 'stage' and m[1].startswith("Zipping") for m in msgs)
+        assert env.manager.calls == []
+        assert _outbox(env) == []

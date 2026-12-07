@@ -15,6 +15,8 @@ Request bodies of a send, from a ``SendPlan`` and ``SceneFacts`` (BA-UP-4).
   slug and extensions.
 - ``cycles_feature_set`` is never sent (the manager's default is the
   scene's own).
+- The scene upload is ``<file stem>.blend``, or ``scene.zip`` with the
+  ``.blend``'s name in it as ``blend_path`` (BA-ZIP-4).
 """
 
 import datetime
@@ -41,6 +43,7 @@ DEFAULT_FORMAT = 'PNG'
 DEFAULT_JPEG_QUALITY = 90
 DEFAULT_EXR_DEPTH = '16'
 ASSET_NAME_MAX = 255
+ZIP_FILE_NAME = "scene.zip"
 _SLUG_RUN = re.compile(r"[^a-z0-9]+")
 
 

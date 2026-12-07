@@ -7,7 +7,8 @@ The one background task and its messages (BA-UP-1).
 At most one task runs at a time (``TaskSlot``).  It runs in a daemon thread
 and talks to the main thread only through a ``queue.SimpleQueue`` of tuples:
 
-- ``("stage", text)``, ``("progress", done, total)`` (at most every 0.2 s,
+- ``("stage", text)`` (a step's percent in its text at most every 0.2 s,
+  ``stage_percent``), ``("progress", done, total)`` (at most every 0.2 s,
   and always the last one), ``("findings", [Finding, ...])``,
   ``("projects", [project, ...])``, ``("fingerprint", hex)``,
   ``("project", project)`` (a project the send created; the panel switches
@@ -64,6 +65,7 @@ class TaskContext:
         self.store_folder = None
         self._clock = clock
         self._last_progress = None
+        self._last_stage = None
         self._lock = threading.Lock()
         self._aborts = []
         self._child = None
@@ -81,6 +83,18 @@ class TaskContext:
             return
         self._last_progress = now
         self.post('progress', done, total)
+
+    def stage_percent(self, text, done, total):
+        """Post ``("stage", "<text> <n> %")`` at most every 0.2 s; the last one (``done == total``) always.
+
+        For a step before the upload (zipping): the panel's progress bar
+        reads as the upload, so this step's share goes in the stage text.
+        """
+        now = self._clock()
+        if done < total and self._last_stage is not None and now - self._last_stage < PROGRESS_INTERVAL:
+            return
+        self._last_stage = now
+        self.stage(f"{text} {int(done * 100 / total) if total else 100} %")
 
     def check_cancel(self):
         if self.cancel_event.is_set():

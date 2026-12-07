@@ -12,10 +12,11 @@ import os
 
 import pytest
 
-from blender_addon.sethlans.core import preflight
+from blender_addon.sethlans.core import preflight, zip_package
 from blender_addon.sethlans.core.facts import PROJECT_NEW, RENDER_ANIMATION, FileItem, finding
+from blender_addon.sethlans.core.paths import path_key
 
-from ._fakes import PROJECT_DIR, scene_facts, send_plan, stored_connection
+from ._fakes import PROJECT_DIR, leftover, scene_facts, send_plan, stored_connection
 
 GIB = 1024 ** 3
 ANIM = dict(render_mode=RENDER_ANIMATION, frame_start=1, frame_end=10, frame_step=1)
@@ -24,6 +25,10 @@ INSIDE = FileItem(os.path.join(PROJECT_DIR, "tex", "red.png"), "image")
 SIBLING = FileItem(os.path.join(PROJECT_DIR + "2", "key.txt"), "image")
 MISSING = FileItem(os.path.join(PROJECT_DIR, "gone.png"), "image", "missing")
 SEQUENCE = FileItem(os.path.join(PROJECT_DIR, "seq", "f_####.png"), "image", "image sequence")
+OUTSIDE_SEQ = FileItem(os.path.join(PROJECT_DIR + "2", "f_0001.png"), "image", "image sequence")
+ABSOLUTE_MOVIE = FileItem(os.path.join(PROJECT_DIR, "take.mp4"), "image", "movie; absolute path")
+LEAVING_SEQ = FileItem(os.path.join(PROJECT_DIR, "up", "u_0001.png"), "image",
+                       "image sequence; leaves the project folder")
 ONLINE_TEXT = ("Blender's online access is off (Edit > Preferences > System > Network > Allow Online Access). "
                "Sethlans needs it to reach your farm's manager, even on your local network.")
 OSL_TEXT = ("This scene uses Open Shading Language. OSL runs only on the CPU or on OptiX; other cards, "
@@ -69,8 +74,8 @@ ERROR_CASES = [
 WARNING_CASES = [
     _case('PF-W1', facts=dict(missing_files=(MISSING,)),
           text="1 files are missing on this computer; they render as missing."),
-    _case('PF-W2', facts=dict(unpackable=(SEQUENCE, MISSING)),
-          text="2 files cannot be packed into the .blend; they will be missing on the farm."),
+    _case('PF-W2', facts=dict(unpackable=(SEQUENCE, OUTSIDE_SEQ, ABSOLUTE_MOVIE)),
+          text="2 files cannot be packed or zipped; they will be missing on the farm."),
     _case('PF-W3', facts=dict(has_camera=False), text="The scene has no camera; Blender will not render it."),
     _case('PF-W4', facts=dict(file_format='FFMPEG'), text="The scene writes FFMPEG; the farm renders frames as PNG."),
     _case('PF-W5', facts=dict(has_file_output_node=True),
@@ -102,8 +107,9 @@ class TestEvaluate:
         (dict(use_denoising=False, denoiser='OPTIX'), None),
         (dict(engine='BLENDER_EEVEE_NEXT', uses_osl=True, **OPTIX), None),
         (None, dict(NEW, project_name="Проект")),
+        (dict(unpackable=(SEQUENCE,)), None),
     ], ids=['clean', 'frame-0', 'frame-max', 'names-4-and-40', 'osl-cpu', 'optix-denoising-off', 'osl-optix-eevee',
-            'project-name-without-ascii-slug'])
+            'project-name-without-ascii-slug', 'sequence-in-the-project-folder-is-zipped'])
     def test_clean_send_has_no_findings(self, fact_changes, plan_changes):
         """BA-PF-2, BA-PF-3 boundaries: frames 0 and 1048574, names of 4 and 40, OSL on CPU, OptiX unused;
         PF-E7's slug rule is for the job name only (the output pattern), so a Cyrillic project name passes."""
@@ -121,6 +127,14 @@ class TestEvaluate:
         item = FileItem("/p/\u202ex.png\x00", "image\x01", "missing\u200f")
         found = finding('warning', 'PF-W1', "a\u202eb\x07c", [item])
         assert (found.text, found.items) == ("abc", (FileItem("/p/x.png", "image", "missing"),))
+
+    def test_pf_w2_lists_only_what_the_zip_leaves_out(self):
+        """PF-W2 / BA-ZIP-2: a file outside the project folder is listed with 'outside the project folder' added to
+        its reason; one stored by an absolute path, or by a // path leaving the folder, keeps its reason (the farm
+        could not find it in the zip); one inside, stored relative, is zipped and not listed."""
+        [found] = _evaluate(dict(unpackable=(SEQUENCE, OUTSIDE_SEQ, ABSOLUTE_MOVIE, LEAVING_SEQ)))
+        assert found.items == (FileItem(OUTSIDE_SEQ.path, "image", "image sequence; outside the project folder"),
+                               ABSOLUTE_MOVIE, LEAVING_SEQ)
 
     def test_outside_files_listed_by_folder_parts(self):
         """PF-W8: a sibling folder named like the .blend's folder plus '2' is outside it; the inside file is not listed."""
@@ -162,17 +176,16 @@ class TestFarmVersion:
 
 
 class TestAfterPacking:
-    @pytest.mark.parametrize('size, codes', [
-        (10 * GIB, []),
-        (11 * GIB, ['PF-E10']),
-    ], ids=['10-GiB', 'over-10-GiB'])
-    def test_packed_copy_size_limit(self, size, codes):
-        """PF-E10: a packed copy over 10 GiB (MAX_BLEND_FILE_SIZE) blocks the send."""
+    @pytest.mark.parametrize('size, zipped, text', [
+        (10 * GIB, False, None),
+        (11 * GIB, False, "The packed file is 11.0 GiB; the manager takes up to 10 GiB."),
+        (11 * GIB, True, "The zip of the project folder is 11.0 GiB; the manager takes up to 10 GiB."),
+    ], ids=['10-GiB', 'over-10-GiB', 'zip-over-10-GiB'])
+    def test_upload_size_limit(self, size, zipped, text):
+        """PF-E10 / BA-ZIP-4: a packed copy, or the zip sent in its place, over 10 GiB blocks the send."""
         found = preflight.pack_findings({'refused': [], 'scene': "Scene", 'leftover': []}, size,
-                                        scene_facts(), send_plan())
-        assert [f.code for f in found] == codes
-        if codes:
-            assert found[0].text == "The packed file is 11.0 GiB; the manager takes up to 10 GiB."
+                                        scene_facts(), send_plan(), zipped=zipped)
+        assert [f.text for f in found] == ([text] if text else [])
 
     def test_new_leftovers_warn_once_without_repeating_pf_w2(self):
         """PF-W6 / BA-PF-4: leftovers the first check listed (same path after normpath) are not repeated."""
@@ -183,3 +196,35 @@ class TestAfterPacking:
         found = preflight.pack_findings(report, 1024, scene_facts(unpackable=(SEQUENCE,)), send_plan())
         assert [(f.code, f.level, f.text) for f in found] == [('PF-W6', 'warning', "1 more files could not be packed.")]
         assert found[0].items == (FileItem(volume, 'volume', "only the first frame would be packed"),)
+
+    def test_pf_w6_skips_what_the_zip_handled_and_marks_outside_files(self):
+        """PF-W6 / BA-ZIP-2: a new leftover the zip step zipped or listed is not repeated; one outside the project
+        folder gets 'outside the project folder' added to its reason, one stored by an absolute path says so."""
+        zipped = os.path.join(PROJECT_DIR, "smoke", "s_0001.vdb")
+        outside = os.path.join(os.path.dirname(PROJECT_DIR), "other", "s_0001.vdb")
+        absolute = os.path.join(PROJECT_DIR, "strips", "a.png")
+        report = {'refused': [], 'scene': "Scene",
+                  'leftover': [leftover(zipped, 'volume'), leftover(outside, 'volume'),
+                               leftover(absolute, 'strip', absolute)]}
+        found = preflight.pack_findings(report, 1024, scene_facts(), send_plan(), handled={path_key(zipped)})
+        assert [f.code for f in found] == ['PF-W6']
+        assert found[0].items == (
+            FileItem(outside, 'volume', "only the first frame would be packed; outside the project folder"),
+            FileItem(absolute, 'strip', "could not be packed; absolute path"))
+
+    def test_zip_findings_list_left_out_files_not_already_missing(self):
+        """BA-ZIP-3 / BA-PK-1: files the zip left out are listed under PF-W2 with their reason (not a file PF-W1
+        already listed as missing), then the first check's in-folder files the zip does not carry as "not zipped";
+        a cut child list adds its own PF-W2, so the send pauses for Send anyway."""
+        link = FileItem(os.path.join(PROJECT_DIR, "cache", "jump"), 'cache', "link")
+        gone = FileItem(MISSING.path, 'image', "missing")
+        selection = zip_package.Selection("shot.blend", skipped=[link, gone])
+        facts = scene_facts(missing_files=(MISSING,), unpackable=(SEQUENCE,))
+        found = preflight.zip_findings(selection, facts, truncated=True)
+        assert [(f.code, f.level) for f in found] == [('PF-W2', 'warning')] * 2
+        assert found[0].items == (link, FileItem(SEQUENCE.path, 'image', "not zipped"))
+        assert found[0].text == "2 files cannot be packed or zipped; they will be missing on the farm."
+        assert found[1].text == ("The packed copy's list of files that stay outside it was cut at 500; more files "
+                                 "may be missing on the farm.")
+        clean = zip_package.Selection("shot.blend", skipped=[gone], handled={path_key(SEQUENCE.path)})
+        assert preflight.zip_findings(clean, facts) == []

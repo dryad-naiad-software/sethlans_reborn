@@ -12,8 +12,11 @@ session and the file on disk are never changed:
 - ``run_child``: stdout and stderr go to ``pack.log`` in the work folder
   (never an undrained pipe); killed after 15 minutes or at once on cancel.
 - ``read_report``: the report must be a JSON object with exactly the keys
-  ``blender``, ``scene``, ``pack_errors``, ``leftover``, ``refused``, of the
-  right types, at most 500 entries per list and 1024 characters per string.
+  ``blender``, ``scene``, ``pack_errors``, ``leftover``, ``refused``,
+  ``truncated``, of the right types, at most 500 entries per list and 1024
+  characters per string; each leftover exactly ``path``, ``kind``, ``raw``,
+  ``library`` (texts), ``sequence`` (``""``, ``"image"``, ``"frame"``) and
+  ``tree`` (a boolean).
 - ``check_output``: the copy exists, is not empty and starts with a
   ``.blend`` magic (``BLENDER``, gzip, zstd).
 - Work folders are ``<user folder>/outbox/<uuid4 hex>/``: removed when the
@@ -45,8 +48,9 @@ MAX_ENTRIES = 500
 MAX_CHARS = 1024
 MAX_REPORT_BYTES = 4 * 1024 * 1024
 LOG_TAIL_LINES = 20
-REPORT_KEYS = frozenset({'blender', 'scene', 'pack_errors', 'leftover', 'refused'})
-LEFTOVER_KEYS = frozenset({'path', 'kind'})
+REPORT_KEYS = frozenset({'blender', 'scene', 'pack_errors', 'leftover', 'refused', 'truncated'})
+LEFTOVER_KEYS = frozenset({'path', 'kind', 'raw', 'library', 'sequence', 'tree'})
+SEQUENCE_RULES = frozenset({'', 'image', 'frame'})
 KIND_RE = re.compile(r"[a-z_]{1,32}")
 BLEND_MAGICS = (b"BLENDER", b"\x1f\x8b", b"\x28\xb5\x2f\xfd")
 OUTBOX = "outbox"
@@ -225,7 +229,10 @@ def _str_list(value):
 
 def _leftover_ok(entry):
     return (isinstance(entry, dict) and set(entry) == LEFTOVER_KEYS and _short_str(entry['path'])
-            and isinstance(entry['kind'], str) and KIND_RE.fullmatch(entry['kind']) is not None)
+            and isinstance(entry['kind'], str) and KIND_RE.fullmatch(entry['kind']) is not None
+            and _short_str(entry['raw']) and _short_str(entry['library'])
+            and isinstance(entry['sequence'], str) and entry['sequence'] in SEQUENCE_RULES
+            and isinstance(entry['tree'], bool))
 
 
 def check_report(data):
@@ -238,6 +245,8 @@ def check_report(data):
         return "the report's 'blender' or 'scene' is not a short text"
     if not _str_list(data['pack_errors']) or not _str_list(data['refused']):
         return "the report's 'pack_errors' or 'refused' is not a list of short texts"
+    if not isinstance(data['truncated'], bool):
+        return "the report's 'truncated' is not true or false"
     leftover = data['leftover']
     if not isinstance(leftover, list) or len(leftover) > MAX_ENTRIES or not all(_leftover_ok(e) for e in leftover):
         return "the report's 'leftover' is not a list of path and kind entries"
