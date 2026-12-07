@@ -11,6 +11,10 @@ through ``check_phase_flags``; each must come before the Zen tokens:
 * ``-RenderOffscreen``: warm-up and render exactly once; never the prep
   commandlet (it has no Slate app);
 * ``-UDPMESSAGING_TRANSPORT_ENABLE=0``: every launch exactly once;
+* ``-DisablePlugins=SethlansUnreal`` (UP-MW-1): every launch exactly once,
+  and no other token may contain ``disableplugins=``: UE reads only the
+  first match anywhere in its command line, so a second token, or a path
+  holding the word, would decide which plugins stay off;
 * ``-dx12`` and ``-graphicsadapter=<N>``: warm-up and render exactly once
   each, ``N`` an integer 0-63 made by the worker (the chosen card's DXGI
   index, ``adapter_choice``); never the prep. ``-dx12`` is always passed on
@@ -37,6 +41,7 @@ ADAPTER_PREFIX = '-graphicsadapter'
 MAX_ADAPTER = 63
 _ADAPTER = re.compile(r'-graphicsadapter=(0|[1-9][0-9]?)', re.ASCII)
 STEERING = ('graphicsadapter=', 'gpupreference=')
+PLUGIN_WORD = 'disableplugins='
 AUDIO_NAMES = tuple(flag.split('=', 1)[0].lower() for flag in farm_defaults.AUDIO_FLAGS)
 
 
@@ -70,6 +75,17 @@ def _check_network(args: Sequence[str], first_zen: int) -> None:
         found = positions(args, lambda t: t.lower().startswith(name))
         if len(found) != 1 or args[found[0]] != flag or not found[0] < first_zen:
             raise CommandError(f"every launch must carry {flag} exactly once, before the Zen tokens")
+
+
+def _check_plugins(args: Sequence[str], first_zen: int) -> None:
+    """UP-MW-1: one ``-DisablePlugins=`` token, the worker's own, before the Zen tokens."""
+    flag = farm_defaults.PLUGIN_FLAGS[0]
+    found = positions(args, lambda t: isinstance(t, str) and PLUGIN_WORD in t.lower())
+    if len(found) != 1 or args[found[0]] != flag or not found[0] < first_zen:
+        good = next((i for i in found if args[i] == flag and i < first_zen), None)
+        named = ''.join(f"; token {i}: {args[i][:80]!r}" for i in found if i != good)
+        raise CommandError(f"every launch must carry {flag} exactly once, before the Zen tokens, "
+                           f"and no other token may contain {PLUGIN_WORD!r} (found {len(found)}){named}")
 
 
 def _check_adapter(args: Sequence[str], phase: str, first_zen: int) -> None:
@@ -111,8 +127,10 @@ def check_audio_flags(args: Sequence[str], audio: bool, first_zen: int) -> None:
 
 
 def check_phase_flags(args: Sequence[str], phase: Optional[str], first_zen: int) -> None:
-    """The network switch and the adapter-steering rule always; with ``phase`` also the headless and adapter rules."""
+    """The network switch, the plugin switch and the adapter-steering rule always; with ``phase`` also the
+    headless and adapter rules."""
     _check_network(args, first_zen)
+    _check_plugins(args, first_zen)
     _check_steering(args)
     if phase is not None:
         _check_headless(args, phase, first_zen)

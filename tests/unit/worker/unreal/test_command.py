@@ -20,10 +20,11 @@ DPCVARS = ('-DPCVars=gc.TimeBetweenPurgingPendingKillObjects=4,Constraints.NewEv
 ZEN = [r'-ZenDataPath=D:\uecache\zen\data', r'-LocalDataCachePath=D:\uecache\zen\fs', '-SharedDataCachePath=None',
        '-ini:Engine:[Zen.AutoLaunch]:DesiredPort=8668,[Zen.AutoLaunch]:RemoteNetworkService=None']
 NET = '-UDPMESSAGING_TRANSPORT_ENABLE=0'
-TAIL = [NET] + ZEN + ['-notraceserver', DPCVARS]
+PLUGINS = '-DisablePlugins=SethlansUnreal'   # UP-MW-1
+TAIL = [NET, PLUGINS] + ZEN + ['-notraceserver', DPCVARS]
 HEADLESS = '-RenderOffscreen'
 ADAPTER = ['-dx12', '-graphicsadapter=1']   # the chosen card's DXGI index (FR-CU-2)
-CARD_TAIL = [NET] + ADAPTER + TAIL[1:]
+CARD_TAIL = [NET, PLUGINS] + ADAPTER + TAIL[2:]
 
 
 @pytest.fixture()
@@ -44,7 +45,7 @@ def test_render_golden(ctx):
 def test_pilot_render_carries_literal_csv_tokens_before_zen(ctx):
     launch = command.build_render(ctx, UPROJECT, MAP, QUEUE, JOB + r'\logs\render.1.log', MERGED, pilot_launch=True)
     args = list(launch.args)
-    assert args[-12:] == [HEADLESS, NET] + ADAPTER + ['-csvCaptureFrames=5000000', '-csvGpuStats'] + TAIL[1:]
+    assert args[-13:] == [HEADLESS, NET, PLUGINS] + ADAPTER + ['-csvCaptureFrames=5000000', '-csvGpuStats'] + TAIL[2:]
 
 
 def test_prep_golden(ctx):
@@ -223,3 +224,54 @@ def test_every_launch_disables_udp_messaging(ctx):
                 command.build_prep(ctx, UPROJECT, JOB + r'\s.py', JOB + r'\l.log', JOB + r'\p.json', MERGED))
     for launch in launches:
         assert launch.args.count(NET) == 1 and farm_defaults.NETWORK_FLAGS == (NET,)
+
+
+def _every_launch_kind(ctx):
+    log, script, params = JOB + r'\l.log', JOB + r'\s.py', JOB + r'\p.json'
+    return {'prep': command.build_prep(ctx, UPROJECT, script, log, params, MERGED),
+            'warmup': command.build_warmup(ctx, UPROJECT, script, log, params, MERGED),
+            'render': command.build_render(ctx, UPROJECT, MAP, QUEUE, log, MERGED),
+            'pilot': command.build_render(ctx, UPROJECT, MAP, QUEUE, log, MERGED, pilot_launch=True),
+            'audio': command.build_render(ctx, UPROJECT, MAP, QUEUE, log, MERGED, audio=True)}
+
+
+def test_every_launch_kind_disables_the_sethlans_plugin_exactly_once(ctx):
+    """UP-MW-1 (test 7w): prep, warm-up, render, pilot and audio launches carry the one plugin token."""
+    assert farm_defaults.PLUGIN_FLAGS == (PLUGINS,)
+    for kind, launch in _every_launch_kind(ctx).items():
+        args = list(launch.args)
+        assert [t for t in args if 'disableplugins=' in t.lower()] == [PLUGINS], kind
+        assert args.index(NET) < args.index(PLUGINS) < args.index(ZEN[0]), kind
+
+
+def _set_abslog(args, token):
+    args[next(i for i, t in enumerate(args) if t.startswith('-abslog='))] = token
+
+
+@pytest.mark.parametrize('mutate', [
+    lambda a: a.remove(PLUGINS),
+    lambda a: a.insert(3, PLUGINS),                                              # twice
+    lambda a: a.insert(3, '-DisablePlugins=OtherPlugin'),                        # a second token
+    lambda a: a.insert(a.index(PLUGINS) + 1, '-DisablePlugins=OtherPlugin'),     # a second token after it
+    lambda a: a.__setitem__(a.index(PLUGINS), '-disableplugins=SethlansUnreal'),  # other spelling
+    lambda a: a.__setitem__(a.index(PLUGINS), '-DisablePlugins=OtherPlugin'),    # another value
+    lambda a: _set_abslog(a, r'-abslog=D:\uecache\j\x-DisablePlugins=y\l.log'),  # the word in a path
+    lambda a: a.insert(a.index('-notraceserver'), a.pop(a.index(PLUGINS))),      # after the Zen tokens
+])
+def test_validate_args_enforces_the_plugin_switch(ctx, mutate):
+    """UP-MW-1 (test 7w): UE reads only the first DisablePlugins=, so any second token is refused."""
+    args = _render_args(ctx)
+    command.validate_args(args, ctx, phase='render')
+    mutate(args)
+    with pytest.raises(CommandError, match='no other token may contain') as err:
+        command.validate_args(args, ctx, phase='render')
+    offenders = [t for t in args if 'disableplugins=' in t.lower() and t != PLUGINS]
+    if offenders:   # the message names each offending token's text
+        assert all(repr(t[:80]) in str(err.value) for t in offenders)
+
+
+def test_a_caller_path_holding_the_plugin_word_is_refused_at_build(ctx):
+    """UP-MW-1: a launch whose own paths would shadow the worker's -DisablePlugins= token is never built."""
+    uproject = r'D:\uecache\w\0123456789abcdef1a2b3c4d-s0\x-DisablePlugins=None\P.uproject'
+    with pytest.raises(CommandError, match='no other token may contain'):
+        command.build_prep(ctx, uproject, JOB + r'\s.py', JOB + r'\l.log', JOB + r'\p.json', MERGED)
