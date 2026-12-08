@@ -7,9 +7,10 @@
 
     {"schema": 1, "ue": "5.8.4",
      "names": {"unreal" | "static" | "properties" | "members":
-               {name: {"used_by": ["scripts", "stubs"], "source": "...", "unreal": "..."}}}}
+               {name: {"used_by": ["scripts", "stubs", "fixtures"], "source": "...", "unreal": "..."}}}}
 
-* ``used_by``: the worker's UE-side scripts (``extract_names.py``) and/or the unit tests' ``unreal`` stubs;
+* ``used_by``: the worker's UE-side scripts (``extract_names.py``), the unit tests' ``unreal`` stubs and/or the
+  plugin's in-editor test fixtures, in that order;
 * ``source``: where UE 5.8.4's source declares the name (``check_source.py``);
 * ``unreal``: what a real UE 5.8.4 reported for it (``verify_in_unreal.py``, merged with ``merge_ue_report``).
 
@@ -36,16 +37,16 @@ def save(path, data):
     Path(path).write_text(json.dumps(data, indent=1, sort_keys=False) + "\n", encoding="utf-8")
 
 
-def update(path, scripts, stubs):
-    """``scripts`` / ``stubs``: ``{category: [names]}``; returns the names that still need evidence."""
+def update(path, scripts, stubs, fixtures=None):
+    """``scripts`` / ``stubs`` / ``fixtures``: ``{category: [names]}``; returns the names that still need evidence."""
     data = load(path)
+    users = (("scripts", scripts), ("stubs", stubs), ("fixtures", fixtures or {}))
     for category in CATEGORIES:
         old = data["names"].get(category, {})
         new = {}
-        for name in sorted(set(scripts.get(category, ())) | set(stubs.get(category, ()))):
+        for name in sorted(set().union(*(set(names.get(category, ())) for _who, names in users))):
             entry = dict(old.get(name, {"source": "", "unreal": ""}))
-            entry["used_by"] = [who for who, names in (("scripts", scripts), ("stubs", stubs))
-                                if name in names.get(category, ())]
+            entry["used_by"] = [who for who, names in users if name in names.get(category, ())]
             new[name] = entry
         data["names"][category] = new
     save(path, data)

@@ -85,3 +85,29 @@ def test_only_scripts_that_import_unreal_are_read_and_own_names_are_skipped(tmp_
             return edits.EditsError, edits.helper
     ''', other='def f(x):\n    return x.get_editor_property("never")\n')
     assert scripts == ['script.py'] and found['members'] == [] and found['properties'] == []
+
+
+def test_regex_names_are_not_unreal_names(tmp_path):
+    """Issue #283: the list holds only Unreal names; ``re`` and its pattern/match attributes are Python's."""
+    (tmp_path / 'script.py').write_text(textwrap.dedent('''
+        import unreal
+        import re
+        PAT = re.compile(r"x")
+
+        def run(s):
+            PAT.fullmatch(s)
+            return PAT.pattern, unreal.Foo
+        '''), encoding='utf-8')
+    found, _ = extract_names.extract(tmp_path)
+    assert found['unreal'] == ['Foo']
+    assert not {'compile', 'fullmatch', 'pattern'} & set(found['members'])
+
+
+def test_regex_like_names_on_other_objects_are_still_listed(tmp_path):
+    """Issue #283: the regex exclusion must not hide an Unreal member with the same name."""
+    found, _ = names_of(tmp_path, '''
+        seq = unreal.load_asset("x")
+        seq.start
+        seq.flags
+    ''')
+    assert {'start', 'flags'} <= set(found['members'])

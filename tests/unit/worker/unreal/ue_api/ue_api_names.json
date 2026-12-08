@@ -24,7 +24,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: AssetToolsHelpers",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "DirectoryPath": {
@@ -40,7 +41,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: EditorAssetLibrary",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "Exporter": {
@@ -62,7 +64,8 @@
     "source": "FFrameRate Source/Runtime/CoreUObject/Public/UObject/NoExportTypes.h:2175",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: FrameRate",
     "used_by": [
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "FrameTime": {
@@ -84,7 +87,15 @@
     "source": "ULevelEditorSubsystem Source/Editor/LevelEditor/Public/LevelEditorSubsystem.h:37",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: LevelEditorSubsystem",
     "used_by": [
-     "scripts"
+     "scripts",
+     "fixtures"
+    ]
+   },
+   "LevelSequence": {
+    "source": "ULevelSequence Source/Runtime/LevelSequence/Public/LevelSequence.h:22",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: LevelSequence",
+    "used_by": [
+     "fixtures"
     ]
    },
    "LevelSequenceEditorBlueprintLibrary": {
@@ -92,6 +103,13 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: LevelSequenceEditorBlueprintLibrary",
     "used_by": [
      "scripts"
+    ]
+   },
+   "LevelSequenceFactoryNew": {
+    "source": "ULevelSequenceFactoryNew Plugins/MovieScene/LevelSequenceEditor/Source/LevelSequenceEditor/Private/Factories/LevelSequenceFactoryNew.h:11",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: LevelSequenceFactoryNew",
+    "used_by": [
+     "fixtures"
     ]
    },
    "MovieGraphApplyCVarPresetNode": {
@@ -115,7 +133,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphAudioOutputNode",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "MovieGraphCameraSettingNode": {
@@ -130,7 +149,15 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphConfig",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
+    ]
+   },
+   "MovieGraphConfigFactory": {
+    "source": "UMovieGraphConfigFactory Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineEditor/Public/Graph/MovieGraphConfigFactory.h:12",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphConfigFactory",
+    "used_by": [
+     "fixtures"
     ]
    },
    "MovieGraphDeferredRenderPassNode": {
@@ -145,7 +172,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphFileOutputNode",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "MovieGraphGlobalGameOverridesNode": {
@@ -185,7 +213,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphImageSequenceOutputNode_PNG",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "MovieGraphLibrary": {
@@ -208,7 +237,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphNode",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "MovieGraphRenderLayerNode": {
@@ -282,6 +312,13 @@
      "stubs"
     ]
    },
+   "MoviePipelineConfigMode": {
+    "source": "EMoviePipelineConfigMode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:63",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineConfigMode",
+    "used_by": [
+     "fixtures"
+    ]
+   },
    "MoviePipelineConsoleVariableSetting": {
     "source": "UMoviePipelineConsoleVariableSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineSettings/Public/MoviePipelineConsoleVariableSetting.h:17",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineConsoleVariableSetting",
@@ -290,12 +327,20 @@
      "stubs"
     ]
    },
+   "MoviePipelineDeferredPassBase": {
+    "source": "UMoviePipelineDeferredPassBase Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/MoviePipelineDeferredPasses.h:55",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineDeferredPassBase",
+    "used_by": [
+     "fixtures"
+    ]
+   },
    "MoviePipelineExecutorJob": {
     "source": "UMoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:362",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "MoviePipelineGameOverrideSetting": {
@@ -319,7 +364,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineImageSequenceOutput_PNG",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "MoviePipelineOutputBase": {
@@ -335,7 +381,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineOutputSetting",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "MoviePipelinePrimaryConfig": {
@@ -343,7 +390,15 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelinePrimaryConfig",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
+    ]
+   },
+   "MoviePipelinePrimaryConfigFactory": {
+    "source": "UMoviePipelinePrimaryConfigFactory Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineEditor/Public/MoviePipelineConfigFactory.h:11",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelinePrimaryConfigFactory",
+    "used_by": [
+     "fixtures"
     ]
    },
    "MoviePipelineQueue": {
@@ -351,7 +406,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineQueue",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "MoviePipelineRenderPass": {
@@ -444,7 +500,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: Paths",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "SoftObjectPath": {
@@ -452,7 +509,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: SoftObjectPath",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "SoundExporterWAV": {
@@ -497,7 +555,8 @@
     "source": "Python function Plugins/Experimental/PythonScriptPlugin/Source/PythonScriptPlugin/Private/PyEditor.cpp:206",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method",
     "used_by": [
-     "scripts"
+     "scripts",
+     "fixtures"
     ]
    },
    "load_asset": {
@@ -513,7 +572,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "log_error": {
@@ -528,6 +588,13 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method",
     "used_by": [
      "scripts"
+    ]
+   },
+   "new_object": {
+    "source": "Python function Plugins/Experimental/PythonScriptPlugin/Source/PythonScriptPlugin/Private/PyCore.cpp:2072",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method",
+    "used_by": [
+     "fixtures"
     ]
    },
    "register_slate_post_tick_callback": {
@@ -559,7 +626,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method_with_closure",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "EditorAssetLibrary.does_directory_exist": {
@@ -567,7 +635,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method_with_closure",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "EditorAssetLibrary.duplicate_asset": {
@@ -582,7 +651,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method_with_closure",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "EditorAssetLibrary.save_loaded_asset": {
@@ -590,7 +660,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method_with_closure",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "Exporter.run_asset_export_task": {
@@ -660,6 +731,20 @@
     "used_by": [
      "scripts",
      "stubs"
+    ]
+   },
+   "MoviePipelineConfigMode.BASIC": {
+    "source": "enum value on MoviePipelineConfigMode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:73",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineConfigMode",
+    "used_by": [
+     "fixtures"
+    ]
+   },
+   "MoviePipelineConfigMode.PRESET": {
+    "source": "enum value on MoviePipelineConfigMode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:67",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineConfigMode",
+    "used_by": [
+     "fixtures"
     ]
    },
    "MoviePipelineTextureStreamingMethod.DISABLED": {
@@ -738,6 +823,13 @@
     "used_by": [
      "scripts",
      "stubs"
+    ]
+   },
+   "Paths.get_project_file_path": {
+    "source": "function on Paths Source/Runtime/Engine/Classes/Kismet/BlueprintPathsLibrary.h:390",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method_with_closure",
+    "used_by": [
+     "fixtures"
     ]
    },
    "Paths.project_config_dir": {
@@ -1192,7 +1284,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalOutputSettingNode, MoviePipelineOutputSetting",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    }
   },
@@ -1202,7 +1295,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineQueue, MoviePipelineQueue",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "author": {
@@ -1219,11 +1313,19 @@
      "scripts"
     ]
    },
+   "copy_from": {
+    "source": "function on MoviePipelineConfigBase Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineConfigBase.h:42; function on MoviePipelineQueue Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:856",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelinePrimaryConfig, MoviePipelinePrimaryConfig, MoviePipelineQueue",
+    "used_by": [
+     "fixtures"
+    ]
+   },
    "create_asset": {
     "source": "enum value on AssetClassAction Source/Developer/AssetTools/Public/IAssetTools.h:53; function on MigrationOptions Source/Developer/AssetTools/Public/IAssetTools.h:348",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: AssetTools",
     "used_by": [
-     "scripts"
+     "scripts",
+     "fixtures"
     ]
    },
    "denominator": {
@@ -1259,7 +1361,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelinePrimaryConfig, MoviePipelinePrimaryConfig",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "find_setting_by_class": {
@@ -1328,7 +1431,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphConfig, MovieGraphConfig",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "get_class": {
@@ -1345,6 +1449,20 @@
     "used_by": [
      "scripts",
      "stubs"
+    ]
+   },
+   "get_config_mode": {
+    "source": "function on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:538",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
+    "used_by": [
+     "fixtures"
+    ]
+   },
+   "get_configuration": {
+    "source": "function on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:528",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
+    "used_by": [
+     "fixtures"
     ]
    },
    "get_console_variables": {
@@ -1395,6 +1513,20 @@
      "stubs"
     ]
    },
+   "get_graph_preset": {
+    "source": "function on MoviePipelineExecutorShot Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:182; function on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:600",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
+    "used_by": [
+     "fixtures"
+    ]
+   },
+   "get_jobs": {
+    "source": "function on MoviePipelineQueue Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:833",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineQueue, MoviePipelineQueue",
+    "used_by": [
+     "fixtures"
+    ]
+   },
    "get_keys": {
     "source": "function on MovieSceneScriptingActorReferenceChannel Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Private/KeysAndChannels/MovieSceneScriptingActorReference.h:102; function on MovieSceneScriptingBoolChannel Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Private/KeysAndChannels/MovieSceneScriptingBool.h:98; function on MovieSceneScriptingByteChannel Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Private/KeysAndChannels/MovieSceneScriptingByte.h:101",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieSceneScriptingFloatChannel, MovieSceneScriptingActorReferenceChannel",
@@ -1416,7 +1548,15 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphConfig, MovieGraphConfig",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
+    ]
+   },
+   "get_output_node": {
+    "source": "function on MovieGraphConfig Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/MovieGraphConfig.h:737",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphConfig, MovieGraphConfig",
+    "used_by": [
+     "fixtures"
     ]
    },
    "get_path_name": {
@@ -1424,7 +1564,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: AssetExportTask, AssetExportTask, AssetRegistryHelpers",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "get_play_until_finished": {
@@ -1449,6 +1590,13 @@
     "used_by": [
      "scripts",
      "stubs"
+    ]
+   },
+   "get_preset_origin": {
+    "source": "function on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:512",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
+    "used_by": [
+     "fixtures"
     ]
    },
    "get_row_index": {
@@ -1522,6 +1670,13 @@
      "stubs"
     ]
    },
+   "insert_before": {
+    "source": "function on MovieGraphConfig Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/MovieGraphConfig.h:703; enum value on ShapeAddMode Source/Editor/ComponentVisualizers/Public/SplineGeneratorPanel.h:41",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphConfig, MovieGraphConfig",
+    "used_by": [
+     "fixtures"
+    ]
+   },
    "is_active": {
     "source": "function on MovieSceneSection Source/Runtime/MovieScene/Public/MovieSceneSection.h:596; property on MovieSceneSection Source/Runtime/MovieScene/Public/MovieSceneSection.h:827; enum value on ChaosVDMidPhaseFlags Source/Runtime/Experimental/ChaosVisualDebugger/Public/DataWrappers/ChaosVDCollisionDataWrappers.h:316",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieSceneCinematicShotSection, MovieSceneAudioSection, MovieSceneMediaSection",
@@ -1557,7 +1712,8 @@
     "source": "property on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:687",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
     "used_by": [
-     "scripts"
+     "scripts",
+     "fixtures"
     ]
    },
    "load_level": {
@@ -1571,14 +1727,16 @@
     "source": "property on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:695; enum value on MovieGraphContainerType Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/MovieGraphCommon.h:51; enum value on PropertyBagContainerType Source/Runtime/CoreUObject/Public/StructUtils/PropertyBag.h:52",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
     "used_by": [
-     "scripts"
+     "scripts",
+     "fixtures"
     ]
    },
    "name": {
     "source": "property on MoviePipelinePostProcessPass Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/MoviePipelineDeferredPasses.h:33; property on MoviePipelineSidecarCamera Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:39; property on MoviePipelinePassIdentifier Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MovieRenderPipelineDataTypes.h:139",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphAspectRatioAdaptBehavior, MovieGraphSequenceRangeType, MovieGraphSetCVarValueNode",
     "used_by": [
-     "scripts"
+     "scripts",
+     "fixtures"
     ]
    },
    "named_resolution_from_size": {
@@ -1586,6 +1744,13 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphLibrary, MovieGraphLibrary",
     "used_by": [
      "scripts"
+    ]
+   },
+   "new_level": {
+    "source": "function on EditorLevelLibrary Plugins/Editor/EditorScriptingUtilities/Source/EditorScriptingUtilities/Public/EditorLevelLibrary.h:255; function on LevelEditorSubsystem Source/Editor/LevelEditor/Public/LevelEditorSubsystem.h:146",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: LevelEditorSubsystem, LevelEditorSubsystem",
+    "used_by": [
+     "fixtures"
     ]
    },
    "numerator": {
@@ -1669,7 +1834,22 @@
     "source": "property on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:691; property on SequencerExportFBXParams Plugins/MovieScene/SequencerScripting/Source/SequencerScriptingEditor/Public/SequencerTools.h:94; property on MovieSceneBindingProxy Source/Runtime/MovieScene/Public/MovieSceneBindingProxy.h:55",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
     "used_by": [
-     "scripts"
+     "scripts",
+     "fixtures"
+    ]
+   },
+   "set_config_mode": {
+    "source": "function on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:547",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
+    "used_by": [
+     "fixtures"
+    ]
+   },
+   "set_configuration": {
+    "source": "function on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:534; function on MoviePipelineQueueEngineSubsystem Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueueEngineSubsystem.h:98",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
+    "used_by": [
+     "fixtures"
     ]
    },
    "set_disabled": {
@@ -1680,19 +1860,28 @@
      "stubs"
     ]
    },
+   "set_display_rate": {
+    "source": "function on MovieSceneSequenceExtensions Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Public/ExtensionLibraries/MovieSceneSequenceExtensions.h:106",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: LevelSequence, LevelSequence",
+    "used_by": [
+     "fixtures"
+    ]
+   },
    "set_editor_property": {
     "source": "Python method Plugins/Experimental/PythonScriptPlugin/Source/PythonScriptPlugin/Private/PyWrapperObject.cpp:1133; function on SystemLibrary Source/Runtime/Engine/Classes/Kismet/KismetSystemLibrary.h:2108",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: AssetExportTask, AssetExportTask, AssetRegistryHelpers",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "set_graph_preset": {
     "source": "function on MoviePipelineExecutorShot Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:195; function on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:613",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
     "used_by": [
-     "scripts"
+     "scripts",
+     "fixtures"
     ]
    },
    "set_is_enabled": {
@@ -1703,11 +1892,26 @@
      "stubs"
     ]
    },
+   "set_playback_end": {
+    "source": "function on MovieSceneSequenceExtensions Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Public/ExtensionLibraries/MovieSceneSequenceExtensions.h:227",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: LevelSequence, LevelSequence",
+    "used_by": [
+     "fixtures"
+    ]
+   },
+   "set_playback_start": {
+    "source": "function on MovieSceneSequenceExtensions Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Public/ExtensionLibraries/MovieSceneSequenceExtensions.h:209",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: LevelSequence, LevelSequence",
+    "used_by": [
+     "fixtures"
+    ]
+   },
    "set_preset_origin": {
     "source": "function on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:504",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
     "used_by": [
-     "scripts"
+     "scripts",
+     "fixtures"
     ]
    },
    "start_frame_offset": {
