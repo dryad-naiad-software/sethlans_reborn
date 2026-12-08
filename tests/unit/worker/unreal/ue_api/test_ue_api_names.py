@@ -15,6 +15,7 @@ from tools.ue_api import extract_names, names_file
 DATA = names_file.load(extract_names.DATA_FILE)
 USED, SCRIPTS = extract_names.extract()
 STUBS = stub_names()
+FIXTURES, FIXTURE_SCRIPTS = extract_names.extract(extract_names.FIXTURES_DIR)
 
 
 def test_every_ue_script_is_scanned():
@@ -39,9 +40,22 @@ def test_the_stubs_expose_only_listed_names(category):
     assert not missing, f"the stub exposes names not on the verified list: {missing}"
 
 
+def test_the_fixtures_are_scanned():
+    """Issue #283: every Unreal name used is verified in real Unreal, so the plugin fixture must be scanned."""
+    assert FIXTURE_SCRIPTS == ['make_project.py']
+    assert FIXTURES['dynamic'] == []
+
+
+@pytest.mark.parametrize('category', names_file.CATEGORIES)
+def test_the_fixtures_use_only_listed_names(category):
+    """Issue #283: a name the plugin's in-editor fixture uses must be on the list verified in real Unreal."""
+    missing = set(FIXTURES[category]) - names_file.names(DATA, category)
+    assert not missing, f"not on the verified list (run python -m tools.ue_api.extract_names --write): {missing}"
+
+
 @pytest.mark.parametrize('category', names_file.CATEGORIES)
 def test_the_list_holds_only_names_in_use(category):
-    assert names_file.names(DATA, category) == set(USED[category]) | set(STUBS[category])
+    assert names_file.names(DATA, category) == set(USED[category]) | set(STUBS[category]) | set(FIXTURES[category])
 
 
 VERIFY_HOWTO = ("not yet confirmed by a real UE 5.8.4 run: on a machine with UE, run the PythonScript commandlet "

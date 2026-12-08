@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Every Unreal Python name the worker's UE-side scripts use, found with ``ast`` (issue #283).
 
+The list also holds the names used by the plugin's in-editor test fixtures (``FIXTURES_DIR``).
+
 Unreal's Python names are not its C++ names (a ``ScriptName`` renames a class), so every name the scripts use is
 listed here mechanically and checked against UE (``verify_in_unreal.py``) and its source. ``extract()`` returns:
 
@@ -12,7 +14,8 @@ listed here mechanically and checked against UE (``verify_in_unreal.py``) and it
   that passes its argument on to one (found by a fixpoint, so ``override(node, "x", v)`` gives ``x`` and
   ``override_x``), resolved through literals, f-strings, ``"prefix" + name``, module constants and loop targets;
 * ``members``: attributes and methods read or set on other objects (struct fields, sections, tracks, ...), less
-  Python's own (``str``/``list``/``dict``/``set``/``tuple`` and the module loader) and the scripts' own names;
+  Python's own (``str``/``list``/``dict``/``set``/``tuple`` and the module loader), the scripts' own names, and
+  attributes read on standard-library modules (including ``re``) or on module-level names bound to ``re.compile(...)``;
 * ``dynamic``: what could not be resolved (``file:line``); the tests require none.
 
 From the repository root, ``python -m tools.ue_api.extract_names`` prints the names; ``--write`` refreshes the test
@@ -29,8 +32,9 @@ from tools.ue_api.resolve import Resolver, module_constants
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = ROOT / "worker" / "sethlans_worker_agent" / "unreal_executor" / "ue_scripts"
+FIXTURES_DIR = ROOT / "tests" / "unreal_plugin" / "in_editor"
 DATA_FILE = ROOT / "tests" / "unit" / "worker" / "unreal" / "ue_api" / "ue_api_names.json"
-STDLIB = {"json", "os", "sys", "time", "math", "importlib"}
+STDLIB = {"json", "os", "sys", "time", "math", "importlib", "re"}
 PYTHON_NAMES = set().union(*(dir(t) for t in (str, list, dict, set, tuple))) | {"loader", "exec_module"}
 BASE_HELPERS = {"get_editor_property": {(0, "")}, "set_editor_property": {(0, "")}}
 
@@ -128,8 +132,8 @@ def _base(node):
 class _Reader:
     """Records one ``obj.name`` read in the scope of one function (its aliases and loop targets)."""
 
-    def __init__(self, own, out, consts, func, aliases):
-        self.own, self.out, self.aliases = own, out, aliases
+    def __init__(self, own, out, consts, func, aliases, regex=frozenset()):
+        self.own, self.out, self.aliases, self.regex = own, out, aliases, regex
         self.resolver = Resolver(consts, func)
 
     def read(self, obj, name):
@@ -137,7 +141,8 @@ class _Reader:
             self.out["unreal"].add(name)
         elif _unreal_class(obj, self.aliases):
             self.out["static"].add(f"{_unreal_class(obj, self.aliases)}.{name}")
-        elif _base(obj) not in STDLIB | {"self"} and not name.startswith("__") and name not in PYTHON_NAMES | self.own:
+        elif (_base(obj) not in STDLIB | self.regex | {"self"} and not name.startswith("__")
+              and name not in PYTHON_NAMES | self.own):
             self.out["members"].add(name)
 
     def read_dynamic(self, obj, expr, where):
@@ -152,6 +157,15 @@ class _Reader:
             self.read(obj, item[1])
 
 
+def _regex_names(tree):
+    """Module-level names bound to ``re.compile(...)``: their attributes (``fullmatch``, ``pattern``) are Python's."""
+    def compiled(value):
+        return (isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr == "compile"
+                and isinstance(value.func.value, ast.Name) and value.func.value.id == "re")
+    return {t.id for n in tree.body if isinstance(n, ast.Assign) and compiled(n.value)
+            for t in n.targets if isinstance(t, ast.Name)}
+
+
 def _names(trees, out):
     own = set()
     for _file, tree, _consts in trees:
@@ -163,11 +177,12 @@ def _names(trees, out):
         module_aliases = _aliases(ast.Module(body=[n for n in tree.body if not isinstance(n, ast.FunctionDef)],
                                              type_ignores=[]))
         readers = {}
+        regex = _regex_names(tree)
         for node in ast.walk(tree):
             func = owner.get(id(node))
             if id(func) not in readers:
                 aliases = dict(module_aliases, **(_aliases(func) if func is not None else {}))
-                readers[id(func)] = _Reader(own, out, consts, func, aliases)
+                readers[id(func)] = _Reader(own, out, consts, func, aliases, regex)
             reader = readers[id(func)]
             if isinstance(node, ast.Attribute):
                 reader.read(node.value, node.attr)
@@ -197,11 +212,12 @@ def main(argv=None):
     parser.add_argument("--write", action="store_true", help=f"refresh {DATA_FILE.relative_to(ROOT)}")
     args = parser.parse_args(argv)
     names, scripts = extract()
+    fixtures, fixture_scripts = extract(FIXTURES_DIR)
     if not args.write:
-        json.dump(dict(names, scripts=scripts), sys.stdout, indent=1)
+        json.dump(dict(names, scripts=scripts, fixtures=dict(fixtures, scripts=fixture_scripts)), sys.stdout, indent=1)
         return 0
     from tools.ue_api import names_file  # imports the tests' stub: only ``--write`` needs it
-    left = names_file.update(DATA_FILE, names, names_file.stub_names())
+    left = names_file.update(DATA_FILE, names, names_file.stub_names(), fixtures)
     print(json.dumps({"unverified": left}, indent=1))
     return 0
 
