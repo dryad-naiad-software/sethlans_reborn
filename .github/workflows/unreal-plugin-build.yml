@@ -1,0 +1,172 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+name: Unreal Plugin Build
+
+# Builds the Sethlans Unreal editor plugin on the self-hosted plugin build
+# runners and uploads one zip per platform.
+#
+# Dispatch only: these jobs run on self-hosted machines, so no push,
+# pull_request or schedule trigger may ever reach them. The token is
+# read-only and no secrets are used. The Linux and macOS jobs run only when
+# the repository variable UNREAL_PLUGIN_LINUX_RUNNER / UNREAL_PLUGIN_MAC_RUNNER
+# is "true".
+#
+# The engine location is never assumed: each runner sets SETHLANS_UE58_ROOT in
+# its own environment.
+#
+# Three separate jobs rather than a matrix: a job-level `if:` cannot read a
+# matrix value, so a matrix could not gate each platform on its own variable.
+
+run-name: "Unreal plugin build: ${{ github.ref_name }}"
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  win64:
+    name: Build plugin (Win64)
+    runs-on: [self-hosted, windows, unreal-5.8]
+    timeout-minutes: 120
+    env:
+      PLATFORM: Win64
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the engine root
+        shell: bash
+        run: |
+          if [ -z "${SETHLANS_UE58_ROOT:-}" ]; then
+            echo "::error::SETHLANS_UE58_ROOT is not set in this runner's environment; set it to the Unreal Engine 5.8 root folder."
+            exit 1
+          fi
+      - name: Create venv and install dependencies
+        shell: bash
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/Scripts/python" -m pip install -r worker/requirements.txt
+      - name: Build the plugin
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/venv/Scripts/python" tools/build_unreal_plugin.py --work "$RUNNER_TEMP/sethlans-plugin-build" --out "$RUNNER_TEMP/sethlans-plugin-out"
+      - name: Name the artifact
+        id: zip
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=("$RUNNER_TEMP/sethlans-plugin-out"/unreal-plugin-ue5.8-"$PLATFORM"-*.zip)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one zip in the out folder, found ${#files[@]}."
+            exit 1
+          fi
+          name="$(basename "${files[0]}" .zip)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Upload the plugin zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.zip.outputs.name }}
+          path: ${{ runner.temp }}/sethlans-plugin-out/${{ steps.zip.outputs.name }}.zip
+          retention-days: 90
+          if-no-files-found: error
+
+  linux:
+    name: Build plugin (Linux)
+    if: ${{ vars.UNREAL_PLUGIN_LINUX_RUNNER == 'true' }}
+    runs-on: [self-hosted, linux, unreal-5.8]
+    timeout-minutes: 120
+    env:
+      PLATFORM: Linux
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the engine root
+        shell: bash
+        run: |
+          if [ -z "${SETHLANS_UE58_ROOT:-}" ]; then
+            echo "::error::SETHLANS_UE58_ROOT is not set in this runner's environment; set it to the Unreal Engine 5.8 root folder."
+            exit 1
+          fi
+      - name: Create venv and install dependencies
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install -r worker/requirements.txt
+      - name: Build the plugin
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" tools/build_unreal_plugin.py --work "$RUNNER_TEMP/sethlans-plugin-build" --out "$RUNNER_TEMP/sethlans-plugin-out"
+      - name: Name the artifact
+        id: zip
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=("$RUNNER_TEMP/sethlans-plugin-out"/unreal-plugin-ue5.8-"$PLATFORM"-*.zip)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one zip in the out folder, found ${#files[@]}."
+            exit 1
+          fi
+          name="$(basename "${files[0]}" .zip)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Upload the plugin zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.zip.outputs.name }}
+          path: ${{ runner.temp }}/sethlans-plugin-out/${{ steps.zip.outputs.name }}.zip
+          retention-days: 90
+          if-no-files-found: error
+
+  mac:
+    name: Build plugin (Mac)
+    if: ${{ vars.UNREAL_PLUGIN_MAC_RUNNER == 'true' }}
+    runs-on: [self-hosted, macos, unreal-5.8]
+    timeout-minutes: 120
+    env:
+      PLATFORM: Mac
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check the engine root
+        shell: bash
+        run: |
+          if [ -z "${SETHLANS_UE58_ROOT:-}" ]; then
+            echo "::error::SETHLANS_UE58_ROOT is not set in this runner's environment; set it to the Unreal Engine 5.8 root folder."
+            exit 1
+          fi
+      - name: Create venv and install dependencies
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install -r worker/requirements.txt
+      - name: Build the plugin
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" tools/build_unreal_plugin.py --work "$RUNNER_TEMP/sethlans-plugin-build" --out "$RUNNER_TEMP/sethlans-plugin-out"
+      - name: Name the artifact
+        id: zip
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=("$RUNNER_TEMP/sethlans-plugin-out"/unreal-plugin-ue5.8-"$PLATFORM"-*.zip)
+          if [ "${#files[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly one zip in the out folder, found ${#files[@]}."
+            exit 1
+          fi
+          name="$(basename "${files[0]}" .zip)"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - name: Upload the plugin zip
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.zip.outputs.name }}
+          path: ${{ runner.temp }}/sethlans-plugin-out/${{ steps.zip.outputs.name }}.zip
+          retention-days: 90
+          if-no-files-found: error

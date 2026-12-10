@@ -89,6 +89,8 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   (`blender_addon/sethlans`, the repo `LICENSE`, version from `VERSION`)
   with the build the manager serves: `python tools/build_blender_addon.py
   temp/sethlans.zip` (`--version X.Y.Z` to stamp another version).
+- `build_unreal_plugin.py` — builds the Unreal editor plugin's binaries twice and checks they are
+  byte-equal, then loads them in an editor commandlet; see `--help`.
 - `check_ffmpeg_pins.py` — downloads every pinned FFmpeg URL in the
   manager's FFmpeg `constants.py` (HTTPS only) and checks its SHA-256
   against the pin; also fails on empty/placeholder digests or mismatched

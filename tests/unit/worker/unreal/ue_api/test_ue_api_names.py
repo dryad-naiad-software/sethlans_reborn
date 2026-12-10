@@ -16,6 +16,7 @@ DATA = names_file.load(extract_names.DATA_FILE)
 USED, SCRIPTS = extract_names.extract()
 STUBS = stub_names()
 FIXTURES, FIXTURE_SCRIPTS = extract_names.extract(extract_names.FIXTURES_DIR)
+PLUGIN, PLUGIN_SCRIPTS = extract_names.extract(extract_names.PLUGIN_DIR, (extract_names.LOAD_CHECK,), recursive=True)
 
 
 def test_every_ue_script_is_scanned():
@@ -53,9 +54,24 @@ def test_the_fixtures_use_only_listed_names(category):
     assert not missing, f"not on the verified list (run python -m tools.ue_api.extract_names --write): {missing}"
 
 
+def test_the_plugin_python_and_load_check_are_scanned():
+    """UP-PL-2, UP-BLD-4: the plugin's Python and the build's load check use Unreal names, so they are scanned."""
+    assert PLUGIN_SCRIPTS == ['init_unreal.py', 'ue_load_check.py']
+    assert PLUGIN['dynamic'] == []
+    assert 'SethlansUnrealBuildInfo.get_build_stamp' in PLUGIN['static']
+
+
+@pytest.mark.parametrize('category', names_file.CATEGORIES)
+def test_the_plugin_uses_only_listed_names(category):
+    """UP-PL-2: a name the plugin's Python or load check uses must be on the list verified in real Unreal."""
+    missing = set(PLUGIN[category]) - names_file.names(DATA, category)
+    assert not missing, f"not on the verified list (run python -m tools.ue_api.extract_names --write): {missing}"
+
+
 @pytest.mark.parametrize('category', names_file.CATEGORIES)
 def test_the_list_holds_only_names_in_use(category):
-    assert names_file.names(DATA, category) == set(USED[category]) | set(STUBS[category]) | set(FIXTURES[category])
+    in_use = set(USED[category]) | set(STUBS[category]) | set(FIXTURES[category]) | set(PLUGIN[category])
+    assert names_file.names(DATA, category) == in_use
 
 
 VERIFY_HOWTO = ("not yet confirmed by a real UE 5.8.4 run: on a machine with UE, run the PythonScript commandlet "

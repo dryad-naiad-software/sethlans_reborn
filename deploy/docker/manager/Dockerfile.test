@@ -62,6 +62,7 @@ COPY worker/ /app/worker/
 COPY shared/ /app/shared/
 COPY launcher/ /app/launcher/
 COPY blender_addon/ /app/blender_addon/
+COPY unreal_plugin/ /app/unreal_plugin/
 COPY tests/ /app/tests/
 COPY tools/ /app/tools/
 COPY packaging/ /app/packaging/

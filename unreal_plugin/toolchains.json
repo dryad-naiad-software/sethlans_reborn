@@ -1,0 +1,6 @@
+{"schema": 1,
+ "series": {"5.8": {"Win64": {
+   "engine_build": "5.8.4-58902052",
+   "toolchain": {"visual_studio": "14.44.35229", "msvc_tools": "14.44.35207", "windows_sdk": "10.0.26100.0"},
+   "uat_args": ["-NoTargetPlatforms", "-NoDeleteHostProject", "-nocompileuat", "-NoP4", "-UTF8Output"],
+   "debug_suffixes": [".pdb"]}}}}

@@ -120,6 +120,15 @@ def test_update_keeps_evidence_and_drops_names_nothing_uses(tmp_path):
     assert data['names']['unreal'] == {'A': {'source': 'UA A.h:1', 'unreal': '', 'used_by': ['scripts']}}
 
 
+def test_update_records_the_plugin_as_a_user_of_a_name(tmp_path):
+    """UP-PL-2: a name only the plugin's Python uses is kept, with ``plugin`` as its user, after the other users go."""
+    path = tmp_path / 'names.json'
+    names_file.update(path, {'unreal': ['A']}, {}, {}, {'unreal': ['A', 'P']})
+    data = names_file.load(path)
+    assert data['names']['unreal']['A']['used_by'] == ['scripts', 'plugin']
+    assert data['names']['unreal']['P']['used_by'] == ['plugin']
+
+
 def test_only_a_real_unreal_run_verifies_a_name(tmp_path):
     """#283 gatekeeper: source evidence is a first check; the ``unreal`` field from a real UE run is required."""
     path = tmp_path / 'names.json'
