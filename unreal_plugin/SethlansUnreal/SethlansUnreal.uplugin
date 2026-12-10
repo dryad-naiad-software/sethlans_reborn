@@ -1,0 +1,21 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.0.0",
+  "FriendlyName": "Sethlans",
+  "Description": "Send Movie Render Queue jobs to a Sethlans render farm",
+  "Category": "Rendering",
+  "CreatedBy": "Dryad and Naiad Software LLC",
+  "EngineVersion": "5.8.0",
+  "CanContainContent": true,
+  "EnabledByDefault": true,
+  "Modules": [
+    {"Name": "SethlansUnreal", "Type": "Editor", "LoadingPhase": "Default",
+     "PlatformAllowList": ["Win64", "Linux", "Mac"]}
+  ],
+  "Plugins": [
+    {"Name": "PythonScriptPlugin", "Enabled": true},
+    {"Name": "MovieRenderPipeline", "Enabled": true},
+    {"Name": "EditorScriptingUtilities", "Enabled": true}
+  ]
+}

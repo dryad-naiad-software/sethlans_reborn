@@ -7,10 +7,10 @@
 
     {"schema": 1, "ue": "5.8.4",
      "names": {"unreal" | "static" | "properties" | "members":
-               {name: {"used_by": ["scripts", "stubs", "fixtures"], "source": "...", "unreal": "..."}}}}
+               {name: {"used_by": ["scripts", "stubs", "fixtures", "plugin"], "source": "...", "unreal": "..."}}}}
 
-* ``used_by``: the worker's UE-side scripts (``extract_names.py``), the unit tests' ``unreal`` stubs and/or the
-  plugin's in-editor test fixtures, in that order;
+* ``used_by``: the worker's UE-side scripts (``extract_names.py``), the unit tests' ``unreal`` stubs, the plugin's
+  in-editor test fixtures and/or the plugin's own Python and build load check, in that order;
 * ``source``: where UE 5.8.4's source declares the name (``check_source.py``);
 * ``unreal``: what a real UE 5.8.4 reported for it (``verify_in_unreal.py``, merged with ``merge_ue_report``).
 
@@ -37,10 +37,10 @@ def save(path, data):
     Path(path).write_text(json.dumps(data, indent=1, sort_keys=False) + "\n", encoding="utf-8")
 
 
-def update(path, scripts, stubs, fixtures=None):
-    """``scripts`` / ``stubs`` / ``fixtures``: ``{category: [names]}``; returns the names that still need evidence."""
+def update(path, scripts, stubs, fixtures=None, plugin=None):
+    """Each argument is ``{category: [names]}``; returns the names that still need evidence."""
     data = load(path)
-    users = (("scripts", scripts), ("stubs", stubs), ("fixtures", fixtures or {}))
+    users = (("scripts", scripts), ("stubs", stubs), ("fixtures", fixtures or {}), ("plugin", plugin or {}))
     for category in CATEGORIES:
         old = data["names"].get(category, {})
         new = {}

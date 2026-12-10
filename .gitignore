@@ -215,3 +215,4 @@ temp/
 *.dmg
 # Admin and worker page password files for the compose stack (Compose secrets)
 deploy/docker/secrets/
+unreal_plugin/prebuilt/

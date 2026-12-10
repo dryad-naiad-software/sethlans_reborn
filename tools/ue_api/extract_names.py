@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Every Unreal Python name the worker's UE-side scripts use, found with ``ast`` (issue #283).
 
-The list also holds the names used by the plugin's in-editor test fixtures (``FIXTURES_DIR``).
+The list also holds the names used by the plugin's in-editor test fixtures (``FIXTURES_DIR``) and by the plugin's
+own Python and its build's load check (``PLUGIN_DIR``, ``LOAD_CHECK``).
 
 Unreal's Python names are not its C++ names (a ``ScriptName`` renames a class), so every name the scripts use is
 listed here mechanically and checked against UE (``verify_in_unreal.py``) and its source. ``extract()`` returns:
@@ -33,6 +34,8 @@ from tools.ue_api.resolve import Resolver, module_constants
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPTS_DIR = ROOT / "worker" / "sethlans_worker_agent" / "unreal_executor" / "ue_scripts"
 FIXTURES_DIR = ROOT / "tests" / "unreal_plugin" / "in_editor"
+PLUGIN_DIR = ROOT / "unreal_plugin" / "SethlansUnreal" / "Content" / "Python"
+LOAD_CHECK = ROOT / "tools" / "unreal_plugin_builder" / "ue_load_check.py"
 DATA_FILE = ROOT / "tests" / "unit" / "worker" / "unreal" / "ue_api" / "ue_api_names.json"
 STDLIB = {"json", "os", "sys", "time", "math", "importlib", "re"}
 PYTHON_NAMES = set().union(*(dir(t) for t in (str, list, dict, set, tuple))) | {"loader", "exec_module"}
@@ -194,12 +197,16 @@ def _names(trees, out):
                     reader.read_dynamic(obj, expr, f"{file}:{node.lineno}")
 
 
-def extract(scripts_dir=SCRIPTS_DIR):
+def extract(scripts_dir=SCRIPTS_DIR, extra_files=(), recursive=False):
+    """The names of the scripts in ``scripts_dir`` (and its subfolders when ``recursive``) and of ``extra_files``."""
     trees = []
-    for path in sorted(Path(scripts_dir).glob("*.py")):
+    folder = Path(scripts_dir)
+    paths = sorted(folder.rglob("*.py") if recursive else folder.glob("*.py"))
+    for path in paths + [Path(f) for f in extra_files]:
+        shown = path.relative_to(folder).as_posix() if path.is_relative_to(folder) else path.name
         tree = ast.parse(path.read_text(encoding="utf-8"), filename=path.name)
         if any(isinstance(n, ast.Import) and any(a.name == "unreal" for a in n.names) for n in tree.body):
-            trees.append((path.name, tree, module_constants(tree)))
+            trees.append((shown, tree, module_constants(tree)))
     out = {key: set() for key in ("unreal", "static", "properties", "members", "dynamic")}
     _properties(trees, _helpers(trees), out)
     _names(trees, out)
@@ -213,11 +220,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
     names, scripts = extract()
     fixtures, fixture_scripts = extract(FIXTURES_DIR)
+    plugin, plugin_scripts = extract(PLUGIN_DIR, extra_files=(LOAD_CHECK,), recursive=True)
     if not args.write:
-        json.dump(dict(names, scripts=scripts, fixtures=dict(fixtures, scripts=fixture_scripts)), sys.stdout, indent=1)
+        json.dump(dict(names, scripts=scripts, fixtures=dict(fixtures, scripts=fixture_scripts),
+                       plugin=dict(plugin, scripts=plugin_scripts)), sys.stdout, indent=1)
         return 0
     from tools.ue_api import names_file  # imports the tests' stub: only ``--write`` needs it
-    left = names_file.update(DATA_FILE, names, names_file.stub_names(), fixtures)
+    left = names_file.update(DATA_FILE, names, names_file.stub_names(), fixtures, plugin)
     print(json.dumps({"unverified": left}, indent=1))
     return 0
 

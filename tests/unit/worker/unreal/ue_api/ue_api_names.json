@@ -504,6 +504,13 @@
      "fixtures"
     ]
    },
+   "SethlansUnrealBuildInfo": {
+    "source": "USethlansUnrealBuildInfo unreal_plugin/SethlansUnreal/Source/SethlansUnreal/Public/SethlansUnrealBuildInfo.h:13",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: SethlansUnrealBuildInfo",
+    "used_by": [
+     "plugin"
+    ]
+   },
    "SoftObjectPath": {
     "source": "FSoftObjectPath Source/Runtime/CoreUObject/Public/UObject/SoftObjectPath.h:54",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: SoftObjectPath",
@@ -573,7 +580,8 @@
     "used_by": [
      "scripts",
      "stubs",
-     "fixtures"
+     "fixtures",
+     "plugin"
     ]
    },
    "log_error": {
@@ -838,6 +846,13 @@
     "used_by": [
      "scripts",
      "stubs"
+    ]
+   },
+   "SethlansUnrealBuildInfo.get_build_stamp": {
+    "source": "function on SethlansUnrealBuildInfo (GetBuildStamp) unreal_plugin/SethlansUnreal/Source/SethlansUnreal/Public/SethlansUnrealBuildInfo.h:20",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: SethlansUnrealBuildInfo.get_build_stamp",
+    "used_by": [
+     "plugin"
     ]
    },
    "SystemLibrary.execute_console_command": {
