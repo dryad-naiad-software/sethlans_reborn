@@ -3,4 +3,9 @@
    "engine_build": "5.8.4-58902052",
    "toolchain": {"visual_studio": "14.44.35229", "msvc_tools": "14.44.35207", "windows_sdk": "10.0.26100.0"},
    "uat_args": ["-NoTargetPlatforms", "-NoDeleteHostProject", "-nocompileuat", "-NoP4", "-UTF8Output"],
-   "debug_suffixes": [".pdb"]}}}}
+   "debug_suffixes": [".pdb"]},
+   "Linux": {
+   "engine_build": "5.8.4-58902052",
+   "toolchain": {"clang": "20.1.8", "clang_sdk": "v26_clang-20.1.8-rockylinux8"},
+   "uat_args": ["-NoTargetPlatforms", "-NoDeleteHostProject", "-NoP4", "-UTF8Output"],
+   "debug_suffixes": [".debug", ".sym"]}}}}

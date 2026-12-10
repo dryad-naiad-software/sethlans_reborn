@@ -79,13 +79,14 @@ def _prepare_checked(opts) -> dict:
         user_state.ensure_profile(profile)
     except OSError as exc:
         raise BuildRefused(f"cannot make the farm profile: {exc}") from exc
-    folders = user_state.check_known_folders(profile)
-    if not folders.ok:
-        raise BuildRefused(f"known-folder check failed: {folders.reason}")
+    if platform == "Win64":  # the known-folder probe is Windows-only
+        folders = user_state.check_known_folders(profile)
+        if not folders.ok:
+            raise BuildRefused(f"known-folder check failed: {folders.reason}")
     uba = work / "uba"
     uba.mkdir()
-    env = uat.build_env(profile, uba)
-    scratch.write_ubt_config(scratch.config_base(platform, user_state.isolation_env(profile)), uba)
+    env = uat.build_env(profile, uba, platform)
+    scratch.write_ubt_config(scratch.config_base(platform, env), uba)
     return {"root": root, "series": opts.series, "platform": platform, "pin": pin, "engine_build": engine_build,
             "work": work, "commit": commit, "digest": digest, "cache_dir": cache_dir, "env": env}
 
