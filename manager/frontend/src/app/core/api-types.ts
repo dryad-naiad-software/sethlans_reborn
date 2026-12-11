@@ -507,7 +507,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Make a pairing code for an editor plug-in (today the Blender add-on). It works once, for 10 minutes; making a new one voids the user's other unused code of the same kind. */
+        /** @description Make a pairing code for an editor plug-in (the Blender add-on or the Unreal plugin). It works once, for 10 minutes; making a new one voids the user's other unused code of the same kind. */
         post: operations["client_pairing_create"];
         delete?: never;
         options?: never;
@@ -1489,7 +1489,14 @@ export interface paths {
         /** @description Versions of Unreal sequence renders (admin only). */
         get: operations["sequence_submissions_list"];
         put?: never;
-        /** @description Submit a sequence render: a new version (FR-SQ-2, FR-SQ-4). */
+        /**
+         * @description Submit a sequence render: a new version (FR-SQ-2, FR-SQ-4).
+         *
+         *     A client token's keys are checked first (UP-MGR-5; raises 400), as
+         *     this ``create`` does not call ``super().create()``.  The re-read
+         *     through ``get_queryset()`` finds the new row: the mixin filters lists
+         *     only.
+         */
         post: operations["sequence_submissions_create"];
         delete?: never;
         options?: never;
@@ -2013,6 +2020,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/unreal-plugin/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List the Unreal plugin downloads: one entry per engine series, one build per platform. */
+        get: operations["unreal_plugin_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/unreal-plugin/{series}/{os}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Download the Unreal plugin zip for an engine series and operating system. */
+        get: operations["unreal_plugin_download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2267,9 +2308,10 @@ export interface components {
         };
         /**
          * @description * `blender` - Blender
+         *     * `unreal` - Unreal
          * @enum {string}
          */
-        ClientKindEnum: "blender";
+        ClientKindEnum: "blender" | "unreal";
         /** @description A connected computer in ``GET /api/client-tokens/`` (BA-MGR-7). */
         ClientToken: {
             readonly id: number;
@@ -2798,7 +2840,7 @@ export interface components {
             /** @description SHA-256 of the manager's certificate, 64 lowercase hex. */
             cert_fingerprint: string;
         };
-        /** @description Body of ``POST /api/client-pairing/``: none, or ``{"client_kind": "blender"}``. */
+        /** @description Body of ``POST /api/client-pairing/``: none, or ``{"client_kind": "blender"|"unreal"}``. */
         PairingCodeRequest: {
             /** @default blender */
             client_kind: components["schemas"]["ClientKindEnum"];
@@ -2807,14 +2849,19 @@ export interface components {
          * @description Body of ``POST /api/client-pairing/redeem/`` (BA-MGR-4).
          *
          *     Exactly the keys of ``REDEEM_KEYS[client_kind]``; any other key is 400.
-         *     The editor version (``blender_version``) is returned as ``host_version``.
+         *     The editor version (``HOST_VERSION_KEYS[client_kind]``: ``blender_version``
+         *     or ``unreal_version``) is required for its kind only and is returned as
+         *     ``host_version``.
          */
         PairingRedeemRequest: {
             code: string;
             computer_name: string;
             client_kind: components["schemas"]["ClientKindEnum"];
             client_version: string;
-            blender_version: string;
+            /** @description Blender only (client_kind blender), required there. */
+            blender_version?: string;
+            /** @description Unreal only (client_kind unreal), required there. */
+            unreal_version?: string;
         };
         /** @description 201 answer of ``POST /api/client-pairing/redeem/``; the token is shown only here. */
         PairingRedeemResponse: {
@@ -8088,6 +8135,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TiledJob"];
+                };
+            };
+        };
+    };
+    unreal_plugin_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    unreal_plugin_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                os: string;
+                series: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zip": string;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
                 };
             };
         };
