@@ -9,12 +9,10 @@ import shutil
 from pathlib import Path
 from xml.sax.saxutils import escape
 
+from shared.unreal_plugin_digest import stamp_text
 from tools.unreal_plugin_builder.errors import BuildRefused
 
 STAMP_RELPATH = Path("Source") / "SethlansUnreal" / "Private" / "SethlansBuildStamp.inl"
-STAMP_TEXT = ("// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC\n//\n"
-              "// SPDX-License-Identifier: GPL-2.0-or-later\n\n"
-              '#define SETHLANS_BUILD_STAMP TEXT("{digest}")\n')
 DIGEST_RE = re.compile(r"^[0-9a-f]{64}\Z")
 PROTECTED_PART = "unreal projects"
 WORK_PATH_RE = re.compile(r"^[A-Za-z0-9._:/\\-]+\Z")
@@ -58,7 +56,7 @@ def check_work_dir(work, engine_root, plugin_root) -> Path:
 def write_stamp(plugin_copy, digest) -> None:
     if not DIGEST_RE.match(digest):
         raise ValueError("the stamp must be a 64-digit lowercase hex digest")
-    (Path(plugin_copy) / STAMP_RELPATH).write_text(STAMP_TEXT.format(digest=digest), encoding="utf-8", newline="\n")
+    (Path(plugin_copy) / STAMP_RELPATH).write_text(stamp_text(digest), encoding="utf-8", newline="\n")
 
 
 def fresh_build_folder(work, plugin_dir, digest):

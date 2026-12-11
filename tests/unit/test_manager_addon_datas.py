@@ -115,3 +115,29 @@ def test_the_real_tree_is_bundled(monkeypatch):
     sources = {src for src, _ in addon_datas.manager_addon_datas(ROOT)}
     assert {str(ROOT / "VERSION"), str(ROOT / "LICENSE"),
             str(ROOT / ADDON_REL / "blender_manifest.toml"), str(ROOT / ADDON_REL / "_version.py")} <= sources
+
+
+def test_manager_spec_bundles_the_unreal_plugin():
+    """UP-PKG-4: manager.spec adds ``unreal_plugin_datas`` (read with ``ast``) before Analysis."""
+    body = ast.parse((ROOT / "packaging" / "pyinstaller" / "manager.spec").read_text(encoding="utf-8")).body
+    imported = _top_level_index(body, lambda n: isinstance(n, ast.ImportFrom) and n.module == "addon_datas"
+                                and "unreal_plugin_datas" in [a.name for a in n.names])
+    added = _top_level_index(body, lambda n: isinstance(n, ast.AugAssign)
+                             and ast.unparse(n) == "datas += unreal_plugin_datas(PROJECT_ROOT)")
+    analysis = _top_level_index(body, lambda n: isinstance(n, ast.Assign) and isinstance(n.value, ast.Call)
+                                and ast.unparse(n.value.func) == "Analysis")
+    assert None not in (imported, added, analysis), (imported, added, analysis)
+    assert imported < added < analysis
+
+
+@pytest.mark.parametrize("with_prebuilt", [False, True])
+def test_unreal_plugin_datas_ships_source_and_pins_and_prebuilt_only_when_present(tmp_path, with_prebuilt):
+    """UP-PKG-4: the source folder and the pins file always; ``prebuilt/`` only when that folder exists."""
+    folder = tmp_path / "unreal_plugin"
+    if with_prebuilt:
+        (folder / "prebuilt").mkdir(parents=True)
+    expected = [(str(folder / "SethlansUnreal"), "unreal_plugin/SethlansUnreal"),
+                (str(folder / "prebuilt-pins.json"), "unreal_plugin")]
+    if with_prebuilt:
+        expected.append((str(folder / "prebuilt"), "unreal_plugin/prebuilt"))
+    assert _load().unreal_plugin_datas(tmp_path) == expected

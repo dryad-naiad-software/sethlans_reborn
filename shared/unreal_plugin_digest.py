@@ -16,6 +16,14 @@ from pathlib import Path
 UPLUGIN_NAME = "SethlansUnreal.uplugin"
 STAMP_FILE = "Source/SethlansUnreal/Private/SethlansBuildStamp.inl"
 VOLATILE_KEYS = ("Version", "VersionName", "EngineVersion", "Installed")
+STAMP_TEXT = ("// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC\n//\n"
+              "// SPDX-License-Identifier: GPL-2.0-or-later\n\n"
+              '#define SETHLANS_BUILD_STAMP TEXT("{digest}")\n')
+
+
+def stamp_text(digest: str) -> str:
+    """The text of the build stamp file for ``digest`` (the build and the manager's assembly both write it)."""
+    return STAMP_TEXT.format(digest=digest)
 
 
 def canonical_uplugin(path) -> bytes:

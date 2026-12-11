@@ -33,6 +33,9 @@ jobs:
   build-windows:
     name: Build Windows Installer
     runs-on: windows-latest
+    permissions:
+      contents: read
+      actions: read
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     steps:
       - name: Checkout repository
@@ -85,6 +88,11 @@ jobs:
 
       - name: Fetch Caddy (Windows amd64)
         run: python tools/fetch_caddy.py --target-dir .venv-build/caddy --platform windows-amd64
+
+      - name: Fetch Unreal plugin builds
+        run: python tools/fetch_unreal_plugin_builds.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run PyInstaller — Manager
         run: pyinstaller packaging/pyinstaller/manager.spec --noconfirm
@@ -282,6 +290,9 @@ jobs:
   build-macos:
     name: Build macOS Installer
     runs-on: macos-latest
+    permissions:
+      contents: read
+      actions: read
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     steps:
       - name: Checkout repository
@@ -334,6 +345,11 @@ jobs:
 
       - name: Fetch Caddy (macOS arm64)
         run: python tools/fetch_caddy.py --target-dir .venv-build/caddy --platform darwin-arm64
+
+      - name: Fetch Unreal plugin builds
+        run: python tools/fetch_unreal_plugin_builds.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run PyInstaller — Manager
         run: pyinstaller packaging/pyinstaller/manager.spec --noconfirm
@@ -583,6 +599,9 @@ jobs:
   build-linux:
     name: Build Linux Installer
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      actions: read
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     steps:
       - name: Checkout repository
@@ -640,6 +659,11 @@ jobs:
 
       - name: Fetch Caddy (Linux amd64)
         run: python tools/fetch_caddy.py --target-dir .venv-build/caddy --platform linux-amd64
+
+      - name: Fetch Unreal plugin builds
+        run: python tools/fetch_unreal_plugin_builds.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run PyInstaller — Manager
         run: pyinstaller packaging/pyinstaller/manager.spec --noconfirm

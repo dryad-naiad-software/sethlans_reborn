@@ -5,7 +5,9 @@
 from django.urls import include, path, register_converter
 from rest_framework.routers import DefaultRouter
 
-from .url_converters import BlenderPlatformConverter, BlenderVersionConverter
+from .url_converters import (
+    BlenderPlatformConverter, BlenderVersionConverter, UnrealOsConverter, UnrealSeriesConverter,
+)
 from .views.animation_videos import AnimationVideoViewSet
 from .views.blender_addon import blender_addon_view
 from .views.blender_builds import BlenderBuildArchiveView, BlenderBuildView
@@ -28,10 +30,13 @@ from .views.manager_summary import manager_summary_view
 from .views.sequence_discoveries import SequenceDiscoveryViewSet
 from .views.sequence_submissions import SequenceSubmissionViewSet
 from .views.sethlans_share import SethlansShareView
+from .views.unreal_plugin import UnrealPluginDownloadView, UnrealPluginListView
 
 # BS-MGR-12: only a full version and the six platform ids reach the views.
 register_converter(BlenderVersionConverter, 'blender_version')
 register_converter(BlenderPlatformConverter, 'blender_platform')
+register_converter(UnrealSeriesConverter, 'unreal_series')
+register_converter(UnrealOsConverter, 'unreal_os')
 
 # Create a router instance
 router = DefaultRouter()
@@ -109,6 +114,10 @@ urlpatterns = [
     path('client-pairing/redeem/', client_pairing_redeem_view, name='client-pairing-redeem'),
     # The Blender add-on zip, built from the shipped source (BA-MGR-9).
     path('blender-addon/', blender_addon_view, name='blender-addon'),
+    # The Unreal plugin zips, assembled from the shipped source and a pinned build (UP-MGR-7, -8).
+    path('unreal-plugin/', UnrealPluginListView.as_view(), name='unreal-plugin'),
+    path('unreal-plugin/<unreal_series:series>/<unreal_os:os>/', UnrealPluginDownloadView.as_view(),
+         name='unreal-plugin-download'),
     # Include all router URLs at the root of /api/
     path('', include(router.urls)),
 ]

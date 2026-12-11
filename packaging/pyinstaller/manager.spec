@@ -31,7 +31,7 @@ if str(SPEC_DIR) not in sys.path:
     sys.path.insert(0, str(SPEC_DIR))
 from version_info import make_version_info  # noqa: E402
 from tray_filter import QT_EXCLUDES, not_tray  # noqa: E402
-from addon_datas import manager_addon_datas  # noqa: E402
+from addon_datas import manager_addon_datas, unreal_plugin_datas  # noqa: E402
 
 # collect_submodules spawns isolated subprocesses that import each module
 # to walk its package tree. Our workers app's views/urls import DRF, which
@@ -222,6 +222,9 @@ datas += collect_data_files(
 # shared.version.get_version() and shared.blender_addon_build look when
 # frozen (without VERSION the manager reports 0.0.0+unknown).
 datas += manager_addon_datas(PROJECT_ROOT)
+
+# The Unreal plugin source, its pins and any fetched build zips (UP-PKG-4).
+datas += unreal_plugin_datas(PROJECT_ROOT)
 
 # Angular frontend build output
 if FRONTEND_DIST.exists():

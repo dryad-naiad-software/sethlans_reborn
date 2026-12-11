@@ -55,3 +55,17 @@ def manager_addon_datas(project_root: Path) -> List[Tuple[str, str]]:
         if not required.is_file():
             raise SystemExit(f"{required} not found; the manager bundle needs it.")
     return [(str(version), "."), (str(license_file), ".")] + _addon_files(project_root)
+
+
+def unreal_plugin_datas(project_root: Path) -> List[Tuple[str, str]]:
+    """Return ``(source, destination dir)`` pairs for the Unreal plugin (UP-PKG-4).
+
+    The source folder and the committed pins file always; the fetched ``prebuilt/`` folder only when it exists
+    (a source checkout has none). The manager finds them under ``sys._MEIPASS / 'unreal_plugin'`` when frozen.
+    """
+    folder = project_root / "unreal_plugin"
+    datas = [(str(folder / "SethlansUnreal"), "unreal_plugin/SethlansUnreal"),
+             (str(folder / "prebuilt-pins.json"), "unreal_plugin")]
+    if (folder / "prebuilt").is_dir():
+        datas.append((str(folder / "prebuilt"), "unreal_plugin/prebuilt"))
+    return datas

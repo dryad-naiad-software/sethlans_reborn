@@ -69,6 +69,7 @@ def _copies(dockerfile: Path) -> dict:
     ("/app/manager/", "manager/"),
     # The Blender add-on build reads these from the app root at runtime.
     ("/app/blender_addon/", "blender_addon/"),
+    ("/app/unreal_plugin/", "unreal_plugin/"),
     ("/app/LICENSE", "LICENSE"),
     ("/app/VERSION", "VERSION"),
 ])
