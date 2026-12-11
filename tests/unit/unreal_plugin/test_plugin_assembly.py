@@ -68,7 +68,7 @@ def test_the_python_files_and_stamp_carry_the_build_facts(world):
 
 
 def test_the_shared_modules_are_byte_equal_to_their_source(world):
-    """UP-PL-4, #475: the six modules copied from the Blender add-on."""
+    """UP-PL-4, #475: the seven modules copied from the Blender add-on."""
     members = _members(_zip(world))
     core = blender_addon_build.addon_source_dir() / "core"
     for name in SHARED_MODULES:

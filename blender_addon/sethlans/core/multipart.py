@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A streamed ``multipart/form-data`` body (BA-UP-3).
+A streamed ``multipart/form-data`` body (BA-UP-3), with or without a file.
 
 The body is a list of parts whose total length is known before anything is
 sent, so ``Content-Length`` is exact and the file is never read whole into
@@ -36,16 +36,26 @@ def _quoted(value):
 
 
 class MultipartBody:
-    """Text fields and one file, streamed in order: the fields, then the file."""
+    """Text fields and, when given, one file, streamed in order: the fields, then the file.
 
-    def __init__(self, fields, file_field, file_path, file_name, boundary=None):
+    The three file arguments are all given or all ``None`` (else ``ValueError``).
+    Without a file the body is the field parts and the closing boundary.
+    """
+
+    def __init__(self, fields, file_field=None, file_path=None, file_name=None, boundary=None):
+        given = [arg is not None for arg in (file_field, file_path, file_name)]
+        if any(given) and not all(given):
+            raise ValueError("file_field, file_path and file_name are all given or all None")
         self.boundary = boundary or new_boundary()
-        self.file_path = os.fspath(file_path)
-        self.file_size = os.path.getsize(self.file_path)
+        self.file_path = os.fspath(file_path) if all(given) else None
+        self.file_size = os.path.getsize(self.file_path) if self.file_path is not None else 0
         head = b''.join(self._field_part(name, value) for name, value in fields)
-        head += self._file_head(file_field, file_name)
+        if self.file_path is not None:
+            head += self._file_head(file_field, file_name)
         self._head = head
-        self._tail = b"\r\n--" + self.boundary.encode('ascii') + b"--\r\n"
+        # Field parts end in CRLF; after a file the CRLF before the closing boundary is added.
+        lead = b"\r\n" if self.file_path is not None else b""
+        self._tail = lead + b"--" + self.boundary.encode('ascii') + b"--\r\n"
 
     @property
     def content_type(self):
@@ -58,10 +68,13 @@ class MultipartBody:
         return len(self._head) + self.file_size + len(self._tail)
 
     def _field_part(self, name, value):
+        data = str(value).encode('utf-8')
+        if self.boundary.encode('ascii') in data:
+            raise ValueError("A field value contains the multipart boundary.")
         return (
             f"--{self.boundary}\r\n"
             f"Content-Disposition: form-data; name={_quoted(name)}\r\n\r\n"
-        ).encode('utf-8') + str(value).encode('utf-8') + b"\r\n"
+        ).encode('utf-8') + data + b"\r\n"
 
     def _file_head(self, name, file_name):
         return (
@@ -91,6 +104,12 @@ class MultipartBody:
                 progress(done, total)
 
         push(self._head)
+        if self.file_path is not None:
+            self._send_file(push)
+        push(self._tail)
+        return done
+
+    def _send_file(self, push):
         sent_file = 0
         with open(self.file_path, 'rb') as handle:
             while True:
@@ -103,5 +122,3 @@ class MultipartBody:
                 push(chunk)
         if sent_file != self.file_size:
             raise AddonError(CHANGED_TEXT)
-        push(self._tail)
-        return done

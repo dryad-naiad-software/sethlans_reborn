@@ -19,9 +19,10 @@ def _source(name):
     return (blender_addon_build.addon_source_dir() / "core" / name).read_text(encoding="utf-8")
 
 
-def test_the_set_is_the_six_modules():
-    """UP-PL-4, #475: errors.py and zip_names.py are copied with the four client modules."""
-    assert set(SHARED_MODULES) == {"errors.py", "zip_names.py", "tls_client.py", "multipart.py", "pairing.py", "store.py"}
+def test_the_set_is_the_seven_modules():
+    """UP-PL-4, #475, chunk 5d1: errors.py and zip_names.py are copied with the five client modules."""
+    assert set(SHARED_MODULES) == {"errors.py", "zip_names.py", "tls_client.py", "multipart.py", "client.py",
+                                   "pairing.py", "store.py"}
 
 
 @pytest.mark.parametrize("name", SHARED_MODULES)
@@ -39,6 +40,9 @@ def test_a_shared_module_imports_only_the_standard_library_and_its_siblings(name
             assert tops <= sys.stdlib_module_names, (name, tops)
         elif isinstance(node, ast.ImportFrom) and node.level == 0:
             assert node.module.split(".")[0] in sys.stdlib_module_names, (name, node.module)
+        elif isinstance(node, ast.ImportFrom) and node.module is None:
+            # ``from . import tls_client``: each imported name is a sibling module.
+            assert node.level == 1 and {alias.name for alias in node.names} <= SIBLINGS, (name, node.names)
         elif isinstance(node, ast.ImportFrom):
             assert node.level == 1 and node.module in SIBLINGS, (name, node.level, node.module)
 
