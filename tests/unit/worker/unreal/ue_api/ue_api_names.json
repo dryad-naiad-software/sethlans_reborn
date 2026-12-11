@@ -49,6 +49,7 @@
     "source": "UEditorLoadingAndSavingUtils Source/Editor/UnrealEd/Public/FileHelpers.h:38",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: present in the chunk 0 probe (2026-12-07, -nullrhi)",
     "used_by": [
+     "fixtures",
      "plugin"
     ]
    },
@@ -424,6 +425,7 @@
     "source": "UMoviePipelineQueueSubsystem Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineEditor/Public/MoviePipelineQueueSubsystem.h:13",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: present in the chunk 0 probe (2026-12-07, -nullrhi)",
     "used_by": [
+     "fixtures",
      "plugin"
     ]
    },
@@ -464,7 +466,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieSceneCameraCutTrack",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "MovieSceneCinematicShotTrack": {
@@ -552,6 +555,7 @@
     "used_by": [
      "scripts",
      "stubs",
+     "fixtures",
      "plugin"
     ]
    },
@@ -591,7 +595,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "log": {
@@ -707,6 +712,7 @@
     "source": "function on EditorLoadingAndSavingUtils Source/Editor/UnrealEd/Public/FileHelpers.h:135",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: present in the chunk 0 probe (2026-12-07, -nullrhi)",
     "used_by": [
+     "fixtures",
      "plugin"
     ]
    },
@@ -865,11 +871,12 @@
     ]
    },
    "Paths.convert_relative_path_to_full": {
-    "source": "function on Paths Source/Runtime/Engine/Classes/Kismet/BlueprintPathsLibrary.h:518",
+    "source": "function on Paths Source/Runtime/Engine/Classes/Kismet/BlueprintPathsLibrary.h:519",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method_with_closure",
     "used_by": [
      "scripts",
      "stubs",
+     "fixtures",
      "plugin"
     ]
    },
@@ -915,6 +922,7 @@
     "source": "function on SystemLibrary Source/Runtime/Engine/Classes/Kismet/KismetSystemLibrary.h:2046",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: present in the chunk 0 probe (2026-12-07, -nullrhi)",
     "used_by": [
+     "fixtures",
      "plugin"
     ]
    },
@@ -1368,6 +1376,20 @@
    }
   },
   "members": {
+   "add_section": {
+    "source": "function on MovieSceneTrackExtensions Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Public/ExtensionLibraries/MovieSceneTrackExtensions.h:72",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used by the in-editor test fixture, run 2026-12-11 (-nullrhi)",
+    "used_by": [
+     "fixtures"
+    ]
+   },
+   "add_track": {
+    "source": "function on MovieSceneSequenceExtensions Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Public/ExtensionLibraries/MovieSceneSequenceExtensions.h:79",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used by the in-editor test fixture, run 2026-12-11 (-nullrhi)",
+    "used_by": [
+     "fixtures"
+    ]
+   },
    "allocate_new_job": {
     "source": "function on MoviePipelineQueue Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:803",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineQueue, MoviePipelineQueue",
@@ -1589,7 +1611,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieSceneCinematicShotSection, MovieSceneAudioSection, MovieSceneMediaSection",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "get_exposed_properties": {
@@ -1630,6 +1653,7 @@
     "used_by": [
      "scripts",
      "stubs",
+     "fixtures",
      "plugin"
     ]
    },
@@ -1673,7 +1697,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: LevelSequence",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "get_playback_start": {
@@ -1696,6 +1721,7 @@
     "source": "function on MoviePipelineQueueSubsystem Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineEditor/Public/MoviePipelineQueueSubsystem.h:26; function on MoviePipelineQueueEngineSubsystem Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueueEngineSubsystem.h:38",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: present in the chunk 0 probe (2026-12-07, -nullrhi)",
     "used_by": [
+     "fixtures",
      "plugin"
     ]
    },
@@ -1727,7 +1753,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieSceneCinematicShotSection, MovieSceneAudioSection, MovieSceneMediaSection",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "get_tick_resolution": {
@@ -1782,7 +1809,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieSceneCinematicShotSection, MovieSceneAudioSection, MovieSceneMediaSection",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "fixtures"
     ]
    },
    "is_disabled": {
@@ -2015,6 +2043,13 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
     "used_by": [
      "scripts",
+     "fixtures"
+    ]
+   },
+   "set_range": {
+    "source": "function on MovieSceneSectionExtensions Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Public/ExtensionLibraries/MovieSceneSectionExtensions.h:145",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used by the in-editor test fixture, run 2026-12-11 (-nullrhi)",
+    "used_by": [
      "fixtures"
     ]
    },

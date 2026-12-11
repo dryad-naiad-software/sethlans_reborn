@@ -191,3 +191,41 @@ def test_the_load_check_reports_the_stamp_and_always_writes_its_report(tmp_path,
     del unreal.SethlansUnrealBuildInfo
     missing = run("digest")
     assert missing["ok"] is False and missing["has_class"] is False and missing["errors"]
+
+
+def test_an_aborted_run_kills_its_tree_and_reraises(tmp_path):
+    """UP-BLD-3: an exception while waiting (Ctrl+C, a bug) leaves nothing running."""
+    class Proc:
+        pid, killed = 99, False
+
+        def wait(self, timeout=None):
+            if self.killed:
+                return -9
+            raise KeyboardInterrupt
+
+        def kill(self):
+            self.killed = True
+    proc, tree, swept = Proc(), FakeTree(), []
+    with pytest.raises(KeyboardInterrupt):
+        procs.run_logged(["x"], {}, tmp_path, tmp_path / "log", 3, tmp_path, popen=lambda *a, **k: proc,
+                         cleanup=lambda work: swept.append(work) or (), tree=tree)
+    assert proc.killed and tree.killed == 1
+    assert swept == [tmp_path]  # the leftover sweep runs on abort too
+
+
+def test_a_failing_sweep_on_abort_does_not_hide_the_original_exception(tmp_path):
+    """UP-BLD-3: an error in the leftover sweep never replaces the exception that aborted the run."""
+    class Proc:
+        pid = 99
+
+        def wait(self, timeout=None):
+            raise KeyboardInterrupt
+
+        def kill(self):
+            pass
+
+    def broken(work):
+        raise OSError("sweep failed")
+    with pytest.raises(KeyboardInterrupt):
+        procs.run_logged(["x"], {}, tmp_path, tmp_path / "log", 3, tmp_path, popen=lambda *a, **k: Proc(),
+                         cleanup=broken, tree=FakeTree())

@@ -43,7 +43,8 @@ def test_the_stubs_expose_only_listed_names(category):
 
 def test_the_fixtures_are_scanned():
     """Issue #283: every Unreal name used is verified in real Unreal, so the plugin fixture must be scanned."""
-    assert FIXTURE_SCRIPTS == ['make_project.py']
+    # the other check scripts use no name
+    assert FIXTURE_SCRIPTS == ['_engine_evidence.py', 'check_facts.py', 'check_guard.py', 'make_project.py']
     assert FIXTURES['dynamic'] == []
 
 
