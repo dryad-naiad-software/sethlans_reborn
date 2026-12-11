@@ -133,16 +133,25 @@ def run_logged(argv, env, cwd, log_path, timeout, work, popen=subprocess.Popen, 
     with open(log_path, "wb") as log:
         proc = popen([str(a) for a in argv], env=env, cwd=str(cwd), stdout=log, stderr=subprocess.STDOUT,
                      stdin=subprocess.DEVNULL)
-        while True:
-            tree.note(proc.pid)
-            try:
-                code = proc.wait(timeout=POLL_SECONDS)
-                break
-            except subprocess.TimeoutExpired:
-                if clock() >= deadline:
-                    timed_out = True
-                    tree.kill_all()
-                    reasons += _end_root(proc)
+        try:
+            while True:
+                tree.note(proc.pid)
+                try:
+                    code = proc.wait(timeout=POLL_SECONDS)
                     break
+                except subprocess.TimeoutExpired:
+                    if clock() >= deadline:
+                        timed_out = True
+                        tree.kill_all()
+                        reasons += _end_root(proc)
+                        break
+        except BaseException:  # an aborted run (Ctrl+C, a bug) leaves nothing running, nothing naming ``work``
+            tree.kill_all()
+            _end_root(proc)
+            try:
+                cleanup(work)
+            except Exception:  # noqa: BLE001 - the sweep must never replace the original exception
+                pass
+            raise
     killed = tree.kill_all()
     return RunResult(code, timed_out, tuple(dict.fromkeys(killed + tuple(cleanup(work)))), tuple(reasons))

@@ -16,7 +16,7 @@ The Sethlans plugin must already be in the project's ``Plugins/`` folder, becaus
 
 It writes and saves, under the content root:
 
-- ``Fixture_Map`` (a new blank level) and ``Fixture_Seq`` (a Level Sequence, 24 fps, frames 0-47);
+- ``Fixture_Map`` (a new blank level) and ``Fixture_Seq`` (a Level Sequence, 24 fps, frames 0-47, one camera cut over them);
 - ``Fixture_Preset``: a saved legacy preset (``MoviePipelinePrimaryConfig``: deferred pass, PNG, output setting);
 - ``Fixture_Graph_Audio`` and ``Fixture_Graph_NoAudio``: graphs (``MovieGraphConfig``) from the project's default
   graph with a PNG output, one with and one without an audio output node (the worker's rule, UP-PF-1); the audio
@@ -81,6 +81,16 @@ def make_sequence(root):
     seq.set_display_rate(unreal.FrameRate(24, 1))
     seq.set_playback_start(0)
     seq.set_playback_end(48)
+    track = seq.add_track(unreal.MovieSceneCameraCutTrack)  # the worker's prep needs one camera cut over the range
+    if track is None:
+        raise FixtureError("Fixture_Seq: could not add a camera cut track")
+    section = track.add_section()
+    if section is None:
+        raise FixtureError("Fixture_Seq: could not add a camera cut section")
+    section.set_range(0, 48)
+    read = (section.get_start_frame(), section.get_end_frame(), section.is_active())
+    if read != (0, 48, True):
+        raise FixtureError(f"Fixture_Seq: camera cut reads {read}, wanted (0, 48, True)")
     return save(seq)
 
 
