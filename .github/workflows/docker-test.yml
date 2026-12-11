@@ -16,11 +16,18 @@ jobs:
   build-test-image:
     name: Build test image
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
+      - name: Fetch Unreal plugin builds
+        run: python tools/fetch_unreal_plugin_builds.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Cache Caddy binaries
         uses: actions/cache@v5
         with:
@@ -52,11 +59,18 @@ jobs:
   build-e2e-image:
     name: Build e2e image
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
         with:
           python-version: '3.14'
+      - name: Fetch Unreal plugin builds
+        run: python tools/fetch_unreal_plugin_builds.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Cache Caddy binaries
         uses: actions/cache@v5
         with:

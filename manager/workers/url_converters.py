@@ -13,6 +13,7 @@ runs.
 import re
 
 from shared.blender_sources import PLATFORM_EXTENSIONS
+from shared.unreal.builds import SUPPORTED_SERIES
 
 
 class BlenderVersionConverter:
@@ -27,6 +28,28 @@ class BlenderVersionConverter:
 
 class BlenderPlatformConverter:
     regex = '|'.join(re.escape(platform) for platform in sorted(PLATFORM_EXTENSIONS))
+
+    def to_python(self, value):
+        return value
+
+    def to_url(self, value):
+        return value
+
+
+class UnrealSeriesConverter:
+    """An Unreal engine series such as ``5.8``; only the supported ones match (UP-MGR-8)."""
+    regex = '|'.join(re.escape(f"{major}.{minor}") for major, minor in sorted(SUPPORTED_SERIES))
+
+    def to_python(self, value):
+        return value
+
+    def to_url(self, value):
+        return value
+
+
+class UnrealOsConverter:
+    """The operating system of an Unreal plugin download (UP-MGR-8)."""
+    regex = 'windows|linux|macos'
 
     def to_python(self, value):
         return value

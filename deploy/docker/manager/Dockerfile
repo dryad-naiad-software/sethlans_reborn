@@ -44,6 +44,7 @@ COPY shared/ /app/shared/
 COPY launcher/ /app/launcher/
 COPY manager/ /app/manager/
 COPY blender_addon/ /app/blender_addon/
+COPY unreal_plugin/ /app/unreal_plugin/
 COPY LICENSE /app/LICENSE
 COPY VERSION /app/VERSION
 
