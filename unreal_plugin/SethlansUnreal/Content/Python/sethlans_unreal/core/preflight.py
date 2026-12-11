@@ -18,8 +18,8 @@ from .. import _build
 from . import paths
 from .errors import clean_text
 from .facts import ERROR, NOTE, WARNING, finding, is_sethlans
-from .rules import (editor_build, parse_build, shares_match, validate_object_path, validate_share_relpath,
-                    validate_unc_dir, validate_uproject_relpath)
+from .rules import (FARM_PLUGINS, VIA_MOVIE_RENDER_PIPELINE, editor_build, parse_build, shares_match,
+                    validate_object_path, validate_share_relpath, validate_unc_dir, validate_uproject_relpath)
 
 NAME_MIN, NAME_MAX = 4, 40
 VERSION_CHARS = 32
@@ -43,6 +43,8 @@ TEXTS = {
     'UP-PF-E15': "{job} uses Basic settings, which the farm cannot render. Switch the job to a Graph or a saved Preset.",
     'UP-PF-E16': "This project loads plugins from folders outside it, which the farm does not get: {folders}. "
                  "Move those plugins into the project's Plugins folder.",
+    'UP-PF-E17': "The farm turns the Sethlans plugin off, so the project itself must turn on Movie Render Queue ({names}). "
+                 "Enable it in Edit > Plugins (that writes it into the project file) and save.",
     'UP-PF-W1': "The farm renders {project} with {farm}; this editor is {editor}.",
     'UP-PF-W2': "This project has C++ code. The zip carries this computer's compiled files; "
                 "workers on another OS cannot load them.",
@@ -197,7 +199,7 @@ def _errors(facts, plan, connection, settings, task_running, store_refusal):
     if store_refusal:
         found.append(_err('UP-PF-E14', store_refusal))
     found += [_err('UP-PF-E15', TEXTS['UP-PF-E15'].format(job=job.name)) for job in basic]
-    return found + _outside_plugin_dirs(facts)
+    return found + _outside_plugin_dirs(facts) + _missing_farm_plugins(facts)
 
 
 def _outside_plugin_dirs(facts):
@@ -208,6 +210,17 @@ def _outside_plugin_dirs(facts):
         return []
     shown = ", ".join(clean_text(entry, 100) for entry in outside[:5]) + (", ..." if len(outside) > 5 else "")
     return [_err('UP-PF-E16', TEXTS['UP-PF-E16'].format(folders=shown), outside)]
+
+
+def _missing_farm_plugins(facts):
+    """E17: farm plugins the ``.uproject`` does not list enabled (names case-insensitive; unreadable file: none)."""
+    if facts.uproject is None:
+        return []
+    listed = {name.lower() for name in facts.uproject.enabled_plugins}
+    missing = [name for name in FARM_PLUGINS if name.lower() not in listed]
+    if not missing:
+        return []
+    return [_err('UP-PF-E17', TEXTS['UP-PF-E17'].format(names=", ".join(missing)), missing)]
 
 
 def _code_items(facts):
@@ -245,8 +258,9 @@ def _warnings(facts, plan, settings, system):
 def _notes(facts, jobs):
     found = []
     enabled = facts.uproject.enabled_plugins if facts.uproject is not None else ()
+    engine = {name.lower() for name in FARM_PLUGINS + VIA_MOVIE_RENDER_PIPELINE}
     names = sorted(name for name in set(enabled) | {name for name, _ in facts.project_plugins}
-                   if not is_sethlans(name))
+                   if not is_sethlans(name) and name.lower() not in engine)
     if names:
         found.append(finding(NOTE, 'UP-PF-N1', TEXTS['UP-PF-N1'].format(names=", ".join(names))))
     graphs = [job for job in jobs if job.config_mode == 'graph']

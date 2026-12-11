@@ -3,7 +3,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The plugin's Python files follow the plugin's rules (UP-PL-2, test 12)."""
 import ast
+import json
+import re
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -52,3 +55,29 @@ def test_only_glue_and_init_unreal_import_unreal_and_nothing_leaves_the_standard
     if _may_import_unreal(path):
         allowed.add("unreal")
     assert tops <= allowed, tops - allowed
+
+
+NAMES_FILE = Path(__file__).resolve().parents[1] / "worker" / "unreal" / "ue_api" / "ue_api_names.json"
+PLUGIN_FOLDER = re.compile(r"(?:^|\s)Plugins/(?:[^;\s]*?/)?([^/;\s]+)/Source/")
+
+
+def _script_plugin_folders():
+    data = json.loads(NAMES_FILE.read_text(encoding="utf-8"))
+    folders = set()
+    for table in data["names"].values():
+        for entry in table.values():
+            if "scripts" in entry["used_by"] and "Plugins/" in entry["source"]:
+                found = PLUGIN_FOLDER.findall(entry["source"])
+                assert found, entry["source"]
+                folders.update(found)
+    return folders
+
+
+def test_the_plugins_the_worker_scripts_use_are_farm_plugins_or_come_in_through_them(plugin):
+    """UP-PF-E17: every plugin folder behind a name the worker's scripts use is in FARM_PLUGINS or enabled by
+    MovieRenderPipeline's own list; a script that starts using another plugin fails here."""
+    rules = plugin.core("rules")
+    allowed = {*rules.FARM_PLUGINS, *rules.VIA_MOVIE_RENDER_PIPELINE}
+    found = _script_plugin_folders()
+    assert "MovieRenderPipeline" in found  # the scan reads real entries
+    assert found <= allowed

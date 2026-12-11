@@ -50,6 +50,9 @@ CASES = {
     "UP-PF-E16": ("This project loads plugins from folders outside it, which the farm does not get: ../Shared. "
                   "Move those plugins into the project's Plugins folder.",
                   lambda w: {"facts": {"uproject": w.uproject(additional_plugin_dirs=("Extra/Plugs", "../Shared"))}}),
+    "UP-PF-E17": ("The farm turns the Sethlans plugin off, so the project itself must turn on Movie Render Queue "
+                  "(MovieRenderPipeline). Enable it in Edit > Plugins (that writes it into the project file) and save.",
+                  lambda w: {"facts": {"uproject": w.uproject(farm_plugins=False)}}),
     "UP-PF-W1": ("The farm renders Old with 5.8.3-111; this editor is 5.8.4-58902052.",
                  lambda w: {"plan": {"project_mode": "existing", "project_id": "p1", "project_name": "Old",
                                      "project_engine_build": "5.8.3-111"}}),
@@ -86,6 +89,24 @@ def test_e16_lists_only_the_entries_outside_the_project_lexically(farm):
     entries = ("Extra", "Plugins/../Extra2", ".", "../Shot2/Plugs", outside_abs, os.path.join(PROJECT_DIR, "Abs"))
     found = farm.run(facts={"uproject": farm.uproject(additional_plugin_dirs=entries)})
     assert [(f.code, f.items) for f in found] == [("UP-PF-E16", ("../Shot2/Plugs", outside_abs))]
+
+
+@pytest.mark.parametrize("listed", [(), ("Zed", "PythonScriptPlugin")])
+def test_e17_items_are_the_missing_names_and_other_plugins_do_not_count(farm, listed):
+    """UP-PF-E17: the items are the missing farm plugin names; listing other plugins (even Python) does not clear it."""
+    found = farm.run(facts={"uproject": farm.uproject(farm_plugins=False, enabled_plugins=listed)})
+    assert [(f.code, f.items) for f in found if f.level == "error"] == [("UP-PF-E17", ("MovieRenderPipeline",))]
+
+
+def test_e17_matches_the_name_without_case(farm):
+    """UP-PF-E17: a listed name is compared case-insensitively."""
+    found = farm.run(facts={"uproject": farm.uproject(farm_plugins=False, enabled_plugins=("MOVIERENDERPIPELINE",))})
+    assert [f.code for f in found] == []
+
+
+def test_a_uproject_that_turns_on_movie_render_queue_has_no_e17(farm):
+    """UP-PF-E17: the clean case; no finding at all."""
+    assert farm.run(facts={"uproject": farm.uproject()}) == []
 
 
 def test_the_clean_world_has_no_finding(farm):
@@ -164,7 +185,7 @@ def test_a_ticked_index_the_queue_does_not_have_is_a_loud_error(farm):
 
 
 def test_e7_shows_the_uproject_error(farm):
-    """UP-PF-E7: a ``.uproject`` that could not be read; the glue passes its reason."""
+    """UP-PF-E7: a ``.uproject`` that could not be read; the glue passes its reason (no E17)."""
     found = farm.run(facts={"uproject_error": "the .uproject cannot be read"})
     assert [f.text for f in found] == ["The project folder or file name cannot be used by the farm: "
                                        "the .uproject cannot be read."]

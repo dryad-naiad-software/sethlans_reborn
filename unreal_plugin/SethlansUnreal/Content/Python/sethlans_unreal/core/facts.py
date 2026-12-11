@@ -204,16 +204,19 @@ def read_uproject(path):
     """``UprojectFacts`` from a ``.uproject`` as the engine reads it; ``ValueError`` when it cannot be read.
 
     ``Plugins`` and ``Modules`` are exact keys; inside a plugin entry ``Name`` and ``Enabled`` are found
-    without regard to case; ``SethlansUnreal`` is compared without case.
+    without regard to case; ``SethlansUnreal`` is compared without case.  A plugin's first entry decides
+    (names compared without case), as the engine's project pass does.
     """
     data = _json_file(path, ".uproject")
     if not isinstance(data, dict):
         raise ValueError("the .uproject is not a JSON object")
     plugins = data.get('Plugins')
-    names = set()
+    decided = {}
     for entry in plugins if isinstance(plugins, list) else ():
-        if isinstance(entry, dict) and _is_enabled(_field(entry, 'Enabled')) and isinstance(_field(entry, 'Name'), str):
-            names.add(_field(entry, 'Name'))
+        if isinstance(entry, dict) and isinstance(_field(entry, 'Name'), str):
+            name = _field(entry, 'Name')
+            decided.setdefault(name.lower(), (name, _is_enabled(_field(entry, 'Enabled'))))
+    names = {name for name, enabled in decided.values() if enabled}
     return UprojectFacts(_has_modules(data), tuple(sorted(names)), any(is_sethlans(name) for name in names),
                          _plugin_dirs(data))
 
