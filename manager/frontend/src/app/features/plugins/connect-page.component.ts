@@ -19,7 +19,7 @@ import {
 } from './plugins-text.util';
 
 /**
- * The Connect page of one client kind (route data `clientKind`; `/connect-blender`):
+ * The Connect page of one client kind (route data `clientKind`; `/connect-blender`, `/connect-unreal`):
  * a pairing code with its countdown, the manager address and the
  * certificate fingerprint, and the connected computers of that kind.
  */

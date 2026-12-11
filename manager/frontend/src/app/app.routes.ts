@@ -59,6 +59,14 @@ export const routes: Routes = [
             .then(m => m.ConnectPageComponent),
       },
       {
+        // The Unreal plugin's "Open Connect Unreal page" menu entry opens this URL (UP-WEB-2).
+        path: 'connect-unreal',
+        data: { clientKind: 'unreal' },
+        loadComponent: () =>
+          import('./features/plugins/connect-page.component')
+            .then(m => m.ConnectPageComponent),
+      },
+      {
         path: 'settings',
         loadComponent: () =>
           import('./features/settings/settings.component')

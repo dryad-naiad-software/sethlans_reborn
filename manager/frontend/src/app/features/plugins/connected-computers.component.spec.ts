@@ -8,12 +8,12 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of } from 'rxjs';
-import { ClientToken } from '../../core/services/blender-client.service';
+import { ClientKind, ClientToken } from '../../core/services/blender-client.service';
 import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
 import { ConnectedComputersComponent } from './connected-computers.component';
 import { TOKENS_URL, clientTokenFixture } from './client-token.fixtures';
 
-/** BA-WEB-4: the computers connected with one client kind, and Revoke. */
+/** BA-WEB-4, UP-WEB-2: the computers connected with one client kind, and Revoke. */
 describe('ConnectedComputersComponent (BA-WEB-4)', () => {
   let fixture: ComponentFixture<ConnectedComputersComponent>;
   let http: HttpTestingController;
@@ -36,10 +36,10 @@ describe('ConnectedComputersComponent (BA-WEB-4)', () => {
 
   afterEach(() => http.verify());
 
-  /** Renders the table for Blender and answers its one list request with `rows`. */
-  function render(rows: ClientToken[]): HTMLElement {
+  /** Renders the table for `kind` and answers its one list request with `rows`. */
+  function render(rows: ClientToken[], kind: ClientKind = 'blender'): HTMLElement {
     fixture = TestBed.createComponent(ConnectedComputersComponent);
-    fixture.componentRef.setInput('clientKind', 'blender');
+    fixture.componentRef.setInput('clientKind', kind);
     fixture.detectChanges();
     const req = http.expectOne(TOKENS_URL);
     expect(req.request.method).toBe('GET');
@@ -51,20 +51,22 @@ describe('ConnectedComputersComponent (BA-WEB-4)', () => {
   const rowTexts = (el: HTMLElement) => Array.from(el.querySelectorAll('tr.mat-mdc-row'))
     .map(tr => Array.from(tr.querySelectorAll('td')).map(td => td.textContent?.trim()));
 
-  /** BA-WEB-4, BA-MGR-7: rows of the table's own kind only; "Never" for a computer not used yet. */
-  it('shows only the Blender rows, with "Never" for an empty last use', () => {
-    const el = render([
-      clientTokenFixture({ id: 1, name: 'studio-pc' }),
-      clientTokenFixture({ id: 2, name: 'laptop', last_used_at: null, last_used_ip: null }),
-      clientTokenFixture({ id: 3, name: 'unreal-box', client_kind: 'unreal' }),
-    ]);
+  /** BA-WEB-4, UP-WEB-2, BA-MGR-7: rows of the table's own kind only; "Never" for a computer not used yet. */
+  for (const [kind, other] of [['blender', 'unreal'], ['unreal', 'blender']] as [ClientKind, ClientKind][]) {
+    it(`shows only the ${kind} rows, with "Never" for an empty last use`, () => {
+      const el = render([
+        clientTokenFixture({ id: 1, name: 'studio-pc', client_kind: kind }),
+        clientTokenFixture({ id: 2, name: 'laptop', client_kind: kind, last_used_at: null, last_used_ip: null }),
+        clientTokenFixture({ id: 3, name: 'other-box', client_kind: other }),
+      ], kind);
 
-    const rows = rowTexts(el);
-    expect(rows.map(r => r[0])).toEqual(['studio-pc', 'laptop']);
-    expect(rows[0][1]).toBe('ana');
-    expect(rows[0][4]).toBe('192.0.2.10');
-    expect(rows[1][3]).toBe('Never');
-  });
+      const rows = rowTexts(el);
+      expect(rows.map(r => r[0])).toEqual(['studio-pc', 'laptop']);
+      expect(rows[0][1]).toBe('ana');
+      expect(rows[0][4]).toBe('192.0.2.10');
+      expect(rows[1][3]).toBe('Never');
+    });
+  }
 
   /** BA-WEB-4: a list with no row of this kind is the empty state, not a table. */
   it('shows the empty text when no row is of its kind', () => {
@@ -102,15 +104,19 @@ describe('ConnectedComputersComponent (BA-WEB-4)', () => {
       answer: [{ detail: 'No ClientToken matches the given query.' }, { status: 404, statusText: 'Not Found' }],
       kept: true, snack: 'No ClientToken matches the given query.' },
   ];
-  for (const c of revokeCases) {
-    it(`asks to confirm a revoke and handles it ${c.name}`, () => {
+  const revokeText: Record<ClientKind, string> = {
+    blender: 'Blender on studio-pc will need a new code to send scenes.',
+    unreal: 'Unreal on studio-pc will need a new code to send work.',
+  };
+  for (const kind of ['blender', 'unreal'] as ClientKind[]) for (const c of revokeCases) {
+    it(`${kind}: asks to confirm a revoke and handles it ${c.name}`, () => {
       dialog.open.and.returnValue({ afterClosed: () => of(c.confirmed) } as ReturnType<MatDialog['open']>);
-      const el = render([clientTokenFixture({ id: 7, name: 'studio-pc' })]);
+      const el = render([clientTokenFixture({ id: 7, name: 'studio-pc', client_kind: kind })], kind);
 
       el.querySelector<HTMLButtonElement>('button.revoke')!.click();
 
       expect(dialog.open).toHaveBeenCalledWith(ConfirmDialogComponent, jasmine.objectContaining({
-        data: jasmine.objectContaining({ message: 'Blender on studio-pc will need a new code to send scenes.' }),
+        data: jasmine.objectContaining({ message: revokeText[kind] }),
       }));
       if (c.answer) {
         const req = http.expectOne(`${TOKENS_URL}7/`);

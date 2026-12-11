@@ -11,10 +11,11 @@ import { BehaviorSubject } from 'rxjs';
 import { routes } from '../../app.routes';
 import { authGuard } from '../../core/guards/auth.guard';
 import { AuthService } from '../../core/services/auth.service';
+import { UNREAL_PLUGIN_URL } from '../../core/services/unreal-plugin.service';
 import { ADDON_URL, TOKENS_URL } from './client-token.fixtures';
 
-/** BA-WEB-1, BA-WEB-5: the Plugins nav entry and the two routes, through the real app routes. */
-describe('Plugins routes and nav (BA-WEB-1, BA-WEB-5)', () => {
+/** BA-WEB-1, BA-WEB-5: the Plugins nav entry and the three routes, through the real app routes. */
+describe('Plugins routes and nav (BA-WEB-1, BA-WEB-5, UP-WEB-1, UP-WEB-2)', () => {
   let http: HttpTestingController;
 
   beforeEach(() => {
@@ -30,18 +31,20 @@ describe('Plugins routes and nav (BA-WEB-1, BA-WEB-5)', () => {
   afterEach(() => http.verify());
 
   /** BA-WEB-5: both pages sit under the layout route, behind authGuard. */
-  it('puts /plugins and /connect-blender under the guarded layout', () => {
+  it('puts /plugins, /connect-blender and /connect-unreal under the guarded layout (UP-WEB-2)', () => {
     const layout = routes.find(route => route.path === '' && route.children)!;
     expect(layout.canActivate).toEqual([authGuard]);
     const children = layout.children!.map(route => route.path);
     expect(children).toContain('plugins');
     expect(children).toContain('connect-blender');
+    expect(children).toContain('connect-unreal');
   });
 
-  /** BA-WEB-1, BA-WEB-2: the "Plugins" nav entry points at /plugins, which shows the Blender section. */
+  /** BA-WEB-1, BA-WEB-2, UP-WEB-1: the "Plugins" nav entry points at /plugins, which shows the Blender and Unreal sections. */
   it('opens the Plugins page from the nav entry', async () => {
     const harness = await RouterTestingHarness.create('/plugins');
     http.expectOne(ADDON_URL).flush('');
+    http.expectOne(UNREAL_PLUGIN_URL).flush({ version: '0.2.0', engines: [] });
     harness.detectChanges();
     const el = harness.fixture.nativeElement as HTMLElement;
 
@@ -53,16 +56,23 @@ describe('Plugins routes and nav (BA-WEB-1, BA-WEB-5)', () => {
     expect(TestBed.inject(Router).url).toBe('/plugins');
     expect(el.querySelector('h1')?.textContent).toBe('Plugins');
     expect(el.querySelector('app-blender-addon-section h2')?.textContent).toBe('Blender add-on');
+    // UP-WEB-1: the Unreal section sits beside it.
+    expect(el.querySelector('app-unreal-plugin-section h2')?.textContent).toBe('Unreal Engine plugin');
   });
 
-  /** BA-WEB-1, BA-WEB-3: /connect-blender gives the Connect page the Blender kind through route data. */
-  it('opens the Connect Blender page for the Blender kind', async () => {
-    const harness = await RouterTestingHarness.create('/connect-blender');
-    http.expectOne(TOKENS_URL).flush([]);
-    harness.detectChanges();
-    const el = harness.fixture.nativeElement as HTMLElement;
+  /** BA-WEB-3, UP-WEB-2: each connect route gives the Connect page its kind through route data. */
+  for (const [kind, url, title] of [
+    ['blender', '/connect-blender', 'Connect Blender'],
+    ['unreal', '/connect-unreal', 'Connect Unreal'],
+  ]) {
+    it(`opens "${title}" at ${url} for the ${kind} kind`, async () => {
+      const harness = await RouterTestingHarness.create(url);
+      http.expectOne(TOKENS_URL).flush([]);
+      harness.detectChanges();
+      const el = harness.fixture.nativeElement as HTMLElement;
 
-    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Connect Blender');
-    expect(el.querySelector('a.download')).toBeNull();
-  });
+      expect(el.querySelector('h1')?.textContent?.trim()).toBe(title);
+      expect(el.querySelector('a.download')).toBeNull();
+    });
+  }
 });

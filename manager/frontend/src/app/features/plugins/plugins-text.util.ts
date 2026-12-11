@@ -23,6 +23,10 @@ export const CLIENT_KIND_TEXT: Record<ClientKind, ClientKindText> = {
     label: 'Blender',
     revokeMessage: name => `Blender on ${name} will need a new code to send scenes.`,
   },
+  unreal: {
+    label: 'Unreal',
+    revokeMessage: name => `Unreal on ${name} will need a new code to send work.`,
+  },
 };
 
 export function isClientKind(value: unknown): value is ClientKind {
@@ -60,4 +64,18 @@ export function detailText(err: unknown, fallback: string): string {
   if (body === null || typeof body !== 'object') return fallback;
   const text = (body as { detail?: unknown }).detail;
   return typeof text === 'string' && text.trim() !== '' ? text : fallback;
+}
+
+/** A zip's size: `N B`, `N.N KiB` or `N.N MiB`. */
+export function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+}
+
+const OS_LABELS: Record<string, string> = { windows: 'Windows', linux: 'Linux', macos: 'macOS' };
+
+/** The OS name for a build row; an unknown value is shown as sent. */
+export function osLabel(os: string): string {
+  return OS_LABELS[os] ?? os;
 }

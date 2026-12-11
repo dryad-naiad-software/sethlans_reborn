@@ -9,7 +9,7 @@ import { ActivatedRoute } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '../../core/services/auth.service';
-import { ClientToken } from '../../core/services/blender-client.service';
+import { ClientKind, ClientToken } from '../../core/services/blender-client.service';
 import { ConnectPageComponent } from './connect-page.component';
 import { PAIRING_URL, TOKENS_URL, clientTokenFixture } from './client-token.fixtures';
 
@@ -18,7 +18,7 @@ const LIFETIME_MS = 10 * 60 * 1000;
 /** The manager's clock runs an hour ahead of the browser's. */
 const SERVER_SKEW_MS = 60 * 60 * 1000;
 
-/** BA-WEB-3 (with BA-WEB-4 inside it): the Connect Blender page. */
+/** BA-WEB-3 (with BA-WEB-4 inside it) and UP-WEB-2: the Connect page of each client kind. */
 describe('ConnectPageComponent (BA-WEB-3)', () => {
   let fixture: ComponentFixture<ConnectPageComponent>;
   let http: HttpTestingController;
@@ -47,8 +47,8 @@ describe('ConnectPageComponent (BA-WEB-3)', () => {
   afterEach(() => http?.verify());
 
   /** Renders the page and answers the table's first, one-off list request. */
-  function render(): HTMLElement {
-    configure('blender');
+  function render(kind: ClientKind = 'blender'): HTMLElement {
+    configure(kind);
     fixture = TestBed.createComponent(ConnectPageComponent);
     fixture.detectChanges();
     http.expectOne(TOKENS_URL).flush([]);
@@ -60,11 +60,11 @@ describe('ConnectPageComponent (BA-WEB-3)', () => {
   const button = () => (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button.get-code')!;
 
   /** Clicks the code button and answers its POST with `code`, made now on the (skewed) server clock. */
-  function getCode(code: string): void {
+  function getCode(code: string, kind: ClientKind = 'blender'): void {
     button().click();
     const req = http.expectOne(PAIRING_URL);
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ client_kind: 'blender' });
+    expect(req.request.body).toEqual({ client_kind: kind });
     req.flush({
       code, cert_fingerprint: FINGERPRINT,
       expires_at: new Date(Date.now() + SERVER_SKEW_MS + LIFETIME_MS).toISOString(),
@@ -78,42 +78,47 @@ describe('ConnectPageComponent (BA-WEB-3)', () => {
   }
 
   /**
-   * BA-WEB-3, BA-NET-3: the code, a countdown on the browser's own clock, the
+   * BA-WEB-3, UP-WEB-2, BA-NET-3: the code, a countdown on the browser's own clock, the
    * address and the grouped fingerprint; "Connected" names only the logged-in
    * user's computers paired after the code; Get a new code replaces the code.
    */
-  it('shows the code, countdown, address and fingerprint, and names my newly paired computer', fakeAsync(() => {
-    render();
-    expect(button().textContent).toContain('Get a code');
+  for (const kind of ['blender', 'unreal'] as ClientKind[]) {
+    it(`${kind}: shows the title, code request body, code, countdown, address and fingerprint, and names my newly paired computer`, fakeAsync(() => {
+      render(kind);
+      expect(text('h1')).toBe(`Connect ${kind === 'blender' ? 'Blender' : 'Unreal'}`);
+      expect(button().textContent).toContain('Get a code');
 
-    getCode('ABCD-EFGH');
-    const serverNow = Date.now() + SERVER_SKEW_MS;
-    answerReload([
-      clientTokenFixture({ id: 1, name: 'old-pc', created_at: new Date(serverNow - 60_000).toISOString() }),
-      clientTokenFixture({ id: 2, name: 'my-new-pc', created_at: new Date(serverNow + 1000).toISOString() }),
-      clientTokenFixture({ id: 3, name: 'bob-pc', username: 'bob', created_at: new Date(serverNow + 1000).toISOString() }),
-    ]);
+      getCode('ABCD-EFGH', kind);
+      const serverNow = Date.now() + SERVER_SKEW_MS;
+      answerReload([
+        clientTokenFixture({ id: 1, client_kind: kind, name: 'old-pc', created_at: new Date(serverNow - 60_000).toISOString() }),
+        clientTokenFixture({ id: 2, client_kind: kind, name: 'my-new-pc', created_at: new Date(serverNow + 1000).toISOString() }),
+        clientTokenFixture({ id: 3, client_kind: kind, name: 'bob-pc', username: 'bob', created_at: new Date(serverNow + 1000).toISOString() }),
+      ]);
 
-    expect(text('.code')).toBe('ABCD-EFGH');
-    expect(text('.countdown')).toBe('Expires in 10:00');
-    expect(text('.origin')).toBe(window.location.origin);
-    const lines = Array.from(fixture.nativeElement.querySelectorAll('.fingerprint div'), (d: Element) => d.textContent);
-    expect(lines).toEqual(Array(4).fill('0123 4567 89AB CDEF'));
-    const connected = Array.from(fixture.nativeElement.querySelectorAll('.connected'), (p: Element) => p.textContent?.trim());
-    expect(connected).toEqual(['Connected: my-new-pc']);
+      expect(text('.code')).toBe('ABCD-EFGH');
+      expect(text('.countdown')).toBe('Expires in 10:00');
+      expect(text('.origin')).toBe(window.location.origin);
+      const lines = Array.from(fixture.nativeElement.querySelectorAll('.fingerprint div'), (d: Element) => d.textContent);
+      expect(lines).toEqual(Array(4).fill('0123 4567 89AB CDEF'));
+      const connected = Array.from(fixture.nativeElement.querySelectorAll('.connected'), (p: Element) => p.textContent?.trim());
+      expect(connected).toEqual(['Connected: my-new-pc']);
+      expect(fixture.nativeElement.textContent).toContain(
+        `${kind === 'blender' ? 'Blender' : 'Unreal'} shows this fingerprint too. Connect only if they match.`);
 
-    tick(1000);
-    fixture.detectChanges();
-    expect(text('.countdown')).toBe('Expires in 9:59');
-    expect(button().textContent).toContain('Get a new code');
+      tick(1000);
+      fixture.detectChanges();
+      expect(text('.countdown')).toBe('Expires in 9:59');
+      expect(button().textContent).toContain('Get a new code');
 
-    getCode('WXYZ-2345');
-    expect(text('.code')).toBe('WXYZ-2345');
-    expect(text('.countdown')).toBe('Expires in 10:00');
-    expect(fixture.nativeElement.querySelector('.connected')).toBeNull();
+      getCode('WXYZ-2345', kind);
+      expect(text('.code')).toBe('WXYZ-2345');
+      expect(text('.countdown')).toBe('Expires in 10:00');
+      expect(fixture.nativeElement.querySelector('.connected')).toBeNull();
 
-    fixture.destroy();
-  }));
+      fixture.destroy();
+    }));
+  }
 
   /**
    * BA-WEB-3: no reload without a code; every 5 s while one is shown; at
