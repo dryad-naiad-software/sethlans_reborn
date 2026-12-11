@@ -33,8 +33,11 @@ class World:
                                        "preset", "/Game/Presets/P.P", True)
         return dataclasses.replace(base, **changes)
 
-    def uproject(self, **changes):
-        return dataclasses.replace(self.facts_mod.UprojectFacts(False, (), False), **changes)
+    def uproject(self, farm_plugins=True, **changes):
+        """A readable ``.uproject``; the farm's plugins are listed enabled unless ``farm_plugins`` is false."""
+        extra = changes.pop("enabled_plugins", ())
+        listed = (*self.plugin.core("rules").FARM_PLUGINS, *extra) if farm_plugins else extra
+        return dataclasses.replace(self.facts_mod.UprojectFacts(False, listed, False), **changes)
 
     def run(self, facts=None, plan=None, settings=None, connection="clean", **kwargs):
         facts = dataclasses.replace(self.facts, **(facts or {}))

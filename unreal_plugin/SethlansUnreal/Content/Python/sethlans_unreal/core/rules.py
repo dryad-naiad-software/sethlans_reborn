@@ -24,6 +24,12 @@ REL_MAX_LENGTH = 512
 REL_MAX_COMPONENTS = 20
 MAX_COMPONENT_LENGTH = 255
 
+# The plugin every farm launch needs on in the .uproject itself (UP-PF-E17); the worker runs with this plugin off.
+FARM_PLUGINS = ("MovieRenderPipeline",)
+# Plugins MovieRenderPipeline.uplugin enables itself (UE 5.8.4); SequencerScripting.uplugin enables PythonScriptPlugin.
+VIA_MOVIE_RENDER_PIPELINE = ("EditorScriptingUtilities", "LevelSequenceEditor", "SequencerScripting",
+                             "PythonScriptPlugin")
+
 _HOST = re.compile(r'^[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252}[A-Za-z0-9])?\Z', re.ASCII)
 _DRIVE = re.compile(r'^[A-Za-z]:', re.ASCII)
 _FORBIDDEN_CHARS = frozenset('<>:"|?*')

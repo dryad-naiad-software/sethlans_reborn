@@ -22,12 +22,15 @@ def test_warnings_that_do_not_apply(farm, make, kwargs):
     assert farm.run(**make(farm), **kwargs) == []
 
 
-def test_n1_lists_both_plugin_lists_merged_sorted_and_without_sethlans(farm):
-    """UP-PF-N1: the .uproject's enabled plugins and the project folder's, one sorted list."""
-    facts = {"uproject": farm.uproject(enabled_plugins=("Zed", "Mid", "sethlansunreal")),
+def test_n1_lists_both_plugin_lists_merged_sorted_without_sethlans_and_the_engines_farm_plugins(farm):
+    """UP-PF-N1: the .uproject's enabled plugins and the project folder's, one sorted list, without Sethlans or the
+    farm and Movie Render Queue plugins (any case)."""
+    facts = {"uproject": farm.uproject(
+        enabled_plugins=("Zed", "Mid", "sethlansunreal", "MOVIERENDERPIPELINE", "pythonscriptplugin", "SequencerScripting")),
              "project_plugins": (("Alpha", False), ("Mid", True))}
     found = farm.run(facts=facts)
-    assert "every worker needs them: Alpha, Mid, Zed." in next(f.text for f in found if f.code == "UP-PF-N1")
+    text = next(f.text for f in found if f.code == "UP-PF-N1")
+    assert "every worker needs them: Alpha, Mid, Zed." in text
 
 
 def test_w2_lists_the_project_and_the_plugins_with_cpp_modules_as_items(farm):
