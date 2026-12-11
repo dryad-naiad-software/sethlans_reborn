@@ -74,6 +74,7 @@ class Walk:
     dot_top: tuple
     vcs_deep: tuple
     findings: tuple
+    folder_name: str = ""  # the project folder's own name: the first part of every ``arcname``
 
 
 class _Items:
@@ -251,6 +252,7 @@ def walk(project_dir, *, plugin_roots=(), open_check=True, cancel=None):
     if paths.is_link(info) or not stat.S_ISDIR(info.st_mode):
         walker.links.add(f"{walker.folder_name}: a link or not a folder")
     else:
+        walker.name_ok(walker.folder_name)  # it starts every name in the zip (a reserved name such as ``CON``)
         walker.run()
     entries = tuple(sorted(walker.entries, key=lambda entry: entry.arcname))
     found = [walker.links.finding('UP-ZIP-E1'), walker.names.finding('UP-ZIP-E2'),
@@ -261,4 +263,4 @@ def walk(project_dir, *, plugin_roots=(), open_check=True, cancel=None):
         found.append(finding(ERROR, 'UP-ZIP-E5', TEXTS['UP-ZIP-E5']))
     found.append(walker.unreadable.finding('UP-ZIP-E6'))
     return Walk(entries, tuple(walker.skipped), tuple(walker.dot_top), tuple(walker.vcs_deep),
-                tuple(item for item in found if item is not None))
+                tuple(item for item in found if item is not None), walker.folder_name)

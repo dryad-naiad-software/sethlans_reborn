@@ -115,6 +115,7 @@ def test_a_running_total_over_the_limit_stores_only_the_entries_over_it(plugin, 
         kinds = {info.filename.rsplit("/", 1)[-1]: info.compress_type for info in zf.infolist()}
         assert [kinds[f"z{n}.bin"] for n in range(4)] == [zipfile.ZIP_STORED] * 4
         assert kinds["a.txt"] == kinds["Shot.uproject"] == zipfile.ZIP_DEFLATED
+        assert kinds["z4.bin"] == zipfile.ZIP_DEFLATED  # written after the breach, so it stays deflated (5c gatekeeper)
         assert worker_scan.scan(zf, 1 << 40)
 
 

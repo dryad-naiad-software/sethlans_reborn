@@ -55,6 +55,36 @@ class TestStore:
         assert (user_folder / store.STORE_NAME).read_bytes() == old
         assert os.listdir(user_folder) == [store.STORE_NAME]
 
+    def test_a_move_refused_while_the_file_is_open_is_tried_again_for_two_seconds(self, user_folder, monkeypatch):
+        """BA-NET-6 (L7): ``PermissionError`` (Windows, the file open in another process) is retried, then written."""
+        real, calls, now = os.replace, [], [0.0]
+
+        def busy_twice(src, dst):
+            calls.append(src)
+            if len(calls) < 3:
+                raise PermissionError(13, "in use")
+            real(src, dst)
+
+        monkeypatch.setattr(store.os, 'replace', busy_twice)
+        monkeypatch.setattr(store._pause, 'wait', lambda seconds: now.__setitem__(0, now[0] + seconds))
+        monkeypatch.setattr(store, 'time', types.SimpleNamespace(monotonic=lambda: now[0], time=store.time.time))
+        store.save(user_folder, stored_connection())
+        assert len(calls) == 3 and store.load(user_folder) == stored_connection()
+
+    def test_a_move_that_stays_refused_fails_after_two_seconds_and_leaves_no_temporary_file(self, user_folder, monkeypatch):
+        """BA-NET-6 (L7): the retry ends at 2 s on the fake clock; the error is raised and the folder is clean."""
+        now = [0.0]
+
+        def busy(src, dst):
+            raise PermissionError(13, "in use")
+
+        monkeypatch.setattr(store.os, 'replace', busy)
+        monkeypatch.setattr(store._pause, 'wait', lambda seconds: now.__setitem__(0, now[0] + seconds))
+        monkeypatch.setattr(store, 'time', types.SimpleNamespace(monotonic=lambda: now[0], time=store.time.time))
+        with pytest.raises(PermissionError):
+            store.save(user_folder, stored_connection())
+        assert 2.0 <= now[0] < 2.2 and os.listdir(user_folder) == []
+
     @POSIX_MODES
     def test_file_mode_is_0600(self, user_folder):
         """BA-NET-6: on POSIX the file is created with mode 0o600."""

@@ -37,6 +37,8 @@ MAX_STORE_BYTES = 64 * 1024
 TOKEN_RE = re.compile(r"sbt_[A-Za-z0-9_-]{1,60}")
 TMP_RE = re.compile(r"\.connection\.json\.[0-9a-f]{16}\.tmp")
 STALE_TMP_AGE = 60
+REPLACE_RETRY_SECONDS = 2.0
+REPLACE_RETRY_PAUSE = 0.05
 KEYS = frozenset({'version', 'manager_url', 'fingerprint', 'token', 'token_id', 'username', 'computer_name'})
 
 OUTSIDE_TEXT = (
@@ -49,6 +51,7 @@ SHARED_TEXT = (
 )
 
 _lock = threading.Lock()
+_pause = threading.Event()  # never set: ``wait`` is the pause between two tries of a move
 _O_NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
 _O_BINARY = getattr(os, 'O_BINARY', 0)
 
@@ -171,6 +174,20 @@ def load(folder):
         return found
 
 
+def _replace(tmp, path):
+    """``os.replace``, tried again for up to 2 s while ``PermissionError`` says another process has the file open
+    (Windows); any other error, or the last ``PermissionError``, is raised."""
+    end = time.monotonic() + REPLACE_RETRY_SECONDS
+    while True:
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if time.monotonic() >= end:
+                raise
+            _pause.wait(REPLACE_RETRY_PAUSE)
+
+
 def _write(folder, connection):
     data = {
         'version': STORE_VERSION, 'manager_url': connection.manager_url, 'fingerprint': connection.fingerprint,
@@ -185,7 +202,7 @@ def _write(folder, connection):
             handle.write(payload)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(tmp, _path(folder))
+        _replace(tmp, _path(folder))
     except BaseException:
         _remove(tmp)
         raise

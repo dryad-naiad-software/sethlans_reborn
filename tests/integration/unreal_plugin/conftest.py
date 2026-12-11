@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 import pytest
 
+from tests._client_home import client_home  # noqa: F401 - the editor clients' scratch profile
 from tests._unreal_plugin_tree import plugin_package
 
 
