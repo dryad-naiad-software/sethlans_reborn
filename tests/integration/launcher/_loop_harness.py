@@ -31,6 +31,7 @@ from typing import Optional
 
 from launcher import caddy_wiring, machine_loop, supervision
 from launcher.loop_context import LoopContext
+from shared import settings_file
 from tests.integration.manager.setup_mode.setup_process import end_tree, free_port, request
 
 READY_S = 60.0
@@ -186,5 +187,47 @@ class LoopRun:
         parts = []
         for path in sorted((self.settings_dir / "logs").glob("*")) if (self.settings_dir / "logs").is_dir() else ():
             if path.is_file():
-                parts.append(f"--- {path.name}\n{path.read_text(encoding='utf-8', errors='replace')[-4000:]}")
-        return "\n".join(parts)
+                parts.append(f"--- {path.name}\n{_tail(path)}")
+        parts.extend(self._worker_logs())
+        return "\n".join(part for part in parts if part)
+
+    def _worker_logs(self) -> list:
+        """The tail of every ``worker.log`` (and ``worker.log.N``) under the root and the data folder
+        setup wrote to ``sethlans.ini`` (``[paths] data_dir``).
+
+        The launcher sends the worker's output to DEVNULL, so its own log is the only place its
+        reason shows (#468). Never raises: an unreadable folder or file is skipped."""
+        found = {}
+        bases = [self.root]
+        try:
+            configured = settings_file.configured_data_root(self.settings_dir / "sethlans.ini")
+        except Exception:  # noqa: BLE001 - diagnostics only, never raise
+            configured = None
+        if configured is not None:
+            bases.append(configured)
+        for base in bases:
+            for path in _worker_log_files(base):
+                found[path.resolve()] = (base, path)
+        parts = []
+        for _, (base, path) in sorted(found.items()):
+            try:
+                label = path.relative_to(base).as_posix()
+            except ValueError:
+                label = path.as_posix()
+            parts.append(f"--- worker log {label}\n{_tail(path)}")
+        return parts
+
+
+def _worker_log_files(base) -> list:
+    try:
+        return [path for path in Path(base).rglob("worker.log*")
+                if path.is_file() and (path.name == "worker.log" or path.name[len("worker.log."):].isdigit())]
+    except OSError:
+        return []
+
+
+def _tail(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="replace")[-4000:]
+    except OSError:
+        return ""

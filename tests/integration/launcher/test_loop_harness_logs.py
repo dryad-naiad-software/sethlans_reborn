@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""``LoopRun.logs()`` carries the worker's own log (no process is started)."""
+from pathlib import Path
+
+from tests.integration.launcher._loop_harness import LoopRun
+
+
+def _run(tmp_path, monkeypatch):
+    return LoopRun(tmp_path, monkeypatch)
+
+
+def test_logs_include_worker_log_tails_under_root_and_configured_data_root(tmp_path, monkeypatch):
+    """#468: a worker that stops shows its reason from worker.log (and worker.log.1), found under
+    the harness root and under the data folder setup wrote to sethlans.ini; last 4000 characters."""
+    run = _run(tmp_path / "root", monkeypatch)
+    inside = run.root / "home" / "XDG_DATA_HOME" / "sethlans" / "worker" / "logs"
+    inside.mkdir(parents=True)
+    (inside / "worker.log").write_text("x" * 5000 + "BOOM inside", encoding="utf-8")
+    (inside / "worker.log.1").write_text("rotated", encoding="utf-8")
+    (inside / "worker.log.bak").write_text("ignored", encoding="utf-8")
+    data = tmp_path / "data"
+    (data / "logs").mkdir(parents=True)
+    (data / "logs" / "worker.log").write_text("BOOM outside", encoding="utf-8")
+    ini = run.settings_dir / "sethlans.ini"
+    ini.write_text(ini.read_text(encoding="utf-8") + f"\n[paths]\ndata_dir = {data}\n", encoding="utf-8")
+
+    text = run.logs()
+
+    assert "--- worker log home/XDG_DATA_HOME/sethlans/worker/logs/worker.log\n" in text
+    assert "--- worker log home/XDG_DATA_HOME/sethlans/worker/logs/worker.log.1\nrotated" in text
+    assert "--- worker log logs/worker.log\nBOOM outside" in text
+    assert "x" * 3989 + "BOOM inside" in text and "x" * 3990 not in text
+    assert "ignored" not in text
+
+
+def test_logs_skip_an_unreadable_worker_log(tmp_path, monkeypatch):
+    """#468: logs() never raises; a worker.log whose read fails with OSError is skipped."""
+    run = _run(tmp_path / "root", monkeypatch)
+    (run.root / "worker.log").write_text("secret", encoding="utf-8")
+    real = Path.read_text
+
+    def failing(self, *args, **kwargs):
+        if self.name == "worker.log":
+            raise OSError("denied")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", failing)
+
+    assert "secret" not in run.logs()
