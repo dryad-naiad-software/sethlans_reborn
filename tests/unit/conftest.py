@@ -14,6 +14,7 @@ thread's session and the process-wide pin, so no test inherits a pin
 another test read. Only when the module was imported, so manager tests
 import nothing from the worker.
 """
+import os
 import sys
 
 import pytest
@@ -65,3 +66,21 @@ def _reset_tls_state():
     _forget_tls_state()
     yield
     _forget_tls_state()
+
+
+@pytest.fixture
+def client_home(tmp_path, monkeypatch):
+    """A scratch profile for the editor clients' stores: ``HOME`` and ``USERPROFILE`` point at ``tmp_path/home``, and
+    ``APPDATA`` and ``LOCALAPPDATA`` at folders inside it, all mode 0o700, so the store's folder check never sees
+    the real profile."""
+    home = tmp_path / "home"
+    roaming, local = home / "AppData" / "Roaming", home / "AppData" / "Local"
+    for path in (roaming, local):
+        path.mkdir(parents=True)
+    for path in (home, home / "AppData", roaming, local):
+        os.chmod(path, 0o700)
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(home))
+    monkeypatch.setenv("APPDATA", str(roaming))
+    monkeypatch.setenv("LOCALAPPDATA", str(local))
+    return home

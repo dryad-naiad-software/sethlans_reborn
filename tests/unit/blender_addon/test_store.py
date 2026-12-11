@@ -4,7 +4,7 @@
 """
 connection.json (BA-NET-6) and a revoked token (BA-NET-8).
 
-``addon_home`` and ``user_folder`` (conftest) give a scratch profile.
+``client_home`` and ``user_folder`` (conftest) give a scratch profile.
 """
 import json
 import os
@@ -62,7 +62,7 @@ class TestStore:
         assert os.stat(user_folder / store.STORE_NAME).st_mode & 0o777 == 0o600
 
     @pytest.mark.parametrize('name', ["elsewhere", "home2"])
-    def test_folder_outside_home_is_refused_and_its_file_kept(self, addon_home, tmp_path, name):
+    def test_folder_outside_home_is_refused_and_its_file_kept(self, client_home, tmp_path, name):
         """BA-NET-6: a folder outside the home (a sibling '<home>2' too) is refused; its valid connection.json
         is neither used nor deleted, and no token is written there."""
         outside = private_folder(tmp_path / name / "sethlans")
@@ -77,7 +77,7 @@ class TestStore:
 
     @pytest.mark.skipif(os.name != 'nt', reason="the profile data folders are a Windows rule")
     @pytest.mark.parametrize('variable', ['APPDATA', 'LOCALAPPDATA'])
-    def test_windows_profile_data_folder_is_accepted(self, addon_home, tmp_path, monkeypatch, variable):
+    def test_windows_profile_data_folder_is_accepted(self, client_home, tmp_path, monkeypatch, variable):
         """BA-NET-6: on Windows a folder in %APPDATA% or %LOCALAPPDATA% counts as inside the profile."""
         data_root = private_folder(tmp_path / "profile-data")
         monkeypatch.setenv(variable, str(data_root))

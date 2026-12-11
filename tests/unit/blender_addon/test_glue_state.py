@@ -99,7 +99,7 @@ def test_losing_the_token_forgets_the_manager(kind, final, user_folder):
     assert (st.projects, st.manager_addon_version, st.connection(user_folder)) == ([], None, None)
 
 
-def test_refused_store_folder_is_explained(tmp_path, addon_home):
+def test_refused_store_folder_is_explained(tmp_path, client_home):
     """BA-NET-6: a store folder outside the profile is 'not connected', with the reason for the panel."""
     st = state_mod.AddonState()
     outside = tmp_path / "portable" / "sethlans"
