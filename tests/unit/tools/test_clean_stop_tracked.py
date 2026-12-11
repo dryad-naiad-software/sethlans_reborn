@@ -17,6 +17,7 @@ are started from bash, as ``sethlans.sh start`` does.
 """
 
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -34,7 +35,24 @@ from .conftest import IS_WINDOWS, SCRIPT_TIMEOUT, run_clean
 
 BASE_PYTHON = getattr(sys, "_base_executable", sys.executable)
 _SLEEP = "import time; time.sleep(120)\n"
-_BASH_LAUNCH = 'nohup "$@" >/dev/null 2>&1 </dev/null & p=$!; sleep 0.5; echo "$p $(cat /proc/$p/winpid)"'
+# Under Git Bash an ``exec`` gives the MSYS PID a new Windows process, so the Windows PID is read only once the
+# program named ``$1`` is running (bounded poll, issues #466 and #485), then printed as "msys-pid win-pid exename".
+_BASH_LAUNCH = '''want=$1; shift
+nohup "$@" >/dev/null 2>&1 </dev/null &
+p=$!
+end=$((SECONDS + 10))
+while [ $SECONDS -lt $end ]; do
+  [ -d /proc/$p ] || break
+  name=$(basename "$(cat /proc/$p/exename 2>/dev/null)" 2>/dev/null | tr A-Z a-z)
+  [ "${name%.exe}" = "$want" ] && break
+  sleep 0.05
+done
+echo "$p $(cat /proc/$p/winpid 2>/dev/null) $(cat /proc/$p/exename 2>/dev/null)"'''
+
+
+def _program_name(path):
+    """Lower-cased file name without ``.exe``, as the launcher compares it."""
+    return Path(path).name.lower().removesuffix(".exe")
 
 
 @dataclass
@@ -72,22 +90,32 @@ def _kill_tree(proc: Proc):
 
 @pytest.fixture
 def spawn():
-    """spawn(shell, argv_or_command, cwd) -> Proc; every process is killed in teardown."""
+    """spawn(shell, argv_or_command, cwd, expect=None) -> Proc; every process is killed in teardown.
+
+    ``expect`` is the program name the Git Bash launch waits for (default: the stem of ``argv[0]``).
+    """
     started = []
 
-    def _spawn(shell, argv, cwd):
+    def _spawn(shell, argv, cwd, expect=None):
         if shell == "sh" and IS_WINDOWS:
             env = dict(os.environ)
             env["PATH"] = str(Path(runner.git_bash()).parent) + os.pathsep + env["PATH"]
-            out = subprocess.run([runner.git_bash(), "-c", _BASH_LAUNCH, "launch", *argv], cwd=str(cwd), env=env,
+            want = expect or _program_name(argv[0])
+            out = subprocess.run([runner.git_bash(), "-c", _BASH_LAUNCH, "launch", want, *argv], cwd=str(cwd), env=env,
                                  capture_output=True, text=True, timeout=SCRIPT_TIMEOUT, check=True)
-            msys_pid, win_pid = (int(v) for v in out.stdout.split())
+            fields = out.stdout.split(None, 2)
+            if len(fields) < 2:
+                pytest.fail(f"precondition: the launched program exited before it could be checked: {out.stdout!r}")
+            msys_pid, win_pid = int(fields[0]), int(fields[1])
+            exename = fields[2].strip() if len(fields) > 2 else ""
             proc = Proc(msys_pid, win_pid)
+            started.append(proc)
+            if _program_name(exename) != want:
+                pytest.fail(f"precondition: the launched program is {exename!r}, wanted {want!r}")
         else:
             popen = subprocess.Popen(argv, cwd=str(cwd), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             proc = Proc(popen.pid, popen.pid, popen)
-        started.append(proc)
-        time.sleep(0.5)
+            started.append(proc)
         assert proc.alive(), "precondition: the test process should be running"
         return proc
 
@@ -204,3 +232,16 @@ def test_posix_sweep_spares_non_python_and_kills_our_python(fake_project, spawn)
     assert ours.wait_gone()
     assert f"PID {tail.pid}" not in result.stdout
     assert tail.alive(), "tail -f on our script is not ours"
+
+
+@pytest.mark.skipif(not IS_WINDOWS, reason="the MSYS exec PID change exists only under Git Bash on Windows")
+def test_the_recorded_windows_pid_is_the_program_after_a_late_exec(spawn, tmp_path):
+    """Issues #466 and #485: a late ``exec`` must not leave the shell's vanishing Windows PID recorded."""
+    runner.require_shell("sh")
+    target = tmp_path / "late.txt"
+    target.write_text("x")
+
+    proc = spawn("sh", ["sh", "-c", f"sleep 1; exec tail -f {shlex.quote(target.as_posix())}"], tmp_path, expect="tail")
+
+    assert psutil.Process(proc.os_pid).name().lower() == "tail.exe"
+    assert proc.alive()
