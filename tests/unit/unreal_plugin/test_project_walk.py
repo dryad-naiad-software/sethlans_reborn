@@ -255,6 +255,17 @@ def test_files_that_cannot_be_opened_are_listed_with_the_os_error(plugin, projec
     assert _codes(module.walk(str(project)))["UP-ZIP-E6"].items == ("Content: Access is denied",)
 
 
+@pytest.mark.parametrize("folder", ["A~1", pytest.param("CON", marks=POSIX_ONLY)])
+def test_the_project_folders_own_name_is_checked_and_the_walk_names_it(plugin, tmp_path, folder):
+    """UP-ZIP-2 (E2, 5c gatekeeper): the folder name starts every name in the zip, so a name the worker's rules
+    refuse (a short ``~1`` name; on POSIX a device name) is an error even when every file inside is fine; the walk
+    also reports the name it zips under."""
+    root = tmp_path / folder
+    _touch(root, "Shot.uproject")
+    walk = plugin.core("project_walk").walk(str(root))
+    assert _codes(walk)["UP-ZIP-E2"].items[0].startswith(f"{folder}: ") and walk.folder_name == folder
+
+
 def test_only_200_items_are_kept_and_the_rest_counted(plugin, project):
     """UP-ZIP-2: each finding lists up to 200 items; ``more`` counts the others."""
     for n in range(205):
