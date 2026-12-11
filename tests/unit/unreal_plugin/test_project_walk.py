@@ -153,7 +153,7 @@ def test_the_project_folder_itself_may_not_be_a_link(plugin, project, tmp_path):
 
 @pytest.mark.parametrize("name", [
     "A~1.txt", pytest.param("CON.txt", marks=POSIX_ONLY), pytest.param("trailing.", marks=POSIX_ONLY),
-    pytest.param("a:b", marks=POSIX_ONLY), pytest.param("n" * 255 + ".txt", marks=POSIX_ONLY)])
+    pytest.param("a:b", marks=POSIX_ONLY)])
 def test_a_name_that_breaks_a_rule_is_listed_with_its_reason(plugin, project, name):
     """UP-ZIP-2 (E2): the worker's component rules; the file is left out of the zip and named."""
     _touch(project, "Content", name)
@@ -169,6 +169,8 @@ def test_a_backslash_in_a_name_is_e2(plugin, project):
     walker = module._Walker(str(project), False, None, ())
     assert walker.name_ok(r"Content/a\b") is False and walker.name_ok("Content/ab") is True
     assert walker.names.items == [r"Content/a\b: a backslash in the name"]
+    assert walker.name_ok("Content/" + "n" * 256) is False  # over 255 characters: no file system can hold it
+    assert walker.name_ok("Content/" + "n" * 255) is True and len(walker.names.items) == 2
 
 
 @POSIX_ONLY
@@ -202,9 +204,11 @@ def test_clashes_use_the_folded_name_and_count_a_folder_part_of_a_name(plugin):
     assert clash("\u00df", "SS") == [] and clash("a/b", "a/c") == [] and clash("a/b", "A2/b") == []
 
 
-@POSIX_ONLY
-def test_a_real_case_duplicate_and_a_file_and_folder_clash_are_found(plugin, project):
+def test_a_real_case_duplicate_and_a_file_and_folder_clash_are_found(plugin, project, tmp_path):
     """UP-ZIP-2 (E3): on a file system that tells letter case apart, the walk itself finds them."""
+    (tmp_path / "probe").write_bytes(b"x")
+    if (tmp_path / "PROBE").exists():
+        pytest.skip("this file system ignores letter case (Windows, macOS); the E3 logic test above covers it")
     _touch(project, "Content", "a.txt")
     _touch(project, "Content", "A.txt")
     _touch(project, "Content", "x")
