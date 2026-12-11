@@ -81,3 +81,15 @@ def proc(plugin, client_home, tmp_path):
 
     yield Harness()
     module._registry = None
+
+
+@pytest.fixture
+def ue(monkeypatch):
+    """A stub ``unreal`` in ``sys.modules`` (names from the verified list only); ``ue.state`` is what the glue
+    reads and logs.  Request it before ``plugin``'s modules are imported."""
+    from tests.unit.unreal_plugin import _glue_stub
+    state = _glue_stub.State()
+    module = _glue_stub.make_unreal(state)
+    module.state = state
+    monkeypatch.setitem(sys.modules, "unreal", module)
+    return module
