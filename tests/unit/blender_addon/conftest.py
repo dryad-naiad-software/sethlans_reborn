@@ -8,7 +8,7 @@ The core is imported as ``blender_addon.sethlans.core.<module>`` through
 ``pytest.ini``'s ``pythonpath = .`` (namespace packages from the repo root);
 no import set-up is needed here.
 
-- ``addon_home``: the home folder (and on Windows ``%APPDATA%`` and
+- ``client_home`` (``tests/unit/conftest.py``): the home folder (and on Windows ``%APPDATA%`` and
   ``%LOCALAPPDATA%`` inside it) points at ``tmp_path``, so the store's
   folder check (BA-NET-6) runs against a scratch profile, never the real one.
 - ``user_folder``: the add-on's user folder inside that profile, mode 0o700.
@@ -21,18 +21,8 @@ from ._fakes import private_folder
 
 
 @pytest.fixture
-def addon_home(tmp_path, monkeypatch):
-    home = private_folder(tmp_path / "home")
-    for name in ('HOME', 'USERPROFILE'):
-        monkeypatch.setenv(name, str(home))
-    for name in ('APPDATA', 'LOCALAPPDATA'):
-        monkeypatch.setenv(name, str(home / "AppData" / name))
-    return home
-
-
-@pytest.fixture
-def user_folder(addon_home):
-    return private_folder(addon_home / "extensions" / ".user" / "user_default" / "sethlans")
+def user_folder(client_home):
+    return private_folder(client_home / "extensions" / ".user" / "user_default" / "sethlans")
 
 
 @pytest.fixture

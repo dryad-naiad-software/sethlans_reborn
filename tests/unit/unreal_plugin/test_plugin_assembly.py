@@ -120,7 +120,7 @@ def test_a_same_named_core_file_in_the_source_raises(world):
     world.add()
     ready = check("5.8", "Win64")
     core = world.plugin / "Content" / "Python" / "sethlans_unreal" / "core"
-    core.mkdir()
+    core.mkdir(exist_ok=True)
     (core / "store.py").write_text("x = 1\n", encoding="utf-8")
     with pytest.raises(ValueError, match="store.py"):
         build_plugin_zip("5.8", "Win64", VERSION, ready)

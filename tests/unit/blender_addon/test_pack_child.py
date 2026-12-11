@@ -150,7 +150,7 @@ class TestOutbox:
         assert sorted(os.listdir(outbox)) == sorted(["f" * 32, "not-a-workdir", "a" * 31, "b" * 32])
 
     @pytest.mark.parametrize('setup', ['outbox-link', 'workdir-link', 'outside-home'])
-    def test_links_and_foreign_folders_are_never_cleaned(self, addon_home, user_folder, tmp_path, setup):
+    def test_links_and_foreign_folders_are_never_cleaned(self, client_home, user_folder, tmp_path, setup):
         """BA-PK-1 / BA-NET-6: a linked outbox or a linked work folder is never followed (its target's folders
         survive) and a linked outbox refuses new work folders; a user folder outside the home is left alone."""
         victim = private_folder(tmp_path / "victim" / HEX)
