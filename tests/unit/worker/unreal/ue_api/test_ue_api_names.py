@@ -56,7 +56,9 @@ def test_the_fixtures_use_only_listed_names(category):
 
 def test_the_plugin_python_and_load_check_are_scanned():
     """UP-PL-2, UP-BLD-4: the plugin's Python and the build's load check use Unreal names, so they are scanned."""
-    assert PLUGIN_SCRIPTS == ['init_unreal.py', 'ue_load_check.py']
+    assert PLUGIN_SCRIPTS == ['init_unreal.py', 'sethlans_unreal/glue/editor_facts.py',
+                              'sethlans_unreal/glue/queue_facts.py', 'sethlans_unreal/glue/startup.py',
+                              'sethlans_unreal/glue/tick.py', 'ue_load_check.py']
     assert PLUGIN['dynamic'] == []
     assert 'SethlansUnrealBuildInfo.get_build_stamp' in PLUGIN['static']
 
