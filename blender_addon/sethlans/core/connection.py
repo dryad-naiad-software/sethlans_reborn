@@ -30,6 +30,8 @@ from .api import Client
 from .errors import AddonError, ApiError, TokenRevoked, clean_text
 from .send import is_project_id, project_summary
 
+CONNECT_PAGE = "Connect Blender"
+COMPUTER_NAME_DEFAULT = "Blender"
 DISCONNECT_FAILED_TEXT = (
     "The manager could not be reached; this computer's token is still valid. "
     "Revoke '{name}' on the Connect Blender page."
@@ -75,14 +77,14 @@ def redeem(ctx, manager_url, fingerprint, code, store_folder, client_version, bl
     """
     ctx.secrets.append(code)
     manager_url = pairing.normalize_address(manager_url)
-    code = pairing.normalize_code(code)
+    code = pairing.normalize_code(code, page=CONNECT_PAGE)
     ctx.secrets.append(code)
     store.check_folder(store_folder)
-    name = pairing.computer_name()
+    name = pairing.computer_name(default=COMPUTER_NAME_DEFAULT)
     data = Client(manager_url, fingerprint, None, ctx.cancel_event).redeem(code, name, client_version, blender_version)
     token, token_id = _check_redeem_answer(data)
     ctx.secrets.append(token)
-    computer = pairing.computer_name(data['name'])
+    computer = pairing.computer_name(data['name'], default=COMPUTER_NAME_DEFAULT)
     username = clean_text(data['username'], USERNAME_CHARS)
     store.save(store_folder, store.Connection(manager_url, fingerprint, token, token_id, username, computer))
     return {

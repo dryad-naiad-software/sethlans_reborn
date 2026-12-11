@@ -32,7 +32,7 @@ from . import plan
 from .operators import HIDDEN_ONCE, online, start, user_folder
 from .state import STATE, Pairing
 
-CONNECT_PAGE = "/connect-blender"
+CONNECT_PAGE_PATH = "/connect-blender"
 # Defined here rather than inside the annotations (pyflakes reads strings there as names).
 ADDRESS = bpy.props.StringProperty(name="Manager address", description="Like https://192.0.2.10:8080")
 CODE = bpy.props.StringProperty(name="Pairing code", options={'SKIP_SAVE'},
@@ -70,7 +70,7 @@ class SETHLANS_OT_connect(bpy.types.Operator):
         if not online(self):
             return {'CANCELLED'}
         try:
-            address, code = normalize_address(self.address), normalize_code(code)
+            address, code = normalize_address(self.address), normalize_code(code, page=core_connection.CONNECT_PAGE)
         except AddonError as exc:
             self.report({'ERROR'}, exc.text)
             return {'CANCELLED'}
@@ -98,7 +98,7 @@ class SETHLANS_OT_open_code_page(bpy.types.Operator):
         except AddonError as exc:
             self.report({'ERROR'}, exc.text)
             return {'CANCELLED'}
-        bpy.ops.wm.url_open(url=address + CONNECT_PAGE)
+        bpy.ops.wm.url_open(url=address + CONNECT_PAGE_PATH)
         return {'FINISHED'}
 
 
