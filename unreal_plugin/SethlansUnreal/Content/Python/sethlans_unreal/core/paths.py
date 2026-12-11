@@ -19,6 +19,7 @@ shared store rules (inside the user's profile, owned by the user) hold.
 import ntpath
 import os
 import posixpath
+import stat
 import sys
 
 from . import store
@@ -28,6 +29,7 @@ NO_LOCALAPPDATA_TEXT = "Windows gave no per-user data folder (LOCALAPPDATA), so 
 NO_HOME_TEXT = "The operating system gave no home folder, so Sethlans cannot keep its connection."
 INSIDE_PROJECT_TEXT = "The Sethlans folder is inside this project; the token would travel with the project."
 OUTBOX_NAME = "outbox"
+NAME_SURROGATE = 0x20000000  # Windows reparse tag bit of symlinks, junctions and mount points
 
 
 def _windows_folder(environ):
@@ -90,3 +92,26 @@ def check_folder(folder, project_dir):
 def outbox(folder):
     """The folder of the child's work folders."""
     return os.path.join(folder, OUTBOX_NAME)
+
+
+def resolve_inside(project_dir, entry):
+    """``entry`` (absolute, or relative to the project folder, as the engine reads ``AdditionalPluginDirectories``)
+    as a ``/``-separated path relative to the project folder (``""`` for the folder itself), or ``None`` when it
+    lies outside.  Lexical only: no file is touched."""
+    base = os.path.abspath(project_dir)
+    full = os.path.abspath(os.path.join(base, entry))
+    try:
+        if os.path.commonpath([os.path.normcase(base), os.path.normcase(full)]) != os.path.normcase(base):
+            return None
+    except ValueError:  # another drive
+        return None
+    rel = os.path.relpath(full, base)
+    return "" if rel == "." else rel.replace(os.sep, "/")
+
+
+def is_link(info):
+    """True for a symbolic link, a junction or another name-surrogate reparse point (an ``os.lstat`` result).
+
+    A cloud placeholder (OneDrive files on demand) is a reparse point without the name-surrogate bit: not a link.
+    """
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, 'st_reparse_tag', 0) & NAME_SURROGATE)

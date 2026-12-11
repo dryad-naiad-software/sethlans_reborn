@@ -23,6 +23,7 @@ import os
 import re
 import stat
 
+from . import paths
 from .errors import clean_text
 
 ERROR = 'error'
@@ -37,7 +38,6 @@ UPLUGIN_SUFFIX = ".uplugin"
 CONFIG_MODES = ("graph", "preset", "basic")
 MAX_PLUGIN_ENTRIES = 10000
 SKIPPED_FOLDER = "content"
-NAME_SURROGATE = 0x20000000  # Windows reparse tag bit of symlinks, junctions and mount points
 
 
 @dataclasses.dataclass(frozen=True)
@@ -82,6 +82,7 @@ class UprojectFacts:
     has_modules: bool
     enabled_plugins: tuple
     lists_sethlans: bool
+    additional_plugin_dirs: tuple = ()  # ``AdditionalPluginDirectories`` as written
 
 
 @dataclasses.dataclass(frozen=True)
@@ -155,7 +156,7 @@ def _field(entry, key):
     return None
 
 
-_LEADING_INT = re.compile(r'\s*([+-]?\d+)')
+_LEADING_INT = re.compile(r'\s*[+-]?([0-9]+)')
 
 
 def _is_enabled(value):
@@ -173,12 +174,30 @@ def _is_enabled(value):
     if word in ('false', 'no', 'off'):
         return False
     found = _LEADING_INT.match(value)
-    return found is not None and int(found.group(1)) != 0
+    return found is not None and found.group(1).lstrip('0') != ''  # no int(): a 5,000-digit text must not fail
 
 
 def _has_modules(data):
     modules = data.get('Modules') if isinstance(data, dict) else None
     return isinstance(modules, list) and bool(modules)
+
+
+def _plugin_dirs(data):
+    """``AdditionalPluginDirectories`` as the engine's ``TryGetStringArrayField`` reads it: the key without case
+    (first match); string, number and true/false elements kept as text (``TryGetString`` converts them); the whole
+    array ignored when it is not an array or an element is null, a list or an object."""
+    dirs = _field(data, 'AdditionalPluginDirectories')
+    if not isinstance(dirs, list):
+        return ()
+    found = []
+    for item in dirs:
+        if isinstance(item, bool):
+            found.append('true' if item else 'false')
+        elif isinstance(item, (str, int, float)):
+            found.append(str(item))
+        else:
+            return ()
+    return tuple(found)
 
 
 def read_uproject(path):
@@ -195,12 +214,13 @@ def read_uproject(path):
     for entry in plugins if isinstance(plugins, list) else ():
         if isinstance(entry, dict) and _is_enabled(_field(entry, 'Enabled')) and isinstance(_field(entry, 'Name'), str):
             names.add(_field(entry, 'Name'))
-    return UprojectFacts(_has_modules(data), tuple(sorted(names)), any(is_sethlans(name) for name in names))
+    return UprojectFacts(_has_modules(data), tuple(sorted(names)), any(is_sethlans(name) for name in names),
+                         _plugin_dirs(data))
 
 
 def _plain_dir_or_file(info):
     """True for a regular file or a folder that is not a link or a name-surrogate reparse point."""
-    if stat.S_ISLNK(info.st_mode) or getattr(info, 'st_reparse_tag', 0) & NAME_SURROGATE:
+    if paths.is_link(info):
         return False
     return stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode)
 
