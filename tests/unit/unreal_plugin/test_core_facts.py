@@ -38,8 +38,10 @@ def _uproject(tmp_path, data, raw=None):
                   {"name": "K", "ENABLED": True}, {"Name": "First", "name": "Second", "Enabled": 1.5},
                   {"Name": "Y", "Enabled": "yes"}, {"Name": "O", "Enabled": "On"}, {"Name": "One", "Enabled": "1"},
                   {"Name": "Lead", "Enabled": " 7x"}, {"Name": "Zero", "Enabled": "0"}, {"Name": "No", "Enabled": "no"},
-                  {"Name": "Off", "Enabled": "OFF"}, {"Name": "Word", "Enabled": "maybe"}]},
-     False, ("First", "K", "Lead", "N", "O", "One", "S", "Y"), False),
+                  {"Name": "Off", "Enabled": "OFF"}, {"Name": "Word", "Enabled": "maybe"},
+                  {"Name": "Big", "Enabled": "9" * 5000}, {"Name": "ZeroPad", "Enabled": "0" * 5000 + "1"},
+                  {"Name": "Zeros", "Enabled": "0" * 5000}, {"Name": "Arabic", "Enabled": "٣"}]},
+     False, ("Big", "First", "K", "Lead", "N", "O", "One", "S", "Y", "ZeroPad"), False),
     ({"Modules": [{}], "Modules ": []}, True, (), False),
     ({"Plugins": [{"Name": "sethlansunreal", "Enabled": True}]}, False, ("sethlansunreal",), True),
     ({"modules": [{}], "plugins": [{"Name": "X", "Enabled": True}]}, False, (), False),
@@ -47,9 +49,24 @@ def _uproject(tmp_path, data, raw=None):
 ])
 def test_read_uproject(plugin, tmp_path, data, modules, plugins, sethlans):
     """UP-PF-1, E8, W2, N1: read as the engine does (exact ``Plugins``/``Modules``; ``Name``/``Enabled`` without case,
-    first match; ``Enabled`` true, non-zero or "true"; Sethlans without case); plugins sorted."""
+    first match; ``Enabled`` true, a non-zero number, a string that is true, yes or on, or whose leading ASCII digits
+    are non-zero (any length; a non-ASCII digit is zero); Sethlans without case); plugins sorted."""
     read = plugin.core("facts").read_uproject(_uproject(tmp_path, data))
     assert (read.has_modules, read.enabled_plugins, read.lists_sethlans) == (modules, plugins, sethlans)
+
+
+@pytest.mark.parametrize(("key", "value", "expected"), [
+    ("AdditionalPluginDirectories", ["Extra", "../Shared", "D:/Abs"], ("Extra", "../Shared", "D:/Abs")),
+    ("additionalplugindirectories", ["../Shared", 1], ("../Shared", "1")),
+    ("ADDITIONALPLUGINDIRECTORIES", ["a", 1.5, True, False], ("a", "1.5", "true", "false")),
+    ("AdditionalPluginDirectories", [], ()), ("AdditionalPluginDirectories", "Extra", ()),
+    ("AdditionalPluginDirectories", None, ()), ("AdditionalPluginDirectories", ["Extra", None], ()),
+    ("AdditionalPluginDirectories", [["Extra"]], ()), ("AdditionalPluginDirectories", ["a", {"b": "c"}], ())])
+def test_additional_plugin_directories_are_read_as_the_engine_reads_them(plugin, tmp_path, key, value, expected):
+    """UP-PF-E16: ``TryGetStringArrayField``: the key without case; string, number and true/false elements kept as
+    text; the whole array ignored when an element is null, a list or an object (``ProjectDescriptor.cpp``)."""
+    read = plugin.core("facts").read_uproject(_uproject(tmp_path, {key: value}))
+    assert read.additional_plugin_dirs == expected
 
 
 def test_read_uproject_keeps_the_first_of_a_repeated_key(plugin, tmp_path):

@@ -7,7 +7,7 @@ import sys
 
 import pytest
 
-from tests.unit.unreal_plugin.conftest import PLUGIN_PYTHON
+from tests._unreal_plugin_tree import PLUGIN_PYTHON
 
 FILES = sorted(PLUGIN_PYTHON.rglob("*.py"))
 UNREAL_ALLOWED = {"init_unreal.py"}

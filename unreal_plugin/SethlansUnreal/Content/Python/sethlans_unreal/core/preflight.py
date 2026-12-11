@@ -15,6 +15,7 @@ import os
 import sys
 
 from .. import _build
+from . import paths
 from .errors import clean_text
 from .facts import ERROR, NOTE, WARNING, finding, is_sethlans
 from .rules import (editor_build, parse_build, shares_match, validate_object_path, validate_share_relpath,
@@ -40,6 +41,8 @@ TEXTS = {
     'UP-PF-E12': "Pick one project; a new name needs 4 to 40 characters.",
     'UP-PF-E13': "A send is already running.",
     'UP-PF-E15': "{job} uses Basic settings, which the farm cannot render. Switch the job to a Graph or a saved Preset.",
+    'UP-PF-E16': "This project loads plugins from folders outside it, which the farm does not get: {folders}. "
+                 "Move those plugins into the project's Plugins folder.",
     'UP-PF-W1': "The farm renders {project} with {farm}; this editor is {editor}.",
     'UP-PF-W2': "This project has C++ code. The zip carries this computer's compiled files; "
                 "workers on another OS cannot load them.",
@@ -193,7 +196,18 @@ def _errors(facts, plan, connection, settings, task_running, store_refusal):
         found.append(_err('UP-PF-E13'))
     if store_refusal:
         found.append(_err('UP-PF-E14', store_refusal))
-    return found + [_err('UP-PF-E15', TEXTS['UP-PF-E15'].format(job=job.name)) for job in basic]
+    found += [_err('UP-PF-E15', TEXTS['UP-PF-E15'].format(job=job.name)) for job in basic]
+    return found + _outside_plugin_dirs(facts)
+
+
+def _outside_plugin_dirs(facts):
+    """E16: ``AdditionalPluginDirectories`` entries outside the project folder (lexical, no file access)."""
+    entries = facts.uproject.additional_plugin_dirs if facts.uproject is not None else ()
+    outside = [entry for entry in entries if paths.resolve_inside(facts.project_dir, entry) is None]
+    if not outside:
+        return []
+    shown = ", ".join(clean_text(entry, 100) for entry in outside[:5]) + (", ..." if len(outside) > 5 else "")
+    return [_err('UP-PF-E16', TEXTS['UP-PF-E16'].format(folders=shown), outside)]
 
 
 def _code_items(facts):

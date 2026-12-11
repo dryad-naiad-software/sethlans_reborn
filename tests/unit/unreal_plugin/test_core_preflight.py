@@ -47,6 +47,9 @@ CASES = {
                                                          "the token would travel with the project."}}),
     "UP-PF-E15": ("Cine0 uses Basic settings, which the farm cannot render. Switch the job to a Graph or a saved Preset.",
                   lambda w: {"facts": {"jobs": (w.job(0, config_mode="basic"), w.job(1))}}),
+    "UP-PF-E16": ("This project loads plugins from folders outside it, which the farm does not get: ../Shared. "
+                  "Move those plugins into the project's Plugins folder.",
+                  lambda w: {"facts": {"uproject": w.uproject(additional_plugin_dirs=("Extra/Plugs", "../Shared"))}}),
     "UP-PF-W1": ("The farm renders Old with 5.8.3-111; this editor is 5.8.4-58902052.",
                  lambda w: {"plan": {"project_mode": "existing", "project_id": "p1", "project_name": "Old",
                                      "project_engine_build": "5.8.3-111"}}),
@@ -74,6 +77,15 @@ def _apply(w, changes):
     system = changes.pop("system", "linux")
     kwargs = changes.pop("kwargs", {})
     return w.run(**changes, system=system, **kwargs)
+
+
+def test_e16_lists_only_the_entries_outside_the_project_lexically(farm):
+    """UP-PF-E16: relative entries resolve against the project folder, absolute ones as they are; inside entries
+    (also ``Plugins/../Extra`` and the project folder itself) are fine; the items are the entries as written."""
+    outside_abs = os.path.join(os.sep, "elsewhere", "Plugs")
+    entries = ("Extra", "Plugins/../Extra2", ".", "../Shot2/Plugs", outside_abs, os.path.join(PROJECT_DIR, "Abs"))
+    found = farm.run(facts={"uproject": farm.uproject(additional_plugin_dirs=entries)})
+    assert [(f.code, f.items) for f in found] == [("UP-PF-E16", ("../Shot2/Plugs", outside_abs))]
 
 
 def test_the_clean_world_has_no_finding(farm):
