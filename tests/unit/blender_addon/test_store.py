@@ -21,7 +21,7 @@ from ._fakes import FINGERPRINT, TOKEN, URL, FakeManager, private_folder, stored
 
 POSIX_MODES = pytest.mark.skipif(not hasattr(os, 'getuid'), reason="no POSIX file modes or owners")
 KEYS = {"version", "manager_url", "fingerprint", "token", "token_id", "username", "computer_name"}
-OUTSIDE_TEXT = ("Blender keeps its user files in {folder}, outside your user profile; "
+OUTSIDE_TEXT = ("The folder {folder} is outside your user profile; "
                 "other users of this computer could read the Sethlans token there.")
 
 

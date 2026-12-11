@@ -5,13 +5,12 @@
 ``connection.json``: the manager address, its pinned fingerprint and this
 computer's token (BA-NET-6, BA-NET-7, BA-NET-8).
 
-The folder is the add-on's user folder, read by ``glue`` on the main thread
-(``bpy.utils.extension_path_user``) and passed in.  Before any read or
-write it is checked (``check_folder``): its real path must lie inside the
-user's home (on Windows also ``%APPDATA%`` or ``%LOCALAPPDATA%``), compared
-by path parts, and on POSIX it must be owned by the user and not group- or
-other-writable.  A refused folder raises ``StoreRefused``; its file is
-neither used nor deleted.
+The folder is the client's user folder; the caller finds it and passes it
+in.  Before any read or write it is checked (``check_folder``): its real
+path must lie inside the user's home (on Windows also ``%APPDATA%`` or
+``%LOCALAPPDATA%``), compared by path parts, and on POSIX it must be owned
+by the user and not group- or other-writable.  A refused folder raises
+``StoreRefused``; its file is neither used nor deleted.
 
 The file is written to a randomly named temporary file in the same folder
 and moved with ``os.replace``; on POSIX it is created with
@@ -41,11 +40,11 @@ STALE_TMP_AGE = 60
 KEYS = frozenset({'version', 'manager_url', 'fingerprint', 'token', 'token_id', 'username', 'computer_name'})
 
 OUTSIDE_TEXT = (
-    "Blender keeps its user files in {folder}, outside your user profile; "
+    "The folder {folder} is outside your user profile; "
     "other users of this computer could read the Sethlans token there."
 )
 SHARED_TEXT = (
-    "Blender keeps its user files in {folder}, which is not yours alone; "
+    "The folder {folder} is not yours alone; "
     "other users of this computer could read or change the Sethlans token there."
 )
 

@@ -12,7 +12,7 @@ The manager's certificate: first contact and the pinned connection
   a request is sent; a mismatch closes the socket and raises
   ``CertificateChanged``.  The pin is never replaced here.
 - ``format_fingerprint``: the display form shared with the manager's
-  Connect Blender page: upper case, 16 groups of 4, as 4 lines of 4 groups.
+  Connect pages: upper case, 16 groups of 4, as 4 lines of 4 groups.
 
 The TCP socket (before its connect) and the TLS socket (before its
 handshake) are published to a ``SocketHolder``, so a cancel cuts the
