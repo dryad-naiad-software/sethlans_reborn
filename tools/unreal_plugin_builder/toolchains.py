@@ -22,10 +22,13 @@ ENGINE_BUILD_RE = re.compile(BUILD_RE, re.ASCII)
 ENTRY_KEYS = frozenset({"engine_build", "toolchain", "uat_args", "debug_suffixes"})
 TOP_KEYS = frozenset({"schema", "series"})
 # UBT's line: "Using Visual Studio 14.44.35229 toolchain (<folder>/VC/Tools/MSVC/14.44.35207) and Windows
-# 10.0.26100.0 SDK (<folder>)". Only Win64 has a pattern until the other platforms' runs.
+# 10.0.26100.0 SDK (<folder>)". Linux: "Using Clang compiler 20.1.8 (<engine>/.../v26_clang-20.1.8-rockylinux8/...)".
+# A platform with no pattern here has no pin.
 LOG_PATTERNS = {
     "Win64": (re.compile(r"Using Visual Studio (\S+) toolchain \(.*?[\\/]MSVC[\\/]([\d.]+)\) and Windows ([\d.]+) SDK"),
               ("visual_studio", "msvc_tools", "windows_sdk")),
+    "Linux": (re.compile(r"Using Clang compiler ([\d.]+) \(.*?[\\/](v\d+_clang-[\d.]+-[^\\/]+)[\\/]"),
+              ("clang", "clang_sdk")),
 }
 LOOSE_LOG_LINE = re.compile(r"\busing\b.*(visual studio|toolchain|compiler|clang|sdk)", re.IGNORECASE)
 PLATFORMS = {"win32": "Win64", "linux": "Linux", "darwin": "Mac"}
@@ -55,6 +58,11 @@ def _entry(series, platform, entry):
     if not isinstance(toolchain, dict) or not toolchain or not all(
             isinstance(k, str) and isinstance(v, str) and v for k, v in toolchain.items()):
         raise BuildRefused(f"toolchains.json: UE {series} {platform} toolchain must map names to version strings")
+    if platform not in LOG_PATTERNS:
+        raise BuildRefused(f"toolchains.json: UE {series} {platform} has no toolchain log pattern")
+    if set(toolchain) != set(LOG_PATTERNS[platform][1]):
+        raise BuildRefused(f"toolchains.json: UE {series} {platform} toolchain keys must be "
+                           f"{sorted(LOG_PATTERNS[platform][1])}")
     for key in ("uat_args", "debug_suffixes"):
         if not isinstance(entry[key], list) or not all(isinstance(v, str) for v in entry[key]):
             raise BuildRefused(f"toolchains.json: UE {series} {platform} {key} must be a list of strings")

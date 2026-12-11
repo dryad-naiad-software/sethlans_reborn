@@ -58,7 +58,7 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(tool.procs, "refuse_if_running", lambda: None)
     monkeypatch.setattr(tool.user_state, "ensure_profile", lambda profile: 0)
     monkeypatch.setattr(tool.user_state, "check_known_folders", lambda profile: SimpleNamespace(ok=True, reason=""))
-    monkeypatch.setattr(tool.uat, "build_env", lambda profile, uba: {})
+    monkeypatch.setattr(tool.uat, "build_env", lambda profile, uba, platform: tool.user_state.isolation_env(profile))
     monkeypatch.setenv("GITHUB_SHA", fakes.COMMIT)
     monkeypatch.setattr(tool.load_test, "run_load_test", lambda *a, **k: (True, ""))
     monkeypatch.setattr(tool.watch, "Watch", FakeWatch)
@@ -176,15 +176,15 @@ def test_another_engine_build_is_refused_before_anything_runs(env, capsys, build
 
 
 def test_a_platform_with_no_pin_is_refused(env, capsys):
-    env.monkeypatch.setattr(tool.toolchains, "host_platform", lambda platform=None: "Linux")
+    env.monkeypatch.setattr(tool.toolchains, "host_platform", lambda platform=None: "Mac")
     code, _summary = _run(env, capsys, FakeUat())
     assert code == 2
 
 
 def test_build_environment_is_isolated_deterministic_and_scrubbed(tmp_path):
     profile = str(tmp_path / "profile")
-    result = uat.build_env(profile, tmp_path / "uba", base_env={"SETHLANS_X": "1", "UE_ROOT": "x", "PATH": "p",
-                                                                "UnrealBuildTool_Other__x": "1"})
+    result = uat.build_env(profile, tmp_path / "uba", "Win64",
+                           base_env={"SETHLANS_X": "1", "UE_ROOT": "x", "PATH": "p", "UnrealBuildTool_Other__x": "1"})
     assert result["UnrealBuildTool_BuildConfiguration__bDeterministic"] == "true"
     assert result["UBA_ROOT"] == str(tmp_path / "uba") and result["APPDATA"].startswith(profile)
     assert "SETHLANS_X" not in result and "UE_ROOT" not in result and "UnrealBuildTool_Other__x" not in result

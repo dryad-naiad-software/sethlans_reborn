@@ -21,7 +21,7 @@ ZEN_PORTS = range(8700, 8710)
 UE_DEFAULT_ZEN_PORT = 8558
 CHECK_SCRIPT = Path(__file__).with_name("ue_load_check.py")
 UPROJECT = {"FileVersion": 3, "EngineAssociation": "", "Category": "", "Description": "Sethlans plugin load test"}
-EDITORS = {"Win64": "Win64/UnrealEditor-Cmd.exe", "Linux": "Linux/UnrealEditor-Cmd", "Mac": "Mac/UnrealEditor-Cmd"}
+EDITORS = {"Win64": "Win64/UnrealEditor-Cmd.exe", "Linux": "Linux/UnrealEditor", "Mac": "Mac/UnrealEditor-Cmd"}
 
 
 def _listening(port) -> bool:

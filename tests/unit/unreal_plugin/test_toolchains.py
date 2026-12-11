@@ -30,15 +30,15 @@ def test_windows_pin_carries_the_probe_values():
 
 
 def test_a_platform_with_no_entry_is_refused():
-    with pytest.raises(BuildRefused, match="no pinned toolchain for UE 5.8 Linux"):
-        toolchains.pinned(PINS, "5.8", "Linux")
+    with pytest.raises(BuildRefused, match="no pinned toolchain for UE 5.8 Mac"):
+        toolchains.pinned(PINS, "5.8", "Mac")
 
 
 @pytest.mark.parametrize("change", [lambda d: d.update(schema=2), lambda d: d.update(extra=1),
                                     lambda d: d["series"].update({"5": {}}),
                                     lambda d: d["series"]["5.8"]["Win64"].update(extra=1),
                                     lambda d: d.update(series=[]),
-                                    lambda d: d["series"]["5.8"].update(Linux=5)])
+                                    lambda d: d["series"]["5.8"].update(Mac=5)])
 def test_the_reader_refuses_another_schema_an_unknown_key_and_a_bad_series(tmp_path, change):
     data = json.loads(FILE.read_text(encoding="utf-8"))
     change(data)
