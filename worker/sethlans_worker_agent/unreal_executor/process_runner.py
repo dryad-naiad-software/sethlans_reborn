@@ -21,8 +21,8 @@ UE process runner (Unreal foundation FR-UE-11; Conc H1, M4, M10, R2-M1).
   and the hang rule.
 * **Exit confirmation** runs in ``finally`` on every path (including an
   exception mid-monitor): terminate the Job Object, wait for
-  ``ActiveProcesses == 0`` (30 s), record the survivors, read the Job
-  Object's memory peak, close it. It is idempotent, and
+  ``ActiveProcesses == 0`` (30 s), wait the ``Popen`` (reap, 10 s), record
+  the survivors, read the Job Object's memory peak, close it. It is idempotent, and
   ``RunnerRegistry.confirm_all`` (``runner_registry``) repeats it for any
   runner still open (``execute()``'s outermost ``finally``, FR-UE-2).
 * **RAM and the job's own card memory** (render per card FR-PC-RAM-2,
@@ -249,6 +249,8 @@ class ProcessRunner:
             survivors: Tuple[Tuple[int, str], ...] = UNKNOWN_SURVIVOR  # fail closed if _confirm raises
             try:
                 survivors = self._confirm()
+                if not survivors and self.proc is not None:  # the job count can read empty before the exit is signalled (#459)
+                    survivors = process_tree.reap(self.proc, min(self._exit_wait_s, process_tree.REAP_WAIT_SECONDS))
             finally:
                 job, self.job = self.job, None
                 if job is not None:
