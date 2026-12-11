@@ -78,3 +78,28 @@ class TestMultipartBody:
         assert len(conn.sent) == 2  # the field parts and the first file chunk
         assert sum(len(chunk) for chunk in conn.sent) < body.length
         assert not conn.sent[-1].endswith(b"--\r\n")
+
+
+def test_a_body_without_a_file_is_the_field_parts_and_the_closing_boundary():
+    """UP-NET-1 / UP-SND-4, chunk 5d1: a text-only body has the exact bytes and ``length``; no file part is sent."""
+    body = MultipartBody([("name", "Shot"), ("project", "p-1")], boundary="B")
+    expected = (b'--B\r\nContent-Disposition: form-data; name="name"\r\n\r\nShot\r\n'
+                b'--B\r\nContent-Disposition: form-data; name="project"\r\n\r\np-1\r\n'
+                b'--B--\r\n')
+    conn = RecordingConn()
+    assert body.send(conn) == body.length == len(expected)
+    assert b"".join(conn.sent) == expected
+    assert body.content_type == "multipart/form-data; boundary=B"
+
+
+@pytest.mark.parametrize("args", [("f", None, None), ("f", "x", None)], ids=["one-given", "two-given"])
+def test_the_file_arguments_are_all_given_or_all_none(args):
+    """UP-NET-1, chunk 5d1: a partly given file is a ``ValueError``, never half a body."""
+    with pytest.raises(ValueError):
+        MultipartBody([("a", "b")], *args)
+
+
+def test_a_field_value_holding_the_boundary_is_refused():
+    """UP-NET-1, chunk 5d1: a value with the boundary in it would end its part early."""
+    with pytest.raises(ValueError):
+        MultipartBody([("a", "x--B--y")], boundary="B")

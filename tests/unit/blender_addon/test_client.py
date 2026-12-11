@@ -13,6 +13,7 @@ import threading
 import pytest
 
 from blender_addon.sethlans.core import api, tls_client
+from blender_addon.sethlans.core import client as client_module
 from blender_addon.sethlans.core.errors import Cancelled
 
 from ._fakes import FINGERPRINT, TOKEN, URL, FakeManager
@@ -76,5 +77,39 @@ def test_cancel_after_a_create_request_is_sent_is_not_honoured(monkeypatch, call
         else:
             assert call(client) == {"id": "x"}
         assert manager.conns[0].published is cut
+    finally:
+        manager.close()
+
+
+def test_form_sends_a_text_only_body_and_is_not_abortable(monkeypatch):
+    """UP-NET-1 / UP-SND-4, chunk 5d1: ``PinnedClient.form`` posts the fields with Content-Type, exact
+    Content-Length, bearer token and its own User-Agent; a cancel set during the send does not abort it."""
+    manager = FakeManager({('POST', '/api/assets/'): (201, {"id": "a"})})
+    monkeypatch.setattr(tls_client, 'open_pinned', manager.open_pinned)
+    cancel = threading.Event()
+    client = client_module.PinnedClient(URL, FINGERPRINT, TOKEN, cancel)
+    client.user_agent = "sethlans-other"
+    manager.hook = lambda conn: cancel.set()
+    try:
+        assert client.form('/api/assets/', [("project", "p-1"), ("name", "Shot")]) == {"id": "a"}
+        conn = manager.conns[0]
+        headers = conn.headers
+        assert headers['Content-Type'].startswith("multipart/form-data; boundary=sethlans-")
+        assert int(headers['Content-Length']) == len(conn.body)
+        assert b'name="project"\r\n\r\np-1\r\n' in conn.body and b"filename" not in conn.body
+        assert headers['Authorization'] == f"Bearer {TOKEN}" and headers['User-Agent'] == "sethlans-other"
+        assert conn.published is False
+    finally:
+        manager.close()
+
+
+def test_the_blender_client_keeps_its_user_agent(monkeypatch):
+    """BA-NET-8, chunk 5d1: ``api.Client`` still sends ``sethlans-blender-addon`` and the shared default differs."""
+    manager = FakeManager({('GET', '/api/projects/'): (200, [])})
+    monkeypatch.setattr(tls_client, 'open_pinned', manager.open_pinned)
+    try:
+        api.Client(URL, FINGERPRINT, TOKEN).projects()
+        assert manager.conns[0].headers['User-Agent'] == "sethlans-blender-addon"
+        assert client_module.PinnedClient.user_agent == "sethlans-client"
     finally:
         manager.close()

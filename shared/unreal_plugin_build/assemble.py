@@ -27,7 +27,7 @@ from shared.unreal_plugin_digest import STAMP_FILE, stamp_text
 ROOT = "SethlansUnreal/"
 SOURCE_EXTENSIONS = frozenset({".h", ".hpp", ".cpp", ".inl", ".cs"})
 SKIPPED_DIRS = frozenset({"__pycache__", "intermediate", "binaries"})
-SHARED_MODULES = ("errors.py", "zip_names.py", "tls_client.py", "multipart.py", "pairing.py", "store.py")
+SHARED_MODULES = ("errors.py", "zip_names.py", "tls_client.py", "multipart.py", "client.py", "pairing.py", "store.py")
 CORE_DIR = "Content/Python/sethlans_unreal/core/"
 VERSION_MODULE = "Content/Python/sethlans_unreal/_version.py"
 BUILD_MODULE = "Content/Python/sethlans_unreal/_build.py"
