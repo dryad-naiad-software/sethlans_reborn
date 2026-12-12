@@ -6,6 +6,7 @@ from .blender_versions import SupportedBlenderVersion
 from .blender_builds import BlenderBuild
 from .projects import Project, Asset
 from .workers import Worker
+from .notifications import Notification
 from .jobs import JobStatus, TiledJobStatus, TiledJob, Job
 from .animations import AnimationFrameStatus, Animation, AnimationFrame
 from .animation_videos import AnimationVideo
@@ -21,7 +22,7 @@ __all__ = [
     "SupportedBlenderVersion",
     "BlenderBuild",
     "Project", "Asset",
-    "Worker",
+    "Worker", "Notification",
     "JobStatus", "TiledJobStatus", "TiledJob", "Job",
     "AnimationFrameStatus", "Animation", "AnimationFrame", "AnimationVideo",
     "QueueSetting",

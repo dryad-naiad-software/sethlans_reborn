@@ -63,6 +63,12 @@ def world(monkeypatch, mocker):
 
 class TestSuccess:
 
+    def test_enrolls_with_the_cleaned_hostname(self, world, monkeypatch):
+        """WM-NM-2: a computer with a non-ASCII name enrolls with the cleaned hostname."""
+        monkeypatch.setattr(apply_cmd.socket, 'gethostname', lambda: 'B\u00fcro PC')
+        apply_cmd.run(_request())
+        assert world.enroll.call_args.args[3] == 'B-ro-PC'
+
     def test_enrolls_then_writes_everything_in_one_set_many(self, world):
         """FR-WK-1: checks, then enrollment, then exactly one ``set_many``; the result cache is cleared (FR-SEC-8)."""
         answer = apply_cmd.run(_request())

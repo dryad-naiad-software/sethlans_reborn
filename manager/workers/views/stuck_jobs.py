@@ -90,6 +90,35 @@ def requeue_or_fail(job, requeue_message):
     return job.status
 
 
+def requeue_uncounted(job, message, extra_fields=()):
+    """Put *job* back in the queue without counting it as a failure.
+
+    The caller holds the row lock inside its own ``transaction.atomic()``
+    and has re-checked the job.  Neither ``auto_requeue_count`` nor
+    ``yield_requeue_count`` is raised here: the yield path raises its own
+    counter before calling and names it in *extra_fields*; a Disable or
+    Remove (worker management WM-ADM-3) raises none.  ``last_output`` is kept.
+
+    Returns:
+        ``JobStatus.QUEUED``.
+
+    Raises:
+        RuntimeError: called outside an atomic block.
+    """
+    using = getattr(job._state, 'db', None) or 'default'
+    if not transaction.get_connection(using=using).in_atomic_block:
+        raise RuntimeError("requeue_uncounted must run inside transaction.atomic()")
+    job.status = JobStatus.QUEUED
+    job.assigned_worker = None
+    job.started_at = None
+    job.error_message = message
+    job.unreal_memory_report = None
+    job.save(update_fields=[
+        'status', 'assigned_worker', 'started_at', 'error_message', 'unreal_memory_report', *extra_fields,
+    ])
+    return job.status
+
+
 def requeue_stuck_jobs():
     """Requeue RENDERING jobs assigned to offline workers.
 
@@ -159,7 +188,7 @@ def _reap_one(job_pk, stale_threshold):
             return False
 
         worker_hostname = (
-            job.assigned_worker.hostname
+            job.assigned_worker.name
             if job.assigned_worker else 'unknown'
         )
         if requeue_or_fail(job, _REAPER_MESSAGE) == JobStatus.ERROR:

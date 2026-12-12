@@ -98,7 +98,7 @@ def test_stale_revision_disables_send_until_start_again(manager, trip, ui_page):
     expect(form.locator('button.start-again')).to_have_count(0)
     expect(send).to_be_enabled()
     cb.expect_ticked(form, False, True)
-    body, answer = cb.send(ui_page, form, trip.worker.pk)
+    body, answer = cb.send(ui_page, form, trip.worker.uuid)
     assert body == trip.body(keys=[KEY_UNTICKED], gpu_mode='split')
     assert body['base_revision'] == BASE_REVISION + 1
     assert answer['card_choice_request']['base_revision'] == BASE_REVISION + 1
@@ -167,7 +167,7 @@ def test_hostile_reason_and_card_name_render_as_text(manager, ui_page, raw_row):
 
     expect(cb.ticks(form)).to_have_text([f'{name} (PCI 01:00.0)', f'{name} (PCI 79:00.0)'])
     cb.tick_box(form, 1).check()
-    _body, answer = cb.send(ui_page, form, worker.row.pk)
+    _body, answer = cb.send(ui_page, form, worker.row.uuid)
     reason, requested_by = _hostile_outcome(worker, report, answer['card_choice_request'], raw_row)
 
     expect(panel.locator('.outcome.refused')).to_have_text(cb.outcome_text('Refused', reason),

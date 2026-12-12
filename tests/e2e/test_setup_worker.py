@@ -81,8 +81,8 @@ def _workers(manager) -> list:
 
 
 def _wait_for_heartbeat(manager) -> dict:
-    """The worker row once a heartbeat has filled ``os``: enrollment sets ``is_active`` and
-    ``last_seen`` itself (``views/enroll.py``), only the heartbeat's full registration writes ``os``."""
+    """The worker row once a heartbeat has filled ``os``: enrollment sets ``last_seen``
+    itself (``views/enroll.py``), only the heartbeat's full registration writes ``os``."""
     deadline = time.monotonic() + HEARTBEAT_S
     while True:
         beating = [worker for worker in _workers(manager) if worker.get("os")]
@@ -130,4 +130,5 @@ def test_wrong_key_stays_in_setup_then_the_right_key_enrolls_and_heartbeats(othe
     assert run.wait_state("RUNNING")["port"] is None
     assert run.worker_config()["manager"]["cert_fingerprint"] == fingerprint
     worker = _wait_for_heartbeat(manager)
+    assert worker["approval"] == "pending", worker  # WM-ENR-2: a key-enrolled worker waits for an admin
     assert [row["id"] for row in _workers(manager)] == [worker["id"]]

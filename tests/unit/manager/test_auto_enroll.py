@@ -168,16 +168,17 @@ class TestOrmSideEffects:
             hostname=FAKE_HOSTNAME,
         ).exists()
 
-    def test_worker_is_active(self, no_manager_ini):
+    def test_worker_is_accepted(self, no_manager_ini):
+        """WM-ENR-3: the local worker is accepted at creation."""
         auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
         worker = Worker.objects.get(hostname=FAKE_HOSTNAME)
-        assert worker.is_active is True
+        assert worker.approval == "accepted"  # WM-ENR-3: the local worker is accepted at creation
 
     def test_worker_has_user(self, no_manager_ini):
         auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
         worker = Worker.objects.get(hostname=FAKE_HOSTNAME)
         assert worker.user is not None
-        assert worker.user.username == f"worker_{FAKE_HOSTNAME}"
+        assert worker.user.username == f"worker_{worker.uuid.hex}"  # WM-NM-2
 
     def test_creates_drf_token(self, no_manager_ini):
         from rest_framework.authtoken.models import Token

@@ -143,9 +143,10 @@ class TestSetupWorkerCliIntegration:
         assert saved.status == 200, saved.raw
         finish = saved.json()
         assert finish['restarting'] is False and finish['url'] is None
+        # A new key-enrolled worker waits for the admin's approval (WM-ENR-2).
         assert finish['worker'] == {'enrolled': True, 'kept_enrollment': False, 'manager_url': url,
                                     'manager_id': MANAGER_ID, 'manager_name': MANAGER_NAME,
-                                    'cert_fingerprint': tls_manager.fingerprint, 'status': None}
+                                    'cert_fingerprint': tls_manager.fingerprint, 'status': 'pending'}
         assert proc.wait(timeout=SAVE_TIMEOUT) == EXIT_SAVED
         assert set(_read_ini(proc.ini_path).sections()) == {'setup', 'paths'}
         worker = Worker.objects.get()

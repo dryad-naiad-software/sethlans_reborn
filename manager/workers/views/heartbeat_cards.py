@@ -227,7 +227,7 @@ def apply_card_report(worker, data):
         else:
             _warned_workers.discard(worker.pk)
     if report is None:
-        (logger.warning if first else logger.debug)("Ignoring invalid cards report from worker %s", worker.hostname)
+        (logger.warning if first else logger.debug)("Ignoring invalid cards report from worker %s", worker.name)
         return []
     worker.card_status = report
     return ['card_status']

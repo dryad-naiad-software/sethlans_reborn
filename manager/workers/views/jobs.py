@@ -14,7 +14,8 @@ from rest_framework.response import Response
 
 from ..client_token_scope import ClientTokenScopeMixin
 from ..models import Job, JobStatus, QueueSetting
-from ..permissions import IsAdmin, IsWorker
+from ..permissions import IsAcceptedWorker, IsAdmin, IsWorker
+from ..worker_states import is_eligible
 from ..renderers.unreal_machine import piece_target_annotation
 from ..serializers import JobSerializer
 from .job_memory_report import JobMemoryReportMixin
@@ -81,14 +82,22 @@ class JobViewSet(
         if self.action in ('claim', 'upload_output', 'yield_requeue', 'release', 'pilot_result', 'shots_result',
                            'frames', 'piece_result', 'sound_result', 'memory_report'):
             return [IsWorker()]
-        elif self.action in ('list', 'retrieve'):
+        elif self.action == 'list' and self._is_worker_poll():
+            # A pending or disabled worker polls too and gets 200 [] (WM-GATE-1).
             return [(IsAdmin | IsWorker)()]
+        elif self.action in ('list', 'retrieve'):
+            return [(IsAdmin | IsAcceptedWorker)()]
         elif self.action == 'partial_update':
             return [(IsAdmin | IsWorker)()]
         elif self.action in ('pause', 'unpause'):
             return [IsAdmin()]
         else:
             return [IsAdmin()]
+
+    def _is_worker_poll(self):
+        """Whether the request is a worker poll: ``status`` and ``assigned_worker__isnull`` both given."""
+        params = self.request.query_params
+        return 'status' in params and 'assigned_worker__isnull' in params
 
     def get_queryset(self):
         """
@@ -101,6 +110,7 @@ class JobViewSet(
         queryset = super().get_queryset().select_related(
             'blender_version',
             'asset__project__blender_version',
+            'assigned_worker',
         )
         # The piece key of audio jobs (per-machine D10): no query per row.
         # The routing note reads the page's machine states in one query
@@ -108,13 +118,8 @@ class JobViewSet(
         queryset = queryset.annotate(**piece_target_annotation())
 
         # A worker poll is identified by the presence of these specific query parameters.
-        is_worker_poll = (
-            'status' in self.request.query_params
-            and 'assigned_worker__isnull' in self.request.query_params
-        )
-
-        if is_worker_poll:
-            if QueueSetting.get_instance().queue_paused:
+        if self._is_worker_poll():
+            if QueueSetting.get_instance().queue_paused or not self._poller_is_eligible():
                 return queryset.none()
             queryset = queryset.filter(is_paused=False)
             queryset = apply_worker_poll_filters(
@@ -123,6 +128,16 @@ class JobViewSet(
             )
 
         return apply_device_prefs_filter(queryset, self.request.query_params)
+
+    def _poller_is_eligible(self):
+        """Whether a poll may see jobs: not a pending or disabled worker (WM-GATE-1).
+
+        Admin sessions and client tokens are not workers and keep today's poll.
+        """
+        worker = getattr(self.request.user, 'worker_profile', None)
+        if worker is None:
+            return True
+        return is_eligible(worker)
 
     def get_object(self):
         """Load the job once per request (``partial_update`` reads it twice)."""

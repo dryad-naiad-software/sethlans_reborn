@@ -21,6 +21,7 @@ from collections import defaultdict
 import psutil
 
 from shared.blender_sources import current_platform_id
+from shared.hostnames import clean_hostname
 from shared.lan_address import primary_ipv4
 from sethlans_worker_agent.cpu_detection import get_cpu_name  # noqa: F401
 from sethlans_worker_agent.gpu_select_helper import KNOWN_BACKENDS
@@ -29,7 +30,7 @@ from sethlans_worker_agent.tool_manager import tool_manager_instance
 logger = logging.getLogger(__name__)
 
 # --- Module-level constants ---
-HOSTNAME = socket.gethostname()
+HOSTNAME = clean_hostname(socket.gethostname())
 
 
 def current_ip_address():

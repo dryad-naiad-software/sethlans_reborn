@@ -11,8 +11,10 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
 
-from ..constants import WORKER_STALENESS_SECONDS
+from ..constants import WORKER_STALENESS_SECONDS, WorkerStatus
+from ..constants_worker import WorkerApproval, WorkerShownStatus
 from ..models import Worker
+from ..services.verify_code import worker_verify_code
 from .worker_card_schemas import (
     CardChoiceOutcomeField, CardChoiceRequestField, CardStatusField,
     card_alert_dismissals_field,
@@ -72,9 +74,17 @@ class WorkerSerializer(serializers.ModelSerializer):
 
     ``boot_id`` is deliberately not exposed (spec FR-RT-8, NF-8), nor is
     ``card_choice_issued`` (worker card selection FR-CM-14, C-13): every
-    field here also reaches the worker in the heartbeat answer.
+    field here also reaches the worker in the heartbeat answer.  Likewise
+    ``machine_id_hash``, ``name_key``, ``name_request_seq`` and ``first_ip``
+    (worker management WM-ST-5).  ``accepted_by`` and ``disabled_by`` are
+    usernames, so a caller that lists workers uses ``select_related`` for
+    them; the heartbeat answer leaves them out (``WorkerAnswerSerializer``).
     """
     has_token = serializers.SerializerMethodField()
+    disabled = serializers.SerializerMethodField()
+    verify_code = serializers.SerializerMethodField()
+    accepted_by = serializers.SlugRelatedField(slug_field='username', read_only=True, allow_null=True)
+    disabled_by = serializers.SlugRelatedField(slug_field='username', read_only=True, allow_null=True)
     last_heartbeat = serializers.DateTimeField(
         source='last_seen', read_only=True,
     )
@@ -89,16 +99,20 @@ class WorkerSerializer(serializers.ModelSerializer):
     class Meta:
         model = Worker
         fields = [
-            'id', 'hostname', 'ip_address', 'os', 'last_seen',
-            'last_heartbeat', 'is_active', 'available_tools', 'ui_url',
+            'id', 'uuid', 'name', 'hostname', 'ip_address', 'os', 'last_seen',
+            'last_heartbeat', 'available_tools', 'ui_url',
             'has_token', 'cpu_name', 'gpu_name', 'status',
             'schedule_config', 'ui_cert_fingerprint',
             'unreal_capabilities', 'gpu_memory',
             'card_status', 'card_alert_dismissals',
             'card_choice_request', 'card_choice_outcome',
             'blender_platform',
+            'approval', 'accepted_at', 'accepted_by', 'disabled', 'disabled_at', 'disabled_by',
+            'offline_since', 'hold', 'first_seen', 'enroll_ip', 'verify_code', 'set_up_with_manager',
         ]
         read_only_fields = [
+            'uuid', 'name', 'hostname', 'approval', 'hold', 'accepted_at', 'disabled_at',
+            'offline_since', 'first_seen', 'enroll_ip', 'verify_code', 'set_up_with_manager',
             'last_seen', 'last_heartbeat', 'has_token',
             'schedule_config', 'ui_cert_fingerprint',
             'unreal_capabilities', 'gpu_memory',
@@ -107,17 +121,43 @@ class WorkerSerializer(serializers.ModelSerializer):
             'blender_platform',
         ]
 
+    @extend_schema_field(serializers.ChoiceField(choices=WorkerShownStatus.choices))
     def get_status(self, obj):
-        """Return OFFLINE if heartbeat is stale, otherwise the stored status."""
-        now = self.context.get('now') or timezone.now()
-        staleness_threshold = timedelta(seconds=WORKER_STALENESS_SECONDS)
-        if not obj.last_seen:
-            return 'OFFLINE'
-        if (now - obj.last_seen) > staleness_threshold:
-            return 'OFFLINE'
-        return obj.status
+        """Return the shown status, the first match winning (WM-ST-5).
 
-    def get_has_token(self, obj):
+        PENDING, DISABLED, OFFLINE (a stale ``last_seen``, not ``offline_since``),
+        the hold (PAUSED, OUTSIDE_HOURS, IN_USE), RENDERING, then IDLE.  A row that
+        never reported keeps its stored OFFLINE.
+        """
+        if obj.approval == WorkerApproval.PENDING:
+            return WorkerShownStatus.PENDING.value
+        if obj.disabled_at is not None:
+            return WorkerShownStatus.DISABLED.value
+        now = self.context.get('now') or timezone.now()
+        if not obj.last_seen or (now - obj.last_seen) > timedelta(seconds=WORKER_STALENESS_SECONDS):
+            return WorkerShownStatus.OFFLINE.value
+        if obj.hold:
+            return obj.hold.upper()
+        if obj.status in (WorkerStatus.RENDERING, WorkerStatus.OFFLINE):
+            return obj.status
+        return WorkerShownStatus.IDLE.value
+
+    def get_verify_code(self, obj) -> str | None:
+        """Return the verify code (WM-ID-5); the answer gives the caller's token in the context."""
+        return worker_verify_code(obj, self.context.get('token_key'))
+
+    def get_disabled(self, obj) -> bool:
+        """Return whether an admin disabled the worker."""
+        return obj.disabled_at is not None
+
+    def to_representation(self, instance):
+        """A worker waiting for approval shows no ``ui_url`` (WM-ST-5)."""
+        data = super().to_representation(instance)
+        if instance.approval == WorkerApproval.PENDING:
+            data['ui_url'] = None
+        return data
+
+    def get_has_token(self, obj) -> bool:
         """Return whether the worker has an active auth token."""
         if hasattr(obj, '_has_token'):
             return obj._has_token
@@ -125,3 +165,20 @@ class WorkerSerializer(serializers.ModelSerializer):
             return False
         from rest_framework.authtoken.models import Token
         return Token.objects.filter(user_id=obj.user_id).exists()
+
+
+class WorkerAnswerSerializer(WorkerSerializer):
+    """The worker as the heartbeat answers it: the row loaded at bind time, no joins.
+
+    Leaves out ``accepted_by`` and ``disabled_by`` (usernames would cost a query
+    per heartbeat).
+    """
+
+    class Meta(WorkerSerializer.Meta):
+        fields = [
+            name for name in WorkerSerializer.Meta.fields
+            if name not in ('accepted_by', 'disabled_by', 'set_up_with_manager')
+        ]
+        read_only_fields = [
+            name for name in WorkerSerializer.Meta.read_only_fields if name != 'set_up_with_manager'
+        ]

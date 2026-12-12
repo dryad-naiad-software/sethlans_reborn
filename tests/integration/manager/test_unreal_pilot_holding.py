@@ -204,7 +204,7 @@ class TestQueueOrder:
 
 
 def _online_worker(hostname, total):
-    worker = Worker.objects.create(hostname=hostname, is_active=True, unreal_capabilities=caps(),
+    worker = Worker.objects.create(hostname=hostname, approval='accepted', unreal_capabilities=caps(),
                                    gpu_memory=gpu_memory(total))
     return ready_worker(worker, total_mb=total)
 

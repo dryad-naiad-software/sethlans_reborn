@@ -91,7 +91,7 @@ class TestIsAdminOrWorkerReadOnly:
         mock_request.user.is_authenticated = False
         mock_request.user.is_staff = False
         mock_request.auth = MagicMock(spec=Token)
-        mock_request.user.worker_profile = MagicMock()
+        mock_request.user.worker_profile = MagicMock(approval="accepted")
         mock_request.method = "GET"
         perm = IsAdminOrWorkerReadOnly()
         assert perm.has_permission(mock_request, mock_view) is True
@@ -110,7 +110,7 @@ class TestIsAdminOrWorkerReadOnly:
         mock_request.user.is_authenticated = False
         mock_request.user.is_staff = False
         mock_request.auth = MagicMock(spec=Token)
-        mock_request.user.worker_profile = MagicMock()
+        mock_request.user.worker_profile = MagicMock(approval="accepted")
         mock_request.method = "HEAD"
         perm = IsAdminOrWorkerReadOnly()
         assert perm.has_permission(mock_request, mock_view) is True
@@ -119,7 +119,7 @@ class TestIsAdminOrWorkerReadOnly:
         mock_request.user.is_authenticated = False
         mock_request.user.is_staff = False
         mock_request.auth = MagicMock(spec=Token)
-        mock_request.user.worker_profile = MagicMock()
+        mock_request.user.worker_profile = MagicMock(approval="accepted")
         mock_request.method = "OPTIONS"
         perm = IsAdminOrWorkerReadOnly()
         assert perm.has_permission(mock_request, mock_view) is True

@@ -52,6 +52,7 @@ from typing import Dict
 
 import requests
 
+from shared.hostnames import clean_hostname
 from sethlans_worker_agent.enrollment_errors import (
     CertificateMismatchError,
     EnrollmentError,
@@ -186,6 +187,8 @@ def enroll(
         normalized_key = normalize(enrollment_key)
     except ValueError as e:
         raise InvalidKeyError(str(e)) from e
+    if isinstance(hostname, str):
+        hostname = clean_hostname(hostname)  # WM-NM-2: the same rule as the heartbeat and the manager
     hostname = _check_hostname(hostname)
 
     nonce = _generate_nonce()

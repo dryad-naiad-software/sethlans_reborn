@@ -16,12 +16,12 @@ User = get_user_model()
 HEARTBEAT_URL = '/api/heartbeat/'
 ENROLL_URL = '/api/enroll/'
 CSRF_URL = '/api/auth/csrf/'
-TOKEN_ACTIONS = ('revoke_token', 'regenerate_token', 'force_reenroll')
+TOKEN_ACTIONS = ('revoke_token', 'force_reenroll')
 
 
 def action_url(worker, action_name):
-    """Return the detail URL of a token action for *worker*."""
-    return f'{HEARTBEAT_URL}{worker.pk}/{action_name}/'
+    """Return the detail URL of a token action for *worker* (by uuid, WM-NM-1)."""
+    return f'{HEARTBEAT_URL}{worker.uuid}/{action_name}/'
 
 
 def token_key(worker):

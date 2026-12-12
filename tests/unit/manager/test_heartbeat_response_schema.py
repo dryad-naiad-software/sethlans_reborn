@@ -110,27 +110,28 @@ class TestHeartbeatResponseSerializerSmoke:
         assert 'manager_setup_complete' not in fields
 
     def test_extra_fields_are_exactly_the_heartbeat_additions(self):
-        """Beyond WorkerSerializer the envelope adds exactly these two."""
+        """Beyond WorkerSerializer the envelope adds exactly these three (WM-ST-5)."""
         from workers.serializers import WorkerSerializer
 
         extra = (
             set(WorkerHeartbeatResponseSerializer().fields)
             - set(WorkerSerializer().fields)
         )
-        assert extra == {'required_blender_versions', 'dismissed_card_alerts'}
+        assert extra == {'required_blender_versions', 'dismissed_card_alerts', 'name_request_result'}
 
     def test_serializer_does_not_document_a_token(self):
         """The heartbeat response never carries an API token (#215)."""
         assert 'token' not in WorkerHeartbeatResponseSerializer().fields
 
     def test_inherits_worker_serializer_fields(self):
-        """The response envelope is the WorkerSerializer payload plus
+        """The response envelope is the WorkerAnswerSerializer payload (WorkerSerializer minus the list-only
+        accepted_by, disabled_by and set_up_with_manager, WM-ST-5) plus
         the injected keys — losing the inheritance would silently
         drop every Worker field from the documented schema.
         """
-        from workers.serializers import WorkerSerializer
+        from workers.serializers import WorkerAnswerSerializer
 
-        base_fields = set(WorkerSerializer().fields.keys())
+        base_fields = set(WorkerAnswerSerializer().fields.keys())
         response_fields = set(
             WorkerHeartbeatResponseSerializer().fields.keys(),
         )

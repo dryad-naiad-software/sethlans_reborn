@@ -8,6 +8,8 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { WorkerService } from './worker.service';
 import { CardChoiceBody, CardChoiceSendResponse, DismissCardAlertResponse } from './worker-cards.model';
 
+const U = '7a1b2c3d-0000-4000-8000-000000000007';
+
 describe('WorkerService', () => {
   let service: WorkerService;
   let httpMock: HttpTestingController;
@@ -33,9 +35,9 @@ describe('WorkerService', () => {
     const alertId = 'b'.repeat(32);
     const answer: DismissCardAlertResponse = { card_status: null, card_alert_dismissals: [alertId] };
     let received: DismissCardAlertResponse | undefined;
-    service.dismissCardAlert(7, alertId).subscribe(body => { received = body; });
+    service.dismissCardAlert(U, alertId).subscribe(body => { received = body; });
 
-    const req = httpMock.expectOne('/api/heartbeat/7/dismiss-card-alert/');
+    const req = httpMock.expectOne(`/api/heartbeat/${U}/dismiss-card-alert/`);
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual({ alert_id: alertId });
     expect(req.request.url).not.toContain(alertId);
@@ -57,9 +59,9 @@ describe('WorkerService', () => {
       replaced: null,
     };
     let received: CardChoiceSendResponse | undefined;
-    service.sendCardChoice(7, body).subscribe(b => { received = b; });
+    service.sendCardChoice(U, body).subscribe(b => { received = b; });
 
-    const req = httpMock.expectOne('/api/heartbeat/7/card-choice/');
+    const req = httpMock.expectOne(`/api/heartbeat/${U}/card-choice/`);
     expect(req.request.method).toBe('POST');
     expect(req.request.body).toEqual(body);
     req.flush(answer, { status: 202, statusText: 'Accepted' });
@@ -68,11 +70,30 @@ describe('WorkerService', () => {
 
   it('DELETEs the pending change without a body', () => {
     let done = false;
-    service.withdrawCardChoice(7).subscribe(() => { done = true; });
+    service.withdrawCardChoice(U).subscribe(() => { done = true; });
 
-    const req = httpMock.expectOne('/api/heartbeat/7/card-choice/');
+    const req = httpMock.expectOne(`/api/heartbeat/${U}/card-choice/`);
     expect(req.request.method).toBe('DELETE');
     expect(req.request.body).toBeNull();
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    expect(done).toBeTrue();
+  });
+
+  it('POSTs accept, disable and enable to the worker uuid with no body fields', () => {
+    for (const action of ['accept', 'disable', 'enable'] as const) {
+      service[action](U).subscribe();
+      const req = httpMock.expectOne(`/api/heartbeat/${U}/${action}/`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({});
+      req.flush({});
+    }
+  });
+
+  it('DELETEs the worker by uuid', () => {
+    let done = false;
+    service.remove(U).subscribe(() => { done = true; });
+    const req = httpMock.expectOne(`/api/heartbeat/${U}/`);
+    expect(req.request.method).toBe('DELETE');
     req.flush(null, { status: 204, statusText: 'No Content' });
     expect(done).toBeTrue();
   });

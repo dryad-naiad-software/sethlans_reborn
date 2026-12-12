@@ -142,6 +142,7 @@ def worker_with_token(db):
         hostname='inthost',
         user=user,
         is_active=True,
+        approval='accepted',
         available_tools={'blender': ['4.2.19']},
     )
     token = Token.objects.create(user=user)
@@ -207,6 +208,7 @@ def make_worker_client(db):
             hostname=hostname,
             user=user,
             is_active=True,
+            approval='accepted',  # an enrolled worker of the pre-approval tests
         )
         token = Token.objects.create(user=user)
         client = APIClient()

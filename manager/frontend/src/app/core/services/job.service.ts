@@ -28,6 +28,7 @@ export interface Job {
   status_display: string;
   assigned_worker: number | null;
   assigned_worker_hostname: string | null;
+  assigned_worker_name: string | null;
   animation: number | null;
   tiled_job: string | null;
   animation_frame: number | null;

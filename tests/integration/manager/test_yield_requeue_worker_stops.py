@@ -137,7 +137,7 @@ class TestBootId:
 def test_yield_event_accepts_the_new_reasons(booted):
     worker, client = booted
     for reason in ('worker_shutdown', 'worker_hardware_changed'):
-        resp = client.post(f'/api/heartbeat/{worker.pk}/yield-event/', {
+        resp = client.post(f'/api/heartbeat/{worker.uuid}/yield-event/', {
             'reason': reason, 'grace_outcome': 'aborted', 'progress_at_yield': 0.5,
         }, format='json')
         assert resp.status_code == 201, resp.data

@@ -104,7 +104,7 @@ def warn_unknown(worker, outcome_id):
             seen.append(outcome_id)
     (logger.warning if first else logger.debug)(
         "Ignoring the outcome of graphics card change %s from worker %s: not issued to it.",
-        outcome_id, worker.hostname,
+        outcome_id, worker.name,
     )
 
 

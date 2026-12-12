@@ -79,7 +79,7 @@ def pinned_worker(tls_manager, monkeypatch):
     """An enrolled worker: its token, the manager URL and a session pinned to the manager's certificate."""
     base_url, fingerprint = tls_manager
     user = get_user_model().objects.create_user(username='worker_from_manager')
-    Worker.objects.create(hostname='from-manager-host', user=user, is_active=True, blender_platform=PLATFORM_ID)
+    Worker.objects.create(hostname='from-manager-host', user=user, approval='accepted', blender_platform=PLATFORM_ID)
     session = tls_adapter._new_session(fingerprint)
     monkeypatch.setattr(config, 'API_TOKEN', Token.objects.create(user=user).key)
     monkeypatch.setattr(config, 'MANAGER_API_URL', base_url)

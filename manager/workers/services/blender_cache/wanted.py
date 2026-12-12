@@ -30,6 +30,7 @@ from shared.blender_sources import build_file_name, is_platform_id, is_version
 
 from ...constants import BlenderBuildStatus
 from ...models import BlenderBuild, SupportedBlenderVersion, Worker
+from ...worker_states import accepted_q
 from . import paths
 
 logger = logging.getLogger(__name__)
@@ -45,7 +46,8 @@ def wanted_versions() -> Set[str]:
 
 
 def wanted_platforms() -> Set[str]:
-    values = Worker.objects.exclude(blender_platform='').values_list('blender_platform', flat=True).distinct()
+    workers = Worker.objects.filter(accepted_q()).exclude(blender_platform='')
+    values = workers.values_list('blender_platform', flat=True).distinct()
     return {p for p in values if is_platform_id(p)}
 
 
@@ -60,7 +62,7 @@ def is_wanted(version: str, platform: str) -> bool:
     return (
         is_version(version) and is_platform_id(platform)
         and SupportedBlenderVersion.objects.filter(resolved_version=version).exists()
-        and Worker.objects.filter(blender_platform=platform).exists()
+        and Worker.objects.filter(accepted_q(), blender_platform=platform).exists()
     )
 
 

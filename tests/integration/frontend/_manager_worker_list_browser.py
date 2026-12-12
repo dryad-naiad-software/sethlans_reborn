@@ -57,11 +57,11 @@ POLL_WAIT_MS = 15_000  # the production build polls the list every 10 s
 class FakeWorker:
     """A worker row with a token that posts heartbeats to the served manager."""
 
-    def __init__(self, base_url, hostname):
+    def __init__(self, base_url, hostname, approval='accepted'):
         user = User.objects.create_user(username=f'worker_{hostname}')
         user.set_unusable_password()
         user.save()
-        self.row = Worker.objects.create(hostname=hostname, user=user, is_active=True)
+        self.row = Worker.objects.create(hostname=hostname, user=user, approval=approval)
         self.token = Token.objects.create(user=user).key
         self.hostname = hostname
         self._base_url = base_url

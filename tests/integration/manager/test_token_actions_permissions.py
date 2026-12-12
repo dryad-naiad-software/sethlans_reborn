@@ -4,14 +4,14 @@
 """
 Issue #220: worker token actions are admin-only.
 
-``POST /api/heartbeat/{pk}/revoke_token/``, ``/regenerate_token/`` and
-``/force_reenroll/`` used to inherit the heartbeat viewset's
-``IsAuthenticated`` permission, so worker A's API token could rotate
-worker B's token (and receive B's new key) or revoke every other
-worker's token.  They now require ``IsAdminNotWorker`` (staff, never a
-worker account), set per action.
+``POST /api/heartbeat/{uuid}/revoke_token/`` and ``/force_reenroll/``
+used to inherit the heartbeat viewset's ``IsAuthenticated`` permission, so
+worker A's API token could revoke every other worker's token.  They now
+require ``IsAdminNotWorker`` (staff, never a worker account), set per
+action.  ``regenerate_token`` is retired (WM-NM-1): its route is 404.
 """
 
+import uuid
 from unittest import mock
 
 import pytest
@@ -130,16 +130,6 @@ class TestAdminSessionStillWorks:
         assert token_key(worker_b) is None
         assert token_key(worker_a) == token_a.key
 
-    def test_admin_can_regenerate_token(self, two_workers, admin_session):
-        _worker_a, _client_a, _token_a, worker_b, token_b = two_workers
-
-        resp = admin_session.post(action_url(worker_b, 'regenerate_token'))
-
-        assert resp.status_code == 200
-        new_key = resp.data['token']
-        assert new_key != token_b.key
-        assert token_key(worker_b) == new_key
-
     def test_admin_can_force_reenroll(self, two_workers, admin_session):
         _worker_a, _client_a, _token_a, worker_b, _token_b = two_workers
 
@@ -148,41 +138,47 @@ class TestAdminSessionStillWorks:
         assert resp.status_code == 200
         assert token_key(worker_b) is None
 
-    def test_admin_regenerated_token_authenticates_worker(
-        self, two_workers, admin_session, default_version,
-    ):
-        """The rotated key is a working credential for worker B."""
-        _worker_a, _client_a, _token_a, worker_b, _token_b = two_workers
-        new_key = admin_session.post(
-            action_url(worker_b, 'regenerate_token'),
-        ).data['token']
+    def test_regenerate_token_route_is_retired(self, two_workers, admin_session):
+        """WM-NM-1: the retired action answers 404 and changes no token."""
+        _worker_a, _client_a, _token_a, worker_b, token_b = two_workers
 
-        client_b = APIClient()
-        client_b.credentials(HTTP_AUTHORIZATION=f'Token {new_key}')
-        resp = client_b.post(
-            HEARTBEAT_URL,
-            data={'hostname': worker_b.hostname},
-            format='json',
+        resp = admin_session.post(
+            f'{HEARTBEAT_URL}{worker_b.uuid}/regenerate_token/',
         )
-        assert resp.status_code == 200
 
-    def test_regenerate_token_is_audit_logged(
-        self, two_workers, admin_session,
-    ):
-        """``regenerate_token`` logs the worker and the acting user id."""
+        assert resp.status_code == 404
+        assert token_key(worker_b) == token_b.key
+        assert not hasattr(WorkerHeartbeatViewSet, 'regenerate_token')
+
+    def test_a_pk_in_the_path_has_no_route(self, two_workers, admin_session):
+        """WM-NM-1: only the uuid names a worker; a pk is 404."""
+        _worker_a, _client_a, _token_a, worker_b, token_b = two_workers
+
+        resp = admin_session.post(f'{HEARTBEAT_URL}{worker_b.pk}/revoke_token/')
+
+        assert resp.status_code == 404
+        assert token_key(worker_b) == token_b.key
+
+    def test_unknown_uuid_is_404_with_detail(self, two_workers, admin_session):
+        """WM-NM-1: a well-formed uuid no worker holds is 404 with the JSON detail."""
+        resp = admin_session.post(f'{HEARTBEAT_URL}{uuid.uuid4()}/revoke_token/')
+
+        assert resp.status_code == 404
+        assert resp.data == {'detail': 'Worker not found.'}
+
+    def test_revoke_token_is_audit_logged(self, two_workers, admin_session):
+        """#220: ``revoke_token`` logs the worker's name and the acting user id."""
         _worker_a, _client_a, _token_a, worker_b, _token_b = two_workers
         admin_id = admin_session.session['_auth_user_id']
 
         # caplog does not see ``workers.*`` records; patch the logger.
         with mock.patch('workers.views.token_actions.logger') as log:
-            resp = admin_session.post(
-                action_url(worker_b, 'regenerate_token'),
-            )
+            resp = admin_session.post(action_url(worker_b, 'revoke_token'))
 
         assert resp.status_code == 200
         log.info.assert_called_once_with(
-            "Token regenerated for worker %s by user id=%s",
-            worker_b.hostname, int(admin_id),
+            "Token revoked for worker %s by user id=%s",
+            worker_b.name, int(admin_id),
         )
 
 

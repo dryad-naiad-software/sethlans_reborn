@@ -2,8 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Integration test: a standalone claim takes exactly one row lock, on the
-job row (chunk 1 review follow-up to #216's ``test_row_lock_sql.py``).
+Integration test: a standalone claim takes exactly two row locks, the job
+row and then the caller's own Worker row (WM-GATE-2, the Job -> Worker order
+of ``worker_locks``; follows #216's ``test_row_lock_sql.py``).
 
 ``test_row_lock_sql`` checks the lock statements that read
 ``workers_job``.  This test counts **every** ``FOR UPDATE`` statement the
@@ -23,7 +24,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
 from tests.row_lock_sql import captured_sql, locked_tables, postgres_lock_error
-from workers.models import Job, JobStatus
+from workers.models import Job, JobStatus, Worker
 
 JOBS_URL = '/api/jobs/'
 
@@ -50,7 +51,8 @@ def locking_backend(request):
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('outcome', ['claimed', 'version-rejected', 'not-available'])
-def test_standalone_claim_issues_exactly_one_lock(worker_with_token, asset, locking_backend, outcome):
+def test_standalone_claim_issues_exactly_a_job_lock_then_a_worker_lock(worker_with_token, asset, locking_backend, outcome):
+    """WM-GATE-2: a standalone claim takes exactly a Job lock, then the caller's Worker lock."""
     worker, client = worker_with_token
     job = Job.objects.create(name='LockCount', asset=asset, output_file_pattern='//render/#.png')
     if outcome == 'version-rejected':
@@ -64,11 +66,11 @@ def test_standalone_claim_issues_exactly_one_lock(worker_with_token, asset, lock
 
     assert resp.status_code == (200 if outcome == 'claimed' else 409), resp.data
     locks = [sql for sql in captured_sql(ctx) if 'FOR UPDATE' in sql]
-    assert len(locks) == 1, locks
-    sql = locks[0]
-    assert 'FROM "workers_job"' in sql
-    assert postgres_lock_error(sql) is None, sql
-    if locking_backend:
-        assert locked_tables(sql) == {Job._meta.db_table}, sql
-    else:
-        assert 'JOIN' not in sql, sql
+    assert len(locks) == 2, locks
+    for sql, model in zip(locks, (Job, Worker)):
+        assert f'FROM "{model._meta.db_table}"' in sql
+        assert postgres_lock_error(sql) is None, sql
+        if locking_backend:
+            assert locked_tables(sql) == {model._meta.db_table}, sql
+        else:
+            assert 'JOIN' not in sql, sql

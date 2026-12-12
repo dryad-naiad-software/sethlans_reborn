@@ -40,12 +40,20 @@ export function makeStatus(overrides: Partial<CardStatus> = {}): CardStatus {
   };
 }
 
+/** The default fixture worker's uuid (the id of every per-worker route). */
+export const WORKER_UUID = '11111111-1111-4111-8111-111111111111';
+
 export function makeWorker(overrides: Partial<Worker> = {}): Worker {
   return {
-    id: 1, hostname: 'render-01', ip_address: '10.0.0.5', status: 'IDLE',
+    id: 1, uuid: WORKER_UUID, name: 'render-01', hostname: 'render-01',
+    ip_address: '10.0.0.5', status: 'IDLE',
+    approval: 'accepted', accepted_at: '2026-11-19T09:00:00Z', accepted_by: 'admin',
+    set_up_with_manager: false,
+    disabled: false, disabled_at: null, disabled_by: null, offline_since: null, hold: null,
+    first_seen: '2026-11-19T08:00:00Z', enroll_ip: '10.0.0.5', verify_code: 'ABCD1234',
     cpu_name: 'AMD Ryzen 9', gpu_name: 'Legacy GPU name', os: 'Linux',
     ui_url: 'https://10.0.0.5:7443/', last_heartbeat: '2026-11-19T10:00:00Z',
-    is_active: true, has_token: true,
+    has_token: true,
     card_status: makeStatus(), card_alert_dismissals: [],
     card_choice_request: null, card_choice_outcome: null,
     ...overrides,

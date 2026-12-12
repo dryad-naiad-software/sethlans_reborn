@@ -48,9 +48,9 @@ def test_setup_apply_enrolls_and_saves_with_no_secret_on_the_wire_or_in_the_log(
     code, answer, stdout, stderr = cli.run('--setup-apply', _request(tls_manager, KEY_AS_TYPED))
 
     assert code == 0, (stdout, stderr, cli.log_text())
-    # The manager sends no ``status`` yet (worker approval, decision C), so FR-WK-5 passes on null.
+    # The manager's answer now signs ``status`` (a new worker row is ``pending``, FR-WK-5), plus uuid and name.
     assert answer == {'enrolled': True, 'manager_id': MANAGER_ID, 'manager_name': 'Studio A',
-                      'cert_fingerprint': tls_manager.fingerprint, 'status': None}
+                      'cert_fingerprint': tls_manager.fingerprint, 'status': 'pending'}
     saved = json.loads(cli.config_path.read_text(encoding='utf-8'))
     token = saved['manager']['api_token']
     assert Worker.objects.filter(user=Token.objects.get(key=token).user).exists()

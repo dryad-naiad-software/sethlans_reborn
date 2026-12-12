@@ -68,7 +68,7 @@ import { actionErrorText, alertLabel, cardName, validTime } from './worker-cards
   `],
 })
 export class WorkerCardAlertsComponent {
-  @Input({ required: true }) workerId!: number;
+  @Input({ required: true }) workerUuid!: string;
   @Input() alerts: CardAlert[] = [];
   @Input() dismissals: string[] = [];
   /** The 200 body of a dismissal, applied to the worker row at once. */
@@ -99,7 +99,7 @@ export class WorkerCardAlertsComponent {
     if (this.inFlight.has(id)) return;
     this.inFlight.add(id);
     this.error = null;
-    this.workerService.dismissCardAlert(this.workerId, id).pipe(
+    this.workerService.dismissCardAlert(this.workerUuid, id).pipe(
       finalize(() => this.inFlight.delete(id)),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({

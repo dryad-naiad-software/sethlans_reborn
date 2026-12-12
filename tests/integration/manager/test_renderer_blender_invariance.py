@@ -44,6 +44,10 @@ that poll without it, ``poll_without_available_versions`` and
 snapshot changed. The worker and heartbeat answers gain
 ``blender_platform`` (BS-MGR-1), stripped through ``NEW_KEYS_BY_KIND``.
 
+Documented removal (WM-ST-3): ``is_active`` left the worker and heartbeat
+answers; its two lines were deleted by hand from the ``heartbeat`` and
+``heartbeat_registration`` captures. New worker keys: ``NEW_KEYS_BY_KIND``.
+
 Documented change (#392): a tile border is now sent half a pixel inside
 its whole-pixel edge, ``(edge + 0.5) / size``, instead of
 ``round(i / n, 6)``, so Blender's float32 crop lands on the exact edge.

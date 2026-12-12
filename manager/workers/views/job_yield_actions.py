@@ -40,7 +40,7 @@ from ..constants import YieldReason
 from ..models import Job, JobStatus, Worker
 from ..services.worker_job_writes import NOT_ASSIGNED_MESSAGE
 from .heartbeat_unreal import _validate_boot_id
-from .stuck_jobs import requeue_or_fail
+from .stuck_jobs import requeue_or_fail, requeue_uncounted
 
 logger = logging.getLogger(__name__)
 
@@ -94,17 +94,8 @@ def _hand_back(job, reason):
         # Counted, and not a yield_requeue_count: each hand-back is in
         # exactly one counter (auto_requeue_count holds the counted ones).
         return requeue_or_fail(job, COUNTED_REASONS[reason])
-    job.status = JobStatus.QUEUED
-    job.assigned_worker = None
-    job.started_at = None
     job.yield_requeue_count += 1
-    job.error_message = f"Interrupted: {reason}"
-    job.unreal_memory_report = None
-    job.save(update_fields=[
-        'status', 'assigned_worker', 'started_at',
-        'yield_requeue_count', 'error_message', 'unreal_memory_report',
-    ])
-    return job.status
+    return requeue_uncounted(job, f"Interrupted: {reason}", extra_fields=('yield_requeue_count',))
 
 
 class JobYieldActionsMixin:
@@ -158,7 +149,7 @@ class JobYieldActionsMixin:
         logger.info(
             "Job '%s' (ID: %s) yield-requeued by worker '%s'. "
             "Reason: %s, now %s, yield_requeue_count: %d, auto_requeue_count: %d",
-            job.name, job.pk, worker.hostname, reason, new_status,
+            job.name, job.pk, worker.name, reason, new_status,
             job.yield_requeue_count, job.auto_requeue_count,
         )
         body = {"status": "requeued" if new_status == JobStatus.QUEUED else "error"}

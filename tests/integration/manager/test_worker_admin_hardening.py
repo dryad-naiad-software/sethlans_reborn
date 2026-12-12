@@ -12,6 +12,8 @@ Issue #220 hardening beyond the token actions themselves:
   ``worker_<hostname>`` account; it falls back to a suffixed username.
 """
 
+import re
+
 import pytest
 from django.contrib.auth import get_user_model
 from rest_framework.authtoken.models import Token
@@ -139,11 +141,11 @@ class TestTokenActionsEnforceCsrf:
         csrf = client.cookies['csrftoken'].value
 
         resp = client.post(
-            action_url(worker, 'regenerate_token'), HTTP_X_CSRFTOKEN=csrf,
+            action_url(worker, 'revoke_token'), HTTP_X_CSRFTOKEN=csrf,
         )
 
         assert resp.status_code == 200
-        assert token_key(worker) == resp.data['token'] != token.key
+        assert token_key(worker) is None
 
 
 def _make_operator(kind):
@@ -164,7 +166,8 @@ def _make_operator(kind):
 
 
 def _assert_plain_worker_user(user):
-    assert user.username == 'worker_victim-host_1'
+    # WM-NM-2: new worker users are ``worker_<uuid hex>``, never named after the hostname.
+    assert re.fullmatch(r'worker_[0-9a-f]{32}', user.username)
     assert not user.is_staff
     assert not user.is_superuser
     assert not user.has_usable_password()
@@ -175,7 +178,7 @@ def _assert_plain_worker_user(user):
     'seeded_enrollment_key', 'ready_runtime_state', 'reset_enroll_module_state',
 )
 class TestEnrollmentSkipsPrivilegedUsername:
-    """Enrolling hostname X never yields a token for operator ``worker_X``."""
+    """Enrolling hostname X never yields a token for operator ``worker_X`` (a new user is ``worker_<uuid hex>``)."""
 
     def _enroll(self, key):
         resp = APIClient().post(
@@ -203,10 +206,11 @@ class TestEnrollmentSkipsPrivilegedUsername:
 
         assert client.get(HEARTBEAT_URL).status_code == 403
         worker = Worker.objects.get(hostname='victim-host')
-        resp = client.post(action_url(worker, 'regenerate_token'))
+        resp = client.post(action_url(worker, 'force_reenroll'))
         assert resp.status_code == 403
 
-    def test_re_enroll_reuses_suffixed_user(self, seeded_enrollment_key):
+    def test_re_enroll_reuses_its_worker_user(self, seeded_enrollment_key):
+        """WM-ENR-2: a re-enrolling worker reuses its own worker user."""
         _make_operator('staff')
         first = self._enroll(seeded_enrollment_key)
         second = self._enroll(seeded_enrollment_key)
@@ -214,9 +218,10 @@ class TestEnrollmentSkipsPrivilegedUsername:
         assert second.user_id == first.user_id
         assert User.objects.filter(
             username__startswith='worker_victim-host',
-        ).count() == 2
+        ).count() == 1  # only the operator: the worker user is ``worker_<uuid hex>``
 
-    def test_auto_enroll_uses_suffixed_user(self):
+    def test_auto_enroll_uses_a_plain_worker_user(self):
+        """WM-ENR-3: auto-enroll creates a plain worker user."""
         _make_operator('staff')
 
         envelope = auto_enroll_local_worker(hostname='victim-host')
@@ -225,7 +230,7 @@ class TestEnrollmentSkipsPrivilegedUsername:
         _assert_plain_worker_user(token.user)
 
     def test_user_owned_by_other_worker_is_skipped(self, seeded_enrollment_key):
-        """``worker_victim-host`` already backing another host is not shared."""
+        """A user already backing another worker is never handed to a new one."""
         owner = User.objects.create_user(username='worker_victim-host')
         Worker.objects.create(hostname='someone-else', user=owner)
 

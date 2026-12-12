@@ -6,7 +6,10 @@ Custom permission classes for the Sethlans manager API.
 
 - IsAdmin: session-authenticated staff users (Angular UI).
 - IsWorker: token-authenticated worker agents.
-- IsAdminOrWorkerReadOnly: full access for admins, read-only for workers.
+- IsAcceptedWorker: a worker token whose worker an admin accepted (WM-GATE-1;
+  a disabled worker still passes).
+- NotPendingWorker: anyone authenticated except a worker waiting for approval.
+- IsAdminOrWorkerReadOnly: full access for admins, read-only for accepted workers.
 - IsAdminNotWorker: staff users that are not worker agents (issue #220).
 - HeartbeatViewSetPermission: viewset-level permission for the heartbeat
   viewset (``list`` admin-only, everything else authenticated).
@@ -19,6 +22,8 @@ from rest_framework.permissions import (
     IsAuthenticated,
     SAFE_METHODS,
 )
+
+from .constants_worker import WorkerApproval
 
 
 class IsAdmin(BasePermission):
@@ -50,16 +55,44 @@ class IsWorker(BasePermission):
         )
 
 
+class IsAcceptedWorker(BasePermission):
+    """
+    A token-authenticated worker whose approval is ``accepted`` (WM-GATE-1).
+
+    A disabled worker still passes: it needs ``GET jobs/<id>/`` and the like
+    so its existing stop path works.  A worker waiting for approval does not.
+    """
+
+    def has_permission(self, request, view):
+        return bool(
+            IsWorker().has_permission(request, view)
+            and request.user.worker_profile.approval == WorkerApproval.ACCEPTED
+        )
+
+
+class NotPendingWorker(BasePermission):
+    """
+    Anyone but a worker that waits for approval (WM-GATE-1).
+
+    Composed with the endpoint's own class (``IsAuthenticated``) for the
+    endpoints admin sessions read too.
+    """
+
+    def has_permission(self, request, view):
+        worker = getattr(request.user, 'worker_profile', None)
+        return worker is None or worker.approval != WorkerApproval.PENDING
+
+
 class IsAdminOrWorkerReadOnly(BasePermission):
     """
-    Full access for admin users; read-only access for worker agents.
+    Full access for admin users; read-only access for accepted worker agents.
     """
 
     def has_permission(self, request, view):
         if IsAdmin().has_permission(request, view):
             return True
         if request.method in SAFE_METHODS:
-            return IsWorker().has_permission(request, view)
+            return IsAcceptedWorker().has_permission(request, view)
         return False
 
 
@@ -101,7 +134,7 @@ class HeartbeatViewSetPermission(BasePermission):
     """
     Viewset-level permission for ``WorkerHeartbeatViewSet``.
 
-    ``list`` (``GET /api/heartbeat/``) exposes every worker's IP, OS,
+    ``destroy`` (Remove, WM-ADM-1) is admin-only too.  ``list`` (``GET /api/heartbeat/``) exposes every worker's IP, OS,
     UI URL, UI cert fingerprint and schedule, so it is admin-only
     (``IsAdminNotWorker``).  Every other action needs an authenticated
     caller; ``create`` and ``yield-event`` then bind to the caller's own
@@ -113,7 +146,7 @@ class HeartbeatViewSetPermission(BasePermission):
     ``tests/integration/manager/test_enroll_rotation.py``).
     """
 
-    ADMIN_ACTIONS = frozenset({'list'})
+    ADMIN_ACTIONS = frozenset({'list', 'destroy'})
 
     def has_permission(self, request, view):
         if getattr(view, 'action', None) in self.ADMIN_ACTIONS:

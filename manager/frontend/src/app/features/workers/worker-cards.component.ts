@@ -36,7 +36,7 @@ import {
           </p>
         }
         <app-worker-card-alerts
-          [workerId]="worker.id"
+          [workerUuid]="worker.uuid"
           [alerts]="alerts"
           [dismissals]="worker.card_alert_dismissals"
           (dismissed)="cardsUpdated.emit($event)" />

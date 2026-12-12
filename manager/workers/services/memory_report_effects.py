@@ -111,7 +111,7 @@ def _warning_text(job, worker, data, record):
     if data['spilled'] is not True or template is None:
         return None
     card = _card_name(worker, data['card_key'], record)
-    return clean_text(template.format(host=worker.hostname, job=job.name, card=card))
+    return clean_text(template.format(host=worker.name, job=job.name, card=card))
 
 
 def add_warning(job, worker, data, record):

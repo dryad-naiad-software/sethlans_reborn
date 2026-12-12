@@ -30,6 +30,7 @@ class MachineRowSerializer(serializers.Serializer):
     """One (machine, card kind) pair of a measurement key (OpenAPI schema only)."""
 
     worker = serializers.IntegerField(allow_null=True, help_text="The worker's id; null when the record has no worker.")
+    name = serializers.CharField(help_text="The worker's name (WM-NM-9); a removed worker's last hostname.")
     hostname = serializers.CharField()
     online = serializers.BooleanField(help_text="Seen within the worker staleness window.")
     card_kind = serializers.CharField(help_text="vvvv:dddd:rrrr (PCI vendor, device, revision or 'none').")

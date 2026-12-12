@@ -86,7 +86,7 @@ def _prune_locked(pk, outcome=None):
     """
     record = None
     with transaction.atomic():
-        locked = lock_own_rows(Worker.objects).only('pk', 'hostname', *FIELDS).filter(pk=pk).first()
+        locked = lock_own_rows(Worker.objects).only('pk', 'name', *FIELDS).filter(pk=pk).first()
         if locked is None:
             return None
         changed = []
@@ -105,7 +105,7 @@ def _prune_locked(pk, outcome=None):
         if changed:
             locked.save(update_fields=changed)
     if record is not None:
-        log_outcome(locked.hostname, record)
+        log_outcome(locked.name, record)
     return {name: getattr(locked, name) for name in FIELDS}
 
 
@@ -147,7 +147,7 @@ def sync(worker, data):
     except DatabaseError:
         logger.warning(
             "Card alert sync for %s failed; retried next heartbeat.",
-            worker.hostname, exc_info=True,
+            worker.name, exc_info=True,
         )
         loaded = worker.card_alert_dismissals
         return {'dismissed_card_alerts': [

@@ -22,7 +22,7 @@ from sethlans_worker_agent import enrollment_key as worker_key
 from sethlans_worker_agent import enrollment_reply
 
 from workers import enrollment_key as manager_key
-from workers.services.enrollment_envelope import build_envelope
+from workers.services.enrollment_envelope import build_envelope, encrypt_token, sign_payload
 
 KEY = "4F9XK2PBQ7M3N8RT"
 NONCE = "00112233445566778899aabbccddeeff"
@@ -46,12 +46,22 @@ def test_proof_vectors_are_pinned_on_both_sides(side):
 
 def test_manager_reply_has_no_clear_token_and_the_worker_opens_it():
     """FR-WK-8: the payload carries api_token_nonce/api_token_ct only, and decrypts to the token."""
-    envelope = build_envelope(KEY, TOKEN, NONCE, MANAGER_ID, FINGERPRINT)
+    envelope = build_envelope(
+        KEY, TOKEN, NONCE, MANAGER_ID, FINGERPRINT, "pending", "00000000-0000-4000-8000-000000000001", "worker-1",
+    )
     payload = envelope["payload"]
-    assert set(payload) == {"api_token_ct", "api_token_nonce", "cert_fingerprint", "manager_id", "nonce"}
+    assert set(payload) == {
+        "api_token_ct", "api_token_nonce", "cert_fingerprint", "manager_id", "nonce",
+        "status", "worker_uuid", "name",
+    }  # WM-ENR-2
     assert TOKEN not in json.dumps(envelope)
     assert re.fullmatch(r"[0-9a-f]{24}", payload["api_token_nonce"])
     assert base64.b64encode(base64.b64decode(payload["api_token_ct"], validate=True)).decode() == payload["api_token_ct"]
+    # A worker that does not know the new signed keys still opens an envelope signed without them.
+    token_nonce, token_ct = encrypt_token(KEY, TOKEN, NONCE, MANAGER_ID)
+    supported = {"api_token_ct": token_ct, "api_token_nonce": token_nonce, "cert_fingerprint": FINGERPRINT,
+                 "manager_id": MANAGER_ID, "nonce": NONCE}
+    envelope = {"payload": supported, "signature": sign_payload(supported, manager_key.derive_signing_subkey(KEY))}
     opened = enrollment_reply.open_reply(
         enrollment_reply.validate_envelope(envelope), KEY, NONCE, FINGERPRINT,
     )

@@ -7,7 +7,7 @@ from .blender_versions import (
     EffectiveBlenderVersionSerializer,
 )
 from .projects import ProjectSerializer
-from .workers import WorkerSerializer
+from .workers import WorkerAnswerSerializer, WorkerSerializer
 from .assets import AssetSerializer
 from .animations import AnimationSerializer, AnimationFrameSerializer
 from .jobs import JobSerializer, TiledJobSerializer, VALID_STATUS_TRANSITIONS
@@ -18,6 +18,7 @@ __all__ = [
     "EffectiveBlenderVersionSerializer",
     "ProjectSerializer",
     "WorkerSerializer",
+    "WorkerAnswerSerializer",
     "AssetSerializer",
     "AnimationSerializer",
     "AnimationFrameSerializer",

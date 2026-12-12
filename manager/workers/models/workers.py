@@ -2,12 +2,16 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+import uuid
+
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 
 from shared.unreal.unc import shares_match
 
 from ..constants import WorkerStatus
+from ..constants_worker import WorkerApproval, WorkerHold
 
 
 def reported_unreal_builds(caps) -> frozenset:
@@ -55,7 +59,15 @@ class Worker(models.Model):
         on_delete=models.SET_NULL,
         related_name='worker_profile',
     )
-    hostname = models.CharField(max_length=255, unique=True)
+    # What the computer reports; information only, not unique (WM-NM-2).
+    hostname = models.CharField(max_length=255)
+    # The record's id on the API and in the web app (WM-NM-1); the pk stays
+    # for foreign keys.  ``name`` is the label shown everywhere, unique
+    # case-insensitively through ``name_key`` (WM-NM-3).
+    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    name = models.CharField(max_length=63)
+    name_key = models.CharField(max_length=63, unique=True, editable=False)
+    name_request_seq = models.PositiveBigIntegerField(default=0, editable=False)
     ip_address = models.GenericIPAddressField(null=True, blank=True)
     os = models.CharField(max_length=100, blank=True, default='')
     last_seen = models.DateTimeField(auto_now=True)
@@ -170,6 +182,31 @@ class Worker(models.Model):
         ),
     )
 
+    # Approval, disable, offline and identity state (WM-ST-1).  Written only
+    # by the writers WM-ST-2 lists, never with ``last_seen`` (WM-ST-4).
+    approval = models.CharField(
+        max_length=10, choices=WorkerApproval.choices, default=WorkerApproval.PENDING,
+    )
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    disabled_at = models.DateTimeField(null=True, blank=True)
+    disabled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
+    )
+    offline_since = models.DateTimeField(null=True, blank=True)
+    machine_id_hash = models.CharField(
+        max_length=64, null=True, blank=True, unique=True, editable=False,
+        help_text="Lowercase hex SHA-256 of the worker's machine id; never '' and never serialized.",
+    )
+    enroll_ip = models.GenericIPAddressField(null=True, blank=True)
+    first_ip = models.GenericIPAddressField(null=True, blank=True, editable=False)
+    hold = models.CharField(max_length=20, choices=WorkerHold.choices, null=True, blank=True)
+    first_seen = models.DateTimeField(default=timezone.now, editable=False)
+    # True for the row the manager's own first start made or matched for the local worker.
+    set_up_with_manager = models.BooleanField(default=False, editable=False)
+
     def has_blender_version(self, version_str):
         """Check if this worker has a specific Blender version installed."""
         blender_list = (self.available_tools or {}).get('blender', [])
@@ -179,8 +216,30 @@ class Worker(models.Model):
         """Check if this worker reports a supported Unreal Engine ``build``."""
         return build in reported_unreal_builds(self.unreal_capabilities)
 
+    def save(self, *args, **kwargs):
+        """Give a new row without a name one made from its hostname (WM-NM-4).
+
+        Enrollment names its rows itself; this keeps every other insert
+        (the admin, tests) valid.  ``name_key`` is written with ``name``,
+        also in an ``update_fields`` save that names ``name``.
+
+        Raises:
+            ValueError: a new row has no name and none is free.
+        """
+        from ..services.worker_names import free_name, name_from_hostname, name_key
+        if self._state.adding and not self.name:
+            self.name = free_name(name_from_hostname(self.hostname), type(self).objects)
+            if self.name is None:
+                raise ValueError("No free worker name for this hostname; give the worker a name.")
+        if self._state.adding or 'name' in (kwargs.get('update_fields') or ()):
+            self.name_key = name_key(self.name)
+            fields = kwargs.get('update_fields')
+            if fields is not None and 'name_key' not in fields:
+                kwargs['update_fields'] = [*fields, 'name_key']
+        super().save(*args, **kwargs)
+
     def __str__(self):
-        return self.hostname
+        return self.name
 
     class Meta:
-        ordering = ['hostname']
+        ordering = ['name_key']

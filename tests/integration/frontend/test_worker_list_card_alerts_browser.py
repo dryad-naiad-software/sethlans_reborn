@@ -158,7 +158,7 @@ def test_dismiss_reaches_the_worker_and_the_pruned_alert_leaves_the_page(manager
     list_gets = []
     ui_page.on('request', lambda r: r.method == 'GET' and r.url.endswith(lb.HEARTBEAT) and list_gets.append(r))
 
-    with ui_page.expect_response(lambda r: r.url.endswith(f'/{worker.row.pk}/dismiss-card-alert/')) as posted:
+    with ui_page.expect_response(lambda r: r.url.endswith(f'/{worker.row.uuid}/dismiss-card-alert/')) as posted:
         item.locator('button.dismiss').click()
     assert posted.value.status == 200
     assert posted.value.request.post_data_json == {'alert_id': LOST_ID}

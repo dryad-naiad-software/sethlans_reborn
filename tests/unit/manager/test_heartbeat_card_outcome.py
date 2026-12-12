@@ -127,19 +127,19 @@ class TestWarnings:
 
     def test_one_warning_per_unknown_id(self, mocker):
         warn, debug = mocker.patch.object(mod.logger, 'warning'), mocker.patch.object(mod.logger, 'debug')
-        worker = SimpleNamespace(pk=1, hostname='host-1')
+        worker = SimpleNamespace(pk=1, name='host-1')
         for _ in range(3):
             mod.warn_unknown(worker, X)
         assert warn.call_count == 1 and debug.call_count == 2
         assert 'host-1' in warn.call_args.args[0] % warn.call_args.args[1:]
         mod.warn_unknown(worker, C)
-        mod.warn_unknown(SimpleNamespace(pk=2, hostname='host-2'), X)
+        mod.warn_unknown(SimpleNamespace(pk=2, name='host-2'), X)
         assert warn.call_count == 3
 
     def test_alternating_unknown_ids_warn_once_each(self, mocker):
         warn = mocker.patch.object(mod.logger, 'warning')
         mocker.patch.object(mod.logger, 'debug')
-        worker = SimpleNamespace(pk=1, hostname='host-1')
+        worker = SimpleNamespace(pk=1, name='host-1')
         for _ in range(5):
             mod.warn_unknown(worker, X)
             mod.warn_unknown(worker, C)
@@ -147,7 +147,7 @@ class TestWarnings:
 
     def test_history_is_bounded_per_worker(self, mocker):
         warn = mocker.patch.object(mod.logger, 'warning')
-        worker = SimpleNamespace(pk=1, hostname='host-1')
+        worker = SimpleNamespace(pk=1, name='host-1')
         ids = [f'{n:032x}' for n in range(mod.WARNED_IDS_PER_WORKER + 1)]
         for outcome_id in ids:
             mod.warn_unknown(worker, outcome_id)

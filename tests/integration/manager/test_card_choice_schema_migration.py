@@ -150,7 +150,7 @@ class TestOpenAPI:
         assert 'stale_revision' in comps['WorkerCardOutcomeCodeEnum']['enum']
 
     def test_card_choice_action_is_documented(self, schema):
-        path = schema['paths']['/api/heartbeat/{id}/card-choice/']
+        path = schema['paths']['/api/heartbeat/{uuid}/card-choice/']
         assert set(path['post']['responses']) == {'202', '400', '401', '403', '404', '409', '411', '413', '415'}
         assert set(path['delete']['responses']) == {'204', '401', '403', '404', '409'}
         assert 'requestBody' not in path['delete']

@@ -19,7 +19,8 @@ field is added to that response, mirror it here so it appears in
 from drf_spectacular.utils import inline_serializer
 from rest_framework import serializers
 
-from ..serializers import WorkerSerializer
+from ..constants_worker import WorkerNameRequestResult
+from ..serializers import WorkerAnswerSerializer
 from ..serializers.worker_card_schemas import CardChoiceRequestField
 
 
@@ -40,10 +41,22 @@ _RequiredBlenderVersionItem = inline_serializer(
 )
 
 
-class WorkerHeartbeatResponseSerializer(WorkerSerializer):
+class WorkerNameRequestResultSerializer(serializers.Serializer):
+    """The answer to a worker's name request (WM-NM-6); OpenAPI only."""
+
+    seq = serializers.IntegerField(help_text="The seq of the request this answers.")
+    result = serializers.ChoiceField(choices=WorkerNameRequestResult.choices)
+    name_request_seq = serializers.IntegerField(
+        required=False,
+        help_text="The row's applied seq; only on a stale result.",
+    )
+
+
+class WorkerHeartbeatResponseSerializer(WorkerAnswerSerializer):
     """Documents the heartbeat response envelope for OpenAPI.
 
-    Inherits every field on :class:`WorkerSerializer` and adds the
+    Inherits every field on :class:`WorkerAnswerSerializer` (the row without
+    the ``accepted_by`` and ``disabled_by`` usernames) and adds the
     fields injected by ``_process_heartbeat`` after the base
     ``WorkerSerializer`` payload is produced.
 
@@ -83,12 +96,22 @@ class WorkerHeartbeatResponseSerializer(WorkerSerializer):
         ),
     )
 
-    class Meta(WorkerSerializer.Meta):
+    # Only on the heartbeat answer, never on ``WorkerSerializer`` (WM-ST-5).
+    name_request_result = WorkerNameRequestResultSerializer(
+        required=False, allow_null=True,
+        help_text=(
+            "The answer to the worker's name request (WM-NM-6); absent when "
+            "the heartbeat carried none."
+        ),
+    )
+
+    class Meta(WorkerAnswerSerializer.Meta):
         # Re-declare fields so the new entries appear in the schema in
-        # addition to every WorkerSerializer field.  We don't mutate
+        # addition to every WorkerAnswerSerializer field.  We don't mutate
         # WorkerSerializer.Meta.fields — that would alter the base
         # serializer's output for every other consumer.
-        fields = list(WorkerSerializer.Meta.fields) + [
+        fields = list(WorkerAnswerSerializer.Meta.fields) + [
             "required_blender_versions",
             "dismissed_card_alerts",
+            "name_request_result",
         ]

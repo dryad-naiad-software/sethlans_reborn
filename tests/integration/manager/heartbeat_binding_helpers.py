@@ -43,7 +43,7 @@ def make_worker(hostname):
     worker = Worker.objects.create(
         hostname=hostname,
         user=user,
-        is_active=True,
+        approval="accepted",
         os='Linux',
         status='IDLE',
         ui_url=f'https://{hostname}.lan:7443',

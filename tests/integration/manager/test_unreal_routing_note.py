@@ -37,7 +37,7 @@ NO_MACHINE = (f"No online worker with Unreal Engine build {BUILD} has a ticked g
 
 
 def _worker(hostname, capabilities, memory=None, online=True):
-    worker = Worker.objects.create(hostname=hostname, is_active=True, unreal_capabilities=capabilities,
+    worker = Worker.objects.create(hostname=hostname, approval='accepted', unreal_capabilities=capabilities,
                                    gpu_memory=memory or {})
     if not online:
         Worker.objects.filter(pk=worker.pk).update(last_seen=timezone.now() - timedelta(seconds=600))

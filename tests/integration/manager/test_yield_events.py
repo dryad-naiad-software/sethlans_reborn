@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Integration tests for ``POST /api/heartbeat/{pk}/yield-event/``.
+Integration tests for ``POST /api/heartbeat/{uuid}/yield-event/``.
 
 Covers: yield event creation, all YieldReason enum values, job FK
 handling, denormalized job_name, validation of invalid reason /
@@ -11,6 +11,8 @@ grace_outcome / progress_at_yield, and auth enforcement.
 Spec references: FR-9a through FR-9e.
 """
 
+import uuid
+
 import pytest
 from rest_framework.test import APIClient
 
@@ -18,8 +20,8 @@ from workers.constants import GraceOutcome, YieldReason
 from workers.models import Job, JobStatus, WorkerYieldEvent
 
 
-def _yield_url(worker_pk):
-    return f'/api/heartbeat/{worker_pk}/yield-event/'
+def _yield_url(worker_uuid):
+    return f'/api/heartbeat/{worker_uuid}/yield-event/'
 
 
 def _valid_payload(**overrides):
@@ -35,12 +37,12 @@ def _valid_payload(**overrides):
 
 @pytest.mark.django_db
 class TestYieldEventCreation:
-    """POST /api/heartbeat/{pk}/yield-event/ creates a DB row."""
+    """POST /api/heartbeat/{uuid}/yield-event/ creates a DB row."""
 
     def test_creates_yield_event_row(self, worker_with_token):
         worker, client = worker_with_token
         resp = client.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=_valid_payload(),
             format='json',
         )
@@ -54,7 +56,7 @@ class TestYieldEventCreation:
     ):
         worker, client = worker_with_token
         resp = client.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=_valid_payload(),
             format='json',
         )
@@ -82,7 +84,7 @@ class TestYieldEventAllReasons:
     def test_reason_accepted(self, worker_with_token, reason):
         worker, client = worker_with_token
         resp = client.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=_valid_payload(reason=reason),
             format='json',
         )
@@ -107,7 +109,7 @@ class TestYieldEventJobFK:
             assigned_worker=worker,
         )
         resp = client.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=_valid_payload(job=job.pk),
             format='json',
         )
@@ -118,7 +120,7 @@ class TestYieldEventJobFK:
     def test_job_fk_null_when_omitted(self, worker_with_token):
         worker, client = worker_with_token
         resp = client.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=_valid_payload(),
             format='json',
         )
@@ -136,7 +138,7 @@ class TestYieldEventJobFK:
             output_file_pattern='//render/#.png',
         )
         resp = client.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=_valid_payload(
                 job=job.pk,
                 job_name='DenormTest01',
@@ -155,7 +157,7 @@ class TestYieldEventValidation:
     def test_invalid_reason_rejected(self, worker_with_token):
         worker, client = worker_with_token
         resp = client.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=_valid_payload(reason='not_a_real_reason'),
             format='json',
         )
@@ -166,7 +168,7 @@ class TestYieldEventValidation:
     ):
         worker, client = worker_with_token
         resp = client.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=_valid_payload(grace_outcome='exploded'),
             format='json',
         )
@@ -175,7 +177,7 @@ class TestYieldEventValidation:
     def test_progress_above_1_rejected(self, worker_with_token):
         worker, client = worker_with_token
         resp = client.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=_valid_payload(progress_at_yield=1.5),
             format='json',
         )
@@ -184,7 +186,7 @@ class TestYieldEventValidation:
     def test_progress_below_0_rejected(self, worker_with_token):
         worker, client = worker_with_token
         resp = client.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=_valid_payload(progress_at_yield=-0.1),
             format='json',
         )
@@ -195,7 +197,7 @@ class TestYieldEventValidation:
         payload = _valid_payload()
         del payload['reason']
         resp = client.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=payload,
             format='json',
         )
@@ -212,7 +214,7 @@ class TestYieldEventAuth:
         worker, _ = worker_with_token
         anon = APIClient()
         resp = anon.post(
-            _yield_url(worker.pk),
+            _yield_url(worker.uuid),
             data=_valid_payload(),
             format='json',
         )
@@ -223,7 +225,31 @@ class TestYieldEventAuth:
     ):
         _, client = worker_with_token
         resp = client.post(
-            _yield_url(999999),
+            _yield_url(uuid.uuid4()),
+            data=_valid_payload(),
+            format='json',
+        )
+        assert resp.status_code == 404
+
+    def test_another_workers_uuid_is_forbidden(
+        self, worker_with_token, make_worker_client,
+    ):
+        """WM-NM-1: the own-row check stays; another worker's uuid is 403."""
+        _, client = worker_with_token
+        other, _other_client, _token = make_worker_client('other-yield-host')
+        resp = client.post(
+            _yield_url(other.uuid),
+            data=_valid_payload(),
+            format='json',
+        )
+        assert resp.status_code == 403
+        assert WorkerYieldEvent.objects.count() == 0
+
+    def test_a_pk_in_the_path_has_no_route(self, worker_with_token):
+        """WM-NM-1: the old pk path is a plain 404."""
+        worker, client = worker_with_token
+        resp = client.post(
+            _yield_url(worker.pk),
             data=_valid_payload(),
             format='json',
         )

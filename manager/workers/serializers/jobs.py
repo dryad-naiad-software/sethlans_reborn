@@ -170,6 +170,10 @@ class JobSerializer(JobRendererFieldsMixin, serializers.ModelSerializer):
         source='assigned_worker.hostname', read_only=True,
         help_text="The hostname of the worker assigned to this job."
     )
+    assigned_worker_name = serializers.CharField(
+        source='assigned_worker.name', read_only=True,
+        help_text="The name of the worker assigned to this job."
+    )
     status_display = serializers.CharField(
         source='get_status_display', read_only=True,
         help_text="The human-readable status of the job."
@@ -241,6 +245,7 @@ class JobSerializer(JobRendererFieldsMixin, serializers.ModelSerializer):
             'is_paused',
             'assigned_worker',
             'assigned_worker_hostname',
+            'assigned_worker_name',
             'animation',
             'tiled_job',
             'animation_frame',
@@ -264,6 +269,7 @@ class JobSerializer(JobRendererFieldsMixin, serializers.ModelSerializer):
             'status_display',
             'is_paused',
             'assigned_worker_hostname',
+            'assigned_worker_name',
             'asset',
             'output_file',
             'thumbnail',

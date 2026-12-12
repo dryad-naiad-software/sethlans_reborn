@@ -78,7 +78,7 @@ def _send_both(page, trip):
     """Open the form, tick the second card, Send; returns the stored pending request."""
     form = cb.open_form(page)
     cb.tick_box(form, 1).check()
-    body, answer = cb.send(page, form, trip.worker.pk)
+    body, answer = cb.send(page, form, trip.worker.uuid)
     assert body == trip.body(keys=BOTH, gpu_mode='split')
     pending = answer['card_choice_request']
     assert answer['replaced'] is None
@@ -101,7 +101,7 @@ def test_change_is_sent_applied_and_shown(manager, trip, ui_page):
     cb.tick_box(form, 1).check()
     expect(form.locator('mat-checkbox.combine')).to_be_visible()  # two cards of one family
     form.locator('mat-checkbox.combine input[type=checkbox]').check()
-    body, answer = cb.send(ui_page, form, trip.worker.pk)
+    body, answer = cb.send(ui_page, form, trip.worker.uuid)
 
     assert body == trip.body(keys=BOTH, gpu_mode='combined')
     pending = answer['card_choice_request']
@@ -166,7 +166,7 @@ def test_withdrawn_change_never_reaches_the_worker(manager, trip, ui_page):
     _send_both(ui_page, trip)
     cb.expect_sent_at_once(ui_page, panel)
 
-    cb.withdraw(ui_page, panel, trip.worker.pk)
+    cb.withdraw(ui_page, panel, trip.worker.uuid)
 
     expect(panel.locator('.withdrawn')).to_have_text(cb.WITHDRAWN_TEXT, timeout=cb.SEND_WAIT_MS)
     cb.expect_nothing_pending(ui_page, panel)

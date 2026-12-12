@@ -4,7 +4,7 @@
 """
 Unit tests for yield-event validation edge cases.
 
-Covers detailed validation for ``POST /api/heartbeat/{pk}/yield-event/``:
+Covers detailed validation for ``POST /api/heartbeat/{uuid}/yield-event/``:
 - progress_at_yield boundary floats (0.0, 1.0, out-of-range)
 - worker field read-only enforcement
 - YieldReason and GraceOutcome enum DB values and counts

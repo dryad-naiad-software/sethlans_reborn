@@ -68,15 +68,16 @@ class TestEnrollEndpointRotation:
         old = _enroll('gone-host')
         old_user = _user_id('gone-host')
         Worker.objects.filter(hostname='gone-host').delete()
-        # The orphaned user and its token survive the worker deletion.
+        # The orphaned user and its token survive a direct worker deletion.
         assert Token.objects.filter(key=old).exists()
 
         new = _enroll('gone-host')
 
+        # A deleted row is gone: the machine joins as a new worker with its own
+        # user (WM-NM-2), and the orphaned token no longer belongs to a worker.
         assert new != old
-        assert _user_id('gone-host') == old_user
-        assert not Token.objects.filter(key=old).exists()
-        assert _register(old, 'gone-host') == 401
+        assert _user_id('gone-host') != old_user
+        assert _register(old, 'gone-host') == 403
         assert _register(new, 'gone-host') == 200
 
     def test_first_enrollment_issues_one_working_token(self, enroll_env):
@@ -133,8 +134,7 @@ class TestAutoEnrollRotation:
         new = auto_enroll_local_worker(hostname='local-gone')['api_token']
 
         assert new != old
-        assert not Token.objects.filter(key=old).exists()
-        assert _register(old, 'local-gone') == 401
+        assert _register(old, 'local-gone') == 403  # an orphaned user is no worker (WM-NM-2)
         assert _register(new, 'local-gone') == 200
 
     def test_existing_worker_auto_enroll_returns_working_token(

@@ -96,5 +96,5 @@ def record_piece_result(job_pk, worker, body):
         )
         indexes = [row[0] for row in piece_shots(job)]
         refresh_submission(job.sequence_submission_id, indexes, timings=_timings(job, worker, body, now))
-    logger.info("Piece %s DONE: frames %s-%s from %s.", job.pk, job.start_frame, job.end_frame, worker.hostname)
+    logger.info("Piece %s DONE: frames %s-%s from %s.", job.pk, job.start_frame, job.end_frame, worker.name)
     return 200, {'status': JobStatus.DONE, 'frames': job.end_frame - job.start_frame + 1}

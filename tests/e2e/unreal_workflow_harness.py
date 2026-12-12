@@ -102,7 +102,7 @@ def _unreal_ready(worker, share):
     builds = {i.get("build") for i in caps.get("installs") or [] if i.get("supported")}
     gpus = (worker.get("gpu_memory") or {}).get("gpus") or []
     return (
-        worker.get("is_active") and caps.get("enabled") is True
+        worker.get("approval") == "accepted" and caps.get("enabled") is True
         and ENGINE_BUILD in builds and caps.get("share") == share
         and caps.get("share_reachable") is True and bool(gpus)
     )

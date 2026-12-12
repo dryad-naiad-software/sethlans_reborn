@@ -17,6 +17,7 @@ from rest_framework.parsers import MultiPartParser
 from rest_framework.response import Response
 
 from ..constants import UnrealKind
+from ..constants_worker import WorkerApproval
 from ..models import Job, JobStatus, Worker
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..services.row_locks import lock_own_rows
@@ -28,6 +29,9 @@ logger = logging.getLogger(__name__)
 
 # ``_claim_outcome`` result: the assignee re-claimed its own job.
 _RECLAIM = object()
+PENDING_WORKER_MESSAGE = "This worker is waiting for approval."
+DISABLED_WORKER_MESSAGE = "This worker is disabled."
+GONE_WORKER_MESSAGE = "This worker is no longer enrolled."
 OTHER_MACHINE_MESSAGE = "This memory test is for another machine."
 NO_MACHINE_MESSAGE = "This memory test has no machine."
 
@@ -63,6 +67,17 @@ def _claim_outcome(job, worker):
     # Renderer compatibility (defense-in-depth; Blender: the worker must
     # have the job's Blender version installed).
     return strategy.claim_rejection(worker, job)
+
+
+def _worker_refusal(worker):
+    """Return the 409 text when the locked *worker* may not claim, else ``None`` (WM-GATE-2)."""
+    if worker is None:
+        return GONE_WORKER_MESSAGE
+    if worker.approval != WorkerApproval.ACCEPTED:
+        return PENDING_WORKER_MESSAGE
+    if worker.disabled_at is not None:
+        return DISABLED_WORKER_MESSAGE
+    return None
 
 
 def _claiming_worker(request):
@@ -134,7 +149,10 @@ class JobWorkerActionsMixin:
                     'asset__project__blender_version',
                     'asset__project',
                 ).get(pk=pk)
-                outcome = _claim_outcome(job, worker)
+                # Job, then the caller's own Worker row (``worker_locks``
+                # order): a Disable that committed first is seen here (WM-GATE-2).
+                worker = lock_own_rows(Worker.objects).filter(pk=worker.pk).first()
+                outcome = _worker_refusal(worker) or _claim_outcome(job, worker)
                 # Fail closed: only ``None`` claims; anything other than
                 # ``_RECLAIM`` (whatever its type) is a rejection.
                 if outcome is None:
@@ -157,7 +175,7 @@ class JobWorkerActionsMixin:
         if outcome is _RECLAIM:
             logger.info(
                 "Job '%s' (ID: %s) re-claimed by its assignee '%s'.",
-                job.name, job.pk, worker.hostname,
+                job.name, job.pk, worker.name,
             )
         else:
             logger.info(

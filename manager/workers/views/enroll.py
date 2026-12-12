@@ -52,6 +52,8 @@ from ..serializers_enrollment import (
     carries_legacy_key,
 )
 from ..services.enrollment_envelope import build_envelope
+from ..services.row_locks import lock_own_rows
+from ..services.worker_rows import NO_FREE_NAME_DETAIL, NoFreeName, create_worker, parsed_ip
 from ..services.worker_tokens import issue_fresh_token
 from ._helpers import client_ip, get_or_create_worker_user
 
@@ -107,44 +109,34 @@ def _check_proof(hostname, nonce, proof, ip):
     return current_key, None
 
 
-def _do_atomic_db_work(user_model, hostname):
+def _do_atomic_db_work(user_model, hostname, ip):
     """Create/refresh ``Worker`` + ``User`` + ``Token`` under a transaction.
 
-    Returns the issued ``Token``, which is always a new key: any token
-    the user already had is deleted in the same transaction (#221).
-    Raises on any failure so the caller
-    can log and return 500.  ``Worker.ip_address``, ``Worker.os`` and
-    ``Worker.available_tools`` are deliberately left NULL/empty — the
-    first post-enrollment heartbeat fills them in.
+    Returns ``(token, worker)``; the token is always a new key: any token
+    the user already had is deleted in the same transaction (#221).  A new
+    row starts ``pending`` with its own uuid, name and ``worker_<uuid hex>``
+    user (WM-ENR-2, WM-NM-4); a row found by hostname keeps its approval
+    (matching by machine id comes with the worker side).  Raises on any
+    failure so the caller can log and return 500 (``NoFreeName``: 409).
+    ``Worker.ip_address``, ``Worker.os`` and ``Worker.available_tools`` are
+    deliberately left NULL/empty: the first post-enrollment heartbeat fills
+    them in.
     """
     with transaction.atomic():
-        username = f"worker_{hostname}"
-        user = get_or_create_worker_user(user_model, username, hostname)
-        if user is None:
-            raise RuntimeError(
-                "Could not create worker user after retries."
-            )
-
-        worker_qs = Worker.objects.select_for_update().filter(
+        worker = lock_own_rows(Worker.objects).filter(
             hostname=hostname,
-        )
-        try:
-            worker = worker_qs.get()
+        ).order_by('pk').first()
+        if worker is None:
+            worker = create_worker(user_model, hostname, ip)
+        else:
+            user = worker.user or get_or_create_worker_user(
+                user_model, f"worker_{worker.uuid.hex}", worker.pk,
+            )
+            if user is None:
+                raise RuntimeError("Could not create worker user after retries.")
+            Worker.objects.filter(pk=worker.pk).update(user=user, enroll_ip=parsed_ip(ip), last_seen=timezone.now())
             worker.user = user
-            worker.is_active = True
-            worker.last_seen = timezone.now()
-            worker.save(
-                update_fields=["user", "is_active", "last_seen"],
-            )
-        except Worker.DoesNotExist:
-            Worker.objects.create(
-                hostname=hostname,
-                user=user,
-                is_active=True,
-                last_seen=timezone.now(),
-            )
-
-        return issue_fresh_token(user)
+        return issue_fresh_token(worker.user), worker
 
 
 def _bad_request(body):
@@ -173,6 +165,10 @@ def _bad_request(body):
         403: OpenApiResponse(
             response=EnrollmentDetailSerializer,
             description="Key proof does not match the current key",
+        ),
+        409: OpenApiResponse(
+            response=EnrollmentDetailSerializer,
+            description="No free worker name (all suffixes taken)",
         ),
         429: OpenApiResponse(
             response=EnrollmentDetailSerializer,
@@ -242,7 +238,9 @@ def enroll_view(request):
     # --- Step 6: atomic DB work ----------------------------------
     user_model = get_user_model()
     try:
-        token = _do_atomic_db_work(user_model, hostname)
+        token, worker = _do_atomic_db_work(user_model, hostname, ip)
+    except NoFreeName:
+        return Response({"detail": NO_FREE_NAME_DETAIL}, status=status.HTTP_409_CONFLICT)
     except Exception:
         logger.exception(
             "Enrollment DB write failed for hostname=%s", hostname,
@@ -259,6 +257,9 @@ def enroll_view(request):
         nonce,
         runtime_state.manager_id,
         runtime_state.cert_fingerprint,
+        status=worker.approval,
+        worker_uuid=str(worker.uuid),
+        name=worker.name,
     )
 
     # --- Step 8: log success (NEVER log the token, its ciphertext,

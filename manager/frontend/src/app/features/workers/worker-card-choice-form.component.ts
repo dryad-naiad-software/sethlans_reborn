@@ -197,7 +197,7 @@ export class WorkerCardChoiceFormComponent implements OnInit {
     const body = buildChoiceBody(this.snapshot, this.method, this.combine, this.ticked);
     this.sending = true;
     this.error = null;
-    this.workerService.sendCardChoice(this.worker.id, body).pipe(
+    this.workerService.sendCardChoice(this.worker.uuid, body).pipe(
       finalize(() => { this.sending = false; }),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({

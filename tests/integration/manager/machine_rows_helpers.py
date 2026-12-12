@@ -16,6 +16,7 @@ out from the spec and the task, not imported from the product.
 
 from types import SimpleNamespace
 
+from django.utils import timezone
 from rest_framework.authtoken.models import Token
 
 from workers.models import Worker
@@ -26,7 +27,7 @@ from .unreal_helpers import BUILD, gpu_memory, unreal_asset
 from .unreal_pilot_helpers import JOBS, KIND
 
 ROW_KEYS = {
-    'worker', 'hostname', 'online', 'card_kind', 'card_name', 'card_total_mb', 'state', 'peak_mb',
+    'worker', 'name', 'hostname', 'online', 'card_kind', 'card_name', 'card_total_mb', 'state', 'peak_mb',
     'lower_bound_mb', 'driver_version', 'reason', 'covered', 'ram',
 }
 # The name ``card_report_helpers.card()`` gives every stored card; ``ready_worker``'s reading total.
@@ -47,7 +48,7 @@ def failed_text(reason, project_id):
 
 def machine(hostname, *kinds, totals=None, online=True, active=True):
     """An eligible worker with one ticked ``ok`` card per kind (``KIND`` when none given)."""
-    worker = Worker.objects.create(hostname=hostname, is_active=True)
+    worker = Worker.objects.create(hostname=hostname, approval='accepted')
     kinds_worker(worker, *(kinds or (KIND,)))
     if totals:
         worker.gpu_memory = gpu_memory(*totals)
@@ -55,7 +56,7 @@ def machine(hostname, *kinds, totals=None, online=True, active=True):
     if not online:
         go_offline(worker)
     if not active:
-        Worker.objects.filter(pk=worker.pk).update(is_active=False)
+        Worker.objects.filter(pk=worker.pk).update(disabled_at=timezone.now())
     worker.refresh_from_db()
     return worker
 

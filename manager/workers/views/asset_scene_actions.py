@@ -28,7 +28,7 @@ from rest_framework.response import Response
 
 from ..constants import AssetSourceType
 from ..models import Job, JobStatus
-from ..permissions import IsAdmin, IsWorker
+from ..permissions import IsAcceptedWorker, IsAdmin
 from ..serializers import AssetSerializer
 from ..services.scene_info import actions as scene_actions
 from ..upload_hashing import HashingTemporaryFileUploadHandler
@@ -106,7 +106,7 @@ class AssetSceneActionsMixin:
         404: OpenApiResponse(description='No RENDERING job of this worker on the asset, or no scene file.'),
     })
     @action(detail=True, methods=['get'], url_path='scene', authentication_classes=[TokenAuthentication],
-            permission_classes=[IsWorker])
+            permission_classes=[IsAcceptedWorker])
     def scene(self, request, pk=None):
         """The scene file, for a worker holding a RENDERING job on the asset (SC-UP-8)."""
         try:

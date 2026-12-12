@@ -84,7 +84,7 @@ class TestEnrollHappyPath:
         payload = data['payload']
         assert set(payload.keys()) == {
             'api_token_ct', 'api_token_nonce', 'cert_fingerprint',
-            'manager_id', 'nonce',
+            'manager_id', 'nonce', 'status', 'worker_uuid', 'name',
         }
         assert payload['nonce'] == body['nonce']
         assert payload['manager_id'] == ready_runtime_state.manager_id
@@ -140,8 +140,8 @@ class TestEnrollWorkerRowCreated:
         assert resp.status_code == 200
         worker = Worker.objects.get(hostname='new-enroll-host')
         assert worker.user is not None
-        assert worker.user.username == 'worker_new-enroll-host'
-        assert worker.is_active is True
+        assert worker.user.username == f'worker_{worker.uuid.hex}'  # WM-NM-2
+        assert worker.approval == 'pending'  # WM-ENR-2
         # FR-18: these fields are left empty at enrollment.  ``os`` and
         # ``available_tools`` have non-NULL defaults ('' and {}) but
         # ``ip_address`` really is ``None`` because the column is nullable.

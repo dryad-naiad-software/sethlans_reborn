@@ -99,7 +99,7 @@ def manager_audio(db, settings, tmp_path):
     admin = APIClient()
     admin.force_authenticate(user=User.objects.create_superuser('admin', 'admin@example.com', 'testpass123'))
     user = User.objects.create_user(username='worker_audio')
-    worker = Worker.objects.create(hostname='audio', user=user, is_active=True, available_tools={'blender': ['4.2.19']})
+    worker = Worker.objects.create(hostname='audio', user=user, approval='accepted', available_tools={'blender': ['4.2.19']})
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=user).key}')
     submission, job = claimed_audio(admin, unreal_asset(), worker, client)

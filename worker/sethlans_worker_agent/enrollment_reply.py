@@ -47,7 +47,8 @@ from sethlans_worker_agent.enrollment_key import (
 SUPPORTED_PAYLOAD_KEYS = frozenset(
     {"api_token_ct", "api_token_nonce", "cert_fingerprint", "manager_id", "nonce"}
 )
-OPTIONAL_PAYLOAD_KEYS = frozenset({"status"})  # FR-WK-5: passed through when the manager sends it
+# Passed through when the manager sends them: ``status`` (FR-WK-5), ``worker_uuid`` and ``name`` (WM-ENR-2).
+OPTIONAL_PAYLOAD_KEYS = frozenset({"status", "worker_uuid", "name"})
 SUPPORTED_ENVELOPE_KEYS = frozenset({"payload", "signature"})
 
 CERT_MISMATCH_MESSAGE = (
@@ -62,6 +63,15 @@ _FINGERPRINT_RE = re.compile(r"[0-9a-f]{64}")   # manager's get_cert_fingerprint
 _TOKEN_NONCE_RE = re.compile(r"[0-9a-f]{24}")   # 12-byte AES-GCM nonce
 _TOKEN_RE = re.compile(r"[\x21-\x7e]{1,512}")   # visible ASCII: sent in an Authorization header
 _STATUS_RE = re.compile(r"[a-z_]{1,32}")
+_UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")  # canonical lowercase
+_NAME_RE = re.compile(r"[A-Za-z0-9 ._()-]{1,63}")  # WM-NM-3: ASCII only, so no control characters
+
+
+def _name_ok(value) -> bool:
+    """WM-NM-3, the manager's cleaned form: character rule, no run or edge spaces, a char that is not "." or space."""
+    return (isinstance(value, str) and _NAME_RE.fullmatch(value) is not None
+            and value == value.strip(" ") and "  " not in value
+            and any(char not in ". " for char in value))
 
 
 def canonical_json(payload: dict) -> bytes:
@@ -150,6 +160,20 @@ def _status(value) -> Optional[str]:
     raise MalformedResponseError("Status must be null or a short lowercase word.")
 
 
+def _worker_uuid(value) -> str:
+    """The signed ``worker_uuid`` (WM-ENR-2, security M6): a canonical lowercase UUID, full match."""
+    if isinstance(value, str) and _UUID_RE.fullmatch(value):
+        return value
+    raise MalformedResponseError("Worker uuid must be a canonical lowercase UUID.")
+
+
+def _name(value) -> str:
+    """The signed worker ``name`` (WM-ENR-2, WM-NM-3): 1-63 of ``[A-Za-z0-9 ._()-]``."""
+    if _name_ok(value):
+        return value
+    raise MalformedResponseError("Worker name has the wrong format.")
+
+
 def open_reply(
     envelope: dict, normalized_key: str, nonce: str, observed_fingerprint: Optional[str],
 ) -> Dict[str, str]:
@@ -174,4 +198,8 @@ def open_reply(
     }
     if "status" in payload:
         result["status"] = _status(payload["status"])
+    if "worker_uuid" in payload:
+        result["worker_uuid"] = _worker_uuid(payload["worker_uuid"])
+    if "name" in payload:
+        result["name"] = _name(payload["name"])
     return result

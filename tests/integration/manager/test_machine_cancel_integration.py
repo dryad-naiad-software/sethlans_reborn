@@ -28,7 +28,7 @@ from django.utils import timezone
 from tests.row_lock_sql import captured_sql, locked_tables
 from workers.constants import WORKER_STALENESS_SECONDS
 from workers.models import Job, UnrealMeasurement, Worker
-from workers.services.machine_test_cancel import cancel_ineligible_pilots, release_records
+from workers.services.machine_test_cancel import DISABLED_MESSAGE, cancel_ineligible_pilots, release_records
 from workers.services.machine_tests import pair_states
 from workers.services.unreal_pilot import lock_project
 from workers.services.worker_locks import lock_workers
@@ -114,18 +114,19 @@ class TestUntickedKind:
 @pytest.mark.django_db
 class TestOtherReasons:
 
-    @pytest.mark.parametrize('change', ['inactive', 'no_build', 'no_share', 'override'])
+    @pytest.mark.parametrize('change', ['disabled', 'no_build', 'no_share', 'override'])
     def test_a_worker_that_no_longer_qualifies(self, two_kinds, change):
         worker, _client, made = two_kinds
-        if change == 'inactive':
-            Worker.objects.filter(pk=worker.pk).update(is_active=False)
+        if change == 'disabled':
+            Worker.objects.filter(pk=worker.pk).update(disabled_at=timezone.now())
         elif change == 'override':
             live_card(worker, source='override')
         else:
             changed = caps(builds=('5.7.4-46234231',)) if change == 'no_build' else caps(reachable=False)
             Worker.objects.filter(pk=worker.pk).update(unreal_capabilities=changed)
         assert locked_ensure(made[KIND].asset) == []
-        assert {_state(p) for p in made.values()} == {('CANCELED', NO_LONGER_USED)}
+        reason = DISABLED_MESSAGE if change == 'disabled' else NO_LONGER_USED  # WM-ST-3
+        assert {_state(p) for p in made.values()} == {('CANCELED', reason)}
         assert not UnrealMeasurement.objects.filter(pilot_job__in=made.values(), current=True).exists()
 
     def test_a_superseded_pilot_is_canceled_even_offline(self, two_kinds):
@@ -175,3 +176,27 @@ class TestOtherReasons:
             lock_workers()
             with pytest.raises(RuntimeError, match='before lock_workers'):
                 cancel_ineligible_pilots(project)
+
+
+@pytest.mark.django_db
+class TestDisabledWorker:
+    """WM-ST-3: Disable cancels the worker's queued targeted pilots, Enable lets the sweep make them again."""
+
+    def test_disable_cancels_the_pilots_even_while_the_worker_is_offline(self, two_kinds, admin_client):
+        worker, _client, made = two_kinds
+        Worker.objects.filter(pk=worker.pk).update(last_seen=timezone.now() - OFFLINE)
+
+        assert admin_client.post(f'/api/heartbeat/{worker.uuid}/disable/').status_code == 200
+
+        assert {_state(pilot) for pilot in made.values()} == {('CANCELED', DISABLED_MESSAGE)}
+        assert not UnrealMeasurement.objects.filter(pilot_job__in=made.values(), current=True).exists()
+
+    def test_enable_lets_the_next_trigger_test_again(self, two_kinds, admin_client):
+        worker, _client, made = two_kinds
+        admin_client.post(f'/api/heartbeat/{worker.uuid}/disable/')
+        assert locked_ensure(made[KIND].asset) == []  # disabled: not an eligible pair
+
+        assert admin_client.post(f'/api/heartbeat/{worker.uuid}/enable/').status_code == 200
+
+        again = locked_ensure(made[KIND].asset)
+        assert {p.render_settings['unreal.card_kind'] for p in again} == {KIND, KIND_AMD}

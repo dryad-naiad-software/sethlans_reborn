@@ -75,5 +75,5 @@ def record_shots_result(job_pk, worker, result):
             return 409, {'error': NOT_WAITING}
         _store(discovery, job, result, timezone.now())
         sequence_discovery.plan_waiting_submissions(discovery)
-    logger.info("Shot discovery %s DONE: %d shots from %s.", discovery.pk, len(result['shots']), worker.hostname)
+    logger.info("Shot discovery %s DONE: %d shots from %s.", discovery.pk, len(result['shots']), worker.name)
     return 200, {'status': JobStatus.DONE, 'discovery': discovery.pk, 'shots': len(result['shots'])}
