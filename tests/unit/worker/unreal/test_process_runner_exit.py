@@ -4,10 +4,11 @@
 """UE process runner: exit confirmation, survivors, ledger, GPU memory samples, drain (FR-UE-11)."""
 import json
 import logging
+import subprocess
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import process_runner
+from sethlans_worker_agent.unreal_executor import process_runner, process_tree
 
 from ._process_runner_world import World
 from ._runner_fakes import ROOT_PID, FakePs
@@ -207,3 +208,77 @@ def test_fallback_kills_the_root_first(tmp_path):
     outcome = world.run(world.spec(timeout_s=10, excluded_images=frozenset({'/ue/zenserver'})), windows=False)
     assert outcome.reason == 'timeout' and outcome.job_object == 'none'
     assert order[0] == ROOT_PID and 1005 not in order
+
+
+class _LateExitProc:
+    """Popen whose ``poll()`` stays None until ``wait()`` (the job count reads empty first)."""
+
+    pid = ROOT_PID
+
+    def __init__(self, wait_error=None):
+        self.returncode, self.wait_error, self.waited, self.timeouts = None, wait_error, 0, []
+
+    def poll(self):
+        return self.returncode
+
+    def wait(self, timeout=None):
+        self.waited += 1
+        self.timeouts.append(timeout)
+        if self.wait_error is not None:
+            raise self.wait_error
+        self.returncode = 1
+        return 1
+
+
+def _runner(world, proc, monkeypatch):
+    runner = process_runner.ProcessRunner(world.spec(), job_api=world.api, popen=world.popen, windows=True)
+    runner.proc = proc
+    monkeypatch.setattr(process_runner.ProcessRunner, '_confirm', lambda self: ())  # job confirms empty
+    return runner
+
+
+def test_reap_returns_no_survivor_when_the_wait_returns():
+    """Issue #459, FR-UE-11: a process that ends within the wait is reaped."""
+    proc = _LateExitProc()
+    assert process_tree.reap(proc, 1.0) == () and proc.returncode == 1
+
+
+def test_reap_fails_closed_on_oserror(caplog):
+    """Issue #459, FR-UE-11: a wait that raises OSError reports the pid as not reaped and logs it."""
+    with caplog.at_level(logging.ERROR):
+        assert process_tree.reap(_LateExitProc(OSError('wait failed')), 1.0) == ((ROOT_PID, 'not reaped'),)
+    assert 'Waiting for the launched process' in caplog.text
+
+
+def test_confirm_exit_waits_on_the_popen_after_the_job_reads_empty(world, monkeypatch):
+    """Issue #459, FR-UE-11: no ResourceWarning; the Popen is waited when the job count reads empty first."""
+    proc = _LateExitProc()
+    assert _runner(world, proc, monkeypatch).confirm_exit() == () and proc.waited == 1 and proc.returncode == 1
+
+
+def test_confirm_exit_reports_a_popen_that_is_not_reaped(world, monkeypatch, caplog):
+    """Issue #459, FR-UE-11: a wait that times out leaves the pid as a survivor and logs it."""
+    runner = _runner(world, _LateExitProc(subprocess.TimeoutExpired('ue', 0.0)), monkeypatch)
+    with caplog.at_level(logging.ERROR):
+        assert runner.confirm_exit() == ((ROOT_PID, 'not reaped'),)
+    assert 'did not exit' in caplog.text and 'not reaped' in caplog.text
+
+
+def test_confirm_exit_bounds_the_reap_wait(world, monkeypatch):
+    """Issue #459, FR-UE-11: the reap waits at most REAP_WAIT_SECONDS even when the exit wait is longer."""
+    proc = _LateExitProc()
+    runner = _runner(world, proc, monkeypatch)
+    runner._exit_wait_s = 30.0
+    runner.confirm_exit()
+    assert proc.timeouts == [process_tree.REAP_WAIT_SECONDS]
+
+
+def test_posix_fallback_reaps_the_popen_after_the_tree_is_confirmed(world, monkeypatch):
+    """Issue #459, FR-UE-11: a killed POSIX child is waited after confirm_fallback_exit (no zombie)."""
+    proc = _LateExitProc()
+    order = []
+    monkeypatch.setattr(process_tree, 'snapshot_tree', lambda *a, **k: [])
+    monkeypatch.setattr(process_tree, 'confirm_fallback_exit', lambda *a, **k: order.append('confirm') or ())
+    runner = process_runner.ProcessRunner(world.spec(), popen=world.popen, windows=False)
+    runner.proc = proc
+    assert runner.confirm_exit() == () and order == ['confirm'] and proc.waited == 1 and proc.returncode == 1

@@ -15,11 +15,14 @@ FR-UE-11 "Termination", "Exit confirmation").
   a zenserver is spared **by exact image path**, never by a name prefix.
   ``confirm_fallback_exit`` waits with ``psutil.wait_procs`` and
   re-enumerates once.
+* Both paths end with ``reap``: the launched ``Popen`` is waited at most
+  ``REAP_WAIT_SECONDS``; not reaped means a survivor (issue #459).
 
 This module does not import ``blender_yield.terminate_process_tree``
 (implementation boundary, FR-UE-11).
 """
 import logging
+import subprocess
 import time
 from typing import Callable, Iterable, List, Tuple
 
@@ -32,6 +35,7 @@ from sethlans_worker_agent.unreal_executor.runner_types import EXIT_WAIT_SECONDS
 logger = logging.getLogger(__name__)
 
 POLL_SECONDS = 0.1
+REAP_WAIT_SECONDS = 10.0  # a process already out of the job count signals in milliseconds
 Survivor = Tuple[int, str]
 
 
@@ -146,3 +150,21 @@ def confirm_job_exit(job, timeout_s: float = EXIT_WAIT_SECONDS, clock: Callable[
     if _wait_empty(job, timeout_s, clock, sleep):
         return ()
     return _job_survivors(job, process_factory)
+
+
+def reap(proc, timeout_s: float) -> Tuple[Survivor, ...]:
+    """Wait on the launched ``Popen`` once the tree is confirmed gone (FR-UE-11, issue #459).
+
+    Windows drops a process from the job's active count as it starts to exit,
+    before its process object is signalled, so ``poll()`` can still be ``None``
+    after the job reads empty; a killed POSIX child stays a zombie until waited.
+    """
+    survivor = ((int(proc.pid), 'not reaped'),)
+    try:
+        proc.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        return survivor
+    except OSError:
+        logger.exception("Waiting for the launched process %s failed", proc.pid)
+        return survivor
+    return ()
