@@ -9,6 +9,7 @@ import pytest
 
 from launcher import loop_decisions as ld
 from launcher import starting
+from shared.settings_file_io import SettingsPermissionError
 from tests.unit.launcher._loop_fakes import FakeProc, make_ctx
 
 PORT = 9443
@@ -29,7 +30,7 @@ def parts(mocker):
     m.start_manager = mocker.patch.object(starting.components, "start_manager",
                                           side_effect=lambda log: m.order.append("manager") or m.manager)
     m.start_worker = mocker.patch.object(starting.components, "start_worker",
-                                         side_effect=lambda: m.order.append("worker") or m.worker)
+                                         side_effect=lambda log: m.order.append("worker") or m.worker)
     m.health = mocker.patch.object(starting.health_probe, "wait_for_health",
                                    side_effect=lambda url, proc, timeout: m.order.append(f"health:{proc.pid}") or True)
     mocker.patch.object(starting, "worker_health_port", return_value=8081)
@@ -49,6 +50,7 @@ def test_manager_worker_starts_the_worker_after_the_manager_answers(parts, tmp_p
     assert nxt == ld.Decision(ld.RUNNING, mode="manager_worker")
     assert parts.order == ["caddy", "manager", "health:1", "worker", "health:2"]
     parts.start_manager.assert_called_once_with(ctx.manager_log)
+    parts.start_worker.assert_called_once_with(ctx.worker_log)  # #489
     assert parts.health.call_args_list[0].args[0] == f"https://127.0.0.1:{PORT}/api/health/"
     assert parts.health.call_args_list[0].kwargs["timeout"] == starting.HEALTH_TIMEOUT
     assert (ctx.manager, ctx.worker, ctx.port) == (parts.manager, parts.worker, PORT)
@@ -146,3 +148,45 @@ def test_enter_running(parts, tmp_path, capsys, setup_kind, print_url, opens):
     assert ctx.markers_since is not None
     assert parts.browser.called is opens
     assert (ctx.setup_kind, ctx.token) == (None, None)
+
+
+def test_a_worker_that_ends_gives_its_own_reason(parts, tmp_path):
+    """#489, FR-LN-6: the reason of a worker that ends while starting is the last ``[ERROR]``
+    line of ``ctx.worker_log``."""
+    ctx = make_ctx(tmp_path)
+    ctx.worker_log.parent.mkdir(parents=True)
+    ctx.worker_log.write_text("noise" + chr(10) + "[ERROR] The worker's TLS certificate could not be set up."
+                              + chr(10), encoding="utf-8")
+
+    def health(url, proc, timeout):
+        if proc is parts.worker:
+            proc.end(1)
+            return False
+        return True
+    parts.health.side_effect = health
+
+    assert starting.start_mode(ctx, "worker") == ld.Decision(
+        ld.FAILED, reason="The worker's TLS certificate could not be set up.")
+
+
+def test_a_held_worker_start_log_is_a_clear_failure(parts, tmp_path):
+    """#489: an earlier worker holding worker-start.log (Windows) is a clear failure, never a raise."""
+    parts.start_worker.side_effect = PermissionError("in use")
+
+    nxt = starting.start_mode(make_ctx(tmp_path), "worker")
+
+    assert nxt.state == ld.FAILED
+    assert nxt.reason == ("The worker could not start: worker-start.log could not be replaced "
+                          "(an earlier worker may still hold it)")
+
+
+@pytest.mark.parametrize("program", ["manager", "worker"])
+def test_a_start_log_that_cannot_be_made_private_is_a_generic_failure(parts, tmp_path, program):
+    """#489: ``SettingsPermissionError`` (a ``PermissionError``) must not get the "could not be
+    replaced" text; the reason is generic and holds no path."""
+    getattr(parts, "start_" + program).side_effect = SettingsPermissionError("Settings folder /x is not owned")
+
+    nxt = starting.start_mode(make_ctx(tmp_path), program)
+
+    assert nxt.state == ld.FAILED
+    assert nxt.reason == f"The {program} could not start: its start log could not be made private."

@@ -65,5 +65,12 @@ if __name__ == "__main__":
     from shared.default_owner import use_token_user_as_default_owner
     use_token_user_as_default_owner()  # #381: before the worker creates anything or starts a program
     _run_setup_command_if_requested(sys.argv)
-    from sethlans_worker_agent.agent import main
-    main()
+    from sethlans_worker_agent import start_failure
+    try:
+        from sethlans_worker_agent.agent import main
+        main()
+    except Exception as exc:  # noqa: BLE001 - #489: the traceback, then the reason as the LAST stderr line
+        import traceback
+        traceback.print_exc()
+        start_failure.report(f"The worker stopped: {type(exc).__name__}.")
+        sys.exit(1)

@@ -18,7 +18,12 @@ the settings location exported, plus its own ``extra``.
   the manager's console log (its stderr) to warnings and errors, so the
   file stays small while the manager runs; the start-failure lines are
   ``print()`` and not affected. ``manager.log`` keeps the full log.
-* :func:`start_worker`: ``run_worker`` with the web UI forced on.
+* :func:`start_worker`: ``run_worker`` with the web UI forced on; stderr
+  goes to a file (``logs/worker-start.log``) the same way, so
+  :func:`failure_reason` can read the worker's own reason (#489). The
+  worker's Caddy inherits that stderr, so Caddy's own JSON log lines land
+  in the file too; :func:`failure_reason` only takes ``[ERROR]`` lines,
+  read from the last 64 KiB.
 * :func:`start_unattended_setup`: ``run_manager --setup --answers
   <file>`` (FR-UA-5), the one child given the ``SETHLANS_SETUP_*``
   values (FR-LN-7), with stdout piped for its one JSON result line
@@ -49,6 +54,7 @@ from shared.frozen_paths import is_frozen
 from shared.settings_file_io import SettingsPermissionError, ensure_owner_only_dir
 
 MANAGER_START_LOG = "manager-start.log"
+WORKER_START_LOG = "worker-start.log"
 SETUP_START_LOG = "setup-start.log"
 SETUP_PORT_ENV = "SETHLANS_SETUP_PORT"
 WORKER_UI_ENV = "SETHLANS_WORKER_UI_ENABLED"
@@ -137,9 +143,9 @@ def start_manager(stderr_path: Path) -> subprocess.Popen:
     )
 
 
-def start_worker() -> subprocess.Popen:
-    """``run_worker`` with the embedded web UI on (FR-10, D4)."""
-    return start_component("worker", extra_env={WORKER_UI_ENV: "true"})
+def start_worker(stderr_path: Path) -> subprocess.Popen:
+    """``run_worker`` with the embedded web UI on (FR-10, D4), its stderr in ``stderr_path`` (#489)."""
+    return start_component("worker", extra_env={WORKER_UI_ENV: "true"}, stderr_path=stderr_path)
 
 
 def _tail(path: Path) -> str:

@@ -22,7 +22,7 @@ LOG = ("logs", "manager-start.log")
                  {"SETHLANS_SETUP_PORT": "8081"}, id="setup-mode"),
     pytest.param(lambda tmp: components.start_manager(tmp.joinpath(*LOG)), [],
                  {"SETHLANS_CONSOLE_LOG_LEVEL": "WARNING"}, id="manager"),
-    pytest.param(lambda tmp: components.start_worker(), [], {"SETHLANS_WORKER_UI_ENABLED": "true"}, id="worker"),
+    pytest.param(lambda tmp: components.start_worker(tmp / "w.log"), [], {"SETHLANS_WORKER_UI_ENABLED": "true"}, id="worker"),
     pytest.param(lambda tmp: components.start_tray("s"), [], {"SETHLANS_TRAY_IPC_SECRET": "s"}, id="tray"),
     pytest.param(lambda tmp: components.start_unattended_setup(Path("/a.ini"), {"SETHLANS_SETUP_X": "1"},
                                                                tmp / "u.log"),
@@ -83,18 +83,25 @@ def test_failure_reason(tmp_path, content, expected):
 
 def test_tray_keeps_the_launcher_console_others_discard_output(mocker, tmp_path):
     """Issue #204: long-running children never get a pipe nobody drains; the
-    tray inherits the launcher's console, the worker writes to DEVNULL."""
+    tray inherits the launcher's console."""
     mocker.patch.object(components, "find_component_exe", return_value=tmp_path / "run_x.py")
     popen = mocker.patch.object(components.subprocess, "Popen")
 
     components.start_tray("s")
     tray = popen.call_args.kwargs
-    components.start_worker()
-    worker = popen.call_args.kwargs
 
     assert (tray["stdout"], tray["stderr"]) == (None, None)
     assert tray["env"]["SETHLANS_TRAY_IPC_SECRET"] == "s"
-    assert (worker["stdout"], worker["stderr"]) == (subprocess.DEVNULL, subprocess.DEVNULL)
+
+
+def test_worker_start_passes_its_stderr_file_on(mocker, tmp_path):
+    """#489, FR-LN-6: the worker's stderr is the given start log, made by ``start_component``
+    (new, owner-only, a file; tested with the manager's)."""
+    start = mocker.patch.object(components, "start_component")
+
+    components.start_worker(tmp_path / "worker-start.log")
+
+    assert start.call_args.kwargs["stderr_path"] == tmp_path / "worker-start.log"
 
 
 def test_unattended_setup_pipes_stdout_for_its_result_line(mocker, tmp_path):

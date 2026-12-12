@@ -39,7 +39,7 @@ import socket
 import sys
 from typing import Mapping, MutableMapping, Optional
 
-from sethlans_worker_agent import config_store
+from sethlans_worker_agent import config_store, start_failure
 from sethlans_worker_agent.web_ui import auth, password_hash, password_rules
 
 logger = logging.getLogger(__name__)
@@ -133,4 +133,5 @@ def apply_or_exit(environ: Optional[MutableMapping[str, str]] = None) -> Optiona
     except UiPasswordEnvError as error:
         logger.critical("Worker page password from the environment cannot be used; exiting with code %d: %s",
                         UI_PASSWORD_FAILED, error)
+        start_failure.report("The worker page password from the environment cannot be used.")
         sys.exit(UI_PASSWORD_FAILED)
