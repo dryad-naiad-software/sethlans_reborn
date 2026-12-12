@@ -13,7 +13,11 @@ shows it. It shows a fixed phrase chosen by the reason's known prefix
 nothing but fixed text and a number. Anything else gets
 :data:`OTHER_PHRASE`. Every phrase ends with :data:`SEE_WHY`.
 
-Every worker reason the launcher writes starts with ``The worker``, so
+Every worker reason starts with ``The worker``, whether the launcher
+writes it ("could not start", "did not answer") or the worker prints it
+as its last ``[ERROR]`` line in ``worker-start.log`` (#489: fixed texts
+such as "The worker's TLS certificate could not be set up."), so the
+``The worker`` prefix maps them all to "The worker did not start." and
 only the manager's own reasons can reach :data:`OTHER_PHRASE`; that is
 why it names the manager.
 
@@ -33,12 +37,13 @@ PREFIX_PHRASES = (
     ("The data folder cannot be used", "The data folder cannot be used."),
     ("Django setup failed", COULD_NOT_START),
     ("TLS certificate error", COULD_NOT_START),
-    # Worker mode: "did not answer within N s", "could not start: <error>", and
-    # "stopped with exit code N" with more text after it.
+    # Worker mode: "did not answer within N s", "could not start: <error>",
+    # "stopped with exit code N" with more text after it, and the worker's own
+    # fixed [ERROR] texts (#489), all starting "The worker".
     ("The worker", "The worker did not start."),
 )
 # The programs whose start the launcher records in last_failure: the manager,
-# and the worker in worker mode (``failure_reason(None, code, "The worker")``).
+# and the worker in worker mode (``failure_reason(worker_log, code, "The worker")``).
 KNOWN_PROGRAMS = ("The manager", "The worker")
 _EXIT_CODE = re.compile(
     r"(?:%s) stopped with exit code -?[0-9]+" % "|".join(re.escape(name) for name in KNOWN_PROGRAMS),

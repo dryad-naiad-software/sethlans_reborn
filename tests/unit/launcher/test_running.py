@@ -119,7 +119,7 @@ def test_a_child_that_ends_is_reported_and_the_rest_runs_on(parts, mocker, tmp_p
     with pytest.raises(QuitRequested):
         running.run(ctx)
 
-    reason.assert_called_once_with(None, 3, "The worker")
+    reason.assert_called_once_with(ctx.worker_log, 3, "The worker")  # #489
     parts.state.write_launcher_state.assert_called_once_with(ld.RUNNING, port=8080, reason="The worker stopped")
     assert ctx.worker is None and ctx.manager is manager
 

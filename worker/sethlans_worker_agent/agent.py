@@ -15,6 +15,7 @@ import sys
 
 from sethlans_worker_agent import runtime_state  # noqa: F401  # bind boot_id at agent-module import time (FR-RT-5)
 from sethlans_worker_agent.agent_logging import configure_logging
+from sethlans_worker_agent import start_failure
 from sethlans_worker_agent.web_ui import start_server
 
 # Logger creation is import-safe; configure_logging runs inside main().
@@ -48,6 +49,7 @@ def _run_setup_phase():
         cert_path, key_path, _fingerprint = tls_setup.setup_certificates()
     except CertificateError as e:
         logger.critical("TLS certificate error: %s", e)
+        start_failure.report("The worker's TLS certificate could not be set up.")
         sys.exit(1)
 
     # Start Waitress first (plaintext loopback upstream), then Caddy
@@ -66,6 +68,7 @@ def _run_setup_phase():
     if code == enrollment_start.SHUTDOWN:
         return False
     if code != enrollment_start.ENROLLED:
+        start_failure.report("The worker could not enroll with the manager.")
         sys.exit(code)
     return True
 
@@ -124,6 +127,7 @@ def main(argv=None):
                 logger.critical(
                     "Caddy supervision failed — worker exiting"
                 )
+                start_failure.report("The worker's HTTPS front end (Caddy) stopped.")
                 _graceful_shutdown()
                 sys.exit(1)
             _prune_finished_threads()

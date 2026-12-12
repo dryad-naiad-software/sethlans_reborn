@@ -25,7 +25,7 @@ from pathlib import Path
 from typing import Optional
 
 from launcher import supervision, tray_ipc
-from launcher.components import MANAGER_START_LOG, SETUP_START_LOG
+from launcher.components import MANAGER_START_LOG, SETUP_START_LOG, WORKER_START_LOG
 from launcher.health_probe import QuitRequested
 
 logger = logging.getLogger(__name__)
@@ -92,6 +92,10 @@ class LoopContext:
     @property
     def manager_log(self) -> Path:
         return self.settings_dir / "logs" / MANAGER_START_LOG
+
+    @property
+    def worker_log(self) -> Path:
+        return self.settings_dir / "logs" / WORKER_START_LOG
 
     @property
     def setup_log(self) -> Path:

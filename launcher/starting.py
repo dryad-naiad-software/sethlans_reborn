@@ -26,7 +26,10 @@ the new manager writes its params again.
 
 A new manager starts only after the earlier one has ended: on Windows
 ``manager-start.log`` cannot be replaced while a process holds it, and
-that ``PermissionError`` is a clear start failure, never a hang.
+that ``PermissionError`` is a clear start failure, never a hang. The same
+holds for ``worker-start.log`` and the worker. A start log whose folder
+cannot be made private (``SettingsPermissionError``) is its own, generic
+failure text.
 
 :func:`enter_running` clears ``last_failure``, writes the state and
 opens the browser only after an unattended setup (owner Q5; FR-LN-2);
@@ -40,6 +43,7 @@ from typing import Optional
 from launcher import browser_launch, caddy_wiring, cascade, components, health_probe, setup_state, supervision
 from launcher import loop_decisions as ld
 from launcher.loop_context import LoopContext, end_process, local_health_url, worker_health_port
+from shared.settings_file_io import SettingsPermissionError
 from shared.topology import has_manager, has_worker
 
 logger = logging.getLogger(__name__)
@@ -59,6 +63,9 @@ def _launch_manager(ctx: LoopContext) -> Optional[str]:
         caddy_wiring.start_or_retarget(ctx.port)
         supervision.stop_broadcaster(ctx.params_dir)  # the new manager writes its params again
         ctx.manager = components.start_manager(ctx.manager_log)
+    except SettingsPermissionError as exc:
+        logger.error("Could not make %s private: %s", ctx.manager_log, exc)
+        return "The manager could not start: its start log could not be made private."
     except PermissionError as exc:
         logger.error("Could not replace %s: %s", ctx.manager_log, exc)
         return (f"The manager could not start: {ctx.manager_log.name} could not be replaced "
@@ -92,7 +99,14 @@ def _start_worker(ctx: LoopContext) -> Optional[str]:
     """The worker; ``None`` once its page answers, else why it did not start."""
     try:
         url = local_health_url(worker_health_port())
-        ctx.worker = components.start_worker()
+        ctx.worker = components.start_worker(ctx.worker_log)
+    except SettingsPermissionError as exc:
+        logger.error("Could not make %s private: %s", ctx.worker_log, exc)
+        return "The worker could not start: its start log could not be made private."
+    except PermissionError as exc:
+        logger.error("Could not replace %s: %s", ctx.worker_log, exc)
+        return (f"The worker could not start: {ctx.worker_log.name} could not be replaced "
+                "(an earlier worker may still hold it)")
     except Exception as exc:  # noqa: BLE001
         logger.exception("The worker could not start")
         return f"The worker could not start: {exc}"
@@ -102,7 +116,7 @@ def _start_worker(ctx: LoopContext) -> Optional[str]:
     exited = ctx.worker.poll() is not None
     code = end_process(ctx.worker, cascade.WORKER_GRACE_SECONDS)
     ctx.worker = None
-    return (components.failure_reason(None, code, "The worker") if exited
+    return (components.failure_reason(ctx.worker_log, code, "The worker") if exited
             else _not_answering("The worker"))
 
 

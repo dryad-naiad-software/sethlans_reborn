@@ -53,7 +53,7 @@ def on_process_ended(ctx: LoopContext, name: str, code: int) -> None:
     if name == "manager":
         reason = components.failure_reason(ctx.manager_log, code)
     else:
-        reason = components.failure_reason(None, code, "The worker")
+        reason = components.failure_reason(ctx.worker_log, code, "The worker")
     logger.warning("The %s ended (exit code %s): %s; the launcher keeps running", name, code, reason)
     _note(ctx, reason)
 
