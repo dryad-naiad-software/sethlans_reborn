@@ -59,7 +59,21 @@ class TestSavedWorker:
     ], ids=["defaults", "earlier_choice", "bad_types"])
     def test_earlier_values_without_secrets(self, answer, expected):
         """FR-RS-3 / FR-WZ-1: the earlier choice is pre-filled; the password field is always empty."""
-        assert worker_form.saved_worker(answer) == expected
+        saved = worker_form.saved_worker(answer)
+        saved.pop("name")  # the name has its own tests below
+        assert saved == expected
+
+    @pytest.mark.parametrize("answer, expected", [
+        ({}, "Studio-PC"),
+        ({"worker_name": "Render 01"}, "Render 01"),
+        ({"worker_name": None}, "Studio-PC"),
+        ({"worker_name": "bad/name"}, "Studio-PC"),
+        ({"worker_name": 7}, "Studio-PC"),
+    ], ids=["no_name", "known_name", "null_name", "name_breaks_the_rule", "not_text"])
+    def test_name_is_the_last_known_name_else_the_hostname(self, monkeypatch, answer, expected):
+        """WM-NM-5: the Worker name field shows ``worker_name`` when it passes WM-NM-3, else the cleaned hostname."""
+        monkeypatch.setattr(worker_form.net, "hostname", lambda: "Studio PC")
+        assert worker_form.saved_worker(answer)["name"] == expected
 
 
 class TestEnrollment:

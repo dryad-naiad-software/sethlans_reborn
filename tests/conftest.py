@@ -69,3 +69,15 @@ def _scene_folders(tmp_path_factory):
         yield
     finally:
         settings.SCENE_ROOT, settings.FILE_UPLOAD_TEMP_DIR = saved
+
+
+@pytest.fixture
+def isolated_worker_identity(tmp_path, monkeypatch):
+    """The worker's ``config.json`` (and its lock) live in a temporary folder, never in the real profile.
+
+    The worker's identity keys (machine id, worker uuid, name request) are written by heartbeats and
+    enrollment code paths, so any in-process worker test that reaches them needs this. Yields the folder.
+    """
+    folder = tmp_path / 'worker-identity'
+    monkeypatch.setenv('SETHLANS_WORKER_DATA_DIR', str(folder))
+    yield folder

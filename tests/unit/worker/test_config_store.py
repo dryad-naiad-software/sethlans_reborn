@@ -184,7 +184,6 @@ def _cross_process_lock_held() -> bool:
     try:
         probe.__enter__()
     except config_store.ConfigLockTimeoutError:
-        probe._fh.close()
         return True
     probe.__exit__(None, None, None)
     return False

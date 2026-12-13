@@ -90,31 +90,35 @@ def test_require_first_start_exits_with_one_line(mocker, capsys, caplog, error, 
 
 
 class TestLocalWorkerTrust:
-    @pytest.mark.parametrize("content, error, warns", [
-        pytest.param(None, FileNotFoundError(2, "No such file"), False, id="no-config"),
-        pytest.param(None, PermissionError(13, "Access is denied"), True, id="unreadable"),
-        pytest.param("{not json", None, True, id="corrupt-json"),
-        pytest.param('["manager"]', None, False, id="not-an-object"),
-    ])
-    def test_config_without_a_token_needs_trust(self, mocker, caplog, content, error, warns):
-        """FR-FS-3: a missing, unreadable, corrupt or non-object config.json means no token; trust runs again."""
-        config_path = mocker.Mock(spec=Path)
-        config_path.read_text.side_effect = error
-        config_path.read_text.return_value = content
+    def test_a_missing_config_needs_trust(self, mocker, tmp_path):
+        """FR-FS-3: no config.json yet means no token; trust runs."""
         token = mocker.patch("rest_framework.authtoken.models.Token")
-
-        with caplog.at_level(logging.DEBUG, logger=local_worker.__name__):
-            assert local_worker.trust_reason(config_path, "manager-id-1") == "it has no token"
-
+        assert local_worker.trust_reason(tmp_path / "config.json", "manager-id-1") == "it has no token"
         token.objects.filter.assert_not_called()
-        assert any(r.levelno == logging.WARNING for r in caplog.records) is warns
 
-    def test_trust_failure_exits_11_without_the_token(self, mocker, caplog):
+    @pytest.mark.parametrize("content", ["{not json", '["manager"]'], ids=["corrupt-json", "not-an-object"])
+    def test_a_config_that_cannot_be_read_stops_the_start_and_is_not_replaced(self, mocker, tmp_path, content):
+        """WM-ID-1: strict read under the config lock; a file that exists but cannot be read is exit 11, left
+        byte for byte, and no new token is issued."""
+        config_path = tmp_path / "config.json"
+        config_path.write_text(content, encoding="utf-8")
+        from workers.services import auto_enroll, filesystem_trust
+        mocker.patch.object(filesystem_trust, "get_worker_config_path", return_value=config_path)
+        enroll = mocker.patch.object(auto_enroll, "auto_enroll_local_worker")
+
+        with pytest.raises(FirstStartError) as caught:
+            local_worker.ensure_local_worker_trust("manager_worker")
+
+        assert caught.value.code == EXIT_FIRST_START_FAILED
+        assert config_path.read_text(encoding="utf-8") == content
+        enroll.assert_not_called()
+
+    def test_trust_failure_exits_11_without_the_token(self, mocker, caplog, tmp_path):
         """FR-FS-3: a failure writing the worker's enrollment is exit 11; the token is in neither reason nor log."""
         from workers.services import auto_enroll, filesystem_trust
 
         mocker.patch.object(local_worker, "trust_reason", return_value="it has no token")
-        config_path = Path("worker") / "config.json"
+        config_path = tmp_path / "worker" / "config.json"
         mocker.patch.object(filesystem_trust, "get_worker_config_path", return_value=config_path)
         mocker.patch.object(auto_enroll, "auto_enroll_local_worker", return_value={
             "api_token": "tok-5e6f7a8b", "cert_fingerprint": "AA:BB", "manager_url": "https://127.0.0.1:8080",
@@ -130,6 +134,46 @@ class TestLocalWorkerTrust:
         assert caught.value.reason.startswith("the local worker could not be trusted: PermissionError")
         assert write.call_args.kwargs["config_path"] == config_path
         assert "tok-5e6f7a8b" not in caught.value.reason and "tok-5e6f7a8b" not in caplog.text
+
+    def test_the_machine_id_and_name_request_reach_auto_enroll_and_the_answer_is_written(self, mocker, tmp_path):
+        """WM-ID-1, WM-ENR-3: the local worker's machine id (made once, under the shared lock) and its pending
+        name request go to auto_enroll; the answer's uuid and name are written next to the token."""
+        import json
+
+        from workers.services import auto_enroll, filesystem_trust
+
+        config_path = tmp_path / "worker" / "config.json"
+        config_path.parent.mkdir()
+        config_path.write_text(json.dumps({"name_request": {"seq": 2, "name": "Studio"}}), encoding="utf-8")
+        mocker.patch.object(filesystem_trust, "get_worker_config_path", return_value=config_path)
+        mocker.patch.object(local_worker, "trust_reason", return_value="it has no token")
+        enroll = mocker.patch.object(auto_enroll, "auto_enroll_local_worker", return_value={
+            "api_token": "tok", "cert_fingerprint": "AA", "manager_url": "https://127.0.0.1:8080",
+            "manager_id": "manager-id-1", "worker_uuid": "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b", "name": "Studio",
+        })
+
+        assert local_worker.ensure_local_worker_trust("manager_worker") is True
+
+        stored = json.loads(config_path.read_text(encoding="utf-8"))
+        enroll.assert_called_once_with(machine_id=stored["machine_id"], name_request={"seq": 2, "name": "Studio"})
+        assert (stored["worker_uuid"], stored["worker_name"], stored["manager"]["api_token"]) == (
+            "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b", "Studio", "tok")
+        assert stored["name_request"] == {"seq": 2, "name": "Studio"}
+
+    def test_a_busy_config_lock_exits_11(self, mocker, tmp_path):
+        """WM-ID-1: a lock that cannot be taken is the handled exit 11, like an unreadable config."""
+        from shared.config_lock import ConfigLockTimeoutError
+        from workers.services import auto_enroll, filesystem_trust
+
+        mocker.patch.object(filesystem_trust, "get_worker_config_path", return_value=tmp_path / "config.json")
+        mocker.patch.object(local_worker, "trust_reason", side_effect=ConfigLockTimeoutError("busy"))
+        enroll = mocker.patch.object(auto_enroll, "auto_enroll_local_worker")
+
+        with pytest.raises(FirstStartError) as caught:
+            local_worker.ensure_local_worker_trust("manager_worker")
+
+        assert caught.value.code == EXIT_FIRST_START_FAILED
+        enroll.assert_not_called()
 
     def test_config_folder_failure_exits_11(self, mocker):
         """FR-FS-3 (review M3): get_worker_config_path raising OSError is the handled exit 11, not a crash."""

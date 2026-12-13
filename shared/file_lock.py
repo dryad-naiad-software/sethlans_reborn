@@ -10,9 +10,9 @@ taken non-blocking and polled until a deadline. Both lock flavors conflict
 between two open handles in the same process too, so one ``file_lock`` per
 call also serialises threads.
 
-The worker keeps its own copy (``config_store.io.CrossProcessLock``): the
-worker package is not importable from the manager or launcher bundles, and
-this module is.
+The worker's ``config.json`` lock is ``shared.config_lock`` (the manager takes
+it too); the worker package is not importable from the manager or launcher
+bundles, and this module is.
 """
 import contextlib
 import os

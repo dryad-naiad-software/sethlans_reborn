@@ -30,11 +30,8 @@ from rest_framework.test import APIClient
 from workers import enrollment_key
 from workers.models import Worker
 
-from .conftest import (
-    TEST_ENROLLMENT_KEY_CANONICAL,
-    enroll_body,
-    reply_token,
-)
+from .conftest import TEST_ENROLLMENT_KEY_CANONICAL, reply_token
+from .enroll_helpers import enroll_body
 
 User = get_user_model()
 
@@ -84,7 +81,7 @@ class TestEnrollHappyPath:
         payload = data['payload']
         assert set(payload.keys()) == {
             'api_token_ct', 'api_token_nonce', 'cert_fingerprint',
-            'manager_id', 'nonce', 'status', 'worker_uuid', 'name',
+            'manager_id', 'nonce', 'status', 'worker_uuid', 'name', 'token_wrapped',
         }
         assert payload['nonce'] == body['nonce']
         assert payload['manager_id'] == ready_runtime_state.manager_id
@@ -140,7 +137,6 @@ class TestEnrollWorkerRowCreated:
         assert resp.status_code == 200
         worker = Worker.objects.get(hostname='new-enroll-host')
         assert worker.user is not None
-        assert worker.user.username == f'worker_{worker.uuid.hex}'  # WM-NM-2
         assert worker.approval == 'pending'  # WM-ENR-2
         # FR-18: these fields are left empty at enrollment.  ``os`` and
         # ``available_tools`` have non-NULL defaults ('' and {}) but
@@ -151,37 +147,6 @@ class TestEnrollWorkerRowCreated:
         # Token round-trip: the returned api_token must match the DB row.
         token = Token.objects.get(user=worker.user)
         assert reply_token(resp.json()) == token.key
-
-    def test_existing_worker_hostname_refreshes_rather_than_duplicates(
-        self,
-        seeded_enrollment_key,
-        ready_runtime_state,
-        reset_enroll_module_state,
-    ):
-        """Re-enrolling an existing hostname updates the row in place."""
-        client = APIClient()
-        # First enrollment creates the row.
-        first = client.post(
-            ENROLL_URL, _valid_body(hostname='refresh-host'),
-            format='json',
-        )
-        assert first.status_code == 200
-        first_token = reply_token(first.json())
-
-        # Second enrollment with the same hostname but a fresh nonce.
-        second = client.post(
-            ENROLL_URL, _valid_body(hostname='refresh-host'),
-            format='json',
-        )
-        assert second.status_code == 200
-        second_token = reply_token(second.json())
-        # Every enrollment rotates the token (issue #221): the first
-        # key is gone and only the second one remains.
-        assert first_token != second_token
-        assert not Token.objects.filter(key=first_token).exists()
-        assert Token.objects.filter(key=second_token).exists()
-        # Only one Worker row exists.
-        assert Worker.objects.filter(hostname='refresh-host').count() == 1
 
 
 @pytest.mark.django_db

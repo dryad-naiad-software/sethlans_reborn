@@ -76,11 +76,14 @@ def build_envelope(
     status: str,
     worker_uuid: str,
     name: str,
+    token_wrapped: bool = False,
 ) -> dict:
     """Return the signed ``{"payload", "signature"}`` enroll answer.
 
     ``status`` (``pending`` or ``accepted``), ``worker_uuid`` and ``name`` are
-    signed with the rest (worker management WM-ENR-2).
+    signed with the rest (worker management WM-ENR-2).  ``token_wrapped`` says
+    that ``api_token`` is the string of ``wrap_token`` (the new token under the
+    old token's subkey, WM-ID-3), not the token itself; it is signed too.
     """
     token_nonce, token_ct = encrypt_token(
         normalized_key, api_token, nonce, manager_id,
@@ -94,6 +97,7 @@ def build_envelope(
         "status": status,
         "worker_uuid": worker_uuid,
         "name": name,
+        "token_wrapped": bool(token_wrapped),
     }
     signature = sign_payload(payload, derive_signing_subkey(normalized_key))
     return {"payload": payload, "signature": signature}

@@ -15,7 +15,7 @@ keys.
 A worker-side copy of ``normalize()`` and the ``derive_*_subkey()``
 functions lives in ``worker/sethlans_worker_agent/enrollment_key.py``.
 The key itself never travels: the worker sends a proof made with
-``derive_proof_subkey()`` (setup-rebuild FR-WK-8).  Both sides MUST
+``derive_proof_subkey()`` (setup-rebuild FR-WK-8, proof v2: WM-ID-2).  Both sides MUST
 produce byte-identical output for the same input — the shared test vector
 in ``tests/unit/manager/test_enrollment_key.py`` pins this.
 """
@@ -25,6 +25,8 @@ import hmac
 import re
 import secrets
 import threading
+
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 # Crockford base32 omits ``I``, ``L``, ``O`` and ``U`` from the standard
 # base32 alphabet: the first three are visually ambiguous with ``1`` and
@@ -50,8 +52,13 @@ HMAC_PERSONALIZATION = b"sethlans-enroll-"  # exactly 16 bytes
 # ``HMAC_PERSONALIZATION``, so the proof key, the token key and the
 # envelope-signing key are three independent keys.  The worker-side copy
 # MUST use the same literals.
-PROOF_PERSONALIZATION = b"sethlans-proof-1"  # exactly 16 bytes
+PROOF_PERSONALIZATION = b"sethlans-proof-2"  # exactly 16 bytes (proof v2, WM-ID-2)
 TOKEN_PERSONALIZATION = b"sethlans-token-1"  # exactly 16 bytes
+# The subkey that wraps a new token under the worker's old token (WM-ID-3).
+RETOK_PERSONALIZATION = b"sethlans-retok-1"  # exactly 16 bytes
+# Prefix of the token proof's message (WM-ID-3).
+TOKEN_PROOF_PREFIX = b"sethlans-token-proof\n"
+RETOK_NONCE_BYTES = 12
 
 # Lock held only around ``rotate()``'s read-modify-write; pure reads via
 # ``load_current()`` are not locked — SQLite row-level locking is
@@ -121,7 +128,7 @@ def derive_proof_subkey(normalized_key: str) -> bytes:
     """Derive the 32-byte key of the enrollment key proof via blake2b.
 
     The worker proves it holds the key with
-    ``HMAC-SHA256(derive_proof_subkey(key), nonce + "\\n" + hostname)``
+    ``HMAC-SHA256(derive_proof_subkey(key), proof_message(...))``
     instead of sending the key.  Must be called with the *normalized* key.
     """
     return hashlib.blake2b(
@@ -145,17 +152,66 @@ def derive_token_subkey(normalized_key: str) -> bytes:
     ).digest()
 
 
-def compute_proof(normalized_key: str, nonce: str, hostname: str) -> str:
-    """Return the 64-char lowercase hex key proof for one enroll request.
+def derive_retok_subkey(old_token: str) -> bytes:
+    """Derive the 32-byte AES-GCM key that wraps a new token under the old one (WM-ID-3)."""
+    return hashlib.blake2b(
+        old_token.encode("utf-8"), person=RETOK_PERSONALIZATION, digest_size=32,
+    ).digest()
 
-    ``hmac.new(derive_proof_subkey(key), (nonce + "\\n" + hostname)
-    .encode("utf-8"), hashlib.sha256).hexdigest()`` - the same value the
-    worker sends in the ``proof`` field.
+
+def proof_message(
+    nonce: str, hostname: str, machine_id: str, name: str, issued_at: int, name_request_seq,
+) -> bytes:
+    """Return the six proof lines of proof v2 (WM-ID-2) as UTF-8 bytes.
+
+    ``name`` is the body's ``name`` exactly (``""`` when none);
+    ``name_request_seq`` is the validated int, or ``None`` for ``""``.
     """
-    message = (nonce + "\n" + hostname).encode("utf-8")
+    seq_text = "" if name_request_seq is None else str(name_request_seq)
+    return "\n".join(
+        [nonce, hostname, machine_id, name, str(issued_at), seq_text],
+    ).encode("utf-8")
+
+
+def compute_proof(normalized_key: str, message: bytes) -> str:
+    """Return the 64-char lowercase hex key proof (proof v2) for one enroll request.
+
+    ``hmac.new(derive_proof_subkey(key), message, hashlib.sha256)
+    .hexdigest()`` - the same value the worker sends in ``proof``;
+    ``message`` comes from :func:`proof_message`.
+    """
     return hmac.new(
         derive_proof_subkey(normalized_key), message, hashlib.sha256,
     ).hexdigest()
+
+
+def compute_token_proof(token: str, message: bytes) -> str:
+    """Return the token proof of one enroll request (WM-ID-3): 64 lowercase hex.
+
+    ``HMAC-SHA256(key=SHA-256(token), msg=TOKEN_PROOF_PREFIX + message)``
+    with the same ``message`` as the key proof.
+    """
+    return hmac.new(
+        hashlib.sha256(token.encode("utf-8")).digest(),
+        TOKEN_PROOF_PREFIX + message,
+        hashlib.sha256,
+    ).hexdigest()
+
+
+def wrap_token(old_token: str, new_token: str, request_nonce: str, manager_id: str) -> str:
+    """Return ``inner_nonce.hex() + inner.hex()``: *new_token* under the old token's subkey (WM-ID-3).
+
+    The associated data is ``request_nonce + "\n" + manager_id``, so the inner
+    ciphertext only opens for this request and this manager.
+
+    The key-derived envelope then encrypts this string in place of the
+    token, so a relay of a re-enrollment cannot read the new token.
+    """
+    inner_nonce = secrets.token_bytes(RETOK_NONCE_BYTES)
+    inner = AESGCM(derive_retok_subkey(old_token)).encrypt(
+        inner_nonce, new_token.encode("utf-8"), (request_nonce + "\n" + manager_id).encode("utf-8"),
+    )
+    return inner_nonce.hex() + inner.hex()
 
 
 def load_current() -> str:

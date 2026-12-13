@@ -39,8 +39,24 @@ class TokenDecryptError(EnrollmentError):
     """Raised when the encrypted API token in the answer cannot be decrypted."""
 
 
+class WorkerIdentityMismatchError(EnrollmentError):
+    """Raised when the answer names another worker than the one this install stores (WM-ID-3)."""
+
+
+class AlreadyEnrolledError(EnrollmentError):
+    """Raised on HTTP 409: the manager has this worker enrolled and the request had no token proof (WM-ID-3)."""
+
+
+class IdentityUnreadableError(EnrollmentError):
+    """Raised before any network call when the worker's settings file cannot be read or locked."""
+
+
 class CertificateMismatchError(EnrollmentError):
     """Raised when the certificate seen on the enroll connection is not the signed one."""
+
+
+class ClockSkewError(EnrollmentError):
+    """Raised on HTTP 403 when the manager says the request's time is outside its window (check this computer's clock)."""
 
 
 class RateLimitedError(EnrollmentError):

@@ -18,10 +18,14 @@ Key rules:
     and held in memory. The raw user-typed input is never used
     downstream (FR-21).
   * The key never leaves the worker (FR-WK-8). The request body is
-    ``{"hostname", "nonce", "proof"}`` with ``proof`` an HMAC-SHA256 under
-    ``derive_proof_subkey`` over ``nonce + "\\n" + hostname``. The nonce is
-    32 lowercase hex characters (16 random bytes); the hostname must fit
-    ``[A-Za-z0-9._-]{1,253}`` or enrollment stops before any network call.
+    ``{"hostname", "nonce", "proof", "machine_id", "name", "issued_at"}``, plus
+    ``name_request_seq`` when a name request is pending and ``token_proof``
+    when the worker holds a token (WM-ID-2, WM-ID-3). ``proof`` is proof v2:
+    an HMAC-SHA256 under ``derive_proof_subkey`` over the six lines nonce,
+    hostname, machine id, name, issued_at and seq. The token itself is never
+    sent. The nonce is 32 lowercase hex characters (16 random bytes); the
+    hostname must fit ``[A-Za-z0-9._-]{1,253}`` or enrollment stops before
+    any network call. Everything comes from one ``Snapshot`` read.
   * The answer carries the API token AES-GCM encrypted under
     ``derive_token_subkey``; :mod:`.enrollment_reply` checks the signature,
     the nonce, the certificate and then decrypts. Nothing is returned (and
@@ -48,15 +52,19 @@ Key rules:
 import logging
 import re
 import secrets
+import time
 from typing import Dict
 
 import requests
 
 from shared.hostnames import clean_hostname
 from sethlans_worker_agent.enrollment_errors import (
+    AlreadyEnrolledError,
     CertificateMismatchError,
+    ClockSkewError,
     EnrollmentError,
     HmacMismatchError,
+    IdentityUnreadableError,
     InvalidHostnameError,
     InvalidKeyError,
     MalformedResponseError,
@@ -64,9 +72,11 @@ from sethlans_worker_agent.enrollment_errors import (
     RateLimitedError,
     ServiceUnavailableError,
     TokenDecryptError,
+    WorkerIdentityMismatchError,
 )
-from sethlans_worker_agent.enrollment_key import compute_proof, normalize
+from sethlans_worker_agent.enrollment_key import compute_proof, compute_token_proof, normalize, proof_message
 from sethlans_worker_agent.enrollment_reply import open_reply, validate_envelope
+from sethlans_worker_agent.identity.snapshot import Snapshot
 from sethlans_worker_agent.peer_cert import peer_cert_fingerprint
 from sethlans_worker_agent.tls_adapter import unpinned_session
 
@@ -74,9 +84,12 @@ logger = logging.getLogger(__name__)
 
 # The error classes live in enrollment_errors; callers catch them here.
 __all__ = [
+    "AlreadyEnrolledError",
     "CertificateMismatchError",
+    "ClockSkewError",
     "EnrollmentError",
     "HmacMismatchError",
+    "IdentityUnreadableError",
     "InvalidHostnameError",
     "InvalidKeyError",
     "MalformedResponseError",
@@ -84,6 +97,7 @@ __all__ = [
     "RateLimitedError",
     "ServiceUnavailableError",
     "TokenDecryptError",
+    "WorkerIdentityMismatchError",
     "enroll",
 ]
 
@@ -112,10 +126,32 @@ def _check_hostname(hostname) -> str:
     )
 
 
+def _detail(resp: requests.Response):
+    """The ``detail`` of a JSON error answer, or ``None``."""
+    try:
+        body = resp.json()
+    except (ValueError, TypeError):
+        return None
+    return body.get("detail") if isinstance(body, dict) else None
+
+
+def _forbidden(resp: requests.Response) -> EnrollmentError:
+    """A 403: the manager's clock message when the ``issued_at`` window failed (WM-ID-2), else the key was rejected."""
+    detail = _detail(resp)
+    if isinstance(detail, str) and "clock" in detail.lower():
+        return ClockSkewError(_server_text(detail))
+    return InvalidKeyError("Enrollment key rejected by manager.")
+
+
 def _map_http_error(resp: requests.Response) -> EnrollmentError:
     code = resp.status_code
     if code == 403:
-        return InvalidKeyError("Enrollment key rejected by manager.")
+        return _forbidden(resp)
+    if code == 409:
+        return AlreadyEnrolledError(
+            "This worker is already enrolled on the manager. Ask the admin to use Force re-enroll or Remove "
+            "on the Workers page, then enroll again."
+        )
     if code == 429:
         return RateLimitedError(
             "Manager rate-limited the enrollment attempt."
@@ -169,16 +205,41 @@ def _parse_envelope(resp: requests.Response) -> dict:
     return validate_envelope(envelope)
 
 
+def _body(normalized_key: str, hostname: str, snap: Snapshot) -> tuple:
+    """``(body, nonce)`` of one enroll request from one :class:`Snapshot` (WM-ID-2, WM-ID-3)."""
+    nonce = _generate_nonce()
+    request = snap.request
+    name = request["name"] if request else ""
+    seq = request["seq"] if request else None
+    issued_at = int(time.time())
+    message = proof_message(nonce, hostname, snap.machine_id, name, issued_at, seq)
+    body = {
+        "hostname": hostname,
+        "nonce": nonce,
+        "proof": compute_proof(normalized_key, message),
+        "machine_id": snap.machine_id,
+        "name": name,
+        "issued_at": issued_at,
+    }
+    if seq is not None:
+        body["name_request_seq"] = seq
+    if snap.token:
+        body["token_proof"] = compute_token_proof(snap.token, message)
+    return body, nonce
+
+
 def enroll(
-    manager_url: str, enrollment_key: str, hostname: str,
+    manager_url: str, enrollment_key: str, hostname: str, snap: Snapshot,
 ) -> Dict[str, str]:
     """Perform enrollment. Returns ``{api_token, cert_fingerprint, manager_id}``.
 
-    The answer also carries ``status`` when the manager's signed payload
-    has one (FR-WK-5).
+    The answer also carries ``status``, ``worker_uuid`` and ``name`` when the
+    manager's signed payload has them (FR-WK-5, WM-ENR-2). ``snap`` is the one read
+    of the worker's identity (machine id, name request, token, stored uuid).
 
-    Raises :class:`EnrollmentError` subclasses on failure. The
-    ``enrollment_key`` argument may be hyphenated or compact —
+    Raises :class:`EnrollmentError` subclasses on failure; a 409 is
+    :class:`AlreadyEnrolledError` (nothing changes on the manager). The
+    ``enrollment_key`` argument may be hyphenated or compact -
     :func:`normalize` is called once at the top of this function and
     the normalized form is the only value that flows through the rest
     of the enrollment path. The key itself is never sent.
@@ -191,18 +252,14 @@ def enroll(
         hostname = clean_hostname(hostname)  # WM-NM-2: the same rule as the heartbeat and the manager
     hostname = _check_hostname(hostname)
 
-    nonce = _generate_nonce()
     if not manager_url.endswith("/"):
         manager_url = manager_url + "/"
     url = f"{manager_url}enroll/"
-    body = {
-        "hostname": hostname,
-        "nonce": nonce,
-        "proof": compute_proof(normalized_key, nonce, hostname),
-    }
+    body, nonce = _body(normalized_key, hostname, snap)
 
     resp = _post_enroll(url, body)
     envelope = _parse_envelope(resp)
     return open_reply(
         envelope, normalized_key, nonce, peer_cert_fingerprint(resp),
+        old_token=snap.token, stored_uuid=snap.worker_uuid,
     )

@@ -14,6 +14,7 @@ instead of growing ``heartbeat.py``:
 * :func:`apply_name_request` applies the worker's name request in its own short
   transaction (WM-NM-6), re-reading and locking the Worker row; it holds no
   Job lock (Job, then Worker order).
+* :func:`bind_machine_id` binds the registration heartbeat's machine id to the row (WM-ID-4);
 * :func:`save_reported_fields` saves the handler's fields and tells a removed row from a real error;
 * :func:`row_removed_response` is the 401 for a heartbeat whose row was removed
   while it was in flight (WM-GATE-4).
@@ -25,18 +26,20 @@ from django.db import DatabaseError, IntegrityError, transaction
 from rest_framework import status
 from rest_framework.response import Response
 
-from ..constants_worker import (
-    NotificationKind, WorkerApproval, WorkerHold, WorkerNameRequestResult,
-)
-from ..models import Notification, Worker
+from shared.worker_identity import is_canonical_uuid
+
+from ..constants_worker import WorkerApproval, WorkerHold
+from ..models import Worker
+from ..services.machine_ids import hash_machine_id
+from ..services.name_requests import apply_to_locked, raise_renamed_alert, seq_is_valid
 from ..services.row_locks import lock_own_rows
-from ..services.worker_names import clean_worker_name, name_key
+from ..services.worker_names import name_key
 
 logger = logging.getLogger(__name__)
 
-MAX_SEQ = 2 ** 63 - 1
 _HOLDS = frozenset(WorkerHold.values)
 REMOVED_DETAIL = "This worker is no longer enrolled."
+REENROLL_DETAIL = "This worker's identity does not match the manager's record. Re-enroll the worker."
 
 
 class WorkerRemoved(Exception):
@@ -49,6 +52,11 @@ def row_removed_response():
         {"detail": REMOVED_DETAIL}, status=status.HTTP_401_UNAUTHORIZED,
         headers={'WWW-Authenticate': 'Token'},
     )
+
+
+def _reenroll_response():
+    """Return the 403 answer for a machine id that does not match the row (WM-ID-4)."""
+    return Response({"detail": REENROLL_DETAIL}, status=status.HTTP_403_FORBIDDEN)
 
 
 def row_exists(worker):
@@ -83,67 +91,6 @@ def apply_reported_state(worker, data):
     return ['hold', 'hostname']
 
 
-def _valid_seq(value):
-    """Return whether ``value`` is a strict JSON integer from 1 to 2^63 - 1 (WM-NM-6)."""
-    return type(value) is int and 1 <= value <= MAX_SEQ
-
-
-def _result(seq, result, **extra):
-    return {'seq': seq, 'result': WorkerNameRequestResult(result).value, **extra}
-
-
-def _name_taken(key, pk):
-    return Worker.objects.filter(name_key=key).exclude(pk=pk).exists()
-
-
-def _raise_renamed_alert(worker, old_name, new_name):
-    """Record "<old> renamed itself to <new>", or update the open one (WM-NM-6, WM-AL-1)."""
-    link = f'/workers/{worker.uuid}'
-    message = f'{old_name} renamed itself to {new_name}'
-    open_alert = Notification.objects.filter(
-        worker=worker, kind=NotificationKind.WORKER_RENAMED, acknowledged_at__isnull=True,
-    ).order_by('pk').first()
-    if open_alert is not None:
-        # The open alert keeps its first previous name: it reads "<first> renamed itself to <newest>".
-        message = f'{open_alert.previous_name or old_name} renamed itself to {new_name}'
-        Notification.objects.filter(pk=open_alert.pk).update(worker_name=new_name, message=message, link=link)
-    else:
-        Notification.objects.create(
-            kind=NotificationKind.WORKER_RENAMED, message=message, worker_name=new_name,
-            previous_name=old_name, link=link, worker=worker,
-        )
-
-
-def _write_name(locked, seq, name):
-    """Write the name in a savepoint; return the result string."""
-    key = name_key(name)
-    try:
-        with transaction.atomic():
-            Worker.objects.filter(pk=locked.pk).update(name=name, name_key=key, name_request_seq=seq)
-    except IntegrityError:
-        if _name_taken(key, locked.pk):
-            return WorkerNameRequestResult.TAKEN
-        raise
-    return WorkerNameRequestResult.APPLIED
-
-
-def _apply_to_locked(locked, seq, requested):
-    """Decide the request against the locked row; return ``(result dict, new name or None)``."""
-    if seq <= locked.name_request_seq:
-        if seq == locked.name_request_seq:
-            return _result(seq, WorkerNameRequestResult.APPLIED), None
-        return _result(seq, WorkerNameRequestResult.STALE, name_request_seq=locked.name_request_seq), None
-    name = clean_worker_name(requested)
-    if name is None:
-        return _result(seq, WorkerNameRequestResult.INVALID), None
-    if _name_taken(name_key(name), locked.pk):
-        return _result(seq, WorkerNameRequestResult.TAKEN), None
-    outcome = _write_name(locked, seq, name)
-    if outcome != WorkerNameRequestResult.APPLIED:
-        return _result(seq, outcome), None
-    return _result(seq, WorkerNameRequestResult.APPLIED), name
-
-
 def apply_name_request(worker, data):
     """Apply the heartbeat's ``name_request`` and return its result dict, or ``None`` (WM-NM-6).
 
@@ -158,7 +105,7 @@ def apply_name_request(worker, data):
     request = data.get('name_request')
     if request is None:
         return None
-    if not isinstance(request, dict) or not _valid_seq(request.get('seq')):
+    if not isinstance(request, dict) or not seq_is_valid(request.get('seq')):
         logger.warning("Ignoring a malformed name request from worker id=%s.", worker.pk)
         return None
     seq = request['seq']
@@ -166,10 +113,44 @@ def apply_name_request(worker, data):
         locked = lock_own_rows(Worker.objects).filter(pk=worker.pk).first()
         if locked is None:
             raise WorkerRemoved()
-        result, new_name = _apply_to_locked(locked, seq, request.get('name'))
+        result, new_name = apply_to_locked(locked, seq, request.get('name'))
         if new_name is not None and new_name != locked.name and locked.approval == WorkerApproval.ACCEPTED:
-            _raise_renamed_alert(locked, locked.name, new_name)
+            raise_renamed_alert(locked, locked.name, new_name)
     worker.name = new_name or locked.name
     worker.name_key = name_key(worker.name)
     worker.name_request_seq = seq if new_name else locked.name_request_seq
     return result
+
+
+def bind_machine_id(worker, data):
+    """Check the registration heartbeat's ``machine_id`` against the row (WM-ID-4).
+
+    Returns a 403 "re-enroll" ``Response`` when the id differs from the row's
+    (a token copied into a fresh install), a 400 when it is not a canonical
+    machine id, else ``None``.  On a row whose ``machine_id_hash`` is null it
+    is set with a conditional update and re-read; an ``IntegrityError`` (the
+    hash belongs to another row) is the same 403.  Absent means nothing to
+    check.  The id is never logged.
+
+    Raises:
+        WorkerRemoved: the row is gone (the caller answers 401).
+    """
+    machine_id = data.get('machine_id')
+    if machine_id is None:
+        return None
+    if not is_canonical_uuid(machine_id):
+        return Response({"detail": "Invalid machine_id."}, status=status.HTTP_400_BAD_REQUEST)
+    wanted = hash_machine_id(machine_id)
+    if worker.machine_id_hash is None:
+        try:
+            with transaction.atomic():
+                Worker.objects.filter(pk=worker.pk, machine_id_hash__isnull=True).update(machine_id_hash=wanted)
+        except IntegrityError:
+            return _reenroll_response()
+        stored = Worker.objects.filter(pk=worker.pk).values_list('machine_id_hash', flat=True).first()
+        if stored is None and not row_exists(worker):
+            raise WorkerRemoved()
+        worker.machine_id_hash = stored
+    if worker.machine_id_hash != wanted:
+        return _reenroll_response()
+    return None

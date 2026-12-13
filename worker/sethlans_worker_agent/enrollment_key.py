@@ -19,6 +19,7 @@ test (AC-44). The worker copy deliberately omits ``generate_key``,
 import hashlib
 import hmac
 import re
+from typing import Optional
 
 # Crockford base32: omits I, L, O, U from the standard base32 alphabet.
 CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"  # 32 chars
@@ -38,8 +39,11 @@ HMAC_PERSONALIZATION = b"sethlans-enroll-"  # exactly 16 bytes
 # HMAC_PERSONALIZATION, so the proof key, the token key and the
 # envelope-signing key are three independent keys. The manager copy MUST
 # use the same literals.
-PROOF_PERSONALIZATION = b"sethlans-proof-1"  # exactly 16 bytes
+PROOF_PERSONALIZATION = b"sethlans-proof-2"  # exactly 16 bytes; v2 signs the machine id, name, seq and time (WM-ID-2)
 TOKEN_PERSONALIZATION = b"sethlans-token-1"  # exactly 16 bytes
+# The key a re-enrolling worker's old token gives for the new token (WM-ID-3); 16 bytes.
+RETOK_PERSONALIZATION = b"sethlans-retok-1"
+TOKEN_PROOF_PREFIX = b"sethlans-token-proof\n"
 
 
 def normalize(key: str) -> str:
@@ -109,14 +113,45 @@ def derive_token_subkey(normalized_key: str) -> bytes:
     ).digest()
 
 
-def compute_proof(normalized_key: str, nonce: str, hostname: str) -> str:
-    """Return the 64-char lowercase hex key proof for one enroll request.
+def derive_retok_subkey(old_token: str) -> bytes:
+    """Derive the 32-byte AES-GCM key of the old-token layer around the new token (WM-ID-3).
 
-    ``hmac.new(derive_proof_subkey(key), (nonce + "\n" + hostname)
-    .encode("utf-8"), hashlib.sha256).hexdigest()`` - the value the
-    manager recomputes from its current key.
+    Only a worker that sent a valid ``token_proof`` gets its new token wrapped under this key, so a key
+    holder relaying the re-enrollment cannot read it.
     """
-    message = (nonce + "\n" + hostname).encode("utf-8")
-    return hmac.new(
-        derive_proof_subkey(normalized_key), message, hashlib.sha256,
-    ).hexdigest()
+    return hashlib.blake2b(
+        old_token.encode("utf-8"),
+        person=RETOK_PERSONALIZATION,
+        digest_size=32,
+    ).digest()
+
+
+def proof_message(
+    nonce: str, hostname: str, machine_id: str, name: str, issued_at: int, seq: Optional[int],
+) -> bytes:
+    """The six proof lines (WM-ID-2): nonce, hostname, machine id, name, issued_at, name_request_seq.
+
+    ``name`` is the body's ``name`` exactly (``""`` when none) and ``seq`` its decimal string (``""`` when
+    there is no request), so a relay cannot change either.
+    """
+    seq_text = "" if seq is None else str(seq)
+    return "\n".join([nonce, hostname, machine_id, name, str(issued_at), seq_text]).encode("utf-8")
+
+
+def compute_proof(normalized_key: str, message: bytes) -> str:
+    """Return the 64-char lowercase hex proof v2 of one enroll request (WM-ID-2).
+
+    ``hmac.new(derive_proof_subkey(key), message, hashlib.sha256).hexdigest()`` with ``message`` from
+    :func:`proof_message` - the value the manager recomputes from its current key.
+    """
+    return hmac.new(derive_proof_subkey(normalized_key), message, hashlib.sha256).hexdigest()
+
+
+def compute_token_proof(token: str, message: bytes) -> str:
+    """Return the 64-char lowercase hex token proof of the same ``message`` (WM-ID-3).
+
+    ``HMAC-SHA256(key=SHA-256(token), "sethlans-token-proof\\n" + message)``: shows the manager that this
+    worker holds the token of its row, without sending the token.
+    """
+    key = hashlib.sha256(token.encode("utf-8")).digest()
+    return hmac.new(key, TOKEN_PROOF_PREFIX + message, hashlib.sha256).hexdigest()

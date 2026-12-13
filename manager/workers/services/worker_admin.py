@@ -31,7 +31,7 @@ from ..constants import WORKER_STALENESS_SECONDS
 from ..constants_worker import TAKEN_BACK_DISABLED, TAKEN_BACK_REMOVED, WorkerApproval
 from ..models import Job, JobStatus, Worker
 from ..parent_status import take_write_lock
-from ..views._helpers import _is_reusable_worker_user
+from .worker_users import _is_reusable_worker_user
 from ..views.stuck_jobs import requeue_uncounted
 from ..worker_states import eligible_q
 from . import worker_reconcile

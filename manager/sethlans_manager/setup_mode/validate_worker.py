@@ -10,7 +10,8 @@ Worker (``manager_worker`` and ``worker``), checked against a fresh
 ``worker.compute`` (``cpu``, ``gpu``, ``cpu_gpu``), ``worker.cards`` (card
 addresses from that list, no card twice, one brand), GPU rendering with no
 card refused, ``worker.combine`` only with two or more cards,
-``worker.unreal_enabled``, and ``worker.ui_password``: Django's validators
+``worker.unreal_enabled``, ``worker.name`` (the worker's name, WM-NM-3;
+blank sends none), and ``worker.ui_password``: Django's validators
 for an unsaved ``User`` named after this computer, plus the worker's own
 rule that a browser can send it (printable Latin-1, no space at either
 end). An empty password keeps the stored one when the worker has one.
@@ -32,6 +33,8 @@ import urllib.parse
 from typing import List, Optional
 
 from django.views.decorators.debug import sensitive_variables
+
+from shared.worker_names import NAME_RULE_MESSAGE, clean_worker_name
 
 from sethlans_manager.setup_mode import fields, net, worker_cli
 from sethlans_manager.setup_mode.validate_admin import check_password
@@ -115,6 +118,17 @@ def _ui_password(worker: dict, stored_set: bool, errors: fields.Errors) -> Optio
     return password
 
 
+def _worker_name(worker: dict, errors: fields.Errors) -> Optional[str]:
+    """The cleaned worker name, or ``None`` when none was sent or it breaks WM-NM-3 (an error then)."""
+    raw = fields.text(worker, "name", "worker.name", errors, max_length=200, label="The worker name")
+    if not raw:
+        return None
+    cleaned = clean_worker_name(raw)
+    if cleaned is None:
+        errors.add("worker.name", NAME_RULE_MESSAGE)
+    return cleaned
+
+
 @sensitive_variables("answers", "worker", "password")
 def worker_section(answers: dict, cards_answer: dict, errors: fields.Errors) -> Optional[dict]:
     """The ``--setup-apply`` fields of the Worker section, or ``None`` after an error."""
@@ -126,11 +140,15 @@ def worker_section(answers: dict, cards_answer: dict, errors: fields.Errors) -> 
     unreal = fields.boolean(worker, "unreal_enabled", "worker.unreal_enabled", errors, default=False)
     if ticked is not None and not saved["compute_env_override"]:
         _check_cards(method, ticked, combine, card_list(cards_answer), errors)
+    name = _worker_name(worker, errors)
     password = _ui_password(worker, saved["ui_password_set"], errors)
     if errors.has("worker"):
         return None
-    return {"compute": method, "cards": ticked, "combine": combine, "unreal_enabled": unreal,
-            "ui_password": password}
+    payload = {"compute": method, "cards": ticked, "combine": combine, "unreal_enabled": unreal,
+               "ui_password": password}
+    if name is not None:
+        payload["name"] = name
+    return payload
 
 
 def manager_url(text: str) -> str:

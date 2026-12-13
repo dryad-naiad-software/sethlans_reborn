@@ -9,6 +9,7 @@ sleeps. The saved token, the enrollment (``setup_cli.enroll.enroll_pairs``,
 the function ``--setup-apply`` uses too), ``config_store.set_many``, the
 config reload and the manager broadcasts are replaced.
 """
+import json
 import logging
 
 import pytest
@@ -41,7 +42,8 @@ def start(monkeypatch, mocker):
 
     A save makes the token readable; a reload makes it live in ``config.API_TOKEN``.
     """
-    for name in (enrollment_start.ENV_KEY, 'SETHLANS_MANAGER_HOST', 'SETHLANS_MANAGER_PORT', 'SETHLANS_MANAGER_ID'):
+    for name in (enrollment_start.ENV_KEY, enrollment_start.ENV_NAME, 'SETHLANS_MANAGER_HOST',
+                 'SETHLANS_MANAGER_PORT', 'SETHLANS_MANAGER_ID'):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(enrollment_start, '_key', None)
     monkeypatch.setattr(enrollment_start.config, 'API_TOKEN', None)
@@ -164,8 +166,20 @@ class TestWithKey:
         records = [r for r in caplog.records if r.name == enrollment_start.__name__]
         warnings = [r.getMessage() for r in records if r.levelno == logging.WARNING]
         assert len(warnings) == 5 and all('could not be saved' in line for line in warnings)
+        assert keyed.enroll.call_count == 1  # WM-PA-5 (B1): only the save is tried again, never the enrollment
+        assert 'Force re-enroll' in caplog.text
         assert all(r.exc_info is None for r in records)
         keyed.reload.assert_not_called()
+
+    def test_a_409_is_logged_clearly_saves_nothing_and_is_not_retried(self, keyed, caplog):
+        """WM-ID-3, WM-PA-4: "already enrolled" will not change by waiting: one try, exit 4, an ERROR that says what to do."""
+        keyed.enroll.side_effect = enrollment_client.AlreadyEnrolledError('This worker is already enrolled. Force re-enroll.')
+        event = FakeEvent()
+        with caplog.at_level(logging.ERROR, logger=enrollment_start.__name__):
+            assert enrollment_start.wait_until_enrolled(event) == enrollment_start.ENROLL_FAILED
+        assert keyed.enroll.call_count == 1 and event.waits == []
+        keyed.set_many.assert_not_called()
+        assert 'Force re-enroll' in caplog.text
 
     def test_shutdown_during_the_back_off_stops_at_once(self, keyed):
         """FR-WK-6: a shutdown while waiting between tries ends the start without another try."""
@@ -210,3 +224,53 @@ def test_unattended_enrollment_sends_the_cleaned_hostname(start, monkeypatch):
     assert enrollment_start.take_key() is True
     assert enrollment_start.wait_until_enrolled(FakeEvent()) == enrollment_start.ENROLLED
     start.enroll.assert_called_once_with('10.0.0.5', 8443, KEY, 'B-ro-PC')
+
+
+class TestWorkerNameVariable:
+    """WM-NM-5: SETHLANS_WORKER_NAME is the requested name of a first enrollment only."""
+
+    @pytest.fixture
+    def named(self, start, monkeypatch):
+        monkeypatch.setenv(enrollment_start.ENV_KEY, KEY)
+        monkeypatch.setenv('SETHLANS_MANAGER_HOST', '10.0.0.5')
+        monkeypatch.setenv('SETHLANS_MANAGER_PORT', '8443')
+        assert enrollment_start.take_key() is True
+        return start
+
+    def test_a_first_enrollment_saves_the_request_before_it_enrolls(self, named, monkeypatch):
+        """WM-NM-5: no worker_name and no request yet: the cleaned value becomes request seq 1."""
+        monkeypatch.setenv(enrollment_start.ENV_NAME, '  Render   01 ')
+        saved_before_enrolling = []
+        named.enroll.side_effect = lambda *args: saved_before_enrolling.extend(
+            call.args[0] for call in named.set_many.call_args_list) or ({'manager_id': 'id-1'}, list(PAIRS))
+        assert enrollment_start.wait_until_enrolled(FakeEvent()) == enrollment_start.ENROLLED
+        assert saved_before_enrolling == [[('name_request', {'seq': 1, 'name': 'Render 01'}),
+                                           ('name_request_last_seq', 1)]]
+
+    @pytest.mark.parametrize('stored', [{'worker_name': 'Renamed'}, {'name_request': {'seq': 4, 'name': 'Asked'}}],
+                             ids=['has-a-name', 'has-a-request'])
+    def test_a_later_start_never_undoes_a_rename(self, named, monkeypatch, stored):
+        """WM-NM-5: with a stored name or a pending request the variable is ignored."""
+        monkeypatch.setenv(enrollment_start.ENV_NAME, 'Render 01')
+        path = config_store.user_config_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(stored), encoding='utf-8')
+        assert enrollment_start.wait_until_enrolled(FakeEvent()) == enrollment_start.ENROLLED
+        assert [call.args[0] for call in named.set_many.call_args_list] == [PAIRS]  # only the enrollment's own write
+
+    @pytest.mark.parametrize('value', ['x' * 64, 'Zoë', '...'])
+    def test_a_name_that_breaks_the_rule_stops_the_worker(self, named, monkeypatch, caplog, value):
+        """WM-NM-5: a rule-breaking value is a clear error and exit 4; nothing is sent."""
+        monkeypatch.setenv(enrollment_start.ENV_NAME, value)
+        with caplog.at_level(logging.ERROR, logger=enrollment_start.__name__):
+            assert enrollment_start.wait_until_enrolled(FakeEvent()) == enrollment_start.ENROLL_FAILED
+        assert enrollment_start.ENV_NAME in caplog.text
+        named.enroll.assert_not_called()
+
+
+def test_a_token_in_the_legacy_ini_does_not_count_as_enrolled(start, monkeypatch):
+    """WM-PA-5: the "is enrolled" check reads config.json only, never a config.ini token held by ``config``."""
+    monkeypatch.setattr(enrollment_start.config, 'API_TOKEN', 'ini-token')
+    event = FakeEvent(stop_after=1)
+    assert enrollment_start.wait_until_enrolled(event) == enrollment_start.SHUTDOWN
+    assert event.waits == [60]

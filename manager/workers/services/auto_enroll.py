@@ -14,6 +14,7 @@ import socket
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from sethlans_manager import runtime_state
@@ -21,20 +22,66 @@ from sethlans_manager.bind_config import get_manager_bind
 from shared.hostnames import clean_hostname
 from workers.constants_worker import WorkerApproval
 from workers.models import Worker
-from workers.services.row_locks import lock_own_rows
-from workers.services.worker_rows import create_worker
+from workers.services.machine_ids import hash_machine_id
+from workers.services.worker_matching import (
+    MachineIdRace, adopt_machine_id, apply_enrollment_name, ensure_worker_user, lock_candidates, valid_name_request,
+)
+from workers.services.worker_rows import MachineIdTaken, create_worker
 from workers.services.worker_tokens import issue_fresh_token
-from workers.views._helpers import get_or_create_worker_user
 
 logger = logging.getLogger(__name__)
 
 User = get_user_model()
 
 
-def auto_enroll_local_worker(hostname: str | None = None) -> dict:
+def _match_or_create(hostname, machine_hash, name_request):
+    """Return the locked-and-updated row for the local worker, creating it when none matches (WM-ENR-3).
+
+    Matched by machine id; running in the manager's own process counts as
+    token proof, so a matched row keeps its approval (never upgraded from
+    pending, never refused).  A legacy row (no machine id) is matched only when
+    it is this computer's own local row.  Only a new row is ``accepted``.
+    """
+    name, seq = None, None
+    if name_request:
+        name, seq = valid_name_request(name_request.get("name"), name_request.get("seq"))
+    legacy = Q(machine_id_hash__isnull=True, hostname=hostname, set_up_with_manager=True)
+    locked = lock_candidates(machine_hash, legacy)
+    worker = next((w for w in locked if w.machine_id_hash == machine_hash), None)
+    if worker is None:
+        worker = next(
+            (w for w in locked
+             if w.machine_id_hash is None and adopt_machine_id(w, machine_hash, hostname=hostname)),
+            None,
+        )
+    if worker is None:
+        # The local worker is accepted at once: choosing "manager and
+        # worker" counts as the admin's accept (WM-ENR-3).
+        return create_worker(
+            User, hostname, None, approval=WorkerApproval.ACCEPTED, accepted_at=timezone.now(),
+            machine_id_hash=machine_hash, name=name, name_request_seq=seq or 0,
+        )
+    apply_enrollment_name(worker.pk, name, seq)
+    return worker
+
+
+def _enroll_once(hostname, machine_hash, name_request):
+    """One transaction: match or create, mark the row local, issue the fresh token; return ``(row, token)``."""
+    with transaction.atomic():
+        worker = _match_or_create(hostname, machine_hash, name_request)
+        # The row this process set up for its own co-located worker (the Workers page tells it apart).
+        Worker.objects.filter(pk=worker.pk).update(hostname=hostname, set_up_with_manager=True)
+        token = issue_fresh_token(ensure_worker_user(User, worker))
+        return Worker.objects.get(pk=worker.pk), token
+
+
+def auto_enroll_local_worker(
+    hostname: str | None = None, *, machine_id: str, name_request: dict | None = None,
+) -> dict:
     """Enroll the co-located worker without an HTTP round-trip.
 
-    Creates (or reuses) the Django user and ``Worker`` row (flagged
+    Matches (or creates) the ``Worker`` row by *machine_id*, with its
+    ``worker_<uuid hex>`` user (flagged
     ``set_up_with_manager``), issues a
     fresh DRF token (any previous key of the user is deleted in the
     same transaction, issue #221), then returns the envelope the worker
@@ -49,6 +96,11 @@ def auto_enroll_local_worker(hostname: str | None = None) -> dict:
 
     Parameters
     ----------
+    machine_id:
+        The local worker's machine id (canonical UUID text); only its hash is stored.
+    name_request:
+        The worker's pending name request ``{"seq": int, "name": str}`` or
+        *None*: it names a new row, or is applied to an existing one (WM-NM-6).
     hostname:
         Defaults to ``socket.gethostname()`` when *None*, cleaned with
         ``shared.hostnames.clean_hostname`` so the worker's own heartbeat
@@ -58,7 +110,7 @@ def auto_enroll_local_worker(hostname: str | None = None) -> dict:
     -------
     dict
         Keys: ``api_token``, ``cert_fingerprint``, ``manager_id``,
-        ``manager_url``, ``hostname``.
+        ``manager_url``, ``hostname``, ``worker_uuid``, ``name``.
 
     Raises
     ------
@@ -81,28 +133,12 @@ def auto_enroll_local_worker(hostname: str | None = None) -> dict:
     if hostname is None:
         hostname = clean_hostname(socket.gethostname())
 
-    with transaction.atomic():
-        worker = lock_own_rows(Worker.objects).filter(
-            hostname=hostname,
-        ).order_by('pk').first()
-        if worker is None:
-            # The local worker is accepted at once: choosing "manager and
-            # worker" counts as the admin's accept (WM-ENR-3).
-            worker = create_worker(
-                User, hostname, None, approval=WorkerApproval.ACCEPTED, accepted_at=timezone.now(),
-            )
-        elif worker.user is None:
-            worker.user = get_or_create_worker_user(User, f"worker_{worker.uuid.hex}", worker.pk)
-            if worker.user is None:
-                raise RuntimeError(
-                    f"Failed to create worker user for '{hostname}'."
-                )
-            Worker.objects.filter(pk=worker.pk).update(user=worker.user)
-        # The row this process set up for its own co-located worker (the Workers page tells it apart).
-        Worker.objects.filter(pk=worker.pk).update(set_up_with_manager=True)
-        user = worker.user
-
-        token = issue_fresh_token(user)
+    machine_hash = hash_machine_id(machine_id)
+    try:
+        worker, token = _enroll_once(hostname, machine_hash, name_request)
+    except (MachineIdTaken, MachineIdRace):
+        # Another start made the row meanwhile: match again once, in a new transaction.
+        worker, token = _enroll_once(hostname, machine_hash, name_request)
 
     # Build the manager URL using loopback — this is a local worker.
     # Same env > settings file > default order as the manager's own
@@ -122,4 +158,6 @@ def auto_enroll_local_worker(hostname: str | None = None) -> dict:
         "manager_id": runtime_state.manager_id,
         "manager_url": manager_url,
         "hostname": hostname,
+        "worker_uuid": str(worker.uuid),
+        "name": worker.name,
     }

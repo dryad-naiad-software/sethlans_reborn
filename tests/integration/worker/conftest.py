@@ -223,3 +223,9 @@ def web_ui_served(mocker, tmp_path):
     server.stop_server()
     auth.reset_for_tests()
     system_monitor.WORKER_ID = original_worker_id
+
+
+@pytest.fixture(autouse=True)
+def _isolated_worker_identity(isolated_worker_identity):
+    """No worker integration test writes the real profile's ``config.json`` (machine id, uuid, name request)."""
+    yield

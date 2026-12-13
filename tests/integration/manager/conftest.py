@@ -38,18 +38,6 @@ def fresh_nonce() -> str:
     return secrets.token_hex(16)
 
 
-def enroll_body(key=TEST_ENROLLMENT_KEY_CANONICAL, hostname='integration-host', nonce=None):
-    """A ``POST /api/enroll/`` body for *key*: ``{hostname, nonce, proof}`` (FR-WK-8).
-
-    The key itself is not in the body; ``proof`` is the manager's own
-    ``compute_proof`` over the normalized key, so a wrong *key* gives a
-    well-formed but wrong proof (403).
-    """
-    nonce = nonce or fresh_nonce()
-    proof = enrollment_key.compute_proof(enrollment_key.normalize(key), nonce, hostname)
-    return {'hostname': hostname, 'nonce': nonce, 'proof': proof}
-
-
 def reply_token(envelope, key=TEST_ENROLLMENT_KEY_CANONICAL) -> str:
     """The API token of an enroll answer, decrypted with *key* (FR-WK-8).
 

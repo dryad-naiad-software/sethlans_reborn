@@ -23,6 +23,7 @@ from sethlans_worker_agent.cards import store_rules
 from sethlans_worker_agent.cards.identity import APPLE_GPU_KEY, card_key, key_sort_value
 from sethlans_worker_agent.cards.in_use import record_of
 from sethlans_worker_agent.config_store import ConfigReadError
+from sethlans_worker_agent.identity import name_request
 from sethlans_worker_agent.setup_cli.stdio import CliError
 from sethlans_worker_agent.web_ui import password_rules
 
@@ -89,6 +90,17 @@ def manager_name(request: dict) -> Optional[str]:
     if not isinstance(value, str) or len(value) > MAX_NAME or not value.isprintable():
         raise CliError('bad_input', f"manager_name must be printable text of at most {MAX_NAME} characters.")
     return value
+
+
+def worker_name(request: dict) -> Optional[str]:
+    """The requested worker name, cleaned by WM-NM-3's rule, or ``None`` (``name`` null or left out)."""
+    value = request.get('name')
+    if value is None:
+        return None
+    try:
+        return name_request.check_name(value)
+    except name_request.NameRequestError as refused:
+        raise CliError('bad_input', f"name is not allowed: {refused}")
 
 
 def compute_section(strict: bool = True):

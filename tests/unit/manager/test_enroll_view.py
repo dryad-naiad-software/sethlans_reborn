@@ -132,7 +132,7 @@ class TestHappyPath:
         payload = data["payload"]
         assert set(payload.keys()) == {
             "api_token_ct", "api_token_nonce", "cert_fingerprint",
-            "manager_id", "nonce", "status", "worker_uuid", "name",
+            "manager_id", "nonce", "status", "worker_uuid", "name", "token_wrapped",
         }
         assert payload["status"] == "pending"  # WM-ENR-2: a new worker waits for approval
         assert payload["nonce"] == body["nonce"]

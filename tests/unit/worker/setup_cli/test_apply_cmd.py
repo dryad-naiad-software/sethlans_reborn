@@ -49,6 +49,7 @@ def world(monkeypatch, mocker):
     """The collaborators of ``apply_cmd.run``; returns the mocks a test inspects."""
     monkeypatch.delenv(unreal_switch.ENV_VAR, raising=False)
     monkeypatch.setattr(apply_cmd.socket, 'gethostname', lambda: 'render-node')
+    monkeypatch.setattr(apply_cmd.time, 'sleep', lambda seconds: None)  # the token save's back-off never sleeps
     monkeypatch.setattr(cards_cmd, 'probe', lambda: inv(xt_03(), xt_23()))
     monkeypatch.setattr(password_hash, 'make', lambda password: 'HASH-OF-NEW')
     mocks = mocker.MagicMock()
@@ -69,23 +70,56 @@ class TestSuccess:
         apply_cmd.run(_request())
         assert world.enroll.call_args.args[3] == 'B-ro-PC'
 
-    def test_enrolls_then_writes_everything_in_one_set_many(self, world):
-        """FR-WK-1: checks, then enrollment, then exactly one ``set_many``; the result cache is cleared (FR-SEC-8)."""
+    def test_enrolls_then_saves_the_enrollment_first_and_the_rest_after(self, world):
+        """FR-WK-1, WM-PA-5: checks, then enrollment; the issued token is saved on its own, guarded by the token
+        that was sent; the choice and password follow in a second write with the revision check. FR-SEC-8."""
         answer = apply_cmd.run(_request())
 
         assert answer == {'enrolled': True, 'manager_id': MANAGER_ID, 'manager_name': 'Studio',
                           'cert_fingerprint': FINGERPRINT, 'status': None}
         world.enroll.assert_called_once_with('manager.example', 8080, KEY, 'render-node', 'Studio')
-        [(pairs,), _kwargs] = world.set_many.call_args
-        assert world.set_many.call_count == 1
-        assert pairs == [
+        assert world.set_many.call_count == 2
+        first, second = world.set_many.call_args_list
+        assert first.args[0] == ENROLL_PAIRS and first.kwargs['expect'] is None
+        assert second.args[0] == [
             ('compute.method', 'gpu'), ('compute.gpu_mode', 'split'), ('compute.cards', [record_of(xt_23())]),
             ('compute.known', [KEY_XT_03, KEY_XT_23]), ('compute.revision', 1),
-            ('unreal.enabled', True), ('worker.ui_password_hash', 'HASH-OF-NEW'), *ENROLL_PAIRS,
+            ('unreal.enabled', True), ('worker.ui_password_hash', 'HASH-OF-NEW'),
         ]
-        check = _kwargs['expect']['compute.revision']  # chunk 4 review: compare-and-set on the revision read
+        check = second.kwargs['expect']['compute.revision']  # compare-and-set on the revision read
         assert check(0) is True and check(1) is False
         world.clear_cache.assert_called_once_with()
+
+    def test_a_card_choice_that_moved_loses_only_the_card_choice(self, world):
+        """WM-PA-5 (B1): the token was issued once and is saved first; a later card_changed does not lose it."""
+        world.set_many.side_effect = [None, config_store.ConfigChangedError('compute.revision', 5)]
+        with pytest.raises(CliError) as caught:
+            apply_cmd.run(_request())
+        assert caught.value.code == 'card_changed' and 'rest of the settings' in str(caught.value)
+        assert world.set_many.call_args_list[0].args[0] == ENROLL_PAIRS
+
+    def test_the_token_save_is_tried_again_after_a_lock_timeout(self, world):
+        """WM-PA-5: a lost save after a proof re-enrollment means a 409 next time, so a busy lock or disk error
+        is retried (waits injected, none slept); three failures are ``save_failed``."""
+        waits = []
+        world.set_many.side_effect = [config_store.ConfigLockTimeoutError('busy'), OSError('disk'), None]
+        apply_cmd._save_enrollment({}, list(ENROLL_PAIRS), wait=waits.append)
+        assert waits == [0, 1, 3] and world.set_many.call_count == 3
+        world.set_many.side_effect = config_store.ConfigLockTimeoutError('busy')
+        with pytest.raises(CliError) as caught:
+            apply_cmd._save_enrollment({}, list(ENROLL_PAIRS), wait=waits.append)
+        assert caught.value.code == 'save_failed'
+
+    def test_a_newer_token_saved_meanwhile_is_kept(self, world):
+        """WM-PA-5: an answer that replaced a token the manager did not know is saved only while that token is
+        still the saved one; otherwise the newer one stays and the command says so."""
+        world.enroll.return_value = ({'manager_id': MANAGER_ID, 'cert_fingerprint': FINGERPRINT,
+                                      'token_unrecognised': True, 'replaced_token': 'old'}, list(ENROLL_PAIRS))
+        world.set_many.side_effect = config_store.ConfigChangedError('manager.api_token', 'newer')
+        with pytest.raises(CliError) as caught:
+            apply_cmd.run(_request())
+        assert caught.value.code == 'token_changed'
+        assert world.set_many.call_count == 1
 
     @pytest.mark.parametrize('sent, shown', [('pending', 'pending'), (_DROP, None)], ids=['status-sent', 'no-status'])
     def test_status_of_the_enroll_answer_is_passed_through_or_null(self, world, sent, shown):
@@ -225,3 +259,36 @@ class TestNoSecretsOut:
         for secret in (PASSWORD, KEY):
             assert secret not in out and secret not in caplog.text
             assert all(secret not in str(r.args) for r in caplog.records)
+
+
+class TestWorkerName:
+    """WM-NM-5: the setup page's name becomes a name request, only when it differs, before the worker enrolls."""
+
+    def test_a_different_name_is_requested_before_the_enrollment(self, world):
+        """WM-NM-5: seq 1, written first, so the enrollment that follows carries it."""
+        order = []
+        world.enroll.side_effect = lambda *args: order.append([c.args[0] for c in world.set_many.call_args_list]) or (
+            {'api_token': 't', 'cert_fingerprint': FINGERPRINT, 'manager_id': MANAGER_ID}, list(ENROLL_PAIRS))
+        apply_cmd.run(_request(name='  Render   01 '))
+        assert order == [[[('name_request', {'seq': 1, 'name': 'Render 01'}), ('name_request_last_seq', 1)]]]
+        assert world.set_many.call_count == 3  # request, enrollment, rest
+
+    @pytest.mark.parametrize('stored_name, name', [(None, 'render-node'), ('Studio', 'Studio'), (None, _DROP)],
+                             ids=['the-hostname', 'the-stored-name', 'no-name'])
+    def test_the_name_already_known_writes_no_request(self, world, stored_name, name):
+        """WM-NM-5: the hostname when there is no worker_name, else the stored name, or none sent: no request."""
+        if stored_name:
+            path = config_store.user_config_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(json.dumps({'worker_name': stored_name}), encoding='utf-8')
+        apply_cmd.run(_request(name=name))
+        assert world.set_many.call_count == 2  # enrollment, rest: no request
+
+    @pytest.mark.parametrize('name', ['x' * 64, 'Zoë', '', 7])
+    def test_a_name_that_breaks_the_rule_is_refused_before_anything_is_sent(self, world, name):
+        """WM-NM-3: bad_input from the same check as the setup page; no request, no enrollment, no write."""
+        with pytest.raises(CliError) as caught:
+            apply_cmd.run(_request(name=name))
+        assert caught.value.code == 'bad_input'
+        world.enroll.assert_not_called()
+        world.set_many.assert_not_called()

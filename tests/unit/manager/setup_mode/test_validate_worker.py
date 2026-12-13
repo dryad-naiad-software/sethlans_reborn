@@ -7,6 +7,8 @@
 """
 import pytest
 
+from shared.worker_names import NAME_RULE_MESSAGE
+
 from sethlans_manager.setup_mode import fields, validate_worker, worker_cli
 from sethlans_manager.setup_mode.validate_worker import EDGE_SPACE, NO_CARD, NOT_ENROLLED, NOT_SENDABLE, URL_SHAPE
 from tests.unit.manager.setup_mode._helpers import GOOD_PASSWORD, answers
@@ -165,6 +167,22 @@ class TestWorkerSection:
         """FR-WZ-6: Django's configured validators, with an unsaved User named after this computer."""
         found, _payload = _worker({"compute": "cpu", "ui_password": password}, _cards_answer(password_set=False))
         assert message in found["worker.ui_password"]
+
+    @pytest.mark.parametrize("name, errors, sent", [
+        ("Render 01", {}, "Render 01"),
+        ("  Render   01 ", {}, "Render 01"),
+        ("", {}, None),
+        (None, {}, None),
+        ("bad/name", {"worker.name": [NAME_RULE_MESSAGE]}, None),
+        ("...", {"worker.name": [NAME_RULE_MESSAGE]}, None),
+        (7, {"worker.name": ["The worker name must be text."]}, None),
+    ], ids=["plain", "tidied", "blank_sends_none", "null_sends_none", "outside_character", "dots_only", "not_text"])
+    def test_worker_name(self, fake_net, name, errors, sent):
+        """WM-NM-3 / WM-NM-5: the Worker name is checked by the name rule and sent cleaned; blank sends none."""
+        found, payload = _worker({"compute": "cpu", "name": name})
+        assert found == errors
+        if not errors:
+            assert payload.get("name") == sent
 
 
 class TestManagerUrl:

@@ -19,10 +19,12 @@ from django.contrib.auth import get_user_model
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
+from tests.unit.manager._enroll_body import machine_id_for
 from workers.models import Worker
 from workers.services.auto_enroll import auto_enroll_local_worker
 
-from .conftest import enroll_body, reply_token
+from .conftest import reply_token
+from .enroll_helpers import enroll_body, unwrap_reply_token
 from .token_admin_helpers import (
     CSRF_URL,
     ENROLL_URL,
@@ -180,12 +182,14 @@ def _assert_plain_worker_user(user):
 class TestEnrollmentSkipsPrivilegedUsername:
     """Enrolling hostname X never yields a token for operator ``worker_X`` (a new user is ``worker_<uuid hex>``)."""
 
-    def _enroll(self, key):
+    def _enroll(self, key, old=None):
+        """Enroll; a machine that holds a token (*old*) sends its token proof and unwraps the answer (WM-ID-3)."""
         resp = APIClient().post(
-            ENROLL_URL, enroll_body(key, 'victim-host'), format='json',
+            ENROLL_URL, enroll_body(key, 'victim-host', token=old), format='json',
         )
         assert resp.status_code == 200
-        return Token.objects.get(key=reply_token(resp.json(), key))
+        text = reply_token(resp.json(), key) if old is None else unwrap_reply_token(resp.json(), old, key)
+        return Token.objects.get(key=text)
 
     @pytest.mark.parametrize('kind', ['staff', 'superuser', 'password'])
     def test_enroll_uses_suffixed_user(self, seeded_enrollment_key, kind):
@@ -213,7 +217,7 @@ class TestEnrollmentSkipsPrivilegedUsername:
         """WM-ENR-2: a re-enrolling worker reuses its own worker user."""
         _make_operator('staff')
         first = self._enroll(seeded_enrollment_key)
-        second = self._enroll(seeded_enrollment_key)
+        second = self._enroll(seeded_enrollment_key, old=first.key)
 
         assert second.user_id == first.user_id
         assert User.objects.filter(
@@ -224,7 +228,7 @@ class TestEnrollmentSkipsPrivilegedUsername:
         """WM-ENR-3: auto-enroll creates a plain worker user."""
         _make_operator('staff')
 
-        envelope = auto_enroll_local_worker(hostname='victim-host')
+        envelope = auto_enroll_local_worker(hostname='victim-host', machine_id=machine_id_for('victim-host'))
 
         token = Token.objects.get(key=envelope['api_token'])
         _assert_plain_worker_user(token.user)

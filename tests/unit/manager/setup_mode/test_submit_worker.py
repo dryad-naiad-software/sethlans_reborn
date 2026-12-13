@@ -36,12 +36,24 @@ class TestFailure:
         ("manager_not_ready", "manager.url"),
         ("card_changed", "worker.cards"),
         ("card_held", "worker.cards"),
-        ("config_unreadable", "non_field_errors"),
     ])
     def test_refusal_is_400_on_its_field(self, code, field):
         """FR-WZ-2 / OQ-7: a refusal the person can fix is a 400 on the field it points at."""
         assert worker_outcome.failure(_refused(code)) == (400, {
             "error": code, "message": f"{code} text", "fields": {field: [f"{code} text"]}})
+
+    @pytest.mark.parametrize("code, field", [
+        ("already_enrolled", "manager.url"),
+        ("config_unreadable", "non_field_errors"),
+        ("token_changed", "non_field_errors"),
+    ])
+    def test_enrollment_and_identity_codes_get_the_managers_own_clear_message(self, code, field):
+        """WM-ID-3 / WM-PA-4 / WM-ID-1: the setup page shows one clear sentence, whatever text the worker wrote."""
+        status, body = worker_outcome.failure(_refused(code))
+
+        message = worker_outcome.MESSAGE_BY_CODE[code]
+        assert (status, body) == (400, {"error": code, "message": message, "fields": {field: [message]}})
+        assert "text" not in message
 
     @pytest.mark.parametrize("code", [worker_cli.FAILED, worker_cli.TIMED_OUT, worker_cli.UNAVAILABLE,
                                       worker_cli.BAD_ANSWER])
