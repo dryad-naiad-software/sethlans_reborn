@@ -134,7 +134,9 @@ def test_a_cancel_line_on_stdin_cancels(child):
 
 def test_end_of_file_on_stdin_cancels(child):
     """UP-SND-3: the editor closed or crashed (the OS closed the pipe): the action is cancelled."""
-    run = child({'x': _blocker(_Started())})
+    started = _Started()
+    run = child({'x': _blocker(started)})
+    assert started.entered.wait(WAIT)  # the request line was read, so closing now is end-of-file during the action
     run.close_stdin()
     assert run.finish()['state'] == "cancelled"
 
