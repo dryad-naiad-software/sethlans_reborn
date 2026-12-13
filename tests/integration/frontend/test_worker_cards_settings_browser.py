@@ -13,6 +13,7 @@ the OS card probe and the cached Blender list are fake.
 """
 
 import pytest
+from playwright.sync_api import expect
 
 from sethlans_worker_agent.capacity import rebuild
 
@@ -89,7 +90,8 @@ def test_settings_save_with_bearer_password_writes_config_json(page, worker_ui):
     # The page reloads the saved choice; a second save goes on from the new revision.
     page.wait_for_function("document.getElementById('gc-save').disabled === false")
     assert ui.card_box(page, 'gc-items', HIP_1).is_checked() and page.is_checked('#gc-combine')
-    assert not page.locator('#gc-notices').is_visible()
+    # #498: the page is still reloading the saved choice, so wait for the notices to hide.
+    expect(page.locator('#gc-notices')).to_be_hidden()
     assert errors == []
 
 
