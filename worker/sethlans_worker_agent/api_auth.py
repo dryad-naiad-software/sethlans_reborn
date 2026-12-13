@@ -25,6 +25,7 @@ from typing import Optional, Dict, Any
 import requests
 
 from sethlans_worker_agent import config
+from sethlans_worker_agent.identity import token_drop
 
 logger = logging.getLogger(__name__)
 
@@ -125,11 +126,14 @@ def send_authenticated_heartbeat(
         The response JSON dict on success, or None on failure.
     """
     heartbeat_url = f"{config.MANAGER_API_URL}heartbeat/"
+    sent_token = config.API_TOKEN
     try:
         response = retry_func(
             'post', heartbeat_url,
             json=payload, headers=get_auth_headers(), timeout=5
         )
+        if response.status_code == 401:
+            token_drop.drop_failed_token(sent_token)  # WM-PA-5: only a heartbeat 401 drops the token
         if response.status_code == 403:
             # Logged here with the manager's reason; skip the generic
             # handle_auth_response() warning so a 403 logs once.

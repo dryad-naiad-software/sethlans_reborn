@@ -6,7 +6,7 @@
 Unit tests for ``manager/workers/services/auto_enroll.py``.
 
 Covers:
-  - ``auto_enroll_local_worker()`` — happy path, RuntimeError guards,
+  - ``_auto_enroll()`` — happy path, RuntimeError guards,
     hostname defaulting, ORM side effects (Worker/User/Token creation),
     manager_url construction from the settings file (``sethlans.ini``).
 """
@@ -23,6 +23,13 @@ from workers.services.auto_enroll import auto_enroll_local_worker
 FAKE_MANAGER_ID = "test-mgr-uuid-0001"
 FAKE_FINGERPRINT = "bb" * 32
 FAKE_HOSTNAME = "test-render-box"
+MACHINE_ID = "8f14e45f-ceea-4672-9a2b-7c3d1e0f5a6b"
+
+
+def _auto_enroll(*args, **kwargs):
+    """``auto_enroll_local_worker`` for this computer's machine id (WM-ENR-3)."""
+    kwargs.setdefault("machine_id", MACHINE_ID)
+    return auto_enroll_local_worker(*args, **kwargs)
 
 
 # ---- Fixtures -------------------------------------------------------------
@@ -82,20 +89,20 @@ class TestRuntimeGuards:
     def test_raises_when_manager_id_is_none(self):
         runtime_state.manager_id = None
         with pytest.raises(RuntimeError, match="manager_id is None"):
-            auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+            _auto_enroll(hostname=FAKE_HOSTNAME)
 
     def test_raises_when_cert_fingerprint_is_none(self):
         runtime_state.cert_fingerprint = None
         with pytest.raises(
             RuntimeError, match="cert_fingerprint.*None",
         ):
-            auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+            _auto_enroll(hostname=FAKE_HOSTNAME)
 
     def test_manager_id_checked_before_fingerprint(self):
         runtime_state.manager_id = None
         runtime_state.cert_fingerprint = None
         with pytest.raises(RuntimeError, match="manager_id"):
-            auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+            _auto_enroll(hostname=FAKE_HOSTNAME)
 
 
 # ---- Happy path -----------------------------------------------------------
@@ -105,31 +112,31 @@ class TestRuntimeGuards:
 class TestHappyPath:
 
     def test_returns_dict_with_expected_keys(self, no_manager_ini):
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert set(result.keys()) == {
             "api_token", "cert_fingerprint", "manager_id",
-            "manager_url", "hostname",
+            "manager_url", "hostname", "worker_uuid", "name",
         }
 
     def test_cert_fingerprint_matches_runtime(self, no_manager_ini):
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert result["cert_fingerprint"] == FAKE_FINGERPRINT
 
     def test_manager_id_matches_runtime(self, no_manager_ini):
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert result["manager_id"] == FAKE_MANAGER_ID
 
     def test_hostname_returned(self, no_manager_ini):
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert result["hostname"] == FAKE_HOSTNAME
 
     def test_api_token_is_nonempty_string(self, no_manager_ini):
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert isinstance(result["api_token"], str)
         assert len(result["api_token"]) > 0
 
     def test_api_token_is_40_chars(self, no_manager_ini):
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert len(result["api_token"]) == 40
 
 
@@ -146,13 +153,13 @@ class TestHostnameDefault:
             "workers.services.auto_enroll.socket.gethostname",
             return_value="auto-detected-host",
         )
-        result = auto_enroll_local_worker(hostname=None)
+        result = _auto_enroll(hostname=None)
         assert result["hostname"] == "auto-detected-host"
 
     def test_explicit_hostname_overrides_default(
         self, no_manager_ini,
     ):
-        result = auto_enroll_local_worker(hostname="explicit-host")
+        result = _auto_enroll(hostname="explicit-host")
         assert result["hostname"] == "explicit-host"
 
 
@@ -163,36 +170,36 @@ class TestHostnameDefault:
 class TestOrmSideEffects:
 
     def test_creates_worker_row(self, no_manager_ini):
-        auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        _auto_enroll(hostname=FAKE_HOSTNAME)
         assert Worker.objects.filter(
             hostname=FAKE_HOSTNAME,
         ).exists()
 
     def test_worker_is_accepted(self, no_manager_ini):
         """WM-ENR-3: the local worker is accepted at creation."""
-        auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        _auto_enroll(hostname=FAKE_HOSTNAME)
         worker = Worker.objects.get(hostname=FAKE_HOSTNAME)
         assert worker.approval == "accepted"  # WM-ENR-3: the local worker is accepted at creation
 
     def test_worker_has_user(self, no_manager_ini):
-        auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        _auto_enroll(hostname=FAKE_HOSTNAME)
         worker = Worker.objects.get(hostname=FAKE_HOSTNAME)
         assert worker.user is not None
         assert worker.user.username == f"worker_{worker.uuid.hex}"  # WM-NM-2
 
     def test_creates_drf_token(self, no_manager_ini):
         from rest_framework.authtoken.models import Token
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert Token.objects.filter(key=result["api_token"]).exists()
 
     def test_worker_user_has_unusable_password(self, no_manager_ini):
-        auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        _auto_enroll(hostname=FAKE_HOSTNAME)
         worker = Worker.objects.get(hostname=FAKE_HOSTNAME)
         assert worker.user.has_usable_password() is False
 
     def test_idempotent_reuses_existing_worker(self, no_manager_ini):
-        result1 = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
-        result2 = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result1 = _auto_enroll(hostname=FAKE_HOSTNAME)
+        result2 = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert Worker.objects.filter(
             hostname=FAKE_HOSTNAME,
         ).count() == 1
@@ -213,28 +220,28 @@ class TestOrmSideEffects:
 class TestManagerUrl:
 
     def test_uses_loopback_address(self, no_manager_ini):
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert "127.0.0.1" in result["manager_url"]
 
     def test_default_port_8080_without_ini(self, no_manager_ini):
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert result["manager_url"] == "https://127.0.0.1:8080"
 
     def test_reads_port_from_manager_ini(self, manager_ini):
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert result["manager_url"] == "https://127.0.0.1:9090"
 
     def test_url_uses_https_scheme(self, no_manager_ini):
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert result["manager_url"].startswith("https://")
 
     def test_env_port_beats_the_settings_file(self, manager_ini, monkeypatch):
         """#313: ``SETHLANS_MANAGER_PORT`` wins, as at the manager's start."""
         monkeypatch.setenv("SETHLANS_MANAGER_PORT", "8443")
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert result["manager_url"] == "https://127.0.0.1:8443"
 
     def test_env_port_without_a_settings_file(self, no_manager_ini, monkeypatch):
         monkeypatch.setenv("SETHLANS_MANAGER_PORT", "8443")
-        result = auto_enroll_local_worker(hostname=FAKE_HOSTNAME)
+        result = _auto_enroll(hostname=FAKE_HOSTNAME)
         assert result["manager_url"] == "https://127.0.0.1:8443"

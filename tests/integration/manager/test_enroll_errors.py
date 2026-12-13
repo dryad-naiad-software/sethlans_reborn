@@ -29,11 +29,8 @@ from rest_framework.test import APIClient
 from workers.models import Worker
 from workers.views import enroll as enroll_module
 
-from .conftest import (
-    TEST_ENROLLMENT_KEY_CANONICAL,
-    enroll_body,
-    fresh_nonce,
-)
+from .conftest import TEST_ENROLLMENT_KEY_CANONICAL, fresh_nonce
+from .enroll_helpers import enroll_body
 
 ENROLL_URL = '/api/enroll/'
 

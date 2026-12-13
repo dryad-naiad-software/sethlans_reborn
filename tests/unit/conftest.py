@@ -43,6 +43,12 @@ def _isolated_settings_file(monkeypatch, tmp_path):
 
 
 @pytest.fixture(autouse=True)
+def _isolated_worker_identity(isolated_worker_identity):
+    """No unit test writes the real profile's worker ``config.json`` (machine id, uuid, name request, token)."""
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _reset_worker_claim_state():
     reset_worker_claim_state()
     yield

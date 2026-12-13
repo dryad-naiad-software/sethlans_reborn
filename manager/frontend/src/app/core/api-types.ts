@@ -593,7 +593,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description HMAC-bootstrapped worker enrollment with a key proof: the worker sends {hostname, nonce, proof}, never the key.  See development/specs/worker-enrollment.md and development/specs/setup-rebuild.md FR-WK-8. */
+        /** @description HMAC-bootstrapped worker enrollment with a key proof (proof v2): the worker sends {hostname, nonce, proof, machine_id, name, issued_at} (and name_request_seq, token_proof when it has them), never the key.  See development/specs/worker-enrollment.md and development/specs/setup-rebuild.md FR-WK-8. */
         post: operations["enroll_create"];
         delete?: never;
         options?: never;
@@ -2571,6 +2571,11 @@ export interface components {
             hostname?: string[];
             nonce?: string[];
             proof?: string[];
+            machine_id?: string[];
+            name?: string[];
+            name_request_seq?: string[];
+            issued_at?: string[];
+            token_proof?: string[];
             non_field_errors?: string[];
             detail?: string;
         };
@@ -2610,6 +2615,8 @@ export interface components {
             worker_uuid: string;
             /** @description The name the worker joined as (WM-NM-3). */
             name: string;
+            /** @description True when the token is also under the old-token subkey: the plaintext of the envelope is then inner_nonce hex + inner hex (WM-ID-3). */
+            token_wrapped: boolean;
         };
         /** @description Request body for ``POST /api/enroll/``. */
         EnrollmentRequest: {
@@ -2617,8 +2624,24 @@ export interface components {
             hostname: string;
             /** @description 16 random bytes as 32 lowercase hex characters. */
             nonce: string;
-            /** @description Lowercase hex HMAC-SHA256 of nonce + '\n' + hostname under the proof subkey of the enrollment key. */
+            /** @description Lowercase hex HMAC-SHA256 of the six proof lines (nonce, hostname, machine_id, name, issued_at, name_request_seq) under the proof subkey of the enrollment key (proof v2). */
             proof: string;
+            /** @description The worker's machine id: a canonical lowercase hyphenated UUID. */
+            machine_id: string;
+            /** @description The requested worker name (1-63 characters of A-Z, a-z, 0-9, space and . _ ( ) -), or ''. */
+            name: string;
+            /**
+             * Format: int64
+             * @description The name request's sequence number (a JSON integer), absent when none.
+             */
+            name_request_seq?: number;
+            /**
+             * Format: int64
+             * @description UTC seconds when the worker made the request (a JSON integer).
+             */
+            issued_at: number;
+            /** @description Sent only when the worker holds a token: 64 lowercase hex characters (WM-ID-3). A value of another shape counts as no token proof. */
+            token_proof?: string | null;
         };
         ErrorEnvelope: {
             error: {
@@ -5928,7 +5951,7 @@ export interface operations {
                     "application/json": components["schemas"]["EnrollmentBadRequest"];
                 };
             };
-            /** @description Key proof does not match the current key */
+            /** @description Key proof does not match the current key, or the request time is outside the allowed window */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5937,7 +5960,7 @@ export interface operations {
                     "application/json": components["schemas"]["EnrollmentDetail"];
                 };
             };
-            /** @description No free worker name (all suffixes taken) */
+            /** @description No free worker name (all suffixes taken), or this worker is already enrolled and sent no valid token proof */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -5946,7 +5969,7 @@ export interface operations {
                     "application/json": components["schemas"]["EnrollmentDetail"];
                 };
             };
-            /** @description Rate-limited */
+            /** @description Rate-limited, too many workers waiting for approval, or too many new workers from this address */
             429: {
                 headers: {
                     [name: string]: unknown;

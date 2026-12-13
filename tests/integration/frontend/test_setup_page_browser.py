@@ -17,6 +17,7 @@ import re
 import pytest
 from playwright.sync_api import expect
 
+from sethlans_manager.setup_mode.worker_form import default_worker_name
 from tests.integration.manager.setup_mode.conftest import data_root  # noqa: F401
 from tests.integration.manager.setup_mode.setup_process import EXIT_SAVED
 
@@ -85,7 +86,8 @@ def test_manager_mode_sections_and_restarting_finish(browser, tmp_path, data_roo
 def test_manager_worker_mode_cards_and_worker_payload(browser, tmp_path, data_root):  # noqa: F811
     """FR-WZ-4 (worker-card-selection O1, O10), FR-WK-2, FR-SEC-6: the fake's cards are listed
     unticked, Combine appears with two ticked, the submit sends the worker payload to
-    --setup-apply and no password reaches setup mode's logs."""
+    --setup-apply and no password reaches setup mode's logs. WM-NM-5: the payload carries the
+    prefilled worker name the page sent back (the form's own default, which depends on the host)."""
     with sp.setup_server(tmp_path) as (proc, fake), sp.phone_page(browser) as page:
         sp.open_form(page, proc, 'Manager and worker')
         card_a = page.get_by_role('checkbox', name=re.compile(sp.CARD_A['name']))
@@ -109,7 +111,8 @@ def test_manager_worker_mode_cards_and_worker_payload(browser, tmp_path, data_ro
         assert _saved_mode(proc) == 'manager_worker'
         [payload] = fake.applied()
         assert payload == {'compute': 'gpu', 'cards': [sp.CARD_A['address'], sp.CARD_B['address']],
-                           'combine': True, 'unreal_enabled': False, 'ui_password': sp.WORKER_PASSWORD}
+                           'combine': True, 'unreal_enabled': False, 'ui_password': sp.WORKER_PASSWORD,
+                           'name': default_worker_name({})}
         logged = sp.logs_and_console(proc)
         assert sp.WORKER_PASSWORD not in logged
         assert sp.ADMIN_PASSWORD not in logged

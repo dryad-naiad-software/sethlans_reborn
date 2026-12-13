@@ -118,3 +118,34 @@ class TestDeriveSigningSubkey:
             digest_size=32,
         ).digest()
         assert alt.hex() != TEST_VECTOR_SUBKEY_HEX
+
+
+# ---------------------------------------------------------------------------
+# WM-ID-2 / WM-ID-3: proof v2, token proof and the old-token subkey. The same
+# vectors are pinned in the manager's tests (tests/unit/manager/test_enrollment_key.py).
+# ---------------------------------------------------------------------------
+
+V2_KEY = "0123456789ABCDEF"
+V2_TOKEN = "0123456789abcdef0123456789abcdef01234567"
+V2_NONCE = "00112233445566778899aabbccddeeff"
+V2_MACHINE = "8f14e45f-ceea-4672-9a2b-7c3d1e0f5a6b"
+V2_ISSUED_AT = 1767225600
+
+
+@pytest.mark.parametrize("name, seq, proof, token_proof", [
+    ("Render 01", 3, "e951ab94f1cb67e54cd0b51bfcf25c8f1a35a5445527cc2682f7cc7ee7e97030",
+     "106c403f0f59443ea048b576ab5005400dfd470345e24dcaa4ece1e9b2a049a6"),
+    ("", None, "f3533604afe37c5584c003f314d715a4f732c60957c1162835bc628d95995c82",
+     "740aa86a7e540946f616bf3d97cb1fd33a8f384b12a153382481067df798061c"),
+], ids=["with-name-and-seq", "no-request"])
+def test_proof_v2_and_token_proof_vectors(name, seq, proof, token_proof):
+    """WM-ID-2, WM-ID-3: the six lines (empty name and seq when none) give the shared proof and token proof."""
+    message = enrollment_key.proof_message(V2_NONCE, "render-01", V2_MACHINE, name, V2_ISSUED_AT, seq)
+    assert enrollment_key.compute_proof(V2_KEY, message) == proof
+    assert enrollment_key.compute_token_proof(V2_TOKEN, message) == token_proof
+
+
+def test_retok_subkey_vector():
+    """WM-ID-3: the old-token subkey is BLAKE2b with its own 16-byte personalization."""
+    assert enrollment_key.derive_retok_subkey(V2_TOKEN).hex() == (
+        "a105bb365fc49f4a002ffbc30761be1925acdc122f9756ef0ae0b6623247a23b")

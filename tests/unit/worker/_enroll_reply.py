@@ -21,11 +21,16 @@ from unittest.mock import MagicMock
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from sethlans_worker_agent import enrollment_key
+from sethlans_worker_agent.identity.snapshot import Snapshot
 
 KEY = "4F9XK2PBQ7M3N8RT"
 TOKEN = "0123456789abcdef0123456789abcdef01234567"   # DRF token shape
 MANAGER_ID = "11111111-1111-1111-1111-111111111111"
 TOKEN_NONCE = "00112233445566778899aabb"              # 12 bytes
+NEW_TOKEN = "fedcba9876543210fedcba9876543210fedcba98"
+MACHINE_ID = "8f14e45f-ceea-4672-9a2b-7c3d1e0f5a6b"
+UUID = "3f2b8c1e-5d4a-4e6f-9a7b-1c2d3e4f5a6b"
+SNAP = Snapshot(machine_id=MACHINE_ID, request=None, worker_uuid=None, worker_name=None, token=None)
 PEER_DER = b"0\x82fake-der-certificate"
 PEER_FP = hashlib.sha256(PEER_DER).hexdigest()
 
@@ -67,3 +72,18 @@ def response(envelope, der=PEER_DER, status=200):
     resp.json.return_value = envelope
     resp.peer_cert_der = der
     return resp
+
+
+def wrap(new_token: str, nonce: str, old_token: str = TOKEN, inner_nonce: bytes = bytes(range(12)),
+         manager_id: str = MANAGER_ID) -> str:
+    """The text the manager encrypts in place of the token for a worker that proved its old one (WM-ID-3)."""
+    inner = AESGCM(enrollment_key.derive_retok_subkey(old_token)).encrypt(
+        inner_nonce, new_token.encode(), (nonce + "\n" + manager_id).encode("utf-8"))
+    return inner_nonce.hex() + inner.hex()
+
+
+def wrapped_envelope(nonce: str, new_token: str = NEW_TOKEN, old_token: str = TOKEN, **overrides) -> dict:
+    """A signed answer whose token is under the old-token key (``token_wrapped`` true) and carries ``UUID``."""
+    payload = payload_for(nonce, token=wrap(new_token, nonce, old_token), token_wrapped=True, worker_uuid=UUID,
+                          **overrides)
+    return {"payload": payload, "signature": sign(payload)}

@@ -13,7 +13,9 @@ answers are copied field by field with type checks, never passed through:
 
 * ``cards``: this machine's graphics cards (``worker-card-selection.md`` O1);
 * ``worker``: the worker's saved choice, or the defaults (method ``cpu``,
-  no card ticked), an empty ``ui_password`` and ``ui_password_set``;
+  no card ticked), an empty ``ui_password`` and ``ui_password_set``, and the
+  worker's ``name``: its last known name (``worker_name``) or else one made
+  from this computer's hostname (WM-NM-5);
 * ``managers``: at most 32 announcements from the network, with control
   characters taken out of the text and a ready ``url``;
 * ``enrollment``: the manager this worker is enrolled with,
@@ -31,7 +33,10 @@ import threading
 import time
 from typing import Callable, Optional
 
-from sethlans_manager.setup_mode import worker_cli
+from shared.hostnames import clean_hostname
+from shared.worker_names import clean_worker_name, name_from_hostname
+
+from sethlans_manager.setup_mode import net, worker_cli
 from sethlans_manager.setup_mode.clean import clean_text
 
 logger = logging.getLogger(__name__)
@@ -99,6 +104,12 @@ def _enrollment(raw) -> Optional[dict]:
     }
 
 
+def default_worker_name(answer: dict) -> str:
+    """The worker's name for the form: ``worker_name`` of the answer when it passes WM-NM-3, else from the hostname."""
+    known = clean_worker_name(answer.get("worker_name"))
+    return known if known is not None else name_from_hostname(clean_hostname(net.hostname()))
+
+
 def saved_worker(answer: dict) -> dict:
     """The worker section's earlier values from a ``--setup-cards`` answer (no secret)."""
     saved = answer.get("saved") if isinstance(answer.get("saved"), dict) else {}
@@ -109,6 +120,7 @@ def saved_worker(answer: dict) -> dict:
         "cards": [clean_text(item, 32) for item in cards if isinstance(item, str)][:MAX_CARDS],
         "combine": _bool(saved.get("combine")),
         "unreal_enabled": _bool(answer.get("unreal_enabled")),
+        "name": default_worker_name(answer),
         "ui_password": "",
         "ui_password_set": _bool(answer.get("ui_password_set")),
         "compute_env_override": _bool(saved.get("env_override")),

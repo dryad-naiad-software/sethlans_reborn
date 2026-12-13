@@ -402,6 +402,7 @@ For unattended / Docker deployments, set environment variables instead. With `SE
 | `SETHLANS_MANAGER_HOST` | Manager hostname / IP |
 | `SETHLANS_MANAGER_PORT` | Manager port |
 | `SETHLANS_WORKER_ENROLLMENT_KEY` | Shared enrollment key |
+| `SETHLANS_WORKER_NAME` | Name this worker asks for at its first enrollment only (1-63 letters, digits, spaces and `. _ ( ) -`); a later rename is never undone. A value that breaks the rule stops the worker |
 | `SETHLANS_WORKER_UI_PASSWORD_FILE` | File holding the worker page password, on one line. There is no default password: with none set, the page's control actions are refused |
 
 The Blender scene cache (see [Scene uploads](#scene-uploads)) has four settings, section `scenes` of the worker's config, each overridden by `SETHLANS_SCENES_<KEY>`. They are read at start, so a change needs a worker restart; a value out of range or not a whole number falls back to its default with a warning.

@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from workers.models import Notification, Worker
 from workers.views import heartbeat_worker_state
+from workers.services import name_requests
 
 from .token_admin_helpers import HEARTBEAT_URL
 
@@ -99,7 +100,7 @@ class TestRenamedAlertRace:
             return result
         monkeypatch.setattr(Notification.objects, 'filter', acknowledge_after_the_read)
 
-        heartbeat_worker_state._raise_renamed_alert(worker, 'b', 'c')
+        name_requests.raise_renamed_alert(worker, 'b', 'c')
 
         monkeypatch.undo()
         first.refresh_from_db()

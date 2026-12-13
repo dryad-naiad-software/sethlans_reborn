@@ -18,9 +18,11 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from workers.models import Worker
+from tests.unit.manager._enroll_body import machine_id_for
 from workers.services.auto_enroll import auto_enroll_local_worker
 
-from .conftest import enroll_body, reply_token
+from .conftest import reply_token
+from .enroll_helpers import enroll_body
 from .heartbeat_binding_helpers import (
     ENROLL_URL,
     FULL_REGISTRATION,
@@ -204,7 +206,7 @@ class TestLegitimateFlowsStillWork:
     def test_auto_enrolled_local_worker_can_register(
         self, ready_runtime_state, default_version,
     ):
-        envelope = auto_enroll_local_worker(hostname='local-host')
+        envelope = auto_enroll_local_worker(hostname='local-host', machine_id=machine_id_for('local-host'))
         client = APIClient()
         client.credentials(
             HTTP_AUTHORIZATION=f"Token {envelope['api_token']}",

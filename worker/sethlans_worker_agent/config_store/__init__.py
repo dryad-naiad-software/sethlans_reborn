@@ -95,6 +95,20 @@ def load() -> dict:
     return deep_merge(system_cfg, user_cfg)
 
 
+def _read_user_strict() -> dict:
+    """The per-user file's object ({} when missing); ``ConfigReadError`` when it exists but cannot be used."""
+    path = user_config_path()
+    try:
+        user_cfg = parse_json_file(path)
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError, RecursionError) as error:  # ValueError: JSONDecodeError, UnicodeDecodeError
+        raise ConfigReadError(f"could not read {path.name}: {error}") from error
+    if not isinstance(user_cfg, dict):
+        raise ConfigReadError(f"{path.name} does not hold a JSON object")
+    return user_cfg
+
+
 def load_strict() -> dict:
     """As ``load``, but a per-user file that cannot be read or parsed raises ``ConfigReadError``.
 
@@ -102,15 +116,7 @@ def load_strict() -> dict:
     reader can meet a file that is being replaced; callers that must not act
     on defaults then skip their pass or refuse their write.
     """
-    path = user_config_path()
-    try:
-        user_cfg = parse_json_file(path)
-    except FileNotFoundError:
-        user_cfg = {}
-    except (OSError, ValueError, RecursionError) as error:  # ValueError: JSONDecodeError, UnicodeDecodeError
-        raise ConfigReadError(f"could not read {path.name}: {error}") from error
-    if not isinstance(user_cfg, dict):
-        raise ConfigReadError(f"{path.name} does not hold a JSON object")
+    user_cfg = _read_user_strict()
     return deep_merge(load_system_config(), user_cfg)
 
 
@@ -171,7 +177,9 @@ def set_many(pairs, expect: Optional[Mapping[str, Callable[[Any], bool]]] = None
     ``expect`` (compare-and-set) maps dotted keys to checks: inside both
     locks, after the file is read again, each check gets the stored value
     as ``load`` merges it (``None`` when missing); one returning false raises
-    ``ConfigChangedError`` and nothing is written.
+    ``ConfigChangedError`` and nothing is written. The file is read strictly: one
+    that exists but cannot be read or parsed raises ``ConfigReadError`` and is
+    never overwritten.
     """
     pairs = list(pairs)
     resolved = [(_split_dotted(k), v) for k, v in pairs]
@@ -180,7 +188,7 @@ def set_many(pairs, expect: Optional[Mapping[str, Callable[[Any], bool]]] = None
     logger.debug("config_store.set_many keys=%s", keys_only)
     with _config_lock:
         with CrossProcessLock(lockfile_path()):
-            current = read_json_file(user_config_path())
+            current = _read_user_strict()
             merged = deep_merge(load_system_config(), current) if checks else current
             for dotted, parts, check in checks:
                 stored = _get_nested(merged, parts, None)

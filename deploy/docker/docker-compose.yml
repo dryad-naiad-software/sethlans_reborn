@@ -104,6 +104,8 @@ services:
       - SETHLANS_MANAGER_PORT=${SETHLANS_MANAGER_PORT:-8080}
       # Enrollment key for unattended registration
       - SETHLANS_WORKER_ENROLLMENT_KEY=${SETHLANS_WORKER_ENROLLMENT_KEY:-}
+      # The name this worker asks for at its first enrollment only (optional)
+      - SETHLANS_WORKER_NAME=${SETHLANS_WORKER_NAME:-}
       # The worker page password (it guards the control actions on the
       # worker page, port 8081), from the worker_ui_password secret
       # below (the password is never a variable). The worker reads it

@@ -15,6 +15,14 @@ Order, each step only after the one before it passed:
      certificate seen on the enroll connection (relay check).
   5. AES-GCM decryption of the API token under ``derive_token_subkey`` with
      ``nonce + "\\n" + manager_id`` as associated data.
+  6. A worker that sent a ``token_proof`` (WM-ID-3) and gets ``token_wrapped``
+     true needs the decrypted text to open under the old token's
+     ``derive_retok_subkey`` (the real token is inside) and the signed
+     ``worker_uuid`` to be the one it stores; otherwise it refuses the
+     answer: nothing is returned, so nothing is saved. With ``token_wrapped``
+     false the manager did not recognise the token: the answer is a first
+     enrollment (the result carries ``token_unrecognised``) and its uuid is
+     taken even when it differs.
 
 Any failure raises an :class:`~.enrollment_errors.EnrollmentError`
 subclass, and the caller stores nothing. Nothing here logs or puts into an
@@ -31,6 +39,8 @@ from typing import Dict, Optional
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
+from shared.worker_identity import is_canonical_uuid
+from shared.worker_names import is_clean_name
 from sethlans_worker_agent.enrollment_errors import (
     CertificateMismatchError,
     EnrollmentError,
@@ -38,8 +48,10 @@ from sethlans_worker_agent.enrollment_errors import (
     MalformedResponseError,
     NonceMismatchError,
     TokenDecryptError,
+    WorkerIdentityMismatchError,
 )
 from sethlans_worker_agent.enrollment_key import (
+    derive_retok_subkey,
     derive_signing_subkey,
     derive_token_subkey,
 )
@@ -48,7 +60,8 @@ SUPPORTED_PAYLOAD_KEYS = frozenset(
     {"api_token_ct", "api_token_nonce", "cert_fingerprint", "manager_id", "nonce"}
 )
 # Passed through when the manager sends them: ``status`` (FR-WK-5), ``worker_uuid`` and ``name`` (WM-ENR-2).
-OPTIONAL_PAYLOAD_KEYS = frozenset({"status", "worker_uuid", "name"})
+# ``token_wrapped`` (WM-ID-3) is signed too; absent counts as false.
+OPTIONAL_PAYLOAD_KEYS = frozenset({"status", "worker_uuid", "name", "token_wrapped"})
 SUPPORTED_ENVELOPE_KEYS = frozenset({"payload", "signature"})
 
 CERT_MISMATCH_MESSAGE = (
@@ -63,15 +76,7 @@ _FINGERPRINT_RE = re.compile(r"[0-9a-f]{64}")   # manager's get_cert_fingerprint
 _TOKEN_NONCE_RE = re.compile(r"[0-9a-f]{24}")   # 12-byte AES-GCM nonce
 _TOKEN_RE = re.compile(r"[\x21-\x7e]{1,512}")   # visible ASCII: sent in an Authorization header
 _STATUS_RE = re.compile(r"[a-z_]{1,32}")
-_UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")  # canonical lowercase
-_NAME_RE = re.compile(r"[A-Za-z0-9 ._()-]{1,63}")  # WM-NM-3: ASCII only, so no control characters
-
-
-def _name_ok(value) -> bool:
-    """WM-NM-3, the manager's cleaned form: character rule, no run or edge spaces, a char that is not "." or space."""
-    return (isinstance(value, str) and _NAME_RE.fullmatch(value) is not None
-            and value == value.strip(" ") and "  " not in value
-            and any(char not in ". " for char in value))
+_WRAPPED_RE = re.compile(r"[0-9a-f]{24}(?:[0-9a-f]{2}){17,}")  # 12-byte nonce, then ciphertext and 16-byte tag
 
 
 def canonical_json(payload: dict) -> bytes:
@@ -137,7 +142,7 @@ def _token_parts(payload: dict):
     return bytes.fromhex(token_nonce), ct_bytes, manager_id
 
 
-def _decrypt_token(payload: dict, normalized_key: str, nonce: str) -> str:
+def _decrypt_token(payload: dict, normalized_key: str, nonce: str, wrapped: bool = False) -> str:
     token_nonce, ct_bytes, manager_id = _token_parts(payload)
     aad = (nonce + "\n" + manager_id).encode("utf-8")
     try:
@@ -148,7 +153,7 @@ def _decrypt_token(payload: dict, normalized_key: str, nonce: str) -> str:
         token = plain.decode("ascii")
     except UnicodeDecodeError as e:
         raise TokenDecryptError("The decrypted API token is not ASCII text.") from e
-    if not _TOKEN_RE.fullmatch(token):
+    if not wrapped and not _TOKEN_RE.fullmatch(token):
         raise TokenDecryptError("The decrypted API token has the wrong format.")
     return token
 
@@ -162,27 +167,67 @@ def _status(value) -> Optional[str]:
 
 def _worker_uuid(value) -> str:
     """The signed ``worker_uuid`` (WM-ENR-2, security M6): a canonical lowercase UUID, full match."""
-    if isinstance(value, str) and _UUID_RE.fullmatch(value):
+    if is_canonical_uuid(value):
         return value
     raise MalformedResponseError("Worker uuid must be a canonical lowercase UUID.")
 
 
 def _name(value) -> str:
     """The signed worker ``name`` (WM-ENR-2, WM-NM-3): 1-63 of ``[A-Za-z0-9 ._()-]``."""
-    if _name_ok(value):
+    if is_clean_name(value):
         return value
     raise MalformedResponseError("Worker name has the wrong format.")
 
 
+def _unwrap_token(text: str, old_token: str, nonce: str, manager_id: str) -> str:
+    """The new token inside the old-token layer: ``text`` is ``inner_nonce.hex() + inner.hex()`` (WM-ID-3).
+
+    Associated data is ``nonce + "\n" + manager_id``, as for the outer layer: the layer belongs to this request."""
+    if _WRAPPED_RE.fullmatch(text) is None:
+        raise TokenDecryptError("The API token in the manager's answer is not under the old-token key.")
+    raw = bytes.fromhex(text)
+    try:
+        plain = AESGCM(derive_retok_subkey(old_token)).decrypt(
+            raw[:12], raw[12:], (nonce + "\n" + manager_id).encode("utf-8"))
+        token = plain.decode("ascii")
+    except (InvalidTag, UnicodeDecodeError) as e:
+        raise TokenDecryptError("The API token in the manager's answer could not be opened with the old token.") from e
+    if not _TOKEN_RE.fullmatch(token):
+        raise TokenDecryptError("The decrypted API token has the wrong format.")
+    return token
+
+
+def _is_wrapped(payload: dict, old_token: Optional[str]) -> bool:
+    """Whether the token is under the old-token key (WM-ID-3); a wrapped answer to a worker with no proof is refused."""
+    wrapped = payload.get("token_wrapped", False)
+    if not isinstance(wrapped, bool):
+        raise MalformedResponseError("token_wrapped must be true or false.")
+    if wrapped and old_token is None:
+        raise MalformedResponseError("The answer wraps the token for a worker that sent no token proof.")
+    return wrapped
+
+
+def _check_uuid(payload: dict, stored_uuid: Optional[str]) -> None:
+    """A wrapped answer must name the worker this install stores (when it stores one)."""
+    if stored_uuid is not None and payload.get("worker_uuid") != stored_uuid:
+        raise WorkerIdentityMismatchError(
+            "The manager's answer names a different worker than this one; refused, nothing was saved."
+        )
+
+
 def open_reply(
     envelope: dict, normalized_key: str, nonce: str, observed_fingerprint: Optional[str],
+    old_token: Optional[str] = None, stored_uuid: Optional[str] = None,
 ) -> Dict[str, str]:
     """Check a shape-validated envelope and return ``{api_token, cert_fingerprint, manager_id}``.
 
-    With a ``status`` in the payload the answer carries it too (FR-WK-5).
+    With a ``status`` in the payload the answer carries it too (FR-WK-5), and likewise
+    ``worker_uuid`` and ``name`` (WM-ENR-2).
 
     ``observed_fingerprint`` is the SHA-256 fingerprint of the certificate
     seen on the enroll connection (``None`` when it could not be read).
+    ``old_token`` is the token this worker sent a ``token_proof`` for (``None``:
+    none was sent) and ``stored_uuid`` the worker uuid it stores (``None``: none).
     """
     payload = envelope["payload"]
     if not verify_hmac(payload, envelope["signature"], derive_signing_subkey(normalized_key)):
@@ -190,16 +235,25 @@ def open_reply(
     if payload["nonce"] != nonce:
         raise NonceMismatchError("Response nonce did not match request.")
     fingerprint = _check_certificate(payload, observed_fingerprint)
-    token = _decrypt_token(payload, normalized_key, nonce)
+    if "worker_uuid" in payload:
+        _worker_uuid(payload["worker_uuid"])  # shape first: the identity check compares only a valid uuid
+    wrapped = _is_wrapped(payload, old_token)
+    if wrapped:
+        _check_uuid(payload, stored_uuid)
+    token = _decrypt_token(payload, normalized_key, nonce, wrapped=wrapped)
+    if wrapped:
+        token = _unwrap_token(token, old_token, nonce, payload["manager_id"])
     result = {
         "api_token": token,
         "cert_fingerprint": fingerprint,
         "manager_id": payload["manager_id"],
     }
+    if old_token is not None and not wrapped:
+        result["token_unrecognised"] = True  # the manager did not know the token: a first enrollment
     if "status" in payload:
         result["status"] = _status(payload["status"])
     if "worker_uuid" in payload:
-        result["worker_uuid"] = _worker_uuid(payload["worker_uuid"])
+        result["worker_uuid"] = payload["worker_uuid"]
     if "name" in payload:
         result["name"] = _name(payload["name"])
     return result

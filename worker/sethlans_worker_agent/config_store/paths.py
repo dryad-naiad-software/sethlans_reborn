@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Optional
 
 from shared import frozen_paths
+from shared.config_lock import lock_path_for
 
 WORKER_COMPONENT = "worker"
 
@@ -53,4 +54,4 @@ def user_config_path() -> Path:
 
 
 def lockfile_path() -> Path:
-    return get_identity_dir() / "config.json.lock"
+    return lock_path_for(user_config_path())

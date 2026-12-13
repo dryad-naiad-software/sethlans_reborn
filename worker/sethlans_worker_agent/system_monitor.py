@@ -21,6 +21,7 @@ from sethlans_worker_agent import config
 from sethlans_worker_agent import api_handler
 from sethlans_worker_agent import blender_wait, boot_id, unreal_bridge
 from sethlans_worker_agent import version_sync
+from sethlans_worker_agent.identity import heartbeat as identity_heartbeat
 from sethlans_worker_agent.cards import choice as card_choice
 from sethlans_worker_agent.cards import payload as card_payload
 from sethlans_worker_agent.cards import remote as card_remote
@@ -213,6 +214,7 @@ def register_with_manager():
     payload['worker_boot_id'] = boot_id.BOOT_ID
     _add_unreal_payload(payload)
     card_payload.add_to(payload)  # FR-CR-1; display data only, never raises
+    identity_heartbeat.add_to(payload, registration=True)  # WM-ID-4 machine id, WM-NM-5 name request; never raises
 
     logger.info("Using existing API token for registration heartbeat.")
     response_data = api_handler.send_authenticated_heartbeat(payload)
@@ -226,20 +228,17 @@ def register_with_manager():
         return None
 
     logger.info(f"Heartbeat successful. Worker is registered as ID: {WORKER_ID}")
+    identity_heartbeat.handle_answer(response_data)  # the row's uuid and name, the name request's result
     _note_reported(payload, answered=True)
 
     card_choice.apply_manager_dismissals(response_data)  # FR-CR-6, from this authenticated answer only
 
     # Download all required versions before entering the poll loop (P2-F4).
-    if response_data:
-        ready = _process_heartbeat_versions(response_data)
-        if not ready:
-            _log_versions_not_ready()
-            # Return the worker ID but mark versions as not ready.
-            # The main loop will skip polling until versions are available.
-            _versions_ready = False
-    else:
-        logger.warning("No heartbeat response data for version sync.")
+    ready = _process_heartbeat_versions(response_data)
+    if not ready:
+        _log_versions_not_ready()
+        # Return the worker ID but mark versions as not ready.
+        # The main loop will skip polling until versions are available.
         _versions_ready = False
 
     return WORKER_ID
@@ -278,10 +277,12 @@ def send_heartbeat(is_busy=False, active_jobs=None):
     _add_unreal_payload(payload)
     _add_active_job_ids(payload)
     card_payload.add_to(payload)
+    identity_heartbeat.add_to(payload)  # the pending name request (WM-NM-5)
 
     response_data = api_handler.send_authenticated_heartbeat(payload)
     _note_reported(payload, answered=bool(response_data))  # before version sync installs anything
     if response_data:
+        identity_heartbeat.handle_answer(response_data)
         card_choice.apply_manager_dismissals(response_data)
         ready = _process_heartbeat_versions(
             response_data, is_busy=is_busy,

@@ -19,7 +19,7 @@ from django.utils import timezone
 from workers.constants_worker import NotificationKind, WorkerApproval, WorkerHold
 from workers.models import Notification, Worker
 from workers.services import worker_names
-from workers.views._helpers import _is_reusable_worker_user, get_or_create_worker_user
+from workers.services.worker_users import _is_reusable_worker_user, get_or_create_worker_user
 from workers.worker_states import accepted_q, eligible_q
 
 User = get_user_model()
@@ -245,18 +245,6 @@ class TestWorkerUserReuse:
         created = get_or_create_worker_user(User, 'worker_twin', None)
         assert created.username == 'worker_twin_1'
         assert get_or_create_worker_user(User, 'worker_twin', owner.pk).username == 'worker_twin'
-
-    def test_enrollment_with_twin_hostnames_does_not_fail_and_touches_the_first_row_only(self):
-        """WM-NM-2: the unchanged enrollment path keeps working while 1b rewrites the matching."""
-        from workers.views.enroll import _do_atomic_db_work
-        first = Worker.objects.create(hostname='dup')
-        second = Worker.objects.create(hostname='dup')
-        token, worker = _do_atomic_db_work(User, 'dup', '')
-        first.refresh_from_db()
-        second.refresh_from_db()
-        assert worker.pk == first.pk
-        assert first.user_id == token.user_id
-        assert second.user_id is None
 
 
 class TestHold:

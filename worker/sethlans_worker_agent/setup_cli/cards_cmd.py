@@ -12,7 +12,7 @@ Input: ``{}``. Output::
      "saved": {"compute", "cards", "combine", "env_override", "config_read_failed"},
      "unreal_enabled": bool, "unreal_enabled_env": bool,
      "enrollment": null | {"enrolled": true, "manager_id", "manager_name", "host", "port"},
-     "ui_password_set": bool}
+     "ui_password_set": bool, "worker_name": null | text}
 
 The cards are the card spec's OS card list (``cards.os_probe``) with the
 screen marks (``cards.screens``), built with no Blender device list, so no
@@ -33,11 +33,14 @@ stored ``manager.*`` values (``manager_name`` is ``manager.name`` as
 text that is not printable or is too long (name 64, host 253, manager id
 64), a port outside 1-65535. It never holds the token or
 the certificate fingerprint. ``ui_password_set`` is true when a usable
-worker page password hash is stored. These two read ``config.json``
+worker page password hash is stored. ``worker_name`` is the stored worker
+name (``worker_name`` in ``config.json``, WM-NM-5), ``null`` when there is none;
+the setup page prefills its Worker name field with it. These read ``config.json``
 strictly: when it cannot be read the answer is ``config_unreadable``.
 """
 import logging
 
+from shared.worker_names import is_clean_name
 from sethlans_worker_agent import config_compute, config_store, unreal_switch
 from sethlans_worker_agent.cards import brand, inventory, os_probe, screens
 from sethlans_worker_agent.cards.identity import KEY_PREFIX, key_address
@@ -110,14 +113,21 @@ def _enrollment(data: dict):
     }
 
 
+def _worker_name(data: dict):
+    """The stored worker name when it passes WM-NM-3's rule, else ``None``."""
+    name = data.get('worker_name')
+    return name if is_clean_name(name) else None
+
+
 def _stored() -> dict:
     """``enrollment`` and ``ui_password_set``; ``config_unreadable`` when ``config.json`` cannot be read."""
     try:
-        enrollment = _enrollment(config_store.load_strict())
+        stored = config_store.load_strict()
+        enrollment = _enrollment(stored)
         password_set = auth.current_hash() is not None
     except config_store.ConfigReadError as error:
         raise CliError('config_unreadable', f"The worker's settings file could not be read: {error}")
-    return {'enrollment': enrollment, 'ui_password_set': password_set}
+    return {'enrollment': enrollment, 'ui_password_set': password_set, 'worker_name': _worker_name(stored)}
 
 
 def run(request: dict) -> dict:

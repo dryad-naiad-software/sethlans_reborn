@@ -27,6 +27,7 @@ import os
 
 from sethlans_worker_agent import api_handler, blender_hand_back, report_limits
 from sethlans_worker_agent.api_conflict import NO_LONGER_ASSIGNED, JobNoLongerAssigned
+from sethlans_worker_agent.identity import snapshot as identity_snapshot
 from sethlans_worker_agent.utils.render_time_parser import parse_render_time
 
 logger = logging.getLogger(__name__)
@@ -91,13 +92,13 @@ def _handle_yield_outcome(job_data, yield_monitor, grace_outcome):
     if reason is None:
         return
 
-    worker_id = system_monitor.WORKER_ID
+    worker_uuid = identity_snapshot.stored_worker_uuid() if system_monitor.WORKER_ID else None
     job_id = job_data.get('id')
     progress = reason.progress
 
-    if worker_id:
+    if worker_uuid:
         api_handler.post_yield_event(
-            worker_id=worker_id,
+            worker_uuid=worker_uuid,
             reason=reason.reason,
             grace_outcome=grace_outcome,
             progress_at_yield=progress,

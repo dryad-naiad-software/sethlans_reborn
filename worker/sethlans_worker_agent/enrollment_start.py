@@ -26,6 +26,12 @@ worker page is up and before the main loop:
   answer cannot be saved (``config_store`` lock timeout or ``OSError``,
   logged). All tries failing returns ``ENROLL_FAILED`` (exit 4, as before).
   The key is dropped from memory once used.
+- ``SETHLANS_WORKER_NAME`` (WM-NM-5) is the requested name of a first
+  enrollment only: it is used when the worker has no ``worker_name`` and no
+  name request yet, so it never undoes a later rename. A value that breaks
+  WM-NM-3's rule stops the worker (``ENROLL_FAILED``) with a clear error.
+- A 409 "already enrolled" answer is logged clearly, saves nothing and is not
+  retried: the admin has to use Force re-enroll or Remove first.
 - No token and no key: log "not enrolled; run setup" and look again every
   60 s; the worker keeps running (its page stays reachable) instead of exiting.
 
@@ -40,13 +46,16 @@ import socket
 from typing import MutableMapping, Optional, Tuple
 
 from shared.hostnames import clean_hostname
+from shared.worker_identity import request_from
 from sethlans_worker_agent import config, config_store, enrollment_client
+from sethlans_worker_agent.identity import name_request
 from sethlans_worker_agent.multicast_listener import MulticastListener
 from sethlans_worker_agent.setup_cli import enroll
 
 logger = logging.getLogger(__name__)
 
 ENV_KEY = 'SETHLANS_WORKER_ENROLLMENT_KEY'
+ENV_NAME = 'SETHLANS_WORKER_NAME'
 NOT_ENROLLED_TEXT = "not enrolled; run setup"
 RETRY_SECONDS = 60
 BACKOFF_SECONDS = (0, 1, 3, 9, 27)
@@ -67,7 +76,8 @@ def take_key(environ: MutableMapping[str, str] = os.environ) -> bool:
 
 
 def _token_saved() -> bool:
-    return bool(config_store.get('manager.api_token') or config.API_TOKEN)
+    """Whether ``config.json`` holds a token (never a legacy ``config.ini`` one, WM-PA-5)."""
+    return bool(config_store.get('manager.api_token'))
 
 
 def _reload_config() -> None:
@@ -112,38 +122,110 @@ def _manager_from_env_or_broadcast() -> Optional[Tuple[str, int]]:
     return str(chosen.get('ip') or chosen.get('host') or '127.0.0.1'), _port(chosen.get('port'))
 
 
+def _env_name() -> Optional[str]:
+    """The cleaned ``SETHLANS_WORKER_NAME``, ``None`` when unset; ``ValueError`` when it breaks the rule."""
+    value = os.environ.get(ENV_NAME)
+    if value is None or not value.strip():
+        return None
+    return name_request.check_name(value)
+
+
+def _request_env_name(name: str) -> None:
+    """WM-NM-5: first enrollment only (no stored name and no request yet), save a request for ``name``."""
+    stored = config_store.load_strict()
+    if stored.get('worker_name') or request_from(stored):
+        return
+    name_request.create_request(name)
+
+
+def _env_name_ok() -> bool:
+    """``False`` (logged) when ``SETHLANS_WORKER_NAME`` is set and breaks WM-NM-3's rule."""
+    try:
+        _env_name()
+    except name_request.NameRequestError as error:
+        logger.error("%s is not a usable worker name: %s", ENV_NAME, error)
+        return False
+    return True
+
+
+def _shutdown_while_waiting(shutdown_event, attempt: int, delay: int) -> bool:
+    """Wait ``delay`` seconds before a retry; ``True`` when shutdown came meanwhile."""
+    if not delay:
+        return False
+    logger.info("Retrying unattended enrollment in %ds (attempt %d/%d).", delay, attempt, len(BACKOFF_SECONDS))
+    return bool(shutdown_event.wait(delay))
+
+
+def _request_name_from_env() -> bool:
+    """WM-NM-5: save the request for ``SETHLANS_WORKER_NAME`` when it applies; ``False`` (logged) when it fails."""
+    try:
+        wanted = _env_name()
+        if wanted is not None:
+            _request_env_name(wanted)
+    except (name_request.NameRequestError, config_store.ConfigLockTimeoutError, OSError) as error:
+        logger.error("Unattended enrollment: %s could not be used: %s", ENV_NAME, error)
+        return False
+    return True
+
+
+def _log_gave_up(was_issued: bool) -> None:
+    if was_issued:
+        logger.error("Unattended enrollment: the manager issued a token but it could not be saved after %d tries. "
+                     "Enrolling again would be refused (409) for an accepted worker: the admin must use Force "
+                     "re-enroll (or Remove) on the Workers page; a worker still waiting for approval gets a "
+                     "fresh token by enrolling again.", len(BACKOFF_SECONDS))
+    else:
+        logger.error("Unattended enrollment failed after %d attempts.", len(BACKOFF_SECONDS))
+
+
+def _save_answer(result: dict, pairs: list, attempt: int) -> bool:
+    """Save an enrollment answer; ``False`` when this try failed (logged), ``True`` when saved or a newer token won."""
+    guard = enroll.token_expect(result)
+    try:
+        config_store.set_many(pairs, expect=guard) if guard else config_store.set_many(pairs)
+    except config_store.ConfigChangedError:
+        logger.warning("Unattended enrollment: a newer token was saved meanwhile; it is kept.")
+    except (config_store.ConfigLockTimeoutError, OSError) as error:
+        logger.warning("Unattended enrollment attempt %d: the answer could not be saved: %s", attempt, error)
+        return False
+    return True
+
+
 def _enroll_from_env(key: str, shutdown_event) -> int:
     manager = _manager_from_env_or_broadcast()
     if manager is None:
         return ENROLL_FAILED
     host, port = manager
     hostname = clean_hostname(socket.gethostname())
+    if not _request_name_from_env():
+        return ENROLL_FAILED
+    issued = None  # (answer, pairs) once the manager answered: only the save is tried again, never the enrollment
     for attempt, delay in enumerate(BACKOFF_SECONDS, start=1):
-        if delay:
-            logger.info("Retrying unattended enrollment in %ds (attempt %d/%d).", delay, attempt,
-                        len(BACKOFF_SECONDS))
-            if shutdown_event.wait(delay):
-                return SHUTDOWN
-        try:
-            result, pairs = enroll.enroll_pairs(host, port, key, hostname)
-        except enrollment_client.EnrollmentError as error:
-            logger.warning("Unattended enrollment attempt %d failed (%s): %s", attempt,
-                           enroll.error_code(error), error)
-            continue
-        try:
-            config_store.set_many(pairs)
-        except (config_store.ConfigLockTimeoutError, OSError) as error:
-            logger.warning("Unattended enrollment attempt %d: the answer could not be saved: %s", attempt, error)
-            continue
-        logger.info("Unattended enrollment with manager %s at %s:%d succeeded.", result['manager_id'], host, port)
-        return ENROLLED
-    logger.error("Unattended enrollment failed after %d attempts.", len(BACKOFF_SECONDS))
+        if _shutdown_while_waiting(shutdown_event, attempt, delay):
+            return SHUTDOWN
+        if issued is None:
+            try:
+                issued = enroll.enroll_pairs(host, port, key, hostname)
+            except enrollment_client.AlreadyEnrolledError as error:
+                logger.error("Unattended enrollment: %s Nothing was saved; giving up.", error)
+                return ENROLL_FAILED
+            except enrollment_client.EnrollmentError as error:
+                logger.warning("Unattended enrollment attempt %d failed (%s): %s", attempt,
+                               enroll.error_code(error), error)
+                continue
+        if _save_answer(*issued, attempt):
+            logger.info("Unattended enrollment with manager %s at %s:%d succeeded.", issued[0]['manager_id'],
+                        host, port)
+            return ENROLLED
+    _log_gave_up(issued is not None)
     return ENROLL_FAILED
 
 
 def wait_until_enrolled(shutdown_event) -> int:
     """``ENROLLED``, ``ENROLL_FAILED`` (key given, every try failed) or ``SHUTDOWN``."""
     global _key
+    if not _env_name_ok():
+        return ENROLL_FAILED
     while not shutdown_event.is_set():
         if _token_saved():
             _key = None  # enrolled already: the key is not needed, so it is not kept in memory

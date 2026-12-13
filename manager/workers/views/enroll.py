@@ -9,9 +9,10 @@ bootstrap onto the manager.  The legacy ``X-Enrollment-Key`` header path
 on ``/api/heartbeat/`` has been removed.
 
 The worker never sends the enrollment key: it sends a key proof (an
-HMAC over ``nonce + "\\n" + hostname`` under ``derive_proof_subkey``),
-and the answer carries the API token encrypted under
-``derive_token_subkey`` (setup-rebuild FR-WK-8).
+HMAC over the six proof v2 lines under ``derive_proof_subkey``), and the
+answer carries the API token encrypted under ``derive_token_subkey``
+(setup-rebuild FR-WK-8, WM-ID-2).  Matching, the flood limits and the
+write live in ``services/worker_enrollment.py``.
 
 The request-processing order in ``enroll_view`` is non-negotiable — see
 ``development/specs/worker-enrollment.md`` FR-18 for the rationale behind
@@ -23,10 +24,9 @@ recorded, so a bad proof never burns a nonce.
 
 import hmac
 import logging
+import time
 
 from django.contrib.auth import get_user_model
-from django.db import transaction
-from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.decorators import (
@@ -39,8 +39,7 @@ from rest_framework.response import Response
 
 from sethlans_manager import runtime_state
 
-from ..enrollment_key import compute_proof, load_current
-from ..models import Worker
+from ..enrollment_key import compute_proof, load_current, proof_message, wrap_token
 from ..nonce_store import NonceStore
 from ..rate_limiter import InMemoryRateLimiter
 from ..serializers_enrollment import (
@@ -50,12 +49,13 @@ from ..serializers_enrollment import (
     EnrollmentEnvelopeSerializer,
     EnrollmentRequestSerializer,
     carries_legacy_key,
+    read_token_proof,
 )
 from ..services.enrollment_envelope import build_envelope
-from ..services.row_locks import lock_own_rows
-from ..services.worker_rows import NO_FREE_NAME_DETAIL, NoFreeName, create_worker, parsed_ip
-from ..services.worker_tokens import issue_fresh_token
-from ._helpers import client_ip, get_or_create_worker_user
+from ..services.machine_ids import hash_machine_id
+from ..services.worker_enrollment import EnrollRefused, EnrollRequest, enroll_worker
+from ..services.worker_rows import NO_FREE_NAME_DETAIL, NoFreeName
+from ._helpers import client_ip
 
 logger = logging.getLogger(__name__)
 
@@ -64,8 +64,12 @@ logger = logging.getLogger(__name__)
 # do NOT increment it (FR-10, FR-13).
 _rate_limiter = InMemoryRateLimiter(max_attempts=5, window_seconds=300)
 
-# In-memory nonce store with 5-minute TTL; see ``nonce_store.py``.
-_nonce_store = NonceStore(ttl_seconds=300, max_entries=10_000)
+# ``issued_at`` window (WM-ID-2): at most 300 s old, at most 60 s ahead.
+MAX_REQUEST_AGE_SECONDS = 300
+MAX_REQUEST_AHEAD_SECONDS = 60
+
+# In-memory nonce store; nonces outlive the ``issued_at`` window (WM-ID-2).
+_nonce_store = NonceStore(ttl_seconds=600, max_entries=10_000)
 
 
 def _readiness_ok() -> bool:
@@ -76,13 +80,14 @@ def _readiness_ok() -> bool:
     )
 
 
-def _check_proof(hostname, nonce, proof, ip):
+def _check_proof(message, proof, issued_at, ip):
     """Return (current_key, None) on success or (None, Response) on fail.
 
-    The expected proof is computed from the manager's CURRENT key and
-    compared in constant time.  A mismatch counts against the rate
-    limiter and answers 403 ``Invalid enrollment key.`` (FR-14).  A
-    failed key load answers 503 — that is a server-misconfiguration
+    The expected proof is computed from the manager's CURRENT key over the
+    proof v2 lines and compared in constant time; then ``issued_at`` must be
+    at most 300 s old and at most 60 s ahead of the manager's clock
+    (WM-ID-2).  A mismatch counts against the rate limiter and answers 403
+    (FR-14).  A failed key load answers 503 - that is a server-misconfiguration
     signal, not a credential issue.  The proof is never logged.
     """
     try:
@@ -96,7 +101,7 @@ def _check_proof(hostname, nonce, proof, ip):
             {"detail": "Enrollment service not ready."},
             status=status.HTTP_503_SERVICE_UNAVAILABLE,
         )
-    expected = compute_proof(current_key, nonce, hostname)
+    expected = compute_proof(current_key, message)
     # Both strings are lowercase hex (the serializer checked ``proof``),
     # so ``compare_digest`` never sees non-ASCII text.
     if not hmac.compare_digest(expected, proof):
@@ -106,37 +111,39 @@ def _check_proof(hostname, nonce, proof, ip):
             {"detail": "Invalid enrollment key."},
             status=status.HTTP_403_FORBIDDEN,
         )
+    age = time.time() - issued_at
+    if age > MAX_REQUEST_AGE_SECONDS or age < -MAX_REQUEST_AHEAD_SECONDS:
+        _rate_limiter.record_attempt(ip)
+        logger.warning("Enrollment rejected: stale_request from %s", ip)
+        return None, Response(
+            {"detail": "The request time is outside the allowed window. Check the worker's clock."},
+            status=status.HTTP_403_FORBIDDEN,
+        )
     return current_key, None
 
 
-def _do_atomic_db_work(user_model, hostname, ip):
-    """Create/refresh ``Worker`` + ``User`` + ``Token`` under a transaction.
+def _enroll(data, message, ip, token_proof):
+    """Match and write under the row locks; return (result, None) or (None, Response)."""
+    request = EnrollRequest(
+        hostname=data["hostname"], machine_hash=hash_machine_id(data["machine_id"]), name=data["name"],
+        name_seq=data.get("name_request_seq"), token_proof=token_proof, message=message, ip=ip,
+    )
+    try:
+        return enroll_worker(get_user_model(), request), None
+    except EnrollRefused as refused:
+        return None, Response({"detail": refused.detail}, status=refused.status)
+    except NoFreeName:
+        return None, Response({"detail": NO_FREE_NAME_DETAIL}, status=status.HTTP_409_CONFLICT)
+    except Exception:
+        logger.exception("Enrollment DB write failed for hostname=%s", data["hostname"])
+        return None, Response({"detail": "Enrollment failed."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
-    Returns ``(token, worker)``; the token is always a new key: any token
-    the user already had is deleted in the same transaction (#221).  A new
-    row starts ``pending`` with its own uuid, name and ``worker_<uuid hex>``
-    user (WM-ENR-2, WM-NM-4); a row found by hostname keeps its approval
-    (matching by machine id comes with the worker side).  Raises on any
-    failure so the caller can log and return 500 (``NoFreeName``: 409).
-    ``Worker.ip_address``, ``Worker.os`` and ``Worker.available_tools`` are
-    deliberately left NULL/empty: the first post-enrollment heartbeat fills
-    them in.
-    """
-    with transaction.atomic():
-        worker = lock_own_rows(Worker.objects).filter(
-            hostname=hostname,
-        ).order_by('pk').first()
-        if worker is None:
-            worker = create_worker(user_model, hostname, ip)
-        else:
-            user = worker.user or get_or_create_worker_user(
-                user_model, f"worker_{worker.uuid.hex}", worker.pk,
-            )
-            if user is None:
-                raise RuntimeError("Could not create worker user after retries.")
-            Worker.objects.filter(pk=worker.pk).update(user=user, enroll_ip=parsed_ip(ip), last_seen=timezone.now())
-            worker.user = user
-        return issue_fresh_token(worker.user), worker
+
+def _token_to_send(result, nonce):
+    """Return ``(token string, wrapped)``: under the old token's subkey when a valid token proof matched."""
+    if result.wrap_under is None:
+        return result.token.key, False
+    return wrap_token(result.wrap_under, result.token.key, nonce, runtime_state.manager_id), True
 
 
 def _bad_request(body):
@@ -164,15 +171,18 @@ def _bad_request(body):
         ),
         403: OpenApiResponse(
             response=EnrollmentDetailSerializer,
-            description="Key proof does not match the current key",
+            description="Key proof does not match the current key, or the request time is outside the allowed window",
         ),
         409: OpenApiResponse(
             response=EnrollmentDetailSerializer,
-            description="No free worker name (all suffixes taken)",
+            description=(
+                "No free worker name (all suffixes taken), or this worker is "
+                "already enrolled and sent no valid token proof"
+            ),
         ),
         429: OpenApiResponse(
             response=EnrollmentDetailSerializer,
-            description="Rate-limited",
+            description="Rate-limited, too many workers waiting for approval, or too many new workers from this address",
         ),
         500: OpenApiResponse(
             response=EnrollmentDetailSerializer,
@@ -187,8 +197,9 @@ def _bad_request(body):
         ),
     },
     description=(
-        "HMAC-bootstrapped worker enrollment with a key proof: the "
-        "worker sends {hostname, nonce, proof}, never the key.  "
+        "HMAC-bootstrapped worker enrollment with a key proof (proof v2): the "
+        "worker sends {hostname, nonce, proof, machine_id, name, issued_at} "
+        "(and name_request_seq, token_proof when it has them), never the key.  "
         "See development/specs/worker-enrollment.md and "
         "development/specs/setup-rebuild.md FR-WK-8."
     ),
@@ -212,9 +223,12 @@ def enroll_view(request):
     serializer = EnrollmentRequestSerializer(data=request.data)
     if not serializer.is_valid():
         return _bad_request(serializer.errors)
-    hostname = serializer.validated_data["hostname"]
-    nonce = serializer.validated_data["nonce"]
-    proof = serializer.validated_data["proof"]
+    data = serializer.validated_data
+    hostname = data["hostname"]
+    nonce = data["nonce"]
+    message = proof_message(
+        nonce, hostname, data["machine_id"], data["name"], data["issued_at"], data.get("name_request_seq"),
+    )
 
     # --- Step 3: runtime_state readiness check -------------------
     if not _readiness_ok():
@@ -227,7 +241,7 @@ def enroll_view(request):
         )
 
     # --- Step 4: key proof against the CURRENT key ---------------
-    current_key, err = _check_proof(hostname, nonce, proof, ip)
+    current_key, err = _check_proof(message, data["proof"], data["issued_at"], ip)
     if err is not None:
         return err
 
@@ -236,30 +250,23 @@ def enroll_view(request):
         return _bad_request({"detail": "Replayed nonce."})
 
     # --- Step 6: atomic DB work ----------------------------------
-    user_model = get_user_model()
-    try:
-        token, worker = _do_atomic_db_work(user_model, hostname, ip)
-    except NoFreeName:
-        return Response({"detail": NO_FREE_NAME_DETAIL}, status=status.HTTP_409_CONFLICT)
-    except Exception:
-        logger.exception(
-            "Enrollment DB write failed for hostname=%s", hostname,
-        )
-        return Response(
-            {"detail": "Enrollment failed."},
-            status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        )
+    result, err = _enroll(data, message, ip, read_token_proof(request.data))
+    if err is not None:
+        return err
 
     # --- Step 7: encrypt the token, build and sign the payload ---
+    worker = result.worker
+    token_text, wrapped = _token_to_send(result, nonce)
     envelope = build_envelope(
         current_key,
-        token.key,
+        token_text,
         nonce,
         runtime_state.manager_id,
         runtime_state.cert_fingerprint,
         status=worker.approval,
         worker_uuid=str(worker.uuid),
         name=worker.name,
+        token_wrapped=wrapped,
     )
 
     # --- Step 8: log success (NEVER log the token, its ciphertext,

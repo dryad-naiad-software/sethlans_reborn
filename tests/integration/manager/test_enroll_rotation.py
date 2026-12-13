@@ -30,10 +30,8 @@ from workers import enrollment_key
 from workers.models import ManagerSettings
 from workers.views.heartbeat import WorkerHeartbeatViewSet
 
-from .conftest import (
-    TEST_ENROLLMENT_KEY_CANONICAL,
-    enroll_body,
-)
+from .conftest import TEST_ENROLLMENT_KEY_CANONICAL
+from .enroll_helpers import enroll_body
 
 REGEN_URL = '/api/auth/regenerate_enrollment_key/'
 ENROLL_URL = '/api/enroll/'

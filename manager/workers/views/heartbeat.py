@@ -44,7 +44,7 @@ from .heartbeat_auth import bind_heartbeat_caller
 from .heartbeat_cards import apply_card_report
 from .heartbeat_schema import WorkerHeartbeatResponseSerializer
 from .heartbeat_worker_state import (
-    WorkerRemoved, apply_name_request, apply_reported_state, clear_offline, row_removed_response,
+    WorkerRemoved, apply_name_request, apply_reported_state, bind_machine_id, clear_offline, row_removed_response,
     save_reported_fields,
 )
 from .heartbeat_unreal import (
@@ -151,9 +151,12 @@ class WorkerHeartbeatViewSet(
         if error is not None:
             return error
 
-        handler = (self._handle_full_registration if 'os' in request.data
-                   else self._handle_heartbeat)
+        registering = 'os' in request.data
+        handler = self._handle_full_registration if registering else self._handle_heartbeat
         try:
+            mismatch = bind_machine_id(worker, request.data) if registering else None
+            if mismatch is not None:
+                return mismatch
             name_result = apply_name_request(worker, request.data)
             result = handler(request, worker)
         except WorkerRemoved:

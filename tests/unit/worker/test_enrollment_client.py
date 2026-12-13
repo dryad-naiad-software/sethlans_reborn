@@ -40,6 +40,11 @@ def _answering(mocker, answer):
     return session
 
 
+def _message(body, seq=None):
+    return enrollment_key.proof_message(
+        body["nonce"], body["hostname"], body["machine_id"], body["name"], body["issued_at"], seq)
+
+
 def _valid(body, der=reply.PEER_DER):
     return reply.response(reply.envelope_for(body["nonce"]), der=der)
 
@@ -47,19 +52,31 @@ def _valid(body, der=reply.PEER_DER):
 class TestRequestAndHappyPath:
     @pytest.mark.parametrize("typed_key", [reply.KEY, "4f9x-k2pb-q7m3-n8rt"])
     def test_body_holds_no_key_and_the_token_is_returned(self, mocker, typed_key):
-        """FR-WK-8: the body is exactly hostname, 32-hex nonce and proof; the decrypted token comes back."""
+        """FR-WK-8, WM-ID-2: no key in the body, proof v2 over the six lines; the decrypted token comes back."""
         session = _answering(mocker, _valid)
-        result = enrollment_client.enroll(MANAGER_URL, typed_key, TEST_HOST)
+        result = enrollment_client.enroll(MANAGER_URL, typed_key, TEST_HOST, reply.SNAP)
         assert result == {
             "api_token": reply.TOKEN, "cert_fingerprint": reply.PEER_FP, "manager_id": reply.MANAGER_ID,
         }
         url, body = session.post.call_args.args[0], session.post.call_args.kwargs["json"]
         assert url == MANAGER_URL + "enroll/"
-        assert set(body) == {"hostname", "nonce", "proof"}
+        assert set(body) == {"hostname", "nonce", "proof", "machine_id", "name", "issued_at"}
         assert re.fullmatch(r"[0-9a-f]{32}", body["nonce"])
-        assert body["hostname"] == TEST_HOST
-        assert body["proof"] == enrollment_key.compute_proof(reply.KEY, body["nonce"], TEST_HOST)
+        assert (body["hostname"], body["machine_id"], body["name"]) == (TEST_HOST, reply.MACHINE_ID, "")
+        assert body["proof"] == enrollment_key.compute_proof(reply.KEY, _message(body))
         assert reply.KEY not in repr(body)
+
+    def test_a_pending_request_and_a_saved_token_add_their_fields(self, mocker):
+        """WM-ID-2, WM-ID-3, WM-NM-5: the name, seq and token proof come from one snapshot and the same six lines."""
+        snap = reply.SNAP._replace(request={"seq": 4, "name": "Render 01"}, token=reply.TOKEN, worker_uuid=reply.UUID)
+        session = _answering(mocker, lambda body: reply.response(reply.wrapped_envelope(body["nonce"])))
+        result = enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST, snap)
+        body = session.post.call_args.kwargs["json"]
+        assert (body["name"], body["name_request_seq"]) == ("Render 01", 4)
+        assert body["proof"] == enrollment_key.compute_proof(reply.KEY, _message(body, 4))
+        assert body["token_proof"] == enrollment_key.compute_token_proof(reply.TOKEN, _message(body, 4))
+        assert reply.TOKEN not in repr(body)
+        assert result["api_token"] == reply.NEW_TOKEN
 
 
 class TestPreNetworkRefusals:
@@ -68,7 +85,7 @@ class TestPreNetworkRefusals:
         """FR-21: a key that does not normalize is refused before any request."""
         session = _answering(mocker, _valid)
         with pytest.raises(enrollment_client.InvalidKeyError):
-            enrollment_client.enroll(MANAGER_URL, bad_key, TEST_HOST)
+            enrollment_client.enroll(MANAGER_URL, bad_key, TEST_HOST, reply.SNAP)
         session.post.assert_not_called()
 
     @pytest.mark.parametrize("bad_host", [None, 7])
@@ -76,7 +93,7 @@ class TestPreNetworkRefusals:
         """FR-WK-8: a hostname that is not text is refused before any request."""
         session = _answering(mocker, _valid)
         with pytest.raises(enrollment_client.InvalidHostnameError, match="Rename the computer"):
-            enrollment_client.enroll(MANAGER_URL, reply.KEY, bad_host)
+            enrollment_client.enroll(MANAGER_URL, reply.KEY, bad_host, reply.SNAP)
         session.post.assert_not_called()
 
 
@@ -87,10 +104,10 @@ class TestHostnameCleaning:
     def test_enroll_sends_the_cleaned_hostname(self, mocker, raw, sent):
         """WM-NM-2: key enrollment no longer refuses such computers; body and proof carry the cleaned name."""
         session = _answering(mocker, _valid)
-        enrollment_client.enroll(MANAGER_URL, reply.KEY, raw)
+        enrollment_client.enroll(MANAGER_URL, reply.KEY, raw, reply.SNAP)
         body = session.post.call_args.kwargs["json"]
         assert body["hostname"] == sent
-        assert body["proof"] == enrollment_key.compute_proof(reply.KEY, body["nonce"], sent)
+        assert body["proof"] == enrollment_key.compute_proof(reply.KEY, _message(body))
 
 
 class TestAnswerChecks:
@@ -103,13 +120,13 @@ class TestAnswerChecks:
 
         _answering(mocker, answer)
         with pytest.raises(enrollment_client.HmacMismatchError):
-            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST)
+            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST, reply.SNAP)
 
     def test_echoed_wrong_nonce_raises(self, mocker):
         """FR-21: a signed answer for another nonce is refused."""
         _answering(mocker, lambda body: reply.response(reply.envelope_for("f" * 32)))
         with pytest.raises(enrollment_client.NonceMismatchError):
-            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST)
+            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST, reply.SNAP)
 
     @pytest.mark.parametrize("der, error, message", [
         (b"0\x82another-certificate", enrollment_client.CertificateMismatchError,
@@ -120,7 +137,7 @@ class TestAnswerChecks:
         """FR-WK-8 certificate check: a relay's certificate, or none, fails with nothing returned."""
         _answering(mocker, lambda body: _valid(body, der=der))
         with pytest.raises(error, match=message):
-            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST)
+            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST, reply.SNAP)
 
     @pytest.mark.parametrize("where", ["envelope", "payload"])
     def test_extra_field_rejected(self, mocker, where):
@@ -133,7 +150,7 @@ class TestAnswerChecks:
 
         _answering(mocker, answer)
         with pytest.raises(enrollment_client.MalformedResponseError):
-            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST)
+            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST, reply.SNAP)
 
 
 class TestHttpErrorMapping:
@@ -141,11 +158,13 @@ class TestHttpErrorMapping:
         "status,error_cls",
         [
             (403, enrollment_client.InvalidKeyError),
+            (409, enrollment_client.AlreadyEnrolledError),
             (429, enrollment_client.RateLimitedError),
             (503, enrollment_client.ServiceUnavailableError),
         ],
     )
     def test_status_maps_to_error(self, mocker, status, error_cls):
+        """WM-ID-3, WM-PA-4: a 409 is the "already enrolled" refusal; the others as before."""
         response = MagicMock()
         response.status_code = status
         response.text = "denied"
@@ -154,7 +173,7 @@ class TestHttpErrorMapping:
         session.post.return_value = response
         _patch_session(mocker, session)
         with pytest.raises(error_cls):
-            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST)
+            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST, reply.SNAP)
 
     @pytest.mark.parametrize("status, detail, prefix", [
         (400, True, "Manager rejected the request: "),
@@ -184,6 +203,14 @@ class TestHttpErrorMapping:
         assert str(error) == prefix + ("badline[2J" + "x" * 300)[:enrollment_client.MAX_SERVER_TEXT]
         assert enrollment_client.MAX_SERVER_TEXT == 200
 
+    def test_a_403_about_the_clock_shows_the_managers_text(self, mocker):
+        """WM-ID-2: the issued_at window failing is not "key rejected"; the manager's detail is shown."""
+        response = MagicMock()
+        response.status_code = 403
+        response.json.return_value = {"detail": "The request time is outside the window. Check the worker's clock."}
+        error = enrollment_client._map_http_error(response)
+        assert isinstance(error, enrollment_client.ClockSkewError) and "Check the worker's clock" in str(error)
+
     def test_400_replayed_nonce_raises_nonce_mismatch(self, mocker):
         response = MagicMock()
         response.status_code = 400
@@ -193,7 +220,7 @@ class TestHttpErrorMapping:
         session.post.return_value = response
         _patch_session(mocker, session)
         with pytest.raises(enrollment_client.NonceMismatchError):
-            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST)
+            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST, reply.SNAP)
 
 
 class TestOwnSession:
@@ -202,7 +229,7 @@ class TestOwnSession:
     def test_session_is_entered_and_exited_around_the_post(self, mocker):
         """#306; FR-WK-8: no redirects, so the answer comes from the connection the request went to."""
         session = _answering(mocker, _valid)
-        enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST)
+        enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST, reply.SNAP)
         session.__enter__.assert_called_once_with()
         session.__exit__.assert_called_once()
         kwargs = session.post.call_args.kwargs
@@ -217,5 +244,5 @@ class TestOwnSession:
         session.post.side_effect = requests.exceptions.ConnectionError("refused")
         _patch_session(mocker, session)
         with pytest.raises(enrollment_client.EnrollmentError, match="Network error"):
-            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST)
+            enrollment_client.enroll(MANAGER_URL, reply.KEY, TEST_HOST, reply.SNAP)
         session.__exit__.assert_called_once()

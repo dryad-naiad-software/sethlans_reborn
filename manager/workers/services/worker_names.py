@@ -17,58 +17,17 @@ its own frozen copy of the cleaning and suffix rule and never imports this
 module.
 """
 
-import re
-
-MAX_NAME_LENGTH = 63
-MAX_SUFFIX = 999
-WORKER_NAME_FALLBACK = 'worker'
-NAME_RULE_MESSAGE = (
-    "A worker name has 1 to 63 characters: letters, digits, spaces and . _ ( ) -, "
-    "and at least one that is not a dot or a space."
+from shared.worker_names import (  # noqa: F401 - the rule, re-exported
+    MAX_NAME_LENGTH, NAME_RULE_MESSAGE, clean_worker_name, name_from_hostname,
 )
 
-_NAME_RE = re.compile(r'[A-Za-z0-9 ._()-]{1,63}', re.ASCII)
-_OUTSIDE_RE = re.compile(r'[^A-Za-z0-9 ._()-]')
-_SPACES_RE = re.compile(r' +')
-
-
-def _tidy(text):
-    """Trim leading and trailing spaces and collapse each run of spaces to one."""
-    return _SPACES_RE.sub(' ', text.strip(' '))
-
-
-def _has_real_character(text):
-    return any(char not in '. ' for char in text)
-
-
-def clean_worker_name(value):
-    """Return the cleaned name, or ``None`` when ``value`` breaks the rule.
-
-    Anything that is not a ``str`` (a number, a list, ``None``) is refused.
-    """
-    if not isinstance(value, str):
-        return None
-    cleaned = _tidy(value)
-    if _NAME_RE.fullmatch(cleaned) is None or not _has_real_character(cleaned):
-        return None
-    return cleaned
+# The rule itself is in ``shared/worker_names.py``: the worker checks and cleans names with it too.
+MAX_SUFFIX = 999
 
 
 def name_key(name):
     """Return the case-insensitive comparison key of a cleaned name."""
     return name.casefold()
-
-
-def name_from_hostname(hostname):
-    """Return a name made from an already cleaned hostname (WM-NM-4).
-
-    Characters outside the rule become ``-``, then the trimming and
-    collapsing, cut to 63; ``worker`` when nothing but dots and spaces is
-    left.
-    """
-    text = _tidy(_OUTSIDE_RE.sub('-', hostname if isinstance(hostname, str) else ''))
-    text = text[:MAX_NAME_LENGTH].rstrip(' ')
-    return text if _has_real_character(text) else WORKER_NAME_FALLBACK
 
 
 def suffixed_name(base, number):

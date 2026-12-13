@@ -18,22 +18,32 @@ import pytest
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
+from tests.unit.manager._enroll_body import machine_id_for
 from workers.models import Worker
 from workers.services.auto_enroll import auto_enroll_local_worker
 
-from .conftest import enroll_body, reply_token
+from .conftest import reply_token
+from .enroll_helpers import enroll_body, unwrap_reply_token
 
 ENROLL_URL = '/api/enroll/'
 HEARTBEAT_URL = '/api/heartbeat/'
 
 
-def _enroll(hostname):
-    """Enroll *hostname* over HTTP and return the issued token key."""
+def _enroll(hostname, old=None):
+    """Enroll *hostname* over HTTP and return the issued token key.
+
+    A machine that holds a token (*old*) sends its token proof and gets the new token wrapped (WM-ID-3).
+    """
     resp = APIClient().post(
-        ENROLL_URL, enroll_body(hostname=hostname), format='json',
+        ENROLL_URL, enroll_body(hostname=hostname, token=old), format='json',
     )
     assert resp.status_code == 200, resp.content
-    return reply_token(resp.json())
+    return reply_token(resp.json()) if old is None else unwrap_reply_token(resp.json(), old)
+
+
+def _local(hostname):
+    """Auto-enroll the local worker named *hostname*; its machine id is made from the name."""
+    return auto_enroll_local_worker(hostname=hostname, machine_id=machine_id_for(hostname))
 
 
 def _register(token_key, hostname):
@@ -71,7 +81,7 @@ class TestEnrollEndpointRotation:
         # The orphaned user and its token survive a direct worker deletion.
         assert Token.objects.filter(key=old).exists()
 
-        new = _enroll('gone-host')
+        new = _enroll('gone-host')  # a removed worker holds no token proof: it joins as a new row
 
         # A deleted row is gone: the machine joins as a new worker with its own
         # user (WM-NM-2), and the orphaned token no longer belongs to a worker.
@@ -96,7 +106,7 @@ class TestEnrollEndpointRotation:
         old = _enroll('live-host')
         assert _register(old, 'live-host') == 200
 
-        new = _enroll('live-host')
+        new = _enroll('live-host', old=old)
 
         assert new != old
         assert Worker.objects.filter(hostname='live-host').count() == 1
@@ -112,7 +122,7 @@ class TestEnrollEndpointRotation:
             Token.objects, 'create', side_effect=RuntimeError('boom'),
         ):
             resp = APIClient().post(
-                ENROLL_URL, enroll_body(hostname='atomic-host'), format='json',
+                ENROLL_URL, enroll_body(hostname='atomic-host', token=old), format='json',
             )
 
         assert resp.status_code == 500
@@ -127,11 +137,11 @@ class TestAutoEnrollRotation:
     def test_deleted_worker_auto_enroll_gets_new_token(
         self, ready_runtime_state, default_version,
     ):
-        old = auto_enroll_local_worker(hostname='local-gone')['api_token']
+        old = _local('local-gone')['api_token']
         Worker.objects.filter(hostname='local-gone').delete()
         assert Token.objects.filter(key=old).exists()
 
-        new = auto_enroll_local_worker(hostname='local-gone')['api_token']
+        new = _local('local-gone')['api_token']
 
         assert new != old
         assert _register(old, 'local-gone') == 403  # an orphaned user is no worker (WM-NM-2)
@@ -140,9 +150,9 @@ class TestAutoEnrollRotation:
     def test_existing_worker_auto_enroll_returns_working_token(
         self, ready_runtime_state, default_version,
     ):
-        old = auto_enroll_local_worker(hostname='local-live')['api_token']
+        old = _local('local-live')['api_token']
 
-        new = auto_enroll_local_worker(hostname='local-live')['api_token']
+        new = _local('local-live')['api_token']
 
         assert new != old
         assert Token.objects.filter(
@@ -152,11 +162,11 @@ class TestAutoEnrollRotation:
         assert _register(new, 'local-live') == 200
 
     def test_failed_rotation_keeps_old_token(self, ready_runtime_state):
-        old = auto_enroll_local_worker(hostname='local-atomic')['api_token']
+        old = _local('local-atomic')['api_token']
 
         with mock.patch.object(
             Token.objects, 'create', side_effect=RuntimeError('boom'),
         ), pytest.raises(RuntimeError):
-            auto_enroll_local_worker(hostname='local-atomic')
+            _local('local-atomic')
 
         assert Token.objects.filter(key=old).exists()

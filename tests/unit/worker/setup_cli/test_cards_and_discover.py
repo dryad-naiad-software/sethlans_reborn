@@ -109,6 +109,14 @@ class TestStoredForReset:
         stored({'manager': dict(MANAGER, **{key: value})})
         assert cards_cmd.run({})['enrollment'] == dict(ENROLLMENT, **{field: None})
 
+    @pytest.mark.parametrize('stored_name, shown', [('Studio 2', 'Studio 2'), (None, None), ('  bad  name', None), (7, None)],
+                             ids=['stored', 'none', 'uncleaned', 'not-text'])
+    def test_worker_name_is_the_stored_cleaned_name_or_null(self, stored, stored_name, shown):
+        """WM-NM-5: ``worker_name`` prefills the setup page's Worker name field; a stored value that breaks
+        WM-NM-3's rule is never offered."""
+        stored({} if stored_name is None else {'worker_name': stored_name})
+        assert cards_cmd.run({})['worker_name'] == shown
+
     @pytest.mark.parametrize('has_hash', [True, False], ids=['stored', 'none'])
     def test_ui_password_set_tells_whether_a_hash_is_stored(self, stored, has_hash):
         """FR-RS-3, FR-WZ-1: Reset setup may keep the worker page password only when one is stored."""

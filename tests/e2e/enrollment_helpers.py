@@ -19,9 +19,10 @@ import socket
 import ssl
 import tempfile
 import time
+import uuid
 from pathlib import Path
 
-from sethlans_worker_agent.enrollment_key import compute_proof, normalize
+from sethlans_worker_agent.enrollment_key import compute_proof, normalize, proof_message
 from tests.e2e import blender_cache, scratch_home
 from tests.e2e.helpers import admin_login
 from tests.e2e.process_manager import (
@@ -55,14 +56,17 @@ def fresh_nonce() -> str:
 
 
 def proof_body(enrollment_key: str, hostname: str) -> dict:
-    """A ``POST /api/enroll/`` body for ``enrollment_key``: hostname, nonce, proof.
+    """A ``POST /api/enroll/`` body for ``enrollment_key`` (proof v2, WM-ID-2) from a new machine id.
 
     The key never travels (setup-rebuild FR-WK-8); the proof is made with the
     worker's own ``compute_proof``, as the real worker does.
     """
     nonce = fresh_nonce()
-    proof = compute_proof(normalize(enrollment_key), nonce, hostname)
-    return {"hostname": hostname, "nonce": nonce, "proof": proof}
+    machine_id = str(uuid.uuid4())
+    issued_at = int(time.time())
+    message = proof_message(nonce, hostname, machine_id, "", issued_at, None)
+    return {"hostname": hostname, "nonce": nonce, "proof": compute_proof(normalize(enrollment_key), message),
+            "machine_id": machine_id, "name": "", "issued_at": issued_at}
 
 
 def resolve_worker_config_path(worker_data_dir: Path) -> Path:

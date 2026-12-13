@@ -224,7 +224,7 @@ def send_authenticated_heartbeat(
 
 
 def post_yield_event(
-    worker_id: int,
+    worker_uuid: str,
     reason: str,
     grace_outcome: str,
     progress_at_yield: float,
@@ -232,9 +232,9 @@ def post_yield_event(
 ) -> bool:
     """Post a yield event to the manager (FR-9a).
 
-    POST /api/workers/{id}/yield-event/
+    POST /api/heartbeat/{worker_uuid}/yield-event/ (WM-NM-1); the caller checked the uuid's shape.
     """
-    url = f"{config.MANAGER_API_URL}workers/{worker_id}/yield-event/"
+    url = f"{config.MANAGER_API_URL}heartbeat/{worker_uuid}/yield-event/"
     payload: Dict[str, Any] = {
         "reason": reason,
         "grace_outcome": grace_outcome,
@@ -251,7 +251,7 @@ def post_yield_event(
             return False
         if response.status_code == 201:
             logger.info(
-                "Yield event recorded for worker %s: %s", worker_id, reason,
+                "Yield event recorded: %s", reason,
             )
             return True
         logger.warning(

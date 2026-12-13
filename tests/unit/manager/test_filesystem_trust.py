@@ -213,29 +213,6 @@ class TestWriteWorkerConfigMerge:
         assert data["manager"]["api_token"] == SAMPLE_TOKEN
         assert data["manager"]["host"] == "127.0.0.1"
 
-    def test_handles_corrupt_existing_json(self, config_path):
-        config_path.parent.mkdir(parents=True, exist_ok=True)
-        config_path.write_text("NOT VALID JSON", encoding="utf-8")
-
-        # Should not raise — the corrupt file is logged and ignored
-        write_worker_config(
-            config_path, SAMPLE_TOKEN, SAMPLE_FINGERPRINT,
-            SAMPLE_URL, SAMPLE_MANAGER_ID,
-        )
-        data = json.loads(config_path.read_text(encoding="utf-8"))
-        assert data["manager"]["api_token"] == SAMPLE_TOKEN
-
-    def test_handles_existing_non_dict_json(self, config_path):
-        config_path.parent.mkdir(parents=True, exist_ok=True)
-        config_path.write_text("[1, 2, 3]", encoding="utf-8")
-
-        write_worker_config(
-            config_path, SAMPLE_TOKEN, SAMPLE_FINGERPRINT,
-            SAMPLE_URL, SAMPLE_MANAGER_ID,
-        )
-        data = json.loads(config_path.read_text(encoding="utf-8"))
-        assert data["manager"]["api_token"] == SAMPLE_TOKEN
-
 
 # ---- write_worker_config() — directory creation ----------------------------
 
@@ -283,5 +260,5 @@ class TestDurableWrite:
             config_path, SAMPLE_TOKEN, SAMPLE_FINGERPRINT,
             SAMPLE_URL, SAMPLE_MANAGER_ID,
         )
-        parent_files = list(config_path.parent.iterdir())
-        assert parent_files == [config_path]
+        parent_files = sorted(path.name for path in config_path.parent.iterdir())
+        assert parent_files == ["config.json", "config.json.lock"]  # the shared config lock's file, no temp files

@@ -16,7 +16,8 @@ from rest_framework.test import APIClient
 from workers import enrollment_key
 from workers.models import ManagerSettings
 
-from .conftest import TEST_ENROLLMENT_KEY_CANONICAL, enroll_body, reply_token
+from .conftest import TEST_ENROLLMENT_KEY_CANONICAL, reply_token
+from .enroll_helpers import enroll_body
 
 NOTICE_URL = '/api/auth/enrollment_key_notice/'
 REGENERATE_URL = '/api/auth/regenerate_enrollment_key/'

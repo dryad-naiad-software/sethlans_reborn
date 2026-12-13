@@ -15,17 +15,20 @@ trust runs again when:
 Trust is today's pair: ``auto_enroll.auto_enroll_local_worker`` (a fresh
 token for the local worker's account) and
 ``filesystem_trust.write_worker_config`` (merged into ``config.json``,
-other keys kept). It needs ``runtime_state.manager_id`` and the
-certificate fingerprint, which ``run_manager._prepare_runtime`` has set.
+other keys kept). The worker's ``machine_id`` and name request are read
+or created first under the shared config lock (``shared.worker_identity``,
+WM-ID-1, WM-ENR-3) and given to ``auto_enroll``. It needs
+``runtime_state.manager_id`` and the certificate fingerprint, which ``run_manager._prepare_runtime`` has set.
 A failure is exit 11. The token is never logged.
 """
-import json
 import logging
 from pathlib import Path
 from typing import Optional
 
 from sethlans_manager.error_text import short_error
 from sethlans_manager.first_start.common import FirstStartError
+from shared import worker_identity
+from shared.config_lock import ConfigLockTimeoutError
 from shared.manager_exit_codes import EXIT_FIRST_START_FAILED
 
 logger = logging.getLogger(__name__)
@@ -38,21 +41,22 @@ def _not_trusted(exc: Exception) -> FirstStartError:
 
 
 def _manager_section(config_path: Path) -> dict:
-    """The ``manager`` object of ``config.json``; empty when missing or unreadable."""
-    try:
-        loaded = json.loads(config_path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {}
-    except (OSError, ValueError) as exc:
-        logger.warning("The local worker's config %s cannot be read (%s); trusting it again",
-                       config_path, type(exc).__name__)
-        return {}
-    manager = loaded.get("manager") if isinstance(loaded, dict) else None
+    """The ``manager`` object of ``config.json`` read strictly under the config lock; empty when missing.
+
+    A file that exists but cannot be read or parsed raises ``WorkerIdentityError``: it may hold the
+    worker's token and machine id, so the start stops instead of replacing it (WM-ID-1).
+    """
+    with worker_identity.locked(config_path):
+        loaded = worker_identity.read_strict(config_path)
+    manager = loaded.get("manager")
     return manager if isinstance(manager, dict) else {}
 
 
 def trust_reason(config_path: Path, manager_id: str) -> Optional[str]:
-    """Why trust must run again, or ``None`` when the local worker is trusted."""
+    """Why trust must run again, or ``None`` when the local worker is trusted.
+
+    Raises ``WorkerIdentityError`` when ``config.json`` exists but cannot be read.
+    """
     from rest_framework.authtoken.models import Token
 
     manager = _manager_section(config_path)
@@ -77,19 +81,26 @@ def ensure_local_worker_trust(mode: Optional[str]) -> bool:
         config_path = filesystem_trust.get_worker_config_path()  # creates the folder; may fail
     except Exception as exc:  # noqa: BLE001 - any failure stops the start with exit 11
         raise _not_trusted(exc) from None
-    reason = trust_reason(config_path, str(runtime_state.manager_id))
+    try:
+        reason = trust_reason(config_path, str(runtime_state.manager_id))
+    except (OSError, ConfigLockTimeoutError) as exc:  # an unreadable config.json or a busy lock stops the start
+        raise _not_trusted(exc) from None
     if reason is None:
         logger.info("The local worker is trusted already (%s)", config_path)
         return False
     logger.info("Trusting the local worker again: %s", reason)
     try:
-        envelope = auto_enroll.auto_enroll_local_worker()
+        machine_id = worker_identity.get_or_create_machine_id(config_path)
+        name_request = worker_identity.read_name_request(config_path)
+        envelope = auto_enroll.auto_enroll_local_worker(machine_id=machine_id, name_request=name_request)
         filesystem_trust.write_worker_config(
             config_path=config_path,
             api_token=envelope["api_token"],
             cert_fingerprint=envelope["cert_fingerprint"],
             manager_url=envelope["manager_url"],
             manager_id=envelope["manager_id"],
+            worker_uuid=envelope.get("worker_uuid"),
+            worker_name=envelope.get("name"),
         )
     except Exception as exc:  # noqa: BLE001 - any failure stops the start with exit 11
         raise _not_trusted(exc) from None

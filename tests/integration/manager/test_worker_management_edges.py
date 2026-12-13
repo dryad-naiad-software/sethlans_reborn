@@ -21,6 +21,7 @@ from rest_framework.authtoken.models import Token
 from sethlans_manager import runtime_state
 from workers.models import Job, JobStatus, Notification, SupportedBlenderVersion, Worker
 from workers.services import worker_admin, worker_names
+from tests.unit.manager._enroll_body import machine_id_for
 from workers.services.auto_enroll import auto_enroll_local_worker
 from workers.services.blender_cache import wanted
 from workers.services.worker_rows import parsed_ip
@@ -44,22 +45,12 @@ def local_manager():
 class TestLocalWorkerFlag:
     def test_the_row_auto_enroll_creates_is_flagged_and_serialized(self, local_manager, admin_client):
         """WM-ENR-3: ``set_up_with_manager`` is True on the created row and read-only in the list."""
-        auto_enroll_local_worker('local-box')
+        auto_enroll_local_worker('local-box', machine_id=machine_id_for('local-box'))
 
         worker = Worker.objects.get(hostname='local-box')
         assert worker.set_up_with_manager is True
         [row] = admin_client.get(HEARTBEAT_URL).json()
         assert row['set_up_with_manager'] is True
-
-    def test_a_matched_row_is_flagged_too(self, local_manager, make_worker_client):
-        """WM-ENR-3: a matched local row is flagged local too."""
-        worker, _client, _token = make_worker_client('matched-box')
-        assert worker.set_up_with_manager is False
-
-        auto_enroll_local_worker('matched-box')
-
-        worker.refresh_from_db()
-        assert worker.set_up_with_manager is True
 
     def test_an_enrolled_remote_worker_is_not_flagged(self, make_worker_client, admin_client):
         """WM-ENR-3: an enrolled remote worker is not flagged local."""
@@ -83,7 +74,7 @@ class TestLocalHostnameIsCleaned:
         """WM-NM-2: the cleaned hostname passes the manager's own check on the first heartbeat."""
         monkeypatch.setattr('socket.gethostname', lambda: 'My Box_é!')
 
-        envelope = auto_enroll_local_worker()
+        envelope = auto_enroll_local_worker(machine_id=machine_id_for('local'))
 
         assert envelope['hostname'] == 'My-Box_--'
         worker = Worker.objects.get()

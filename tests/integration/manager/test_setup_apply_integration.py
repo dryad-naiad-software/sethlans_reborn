@@ -56,10 +56,13 @@ def test_setup_apply_enrolls_and_saves_with_no_secret_on_the_wire_or_in_the_log(
     assert Worker.objects.filter(user=Token.objects.get(key=token).user).exists()
     assert (saved['manager']['cert_fingerprint'], saved['manager']['manager_id']) == (tls_manager.fingerprint,
                                                                                       MANAGER_ID)
+    assert saved['machine_id'] == json.loads(enroll_body_text(tls_manager))['machine_id']  # WM-ID-1: sent, stored
+    assert saved['worker_uuid'] and saved['worker_name']  # WM-NM-1: the signed answer's uuid and name
     assert saved['worker']['ui_password_hash'].startswith(HASH_PREFIX)
     assert PAGE_PASSWORD not in cli.config_path.read_text(encoding='utf-8')
     enroll_posts = [body for path, body in tls_manager.bodies if path == '/api/enroll/']
-    assert len(enroll_posts) == 1 and set(json.loads(enroll_posts[0])) == {'hostname', 'nonce', 'proof'}
+    assert len(enroll_posts) == 1 and set(json.loads(enroll_posts[0])) == {
+        'hostname', 'nonce', 'proof', 'machine_id', 'name', 'issued_at'}
     wire = enroll_posts[0].upper()
     assert TEST_ENROLLMENT_KEY_CANONICAL.encode() not in wire and KEY_AS_TYPED.upper().encode() not in wire
     log = cli.log_text()
@@ -68,16 +71,22 @@ def test_setup_apply_enrolls_and_saves_with_no_secret_on_the_wire_or_in_the_log(
         assert secret.lower() not in log.lower() and secret.lower() not in (stdout + stderr).lower()
 
 
+def enroll_body_text(tls_manager):
+    return next(body for path, body in tls_manager.bodies if path == '/api/enroll/')
+
+
 def test_setup_apply_with_a_wrong_key_exits_1_invalid_key_and_changes_nothing(tls_manager, tmp_path):
-    """FR-WK-1, FR-WK-8: the manager refuses the proof (403); exit 1 ``invalid_key``; config.json is unchanged."""
+    """FR-WK-1, FR-WK-8: the manager refuses the proof (403); exit 1 ``invalid_key``; token and settings are unchanged
+    (a machine id may have been made, WM-ID-1)."""
     cli = WorkerCli(tmp_path)
     cli.worker_dir.mkdir(parents=True)
     cli.config_path.write_text(json.dumps({'compute': {'method': 'gpu', 'revision': 3}}), encoding='utf-8')
-    before = cli.config_path.read_bytes()
 
     code, answer, stdout, stderr = cli.run('--setup-apply', _request(tls_manager, WRONG_KEY))
 
     assert code == 1, (stdout, stderr, cli.log_text())
     assert answer['error'] == 'invalid_key' and set(answer) == {'error', 'message'}
-    assert cli.config_path.read_bytes() == before
+    saved = json.loads(cli.config_path.read_text(encoding='utf-8'))
+    saved.pop('machine_id', None)  # a wrong key may still have made the machine id (WM-ID-1)
+    assert saved == {'compute': {'method': 'gpu', 'revision': 3}}  # no token, no choice written
     assert not Worker.objects.exists()
