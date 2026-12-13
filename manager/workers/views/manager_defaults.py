@@ -18,6 +18,8 @@ from rest_framework.decorators import (
     permission_classes,
 )
 from rest_framework.permissions import IsAuthenticated
+
+from workers.permissions import NotPendingWorker
 from rest_framework.response import Response
 
 from workers.models import SupportedBlenderVersion
@@ -27,7 +29,7 @@ logger = logging.getLogger(__name__)
 
 @api_view(["GET"])
 @authentication_classes([TokenAuthentication])
-@permission_classes([IsAuthenticated])
+@permission_classes([IsAuthenticated, NotPendingWorker])
 def manager_defaults_view(request):
     """GET /api/manager-defaults/ (FR-MA1).
 

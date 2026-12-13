@@ -55,6 +55,8 @@ NEW_KEYS_BY_KIND = {
         'unreal_machines',
         # Unreal sequence rendering (D2): pieces' submission and lead-in.
         'sequence_submission', 'unreal_lead_in_frames',
+        # Worker management WM-NM-9: the assigned worker's name.
+        'assigned_worker_name',
     }),
     # Video-output VO-VID-3: an animation's videos are their own records.
     'animation': frozenset({'videos'}),
@@ -64,9 +66,14 @@ NEW_KEYS_BY_KIND = {
         'card_choice_request', 'card_choice_outcome',
         # Blender sources BS-MGR-1: the platform whose build the manager keeps for the worker.
         'blender_platform',
+        # Worker management WM-ST-5, WM-ID-5: approval, disable, hold and identity state.
+        'uuid', 'name', 'approval', 'accepted_at', 'accepted_by', 'disabled', 'disabled_at', 'disabled_by',
+        'offline_since', 'hold', 'first_seen', 'enroll_ip', 'verify_code',
     }),
 }
-NEW_KEY_NAMES = frozenset().union(*NEW_KEYS_BY_KIND.values())
+# ``name`` is new on the worker, but projects, assets and jobs always had one: it is stripped per kind
+# and left out of the any-depth guard, which checks key names regardless of kind.
+NEW_KEY_NAMES = frozenset().union(*NEW_KEYS_BY_KIND.values()) - {'name'}
 
 TIMESTAMP_KEYS = frozenset({
     'created_at', 'submitted_at', 'started_at', 'completed_at',

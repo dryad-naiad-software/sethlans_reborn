@@ -53,6 +53,7 @@ from .machine_test_cancel import cancel_ineligible_pilots, release_records
 from .row_locks import lock_own_rows
 from .sethlans_share import configured_share
 from .unreal_pilot import locked_project
+from ..worker_states import eligible_q
 from .worker_locks import lock_workers, workers_locked
 
 logger = logging.getLogger(__name__)
@@ -75,7 +76,7 @@ def _warn_cap(worker, project, kind):
         _cap_warned[worker.pk] = now
     logger.warning(
         "Worker %s already has %d queued memory tests; no pilot for project %s, card kind %s "
-        "(logged at most once an hour per worker).", worker.hostname, MAX_OPEN_PILOTS, project.pk, kind,
+        "(logged at most once an hour per worker).", worker.name, MAX_OPEN_PILOTS, project.pk, kind,
     )
 
 
@@ -94,7 +95,7 @@ def eligible_pairs(build, workers=None, within=None):
     if not share:
         return []
     cutoff = timezone.now() - timedelta(seconds=WORKER_STALENESS_SECONDS)
-    queryset = Worker.objects.filter(is_active=True, last_seen__gte=cutoff).order_by('pk')
+    queryset = Worker.objects.filter(eligible_q(), last_seen__gte=cutoff).order_by('pk')
     if within is not None:
         queryset = queryset.filter(pk__in=sorted(within))
     if workers is not None:
@@ -190,7 +191,7 @@ def create_pilot(project, asset, target, *, worker, card_kind, reason, frame=0, 
     record.pilot_job = pilot
     logger.info(
         "Created pilot job %s for Unreal project %s on worker %s, card kind %s (asset %s, target %s %s %s %s, "
-        "reason %s).", pilot.pk, project.pk, worker.hostname, card_kind, asset.pk, target.map, target.sequence,
+        "reason %s).", pilot.pk, project.pk, worker.name, card_kind, asset.pk, target.map, target.sequence,
         target.preset, target.engine_build, reason,
     )
     return record

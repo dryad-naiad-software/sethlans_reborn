@@ -96,7 +96,7 @@ export interface CardChoiceCard {
   device_id: number | null;
 }
 
-/** Body of `POST /api/heartbeat/{pk}/card-choice/`. */
+/** Body of `POST /api/heartbeat/{uuid}/card-choice/`. */
 export interface CardChoiceBody {
   method: CardMethod;
   gpu_mode: CardGpuMode;
@@ -130,7 +130,7 @@ export interface CardChoiceSendResponse {
   replaced: string | null;
 }
 
-/** 200 answer of `POST /api/heartbeat/{pk}/dismiss-card-alert/`. */
+/** 200 answer of `POST /api/heartbeat/{uuid}/dismiss-card-alert/`. */
 export interface DismissCardAlertResponse {
   card_status: CardStatus | null;
   card_alert_dismissals: string[];

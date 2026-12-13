@@ -39,6 +39,7 @@ from tests.e2e.enrollment_helpers import (
     wait_for_worker_config,
 )
 from tests.e2e.process_manager import (
+    accept_pending_workers,
     generate_secrets,
     run_management_command,
     wait_for_worker,
@@ -77,15 +78,28 @@ class TestEnrollment:
     def test_enrollment_key_at_start_enrolls_and_heartbeats(
         self, enrollment_harness,
     ):
-        """FR-WK-6: boot everything, the worker enrolls with the key from its environment and appears active."""
+        """FR-WK-6, WM-ENR-2, WM-ADM-1: a key-enrolled worker starts pending; an admin accepts it."""
         enrollment_harness.start_manager()
         enrollment_harness.start_worker()
+        pending = wait_for_worker(
+            enrollment_harness.session,
+            enrollment_harness.base_url,
+            timeout=_WORKER_ENROLL_WAIT,
+            accept=False,
+        )
+        assert pending["approval"] == "pending"
+        assert pending["status"] == "PENDING"
+        assert pending.get("uuid")
+        accepted = accept_pending_workers(
+            enrollment_harness.session, enrollment_harness.base_url,
+        )
+        assert [row["uuid"] for row in accepted] == [pending["uuid"]]
         worker_data = wait_for_worker(
             enrollment_harness.session,
             enrollment_harness.base_url,
             timeout=_WORKER_ENROLL_WAIT,
         )
-        assert worker_data["is_active"] is True
+        assert worker_data["approval"] == "accepted"
         assert worker_data.get("hostname"), "Worker has no hostname"
         assert worker_data.get("has_token") is True, (
             "Worker did not receive a token during enrollment"
@@ -197,7 +211,7 @@ class TestEnrollment:
             if heartbeat_resp.status_code == 200:
                 active = [
                     w for w in heartbeat_resp.json()
-                    if w.get("is_active")
+                    if w.get("approval") == "accepted"
                 ]
                 if active:
                     still_active = True

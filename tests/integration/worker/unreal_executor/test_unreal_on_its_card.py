@@ -54,7 +54,7 @@ def manager_pilot(db):
     admin = APIClient()
     admin.force_authenticate(user=User.objects.create_superuser('admin', 'admin@example.com', 'testpass123'))
     user = User.objects.create_user(username='worker_twocards')
-    worker = Worker.objects.create(hostname='twocards', user=user, is_active=True,
+    worker = Worker.objects.create(hostname='twocards', user=user, approval='accepted',
                                    available_tools={'blender': ['4.2.19']})
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=user).key}')

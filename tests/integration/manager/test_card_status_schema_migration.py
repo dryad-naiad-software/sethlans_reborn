@@ -124,7 +124,7 @@ class TestOpenAPI:
         assert props['card_alert_dismissals']['readOnly'] is True
 
     def test_dismiss_action_is_documented(self, schema):
-        post = schema['paths']['/api/heartbeat/{id}/dismiss-card-alert/']['post']
+        post = schema['paths']['/api/heartbeat/{uuid}/dismiss-card-alert/']['post']
         assert set(post['responses']) == {'200', '400', '401', '403', '404'}
         body = post['requestBody']['content']['application/json']['schema']['$ref']
         assert body.endswith('/DismissCardAlertRequest')

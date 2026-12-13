@@ -39,6 +39,7 @@ put in an answer.
 import logging
 import socket
 
+from shared.hostnames import clean_hostname
 from sethlans_worker_agent import config_compute, config_store, enrollment_client, unreal_switch
 from sethlans_worker_agent.setup_cli import apply_fields, cards_cmd, enroll
 from sethlans_worker_agent.setup_cli.stdio import CliError, check_fields
@@ -130,7 +131,7 @@ def run(request: dict) -> dict:
     pairs += _password_pairs(request, hostname)
     answer = {'enrolled': False, 'manager_id': None, 'manager_name': None, 'cert_fingerprint': None, 'status': None}
     if manager is not None:
-        result, enrollment = _enroll(manager, hostname, name)
+        result, enrollment = _enroll(manager, clean_hostname(hostname), name)
         pairs += enrollment
         answer.update(enrolled=True, manager_id=result['manager_id'], manager_name=name,
                       cert_fingerprint=result['cert_fingerprint'], status=result.get('status'))

@@ -666,7 +666,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/heartbeat/{id}/card-choice/": {
+    "/api/heartbeat/{uuid}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Remove a worker: its jobs go back to the queue, then it and its plain worker user are deleted. */
+        delete: operations["heartbeat_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/heartbeat/{uuid}/accept/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Accept a worker waiting for approval (an accepted worker is unchanged). */
+        post: operations["heartbeat_accept_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/heartbeat/{uuid}/card-choice/": {
         parameters: {
             query?: never;
             header?: never;
@@ -684,7 +718,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/heartbeat/{id}/dismiss-card-alert/": {
+    "/api/heartbeat/{uuid}/disable/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Disable a worker: its running jobs go back to the queue and it claims nothing. */
+        post: operations["heartbeat_disable_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/heartbeat/{uuid}/dismiss-card-alert/": {
         parameters: {
             query?: never;
             header?: never;
@@ -701,7 +752,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/heartbeat/{id}/force_reenroll/": {
+    "/api/heartbeat/{uuid}/enable/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Enable a disabled worker. */
+        post: operations["heartbeat_enable_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/heartbeat/{uuid}/force_reenroll/": {
         parameters: {
             query?: never;
             header?: never;
@@ -718,7 +786,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/heartbeat/{id}/regenerate_token/": {
+    "/api/heartbeat/{uuid}/rename/": {
         parameters: {
             query?: never;
             header?: never;
@@ -727,15 +795,15 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Delete old token and create a new one. Returns new key. */
-        post: operations["heartbeat_regenerate_token_create"];
+        /** @description Rename a worker (the name rule, unique case-insensitively; no automatic suffix). */
+        post: operations["heartbeat_rename_create"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/heartbeat/{id}/revoke_token/": {
+    "/api/heartbeat/{uuid}/revoke_token/": {
         parameters: {
             query?: never;
             header?: never;
@@ -752,7 +820,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/heartbeat/{id}/yield-event/": {
+    "/api/heartbeat/{uuid}/yield-event/": {
         parameters: {
             query?: never;
             header?: never;
@@ -2426,6 +2494,20 @@ export interface components {
             api_token_nonce: string;
             /** @description Standard base64 (padded) AES-GCM ciphertext of the API token under the token subkey; associated data is nonce + '\n' + manager_id. */
             api_token_ct: string;
+            /**
+             * @description Whether an admin accepted the worker: a new worker is 'pending'.
+             *
+             *     * `pending` - Waiting for approval
+             *     * `accepted` - Accepted
+             */
+            status: components["schemas"]["WorkerApprovalEnum"];
+            /**
+             * Format: uuid
+             * @description The worker record's id on the API.
+             */
+            worker_uuid: string;
+            /** @description The name the worker joined as (WM-NM-3). */
+            name: string;
         };
         /** @description Request body for ``POST /api/enroll/``. */
         EnrollmentRequest: {
@@ -2558,6 +2640,8 @@ export interface components {
             readonly assigned_worker: number | null;
             /** @description The hostname of the worker assigned to this job. */
             readonly assigned_worker_hostname: string;
+            /** @description The name of the worker assigned to this job. */
+            readonly assigned_worker_name: string;
             animation?: number | null;
             /** Format: uuid */
             readonly tiled_job: string | null;
@@ -2682,6 +2766,8 @@ export interface components {
         MachineRow: {
             /** @description The worker's id; null when the record has no worker. */
             worker: number | null;
+            /** @description The worker's name (WM-NM-9); a removed worker's last hostname. */
+            name: string;
             hostname: string;
             /** @description Seen within the worker staleness window. */
             online: boolean;
@@ -3063,6 +3149,8 @@ export interface components {
             readonly assigned_worker?: number | null;
             /** @description The hostname of the worker assigned to this job. */
             readonly assigned_worker_hostname?: string;
+            /** @description The name of the worker assigned to this job. */
+            readonly assigned_worker_name?: string;
             animation?: number | null;
             /** Format: uuid */
             readonly tiled_job?: string | null;
@@ -4036,6 +4124,76 @@ export interface components {
          * @enum {string}
          */
         VideoStatusEnum: "PENDING" | "ASSEMBLING" | "DONE" | "ERROR";
+        /**
+         * @description Serializer for the `Worker` model.
+         *
+         *     ``boot_id`` is deliberately not exposed (spec FR-RT-8, NF-8), nor is
+         *     ``card_choice_issued`` (worker card selection FR-CM-14, C-13): every
+         *     field here also reaches the worker in the heartbeat answer.  Likewise
+         *     ``machine_id_hash``, ``name_key``, ``name_request_seq`` and ``first_ip``
+         *     (worker management WM-ST-5).  ``accepted_by`` and ``disabled_by`` are
+         *     usernames, so a caller that lists workers uses ``select_related`` for
+         *     them; the heartbeat answer leaves them out (``WorkerAnswerSerializer``).
+         */
+        Worker: {
+            readonly id: number;
+            /** Format: uuid */
+            readonly uuid: string;
+            readonly name: string;
+            readonly hostname: string;
+            ip_address?: string | null;
+            os?: string;
+            /** Format: date-time */
+            readonly last_seen: string;
+            /** Format: date-time */
+            readonly last_heartbeat: string;
+            available_tools?: unknown;
+            ui_url?: (string) | null;
+            /** @description Return whether the worker has an active auth token. */
+            readonly has_token: boolean;
+            cpu_name?: string;
+            gpu_name?: string;
+            readonly status: components["schemas"]["WorkerStatusEnum"];
+            /** @description Informational: worker's local claim_window schedule, reported via heartbeat. */
+            readonly schedule_config: unknown;
+            /** @description Self-reported SHA-256 fingerprint of the worker's UI TLS certificate. NOT verified by the manager -- do not use for security-critical decisions. */
+            readonly ui_cert_fingerprint: string;
+            readonly unreal_capabilities: components["schemas"]["WorkerUnrealCapabilities"];
+            readonly gpu_memory: components["schemas"]["WorkerGpuMemory"];
+            readonly card_status: components["schemas"]["WorkerCardStatus"] | null;
+            /** @description Ids of card alerts dismissed by an admin, until the worker stops reporting them. */
+            readonly card_alert_dismissals: string[];
+            readonly card_choice_request: components["schemas"]["WorkerCardChoiceRequest"] | null;
+            readonly card_choice_outcome: components["schemas"]["WorkerCardChoiceOutcome"] | null;
+            /** @description Blender platform id reported at full registration (e.g. 'linux-x64'), '' when unknown. Self-reported; decides which Blender builds the manager keeps. */
+            readonly blender_platform: string;
+            readonly approval: components["schemas"]["WorkerApprovalEnum"];
+            /** Format: date-time */
+            readonly accepted_at: string | null;
+            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
+            readonly accepted_by: string | null;
+            /** @description Return whether an admin disabled the worker. */
+            readonly disabled: boolean;
+            /** Format: date-time */
+            readonly disabled_at: string | null;
+            /** @description Required. 150 characters or fewer. Letters, digits and @/./+/-/_ only. */
+            readonly disabled_by: string | null;
+            /** Format: date-time */
+            readonly offline_since: string | null;
+            readonly hold: (components["schemas"]["WorkerHoldEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Format: date-time */
+            readonly first_seen: string;
+            readonly enroll_ip: string | null;
+            /** @description Return the verify code (WM-ID-5); the answer gives the caller's token in the context. */
+            readonly verify_code: string | null;
+            readonly set_up_with_manager: boolean;
+        };
+        /**
+         * @description * `pending` - Waiting for approval
+         *     * `accepted` - Accepted
+         * @enum {string}
+         */
+        WorkerApprovalEnum: "pending" | "accepted";
         WorkerCard: {
             key?: string;
             name?: string;
@@ -4214,7 +4372,8 @@ export interface components {
         /**
          * @description Documents the heartbeat response envelope for OpenAPI.
          *
-         *     Inherits every field on :class:`WorkerSerializer` and adds the
+         *     Inherits every field on :class:`WorkerAnswerSerializer` (the row without
+         *     the ``accepted_by`` and ``disabled_by`` usernames) and adds the
          *     fields injected by ``_process_heartbeat`` after the base
          *     ``WorkerSerializer`` payload is produced.
          *
@@ -4227,20 +4386,23 @@ export interface components {
          */
         WorkerHeartbeatResponse: {
             readonly id: number;
-            hostname: string;
+            /** Format: uuid */
+            readonly uuid: string;
+            readonly name: string;
+            readonly hostname: string;
             ip_address?: string | null;
             os?: string;
             /** Format: date-time */
             readonly last_seen: string;
             /** Format: date-time */
             readonly last_heartbeat: string;
-            is_active?: boolean;
             available_tools?: unknown;
             ui_url?: (string) | null;
-            readonly has_token: string;
+            /** @description Return whether the worker has an active auth token. */
+            readonly has_token: boolean;
             cpu_name?: string;
             gpu_name?: string;
-            readonly status: string;
+            readonly status: components["schemas"]["WorkerStatusEnum"];
             /** @description Informational: worker's local claim_window schedule, reported via heartbeat. */
             readonly schedule_config: unknown;
             /** @description Self-reported SHA-256 fingerprint of the worker's UI TLS certificate. NOT verified by the manager -- do not use for security-critical decisions. */
@@ -4255,11 +4417,68 @@ export interface components {
             readonly card_choice_outcome: components["schemas"]["WorkerCardChoiceOutcome"] | null;
             /** @description Blender platform id reported at full registration (e.g. 'linux-x64'), '' when unknown. Self-reported; decides which Blender builds the manager keeps. */
             readonly blender_platform: string;
+            readonly approval: components["schemas"]["WorkerApprovalEnum"];
+            /** Format: date-time */
+            readonly accepted_at: string | null;
+            /** @description Return whether an admin disabled the worker. */
+            readonly disabled: boolean;
+            /** Format: date-time */
+            readonly disabled_at: string | null;
+            /** Format: date-time */
+            readonly offline_since: string | null;
+            readonly hold: (components["schemas"]["WorkerHoldEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** Format: date-time */
+            readonly first_seen: string;
+            readonly enroll_ip: string | null;
+            /** @description Return the verify code (WM-ID-5); the answer gives the caller's token in the context. */
+            readonly verify_code: string | null;
             /** @description Blender series/versions the manager wants every worker to have installed.  Workers compare this list against their local installations and download missing builds. */
             required_blender_versions: components["schemas"]["RequiredBlenderVersion"][];
             /** @description Ids of card alerts an admin dismissed (worker card selection FR-CR-4).  The worker removes these alerts; an unknown id is ignored.  Taken only from this authenticated answer. */
             dismissed_card_alerts: string[];
+            /** @description The answer to the worker's name request (WM-NM-6); absent when the heartbeat carried none. */
+            name_request_result?: components["schemas"]["WorkerNameRequestResult"] | null;
         };
+        /**
+         * @description * `paused` - Paused
+         *     * `outside_hours` - Outside its hours
+         *     * `in_use` - In use
+         * @enum {string}
+         */
+        WorkerHoldEnum: "paused" | "outside_hours" | "in_use";
+        /** @description The answer to a worker's name request (WM-NM-6); OpenAPI only. */
+        WorkerNameRequestResult: {
+            /** @description The seq of the request this answers. */
+            seq: number;
+            result: components["schemas"]["WorkerNameRequestResultEnum"];
+            /** @description The row's applied seq; only on a stale result. */
+            name_request_seq?: number;
+        };
+        /**
+         * @description * `applied` - Applied
+         *     * `stale` - Stale
+         *     * `taken` - Taken
+         *     * `invalid` - Invalid
+         * @enum {string}
+         */
+        WorkerNameRequestResultEnum: "applied" | "stale" | "taken" | "invalid";
+        /** @description Body of ``rename/`` (OpenAPI only; the rule is checked by hand for its message). */
+        WorkerRenameRequest: {
+            /** @description The new name (WM-NM-3). */
+            name: string;
+        };
+        /**
+         * @description * `PENDING` - Waiting for approval
+         *     * `DISABLED` - Disabled
+         *     * `OFFLINE` - Offline
+         *     * `PAUSED` - Paused
+         *     * `OUTSIDE_HOURS` - Outside its hours
+         *     * `IN_USE` - In use
+         *     * `RENDERING` - Rendering
+         *     * `IDLE` - Idle
+         * @enum {string}
+         */
+        WorkerStatusEnum: "PENDING" | "DISABLED" | "OFFLINE" | "PAUSED" | "OUTSIDE_HOURS" | "IN_USE" | "RENDERING" | "IDLE";
         WorkerUnrealCapabilities: {
             schema?: number;
             enabled?: boolean;
@@ -5565,6 +5784,15 @@ export interface operations {
                     "application/json": components["schemas"]["EnrollmentDetail"];
                 };
             };
+            /** @description No free worker name (all suffixes taken) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EnrollmentDetail"];
+                };
+            };
             /** @description Rate-limited */
             429: {
                 headers: {
@@ -5642,7 +5870,9 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                uuid: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -5660,7 +5890,9 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                uuid: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -5675,12 +5907,109 @@ export interface operations {
             };
         };
     };
+    heartbeat_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+        };
+    };
+    heartbeat_accept_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Worker"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+        };
+    };
     heartbeat_card_choice_create: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                uuid: string;
             };
             cookie?: never;
         };
@@ -5769,7 +6098,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                uuid: string;
             };
             cookie?: never;
         };
@@ -5816,12 +6145,57 @@ export interface operations {
             };
         };
     };
+    heartbeat_disable_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Worker"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+        };
+    };
     heartbeat_dismiss_card_alert_create: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                uuid: string;
             };
             cookie?: never;
         };
@@ -5875,12 +6249,57 @@ export interface operations {
             };
         };
     };
+    heartbeat_enable_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Worker"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+        };
+    };
     heartbeat_force_reenroll_create: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                uuid: string;
             };
             cookie?: never;
         };
@@ -5895,23 +6314,68 @@ export interface operations {
             };
         };
     };
-    heartbeat_regenerate_token_create: {
+    heartbeat_rename_create: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                uuid: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerRenameRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Worker"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
             };
         };
     };
@@ -5920,7 +6384,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                uuid: string;
             };
             cookie?: never;
         };
@@ -5940,7 +6404,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                id: string;
+                uuid: string;
             };
             cookie?: never;
         };

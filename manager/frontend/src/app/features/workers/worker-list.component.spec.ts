@@ -4,9 +4,11 @@
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { Subject } from 'rxjs';
+import { Subject, of } from 'rxjs';
 import { WorkerListComponent } from './worker-list.component';
+import { AuthService } from '../../core/services/auth.service';
 import { WorkerService, Worker } from '../../core/services/worker.service';
+import { MatDialog } from '@angular/material/dialog';
 import {
   HOSTILE_URL, makeAlert, makeCard, makeRequest, makeStatus, makeWorker,
 } from './worker-cards.fixtures';
@@ -14,14 +16,20 @@ import {
 describe('WorkerListComponent', () => {
   let fixture: ComponentFixture<WorkerListComponent>;
   let list$: Subject<Worker[]>;
+  let service: jasmine.SpyObj<WorkerService>;
 
   beforeEach(async () => {
     list$ = new Subject<Worker[]>();
-    const service = jasmine.createSpyObj('WorkerService', ['pollList', 'dismissCardAlert']);
+    service = jasmine.createSpyObj('WorkerService', [
+      'pollList', 'dismissCardAlert', 'accept', 'disable', 'enable', 'remove',
+    ]);
     service.pollList.and.returnValue(list$.asObservable());
     await TestBed.configureTestingModule({
       imports: [WorkerListComponent, NoopAnimationsModule],
-      providers: [{ provide: WorkerService, useValue: service }],
+      providers: [
+        { provide: WorkerService, useValue: service },
+        { provide: AuthService, useValue: { user: { username: 'admin', is_staff: true } } },
+      ],
     }).compileComponents();
     fixture = TestBed.createComponent(WorkerListComponent);
     fixture.detectChanges();
@@ -58,7 +66,7 @@ describe('WorkerListComponent', () => {
       makeWorker({ id: 4, card_choice_request: makeRequest(), card_status: makeStatus({ alerts: [makeAlert()] }) }),
     ]);
     const chips = workerRows(el).map(r =>
-      Array.from(r.querySelectorAll('mat-chip')).map(c => c.textContent!.trim()));
+      Array.from(r.querySelectorAll('.card-chips mat-chip')).map(c => c.textContent!.trim()));
     expect(chips).toEqual([['Change pending'], [], [], ['Card alert (1)', 'Change pending']]);
   });
 
@@ -98,5 +106,95 @@ describe('WorkerListComponent', () => {
     expect(good.querySelector('a')!.getAttribute('aria-label')).toBe('Open the worker page of render-01');
     expect(bad.querySelector('a')).toBeNull();
     expect(bad.textContent).toContain('N/A');
+  });
+
+  it('shows the name with the hostname as a detail and the shown status as a chip', () => {
+    const el = emit([makeWorker({ name: 'studio', hostname: 'render-01', status: 'OUTSIDE_HOURS' })]);
+    const [row] = workerRows(el);
+    expect(row.querySelector('.worker-name')!.textContent).toBe('studio');
+    expect(row.querySelector('.worker-hostname')!.textContent).toBe('render-01');
+    expect(row.querySelector('mat-chip.status-OUTSIDE_HOURS')!.textContent!.trim()).toBe('Outside its hours');
+  });
+
+  it('shows the verify code, the source address and the check line on pending rows only', () => {
+    const el = emit([
+      makeWorker({ id: 1, approval: 'pending', status: 'PENDING', verify_code: 'K3M9X2QZ', enroll_ip: '10.0.0.77' }),
+      makeWorker({ id: 2 }),
+    ]);
+    const [pending, accepted] = workerRows(el);
+    expect(pending.querySelector('.verify-code')!.textContent).toBe('K3M9X2QZ');
+    expect(pending.querySelector('.enroll-ip')!.textContent).toBe('10.0.0.77');
+    expect(pending.textContent).toContain(
+      'Check that this code matches the one shown on the worker before you accept.');
+    expect(pending.querySelector('button.accept-btn')).not.toBeNull();
+    expect(accepted.querySelector('.pending-info')).toBeNull();
+    expect(accepted.querySelector('button.accept-btn')).toBeNull();
+    expect(accepted.querySelector('button.disable-btn')).not.toBeNull();
+    expect(accepted.querySelector('button.remove-btn')).not.toBeNull();
+  });
+
+  it('offers Enable instead of Disable for a disabled worker', () => {
+    const [row] = workerRows(emit([makeWorker({ disabled: true, status: 'DISABLED' })]));
+    expect(row.querySelector('button.enable-btn')).not.toBeNull();
+    expect(row.querySelector('button.disable-btn')).toBeNull();
+  });
+
+  it('confirms Accept, calls the uuid route and shows the answer on the row', () => {
+    const open = spyOn(TestBed.inject(MatDialog), 'open').and.returnValue(
+      { afterClosed: () => of(true) } as never);
+    const pending = makeWorker({ approval: 'pending', status: 'PENDING' });
+    service.accept.and.returnValue(of({ ...pending, approval: 'accepted', status: 'IDLE' }));
+    const el = emit([pending]);
+    el.querySelector<HTMLButtonElement>('button.accept-btn')!.click();
+    fixture.detectChanges();
+    expect(open).toHaveBeenCalledTimes(1);
+    expect(service.accept).toHaveBeenCalledOnceWith(pending.uuid);
+    const [row] = workerRows(el);
+    expect(row.querySelector('mat-chip.status-IDLE')).not.toBeNull();
+    expect(row.querySelector('.pending-info')).toBeNull();
+  });
+
+  it('does nothing when the confirm dialog is cancelled', () => {
+    spyOn(TestBed.inject(MatDialog), 'open').and.returnValue({ afterClosed: () => of(false) } as never);
+    emit([makeWorker()]).querySelector<HTMLButtonElement>('button.disable-btn')!.click();
+    expect(service.disable).not.toHaveBeenCalled();
+  });
+
+  it('removes the row after a confirmed Remove', () => {
+    const open = spyOn(TestBed.inject(MatDialog), 'open').and.returnValue(
+      { afterClosed: () => of(true) } as never);
+    service.remove.and.returnValue(of(undefined));
+    const el = emit([makeWorker({ id: 1 }), makeWorker({ id: 2, uuid: 'u2', name: 'two' })]);
+    el.querySelector<HTMLButtonElement>('button.remove-btn')!.click();
+    fixture.detectChanges();
+    const data = open.calls.mostRecent().args[1]!.data as { message: string };
+    expect(data.message).toContain('jobs go back to the queue');
+    expect(data.message).not.toContain('next manager start');
+    expect(workerRows(el).length).toBe(1);
+    expect(workerRows(el)[0].querySelector('.worker-name')!.textContent).toBe('two');
+  });
+
+  it('tells for the local worker that Remove brings it back at the next manager start', () => {
+    const open = spyOn(TestBed.inject(MatDialog), 'open').and.returnValue(
+      { afterClosed: () => of(false) } as never);
+    emit([makeWorker({ accepted_by: null, set_up_with_manager: true })]).querySelector<HTMLButtonElement>('button.remove-btn')!.click();
+    const data = open.calls.mostRecent().args[1]!.data as { message: string };
+    expect(data.message).toContain('comes back at the next manager start');
+  });
+
+  it('gives a migrated row (no accepter, not set up with the manager) no local-worker sentence', () => {
+    const open = spyOn(TestBed.inject(MatDialog), 'open').and.returnValue(
+      { afterClosed: () => of(false) } as never);
+    emit([makeWorker({ accepted_by: null, accepted_at: null, set_up_with_manager: false })])
+      .querySelector<HTMLButtonElement>('button.remove-btn')!.click();
+    const data = open.calls.mostRecent().args[1]!.data as { message: string };
+    expect(data.message).not.toContain('next manager start');
+  });
+
+  it('says a row set up with the manager was', () => {
+    const el = emit([makeWorker({ set_up_with_manager: true }), makeWorker({ id: 2, uuid: 'u2' })]);
+    const [a, b] = workerRows(el);
+    expect(a.querySelector('.set-up-note')!.textContent).toContain('Set up with the manager');
+    expect(b.querySelector('.set-up-note')).toBeNull();
   });
 });

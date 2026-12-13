@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for the brand rule on the manager (Unreal render per card
-D7, FR-PC-BR-5, AC-6 manager part): ``POST /api/heartbeat/{pk}/card-choice/``
+D7, FR-PC-BR-5, AC-6 manager part): ``POST /api/heartbeat/{uuid}/card-choice/``
 refuses ticked cards of more than one brand with 400 and the "not
 supported" sentence, from the reported ``vendor_id`` and ``backend``; one
 brand is accepted, also on a machine that has two; and the worker's
@@ -31,7 +31,7 @@ def _ticks(*pairs):
 
 
 def _post(admin_client, worker, cards, **overrides):
-    return admin_client.post(url(worker.pk), body(cards=cards, **overrides), format='json')
+    return admin_client.post(url(worker.uuid), body(cards=cards, **overrides), format='json')
 
 
 def _assert_mixed(resp, worker, brands):

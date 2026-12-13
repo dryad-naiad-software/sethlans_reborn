@@ -155,7 +155,7 @@ class JobReleaseActionsMixin:
         logger.info(
             "Job '%s' (ID: %s) released by worker '%s' (%s): now %s, "
             "auto_requeue_count %d.",
-            job.name, job.pk, worker.hostname, reason, outcome,
+            job.name, job.pk, worker.name, reason, outcome,
             job.auto_requeue_count,
         )
         return Response(

@@ -41,7 +41,7 @@ def _beat(client, report, **extra):
 
 
 def _dismiss(admin_client, worker, alert_id=DISMISSED):
-    resp = admin_client.post(f'{HB}{worker.pk}/dismiss-card-alert/', {'alert_id': alert_id}, format='json')
+    resp = admin_client.post(f'{HB}{worker.uuid}/dismiss-card-alert/', {'alert_id': alert_id}, format='json')
     assert resp.status_code == 200, resp.data
     assert resp.data['card_alert_dismissals'] == [alert_id]
 

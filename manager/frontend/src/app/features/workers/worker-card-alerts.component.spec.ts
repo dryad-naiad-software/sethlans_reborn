@@ -26,7 +26,7 @@ describe('WorkerCardAlertsComponent', () => {
   function render(alerts: CardAlert[], dismissals: string[] = []): HTMLElement {
     fixture = TestBed.createComponent(WorkerCardAlertsComponent);
     component = fixture.componentInstance;
-    fixture.componentRef.setInput('workerId', 4);
+    fixture.componentRef.setInput('workerUuid', 'uuid-4');
     fixture.componentRef.setInput('alerts', alerts);
     fixture.componentRef.setInput('dismissals', dismissals);
     fixture.detectChanges();
@@ -69,7 +69,7 @@ describe('WorkerCardAlertsComponent', () => {
 
     /** Acts as the list does: applies the 200 body's dismissals to the input. */
     function dismissWithParent(el: HTMLElement, index: number): void {
-      service.dismissCardAlert.and.callFake((_w: number, id: string) => of({
+      service.dismissCardAlert.and.callFake((_w: string, id: string) => of({
         card_status: makeStatus({ alerts: [first, second] }),
         card_alert_dismissals: [...component.dismissals, id],
       }));
@@ -107,7 +107,7 @@ describe('WorkerCardAlertsComponent', () => {
 
     dismissButton(el)!.click();
     fixture.detectChanges();
-    expect(service.dismissCardAlert).toHaveBeenCalledOnceWith(4, alert.id);
+    expect(service.dismissCardAlert).toHaveBeenCalledOnceWith('uuid-4', alert.id);
     expect(dismissButton(el)!.disabled).toBeTrue();
 
     dismissButton(el)!.click();

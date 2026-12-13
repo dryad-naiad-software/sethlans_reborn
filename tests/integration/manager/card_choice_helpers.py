@@ -19,8 +19,8 @@ SECOND_CARD = card(key=KEY_2, name='AMD Radeon(TM) Graphics', ticked=False, back
 SECOND_NVIDIA = card(key=KEY_2, name='NVIDIA GeForce RTX 4090', ticked=False, backend='OPTIX', **NVIDIA_2)
 
 
-def url(pk):
-    return f'{HB}{pk}/card-choice/'
+def url(worker_uuid):
+    return f'{HB}{worker_uuid}/card-choice/'
 
 
 def two_cards(**overrides):

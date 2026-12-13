@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Token management actions for workers (revoke, regenerate, force re-enroll).
+Token management actions for workers (revoke, force re-enroll).
 
 Extracted from heartbeat.py to keep file sizes under the 300-line limit.
 
@@ -26,6 +26,7 @@ from rest_framework.response import Response
 
 from ..models import Worker
 from ..permissions import IsAdminNotWorker
+from .worker_lookup import worker_not_found, worker_pk_for
 
 logger = logging.getLogger(__name__)
 
@@ -39,15 +40,15 @@ class WorkerTokenActionsMixin:
     """Mixin providing admin-only token actions for WorkerHeartbeatViewSet."""
 
     @staticmethod
-    def _require_worker_with_user(pk):
-        """Return (worker, None) or (None, error Response)."""
-        try:
-            worker = Worker.objects.select_related('user').get(pk=pk)
-        except Worker.DoesNotExist:
-            return None, Response(
-                {"detail": "Worker not found."},
-                status=status.HTTP_404_NOT_FOUND,
-            )
+    def _require_worker_with_user(worker_uuid):
+        """Return (worker, None) or (None, error Response).
+
+        The uuid is resolved to the pk once (WM-NM-1), then the row is read.
+        """
+        pk = worker_pk_for(worker_uuid)
+        worker = Worker.objects.select_related('user').filter(pk=pk).first() if pk is not None else None
+        if worker is None:
+            return None, worker_not_found()
         if not worker.user:
             return None, Response(
                 {"detail": "Worker has no linked user."},
@@ -60,49 +61,31 @@ class WorkerTokenActionsMixin:
         detail=True, methods=['post'], url_path='revoke_token',
         permission_classes=ADMIN_ONLY,
     )
-    def revoke_token(self, request, pk=None):
+    def revoke_token(self, request, uuid=None):
         """Delete the DRF Token associated with a worker's User."""
-        worker, err = self._require_worker_with_user(pk)
+        worker, err = self._require_worker_with_user(uuid)
         if err:
             return err
         Token.objects.filter(user=worker.user).delete()
         logger.info(
             "Token revoked for worker %s by user id=%s",
-            worker.hostname, request.user.pk,
+            worker.name, request.user.pk,
         )
         return Response({"detail": "Token revoked."})
-
-    @extend_schema(tags=['Management UI'])
-    @action(
-        detail=True, methods=['post'], url_path='regenerate_token',
-        permission_classes=ADMIN_ONLY,
-    )
-    def regenerate_token(self, request, pk=None):
-        """Delete old token and create a new one. Returns new key."""
-        worker, err = self._require_worker_with_user(pk)
-        if err:
-            return err
-        Token.objects.filter(user=worker.user).delete()
-        token = Token.objects.create(user=worker.user)
-        logger.info(
-            "Token regenerated for worker %s by user id=%s",
-            worker.hostname, request.user.pk,
-        )
-        return Response({"token": token.key})
 
     @extend_schema(tags=['Management UI'])
     @action(
         detail=True, methods=['post'], url_path='force_reenroll',
         permission_classes=ADMIN_ONLY,
     )
-    def force_reenroll(self, request, pk=None):
+    def force_reenroll(self, request, uuid=None):
         """Revoke token so the worker re-enrolls on next heartbeat."""
-        worker, err = self._require_worker_with_user(pk)
+        worker, err = self._require_worker_with_user(uuid)
         if err:
             return err
         Token.objects.filter(user=worker.user).delete()
         logger.info(
             "Forced re-enrollment for worker %s by user id=%s",
-            worker.hostname, request.user.pk,
+            worker.name, request.user.pk,
         )
         return Response({"detail": "Token revoked. Worker will re-enroll."})

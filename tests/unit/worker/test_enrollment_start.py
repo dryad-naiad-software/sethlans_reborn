@@ -199,3 +199,14 @@ def test_manager_from_the_environment_or_the_broadcasts(start, monkeypatch, env,
     monkeypatch.setattr(enrollment_start, 'MulticastListener', FakeListener)
     monkeypatch.setattr(FakeListener, 'found', found)
     assert enrollment_start._manager_from_env_or_broadcast() == expected
+
+
+def test_unattended_enrollment_sends_the_cleaned_hostname(start, monkeypatch):
+    """WM-NM-2: a computer with a non-ASCII name enrolls from the environment with the cleaned hostname."""
+    monkeypatch.setattr(enrollment_start.socket, 'gethostname', lambda: 'Büro PC')
+    monkeypatch.setenv(enrollment_start.ENV_KEY, KEY)
+    monkeypatch.setenv('SETHLANS_MANAGER_HOST', '10.0.0.5')
+    monkeypatch.setenv('SETHLANS_MANAGER_PORT', '8443')
+    assert enrollment_start.take_key() is True
+    assert enrollment_start.wait_until_enrolled(FakeEvent()) == enrollment_start.ENROLLED
+    start.enroll.assert_called_once_with('10.0.0.5', 8443, KEY, 'B-ro-PC')

@@ -19,6 +19,7 @@ records are listed.
 """
 
 import pytest
+from django.utils import timezone
 
 from workers.models import UnrealMeasurement, Worker
 
@@ -94,7 +95,8 @@ class TestDisabledAndDeleted:
         record = pair_record(*key_args(job), worker, verdict='fits')
         UnrealMeasurement.objects.filter(pk=record.pk).update(worker_hostname='host-a-stored')
         assert machines(admin_client, job) == [{
-            'worker': worker.pk, 'hostname': 'host-a-stored', 'online': False, 'card_kind': KIND,
+            'worker': worker.pk, 'name': 'host-a-stored', 'hostname': 'host-a-stored', 'online': False,
+            'card_kind': KIND,
             'card_name': None, 'card_total_mb': None, 'state': 'fits', 'peak_mb': 8102, 'lower_bound_mb': None,
             'driver_version': None, 'reason': None, 'covered': False, 'ram': None,
         }]
@@ -117,7 +119,7 @@ class TestDisabledAndDeleted:
     def test_current_record_without_a_worker_shows_null_and_the_stored_hostname(self, admin_client, job):
         gone = machine('host-gone')
         record = pair_record(*key_args(job), gone, verdict='fits', gpu_name='Example GPU 24', gpu_total_mb=24564)
-        Worker.objects.filter(pk=gone.pk).update(is_active=False)
+        Worker.objects.filter(pk=gone.pk).update(disabled_at=timezone.now())
         UnrealMeasurement.objects.filter(pk=record.pk).update(worker=None)
         [row] = machines(admin_client, job)
         assert (row['worker'], row['hostname'], row['online'], row['state']) == (None, 'host-gone', False, 'fits')

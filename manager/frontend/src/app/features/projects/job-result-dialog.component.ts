@@ -50,7 +50,7 @@ export interface JobResultDialogData {
             <div class="detail-grid">
               <span>Engine: {{ job.render_engine }}</span><span>Device: {{ job.render_device }}</span>
               <span>Time: {{ formatTime(job.render_time_seconds) }}</span><span>Resolution: {{ parsed.resolutionX }}x{{ parsed.resolutionY }}</span>
-              <span>Samples: {{ parsed.samples }}</span><span>Worker: {{ job.assigned_worker_hostname || '--' }}</span>
+              <span>Samples: {{ parsed.samples }}</span><span>Worker: {{ job.assigned_worker_name || job.assigned_worker_hostname || '--' }}</span>
               <span>Frame: {{ job.start_frame }}</span>
             </div></div>
         }}

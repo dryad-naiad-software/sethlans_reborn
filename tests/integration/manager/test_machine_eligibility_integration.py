@@ -8,7 +8,7 @@ memory test D1, D5, D14, FR-MT-K-3, FR-MT-P-1 interim).
 Covers: a real heartbeat with five ticked ``ok`` cards of different
 kinds, an unticked, a lost and a vendor-less card stores a report whose
 ``worker_kinds`` are the first four sorted kinds, and a new job then gets
-one pilot per kind; offline, inactive, override (no live card reading),
+one pilot per kind; offline, disabled, override (no live card reading),
 share-unreachable, build-less and kind-less workers get no pilot; a
 worker with 20 QUEUED live targeted pilots gets no more (RENDERING,
 superseded and stale ones, made under CVars the project no longer has, do
@@ -80,10 +80,11 @@ class TestNoPilot:
         created_job(admin_client, uasset)
         assert pilots(uasset) == []
 
-    def test_inactive_worker(self, admin_client, uasset, worker_with_token):
+    def test_disabled_worker(self, admin_client, uasset, worker_with_token):
+        """WM-ST-3: a disabled worker gets no pilot."""
         worker, _client = worker_with_token
         ready_worker(worker)
-        Worker.objects.filter(pk=worker.pk).update(is_active=False)
+        Worker.objects.filter(pk=worker.pk).update(disabled_at=timezone.now())
         created_job(admin_client, uasset)
         assert pilots(uasset) == []
 

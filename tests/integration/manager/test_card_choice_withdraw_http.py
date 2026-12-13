@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Integration tests for ``DELETE /api/heartbeat/{pk}/card-choice/`` through
+Integration tests for ``DELETE /api/heartbeat/{uuid}/card-choice/`` through
 real HTTP (worker card selection FR-CM-11, FR-CM-15, R5, AC-30, AC-34,
 AC-40).
 
@@ -13,6 +13,7 @@ server is pytest-django's (it shares the in-memory test database).
 
 import http.client
 import json
+import uuid
 from urllib.parse import urlsplit
 
 import pytest
@@ -67,22 +68,22 @@ class TestWithdrawOverHttp:
     def test_delete_without_body_withdraws_then_409(self, live_server, admin_token, worker, mocker):
         user, token = admin_token
         info = mocker.patch.object(card_choice.logger, 'info')
-        status, sent = _request(live_server, 'POST', url(worker.pk), token, body())
+        status, sent = _request(live_server, 'POST', url(worker.uuid), token, body())
         assert status == 202, sent
         request_id = sent['card_choice_request']['id']
-        status, data = _request(live_server, 'DELETE', url(worker.pk), token)
+        status, data = _request(live_server, 'DELETE', url(worker.uuid), token)
         assert (status, data) == (204, None)
         stored = Worker.objects.get(pk=worker.pk)
         assert stored.card_choice_request == {}
         assert [entry['id'] for entry in stored.card_choice_issued] == [request_id]
         lines = [c.args[0] % c.args[1:] for c in info.call_args_list]
         assert f'Graphics card change {request_id} for worker http-host withdrawn by user id={user.pk}' in lines
-        status, data = _request(live_server, 'DELETE', url(worker.pk), token)
+        status, data = _request(live_server, 'DELETE', url(worker.uuid), token)
         assert (status, data) == (409, {'detail': card_choice.NOTHING_PENDING})
 
     def test_unknown_worker_is_404(self, live_server, admin_token, worker):
         _user, token = admin_token
-        status, data = _request(live_server, 'DELETE', url(worker.pk + 1000), token)
+        status, data = _request(live_server, 'DELETE', url(uuid.uuid4()), token)
         assert (status, data) == (404, {'detail': 'Worker not found.'})
 
     def test_post_with_chunked_body_and_no_length_is_refused(self, live_server, admin_token, worker):
@@ -95,7 +96,7 @@ class TestWithdrawOverHttp:
         _user, token = admin_token
         conn = _connect(live_server)
         try:
-            conn.request('POST', url(worker.pk), body=iter([json.dumps(body()).encode()]),
+            conn.request('POST', url(worker.uuid), body=iter([json.dumps(body()).encode()]),
                          headers={'Authorization': f'Token {token}', 'Content-Type': 'application/json'},
                          encode_chunked=True)
             resp = conn.getresponse()

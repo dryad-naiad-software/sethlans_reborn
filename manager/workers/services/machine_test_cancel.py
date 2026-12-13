@@ -54,6 +54,7 @@ from ..constants import WORKER_STALENESS_SECONDS, UnrealKind
 from ..models import Job, JobStatus, UnrealMeasurement
 from ..renderers.unreal_machine import eligible_kinds, serves_build
 from ..renderers.unreal_measured import SUPERSEDED_MESSAGE
+from ..worker_states import is_eligible
 from .row_locks import lock_own_rows
 from .sethlans_share import configured_share
 from .worker_locks import workers_locked
@@ -61,6 +62,7 @@ from .worker_locks import workers_locked
 logger = logging.getLogger(__name__)
 
 NO_LONGER_ELIGIBLE = "This machine no longer uses this card kind."
+DISABLED_MESSAGE = "This worker is disabled."
 
 
 class _Share:
@@ -88,9 +90,11 @@ def _reason(job, share, cutoff):
     if record is None or not record.current:
         return SUPERSEDED_MESSAGE
     worker = job.target_worker
+    if worker is not None and not is_eligible(worker):
+        return DISABLED_MESSAGE  # disabled (or not accepted): canceled even while offline (WM-ST-3)
     if worker is None or worker.last_seen is None or worker.last_seen < cutoff:
         return None  # no target (never offered) or offline: it waits (D5)
-    eligible = (worker.is_active and record.card_kind in eligible_kinds(worker)
+    eligible = (record.card_kind in eligible_kinds(worker)
                 and serves_build(worker, job.engine_build, share.get()))
     return None if eligible else NO_LONGER_ELIGIBLE
 

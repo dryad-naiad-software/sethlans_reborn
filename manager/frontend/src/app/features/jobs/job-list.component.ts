@@ -79,7 +79,7 @@ import { QueueSettingService, QueueStatus } from '../../core/services/queue-sett
         </ng-container>
         <ng-container matColumnDef="worker">
           <th mat-header-cell *matHeaderCellDef>Worker</th>
-          <td mat-cell *matCellDef="let j">{{ j.assigned_worker_hostname ?? 'Unassigned' }}</td>
+          <td mat-cell *matCellDef="let j">{{ j.assigned_worker_name || j.assigned_worker_hostname || 'Unassigned' }}</td>
         </ng-container>
         <ng-container matColumnDef="submitted_at">
           <th mat-header-cell *matHeaderCellDef>Created</th>

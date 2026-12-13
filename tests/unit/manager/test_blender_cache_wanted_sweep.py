@@ -14,6 +14,7 @@ import pytest
 from workers.constants import BlenderBuildStatus
 from workers.models import BlenderBuild
 from workers.services.blender_cache import sweep, wanted
+from workers.worker_states import accepted_q
 from tests.unit.manager._blender_cache_links import make_link
 
 NOW = datetime(2026, 11, 26, 12, 0, tzinfo=dt_timezone.utc)
@@ -30,12 +31,13 @@ def test_wanted_is_every_supported_version_times_every_reported_platform(mocker)
     supported = mocker.patch.object(wanted, 'SupportedBlenderVersion')
     supported.objects.values_list.return_value = ['4.5.8', '4.2.19', '']
     workers = mocker.patch.object(wanted, 'Worker')
-    workers.objects.exclude.return_value.values_list.return_value.distinct.return_value = [
+    workers.objects.filter.return_value.exclude.return_value.values_list.return_value.distinct.return_value = [
         'linux-x64', 'windows-x64', 'bogus']
 
     assert wanted.wanted_set() == {
         ('4.5.8', 'linux-x64'), ('4.5.8', 'windows-x64'), ('4.2.19', 'linux-x64'), ('4.2.19', 'windows-x64')}
-    workers.objects.exclude.assert_called_once_with(blender_platform='')
+    workers.objects.filter.assert_called_once_with(accepted_q())  # WM-ST-3: accepted workers only
+    workers.objects.filter.return_value.exclude.assert_called_once_with(blender_platform='')
 
 
 def test_reconcile_queues_new_builds_and_deletes_unwanted_rows(mocker, objects):

@@ -22,7 +22,7 @@ import logging
 from django.db import DatabaseError, models, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.authtoken.models import Token
@@ -31,7 +31,7 @@ from rest_framework.response import Response
 from ..models import SupportedBlenderVersion, Worker
 from ..permissions import HeartbeatViewSetPermission
 from ..session_auth import BrowserSessionAuthentication
-from ..serializers import WorkerSerializer
+from ..serializers import WorkerAnswerSerializer, WorkerSerializer
 from ..services.machine_tests import ensure_for_worker
 # Module import, attributes read at call time: ``worker_reconcile`` imports
 # ``views.stuck_jobs``, so a ``from`` import here would be an import cycle.
@@ -42,6 +42,9 @@ from .card_actions import WorkerCardActionsMixin
 from .heartbeat_auth import bind_heartbeat_caller
 from .heartbeat_cards import apply_card_report
 from .heartbeat_schema import WorkerHeartbeatResponseSerializer
+from .heartbeat_worker_state import (
+    WorkerRemoved, apply_name_request, apply_reported_state, row_removed_response, save_reported_fields,
+)
 from .heartbeat_unreal import (
     _validate_active_job_ids, _validate_boot_id, apply_unreal_heartbeat,
     apply_unreal_registration,
@@ -63,11 +66,19 @@ from .heartbeat_validators import (  # noqa: F401
 )
 from .stuck_jobs import requeue_stuck_jobs
 from .token_actions import WorkerTokenActionsMixin
+from .worker_admin_actions import WorkerAdminActionsMixin
+from .worker_lookup import WORKER_UUID_REGEX
 from .yield_actions import WorkerYieldActionsMixin
 
 logger = logging.getLogger(__name__)
 
 
+def _answer(request, worker):
+    """The heartbeat answer: the bound row, with the verify code from the caller's own token."""
+    return WorkerAnswerSerializer(worker, context={'token_key': request.auth.key}).data
+
+
+@extend_schema(parameters=[OpenApiParameter('uuid', OpenApiTypes.UUID, OpenApiParameter.PATH)])
 @extend_schema_view(
     list=extend_schema(tags=['Worker Agent']),
     create=extend_schema(
@@ -76,6 +87,7 @@ logger = logging.getLogger(__name__)
     ),
 )
 class WorkerHeartbeatViewSet(
+    WorkerAdminActionsMixin,
     WorkerYieldActionsMixin,
     WorkerTokenActionsMixin,
     WorkerCardActionsMixin,
@@ -87,9 +99,13 @@ class WorkerHeartbeatViewSet(
     FR-19).  Access is decided per action.  ``create`` requires a
     worker token and binds to the caller's own worker (issue #215, see
     ``heartbeat_auth``); ``yield-event`` checks worker ownership in its
-    mixin; ``list`` and the admin token actions (revoke/regenerate/
-    force re-enroll) require ``IsAdminNotWorker`` (issue #220).
+    mixin; ``list`` and the admin token actions (revoke/force re-enroll)
+    require ``IsAdminNotWorker`` (issue #220).  Every per-worker route
+    takes the worker's ``uuid`` (WM-NM-1).
     """
+
+    lookup_field = 'uuid'
+    lookup_value_regex = WORKER_UUID_REGEX
 
     authentication_classes = [TokenAuthentication, BrowserSessionAuthentication]
     # ``list`` admin-only, other actions IsAuthenticated (issue #220).
@@ -107,7 +123,9 @@ class WorkerHeartbeatViewSet(
         token_exists = Token.objects.filter(
             user_id=OuterRef('user_id'),
         )
-        workers = Worker.objects.annotate(
+        workers = Worker.objects.select_related(
+            'accepted_by', 'disabled_by', 'user__auth_token',
+        ).annotate(
             _has_token=Exists(token_exists),
         )
         serializer = WorkerSerializer(
@@ -134,7 +152,10 @@ class WorkerHeartbeatViewSet(
         handler = (self._handle_full_registration if 'os' in request.data
                    else self._handle_heartbeat)
         try:
+            name_result = apply_name_request(worker, request.data)
             result = handler(request, worker)
+        except WorkerRemoved:
+            return row_removed_response()
         except worker_reconcile.ReconcileError:
             # The previous boot_id is restored: the worker's registration
             # retry repeats the reconciliation (FR-RT-12).
@@ -142,6 +163,8 @@ class WorkerHeartbeatViewSet(
                 {"error": "Worker restart reconciliation failed; retry registration."},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
+        if name_result is not None:
+            result['name_request_result'] = name_result
         result.update(heartbeat_card_sync.sync(worker, request.data))  # after the handler's save (D24)
         transaction.on_commit(lambda: ensure_for_worker(worker.pk, worker=worker), robust=True)  # memory tests D16
         # Append required Blender versions to every heartbeat response
@@ -169,7 +192,6 @@ class WorkerHeartbeatViewSet(
         worker.os = _sanitize_os(request.data.get('os'))
         worker.available_tools = available_tools
         worker.last_seen = timezone.now()
-        worker.is_active = True
         worker.ui_url = _validate_ui_url(request.data.get('ui_url'))
         worker.cpu_name = _sanitize_cpu_name(request.data.get('cpu_name', ''))
         worker.gpu_name = _extract_gpu_name(available_tools)
@@ -181,11 +203,12 @@ class WorkerHeartbeatViewSet(
         )
         old_platform = worker.blender_platform
         worker.blender_platform = _validate_blender_platform(request.data.get('blender_platform'))
-        worker.save(update_fields=[
+        save_reported_fields(worker, [
             'ip_address', 'os', 'available_tools', 'last_seen',
-            'is_active', 'ui_url', 'cpu_name', 'gpu_name', 'status',
+            'ui_url', 'cpu_name', 'gpu_name', 'status',
             'ui_cert_fingerprint', 'blender_platform',
-        ] + apply_unreal_registration(worker, request.data) + apply_card_report(worker, request.data))
+        ] + apply_reported_state(worker, request.data)
+            + apply_unreal_registration(worker, request.data) + apply_card_report(worker, request.data))
         if worker.blender_platform != old_platform:  # the wanted builds may change (BS-MGR-5, D7)
             transaction.on_commit(blender_cache_runner.reconcile_and_wake, robust=True)
         boot_id = _validate_boot_id(request.data.get('worker_boot_id'))
@@ -193,16 +216,14 @@ class WorkerHeartbeatViewSet(
             worker_reconcile.reconcile_worker_restart(worker, boot_id)
 
         if first_registration:
-            logger.info("Worker registration. Hostname: %s", worker.hostname)
+            logger.info("Worker registration. Worker: %s", worker.name)
         else:
-            logger.debug("Worker re-registration. Hostname: %s", worker.hostname)
-        return WorkerSerializer(worker).data
+            logger.debug("Worker re-registration. Worker: %s", worker.name)
+        return _answer(request, worker)
 
     def _handle_heartbeat(self, request, worker):
         """Update last_seen and reported state for the caller's worker."""
-        hostname = worker.hostname
         worker.last_seen = timezone.now()
-        worker.is_active = True
         worker.ui_url = _validate_ui_url(
             request.data.get('ui_url'),
         )
@@ -215,9 +236,10 @@ class WorkerHeartbeatViewSet(
             request.data.get('ui_cert_fingerprint', ''),
         )
         update_fields = [
-            'last_seen', 'is_active', 'ui_url',
+            'last_seen', 'ui_url',
             'cpu_name', 'status', 'ui_cert_fingerprint',
         ]
+        update_fields.extend(apply_reported_state(worker, request.data))
         if 'available_tools' in request.data:
             worker.available_tools = _validate_available_tools(
                 request.data['available_tools'],
@@ -242,13 +264,13 @@ class WorkerHeartbeatViewSet(
                 logger.warning(
                     "Ignoring non-dict schedule payload from "
                     "worker %s",
-                    hostname,
+                    worker.name,
                 )
 
         update_fields.extend(apply_unreal_heartbeat(worker, request.data))
         update_fields.extend(apply_card_report(worker, request.data))
-        worker.save(update_fields=update_fields)
-        logger.debug("Worker heartbeat. Hostname: %s", hostname)
+        save_reported_fields(worker, update_fields)
+        logger.debug("Worker heartbeat. Worker: %s", worker.name)
         requeue_stuck_jobs()
         try:  # only for the process that registered last (#247)
             worker_reconcile.reconcile_heartbeat(
@@ -256,5 +278,5 @@ class WorkerHeartbeatViewSet(
                 _validate_boot_id(request.data.get('worker_boot_id')), now=worker.last_seen)
         except DatabaseError:
             logger.warning("Live reconciliation for %s failed; retried next heartbeat.",
-                           hostname, exc_info=True)
-        return WorkerSerializer(worker).data
+                           worker.name, exc_info=True)
+        return _answer(request, worker)

@@ -78,9 +78,9 @@ describe('WorkerCardChoiceStatusComponent', () => {
   it('withdraws, disables Withdraw in flight, clears the row at once and says so', () => {
     const answer = new Subject<void>();
     service.withdrawCardChoice.and.returnValue(answer.asObservable());
-    render(makeWorker({ id: 4, card_choice_request: makeRequest() }));
+    render(makeWorker({ id: 4, uuid: 'uuid-4', card_choice_request: makeRequest() }));
     click('button.withdraw');
-    expect(service.withdrawCardChoice).toHaveBeenCalledOnceWith(4);
+    expect(service.withdrawCardChoice).toHaveBeenCalledOnceWith('uuid-4');
     expect(el.querySelector<HTMLButtonElement>('button.withdraw')!.disabled).toBeTrue();
     click('button.withdraw');
     expect(service.withdrawCardChoice).toHaveBeenCalledTimes(1);
@@ -88,7 +88,7 @@ describe('WorkerCardChoiceStatusComponent', () => {
     answer.next();
     answer.complete();
     expect(patches).toEqual([{ card_choice_request: null }]);
-    fixture.componentRef.setInput('worker', makeWorker({ id: 4, card_choice_request: null }));
+    fixture.componentRef.setInput('worker', makeWorker({ id: 4, uuid: 'uuid-4', card_choice_request: null }));
     fixture.detectChanges();
     expect(text('.withdrawn')).toBe(WITHDRAWN_TEXT);
     expect(el.querySelector('.pending')).toBeNull();

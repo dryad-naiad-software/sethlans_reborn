@@ -136,7 +136,7 @@ export class WorkerCardChoiceStatusComponent implements OnChanges {
     if (this.withdrawing) return;
     this.withdrawing = true;
     this.error = null;
-    this.workerService.withdrawCardChoice(this.worker.id).pipe(
+    this.workerService.withdrawCardChoice(this.worker.uuid).pipe(
       finalize(() => { this.withdrawing = false; }),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({

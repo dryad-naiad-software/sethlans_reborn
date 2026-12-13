@@ -54,7 +54,7 @@ from pathlib import Path
 from tests.e2e import unreal_pm_config as pm
 from tests.e2e.helpers import admin_login
 from tests.e2e.process_manager import (
-    ADMIN_USERNAME, build_manager_env, generate_secrets, manager_session, setup_database,
+    ADMIN_USERNAME, accept_pending_workers, build_manager_env, generate_secrets, manager_session, setup_database,
     start_manager, wait_for_manager,
 )
 from tests.e2e.unreal_e2e_config import ENGINE_BUILD
@@ -154,6 +154,7 @@ class TwoMachineFlow(MachineTestFlow):
         local, local_kind = self.worker_data["hostname"], self._local_kind()
         deadline, seen = time.monotonic() + self._remote_wait_s(), []
         while time.monotonic() < deadline:
+            accept_pending_workers(self.session, self.base_url)  # the second machine enrolls pending (WM-ENR-2)
             seen = [w for w in self._workers() if w.get("hostname") != local]
             for worker in seen:
                 kinds = self.ticked_kinds(worker)
@@ -162,7 +163,7 @@ class TwoMachineFlow(MachineTestFlow):
                     cls._remote_worker = (worker, next(iter(kinds)))
                     return cls._remote_worker
             time.sleep(_REMOTE_POLL_S)
-        reported = [(w.get("hostname"), w.get("is_active"), w.get("unreal_capabilities"),
+        reported = [(w.get("hostname"), w.get("approval"), w.get("unreal_capabilities"),
                      sorted(self.ticked_kinds(w))) for w in seen]
         raise AssertionError(f"No second machine with Unreal ready on the share and one other card kind within "
                              f"{self._remote_wait_s()} s (this machine's kind {local_kind}): {reported}")

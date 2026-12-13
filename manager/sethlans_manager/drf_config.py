@@ -65,6 +65,13 @@ SPECTACULAR_SETTINGS = {
         # answer and the machine lists (FR-MT-U-1) share one value set, so one pinned name.
         'SpillCauseEnum': 'workers.serializers.memory_report.SPILL_CAUSES',
         'MachineStateEnum': 'workers.renderers.unreal_machine.PAIR_STATES',
+        # Worker management (WM-ST-5, WM-NM-6, WM-AL-1): each pin names the one choices
+        # object its field uses.
+        'WorkerStatusEnum': 'workers.constants_worker.WorkerShownStatus',
+        'WorkerApprovalEnum': 'workers.constants_worker.WorkerApproval',
+        'WorkerHoldEnum': 'workers.constants_worker.WorkerHold',
+        'WorkerNameRequestResultEnum': 'workers.constants_worker.WorkerNameRequestResult',
+        'NotificationKindEnum': 'workers.constants_worker.NotificationKind',
     },
     'SECURITY': [
         {'sessionAuth': []},

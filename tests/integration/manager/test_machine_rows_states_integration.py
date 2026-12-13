@@ -18,7 +18,7 @@ and worker.
 
 import pytest
 
-from workers.models import UnrealMeasurement
+from workers.models import UnrealMeasurement, Worker
 
 from .fits_nowhere_helpers import dnf_record
 from .machine_rows_helpers import (
@@ -50,7 +50,7 @@ class TestMeasuredStates:
         pair_record(*key_args(job), worker, verdict='fits', peak=8102, job_peak_max_mb=9000, ram=PILOT_RAM,
                     gpu_name='Example GPU 32', gpu_total_mb=32000, driver_version=DRIVER)
         assert _row(admin_client, job, worker) == {
-            'worker': worker.pk, 'hostname': 'host-a', 'online': True, 'card_kind': KIND,
+            'worker': worker.pk, 'name': 'host-a', 'hostname': 'host-a', 'online': True, 'card_kind': KIND,
             'card_name': 'Example GPU 32', 'card_total_mb': 32000, 'state': 'fits', 'peak_mb': 9000,
             'lower_bound_mb': None, 'driver_version': DRIVER, 'reason': None, 'covered': False, 'ram': PILOT_RAM,
         }
@@ -92,7 +92,7 @@ class TestOpenStates:
         # RAM stored before a result is never shown (null until measured).
         pair_record(*key_args(job), worker, pilot=status, ram=PILOT_RAM)
         assert _row(admin_client, job, worker) == {
-            'worker': worker.pk, 'hostname': 'host-a', 'online': True, 'card_kind': KIND,
+            'worker': worker.pk, 'name': 'host-a', 'hostname': 'host-a', 'online': True, 'card_kind': KIND,
             'card_name': STORED_NAME, 'card_total_mb': STORED_TOTAL, 'state': 'testing', 'peak_mb': None,
             'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False, 'ram': None,
         }
@@ -111,7 +111,7 @@ class TestOpenStates:
 
     def test_not_tried_row(self, admin_client, job, worker):
         assert machines(admin_client, job) == [{
-            'worker': worker.pk, 'hostname': 'host-a', 'online': True, 'card_kind': KIND,
+            'worker': worker.pk, 'name': 'host-a', 'hostname': 'host-a', 'online': True, 'card_kind': KIND,
             'card_name': STORED_NAME, 'card_total_mb': STORED_TOTAL, 'state': 'not_tried', 'peak_mb': None,
             'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False, 'ram': None,
         }]
@@ -170,3 +170,12 @@ class TestOrder:
             ('Host-B', KIND_AMD, rows[2]['worker']), ('Host-B', KIND, rows[2]['worker']),
             ('host-c', KIND, rows[4]['worker']),
         ]
+
+    def test_rows_show_and_sort_by_the_worker_name_not_the_hostname(self, admin_client, job):
+        """WM-NM-9: the machine rows carry ``name`` (and still ``hostname``) and sort by the name."""
+        zed = machine('aaa-host')
+        ant = machine('zzz-host')
+        Worker.objects.filter(pk=zed.pk).update(name='Zed', name_key='zed')
+        Worker.objects.filter(pk=ant.pk).update(name='ant', name_key='ant')
+        rows = machines(admin_client, job)
+        assert [(row['name'], row['hostname']) for row in rows] == [('ant', 'zzz-host'), ('Zed', 'aaa-host')]

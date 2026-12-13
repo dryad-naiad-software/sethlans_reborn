@@ -55,7 +55,7 @@ class Refused(Exception):
         self.detail = detail
 
 
-def _check_length(meta):
+def check_length(meta):
     """Step 1, before the body is read: 411 without a length, 413 above 8 KiB or not a number.
 
     A chunked body reaches Django without ``Content-Length`` only under a
@@ -68,13 +68,6 @@ def _check_length(meta):
         raise Refused(411, LENGTH_REQUIRED)
     if not isinstance(raw, str) or not _DIGITS.fullmatch(raw) or int(raw) > MAX_BODY_BYTES:
         raise Refused(413, TOO_LARGE)
-
-
-def _worker_pk(pk):
-    """The URL's worker id as an integer; one that cannot be a worker id is a 404, never a database error."""
-    if not _DIGITS.fullmatch(str(pk)):
-        raise Refused(404, NOT_FOUND)
-    return int(pk)
 
 
 def _body(request):
@@ -121,13 +114,12 @@ def _store(pk, body, user_pk):
 def send(pk, request):
     """``POST``: check and store a new pending request; return ``(request, replaced id or None)``.
 
-    ``pk`` is the URL's worker id, ``request`` the DRF request (admin-only,
-    checked by the action).  Raises :class:`Refused`.
+    ``pk`` is the worker's pk (the action resolved the URL's uuid, after
+    :func:`check_length`), ``request`` the DRF request (admin-only, checked
+    by the action).  Raises :class:`Refused`.
     """
     user_pk = request.user.pk
-    _check_length(request.META)
-    pk = _worker_pk(pk)
-    hostname = Worker.objects.filter(pk=pk).values_list('hostname', flat=True).first()
+    hostname = Worker.objects.filter(pk=pk).values_list('name', flat=True).first()
     if hostname is None:
         raise Refused(404, NOT_FOUND)
     try:
@@ -140,13 +132,12 @@ def send(pk, request):
         _log_refusal(refused, hostname, user_pk)
         raise
     logger.info("Graphics card change %s for worker %s requested by user id=%s",
-                pending['id'], worker.hostname, user_pk)
+                pending['id'], worker.name, user_pk)
     return pending, replaced
 
 
 def withdraw(pk, user_pk):
     """``DELETE``: clear the pending request (its id stays issued, FR-CM-11).  Raises :class:`Refused`."""
-    pk = _worker_pk(pk)
     with transaction.atomic():
         worker = lock_own_rows(Worker.objects).filter(pk=pk).first()
         if worker is None:
@@ -154,9 +145,9 @@ def withdraw(pk, user_pk):
         pending = worker.card_choice_request
         if not pending:
             refused = Refused(409, NOTHING_PENDING)
-            _log_refusal(refused, worker.hostname, user_pk)
+            _log_refusal(refused, worker.name, user_pk)
             raise refused
         worker.card_choice_request = {}
         worker.save(update_fields=['card_choice_request'])
     logger.info("Graphics card change %s for worker %s withdrawn by user id=%s",
-                pending.get('id') if isinstance(pending, dict) else None, worker.hostname, user_pk)
+                pending.get('id') if isinstance(pending, dict) else None, worker.name, user_pk)

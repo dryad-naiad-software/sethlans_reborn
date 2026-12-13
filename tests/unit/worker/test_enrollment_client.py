@@ -71,13 +71,26 @@ class TestPreNetworkRefusals:
             enrollment_client.enroll(MANAGER_URL, bad_key, TEST_HOST)
         session.post.assert_not_called()
 
-    @pytest.mark.parametrize("bad_host", ["", "host name", "höst", "a" * 254, None])
-    def test_hostname_the_manager_refuses_stops_before_network(self, mocker, bad_host):
-        """FR-WK-8: a hostname outside [A-Za-z0-9._-]{1,253} is refused before any request."""
+    @pytest.mark.parametrize("bad_host", [None, 7])
+    def test_hostname_that_is_not_text_stops_before_network(self, mocker, bad_host):
+        """FR-WK-8: a hostname that is not text is refused before any request."""
         session = _answering(mocker, _valid)
         with pytest.raises(enrollment_client.InvalidHostnameError, match="Rename the computer"):
             enrollment_client.enroll(MANAGER_URL, reply.KEY, bad_host)
         session.post.assert_not_called()
+
+
+class TestHostnameCleaning:
+    @pytest.mark.parametrize("raw, sent", [
+        ("host name", "host-name"), ("höst", "h-st"), ("", "worker"), ("a" * 254, "a" * 253),
+    ])
+    def test_enroll_sends_the_cleaned_hostname(self, mocker, raw, sent):
+        """WM-NM-2: key enrollment no longer refuses such computers; body and proof carry the cleaned name."""
+        session = _answering(mocker, _valid)
+        enrollment_client.enroll(MANAGER_URL, reply.KEY, raw)
+        body = session.post.call_args.kwargs["json"]
+        assert body["hostname"] == sent
+        assert body["proof"] == enrollment_key.compute_proof(reply.KEY, body["nonce"], sent)
 
 
 class TestAnswerChecks:

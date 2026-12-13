@@ -39,6 +39,7 @@ import os
 import socket
 from typing import MutableMapping, Optional, Tuple
 
+from shared.hostnames import clean_hostname
 from sethlans_worker_agent import config, config_store, enrollment_client
 from sethlans_worker_agent.multicast_listener import MulticastListener
 from sethlans_worker_agent.setup_cli import enroll
@@ -116,7 +117,7 @@ def _enroll_from_env(key: str, shutdown_event) -> int:
     if manager is None:
         return ENROLL_FAILED
     host, port = manager
-    hostname = socket.gethostname()
+    hostname = clean_hostname(socket.gethostname())
     for attempt, delay in enumerate(BACKOFF_SECONDS, start=1):
         if delay:
             logger.info("Retrying unattended enrollment in %ds (attempt %d/%d).", delay, attempt,

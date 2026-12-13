@@ -10,6 +10,7 @@ and correct timedelta import (AC-14).
 
 import importlib
 import inspect
+import uuid
 from datetime import timedelta
 from unittest.mock import MagicMock
 
@@ -17,6 +18,7 @@ import pytest
 from django.utils import timezone
 
 from workers.constants import WORKER_STALENESS_SECONDS, WorkerStatus
+from workers.constants_worker import WorkerApproval
 from workers.serializers import WorkerSerializer
 
 
@@ -36,6 +38,13 @@ def mock_worker():
     worker.cpu_name = 'Intel Core i7'
     worker.gpu_name = 'NVIDIA RTX 4090'
     worker.status = WorkerStatus.IDLE
+    worker.uuid = uuid.uuid4()
+    worker.name = 'test-worker'
+    worker.approval = WorkerApproval.ACCEPTED
+    worker.disabled_at = None
+    worker.accepted_by = None
+    worker.disabled_by = None
+    worker.hold = None
     return worker
 
 

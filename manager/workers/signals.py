@@ -22,6 +22,7 @@ from .models import (
     UnrealMeasurement,
     Worker,
 )
+from .constants_worker import TAKEN_BACK_REMOVED
 from .manifest_generator import update_project_manifest
 from .parent_dispatch import (
     dispatch_for_job,
@@ -143,6 +144,7 @@ def handle_animation_frame_completion(sender, instance, **kwargs):
 
 
 TARGET_DELETED_MESSAGE = "The machine this memory test was for was deleted."
+REMOVED_MESSAGE = TAKEN_BACK_REMOVED
 
 
 @receiver(pre_delete, sender=Worker)
@@ -155,7 +157,9 @@ def cancel_targeted_pilots(sender, instance, **kwargs):
     not keep counting).  Locks first, in D15 order, before the delete's own
     SET_NULL updates reach these rows: the worker's Job rows (target or
     assignee) by pk, then the Worker row, then its records by pk.
-    Queryset ``update()`` only (no ``save()``, no signal recursion).
+    Queryset ``update()`` for the cancels; the requeue of a job still
+    RENDERING on the worker is a ``save(update_fields=...)`` of that job
+    (``requeue_uncounted``), whose signals do not recurse into this one.
     """
     jobs = Job.objects.filter(Q(target_worker=instance) | Q(assigned_worker=instance))
     list(lock_own_rows(jobs).order_by('pk').values_list('pk', flat=True))
@@ -166,5 +170,9 @@ def cancel_targeted_pilots(sender, instance, **kwargs):
         target_worker=instance, status__in=[JobStatus.QUEUED, JobStatus.RENDERING],
     ).update(status=JobStatus.CANCELED, completed_at=timezone.now(), error_message=TARGET_DELETED_MESSAGE)
     records.filter(current=True).update(current=False)
+    # Any job still RENDERING on the worker goes back to the queue, uncounted (WM-ADM-4).
+    from .views.stuck_jobs import requeue_uncounted
+    for job in Job.objects.filter(assigned_worker=instance, status=JobStatus.RENDERING):
+        requeue_uncounted(job, REMOVED_MESSAGE)
     if count:
-        logger.info("Canceled %d memory test(s) of deleted worker %s.", count, instance.hostname)
+        logger.info("Canceled %d memory test(s) of deleted worker %s.", count, instance.name)

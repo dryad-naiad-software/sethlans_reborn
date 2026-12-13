@@ -10,6 +10,24 @@ from .constants_scene import SceneKind
 from .models import Worker, Job, Animation, Asset, SupportedBlenderVersion
 from .scene_files import kind_from_head, read_head
 from .services.job_kind_rules import is_piece
+from .worker_states import eligible_q
+
+
+class EligibleFilter(admin.SimpleListFilter):
+    """Workers that may take work: accepted and not disabled (WM-ST-3)."""
+
+    title = 'eligible'
+    parameter_name = 'eligible'
+
+    def lookups(self, request, model_admin):
+        return [('yes', 'Eligible'), ('no', 'Not eligible')]
+
+    def queryset(self, request, queryset):
+        if self.value() == 'yes':
+            return queryset.filter(eligible_q())
+        if self.value() == 'no':
+            return queryset.exclude(eligible_q())
+        return queryset
 
 
 @admin.register(SupportedBlenderVersion)
@@ -21,17 +39,36 @@ class SupportedBlenderVersionAdmin(admin.ModelAdmin):
 
 @admin.register(Worker)
 class WorkerAdmin(admin.ModelAdmin):
-    list_display = ('hostname', 'ip_address', 'os', 'last_seen', 'is_active')
-    list_filter = ('os', 'is_active')
-    search_fields = ('hostname', 'ip_address')
-    ordering = ('hostname',)
+    list_display = ('name', 'hostname', 'ip_address', 'os', 'last_seen', 'approval', 'disabled_at')
+    list_filter = ('os', 'approval', EligibleFilter)
+    search_fields = ('name', 'hostname', 'ip_address')
+    ordering = ('name_key',)
     # The card report is self-reported and the dismissals are written only
     # under the row lock by the dismiss and card-choice actions (worker card
-    # selection D24).
+    # selection D24).  The approval, disable, offline, identity and name
+    # fields are written only by their own actions (WM-ST-2), and ``user`` is
+    # linked by enrollment: none is edited here.
     readonly_fields = (
         'card_status', 'card_alert_dismissals',
         'card_choice_request', 'card_choice_issued', 'card_choice_outcome',
+        'user', 'uuid', 'name', 'name_key', 'name_request_seq', 'approval',
+        'accepted_at', 'accepted_by', 'disabled_at', 'disabled_by', 'offline_since',
+        'machine_id_hash', 'enroll_ip', 'first_ip', 'hold', 'first_seen',
     )
+
+    def has_add_permission(self, request):
+        """No admin add: workers enroll themselves (WM-ENR-1)."""
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        """No admin delete: Remove on the Workers page requeues the jobs first (WM-ADM-3)."""
+        return False
+
+    def get_actions(self, request):
+        """Drop the bulk delete action (WM-ST-2)."""
+        actions = super().get_actions(request)
+        actions.pop('delete_selected', None)
+        return actions
 
     def save_model(self, request, obj, form, change):
         """On a change, write only the edited fields (D24).

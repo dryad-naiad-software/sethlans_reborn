@@ -47,7 +47,7 @@ from ..constants import LIVE_RECONCILE_GRACE_SECONDS, Renderer
 from ..models import Job, JobStatus, Worker
 from ..parent_status import take_write_lock
 from ..renderers import get_strategy
-from ..views.stuck_jobs import requeue_or_fail
+from ..views.stuck_jobs import requeue_or_fail, requeue_uncounted
 from .row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
@@ -94,13 +94,14 @@ def _started_too_late(job, started_before, null_eligible):
     return job.started_at >= started_before
 
 
-def _requeue_if_still_owned(worker, job_pk, message_for, started_before, null_eligible):
+def _requeue_if_still_owned(worker, job_pk, message_for, started_before, null_eligible, requeue=None):
     """Lock job ``job_pk``, re-check it and requeue it; return whether it was.
 
     The re-check under the lock: still RENDERING, still assigned to
     ``worker``, and started before ``started_before`` (a job claimed again
     since the selection, by this worker or another, is left alone).
-    ``message_for(job)`` gives the requeue message.
+    ``message_for(job)`` gives the requeue message; ``requeue`` is the function that
+    puts the locked job back (``requeue_or_fail``, counted, by default; ``requeue_uncounted`` for a take-back).
     """
     with transaction.atomic():
         # A write first, so SQLite takes its write lock now rather than
@@ -114,15 +115,15 @@ def _requeue_if_still_owned(worker, job_pk, message_for, started_before, null_el
             return False
         if _started_too_late(job, started_before, null_eligible):
             return False
-        new_status = requeue_or_fail(job, message_for(job))
+        new_status = (requeue or requeue_or_fail)(job, message_for(job))  # looked up at call time (tests patch it)
     logger.info(
         "Reconciled job '%s' (ID: %s) of worker '%s': %s.",
-        job.name, job.pk, worker.hostname, new_status,
+        job.name, job.pk, worker.name, new_status,
     )
     return True
 
 
-def _requeue_each(worker, jobs, path, message_for, started_before, null_eligible):
+def _requeue_each(worker, jobs, path, message_for, started_before, null_eligible, requeue=None):
     """Requeue each job in its own transaction; return ``(requeued, skipped)``.
 
     ``jobs`` holds ``(pk, name, renderer)``; ``path`` is ``'boot'`` or
@@ -136,21 +137,34 @@ def _requeue_each(worker, jobs, path, message_for, started_before, null_eligible
     requeued = skipped = 0
     for pk, name, renderer in jobs:
         try:
-            requeued += _requeue_if_still_owned(worker, pk, message_for, started_before, null_eligible)
+            requeued += _requeue_if_still_owned(worker, pk, message_for, started_before, null_eligible, requeue)
         except DatabaseError:
             skipped += 1
             logger.warning(
                 "%s reconciliation of job %s ('%s', %s) of worker '%s' hit a database "
-                "error; skipped.", path.capitalize(), pk, name, renderer, worker.hostname,
+                "error; skipped.", path.capitalize(), pk, name, renderer, worker.name,
                 exc_info=True,
             )
         except Exception:  # noqa: BLE001 - one job must not stop the rest
             skipped += 1
             logger.exception(
                 "%s reconciliation of job %s ('%s', %s) of worker '%s' failed; skipped.",
-                path.capitalize(), pk, name, renderer, worker.hostname,
+                path.capitalize(), pk, name, renderer, worker.name,
             )
     return requeued, skipped
+
+
+def take_back_jobs(worker, started_before, message):
+    """Put every RENDERING job of ``worker`` that started before ``started_before`` back in the queue.
+
+    Disable and Remove (WM-ADM-3): every renderer, uncounted, one Job-first
+    transaction per job with the re-check, after the Worker change committed.
+    Returns ``(requeued, skipped)``.
+    """
+    jobs = list(Job.objects.filter(
+        assigned_worker=worker, status=JobStatus.RENDERING,
+    ).values_list('pk', 'name', 'renderer'))
+    return _requeue_each(worker, jobs, 'take-back', lambda _job: message, started_before, True, requeue_uncounted)
 
 
 def reconcile_worker_restart(worker, boot_id):
@@ -185,14 +199,14 @@ def reconcile_worker_restart(worker, boot_id):
     except Exception as exc:
         Worker.objects.filter(pk=worker.pk, boot_id=boot_id).update(boot_id=previous)
         worker.boot_id = previous
-        logger.exception("Boot reconciliation of worker '%s' failed.", worker.hostname)
+        logger.exception("Boot reconciliation of worker '%s' failed.", worker.name)
         raise ReconcileError(str(exc)) from exc
     count, skipped = _requeue_each(worker, jobs, 'boot', _restart_message, cutoff, null_eligible=True)
     if count or skipped:
         logger.warning(
             "Worker '%s' restarted: reconciled %d job(s) it was rendering; "
             "%d left to live reconciliation after an error.",
-            worker.hostname, count, skipped,
+            worker.name, count, skipped,
         )
     return count
 
@@ -236,7 +250,7 @@ def _warn_shared_identity(worker):
         "process that did not register last; the process that registered last "
         "still reconciles, and requeues the other process's jobs once they are "
         "past the %d s grace period.",
-        worker.hostname, LIVE_RECONCILE_GRACE_SECONDS,
+        worker.name, LIVE_RECONCILE_GRACE_SECONDS,
     )
 
 

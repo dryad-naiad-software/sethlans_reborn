@@ -31,7 +31,7 @@ def _beat(client, hostname, request_outcome=None, **extra):
 
 
 def _send(admin_client, worker, **overrides):
-    resp = admin_client.post(url(worker.pk), body(**overrides), format='json')
+    resp = admin_client.post(url(worker.uuid), body(**overrides), format='json')
     assert resp.status_code == 202, resp.data
     return resp.data['card_choice_request']
 
@@ -90,7 +90,7 @@ class TestDelivery:
         """AC-30, FR-CM-11: its outcome is still shown when the worker had already received it."""
         worker, client = reported(make_worker_client, 'withdrawn')
         pending = _send(admin_client, worker)
-        assert admin_client.delete(url(worker.pk)).status_code == 204
+        assert admin_client.delete(url(worker.uuid)).status_code == 204
         assert _beat(client, 'withdrawn')['card_choice_request'] is None
         answer = _beat(client, 'withdrawn', outcome(pending['id']))
         assert answer['card_choice_outcome']['id'] == pending['id']

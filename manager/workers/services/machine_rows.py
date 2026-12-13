@@ -7,7 +7,7 @@ The machine list and the routing note's memory part of a measurement key
 
 **Rows** (:meth:`MachineCache.rows`): one per (worker, card kind) pair, as::
 
-    {"worker", "hostname", "online", "card_kind", "card_name", "card_total_mb", "state",
+    {"worker", "name", "hostname", "online", "card_kind", "card_name", "card_total_mb", "state",
      "peak_mb", "lower_bound_mb", "driver_version", "reason", "covered", "ram"}
 
 for every current record of the key (whatever its worker's state), plus a
@@ -54,6 +54,7 @@ from ..models import JobStatus, UnrealMeasurement, Worker
 from ..models.workers import reported_unreal_builds, reports_share_reachable
 from ..renderers.unreal_machine import FAILED, FITS, NOT_TRIED, PIECE_TARGET, RETEST_DUE, TESTING, pair_state_case
 from ..renderers.unreal_measured import TOO_BIG_NOTE, failed_note, record_reason
+from ..worker_states import eligible_q
 from .machine_tests import pairs_of
 from .sethlans_share import configured_share
 
@@ -63,7 +64,7 @@ NO_MACHINE_NOTE = ("No online worker with Unreal Engine build {build} has a tick
                    "with a live memory reading.")
 _KEYED = (UnrealKind.RENDER, UnrealKind.AUDIO)
 _WAITING = (TESTING, NOT_TRIED, RETEST_DUE)
-_WORKER_FIELDS = ('pk', 'hostname', 'is_active', 'last_seen', 'unreal_capabilities', 'gpu_memory', 'card_status')
+_WORKER_FIELDS = ('pk', 'name', 'hostname', 'last_seen', 'unreal_capabilities', 'gpu_memory', 'card_status')
 _RECORD_FIELDS = (
     'pk', 'asset_id', 'target_sha256', 'worker_id', 'worker_hostname', 'card_kind', 'engine_build', 'map',
     'sequence', 'preset', 'gpu_name', 'gpu_total_mb', 'peak_mb', 'job_peak_max_mb', 'lower_bound_mb',
@@ -125,8 +126,8 @@ class MachineCache:
 
     @cached_property
     def workers(self):
-        """``{pk: worker}`` of every active worker (one query)."""
-        rows = Worker.objects.filter(is_active=True).only(*_WORKER_FIELDS).order_by('pk')
+        """``{pk: worker}`` of every eligible worker (one query)."""
+        rows = Worker.objects.filter(eligible_q()).only(*_WORKER_FIELDS).order_by('pk')
         return {worker.pk: worker for worker in rows}
 
     def is_online(self, worker):
@@ -186,6 +187,7 @@ class MachineCache:
         state, peak = record['_pair_state'], record['peak_mb']
         return {
             'worker': record['worker_id'],
+            'name': worker.name if worker is not None else record['worker_hostname'],
             'hostname': worker.hostname if worker is not None else record['worker_hostname'],
             'online': self.is_online(worker), 'card_kind': record['card_kind'],
             'card_name': record['gpu_name'] or name,
@@ -202,7 +204,7 @@ class MachineCache:
     def _untried_row(worker, kind, online):
         name, total = _stored_card(worker, kind)
         return {
-            'worker': worker.pk, 'hostname': worker.hostname, 'online': online, 'card_kind': kind,
+            'worker': worker.pk, 'name': worker.name, 'hostname': worker.hostname, 'online': online, 'card_kind': kind,
             'card_name': name, 'card_total_mb': total, 'state': NOT_TRIED, 'peak_mb': None,
             'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False, 'ram': None,
         }
@@ -215,7 +217,7 @@ class MachineCache:
         for online in (True, False):
             rows += [self._untried_row(worker, kind, online) for worker, kind in self.pairs(build, online)
                      if (worker.pk, kind) not in seen]
-        return sorted(rows, key=lambda row: (row['hostname'].lower(), row['card_kind'], row['worker'] or 0))
+        return sorted(rows, key=lambda row: (row['name'].lower(), row['card_kind'], row['worker'] or 0))
 
     def memory_note(self, key, build, project_id):
         """FR-MT-U-2: the routing note's memory part for ``key``, or ``None`` when an online pair fits."""

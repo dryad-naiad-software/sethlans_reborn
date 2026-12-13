@@ -256,7 +256,7 @@ def ensure_for_worker(worker_id, *, worker=None):
             created += _sweep_project(project_id, worker.pk, rows)
         except Exception:  # one bad project must not block the later ones on every heartbeat
             logger.warning("Memory-test sweep for worker %s, project %s failed; retried next heartbeat.",
-                           worker.hostname, project_id, exc_info=True)
+                           worker.name, project_id, exc_info=True)
     for row in stops:
         _stop_key(worker, row)
     return created
@@ -269,4 +269,4 @@ def _stop_key(worker, row):
             check(row['project'], row['asset'], row['overrides'], row['target'])
     except Exception:  # one bad key must not block the others on every heartbeat
         logger.warning("Fits-nowhere check from the sweep of worker %s, project %s failed; retried next heartbeat.",
-                       worker.hostname, row['project'], exc_info=True)
+                       worker.name, row['project'], exc_info=True)

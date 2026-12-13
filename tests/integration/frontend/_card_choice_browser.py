@@ -120,10 +120,10 @@ def expect_ticked(form, *states):
         expect(tick_box(form, index)).to_be_checked(checked=state)
 
 
-def send(page, form, worker_pk):
+def send(page, form, worker_uuid):
     """Click Send; ``(posted body, 202 answer)``."""
     def is_post(response):
-        return response.request.method == 'POST' and response.url.endswith(f'/{worker_pk}/card-choice/')
+        return response.request.method == 'POST' and response.url.endswith(f'/{worker_uuid}/card-choice/')
 
     with page.expect_response(is_post, timeout=SEND_WAIT_MS) as posted:
         form.locator('button.send').click()
@@ -131,10 +131,10 @@ def send(page, form, worker_pk):
     return posted.value.request.post_data_json, posted.value.json()
 
 
-def withdraw(page, panel, worker_pk):
+def withdraw(page, panel, worker_uuid):
     """Click Withdraw; the DELETE must answer 204."""
     def is_delete(response):
-        return response.request.method == 'DELETE' and response.url.endswith(f'/{worker_pk}/card-choice/')
+        return response.request.method == 'DELETE' and response.url.endswith(f'/{worker_uuid}/card-choice/')
 
     with page.expect_response(is_delete, timeout=SEND_WAIT_MS) as deleted:
         panel.locator('button.withdraw').click()

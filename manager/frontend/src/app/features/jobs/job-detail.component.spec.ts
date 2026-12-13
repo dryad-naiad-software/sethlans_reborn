@@ -38,7 +38,7 @@ function makeJob(
     id: 42, name: 'Shot 010', asset: ASSET,
     output_file_pattern: 'frame_####.png', start_frame: 1, end_frame: 1,
     status: 'DONE', is_paused: false, status_display: 'Done',
-    assigned_worker: null, assigned_worker_hostname: null,
+    assigned_worker: null, assigned_worker_hostname: null, assigned_worker_name: null,
     animation: null, tiled_job: null, animation_frame: null,
     submitted_at: '2025-06-02T00:00:00Z', started_at: null, completed_at: null,
     blender_version: version ? 1 : null, effective_blender_version: version,

@@ -11,11 +11,11 @@ Core endpoint tests: status checks, ownership verification,
 Count-related tests live in ``test_yield_requeue_counts.py``.
 """
 
-from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from tests.unit.manager._yield_db_stub import _no_db_transaction  # noqa: F401 (autouse)
 from workers.models.jobs import JobStatus
 from workers.serializers.jobs import VALID_STATUS_TRANSITIONS
 from workers.views.job_yield_actions import (
@@ -23,19 +23,6 @@ from workers.views.job_yield_actions import (
     _get_worker_for_request,
 )
 
-
-# ---------------------------------------------------------------------------
-# Autouse fixture: patch transaction.atomic so no DB connection is needed
-# ---------------------------------------------------------------------------
-
-@pytest.fixture(autouse=True)
-def _no_db_transaction():
-    """Replace transaction.atomic() with a no-op context manager."""
-    with patch(
-        "workers.views.job_yield_actions.transaction.atomic",
-        side_effect=lambda: nullcontext(),
-    ):
-        yield
 
 # ---------------------------------------------------------------------------
 # Fixtures

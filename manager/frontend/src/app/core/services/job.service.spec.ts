@@ -14,7 +14,7 @@ const MOCK_JOB: Job = {
   output_file_pattern: '//render/test_####.png',
   start_frame: 1, end_frame: 1,
   status: 'QUEUED', is_paused: false, status_display: 'Queued',
-  assigned_worker: null, assigned_worker_hostname: null,
+  assigned_worker: null, assigned_worker_hostname: null, assigned_worker_name: null,
   animation: null, tiled_job: null, animation_frame: null,
   submitted_at: '2025-06-01T00:00:00Z',
   started_at: null, completed_at: null,

@@ -21,6 +21,8 @@ from collections.abc import Mapping
 from django.core.validators import RegexValidator
 from rest_framework import serializers
 
+from .constants_worker import WorkerApproval
+
 # Hostname: 1-253 characters of ASCII letters, digits, ``.``, ``_``, ``-``.
 HOSTNAME_RE = re.compile(r"[A-Za-z0-9._-]{1,253}")
 
@@ -110,6 +112,12 @@ class EnrollmentPayloadSerializer(serializers.Serializer):
             "nonce + '\\n' + manager_id."
         ),
     )
+    status = serializers.ChoiceField(
+        choices=WorkerApproval.choices,
+        help_text="Whether an admin accepted the worker: a new worker is 'pending'.",
+    )
+    worker_uuid = serializers.UUIDField(help_text="The worker record's id on the API.")
+    name = serializers.CharField(help_text="The name the worker joined as (WM-NM-3).")
 
 
 class EnrollmentEnvelopeSerializer(serializers.Serializer):

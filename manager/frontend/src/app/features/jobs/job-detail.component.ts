@@ -32,7 +32,7 @@ import { MachineRowsComponent } from '../../shared/machine-rows.component';
               <div><strong>Cycles Feature Set:</strong> {{ job.cycles_feature_set }}</div>
             }
             <div><strong>Frames:</strong> {{ job.start_frame }} - {{ job.end_frame }}</div>
-            <div><strong>Worker:</strong> {{ job.assigned_worker_hostname ?? 'Unassigned' }}</div>
+            <div><strong>Worker:</strong> {{ job.assigned_worker_name || job.assigned_worker_hostname || 'Unassigned' }}</div>
             <div><strong>Submitted:</strong> {{ job.submitted_at | date:'medium' }}</div>
           </div>
           <app-machine-rows [machines]="job.unreal_machines" />

@@ -53,32 +53,74 @@ def start_worker(env):
     return proc
 
 
-def wait_for_worker(session, base_url, timeout=180):
+def accept_pending_workers(session, base_url):
     """
-    Poll the heartbeat list until a worker appears as active.
+    Accept every worker the admin list shows as pending (WM-ENR-2, WM-ADM-1).
+
+    A worker that enrolls with the key starts pending: its poll is empty
+    and its claims are refused until an admin accepts it. This does what
+    the admin does, through ``POST /api/heartbeat/<uuid>/accept/`` on the
+    admin ``session`` (CSRF header and Referer already set by
+    ``admin_login``). A worker set up with the manager is accepted at once
+    and is skipped.
 
     Returns:
-        dict: The first active worker record.
+        list[dict]: The worker rows this call accepted (the API answers).
     """
+    resp = session.get(f"{base_url}/api/heartbeat/", timeout=10)
+    resp.raise_for_status()
+    accepted = []
+    for worker in resp.json():
+        if worker.get("approval") != "pending":
+            continue
+        answer = session.post(
+            f"{base_url}/api/heartbeat/{worker['uuid']}/accept/", timeout=10,
+        )
+        assert answer.status_code == 200, (
+            f"Accepting worker {worker['uuid']} failed: "
+            f"{answer.status_code} {answer.text}"
+        )
+        assert answer.json()["approval"] == "accepted", answer.text
+        accepted.append(answer.json())
+    return accepted
+
+
+def wait_for_worker(session, base_url, timeout=180, accept=True):
+    """
+    Poll the heartbeat list until a worker is enrolled and accepted.
+
+    A key-enrolled worker is pending first (WM-ENR-2); with ``accept``
+    (the default) it is accepted through the admin API (WM-ADM-1), the one
+    shared place where the E2E harness does it. Pass ``accept=False`` to
+    wait for the pending row and leave it pending.
+
+    Returns:
+        dict: The first worker record in the wanted approval state.
+    """
+    wanted = "accepted" if accept else "pending"
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
+            if accept:
+                accept_pending_workers(session, base_url)
             resp = session.get(
                 f"{base_url}/api/heartbeat/", timeout=5,
             )
             if resp.status_code == 200:
-                workers = resp.json()
-                active = [
-                    w for w in workers if w.get("is_active")
+                found = [
+                    w for w in resp.json() if w.get("approval") == wanted
                 ]
-                if active:
+                if found:
                     logger.info(
-                        "Worker enrolled: %s", active[0].get("hostname"),
+                        "Worker enrolled (%s): %s", wanted,
+                        found[0].get("hostname"),
                     )
-                    return active[0]
+                    return found[0]
+        except AssertionError:
+            raise
         except Exception:
             pass
         time.sleep(2)
     raise TimeoutError(
-        f"No active worker appeared within {timeout}s"
+        f"No {wanted} worker appeared within {timeout}s"
     )

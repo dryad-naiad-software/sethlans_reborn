@@ -55,7 +55,7 @@ def _make_worker(hostname: str):
     worker = Worker.objects.create(
         hostname=hostname,
         user=user,
-        is_active=True,
+        approval="accepted",
         available_tools={"blender": ["4.2.19"]},
     )
     token = Token.objects.create(user=user)

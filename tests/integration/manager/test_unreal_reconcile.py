@@ -107,19 +107,21 @@ class TestBootReconciliation:
         assert _status(unreal) == JobStatus.QUEUED
 
     def test_other_workers_hostname_changes_nothing(self, worker_jobs, make_worker_client):
-        """#215 binding: A's token posting B's hostname never touches B."""
+        """#215 binding, WM-NM-2: A's token posting B's hostname only changes A's own row; B is untouched."""
         victim, _client, unreal, _blender = worker_jobs
         Worker.objects.filter(pk=victim.pk).update(unreal_capabilities=caps(), gpu_memory=gpu_memory(32607))
-        _attacker, attacker_client, _token = make_worker_client('rec-attacker')
+        attacker, attacker_client, _token = make_worker_client('rec-attacker')
         resp = _register(attacker_client, victim.hostname, worker_boot_id=BOOT_B,
                          unreal_capabilities={'schema': 1, 'enabled': False, 'installs': []},
                          gpu_memory={})
-        assert resp.status_code == 403
+        assert resp.status_code == 200
         victim.refresh_from_db()
         assert (victim.boot_id, victim.unreal_capabilities, victim.gpu_memory) == (
             BOOT_A, caps(), gpu_memory(32607),
         )
         assert _status(unreal) == JobStatus.RENDERING
+        attacker.refresh_from_db()
+        assert (attacker.boot_id, attacker.hostname) == (BOOT_B, victim.hostname)
 
 
 @pytest.mark.django_db

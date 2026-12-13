@@ -97,7 +97,7 @@ class TestDismissalRoundTrip:
 
     def test_dismissal_reaches_the_worker_then_is_pruned(self, make_worker_client, admin_client):
         worker, client = self._reported(make_worker_client, 'trip')
-        admin_client.post(f'{HB}{worker.pk}/dismiss-card-alert/', {'alert_id': ALERT_ID}, format='json')
+        admin_client.post(f'{HB}{worker.uuid}/dismiss-card-alert/', {'alert_id': ALERT_ID}, format='json')
         resp = _post(client, 'trip', cards=report(alerts=TWO_ALERTS))
         assert resp.data['dismissed_card_alerts'] == [ALERT_ID]
         assert resp.data['card_alert_dismissals'] == [ALERT_ID]

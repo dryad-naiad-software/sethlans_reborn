@@ -79,6 +79,7 @@ from .machine_tests import eligible_pairs
 from .row_locks import lock_own_rows
 from .sequence_status import refresh_submission
 from .unreal_pilot import lock_project
+from ..worker_states import eligible_q
 from .worker_locks import lock_workers, workers_locked
 
 logger = logging.getLogger(__name__)
@@ -136,7 +137,7 @@ def largest_tried(asset_id, overrides, target_hash, build, within=None):
     pairs = eligible_pairs(build, within=within)
     if not pairs or current_records(asset_id, overrides, target_hash).filter(verdict=FITS).exists():
         return None
-    hosts = {worker.pk: worker.hostname for worker, _kind in pairs}
+    hosts = {worker.pk: worker.name for worker, _kind in pairs}
     records = current_records(asset_id, overrides, target_hash).filter(
         worker__in=sorted(hosts)).annotate(_pair_state=pair_state_case()).order_by('pk')
     by_pair = {(record.worker_id, record.card_kind): record for record in records}
@@ -249,14 +250,14 @@ def candidate_q(target_ref, overrides_ref):
     the key is RENDERING, an online worker holds a current, not stale
     ``does_not_fit`` record of it, and no online worker's current record is
     testing with a QUEUED pilot (a RENDERING pilot is in the RENDERING
-    term).  "Online" is active and seen within ``WORKER_STALENESS_SECONDS``.
+    term).  "Online" is eligible (accepted, not disabled) and seen within ``WORKER_STALENESS_SECONDS``.
     Failed records, eligibility (build, share, ticked kinds), pairs not
     tried and ``retest_due`` are left to :func:`stop_due`, which applies
     D12 exactly: a failed record of a worker no longer eligible must not
     hide the key.
     """
     cutoff = timezone.now() - timedelta(seconds=WORKER_STALENESS_SECONDS)
-    online = Q(worker__is_active=True, worker__last_seen__gte=cutoff)
+    online = eligible_q('worker__') & Q(worker__last_seen__gte=cutoff)
     records = UnrealMeasurement.objects.filter(
         asset=OuterRef('asset_id'), overrides_sha256=overrides_ref, target_sha256=target_ref, current=True)
     rendering = Job.objects.filter(asset=OuterRef('asset_id'), status=JobStatus.RENDERING).filter(

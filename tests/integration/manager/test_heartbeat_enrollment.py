@@ -168,7 +168,7 @@ class TestTokenRevocation:
 
         # Admin revokes the token.
         resp = admin_client.post(
-            f'{HEARTBEAT_URL}{worker.pk}/revoke_token/',
+            f'{HEARTBEAT_URL}{worker.uuid}/revoke_token/',
         )
         assert resp.status_code == 200
 

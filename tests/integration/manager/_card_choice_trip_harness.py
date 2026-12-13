@@ -112,12 +112,12 @@ class Trip:
                 'shown': list(BOTH), 'base_revision': revision}
 
     def post(self, admin_client, expect=202, **body):
-        resp = admin_client.post(f'{HB}{self.worker.pk}/card-choice/', self.body(**body), format='json')
+        resp = admin_client.post(f'{HB}{self.worker.uuid}/card-choice/', self.body(**body), format='json')
         assert resp.status_code == expect, resp.data
         return json.loads(resp.content)
 
     def delete(self, admin_client, expect=204):
-        resp = admin_client.delete(f'{HB}{self.worker.pk}/card-choice/')
+        resp = admin_client.delete(f'{HB}{self.worker.uuid}/card-choice/')
         assert resp.status_code == expect, getattr(resp, 'data', None)
         return resp
 

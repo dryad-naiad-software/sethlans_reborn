@@ -86,6 +86,7 @@ from tests.e2e.manager_process import (  # noqa: F401, E402
     wait_for_manager,
 )
 from tests.e2e.worker_process import (  # noqa: F401, E402
+    accept_pending_workers,
     start_worker,
     wait_for_worker,
 )

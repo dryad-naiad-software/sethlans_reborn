@@ -24,7 +24,7 @@ update changes nothing, the row is read again and answered as it is now
 ``GET .../archive/`` streams a READY file (``FileResponse``, which Waitress
 sends through ``wsgi.file_wrapper``), else 404 ``{"status": "not_ready"}``.
 Both need a worker token
-(``TokenAuthentication`` + ``IsWorker``). The routes' path converters
+(``TokenAuthentication`` + ``IsAcceptedWorker``). The routes' path converters
 accept only a full version and the six platform ids; the file path is built
 from the row and checked to stay under the cache root.
 """
@@ -41,7 +41,7 @@ from rest_framework.views import APIView
 
 from ..constants import BlenderBuildStatus
 from ..models import BlenderBuild
-from ..permissions import IsWorker
+from ..permissions import IsAcceptedWorker
 from ..services.blender_cache import paths, progress, retry_hint, runner, wanted
 
 _PATH_PARAMETERS = [
@@ -129,7 +129,7 @@ class BlenderBuildView(APIView):
     """Metadata of one cached Blender build, for enrolled workers."""
 
     authentication_classes = [TokenAuthentication]
-    permission_classes = [IsWorker]
+    permission_classes = [IsAcceptedWorker]
 
     @extend_schema(
         tags=['Worker Agent'],
@@ -159,7 +159,7 @@ class BlenderBuildArchiveView(APIView):
     """The archive of one READY cached Blender build, for enrolled workers."""
 
     authentication_classes = [TokenAuthentication]
-    permission_classes = [IsWorker]
+    permission_classes = [IsAcceptedWorker]
 
     @extend_schema(
         tags=['Worker Agent'],

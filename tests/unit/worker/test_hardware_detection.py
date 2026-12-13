@@ -244,3 +244,18 @@ class TestCurrentIpAddress:
         mocker.patch.object(hd, 'primary_ipv4', side_effect=[None, '192.0.2.10'])
         assert hd.current_ip_address() == '127.0.0.1'
         assert hd.current_ip_address() == '192.0.2.10'
+
+
+def test_hostname_in_the_heartbeat_info_is_cleaned(monkeypatch):
+    """WM-NM-2: a computer with a non-ASCII hostname reports the cleaned name (registration and heartbeats)."""
+    import importlib
+    import socket
+
+    from sethlans_worker_agent import hardware_detection
+    try:
+        with monkeypatch.context() as m:
+            m.setattr(socket, 'gethostname', lambda: 'Büro PC')
+            reloaded = importlib.reload(hardware_detection)
+            assert reloaded.HOSTNAME == 'B-ro-PC'
+    finally:
+        importlib.reload(hardware_detection)

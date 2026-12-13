@@ -73,8 +73,15 @@ def build_envelope(
     nonce: str,
     manager_id: str,
     cert_fingerprint: str,
+    status: str,
+    worker_uuid: str,
+    name: str,
 ) -> dict:
-    """Return the signed ``{"payload", "signature"}`` enroll answer."""
+    """Return the signed ``{"payload", "signature"}`` enroll answer.
+
+    ``status`` (``pending`` or ``accepted``), ``worker_uuid`` and ``name`` are
+    signed with the rest (worker management WM-ENR-2).
+    """
     token_nonce, token_ct = encrypt_token(
         normalized_key, api_token, nonce, manager_id,
     )
@@ -84,6 +91,9 @@ def build_envelope(
         "cert_fingerprint": cert_fingerprint,
         "manager_id": manager_id,
         "nonce": nonce,
+        "status": status,
+        "worker_uuid": worker_uuid,
+        "name": name,
     }
     signature = sign_payload(payload, derive_signing_subkey(normalized_key))
     return {"payload": payload, "signature": signature}

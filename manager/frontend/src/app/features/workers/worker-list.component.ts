@@ -10,8 +10,10 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subscription } from 'rxjs';
-import { WorkerService } from '../../core/services/worker.service';
+import { WorkerService, Worker } from '../../core/services/worker.service';
 import { WorkerCardsComponent } from './worker-cards.component';
+import { statusLabel } from './worker-status.util';
+import { WorkerActionsComponent } from './worker-actions.component';
 import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
 
 @Component({
@@ -19,7 +21,7 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
   standalone: true,
   imports: [
     CommonModule, MatTableModule, MatButtonModule, MatIconModule,
-    MatChipsModule, MatProgressSpinnerModule, WorkerCardsComponent,
+    MatChipsModule, MatProgressSpinnerModule, WorkerCardsComponent, WorkerActionsComponent,
   ],
   template: `
     <h1>Workers</h1>
@@ -37,14 +39,27 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
           <td mat-cell *matCellDef="let w">
             <button mat-icon-button type="button" class="expand-toggle" (click)="toggle(w.id)"
                     [attr.aria-expanded]="expandedIds.has(w.id)" [attr.aria-controls]="'worker-cards-' + w.id"
-                    [attr.aria-label]="(expandedIds.has(w.id) ? 'Hide' : 'Show') + ' graphics cards of ' + w.hostname">
+                    [attr.aria-label]="(expandedIds.has(w.id) ? 'Hide' : 'Show') + ' graphics cards of ' + w.name">
               <mat-icon>{{ expandedIds.has(w.id) ? 'expand_less' : 'expand_more' }}</mat-icon>
             </button>
           </td>
         </ng-container>
-        <ng-container matColumnDef="hostname">
-          <th mat-header-cell *matHeaderCellDef>Hostname</th>
-          <td mat-cell *matCellDef="let w">{{ w.hostname }}</td>
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef>Name</th>
+          <td mat-cell *matCellDef="let w">
+            <span class="worker-name">{{ w.name }}</span>
+            <span class="worker-hostname">{{ w.hostname }}</span>
+            @if (w.set_up_with_manager) {
+              <div class="set-up-note">Set up with the manager</div>
+            }
+            @if (w.approval === 'pending') {
+              <div class="pending-info">
+                Verify code <strong class="verify-code">{{ w.verify_code ?? 'none yet' }}</strong>
+                from <span class="enroll-ip">{{ w.enroll_ip ?? 'unknown address' }}</span>.
+                Check that this code matches the one shown on the worker before you accept.
+              </div>
+            }
+          </td>
         </ng-container>
         <ng-container matColumnDef="ip_address">
           <th mat-header-cell *matHeaderCellDef>IP Address</th>
@@ -52,7 +67,15 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
         </ng-container>
         <ng-container matColumnDef="status">
           <th mat-header-cell *matHeaderCellDef>Status</th>
-          <td mat-cell *matCellDef="let w">{{ w.status }}</td>
+          <td mat-cell *matCellDef="let w">
+            <mat-chip-set><mat-chip [class]="'status-chip status-' + w.status">{{ statusLabel(w.status) }}</mat-chip></mat-chip-set>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">Actions</span></th>
+          <td mat-cell *matCellDef="let w">
+            <app-worker-actions [worker]="w" (changed)="applyWorker($event)" (removed)="removeWorker($event)" />
+          </td>
         </ng-container>
         <ng-container matColumnDef="cpu_name">
           <th mat-header-cell *matHeaderCellDef>CPU</th>
@@ -79,7 +102,7 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
           <td mat-cell *matCellDef="let w">
             @if (w.uiUrl) {
               <a mat-icon-button [href]="w.uiUrl" target="_blank" rel="noopener noreferrer"
-                 [attr.aria-label]="'Open the worker page of ' + w.hostname">
+                 [attr.aria-label]="'Open the worker page of ' + w.name">
                 <mat-icon>open_in_new</mat-icon>
               </a>
             } @else {
@@ -125,6 +148,10 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
     }
     .cards-row.collapsed { height: 0; }
     .cards-row.collapsed > .cards-cell { padding-top: 0; padding-bottom: 0; }
+    .worker-hostname { display: block; color: #666; font-size: 12px; }
+    .set-up-note { color: #555; font-size: 12px; }
+    .pending-info { margin-top: 4px; color: #bf360c; max-width: 360px; }
+    .status-PENDING, .status-DISABLED, .status-OFFLINE { --mat-chip-label-text-color: #b71c1c; }
     .worker-row > td { border-bottom-width: 0; }
   `],
 })
@@ -139,13 +166,15 @@ export class WorkerListComponent implements OnInit, OnDestroy {
   /** Ids of the expanded workers; kept across polls (R1). */
   readonly expandedIds = new Set<number>();
   displayedColumns = [
-    'expand', 'hostname', 'ip_address', 'status', 'cpu_name',
+    'expand', 'name', 'ip_address', 'status', 'actions', 'cpu_name',
     'gpu_name', 'ui_url', 'last_heartbeat',
   ];
   readonly detailColumns = ['cards'];
 
   /** Rows are matched by worker id, so a poll's new objects keep the row views and their children. */
   readonly trackById = (_index: number, row: WorkerRow): number => row.id;
+
+  readonly statusLabel = statusLabel;
 
   ngOnInit(): void {
     const failed = (): void => { this.loading = false; this.updateFailed = true; };
@@ -174,6 +203,16 @@ export class WorkerListComponent implements OnInit, OnDestroy {
   /** Applies a card action's answer to its row at once, without waiting for the next poll. */
   applyCardUpdate(id: number, patch: WorkerCardPatch): void {
     this.workers = this.workers.map(w => w.id === id ? toRow({ ...w, ...patch }) : w);
+  }
+
+  /** Replaces a row with an admin action's answer. */
+  applyWorker(answer: Worker): void {
+    this.workers = this.workers.map(w => w.uuid === answer.uuid ? toRow({ ...w, ...answer }) : w);
+  }
+
+  removeWorker(uuid: string): void {
+    this.workers = this.workers.filter(w => w.uuid !== uuid);
+    this.pruneExpanded();
   }
 
   private pruneExpanded(): void {

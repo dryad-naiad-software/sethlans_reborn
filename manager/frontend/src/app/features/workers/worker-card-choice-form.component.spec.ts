@@ -9,7 +9,7 @@ import { Subject, throwError } from 'rxjs';
 import { STALE_TEXT, WorkerCardChoiceFormComponent } from './worker-card-choice-form.component';
 import { WorkerService, Worker } from '../../core/services/worker.service';
 import { CardChoiceSendResponse, CardEntry } from '../../core/services/worker-cards.model';
-import { HOSTILE_TEXT, makeAlert, makeCard, makeRequest, makeStatus, makeWorker } from './worker-cards.fixtures';
+import { HOSTILE_TEXT, makeAlert, makeCard, makeRequest, makeStatus, makeWorker, WORKER_UUID } from './worker-cards.fixtures';
 
 const KEY1 = 'pci:0000:01:00.0';
 const KEY2 = 'pci:0000:02:00.0';
@@ -147,7 +147,7 @@ describe('WorkerCardChoiceFormComponent', () => {
     fixture.componentRef.setInput('worker', withCards([makeCard({ key: KEY1, device_id: 1 })], { revision: 6 }));
     fixture.detectChanges();
     click(sendButton());
-    expect(service.sendCardChoice).toHaveBeenCalledOnceWith(1, {
+    expect(service.sendCardChoice).toHaveBeenCalledOnceWith(WORKER_UUID, {
       method: 'gpu', gpu_mode: 'split',
       cards: [{ key: KEY1, vendor_id: 0x10de, device_id: 0x2b85 }],
       shown: [KEY1, KEY2], base_revision: 6,

@@ -14,11 +14,15 @@ import socket
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
-from rest_framework.authtoken.models import Token
+from django.utils import timezone
 
 from sethlans_manager import runtime_state
 from sethlans_manager.bind_config import get_manager_bind
+from shared.hostnames import clean_hostname
+from workers.constants_worker import WorkerApproval
 from workers.models import Worker
+from workers.services.row_locks import lock_own_rows
+from workers.services.worker_rows import create_worker
 from workers.services.worker_tokens import issue_fresh_token
 from workers.views._helpers import get_or_create_worker_user
 
@@ -30,7 +34,8 @@ User = get_user_model()
 def auto_enroll_local_worker(hostname: str | None = None) -> dict:
     """Enroll the co-located worker without an HTTP round-trip.
 
-    Creates (or reuses) the Django user and ``Worker`` row, issues a
+    Creates (or reuses) the Django user and ``Worker`` row (flagged
+    ``set_up_with_manager``), issues a
     fresh DRF token (any previous key of the user is deleted in the
     same transaction, issue #221), then returns the envelope the worker
     agent needs to configure itself.
@@ -45,7 +50,9 @@ def auto_enroll_local_worker(hostname: str | None = None) -> dict:
     Parameters
     ----------
     hostname:
-        Defaults to ``socket.gethostname()`` when *None*.
+        Defaults to ``socket.gethostname()`` when *None*, cleaned with
+        ``shared.hostnames.clean_hostname`` so the worker's own heartbeat
+        hostname passes the manager's check.
 
     Returns
     -------
@@ -72,28 +79,28 @@ def auto_enroll_local_worker(hostname: str | None = None) -> dict:
         )
 
     if hostname is None:
-        hostname = socket.gethostname()
-
-    username = f"worker_{hostname}"
+        hostname = clean_hostname(socket.gethostname())
 
     with transaction.atomic():
-        user = get_or_create_worker_user(User, username, hostname)
-        if user is None:
-            raise RuntimeError(
-                f"Failed to create worker user for '{hostname}'."
+        worker = lock_own_rows(Worker.objects).filter(
+            hostname=hostname,
+        ).order_by('pk').first()
+        if worker is None:
+            # The local worker is accepted at once: choosing "manager and
+            # worker" counts as the admin's accept (WM-ENR-3).
+            worker = create_worker(
+                User, hostname, None, approval=WorkerApproval.ACCEPTED, accepted_at=timezone.now(),
             )
-
-        try:
-            worker = Worker.objects.select_for_update().get(
-                hostname=hostname,
-            )
-            worker.user = user
-            worker.is_active = True
-            worker.save(update_fields=["user", "is_active"])
-        except Worker.DoesNotExist:
-            Worker.objects.create(
-                hostname=hostname, user=user, is_active=True,
-            )
+        elif worker.user is None:
+            worker.user = get_or_create_worker_user(User, f"worker_{worker.uuid.hex}", worker.pk)
+            if worker.user is None:
+                raise RuntimeError(
+                    f"Failed to create worker user for '{hostname}'."
+                )
+            Worker.objects.filter(pk=worker.pk).update(user=worker.user)
+        # The row this process set up for its own co-located worker (the Workers page tells it apart).
+        Worker.objects.filter(pk=worker.pk).update(set_up_with_manager=True)
+        user = worker.user
 
         token = issue_fresh_token(user)
 
@@ -116,39 +123,3 @@ def auto_enroll_local_worker(hostname: str | None = None) -> dict:
         "manager_url": manager_url,
         "hostname": hostname,
     }
-
-
-def check_local_worker_enrolled() -> dict:
-    """Verify the local worker has a Worker row and Token.
-
-    Returns a verification check dict for the setup verify endpoint.
-    """
-    hostname = socket.gethostname()
-    try:
-        worker = Worker.objects.select_related('user').filter(
-            hostname=hostname,
-        ).first()
-        if worker is None:
-            return {
-                "name": "local_worker", "passed": False,
-                "error": f"No worker registered for '{hostname}'",
-            }
-        if worker.user is None:
-            return {
-                "name": "local_worker", "passed": False,
-                "error": "Worker has no associated user",
-            }
-        token_exists = Token.objects.filter(user=worker.user).exists()
-        if not token_exists:
-            return {
-                "name": "local_worker", "passed": False,
-                "error": "Worker user has no API token",
-            }
-        return {
-            "name": "local_worker", "passed": True, "error": None,
-        }
-    except Exception as exc:
-        return {
-            "name": "local_worker", "passed": False,
-            "error": str(exc),
-        }

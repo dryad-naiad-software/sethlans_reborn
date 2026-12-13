@@ -191,7 +191,7 @@ class TestApplyAndHelpers:
         monkeypatch.setattr(heartbeat_cards, '_warned_workers', set())
 
     def _worker(self, pk=1):
-        return SimpleNamespace(pk=pk, hostname='w', card_status={'schema': 1, 'cards': []})
+        return SimpleNamespace(pk=pk, name='w', card_status={'schema': 1, 'cards': []})
 
     def test_unusable_report_warns_once_per_worker_until_a_usable_one(self, mocker):
         warning_log = mocker.patch.object(heartbeat_cards.logger, 'warning')

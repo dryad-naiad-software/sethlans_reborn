@@ -12,17 +12,39 @@ import {
   DismissCardAlertResponse,
 } from './worker-cards.model';
 
+/** The status the manager shows for a worker (WM-ST-5). */
+export type WorkerStatus =
+  'PENDING' | 'DISABLED' | 'OFFLINE' | 'PAUSED' | 'OUTSIDE_HOURS' | 'IN_USE' | 'RENDERING' | 'IDLE';
+
 export interface Worker {
   id: number;
+  /** Names the worker on the API (every per-worker route). */
+  uuid: string;
+  name: string;
   hostname: string;
   ip_address: string;
-  status: string;
+  status: WorkerStatus;
+  approval: 'pending' | 'accepted';
+  accepted_at: string | null;
+  /** Username of the admin who accepted; `null` for the local worker (accepted by the manager). */
+  accepted_by: string | null;
+  /** The manager set this worker up itself (the local worker); read-only. */
+  set_up_with_manager: boolean;
+  disabled: boolean;
+  disabled_at: string | null;
+  disabled_by: string | null;
+  offline_since: string | null;
+  hold: string | null;
+  first_seen: string;
+  /** Source address of the enrollment (pending rows show it). */
+  enroll_ip: string | null;
+  /** Compare with the code on the worker before accepting; `null` without a token. */
+  verify_code: string | null;
   cpu_name: string;
   gpu_name: string;
   os: string;
   ui_url: string | null;
   last_heartbeat: string;
-  is_active: boolean;
   has_token: boolean;
   /** Self-reported graphics card report; `null` until the worker sent one. */
   card_status: CardStatus | null;
@@ -47,27 +69,45 @@ export class WorkerService {
     return poll(() => this.list(), onError);
   }
 
-  get(id: number): Observable<Worker> {
-    return this.http.get<Worker>(`${this.baseUrl}/${id}/`);
+  get(uuid: string): Observable<Worker> {
+    return this.http.get<Worker>(`${this.baseUrl}/${uuid}/`);
   }
 
   /**
-   * Dismisses one card alert. The URL carries only the worker's numeric id;
+   * Dismisses one card alert. The URL carries only the worker's uuid;
    * the alert id goes in the body.
    */
-  dismissCardAlert(workerId: number, alertId: string): Observable<DismissCardAlertResponse> {
+  dismissCardAlert(workerUuid: string, alertId: string): Observable<DismissCardAlertResponse> {
     return this.http.post<DismissCardAlertResponse>(
-      `${this.baseUrl}/${workerId}/dismiss-card-alert/`, { alert_id: alertId },
+      `${this.baseUrl}/${workerUuid}/dismiss-card-alert/`, { alert_id: alertId },
     );
   }
 
   /** Sends a graphics card change (202 with the stored request); the worker answers in a heartbeat. */
-  sendCardChoice(workerId: number, body: CardChoiceBody): Observable<CardChoiceSendResponse> {
-    return this.http.post<CardChoiceSendResponse>(`${this.baseUrl}/${workerId}/card-choice/`, body);
+  sendCardChoice(workerUuid: string, body: CardChoiceBody): Observable<CardChoiceSendResponse> {
+    return this.http.post<CardChoiceSendResponse>(`${this.baseUrl}/${workerUuid}/card-choice/`, body);
   }
 
   /** Withdraws the pending change (204, no body). */
-  withdrawCardChoice(workerId: number): Observable<void> {
-    return this.http.delete<void>(`${this.baseUrl}/${workerId}/card-choice/`);
+  withdrawCardChoice(workerUuid: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/${workerUuid}/card-choice/`);
+  }
+
+  /** Accepts a pending worker (200 with the row). */
+  accept(workerUuid: string): Observable<Worker> {
+    return this.http.post<Worker>(`${this.baseUrl}/${workerUuid}/accept/`, {});
+  }
+
+  disable(workerUuid: string): Observable<Worker> {
+    return this.http.post<Worker>(`${this.baseUrl}/${workerUuid}/disable/`, {});
+  }
+
+  enable(workerUuid: string): Observable<Worker> {
+    return this.http.post<Worker>(`${this.baseUrl}/${workerUuid}/enable/`, {});
+  }
+
+  /** Removes the worker; its jobs go back to the queue (204, no body). */
+  remove(workerUuid: string): Observable<void> {
+    return this.http.delete<void>(`${this.baseUrl}/${workerUuid}/`);
   }
 }

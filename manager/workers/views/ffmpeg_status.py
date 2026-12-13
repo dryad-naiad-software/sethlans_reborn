@@ -28,6 +28,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from ..permissions import NotPendingWorker
 from ..session_auth import BrowserSessionAuthentication
 from ..serializers.ffmpeg_status import (
     FFmpegStatusAdminSerializer, FFmpegStatusSerializer,
@@ -39,7 +40,7 @@ class FFmpegStatusView(APIView):
     """Role-aware FFmpeg status endpoint."""
 
     authentication_classes = [TokenAuthentication, BrowserSessionAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAuthenticated, NotPendingWorker]
 
     @extend_schema(
         tags=["Management UI"],

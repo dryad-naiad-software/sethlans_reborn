@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for ``POST /api/heartbeat/{pk}/yield-event/``
+Unit tests for ``POST /api/heartbeat/{uuid}/yield-event/``
 (``manager/workers/views/yield_actions.py``).
 
 Core CRUD tests: creation, response format, basic enum validation.
@@ -29,9 +29,10 @@ from workers.views.yield_actions import WorkerYieldActionsMixin
 
 @pytest.fixture
 def mock_worker():
-    """A mock Worker instance with pk and hostname."""
+    """A mock Worker instance with pk, uuid and hostname."""
     worker = MagicMock()
     worker.pk = 7
+    worker.uuid = "5b0f2f63-8b2c-4c52-9a1e-0d6f6a3c2b11"
     worker.hostname = "render-box-01"
     return worker
 
@@ -90,7 +91,7 @@ class TestYieldEventViewHappyPath:
         self, MockSerializer, mock_qs, mixin, mock_worker,
         valid_payload,
     ):
-        mock_qs.get.return_value = mock_worker
+        mock_qs.filter.return_value.first.return_value = mock_worker
         ser_instance = MockSerializer.return_value
         ser_instance.is_valid.return_value = True
         ser_instance.data = valid_payload
@@ -100,7 +101,7 @@ class TestYieldEventViewHappyPath:
         request.data = valid_payload
         request.user.worker_profile = mock_worker
 
-        response = mixin.yield_event(request, pk=mock_worker.pk)
+        response = mixin.yield_event(request, uuid=mock_worker.uuid)
         assert response.status_code == 201
 
     @patch("workers.views.yield_actions.Worker.objects")
@@ -109,8 +110,8 @@ class TestYieldEventViewHappyPath:
         self, MockSerializer, mock_qs, mixin, mock_worker,
         valid_payload,
     ):
-        """Worker is injected from URL pk via serializer.save(worker=...)."""
-        mock_qs.get.return_value = mock_worker
+        """Worker is injected from the URL uuid via serializer.save(worker=...)."""
+        mock_qs.filter.return_value.first.return_value = mock_worker
         ser_instance = MockSerializer.return_value
         ser_instance.is_valid.return_value = True
         ser_instance.data = valid_payload
@@ -120,7 +121,7 @@ class TestYieldEventViewHappyPath:
         request.data = valid_payload
         request.user.worker_profile = mock_worker
 
-        mixin.yield_event(request, pk=mock_worker.pk)
+        mixin.yield_event(request, uuid=mock_worker.uuid)
         ser_instance.save.assert_called_once_with(worker=mock_worker)
 
     @patch("workers.views.yield_actions.Worker.objects")
@@ -129,7 +130,7 @@ class TestYieldEventViewHappyPath:
         self, MockSerializer, mock_qs, mixin, mock_worker,
         valid_payload,
     ):
-        mock_qs.get.return_value = mock_worker
+        mock_qs.filter.return_value.first.return_value = mock_worker
         ser_instance = MockSerializer.return_value
         ser_instance.is_valid.return_value = True
         expected_data = {**valid_payload, "id": 1, "worker": 7}
@@ -140,7 +141,7 @@ class TestYieldEventViewHappyPath:
         request.data = valid_payload
         request.user.worker_profile = mock_worker
 
-        response = mixin.yield_event(request, pk=mock_worker.pk)
+        response = mixin.yield_event(request, uuid=mock_worker.uuid)
         assert response.data == expected_data
 
     @patch("workers.views.yield_actions.Worker.objects")
@@ -150,7 +151,7 @@ class TestYieldEventViewHappyPath:
         valid_payload,
     ):
         """Even if body includes 'worker', save() receives the URL worker."""
-        mock_qs.get.return_value = mock_worker
+        mock_qs.filter.return_value.first.return_value = mock_worker
         ser_instance = MockSerializer.return_value
         ser_instance.is_valid.return_value = True
         ser_instance.data = valid_payload
@@ -161,7 +162,7 @@ class TestYieldEventViewHappyPath:
         request.data = payload_with_worker
         request.user.worker_profile = mock_worker
 
-        mixin.yield_event(request, pk=mock_worker.pk)
+        mixin.yield_event(request, uuid=mock_worker.uuid)
         # The view always calls save(worker=<url_worker>).
         ser_instance.save.assert_called_once_with(worker=mock_worker)
 
@@ -174,7 +175,7 @@ class TestYieldEventViewValidationFailure:
     def test_invalid_data_raises_and_returns_400(
         self, MockSerializer, mock_qs, mixin, mock_worker,
     ):
-        mock_qs.get.return_value = mock_worker
+        mock_qs.filter.return_value.first.return_value = mock_worker
         ser_instance = MockSerializer.return_value
         ser_instance.is_valid.side_effect = (
             drf_serializers.ValidationError({"reason": ["Invalid."]})
@@ -185,22 +186,21 @@ class TestYieldEventViewValidationFailure:
         request.user.worker_profile = mock_worker
 
         with pytest.raises(drf_serializers.ValidationError):
-            mixin.yield_event(request, pk=mock_worker.pk)
+            mixin.yield_event(request, uuid=mock_worker.uuid)
 
 
 class TestYieldEventViewWorkerNotFound:
-    """Return 404 when the worker pk does not exist."""
+    """Return 404 when no worker has the uuid."""
 
     @patch("workers.views.yield_actions.Worker.objects")
     def test_nonexistent_worker_returns_404(
         self, mock_qs, mixin, valid_payload,
     ):
-        from workers.models import Worker
-        mock_qs.get.side_effect = Worker.DoesNotExist
+        mock_qs.filter.return_value.first.return_value = None
         request = MagicMock()
         request.data = valid_payload
 
-        response = mixin.yield_event(request, pk=9999)
+        response = mixin.yield_event(request, uuid="9f0f2f63-8b2c-4c52-9a1e-0d6f6a3c2b99")
 
         assert response.status_code == 404
         assert response.data["detail"] == "Worker not found."

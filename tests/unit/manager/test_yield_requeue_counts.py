@@ -13,11 +13,11 @@ Core endpoint tests (status checks, ownership, 409/403/404 responses)
 live in ``test_yield_requeue_endpoint.py``.
 """
 
-from contextlib import nullcontext
 from unittest.mock import MagicMock, patch
 
 import pytest
 
+from tests.unit.manager._yield_db_stub import _no_db_transaction  # noqa: F401 (autouse)
 from workers.constants import YieldReason
 from workers.models.jobs import JobStatus
 from workers.views import stuck_jobs
@@ -27,23 +27,8 @@ from workers.views.job_yield_actions import (
 
 
 # ---------------------------------------------------------------------------
-# Autouse fixture: patch transaction.atomic so no DB connection is needed
-# ---------------------------------------------------------------------------
-
-@pytest.fixture(autouse=True)
-def _no_db_transaction():
-    """Replace transaction.atomic() with a no-op context manager."""
-    with patch(
-        "workers.views.job_yield_actions.transaction.atomic",
-        side_effect=lambda: nullcontext(),
-    ):
-        yield
-
-
-# ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
-
 
 @pytest.fixture
 def mock_worker():
