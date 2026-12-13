@@ -5,7 +5,7 @@
 Unreal log rules, as data (Unreal foundation FR-UE-12, FR-UE-13, FR-UE-15;
 v4.1: S1, S3; review Sec S3, S1).
 
-``LOG_RULES`` is a tuple of ``LogRule``, versioned ``LOG_RULES_VERSION = 4``.
+``LOG_RULES`` is a tuple of ``LogRule``, versioned ``LOG_RULES_VERSION = 5``.
 Lines carry a ``[timestamp][frame]`` prefix, so rules search anywhere in a
 line. Severities: ``fatal`` (the runner terminates at once; the job fails
 without retry), ``retry`` (FR-UE-10), ``warn`` and ``info``.
@@ -33,9 +33,10 @@ import re
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Optional, Pattern, Tuple
 
+from sethlans_worker_agent.unreal_executor import missing_plugin
 from sethlans_worker_agent.unreal_executor.log_tail import MB, iter_log_lines
 
-LOG_RULES_VERSION = 4
+LOG_RULES_VERSION = 5
 SEVERITIES = ('fatal', 'retry', 'warn', 'info')
 LOG_FLOOD = 'log_flood'
 MAX_CAPTURES_PER_RULE = 256
@@ -118,6 +119,8 @@ LOG_RULES: Tuple[LogRule, ...] = (
     # was written; counted here, and a piece accepts it only together with the render check's other conditions.
     _rule('loads_in_flight_assert', r'Assertion failed: NumberOfLoadsInFlight', 'warn',
           literals=('NumberOfLoadsInFlight',)),
+    # v5 (issue #482): the project's plugins do not load the commandlet's plugin; UE exits at once (missing_plugin).
+    _rule(missing_plugin.RULE_NAME, re.escape(missing_plugin.SIGNATURE), 'warn', literals=(missing_plugin.SIGNATURE,)),
     _rule(LOG_FLOOD, None, 'fatal'),
 )
 

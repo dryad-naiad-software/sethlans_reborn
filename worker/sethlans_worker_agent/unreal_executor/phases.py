@@ -37,7 +37,9 @@ FR-UE-26, FR-UE-27; chunk 7 integration requirements 10, 11, 15).
    rule raises ``LocalConflict`` and disables Unreal until restart; a cancel
    cause or the job's own card stop (``worker_hardware_changed``) raises ``Cancelled``;
 5. the FR-UE-26 Zen log verification (data path, port, override line),
-   failing with ``zen=FAILED`` (``IsolationFailure``).
+   failing with ``zen=FAILED`` (``IsolationFailure``);
+6. a log that names the missing commandlet class (``missing_plugin``, issue #482) raises a
+   ``JobFailure`` that tells the project to turn on Movie Render Queue; the Zen failure of step 5 wins.
 
 The ``RunOutcome`` and readings are returned for the phase-specific checks.
 """
@@ -47,7 +49,7 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
 from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED
-from sethlans_worker_agent.unreal_executor import adapter_log, log_validation, vram, zen_log, zen_port
+from sethlans_worker_agent.unreal_executor import adapter_log, log_validation, missing_plugin, vram, zen_log, zen_port
 from sethlans_worker_agent.unreal_executor.outcomes import Cancelled, IsolationFailure, LocalConflict, SurvivorsLeft
 from sethlans_worker_agent.unreal_executor.process_runner import phase_vram_sample
 from sethlans_worker_agent.unreal_executor.runner_types import CANCEL_CAUSES, MB, RunSpec
@@ -55,6 +57,8 @@ from sethlans_worker_agent.unreal_executor.runner_types import CANCEL_CAUSES, MB
 logger = logging.getLogger(__name__)
 
 READING_TIMEOUT_S = 1.5
+# The one non-fatal rule counted live (a fatal one would kill the process); its count reaches RunOutcome.rule_counts.
+MISSING_PLUGIN_RULES = tuple(rule for rule in log_validation.LOG_RULES if rule.name == missing_plugin.RULE_NAME)
 
 
 @dataclass
@@ -159,7 +163,8 @@ class PhaseRunner:
             ledger_path=self.job_dir.ledger, timeout_s=cfg.timeouts[phase], hang_s=cfg.hang_s,
             quit_grace_s=cfg.quit_grace_s, log_max_bytes=cfg.log_max_bytes,
             log_flood_bytes_per_min=cfg.log_flood_bytes_per_min,
-            fatal_rules=log_validation.fatal_rules(), success_marker=success_marker, success_check=success_check,
+            fatal_rules=log_validation.fatal_rules(), count_rules=MISSING_PLUGIN_RULES,
+            success_marker=success_marker, success_check=success_check,
             cancel=self.cancel, shutdown_event=self.shutdown_event, excluded_images=cfg.excluded_images,
             vram_sample=(lambda timeout_s: _cut(sampled(timeout_s), key)) if sampled is not None else None,
             tick_check=self.loopback_factory(cfg.zen_port, cfg.cache_dir, worker_sid=cfg.worker_sid, slot=cfg.slot),
@@ -197,6 +202,9 @@ class PhaseRunner:
         run.zen_ok = self._verify_zen(run)
         if not run.zen_ok and outcome.reason in ('exited', 'exited_after_grace'):
             raise IsolationFailure(zen_log.FAILED_MESSAGE)  # a failed phase keeps its own, more specific message
+        missing = missing_plugin.failure_for(outcome.rule_counts, self.project_dir)
+        if missing is not None:
+            raise missing  # issue #482: after the Zen check, which wins; a clear error, not the generic phase failure
         return run
 
     def _verify_zen(self, run: PhaseRun) -> bool:

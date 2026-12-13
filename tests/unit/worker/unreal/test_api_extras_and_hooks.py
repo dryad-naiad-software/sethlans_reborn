@@ -151,7 +151,7 @@ class TestSummary:
         s.set('bad', 'a\nb')
         s.warn('cvar_collision=r.X')
         lines = s.text().splitlines()
-        assert lines[0] == '[sethlans-unreal] farm_defaults_version=2' and lines[1].endswith('log_rules_version=4')
+        assert lines[0] == '[sethlans-unreal] farm_defaults_version=2' and lines[1].endswith('log_rules_version=5')
         assert '[sethlans-unreal] quit_forced=prep,render' in lines and '[sethlans-unreal] bad=a b' in lines
         assert lines[-1] == '[sethlans-unreal] warning=cvar_collision=r.X'
         for index in range(2000):

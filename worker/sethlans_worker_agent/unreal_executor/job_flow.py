@@ -45,8 +45,8 @@ from pathlib import Path
 from typing import List, Optional
 
 from sethlans_worker_agent.unreal_executor import (  # output, pilot, pilot_csv: tests patch them through here
-    adapter_choice, cvars, job_dir, log_summary, log_validation, output, pilot, pilot_csv, pilot_flow, queue_prep,
-    render_check, warmup)
+    adapter_choice, cvars, job_dir, log_summary, log_validation, missing_plugin, output, pilot, pilot_csv, pilot_flow,
+    queue_prep, render_check, warmup)
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
 from sethlans_worker_agent.unreal_executor.pilot_flow import NO_ADAPTER_LINE_MESSAGE, require_adapter_lines
 from sethlans_worker_agent.unreal_executor.runner_types import RENDER_SUCCESS, WARMUP_SUCCESS
@@ -134,7 +134,7 @@ class UeFlow:
         except queue_prep.PrepError as exc:
             if run.outcome.exit_code not in (0, None) and queue_prep.load(job.prep_result) is None:
                 raise JobFailure(f"Unreal prep pass failed (exit code {run.outcome.exit_code}).") from exc
-            raise JobFailure(str(exc)) from exc
+            raise JobFailure(missing_plugin.translate(str(exc), self.runner.project_dir)) from exc
         error, overridden = cvars.check_effective(prep.effective_cvars, params.merged)
         if error:
             raise JobFailure(error)
