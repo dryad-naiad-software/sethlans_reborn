@@ -29,7 +29,7 @@ export function setupForm(): SetupForm {
       replace_password: false,
     },
     worker: {
-      compute: 'cpu', cards: [], combine: false, unreal_enabled: false, ui_password: '',
+      name: 'render-01', compute: 'cpu', cards: [], combine: false, unreal_enabled: false, ui_password: '',
       ui_password_set: false, compute_env_override: false, unreal_enabled_env: false,
     },
     cards: [],

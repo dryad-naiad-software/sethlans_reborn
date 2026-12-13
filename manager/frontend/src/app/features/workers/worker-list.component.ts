@@ -14,6 +14,7 @@ import { WorkerService, Worker } from '../../core/services/worker.service';
 import { WorkerCardsComponent } from './worker-cards.component';
 import { statusLabel } from './worker-status.util';
 import { WorkerActionsComponent } from './worker-actions.component';
+import { EnrollmentKeyPanelComponent } from './enrollment-key-panel.component';
 import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
 
 @Component({
@@ -22,9 +23,11 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
   imports: [
     CommonModule, MatTableModule, MatButtonModule, MatIconModule,
     MatChipsModule, MatProgressSpinnerModule, WorkerCardsComponent, WorkerActionsComponent,
+    EnrollmentKeyPanelComponent,
   ],
   template: `
     <h1>Workers</h1>
+    <app-enrollment-key-panel (pendingRemoved)="reload()" />
     <p class="update-failed" role="status">
       @if (updateFailed && !loading) { Last update failed. Retrying. }
     </p>
@@ -74,7 +77,7 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
         <ng-container matColumnDef="actions">
           <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">Actions</span></th>
           <td mat-cell *matCellDef="let w">
-            <app-worker-actions [worker]="w" (changed)="applyWorker($event)" (removed)="removeWorker($event)" />
+            <app-worker-actions [worker]="w" (changed)="applyWorker($event)" (removed)="removeWorker($event)" (reload)="reload()" />
           </td>
         </ng-container>
         <ng-container matColumnDef="cpu_name">
@@ -158,6 +161,7 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
 export class WorkerListComponent implements OnInit, OnDestroy {
   private readonly workerService = inject(WorkerService);
   private sub?: Subscription;
+  private reloadSub?: Subscription;
 
   workers: WorkerRow[] = [];
   loading = true;
@@ -190,7 +194,16 @@ export class WorkerListComponent implements OnInit, OnDestroy {
     });
   }
 
-  ngOnDestroy(): void { this.sub?.unsubscribe(); }
+  ngOnDestroy(): void { this.sub?.unsubscribe(); this.reloadSub?.unsubscribe(); }
+
+  /** Loads the list once now (a code changed, a token action ran, pending workers were removed). */
+  reload(): void {
+    this.reloadSub?.unsubscribe();
+    this.reloadSub = this.workerService.list().subscribe({
+      next: workers => { this.workers = workers.map(w => toRow(w)); this.pruneExpanded(); },
+      error: () => undefined, // the next poll shows the failure
+    });
+  }
 
   toggle(id: number): void {
     if (this.expandedIds.has(id)) {

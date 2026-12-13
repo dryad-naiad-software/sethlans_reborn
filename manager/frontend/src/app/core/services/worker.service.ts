@@ -94,8 +94,23 @@ export class WorkerService {
   }
 
   /** Accepts a pending worker (200 with the row). */
-  accept(workerUuid: string): Observable<Worker> {
-    return this.http.post<Worker>(`${this.baseUrl}/${workerUuid}/accept/`, {});
+  accept(workerUuid: string, verifyCode: string): Observable<Worker> {
+    return this.http.post<Worker>(`${this.baseUrl}/${workerUuid}/accept/`, { verify_code: verifyCode });
+  }
+
+  /** Gives the worker a new name (200 with the row; 400 bad name, 409 name taken). */
+  rename(workerUuid: string, name: string): Observable<Worker> {
+    return this.http.post<Worker>(`${this.baseUrl}/${workerUuid}/rename/`, { name });
+  }
+
+  /** Deletes the worker's token; it comes back pending when it enrolls again. */
+  revokeToken(workerUuid: string): Observable<{ detail: string }> {
+    return this.http.post<{ detail: string }>(`${this.baseUrl}/${workerUuid}/revoke_token/`, {});
+  }
+
+  /** Deletes the worker's token so it enrolls again; same outcome as Revoke, worded for the admin's intent. */
+  forceReenroll(workerUuid: string): Observable<{ detail: string }> {
+    return this.http.post<{ detail: string }>(`${this.baseUrl}/${workerUuid}/force_reenroll/`, {});
   }
 
   disable(workerUuid: string): Observable<Worker> {

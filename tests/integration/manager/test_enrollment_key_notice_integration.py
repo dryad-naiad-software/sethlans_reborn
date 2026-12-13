@@ -68,11 +68,12 @@ class TestEnrollmentKeyNoticeIntegration:
         assert client.post(REGENERATE_URL).status_code == 200
         assert client.get(NOTICE_URL).json() == HIDDEN
 
-    @pytest.mark.parametrize('caller', ['anonymous', 'user', 'worker', 'staff_worker'])
+    @pytest.mark.parametrize('caller', ['anonymous', 'user', 'worker', 'staff_worker', 'staff_token'])
     def test_non_admin_is_refused(self, caller, request):
         """FR-WZ-9: an anonymous caller gets 401 (#454: a browser with no session is sent to log in); a
-        logged-in non-admin, a worker token and a worker account made staff get 403; none can see the
-        key, dismiss the notice or rotate the key (``IsAdminNotWorker``)."""
+        logged-in non-admin, a worker token, a worker account made staff and a staff user's own DRF Token
+        (WM-ADM-1: the answer holds the key) get 403; none can see the
+        key, dismiss the notice or rotate the key (``IsAdminSession``)."""
         _known_key()
         client = _caller(caller, request)
 
@@ -96,6 +97,11 @@ def _caller(kind: str, request) -> APIClient:
         return _logged_in(get_user_model().objects.create_user('notice-user', 'user@example.com', PASSWORD))
     if kind == 'worker':
         _worker, client, _token = request.getfixturevalue('make_worker_client')('notice-worker')
+        return client
+    if kind == 'staff_token':
+        staff = get_user_model().objects.create_user('notice-staff', 'staff@example.com', PASSWORD, is_staff=True)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=staff).key}')
         return client
     return _staff_worker(request)
 

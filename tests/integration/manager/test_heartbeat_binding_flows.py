@@ -96,7 +96,7 @@ class TestNonWorkerCallersForbidden:
         assert resp.status_code == 403
         assert not Worker.objects.filter(hostname='admin-token-host').exists()
 
-    def test_force_authenticated_admin_cannot_heartbeat(
+    def test_session_admin_cannot_heartbeat(
         self, admin_client, two_workers,
     ):
         resp = admin_client.post(

@@ -9,7 +9,7 @@ Response shape: the payload holds exactly the fields in
 cert_fingerprint), each as a string.  ``topology`` was dropped with the
 manager setup-complete gate (issue #304).
 
-Auth: admin session or admin TokenAuthentication required.  Anonymous
+Auth: admin session only (IsAdminSession, WM-KEY-2).  Anonymous
 -> 401, non-admin authenticated user -> 403.
 """
 
@@ -92,8 +92,8 @@ class TestSummaryAuthContract:
         resp = client.get(SUMMARY_PATH)
         assert resp.status_code == 403
 
-    def test_token_auth_admin_allowed(self, summary_settings_file):
-        """Admin TokenAuthentication also permits summary access (FR-6a)."""
+    def test_token_auth_admin_is_refused(self, summary_settings_file):
+        """A staff DRF token is refused: the summary needs a browser session (WM-KEY-2)."""
         from rest_framework.authtoken.models import Token
         User = get_user_model()
         admin = User.objects.create_superuser(
@@ -105,4 +105,4 @@ class TestSummaryAuthContract:
         client = APIClient()
         client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
         resp = client.get(SUMMARY_PATH)
-        assert resp.status_code == 200
+        assert resp.status_code == 403

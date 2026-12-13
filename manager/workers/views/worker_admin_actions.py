@@ -8,7 +8,7 @@ Admin actions on a worker (worker management WM-ADM-1, WM-NM-7).
 ``rename/`` answer 200 with the worker row (``WorkerSerializer``);
 ``DELETE /api/heartbeat/{uuid}/`` (Remove) answers 204 and a second one 404.
 Session and CSRF only: a worker token gets 403 and a client token 401
-(``IsAdminNotWorker``; ``destroy`` through ``ADMIN_ACTIONS``).  The writes
+(``IsAdminSession``; ``destroy`` through ``ADMIN_ACTIONS``); a staff DRF Token gets 403.  The writes
 and their order are in ``services/worker_admin.py``.
 """
 
@@ -31,7 +31,22 @@ from .worker_lookup import worker_not_found, worker_pk_for
 
 logger = logging.getLogger(__name__)
 
+# The Crockford base32 alphabet (no I, L, O, U): a code with another letter can never match (400, not 409).
+VERIFY_CODE_REGEX = r'^[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{8}$'
+VERIFY_CODE_DETAIL = "Enter the 8-character verify code shown for the worker."
+
 _ERRORS = {code: DetailResponse for code in (401, 403, 404)}
+
+
+class WorkerAcceptRequest(serializers.Serializer):
+    """Body of ``accept/``: the verify code the admin saw next to the worker (WM-ADM-1, WM-ID-5)."""
+
+    verify_code = serializers.RegexField(
+        VERIFY_CODE_REGEX, help_text="The 8-character verify code shown for the worker (case does not matter).",
+    )
+
+    def validate_verify_code(self, value):
+        return value.upper()
 
 
 class WorkerRenameRequest(serializers.Serializer):
@@ -50,14 +65,26 @@ def _row_response(worker):
 class WorkerAdminActionsMixin:
     """Accept, Disable, Enable, Rename and Remove for ``WorkerHeartbeatViewSet``."""
 
-    @extend_schema(tags=['Management UI'], request=None, responses={200: WorkerSerializer, **_ERRORS})
-    @action(detail=True, methods=['post'], permission_classes=ADMIN_ONLY)
+    @extend_schema(
+        tags=['Management UI'], request=WorkerAcceptRequest,
+        responses={200: WorkerSerializer, 400: DetailResponse, 409: DetailResponse, **_ERRORS},
+    )
+    @action(detail=True, methods=['post'], permission_classes=ADMIN_ONLY, parser_classes=[JSONParser])
     def accept(self, request, uuid=None):
-        """Accept a worker waiting for approval (an accepted worker is unchanged)."""
+        """Accept a worker waiting for approval, given the verify code the admin saw.
+
+        409 when the row's current code differs; an accepted worker is unchanged (200).
+        """
         pk = worker_pk_for(uuid)
         if pk is None:
             return worker_not_found()
-        worker = worker_admin.accept(pk, request.user)
+        body = WorkerAcceptRequest(data=request.data)
+        if not body.is_valid():
+            return Response({"detail": VERIFY_CODE_DETAIL}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            worker = worker_admin.accept(pk, request.user, body.validated_data['verify_code'])
+        except worker_admin.CodeChanged as changed:
+            return Response({"detail": changed.detail}, status=status.HTTP_409_CONFLICT)
         logger.info("Worker id=%s accepted by user id=%s", pk, request.user.pk)
         return _row_response(worker)
 

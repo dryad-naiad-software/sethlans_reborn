@@ -19,7 +19,7 @@ export const SECTION_KEYS: Record<string, readonly string[]> = {
     'database.name', 'database.host', 'database.port', 'database.user',
     'database.password', 'database.tls', 'database.tls_mode', 'database.tls_ca_file'],
   worker: ['worker', 'worker.compute', 'worker.cards', 'worker.combine',
-    'worker.unreal_enabled', 'worker.ui_password'],
+    'worker.unreal_enabled', 'worker.name', 'worker.ui_password'],
   manager: ['manager', 'manager.url', 'manager.name', 'manager.enrollment_key',
     'manager.keep_enrollment'],
   data_folder: ['data_folder', 'data_folder.path'],

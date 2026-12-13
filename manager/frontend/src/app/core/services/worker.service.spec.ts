@@ -79,8 +79,34 @@ describe('WorkerService', () => {
     expect(done).toBeTrue();
   });
 
-  it('POSTs accept, disable and enable to the worker uuid with no body fields', () => {
-    for (const action of ['accept', 'disable', 'enable'] as const) {
+  it('WM-ADM-1, WM-ID-5: Accept sends the verify code the admin saw', () => {
+    service.accept(U, 'ABCD2345').subscribe();
+    const req = httpMock.expectOne(`/api/heartbeat/${U}/accept/`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({ verify_code: 'ABCD2345' });
+    req.flush({});
+  });
+
+  it('WM-NM-7: Rename sends the name', () => {
+    service.rename(U, 'Studio A').subscribe();
+    const req = httpMock.expectOne(`/api/heartbeat/${U}/rename/`);
+    expect(req.request.body).toEqual({ name: 'Studio A' });
+    req.flush({});
+  });
+
+  it('WM-ID-3: Revoke token and Force re-enroll POST their routes with no body fields', () => {
+    for (const action of ['revokeToken', 'forceReenroll'] as const) {
+      service[action](U).subscribe();
+      const route = action === 'revokeToken' ? 'revoke_token' : 'force_reenroll';
+      const req = httpMock.expectOne(`/api/heartbeat/${U}/${route}/`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({});
+      req.flush({ detail: 'ok' });
+    }
+  });
+
+  it('POSTs disable and enable to the worker uuid with no body fields', () => {
+    for (const action of ['disable', 'enable'] as const) {
       service[action](U).subscribe();
       const req = httpMock.expectOne(`/api/heartbeat/${U}/${action}/`);
       expect(req.request.method).toBe('POST');

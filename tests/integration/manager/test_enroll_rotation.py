@@ -21,6 +21,8 @@ Covers:
     ``WorkerHeartbeatViewSet`` after the FR-19 cleanup.
 """
 
+from unittest import mock
+
 import pytest
 from django.core.management import call_command
 from rest_framework import viewsets
@@ -140,6 +142,30 @@ class TestRotationVisibleToEnrollEndpoint:
             format='json',
         )
         assert good.status_code == 200
+
+
+@pytest.mark.django_db
+def test_a_key_rotated_before_the_write_commits_is_refused_and_writes_nothing(
+        seeded_enrollment_key, ready_runtime_state, reset_enroll_module_state):
+    """WM-KEY-1: the key is checked again as the write's last step, so a rotation in between rolls it back."""
+    from django.contrib.auth import get_user_model
+    from workers.models import Worker
+    from workers.services import worker_enrollment
+
+    real = worker_enrollment._match_and_write
+
+    def write_then_rotate(*args):
+        result = real(*args)
+        enrollment_key.rotate()
+        return result
+
+    with mock.patch.object(worker_enrollment, '_match_and_write', side_effect=write_then_rotate):
+        response = APIClient().post(ENROLL_URL, _enroll_body('raced-host', TEST_ENROLLMENT_KEY_CANONICAL), format='json')
+
+    assert response.status_code == 403
+    assert response.json() == {'detail': 'Invalid enrollment key.'}
+    assert not Worker.objects.filter(hostname='raced-host').exists()
+    assert not get_user_model().objects.filter(username__startswith='worker_').exists()
 
 
 class TestHeartbeatViewsetStructuralCleanup:

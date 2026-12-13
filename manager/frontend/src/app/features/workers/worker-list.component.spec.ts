@@ -4,7 +4,8 @@
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { Subject, of } from 'rxjs';
+import { NEVER, Subject, of } from 'rxjs';
+import { ManagerSummaryService } from '../../core/services/manager-summary.service';
 import { WorkerListComponent } from './worker-list.component';
 import { AuthService } from '../../core/services/auth.service';
 import { WorkerService, Worker } from '../../core/services/worker.service';
@@ -21,13 +22,14 @@ describe('WorkerListComponent', () => {
   beforeEach(async () => {
     list$ = new Subject<Worker[]>();
     service = jasmine.createSpyObj('WorkerService', [
-      'pollList', 'dismissCardAlert', 'accept', 'disable', 'enable', 'remove',
+      'pollList', 'list', 'dismissCardAlert', 'accept', 'disable', 'enable', 'remove',
     ]);
     service.pollList.and.returnValue(list$.asObservable());
     await TestBed.configureTestingModule({
       imports: [WorkerListComponent, NoopAnimationsModule],
       providers: [
         { provide: WorkerService, useValue: service },
+        { provide: ManagerSummaryService, useValue: { get: () => NEVER } },
         { provide: AuthService, useValue: { user: { username: 'admin', is_staff: true } } },
       ],
     }).compileComponents();
@@ -148,7 +150,7 @@ describe('WorkerListComponent', () => {
     el.querySelector<HTMLButtonElement>('button.accept-btn')!.click();
     fixture.detectChanges();
     expect(open).toHaveBeenCalledTimes(1);
-    expect(service.accept).toHaveBeenCalledOnceWith(pending.uuid);
+    expect(service.accept).toHaveBeenCalledOnceWith(pending.uuid, pending.verify_code!);
     const [row] = workerRows(el);
     expect(row.querySelector('mat-chip.status-IDLE')).not.toBeNull();
     expect(row.querySelector('.pending-info')).toBeNull();
@@ -196,5 +198,13 @@ describe('WorkerListComponent', () => {
     const [a, b] = workerRows(el);
     expect(a.querySelector('.set-up-note')!.textContent).toContain('Set up with the manager');
     expect(b.querySelector('.set-up-note')).toBeNull();
+  });
+
+  it('WM-ID-5: reload() loads the list once and replaces the rows', () => {
+    emit([makeWorker({ id: 1, verify_code: 'OLDCODE1' })]);
+    service.list.and.returnValue(of([makeWorker({ id: 1, verify_code: 'NEWCODE2' })]));
+    fixture.componentInstance.reload();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.workers[0].verify_code).toBe('NEWCODE2');
   });
 });

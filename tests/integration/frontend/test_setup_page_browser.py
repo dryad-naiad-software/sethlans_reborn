@@ -102,6 +102,7 @@ def test_manager_worker_mode_cards_and_worker_payload(browser, tmp_path, data_ro
         expect(combine).to_have_count(0)
         card_b.check()
         combine.check()
+        expect(page.get_by_label('Worker name')).to_have_value(default_worker_name({}))
         sp.fill_admin(page)
         sp.fill_worker_password(page)
         sp.fill_data_folder(page, data_root)

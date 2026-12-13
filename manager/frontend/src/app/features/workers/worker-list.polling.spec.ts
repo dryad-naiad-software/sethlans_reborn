@@ -5,7 +5,8 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { Subject, of } from 'rxjs';
+import { NEVER, Subject, of } from 'rxjs';
+import { ManagerSummaryService } from '../../core/services/manager-summary.service';
 import { WorkerListComponent } from './worker-list.component';
 import { WorkerCardsComponent } from './worker-cards.component';
 import { WorkerCardAlertsComponent } from './worker-card-alerts.component';
@@ -31,6 +32,7 @@ describe('WorkerListComponent polling', () => {
       imports: [WorkerListComponent, NoopAnimationsModule],
       providers: [
         { provide: WorkerService, useValue: service },
+        { provide: ManagerSummaryService, useValue: { get: () => NEVER } },
         { provide: AuthService, useValue: { user: { username: 'admin', is_staff: true } } },
       ],
     }).compileComponents();

@@ -122,11 +122,11 @@ def _check_proof(message, proof, issued_at, ip):
     return current_key, None
 
 
-def _enroll(data, message, ip, token_proof):
+def _enroll(data, message, ip, token_proof, key):
     """Match and write under the row locks; return (result, None) or (None, Response)."""
     request = EnrollRequest(
         hostname=data["hostname"], machine_hash=hash_machine_id(data["machine_id"]), name=data["name"],
-        name_seq=data.get("name_request_seq"), token_proof=token_proof, message=message, ip=ip,
+        name_seq=data.get("name_request_seq"), token_proof=token_proof, message=message, ip=ip, key=key,
     )
     try:
         return enroll_worker(get_user_model(), request), None
@@ -250,7 +250,7 @@ def enroll_view(request):
         return _bad_request({"detail": "Replayed nonce."})
 
     # --- Step 6: atomic DB work ----------------------------------
-    result, err = _enroll(data, message, ip, read_token_proof(request.data))
+    result, err = _enroll(data, message, ip, read_token_proof(request.data), current_key)
     if err is not None:
         return err
 

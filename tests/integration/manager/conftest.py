@@ -67,9 +67,9 @@ def admin_user(db):
 
 @pytest.fixture
 def admin_client(admin_user):
-    """Return an APIClient force-authenticated as an admin user."""
+    """Return an APIClient logged in through a real session (the admin actions take a session only, WM-ADM-1)."""
     client = APIClient()
-    client.force_authenticate(user=admin_user)
+    assert client.login(username=admin_user.username, password='testpass123')
     return client
 
 

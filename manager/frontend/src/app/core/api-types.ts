@@ -364,7 +364,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Whether the dashboard shows the one-time enrollment key notice; the key in display form while it is shown, else null. Admin-only; the response carries `Cache-Control: no-store`. */
+        /** @description Whether the dashboard shows the one-time enrollment key notice; the key in display form while it is shown, else null. Admin session only; the response carries `Cache-Control: no-store`. */
         get: operations["auth_enrollment_key_notice_retrieve"];
         put?: never;
         /** @description Dismiss the enrollment key notice for good. Admin-only; the response carries `Cache-Control: no-store`. */
@@ -422,7 +422,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Rotate the shared worker enrollment key.  Writes the new key to the ManagerSettings singleton row and returns the hyphenated display form.  Admin-only. */
+        /** @description Rotate the shared worker enrollment key.  Writes the new key to the ManagerSettings singleton row and returns the hyphenated display form.  With remove_pending true it then removes the workers still waiting for approval.  Admin session only. */
         post: operations["auth_regenerate_enrollment_key_create"];
         delete?: never;
         options?: never;
@@ -692,7 +692,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Accept a worker waiting for approval (an accepted worker is unchanged). */
+        /**
+         * @description Accept a worker waiting for approval, given the verify code the admin saw.
+         *
+         *     409 when the row's current code differs; an accepted worker is unchanged (200).
+         */
         post: operations["heartbeat_accept_create"];
         delete?: never;
         options?: never;
@@ -2923,6 +2927,14 @@ export interface components {
          * @enum {string}
          */
         MachineStateEnum: "fits" | "does_not_fit" | "testing" | "failed" | "retest_due" | "not_tried";
+        /** @description Answer of ``GET /api/manager/summary/`` (WM-KEY-2); never cached. */
+        ManagerSummaryResponse: {
+            manager_url: string;
+            admin_username: string;
+            /** @description The current key in display form (XXXX-XXXX-XXXX-XXXX). */
+            enrollment_key: string;
+            cert_fingerprint: string;
+        };
         /** @description Schema of one ``unreal_measurement.keys`` entry (per-machine memory test FR-MT-U-1). */
         MeasurementKey: {
             asset_id: number;
@@ -3673,6 +3685,26 @@ export interface components {
             /** @description Unreal projects: QUEUED normal jobs held by measurement state and each measurement key's machines under the current CVars. Null for Blender projects. */
             readonly unreal_measurement: components["schemas"]["MeasurementSummary"] | null;
         };
+        /** @description The 400 of the rotation: field errors, and the key was not rotated. */
+        RegenerateKeyBadRequest: {
+            /** @description Why the option was refused. */
+            remove_pending: string[];
+        };
+        /** @description Body of ``POST /api/auth/regenerate_enrollment_key/`` (optional). */
+        RegenerateKeyRequest: {
+            /**
+             * @description Also remove the workers waiting for approval (they enrolled with the old key).
+             * @default false
+             */
+            remove_pending: boolean;
+        };
+        /** @description Answer of the rotation. */
+        RegenerateKeyResponse: {
+            /** @description The new key in display form (XXXX-XXXX-XXXX-XXXX). */
+            enrollment_key: string;
+            /** @description Workers waiting for approval that were removed. */
+            removed_pending: number;
+        };
         /**
          * @description * `CPU` - CPU Only
          *     * `GPU` - GPU Only
@@ -4363,6 +4395,11 @@ export interface components {
             /** @description Return the verify code (WM-ID-5); the answer gives the caller's token in the context. */
             readonly verify_code: string | null;
             readonly set_up_with_manager: boolean;
+        };
+        /** @description Body of ``accept/``: the verify code the admin saw next to the worker (WM-ADM-1, WM-ID-5). */
+        WorkerAcceptRequest: {
+            /** @description The 8-character verify code shown for the worker (case does not matter). */
+            verify_code: string;
         };
         /**
          * @description * `pending` - Waiting for approval
@@ -5546,14 +5583,27 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RegenerateKeyRequest"];
+            };
+        };
         responses: {
-            /** @description New enrollment key in hyphenated display form. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["RegenerateKeyResponse"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegenerateKeyBadRequest"];
+                };
             };
             /** @description Not logged in */
             401: {
@@ -6144,7 +6194,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WorkerAcceptRequest"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -6152,6 +6206,14 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Worker"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
                 };
             };
             401: {
@@ -6171,6 +6233,14 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7363,12 +7433,29 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ManagerSummaryResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
             };
         };
     };

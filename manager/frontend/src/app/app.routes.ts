@@ -45,6 +45,13 @@ export const routes: Routes = [
             .then(m => m.WorkerListComponent),
       },
       {
+        // An alert's link names the worker; the page lists all workers.
+        path: 'workers/:uuid',
+        loadComponent: () =>
+          import('./features/workers/worker-list.component')
+            .then(m => m.WorkerListComponent),
+      },
+      {
         path: 'plugins',
         loadComponent: () =>
           import('./features/plugins/plugins-page.component')

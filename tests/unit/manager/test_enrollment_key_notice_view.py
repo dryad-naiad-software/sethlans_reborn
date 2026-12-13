@@ -43,9 +43,17 @@ def log(caplog):
     notice.logger.removeHandler(caplog.handler)
 
 
+@pytest.fixture(autouse=True)
+def _session_authenticated(monkeypatch):
+    """``force_authenticate`` is no session; the permission needs one (``IsAdminSession``, tested in integration)."""
+    from rest_framework.authentication import SessionAuthentication
+    from rest_framework.request import Request
+    monkeypatch.setattr(Request, "successful_authenticator", property(lambda self: SessionAuthentication()))
+
+
 def _call(method, caplog):
     request = getattr(APIRequestFactory(), method)("/api/auth/enrollment_key_notice/")
-    # A plain object, not a MagicMock: ``IsAdminNotWorker`` refuses any user with ``worker_profile``.
+    # A plain object, not a MagicMock: ``IsAdminSession`` refuses any user with ``worker_profile``.
     force_authenticate(request, user=SimpleNamespace(is_authenticated=True, is_staff=True, username="boss"))
     response = notice.enrollment_key_notice_view(request)
     assert response.status_code == 200

@@ -18,6 +18,7 @@ Every action logs which user performed it.
 
 import logging
 
+from django.db import transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.authtoken.models import Token
@@ -25,35 +26,42 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ..models import Worker
-from ..permissions import IsAdminNotWorker
+from ..permissions import IsAdminSession
+from ..services.row_locks import lock_own_rows
 from .worker_lookup import worker_not_found, worker_pk_for
 
 logger = logging.getLogger(__name__)
 
-# Staff only, and never a worker account or worker Token.  A worker
-# (or a non-staff user) must never be able to revoke, rotate or read
-# any worker's credentials, its own included.
-ADMIN_ONLY = [IsAdminNotWorker]
+# Staff with a session (CSRF checked), and never a worker account or a DRF Token.
+# A worker (or a non-staff user) must never be able to revoke, rotate or read
+# any worker's credentials, its own included (WM-ADM-1).
+ADMIN_ONLY = [IsAdminSession]
 
 
 class WorkerTokenActionsMixin:
     """Mixin providing admin-only token actions for WorkerHeartbeatViewSet."""
 
     @staticmethod
-    def _require_worker_with_user(worker_uuid):
-        """Return (worker, None) or (None, error Response).
+    def _delete_tokens_locked(worker_uuid):
+        """Delete the worker user's tokens under the Worker row lock; return ``(worker, error)``.
 
-        The uuid is resolved to the pk once (WM-NM-1), then the row is read.
+        The uuid is resolved to the pk once (WM-NM-1).  The row is locked
+        before its tokens go, so a re-enrollment holding the same row lock
+        (WM-ID-3) either finishes first (its new token is deleted too) or
+        waits and then finds no token: a revoke is never lost (Worker row,
+        then Token, as in enrollment).
         """
         pk = worker_pk_for(worker_uuid)
-        worker = Worker.objects.select_related('user').filter(pk=pk).first() if pk is not None else None
-        if worker is None:
-            return None, worker_not_found()
-        if not worker.user:
-            return None, Response(
-                {"detail": "Worker has no linked user."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        with transaction.atomic():
+            worker = lock_own_rows(Worker.objects).filter(pk=pk).first() if pk is not None else None
+            if worker is None:
+                return None, worker_not_found()
+            if worker.user_id is None:
+                return None, Response(
+                    {"detail": "Worker has no linked user."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            Token.objects.filter(user_id=worker.user_id).delete()
         return worker, None
 
     @extend_schema(tags=['Management UI'])
@@ -63,10 +71,9 @@ class WorkerTokenActionsMixin:
     )
     def revoke_token(self, request, uuid=None):
         """Delete the DRF Token associated with a worker's User."""
-        worker, err = self._require_worker_with_user(uuid)
+        worker, err = self._delete_tokens_locked(uuid)
         if err:
             return err
-        Token.objects.filter(user=worker.user).delete()
         logger.info(
             "Token revoked for worker %s by user id=%s",
             worker.name, request.user.pk,
@@ -80,10 +87,9 @@ class WorkerTokenActionsMixin:
     )
     def force_reenroll(self, request, uuid=None):
         """Revoke token so the worker re-enrolls on next heartbeat."""
-        worker, err = self._require_worker_with_user(uuid)
+        worker, err = self._delete_tokens_locked(uuid)
         if err:
             return err
-        Token.objects.filter(user=worker.user).delete()
         logger.info(
             "Forced re-enrollment for worker %s by user id=%s",
             worker.name, request.user.pk,

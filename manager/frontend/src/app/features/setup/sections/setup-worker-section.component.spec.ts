@@ -30,4 +30,22 @@ describe('SetupWorkerSectionComponent', () => {
       expect(password.placeholder).toBe(c.placeholder);
     });
   }
+
+  it('WM-NM-5: shows the prefilled worker name and the server message on it', async () => {
+    await TestBed.configureTestingModule({
+      imports: [SetupWorkerSectionComponent, NoopAnimationsModule],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(SetupWorkerSectionComponent);
+    const form = setupForm();
+    form.worker.name = 'studio-pc';
+    fixture.componentRef.setInput('form', form);
+    fixture.componentRef.setInput('errors', { 'worker.name': ['A worker name has 1 to 63 characters.'] });
+    fixture.componentRef.setInput('confirm', { admin: '', worker: '' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const input = fixture.nativeElement.querySelector('input[name=worker-name]') as HTMLInputElement;
+    expect(input.value).toBe('studio-pc');
+    expect(fixture.nativeElement.textContent).toContain('A worker name has 1 to 63 characters.');
+  });
 });
