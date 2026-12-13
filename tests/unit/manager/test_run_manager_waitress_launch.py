@@ -52,6 +52,8 @@ class TestLaunchDualListeners:
         # here and is stopped on shutdown.
         self.blender_cache_start = mocker.patch("workers.services.blender_cache.runner.start_for_server")
         self.blender_cache_stop = mocker.patch("workers.services.blender_cache.runner.stop")
+        self.watch_start = mocker.patch("workers.services.worker_watch.start")
+        self.watch_stop = mocker.patch("workers.services.worker_watch.stop")
         # VO-ENC-9: running ffmpeg builds are killed on shutdown.
         self.ffmpeg_stop = mocker.patch("workers.video_ffmpeg.stop_all")
 
@@ -253,6 +255,7 @@ class TestLaunchDualListeners:
         self.start_hook.side_effect = lambda: events.append("hook")
         self.video_reset.side_effect = lambda: events.append("reset")
         self.blender_cache_start.side_effect = lambda: events.append("blender-cache")
+        self.watch_start.side_effect = lambda: events.append("watch")
         waitress_launcher._shutdown_event.set()
 
         waitress_launcher.launch(public_port=8090, internal_port=8088, ini_path=tmp_path / "manager.ini")
@@ -264,13 +267,14 @@ class TestLaunchDualListeners:
         # Issue #294: the parts check starts (no wait) before the build
         # queue's start hook queues builds that read FFmpeg's status.
         self.parts_start.assert_called_once_with()
-        assert events == ["reset", "parts", "hook", "fetch", "blender-cache", "listener", "listener"]
+        assert events == ["reset", "parts", "hook", "fetch", "blender-cache", "watch", "listener", "listener"]
 
-    @pytest.mark.parametrize("listeners_error", [None, OSError("close failed")], ids=["clean", "listeners-raise"])
-    def test_shutdown_stops_the_blender_cache_runner_after_the_listeners(self, mocker, tmp_path, listeners_error):
+    @pytest.mark.parametrize("listeners_error, runner_error", [(None, None), (OSError("a"), None), (None, OSError("b"))],
+                             ids=["clean", "listeners-raise", "runner-raises"])
+    def test_shutdown_stops_the_runner_after_the_listeners(self, mocker, tmp_path, listeners_error, runner_error):
         """BS-MGR-6: on shutdown, after the listeners, the Blender cache runner is stopped
         (a download in progress goes back to QUEUED) and joined for ``BLENDER_CACHE_JOIN_SECONDS``, also when
-        stopping the listeners raises.  VO-ENC-9: every running ffmpeg is killed before the runner stop."""
+        stopping the listeners raises.  VO-ENC-9: ffmpeg is killed first.  WM-AL-2: the watch stops last."""
         events = []
         mocker.patch.object(waitress_launcher.waitress, "create_server", side_effect=lambda *a, **k: mocker.MagicMock())
         mocker.patch.object(waitress_launcher, "get_waitress_tuning", return_value={})
@@ -278,17 +282,19 @@ class TestLaunchDualListeners:
         mocker.patch.object(waitress_launcher.threading, "Thread", side_effect=lambda **kwargs: mocker.MagicMock())
         mocker.patch.object(waitress_launcher, "_install_signal_handlers")
 
-        def stop_listeners():
-            events.append("listeners")
-            if listeners_error is not None:
-                raise listeners_error
-        mocker.patch.object(waitress_launcher, "stop_waitress_listeners", side_effect=stop_listeners)
-        self.blender_cache_stop.side_effect = lambda **kwargs: events.append(("runner", kwargs))
+        def stopper(name, error):
+            def stop(**kwargs):
+                events.append((name, kwargs) if kwargs else name)
+                if error:
+                    raise error
+            return stop
+        mocker.patch.object(waitress_launcher, "stop_waitress_listeners", side_effect=stopper("listeners", listeners_error))
+        self.blender_cache_stop.side_effect = stopper("runner", runner_error)
+        self.watch_stop.side_effect = stopper("watch", None)
         self.ffmpeg_stop.side_effect = lambda: events.append("ffmpeg")
         waitress_launcher._shutdown_event.set()
 
-        with pytest.raises(OSError) if listeners_error else contextlib.nullcontext():
+        with pytest.raises(OSError) if listeners_error or runner_error else contextlib.nullcontext():
             waitress_launcher.launch(public_port=8090, internal_port=8088, ini_path=tmp_path / "manager.ini")
-
-        assert events == ["listeners", "ffmpeg",
-                          ("runner", {"join_timeout": waitress_launcher.BLENDER_CACHE_JOIN_SECONDS})]
+        assert events == ["listeners", "ffmpeg", ("runner", {"join_timeout": waitress_launcher.BLENDER_CACHE_JOIN_SECONDS}),
+                          ("watch", {"join_timeout": waitress_launcher.WORKER_WATCH_JOIN_SECONDS})]

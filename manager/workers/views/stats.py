@@ -5,8 +5,6 @@
 Dashboard statistics endpoint for the management UI.
 """
 
-from datetime import timedelta
-
 from django.db.models import Count, Q
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, inline_serializer
@@ -17,6 +15,7 @@ from rest_framework.response import Response
 from ..permissions import IsAdmin
 
 from ..models import Job, Project, Worker
+from ..worker_states import online_q
 
 
 @extend_schema(
@@ -40,13 +39,11 @@ def dashboard_stats(request):
     All counts use database-level aggregation to avoid N+1 queries.
     """
     now = timezone.now()
-    stale_threshold = now - timedelta(minutes=5)
-
     worker_stats = Worker.objects.aggregate(
         total=Count('id'),
         active=Count(
             'id',
-            filter=Q(last_seen__gte=stale_threshold, is_active=True),
+            filter=online_q(now),
         ),
     )
 

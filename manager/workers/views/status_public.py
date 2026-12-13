@@ -22,6 +22,7 @@ import threading
 import time
 from typing import Callable
 
+from django.utils import timezone
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers
 from rest_framework.decorators import (
@@ -35,6 +36,7 @@ from rest_framework.response import Response
 from sethlans_manager import __version__ as _MANAGER_VERSION
 from sethlans_manager import runtime_state
 from workers.models import Job, Worker
+from workers.worker_states import online_q
 
 # In-process cache for the three DB COUNT(*) queries.  A long-lived
 # tray client polls every 2s; multiple dashboard tabs would otherwise
@@ -70,9 +72,8 @@ def _cached_count(key: str, fetch: Callable[[], int]) -> int:
 
 
 def _workers_online() -> int:
-    return Worker.objects.filter(
-        status__in=["IDLE", "RENDERING"],
-    ).count()
+    """Workers that may take work and were heard from within the staleness (one rule with the dashboard)."""
+    return Worker.objects.filter(online_q(timezone.now())).count()
 
 
 def _jobs_queued() -> int:
@@ -93,7 +94,7 @@ StatusPublicResponseSerializer = inline_serializer(
             help_text="Manager package version.",
         ),
         "workers_online": serializers.IntegerField(
-            help_text="Workers in IDLE or RENDERING state.",
+            help_text="Workers that are accepted, not disabled, heard from within the staleness window.",
         ),
         "jobs_queued": serializers.IntegerField(
             help_text="Jobs with status=QUEUED.",

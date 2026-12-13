@@ -43,7 +43,8 @@ from .heartbeat_auth import bind_heartbeat_caller
 from .heartbeat_cards import apply_card_report
 from .heartbeat_schema import WorkerHeartbeatResponseSerializer
 from .heartbeat_worker_state import (
-    WorkerRemoved, apply_name_request, apply_reported_state, row_removed_response, save_reported_fields,
+    WorkerRemoved, apply_name_request, apply_reported_state, clear_offline, row_removed_response,
+    save_reported_fields,
 )
 from .heartbeat_unreal import (
     _validate_active_job_ids, _validate_boot_id, apply_unreal_heartbeat,
@@ -209,6 +210,7 @@ class WorkerHeartbeatViewSet(
             'ui_cert_fingerprint', 'blender_platform',
         ] + apply_reported_state(worker, request.data)
             + apply_unreal_registration(worker, request.data) + apply_card_report(worker, request.data))
+        clear_offline(worker)
         if worker.blender_platform != old_platform:  # the wanted builds may change (BS-MGR-5, D7)
             transaction.on_commit(blender_cache_runner.reconcile_and_wake, robust=True)
         boot_id = _validate_boot_id(request.data.get('worker_boot_id'))
@@ -270,6 +272,7 @@ class WorkerHeartbeatViewSet(
         update_fields.extend(apply_unreal_heartbeat(worker, request.data))
         update_fields.extend(apply_card_report(worker, request.data))
         save_reported_fields(worker, update_fields)
+        clear_offline(worker)
         logger.debug("Worker heartbeat. Worker: %s", worker.name)
         requeue_stuck_jobs()
         try:  # only for the process that registered last (#247)
