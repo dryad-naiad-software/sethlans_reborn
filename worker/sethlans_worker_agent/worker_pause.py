@@ -23,7 +23,7 @@ is a leaf.
 import logging
 import threading
 
-from sethlans_worker_agent import config_store
+from sethlans_worker_agent import config_store, poll_wake
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +45,7 @@ def is_paused() -> bool:
 
 def _change(paused: bool) -> None:
     with _lock:
+        was_paused = _event.is_set()
         try:
             config_store.set(PAUSED_KEY, paused)
         except _STORE_ERRORS as error:
@@ -58,6 +59,8 @@ def _change(paused: bool) -> None:
         logger.info("Worker paused. Job polling suspended.")
     else:
         logger.info("Worker resumed. Job polling active.")
+        if was_paused:
+            poll_wake.wake()  # outside _lock: the loop polls at once (RP-8)
 
 
 def pause() -> None:

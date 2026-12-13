@@ -30,7 +30,7 @@ from django.core.files.base import ContentFile
 
 from sethlans_worker_agent import (
     api_auth, api_handler, config, config_store, enrollment_start, hold, job_processor, manager_state,
-    system_monitor, tls_adapter, version_sync, worker_pause,
+    poll_wake, system_monitor, tls_adapter, version_sync, worker_pause,
 )
 from sethlans_worker_agent.identity import heartbeat as identity_heartbeat
 from sethlans_worker_agent.tool_manager import tool_manager_instance
@@ -40,7 +40,7 @@ from workers.models import Asset, Job, Project, SupportedBlenderVersion
 from tests.integration.manager.conftest import TEST_ENROLLMENT_KEY_CANONICAL
 
 from ._admin import Admin
-from ._node import Node, agent_module
+from ._node import Node
 
 REAL_VERDICT = hold.verdict  # taken at import: the worker integration conftest replaces it in each test
 BLENDER = '4.2.19'
@@ -114,7 +114,9 @@ class Farm:
         mocker.patch.object(job_processor, 'get_active_jobs_snapshot', return_value={})
         mocker.patch.object(job_processor, 'maybe_assert_gpu_list_unchanged')
         mocker.patch.object(job_processor, 'capacity_is_full', return_value=False)
-        mocker.patch.object(agent_module._shutdown_event, 'wait')
+        mocker.patch('sethlans_worker_agent.poll_wake.wait')
+        self.clock = types.SimpleNamespace(t=1000.0)  # poll_wake's clock: each loop pass starts a polling interval later
+        patch.setattr(poll_wake, '_clock', lambda: self.clock.t)
         patch.setattr(job_processor, 'get_and_claim_job', self._poll_and_claim)
         mocker.patch.object(web_status, 'get_gpu_device_details', return_value=[])
         mocker.patch.object(web_status, 'get_cpu_thread_count', return_value=8)
@@ -174,6 +176,7 @@ class Farm:
         self._assert_isolated()
         tls_adapter.clear_pin()
         self.apply(node.state)
+        poll_wake.reset_for_tests()  # one process, several nodes: each starts with its own heartbeat timing
 
     # --- the farm ---------------------------------------------------------------------------------
     def node(self, label, hostname):

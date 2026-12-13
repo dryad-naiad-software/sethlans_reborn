@@ -14,6 +14,7 @@ import signal
 import threading
 import time
 
+from sethlans_worker_agent import poll_wake
 from sethlans_worker_agent.web_ui import stop_server
 
 logger = logging.getLogger(__name__)
@@ -45,11 +46,18 @@ def _prune_finished_threads():
         _active_threads[:] = [t for t in _active_threads if t.is_alive()]
 
 
+def request_shutdown():
+    """The one shutdown entry (signal handler, web UI stop): set the event and end a waiting loop at once."""
+    _shutdown_event.set()
+    poll_wake.wake()
+
+
 def _shutdown_handler(signum, frame):
     """Signal handler for SIGINT, SIGTERM and SIGHUP (unless ignored, e.g. nohup). Sets shutdown event."""
     sig_name = signal.Signals(signum).name
     logger.info(f"Received {sig_name}. Initiating graceful shutdown...")
-    _shutdown_event.set()
+    # Not here: the handler runs on the loop's own thread, which may hold the Event's lock.
+    threading.Thread(target=request_shutdown, name="shutdown-request", daemon=True).start()
 
 
 def _wait_for_active_threads():

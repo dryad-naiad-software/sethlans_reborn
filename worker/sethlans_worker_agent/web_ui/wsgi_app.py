@@ -28,6 +28,7 @@ import socket
 import threading
 from typing import Callable, Iterable
 
+from sethlans_worker_agent import poll_wake
 from sethlans_worker_agent.web_ui import auth, password_rules
 from sethlans_worker_agent.web_ui.config_mutations import apply_config_change
 from sethlans_worker_agent.web_ui.http_helpers_wsgi import (
@@ -164,6 +165,7 @@ def _handle_shutdown(
     logger.info("Shutdown requested via web UI.")
     response = send_json_wsgi(start_response, {'status': 'shutting_down'})
     shutdown_event.set()
+    poll_wake.wake()  # the same two steps as agent_shutdown.request_shutdown (RP-2)
     return response
 
 

@@ -18,7 +18,8 @@ without modification.
 import logging
 
 from sethlans_worker_agent import (
-    api_handler, blender_wait, config, hold, job_processor, manager_state, system_monitor, version_sync,
+    api_handler, blender_wait, config, hold, job_processor, manager_state, poll_wake, system_monitor,
+    version_sync,
 )
 
 logger = logging.getLogger(__name__)
@@ -29,6 +30,12 @@ def _loop_wait(normal, is_busy):
     next ask is due (``blender_wait.loop_wait``, D10). That pass's heartbeat is the call version sync
     needs; with no ask ahead, or while rendering, the wait is ``normal``."""
     return normal if is_busy else blender_wait.loop_wait(normal)
+
+
+def _slot_total():
+    """The number of capacity slots (0 before the capacity exists)."""
+    capacity = job_processor.get_worker_capacity()
+    return capacity.total if capacity is not None else 0
 
 
 def _should_skip_polling(hold_now):
@@ -88,7 +95,12 @@ def _run_loop_iteration(worker_id):
     # The pass's hold is worked out once: the heartbeat reports it and the polling gate uses it (WM-PA-2).
     hold_now = hold.verdict()
     # Heartbeats run regardless of pause state.
-    system_monitor.send_heartbeat(is_busy=is_busy, active_jobs=active_jobs, hold=hold_now)
+    # A re-poll within the polling interval sends none (RP-6); the hold above is still worked out every pass.
+    # A wait that ran out always heartbeats (version sync and the Blender ask run in it); a wake or a burst
+    # re-poll inside the polling interval does not.
+    if poll_wake.last_wait_timed_out() or poll_wake.heartbeat_due(config.JOB_POLLING_INTERVAL_SECONDS):
+        system_monitor.send_heartbeat(is_busy=is_busy, active_jobs=active_jobs, hold=hold_now)
+        poll_wake.note_heartbeat()
 
     # Pending slot rebuild, then the card check (FR-CL-4, FR-CK-1, #239): the
     # check fires once per heartbeat interval, and right away after a failed
@@ -101,25 +113,35 @@ def _run_loop_iteration(worker_id):
         version_sync.process_pending_downloads()
         version_sync.process_pending_removals(active_jobs)
         # A Blender installed in this pass reaches the manager before the poll can claim a job for it (#400).
-        system_monitor.report_new_installs(is_busy=is_busy, active_jobs=active_jobs, hold=hold_now)
+        if system_monitor.report_new_installs(is_busy=is_busy, active_jobs=active_jobs, hold=hold_now):
+            poll_wake.note_heartbeat()
 
     skip_wait = agent._should_skip_polling(hold_now)
     if skip_wait is not None:
-        agent._shutdown_event.wait(_loop_wait(skip_wait, is_busy))
+        poll_wake.end_burst()
+        poll_wake.wait(_loop_wait(skip_wait, is_busy), agent._shutdown_event)
         return
 
     # Capacity gate (FR-6). Source of truth is WorkerCapacity.is_full(),
     # NOT _active_jobs.
     if job_processor.capacity_is_full():
         logger.debug("Worker at capacity. Skipping poll.")
-        agent._shutdown_event.wait(_loop_wait(config.JOB_POLLING_INTERVAL_SECONDS, is_busy))
+        poll_wake.end_burst()
+        poll_wake.wait(_loop_wait(config.JOB_POLLING_INTERVAL_SECONDS, is_busy), agent._shutdown_event)
         return
 
+    poll_wake.mark_poll_start()
     thread = job_processor.get_and_claim_job(worker_id)
     if thread is not None:
         with agent._active_threads_lock:
             agent._active_threads.append(thread)
+        if poll_wake.burst_next(_slot_total()):  # claim burst: the next pass polls at once (RP-4)
+            logger.debug("Job claimed. Polling again without waiting.")
+            poll_wake.wait(0, agent._shutdown_event)
+            return
+    else:
+        poll_wake.end_burst()
 
     wait = _loop_wait(config.JOB_POLLING_INTERVAL_SECONDS, is_busy)
     logger.debug(f"Loop finished. Sleeping for {wait} seconds.")
-    agent._shutdown_event.wait(wait)
+    poll_wake.wait(wait, agent._shutdown_event)

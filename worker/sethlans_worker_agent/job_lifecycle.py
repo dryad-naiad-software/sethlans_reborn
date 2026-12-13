@@ -90,15 +90,13 @@ def _execute_and_release(job_data, capacity, ctx: ExecutionContext):
     ``_resources_released`` then tells the outermost safety net not to
     release by this job id again: by then the id may belong to a new claim.
     """
-    job_id = job_data.get('id')
     try:
         executor = executors.get_executor(
             job_data.get('renderer') or executors.DEFAULT_RENDERER)
         return executor.execute(job_data, ctx)
     finally:
         # Renderer reservation first, then the slot; neither if retained.
-        job_resources.release_reservations(
-            job_id, job_data.get('_renderer_reservation'), capacity)
+        job_resources.release_and_wake(job_data, capacity)
         job_data[job_resources.RESOURCES_RELEASED] = True
         job_resources.forget_job(job_data, unfinished=False)
 

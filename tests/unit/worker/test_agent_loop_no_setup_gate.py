@@ -49,7 +49,7 @@ def loop_env(mocker):
         'sethlans_worker_agent.version_sync.process_pending_removals'
     )
     # Short-circuit waits so the test returns immediately.
-    wait = mocker.patch.object(agent_module._shutdown_event, 'wait')
+    wait = mocker.patch('sethlans_worker_agent.poll_wake.wait')
     downloads = mocker.patch(
         'sethlans_worker_agent.version_sync.process_pending_downloads'
     )

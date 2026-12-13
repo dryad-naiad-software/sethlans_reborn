@@ -45,7 +45,7 @@ class TestPollingGate:
             return_value=None,
         )
         # Short-circuit the wait so the test returns immediately.
-        mocker.patch.object(agent_module._shutdown_event, 'wait')
+        mocker.patch('sethlans_worker_agent.poll_wake.wait')
 
     def test_polling_skipped_when_capacity_full(self, mocker):
         self._patch_common(mocker)
