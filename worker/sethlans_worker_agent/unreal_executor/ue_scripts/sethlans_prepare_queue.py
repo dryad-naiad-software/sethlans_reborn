@@ -44,6 +44,16 @@ def fail(msg):
     raise PrepFailure(msg)
 
 
+# the worker (missing_plugin.MARKER) turns this error text into its message
+MISSING_PLUGIN = "sethlans_missing_plugin: MovieRenderPipeline"
+
+
+def require_movie_render_queue():
+    """#482: Movie Render Queue is not loaded (the project got it only through a plugin the farm turns off)."""
+    if not hasattr(unreal, "MoviePipelineQueue"):
+        fail(MISSING_PLUGIN)
+
+
 def error_text(exc):
     """Text Sethlans composed is reported; anything else only by its class name (its message can carry a path)."""
     if isinstance(exc, tuple(SAFE)):
@@ -270,6 +280,7 @@ def main():
     with open(os.environ["SETHLANS_UE_JOB_PARAMS"], encoding="utf-8") as handle:
         P = json.load(handle)
     try:
+        require_movie_render_queue()
         (discover if P["mode"] == "list_shots" else prepare)()
     except Exception as exc:
         RES["ok"], RES["error"] = False, error_text(exc)

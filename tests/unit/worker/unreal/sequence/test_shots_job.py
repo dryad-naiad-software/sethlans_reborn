@@ -64,6 +64,7 @@ class TestReservation:
 class Runner:
     def __init__(self, job, write=RESULT, exit_code=0):
         self.job, self.write, self.exit_code, self.launches = job, write, exit_code, []
+        self.project_dir = None
 
     def launch(self, phase, attempt, launch, **kwargs):
         self.launches.append((phase, attempt, launch, kwargs))

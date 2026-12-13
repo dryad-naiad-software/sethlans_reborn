@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from typing import List, Optional, Sequence
 
 from sethlans_worker_agent.unreal_executor import (
-    disk_ledger, frame_timing, job_dir, output, pilot, queue_prep, render_check, sequence_prep)
+    disk_ledger, frame_timing, job_dir, missing_plugin, output, pilot, queue_prep, render_check, sequence_prep)
 from sethlans_worker_agent.unreal_executor.disk_ledger import GIB
 from sethlans_worker_agent.unreal_executor.job_flow import FlowResult, UeFlow
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
@@ -83,7 +83,10 @@ class ShotsFlow(UeFlow):
         data = queue_prep.load(job.prep_result)
         if data is None and run.outcome.exit_code not in (0, None):
             raise JobFailure(f"Unreal prep pass failed (exit code {run.outcome.exit_code}).")
-        discovery = sequence_prep.parse_shots(data)
+        try:
+            discovery = sequence_prep.parse_shots(data)
+        except JobFailure as exc:  # #482: the prep script's missing-plugin marker becomes the project message
+            raise JobFailure(missing_plugin.translate(exc.message, self.runner.project_dir)) from exc
         for text in discovery.warnings:
             self.summary.warn(text)
         facts = discovery.preset_facts

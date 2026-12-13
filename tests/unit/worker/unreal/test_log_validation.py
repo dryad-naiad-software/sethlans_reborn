@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Log rules v4 (FR-UE-12, FR-UE-13, FR-UE-15; AC-42; sequence rendering FR-SW-8)."""
+"""Log rules v5 (FR-UE-12, FR-UE-13, FR-UE-15; AC-42; sequence rendering FR-SW-8)."""
 import pytest
 
 from sethlans_worker_agent.unreal_executor import log_validation as lv
@@ -22,8 +22,14 @@ IGNORED = (P + "LogConsoleManager: Warning: Setting the console variable 'r.Stre
 DP_SET = P + 'LogInit: Setting CommandLine Device Profile CVar: [[r.Streaming.PoolSize:9000]]'
 
 
-def test_version_is_4():
-    assert lv.LOG_RULES_VERSION == 4
+def test_version_is_5():
+    assert lv.LOG_RULES_VERSION == 5
+
+
+def test_commandlet_class_missing_ignores_an_unrelated_line():
+    """Issue #482: a similar line is not counted (the real line is counted through ``_spec``, test_missing_plugin)."""
+    other = P + 'LogInit: Display: Running the commandlet pythonscript.'
+    assert lv.scan_lines([other]).count('commandlet_class_missing') == 0
 
 
 def test_loads_in_flight_assertion_is_a_warning_only():
