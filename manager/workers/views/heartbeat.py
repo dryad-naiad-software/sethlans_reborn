@@ -212,7 +212,8 @@ class WorkerHeartbeatViewSet(
         ] + apply_reported_state(worker, request.data)
             + apply_unreal_registration(worker, request.data) + apply_card_report(worker, request.data))
         clear_offline(worker)
-        if worker.blender_platform != old_platform:  # the wanted builds may change (BS-MGR-5, D7)
+        # The wanted builds count accepted workers only; Accept wakes the runner for a pending one (#497).
+        if worker.blender_platform != old_platform and worker.approval == WorkerApproval.ACCEPTED:
             transaction.on_commit(blender_cache_runner.reconcile_and_wake, robust=True)
         boot_id = _validate_boot_id(request.data.get('worker_boot_id'))
         if boot_id is not None:

@@ -35,6 +35,7 @@ from ..views._helpers import _is_reusable_worker_user
 from ..views.stuck_jobs import requeue_uncounted
 from ..worker_states import eligible_q
 from . import worker_reconcile
+from .blender_cache import runner as blender_cache_runner
 from .machine_test_disable import cancel_pilots_of
 from .row_locks import lock_own_rows
 from .worker_names import NAME_RULE_MESSAGE, clean_worker_name, name_key
@@ -86,6 +87,8 @@ def accept(pk, admin):
     )
     if changed:
         _mark_offline_quietly(pk, now)
+        # The wanted Blender builds count accepted workers: wake the runner once this commits (#497).
+        transaction.on_commit(blender_cache_runner.reconcile_and_wake, robust=True)
     return refreshed(pk)
 
 
@@ -175,7 +178,10 @@ def _remove_in_transaction(pk, guard=None):
         Notification.objects.filter(
             worker_id=pk, kind=NotificationKind.WORKER_PENDING, acknowledged_at__isnull=True,
         ).update(acknowledged_at=timezone.now())
+        was_accepted = worker.approval == WorkerApproval.ACCEPTED
         worker.delete()
+        if was_accepted:  # the wanted Blender builds may shrink (#497)
+            transaction.on_commit(blender_cache_runner.reconcile_and_wake, robust=True)
         if user_id is not None:
             if reusable:
                 get_user_model().objects.filter(pk=user_id).delete()
