@@ -26,7 +26,7 @@ SUMMARY_KEYS = {
 def admin_client(admin_user):
     """A real session: the summary holds the key and takes a session only (WM-KEY-2)."""
     client = APIClient()
-    assert client.login(username=admin_user.username, password="testpass123")
+    client.force_login(admin_user)
     return client
 
 
