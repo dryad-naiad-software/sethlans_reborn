@@ -48,6 +48,7 @@ from tests.e2e.process_manager import (
     wait_for_worker,
 )
 from tests.e2e.tree_cleanup import remove_tree
+from tests.e2e.worker_ui_env import enable_worker_ui
 
 logger = logging.getLogger(__name__)
 
@@ -148,17 +149,7 @@ class WorkerStopHarness:
             worker_data_dir=worker_data_dir,
         )
         cls.ui_upstream_port = find_free_port()
-        ui_port = find_free_port()
-        cls.worker_env.update({
-            "SETHLANS_WORKER_UI_ENABLED": "true",
-            "SETHLANS_WORKER_UI_BIND_ADDRESS": "127.0.0.1",
-            "SETHLANS_WORKER_UI_PORT": str(ui_port),
-            "SETHLANS_WORKER_CADDY_PUBLIC_TLS_PORT": str(ui_port),
-            "SETHLANS_WORKER_CADDY_LOOPBACK_PORT": str(find_free_port()),
-            "SETHLANS_WORKER_WAITRESS_UPSTREAM_PORT": str(cls.ui_upstream_port),
-            "SETHLANS_WORKER_UI_PASSWORD": UI_PASSWORD,
-            "SETHLANS_COMPUTE_METHOD": "cpu",
-        })
+        enable_worker_ui(cls.worker_env, cls.ui_upstream_port, UI_PASSWORD)
         cls.output_dir = resolve_worker_config_path(worker_data_dir).parent / "output"
 
         setup_database(cls.manager_env)
@@ -245,7 +236,7 @@ class WorkerStopHarness:
 
     # --- manager API ---
 
-    def submit_job(self, name):
+    def submit_job(self, name, settings=SLOW_RENDER_SETTINGS):
         resp = self.session.post(f"{self.base_url}/api/jobs/", json={
             "name": name,
             "asset_id": self.asset_id,
@@ -254,7 +245,7 @@ class WorkerStopHarness:
             "end_frame": 1,
             "render_engine": "CYCLES",
             "render_device": "CPU",
-            "render_settings": SLOW_RENDER_SETTINGS,
+            "render_settings": settings,
         }, timeout=30)
         assert resp.status_code == 201, f"Job submission failed: {resp.status_code} {resp.text}"
         return resp.json()["id"]
