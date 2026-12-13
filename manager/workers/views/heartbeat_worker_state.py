@@ -14,6 +14,7 @@ instead of growing ``heartbeat.py``:
 * :func:`apply_name_request` applies the worker's name request in its own short
   transaction (WM-NM-6), re-reading and locking the Worker row; it holds no
   Job lock (Job, then Worker order).
+* :func:`clear_offline` clears ``offline_since`` after the ``last_seen`` save and raises "back online" (WM-AL-3);
 * :func:`save_reported_fields` saves the handler's fields and tells a removed row from a real error;
 * :func:`row_removed_response` is the 401 for a heartbeat whose row was removed
   while it was in flight (WM-GATE-4).
@@ -30,7 +31,9 @@ from ..constants_worker import (
 )
 from ..models import Notification, Worker
 from ..services.row_locks import lock_own_rows
+from ..services.worker_alerts import raise_worker_alert
 from ..services.worker_names import clean_worker_name, name_key
+from ..worker_states import eligible_q
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +86,26 @@ def apply_reported_state(worker, data):
     return ['hold', 'hostname']
 
 
+def clear_offline(worker):
+    """After the ``last_seen`` save: clear ``offline_since``; alert "back online" for an eligible worker (WM-AL-3).
+
+    Its own statement, never part of the ``last_seen`` save.  Pending and
+    disabled workers clear it silently.  A database error is logged and
+    retried by the next heartbeat; it never fails this one.
+    """
+    try:
+        with transaction.atomic():
+            changed = Worker.objects.filter(pk=worker.pk, offline_since__isnull=False).update(offline_since=None)
+            if not changed:
+                return
+            row = Worker.objects.filter(eligible_q(), pk=worker.pk).values('name', 'uuid').first()
+            if row is not None:
+                raise_worker_alert(NotificationKind.WORKER_ONLINE, worker.pk, row['name'], row['uuid'])
+    except DatabaseError:
+        logger.warning("Could not clear offline_since of worker id=%s; the next heartbeat retries.",
+                       worker.pk, exc_info=True)
+
+
 def _valid_seq(value):
     """Return whether ``value`` is a strict JSON integer from 1 to 2^63 - 1 (WM-NM-6)."""
     return type(value) is int and 1 <= value <= MAX_SEQ
@@ -99,19 +122,21 @@ def _name_taken(key, pk):
 def _raise_renamed_alert(worker, old_name, new_name):
     """Record "<old> renamed itself to <new>", or update the open one (WM-NM-6, WM-AL-1)."""
     link = f'/workers/{worker.uuid}'
-    message = f'{old_name} renamed itself to {new_name}'
     open_alert = Notification.objects.filter(
         worker=worker, kind=NotificationKind.WORKER_RENAMED, acknowledged_at__isnull=True,
     ).order_by('pk').first()
     if open_alert is not None:
         # The open alert keeps its first previous name: it reads "<first> renamed itself to <newest>".
-        message = f'{open_alert.previous_name or old_name} renamed itself to {new_name}'
-        Notification.objects.filter(pk=open_alert.pk).update(worker_name=new_name, message=message, link=link)
-    else:
-        Notification.objects.create(
-            kind=NotificationKind.WORKER_RENAMED, message=message, worker_name=new_name,
-            previous_name=old_name, link=link, worker=worker,
-        )
+        merged = f'{open_alert.previous_name or old_name} renamed itself to {new_name}'
+        # Still open in the predicate: an acknowledge in between must not be reopened by this update.
+        updated = Notification.objects.filter(pk=open_alert.pk, acknowledged_at__isnull=True).update(
+            worker_name=new_name, message=merged, link=link)
+        if updated:
+            return
+    Notification.objects.create(
+        kind=NotificationKind.WORKER_RENAMED, message=f'{old_name} renamed itself to {new_name}', worker_name=new_name,
+        previous_name=old_name, link=link, worker=worker,
+    )
 
 
 def _write_name(locked, seq, name):

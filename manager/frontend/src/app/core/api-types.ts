@@ -1329,6 +1329,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/notifications/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The alerts of the worker watch and the heartbeat. */
+        get: operations["notifications_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description The alerts of the worker watch and the heartbeat. */
+        delete: operations["notifications_destroy"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/{id}/acknowledge/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Mark one alert as read; an acknowledged one keeps its first time. */
+        post: operations["notifications_acknowledge_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/acknowledge-all/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Mark every unread alert as read. */
+        post: operations["notifications_acknowledge_all_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/clear-all/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Delete every alert. */
+        post: operations["notifications_clear_all_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/unread-count/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description How many alerts nobody acknowledged yet. */
+        get: operations["notifications_unread_count_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/": {
         parameters: {
             query?: never;
@@ -2885,8 +2987,59 @@ export interface components {
         MemoryReportValidationError: {
             detail?: string;
         };
+        /** @description One alert; the worker is named by its uuid when it still exists. */
+        Notification: {
+            readonly id: number;
+            readonly kind: components["schemas"]["NotificationKindEnum"];
+            /** @description Fixed text with the worker's name; kept for email later. */
+            readonly message: string;
+            readonly worker_name: string;
+            /** @description The old name, for a worker_renamed alert. */
+            readonly previous_name: string | null;
+            /** @description A server-built web-app path starting with one '/'. */
+            readonly link: string;
+            /** Format: uuid */
+            readonly worker_uuid: string | null;
+            /** Format: date-time */
+            readonly created_at: string;
+            /** Format: date-time */
+            readonly acknowledged_at: string | null;
+            readonly acknowledged: boolean;
+        };
+        NotificationAcknowledgedCount: {
+            acknowledged: number;
+        };
+        NotificationDeletedCount: {
+            deleted: number;
+        };
+        /**
+         * @description * `worker_offline` - Worker went offline
+         *     * `worker_online` - Worker is back online
+         *     * `worker_pending` - Worker waiting for approval
+         *     * `worker_renamed` - Worker renamed itself
+         * @enum {string}
+         */
+        NotificationKindEnum: "worker_offline" | "worker_online" | "worker_pending" | "worker_renamed";
+        NotificationUnreadCount: {
+            count: number;
+        };
         /** @enum {unknown} */
         NullEnum: null;
+        PaginatedNotificationList: {
+            /** @example 123 */
+            count: number;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=4
+             */
+            next?: string | null;
+            /**
+             * Format: uri
+             * @example http://api.example.org/accounts/?page=2
+             */
+            previous?: string | null;
+            results: components["schemas"]["Notification"][];
+        };
         PaginatedSequenceDiscoverySummaryList: {
             /** @example 123 */
             count: number;
@@ -4432,8 +4585,8 @@ export interface components {
             readonly enroll_ip: string | null;
             /** @description Return the verify code (WM-ID-5); the answer gives the caller's token in the context. */
             readonly verify_code: string | null;
-            /** @description Blender series/versions the manager wants every worker to have installed.  Workers compare this list against their local installations and download missing builds. */
-            required_blender_versions: components["schemas"]["RequiredBlenderVersion"][];
+            /** @description Blender series/versions the manager wants every worker to have installed.  Workers compare this list against their local installations and download missing builds.  Absent while the worker is waiting for approval. */
+            required_blender_versions?: components["schemas"]["RequiredBlenderVersion"][];
             /** @description Ids of card alerts an admin dismissed (worker card selection FR-CR-4).  The worker removes these alerts; an unknown id is ignored.  Taken only from this authenticated answer. */
             dismissed_card_alerts: string[];
             /** @description The answer to the worker's name request (WM-NM-6); absent when the heartbeat carried none. */
@@ -7193,6 +7346,192 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    notifications_list: {
+        parameters: {
+            query?: {
+                /** @description A page number within the paginated result set. */
+                page?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedNotificationList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+        };
+    };
+    notifications_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this notification. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No response body */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+        };
+    };
+    notifications_acknowledge_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this notification. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notification"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+        };
+    };
+    notifications_acknowledge_all_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationAcknowledgedCount"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+        };
+    };
+    notifications_clear_all_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationDeletedCount"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+        };
+    };
+    notifications_unread_count_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationUnreadCount"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
             };
         };
     };

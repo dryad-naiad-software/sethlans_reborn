@@ -55,6 +55,8 @@ _threads: list = []
 _shutdown_event = threading.Event()
 # How long shutdown waits for the Blender cache runner thread to end.
 BLENDER_CACHE_JOIN_SECONDS = 5.0
+# How long shutdown waits for the worker watch thread to end (WM-AL-2).
+WORKER_WATCH_JOIN_SECONDS = 5.0
 
 
 def _listener_thread_main(server, label: str) -> None:
@@ -227,6 +229,10 @@ def launch(
     # in the serving process only; each step logs and swallows its error.
     from workers.services.blender_cache import runner as blender_cache_runner
     blender_cache_runner.start_for_server()
+    # Worker management WM-AL-2: the watch (offline alerts, take-backs) runs in the
+    # serving process only; it starts before the listeners so its grace begins now.
+    from workers.services import worker_watch
+    worker_watch.start()
     public_thread.start()
     internal_thread.start()
 
@@ -256,4 +262,7 @@ def launch(
             finally:
                 # A download in progress stops between chunks and goes back to
                 # QUEUED before the process ends (BS-MGR-6).
-                blender_cache_runner.stop(join_timeout=BLENDER_CACHE_JOIN_SECONDS)
+                try:
+                    blender_cache_runner.stop(join_timeout=BLENDER_CACHE_JOIN_SECONDS)
+                finally:
+                    worker_watch.stop(join_timeout=WORKER_WATCH_JOIN_SECONDS)

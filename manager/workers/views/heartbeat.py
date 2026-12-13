@@ -28,6 +28,7 @@ from rest_framework.authentication import TokenAuthentication
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 
+from ..constants_worker import WorkerApproval
 from ..models import SupportedBlenderVersion, Worker
 from ..permissions import HeartbeatViewSetPermission
 from ..session_auth import BrowserSessionAuthentication
@@ -43,7 +44,8 @@ from .heartbeat_auth import bind_heartbeat_caller
 from .heartbeat_cards import apply_card_report
 from .heartbeat_schema import WorkerHeartbeatResponseSerializer
 from .heartbeat_worker_state import (
-    WorkerRemoved, apply_name_request, apply_reported_state, row_removed_response, save_reported_fields,
+    WorkerRemoved, apply_name_request, apply_reported_state, clear_offline, row_removed_response,
+    save_reported_fields,
 )
 from .heartbeat_unreal import (
     _validate_active_job_ids, _validate_boot_id, apply_unreal_heartbeat,
@@ -167,12 +169,12 @@ class WorkerHeartbeatViewSet(
             result['name_request_result'] = name_result
         result.update(heartbeat_card_sync.sync(worker, request.data))  # after the handler's save (D24)
         transaction.on_commit(lambda: ensure_for_worker(worker.pk, worker=worker), robust=True)  # memory tests D16
-        # Append required Blender versions to every heartbeat response
-        result['required_blender_versions'] = list(
-            SupportedBlenderVersion.objects.values(
-                'series', version=models.F('resolved_version'),
+        if worker.approval == WorkerApproval.ACCEPTED:  # a pending worker gets none (#496)
+            result['required_blender_versions'] = list(
+                SupportedBlenderVersion.objects.values(
+                    'series', version=models.F('resolved_version'),
+                )
             )
-        )
         return Response(result, status=status.HTTP_200_OK)
 
     def _handle_full_registration(self, request, worker):
@@ -209,7 +211,9 @@ class WorkerHeartbeatViewSet(
             'ui_cert_fingerprint', 'blender_platform',
         ] + apply_reported_state(worker, request.data)
             + apply_unreal_registration(worker, request.data) + apply_card_report(worker, request.data))
-        if worker.blender_platform != old_platform:  # the wanted builds may change (BS-MGR-5, D7)
+        clear_offline(worker)
+        # The wanted builds count accepted workers only; Accept wakes the runner for a pending one (#497).
+        if worker.blender_platform != old_platform and worker.approval == WorkerApproval.ACCEPTED:
             transaction.on_commit(blender_cache_runner.reconcile_and_wake, robust=True)
         boot_id = _validate_boot_id(request.data.get('worker_boot_id'))
         if boot_id is not None:
@@ -270,6 +274,7 @@ class WorkerHeartbeatViewSet(
         update_fields.extend(apply_unreal_heartbeat(worker, request.data))
         update_fields.extend(apply_card_report(worker, request.data))
         save_reported_fields(worker, update_fields)
+        clear_offline(worker)
         logger.debug("Worker heartbeat. Worker: %s", worker.name)
         requeue_stuck_jobs()
         try:  # only for the process that registered last (#247)

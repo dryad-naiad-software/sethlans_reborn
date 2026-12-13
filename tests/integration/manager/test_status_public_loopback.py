@@ -15,8 +15,8 @@ What these tests cover:
 * Response payload shape is exactly
   ``{boot_id, version, workers_online, jobs_queued, jobs_rendering}``
   with no extra fields (``setup_mode`` was dropped, issue #304).
-* ``workers_online`` counts only workers whose status is ``IDLE`` or
-  ``RENDERING`` — ``OFFLINE`` workers are excluded.
+* ``workers_online`` counts only eligible workers (accepted, not disabled) heard
+  from within the staleness (WM-ST-3) — pending, disabled and stale ones are excluded.
 * ``jobs_queued`` counts only ``QUEUED`` jobs; ``jobs_rendering`` only
   ``RENDERING``.
 * The in-process 2 s cache collapses repeat DB COUNTs within a window;
@@ -29,10 +29,12 @@ from __future__ import annotations
 
 import time
 import uuid
+from datetime import timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.test import Client
+from django.utils import timezone
 
 from sethlans_manager import runtime_state
 from workers.models import Job, Worker, SupportedBlenderVersion
@@ -78,7 +80,7 @@ def _make_worker(hostname: str, status: str) -> Worker:
     return Worker.objects.create(
         hostname=hostname,
         user=user,
-        is_active=True,
+        approval="accepted",
         status=status,
     )
 
@@ -148,10 +150,16 @@ class TestLoopbackStatusPublic:
         resp = Client().get("/api/status/public/")
         assert resp.json()["boot_id"] == runtime_state.manager_boot_id
 
-    def test_workers_online_counts_only_idle_and_rendering(self):
+    def test_workers_online_counts_only_eligible_fresh_workers(self):
+        """WM-ST-3: accepted, not disabled and heard from within the staleness."""
         _make_worker("host-idle", "IDLE")
         _make_worker("host-rend", "RENDERING")
-        _make_worker("host-off", "OFFLINE")
+        stale = _make_worker("host-stale", "IDLE")
+        Worker.objects.filter(pk=stale.pk).update(last_seen=timezone.now() - timedelta(minutes=10))
+        disabled = _make_worker("host-disabled", "IDLE")
+        Worker.objects.filter(pk=disabled.pk).update(disabled_at=timezone.now())
+        pending = _make_worker("host-pending", "IDLE")
+        Worker.objects.filter(pk=pending.pk).update(approval="pending")
 
         resp = Client().get("/api/status/public/")
         assert resp.status_code == 200

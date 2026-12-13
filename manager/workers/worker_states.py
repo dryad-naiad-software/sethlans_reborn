@@ -10,8 +10,11 @@ written once.  ``prefix`` reaches the worker through a relation, e.g.
 ``eligible_q('worker__')``.
 """
 
+from datetime import timedelta
+
 from django.db.models import Q
 
+from .constants import WORKER_STALENESS_SECONDS
 from .constants_worker import WorkerApproval
 
 
@@ -28,3 +31,9 @@ def is_eligible(worker):
 def eligible_q(prefix=''):
     """Return the filter for workers that may take work: accepted and not disabled."""
     return accepted_q(prefix) & Q(**{f'{prefix}disabled_at__isnull': True})
+
+
+def online_q(now, prefix=''):
+    """Return the filter for eligible workers heard from within the staleness window (dashboard and public count)."""
+    threshold = now - timedelta(seconds=WORKER_STALENESS_SECONDS)
+    return eligible_q(prefix) & Q(**{f'{prefix}last_seen__gte': threshold})

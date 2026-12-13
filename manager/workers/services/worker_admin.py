@@ -28,13 +28,14 @@ from django.utils import timezone
 from rest_framework.authtoken.models import Token
 
 from ..constants import WORKER_STALENESS_SECONDS
-from ..constants_worker import TAKEN_BACK_DISABLED, TAKEN_BACK_REMOVED, WorkerApproval
-from ..models import Job, JobStatus, Worker
+from ..constants_worker import TAKEN_BACK_DISABLED, TAKEN_BACK_REMOVED, NotificationKind, WorkerApproval
+from ..models import Job, JobStatus, Notification, Worker
 from ..parent_status import take_write_lock
 from ..views._helpers import _is_reusable_worker_user
 from ..views.stuck_jobs import requeue_uncounted
 from ..worker_states import eligible_q
 from . import worker_reconcile
+from .blender_cache import runner as blender_cache_runner
 from .machine_test_disable import cancel_pilots_of
 from .row_locks import lock_own_rows
 from .worker_names import NAME_RULE_MESSAGE, clean_worker_name, name_key
@@ -86,7 +87,13 @@ def accept(pk, admin):
     )
     if changed:
         _mark_offline_quietly(pk, now)
-    return refreshed(pk)
+    worker = refreshed(pk)
+    # The wanted Blender builds count accepted workers with a platform: wake the runner once this
+    # commits (#497).  A worker with no platform yet changes nothing wanted (a round now would sweep
+    # the builds its registration is about to want); its registration wakes the runner after Accept.
+    if changed and worker is not None and worker.blender_platform:
+        transaction.on_commit(blender_cache_runner.reconcile_and_wake, robust=True)
+    return worker
 
 
 def enable(pk):
@@ -145,8 +152,13 @@ def rename(pk, new_name):
     return refreshed(pk)
 
 
-def _remove_in_transaction(pk):
-    """Lock, requeue, decide the user, delete; return whether the worker was found."""
+def _remove_in_transaction(pk, guard=None):
+    """Lock, requeue, decide the user, delete; return whether the worker was removed.
+
+    ``guard`` (the watch's clean-up of stale pending workers) is called with
+    the locked row and replaces the "disabled" requirement: a ``False`` answer
+    leaves the worker alone.
+    """
     with transaction.atomic():
         take_write_lock(Job.objects.all())  # SQLite takes its write lock now
         jobs = Job.objects.filter(Q(target_worker_id=pk) | Q(assigned_worker_id=pk))
@@ -155,7 +167,10 @@ def _remove_in_transaction(pk):
         worker = lock_own_rows(Worker.objects).filter(pk=pk).first()
         if worker is None:
             return False
-        if worker.disabled_at is None:
+        if guard is not None:
+            if not guard(worker):
+                return False
+        elif worker.disabled_at is None:
             raise EnabledAgain(ENABLED_AGAIN_DETAIL)
         for job in Job.objects.filter(assigned_worker_id=pk, status=JobStatus.RENDERING):
             requeue_uncounted(job, TAKEN_BACK_REMOVED)
@@ -163,7 +178,15 @@ def _remove_in_transaction(pk):
         # Decided before the delete: after ``delete()`` the pk is None (WM-ADM-4).
         reusable = user is not None and _is_reusable_worker_user(user, worker.pk)
         user_id = user.pk if user is not None else None
+        # The open "waiting for approval" alert has no worker to act on any more.
+        Notification.objects.filter(
+            worker_id=pk, kind=NotificationKind.WORKER_PENDING, acknowledged_at__isnull=True,
+        ).update(acknowledged_at=timezone.now())
+        # The wanted Blender builds may shrink, but only for an accepted worker with a platform (#497).
+        was_wanted = worker.approval == WorkerApproval.ACCEPTED and bool(worker.blender_platform)
         worker.delete()
+        if was_wanted:
+            transaction.on_commit(blender_cache_runner.reconcile_and_wake, robust=True)
         if user_id is not None:
             if reusable:
                 get_user_model().objects.filter(pk=user_id).delete()
@@ -183,3 +206,16 @@ def remove(pk, admin):
     if _disable_and_take_back(pk, admin, TAKEN_BACK_REMOVED) is None:
         return False
     return _remove_in_transaction(pk)
+
+
+def remove_if_stale_pending(pk, stale_before):
+    """Remove a pending worker with no heartbeat since ``stale_before`` (WM-ENR-4).
+
+    The lock-then-delete path of Remove, without a Disable: the row is checked
+    again under its lock and left alone when it is no longer pending or stale.
+    Returns whether it was removed.
+    """
+    def still_stale_pending(worker):
+        return worker.approval == WorkerApproval.PENDING and worker.last_seen < stale_before
+
+    return _remove_in_transaction(pk, guard=still_stale_pending)

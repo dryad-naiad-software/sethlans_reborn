@@ -83,23 +83,10 @@ class TestResponseFields:
 
 
 # ------------------------------------------------------------------
-# DB count query filters (FR-22c: status__in=[IDLE, RENDERING])
+# DB count query filters (FR-22c; workers: WM-ST-3)
 # ------------------------------------------------------------------
 
 class TestDbQueries:
-
-    def test_workers_online_filters_idle_and_rendering(self, mocker):
-        # Spy on Worker.objects.filter.
-        from workers.models import Worker
-        spy = mocker.spy(Worker.objects, "filter")
-        _invoke()
-        # Spy must have been called at least once for workers_online
-        # with status__in=["IDLE", "RENDERING"].
-        called_kwargs = [call.kwargs for call in spy.call_args_list]
-        assert any(
-            c.get("status__in") == ["IDLE", "RENDERING"]
-            for c in called_kwargs
-        )
 
     def test_jobs_queued_uses_queued_status(self, mocker):
         from workers.models import Job

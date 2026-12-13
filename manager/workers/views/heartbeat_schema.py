@@ -73,8 +73,10 @@ class WorkerHeartbeatResponseSerializer(WorkerAnswerSerializer):
         help_text=(
             "Blender series/versions the manager wants every worker to "
             "have installed.  Workers compare this list against their "
-            "local installations and download missing builds."
+            "local installations and download missing builds.  Absent "
+            "while the worker is waiting for approval."
         ),
+        required=False,
     )
     dismissed_card_alerts = serializers.ListField(
         child=serializers.CharField(),
