@@ -82,6 +82,7 @@ COPY tests/ /app/tests/
 COPY tools/ /app/tools/
 COPY packaging/ /app/packaging/
 COPY pytest.ini /app/pytest.ini
+COPY conftest.py /app/conftest.py
 COPY VERSION /app/VERSION
 COPY LICENSE /app/LICENSE
 
