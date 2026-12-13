@@ -5,7 +5,7 @@
 
 ``agent._run_loop_iteration`` with the heartbeat, card check and pending work faked, the polling gate
 answering "skip for the heartbeat interval" (no Blender installed yet) and ``blender_wait``'s clock
-injected: the loop's wait is read from ``_shutdown_event.wait``. No sleep, no network.
+injected: the loop's wait is read from ``poll_wake.wait``. No sleep, no network.
 """
 import sys
 import types
@@ -37,7 +37,7 @@ def loop(mocker, monkeypatch):
     mocker.patch('sethlans_worker_agent.version_sync.process_pending_downloads')
     mocker.patch('sethlans_worker_agent.version_sync.process_pending_removals')
     mocker.patch('sethlans_worker_agent.agent._should_skip_polling', return_value=HEARTBEAT)
-    state.wait = mocker.patch.object(agent_module._shutdown_event, 'wait')
+    state.wait = mocker.patch('sethlans_worker_agent.poll_wake.wait')
     return state
 
 
@@ -57,5 +57,5 @@ def test_the_loop_wakes_for_the_next_ask_only_while_idle(loop, waiting, busy, wa
 
     agent_module._run_loop_iteration(worker_id=1)
 
-    loop.wait.assert_called_once_with(pytest.approx(wait))
+    loop.wait.assert_called_once_with(pytest.approx(wait), agent_module._shutdown_event)
     loop.heartbeat.assert_called_once()

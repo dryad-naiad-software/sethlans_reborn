@@ -150,6 +150,7 @@ class Node:
         """One real main-loop pass (heartbeat, then the polling gate, then poll and claim); the job ids claimed."""
         self.use()
         self.farm.claimed.clear()
+        self.farm.clock.t += config.JOB_POLLING_INTERVAL_SECONDS  # the loop's wait ran out: the heartbeat is due
         agent_module._run_loop_iteration(worker_id=system_monitor.WORKER_ID)
         return list(self.farm.claimed)
 

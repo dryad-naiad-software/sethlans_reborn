@@ -16,7 +16,7 @@ import types
 
 import pytest
 
-from sethlans_worker_agent import api_handler, job_processor, system_monitor
+from sethlans_worker_agent import api_handler, config, job_processor, poll_wake, system_monitor
 from sethlans_worker_agent.tool_manager import tool_manager_instance
 
 # The agent module does argparse at import time, which would consume pytest's argv.
@@ -47,7 +47,13 @@ def _patch_loop_parts(mocker, state):
     mocker.patch('sethlans_worker_agent.job_processor.maybe_assert_gpu_list_unchanged')
     mocker.patch('sethlans_worker_agent.job_processor.capacity_is_full', return_value=False)
     mocker.patch('sethlans_worker_agent.agent._should_skip_polling', return_value=None)
-    mocker.patch.object(agent_module._shutdown_event, 'wait')
+    clock = types.SimpleNamespace(t=1000.0)
+    mocker.patch.object(poll_wake, '_clock', lambda: clock.t)
+
+    def end_of_pass(*args):  # the loop's wait: a full polling interval passes, so the next pass heartbeats again
+        clock.t += config.JOB_POLLING_INTERVAL_SECONDS
+
+    mocker.patch('sethlans_worker_agent.poll_wake.wait', side_effect=end_of_pass)
 
     def poll(worker_id):  # what the poll advertises, and what the manager's claim check would accept
         params = job_processor._build_poll_params(['GPU'], {})

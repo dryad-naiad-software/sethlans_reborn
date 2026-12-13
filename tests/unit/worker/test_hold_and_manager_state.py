@@ -3,21 +3,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """WM-PA-2 (hold from the gate verdicts, once per pass) and WM-PA-4 (manager state stops polling)."""
 import logging
-import sys
 from types import SimpleNamespace
 
 import pytest
 
-_saved_argv = sys.argv
-sys.argv = ['agent-test-runner']
-try:
-    from sethlans_worker_agent import agent as agent_module
-finally:
-    sys.argv = _saved_argv
-
-from sethlans_worker_agent import agent_loop, config, hold, job_processor, manager_state, system_monitor  # noqa: E402
-from sethlans_worker_agent import worker_pause  # noqa: E402
-from sethlans_worker_agent.identity import heartbeat as identity_heartbeat  # noqa: E402
+from sethlans_worker_agent import agent_loop, config, hold, job_processor, manager_state, system_monitor
+from sethlans_worker_agent import worker_pause
+from sethlans_worker_agent.identity import heartbeat as identity_heartbeat
 
 REAL_VERDICT = hold.verdict  # the autouse isolation fixture replaces ``hold.verdict`` in each test
 
@@ -72,7 +64,7 @@ class TestHoldOncePerPass:
         mocker.patch('sethlans_worker_agent.version_sync.process_pending_removals')
         heartbeat = mocker.patch.object(system_monitor, 'send_heartbeat')
         claim = mocker.patch.object(job_processor, 'get_and_claim_job')
-        mocker.patch.object(agent_module._shutdown_event, 'wait')
+        mocker.patch('sethlans_worker_agent.poll_wake.wait')
 
         agent_loop._run_loop_iteration(worker_id=1)
 
@@ -90,7 +82,7 @@ class TestFreshPauseAtTheGate:
         mocker.patch.object(system_monitor, 'are_versions_ready', return_value=True)
         mocker.patch('sethlans_worker_agent.version_sync.process_pending_downloads')
         mocker.patch('sethlans_worker_agent.version_sync.process_pending_removals')
-        mocker.patch.object(agent_module._shutdown_event, 'wait')
+        mocker.patch('sethlans_worker_agent.poll_wake.wait')
         mocker.patch.object(system_monitor, 'send_heartbeat', side_effect=lambda **kwargs: job_processor.pause())
         claim = mocker.patch.object(job_processor, 'get_and_claim_job')
 
@@ -171,7 +163,7 @@ class TestManagerState:
         mocker.patch.object(job_processor, 'maybe_assert_gpu_list_unchanged')
         mocker.patch('sethlans_worker_agent.version_sync.process_pending_downloads')
         mocker.patch('sethlans_worker_agent.version_sync.process_pending_removals')
-        mocker.patch.object(agent_module._shutdown_event, 'wait')
+        mocker.patch('sethlans_worker_agent.poll_wake.wait')
         heartbeat = mocker.patch.object(system_monitor, 'send_heartbeat')
         poll = mocker.patch.object(job_processor, 'get_and_claim_job')
 

@@ -35,6 +35,15 @@ def _reset_worker_page_state(monkeypatch):
     api_auth._refused_token = None
 
 
+@pytest.fixture(autouse=True)
+def _reset_poll_wake():
+    """RP-1 to RP-8: the wake event, floor, burst counter and heartbeat clock start fresh."""
+    from sethlans_worker_agent import poll_wake
+    poll_wake.reset_for_tests()
+    yield
+    poll_wake.reset_for_tests()
+
+
 @pytest.fixture()
 def tmp_tools_dir(tmp_path):
     """Temporary directory for tool_manager operations."""

@@ -29,6 +29,8 @@ after the other, never nested, in the documented order.
 import logging
 from typing import Any, Dict, Optional
 
+from sethlans_worker_agent import poll_wake
+
 logger = logging.getLogger(__name__)
 
 RESOURCES_RELEASED = '_resources_released'
@@ -57,6 +59,20 @@ def release_reservations(job_id, renderer_reservation, capacity,
     from sethlans_worker_agent import unreal_bridge
     unreal_bridge.forget_blender_claim(job_id)  # a no-op unless a Blender claim was noted (FR-PC-RAM-5)
     return True
+
+
+def release_and_wake(job_data, capacity, log_retained: bool = True) -> bool:
+    """``release_reservations`` for a job's own thread; wakes the loop only on a real release (RP-3).
+
+    A wake needs a reservation the job held, a capacity and a slot that was really freed: a retained
+    reservation, a job that held nothing and a missing capacity wake nothing.
+    """
+    reservation = job_data.get('_reservation')
+    released = release_reservations(
+        job_data.get('id'), job_data.get('_renderer_reservation'), capacity, log_retained=log_retained)
+    if released and reservation is not None and capacity is not None:
+        poll_wake.wake()
+    return released
 
 
 def forget_job(job_data: Dict[str, Any], *, unfinished: bool) -> None:
@@ -89,10 +105,7 @@ def release_after_job(job_data: Dict[str, Any]) -> None:
     job_id = job_data.get('id')
     try:
         if not job_data.get(RESOURCES_RELEASED):
-            release_reservations(
-                job_id, job_data.get('_renderer_reservation'),
-                job_processor.get_worker_capacity(), log_retained=False,
-            )
+            release_and_wake(job_data, job_processor.get_worker_capacity(), log_retained=False)
     except Exception:  # noqa: BLE001 - safety net must not raise
         logger.exception("Safety-net release failed for job %s", job_id)
     finally:

@@ -40,6 +40,15 @@ def quiet_hold_and_manager_state(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def reset_poll_wake():
+    """RP-1 to RP-8: the wake event, the pass floor, the burst counter and the heartbeat clock start fresh."""
+    from sethlans_worker_agent import poll_wake
+    poll_wake.reset_for_tests()
+    yield
+    poll_wake.reset_for_tests()
+
+
+@pytest.fixture(autouse=True)
 def _reset_api_auth_state():
     """Reset the api_auth module's threading.Event between tests."""
     from sethlans_worker_agent import api_auth

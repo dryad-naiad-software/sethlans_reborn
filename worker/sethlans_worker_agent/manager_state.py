@@ -16,6 +16,8 @@ logged under it.
 import logging
 import threading
 
+from sethlans_worker_agent import poll_wake  # a leaf module: imports nothing of the package
+
 logger = logging.getLogger(__name__)
 
 UNKNOWN = "unknown"
@@ -53,10 +55,13 @@ def set_state(new: str) -> None:
     """Set the state; a change is logged once (WARNING for a state that stops work, INFO otherwise)."""
     global _state
     with _lock:
+        before = _state
         changed = new != _state
         _state = new
     if not changed:
         return
+    if new == ACCEPTED and before in _NO_POLL:  # an Accept or Enable: poll at once, lock released (RP-8)
+        poll_wake.wake()
     if new in TEXTS:
         logger.warning("Worker: the manager's view of this worker: %s.", TEXTS[new].rstrip("."))
     else:
