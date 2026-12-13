@@ -215,10 +215,11 @@ class TestRobustness:
     def test_blender_comes_from_the_cache_not_a_download(self):
         """#388: a class started with the e2e Blender cache warm downloads no Blender.
 
-        Stands alone: the worker installs Blender at registration, so this
-        waits for its download line, then checks that the manager took the
-        seeded build without a download and the worker got it from the
-        manager, not online.
+        Stands alone: a worker waiting for approval gets no required Blender
+        versions (#496), so it installs Blender at its first heartbeat after
+        the harness accepts it. This waits for its download line, then checks
+        that the manager took the seeded build without a download and the
+        worker got it from the manager, not online.
         """
         if not self.blender_seeded:
             pytest.skip("the e2e Blender cache was empty when this class started (a cold first class)")

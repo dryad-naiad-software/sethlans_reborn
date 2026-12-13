@@ -4585,8 +4585,8 @@ export interface components {
             readonly enroll_ip: string | null;
             /** @description Return the verify code (WM-ID-5); the answer gives the caller's token in the context. */
             readonly verify_code: string | null;
-            /** @description Blender series/versions the manager wants every worker to have installed.  Workers compare this list against their local installations and download missing builds. */
-            required_blender_versions: components["schemas"]["RequiredBlenderVersion"][];
+            /** @description Blender series/versions the manager wants every worker to have installed.  Workers compare this list against their local installations and download missing builds.  Absent while the worker is waiting for approval. */
+            required_blender_versions?: components["schemas"]["RequiredBlenderVersion"][];
             /** @description Ids of card alerts an admin dismissed (worker card selection FR-CR-4).  The worker removes these alerts; an unknown id is ignored.  Taken only from this authenticated answer. */
             dismissed_card_alerts: string[];
             /** @description The answer to the worker's name request (WM-NM-6); absent when the heartbeat carried none. */

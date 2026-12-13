@@ -99,7 +99,7 @@ class TestPlainHeartbeat:
         assert resp.status_code == 200
         assert 'manager_setup_complete' not in resp.data
         # The rest of the envelope is still sent.
-        assert 'required_blender_versions' in resp.data
+        assert 'dismissed_card_alerts' in resp.data
 
 
 class TestFullRegistration:

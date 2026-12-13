@@ -28,6 +28,7 @@ from rest_framework.authentication import TokenAuthentication
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 
+from ..constants_worker import WorkerApproval
 from ..models import SupportedBlenderVersion, Worker
 from ..permissions import HeartbeatViewSetPermission
 from ..session_auth import BrowserSessionAuthentication
@@ -168,12 +169,12 @@ class WorkerHeartbeatViewSet(
             result['name_request_result'] = name_result
         result.update(heartbeat_card_sync.sync(worker, request.data))  # after the handler's save (D24)
         transaction.on_commit(lambda: ensure_for_worker(worker.pk, worker=worker), robust=True)  # memory tests D16
-        # Append required Blender versions to every heartbeat response
-        result['required_blender_versions'] = list(
-            SupportedBlenderVersion.objects.values(
-                'series', version=models.F('resolved_version'),
+        if worker.approval == WorkerApproval.ACCEPTED:  # a pending worker gets none (#496)
+            result['required_blender_versions'] = list(
+                SupportedBlenderVersion.objects.values(
+                    'series', version=models.F('resolved_version'),
+                )
             )
-        )
         return Response(result, status=status.HTTP_200_OK)
 
     def _handle_full_registration(self, request, worker):
