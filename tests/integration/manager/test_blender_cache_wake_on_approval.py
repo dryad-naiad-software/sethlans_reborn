@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 #497: the Blender cache runner is woken when the accepted workers change, and
-only then.  A pending worker's platform changes nothing wanted; Accept and the
-Remove of an accepted worker do.
+only then.  A pending worker's platform changes nothing wanted; Accept of a
+worker with a platform and the Remove of an accepted worker with a platform do.
 """
 
 import pytest
@@ -54,11 +54,25 @@ def test_an_accepted_workers_platform_wakes_the_runner(
     assert woken == [True]
 
 
+def test_accept_of_a_worker_without_a_platform_waits_for_its_registration(
+        make_worker_client, admin_client, woken, django_capture_on_commit_callbacks):
+    """#497: Accept before the first registration wakes nothing; the registration then wakes once."""
+    worker, client, _token = make_worker_client('wake-host')
+    Worker.objects.filter(pk=worker.pk).update(approval='pending', blender_platform='')
+
+    with django_capture_on_commit_callbacks(execute=True):
+        assert admin_client.post(f'{HEARTBEAT_URL}{worker.uuid}/accept/').status_code == 200
+    assert woken == []
+
+    _register(client, django_capture_on_commit_callbacks)
+    assert woken == [True]
+
+
 def test_accept_wakes_the_runner_after_commit(
         make_worker_client, admin_client, woken, django_capture_on_commit_callbacks):
-    """#497: Accept changes the wanted set; a second Accept (no change) does not wake."""
+    """#497: Accept of a worker with a platform wakes after commit; a second Accept does not."""
     worker, _client, _token = make_worker_client('wake-host')
-    Worker.objects.filter(pk=worker.pk).update(approval='pending')
+    Worker.objects.filter(pk=worker.pk).update(approval='pending', blender_platform='linux-x64')
     url = f'{HEARTBEAT_URL}{worker.uuid}/accept/'
 
     with django_capture_on_commit_callbacks(execute=False) as callbacks:
@@ -73,12 +87,14 @@ def test_accept_wakes_the_runner_after_commit(
     assert woken == [True]
 
 
-@pytest.mark.parametrize('approval, expected', [('accepted', [True]), ('pending', [])])
-def test_remove_wakes_the_runner_only_for_an_accepted_worker(
-        make_worker_client, admin_client, woken, django_capture_on_commit_callbacks, approval, expected):
-    """#497: removing an accepted worker may shrink the wanted set; a pending one cannot."""
+@pytest.mark.parametrize('approval, platform, expected', [
+    ('accepted', 'linux-x64', [True]), ('pending', 'linux-x64', []), ('accepted', '', []),
+])
+def test_remove_wakes_the_runner_only_for_an_accepted_worker_with_a_platform(
+        make_worker_client, admin_client, woken, django_capture_on_commit_callbacks, approval, platform, expected):
+    """#497: removing an accepted worker with a platform may shrink the wanted set; the others cannot."""
     worker, _client, _token = make_worker_client('wake-host')
-    Worker.objects.filter(pk=worker.pk).update(approval=approval)
+    Worker.objects.filter(pk=worker.pk).update(approval=approval, blender_platform=platform)
     assert admin_client.post(f'{HEARTBEAT_URL}{worker.uuid}/disable/').status_code == 200
 
     with django_capture_on_commit_callbacks(execute=True):

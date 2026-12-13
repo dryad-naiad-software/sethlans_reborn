@@ -87,9 +87,13 @@ def accept(pk, admin):
     )
     if changed:
         _mark_offline_quietly(pk, now)
-        # The wanted Blender builds count accepted workers: wake the runner once this commits (#497).
+    worker = refreshed(pk)
+    # The wanted Blender builds count accepted workers with a platform: wake the runner once this
+    # commits (#497).  A worker with no platform yet changes nothing wanted (a round now would sweep
+    # the builds its registration is about to want); its registration wakes the runner after Accept.
+    if changed and worker is not None and worker.blender_platform:
         transaction.on_commit(blender_cache_runner.reconcile_and_wake, robust=True)
-    return refreshed(pk)
+    return worker
 
 
 def enable(pk):
@@ -178,9 +182,10 @@ def _remove_in_transaction(pk, guard=None):
         Notification.objects.filter(
             worker_id=pk, kind=NotificationKind.WORKER_PENDING, acknowledged_at__isnull=True,
         ).update(acknowledged_at=timezone.now())
-        was_accepted = worker.approval == WorkerApproval.ACCEPTED
+        # The wanted Blender builds may shrink, but only for an accepted worker with a platform (#497).
+        was_wanted = worker.approval == WorkerApproval.ACCEPTED and bool(worker.blender_platform)
         worker.delete()
-        if was_accepted:  # the wanted Blender builds may shrink (#497)
+        if was_wanted:
             transaction.on_commit(blender_cache_runner.reconcile_and_wake, robust=True)
         if user_id is not None:
             if reusable:
