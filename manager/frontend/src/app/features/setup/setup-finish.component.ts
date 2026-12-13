@@ -43,8 +43,17 @@ export const REDIRECT_SECONDS = 30;
             @if (worker.cert_fingerprint) {
               <dt>Certificate fingerprint</dt><dd class="setup-mono">{{ worker.cert_fingerprint }}</dd>
             }
-            @if (worker.status) { <dt>Status</dt><dd>{{ worker.status }}</dd> }
+            @if (worker.status && worker.status !== 'pending') { <dt>Status</dt><dd>{{ worker.status }}</dd> }
           </dl>
+          @if (worker.status === 'pending') {
+            <p class="pending-line">Waiting for approval on the manager.</p>
+            @if (worker.verify_code) {
+              <p>Verify code: <span class="setup-mono verify-code">{{ worker.verify_code }}</span></p>
+              <p class="setup-note">
+                Compare it with the code on the manager's Workers page before you accept this worker.
+              </p>
+            }
+          }
         }
       }
       @for (line of info.warnings; track $index) {

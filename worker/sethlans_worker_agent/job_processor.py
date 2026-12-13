@@ -31,7 +31,7 @@ from typing import Any, Dict, Optional, Set
 from sethlans_worker_agent import api_handler, config
 from sethlans_worker_agent import capacity as capacity_module
 from sethlans_worker_agent import job_claim, job_resources, job_selection
-from sethlans_worker_agent import scene_cache, system_monitor, unreal_bridge
+from sethlans_worker_agent import scene_cache, system_monitor, unreal_bridge, worker_pause
 from sethlans_worker_agent.capacity import card_check, card_profile, rebuild
 from sethlans_worker_agent.cards import env_brands as cards_env_brands
 from sethlans_worker_agent.cards import startup_log as cards_startup_log
@@ -47,7 +47,6 @@ _active_jobs_lock = threading.Lock()
 # heartbeat's active_job_ids (FR-RT-17). Guarded by _active_jobs_lock; the
 # poll thread is the only adder. Read via get_unfinished_job_ids().
 _unfinished_job_ids: Set[int] = set()
-_pause_event = threading.Event()
 _recent_jobs = []
 _recent_jobs_lock = threading.Lock()
 
@@ -213,20 +212,18 @@ def get_and_claim_job(worker_id):
 
 
 def pause():
-    """Pause job polling. In-flight jobs continue; heartbeats continue."""
-    _pause_event.set()
-    logger.info("Worker paused. Job polling suspended.")
+    """Pause job polling (saved first, WM-PA-1). Raises ``PauseSaveError`` when it cannot be saved."""
+    worker_pause.pause()
 
 
 def resume():
-    """Resume job polling after a pause."""
-    _pause_event.clear()
-    logger.info("Worker resumed. Job polling active.")
+    """Resume job polling after a pause (saved first). Raises ``PauseSaveError`` when it cannot be saved."""
+    worker_pause.resume()
 
 
 def is_paused():
     """Return True if the worker is currently paused."""
-    return _pause_event.is_set()
+    return worker_pause.is_paused()
 
 
 def get_unfinished_job_ids():

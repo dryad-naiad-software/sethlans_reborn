@@ -19,8 +19,11 @@ What the setup page gets back from the worker program's commands at submit
 worker enrolled now or kept its enrollment, the manager's URL, id and name,
 the certificate fingerprint the worker pinned and the ``status`` the
 manager sent (worker approval, decision C). Every value is copied as
-printable text, never passed through.
+printable text, never passed through. When the worker enrolled pending, the
+object also has ``verify_code`` (WM-ID-5): the worker's 8-character code, passed
+through only when it is 8 Crockford base32 characters; otherwise the key is absent.
 """
+import re
 from typing import Optional, Tuple
 
 from sethlans_manager.setup_mode import worker_cli
@@ -48,6 +51,7 @@ MESSAGE_BY_CODE = {
                       "Apply once more."),
 }
 MAX_FINGERPRINT = 128
+_VERIFY_CODE = re.compile(r'[0-9A-HJKMNP-TV-Z]{8}')  # Crockford base32 (no I, L, O, U)
 
 
 def failure(result: worker_cli.CliResult) -> Tuple[int, dict]:
@@ -97,6 +101,9 @@ def finish(result: Optional[dict], manager_url: Optional[str], kept: Optional[di
     elif kept is not None:
         info.update(manager_url=_kept_url(kept), manager_id=kept.get("manager_id"),
                     manager_name=kept.get("manager_name"))
+    code = result.get("verify_code") if enrolled and info["status"] == "pending" else None
+    if isinstance(code, str) and _VERIFY_CODE.fullmatch(code):
+        info["verify_code"] = code
     if info["manager_url"] is not None:
         info["manager_url"] = clean_text(info["manager_url"], MAX_HOST + 16)
     return info

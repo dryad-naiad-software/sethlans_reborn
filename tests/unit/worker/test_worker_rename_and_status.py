@@ -1,0 +1,81 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""WM-PA-6 (Rename control) and the worker page status fields of WM-PA-2/4/6."""
+import json
+
+import pytest
+
+from sethlans_worker_agent import config_store, manager_state
+from sethlans_worker_agent.identity import heartbeat as identity_heartbeat
+from sethlans_worker_agent.identity import verify_code
+from sethlans_worker_agent.web_ui import worker_view
+from sethlans_worker_agent.web_ui import wsgi_app as wsgi_app_module
+from shared.worker_names import NAME_RULE_MESSAGE
+from tests.unit.worker._wsgi_helpers import StartResponseRecorder, drain, make_environ
+
+
+def _rename(headers, body):
+    rec = StartResponseRecorder()
+    answer = drain(wsgi_app_module.app(make_environ('/api/control/rename', method='POST', body=body,
+                                                    headers=headers), rec))
+    return rec.status_code, json.loads(answer)
+
+
+def _json(value):
+    return json.dumps(value).encode()
+
+
+def test_rename_saves_a_name_request(fresh_shutdown_event, bearer_header):
+    status, answer = _rename(bearer_header, _json({'name': '  Studio   Render 1 '}))
+    assert (status, answer) == (200, {'status': 'ok', 'name': 'Studio Render 1', 'seq': 1})
+    assert config_store.get('name_request') == {'seq': 1, 'name': 'Studio Render 1'}
+    assert worker_view.fields()['renaming_to'] == 'Studio Render 1'
+
+
+@pytest.mark.parametrize('body', [b'', b'not json', _json([]), _json({}), _json({'name': 5}), _json({'name': None}),
+                                  _json({'name': ['a']})])
+def test_rename_without_a_text_name_is_400_before_the_rule(fresh_shutdown_event, bearer_header, body):
+    status, answer = _rename(bearer_header, body)
+    assert status == 400 and 'text name' in answer['error']
+    assert config_store.get('name_request') is None
+
+
+@pytest.mark.parametrize('name', ['', '   ', '...', 'bad/name', 'x' * 64])
+def test_rename_with_a_bad_name_gives_the_rule_message(fresh_shutdown_event, bearer_header, name):
+    status, answer = _rename(bearer_header, _json({'name': name}))
+    assert (status, answer) == (400, {'error': NAME_RULE_MESSAGE})
+    assert config_store.get('name_request') is None
+
+
+def test_rename_needs_the_page_password(fresh_shutdown_event, bearer_header):
+    status, _answer = _rename({'Authorization': 'Bearer wrong-password'}, _json({'name': 'Fine'}))
+    assert status == 401 and config_store.get('name_request') is None
+
+
+def test_rename_answers_503_when_the_request_cannot_be_saved(fresh_shutdown_event, bearer_header, mocker):
+    mocker.patch.object(config_store, 'set_many', side_effect=OSError('read-only'))
+    status, answer = _rename(bearer_header, _json({'name': 'Fine'}))
+    assert status == 503 and 'could not be saved' in answer['error']
+
+
+def test_status_fields_before_any_answer():
+    assert worker_view.fields() == {
+        'worker_name': None, 'renaming_to': None, 'name_result': None,
+        'manager_state': 'unknown', 'manager_state_text': None, 'verify_code': None,
+    }
+
+
+def test_status_shows_name_result_and_the_verify_code_only_while_pending():
+    config_store.set_many([('worker_name', 'Render 7'), ('manager.api_token', 'tok'), ('manager.manager_id', 'm' * 8)])
+    identity_heartbeat.handle_answer({'approval': 'pending', 'name_request_result': {'seq': 4, 'result': 'taken'}})
+
+    shown = worker_view.fields()
+
+    assert shown['worker_name'] == 'Render 7' and 'hold' not in shown  # the anonymous status never shows the hold
+    assert shown['name_result'] == {'seq': 4, 'result': 'taken'}
+    assert shown['manager_state'] == 'pending' and shown['manager_state_text'].startswith('Waiting for approval')
+    assert shown['verify_code'] == verify_code.verify_code_for('tok', 'm' * 8)
+
+    manager_state.set_state('accepted')
+    assert worker_view.fields()['verify_code'] is None

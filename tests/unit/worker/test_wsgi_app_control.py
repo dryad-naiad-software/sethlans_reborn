@@ -87,7 +87,7 @@ class TestControlAuth:
     ):
         """FR-SEC-8: the limit and the busy PBKDF2 slots give 429; an unreadable settings file 503."""
         mocker.patch.object(auth, 'check_bearer', return_value=outcome)
-        pause = mocker.patch('sethlans_worker_agent.web_ui.wsgi_app.job_processor.pause')
+        pause = mocker.patch('sethlans_worker_agent.job_processor.pause')
         rec = StartResponseRecorder()
         body = drain(
             wsgi_app_module.app(
@@ -104,7 +104,7 @@ class TestControlPauseResume:
         self, fresh_shutdown_event, bearer_header, mocker,
     ):
         pause_mock = mocker.patch(
-            'sethlans_worker_agent.web_ui.wsgi_app.job_processor.pause',
+            'sethlans_worker_agent.job_processor.pause',
         )
         rec = StartResponseRecorder()
         body = drain(
@@ -124,7 +124,7 @@ class TestControlPauseResume:
         self, fresh_shutdown_event, bearer_header, mocker,
     ):
         resume_mock = mocker.patch(
-            'sethlans_worker_agent.web_ui.wsgi_app.job_processor.resume',
+            'sethlans_worker_agent.job_processor.resume',
         )
         rec = StartResponseRecorder()
         body = drain(

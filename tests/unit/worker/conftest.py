@@ -8,16 +8,9 @@ Shared fixtures for worker agent unit tests.
 import pytest
 
 from tests._scene_cache_state import fresh_volume_ledgers_and_open_scene_gate  # noqa: F401 (autouse, UC3-5, C23-5)
-from tests.unit.worker._loop_isolation import no_unreported_blender_installs  # noqa: F401 (autouse, #400)
-
-
-@pytest.fixture(autouse=True)
-def _reset_api_auth_state():
-    """Reset the api_auth module's threading.Event between tests."""
-    from sethlans_worker_agent import api_auth
-    api_auth._auth_failed.clear()
-    yield
-    api_auth._auth_failed.clear()
+from tests.unit.worker._loop_isolation import (  # noqa: F401 (autouse)
+    no_unreported_blender_installs, quiet_hold_and_manager_state, _reset_api_auth_state,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -46,7 +39,7 @@ def _reset_job_processor_state():
     stop registry, the rebuild generation and pending mark, and the card
     check's remembered Blender list.
     """
-    from sethlans_worker_agent import job_processor
+    from sethlans_worker_agent import job_processor, worker_pause
     from sethlans_worker_agent import blender_stop
     from sethlans_worker_agent import capacity as capacity_module
     from sethlans_worker_agent.capacity import card_check, rebuild
@@ -54,7 +47,7 @@ def _reset_job_processor_state():
         job_processor._active_jobs.clear()
     with job_processor._recent_jobs_lock:
         job_processor._recent_jobs.clear()
-    job_processor._pause_event.clear()
+    worker_pause._event.clear()
     job_processor._capacity = None
     job_processor._last_drift_check_ts = 0.0
     capacity_module.reset_gpu_list_recheck()

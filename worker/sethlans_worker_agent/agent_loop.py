@@ -18,7 +18,7 @@ without modification.
 import logging
 
 from sethlans_worker_agent import (
-    api_handler, blender_wait, config, job_processor, system_monitor, version_sync,
+    api_handler, blender_wait, config, hold, job_processor, manager_state, system_monitor, version_sync,
 )
 
 logger = logging.getLogger(__name__)
@@ -31,41 +31,39 @@ def _loop_wait(normal, is_busy):
     return normal if is_busy else blender_wait.loop_wait(normal)
 
 
-def _should_skip_polling():
-    """Check if job polling should be skipped this cycle. Returns wait time or None."""
-    if job_processor.is_paused():
+def _should_skip_polling(hold_now):
+    """Check if job polling should be skipped this cycle. Returns wait time or None.
+
+    ``hold_now`` is the pass's hold verdict (``hold.verdict()``: paused, outside_hours, in_use or
+    ``None``), the one the heartbeat of this pass carried, so the idle check runs once (WM-PA-2).
+    """
+    if hold_now == hold.PAUSED or job_processor.is_paused():  # fresh: a Pause confirmed after this pass's verdict
         logger.debug("Worker is paused. Skipping job poll.")
         return config.JOB_POLLING_INTERVAL_SECONDS
     if api_handler.is_auth_failed():
         logger.warning("Authentication failed. Skipping job poll. Heartbeats will continue.")
         return config.HEARTBEAT_INTERVAL_SECONDS
+    if manager_state.blocks_polling():  # pending or disabled on the manager (WM-PA-4; logged once per change)
+        logger.debug("The manager does not let this worker take jobs (%s). Skipping job poll.", manager_state.current())
+        return config.HEARTBEAT_INTERVAL_SECONDS
     if not system_monitor.are_versions_ready():
         logger.warning("No required Blender versions installed yet. Skipping job poll.")
         return config.HEARTBEAT_INTERVAL_SECONDS
-
-    # Schedule gate (FR-8): check if we are inside the claim window.
-    from sethlans_worker_agent.idle_detection import schedule
-    window_cfg = config.get_schedule_config()
-    if not schedule.is_inside_claim_window(window_cfg):
+    if hold_now == hold.OUTSIDE_HOURS:  # schedule gate (FR-8)
         logger.debug("Outside claim window. Skipping job poll.")
         return config.JOB_POLLING_INTERVAL_SECONDS
-
-    # Idle gate (FR-1, FR-2): check if the machine is idle.
-    from sethlans_worker_agent.idle_detection import is_idle
-    overrides = window_cfg.get('overrides_idle_detection', False)
-    in_window = schedule.is_inside_claim_window(window_cfg)
-    skip_idle = overrides and in_window
-    if not skip_idle and not is_idle():
+    if hold_now == hold.IN_USE:  # idle gate (FR-1, FR-2)
         logger.debug("Machine is not idle. Skipping job poll.")
         return config.JOB_POLLING_INTERVAL_SECONDS
-
     return None
 
 
 def _try_register_worker():
     """Attempt registration. Returns the worker ID on success, else None."""
     logger.warning("Worker not registered with Manager. Attempting registration...")
-    new_id = system_monitor.register_with_manager()
+    if not config.API_TOKEN:
+        manager_state.set_state(manager_state.NOT_ENROLLED)  # the token was dropped (WM-PA-5) or never saved
+    new_id = system_monitor.register_with_manager(hold=hold.verdict())  # a worker that starts paused is held at once
     if not new_id:
         logger.error("Failed to register with manager. Retrying in 30 seconds...")
         return None
@@ -87,8 +85,10 @@ def _run_loop_iteration(worker_id):
     active_jobs = job_processor.get_active_jobs_snapshot()
     is_busy = len(active_jobs) > 0
 
+    # The pass's hold is worked out once: the heartbeat reports it and the polling gate uses it (WM-PA-2).
+    hold_now = hold.verdict()
     # Heartbeats run regardless of pause state.
-    system_monitor.send_heartbeat(is_busy=is_busy, active_jobs=active_jobs)
+    system_monitor.send_heartbeat(is_busy=is_busy, active_jobs=active_jobs, hold=hold_now)
 
     # Pending slot rebuild, then the card check (FR-CL-4, FR-CK-1, #239): the
     # check fires once per heartbeat interval, and right away after a failed
@@ -101,9 +101,9 @@ def _run_loop_iteration(worker_id):
         version_sync.process_pending_downloads()
         version_sync.process_pending_removals(active_jobs)
         # A Blender installed in this pass reaches the manager before the poll can claim a job for it (#400).
-        system_monitor.report_new_installs(is_busy=is_busy, active_jobs=active_jobs)
+        system_monitor.report_new_installs(is_busy=is_busy, active_jobs=active_jobs, hold=hold_now)
 
-    skip_wait = agent._should_skip_polling()
+    skip_wait = agent._should_skip_polling(hold_now)
     if skip_wait is not None:
         agent._shutdown_event.wait(_loop_wait(skip_wait, is_busy))
         return

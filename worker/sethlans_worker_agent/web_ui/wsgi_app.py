@@ -28,7 +28,6 @@ import socket
 import threading
 from typing import Callable, Iterable
 
-from sethlans_worker_agent import job_processor
 from sethlans_worker_agent.web_ui import auth, password_rules
 from sethlans_worker_agent.web_ui.config_mutations import apply_config_change
 from sethlans_worker_agent.web_ui.http_helpers_wsgi import (
@@ -140,12 +139,12 @@ def _handle_control(
     path = environ.get('PATH_INFO', '') or ''
     action = path[len('/api/control/'):]
 
-    if action == 'pause':
-        job_processor.pause()
-        return send_json_wsgi(start_response, {'status': 'paused'})
-    if action == 'resume':
-        job_processor.resume()
-        return send_json_wsgi(start_response, {'status': 'resumed'})
+    if action in ('pause', 'resume', 'rename'):  # WM-PA-1, WM-PA-6
+        from sethlans_worker_agent.web_ui.runtime import handlers_worker
+        if action == 'rename':
+            return handlers_worker.handle_rename(start_response, body_bytes)
+        handle = handlers_worker.handle_pause if action == 'pause' else handlers_worker.handle_resume
+        return handle(start_response)
     if action == 'shutdown':
         return _handle_shutdown(start_response, shutdown_event)
     if action == 'set_password':

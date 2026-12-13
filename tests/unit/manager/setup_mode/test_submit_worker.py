@@ -165,3 +165,20 @@ class TestApplyAnswers:
         assert body["worker"] == worker
         assert body["first_admin"] == ("boss" if mode == "manager_worker" else None)
         assert GOOD_PASSWORD not in outcome.body.decode() and KEY not in outcome.body.decode()
+
+
+class TestVerifyCode:
+    """WM-ID-5: the finish info's ``worker.verify_code``."""
+
+    @pytest.mark.parametrize("code", ["4F9XK2PB", "0000ZZZZ"])
+    def test_a_well_formed_code_of_a_pending_worker_is_passed_through(self, code):
+        info = worker_outcome.finish(dict(APPLIED, verify_code=code), "https://farm.local", None)
+        assert info["verify_code"] == code
+
+    @pytest.mark.parametrize("code", ["4f9xk2pb", "4F9XK2P", "4F9XK2PBB", "4F9XK2PI", "4F9XK2PU", "4F9X K2P", None, 12345678])
+    def test_a_malformed_code_is_dropped(self, code):
+        assert "verify_code" not in worker_outcome.finish(dict(APPLIED, verify_code=code), "https://farm.local", None)
+
+    def test_no_code_unless_the_worker_enrolled_pending(self):
+        accepted = dict(APPLIED, status="accepted", verify_code="4F9XK2PB")
+        assert "verify_code" not in worker_outcome.finish(accepted, "https://farm.local", None)

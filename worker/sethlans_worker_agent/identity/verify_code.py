@@ -33,8 +33,18 @@ def verify_code_for(token, manager_id) -> Optional[str]:
     return "".join(CROCKFORD_ALPHABET[(bits >> (5 * (CODE_LENGTH - 1 - index))) & 31] for index in range(CODE_LENGTH))
 
 
+def code_from(data) -> Optional[str]:
+    """The code of the token and manager id in an already loaded config dict, or ``None``."""
+    manager = data.get("manager") if isinstance(data, dict) else None
+    if not isinstance(manager, dict):
+        return None
+    token, manager_id = manager.get("api_token"), manager.get("manager_id")
+    return verify_code_for(token, manager_id) if isinstance(token, str) and isinstance(manager_id, str) else None
+
+
 def current_code() -> Optional[str]:
     """The code of the saved token and manager id (``config.json`` only), or ``None``; never raises."""
+    # config.json's token only: a token set by environment variable gives a code the manager will not match (fails safe)
     try:
         return verify_code_for(config_store.get("manager.api_token"), config_store.get("manager.manager_id"))
     except (OSError, ValueError, AttributeError):

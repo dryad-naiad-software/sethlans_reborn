@@ -47,7 +47,7 @@ from typing import MutableMapping, Optional, Tuple
 
 from shared.hostnames import clean_hostname
 from shared.worker_identity import request_from
-from sethlans_worker_agent import config, config_store, enrollment_client
+from sethlans_worker_agent import api_auth, config, config_store, enrollment_client, manager_state
 from sethlans_worker_agent.identity import name_request
 from sethlans_worker_agent.multicast_listener import MulticastListener
 from sethlans_worker_agent.setup_cli import enroll
@@ -88,6 +88,8 @@ def _reload_config() -> None:
 def _saved_token_live() -> bool:
     """Reload ``config``; ``True`` when ``config.API_TOKEN`` now holds the saved token."""
     _reload_config()
+    if config.API_TOKEN:
+        api_auth.clear_auth_failed()  # WM-PA-5: the token now in use is the saved one
     return bool(config.API_TOKEN)
 
 
@@ -207,6 +209,7 @@ def _enroll_from_env(key: str, shutdown_event) -> int:
             try:
                 issued = enroll.enroll_pairs(host, port, key, hostname)
             except enrollment_client.AlreadyEnrolledError as error:
+                manager_state.set_state(manager_state.ALREADY_ENROLLED)  # WM-PA-4
                 logger.error("Unattended enrollment: %s Nothing was saved; giving up.", error)
                 return ENROLL_FAILED
             except enrollment_client.EnrollmentError as error:
@@ -230,6 +233,8 @@ def wait_until_enrolled(shutdown_event) -> int:
         if _token_saved():
             _key = None  # enrolled already: the key is not needed, so it is not kept in memory
             if _saved_token_live():
+                if manager_state.current() == manager_state.NOT_ENROLLED:
+                    manager_state.set_state(manager_state.UNKNOWN)  # until the first heartbeat answer
                 return ENROLLED
             logger.warning("Worker: a manager token is saved but could not be loaded. Checking again in %d s.",
                            RETRY_SECONDS)
@@ -240,6 +245,7 @@ def wait_until_enrolled(shutdown_event) -> int:
                 return code
             continue  # the saved token is loaded at the top of the loop
         else:
+            manager_state.set_state(manager_state.NOT_ENROLLED)  # WM-PA-4
             logger.warning("Worker %s: no manager token is saved and %s is not set. Checking again in %d s.",
                            NOT_ENROLLED_TEXT, ENV_KEY, RETRY_SECONDS)
         shutdown_event.wait(RETRY_SECONDS)

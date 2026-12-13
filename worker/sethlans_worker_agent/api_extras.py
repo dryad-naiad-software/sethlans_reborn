@@ -32,7 +32,7 @@ from typing import Callable, Optional, Tuple
 import requests
 
 from sethlans_worker_agent import config
-from sethlans_worker_agent.api_auth import get_auth_headers, handle_auth_response
+from sethlans_worker_agent.api_auth import get_auth_headers, handle_auth_response, is_auth_failed
 from sethlans_worker_agent.api_conflict import JobNoLongerAssigned, is_job_conflict
 from sethlans_worker_agent.tls_adapter import get_session
 
@@ -44,6 +44,7 @@ PILOT_ATTEMPTS = 3
 PILOT_BACKOFF_SECONDS = (2.0, 8.0)
 PILOT_TIMEOUT_SECONDS = 15
 MAX_DETAIL = 500
+AUTH_FAILED_STATUS = 'AUTH_FAILED'  # not a job status: the answer while this worker's token is refused (WM-PA-5)
 MAX_UPLOAD_BYTES = 1024 * 1024 * 1024  # a 1080p PNG is a few MB; bounds the in-memory copy
 
 
@@ -52,12 +53,20 @@ def _url(path: str) -> str:
 
 
 def get_job_assignment(job_id: int) -> Optional[Tuple[str, Optional[int]]]:
-    """``(status, assigned_worker_id)`` of a job, or None on any failure."""
+    """``(status, assigned_worker_id)`` of a job, or None on any failure.
+
+    After an authentication failure (WM-PA-5) the answer is ``(AUTH_FAILED_STATUS, None)``: not a
+    RENDERING status, so the Blender loop and the Unreal cancel watcher stop their render as a take-back
+    does (nothing is reported: the upload would fail too). Checked again after the request, which
+    may itself have been the refused call.
+    """
+    if is_auth_failed():
+        return AUTH_FAILED_STATUS, None
     try:
         response = get_session().request('get', _url(f"jobs/{int(job_id)}/"), headers=get_auth_headers(),
                                          timeout=ASSIGNMENT_TIMEOUT_SECONDS)
         if handle_auth_response(response) or response.status_code != 200:
-            return None
+            return (AUTH_FAILED_STATUS, None) if is_auth_failed() else None
         data = response.json()
         status = data.get('status')
         worker = data.get('assigned_worker')

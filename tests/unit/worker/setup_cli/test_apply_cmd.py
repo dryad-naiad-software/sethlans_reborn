@@ -20,46 +20,13 @@ import pytest
 
 from sethlans_worker_agent import config_compute, config_store, enrollment_client, setup_cli, unreal_switch
 from sethlans_worker_agent.cards.in_use import record_of
-from sethlans_worker_agent.setup_cli import apply_cmd, cards_cmd, enroll, stdio
+from sethlans_worker_agent.setup_cli import apply_cmd, stdio
 from sethlans_worker_agent.setup_cli.stdio import CliError
-from sethlans_worker_agent.web_ui import auth, password_hash
-from tests.unit.worker._card_choice import KEY_XT_03, KEY_XT_23, inv, xt_03, xt_23
+from tests.unit.worker._card_choice import KEY_XT_03, KEY_XT_23, xt_23
 
-PASSWORD = 'correct-horse-battery'
-KEY = 'QX7M-4F9K-2PBR-N8TW'
-MANAGER_ID = '00000000-0000-0000-0000-000000000042'
-FINGERPRINT = 'ab' * 32
-ENROLL_PAIRS = [('manager.api_token', 'token-from-the-manager'), ('manager.cert_fingerprint', FINGERPRINT),
-                ('manager.manager_id', MANAGER_ID), ('manager.host', 'manager.example'), ('manager.port', 8080)]
-
-
-def _request(**changes):
-    value = {'compute': 'gpu', 'cards': ['0000:23:00.0'], 'combine': False, 'unreal_enabled': True,
-             'ui_password': PASSWORD, 'manager_url': 'https://manager.example:8080', 'enrollment_key': KEY,
-             'manager_name': 'Studio'}
-    value.update(changes)
-    return {name: field for name, field in value.items() if field is not _DROP}
-
-
-_DROP = object()
-
-
-@pytest.fixture
-def world(monkeypatch, mocker):
-    """The collaborators of ``apply_cmd.run``; returns the mocks a test inspects."""
-    monkeypatch.delenv(unreal_switch.ENV_VAR, raising=False)
-    monkeypatch.setattr(apply_cmd.socket, 'gethostname', lambda: 'render-node')
-    monkeypatch.setattr(apply_cmd.time, 'sleep', lambda seconds: None)  # the token save's back-off never sleeps
-    monkeypatch.setattr(cards_cmd, 'probe', lambda: inv(xt_03(), xt_23()))
-    monkeypatch.setattr(password_hash, 'make', lambda password: 'HASH-OF-NEW')
-    mocks = mocker.MagicMock()
-    mocks.current_hash = mocker.patch.object(auth, 'current_hash', return_value='STORED-HASH')
-    mocks.set_many = mocker.patch.object(config_store, 'set_many')
-    mocks.clear_cache = mocker.patch.object(auth, 'clear_cache')
-    mocks.enroll = mocker.patch.object(enroll, 'enroll_pairs', return_value=(
-        {'api_token': 'token-from-the-manager', 'cert_fingerprint': FINGERPRINT, 'manager_id': MANAGER_ID},
-        list(ENROLL_PAIRS)))
-    return mocks
+from ._apply_world import (  # noqa: F401 - the shared constants and request builder
+    ENROLL_PAIRS, FINGERPRINT, KEY, MANAGER_ID, PASSWORD, _DROP, _request,
+)
 
 
 class TestSuccess:

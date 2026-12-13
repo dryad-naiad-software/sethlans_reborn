@@ -28,7 +28,7 @@ from typing import Optional
 
 from shared.worker_identity import is_canonical_uuid, request_from, seq_is_valid
 from shared.worker_names import is_clean_name
-from sethlans_worker_agent import config_store
+from sethlans_worker_agent import config_store, manager_state
 from sethlans_worker_agent.identity import name_request, snapshot
 
 logger = logging.getLogger(__name__)
@@ -120,10 +120,14 @@ def _save(pairs: list, expect=None) -> bool:
 
 
 def handle_answer(answer) -> None:
-    """Store what a heartbeat answer says about this worker's uuid, name and name request."""
+    """Store what a heartbeat answer says about this worker's uuid, name and name request.
+
+    Also takes the manager's view of the worker (approval, disabled) for the worker page (WM-PA-4).
+    """
     global _last_result
     if not isinstance(answer, dict):
         return
+    manager_state.update_from_answer(answer)
     result = _result_of(answer)
     if result is not None:
         with _lock:

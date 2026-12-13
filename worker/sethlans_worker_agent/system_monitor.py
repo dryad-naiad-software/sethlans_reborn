@@ -127,7 +127,7 @@ def reported_blender_versions():
     return _answered_blenders
 
 
-def report_new_installs(is_busy=False, active_jobs=None):
+def report_new_installs(is_busy=False, active_jobs=None, hold=None):
     """Send a heartbeat now when an installed Blender is not yet known to the manager (#400).
 
     The poll leaves such a version out (``reported_blender_versions``), so an install in this loop
@@ -141,7 +141,7 @@ def report_new_installs(is_busy=False, active_jobs=None):
     if not new:
         return False
     logger.info(f"Telling the manager about newly installed Blender {', '.join(sorted(new))} before polling.")
-    send_heartbeat(is_busy=is_busy, active_jobs=active_jobs)
+    send_heartbeat(is_busy=is_busy, active_jobs=active_jobs, hold=hold)
     return True
 
 
@@ -182,18 +182,14 @@ def _log_versions_not_ready():
         )
 
 
-def register_with_manager():
+def register_with_manager(hold=None):
     """
     Register with the manager via an authenticated heartbeat.
 
-    This function assumes enrollment has already persisted an API
-    token to the config store. If the token is missing, registration
-    fails; ``agent.py`` waits in ``enrollment_start.wait_until_enrolled``
-    before it gets here.
-
-    After the first successful heartbeat, downloads ALL required
-    Blender versions before allowing the worker to poll for jobs
-    (P2-F4).
+    Assumes enrollment already saved an API token (``agent.py`` waits in
+    ``enrollment_start.wait_until_enrolled``); without one registration fails.
+    ``hold`` is the current hold (WM-PA-2). After the first successful
+    heartbeat, downloads ALL required Blender versions before polling (P2-F4).
 
     Returns:
         int or None: The worker ID, or None on failure.
@@ -212,6 +208,7 @@ def register_with_manager():
     payload['ui_cert_fingerprint'] = _get_ui_cert_fingerprint()
     payload['status'] = 'IDLE'
     payload['worker_boot_id'] = boot_id.BOOT_ID
+    payload['hold'] = hold  # WM-PA-2: a worker that starts paused is held from its first report
     _add_unreal_payload(payload)
     card_payload.add_to(payload)  # FR-CR-1; display data only, never raises
     identity_heartbeat.add_to(payload, registration=True)  # WM-ID-4 machine id, WM-NM-5 name request; never raises
@@ -244,7 +241,7 @@ def register_with_manager():
     return WORKER_ID
 
 
-def send_heartbeat(is_busy=False, active_jobs=None):
+def send_heartbeat(is_busy=False, active_jobs=None, hold=None):
     """
     Sends a periodic heartbeat to the manager using auth headers.
 
@@ -257,6 +254,7 @@ def send_heartbeat(is_busy=False, active_jobs=None):
     Args:
         is_busy: True if the worker is currently rendering.
         active_jobs: Dict of active jobs for in-use version checks.
+        hold: why no jobs are taken (paused, outside_hours, in_use) or None (WM-PA-2).
     """
     global _versions_ready
     if not WORKER_ID:
@@ -269,6 +267,7 @@ def send_heartbeat(is_busy=False, active_jobs=None):
     payload['ui_cert_fingerprint'] = _get_ui_cert_fingerprint()
     payload['status'] = 'RENDERING' if is_busy else 'IDLE'
     payload['worker_boot_id'] = boot_id.BOOT_ID  # live reconciliation needs it (#247)
+    payload['hold'] = hold  # WM-PA-2: the pass's verdict, null when nothing holds the worker
 
     # Include schedule config in heartbeat (FR-10a).
     schedule_cfg = config.get_schedule_config()

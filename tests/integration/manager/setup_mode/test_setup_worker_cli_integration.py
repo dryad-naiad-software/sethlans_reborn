@@ -144,6 +144,8 @@ class TestSetupWorkerCliIntegration:
         finish = saved.json()
         assert finish['restarting'] is False and finish['url'] is None
         # A new key-enrolled worker waits for the admin's approval (WM-ENR-2).
+        code = finish['worker'].pop('verify_code')  # WM-ID-5: the pending worker's code reaches the finish info
+        assert len(code) == 8 and code.isalnum() and code == code.upper()
         assert finish['worker'] == {'enrolled': True, 'kept_enrollment': False, 'manager_url': url,
                                     'manager_id': MANAGER_ID, 'manager_name': MANAGER_NAME,
                                     'cert_fingerprint': tls_manager.fingerprint, 'status': 'pending'}
