@@ -105,7 +105,7 @@ class TestLoopWithoutSetupGate:
 
         agent_module._run_loop_iteration(worker_id=1)
 
-        heartbeat.assert_called_once_with(is_busy=False, active_jobs={})
+        heartbeat.assert_called_once_with(is_busy=False, active_jobs={}, hold=None)
         downloads.assert_called_once_with()
         claim.assert_called_once_with(1)
 

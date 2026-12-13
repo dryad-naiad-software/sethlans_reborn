@@ -123,7 +123,30 @@
       <tr><th>Worker ID</th><td id="w-id"></td></tr>
       <tr><th>Registration</th><td id="w-reg"></td></tr>
       <tr><th>Manager</th><td id="w-manager"></td></tr>
-      <tr><th>Status</th><td id="w-paused"></td></tr>
+      <tr><th>Name</th><td>
+        <span id="w-name"></span>
+        <button class="btn btn-secondary" id="btn-rename" onclick="openRename()">Rename</button>
+        <div id="w-renaming" class="gc-msg status-warn" style="display:none"></div>
+        <div id="w-name-result" class="gc-msg" style="display:none"></div>
+        <form id="rename-form" style="display:none" onsubmit="saveRename(); return false;">
+          <label for="rename-input">New name</label>
+          <input type="text" id="rename-input" maxlength="63" autocomplete="off" />
+          <button type="submit" class="btn btn-ok" id="rename-save">Save</button>
+          <button type="button" class="btn btn-secondary" onclick="closeRename()">Cancel</button>
+          <div id="rename-error" class="gc-msg status-err" role="alert"></div>
+        </form>
+      </td></tr>
+      <tr><th>Status</th><td>
+        <span id="w-paused"></span>
+        <button class="btn btn-secondary" id="btn-pause" onclick="pauseWorker()">Pause</button>
+        <button class="btn btn-secondary" id="btn-resume" onclick="resumeWorker()">Resume</button>
+        <div id="w-pause-error" class="gc-msg status-err" role="alert"></div>
+      </td></tr>
+      <tr id="w-mgr-row" style="display:none"><th>Manager state</th><td>
+        <div id="w-mgr-state"></div>
+        <div id="w-verify" style="display:none"><strong>Verify code: <span id="w-verify-code" class="mono"></span></strong>
+          <div class="gc-msg">Compare it with the code on the manager's Workers page.</div></div>
+      </td></tr>
     </table>
   </div>
   <div class="card">
@@ -276,6 +299,8 @@
       pausedEl.appendChild(createEl('span', 'ACTIVE', 'badge badge-active'));
     }
 
+    updateManagement(w);
+
     var hw = data.hardware || {};
     setText('hw-cpu', hw.cpu_threads);
 
@@ -356,6 +381,7 @@
       .then(function(r) { return r.json(); })
       .then(updateDashboard)
       .catch(function(err) {
+        focusNext = null;
         var banner = document.getElementById('error-banner');
         banner.textContent = 'Connection lost: ' + err.message;
         banner.style.display = 'block';
@@ -406,6 +432,89 @@
     }).catch(function(err) { errEl.textContent = err.message; });
   }
   window.setNewPassword = setNewPassword;
+
+  // --- Pause, rename and the manager state (every server text goes in with textContent) ---
+  var NAME_RESULT_TEXT = {
+    applied: 'The manager accepted the new name.',
+    taken: 'The manager refused the name: another worker already has it.',
+    invalid: 'The manager refused the name: it is not valid.',
+    stale: 'The name request was out of date and was ignored.'
+  };
+
+  var focusNext = null;  // the counterpart button to focus once the poll has swapped Pause and Resume
+
+  function updateManagement(w) {
+    document.getElementById('w-name').textContent = w.worker_name || w.hostname || '';
+    var ren = document.getElementById('w-renaming');
+    ren.textContent = w.renaming_to ? 'Renaming to ' + w.renaming_to : '';
+    ren.style.display = w.renaming_to ? '' : 'none';
+    var res = document.getElementById('w-name-result');
+    var text = w.name_result && !w.renaming_to ? (NAME_RESULT_TEXT[w.name_result.result] || '') : '';
+    res.textContent = text;
+    res.className = 'gc-msg ' + (w.name_result && w.name_result.result === 'applied' ? 'status-ok' : 'status-err');
+    res.style.display = text ? '' : 'none';
+    var pb = document.getElementById('btn-pause'), rb = document.getElementById('btn-resume');
+    pb.style.display = w.paused ? 'none' : '';
+    rb.style.display = w.paused ? '' : 'none';
+    if (focusNext && focusNext.offsetParent !== null) { focusNext.focus(); focusNext = null; }
+    var state = w.manager_state_text;
+    document.getElementById('w-mgr-row').style.display = state ? '' : 'none';
+    document.getElementById('w-mgr-state').textContent = state || '';
+    var pending = w.manager_state === 'pending' && !!w.verify_code;
+    document.getElementById('w-verify').style.display = pending ? '' : 'none';
+    document.getElementById('w-verify-code').textContent = pending ? w.verify_code : '';
+  }
+
+  // POST a password-gated control action; onOk(answer) on 2xx, else the error text goes to errEl.
+  function controlPost(path, body, errEl, failText, onOk, btn) {
+    focusNext = null;
+    var password = getPassword();
+    if (!password) return;
+    errEl.textContent = '';
+    if (btn) btn.disabled = true;
+    fetch('/api/control/' + path, {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + password, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    }).then(function(r) {
+      return r.json().catch(function() { return {}; }).then(function(d) {
+        if (btn) btn.disabled = false;
+        if (r.ok) { onOk(d); pollStatus(); return; }
+        if (r.status === 401) { sessionStorage.removeItem('workerUIPassword'); errEl.textContent = 'Wrong password. Try again.'; return; }
+        errEl.textContent = d.error || failText;
+      });
+    }).catch(function(err) { if (btn) btn.disabled = false; errEl.textContent = err.message; });
+  }
+
+  function pauseWorker() {
+    controlPost('pause', {}, document.getElementById('w-pause-error'), 'The pause could not be saved.',
+      function() { focusNext = document.getElementById('btn-resume'); }, document.getElementById('btn-pause'));
+  }
+  window.pauseWorker = pauseWorker;
+  function resumeWorker() {
+    controlPost('resume', {}, document.getElementById('w-pause-error'), 'The resume could not be saved.',
+      function() { focusNext = document.getElementById('btn-pause'); }, document.getElementById('btn-resume'));
+  }
+  window.resumeWorker = resumeWorker;
+
+  function openRename() {
+    document.getElementById('rename-form').style.display = '';
+    document.getElementById('rename-input').value = document.getElementById('w-name').textContent;
+    document.getElementById('rename-input').focus();
+  }
+  window.openRename = openRename;
+  function closeRename() {
+    document.getElementById('rename-form').style.display = 'none';
+    document.getElementById('rename-error').textContent = '';
+    document.getElementById('btn-rename').focus();
+  }
+  window.closeRename = closeRename;
+  function saveRename() {
+    controlPost('rename', { name: document.getElementById('rename-input').value },
+      document.getElementById('rename-error'), 'The name could not be saved.',
+      closeRename, document.getElementById('rename-save'));
+  }
+  window.saveRename = saveRename;
 
   function getPassword() {
     var pw = sessionStorage.getItem('workerUIPassword');

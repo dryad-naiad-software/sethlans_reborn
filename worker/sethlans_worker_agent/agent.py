@@ -88,6 +88,9 @@ def main(argv=None):
     # in enrollment_start for wait_until_enrolled, so no child inherits it.
     from sethlans_worker_agent import enrollment_start
     enrollment_start.take_key()
+    # The saved Pause (WM-PA-1) is in effect before the worker page starts and before the first poll.
+    from sethlans_worker_agent import worker_pause
+    worker_pause.restore()
 
     signal.signal(signal.SIGINT, _shutdown_handler)
     signal.signal(signal.SIGTERM, _shutdown_handler)

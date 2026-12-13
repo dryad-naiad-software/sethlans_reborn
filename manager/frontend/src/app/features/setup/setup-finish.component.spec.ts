@@ -58,6 +58,45 @@ describe('SetupFinishComponent', () => {
     expect(assign).not.toHaveBeenCalled();
   });
 
+  function workerInfo(status: string | null, verify_code?: string): FinishInfo {
+    return finishInfo({
+      mode: 'worker', restarting: false, first_admin: null,
+      worker: { enrolled: true, kept_enrollment: false, manager_url: 'https://studio.local:8080',
+        manager_id: 'a1b2', manager_name: 'Studio manager', cert_fingerprint: 'AB:CD:EF',
+        status, ...(verify_code ? { verify_code } : {}) },
+    });
+  }
+
+  /** WM-ID-5, WM-PA-4: pending with a code shows the waiting line, the code and the hint. */
+  it('WM-ID-5 pending with a verify code shows the line, the code and the hint', () => {
+    start(workerInfo('pending', 'K7M2Q9XA'));
+
+    expect(text()).toContain('Waiting for approval on the manager.');
+    expect(text()).not.toContain('Status pending');
+    expect(text()).toContain('Verify code: K7M2Q9XA');
+    expect(text()).toContain("Compare it with the code on the manager's Workers page before you accept this worker.");
+  });
+
+  /** WM-ID-5: a missing code means no code line. */
+  it('WM-ID-5 pending without a verify code shows only the waiting line', () => {
+    start(workerInfo('pending'));
+
+    expect(text()).toContain('Waiting for approval on the manager.');
+    expect(text()).not.toContain('Status pending');
+    expect(text()).not.toContain('Verify code');
+    expect(text()).not.toContain('Compare it with the code');
+  });
+
+  /** WM-ID-5: an accepted worker is not waiting. */
+  it('WM-ID-5 accepted shows neither the waiting line nor a code', () => {
+    start(workerInfo('accepted'));
+
+    expect(text()).not.toContain('Waiting for approval');
+    expect(text()).toContain('Status');
+    expect(text()).toContain('accepted');
+    expect(text()).not.toContain('Verify code');
+  });
+
   /** FR-WZ-8: same address, restarting until the manager answers with a new boot_id, then /login/. */
   it('waits for the manager and opens /login/', fakeAsync(() => {
     const replies: Observable<SetupHealth>[] = [

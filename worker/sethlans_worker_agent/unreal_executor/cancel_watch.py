@@ -7,8 +7,9 @@ Cancel watcher of an Unreal job (Unreal foundation FR-UE-3; Conc M6, L5).
 ``CancelCause`` is a ``threading.Event`` plus a cause recorded
 **first-writer-wins** under a leaf lock: ``'canceled'`` (the job's status
 is ``CANCELED``), ``'reassigned'`` (status not ``RENDERING`` or another
-assignee) or ``'shutdown'`` (``ctx.shutdown_event``). It has ``is_set()``,
-so it doubles as the ``Abort.cancel`` of the archive pipeline.
+assignee; also the ``AUTH_FAILED`` answer while the worker's token is
+refused, WM-PA-5) or ``'shutdown'`` (``ctx.shutdown_event``). It has
+``is_set()``, so it doubles as the ``Abort.cancel`` of the archive pipeline.
 
 ``CancelWatcher`` is a **daemon** thread ``unreal-cancel-<job_id>`` that
 loops on ``stop_event.wait(CANCEL_POLL_SECONDS)`` and calls

@@ -160,6 +160,11 @@ def check_manager(job_id, process, job_data) -> Optional[str]:
         logger.warning("[Job %s] Cancellation received.", job_id)
         terminate_process_tree(process.pid, job_id)
         return CANCELED
+    if status == api_extras.AUTH_FAILED_STATUS:
+        logger.warning("[Job %s] The manager refused this worker's token: stopping the Blender render "
+                       "without reporting it.", job_id)
+        _stop(process, job_id, job_data, NOT_ASSIGNED)
+        return NOT_ASSIGNED
     own = system_monitor.WORKER_ID
     if status == 'RENDERING' and (worker is None or own is None or worker == own):
         return None

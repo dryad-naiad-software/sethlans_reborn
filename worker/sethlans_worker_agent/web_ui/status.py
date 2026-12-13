@@ -15,6 +15,7 @@ convention documented in job_processor.py:
 import logging
 
 from sethlans_worker_agent import config, job_processor, blender_executor
+from sethlans_worker_agent.web_ui import worker_view
 from sethlans_worker_agent.web_ui.auth import is_password_configured
 from sethlans_worker_agent.hardware_detection import (
     HOSTNAME, OS_INFO, current_ip_address,
@@ -122,6 +123,7 @@ def get_status_snapshot():
             'manager_url': config.MANAGER_API_URL,
             'paused': paused,
             'password_configured': is_password_configured(),
+            **worker_view.fields(),  # name, renaming_to, name_result, manager state, verify code
         },
         'hardware': {
             'gpus': gpu_list,

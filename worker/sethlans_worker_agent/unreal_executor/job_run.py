@@ -55,7 +55,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from sethlans_worker_agent import config_unreal
+from sethlans_worker_agent import api_auth, config_unreal
 from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED, JobStop
 from sethlans_worker_agent.project_archive.abort import NEVER, Abort
 from sethlans_worker_agent.project_archive.errors import CacheUnavailableError
@@ -257,7 +257,10 @@ class JobRun:
                 outcome = self._attempt()
             finally:
                 outcome, integrity_ok = self._confirm_and_finish(outcome)
-            memory_report.send(self)  # FR-MT-S-4: before the completion call, on every end path
+            if self.cancel.cause == 'reassigned' and api_auth.is_auth_failed():
+                logger.debug("Unreal job %s: the token is refused; the memory report is not posted.", self.params.job_id)
+            else:
+                memory_report.send(self)  # FR-MT-S-4: before the completion call, on every end path
             delivery = Delivery(self.params, self.deps.delivery, self.summary, self._after_report(), cause=self.cause)
             return delivery.deliver(outcome, integrity_ok)
         finally:

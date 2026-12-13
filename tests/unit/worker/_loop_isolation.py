@@ -20,3 +20,31 @@ def no_unreported_blender_installs(monkeypatch):
     monkeypatch.setattr(system_monitor, '_answered_blenders', frozenset())
     monkeypatch.setattr(system_monitor, '_last_heartbeat_answered', False)
     monkeypatch.setattr(system_monitor, 'tool_manager_instance', types.SimpleNamespace(scan_for_local_blenders=list))
+
+
+@pytest.fixture(autouse=True)
+def quiet_hold_and_manager_state(monkeypatch):
+    """WM-PA-2, WM-PA-4: nothing holds the worker (no real idle or schedule check) and the manager's view is unknown.
+
+    ``hold.verdict`` would run the real idle check on every ``_run_loop_iteration``; the hold tests
+    patch it themselves or call it with their own fakes.
+    """
+    from sethlans_worker_agent import hold, manager_state
+    from sethlans_worker_agent.identity import heartbeat as identity_heartbeat
+    monkeypatch.setattr(hold, 'verdict', lambda: None)
+    manager_state.reset_for_tests()
+    identity_heartbeat._last_result = None
+    yield
+    manager_state.reset_for_tests()
+    identity_heartbeat._last_result = None
+
+
+@pytest.fixture(autouse=True)
+def _reset_api_auth_state():
+    """Reset the api_auth module's threading.Event between tests."""
+    from sethlans_worker_agent import api_auth
+    api_auth._auth_failed.clear()
+    api_auth._refused_token = None
+    yield
+    api_auth._auth_failed.clear()
+    api_auth._refused_token = None

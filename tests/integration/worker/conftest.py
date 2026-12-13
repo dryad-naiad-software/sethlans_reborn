@@ -20,6 +20,21 @@ from tests._scene_cache_state import fresh_volume_ledgers_and_open_scene_gate  #
 from ._health_fixtures import _bring_up_wsgi, _wait_for_bind
 
 
+@pytest.fixture(autouse=True)
+def _reset_worker_page_state(monkeypatch):
+    """WM-PA-4, WM-NM-6: the manager's view and the last name result do not leak between tests."""
+    from sethlans_worker_agent import api_auth, hold, manager_state
+    from sethlans_worker_agent.identity import heartbeat as identity_heartbeat
+    monkeypatch.setattr(hold, 'verdict', lambda: None)  # no integration loop test runs the real idle check
+    manager_state.reset_for_tests()
+    identity_heartbeat._last_result = None
+    api_auth._refused_token = None
+    yield
+    manager_state.reset_for_tests()
+    identity_heartbeat._last_result = None
+    api_auth._refused_token = None
+
+
 @pytest.fixture()
 def tmp_tools_dir(tmp_path):
     """Temporary directory for tool_manager operations."""
@@ -87,7 +102,7 @@ def _reset_job_processor_state():
     should reset _capacity to None in their own teardown; this autouse
     fixture handles the process-global dicts that survive across tests.
     """
-    from sethlans_worker_agent import job_processor
+    from sethlans_worker_agent import job_processor, worker_pause
     from sethlans_worker_agent import blender_stop
     from sethlans_worker_agent import capacity as capacity_module
     from sethlans_worker_agent.capacity import card_check, rebuild
@@ -95,7 +110,7 @@ def _reset_job_processor_state():
         job_processor._active_jobs.clear()
     with job_processor._recent_jobs_lock:
         job_processor._recent_jobs.clear()
-    job_processor._pause_event.clear()
+    worker_pause._event.clear()
     job_processor._capacity = None
     job_processor._last_drift_check_ts = 0.0
     capacity_module.reset_gpu_list_recheck()
@@ -118,7 +133,7 @@ def _reset_job_processor_state():
         job_processor._active_jobs.clear()
     with job_processor._recent_jobs_lock:
         job_processor._recent_jobs.clear()
-    job_processor._pause_event.clear()
+    worker_pause._event.clear()
 
 
 @pytest.fixture(autouse=True)

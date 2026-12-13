@@ -170,6 +170,8 @@ export interface WorkerFinish {
   manager_name: string | null;
   cert_fingerprint: string | null;
   status: string | null;
+  /** 8 Crockford characters; only when the worker enrolled pending, else absent (WM-ID-5). */
+  verify_code?: string;
 }
 
 /** `POST /api/setup/submit/` 200. */

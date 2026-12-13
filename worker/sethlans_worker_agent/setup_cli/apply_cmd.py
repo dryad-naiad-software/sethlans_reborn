@@ -37,8 +37,11 @@ Output::
 
 ``status`` is the enroll answer's ``status`` when the manager sent one
 (worker approval, decision C), else ``null``; without enrollment all but
-``enrolled`` are ``null``. The key and the password are never logged or
-put in an answer.
+``enrolled`` are ``null``. When ``status`` is ``pending`` the answer also has
+``verify_code``: the 8-character code of the newly saved token (WM-ID-5), which
+the admin compares on the manager before Accept; the key is absent otherwise.
+The enrollment key, the token and the password are never logged or put in an
+answer.
 """
 import logging
 import socket
@@ -47,7 +50,7 @@ import time
 from shared.hostnames import clean_hostname
 from shared.worker_identity import request_from
 from sethlans_worker_agent import config_compute, config_store, enrollment_client, unreal_switch
-from sethlans_worker_agent.identity import name_request
+from sethlans_worker_agent.identity import name_request, verify_code
 from sethlans_worker_agent.setup_cli import apply_fields, cards_cmd, enroll
 from sethlans_worker_agent.setup_cli.stdio import CliError, check_fields
 from sethlans_worker_agent.web_ui import auth, password_hash
@@ -186,6 +189,8 @@ def run(request: dict) -> dict:
         _save_enrollment(result, enrollment)
         answer.update(enrolled=True, manager_id=result['manager_id'], manager_name=name,
                       cert_fingerprint=result['cert_fingerprint'], status=result.get('status'))
+        if answer['status'] == 'pending':
+            answer['verify_code'] = verify_code.current_code()  # WM-ID-5: from the token just saved; None if unreadable
         logger.info("Setup: enrolled with manager %s at %s:%d.", answer['manager_id'], manager[0], manager[1])
     _save(pairs, expect, enrolled=manager is not None)
     auth.clear_cache()

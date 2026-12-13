@@ -49,10 +49,13 @@ def test_setup_apply_enrolls_and_saves_with_no_secret_on_the_wire_or_in_the_log(
 
     assert code == 0, (stdout, stderr, cli.log_text())
     # The manager's answer now signs ``status`` (a new worker row is ``pending``, FR-WK-5), plus uuid and name.
-    assert answer == {'enrolled': True, 'manager_id': MANAGER_ID, 'manager_name': 'Studio A',
-                      'cert_fingerprint': tls_manager.fingerprint, 'status': 'pending'}
     saved = json.loads(cli.config_path.read_text(encoding='utf-8'))
     token = saved['manager']['api_token']
+    # WM-ID-5: a pending enrollment's answer carries the code of the token it saved.
+    from sethlans_worker_agent.identity import verify_code
+    assert answer == {'enrolled': True, 'manager_id': MANAGER_ID, 'manager_name': 'Studio A',
+                      'cert_fingerprint': tls_manager.fingerprint, 'status': 'pending',
+                      'verify_code': verify_code.verify_code_for(token, MANAGER_ID)}
     assert Worker.objects.filter(user=Token.objects.get(key=token).user).exists()
     assert (saved['manager']['cert_fingerprint'], saved['manager']['manager_id']) == (tls_manager.fingerprint,
                                                                                       MANAGER_ID)
