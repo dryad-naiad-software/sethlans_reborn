@@ -21,9 +21,10 @@ round it reconciles, re-queues FETCHING rows (left when both result writes of
 a fetch failed; this thread is the only claimer and no fetch runs between
 rounds), fetches every due row one at a time, sweeps, and then
 waits on ``_wake`` for at most 10 minutes; :func:`reconcile_and_wake` (the
-on-commit hook of supported-version changes and of a registration with a new
-platform) and the metadata view set it. The timeout makes the reconcile run
-every 10 minutes, which covers ``check_blender_updates`` (a queryset
+on-commit hook of supported-version changes, an accepted worker's registration
+with a new platform, Accept of a worker with a platform, and the Remove of an
+accepted worker with a platform) and the metadata view set it. The timeout makes
+the reconcile run every 10 minutes, which covers ``check_blender_updates`` (a queryset
 ``update()`` in another process, no signal). Database connections are closed
 around each fetch and on exit, as in ``video_queue._loop``.
 """

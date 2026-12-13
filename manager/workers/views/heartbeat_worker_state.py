@@ -15,6 +15,7 @@ instead of growing ``heartbeat.py``:
   transaction (WM-NM-6), re-reading and locking the Worker row; it holds no
   Job lock (Job, then Worker order).
 * :func:`bind_machine_id` binds the registration heartbeat's machine id to the row (WM-ID-4);
+* :func:`clear_offline` clears ``offline_since`` after the ``last_seen`` save and raises "back online" (WM-AL-3);
 * :func:`save_reported_fields` saves the handler's fields and tells a removed row from a real error;
 * :func:`row_removed_response` is the 401 for a heartbeat whose row was removed
   while it was in flight (WM-GATE-4).
@@ -28,12 +29,14 @@ from rest_framework.response import Response
 
 from shared.worker_identity import is_canonical_uuid
 
-from ..constants_worker import WorkerApproval, WorkerHold
+from ..constants_worker import NotificationKind, WorkerApproval, WorkerHold
 from ..models import Worker
 from ..services.machine_ids import hash_machine_id
 from ..services.name_requests import apply_to_locked, raise_renamed_alert, seq_is_valid
 from ..services.row_locks import lock_own_rows
+from ..services.worker_alerts import raise_worker_alert
 from ..services.worker_names import name_key
+from ..worker_states import eligible_q
 
 logger = logging.getLogger(__name__)
 
@@ -89,6 +92,26 @@ def apply_reported_state(worker, data):
     worker.hold = hold if isinstance(hold, str) and hold in _HOLDS else None
     worker.hostname = data['hostname']
     return ['hold', 'hostname']
+
+
+def clear_offline(worker):
+    """After the ``last_seen`` save: clear ``offline_since``; alert "back online" for an eligible worker (WM-AL-3).
+
+    Its own statement, never part of the ``last_seen`` save.  Pending and
+    disabled workers clear it silently.  A database error is logged and
+    retried by the next heartbeat; it never fails this one.
+    """
+    try:
+        with transaction.atomic():
+            changed = Worker.objects.filter(pk=worker.pk, offline_since__isnull=False).update(offline_since=None)
+            if not changed:
+                return
+            row = Worker.objects.filter(eligible_q(), pk=worker.pk).values('name', 'uuid').first()
+            if row is not None:
+                raise_worker_alert(NotificationKind.WORKER_ONLINE, worker.pk, row['name'], row['uuid'])
+    except DatabaseError:
+        logger.warning("Could not clear offline_since of worker id=%s; the next heartbeat retries.",
+                       worker.pk, exc_info=True)
 
 
 def apply_name_request(worker, data):

@@ -27,6 +27,7 @@ from .views import (
 from .views.enrollment_key_notice import enrollment_key_notice_view
 from .views.manager_defaults import manager_defaults_view
 from .views.manager_summary import manager_summary_view
+from .views.notifications import NotificationViewSet
 from .views.sequence_discoveries import SequenceDiscoveryViewSet
 from .views.sequence_submissions import SequenceSubmissionViewSet
 from .views.sethlans_share import SethlansShareView
@@ -54,6 +55,8 @@ router.register(r'sequence-discoveries', SequenceDiscoveryViewSet, basename='seq
 router.register(r'sequence-submissions', SequenceSubmissionViewSet, basename='sequence-submission')
 # Connected computers of the editor plug-ins (Blender add-on BA-MGR-7, -8).
 router.register(r'client-tokens', ClientTokenViewSet, basename='client-token')
+# Alerts of the worker watch and the heartbeat (worker management WM-AL-4).
+router.register(r'notifications', NotificationViewSet, basename='notification')
 
 urlpatterns = [
     path('stats/', dashboard_stats, name='dashboard-stats'),

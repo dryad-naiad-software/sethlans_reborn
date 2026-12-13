@@ -190,7 +190,7 @@ class TestLegitimateFlowsStillWork:
         )
         assert reg.status_code == 200
         assert 'token' not in reg.data
-        assert reg.data['required_blender_versions']
+        assert 'required_blender_versions' not in reg.data  # still pending (#496)
 
         hb = client.post(
             HEARTBEAT_URL, data={'hostname': 'flow-host'}, format='json',

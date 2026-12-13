@@ -32,19 +32,21 @@ def name_taken(key, pk):
 def raise_renamed_alert(worker, old_name, new_name):
     """Record "<old> renamed itself to <new>", or update the open one (WM-NM-6, WM-AL-1)."""
     link = f'/workers/{worker.uuid}'
-    message = f'{old_name} renamed itself to {new_name}'
     open_alert = Notification.objects.filter(
         worker=worker, kind=NotificationKind.WORKER_RENAMED, acknowledged_at__isnull=True,
     ).order_by('pk').first()
     if open_alert is not None:
         # The open alert keeps its first previous name: it reads "<first> renamed itself to <newest>".
-        message = f'{open_alert.previous_name or old_name} renamed itself to {new_name}'
-        Notification.objects.filter(pk=open_alert.pk).update(worker_name=new_name, message=message, link=link)
-    else:
-        Notification.objects.create(
-            kind=NotificationKind.WORKER_RENAMED, message=message, worker_name=new_name,
-            previous_name=old_name, link=link, worker=worker,
-        )
+        merged = f'{open_alert.previous_name or old_name} renamed itself to {new_name}'
+        # Still open in the predicate: an acknowledge in between must not be reopened by this update.
+        updated = Notification.objects.filter(pk=open_alert.pk, acknowledged_at__isnull=True).update(
+            worker_name=new_name, message=merged, link=link)
+        if updated:
+            return
+    Notification.objects.create(
+        kind=NotificationKind.WORKER_RENAMED, message=f'{old_name} renamed itself to {new_name}', worker_name=new_name,
+        previous_name=old_name, link=link, worker=worker,
+    )
 
 
 def write_name(locked, seq, name):

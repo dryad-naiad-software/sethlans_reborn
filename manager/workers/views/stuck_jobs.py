@@ -14,12 +14,13 @@ import threading
 import time
 from datetime import timedelta
 
-from django.db import OperationalError, transaction
+from django.db import DatabaseError, transaction
 from django.utils import timezone
 
 from ..constants import WORKER_STALENESS_SECONDS
 from ..models import Job, JobStatus
 from ..services.row_locks import lock_own_rows
+from ..services.worker_watch_state import watch_started_at
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +124,8 @@ def requeue_stuck_jobs():
     """Requeue RENDERING jobs assigned to offline workers.
 
     Debounced: runs at most once per _STUCK_CHECK_INTERVAL seconds.
+    While the worker watch runs, a worker counts as offline only when both
+    its ``last_seen`` and the watch's start are older than the staleness.
     Uses select_for_update per job row with re-checks after locking
     to prevent races with concurrent job completion or worker recovery.
 
@@ -139,7 +142,21 @@ def requeue_stuck_jobs():
             return 0
         _last_stuck_check = now_mono
 
-    stale_threshold = timezone.now() - timedelta(seconds=WORKER_STALENESS_SECONDS)
+    return reap_stale_jobs(timezone.now() - timedelta(seconds=WORKER_STALENESS_SECONDS))
+
+
+def reap_stale_jobs(stale_threshold):
+    """Requeue RENDERING jobs of workers silent since ``stale_threshold``; return how many were handled.
+
+    Not debounced: the heartbeat's :func:`requeue_stuck_jobs` and the worker
+    watch's tick (every 30 s) both call it.  While the watch runs, staleness
+    counts from ``max(last_seen, watch_started_at)`` (WM-AL-2): inside the
+    restart grace nothing is requeued.  Each job is re-checked under its own
+    Job lock (``last_seen`` again), so a worker that came back keeps its job.
+    """
+    started_at = watch_started_at()
+    if started_at is not None and started_at >= stale_threshold:
+        return 0
     stuck_jobs = Job.objects.filter(
         status=JobStatus.RENDERING,
         assigned_worker__last_seen__lt=stale_threshold,
@@ -153,10 +170,10 @@ def requeue_stuck_jobs():
                 count += 1
         except Job.DoesNotExist:
             continue
-        except OperationalError:
-            # Issue #225: a lock error on one job must not abort the rest
-            # of the loop, nor fail the heartbeat that called it.  The
-            # job stays RENDERING and is retried on the next pass.
+        except DatabaseError:
+            # Issue #225: a database error (a lock error, a failing row) on one job must not
+            # abort the rest of the loop, nor fail the heartbeat or the watch tick that called
+            # it.  The job stays RENDERING and is retried on the next pass.
             logger.warning(
                 "Stuck-job reaper: database error on job %s; "
                 "skipping it until the next pass.",
