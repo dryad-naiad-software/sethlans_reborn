@@ -58,6 +58,8 @@ export interface SetupAdmin {
 }
 
 export interface SetupWorker {
+  /** The worker's name (WM-NM-3), prefilled by the server. */
+  name: string;
   compute: ComputeMethod;
   /** Ticked card addresses. */
   cards: string[];

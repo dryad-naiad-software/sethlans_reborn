@@ -22,6 +22,14 @@ SUMMARY_KEYS = {
 }
 
 
+@pytest.fixture
+def admin_client(admin_user):
+    """A real session: the summary holds the key and takes a session only (WM-KEY-2)."""
+    client = APIClient()
+    assert client.login(username=admin_user.username, password="testpass123")
+    return client
+
+
 @pytest.fixture(autouse=True)
 def _no_bind_env(monkeypatch):
     """No inherited manager host/port env; tests set them explicitly."""
@@ -65,14 +73,6 @@ class TestManagerSummaryAuth:
         assert "admin_username" in payload
         assert "enrollment_key" in payload
         assert "cert_fingerprint" in payload
-
-    def test_admin_token_auth_allowed(self, admin_user):
-        from rest_framework.authtoken.models import Token
-        token = Token.objects.create(user=admin_user)
-        client = APIClient()
-        client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
-        resp = client.get("/api/manager/summary/")
-        assert resp.status_code == 200
 
 
 class TestManagerSummaryPayload:

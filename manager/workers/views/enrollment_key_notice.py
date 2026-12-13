@@ -9,7 +9,8 @@ The one-time enrollment key notice of the dashboard (setup-rebuild FR-WZ-9).
 while the notice is shown. ``POST`` dismisses it for good
 (``ManagerSettings.enrollment_key_notice_dismissed``) and answers
 ``{"show": false, "enrollment_key": null}``. Staff only and never a
-worker account (``IsAdminNotWorker``, #220), like
+worker account, session only (``IsAdminSession``, #220, WM-ADM-1: the
+answer holds the key, so a staff DRF Token gets 403), like
 ``regenerate_enrollment_key_view``; a key rotation does not show the
 notice again (that view returns the new key itself). Both answers carry
 ``Cache-Control: no-store``. The key is never logged.
@@ -24,7 +25,7 @@ from rest_framework.response import Response
 
 from .. import enrollment_key
 from ..models import ManagerSettings
-from ..permissions import IsAdminNotWorker
+from ..permissions import IsAdminSession
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,7 @@ def _answer(body: dict) -> Response:
     responses={200: _NOTICE, **_COMMON},
     description=(
         "Whether the dashboard shows the one-time enrollment key notice; "
-        "the key in display form while it is shown, else null. Admin-only; "
+        "the key in display form while it is shown, else null. Admin session only; "
         "the response carries `Cache-Control: no-store`."
     ),
 )
@@ -72,7 +73,7 @@ def _answer(body: dict) -> Response:
     ),
 )
 @api_view(["GET", "POST"])
-@permission_classes([IsAdminNotWorker])
+@permission_classes([IsAdminSession])
 def enrollment_key_notice_view(request):
     """GET the notice; POST dismisses it (module doc)."""
     if request.method == "POST":

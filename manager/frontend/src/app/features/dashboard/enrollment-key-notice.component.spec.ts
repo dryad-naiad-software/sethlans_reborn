@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import { provideRouter } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -30,6 +31,7 @@ describe('EnrollmentKeyNoticeComponent', () => {
     await TestBed.configureTestingModule({
       imports: [EnrollmentKeyNoticeComponent],
       providers: [
+        provideRouter([]),
         { provide: AuthService, useValue: auth },
         { provide: EnrollmentKeyNoticeService, useValue: notices },
         { provide: Clipboard, useValue: clipboard },
@@ -97,6 +99,12 @@ describe('EnrollmentKeyNoticeComponent', () => {
       }
     });
   }
+
+  it('WM-KEY-3: links to the Add a worker panel of the Workers page', () => {
+    render(of({ show: true, enrollment_key: KEY }));
+    const link = fixture.nativeElement.querySelector('a.add-worker-link') as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/workers#add-worker');
+  });
 
   /** FR-WZ-9: Dismiss hides the notice for good; a failed dismiss keeps it and says so. */
   const dismissals: [string, Observable<EnrollmentKeyNotice>, boolean][] = [

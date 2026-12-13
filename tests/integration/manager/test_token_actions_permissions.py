@@ -17,7 +17,7 @@ from unittest import mock
 import pytest
 from rest_framework.test import APIClient
 
-from workers.permissions import IsAdminNotWorker
+from workers.permissions import IsAdminSession
 from workers.views.heartbeat import WorkerHeartbeatViewSet
 
 from .token_admin_helpers import (
@@ -188,4 +188,4 @@ class TestTokenActionsDeclareAdminPermission:
     @pytest.mark.parametrize('action_name', TOKEN_ACTIONS)
     def test_action_permission_classes_are_admin_only(self, action_name):
         method = getattr(WorkerHeartbeatViewSet, action_name)
-        assert method.kwargs['permission_classes'] == [IsAdminNotWorker]
+        assert method.kwargs['permission_classes'] == [IsAdminSession]

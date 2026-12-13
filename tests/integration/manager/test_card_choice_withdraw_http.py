@@ -18,7 +18,7 @@ from urllib.parse import urlsplit
 
 import pytest
 from django.contrib.auth import get_user_model
-from rest_framework.authtoken.models import Token
+from django.test import Client
 
 from workers.models import Worker
 from workers.services import card_choice
@@ -31,13 +31,13 @@ def _connect(live_server):
     return http.client.HTTPConnection('127.0.0.1', urlsplit(live_server.url).port, timeout=10)
 
 
-def _request(live_server, method, path, token, payload=None):
+def _request(live_server, method, path, auth, payload=None):
     """Send one request over a socket; return ``(status, parsed body or None)``.
 
     ``http.client`` sends no ``Content-Length`` for a DELETE without a body.
     """
     conn = _connect(live_server)
-    headers = {'Authorization': f'Token {token}'}
+    headers = dict(auth)
     data = None
     if payload is not None:
         data = json.dumps(payload).encode()
@@ -53,8 +53,13 @@ def _request(live_server, method, path, token, payload=None):
 
 @pytest.fixture
 def admin_token(transactional_db):
+    """The admin's session cookie and CSRF header (the admin actions take no DRF Token, WM-ADM-1)."""
     user = get_user_model().objects.create_user(username='http-admin', password='pw-12345678', is_staff=True)
-    return user, Token.objects.create(user=user).key
+    client = Client()
+    assert client.login(username='http-admin', password='pw-12345678')
+    csrf = 'c' * 64
+    cookie = f"sessionid={client.cookies['sessionid'].value}; csrftoken={csrf}"
+    return user, {'Cookie': cookie, 'X-CSRFToken': csrf}
 
 
 @pytest.fixture
@@ -97,7 +102,7 @@ class TestWithdrawOverHttp:
         conn = _connect(live_server)
         try:
             conn.request('POST', url(worker.uuid), body=iter([json.dumps(body()).encode()]),
-                         headers={'Authorization': f'Token {token}', 'Content-Type': 'application/json'},
+                         headers={**token, 'Content-Type': 'application/json'},
                          encode_chunked=True)
             resp = conn.getresponse()
             status, raw = resp.status, resp.read()

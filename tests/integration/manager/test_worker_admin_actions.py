@@ -19,7 +19,7 @@ from workers.constants import WORKER_STALENESS_SECONDS
 from workers.models import Notification, Worker
 
 from .client_token_helpers import bearer, paired_token
-from .token_admin_helpers import HEARTBEAT_URL, session_client
+from .token_admin_helpers import HEARTBEAT_URL, accept_body, session_client
 
 User = get_user_model()
 pytestmark = pytest.mark.django_db
@@ -35,8 +35,18 @@ def _call(client, worker, action):
     """Call ``action`` (``destroy`` is the DELETE on the detail route)."""
     if action == 'destroy':
         return client.delete(_url(worker))
-    body = {'name': 'Renamed'} if action == 'rename' else None
+    body = {'name': 'Renamed'} if action == 'rename' else accept_body(worker) if action == 'accept' else None
     return client.post(_url(worker, action), body, format='json')
+
+
+def _accept(client, worker):
+    """Accept with the worker's current verify code (WM-ID-5)."""
+    return client.post(_url(worker, 'accept'), accept_body(worker), format='json')
+
+
+@pytest.fixture(autouse=True)
+def _manager_id(ready_runtime_state):
+    """The verify code needs the manager id."""
 
 
 @pytest.fixture
@@ -71,7 +81,7 @@ class TestPermissions:
     def test_a_session_without_the_csrf_token_is_refused(self, pending):
         worker, _client = pending
         client = session_client('boss', 'pw-12345', True, enforce_csrf=True)
-        assert client.post(_url(worker, 'accept')).status_code == 403
+        assert client.post(_url(worker, 'accept'), accept_body(worker), format='json').status_code == 403
         worker.refresh_from_db()
         assert worker.approval == 'pending'
 
@@ -88,7 +98,7 @@ class TestAccept:
         """WM-ADM-1, WM-ADM-2: pending becomes accepted, with who and when."""
         worker, _client = pending
 
-        response = admin_client.post(_url(worker, 'accept'))
+        response = _accept(admin_client, worker)
 
         assert response.status_code == 200
         body = response.json()
@@ -99,11 +109,11 @@ class TestAccept:
     def test_an_accepted_worker_is_unchanged(self, pending, admin_client):
         """WM-ADM-2: accepting an accepted worker is 200 with no change."""
         worker, _client = pending
-        admin_client.post(_url(worker, 'accept'))
+        _accept(admin_client, worker)
         worker.refresh_from_db()
         first = worker.accepted_at
 
-        assert admin_client.post(_url(worker, 'accept')).status_code == 200
+        assert _accept(admin_client, worker).status_code == 200
 
         worker.refresh_from_db()
         assert worker.accepted_at == first
@@ -113,7 +123,7 @@ class TestAccept:
         worker, _client = pending
         admin_client.post(_url(worker, 'disable'))
 
-        admin_client.post(_url(worker, 'accept'))
+        _accept(admin_client, worker)
 
         worker.refresh_from_db()
         assert (worker.approval, worker.disabled_at is not None) == ('accepted', True)
@@ -129,7 +139,7 @@ class TestQuietOfflineSince:
         worker, _client = pending
         self._stale(worker)
 
-        admin_client.post(_url(worker, 'accept'))
+        _accept(admin_client, worker)
 
         worker.refresh_from_db()
         assert worker.offline_since is not None
@@ -137,13 +147,13 @@ class TestQuietOfflineSince:
 
     def test_accept_leaves_a_fresh_worker_clear(self, pending, admin_client):
         worker, _client = pending
-        admin_client.post(_url(worker, 'accept'))
+        _accept(admin_client, worker)
         worker.refresh_from_db()
         assert worker.offline_since is None
 
     def test_enable_marks_a_stale_worker_offline_quietly(self, pending, admin_client):
         worker, _client = pending
-        admin_client.post(_url(worker, 'accept'))
+        _accept(admin_client, worker)
         admin_client.post(_url(worker, 'disable'))
         self._stale(worker)
 
@@ -159,7 +169,7 @@ class TestQuietOfflineSince:
         admin_client.post(_url(worker, 'disable'))
         self._stale(worker)
 
-        admin_client.post(_url(worker, 'accept'))
+        _accept(admin_client, worker)
 
         worker.refresh_from_db()
         assert worker.offline_since is None

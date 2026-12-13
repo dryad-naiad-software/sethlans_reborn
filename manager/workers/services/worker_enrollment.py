@@ -34,7 +34,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from ..constants_worker import WorkerApproval
-from ..enrollment_key import compute_token_proof
+from ..enrollment_key import compute_token_proof, load_current
 from ..models import Worker
 from .enroll_alerts import raise_waiting_for_approval
 from .worker_matching import (
@@ -76,6 +76,7 @@ class EnrollRequest:
     token_proof: str | None
     message: bytes
     ip: str
+    key: str  # the canonical key the proof was checked against (WM-KEY-1)
 
 
 @dataclass(frozen=True)
@@ -190,7 +191,11 @@ def enroll_worker(user_model, request):
     for _attempt in (0, 1):
         try:
             with transaction.atomic():
-                return _match_and_write(user_model, request)
+                result = _match_and_write(user_model, request)
+                # Last: a key rotated since the proof check rolls the whole write back.
+                if load_current() != request.key:
+                    raise EnrollRefused(403, "Invalid enrollment key.")
+                return result
         except MachineIdTaken:
             logger.info("A machine id was enrolled concurrently; matching again.")
     raise EnrollRefused(409, ALREADY_ENROLLED_DETAIL)

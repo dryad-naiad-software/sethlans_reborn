@@ -12,9 +12,14 @@ import pytest
 from workers.models import Worker
 from workers.services.blender_cache import runner
 
-from .token_admin_helpers import HEARTBEAT_URL
+from .token_admin_helpers import HEARTBEAT_URL, accept_body
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _manager_id(ready_runtime_state):
+    """Accept needs the verify code, which needs the manager id."""
 
 
 @pytest.fixture
@@ -61,7 +66,8 @@ def test_accept_of_a_worker_without_a_platform_waits_for_its_registration(
     Worker.objects.filter(pk=worker.pk).update(approval='pending', blender_platform='')
 
     with django_capture_on_commit_callbacks(execute=True):
-        assert admin_client.post(f'{HEARTBEAT_URL}{worker.uuid}/accept/').status_code == 200
+        accept = admin_client.post(f'{HEARTBEAT_URL}{worker.uuid}/accept/', accept_body(worker), format='json')
+        assert accept.status_code == 200
     assert woken == []
 
     _register(client, django_capture_on_commit_callbacks)
@@ -76,14 +82,14 @@ def test_accept_wakes_the_runner_after_commit(
     url = f'{HEARTBEAT_URL}{worker.uuid}/accept/'
 
     with django_capture_on_commit_callbacks(execute=False) as callbacks:
-        assert admin_client.post(url).status_code == 200
+        assert admin_client.post(url, accept_body(worker), format='json').status_code == 200
     assert woken == []
     for callback in callbacks:
         callback()
     assert woken == [True]
 
     with django_capture_on_commit_callbacks(execute=True):
-        assert admin_client.post(url).status_code == 200
+        assert admin_client.post(url, accept_body(worker), format='json').status_code == 200
     assert woken == [True]
 
 

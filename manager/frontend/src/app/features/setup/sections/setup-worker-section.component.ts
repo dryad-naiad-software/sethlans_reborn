@@ -23,6 +23,11 @@ import { SetupCardsComponent } from './setup-cards.component';
     <section>
       <h2>Worker</h2>
       <app-setup-field-errors [messages]="err('worker')" />
+      <mat-form-field class="full-width">
+        <mat-label>Worker name</mat-label>
+        <input matInput name="worker-name" [(ngModel)]="worker.name" maxlength="63" />
+      </mat-form-field>
+      <app-setup-field-errors [messages]="err('worker.name')" />
       <app-setup-cards [form]="form" [errors]="errors" />
 
       <mat-checkbox class="setup-block" [(ngModel)]="worker.unreal_enabled"

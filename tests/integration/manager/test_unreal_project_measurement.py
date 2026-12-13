@@ -10,6 +10,7 @@ memory test FR-MT-U-1: ``keys`` with their machines replace ``latest``).
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
+from rest_framework.test import APIClient
 
 from workers.models import Job
 
@@ -159,8 +160,10 @@ class TestQueryCounts:
         [result] = machine[1].get(f'{JOBS}{resp.data["id"]}/').data['unreal_machine_results']
         assert result['peak_mb'] == 9000
 
-    def test_blender_lists_are_unchanged(self, admin_client, project):
-        """AC-51: the counts measured on master before chunk 2b (b83dec2) were 1 query each."""
+    def test_blender_lists_are_unchanged(self, admin_user, project):
+        """AC-51: Blender job and project lists and details stay at one query each, whatever Unreal data exists."""
+        admin_client = APIClient()  # forced, not a session: a session adds its own lookups
+        admin_client.force_authenticate(user=admin_user)
         from workers.models import Asset
         blend = Asset.objects.create(name='BlendQ', project=project, blend_file=b'BLENDER-v300')
         job = Job.objects.create(name='BQ1', asset=blend, output_file_pattern='//r/b.png')

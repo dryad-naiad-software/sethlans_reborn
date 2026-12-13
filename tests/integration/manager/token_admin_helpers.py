@@ -33,6 +33,17 @@ def token_key(worker):
     )
 
 
+def accept_body(worker):
+    """Return the Accept body: the verify code the admin would see for *worker* now (WM-ID-5).
+
+    Needs ``runtime_state.manager_id`` (the ``ready_runtime_state`` fixture).
+    """
+    from workers.models import Worker
+    from workers.serializers import WorkerSerializer
+    row = Worker.objects.select_related('user__auth_token').get(pk=worker.pk)
+    return {'verify_code': WorkerSerializer(row).data['verify_code']}
+
+
 def session_client(username, password, is_staff, enforce_csrf=False):
     """Return an APIClient logged in through a real Django session.
 

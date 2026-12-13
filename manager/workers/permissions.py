@@ -11,11 +11,13 @@ Custom permission classes for the Sethlans manager API.
 - NotPendingWorker: anyone authenticated except a worker waiting for approval.
 - IsAdminOrWorkerReadOnly: full access for admins, read-only for accepted workers.
 - IsAdminNotWorker: staff users that are not worker agents (issue #220).
+- IsAdminSession: IsAdminNotWorker, and only for a caller authenticated by a session (WM-ADM-1).
 - HeartbeatViewSetPermission: viewset-level permission for the heartbeat
   viewset (``list`` admin-only, everything else authenticated).
 - IsAuthenticatedNonWorker: any authenticated caller except a worker agent.
 """
 
+from rest_framework.authentication import SessionAuthentication
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import (
     BasePermission,
@@ -130,13 +132,32 @@ class IsAdminNotWorker(BasePermission):
         )
 
 
+class IsAdminSession(IsAdminNotWorker):
+    """
+    A staff user authenticated by a session, and by nothing else (WM-ADM-1).
+
+    A request authenticated by ``TokenAuthentication`` (or a client token)
+    skips the CSRF check of session authentication, so a staff user's own
+    token must not reach the admin actions of the worker pages or the
+    enrollment key.  The session is required positively: only a
+    ``SessionAuthentication`` that succeeded passes.  Anonymous callers
+    stay 401 (no authenticator), token callers are refused.
+    """
+
+    def has_permission(self, request, view):
+        return (
+            isinstance(request.successful_authenticator, SessionAuthentication)
+            and super().has_permission(request, view)
+        )
+
+
 class HeartbeatViewSetPermission(BasePermission):
     """
     Viewset-level permission for ``WorkerHeartbeatViewSet``.
 
     ``destroy`` (Remove, WM-ADM-1) is admin-only too.  ``list`` (``GET /api/heartbeat/``) exposes every worker's IP, OS,
-    UI URL, UI cert fingerprint and schedule, so it is admin-only
-    (``IsAdminNotWorker``).  Every other action needs an authenticated
+    UI URL, UI cert fingerprint and schedule, so both are admin-session-only
+    (``IsAdminSession``).  Every other action needs an authenticated
     caller; ``create`` and ``yield-event`` then bind to the caller's own
     worker in the view, and the token actions declare their own
     ``permission_classes`` on ``@action``.
@@ -150,7 +171,7 @@ class HeartbeatViewSetPermission(BasePermission):
 
     def has_permission(self, request, view):
         if getattr(view, 'action', None) in self.ADMIN_ACTIONS:
-            return IsAdminNotWorker().has_permission(request, view)
+            return IsAdminSession().has_permission(request, view)
         return IsAuthenticated().has_permission(request, view)
 
 

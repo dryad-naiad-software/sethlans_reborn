@@ -10,6 +10,7 @@ import { MatSidenavModule } from '@angular/material/sidenav';
 import { MatListModule } from '@angular/material/list';
 import { MatIconModule } from '@angular/material/icon';
 import { MatButtonModule } from '@angular/material/button';
+import { NotificationBellComponent } from './notification-bell.component';
 import { AuthService } from '../core/services/auth.service';
 
 @Component({
@@ -25,6 +26,7 @@ import { AuthService } from '../core/services/auth.service';
     MatListModule,
     MatIconModule,
     MatButtonModule,
+    NotificationBellComponent,
   ],
   template: `
     <mat-toolbar color="primary">
@@ -34,6 +36,7 @@ import { AuthService } from '../core/services/auth.service';
       <span>Sethlans Manager</span>
       <span class="toolbar-spacer"></span>
       @if (authService.isAuthenticated$ | async) {
+        <app-notification-bell />
         <button mat-icon-button (click)="onLogout()" aria-label="Logout">
           <mat-icon>logout</mat-icon>
         </button>

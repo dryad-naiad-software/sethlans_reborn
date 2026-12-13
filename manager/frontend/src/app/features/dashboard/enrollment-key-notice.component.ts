@@ -6,6 +6,7 @@ import { Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { RouterLink } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subscription } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
@@ -19,7 +20,7 @@ import { EnrollmentKeyNoticeService } from '../../core/services/enrollment-key-n
 @Component({
   selector: 'app-enrollment-key-notice',
   standalone: true,
-  imports: [MatButtonModule, MatCardModule],
+  imports: [MatButtonModule, MatCardModule, RouterLink],
   template: `
     @if (key) {
       <mat-card class="notice">
@@ -33,6 +34,7 @@ import { EnrollmentKeyNoticeService } from '../../core/services/enrollment-key-n
         </mat-card-content>
         <mat-card-actions>
           <button mat-button type="button" (click)="copy()">{{ copied ? 'Copied' : 'Copy' }}</button>
+          <a mat-button class="add-worker-link" routerLink="/workers" fragment="add-worker">Add a worker</a>
           <button mat-button type="button" (click)="dismiss()" [disabled]="dismissing">Dismiss</button>
         </mat-card-actions>
       </mat-card>

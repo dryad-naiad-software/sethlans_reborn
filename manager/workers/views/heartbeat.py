@@ -6,7 +6,7 @@ Worker heartbeat endpoint.
 
 Heartbeats need a worker token and are bound to the caller's own row;
 listing workers and the token actions are admin-only
-(``IsAdminNotWorker``, issue #220).  All enrollment-key handling has been
+(``IsAdminSession``, issue #220, WM-ADM-1).  All enrollment-key handling has been
 removed from this file — new workers must hit ``POST /api/enroll/``
 first to obtain a token (enrollment creates the ``User``, ``Token`` and
 ``Worker`` row), then call this endpoint on subsequent heartbeats.  A
@@ -102,7 +102,7 @@ class WorkerHeartbeatViewSet(
     worker token and binds to the caller's own worker (issue #215, see
     ``heartbeat_auth``); ``yield-event`` checks worker ownership in its
     mixin; ``list`` and the admin token actions (revoke/force re-enroll)
-    require ``IsAdminNotWorker`` (issue #220).  Every per-worker route
+    require ``IsAdminSession`` (issue #220, WM-ADM-1).  Every per-worker route
     takes the worker's ``uuid`` (WM-NM-1).
     """
 

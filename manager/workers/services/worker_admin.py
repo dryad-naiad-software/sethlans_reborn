@@ -18,14 +18,17 @@ a plain worker user *before* the delete, deletes the worker and then the
 user (only its tokens when it is not a plain worker user).
 """
 
+import hmac
 import logging
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.db import IntegrityError, transaction
+from django.db import DatabaseError, IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework.authtoken.models import Token
+
+from sethlans_manager import runtime_state
 
 from ..constants import WORKER_STALENESS_SECONDS
 from ..constants_worker import TAKEN_BACK_DISABLED, TAKEN_BACK_REMOVED, NotificationKind, WorkerApproval
@@ -38,18 +41,28 @@ from . import worker_reconcile
 from .blender_cache import runner as blender_cache_runner
 from .machine_test_disable import cancel_pilots_of
 from .row_locks import lock_own_rows
+from .verify_code import verify_code_for
 from .worker_names import NAME_RULE_MESSAGE, clean_worker_name, name_key
 
 logger = logging.getLogger(__name__)
 
 NAME_TAKEN_DETAIL = "Another worker already uses this name."
 ENABLED_AGAIN_DETAIL = "This worker was enabled again; try Remove again."
+CODE_CHANGED_DETAIL = "The verify code changed. Compare the code on the worker again, then accept."
 
 
 class EnabledAgain(Exception):
     """Remove found the worker enabled again after its Disable (the caller answers 409)."""
 
     def __init__(self, detail=ENABLED_AGAIN_DETAIL):
+        super().__init__(detail)
+        self.detail = detail
+
+
+class CodeChanged(Exception):
+    """Accept carried a verify code that is not the row's current one (the caller answers 409)."""
+
+    def __init__(self, detail=CODE_CHANGED_DETAIL):
         super().__init__(detail)
         self.detail = detail
 
@@ -79,12 +92,40 @@ def _mark_offline_quietly(pk, now):
     ).update(offline_since=now)
 
 
-def accept(pk, admin):
-    """Accept a pending worker; an accepted one is unchanged."""
+def _current_verify_code(worker):
+    """The verify code of the worker's token as it is now (a fresh query under the row lock)."""
+    key = Token.objects.filter(user_id=worker.user_id).values_list('key', flat=True).first()
+    return verify_code_for(key, runtime_state.manager_id)
+
+
+def _accept_pending(pk, admin, verify_code, now):
+    """Accept a pending row under its lock when its current code is ``verify_code``; return changed (0 or 1).
+
+    Raises :class:`CodeChanged` otherwise (WM-ID-5).  Lock order: the Worker row, then a plain Token read.
+    """
+    with transaction.atomic():
+        locked = lock_own_rows(Worker.objects).filter(pk=pk).first()
+        if locked is None or locked.approval != WorkerApproval.PENDING:
+            return 0
+        current = _current_verify_code(locked)
+        if current is None or not hmac.compare_digest(current.encode(), verify_code.encode()):
+            raise CodeChanged()
+        return Worker.objects.filter(pk=pk).update(
+            approval=WorkerApproval.ACCEPTED, accepted_at=now, accepted_by=admin,
+        )
+
+
+def accept(pk, admin, verify_code):
+    """Accept a pending worker whose current verify code is ``verify_code``; an accepted one is unchanged.
+
+    The code is compared only for a pending row (WM-ADM-1, WM-ID-5): it guards the
+    approval, which an accepted row does not need again.
+
+    Raises:
+        CodeChanged: the row's current code differs (it was enrolled again since the admin looked).
+    """
     now = timezone.now()
-    changed = Worker.objects.filter(pk=pk, approval=WorkerApproval.PENDING).update(
-        approval=WorkerApproval.ACCEPTED, accepted_at=now, accepted_by=admin,
-    )
+    changed = _accept_pending(pk, admin, verify_code, now)
     if changed:
         _mark_offline_quietly(pk, now)
     worker = refreshed(pk)
@@ -206,6 +247,32 @@ def remove(pk, admin):
     if _disable_and_take_back(pk, admin, TAKEN_BACK_REMOVED) is None:
         return False
     return _remove_in_transaction(pk)
+
+
+def remove_pending(pk):
+    """Remove a worker that is still waiting for approval (Regenerate's option, WM-ADM-4).
+
+    The lock-then-delete path of Remove: the row is checked again under its lock and left alone
+    when it was accepted meanwhile.  Returns whether it was removed.
+    """
+    return _remove_in_transaction(pk, guard=lambda worker: worker.approval == WorkerApproval.PENDING)
+
+
+def remove_all_pending():
+    """Remove every worker waiting for approval, one transaction each; return the removed pks.
+
+    A database error on one worker is logged (its pk, no key) and skipped, so Regenerate
+    always answers with the new key and the count actually removed.
+    """
+    removed = []
+    pks = Worker.objects.filter(approval=WorkerApproval.PENDING).order_by('pk').values_list('pk', flat=True)
+    for pk in list(pks):
+        try:
+            if remove_pending(pk):
+                removed.append(pk)
+        except DatabaseError:
+            logger.exception("Removing the waiting worker id=%s failed; it stays.", pk)
+    return removed
 
 
 def remove_if_stale_pending(pk, stale_before):

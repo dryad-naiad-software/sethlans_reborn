@@ -27,7 +27,7 @@ def _operation(schema, path, method):
 
 
 class TestActions:
-    @pytest.mark.parametrize('action', ['accept', 'disable', 'enable'])
+    @pytest.mark.parametrize('action', ['disable', 'enable'])
     def test_bodyless_actions_answer_the_worker(self, schema, action):
         """WM-ADM-1: ``request=None`` and 200 ``Worker`` (the answer is the row)."""
         operation = _operation(schema, f'{DETAIL}{action}/', 'post')
@@ -35,6 +35,14 @@ class TestActions:
         assert 'requestBody' not in operation
         assert operation['responses']['200']['content']['application/json']['schema']['$ref'].endswith('/Worker')
         assert {'401', '403', '404'} <= set(operation['responses'])
+
+    def test_accept_takes_a_json_verify_code_and_documents_400_and_409(self, schema):
+        """WM-ADM-1, WM-ID-5: Accept carries the verify code; 400 and 409 are documented."""
+        operation = _operation(schema, f'{DETAIL}accept/', 'post')
+
+        assert list(operation['requestBody']['content']) == ['application/json']
+        assert operation['responses']['200']['content']['application/json']['schema']['$ref'].endswith('/Worker')
+        assert {'200', '400', '401', '403', '404', '409'} <= set(operation['responses'])
 
     def test_rename_takes_a_json_name_and_documents_400_and_409(self, schema):
         """WM-ADM-1: rename takes a JSON name and documents 400 and 409."""

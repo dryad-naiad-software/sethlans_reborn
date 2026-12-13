@@ -75,6 +75,7 @@ def accept_pending_workers(session, base_url):
             continue
         answer = session.post(
             f"{base_url}/api/heartbeat/{worker['uuid']}/accept/", timeout=10,
+            json={"verify_code": worker["verify_code"]},  # the code the admin compares (WM-ID-5)
         )
         assert answer.status_code == 200, (
             f"Accepting worker {worker['uuid']} failed: "
