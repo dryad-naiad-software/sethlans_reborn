@@ -48,7 +48,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
 from sethlans_worker_agent.unreal_executor import queue_prep
-from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
+from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, PROJECT, JobFailure
 from sethlans_worker_agent.unreal_executor.queue_prep import sent_draft_cvars  # re-exported: pieces use it here
 from shared.unreal import shots_result, sound_result
 
@@ -212,13 +212,15 @@ def parse_shots(data: Optional[dict]) -> Discovery:
     if data is None:
         raise JobFailure("Shot discovery wrote no readable result.")
     if data.get('ok') is not True:
-        raise JobFailure(queue_prep.sanitize(data.get('error') or 'Shot discovery failed without an error message.'))
+        kind = PROJECT if data.get('kind') == PROJECT else MACHINE
+        raise JobFailure(queue_prep.sanitize(data.get('error') or 'Shot discovery failed without an error message.'),
+                         kind)
     try:
         body = {key: data.get(key) for key in shots_result.TOP_KEYS}
         body['warnings'], body['preset_facts'] = _warnings(data), _facts(data)
         checked = shots_result.check_shots_result(body, refuse_names=False)
     except shots_result.ShotsResultError as exc:
-        raise JobFailure(str(exc)) from None
+        raise JobFailure(str(exc), PROJECT) from None
     return Discovery(preset_kind=checked['preset_kind'],
                      playback_range=(checked['playback_start'], checked['playback_end']),
                      frame_rate=(checked['frame_rate_num'], checked['frame_rate_den']),

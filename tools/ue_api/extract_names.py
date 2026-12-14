@@ -15,8 +15,9 @@ listed here mechanically and checked against UE (``verify_in_unreal.py``) and it
   that passes its argument on to one (found by a fixpoint, so ``override(node, "x", v)`` gives ``x`` and
   ``override_x``), resolved through literals, f-strings, ``"prefix" + name``, module constants and loop targets;
 * ``members``: attributes and methods read or set on other objects (struct fields, sections, tracks, ...), less
-  Python's own (``str``/``list``/``dict``/``set``/``tuple`` and the module loader), the scripts' own names, and
-  attributes read on standard-library modules (including ``re``) or on module-level names bound to ``re.compile(...)``;
+  Python's own (``str``/``list``/``dict``/``set``/``tuple`` and the module loader), the scripts' own names (functions,
+  classes, constants, exception classes' attributes), and attributes read on standard-library modules (including ``re``) or on
+  module-level names bound to ``re.compile(...)``;
 * ``dynamic``: what could not be resolved (``file:line``); the tests require none.
 
 From the repository root, ``python -m tools.ue_api.extract_names`` prints the names; ``--write`` refreshes the test
@@ -169,10 +170,18 @@ def _regex_names(tree):
             for t in n.targets if isinstance(t, ast.Name)}
 
 
+def _is_exception_class(node):
+    """A script's own exception class (``class XError(RuntimeError)``): only its attributes are the script's own;
+    a class attribute of any other class could be an Unreal name and stays a member."""
+    return any(isinstance(b, ast.Name) and b.id.endswith(("Error", "Exception", "Failure")) for b in node.bases)
+
+
 def _names(trees, out):
     own = set()
     for _file, tree, _consts in trees:
         own |= {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef))}
+        own |= {t.id for c in ast.walk(tree) if isinstance(c, ast.ClassDef) and _is_exception_class(c)
+                for n in c.body if isinstance(n, ast.Assign) for t in n.targets if isinstance(t, ast.Name)}
         own |= set(module_constants(tree))
     for file, tree, consts in trees:
         funcs = [f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef)]

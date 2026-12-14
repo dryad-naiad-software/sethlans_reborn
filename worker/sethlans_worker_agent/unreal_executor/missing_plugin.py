@@ -25,7 +25,7 @@ import os
 import re
 from typing import Optional
 
-from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
+from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure
 
 RULE_NAME = 'commandlet_class_missing'
 SIGNATURE = 'looked like a commandlet, but we could not find the class'
@@ -109,7 +109,7 @@ def failure_for(rule_counts, project_dir=None) -> Optional[JobFailure]:
     """The ``JobFailure`` for a launch whose log hit the signature, else ``None``."""
     if not rule_counts.get(RULE_NAME):
         return None
-    return JobFailure(message(project_dir))
+    return JobFailure(message(project_dir), PROJECT)
 
 
 def translate(error: str, project_dir=None) -> str:

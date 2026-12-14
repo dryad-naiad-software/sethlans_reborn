@@ -42,6 +42,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from shared.unreal import render_context, validation
+from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, PROJECT
 
 SCHEMA = 1
 PACKAGE_ROOT = '/Game/_SethlansFarm/Job{job_id}'
@@ -61,11 +62,17 @@ IMPLICIT_WARNING = ("The preset has no Game Overrides setting; Movie Render Queu
 
 
 class PrepError(Exception):
-    """The prep pass failed or returned an invalid result; ``str`` is the job's error message."""
+    """The prep pass failed or returned an invalid result; ``str`` is the job's error message.
+
+    ``kind`` (RT-12) is ``MACHINE`` unless the failure is the project's own."""
+
+    def __init__(self, message: str, kind: str = MACHINE):
+        super().__init__(message)
+        self.kind = kind
 
 
 def invalid(field_name: str) -> PrepError:
-    return PrepError(f"Prep pass returned an invalid result ({field_name}).")
+    return PrepError(f"Prep pass returned an invalid result ({field_name}).", PROJECT)
 
 
 def sanitize(text, limit: int = MAX_TEXT) -> str:
@@ -198,7 +205,8 @@ def parse_result(data: Optional[dict], root: str, pilot: bool, sequence: str) ->
     if data is None:
         raise PrepError("Prep pass wrote no readable result.")
     if data.get('ok') is not True:
-        raise PrepError(sanitize(data.get('error') or 'Prep pass failed without an error message.'))
+        message = sanitize(data.get('error') or 'Prep pass failed without an error message.')
+        raise PrepError(message, PROJECT if data.get('kind') == PROJECT else MACHINE)
     queue = data.get('queue_asset')
     if not isinstance(queue, str) or len(queue) > validation.OBJECT_PATH_MAX or not _OBJECT_PATH.fullmatch(queue) \
             or not queue.startswith(root + '/'):

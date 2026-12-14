@@ -116,6 +116,12 @@ def _render_time(result):
     return parse_render_time(result.stdout)
 
 
+def _add_failure_kind(payload, result, output_error):
+    """RT-12: the Unreal failure kind rides an ERROR report; an upload failure is a machine one, sent with no kind."""
+    if payload["status"] == "ERROR" and result.failure_kind and not output_error:
+        payload["failure_kind"] = result.failure_kind
+
+
 def report_result(job_data, result, job_processor):
     """Upload and report one result."""
     job_id = job_data.get('id')
@@ -156,6 +162,7 @@ def report_result(job_data, result, job_processor):
     payload["status"] = final_status
     if output_error:
         payload["error_message"] = output_error
+    _add_failure_kind(payload, result, output_error)
 
     no_longer_ours = api_handler.update_job_status(job_id, payload) == NO_LONGER_ASSIGNED
     if no_longer_ours and final_status != "CANCELED":  # a cancelled job is still recorded below

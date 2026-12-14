@@ -46,7 +46,9 @@ CVAR_PRESETS = "The preset uses console variable presets; a sound setting they c
 
 
 class AudioEditsError(RuntimeError):
-    """An edit that cannot be made; the text is fixed: safe to report."""
+    """An edit that cannot be made; the text is fixed: safe to report. ``project`` (RT-12): the preset cannot be
+    edited the same way on every machine."""
+    project = True
 
 
 def _audio_node(nodes):

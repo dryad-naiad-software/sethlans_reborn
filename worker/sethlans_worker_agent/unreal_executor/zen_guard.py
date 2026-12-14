@@ -51,6 +51,7 @@ from typing import List, Tuple
 
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor import adapter_marker
+from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, PROJECT
 
 MAX_INI_BYTES = 16 * 1024 * 1024
 _ARRAY_PREFIXES = '+-.!'
@@ -93,6 +94,7 @@ class ZenGuardResult:
     hits: Tuple[GuardHit, ...] = ()
     error: str = ''
     files: Tuple[str, ...] = field(default_factory=tuple)
+    kind: str = MACHINE  # RT-12: only a content refusal is the project's (set explicitly), never a default
 
     @property
     def ok(self) -> bool:
@@ -157,11 +159,12 @@ def scan_ini_text(text: str, relpath: str) -> List[GuardHit]:
 
 
 def _read(path: Path, relpath: str):
-    """``(text, error)`` for one ini file."""
+    """``(text, error)`` for one ini file; ``error`` is a content refusal, an ``OSError`` propagates."""
+    with open(fs_safe.long_path(path), 'rb') as handle:  # an OSError is the caller's: this machine, not the content
+        raw = handle.read(MAX_INI_BYTES + 1)
     try:
-        with open(fs_safe.long_path(path), 'rb') as handle:
-            text = decode_ini(handle.read(MAX_INI_BYTES + 1))
-    except (OSError, UnicodeDecodeError):
+        text = decode_ini(raw)
+    except UnicodeDecodeError:
         return None, f"Project config file {relpath} cannot be decoded; farm renders refuse it (Zen/DDC guard)."
     if _FORBIDDEN_CHARS.search(text):
         return None, (f"Project config file {relpath} contains NUL or a non-CR/LF line break; "
@@ -175,16 +178,24 @@ def scan_project_config(project_dir) -> ZenGuardResult:
     try:
         listing = fs_safe.walk_tree(project_dir)
     except OSError as exc:
-        return ZenGuardResult(error=f"Project config could not be checked for Zen/DDC paths ({exc}).")
+        return ZenGuardResult(error=f"Project config could not be checked for Zen/DDC paths ({exc}).", kind=MACHINE)
     files = sorted(rel for rel in listing.files if rel.lower().endswith('.ini'))
+    try:
+        return _scan_files(project_dir, listing, files)
+    except OSError as exc:
+        return ZenGuardResult(error=f"Project config could not be read for the Zen/DDC check ({exc}).", kind=MACHINE)
+
+
+def _scan_files(project_dir: Path, listing, files) -> ZenGuardResult:
     hits: List[GuardHit] = []
     for rel in files:
         if listing.files[rel].st_size > MAX_INI_BYTES:
-            return ZenGuardResult(error=f"Project config file {rel} is too large to check (Zen/DDC guard).")
+            return ZenGuardResult(error=f"Project config file {rel} is too large to check (Zen/DDC guard).",
+                                  kind=PROJECT)
         text, error = _read(project_dir.joinpath(*rel.split('/')), rel)
         error = error or adapter_marker.check_text(text, rel)   # a faked D3D12 adapter line (card selection)
         if error:
-            return ZenGuardResult(error=error)
+            return ZenGuardResult(error=error, kind=PROJECT)
         hits.extend(scan_ini_text(text, rel))
     error = adapter_marker.check_json_files(project_dir, listing.files, _read, MAX_INI_BYTES)
-    return ZenGuardResult(hits=tuple(hits), files=tuple(files), error=error or '')
+    return ZenGuardResult(hits=tuple(hits), files=tuple(files), error=error or '', kind=PROJECT)

@@ -90,6 +90,8 @@ class RenderResult:
     # result), never raising into it: Unreal's per-job output cleanup and
     # job-dir pruning (chunk 7 integration requirements 3, 4). Blender: None.
     after_report: Optional[Callable[[], None]] = None
+    # Unreal only (RT-12): what an error is, ``machine`` or ``project``; sent with an ERROR report. Blender: None.
+    failure_kind: Optional[str] = None
 
 
 class RendererReservation:
