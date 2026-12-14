@@ -8,7 +8,8 @@ Worker-poll filtering for ``GET /api/jobs/`` (Unreal foundation FR-RT-1..3, 15).
   branch of ``JobViewSet.get_queryset`` (``status`` and
   ``assigned_worker__isnull`` both present), after the pause checks.  It
   selects each requested renderer's jobs through its strategy's
-  ``poll_q`` and orders the result by priority, then oldest first (D7, PR-5).
+  ``poll_q``, leaves out the jobs the polling worker already failed (RT-4) and orders the
+  result by priority, then oldest first (D7, PR-5, RT-11).
 * :func:`apply_device_prefs_filter` applies to every list, as before.
 
 ``renderers`` absent means Blender only, so workers that predate the
@@ -24,12 +25,13 @@ from rest_framework.exceptions import ValidationError
 
 from ..constants import RenderDevice, Renderer
 from ..renderers import get_strategy
+from ..services.job_retry import failed_here_q
 
 logger = logging.getLogger(__name__)
 
-# Highest priority first (PR-5), then oldest; ``id`` breaks ties between bulk-created children, whose
-# per-instance ``submitted_at`` defaults can coincide (FR-RT-15).
-POLL_ORDERING = ('-priority', 'submitted_at', 'id')
+# Highest priority first (PR-5), then by ``queued_at``: when the job was made, or last re-queued after a failure
+# (RT-11); ``id`` breaks ties between bulk-created children, whose per-instance defaults can coincide (FR-RT-15).
+POLL_ORDERING = ('-priority', 'queued_at', 'id')
 
 LIST_PARAMETERS = [
     OpenApiParameter(
@@ -66,7 +68,8 @@ LIST_PARAMETERS = [
             "Worker polls only: comma-separated Renderer values "
             "(BLENDER, UNREAL) the worker can render. Absent means "
             "BLENDER only. Invalid values return HTTP 400. A worker poll "
-            "returns jobs by priority (highest first), then oldest first (submitted_at, then id)."
+            "returns jobs by priority (highest first), then oldest first (queued_at, then id), "
+            "and never a job that failed on the polling worker."
         ),
     ),
     OpenApiParameter(
@@ -121,7 +124,10 @@ def apply_worker_poll_filters(queryset, params, worker=None):
         operator.or_,
         (get_strategy(r).poll_q(params, worker) for r in sorted(renderers)),
     )
-    return queryset.filter(q).order_by(*POLL_ORDERING)
+    queryset = queryset.filter(q)
+    if worker is not None:
+        queryset = queryset.filter(~failed_here_q(worker))  # RT-4: never the machine that failed it
+    return queryset.order_by(*POLL_ORDERING)
 
 
 def apply_device_prefs_filter(queryset, params):

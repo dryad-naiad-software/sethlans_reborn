@@ -37,6 +37,7 @@ from ..constants import UnrealKind
 from ..constants_sequence import FINAL_SEQUENCE_STATUSES, SequenceStatus, ShotStatus
 from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
 from ..parent_status import lock_parent, take_write_lock
+from .job_retry import clear_failures
 from .row_locks import lock_own_rows
 from .sequence_sound import CANCELED_VERSION, RetryRefused
 from .sequence_status import covered_indexes, refresh_submission
@@ -120,6 +121,7 @@ def rerender_shot(submission_id, index):
             raise RetryRefused(409, SHOT_NOT_FAILED)
         failed = [piece for piece in pieces if piece.status in FAILED_JOB_STATUSES]
         Job.objects.filter(pk__in=[piece.pk for piece in failed]).update(**REQUEUED)
+        clear_failures([piece.pk for piece in failed])  # RT-7: the pieces were locked above
         SequenceShot.objects.filter(pk=shot['pk']).update(status=ShotStatus.PENDING, error_message='')
         indexes = {index}
         for piece in failed:

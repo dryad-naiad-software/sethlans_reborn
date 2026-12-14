@@ -249,10 +249,9 @@ class TestRequeueClearsPause:
 class TestCompositeIndex:
 
     def test_job_has_status_is_paused_index(self):
-        """AC-19a: Job model has composite index on (status, is_paused)."""
-        indexes = Job._meta.indexes
-        field_sets = [tuple(idx.fields) for idx in indexes]
-        assert ('status', 'is_paused') in field_sets
+        """AC-19a, RT-11: the poll-order index leads with (status, is_paused) and is the only one that does."""
+        led = [idx.name for idx in Job._meta.indexes if tuple(idx.fields[:2]) == ('status', 'is_paused')]
+        assert led == ['job_poll_order_idx']
 
 
 # --- Permission tests ---

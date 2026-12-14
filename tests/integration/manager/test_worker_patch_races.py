@@ -165,7 +165,9 @@ class TestWorkerPatchNormalPath:
         assert resp.status_code == 200, resp.data
         job = Job.objects.get(pk=job_id)
         assert job.status == JobStatus.ERROR
-        assert job.error_message.startswith('Worker render thread')
+        # The only machine failed it, so there is none to retry on (RT-5); the report is kept on the failure row.
+        assert job.error_message.endswith('no other machine is available to retry it on.')
+        assert job.failures.get().error == 'Worker render thread crashed unexpectedly.'
 
     def test_worker_cannot_write_admin_fields(
         self, admin_client, worker_with_token, asset,

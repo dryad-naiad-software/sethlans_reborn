@@ -18,7 +18,7 @@ from rest_framework import serializers
 from ..constants import UnrealKind
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..renderers.unreal_machine import PAIR_STATES
-from ..renderers.unreal_routing import _is_worker_request
+from ..renderers.unreal_routing import is_worker_request
 from ..services.machine_rows import machine_cache, page_keys
 from .machine_results import key_target, response_rows
 from .pilot_ram import UnrealRamSerializer
@@ -51,7 +51,7 @@ class MachineRowSerializer(serializers.Serializer):
 
 def _admin_request(context):
     request = context.get('request')
-    return request is None or not _is_worker_request(request)
+    return request is None or not is_worker_request(request)
 
 
 def job_machines(serializer, job):

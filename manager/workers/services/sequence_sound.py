@@ -39,6 +39,7 @@ from ..constants_sequence import SOUND_RENDER_CANCELED, SOUND_RENDER_FAILED, SOU
 from ..constants_video import VideoStatus
 from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
 from ..parent_status import lock_parent
+from .job_retry import clear_failures
 from .row_locks import lock_own_rows
 
 FAILED_JOB_STATUSES = (JobStatus.ERROR, JobStatus.CANCELED)
@@ -134,5 +135,6 @@ def retry_sound(submission_id):
             status=JobStatus.QUEUED, assigned_worker=None, started_at=None, completed_at=None, error_message='',
             last_output='', auto_requeue_count=0, is_paused=False, unreal_memory_report=None,
         )
+        clear_failures(ids)  # RT-7: the audio jobs were locked above
         refresh_submission(submission_id, [], audio_jobs=ids)
     return len(ids)

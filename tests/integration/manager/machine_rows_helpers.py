@@ -100,7 +100,7 @@ def pairs(rows):
 
 
 def worker_context(worker_user):
-    """A serializer context whose request is a worker-token request (``_is_worker_request``)."""
+    """A serializer context whose request is a worker-token request (``is_worker_request``)."""
     token, _ = Token.objects.get_or_create(user=worker_user)
     request = SimpleNamespace(auth=token, user=worker_user)
     return {'request': request, 'view': SimpleNamespace(action='retrieve')}

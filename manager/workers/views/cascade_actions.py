@@ -19,6 +19,8 @@ from rest_framework.response import Response
 
 from ..constants import UnrealKind
 from ..models import Job, JobStatus
+from ..services.job_retry import clear_failures
+from ..services.row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
 
@@ -75,9 +77,13 @@ class CascadeChildActionsMixin:
         parent = self.get_object()
         with transaction.atomic():
             # Pilots are never requeued: the measurement retry replaces them (FR-PM-9).
-            count = self._children(parent).filter(
+            # RT-7: lock the children first (ascending id), then re-queue and clear the failure rows
+            # of that same id list.
+            failed = self._children(parent).filter(
                 status__in=[JobStatus.ERROR, JobStatus.CANCELED],
-            ).exclude(unreal_kind=UnrealKind.PILOT).update(
+            ).exclude(unreal_kind=UnrealKind.PILOT)
+            ids = list(lock_own_rows(failed).order_by('pk').values_list('pk', flat=True))
+            count = Job.objects.filter(pk__in=ids).update(
                 status=JobStatus.QUEUED,
                 assigned_worker=None,
                 started_at=None,
@@ -88,6 +94,7 @@ class CascadeChildActionsMixin:
                 is_paused=False,
                 unreal_memory_report=None,
             )
+            clear_failures(ids)
             self.cascade_dispatch(parent.pk)
         self._log_cascade('requeued', count, parent)
         return Response({"requeued": count})

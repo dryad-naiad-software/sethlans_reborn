@@ -20,8 +20,9 @@ from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 
 from ..constants import AssetSourceType, CyclesFeatureSet, RenderEngine, RenderSettings, Renderer
-from ..models import SupportedBlenderVersion
+from ..models import JobStatus, SupportedBlenderVersion
 from .base import RendererStrategy
+from .unreal_routing import is_worker_request
 
 VERSION_REGEX = re.compile(r'^\d+\.\d+\.\d+$')
 MAX_AVAILABLE_VERSIONS = 20
@@ -188,7 +189,17 @@ class BlenderStrategy(RendererStrategy):
         return None
 
     def routing_note(self, job, context):
-        return None
+        """RT-9: a QUEUED job that failed on a machine waits for another one; null for a worker's request."""
+        if job.status != JobStatus.QUEUED:
+            return None
+        request = context.get('request')
+        if request is not None and is_worker_request(request):
+            return None
+        from ..services.job_retry import MAX_RETRIES, join_names  # services import the renderer registry
+        names = [row.worker_name for row in sorted(job.failures.all(), key=lambda row: (row.failed_at, row.pk))]
+        if not names:
+            return None
+        return f"Retry {len(names)} of {MAX_RETRIES}: waiting for a machine other than {join_names(names)}."
 
     def describe_asset(self, asset):
         return f"File: {Path(asset.blend_file.name).name}"

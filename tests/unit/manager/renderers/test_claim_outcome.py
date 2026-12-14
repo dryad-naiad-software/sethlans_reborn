@@ -27,6 +27,14 @@ def _job(**extra):
     return SimpleNamespace(**values)
 
 
+@pytest.fixture(autouse=True)
+def _no_failure_rows(monkeypatch):
+    """The failed-on-this-machine check (RT-4) reads the database; these jobs are not rows."""
+    rows = MagicMock()
+    rows.objects.filter.return_value.exists.return_value = False
+    monkeypatch.setattr(job_worker_actions, 'JobFailure', rows)
+
+
 def _strategy(rejection, reclaim=False):
     strategy = MagicMock()
     strategy.idempotent_reclaim.return_value = reclaim

@@ -40,6 +40,7 @@ from ..serializers.jobs import VALID_STATUS_TRANSITIONS
 from .job_kind_rules import (  # noqa: F401  (the message helpers are re-exported)
     done_only_by_result, never_requeued, pilot_done_message, pilot_requeue_message,
 )
+from .job_retry import fresh_start, record_failure
 from .row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,10 @@ WORKER_PATCH_FIELDS = frozenset({
     'error_message',
     'render_time_seconds',
 })
+
+# Keys a worker's status PATCH may carry that are not columns of the job: read by the write, never saved
+# (RT-12 ``failure_kind``).  The Unreal PATCH allowlist may name them next to ``WORKER_PATCH_FIELDS``.
+WORKER_REPORT_ONLY_FIELDS = frozenset({'failure_kind'})
 
 # The 409 text for a worker write on a job not assigned to it.
 NOT_ASSIGNED_MESSAGE = "Job is no longer assigned to this worker; the update was not applied."
@@ -206,14 +211,17 @@ def _set_and_save(job, changes):
     job.save(update_fields=sorted(changes))
 
 
-def apply_worker_patch(job_pk, worker, changes):
+def apply_worker_patch(job_pk, worker, changes, failure_kind=None):
     """Apply a worker's validated PATCH ``changes`` to the locked job.
+
+    A status ERROR may be retried on another machine instead (RT-3, ``job_retry``).
 
     Args:
         job_pk: Primary key of the job.
         worker: The calling ``Worker``.
         changes: Validated serializer data; keys must be in
             ``WORKER_PATCH_FIELDS``.
+        failure_kind: The normalised ``FailureKind`` the worker reported (RT-12), or ``None``.
 
     Returns:
         The updated ``Job`` instance.
@@ -232,7 +240,9 @@ def apply_worker_patch(job_pk, worker, changes):
         refuse_pilot_status(job, changes)
         if 'status' in changes:
             ensure_valid_transition(job, changes['status'])
-        _set_and_save(job, changes)
+        stored = record_failure(job, worker, changes, failure_kind)  # None: saved as a retry (RT-3)
+        if stored is not None:
+            _set_and_save(job, stored)
 
     return _locked_write(job_pk, _apply)
 
@@ -256,7 +266,7 @@ def apply_admin_patch(job_pk, changes, before=None, after=None):
         refuse_pilot_status(job, changes)
         if 'status' in changes:
             ensure_valid_transition(job, changes['status'])
-        _set_and_save(job, changes)
+        _set_and_save(job, fresh_start(job, changes))  # RT-7: a requeue by PATCH starts fresh too
         if after is not None:
             after(job)
 

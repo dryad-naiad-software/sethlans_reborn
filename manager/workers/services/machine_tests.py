@@ -133,11 +133,11 @@ def open_pilot_counts(worker_pks):
 
 
 def _queue_position(asset, target_hash, now):
-    """``min(now, oldest QUEUED normal job of the key)`` (FR-PM-2 queue position)."""
+    """``min(now, oldest QUEUED normal job of the key)`` by ``queued_at`` (FR-PM-2 queue position, RT-11)."""
     oldest = Job.objects.filter(
         asset=asset, unreal_kind=UnrealKind.RENDER, status=JobStatus.QUEUED,
         unreal_target_sha256=target_hash,
-    ).aggregate(oldest=Min('submitted_at'))['oldest']
+    ).aggregate(oldest=Min('queued_at'))['oldest']
     return min(now, oldest) if oldest is not None else now
 
 
@@ -179,14 +179,14 @@ def create_pilot(project, asset, target, *, worker, card_kind, reason, frame=0, 
     )
     name = f"{PILOT_NAME_PREFIX}{record.pk}"
     frame = target.pilot_frame(frame)
+    position = _queue_position(asset, target_hash, now)
     pilot = Job.objects.create(
         name=name, asset=asset, output_file_pattern=f"//sethlans_pilot/{name}.png",
         engine_build=target.engine_build, unreal_kind=UnrealKind.PILOT, target_worker=worker,
         render_device=RenderDevice.GPU, start_frame=frame, end_frame=frame,
         render_settings={MAP: target.map, SEQUENCE: target.sequence, PRESET: target.preset,
                          OUTPUT_FORMAT: 'PNG', **target.pilot_settings(), CARD_KIND_KEY: card_kind},
-        status=JobStatus.QUEUED, submitted_at=_queue_position(asset, target_hash, now),
-        priority=JobPriority.URGENT,
+        status=JobStatus.QUEUED, submitted_at=position, queued_at=position, priority=JobPriority.URGENT,
     )
     UnrealMeasurement.objects.filter(pk=record.pk).update(pilot_job=pilot)
     record.pilot_job = pilot

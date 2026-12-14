@@ -187,7 +187,7 @@ class TestCheapSweeps:
         dnf_record(asset, job.unreal_target_sha256, tested)
         getattr(self, rule_out)(job, ready_worker(make_worker_client('mt-fn-cheap-other')[0]))
         sql = sweep_sql(client, tested, django_capture_on_commit_callbacks)
-        assert len(sql) == 1 and '"workers_job"' in sql[0], sql
+        assert len(sql) == 2 and all('"workers_job"' in query for query in sql), sql  # the sweep read and RT-6's
         self._no_lock(sql, spies)
         spies['stop_due'].assert_not_called()
         assert statuses(job) == ['QUEUED']

@@ -104,7 +104,7 @@ def unreal_claim_rejection(worker, job):
     return measured_claim_rejection(worker, job)
 
 
-def _is_worker_request(request):
+def is_worker_request(request):
     """A worker-token request (``IsWorker``'s test).
 
     Checking ``request.auth`` first costs a session (dashboard) request no
@@ -124,7 +124,7 @@ def unreal_routing_note(job, context):
     if job.status != JobStatus.QUEUED:
         return None
     request = context.get('request')
-    if request is not None and _is_worker_request(request):
+    if request is not None and is_worker_request(request):
         return None
     # Imported here: services import the renderer registry.
     from ..services.machine_rows import machine_cache

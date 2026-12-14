@@ -42,9 +42,11 @@ def asset(db, settings, tmp_path):
     return unreal_asset()
 
 
-def _fail_audio(client, job, message='Audio streaming fault.'):
-    resp = client.patch(f'{JOBS}{job.pk}/', {'status': 'ERROR', 'error_message': message}, format='json')
-    assert resp.status_code == 200, resp.data
+def _fail_audio(job, message='Audio streaming fault.'):
+    """The job ends in ERROR with ``message`` (a worker's report would be retried or reworded, RT-3)."""
+    job.refresh_from_db()
+    job.status, job.error_message = 'ERROR', message
+    job.save(update_fields=['status', 'error_message'])
 
 
 def _finish_pieces(client, worker, submission):
@@ -67,7 +69,7 @@ class TestFailedAudio:
     def test_items_of_its_run_fail_and_the_version_ends(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
         submission, job = claimed_audio(admin_client, asset, worker, client)
-        _fail_audio(client, job)
+        _fail_audio(job)
         assert _sound(submission) == [('ERROR', FAILED, None), ('ERROR', FAILED, None), (None, '', None)]
         submission.refresh_from_db()
         assert (submission.sound_status, submission.sound_error) == ('ERROR', FAILED)
@@ -83,7 +85,7 @@ class TestFailedAudio:
         with ffmpeg_ready():
             submission, job = claimed_audio(admin_client, asset, worker, client, video_settings=VIDEO,
                                             merge_sound=True)
-        _fail_audio(client, job, 'GPU lost')
+        _fail_audio(job, 'GPU lost')
         assert _sound(submission)[0] == ('ERROR', "The sound render failed: GPU lost.", 'ERROR')
         submission.refresh_from_db()
         assert submission.sound_video_status == 'ERROR'
@@ -91,7 +93,7 @@ class TestFailedAudio:
     def test_reason_is_cleaned(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
         submission, job = claimed_audio(admin_client, asset, worker, client)
-        _fail_audio(client, job, 'bad\x07 seektable\x1b')
+        _fail_audio(job, 'bad\x07 seektable\x1b')
         assert shots_of(submission)[0].sound_error == "The sound render failed: bad seektable."
 
     def test_project_cancel_all_cancels_the_sound(self, admin_client, asset, worker_with_token):
@@ -113,7 +115,7 @@ class TestRetrySound:
     def test_requeues_and_clears(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
         submission, job = claimed_audio(admin_client, asset, worker, client)
-        _fail_audio(client, job)
+        _fail_audio(job)
         resp = admin_client.post(self._url(submission))
         assert (resp.status_code, resp.data) == (200, {'requeued': 1})
         job.refresh_from_db()
@@ -166,7 +168,7 @@ class TestRetrySound:
     def test_partly_done_version_with_failed_sound_reopens(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
         submission, job = claimed_audio(admin_client, asset, worker, client)
-        _fail_audio(client, job)
+        _fail_audio(job)
         pieces = pieces_of(submission)
         Job.objects.filter(pk=audio_jobs_of(submission)[1].pk).update(status='CANCELED')
         failed = pieces[1]
@@ -187,7 +189,7 @@ class TestRetrySound:
     def test_worker_token_is_403(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
         submission, job = claimed_audio(admin_client, asset, worker, client)
-        _fail_audio(client, job)
+        _fail_audio(job)
         assert client.post(self._url(submission)).status_code == 403
         assert Job.objects.get(pk=job.pk).status == 'ERROR'
 
@@ -197,7 +199,7 @@ class TestRetrySound:
     def test_success_after_a_single_requeue_clears_the_items(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
         submission, job = claimed_audio(admin_client, asset, worker, client)
-        _fail_audio(client, job)
+        _fail_audio(job)
         assert admin_client.post(f'{JOBS}{job.pk}/requeue/').status_code == 200
         assert _sound(submission)[0] == (None, '', None)
         ready_worker(worker)
