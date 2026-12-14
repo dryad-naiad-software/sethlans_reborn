@@ -102,4 +102,10 @@ describe('job-create-payload.util with scene values (SC-FM-3)', () => {
     const untiled = formValues({ ...v, animTilingConfig: 'NONE' });
     expect(buildAnimationPayload(untiled, 'project-uuid', 7, scene).render_settings).toEqual(format);
   });
+
+  it('passes a chosen priority through (PR-2)', () => {
+    expect(buildSingleJobPayload(formValues({ priority: 3 }), 7).priority).toBe(3);
+    expect(buildTiledJobPayload(formValues({ priority: 0 }), 'p', 7).priority).toBe(0);
+    expect(buildAnimationPayload(formValues({ priority: 2 }), 'p', 7).priority).toBe(2);
+  });
 });

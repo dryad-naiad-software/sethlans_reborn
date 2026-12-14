@@ -12,7 +12,7 @@ import {
 
 const MOCK_ANIM: Animation = {
   id: 1, name: 'Walk Cycle',
-  status: 'QUEUED', progress: '0/250',
+  status: 'QUEUED', priority: 1, progress: '0/250',
   total_frames: 250, completed_frames: 0,
   project: 'proj-uuid',
   project_details: null as any,

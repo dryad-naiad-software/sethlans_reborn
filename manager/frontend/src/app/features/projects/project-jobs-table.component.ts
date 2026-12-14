@@ -20,6 +20,7 @@ import { TiledJobService, TiledJob } from '../../core/services/tiled-job.service
 import { AnimationService, Animation } from '../../core/services/animation.service';
 import { ProjectJobActionsComponent } from './project-job-actions.component';
 import { JobResultDialogComponent, JobResultDialogData } from './job-result-dialog.component';
+import { priorityLabel } from '../../core/services/priority.util';
 import { JobErrorMessageComponent } from './job-error-message.component';
 import {
   JobTableRow, STATUS_ICONS, isTopLevelJob,
@@ -74,6 +75,8 @@ export { JobTableRow } from './project-jobs-table.util';
             <app-job-error-message [message]="r.errorMessage" />
           </td>
         </ng-container>
+        <ng-container matColumnDef="priority"><th mat-header-cell *matHeaderCellDef>Priority</th>
+          <td mat-cell *matCellDef="let r" class="priority-cell">{{ priorityLabel(r.priority) }}</td></ng-container>
         <ng-container matColumnDef="progress">
           <th mat-header-cell *matHeaderCellDef>Progress</th>
           <td mat-cell *matCellDef="let r">
@@ -101,7 +104,7 @@ export { JobTableRow } from './project-jobs-table.util';
             <app-project-job-actions [row]="r"
               (canceled)="triggerRefresh()" (requeued)="triggerRefresh()"
               (deleted)="triggerRefresh()" (paused)="triggerRefresh()"
-              (unpaused)="triggerRefresh()" (viewResult)="openResult($event)" />
+              (unpaused)="triggerRefresh()" (priorityChanged)="triggerRefresh()" (viewResult)="openResult($event)" />
           </td>
         </ng-container>
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
@@ -159,7 +162,7 @@ export class ProjectJobsTableComponent implements OnChanges, OnDestroy {
 
   rows: JobTableRow[] = [];
   loading = true;
-  columns = ['thumbnail', 'name', 'type', 'status', 'progress', 'time', 'createdAt', 'actions'];
+  columns = ['thumbnail', 'name', 'type', 'status', 'priority', 'progress', 'time', 'createdAt', 'actions'];
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['projectId'] && this.projectId) this.startPolling();
@@ -176,6 +179,8 @@ export class ProjectJobsTableComponent implements OnChanges, OnDestroy {
   typeLabel(type: string): string {
     return type === 'tiled' ? 'Tiled' : type === 'animation' ? 'Animation' : 'Single';
   }
+
+  readonly priorityLabel = priorityLabel;
 
   statusIcon(status: string): string { return STATUS_ICONS[status] || 'help_outline'; }
 

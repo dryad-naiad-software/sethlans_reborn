@@ -12,6 +12,7 @@ from ..constants import PILLOW_COMPATIBLE_FORMATS, RenderSettings
 from .projects import ProjectSerializer
 from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
+from .job_assignment_fields import JobAssignmentFieldsMixin, PriorityFieldsMixin
 from .job_renderer import JobRendererFieldsMixin, check_blender_scene, ensure_feature_supported
 # ``validate_output_pattern_extension`` is looked up here by the Blender
 # strategy at call time: tests patch it on this module (#217 races).
@@ -30,7 +31,7 @@ VALID_STATUS_TRANSITIONS = {
 }
 
 
-class TiledJobSerializer(serializers.ModelSerializer):
+class TiledJobSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
     """
     Serializer for the `TiledJob` model.
 
@@ -68,7 +69,7 @@ class TiledJobSerializer(serializers.ModelSerializer):
             'render_engine', 'render_device', 'cycles_feature_set',
             'render_settings',
             'submitted_at', 'completed_at', 'total_render_time_seconds',
-            'output_file', 'thumbnail', 'error_message',
+            'output_file', 'thumbnail', 'error_message', 'priority',
         ]
         read_only_fields = (
             'id', 'status', 'progress', 'total_tiles', 'completed_tiles',
@@ -90,6 +91,7 @@ class TiledJobSerializer(serializers.ModelSerializer):
         that model-level constraints (tile counts) are satisfied, and that the
         output format is Pillow-compatible (required for tile assembly).
         """
+        data = super().validate(data)
         project = data.get('project')
         asset = data.get('asset')
         ensure_feature_supported(
@@ -156,7 +158,7 @@ class TiledJobSerializer(serializers.ModelSerializer):
         return f"{completed} of {total} tiles complete"
 
 
-class JobSerializer(JobRendererFieldsMixin, serializers.ModelSerializer):
+class JobSerializer(JobRendererFieldsMixin, JobAssignmentFieldsMixin, serializers.ModelSerializer):
     """
     Serializer for the `Job` model.
 
@@ -218,7 +220,7 @@ class JobSerializer(JobRendererFieldsMixin, serializers.ModelSerializer):
 
     def validate(self, data):
         """Renderer checks, the strategy's rules (Blender: pattern extension), then the scene (SC-UP-6/7)."""
-        data = self.validate_for_renderer(data)
+        data = super().validate(self.validate_for_renderer(data))
         check_blender_scene(None, data, self.instance)
         return data
 
@@ -263,7 +265,7 @@ class JobSerializer(JobRendererFieldsMixin, serializers.ModelSerializer):
             'render_time_seconds',
             'output_file',
             'thumbnail',
-        ]
+        ] + list(JobAssignmentFieldsMixin.FIELD_NAMES)
         read_only_fields = [
             'submitted_at',
             'status_display',

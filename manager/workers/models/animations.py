@@ -8,7 +8,7 @@ from django.core.validators import MinLengthValidator
 from django.core.exceptions import ValidationError
 from ..constants import (
     TilingConfiguration, RenderEngine, CyclesFeatureSet,
-    RenderDevice,
+    RenderDevice, JobPriority,
 )
 from .upload_paths import (
     animation_frame_output_upload_path, thumbnail_upload_path,
@@ -51,6 +51,10 @@ class Animation(models.Model):
         default=JobStatus.QUEUED,
     )
     submitted_at = models.DateTimeField(default=timezone.now)
+    priority = models.PositiveSmallIntegerField(
+        choices=JobPriority.choices, default=JobPriority.NORMAL, db_default=JobPriority.NORMAL,
+        help_text="Poll order, highest first; changed through the priority action.",
+    )
     completed_at = models.DateTimeField(null=True, blank=True)
     blender_version = models.ForeignKey(
         'workers.SupportedBlenderVersion',

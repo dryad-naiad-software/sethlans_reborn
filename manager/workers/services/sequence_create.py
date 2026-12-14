@@ -103,6 +103,7 @@ def _piece_jobs(submission, result, settings, now):
             render_device=RenderDevice.GPU, start_frame=piece.start, end_frame=piece.end - 1,
             unreal_lead_in_frames=piece.lead, sequence_submission_id=submission.pk, status=JobStatus.QUEUED,
             submitted_at=now, render_settings=dict(settings, **{PIECE_SHOTS_KEY: piece.piece_shots()}),
+            priority=submission.priority,
         )
         job.unreal_target_sha256 = job.compute_target_sha256()
         jobs.append(job)
@@ -124,7 +125,7 @@ def _audio_jobs(submission, result, now):
             renderer=Renderer.UNREAL, engine_build=submission.engine_build, unreal_kind=UnrealKind.AUDIO,
             render_device=RenderDevice.GPU, start_frame=audio.start, end_frame=audio.end - 1,
             unreal_lead_in_frames=audio.start - audio.r0, sequence_submission_id=submission.pk,
-            status=JobStatus.QUEUED, submitted_at=now, render_settings=settings,
+            status=JobStatus.QUEUED, submitted_at=now, render_settings=settings, priority=submission.priority,
         )
         job.unreal_target_sha256 = job.compute_target_sha256()
         jobs.append(job)

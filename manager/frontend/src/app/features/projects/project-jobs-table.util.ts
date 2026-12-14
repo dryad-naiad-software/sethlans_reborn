@@ -5,12 +5,16 @@
 import { Job } from '../../core/services/job.service';
 import { TiledJob } from '../../core/services/tiled-job.service';
 import { Animation } from '../../core/services/animation.service';
+import { JobPriority } from '../../core/services/priority.util';
 
 export interface JobTableRow {
   id: number | string;
   name: string;
   type: 'single' | 'tiled' | 'animation';
   status: string;
+  priority: JobPriority;
+  /** A parent or a standalone job: only these take a priority of their own. */
+  standalone: boolean;
   is_paused: boolean;
   completed: number | null;
   total: number | null;
@@ -42,6 +46,11 @@ export function formatTime(seconds: number | null): string {
 
 export function isTopLevelJob(job: Job): boolean {
   return job.animation === null && job.tiled_job === null && job.animation_frame === null;
+}
+
+/** A job that is not a piece of a sequence version and not a pilot or shots job. */
+export function isStandaloneJob(job: Job): boolean {
+  return !job.sequence_submission && job.unreal_kind !== 'pilot' && job.unreal_kind !== 'shots';
 }
 
 /** Returns the trimmed message, or null when it is missing or blank. */
@@ -91,7 +100,8 @@ export function childErrorMessage(children: Job[], unit: 'tile' | 'frame'): stri
 export function mapJobToRow(j: Job): JobTableRow {
   const displayStatus = (j.status === 'QUEUED' && j.is_paused) ? 'PAUSED' : j.status;
   return {
-    id: j.id, name: j.name, type: 'single', status: displayStatus,
+    id: j.id, name: j.name, type: 'single', status: displayStatus, priority: j.priority,
+    standalone: isStandaloneJob(j),
     is_paused: j.is_paused,
     completed: null, total: null, progressUnit: null,
     time: formatTime(j.render_time_seconds), createdAt: j.submitted_at,
@@ -102,7 +112,7 @@ export function mapJobToRow(j: Job): JobTableRow {
 
 export function mapTiledJobToRow(t: TiledJob, failedTiles: Job[] = []): JobTableRow {
   return {
-    id: t.id, name: t.name, type: 'tiled', status: t.status, is_paused: false,
+    id: t.id, name: t.name, type: 'tiled', status: t.status, priority: t.priority, standalone: true, is_paused: false,
     completed: t.completed_tiles, total: t.total_tiles, progressUnit: 'tiles',
     time: formatTime(t.total_render_time_seconds), createdAt: t.submitted_at,
     thumbnail: t.thumbnail, outputFile: t.output_file,
@@ -112,7 +122,7 @@ export function mapTiledJobToRow(t: TiledJob, failedTiles: Job[] = []): JobTable
 
 export function mapAnimationToRow(a: Animation, failedJobs: Job[] = []): JobTableRow {
   return {
-    id: a.id, name: a.name, type: 'animation', status: a.status, is_paused: false,
+    id: a.id, name: a.name, type: 'animation', status: a.status, priority: a.priority, standalone: true, is_paused: false,
     completed: a.completed_frames, total: a.total_frames, progressUnit: 'frames',
     time: formatTime(a.total_render_time_seconds), createdAt: a.submitted_at,
     thumbnail: a.thumbnail, outputFile: null,

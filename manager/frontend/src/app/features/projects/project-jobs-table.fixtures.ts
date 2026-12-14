@@ -13,7 +13,7 @@ export function makeJob(overrides: Partial<Job> = {}): Job {
     asset: null as any,
     output_file_pattern: '//render/test_####.png',
     start_frame: 1, end_frame: 1,
-    status: 'QUEUED', is_paused: false, status_display: 'Queued',
+    status: 'QUEUED', priority: 1, is_paused: false, status_display: 'Queued',
     assigned_worker: null, assigned_worker_hostname: null, assigned_worker_name: null,
     animation: null, tiled_job: null, animation_frame: null,
     submitted_at: '2025-06-03T00:00:00Z',
@@ -32,7 +32,7 @@ export function makeJob(overrides: Partial<Job> = {}): Job {
 export function makeTiledJob(overrides: Partial<TiledJob> = {}): TiledJob {
   return {
     id: 'tiled-uuid', name: 'Tiled Job',
-    status: 'DONE', progress: '16/16',
+    status: 'DONE', priority: 1, progress: '16/16',
     total_tiles: 16, completed_tiles: 16,
     project: 'proj-uuid', project_details: null as any,
     asset: null as any,
@@ -53,7 +53,7 @@ export function makeTiledJob(overrides: Partial<TiledJob> = {}): TiledJob {
 export function makeAnimation(overrides: Partial<Animation> = {}): Animation {
   return {
     id: 1, name: 'Walk Cycle',
-    status: 'RENDERING', progress: '100/250',
+    status: 'RENDERING', priority: 1, progress: '100/250',
     total_frames: 250, completed_frames: 100,
     project: 'proj-uuid', project_details: null as any,
     asset: null as any,

@@ -41,6 +41,7 @@ from ..services.sequence_routing import routing_context, routing_job_annotation
 from ..services.sequence_submit import create_submission
 from ..strict_json import unknown_keys
 from .sequence_control import SequenceControlMixin
+from .priority_actions import PriorityActionsMixin
 from .sequence_downloads import SequenceDownloadsMixin
 
 _TAGS = ['Management UI']
@@ -78,7 +79,7 @@ def submission_counts():
     retrieve=extend_schema(tags=_TAGS),
 )
 class SequenceSubmissionViewSet(
-    ClientTokenScopeMixin, SequenceControlMixin, SequenceDownloadsMixin,
+    ClientTokenScopeMixin, PriorityActionsMixin, SequenceControlMixin, SequenceDownloadsMixin,
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet,
 ):
     """Versions of Unreal sequence renders (admin only)."""
@@ -86,6 +87,8 @@ class SequenceSubmissionViewSet(
     queryset = SequenceSubmission.objects.all()
     serializer_class = SequenceSubmissionSerializer
     permission_classes = [IsAdmin]
+    priority_child_field = 'sequence_submission_id'
+    priority_locks_project = True
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ['project', 'asset']
     pagination_class = SubmissionPagination

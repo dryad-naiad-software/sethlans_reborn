@@ -133,6 +133,14 @@ describe('SequenceSubmitDialogComponent', () => {
     expect(dialogRef.close).toHaveBeenCalledWith(jasmine.objectContaining({ name: 'Ep1 v3' }));
   });
 
+  it('opens on Normal and submits the chosen priority (PR-7)', async () => {
+    await setup();
+    expect(component.form.controls.priority.value).toBe(1);
+    component.form.controls.priority.setValue(3);
+    component.submit();
+    expect(sequences.create).toHaveBeenCalledWith(jasmine.objectContaining({ priority: 3 }));
+  });
+
   it('does not submit an unordered frame range or a half resolution', async () => {
     await setup();
     component.form.patchValue({ selection: 'range', frameStart: 20, frameEnd: 10 });

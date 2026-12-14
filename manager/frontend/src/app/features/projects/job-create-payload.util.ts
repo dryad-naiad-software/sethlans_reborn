@@ -7,10 +7,12 @@ import { featureSetToSend, sceneRenderSettings, ResolutionMode } from './scene-p
 import { CreateJobRequest } from '../../core/services/job.service';
 import { CreateTiledJobRequest } from '../../core/services/tiled-job.service';
 import { CreateAnimationRequest, VideoFramerate } from '../../core/services/animation.service';
+import { JobPriority, priorityField } from '../../core/services/priority.util';
 import { CyclesFeatureSet, SceneInfo } from '../../core/services/scene-info.types';
 
 interface FormValues {
   name: string | null;
+  priority?: JobPriority | null;
   renderEngine: string | null;
   renderDevice: string | null;
   samples: number | null;
@@ -60,6 +62,7 @@ function engineFields(v: FormValues, scene: SceneContext) {
   return {
     render_engine: v.renderEngine!, render_device: v.renderDevice!,
     cycles_feature_set: featureSetToSend(v.featureSet, scene.info, scene.featureSetShown),
+    ...priorityField(v.priority),
   };
 }
 

@@ -11,6 +11,8 @@ import { SequenceService, sequenceErrorText } from '../../core/services/sequence
 import { SEQUENCE_STATUS_LABELS, SequenceSubmission } from '../../core/services/sequence.types';
 import { canMergeSound, canRetrySound, canRetryVideo, isActive, needsShots } from './sequence-actions.util';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
+import { PriorityButtonComponent } from './priority-button.component';
+import { priorityLabel } from '../../core/services/priority.util';
 import { SequenceDownloadsComponent } from './sequence-downloads.component';
 import { SequenceVersionShotsComponent } from './sequence-version-shots.component';
 
@@ -30,7 +32,7 @@ export interface SequenceShotRequest {
 @Component({
   selector: 'app-sequence-versions',
   standalone: true,
-  imports: [MatButtonModule, SequenceDownloadsComponent, SequenceVersionShotsComponent],
+  imports: [MatButtonModule, PriorityButtonComponent, SequenceDownloadsComponent, SequenceVersionShotsComponent],
   template: `
     <h2>Sequence versions</h2>
     @if (versions.length === 0) {
@@ -41,6 +43,7 @@ export interface SequenceShotRequest {
         <div class="line">
           <strong class="version-name">{{ v.name }}</strong>
           <span class="version-status">{{ label(v) }}</span>
+          <span class="version-priority">Priority: {{ priorityLabel(v.priority) }}</span>
           <span class="version-shots">Shots {{ v.shots_done }}/{{ v.shots_total }}
             @if (v.shots_error) { ({{ v.shots_error }} failed) }</span>
           <button mat-button class="toggle-shots" (click)="toggle(v.id)">
@@ -52,6 +55,7 @@ export interface SequenceShotRequest {
         <div class="line">
           <app-sequence-downloads [submissionId]="v.id" [downloads]="v.downloads" />
           @if (!isFinal(v)) {
+            <app-priority-button kind="sequence" [id]="v.id" [name]="v.name" [current]="v.priority" (changed)="refresh()" />
             <button mat-button class="cancel" (click)="cancel(v)">Cancel</button>
           }
           @if (canRetrySound(v, details.get(v.id)?.shots)) {
@@ -82,6 +86,7 @@ export class SequenceVersionsComponent implements OnInit, OnDestroy {
   private readonly dialog = inject(MatDialog);
   private sub?: Subscription;
   private readonly detailSubs = new Subscription();
+  readonly priorityLabel = priorityLabel;
   readonly canRetrySound = canRetrySound;
   readonly canRetryVideo = canRetryVideo;
   readonly canMergeSound = canMergeSound;

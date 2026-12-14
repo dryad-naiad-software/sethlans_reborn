@@ -9,6 +9,7 @@ import { environment } from '../../../environments/environment';
 import { poll, PollErrorHandler } from './polling.util';
 import { JobAsset } from './asset.service';
 import { CyclesFeatureSet } from './scene-info.types';
+import { JobPriority, PriorityChanged, postPriority } from './priority.util';
 import { MachineRow } from './unreal-measurement.model';
 
 export interface EffectiveBlenderVersion {
@@ -26,12 +27,17 @@ export interface Job {
   status: string;
   is_paused: boolean;
   status_display: string;
+  priority: JobPriority;
   assigned_worker: number | null;
   assigned_worker_hostname: string | null;
   assigned_worker_name: string | null;
   animation: number | null;
   tiled_job: string | null;
   animation_frame: number | null;
+  /** Unreal pieces and audio jobs: their sequence version; null otherwise. */
+  sequence_submission?: number | null;
+  /** Unreal job kind; pilots and shots jobs always run first and take no priority of their own. */
+  unreal_kind?: 'render' | 'pilot' | 'audio' | 'shots';
   submitted_at: string;
   started_at: string | null;
   completed_at: string | null;
@@ -66,6 +72,7 @@ export interface CreateJobRequest {
   /** Blender scenes SC-FM-3: 'SCENE' keeps the scene's own feature set. */
   cycles_feature_set?: CyclesFeatureSet;
   render_settings?: Record<string, unknown>;
+  priority?: JobPriority;
 }
 
 export interface JobFilter {
@@ -121,5 +128,9 @@ export class JobService {
 
   unpause(id: number): Observable<Job> {
     return this.http.post<Job>(`${this.baseUrl}/${id}/unpause/`, {});
+  }
+
+  setPriority(id: number, priority: JobPriority): Observable<PriorityChanged> {
+    return postPriority(this.http, this.baseUrl, id, priority);
   }
 }

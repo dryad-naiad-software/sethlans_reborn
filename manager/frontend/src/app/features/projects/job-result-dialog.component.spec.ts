@@ -19,7 +19,7 @@ function makeJob(overrides: Partial<Job> = {}): Job {
     asset: null as any,
     output_file_pattern: '//render/test_####.png',
     start_frame: 1, end_frame: 1,
-    status: 'DONE', is_paused: false, status_display: 'Done',
+    status: 'DONE', priority: 1, is_paused: false, status_display: 'Done',
     assigned_worker: null, assigned_worker_hostname: null, assigned_worker_name: null,
     animation: 10, tiled_job: null, animation_frame: null,
     submitted_at: '2025-06-03T00:00:00Z',
@@ -49,7 +49,7 @@ function makeAnimationFrame(overrides: Partial<AnimationFrame> = {}): AnimationF
 function makeAnimation(overrides: Partial<Animation> = {}): Animation {
   return {
     id: 10, name: 'Walk Cycle',
-    status: 'DONE', progress: '5/5',
+    status: 'DONE', priority: 1, progress: '5/5',
     total_frames: 5, completed_frames: 5,
     project: 'proj-uuid', project_details: null as any,
     asset: null as any,

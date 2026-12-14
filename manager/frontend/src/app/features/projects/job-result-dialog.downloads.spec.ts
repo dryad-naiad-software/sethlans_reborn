@@ -15,7 +15,7 @@ import { Animation, AnimationVideo } from '../../core/services/animation.service
 
 function makeAnimation(overrides: Partial<Animation> = {}): Animation {
   return {
-    id: 10, name: 'Walk Cycle', status: 'DONE', progress: '0/0',
+    id: 10, name: 'Walk Cycle', status: 'DONE', priority: 1, progress: '0/0',
     total_frames: 0, completed_frames: 0,
     project: 'proj-uuid', project_details: null as any, asset: null as any,
     output_file_pattern: '//render/walk_####.png',

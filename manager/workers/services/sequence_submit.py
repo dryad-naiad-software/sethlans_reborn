@@ -25,6 +25,7 @@ from django.db.models import Max
 from django.utils import timezone
 from rest_framework import serializers
 
+from ..constants import JobPriority
 from ..constants_sequence import SUBMISSION_NAME_MAX, DiscoveryStatus, SequenceStatus
 from ..models import Project, SequenceSubmission
 from ..serializers.sequence_validation import READ_SHOTS_FIRST, facts_errors
@@ -76,7 +77,8 @@ def _row(project, discovery, data, version):
         frame_start=data.get('frame_start'), frame_end=data.get('frame_end'),
         resolution_x=data.get('resolution_x'), resolution_y=data.get('resolution_y'),
         frame_format=data['frame_format'], video_settings=data.get('video_settings'), sound=data['sound'],
-        merge_sound=data['merge_sound'], draft=data.get('draft'), piece_seconds=project.unreal_piece_seconds,
+        merge_sound=data['merge_sound'], draft=data.get('draft'),
+        priority=data.get('priority', JobPriority.NORMAL), piece_seconds=project.unreal_piece_seconds,
         lead_in_ms=project.unreal_lead_in_ms, sound_offsets=preset_offsets(project, data['preset']),
         status=SequenceStatus.DISCOVERING, submitted_at=timezone.now(),
     )

@@ -57,9 +57,12 @@ NEW_KEYS_BY_KIND = {
         'sequence_submission', 'unreal_lead_in_frames',
         # Worker management WM-NM-9: the assigned worker's name.
         'assigned_worker_name',
+        # Job assignment PR-1: the priority of a job, animation and tiled job.
+        'priority',
     }),
     # Video-output VO-VID-3: an animation's videos are their own records.
-    'animation': frozenset({'videos'}),
+    'animation': frozenset({'videos', 'priority'}),
+    'tiledjob': frozenset({'priority'}),
     'worker': frozenset({
         'unreal_capabilities', 'gpu_memory',
         'card_status', 'card_alert_dismissals', 'dismissed_card_alerts',

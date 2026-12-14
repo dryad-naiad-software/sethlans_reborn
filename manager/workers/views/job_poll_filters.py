@@ -8,7 +8,7 @@ Worker-poll filtering for ``GET /api/jobs/`` (Unreal foundation FR-RT-1..3, 15).
   branch of ``JobViewSet.get_queryset`` (``status`` and
   ``assigned_worker__isnull`` both present), after the pause checks.  It
   selects each requested renderer's jobs through its strategy's
-  ``poll_q`` and orders the result **oldest first** (D7).
+  ``poll_q`` and orders the result by priority, then oldest first (D7, PR-5).
 * :func:`apply_device_prefs_filter` applies to every list, as before.
 
 ``renderers`` absent means Blender only, so workers that predate the
@@ -27,9 +27,9 @@ from ..renderers import get_strategy
 
 logger = logging.getLogger(__name__)
 
-# Oldest first; ``id`` breaks ties between bulk-created children, whose
+# Highest priority first (PR-5), then oldest; ``id`` breaks ties between bulk-created children, whose
 # per-instance ``submitted_at`` defaults can coincide (FR-RT-15).
-POLL_ORDERING = ('submitted_at', 'id')
+POLL_ORDERING = ('-priority', 'submitted_at', 'id')
 
 LIST_PARAMETERS = [
     OpenApiParameter(
@@ -66,7 +66,7 @@ LIST_PARAMETERS = [
             "Worker polls only: comma-separated Renderer values "
             "(BLENDER, UNREAL) the worker can render. Absent means "
             "BLENDER only. Invalid values return HTTP 400. A worker poll "
-            "returns jobs oldest first (submitted_at, then id)."
+            "returns jobs by priority (highest first), then oldest first (submitted_at, then id)."
         ),
     ),
     OpenApiParameter(
@@ -103,7 +103,7 @@ def _parse_renderers(params):
 
 
 def apply_worker_poll_filters(queryset, params, worker=None):
-    """Restrict a worker poll to the requested renderers, oldest first.
+    """Restrict a worker poll to the requested renderers, highest priority then oldest first.
 
     Each renderer's strategy contributes one ``Q`` (Blender: the exact
     ``available_versions`` filter, BS-MGR-15), OR-ed together.  ``worker`` is

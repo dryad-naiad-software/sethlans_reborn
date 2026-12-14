@@ -68,4 +68,8 @@ describe('buildDraft', () => {
     });
     expect(buildDraft(values({ draft: true, motionBlurOff: true }))).toEqual({ motion_blur: false });
   });
+
+  it('passes a chosen priority through (PR-2)', () => {
+    expect(buildSubmissionPayload(values({ priority: 2 }), []).priority).toBe(2);
+  });
 });

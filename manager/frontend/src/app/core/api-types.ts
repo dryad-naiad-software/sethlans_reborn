@@ -176,6 +176,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/animations/{id}/priority/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Set the priority (0 Low, 1 Normal, 2 High, 3 Urgent); a parent sets all its jobs. */
+        post: operations["animations_priority_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/animations/{id}/requeue/": {
         parameters: {
             query?: never;
@@ -1098,6 +1115,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{id}/priority/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Set the priority (0 Low, 1 Normal, 2 High, 3 Urgent); a parent sets all its jobs. */
+        post: operations["jobs_priority_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{id}/release/": {
         parameters: {
             query?: never;
@@ -1799,6 +1833,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sequence-submissions/{id}/priority/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Set the priority (0 Low, 1 Normal, 2 High, 3 Urgent); a parent sets all its jobs. */
+        post: operations["sequence_submissions_priority_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sequence-submissions/{id}/retry-sound/": {
         parameters: {
             query?: never;
@@ -2154,6 +2205,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tiled-jobs/{id}/priority/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Set the priority (0 Low, 1 Normal, 2 High, 3 Urgent); a parent sets all its jobs. */
+        post: operations["tiled_jobs_priority_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tiled-jobs/{id}/requeue/": {
         parameters: {
             query?: never;
@@ -2298,6 +2366,15 @@ export interface components {
             readonly videos: components["schemas"]["AnimationVideo"][];
             /** @description Why the animation is in ERROR (failed frames). */
             readonly error_message: string;
+            /**
+             * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            priority?: components["schemas"]["JobPriorityEnum"];
         };
         /** @description Serializer for the individual, assembled frames of a tiled animation. */
         AnimationFrame: {
@@ -2805,6 +2882,15 @@ export interface components {
              * @description A preview thumbnail of the final render.
              */
             readonly thumbnail: string | null;
+            /**
+             * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            priority?: components["schemas"]["JobPriorityEnum"];
         };
         /**
          * @description The asset of a job's payload (SC-UP-9): no scene_info, no candidates, no file URL.
@@ -2855,6 +2941,14 @@ export interface components {
             overlay_sha256?: string;
             project_details?: components["schemas"]["Project"];
         };
+        /**
+         * @description * `0` - Low
+         *     * `1` - Normal
+         *     * `2` - High
+         *     * `3` - Urgent
+         * @enum {integer}
+         */
+        JobPriorityEnum: 0 | 1 | 2 | 3;
         JobReleaseError: {
             error: string;
         };
@@ -3211,6 +3305,15 @@ export interface components {
             readonly videos?: components["schemas"]["AnimationVideo"][];
             /** @description Why the animation is in ERROR (failed frames). */
             readonly error_message?: string;
+            /**
+             * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            priority?: components["schemas"]["JobPriorityEnum"];
         };
         /**
          * @description Serializer for the `Asset` model, handling scene uploads.
@@ -3373,6 +3476,15 @@ export interface components {
              * @description A preview thumbnail of the final render.
              */
             readonly thumbnail?: string | null;
+            /**
+             * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            priority?: components["schemas"]["JobPriorityEnum"];
         };
         /** @description ``ProjectSerializer`` plus ``unreal_measurement`` (``ProjectViewSet`` only). */
         PatchedProjectDetail: {
@@ -3487,6 +3599,15 @@ export interface components {
             readonly thumbnail?: string | null;
             /** @description Why the tiled job is in ERROR (failed tiles or assembly failure). */
             readonly error_message?: string;
+            /**
+             * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            priority?: components["schemas"]["JobPriorityEnum"];
         };
         /**
          * @description * `prep` - prep
@@ -3606,6 +3727,31 @@ export interface components {
             frame: number;
             /** Format: double */
             render_s: number;
+        };
+        /** @description ``POST .../priority/`` body. */
+        PriorityBody: {
+            /**
+             * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            priority: components["schemas"]["JobPriorityEnum"];
+        };
+        PriorityChanged: {
+            /**
+             * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            readonly priority: components["schemas"]["JobPriorityEnum"];
+            /** @description Jobs whose priority changed: the children of a parent, or 1 or 0 for one job. */
+            updated_jobs: number;
         };
         /**
          * @description Serializer for the `Project` model.
@@ -3909,6 +4055,15 @@ export interface components {
             readonly piece_seconds: number;
             readonly lead_in_ms: number;
             readonly sound_offset_ms: number | null;
+            /**
+             * @description Poll order, highest first; changed through the priority action.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            readonly priority: components["schemas"]["JobPriorityEnum"];
             readonly status: components["schemas"]["SequenceSubmissionStatusEnum"];
             readonly cancel_requested: boolean;
             readonly error_message: string;
@@ -3966,6 +4121,15 @@ export interface components {
              * @default false
              */
             merge_sound: boolean;
+            /**
+             * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            priority?: components["schemas"]["JobPriorityEnum"];
             /** @description Draft quality: temporal_samples, spatial_samples, screen_percentage (10-100), motion_blur, ray_traced_shadows, ray_traced_reflections (false only). */
             draft?: unknown;
         };
@@ -3995,6 +4159,15 @@ export interface components {
             readonly piece_seconds: number;
             readonly lead_in_ms: number;
             readonly sound_offset_ms: number | null;
+            /**
+             * @description Poll order, highest first; changed through the priority action.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            readonly priority: components["schemas"]["JobPriorityEnum"];
             readonly status: components["schemas"]["SequenceSubmissionStatusEnum"];
             readonly cancel_requested: boolean;
             readonly error_message: string;
@@ -4254,6 +4427,15 @@ export interface components {
             readonly thumbnail: string | null;
             /** @description Why the tiled job is in ERROR (failed tiles or assembly failure). */
             readonly error_message: string;
+            /**
+             * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            priority?: components["schemas"]["JobPriorityEnum"];
         };
         /**
          * @description * `QUEUED` - Queued
@@ -5148,6 +5330,60 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Animation"];
                 };
+            };
+        };
+    };
+    animations_priority_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this animation. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriorityBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorityChanged"];
+                };
+            };
+            /** @description priority is missing or not 0, 1, 2 or 3. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such job, animation, tiled job or version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A job of a parent, a memory test or a shot discovery: {"detail": "..."}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -6684,7 +6920,7 @@ export interface operations {
                  *     * `UNREAL` - Unreal Engine
                  */
                 renderer?: "BLENDER" | "UNREAL";
-                /** @description Worker polls only: comma-separated Renderer values (BLENDER, UNREAL) the worker can render. Absent means BLENDER only. Invalid values return HTTP 400. A worker poll returns jobs oldest first (submitted_at, then id). */
+                /** @description Worker polls only: comma-separated Renderer values (BLENDER, UNREAL) the worker can render. Absent means BLENDER only. Invalid values return HTTP 400. A worker poll returns jobs by priority (highest first), then oldest first (submitted_at, then id). */
                 renderers?: string;
                 /** @description A search term. */
                 search?: string;
@@ -7138,6 +7374,60 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PilotResultError"];
                 };
+            };
+        };
+    };
+    jobs_priority_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Render Job. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriorityBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorityChanged"];
+                };
+            };
+            /** @description priority is missing or not 0, 1, 2 or 3. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such job, animation, tiled job or version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A job of a parent, a memory test or a shot discovery: {"detail": "..."}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -8347,6 +8637,60 @@ export interface operations {
             };
         };
     };
+    sequence_submissions_priority_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this sequence submission. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriorityBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorityChanged"];
+                };
+            };
+            /** @description priority is missing or not 0, 1, 2 or 3. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such job, animation, tiled job or version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A job of a parent, a memory test or a shot discovery: {"detail": "..."}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     sequence_submissions_retry_sound_create: {
         parameters: {
             query?: never;
@@ -8993,6 +9337,60 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["TiledJob"];
                 };
+            };
+        };
+    };
+    tiled_jobs_priority_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this tiled job. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PriorityBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PriorityChanged"];
+                };
+            };
+            /** @description priority is missing or not 0, 1, 2 or 3. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not an admin. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such job, animation, tiled job or version. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description A job of a parent, a memory test or a shot discovery: {"detail": "..."}. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

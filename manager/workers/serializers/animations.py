@@ -15,6 +15,7 @@ from ..constants import PILLOW_COMPATIBLE_FORMATS, RenderSettings, TilingConfigu
 from .projects import ProjectSerializer
 from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
+from .job_assignment_fields import PriorityFieldsMixin
 from .job_renderer import check_blender_scene, ensure_feature_supported
 from .validation_utils import (
     validate_cycles_feature_set, validate_output_pattern_extension, validate_render_settings,
@@ -52,7 +53,7 @@ class AnimationFrameSerializer(serializers.ModelSerializer):
         ]
 
 
-class AnimationSerializer(serializers.ModelSerializer):
+class AnimationSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
     """
     Serializer for the `Animation` model.
 
@@ -105,7 +106,7 @@ class AnimationSerializer(serializers.ModelSerializer):
             'submitted_at', 'completed_at',
             'total_render_time_seconds', 'thumbnail', 'frames',
             'video_settings', 'videos',
-            'error_message',
+            'error_message', 'priority',
         ]
         read_only_fields = (
             'status', 'progress', 'total_frames', 'completed_frames',
@@ -129,6 +130,7 @@ class AnimationSerializer(serializers.ModelSerializer):
         that tiled animations use Pillow-compatible output formats, and that
         video_settings are valid when provided.
         """
+        data = super().validate(data)
         project = data.get('project')
         asset = data.get('asset')
         ensure_feature_supported(

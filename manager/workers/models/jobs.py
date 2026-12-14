@@ -9,7 +9,7 @@ from django.core.validators import MinLengthValidator
 from django.core.exceptions import ValidationError
 from shared.unreal.validation import target_sha256
 
-from ..constants import RenderEngine, CyclesFeatureSet, RenderDevice, Renderer, UnrealKind
+from ..constants import RenderEngine, CyclesFeatureSet, RenderDevice, Renderer, UnrealKind, JobPriority
 from ..constants_sequence import DRAFT_KEY, RESOLUTION_KEY, SHOT_SET_KEY
 from .upload_paths import job_output_upload_path, tiled_job_output_upload_path, thumbnail_upload_path
 from .projects import Asset
@@ -50,6 +50,10 @@ class TiledJob(models.Model):
     tile_count_y = models.IntegerField(default=4)
     status = models.CharField(max_length=50, choices=TiledJobStatus.choices, default=TiledJobStatus.QUEUED)
     submitted_at = models.DateTimeField(default=timezone.now)
+    priority = models.PositiveSmallIntegerField(
+        choices=JobPriority.choices, default=JobPriority.NORMAL, db_default=JobPriority.NORMAL,
+        help_text="Poll order, highest first; changed through the priority action.",
+    )
     completed_at = models.DateTimeField(null=True, blank=True)
     blender_version = models.ForeignKey(
         'workers.SupportedBlenderVersion',
@@ -139,6 +143,10 @@ class Job(models.Model):
         null=True, blank=True, help_text="Unreal render and audio jobs: the accepted memory report.",
     )
     submitted_at = models.DateTimeField(default=timezone.now)
+    priority = models.PositiveSmallIntegerField(
+        choices=JobPriority.choices, default=JobPriority.NORMAL, db_default=JobPriority.NORMAL,
+        help_text="Poll order, highest first; changed through the priority action.",
+    )
     started_at = models.DateTimeField(null=True, blank=True)
     completed_at = models.DateTimeField(null=True, blank=True)
     blender_version = models.ForeignKey(

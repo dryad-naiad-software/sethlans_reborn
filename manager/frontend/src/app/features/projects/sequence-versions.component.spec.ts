@@ -7,6 +7,9 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subject, of, throwError } from 'rxjs';
+import { JobService } from '../../core/services/job.service';
+import { TiledJobService } from '../../core/services/tiled-job.service';
+import { AnimationService } from '../../core/services/animation.service';
 import { SequenceService } from '../../core/services/sequence.service';
 import { SequenceShot, SequenceSubmission } from '../../core/services/sequence.types';
 import { SequenceVersionsComponent } from './sequence-versions.component';
@@ -42,6 +45,9 @@ describe('SequenceVersionsComponent', () => {
       imports: [SequenceVersionsComponent, NoopAnimationsModule],
       providers: [
         { provide: SequenceService, useValue: sequences },
+        { provide: JobService, useValue: {} },
+        { provide: TiledJobService, useValue: {} },
+        { provide: AnimationService, useValue: {} },
         { provide: MatSnackBar, useValue: snackBar },
         { provide: MatDialog, useValue: dialog },
       ],
@@ -75,6 +81,13 @@ describe('SequenceVersionsComponent', () => {
     expect(text(el.querySelector('.version-status'))).toBe('Partly done');
     expect(text(el.querySelector('.version-shots'))).toBe('Shots 1/2 (1 failed)');
     expect(text(el.querySelector('.routing-note'))).toBe('No card fits.');
+  });
+
+  it('shows the priority word, and the Priority... action on a running version (PR-7)', () => {
+    const el = show([version({ priority: 3, status: 'RENDERING' })]);
+    expect(text(el.querySelector('.version-priority'))).toBe('Priority: Urgent');
+    expect(el.querySelector('.priority-button')).not.toBeNull();
+    expect(show([version({ priority: 0, status: 'DONE' })]).querySelector('.priority-button')).toBeNull();
   });
 
   it('shows project text only as text', () => {

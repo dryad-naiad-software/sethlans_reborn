@@ -18,6 +18,7 @@
     <div class="form-row">
       <mat-form-field><mat-label>Name</mat-label>
         <input matInput formControlName="name" /></mat-form-field>
+      <app-priority-select [control]="form.controls.priority" />
       <mat-form-field><mat-label>Engine</mat-label>
         <mat-select formControlName="renderEngine" (selectionChange)="onEngineChange()">
           @for (e of engines; track e.value) {

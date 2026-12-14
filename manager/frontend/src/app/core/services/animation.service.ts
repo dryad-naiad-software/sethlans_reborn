@@ -11,6 +11,7 @@ import { Project } from './project.service';
 import { JobAsset } from './asset.service';
 import { CyclesFeatureSet } from './scene-info.types';
 import { EffectiveBlenderVersion } from './job.service';
+import { JobPriority, PriorityChanged, postPriority } from './priority.util';
 
 export interface AnimationFrame {
   id: number;
@@ -53,6 +54,7 @@ export interface Animation {
   id: number;
   name: string;
   status: string;
+  priority: JobPriority;
   progress: string;
   total_frames: number;
   completed_frames: number;
@@ -93,6 +95,7 @@ export interface CreateAnimationRequest {
   cycles_feature_set?: CyclesFeatureSet;
   render_settings?: Record<string, unknown>;
   video_settings?: VideoSettings;
+  priority?: JobPriority;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -109,6 +112,10 @@ export class AnimationService {
 
   create(data: CreateAnimationRequest): Observable<Animation> {
     return this.http.post<Animation>(`${this.baseUrl}/`, data);
+  }
+
+  setPriority(id: number, priority: JobPriority): Observable<PriorityChanged> {
+    return postPriority(this.http, this.baseUrl, id, priority);
   }
 
   /** A plain link to the frames zip (session cookie, never a blob: VO-ZIP-5). */

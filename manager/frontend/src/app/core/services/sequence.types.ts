@@ -8,6 +8,7 @@
  */
 
 import { MachineRow } from './unreal-measurement.model';
+import { JobPriority } from './priority.util';
 
 export type DiscoveryStatus = 'QUEUED' | 'RUNNING' | 'DONE' | 'ERROR';
 export type SequenceStatus =
@@ -108,6 +109,7 @@ export interface SequenceSubmission {
   merge_sound: boolean;
   status: SequenceStatus;
   cancel_requested: boolean;
+  priority: JobPriority;
   error_message: string;
   warnings: string[];
   submitted_at: string;
@@ -157,6 +159,7 @@ export interface CreateSubmissionRequest extends DiscoveryKey {
   sound: boolean;
   merge_sound: boolean;
   draft: SequenceDraft | null;
+  priority?: JobPriority;
 }
 
 /** States in which nothing more happens to a version without an action. */

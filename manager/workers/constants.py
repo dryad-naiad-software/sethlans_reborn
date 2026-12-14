@@ -54,6 +54,14 @@ PILOT_NAME_PREFIX = 'sethlans-pilot-'
 PILOT_TARGET_FIELDS = ('render_settings', 'start_frame', 'end_frame', 'asset', 'engine_build')
 
 
+class JobPriority(models.IntegerChoices):
+    """How early a worker's poll lists a job (PR-1): the higher value comes first."""
+    LOW = 0, 'Low'
+    NORMAL = 1, 'Normal'
+    HIGH = 2, 'High'
+    URGENT = 3, 'Urgent'
+
+
 class RenderEngine(models.TextChoices):
     """
     Defines the supported Blender render engines.
