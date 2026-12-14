@@ -6,6 +6,7 @@ import { Component, inject, OnInit, OnDestroy, ViewChild } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
+import { MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
 import { MatDividerModule } from '@angular/material/divider';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -23,13 +24,14 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-
 import { SequenceSubmitDialogComponent, SequenceSubmitDialogData } from './sequence-submit-dialog.component';
 import { SequenceShotRequest, SequenceVersionsComponent } from './sequence-versions.component';
 import { UnrealMeasurementKeysComponent } from './unreal-measurement-keys.component';
+import { ProjectPauseButtonComponent } from './project-pause-button.component';
 import { ProjectSceneSectionComponent } from './project-scene-section.component';
 
 @Component({
   selector: 'app-project-detail',
   standalone: true,
   imports: [
-    DatePipe, RouterLink, MatButtonModule, MatIconModule,
+    DatePipe, RouterLink, MatButtonModule, MatIconModule, MatChipsModule, ProjectPauseButtonComponent,
     MatDividerModule, MatProgressSpinnerModule, MatSnackBarModule,
     MatDialogModule, ProjectJobsTableComponent, SequenceVersionsComponent, UnrealMeasurementKeysComponent,
     ProjectSceneSectionComponent,
@@ -41,7 +43,7 @@ import { ProjectSceneSectionComponent } from './project-scene-section.component'
       <a mat-button routerLink="/projects"><mat-icon>arrow_back</mat-icon> Back</a>
       <div class="header">
         <div>
-          <h1>{{ project.name }}</h1>
+          <h1>{{ project.name }} @if (project.is_paused) { <mat-chip-set><mat-chip>Paused</mat-chip></mat-chip-set> }</h1>
           <p class="subtitle">
             @if (project.blender_version_details) {
               Blender {{ project.blender_version_details.series }}
@@ -52,6 +54,8 @@ import { ProjectSceneSectionComponent } from './project-scene-section.component'
           </p>
         </div>
         <div class="header-actions">
+          <app-project-pause-button [projectId]="project.id" [paused]="project.is_paused === true"
+            (projectChange)="setProject($event)" (reload)="reloadProject()" />
           <button mat-raised-button color="warn" (click)="showDeleteConfirm = true"
                   [disabled]="showDeleteConfirm">
             <mat-icon>delete</mat-icon> Delete
@@ -163,6 +167,12 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.projectSub?.unsubscribe();
     this.assetSub?.unsubscribe();
+  }
+
+  setProject(p: ProjectDetail): void { this.project = p; this.jobsTable?.triggerRefresh(); }
+
+  reloadProject(): void {
+    if (this.project) this.projectService.get(this.project.id).subscribe({ next: p => this.setProject(p), error: () => undefined /* the next poll retries */ });
   }
 
   deleteProject(): void {

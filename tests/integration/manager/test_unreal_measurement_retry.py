@@ -55,7 +55,7 @@ class TestRetry:
         record = UnrealMeasurement.objects.get(pk=resp.data['measurement_id'])
         assert record.pilot_job_id == pilot.pk and record.remeasure is False
         assert pilot.unreal_target_sha256 == failed.unreal_target_sha256
-        assert pilot.submitted_at == failed.submitted_at
+        assert pilot.submitted_at == pilot.queued_at == failed.queued_at  # RT-11
         message = log.warning.call_args.args[0] % log.warning.call_args.args[1:]
         assert message.startswith(f"Unreal measurement retry by admin for project {asset.project_id}, asset {asset.pk}")
         assert message.endswith("(remeasure=False, 1 pilots).")

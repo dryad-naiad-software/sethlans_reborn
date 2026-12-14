@@ -42,7 +42,10 @@ def _token_row(user, token=TOKEN, name='Studio PC', **fields):
     )
 
 
-def _code_row(user, expires_at=NOW + client_pairing.CODE_LIFETIME):
+def _code_row(user, expires_at=None):
+    """A code row; ``expires_at`` defaults to the real clock at call time, not import time (#512)."""
+    if expires_at is None:
+        expires_at = timezone.now() + client_pairing.CODE_LIFETIME
     return ClientPairingCode.objects.create(
         user=user, client_kind=ClientKind.BLENDER, code_hash=client_pairing.hash_code(CODE), expires_at=expires_at,
     )
@@ -80,7 +83,7 @@ def test_a_locked_database_on_the_last_use_write_still_authenticates(admin_user,
 
 def test_a_code_that_expires_before_the_update_makes_no_token(admin_user, mocker):
     """BA-MGR-4 step 5: the conditional update also needs ``expires_at > now``; a code that expires in between is refused."""
-    _code_row(admin_user)
+    _code_row(admin_user, expires_at=NOW + client_pairing.CODE_LIFETIME)  # relative to the patched clock below
     clock = mocker.patch.object(client_pairing, 'timezone')
     clock.now.side_effect = [NOW + timedelta(seconds=599), NOW + timedelta(seconds=600)]  # lookup, then update
 

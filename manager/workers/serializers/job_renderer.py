@@ -20,7 +20,7 @@ from ..constants_scene import (
     CHOOSE_FIRST, NEGATIVE_FRAME, UPLOAD_AGAIN, SceneKind, SceneStatus, needs_newer_message,
 )
 from ..renderers import UnsupportedRendererError, get_strategy
-from ..renderers.unreal_routing import _is_worker_request
+from ..renderers.unreal_routing import is_worker_request
 from .machine_results import MachineResultSerializer, machine_results
 from .machine_rows import MachineRowSerializer, expect_page_keys, job_machines
 from .renderer_checks import check_immutable_and_consistent, resolve_strategy
@@ -146,7 +146,7 @@ class JobRendererFieldsMixin(serializers.Serializer):
         except UnsupportedRendererError:
             return None
         request = self.context.get('request')
-        if strategy.supports('pilot_measurement') and (request is None or not _is_worker_request(request)):
+        if strategy.supports('pilot_measurement') and (request is None or not is_worker_request(request)):
             # FR-MT-U-2, NF-3: the page's keys are read in one query.
             expect_page_keys(self, obj)
         return strategy.routing_note(obj, self.context)
@@ -160,7 +160,7 @@ class JobRendererFieldsMixin(serializers.Serializer):
     def get_unreal_machine_results(self, obj):
         """The caller's fits results of the job's key (one query per response)."""
         request = self.context.get('request')
-        if request is None or not _is_worker_request(request):
+        if request is None or not is_worker_request(request):
             return None
         return machine_results(self, obj, request.user.worker_profile)
 

@@ -5,6 +5,7 @@
 import logging
 
 from django.db import transaction
+from django.db.models import Prefetch
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
 from drf_spectacular.utils import extend_schema, extend_schema_view
@@ -13,11 +14,12 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ..client_token_scope import ClientTokenScopeMixin
-from ..models import Job, JobStatus, QueueSetting
+from ..models import Job, JobFailure, JobStatus, QueueSetting
 from ..permissions import IsAcceptedWorker, IsAdmin, IsWorker
 from ..worker_states import is_eligible
 from ..renderers.unreal_machine import piece_target_annotation
 from ..serializers import JobSerializer
+from ..services.job_retry import clear_failures
 from .job_memory_report import JobMemoryReportMixin
 from .job_pause_actions import JobPauseActionsMixin
 from .job_pilot_actions import JobPilotActionsMixin, pilot_requeue_refusal
@@ -118,12 +120,16 @@ class JobViewSet(
         # The routing note reads the page's machine states in one query
         # (``services/machine_rows.py``, FR-MT-U-2).
         queryset = queryset.annotate(**piece_target_annotation())
+        # RT-9: ``retry_count``, ``failed_on`` and the routing note read these, one query per page.
+        queryset = queryset.prefetch_related(Prefetch(
+            'failures', queryset=JobFailure.objects.order_by('failed_at', 'pk'),
+        ))
 
         # A worker poll is identified by the presence of these specific query parameters.
         if self._is_worker_poll():
             if QueueSetting.get_instance().queue_paused or not self._poller_is_eligible():
                 return queryset.none()
-            queryset = queryset.filter(is_paused=False)
+            queryset = queryset.filter(is_paused=False, asset__project__is_paused=False)  # PP-3
             queryset = apply_worker_poll_filters(
                 queryset, self.request.query_params,
                 getattr(self.request.user, 'worker_profile', None),
@@ -149,6 +155,10 @@ class JobViewSet(
 
     def partial_update(self, request, *args, **kwargs):
         """Worker checks before validation, in this order.
+
+        A worker's status ERROR report may carry ``failure_kind`` (``machine`` or
+        ``project``; Unreal jobs only: a ``project`` failure is not retried on another
+        machine, RT-12).  Any other value counts as ``machine``; it is never refused.
 
         A job not assigned to the calling worker gets 409 (#247); keys
         outside the renderer's allowlist get 400 (FR-RT-14); a report on a
@@ -245,6 +255,7 @@ class JobViewSet(
                     'completed_at', 'error_message', 'last_output',
                     'auto_requeue_count', 'is_paused', 'unreal_memory_report',
                 ])
+                clear_failures([job.pk])  # RT-7: a manual requeue starts fresh
         except Job.DoesNotExist:
             return Response(
                 {"error": "Job not found."},

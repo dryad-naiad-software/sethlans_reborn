@@ -79,6 +79,13 @@ class Project(models.Model):
             "a run's offset cannot be measured; null means none."
         ),
     )
+    is_paused = models.BooleanField(
+        default=False, db_default=False,
+        help_text="While true none of the project's QUEUED jobs is offered to a worker (PP-1); running jobs finish.",
+    )
+    pause_changed_at = models.DateTimeField(
+        null=True, blank=True, help_text="When the project was last paused or resumed (PP-1).",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self):

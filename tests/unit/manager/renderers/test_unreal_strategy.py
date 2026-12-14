@@ -13,7 +13,7 @@ import pytest
 from workers.models.workers import Worker, reported_unreal_builds, reports_share_reachable
 from workers.renderers import get_strategy
 from workers.renderers.unreal import UNREAL_WORKER_PATCH_FIELDS
-from workers.services.worker_job_writes import WORKER_PATCH_FIELDS
+from workers.services.worker_job_writes import WORKER_PATCH_FIELDS, WORKER_REPORT_ONLY_FIELDS
 
 BUILD = '5.8.4-58902052'
 SHARE = r'\\fileserver.example\share\unreal'
@@ -47,13 +47,16 @@ def test_flags(unreal):
 
 def test_unreal_allowlist_is_a_subset_of_issue_217_allowlist():
     """FR-RT-14's set layers on #217: it may never widen a worker PATCH."""
-    assert UNREAL_WORKER_PATCH_FIELDS <= WORKER_PATCH_FIELDS
+    assert UNREAL_WORKER_PATCH_FIELDS <= WORKER_PATCH_FIELDS | WORKER_REPORT_ONLY_FIELDS
+    assert WORKER_REPORT_ONLY_FIELDS == {'failure_kind'}  # RT-12: read by the write, never saved
 
 
 def test_worker_patch_allowlist(unreal):
     allowed = unreal.worker_patch_allowed_fields()
     assert allowed is UNREAL_WORKER_PATCH_FIELDS
-    assert allowed == {'status', 'last_output', 'error_message', 'completed_at', 'render_time_seconds'}
+    assert allowed == {
+        'status', 'last_output', 'error_message', 'completed_at', 'render_time_seconds', 'failure_kind',
+    }
     assert 'started_at' not in allowed
 
 

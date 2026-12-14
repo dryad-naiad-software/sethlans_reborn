@@ -1,0 +1,43 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""
+One failed attempt of a job on one machine (RT-2).
+
+A job that fails is retried on another machine (``services/job_retry``);
+each failure leaves a row here, so the job is never offered to the same
+machine again (RT-4), is shown with who failed it (RT-9) and ends in ERROR
+after ``MAX_RETRIES`` failures.  A manual requeue deletes the rows (RT-7).
+"""
+
+from django.db import models
+from django.utils import timezone
+
+from .jobs import Job
+from .workers import Worker
+
+MAX_ERROR_LENGTH = 1000
+
+
+class FailureKind(models.TextChoices):
+    """What the worker says failed (RT-12): the machine (retried) or the project (not retried, Unreal only)."""
+
+    MACHINE = 'machine', 'Machine'
+    PROJECT = 'project', 'Project'
+
+
+class JobFailure(models.Model):
+    """A failure of ``job`` on ``worker``; ``worker_name`` outlives a removed worker."""
+
+    job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name='failures', db_index=False)
+    worker = models.ForeignKey(Worker, on_delete=models.SET_NULL, null=True, blank=True, related_name='job_failures')
+    worker_name = models.CharField(max_length=63, help_text="The worker's name when the job failed on it.")
+    kind = models.CharField(max_length=16, choices=FailureKind.choices, default=FailureKind.MACHINE)
+    error = models.TextField(blank=True, default='', help_text="The first 1,000 characters of the error.")
+    failed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        indexes = [models.Index(fields=['job', 'worker'], name='jobfailure_job_worker_idx')]
+
+    def __str__(self):
+        return f"{self.job_id} failed on {self.worker_name}"

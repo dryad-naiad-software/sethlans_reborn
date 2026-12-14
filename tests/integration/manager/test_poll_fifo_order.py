@@ -5,9 +5,10 @@
 Integration tests: a worker poll returns jobs oldest first (spec D7, FR-RT-15).
 
 ``apply_worker_poll_filters`` orders every worker poll by
-``(submitted_at, id)``.  Non-poll lists keep ``Job.Meta.ordering``
-(newest first), an explicit ``ordering=`` still wins, and requeued jobs
-keep their ``submitted_at`` and so return to the front (accepted, D10g).
+``(queued_at, id)`` (RT-11; ``queued_at`` starts as the creation time).  Non-poll lists keep ``Job.Meta.ordering``
+(newest first) and an explicit ``ordering=`` still wins.  A job re-queued after a lost machine, a
+yield or a manual requeue keeps its ``queued_at`` and so its place; only a failure retry goes to
+the end (RT-11).
 """
 
 from datetime import datetime, timedelta, timezone as dt_timezone
@@ -32,7 +33,8 @@ def _job(asset, name, minutes, **extra):
         name=name, asset=asset, output_file_pattern=f'//render/{name}_####.png',
         **extra,
     )
-    Job.objects.filter(pk=job.pk).update(submitted_at=BASE + timedelta(minutes=minutes))
+    Job.objects.filter(pk=job.pk).update(
+        submitted_at=BASE + timedelta(minutes=minutes), queued_at=BASE + timedelta(minutes=minutes))
     return job
 
 
@@ -93,7 +95,7 @@ class TestOldestFirst:
         assert resp.status_code == 201, resp.data
         children = Job.objects.filter(animation_id=resp.data['id'])
         # Force a tie: bulk-created children may differ by microseconds only.
-        children.update(submitted_at=BASE)
+        children.update(submitted_at=BASE, queued_at=BASE)
         expected = list(children.order_by('id').values_list('name', flat=True))
         assert expected == [f'FifoAnim_Frame_{n:04d}' for n in range(1, 5)]
         assert _names(_poll(client)) == expected
@@ -147,7 +149,7 @@ class TestSpawnedTileOrder:
             'tile_count_x': 2, 'tile_count_y': 2,
         }, format='json')
         assert resp.status_code == 201, resp.data
-        Job.objects.filter(tiled_job_id=resp.data['id']).update(submitted_at=BASE)
+        Job.objects.filter(tiled_job_id=resp.data['id']).update(submitted_at=BASE, queued_at=BASE)
         expected = [f'FifoTiled_Tile_{y}_{x}' for y in range(2) for x in range(2)]
         assert _names(_poll(client)) == expected
 
@@ -160,7 +162,7 @@ class TestSpawnedTileOrder:
             'render_settings': {'render.resolution_x': 640, 'render.resolution_y': 480},
         }, format='json')
         assert resp.status_code == 201, resp.data
-        Job.objects.filter(animation_id=resp.data['id']).update(submitted_at=BASE)
+        Job.objects.filter(animation_id=resp.data['id']).update(submitted_at=BASE, queued_at=BASE)
         expected = [
             f'FifoTAnim_Frame_{f:04d}_Tile_{y}_{x}'
             for f in (1, 2) for y in range(2) for x in range(2)

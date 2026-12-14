@@ -71,8 +71,9 @@ export { JobTableRow } from './project-jobs-table.util';
           <th mat-header-cell *matHeaderCellDef>Status</th>
           <td mat-cell *matCellDef="let r" [class]="'status-' + r.status">
             <mat-icon class="status-icon">{{ statusIcon(r.status) }}</mat-icon>
-            {{ r.status }}
+            {{ r.statusText ?? r.status }}
             <app-job-error-message [message]="r.errorMessage" />
+            @if (r.attemptNote) { <div class="attempt-note">{{ r.attemptNote }}</div> }
           </td>
         </ng-container>
         <ng-container matColumnDef="priority"><th mat-header-cell *matHeaderCellDef>Priority</th>
@@ -117,7 +118,7 @@ export { JobTableRow } from './project-jobs-table.util';
     }
   `,
   styles: [`
-    .full-width { width: 100%; }
+    .full-width { width: 100%; } .attempt-note { font-size: 12px; }
     .empty { color: rgba(0,0,0,0.6); text-align: center; padding: 24px; }
     .type-icon, .status-icon { font-size: 18px; vertical-align: middle; margin-right: 4px; }
     .status-DONE { color: #2e7d32; }

@@ -8,6 +8,7 @@ from .projects import Project, Asset
 from .workers import Worker
 from .notifications import Notification
 from .jobs import JobStatus, TiledJobStatus, TiledJob, Job
+from .job_failures import FailureKind, JobFailure
 from .animations import AnimationFrameStatus, Animation, AnimationFrame
 from .animation_videos import AnimationVideo
 from .queue_setting import QueueSetting
@@ -23,7 +24,7 @@ __all__ = [
     "BlenderBuild",
     "Project", "Asset",
     "Worker", "Notification",
-    "JobStatus", "TiledJobStatus", "TiledJob", "Job",
+    "JobStatus", "TiledJobStatus", "TiledJob", "Job", "FailureKind", "JobFailure",
     "AnimationFrameStatus", "Animation", "AnimationFrame", "AnimationVideo",
     "QueueSetting",
     "ManagerSettings",

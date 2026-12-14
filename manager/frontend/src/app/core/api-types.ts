@@ -920,6 +920,10 @@ export interface paths {
         /**
          * @description Worker checks before validation, in this order.
          *
+         *     A worker's status ERROR report may carry ``failure_kind`` (``machine`` or
+         *     ``project``; Unreal jobs only: a ``project`` failure is not retried on another
+         *     machine, RT-12).  Any other value counts as ``machine``; it is never refused.
+         *
          *     A job not assigned to the calling worker gets 409 (#247); keys
          *     outside the renderer's allowlist get 400 (FR-RT-14); a report on a
          *     job that is already finished gets 409 (#225).
@@ -1564,6 +1568,40 @@ export interface paths {
          *         {"canceled": <count>} with the number of jobs affected.
          */
         post: operations["projects_cancel_all_jobs_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/pause/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description PP-2: stop offering the project's QUEUED jobs; running jobs finish. */
+        post: operations["projects_pause_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/unpause/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description PP-2: offer the project's QUEUED jobs again (a job paused on its own stays paused). */
+        post: operations["projects_unpause_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2891,6 +2929,17 @@ export interface components {
              *     * `3` - Urgent
              */
             priority?: components["schemas"]["JobPriorityEnum"];
+            /**
+             * Format: date-time
+             * @description Poll order within a priority: when the job was made, or last re-queued after a failure.
+             */
+            readonly queued_at: string;
+            /** @description How many times the job failed on a machine and was queued again; 0 once it is in ERROR. */
+            readonly retry_count: number;
+            /** @description The names of the workers the job failed on, oldest first; null for a worker's own request. */
+            readonly failed_on: string[] | null;
+            /** @description Whether the job's project is paused (PP-6); the job waits whatever its own pause flag says. */
+            readonly project_paused: boolean;
         };
         /**
          * @description The asset of a job's payload (SC-UP-9): no scene_info, no candidates, no file URL.
@@ -3485,6 +3534,17 @@ export interface components {
              *     * `3` - Urgent
              */
             priority?: components["schemas"]["JobPriorityEnum"];
+            /**
+             * Format: date-time
+             * @description Poll order within a priority: when the job was made, or last re-queued after a failure.
+             */
+            readonly queued_at?: string;
+            /** @description How many times the job failed on a machine and was queued again; 0 once it is in ERROR. */
+            readonly retry_count?: number;
+            /** @description The names of the workers the job failed on, oldest first; null for a worker's own request. */
+            readonly failed_on?: string[] | null;
+            /** @description Whether the job's project is paused (PP-6); the job waits whatever its own pause flag says. */
+            readonly project_paused?: boolean;
         };
         /** @description ``ProjectSerializer`` plus ``unreal_measurement`` (``ProjectViewSet`` only). */
         PatchedProjectDetail: {
@@ -3517,6 +3577,8 @@ export interface components {
             unreal_sound_offsets?: {
                 [key: string]: number;
             } | null;
+            /** @description While true none of the project's QUEUED jobs is offered to a worker (PP-1); running jobs finish. */
+            readonly is_paused?: boolean;
             /** Format: date-time */
             readonly created_at?: string;
             /** @description Unreal projects: QUEUED normal jobs held by measurement state and each measurement key's machines under the current CVars. Null for Blender projects. */
@@ -3792,6 +3854,8 @@ export interface components {
             unreal_sound_offsets?: {
                 [key: string]: number;
             } | null;
+            /** @description While true none of the project's QUEUED jobs is offered to a worker (PP-1); running jobs finish. */
+            readonly is_paused: boolean;
             /** Format: date-time */
             readonly created_at: string;
         };
@@ -3826,6 +3890,8 @@ export interface components {
             unreal_sound_offsets?: {
                 [key: string]: number;
             } | null;
+            /** @description While true none of the project's QUEUED jobs is offered to a worker (PP-1); running jobs finish. */
+            readonly is_paused: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** @description Unreal projects: QUEUED normal jobs held by measurement state and each measurement key's machines under the current CVars. Null for Blender projects. */
@@ -6920,7 +6986,7 @@ export interface operations {
                  *     * `UNREAL` - Unreal Engine
                  */
                 renderer?: "BLENDER" | "UNREAL";
-                /** @description Worker polls only: comma-separated Renderer values (BLENDER, UNREAL) the worker can render. Absent means BLENDER only. Invalid values return HTTP 400. A worker poll returns jobs by priority (highest first), then oldest first (submitted_at, then id). */
+                /** @description Worker polls only: comma-separated Renderer values (BLENDER, UNREAL) the worker can render. Absent means BLENDER only. Invalid values return HTTP 400. A worker poll returns jobs by priority (highest first), then oldest first (queued_at, then id), and never a job that failed on the polling worker. */
                 renderers?: string;
                 /** @description A search term. */
                 search?: string;
@@ -8117,6 +8183,80 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProjectDetail"];
                 };
+            };
+        };
+    };
+    projects_pause_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project, as the detail view shows it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "Project is already paused."} or {"error": "Project is not paused."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    projects_unpause_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project, as the detail view shows it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "Project is already paused."} or {"error": "Project is not paused."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -161,18 +161,18 @@ class TestQueryCounts:
         assert result['peak_mb'] == 9000
 
     def test_blender_lists_are_unchanged(self, admin_user, project):
-        """AC-51: Blender job and project lists and details stay at one query each, whatever Unreal data exists."""
+        """AC-51: Blender job lists and details stay at two queries (the rows and the failure rows, RT-9), projects at one."""
         admin_client = APIClient()  # forced, not a session: a session adds its own lookups
         admin_client.force_authenticate(user=admin_user)
         from workers.models import Asset
         blend = Asset.objects.create(name='BlendQ', project=project, blend_file=b'BLENDER-v300')
         job = Job.objects.create(name='BQ1', asset=blend, output_file_pattern='//r/b.png')
-        assert _count(admin_client, JOBS)[0] == 1
-        assert _count(admin_client, f'{JOBS}{job.pk}/')[0] == 1
+        assert _count(admin_client, JOBS)[0] == 2
+        assert _count(admin_client, f'{JOBS}{job.pk}/')[0] == 2
         assert _count(admin_client, PROJECTS)[0] == 1
         assert _count(admin_client, f'{PROJECTS}{project.pk}/')[0] == 1
         Job.objects.create(name='BQ2', asset=blend, output_file_pattern='//r/b.png')
         count, resp = _count(admin_client, JOBS)
-        assert count == 1
+        assert count == 2
         assert all(row['unreal_kind'] == 'render' and row['unreal_machine_results'] is None for row in resp.data)
         assert all(row['unreal_measurement'] is None for row in _count(admin_client, PROJECTS)[1].data)

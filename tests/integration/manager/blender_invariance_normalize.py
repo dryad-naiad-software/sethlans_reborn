@@ -39,6 +39,8 @@ NEW_KEYS_BY_KIND = {
         'renderer', 'engine_build', 'unreal_cvar_overrides', 'unreal_measurement',
         # Unreal sequence rendering (D18).
         'unreal_piece_seconds', 'unreal_lead_in_ms', 'unreal_sound', 'unreal_sound_offsets',
+        # Job assignment PP-1, PP-6: the project pause flag.
+        'is_paused',
     }),
     'asset': frozenset({
         'source_type', 'archive_path', 'uproject_path', 'archive_sha256',
@@ -59,6 +61,10 @@ NEW_KEYS_BY_KIND = {
         'assigned_worker_name',
         # Job assignment PR-1: the priority of a job, animation and tiled job.
         'priority',
+        # Job assignment RT-9, RT-11: when the job was queued, and how often it failed on a machine.
+        'queued_at', 'retry_count', 'failed_on',
+        # Job assignment PP-6: whether the job's project is paused.
+        'project_paused',
     }),
     # Video-output VO-VID-3: an animation's videos are their own records.
     'animation': frozenset({'videos', 'priority'}),
@@ -75,8 +81,9 @@ NEW_KEYS_BY_KIND = {
     }),
 }
 # ``name`` is new on the worker, but projects, assets and jobs always had one: it is stripped per kind
-# and left out of the any-depth guard, which checks key names regardless of kind.
-NEW_KEY_NAMES = frozenset().union(*NEW_KEYS_BY_KIND.values()) - {'name'}
+# and left out of the any-depth guard, which checks key names regardless of kind.  The same holds for
+# ``is_paused``: new on the project, but a job always had one.
+NEW_KEY_NAMES = frozenset().union(*NEW_KEYS_BY_KIND.values()) - {'name', 'is_paused'}
 
 TIMESTAMP_KEYS = frozenset({
     'created_at', 'submitted_at', 'started_at', 'completed_at',

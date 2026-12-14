@@ -114,10 +114,11 @@ class TestQueuePosition:
     def test_pilot_takes_the_oldest_held_job_place(self, admin_client, asset):
         old = Job.objects.create(name='OldOrm', asset=asset, output_file_pattern='//r/o.png',
                                  start_frame=5, end_frame=5, render_settings=dict(RENDER_SETTINGS),
-                                 submitted_at=timezone.now() - timedelta(hours=3))
+                                 submitted_at=timezone.now() - timedelta(hours=3),
+                                 queued_at=timezone.now() - timedelta(hours=3))
         created_job(admin_client, asset, name='Still02')
         [pilot] = pilots()
-        assert pilot.submitted_at == old.submitted_at
+        assert pilot.submitted_at == pilot.queued_at == old.queued_at
 
     def test_without_an_older_job_it_is_now(self, admin_client, asset):
         before = timezone.now()

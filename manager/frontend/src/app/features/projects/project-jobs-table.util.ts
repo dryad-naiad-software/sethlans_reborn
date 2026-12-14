@@ -5,6 +5,7 @@
 import { Job } from '../../core/services/job.service';
 import { TiledJob } from '../../core/services/tiled-job.service';
 import { Animation } from '../../core/services/animation.service';
+import { attemptNote } from '../../core/services/job-attempt.util';
 import { JobPriority } from '../../core/services/priority.util';
 
 export interface JobTableRow {
@@ -25,8 +26,14 @@ export interface JobTableRow {
   outputFile: string | null;
   /** Failure reason to show under the status; null when there is nothing to show. */
   errorMessage: string | null;
+  /** Text shown instead of the status (PP-6: "paused (project)"); null or missing shows the status. */
+  statusText?: string | null;
+  /** Plain text about failed attempts (RT-9); null when there are none. */
+  attemptNote?: string | null;
   thumbError?: boolean;
 }
+
+export const PROJECT_PAUSED_TEXT = 'paused (project)';
 
 export const STATUS_ICONS: Record<string, string> = {
   QUEUED: 'hourglass_empty',
@@ -97,16 +104,24 @@ export function childErrorMessage(children: Job[], unit: 'tile' | 'frame'): stri
   return first ? `${summary} ${first.name}: ${nonBlank(first.error_message)}` : summary;
 }
 
+/** PP-6: a QUEUED job waiting only because its project is paused (its own pause wins, shown as PAUSED). */
+export function projectPausedText(j: Job): string | null {
+  return j.status === 'QUEUED' && !j.is_paused && j.project_paused === true ? PROJECT_PAUSED_TEXT : null;
+}
+
 export function mapJobToRow(j: Job): JobTableRow {
   const displayStatus = (j.status === 'QUEUED' && j.is_paused) ? 'PAUSED' : j.status;
   return {
     id: j.id, name: j.name, type: 'single', status: displayStatus, priority: j.priority,
     standalone: isStandaloneJob(j),
+    statusText: projectPausedText(j),
     is_paused: j.is_paused,
     completed: null, total: null, progressUnit: null,
     time: formatTime(j.render_time_seconds), createdAt: j.submitted_at,
     thumbnail: j.thumbnail, outputFile: j.output_file,
     errorMessage: j.status === 'ERROR' ? nonBlank(j.error_message) : null,
+    // The error message of an ERROR row already names the machines.
+    attemptNote: j.status === 'ERROR' ? null : attemptNote(j),
   };
 }
 

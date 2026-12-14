@@ -22,9 +22,19 @@ def _job(**extra):
         'assigned_worker_id': None, 'is_paused': False,
         # Per-machine D4: the target check runs first for every renderer.
         'target_worker_id': None, 'unreal_kind': 'render',
+        # PP-4: the project's flag, read with the locked row.
+        'asset': SimpleNamespace(project=SimpleNamespace(is_paused=False)),
     }
     values.update(extra)
     return SimpleNamespace(**values)
+
+
+@pytest.fixture(autouse=True)
+def _no_failure_rows(monkeypatch):
+    """The failed-on-this-machine check (RT-4) reads the database; these jobs are not rows."""
+    rows = MagicMock()
+    rows.objects.filter.return_value.exists.return_value = False
+    monkeypatch.setattr(job_worker_actions, 'JobFailure', rows)
 
 
 def _strategy(rejection, reclaim=False):
