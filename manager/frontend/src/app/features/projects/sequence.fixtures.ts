@@ -26,7 +26,7 @@ export function version(overrides: Partial<SequenceSubmission> = {}): SequenceSu
     id: 7, project: 'unreal-uuid', asset: 5, map: '/Game/Maps/Main.Main', sequence: '/Game/Seq/Ep1.Ep1',
     preset: '/Game/Presets/Final.Final', version: 2, name: 'Ep1 v2', selected_shots: null,
     frame_start: null, frame_end: null, frame_format: 'PNG', video_settings: { preset: 'web_h264' },
-    sound: true, merge_sound: false, status: 'DONE', cancel_requested: false, error_message: '',
+    sound: true, merge_sound: false, status: 'DONE', cancel_requested: false, priority: 1, error_message: '',
     warnings: [], submitted_at: '2026-11-20T00:00:00Z', video_status: 'DONE', video_error: '',
     sound_status: 'DONE', sound_error: '', sound_video_status: null, sound_video_error: '',
     routing_note: null, downloads: { ...ALL_DOWNLOADS, video_sound: false }, shots_total: 2, shots_done: 2,

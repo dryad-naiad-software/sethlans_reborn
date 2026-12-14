@@ -5,6 +5,7 @@
 import {
   CreateSubmissionRequest, SequenceDraft, SequenceVideoSettings,
 } from '../../core/services/sequence.types';
+import { JobPriority, priorityField } from '../../core/services/priority.util';
 
 /** The submit dialog's raw values (FR-SU-2). */
 export interface SequenceFormValues {
@@ -23,6 +24,7 @@ export interface SequenceFormValues {
   sound: boolean;
   mergeSound: boolean;
   draft: boolean;
+  priority?: JobPriority;
   temporalSamples: number | null;
   spatialSamples: number | null;
   screenPercentage: number | null;
@@ -57,6 +59,7 @@ export function buildSubmissionPayload(v: SequenceFormValues, shots: string[]): 
     asset: v.asset, map: v.map.trim(), sequence: v.sequence.trim(), preset: v.preset.trim(),
     frame_format: v.frameFormat, video_settings: video, sound: v.sound,
     merge_sound: v.sound && video !== null && v.mergeSound, draft: buildDraft(v),
+    ...priorityField(v.priority),
   };
   if (v.selection === 'shots') body.shots = [...shots];
   if (v.selection === 'range' && isNumber(v.frameStart) && isNumber(v.frameEnd)) {

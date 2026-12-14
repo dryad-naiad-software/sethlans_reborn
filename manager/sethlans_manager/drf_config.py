@@ -40,6 +40,8 @@ SPECTACULAR_SETTINGS = {
         # A project's and job's renderer and the renderer of a held card (Unreal
         # render per card FR-PC-MGR-3) share one value set, so one pinned name.
         'RendererEnum': 'workers.constants.Renderer',
+        # Job, animation, tiled job and sequence version priority (PR-1).
+        'JobPriorityEnum': 'workers.constants.JobPriority',
         # The heartbeat ``gpu_memory.source`` names (gpu-memory-reader FR-GH-6).
         'WorkerGpuMemorySourceEnum': 'workers.serializers.workers.GPU_MEMORY_SOURCE_CHOICES',
         # What a pilot render ran with (gpu-memory-reader FR-GC-10): the

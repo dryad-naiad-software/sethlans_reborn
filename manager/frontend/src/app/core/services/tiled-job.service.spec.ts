@@ -9,7 +9,7 @@ import { TiledJobService, TiledJob, CreateTiledJobRequest } from './tiled-job.se
 
 const MOCK_TILED: TiledJob = {
   id: 'tiled-uuid-1', name: 'Tiled Render',
-  status: 'QUEUED', progress: '0/16',
+  status: 'QUEUED', priority: 1, progress: '0/16',
   total_tiles: 16, completed_tiles: 0,
   project: 'proj-uuid',
   project_details: null as any,

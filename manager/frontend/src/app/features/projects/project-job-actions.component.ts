@@ -13,11 +13,12 @@ import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService, animationVideoErrorText } from '../../core/services/animation.service';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 import { JobTableRow } from './project-jobs-table.util';
+import { PriorityButtonComponent } from './priority-button.component';
 
 @Component({
   selector: 'app-project-job-actions',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule, MatSnackBarModule, MatDialogModule],
+  imports: [MatButtonModule, MatIconModule, MatSnackBarModule, MatDialogModule, PriorityButtonComponent],
   template: `
     @if (row.status === 'DONE' && (row.outputFile || row.type === 'animation')) {
       <button mat-icon-button (click)="viewResult.emit(row)" aria-label="View result">
@@ -63,6 +64,10 @@ import { JobTableRow } from './project-jobs-table.util';
         </button>
       }
     }
+    @if (row.standalone && (row.status === 'QUEUED' || row.status === 'RENDERING' || row.status === 'PAUSED' || row.status === 'ASSEMBLING')) {
+      <app-priority-button [kind]="row.type === 'single' ? 'job' : row.type" [id]="row.id"
+        [name]="row.name" [current]="row.priority" (changed)="priorityChanged.emit()" />
+    }
     <button mat-icon-button (click)="onDelete()" aria-label="Delete job">
       <mat-icon>delete</mat-icon>
     </button>
@@ -80,6 +85,7 @@ export class ProjectJobActionsComponent {
   @Output() deleted = new EventEmitter<void>();
   @Output() paused = new EventEmitter<void>();
   @Output() unpaused = new EventEmitter<void>();
+  @Output() priorityChanged = new EventEmitter<void>();
   @Output() viewResult = new EventEmitter<JobTableRow>();
 
   private readonly jobService = inject(JobService);

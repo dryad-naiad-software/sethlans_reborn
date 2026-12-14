@@ -43,7 +43,7 @@ from datetime import timedelta
 from django.db.models import Count, Min
 from django.utils import timezone
 
-from ..constants import PILOT_NAME_PREFIX, WORKER_STALENESS_SECONDS, RenderDevice, UnrealKind
+from ..constants import PILOT_NAME_PREFIX, WORKER_STALENESS_SECONDS, JobPriority, RenderDevice, UnrealKind
 from ..constants_sequence import CARD_KIND_KEY
 from ..models import Job, JobStatus, UnrealMeasurement, Worker
 from ..renderers.unreal_machine import RETEST_DUE, eligible_kinds, live_pilot, pair_state_case, serves_build
@@ -186,6 +186,7 @@ def create_pilot(project, asset, target, *, worker, card_kind, reason, frame=0, 
         render_settings={MAP: target.map, SEQUENCE: target.sequence, PRESET: target.preset,
                          OUTPUT_FORMAT: 'PNG', **target.pilot_settings(), CARD_KIND_KEY: card_kind},
         status=JobStatus.QUEUED, submitted_at=_queue_position(asset, target_hash, now),
+        priority=JobPriority.URGENT,
     )
     UnrealMeasurement.objects.filter(pk=record.pk).update(pilot_job=pilot)
     record.pilot_job = pilot

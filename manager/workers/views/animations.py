@@ -24,6 +24,7 @@ from ..serializers.validation_utils import blender_has_cycles_feature_set
 from ..services.animation_delete import delete_animation
 from .animation_downloads import AnimationDownloadsMixin
 from .cascade_actions import CascadeChildActionsMixin
+from .priority_actions import PriorityActionsMixin
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +49,8 @@ def _done_count(model, done_status):
     requeue=extend_schema(tags=['Management UI']),
 )
 class AnimationViewSet(
-    ClientTokenScopeMixin, AnimationDownloadsMixin, CascadeChildActionsMixin, viewsets.ModelViewSet,
+    ClientTokenScopeMixin, PriorityActionsMixin, AnimationDownloadsMixin, CascadeChildActionsMixin,
+    viewsets.ModelViewSet,
 ):
     """
     API endpoint for creating and managing multi-frame animation jobs.
@@ -62,6 +64,7 @@ class AnimationViewSet(
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ['status', 'project']
     cascade_child_field = 'animation'
+    priority_child_field = 'animation_id'
 
     def cascade_dispatch(self, parent_pk):
         dispatch_animation(parent_pk)
@@ -132,6 +135,7 @@ class AnimationViewSet(
                     render_device=animation.render_device,
                     cycles_feature_set=animation.cycles_feature_set,
                     render_settings=base_render_settings,
+                    priority=animation.priority,
                 )
                 jobs_to_create.append(job)
         else:
@@ -182,6 +186,7 @@ class AnimationViewSet(
                             render_device=animation.render_device,
                             cycles_feature_set=animation.cycles_feature_set,
                             render_settings=tile_render_settings,
+                            priority=animation.priority,
                         )
                         jobs_to_create.append(job)
 

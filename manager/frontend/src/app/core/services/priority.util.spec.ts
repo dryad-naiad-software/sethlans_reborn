@@ -1,0 +1,19 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+import { priorityField, priorityLabel } from './priority.util';
+
+describe('priority.util (PR-7)', () => {
+  it('names the four priorities and reads a missing one as Normal (PR-7)', () => {
+    expect([0, 1, 2, 3].map(priorityLabel)).toEqual(['Low', 'Normal', 'High', 'Urgent']);
+    expect(priorityLabel(undefined)).toBe('Normal');
+  });
+
+  it('leaves Normal out of a create request (PR-2)', () => {
+    expect(priorityField(1)).toEqual({});
+    expect(priorityField(undefined)).toEqual({});
+    expect(priorityField(3)).toEqual({ priority: 3 });
+    expect(priorityField(0)).toEqual({ priority: 0 });
+  });
+});

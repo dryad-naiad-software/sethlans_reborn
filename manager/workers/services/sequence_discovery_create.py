@@ -18,7 +18,7 @@ from django.utils import timezone
 
 from shared.unreal.validation import target_sha256
 
-from ..constants import RenderDevice, UnrealKind
+from ..constants import JobPriority, RenderDevice, UnrealKind
 from ..constants_sequence import OPEN_DISCOVERY_STATUSES, REUSABLE_DISCOVERY_STATUSES, DiscoveryStatus, shots_job_name
 from ..models import Job, JobStatus, SequenceDiscovery
 from ..renderers.unreal_settings import MAP, PRESET, SEQUENCE
@@ -48,6 +48,7 @@ def _create(project, asset, build, map_path, sequence, preset):
         engine_build=build, unreal_kind=UnrealKind.SHOTS, render_device=RenderDevice.GPU,
         start_frame=0, end_frame=0, render_settings={MAP: map_path, SEQUENCE: sequence, PRESET: preset},
         status=JobStatus.QUEUED, submitted_at=now,
+        priority=JobPriority.URGENT,
     )
     SequenceDiscovery.objects.filter(pk=discovery.pk).update(job=job)
     discovery.job = job

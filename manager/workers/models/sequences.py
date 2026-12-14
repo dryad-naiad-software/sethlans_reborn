@@ -20,6 +20,7 @@ exclusive.  Shot names were cleaned by the worker and again by the manager
 from django.db import models
 from django.utils import timezone
 
+from ..constants import JobPriority
 from ..constants_sequence import (
     SHOT_SOURCE_CHOICES, SUBMISSION_NAME_MAX, DiscoveryStatus, FrameFormat, SequenceStatus,
 )
@@ -145,6 +146,10 @@ class SequenceSubmission(models.Model):
     error_message = models.TextField(blank=True, default='')
     warnings = models.JSONField(default=list, blank=True)
     submitted_at = models.DateTimeField(default=timezone.now)
+    priority = models.PositiveSmallIntegerField(
+        choices=JobPriority.choices, default=JobPriority.NORMAL, db_default=JobPriority.NORMAL,
+        help_text="Poll order, highest first; changed through the priority action.",
+    )
     completed_at = models.DateTimeField(null=True, blank=True)
     total_render_time_seconds = models.IntegerField(default=0)
     # Whole-submission results (FR-SV-1, FR-SV-2) and sound runs (FR-SA-11).

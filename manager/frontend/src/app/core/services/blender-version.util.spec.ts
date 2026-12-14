@@ -125,7 +125,7 @@ describe('blender-version.util', () => {
     describe('other job kinds', () => {
       it('should accept a TiledJob and decide by its series', () => {
         const tiled: TiledJob = {
-          id: 'tiled-uuid', name: 'Tiled', status: 'QUEUED', progress: '0/4',
+          id: 'tiled-uuid', name: 'Tiled', status: 'QUEUED', priority: 1, progress: '0/4',
           total_tiles: 4, completed_tiles: 0, project: PROJECT.id, project_details: PROJECT,
           asset: ASSET, final_resolution_x: 1920, final_resolution_y: 1080,
           tile_count_x: 2, tile_count_y: 2, blender_version: null,
@@ -141,7 +141,7 @@ describe('blender-version.util', () => {
 
       it('should accept an Animation and decide by its series', () => {
         const animation: Animation = {
-          id: 3, name: 'Anim', status: 'QUEUED', progress: '0/10',
+          id: 3, name: 'Anim', status: 'QUEUED', priority: 1, progress: '0/10',
           total_frames: 10, completed_frames: 0, project: PROJECT.id, project_details: PROJECT,
           asset: ASSET, output_file_pattern: 'frame_####', start_frame: 1, end_frame: 10,
           frame_step: 1, blender_version: null,

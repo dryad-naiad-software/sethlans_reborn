@@ -118,6 +118,14 @@ describe('JobCreateFormComponent', () => {
       component.form.controls.name.setValue('My Render');
     });
 
+    it('opens on Normal and sends the chosen priority (PR-7)', () => {
+      expect(component.form.controls.priority.value).toBe(1);
+      mockJobService.create.and.returnValue(of({ name: 'My Render' } as any));
+      component.form.controls.priority.setValue(3);
+      component.onSubmit();
+      expect(mockJobService.create.calls.mostRecent().args[0].priority).toBe(3);
+    });
+
     it('should call jobService.create with correct payload', () => {
       mockJobService.create.and.returnValue(of({ name: 'My Render' } as any));
       component.onSubmit();

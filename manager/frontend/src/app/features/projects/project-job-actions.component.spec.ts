@@ -11,12 +11,13 @@ import { ProjectJobActionsComponent } from './project-job-actions.component';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
+import { SequenceService } from '../../core/services/sequence.service';
 import { JobTableRow } from './project-jobs-table.util';
 
 function makeRow(overrides: Partial<JobTableRow> = {}): JobTableRow {
   return {
     id: 1, name: 'Test Job', type: 'single',
-    status: 'QUEUED', is_paused: false,
+    status: 'QUEUED', priority: 1, standalone: true, is_paused: false,
     completed: null, total: null, progressUnit: null, errorMessage: null,
     time: '--',
     createdAt: '2025-06-01T00:00:00Z',
@@ -50,6 +51,7 @@ describe('ProjectJobActionsComponent', () => {
         { provide: JobService, useValue: mockJobService },
         { provide: TiledJobService, useValue: mockTiledJobService },
         { provide: AnimationService, useValue: mockAnimationService },
+        { provide: SequenceService, useValue: {} },
       ],
     }).compileComponents();
   });

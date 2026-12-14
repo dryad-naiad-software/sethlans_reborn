@@ -30,6 +30,7 @@ from .job_poll_filters import (
 from .job_worker_actions import JobWorkerActionsMixin
 from .job_worker_update import JobWorkerUpdateMixin
 from .job_yield_actions import JobYieldActionsMixin
+from .priority_actions import PriorityActionsMixin
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +52,7 @@ logger = logging.getLogger(__name__)
 )
 class JobViewSet(
     ClientTokenScopeMixin,
+    PriorityActionsMixin,
     JobPilotActionsMixin,
     JobMemoryReportMixin,
     JobSequenceActionsMixin,
@@ -104,7 +106,7 @@ class JobViewSet(
         Overrides the default queryset to allow filtering by a worker's
         currently free device preferences, renderer and version
         compatibility, and to exclude paused jobs when workers poll.
-        A worker poll is ordered oldest first (FR-RT-15); other lists
+        A worker poll is ordered by priority, then oldest first (FR-RT-15, PR-5); other lists
         keep ``Job.Meta.ordering`` (newest first).
         """
         queryset = super().get_queryset().select_related(

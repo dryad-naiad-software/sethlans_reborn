@@ -22,6 +22,7 @@ from ..constants_sequence import MAX_SUBMISSION_SHOTS, RESOLUTION_MAX, RESOLUTIO
 from ..constants_video import VideoStatus
 from ..models import SequenceShot, SequenceSubmission
 from ..services.sequence_routing import routing_note
+from .job_assignment_fields import PriorityField
 from .machine_rows import MachineRowSerializer, submission_machines
 from .sequence_discovery import CREATE_KEYS as DISCOVERY_KEYS, SequenceDiscoveryCreateSerializer
 from .sequence_validation import request_errors
@@ -32,7 +33,7 @@ from .video_settings_validation import (
 
 CREATE_KEYS = DISCOVERY_KEYS | {
     'shots', 'frame_start', 'frame_end', 'resolution_x', 'resolution_y', 'frame_format',
-    'video_settings', 'sound', 'merge_sound', 'draft',
+    'video_settings', 'sound', 'merge_sound', 'draft', 'priority',
 }
 
 
@@ -62,6 +63,7 @@ class SequenceSubmissionCreateSerializer(SequenceDiscoveryCreateSerializer):
     )
     sound = StrictBooleanField(required=False, help_text="Render sound; default: the project's unreal_sound.")
     merge_sound = StrictBooleanField(default=False, help_text="Also make videos with the sound merged in.")
+    priority = PriorityField()
     draft = serializers.JSONField(
         required=False, allow_null=True, default=None,
         help_text=(
@@ -151,7 +153,7 @@ class SequenceSubmissionSerializer(serializers.ModelSerializer):
             'id', 'project', 'asset', 'discovery', 'engine_build', 'map', 'sequence', 'preset', 'version', 'name',
             'selected_shots', 'frame_start', 'frame_end', 'resolution_x', 'resolution_y', 'frame_format',
             'video_settings', 'sound', 'merge_sound', 'draft', 'piece_seconds', 'lead_in_ms', 'sound_offset_ms',
-            'status', 'cancel_requested', 'error_message', 'warnings', 'submitted_at', 'completed_at',
+            'priority', 'status', 'cancel_requested', 'error_message', 'warnings', 'submitted_at', 'completed_at',
             'total_render_time_seconds', 'video_status', 'video_error', 'sound_status', 'sound_error',
             'sound_video_status', 'sound_video_error', 'routing_note', 'downloads',
             *COUNT_FIELDS,

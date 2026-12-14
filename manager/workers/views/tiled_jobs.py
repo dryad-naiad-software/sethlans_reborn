@@ -19,6 +19,7 @@ from ..permissions import IsAdmin
 from ..serializers import TiledJobSerializer
 from ..serializers.validation_utils import blender_has_cycles_feature_set
 from .cascade_actions import CascadeChildActionsMixin
+from .priority_actions import PriorityActionsMixin
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ logger = logging.getLogger(__name__)
     unpause=extend_schema(tags=['Management UI']),
     requeue=extend_schema(tags=['Management UI']),
 )
-class TiledJobViewSet(CascadeChildActionsMixin, viewsets.ModelViewSet):
+class TiledJobViewSet(PriorityActionsMixin, CascadeChildActionsMixin, viewsets.ModelViewSet):
     """
     API endpoint for creating and managing Tiled Render jobs.
 
@@ -47,6 +48,7 @@ class TiledJobViewSet(CascadeChildActionsMixin, viewsets.ModelViewSet):
     filter_backends = [DjangoFilterBackend]
     filterset_fields = ['status', 'project']
     cascade_child_field = 'tiled_job'
+    priority_child_field = 'tiled_job_id'
 
     def cascade_dispatch(self, parent_pk):
         dispatch_tiled_job(parent_pk)
@@ -119,6 +121,7 @@ class TiledJobViewSet(CascadeChildActionsMixin, viewsets.ModelViewSet):
                     render_device=tiled_job.render_device,
                     cycles_feature_set=tiled_job.cycles_feature_set,
                     render_settings=tile_render_settings,
+                    priority=tiled_job.priority,
                 )
                 jobs_to_create.append(job)
 

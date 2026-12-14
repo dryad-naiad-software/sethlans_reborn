@@ -17,6 +17,8 @@ import { Asset } from '../../core/services/asset.service';
 import { Project } from '../../core/services/project.service';
 import { SequenceService, sequenceErrorText } from '../../core/services/sequence.service';
 import { DiscoveryKey, SequenceDiscovery, SequenceSubmission } from '../../core/services/sequence.types';
+import { JobPriority, DEFAULT_PRIORITY } from '../../core/services/priority.util';
+import { PrioritySelectComponent } from '../../shared/priority-select.component';
 import { VIDEO_PRESETS } from './render-payload.util';
 import { SequenceFormValues, buildSubmissionPayload } from './sequence-submit-payload.util';
 import { SequenceShotsPickerComponent } from './sequence-shots-picker.component';
@@ -39,6 +41,7 @@ const SIZE = [Validators.min(64), Validators.max(16384)];
   imports: [
     ReactiveFormsModule, MatDialogModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule,
     MatInputModule, MatRadioModule, MatSelectModule, SequenceShotsPickerComponent,
+    PrioritySelectComponent,
   ],
   template: `
     <h2 mat-dialog-title>Render sequence</h2>
@@ -61,6 +64,7 @@ const SIZE = [Validators.min(64), Validators.max(16384)];
         <mat-form-field><mat-label>First frame</mat-label><input matInput type="number" formControlName="frameStart" /></mat-form-field>
         <mat-form-field><mat-label>Last frame</mat-label><input matInput type="number" formControlName="frameEnd" /></mat-form-field>
       }
+      <app-priority-select [control]="form.controls.priority" />
       <h3>Output</h3>
       <mat-form-field><mat-label>Width</mat-label><input matInput type="number" formControlName="resolutionX" /></mat-form-field>
       <mat-form-field><mat-label>Height</mat-label><input matInput type="number" formControlName="resolutionY" /></mat-form-field>
@@ -125,6 +129,7 @@ export class SequenceSubmitDialogComponent implements OnInit, OnDestroy {
     sound: [this.data.project.unreal_sound ?? false],
     mergeSound: [false],
     draft: [false],
+    priority: [DEFAULT_PRIORITY as JobPriority],
     temporalSamples: [null as number | null, Validators.min(1)],
     spatialSamples: [null as number | null, Validators.min(1)],
     screenPercentage: [null as number | null, [Validators.min(10), Validators.max(100)]],

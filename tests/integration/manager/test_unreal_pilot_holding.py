@@ -191,16 +191,21 @@ class TestPilotExclusions:
 @pytest.mark.django_db
 class TestQueueOrder:
 
-    def test_older_job_of_another_project_comes_before_the_pilot(self, admin_client, asset, worker_with_token):
+    def test_pilots_poll_before_older_normal_jobs_and_keep_their_own_order(
+            self, admin_client, asset, worker_with_token):
+        """PR-4, PR-5: a pilot is Urgent so it polls before an older Normal job; among pilots FR-PM-2 orders them."""
         worker, client = worker_with_token
         ready_worker(worker)
         other = unreal_asset(unreal_project(name='OtherProj'), name='OtherAsset')
         old = created_job(admin_client, other, name='OtherOld')
         measure(record_of(pilots(other)[0]))
         Job.objects.filter(pk=old.pk).update(submitted_at=timezone.now() - timedelta(hours=1))
+        third = unreal_asset(unreal_project(name='ThirdProj'), name='ThirdAsset')
+        created_job(admin_client, third, name='ThirdJob')
         created_job(admin_client, asset, name='Mine')
+        Job.objects.filter(pk=pilots(third)[0].pk).update(submitted_at=timezone.now() - timedelta(hours=2))
         names = _names(client.get(JOBS, POLL))
-        assert names == ['OtherOld', pilots(asset)[0].name]
+        assert names == [pilots(third)[0].name, pilots(asset)[0].name, 'OtherOld']
 
 
 def _online_worker(hostname, total):

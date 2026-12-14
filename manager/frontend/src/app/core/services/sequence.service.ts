@@ -10,6 +10,7 @@ import { poll, PollErrorHandler } from './polling.util';
 import {
   CreateSubmissionRequest, DiscoveryKey, Page, SequenceDiscovery, SequenceSubmission,
 } from './sequence.types';
+import { JobPriority, PriorityChanged, postPriority } from './priority.util';
 
 /** The versions list polls every 10 s (FR-SU-3); a discovery every 3 s (FR-SU-2). */
 export const VERSIONS_POLL_MS = 10_000;
@@ -64,6 +65,10 @@ export class SequenceService {
 
   create(body: CreateSubmissionRequest): Observable<SequenceSubmission> {
     return this.http.post<SequenceSubmission>(`${this.submissions}/`, body);
+  }
+
+  setPriority(id: number, priority: JobPriority): Observable<PriorityChanged> {
+    return postPriority(this.http, this.submissions, id, priority);
   }
 
   cancel(id: number): Observable<{ status: string; canceled: number }> {

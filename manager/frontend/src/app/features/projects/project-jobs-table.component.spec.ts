@@ -51,7 +51,7 @@ describe('ProjectJobsTableComponent', () => {
 
   it('should have correct table columns', () => {
     expect(component.columns).toEqual(
-      ['thumbnail', 'name', 'type', 'status', 'progress', 'time', 'createdAt', 'actions']);
+      ['thumbnail', 'name', 'type', 'status', 'priority', 'progress', 'time', 'createdAt', 'actions']);
   });
 
   describe('when projectId is set', () => {

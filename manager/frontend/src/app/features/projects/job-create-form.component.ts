@@ -26,6 +26,8 @@ import { NEGATIVE_FRAME_ERROR, NO_SCENE_NOTICE, SCENE_DEFAULT_HINT,
   sceneSamples, scenePrefill, sceneVideoFramerate, unknownEngineNote } from './scene-prefill.util';
 import { PERCENTAGE_VALIDATORS, RESOLUTION_VALIDATORS, frameRangeValidator, numberErrorText,
   samplesValidators } from './job-create-form.validators';
+import { JobPriority, DEFAULT_PRIORITY } from '../../core/services/priority.util';
+import { PrioritySelectComponent } from '../../shared/priority-select.component';
 import { RenderType, JobCreateDialogData } from './job-create-form.types';
 import { parseJobCreateError } from './job-create-form.errors';
 import { VideoOutputSectionComponent } from './video-output-section.component';
@@ -51,6 +53,7 @@ const FEATURE_SETS: { value: CyclesFeatureSet; label: string }[] = [
     FormsModule, ReactiveFormsModule, MatDialogModule, MatFormFieldModule,
     MatInputModule, MatSelectModule, MatRadioModule, TilingWarningComponent,
     MatButtonModule, MatIconModule, MatSnackBarModule, VideoOutputSectionComponent, ResolutionInputComponent,
+    PrioritySelectComponent,
   ],
   templateUrl: './job-create-form.component.html',
   styles: [`
@@ -124,6 +127,7 @@ export class JobCreateFormComponent {
     name: new FormControl('', [
       Validators.required, Validators.minLength(4), Validators.maxLength(40),
     ]),
+    priority: new FormControl<JobPriority>(DEFAULT_PRIORITY, { nonNullable: true }),
     renderEngine: new FormControl<string | null>(this.initial.renderEngine, Validators.required),
     renderDevice: new FormControl(this.data.prefill?.renderDevice ?? 'ANY', Validators.required),
     // Validators per engine: syncSamplesControl().

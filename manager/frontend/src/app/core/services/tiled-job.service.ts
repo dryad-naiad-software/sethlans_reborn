@@ -10,11 +10,13 @@ import { Project } from './project.service';
 import { JobAsset } from './asset.service';
 import { CyclesFeatureSet } from './scene-info.types';
 import { EffectiveBlenderVersion } from './job.service';
+import { JobPriority, PriorityChanged, postPriority } from './priority.util';
 
 export interface TiledJob {
   id: string;
   name: string;
   status: string;
+  priority: JobPriority;
   progress: string;
   total_tiles: number;
   completed_tiles: number;
@@ -51,6 +53,7 @@ export interface CreateTiledJobRequest {
   /** Blender scenes SC-FM-3: 'SCENE' keeps the scene's own feature set. */
   cycles_feature_set?: CyclesFeatureSet;
   render_settings?: Record<string, unknown>;
+  priority?: JobPriority;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -82,5 +85,9 @@ export class TiledJobService {
 
   delete(id: string): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/${id}/`);
+  }
+
+  setPriority(id: string, priority: JobPriority): Observable<PriorityChanged> {
+    return postPriority(this.http, this.baseUrl, id, priority);
   }
 }

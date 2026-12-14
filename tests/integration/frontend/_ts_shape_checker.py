@@ -8,7 +8,7 @@ sequence chunk 8 contract tests).
 The TS source is read as text: ``export interface X { ... }`` (generic
 ``Page<T>`` included) and ``export type X = ...;`` aliases.  A value
 matches a type when it matches one member of its union: ``null``,
-``number``, ``string``, ``boolean``, ``true``/``false``, a string literal,
+``number``, ``string``, ``boolean``, ``true``/``false``, a string or numeric literal,
 ``T[]``, a ``[a, b]`` tuple, an alias, or an interface (every field
 without ``?`` present, every present field matching).  Keys the API sends
 beyond the interface are allowed: the frontend ignores them.  An
@@ -29,6 +29,7 @@ _IMPORT_RE = re.compile(r"import\s+(?:type\s+)?\{[^}]*\}\s*from\s*['\"](\.{1,2}/
 _ALIAS_RE = re.compile(r"export\s+type\s+(\w+)\s*=\s*([^;]+);", re.DOTALL)
 _COMMENT_RE = re.compile(r"/\*.*?\*/|//[^\n]*", re.DOTALL)
 _FIELD_RE = re.compile(r"^\s*(\w+)(\?)?\s*:\s*([^;]+);", re.MULTILINE)
+_NUMBER_RE = re.compile(r"-?\d+(?:\.\d+)?")
 _SCALARS = {
     'number': lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
     'string': lambda v: isinstance(v, str),
@@ -52,6 +53,15 @@ def _split_top(text: str, sep: str) -> list[str]:
             current += char
     parts.append(current.strip())
     return [part for part in parts if part]
+
+
+def _literal_errors(value, member, path):
+    """A string literal equals the string; a numeric literal equals a JSON number (a bool never does)."""
+    if member[0] in ("'", '"'):
+        ok = value == member[1:-1]
+    else:
+        ok = isinstance(value, (int, float)) and not isinstance(value, bool) and value == float(member)
+    return [] if ok else [f"{path}: {value!r} is not {member}"]
 
 
 class TsShapes:
@@ -125,8 +135,8 @@ class TsShapes:
             return self.errors(value, generic, path)
         if member in _SCALARS:
             return [] if _SCALARS[member](value) else [f"{path}: {value!r} is not {member}"]
-        if member[0] in '\'"':
-            return [] if value == member[1:-1] else [f"{path}: {value!r} is not {member}"]
+        if member[0] in ("'", '"') or _NUMBER_RE.fullmatch(member):
+            return _literal_errors(value, member, path)
         if member.endswith('[]'):
             if not isinstance(value, list):
                 return [f"{path}: {value!r} is not an array"]
