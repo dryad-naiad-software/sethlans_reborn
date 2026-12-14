@@ -10,6 +10,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subscription, switchMap } from 'rxjs';
 import { JobService, Job } from '../../core/services/job.service';
 import { showsCyclesFeatureSet } from '../../core/services/blender-version.util';
+import { attemptNote } from '../../core/services/job-attempt.util';
 import { MachineRowsComponent } from '../../shared/machine-rows.component';
 
 @Component({
@@ -34,6 +35,15 @@ import { MachineRowsComponent } from '../../shared/machine-rows.component';
             <div><strong>Frames:</strong> {{ job.start_frame }} - {{ job.end_frame }}</div>
             <div><strong>Worker:</strong> {{ job.assigned_worker_name || job.assigned_worker_hostname || 'Unassigned' }}</div>
             <div><strong>Submitted:</strong> {{ job.submitted_at | date:'medium' }}</div>
+            @if (job.queued_at) {
+              <div><strong>Queued:</strong> {{ job.queued_at | date:'medium' }}</div>
+            }
+            @if (attemptLine(job); as note) {
+              <div class="attempt-note">{{ note }}</div>
+            }
+            @if (job.routing_note) {
+              <div class="routing-note">{{ job.routing_note }}</div>
+            }
           </div>
           <app-machine-rows [machines]="job.unreal_machines" />
         </mat-card-content>
@@ -72,6 +82,10 @@ export class JobDetailComponent implements OnInit, OnDestroy {
   loading = true;
   /** Cycles feature set only for Cycles jobs on Blender below 5.0 (#244). */
   readonly showsFeatureSet = showsCyclesFeatureSet;
+  /** Blender's routing note already says "Retry n of 2: ..." so the attempt line is left out then. */
+  attemptLine(job: Job): string | null {
+    return job.routing_note?.startsWith('Retry ') ? null : attemptNote(job);
+  }
 
   ngOnInit(): void {
     this.sub = this.route.paramMap.pipe(

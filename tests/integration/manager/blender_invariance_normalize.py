@@ -59,6 +59,8 @@ NEW_KEYS_BY_KIND = {
         'assigned_worker_name',
         # Job assignment PR-1: the priority of a job, animation and tiled job.
         'priority',
+        # Job assignment RT-9, RT-11: when the job was queued, and how often it failed on a machine.
+        'queued_at', 'retry_count', 'failed_on',
     }),
     # Video-output VO-VID-3: an animation's videos are their own records.
     'animation': frozenset({'videos', 'priority'}),

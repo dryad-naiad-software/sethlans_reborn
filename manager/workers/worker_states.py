@@ -37,3 +37,12 @@ def online_q(now, prefix=''):
     """Return the filter for eligible workers heard from within the staleness window (dashboard and public count)."""
     threshold = now - timedelta(seconds=WORKER_STALENESS_SECONDS)
     return eligible_q(prefix) & Q(**{f'{prefix}last_seen__gte': threshold})
+
+
+def available_q(now, prefix=''):
+    """Return the filter for workers that can render now: online and with no hold (RT-5).
+
+    A worker whose reported ``hold`` is ``paused``, ``outside_hours`` or ``in_use`` is not
+    available, like an offline one.
+    """
+    return online_q(now, prefix) & Q(**{f'{prefix}hold__isnull': True})

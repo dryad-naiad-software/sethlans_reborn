@@ -143,6 +143,10 @@ class Job(models.Model):
         null=True, blank=True, help_text="Unreal render and audio jobs: the accepted memory report.",
     )
     submitted_at = models.DateTimeField(default=timezone.now)
+    queued_at = models.DateTimeField(
+        default=timezone.now,
+        help_text="Poll order within a priority: when the job was made, or last re-queued after a failure (RT-11).",
+    )
     priority = models.PositiveSmallIntegerField(
         choices=JobPriority.choices, default=JobPriority.NORMAL, db_default=JobPriority.NORMAL,
         help_text="Poll order, highest first; changed through the priority action.",
@@ -265,7 +269,7 @@ class Job(models.Model):
         verbose_name = "Render Job"
         verbose_name_plural = "Render Jobs"
         indexes = [
-            models.Index(fields=['status', 'is_paused']),
+            models.Index(fields=['status', 'is_paused', '-priority', 'queued_at', 'id'], name='job_poll_order_idx'),
             # Not created on MySQL (no partial indexes; Django warns W037).
             models.Index(
                 fields=['renderer', 'engine_build'],

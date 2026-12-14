@@ -12,13 +12,17 @@ Fields of a job's assignment, kept out of ``serializers/jobs.py`` (size limit).
   changes only through the ``priority/`` action (PR-6).  Used by the
   animation and tiled job serializers.
 * :class:`JobAssignmentFieldsMixin`: the same for ``JobSerializer``, whose
-  new job copies its animation's priority (PR-3); ``FIELD_NAMES`` is what
-  ``JobSerializer.Meta.fields`` adds.
+  new job copies its animation's priority (PR-3), plus the read-only
+  ``queued_at``, ``retry_count`` and ``failed_on`` (RT-9, RT-11);
+  ``FIELD_NAMES`` is what ``JobSerializer.Meta.fields`` adds.
 """
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from ..constants import JobPriority
+from ..models import JobStatus
+from ..renderers.unreal_routing import is_worker_request
 
 PRIORITY_HELP = (
     "Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create "
@@ -58,9 +62,33 @@ class PriorityFieldsMixin(serializers.Serializer):
 
 
 class JobAssignmentFieldsMixin(PriorityFieldsMixin):
-    """The job-assignment fields of ``JobSerializer`` (RT-9): for now ``priority`` only."""
+    """The job-assignment fields of ``JobSerializer`` (RT-9): ``priority`` and the retry fields."""
 
-    FIELD_NAMES = ('priority',)
+    FIELD_NAMES = ('priority', 'queued_at', 'retry_count', 'failed_on')
+
+    queued_at = serializers.DateTimeField(
+        read_only=True,
+        help_text="Poll order within a priority: when the job was made, or last re-queued after a failure.",
+    )
+    retry_count = serializers.SerializerMethodField(
+        help_text="How many times the job failed on a machine and was queued again; 0 once it is in ERROR.",
+    )
+    failed_on = serializers.SerializerMethodField(
+        help_text="The names of the workers the job failed on, oldest first; null for a worker's own request.",
+    )
+
+    def get_retry_count(self, obj) -> int:
+        """RT-9: the failure rows while the job is not ERROR (read from the page's prefetch)."""
+        return 0 if obj.status == JobStatus.ERROR else len(obj.failures.all())
+
+    @extend_schema_field(serializers.ListField(child=serializers.CharField(), allow_null=True))
+    def get_failed_on(self, obj):
+        """RT-9: the failed workers' names, oldest first; ``None`` for a worker token (it never needs them)."""
+        request = self.context.get('request')
+        if request is not None and is_worker_request(request):
+            return None
+        rows = sorted(obj.failures.all(), key=lambda row: (row.failed_at, row.pk))
+        return [row.worker_name for row in rows]
 
     def validate(self, attrs):
         attrs = super().validate(attrs)

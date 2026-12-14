@@ -33,7 +33,7 @@ from ..constants import UnrealKind
 from ..models import Job, JobStatus, Project, UnrealMeasurement
 from .unreal_machine import JOB_KEY_REFS
 from .unreal_measured import FAILED, NONE, PENDING, key_aliases, key_state_case
-from .unreal_routing import _is_worker_request
+from .unreal_routing import is_worker_request
 from .unreal_settings import MAP, PRESET, SEQUENCE
 
 _PREFIX = '_um_'
@@ -66,7 +66,7 @@ def _annotated(project):
 def _wants_keys(context):
     """Keys for a single-object response to a non-worker caller."""
     request = context.get('request')
-    if request is not None and _is_worker_request(request):
+    if request is not None and is_worker_request(request):
         return False
     return getattr(context.get('view'), 'action', None) != 'list'
 

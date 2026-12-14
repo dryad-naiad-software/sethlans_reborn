@@ -183,7 +183,7 @@ class TestQueryCount:
         blender_only, _ = self._count(admin_client, renderer='BLENDER')
         Job.objects.create(name='QB', asset=asset, output_file_pattern='//r/f.png')
         with_rows, _ = self._count(admin_client, renderer='BLENDER')
-        assert with_rows == blender_only
+        assert with_rows == blender_only + 1  # the one failure-rows prefetch (RT-9), whatever the number of rows
 
     def test_unreal_rows_add_two_queries_over_blender_rows(self, admin_client, asset):
         set_share(SHARE)

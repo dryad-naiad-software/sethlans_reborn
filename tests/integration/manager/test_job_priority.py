@@ -124,7 +124,8 @@ class TestPollOrder:
         for name, priority, minutes in rows:
             job = Job.objects.create(name=name, asset=asset, output_file_pattern=f'//r/{name}_####.png',
                                      priority=priority)
-            Job.objects.filter(pk=job.pk).update(submitted_at=BASE + timedelta(minutes=minutes))
+            Job.objects.filter(pk=job.pk).update(
+                submitted_at=BASE + timedelta(minutes=minutes), queued_at=BASE + timedelta(minutes=minutes))
         resp = client.get(JOBS, POLL)
         assert resp.status_code == 200, resp.data
         assert [job['name'] for job in resp.data] == [

@@ -68,6 +68,17 @@ describe('ProjectJobsTableComponent error messages (#218)', () => {
 
   afterEach(() => component.ngOnDestroy());
 
+  it('RT-9: renders the failed machines and retry number of a queued retry, and no note for a clean job or an ERROR row', () => {
+    load({ jobs: [
+      makeJob({ id: 1, retry_count: 2, failed_on: ['node-a', 'node-b'] }),
+      makeJob({ id: 2, name: 'Clean' }),
+      makeJob({ id: 3, name: 'Dead', status: 'ERROR', failed_on: ['node-a'], error_message: 'Failed on node-a: boom' }),
+    ] });
+    const notes = statusCells().map(c => c.querySelector('.attempt-note')?.textContent?.trim() ?? null);
+    expect(notes.filter(n => n !== null)).toEqual(['Failed on node-a and node-b. Retry 2 of 2']);
+    expect(notes.length).toBe(3);
+  });
+
   it('renders the message of an ERROR single job in its status cell', () => {
     load({ jobs: [makeJob({ status: 'ERROR', error_message: 'CUDA out of memory' })] });
     expect(errorText(statusCells()[0])).toBe('CUDA out of memory');

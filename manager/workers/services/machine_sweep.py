@@ -259,6 +259,8 @@ def ensure_for_worker(worker_id, *, worker=None):
                            worker.name, project_id, exc_info=True)
     for row in stops:
         _stop_key(worker, row)
+    from .retry_sweep import stop_lost_retries  # it reads SWEEP_MAX_KEYS from this module
+    stop_lost_retries(_stop_builds(worker))  # RT-6: retried jobs that lost their last machine
     return created
 
 

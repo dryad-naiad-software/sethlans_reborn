@@ -11,6 +11,9 @@ import { JobAsset } from './asset.service';
 import { CyclesFeatureSet } from './scene-info.types';
 import { JobPriority, PriorityChanged, postPriority } from './priority.util';
 import { MachineRow } from './unreal-measurement.model';
+import { components } from '../api-types';
+
+type JobApi = components['schemas']['Job'];
 
 export interface EffectiveBlenderVersion {
   series: string;
@@ -39,6 +42,14 @@ export interface Job {
   /** Unreal job kind; pilots and shots jobs always run first and take no priority of their own. */
   unreal_kind?: 'render' | 'pilot' | 'audio' | 'shots';
   submitted_at: string;
+  /** Poll order within a priority: when the job was made, or last queued again after a failure. */
+  queued_at?: JobApi['queued_at'];
+  /** Failed attempts while the job is not in ERROR. */
+  retry_count?: JobApi['retry_count'];
+  /** Names of the machines the job failed on, oldest first; null for a worker's own request. */
+  failed_on?: JobApi['failed_on'];
+  /** Why a queued job is not being picked up, or null. */
+  routing_note?: JobApi['routing_note'];
   started_at: string | null;
   completed_at: string | null;
   blender_version: number | null;

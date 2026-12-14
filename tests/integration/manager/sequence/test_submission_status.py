@@ -59,8 +59,7 @@ class TestStates:
     def test_failed_piece_then_partly_done(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
         submission, piece = claimed_piece(admin_client, asset, worker, client, sound=False)
-        resp = client.patch(f'{JOBS}{piece.pk}/', {'status': 'ERROR', 'error_message': 'GPU lost'}, format='json')
-        assert resp.status_code == 200, resp.data
+        _fail(piece, 'GPU lost')  # a worker's report would be retried or reworded (RT-3)
         shots = shots_of(submission)
         assert [(s.status, s.error_message) for s in shots] == [('ERROR', 'GPU lost'), ('ERROR', 'GPU lost'),
                                                                 ('PENDING', '')]

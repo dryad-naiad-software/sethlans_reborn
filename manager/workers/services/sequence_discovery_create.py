@@ -47,7 +47,7 @@ def _create(project, asset, build, map_path, sequence, preset):
         name=name, asset=asset, output_file_pattern=f"//sethlans_shots/{name}.png",
         engine_build=build, unreal_kind=UnrealKind.SHOTS, render_device=RenderDevice.GPU,
         start_frame=0, end_frame=0, render_settings={MAP: map_path, SEQUENCE: sequence, PRESET: preset},
-        status=JobStatus.QUEUED, submitted_at=now,
+        status=JobStatus.QUEUED, submitted_at=now, queued_at=now,
         priority=JobPriority.URGENT,
     )
     SequenceDiscovery.objects.filter(pk=discovery.pk).update(job=job)

@@ -30,6 +30,7 @@ from rest_framework.exceptions import APIException, ValidationError
 
 from ..models import JobStatus
 from ..renderers import get_strategy
+from ..services.job_retry import failure_kind_of
 from ..services.worker_job_writes import (
     NOT_ASSIGNED_MESSAGE, WORKER_PATCH_FIELDS, JobWriteConflict, PilotDoneRefused,
     apply_admin_patch, apply_worker_patch,
@@ -93,6 +94,8 @@ class JobWorkerUpdateMixin:
                 The row is left unchanged.
         """
         changes = dict(serializer.validated_data)
+        # RT-12: a report key, not a field: it is on no serializer and an admin PATCH never uses it.
+        failure_kind = self.request.data.get('failure_kind') if hasattr(self.request.data, 'get') else None
         job_pk = serializer.instance.pk
         worker = getattr(self.request.user, 'worker_profile', None)
         try:
@@ -106,12 +109,17 @@ class JobWorkerUpdateMixin:
                         field: ["Workers cannot change this field."]
                         for field in disallowed
                     })
-                job = apply_worker_patch(job_pk, worker, changes)
+                job = apply_worker_patch(job_pk, worker, changes, failure_kind=self._reported_kind(changes, failure_kind))
         except JobWriteConflict as exc:
             raise JobConflict({'error': str(exc)})
         except PilotDoneRefused as exc:
             raise ValidationError({'detail': str(exc)})
         serializer.instance = job
+
+    @staticmethod
+    def _reported_kind(changes, raw):
+        """RT-12: the normalised kind, only for a status ERROR (no WARNING on progress reports)."""
+        return failure_kind_of(raw) if changes.get('status') == JobStatus.ERROR else None
 
     def _admin_patch(self, instance, changes):
         """Lock the project first and run the update hook (FR-PM-10, trigger a').

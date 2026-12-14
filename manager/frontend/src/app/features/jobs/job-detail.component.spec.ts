@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import { formatDate } from '@angular/common';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
@@ -165,6 +166,38 @@ describe('JobDetailComponent', () => {
       expect(render(makeJob('CYCLES', 'GPU', V4))).not.toContain('Machines');
       expect(fixture.nativeElement.querySelector('.machines')).toBeNull();
     });
+  });
+
+  it('RT-11: shows the Queued line beside Submitted', () => {
+    const job = makeJob('CYCLES', 'GPU', V4);
+    job.queued_at = '2025-06-03T00:00:00Z';
+    const shown = (iso: string): string => formatDate(iso, 'medium', 'en-US').replace(/\s+/g, ' ');
+    const page = render(job);
+    expect(page).toContain(`Submitted: ${shown(job.submitted_at)}`);
+    expect(page).toContain(`Queued: ${shown('2025-06-03T00:00:00Z')}`);
+  });
+
+  it('RT-9: a Blender retry shows the routing note once, without a second retry line', () => {
+    const job = makeJob('CYCLES', 'GPU', V4);
+    job.status = 'QUEUED';
+    job.retry_count = 2;
+    job.failed_on = ['node-a', 'node-b'];
+    job.routing_note = 'Retry 2 of 2: waiting for a machine other than node-a and node-b.';
+    const page = render(job);
+    expect(page).toContain('Retry 2 of 2: waiting for a machine other than node-a and node-b.');
+    expect(page.match(/Retry 2 of 2/g)?.length).toBe(1);
+    expect(fixture.nativeElement.querySelector('.attempt-note')).toBeNull();
+  });
+
+  it('RT-9: an Unreal routing note keeps the failed machines and retry line', () => {
+    const job = makeJob('CYCLES', 'GPU', null);
+    job.status = 'QUEUED';
+    job.retry_count = 1;
+    job.failed_on = ['node-a'];
+    job.routing_note = 'No machine has enough GPU memory.';
+    const page = render(job);
+    expect(page).toContain('Failed on node-a. Retry 1 of 2');
+    expect(page).toContain('No machine has enough GPU memory.');
   });
 
   describe('loading and error states', () => {

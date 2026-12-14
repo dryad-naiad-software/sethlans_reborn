@@ -163,17 +163,13 @@ def _piece_size(jobs, asset_id, target_hash):
     return None if piece is None else output_size_text(piece)
 
 
-def _stop(jobs, largest, asset_id, target_hash):
-    """FR-MT-N-1/2: the locked jobs to ERROR (one ``update()`` per message), then one refresh per submission."""
+def write_stops(by_message, messages):
+    """ERROR the locked QUEUED jobs, one ``update()`` per message (``{text: [pk]}``), then refresh each submission.
+
+    ``messages`` is ``{submission id: text}``: its error text when its refresh leaves it ERROR or
+    PARTLY_DONE.  Shared with ``retry_sweep``; run it with the Job rows and the Worker rows locked.
+    """
     now = timezone.now()
-    piece_size = _piece_size(jobs, asset_id, target_hash)
-    by_message, messages = defaultdict(list), {}
-    for job in jobs:
-        size = output_size_text(job) if job.unreal_kind == UnrealKind.RENDER else piece_size or output_size_text(job)
-        text = _message(largest, size)
-        by_message[text].append(job.pk)
-        if job.sequence_submission_id is not None:
-            messages.setdefault(job.sequence_submission_id, text)
     for text, pks in by_message.items():
         Job.objects.filter(pk__in=pks, status=JobStatus.QUEUED).update(
             status=JobStatus.ERROR, error_message=text, completed_at=now)
@@ -182,6 +178,19 @@ def _stop(jobs, largest, asset_id, target_hash):
         if refresh_submission(submission_id) in _FAILED_VERSION:
             SequenceSubmission.objects.filter(pk=submission_id).update(
                 error_message=messages[submission_id][:_MAX_SUBMISSION_ERROR])
+
+
+def _stop(jobs, largest, asset_id, target_hash):
+    """FR-MT-N-1/2: the locked jobs to ERROR (one ``update()`` per message), then one refresh per submission."""
+    piece_size = _piece_size(jobs, asset_id, target_hash)
+    by_message, messages = defaultdict(list), {}
+    for job in jobs:
+        size = output_size_text(job) if job.unreal_kind == UnrealKind.RENDER else piece_size or output_size_text(job)
+        text = _message(largest, size)
+        by_message[text].append(job.pk)
+        if job.sequence_submission_id is not None:
+            messages.setdefault(job.sequence_submission_id, text)
+    write_stops(by_message, messages)
     record, host = largest
     logger.warning("Unreal render fits nowhere: stopped %d queued job(s) of asset %s, target %s; largest card "
                    "tried %s (%s MB) on %s.", len(jobs), asset_id, target_hash, record.gpu_name or record.card_kind,

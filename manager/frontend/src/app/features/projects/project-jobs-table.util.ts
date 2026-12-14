@@ -5,6 +5,7 @@
 import { Job } from '../../core/services/job.service';
 import { TiledJob } from '../../core/services/tiled-job.service';
 import { Animation } from '../../core/services/animation.service';
+import { attemptNote } from '../../core/services/job-attempt.util';
 import { JobPriority } from '../../core/services/priority.util';
 
 export interface JobTableRow {
@@ -25,6 +26,8 @@ export interface JobTableRow {
   outputFile: string | null;
   /** Failure reason to show under the status; null when there is nothing to show. */
   errorMessage: string | null;
+  /** Plain text about failed attempts (RT-9); null when there are none. */
+  attemptNote?: string | null;
   thumbError?: boolean;
 }
 
@@ -107,6 +110,8 @@ export function mapJobToRow(j: Job): JobTableRow {
     time: formatTime(j.render_time_seconds), createdAt: j.submitted_at,
     thumbnail: j.thumbnail, outputFile: j.output_file,
     errorMessage: j.status === 'ERROR' ? nonBlank(j.error_message) : null,
+    // The error message of an ERROR row already names the machines.
+    attemptNote: j.status === 'ERROR' ? null : attemptNote(j),
   };
 }
 
