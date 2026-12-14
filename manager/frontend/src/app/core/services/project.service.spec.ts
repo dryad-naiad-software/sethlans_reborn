@@ -83,4 +83,18 @@ describe('ProjectService', () => {
     expect(req.request.body).toEqual({});
     req.flush({ canceled: 3 });
   });
+
+  it('PP-6: pauseProject POSTs /api/projects/{id}/pause/ and returns the project', () => {
+    service.pauseProject('abc-123-uuid').subscribe(p => expect(p.is_paused).toBeTrue());
+    const req = httpMock.expectOne('/api/projects/abc-123-uuid/pause/');
+    expect(req.request.method).toBe('POST');
+    req.flush({ ...MOCK_PROJECT, is_paused: true });
+  });
+
+  it('PP-6: unpauseProject POSTs /api/projects/{id}/unpause/ and returns the project', () => {
+    service.unpauseProject('abc-123-uuid').subscribe(p => expect(p.is_paused).toBeFalse());
+    const req = httpMock.expectOne('/api/projects/abc-123-uuid/unpause/');
+    expect(req.request.method).toBe('POST');
+    req.flush({ ...MOCK_PROJECT, is_paused: false });
+  });
 });

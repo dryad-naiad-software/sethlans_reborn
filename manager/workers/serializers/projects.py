@@ -85,9 +85,9 @@ class ProjectSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'name', 'renderer', 'blender_version', 'blender_version_details',
             'engine_build', 'unreal_cvar_overrides', 'unreal_piece_seconds', 'unreal_lead_in_ms',
-            'unreal_sound', 'unreal_sound_offsets', 'created_at',
+            'unreal_sound', 'unreal_sound_offsets', 'is_paused', 'created_at',
         ]
-        read_only_fields = ['id', 'created_at']
+        read_only_fields = ['id', 'is_paused', 'created_at']
 
     def validate(self, attrs):
         """Generic immutability checks, then the renderer strategy (FR-MR-11)."""

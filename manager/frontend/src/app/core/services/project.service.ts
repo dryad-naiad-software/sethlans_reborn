@@ -23,6 +23,8 @@ export interface Project {
   /** Unreal: render sound by default in a sequence submission (remembered per project). */
   unreal_sound?: boolean;
   created_at: string;
+  /** While true none of the project's QUEUED jobs is offered to a worker (PP-1). */
+  is_paused?: boolean;
 }
 
 /**
@@ -65,5 +67,15 @@ export class ProjectService {
 
   cancelAllJobs(id: string): Observable<{ canceled: number }> {
     return this.http.post<{ canceled: number }>(`${this.baseUrl}/${id}/cancel_all_jobs/`, {});
+  }
+
+  /** PP-2: stop offering the project's QUEUED jobs. 409 when it is already paused. */
+  pauseProject(id: string): Observable<ProjectDetail> {
+    return this.http.post<ProjectDetail>(`${this.baseUrl}/${id}/pause/`, {});
+  }
+
+  /** PP-2: offer the project's QUEUED jobs again. 409 when it is not paused. */
+  unpauseProject(id: string): Observable<ProjectDetail> {
+    return this.http.post<ProjectDetail>(`${this.baseUrl}/${id}/unpause/`, {});
   }
 }

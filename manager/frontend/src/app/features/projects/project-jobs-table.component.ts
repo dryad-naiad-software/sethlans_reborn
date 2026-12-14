@@ -71,7 +71,7 @@ export { JobTableRow } from './project-jobs-table.util';
           <th mat-header-cell *matHeaderCellDef>Status</th>
           <td mat-cell *matCellDef="let r" [class]="'status-' + r.status">
             <mat-icon class="status-icon">{{ statusIcon(r.status) }}</mat-icon>
-            {{ r.status }}
+            {{ r.statusText ?? r.status }}
             <app-job-error-message [message]="r.errorMessage" />
             @if (r.attemptNote) { <div class="attempt-note">{{ r.attemptNote }}</div> }
           </td>

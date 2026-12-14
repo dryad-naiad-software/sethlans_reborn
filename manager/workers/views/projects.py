@@ -22,6 +22,7 @@ from ..serializers.unreal_measurement import ProjectDetailSerializer
 from ..services.animation_video_writes import Refused
 from ..services.project_delete import delete_project
 from ..services.sequence_discovery import settle_canceled_shots_jobs
+from .project_pause_actions import ProjectPauseActionsMixin
 from .unreal_measurement import UnrealMeasurementActionsMixin
 
 logger = logging.getLogger(__name__)
@@ -41,7 +42,9 @@ logger = logging.getLogger(__name__)
                                          'try again when it is done."}')}),
     cancel_all_jobs=extend_schema(tags=['Management UI']),
 )
-class ProjectViewSet(ClientTokenScopeMixin, UnrealMeasurementActionsMixin, viewsets.ModelViewSet):
+class ProjectViewSet(
+    ClientTokenScopeMixin, ProjectPauseActionsMixin, UnrealMeasurementActionsMixin, viewsets.ModelViewSet,
+):
     """
     API endpoint for creating, retrieving, and managing rendering projects.
 

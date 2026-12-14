@@ -13,7 +13,7 @@ Fields of a job's assignment, kept out of ``serializers/jobs.py`` (size limit).
   animation and tiled job serializers.
 * :class:`JobAssignmentFieldsMixin`: the same for ``JobSerializer``, whose
   new job copies its animation's priority (PR-3), plus the read-only
-  ``queued_at``, ``retry_count`` and ``failed_on`` (RT-9, RT-11);
+  ``queued_at``, ``retry_count`` and ``failed_on`` (RT-9, RT-11) and ``project_paused`` (PP-6);
   ``FIELD_NAMES`` is what ``JobSerializer.Meta.fields`` adds.
 """
 
@@ -62,9 +62,14 @@ class PriorityFieldsMixin(serializers.Serializer):
 
 
 class JobAssignmentFieldsMixin(PriorityFieldsMixin):
-    """The job-assignment fields of ``JobSerializer`` (RT-9): ``priority`` and the retry fields."""
+    """The job-assignment fields of ``JobSerializer`` (RT-9): ``priority``, the retry fields and ``project_paused`` (PP-6)."""
 
-    FIELD_NAMES = ('priority', 'queued_at', 'retry_count', 'failed_on')
+    FIELD_NAMES = ('priority', 'queued_at', 'retry_count', 'failed_on', 'project_paused')
+
+    project_paused = serializers.BooleanField(
+        source='asset.project.is_paused', read_only=True,
+        help_text="Whether the job's project is paused (PP-6); the job waits whatever its own pause flag says.",
+    )
 
     queued_at = serializers.DateTimeField(
         read_only=True,

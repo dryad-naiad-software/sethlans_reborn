@@ -129,7 +129,7 @@ class JobViewSet(
         if self._is_worker_poll():
             if QueueSetting.get_instance().queue_paused or not self._poller_is_eligible():
                 return queryset.none()
-            queryset = queryset.filter(is_paused=False)
+            queryset = queryset.filter(is_paused=False, asset__project__is_paused=False)  # PP-3
             queryset = apply_worker_poll_filters(
                 queryset, self.request.query_params,
                 getattr(self.request.user, 'worker_profile', None),
