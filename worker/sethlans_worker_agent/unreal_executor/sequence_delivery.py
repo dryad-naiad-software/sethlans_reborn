@@ -171,7 +171,7 @@ def deliver_sound(delivery, flow):
         report = delivery.deps.upload_sound(job_id, handle, sound.offset, sound.latency_skipped, flow.render_s,
                                             delivery.summary.text(), cause=lambda: _upload_cause(delivery))
     except JobFailure as exc:
-        return delivery.failed(exc.message)
+        return delivery.failed(exc.message, kind=exc.kind)
     finally:
         handle.close()
     if report.outcome == 'stopped':  # a shutdown, cancel or reassignment arrived during the upload

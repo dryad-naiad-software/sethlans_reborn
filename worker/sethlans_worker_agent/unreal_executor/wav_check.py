@@ -32,7 +32,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
+from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure
 from shared.unreal.sound_result import SoundResultError, check_wav_params, expected_samples
 
 logger = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ def collect(output_dir) -> Path:
         raise JobFailure(f"The sound render wrote {len(wavs)} .wav files; expected 1.")
     if '/' in wavs[0]:
         raise JobFailure("The sound render wrote its .wav to a subdirectory; preset path tokens leaked through "
-                         "the override.")
+                         "the override.", PROJECT)
     return output_dir / wavs[0]
 
 

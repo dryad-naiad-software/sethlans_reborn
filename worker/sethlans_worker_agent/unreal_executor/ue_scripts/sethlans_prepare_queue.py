@@ -34,14 +34,16 @@ RANGE_MODES = ("prepare_range", "prepare_audio")
 
 
 class PrepFailure(RuntimeError):
-    """A failure whose text this script composed: safe to report."""
+    """A failure whose text this script composed: safe to report; ``project`` (RT-12) is set by ``fail``."""
 
 
 SAFE = [PrepFailure]  # the loaded modules add their own failure classes (ShotsError, EditsError, FactsError)
 
 
-def fail(msg):
-    raise PrepFailure(msg)
+def fail(msg, project=False):
+    error = PrepFailure(msg)
+    error.project = project
+    raise error
 
 
 # the worker (missing_plugin.MARKER) turns this error text into its message
@@ -51,7 +53,7 @@ MISSING_PLUGIN = "sethlans_missing_plugin: MovieRenderPipeline"
 def require_movie_render_queue():
     """#482: Movie Render Queue is not loaded (the project got it only through a plugin the farm turns off)."""
     if not hasattr(unreal, "MoviePipelineQueue"):
-        fail(MISSING_PLUGIN)
+        fail(MISSING_PLUGIN, project=True)
 
 
 def error_text(exc):
@@ -119,7 +121,7 @@ def legacy_passes(preset):
 def override_graph(dup, start, end):
     gos = all_nodes(dup, unreal.MovieGraphGlobalOutputSettingNode)
     if not gos:
-        fail("Preset has no Global Output Settings node.")
+        fail("Preset has no Global Output Settings node.", project=True)
     for node in gos:
         for edge, value in (("start", start), ("end", end)):
             bound = unreal.MovieGraphSequencePlaybackRangeBound()
@@ -148,7 +150,7 @@ def duplicate(eal, edit, kind, index, start, end):
     RES.update(edit(dup, kind, P, RES["warnings"]))  # format (or sound), D5b, size, draft; never the original
     layers = graph_layers(dup) if kind == "graph" else legacy_passes(dup)
     if layers != 1 and (kind == "graph" or layers > 1):
-        fail(f"Preset renders {layers} layers; phase 1 supports one.")
+        fail(f"Preset renders {layers} layers; phase 1 supports one.", project=True)
     eal.save_loaded_asset(dup, False)
     return dup
 
@@ -156,18 +158,18 @@ def duplicate(eal, edit, kind, index, start, end):
 def preset_kind(preset):
     if isinstance(preset, unreal.MovieGraphConfig):
         if preset.get_all_contained_subgraphs():
-            fail("Preset uses subgraphs; phase 1 does not rewrite subgraph outputs.")
+            fail("Preset uses subgraphs; phase 1 does not rewrite subgraph outputs.", project=True)
         return "graph"
     if isinstance(preset, unreal.MoviePipelinePrimaryConfig):
         return "legacy"
-    fail(f"Preset class {preset.get_class().get_name()} is neither a Movie Render Graph nor an MRQ config.")
+    fail(f"Preset class {preset.get_class().get_name()} is neither a Movie Render Graph nor an MRQ config.", project=True)
 
 
 def in_cut(shots, seq, frame, first, last, what="Frame"):
     if not first <= frame < last:
-        fail(f"{what} {frame} is outside the playback range [{first}, {last}).")
+        fail(f"{what} {frame} is outside the playback range [{first}, {last}).", project=True)
     if not shots.frame_in_cut(seq, frame):
-        fail(f"{what} {frame} is not inside a camera cut of {P['sequence']}.")
+        fail(f"{what} {frame} is not inside a camera cut of {P['sequence']}.", project=True)
 
 
 def job_ranges(shots, seq, first, last):
@@ -175,7 +177,7 @@ def job_ranges(shots, seq, first, last):
     if P["mode"] in RANGE_MODES:  # FR-SW-3, FR-SA-2: the first kept frame lies in a shot or camera cut
         lo, hi = int(P["range"][0]), int(P["range"][1])
         if not first <= lo < hi <= last:
-            fail(f"Frames {lo}-{hi - 1} are outside the playback range [{first}, {last}).")
+            fail(f"Frames {lo}-{hi - 1} are outside the playback range [{first}, {last}).", project=True)
         in_cut(shots, seq, int(P["start"]), first, last)
         return [(lo, hi)]
     if P["mode"] != "prepare_pilot":
@@ -184,9 +186,9 @@ def job_ranges(shots, seq, first, last):
     asked = [int(f) for f in P.get("pilot_frames") or ()]  # a sequence pilot renders the manager's frames (FR-SR-1)
     frames = RES["pilot_frames"] = asked or shots.pilot_frames(seq, first, last)
     if not frames:
-        fail(f"No camera cut found in {P['sequence']}; cannot measure.")
+        fail(f"No camera cut found in {P['sequence']}; cannot measure.", project=True)
     if len(frames) > int(P.get("max_pilot_frames", 256)):
-        fail(f"Sequence has {len(frames)} shots; the pilot supports at most {P.get('max_pilot_frames', 256)}.")
+        fail(f"Sequence has {len(frames)} shots; the pilot supports at most {P.get('max_pilot_frames', 256)}.", project=True)
     for frame in asked:
         in_cut(shots, seq, frame, first, last, "Pilot frame")
     return [(f, f + 1) for f in frames]
@@ -265,7 +267,7 @@ def discover():
     first, last = playback(seq)
     source, found = shots.list_shots(seq, first, last, RES["warnings"])
     if len(found) > int(P["max_shots"]):  # the list is not written: the result stays small
-        fail(f"Sequence has {len(found)} shots; at most {P['max_shots']} are supported.")
+        fail(f"Sequence has {len(found)} shots; at most {P['max_shots']} are supported.", project=True)
     RES["shot_source"], RES["shots"] = source, found
     out = facts.output_facts(preset, kind)  # FactsError with fixed text when unreadable
     RES["warnings"] += facts.output_warnings(preset, kind)  # D8: an adapted resolution (#283)
@@ -284,6 +286,8 @@ def main():
         (discover if P["mode"] == "list_shots" else prepare)()
     except Exception as exc:
         RES["ok"], RES["error"] = False, error_text(exc)
+        if getattr(exc, "project", False) is True:
+            RES["kind"] = "project"  # RT-12: only the project's own failures; no tag is a machine failure
         raise
     finally:
         RES["prep_s"], RES["python"] = round(time.time() - T0, 2), sys.version.split()[0]

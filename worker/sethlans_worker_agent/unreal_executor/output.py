@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Dict, List, Sequence, Tuple
 
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
+from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ def collect_single(output_dir) -> Path:
         raise JobFailure(f"Unreal render produced {len(pngs)} PNG files; expected 1.")
     if '/' in pngs[0]:
         raise JobFailure(f"Unreal render wrote output to a subdirectory ({pngs[0]}); preset path tokens "
-                         "leaked through the override.")
+                         "leaked through the override.", PROJECT)
     return output_dir / pngs[0]
 
 

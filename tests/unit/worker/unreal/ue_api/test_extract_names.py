@@ -111,3 +111,18 @@ def test_regex_like_names_on_other_objects_are_still_listed(tmp_path):
         seq.flags
     ''')
     assert {'start', 'flags'} <= set(found['members'])
+
+
+def test_only_an_exception_classs_attributes_are_the_scripts_own(tmp_path):
+    """RT-12: ``project`` on a script's error class is its own tag; a class attribute elsewhere may be Unreal's."""
+    found, _ = names_of(tmp_path, '''
+        class StepError(RuntimeError):
+            project = True
+
+        class Holder:
+            hidden_member = 1
+
+        def run(obj, err):
+            return obj.hidden_member, err.project
+    ''')
+    assert found['members'] == ['hidden_member']

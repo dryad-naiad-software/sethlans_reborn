@@ -44,7 +44,7 @@ from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED
 from sethlans_worker_agent.executors.base import RenderResult
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor import pilot, sequence_delivery
-from sethlans_worker_agent.unreal_executor.outcomes import pilot_message
+from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, pilot_message
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +63,7 @@ class Outcome:
     message: str = ''
     reason: str = ''          # release reason or cancel cause
     flow: object = None       # FlowResult on success
+    failure_kind: str = MACHINE  # RT-12: what an ``error`` is, for the manager's retry rule
 
 
 @dataclass
@@ -80,11 +81,11 @@ class DeliveryDeps:
 
 
 def result(*, success=False, canceled=False, stdout='', error='', released=False, render_time=None,
-           after_report=None) -> RenderResult:
+           after_report=None, failure_kind=None) -> RenderResult:
     return RenderResult(success=success, was_canceled=canceled, was_yielded=False, stdout=stdout, stderr='',
                         error_message=error, output_path=None, thumbnail_path=None, yield_monitor=None,
                         grace_outcome=None, render_time_seconds=render_time, released=released,
-                        after_report=after_report)
+                        after_report=after_report, failure_kind=failure_kind)
 
 
 class Delivery:
@@ -97,11 +98,11 @@ class Delivery:
     def _text(self) -> str:
         return self.summary.text()
 
-    def failed(self, message: str, prefix: bool = True) -> RenderResult:
+    def failed(self, message: str, prefix: bool = True, kind: str = MACHINE) -> RenderResult:
         if self.params.is_pilot and prefix:
             message = pilot_message(message)
         logger.error("Unreal job %s failed: %s", self.params.job_id, message)
-        return result(stdout=self._text(), error=message, after_report=self.after)
+        return result(stdout=self._text(), error=message, after_report=self.after, failure_kind=kind)
 
     def released(self, reason: str, message: str = '') -> RenderResult:
         if message:
@@ -127,7 +128,7 @@ class Delivery:
                 return self.released(WORKER_HARDWARE_CHANGED, HARDWARE_MESSAGE)
             logger.warning("Unreal job %s was reassigned; nothing is reported.", self.params.job_id)
             return result(released=True, stdout=self._text(), after_report=self.after)
-        return self.failed(outcome.message)
+        return self.failed(outcome.message, kind=outcome.failure_kind)
 
     def _success(self, flow) -> RenderResult:
         if self.params.is_shots:

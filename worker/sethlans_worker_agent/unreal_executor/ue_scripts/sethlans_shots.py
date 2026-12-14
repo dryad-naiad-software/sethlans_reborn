@@ -21,7 +21,9 @@ MUTE_WARNING = "Mute and disabled state of shot tracks is not read; muted shots 
 
 
 class ShotsError(RuntimeError):
-    """A discovery failure whose text this module composed (fixed words and cleaned names): safe to report."""
+    """A discovery failure whose text this module composed (fixed words and cleaned names): safe to report.
+    ``project`` (RT-12): the sequence is unusable the same way on every machine."""
+    project = True
 
 
 def rate(frame_rate):
@@ -186,7 +188,9 @@ def discovery_sections(seq, warnings):
                 continue
             name, play_rate = _name_of(sub), _play_rate(sec)
             if play_rate is None:
-                raise ShotsError(f"The time scale of shot {name} could not be read; Sethlans needs 1.")
+                error = ShotsError(f"The time scale of shot {name} could not be read; Sethlans needs 1.")
+                error.project = False  # the engine's property read failed, not the project's content
+                raise error
             if play_rate != 1.0:
                 raise ShotsError(f"Shot {name} plays at a time scale other than 1; Sethlans needs 1.")
             if _nested_cuts(sub):

@@ -246,6 +246,8 @@ def make_unreal(world):
     module.AssetRegistryHelpers = types.SimpleNamespace(get_asset_registry=lambda: registry)
 
     def duplicate(src, dst):
+        if world.get('duplicate_fails'):
+            return None  # the engine could not make the copy
         dup = copy.deepcopy(world['assets'][src])
         world['assets'][dst] = dup
         return dup

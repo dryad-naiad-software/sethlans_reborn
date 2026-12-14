@@ -7,7 +7,7 @@ How an Unreal job ends, before it is turned into a ``RenderResult``
 
 The phases raise one of these; ``job_run`` maps them:
 
-* ``JobFailure(message)``: a content or render failure -> ``ERROR`` with
+* ``JobFailure(message, kind)``: a content or render failure -> ``ERROR`` with
   ``message`` (a pilot's message gets the ``"Pilot render failed: "``
   prefix);
 * ``IsolationFailure(message)``: a ``JobFailure`` of the farm's isolation
@@ -26,16 +26,24 @@ The phases raise one of these; ``job_run`` maps them:
 from typing import Tuple
 
 PILOT_PREFIX = "Pilot render failed: "
+MACHINE = 'machine'
+PROJECT = 'project'
 
 
 class JobFailure(Exception):
-    def __init__(self, message: str):
+    """``kind`` (RT-12): ``PROJECT`` only when the same project fails the same way on every machine, else ``MACHINE``."""
+
+    def __init__(self, message: str, kind: str = MACHINE):
         self.message = str(message)
+        self.kind = kind
         super().__init__(self.message)
 
 
 class IsolationFailure(JobFailure):
-    """The farm's isolation failed (Zen/ini guard, Zen log); a failure, never a memory figure."""
+    """The farm's isolation failed (Zen/ini guard, Zen log); a failure, never a memory figure. Always ``MACHINE``."""
+
+    def __init__(self, message: str):
+        super().__init__(message, MACHINE)
 
 
 class LocalConflict(Exception):

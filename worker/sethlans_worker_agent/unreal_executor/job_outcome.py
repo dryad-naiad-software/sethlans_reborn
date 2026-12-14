@@ -29,7 +29,7 @@ EXPECTED = (JobFailure, LocalConflict, Cancelled, AbortedError, ShareUnavailable
 def outcome_for(exc: Exception, cause: Callable[[], str], summary, disable_until_restart: Callable[[str], None]):
     """The ``Outcome`` of one of ``EXPECTED`` (anything else propagates after the cleanup)."""
     if isinstance(exc, JobFailure):
-        return Outcome('error', exc.message)
+        return Outcome('error', exc.message, failure_kind=exc.kind)
     if isinstance(exc, LocalConflict):
         return Outcome('release', exc.message, exc.reason)
     if isinstance(exc, (Cancelled, AbortedError)):

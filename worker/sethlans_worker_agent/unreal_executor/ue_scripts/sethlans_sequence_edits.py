@@ -69,7 +69,9 @@ SIZE_NOT_HELD = "The output size {w}x{h} did not hold on the farm's copy of the 
 
 
 class EditsError(RuntimeError):
-    """An edit that cannot be made; the text is fixed: safe to report."""
+    """An edit that cannot be made; the text is fixed: safe to report. ``project`` (RT-12): the preset cannot be
+    edited the same way on every machine; a missing engine property or library is the engine's, so not the project's."""
+    project = True
 
 
 def graph_nodes(graph, cls):
@@ -84,7 +86,9 @@ def prop(obj, name):
     try:
         return obj.get_editor_property(name)
     except Exception:
-        raise EditsError(PROP_MISSING.format(name=name, cls=type(obj).__name__)) from None
+        error = EditsError(PROP_MISSING.format(name=name, cls=type(obj).__name__))
+        error.project = False
+        raise error from None
 
 
 def override(node, name, value):
@@ -158,7 +162,9 @@ def _size_library():
     """UE's ``UMovieGraphBlueprintLibrary`` by its Python name (``ScriptName="MovieGraphLibrary"``); missing fails."""
     library = getattr(unreal, "MovieGraphLibrary", None)
     if library is None or not all(hasattr(library, name) for name in SIZE_CALLS):
-        raise EditsError(NO_SIZE_LIBRARY)
+        error = EditsError(NO_SIZE_LIBRARY)
+        error.project = False  # the engine lacks the library
+        raise error
     return library
 
 

@@ -46,7 +46,7 @@ from sethlans_worker_agent.unreal_executor import (
     disk_ledger, frame_timing, job_dir, missing_plugin, output, pilot, queue_prep, render_check, sequence_prep)
 from sethlans_worker_agent.unreal_executor.disk_ledger import GIB
 from sethlans_worker_agent.unreal_executor.job_flow import FlowResult, UeFlow
-from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
+from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure
 
 MAX_WARM_FRAMES = 64
 DRAFT_CONFLICT = "The preset sets {name} itself; the draft could not change it."
@@ -86,7 +86,8 @@ class ShotsFlow(UeFlow):
         try:
             discovery = sequence_prep.parse_shots(data)
         except JobFailure as exc:  # #482: the prep script's missing-plugin marker becomes the project message
-            raise JobFailure(missing_plugin.translate(exc.message, self.runner.project_dir)) from exc
+            text = missing_plugin.translate(exc.message, self.runner.project_dir)
+            raise JobFailure(text, PROJECT if text != exc.message else exc.kind) from exc
         for text in discovery.warnings:
             self.summary.warn(text)
         facts = discovery.preset_facts

@@ -138,7 +138,7 @@ class JobRun:
         guard = self.deps.zen_scan(self.ws.working_copy.project_dir)
         self.summary.set('zen_ddc_guard', guard.summary.split('=', 1)[1])
         if not guard.ok:
-            raise JobFailure(guard.message)
+            raise JobFailure(guard.message, kind=guard.kind)
         names = [name for name, _value in self.params.merged]
         engine = self.deps.engine_cvars(self.install.root, names)
         self.summary.set('engine_cvars', engine.count)
