@@ -13,7 +13,10 @@ Orchestrates the per-spec Tech §220-230 sequence:
        download  ->  failed("checksum_mismatch")  (see
        ``checksum_backoff``)
     1. HTTPS GET into ``<final_dir>.tmp``
-       ->  failed("download_failed") on transport/TLS/HTTP failure
+       ->  failed("download_failed") on transport/TLS/HTTP failure;
+       transient transport/TLS/timeout/5xx (and 408/429) failures are
+       retried, 3 attempts with waits of 10 s and 30 s (#513); another
+       4xx is not
     2. SHA-256 verify against pinned constant
        ->  failed("checksum_mismatch") on mismatch (and the back-off
        marker is written)
@@ -40,6 +43,7 @@ from __future__ import annotations
 import logging
 import os
 import platform
+import time
 from pathlib import Path
 from typing import Optional, Tuple
 
@@ -61,6 +65,12 @@ from .locate import get_ffmpeg_binary
 from .verify import VERIFY_TIMED_OUT_ERROR, VerifyTimedOutError, verify_runs
 
 logger = logging.getLogger(__name__)
+
+# Issue #513: a transient transport failure is retried (3 attempts in
+# all, waiting RETRY_WAITS between them).  Tests patch ``_sleep``.
+DOWNLOAD_ATTEMPTS = 3
+RETRY_WAITS = (10, 30)
+_sleep = time.sleep
 
 
 def _failed(error: str) -> Status:
@@ -126,6 +136,27 @@ def _make_chmod_755(binary_path: Path) -> None:
         logger.exception("chmod 0o755 failed on %s", binary_path)
 
 
+def _download_with_retry(
+    url: str, tmp_archive: Path, partial_dir: Path,
+) -> bool:
+    """Download, retrying transient failures.  True on success."""
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            stream_download(url, tmp_archive)
+            return True
+        except DownloadFailedError as exc:
+            cleanup_paths(tmp_archive, partial_dir)
+            if not exc.retryable or attempt == DOWNLOAD_ATTEMPTS:
+                logger.exception("FFmpeg download failed: %s", url)
+                return False
+            logger.warning(
+                "FFmpeg download attempt %d of %d failed for %s: %s",
+                attempt, DOWNLOAD_ATTEMPTS, url, exc,
+            )
+            _sleep(RETRY_WAITS[min(attempt, len(RETRY_WAITS)) - 1])
+    return False
+
+
 def _download_and_verify(
     url: str, tmp_archive: Path, expected_sha: str, partial_dir: Path,
     final_dir: Path,
@@ -135,11 +166,7 @@ def _download_and_verify(
     A checksum mismatch also writes the back-off marker next to
     ``final_dir`` so the next start does not download again at once.
     """
-    try:
-        stream_download(url, tmp_archive)
-    except DownloadFailedError:
-        logger.exception("FFmpeg download failed: %s", url)
-        cleanup_paths(tmp_archive, partial_dir)
+    if not _download_with_retry(url, tmp_archive, partial_dir):
         return "download_failed"
     try:
         verify_sha256(tmp_archive, expected_sha)

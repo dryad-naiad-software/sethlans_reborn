@@ -111,6 +111,7 @@ def test_failure_at_each_stage_cleans_tmp_partial_and_skips_replace(
         partial_dir.mkdir()
         (partial_dir / "leftover.txt").write_text("stale")
         tmp_archive.write_bytes(b"junk")
+        mocker.patch.object(install_mod, "_sleep")
         mocker.patch.object(
             install_mod, "stream_download",
             side_effect=DownloadFailedError("fake"),

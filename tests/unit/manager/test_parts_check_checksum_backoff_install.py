@@ -67,6 +67,7 @@ def pipeline(install_dir, mocker):
     mocker.patch.object(install_mod, "get_platform_id", return_value="linux-x64")
     mocker.patch.object(install_mod, "_check_placeholders", return_value=True)
     mocker.patch.object(backoff, "_utcnow", return_value=T0)
+    mocker.patch.object(install_mod, "_sleep")
     return {
         "download": mocker.patch.object(
             install_mod, "stream_download", side_effect=_stage_archive,

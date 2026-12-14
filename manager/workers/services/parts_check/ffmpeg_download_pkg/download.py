@@ -37,7 +37,18 @@ CHUNK_SIZE = 65_536
 
 
 class DownloadFailedError(Exception):
-    """Raised on transport, TLS, or HTTP-status failure."""
+    """Raised on transport, TLS, or HTTP-status failure.
+
+    ``retryable`` is False when asking again cannot help (an HTTP 4xx
+    answer other than 408 and 429: the pinned file is gone) and True for
+    connection, TLS, timeout, stream and HTTP 5xx errors, and for the
+    temporary HTTP 408 and 429.
+    """
+
+    def __init__(self, message: str = "download failed", *,
+                 retryable: bool = True) -> None:
+        super().__init__(message)
+        self.retryable = retryable
 
 
 class ChecksumMismatchError(Exception):
@@ -79,8 +90,13 @@ def stream_download(
                     if chunk:
                         fh.write(chunk)
     except requests.RequestException as exc:
+        status = getattr(getattr(exc, "response", None), "status_code", None)
         raise DownloadFailedError(
             f"transport error: {exc.__class__.__name__}",
+            retryable=not (
+                status is not None and 400 <= status < 500
+                and status not in (408, 429)
+            ),
         ) from exc
     except OSError as exc:
         raise DownloadFailedError(
