@@ -1574,6 +1574,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/pause/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description PP-2: stop offering the project's QUEUED jobs; running jobs finish. */
+        post: operations["projects_pause_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/unpause/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description PP-2: offer the project's QUEUED jobs again (a job paused on its own stays paused). */
+        post: operations["projects_unpause_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/unreal-measurement/retry/": {
         parameters: {
             query?: never;
@@ -2904,6 +2938,8 @@ export interface components {
             readonly retry_count: number;
             /** @description The names of the workers the job failed on, oldest first; null for a worker's own request. */
             readonly failed_on: string[] | null;
+            /** @description Whether the job's project is paused (PP-6); the job waits whatever its own pause flag says. */
+            readonly project_paused: boolean;
         };
         /**
          * @description The asset of a job's payload (SC-UP-9): no scene_info, no candidates, no file URL.
@@ -3507,6 +3543,8 @@ export interface components {
             readonly retry_count?: number;
             /** @description The names of the workers the job failed on, oldest first; null for a worker's own request. */
             readonly failed_on?: string[] | null;
+            /** @description Whether the job's project is paused (PP-6); the job waits whatever its own pause flag says. */
+            readonly project_paused?: boolean;
         };
         /** @description ``ProjectSerializer`` plus ``unreal_measurement`` (``ProjectViewSet`` only). */
         PatchedProjectDetail: {
@@ -3539,6 +3577,8 @@ export interface components {
             unreal_sound_offsets?: {
                 [key: string]: number;
             } | null;
+            /** @description While true none of the project's QUEUED jobs is offered to a worker (PP-1); running jobs finish. */
+            readonly is_paused?: boolean;
             /** Format: date-time */
             readonly created_at?: string;
             /** @description Unreal projects: QUEUED normal jobs held by measurement state and each measurement key's machines under the current CVars. Null for Blender projects. */
@@ -3814,6 +3854,8 @@ export interface components {
             unreal_sound_offsets?: {
                 [key: string]: number;
             } | null;
+            /** @description While true none of the project's QUEUED jobs is offered to a worker (PP-1); running jobs finish. */
+            readonly is_paused: boolean;
             /** Format: date-time */
             readonly created_at: string;
         };
@@ -3848,6 +3890,8 @@ export interface components {
             unreal_sound_offsets?: {
                 [key: string]: number;
             } | null;
+            /** @description While true none of the project's QUEUED jobs is offered to a worker (PP-1); running jobs finish. */
+            readonly is_paused: boolean;
             /** Format: date-time */
             readonly created_at: string;
             /** @description Unreal projects: QUEUED normal jobs held by measurement state and each measurement key's machines under the current CVars. Null for Blender projects. */
@@ -8139,6 +8183,80 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ProjectDetail"];
                 };
+            };
+        };
+    };
+    projects_pause_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project, as the detail view shows it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "Project is already paused."} or {"error": "Project is not paused."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    projects_unpause_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The project, as the detail view shows it. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDetail"];
+                };
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"error": "Project is already paused."} or {"error": "Project is not paused."} */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -172,13 +172,20 @@ class TestReverse:
         _blender_project_without_version,
     ], ids=['unreal-project', 'shared-project-asset', 'unreal-job', 'blender-project-without-version'])
     def test_reverse_refused_before_any_ddl(self, at_0020, make_unreal_row):
-        _seed_0020(at_0020)
+        pks = _seed_0020(at_0020)
         apps = migrate_to(AFTER)
         make_unreal_row(apps)
 
-        with CaptureQueriesContext(connection) as ctx:
-            with pytest.raises(RuntimeError, match='Cannot unapply 0021: Unreal data exists'):
-                migrate_to(BEFORE)
+        try:
+            with CaptureQueriesContext(connection) as ctx:
+                with pytest.raises(RuntimeError, match='Cannot unapply 0021: Unreal data exists'):
+                    migrate_to(BEFORE)
+        finally:
+            # A later migration rebuilds the project table and re-checks its constraints: a row
+            # the case made against them (a Blender project with no version) must not outlive it.
+            apps.get_model('workers', 'Project').objects.filter(
+                name='LegacyProject', blender_version__isnull=True,
+            ).update(blender_version=pks['version'])
         ddl = [q['sql'] for q in ctx.captured_queries if q['sql'].upper().startswith(DDL_MARKERS)]
         assert ddl == []
 

@@ -35,6 +35,7 @@ GONE_WORKER_MESSAGE = "This worker is no longer enrolled."
 OTHER_MACHINE_MESSAGE = "This memory test is for another machine."
 NO_MACHINE_MESSAGE = "This memory test has no machine."
 FAILED_HERE_MESSAGE = "This job failed on this machine; it is retried on another one."
+PROJECT_PAUSED_MESSAGE = "Project is paused and its jobs cannot be claimed."
 
 
 def _claim_outcome(job, worker):
@@ -68,6 +69,11 @@ def _claim_outcome(job, worker):
         return "Job is not available for claiming."
     if job.is_paused:
         return "Job is paused and cannot be claimed."
+    # PP-4: no Project lock here (it would invert the Project -> Job -> Worker order, NF-1).
+    # The flag is read with the locked row, so a claim that read it before a pause committed
+    # still starts (accepted).
+    if job.asset.project.is_paused:
+        return PROJECT_PAUSED_MESSAGE
     # Renderer compatibility (defense-in-depth; Blender: the worker must
     # have the job's Blender version installed).
     return strategy.claim_rejection(worker, job)

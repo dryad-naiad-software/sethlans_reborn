@@ -30,7 +30,7 @@ class TestProjectCreate:
         )
         assert resp.status_code == 201
         assert resp.data['name'] == 'NewProject1'
-        assert 'is_paused' not in resp.data
+        assert resp.data['is_paused'] is False  # PP-6
         assert 'id' in resp.data
         assert 'created_at' in resp.data
 
@@ -57,30 +57,3 @@ class TestProjectCreate:
             format='json',
         )
         assert resp.status_code == 400
-
-
-@pytest.mark.django_db
-class TestProjectPauseRemoved:
-    """Project-level pause/unpause actions have been removed (AC-3, AC-4)."""
-
-    def test_pause_endpoint_returns_404(self, admin_client, project):
-        """POST /api/projects/{id}/pause/ no longer exists."""
-        resp = admin_client.post(
-            f'{PROJECTS_URL}{project.pk}/pause/',
-        )
-        assert resp.status_code == 404
-
-    def test_unpause_endpoint_returns_404(self, admin_client, project):
-        """POST /api/projects/{id}/unpause/ no longer exists."""
-        resp = admin_client.post(
-            f'{PROJECTS_URL}{project.pk}/unpause/',
-        )
-        assert resp.status_code == 404
-
-    def test_project_response_excludes_is_paused(
-        self, admin_client, project,
-    ):
-        """GET /api/projects/{id}/ does not include is_paused (AC-2)."""
-        resp = admin_client.get(f'{PROJECTS_URL}{project.pk}/')
-        assert resp.status_code == 200
-        assert 'is_paused' not in resp.data

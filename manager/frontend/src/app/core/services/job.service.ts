@@ -29,6 +29,8 @@ export interface Job {
   end_frame: number;
   status: string;
   is_paused: boolean;
+  /** PP-6: the job's project is paused; the job waits whatever its own pause flag says. */
+  project_paused?: boolean;
   status_display: string;
   priority: JobPriority;
   assigned_worker: number | null;
