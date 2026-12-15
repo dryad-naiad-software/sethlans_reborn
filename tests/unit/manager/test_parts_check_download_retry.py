@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""FFmpeg download retry (issue #513)."""
+"""FFmpeg download retry (issues #513, #525)."""
 
 from __future__ import annotations
 
@@ -88,3 +88,38 @@ def test_stream_download_connection_errors_are_retryable(mocker, tmp_path, exc):
     with pytest.raises(DownloadFailedError) as info:
         download_mod.stream_download("https://example.invalid/x", tmp_path / "x")
     assert info.value.retryable is True
+
+
+def _throttled(code, retry_after):
+    resp = _status(code)
+    resp.headers = {} if retry_after is None else {"Retry-After": retry_after}
+    return resp
+
+
+@pytest.mark.parametrize(
+    "code, header, expected_wait",
+    [(429, None, 10), (429, "5", 10), (429, "20", 20), (429, "9999", install_mod.MAX_RETRY_AFTER),
+     (429, "Wed, 21 Oct 2026 07:28:00 GMT", 10), (429, "soon", 10), (429, "-3", 10), (429, "nan", 10),
+     (503, "25", 25)],
+    ids=["absent", "shorter-than-fixed", "longer", "capped", "http-date", "text", "negative", "nan", "503"],
+)
+def test_retry_after_only_lengthens_the_wait(
+        install_dir, pipeline, sleeps, mocker, tmp_path, code, header, expected_wait):  # noqa: F811
+    """#525: a 429 is retried to ready; Retry-After may lengthen the 10 s wait (capped), never shorten it."""
+    mocker.patch.object(download_mod.requests, "get").return_value.__enter__.return_value = _throttled(code, header)
+    with pytest.raises(DownloadFailedError) as info:
+        download_mod.stream_download("https://example.invalid/x", tmp_path / "x")
+    good = pipeline["download"].side_effect
+    pipeline["download"].side_effect = [info.value, good]
+    status = install_mod.download_and_install_bundled(install_dir)
+    assert status.status == "ready"
+    assert [c.args[0] for c in sleeps.call_args_list] == [expected_wait]
+
+
+def test_404_is_final_even_with_retry_after(mocker, tmp_path):
+    """#525: only 429/503 carry a Retry-After hint; a 404 stays final."""
+    mocker.patch.object(download_mod.requests, "get").return_value.__enter__.return_value = _throttled(404, "5")
+    with pytest.raises(DownloadFailedError) as info:
+        download_mod.stream_download("https://example.invalid/x", tmp_path / "x")
+    assert info.value.retryable is False
+    assert info.value.retry_after is None
