@@ -66,6 +66,13 @@ class CoreWorkflowsHarness:
     manager_env = None
     temp_dir = None
     seeded_worker_id = None  # the worker row whose benchmark rows were seeded (BM-20)
+    # True: the worker is accepted with seeded benchmark rows (BM-20). False: it is left enrolled and pending.
+    seed_worker = True
+
+    @classmethod
+    def worker_env_overrides(cls):
+        """Extra variables for the worker's environment; none by default."""
+        return {}
 
     @classmethod
     def setup_class(cls):
@@ -105,6 +112,7 @@ class CoreWorkflowsHarness:
             "127.0.0.1", cls.port,
             worker_data_dir=cls.worker_data_dir,
         )
+        cls.worker_env.update(cls.worker_env_overrides())
 
         setup_database(cls.manager_env)
         cls.manager_proc = start_manager(cls.manager_env, cls.port)
@@ -117,10 +125,11 @@ class CoreWorkflowsHarness:
         )
 
         cls.worker_proc = start_worker(cls.worker_env)
-        cls.worker_data = accept_seeded_worker(
-            cls.session, cls.base_url, cls.worker_data_dir, cls.worker_env, cls.db_path,
-        )
-        cls.seeded_worker_id = cls.worker_data["id"]
+        if cls.seed_worker:
+            cls.worker_data = accept_seeded_worker(
+                cls.session, cls.base_url, cls.worker_data_dir, cls.worker_env, cls.db_path,
+            )
+            cls.seeded_worker_id = cls.worker_data["id"]
 
         # Create project (uses default SupportedBlenderVersion from migration).
         resp = cls.session.post(
