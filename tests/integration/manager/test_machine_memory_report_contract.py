@@ -100,7 +100,7 @@ def _job_run(job, gate, samples, log_path, **flags):
                          vram=trace)
     run = PhaseRun(phase='render', attempt=1, outcome=outcome, log_path=log_path)
     return SimpleNamespace(
-        reservation=SimpleNamespace(gate=gate, card_key=CARD_KEY), runner=SimpleNamespace(runs=[run]),
+        reservation=SimpleNamespace(gate=gate, card_key=CARD_KEY), runner=SimpleNamespace(runs=[run], launched=[run.phase]),
         flow=SimpleNamespace(choice=None, warmup_logs=(), summary=Summary()), summary=Summary(),
         params=SimpleNamespace(job_id=job.pk))
 
@@ -120,7 +120,7 @@ class TestWorkerBodyAgainstEndpoint:
         body = _worker_body(run)
         assert body == {'measurement_id': record.pk, 'card_kind': KIND, 'card_key': CARD_KEY,
                         'driver_version': NEW_DRIVER, 'spilled': False, 'spill_cause': None,
-                        'shared_peak_mb': 120, 'job_peak_mb': 7100}
+                        'shared_peak_mb': 120, 'job_peak_mb': 7100, 'render_launched': True}
         accepted(client, job, body, result='fits')
         assert state(record)[:4] == ('fits', 'pilot', '', 7100)
         assert run.summary.get('driver_changed') == '0'
@@ -143,7 +143,7 @@ class TestWorkerBodyAgainstEndpoint:
         body = _worker_body(run)
         assert body == {'measurement_id': record.pk, 'card_kind': KIND, 'card_key': CARD_KEY,
                         'driver_version': None, 'spilled': None, 'spill_cause': None,
-                        'shared_peak_mb': None, 'job_peak_mb': None}
+                        'shared_peak_mb': None, 'job_peak_mb': None, 'render_launched': True}
         accepted(client, job, body, result='fits')
         assert state(record) == before
         assert warnings_of(submission) == []

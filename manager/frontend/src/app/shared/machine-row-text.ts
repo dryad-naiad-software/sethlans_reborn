@@ -11,6 +11,22 @@ export function megabytesText(value: number | null | undefined): string {
   return typeof value === 'number' && Number.isFinite(value) ? MEGABYTES.format(value) : 'unknown';
 }
 
+const STALE_TEXTS: Record<string, string> = {
+  driver_changed: 're-test due (driver changed)',
+  no_spill_check: 're-test due (spill could not be checked)',
+  job_failed: 're-test due (a render failed)',
+};
+
+function retestDueText(row: MachineRow): string {
+  if (STALE_TEXTS[row.stale_reason]) {
+    return STALE_TEXTS[row.stale_reason];
+  }
+  if (!row.stale_reason && row.reference_name) {
+    return `re-test due (${row.reference_name}'s test no longer valid)`;
+  }
+  return 're-test due';
+}
+
 /**
  * The memory test state of one machine row (per-machine memory test
  * FR-MT-U-4), e.g. "fits: 13,689 of 20,464 MB". An unknown state is shown
@@ -19,6 +35,9 @@ export function megabytesText(value: number | null | undefined): string {
 export function machineStateText(row: MachineRow): string {
   switch (row.state) {
     case 'fits':
+      if (row.reference_name) {
+        return `fits (from ${row.reference_name}'s test)`;
+      }
       return `fits: ${megabytesText(row.peak_mb)} of ${megabytesText(row.card_total_mb)} MB`;
     case 'does_not_fit':
       return `does not fit: at least ${megabytesText(row.lower_bound_mb)} MB on a `
@@ -28,9 +47,9 @@ export function machineStateText(row: MachineRow): string {
     case 'failed':
       return `test failed: ${row.reason || 'no reason given'}`;
     case 'retest_due':
-      return 're-test due (driver changed)';
+      return retestDueText(row);
     case 'not_tried':
-      return 'not tried yet';
+      return row.waiting_for ? `not tried yet (waiting for ${row.waiting_for}'s test)` : 'not tried yet';
     default:
       return `unknown state: ${String(row.state)}`;
   }
@@ -42,5 +61,5 @@ export function machineStateText(row: MachineRow): string {
  */
 export function machineRowText(row: MachineRow): string {
   const card = row.card_name || row.card_kind;
-  return `${row.hostname}, ${card}: ${machineStateText(row)}${row.online ? '' : ' (off)'}`;
+  return `${row.name || row.hostname}, ${card}: ${machineStateText(row)}${row.online ? '' : ' (off)'}`;
 }

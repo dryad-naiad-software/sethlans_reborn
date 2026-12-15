@@ -69,7 +69,7 @@ class TestEveryEndPath:
         [(_, job_id, body, kwargs)] = memory_calls(w)
         assert job_id == 42 and kwargs == {}
         assert body == {'measurement_id': 1, 'card_kind': '10de:2b85:00a1', 'card_key': CARD_KEY,
-                        'driver_version': '32.0.22029.1019', 'spilled': True, 'spill_cause': 'self',
+                        'driver_version': '32.0.22029.1019', 'render_launched': True, 'spilled': True, 'spill_cause': 'self',
                         'shared_peak_mb': 2000, 'job_peak_mb': 7300}
         for line in ('memory_report=sent', 'spilled=1', 'spill_cause=self', 'spill_shared_peak_mb=2000',
                      'spill_reference_mb=1000', 'driver_changed=0'):

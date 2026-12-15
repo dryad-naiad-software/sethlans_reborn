@@ -65,17 +65,28 @@ class Reports:
         return self.answer
 
 
+class FakeRunner(SimpleNamespace):
+    """A ``PhaseRunner`` stand-in: ``launched`` (phases started) follows ``runs`` unless given."""
+
+    def __init__(self, runs, launched=None, **kw):
+        super().__init__(runs=runs, _launched=launched, **kw)
+
+    @property
+    def launched(self):
+        return list(self._launched) if self._launched is not None else [run.phase for run in self.runs]
+
+
 _DEFAULT = object()
 
 
 def job_run(runs, *, kind='render', p=None, gate_result=_DEFAULT, card_kind=KIND, card_key=CARD_KEY, cause='',
-            report=None, flow=True):
+            report=None, flow=True, launched=None):
     """What ``memory_report`` reads from a ``JobRun``."""
     gate = SimpleNamespace(result=result() if gate_result is _DEFAULT else gate_result, card_kind=card_kind,
                            used_mb=3000, card_key=card_key)
     summary = Summary()
     flow_ns = SimpleNamespace(choice=None, warmup_logs=[], summary=summary) if flow else None
     return SimpleNamespace(params=p or params(kind=kind), reservation=SimpleNamespace(gate=gate, card_key=card_key),
-                           runner=SimpleNamespace(runs=list(runs)), flow=flow_ns, summary=summary,
+                           runner=FakeRunner(runs=list(runs), launched=launched), flow=flow_ns, summary=summary,
                            cause=lambda: cause,
                            deps=SimpleNamespace(delivery=SimpleNamespace(report_memory=report or Reports())))

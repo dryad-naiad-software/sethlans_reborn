@@ -14,9 +14,12 @@ with ``remeasure``, also every pair with a result.  ``worker`` narrows
 this to that worker's eligible kinds (400 when it has none for the key's
 build now).  A pair whose pilot is still QUEUED or RENDERING is never
 tested again, and the D5 cap of open pilots per worker applies.  The retry
-is refused only when no pilot was created; the response names the first
-new pilot.  The retry always creates pilots (an admin asks for a new
-test), never a derived record.
+is refused only when nothing was created; the response names the first
+new record and its pilot (null for a reference-derived record).  With
+``remeasure`` the retry always creates pilots (an admin asks for a new
+measurement); without it the pairs are planned again (``machine_plan``,
+UP-5), so a pair may get a reference-derived record or wait for its
+vendor's lead.
 
 The transaction locks the project first (FR-PM-10).  Refusals raise
 :class:`RetryRefused`, which the view maps to its status and body.
@@ -31,6 +34,7 @@ from ..models import Asset, Job, JobStatus
 from ..renderers import get_strategy
 from ..renderers.unreal_machine import JOB_KEY_REFS
 from ..renderers.unreal_measured import FAILED, NONE, key_aliases, key_state_case
+from .machine_plan import key_rows, tested_pairs, with_leads
 from .machine_tests import MAX_OPEN_PILOTS, create_pilots, eligible_pairs, pair_states
 from .unreal_target import Target
 from .worker_locks import lock_workers
@@ -104,8 +108,20 @@ def _create(project, job, target, remeasure, worker):
     wanted = _RETRIED_STATES + (_MEASURED_STATES if remeasure else ())
     chosen = [(machine, kind) for machine, kind in pairs if states.get((machine.pk, kind)) in wanted]
     measured = frozenset(pair for pair, state in states.items() if state in _MEASURED_STATES)
+    planned, derived = [], []
+    if not remeasure:
+        # FR-MT-P-4 under the smart pilot: re-plan the pairs (UP-5), so one may get a reference-derived record
+        # or wait for its vendor's lead; ``remeasure`` always measures (a pilot per named pair).
+        key = (project, job.asset, target)
+        rows = key_rows(job.asset, project.unreal_overrides_sha256, target.sha256())
+        everyone = eligible_pairs(target.engine_build, within=lock_workers())
+        planned = with_leads(everyone, chosen, rows)
+        chosen, derived = tested_pairs(key, rows, everyone, planned)
     records = create_pilots(project, job.asset, target, chosen, reason='retry', frame=job.start_frame,
                             remeasured=measured if remeasure else frozenset())
+    records += derived
+    if not records and planned and not chosen:
+        raise RetryRefused(409, {'error': ALREADY_PENDING})  # every pair waits for its vendor's lead test
     if not records:
         found = {states.get((machine.pk, kind)) for machine, kind in pairs}
         raise RetryRefused(409, {'error': _refusal(chosen, found, remeasure)})
@@ -113,17 +129,19 @@ def _create(project, job, target, remeasure, worker):
 
 
 def retry_measurement(project, *, job_id=None, remeasure=False, worker=None, username=''):
-    """Create a new record and pilot for one key of ``project`` (FR-PM-6, FR-MT-P-4).
+    """Create new records for one key of ``project``: pilots, or without ``remeasure`` also
+    reference-derived results (FR-PM-6, FR-MT-P-4, UP-5, UP-6).
 
     Returns:
-        The first new ``UnrealMeasurement`` (its ``pilot_job`` set).
+        The first new ``UnrealMeasurement``: a pilot's record (its ``pilot_job`` set) when any pilot was
+        created, else a reference-derived one (``pilot_job`` null).
 
     Raises:
         RetryRefused: 400 for a Blender project, a bad ``job_id`` or a
             ``worker`` with no eligible kind for the key; 409 with no
-            Unreal asset, no held job, or no pilot created (every pair
-            testing, measured without ``remeasure``, at the open-test
-            limit, or no eligible machine).
+            Unreal asset, no held job, or nothing created (every pair
+            testing or waiting for its vendor's lead test, measured without
+            ``remeasure``, at the open-test limit, or no eligible machine).
     """
     strategy = get_strategy(project.renderer)
     with transaction.atomic():
@@ -136,9 +154,11 @@ def retry_measurement(project, *, job_id=None, remeasure=False, worker=None, use
         target = Target.of(job)
         records = _create(locked, job, target, remeasure, worker)
         record = records[0]
+    pilots = sum(1 for item in records if item.pilot_job_id is not None)
     logger.warning(
         "Unreal measurement retry by %s for project %s, asset %s, target %s %s %s %s, worker %s "
-        "(remeasure=%s, %d pilots).", username, project.pk, job.asset_id, target.map, target.sequence,
-        target.preset, target.engine_build, 'any' if worker is None else worker, record.remeasure, len(records),
+        "(remeasure=%s, %d pilots and %d reference-derived records).", username, project.pk, job.asset_id, target.map,
+        target.sequence, target.preset, target.engine_build, 'any' if worker is None else worker, record.remeasure,
+        pilots, len(records) - pilots,
     )
     return record

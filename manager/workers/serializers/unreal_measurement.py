@@ -195,7 +195,8 @@ class MeasurementRetryRequestSerializer(serializers.Serializer):
 
 
 class MeasurementRetryResponseSerializer(serializers.Serializer):
-    pilot_job_id = serializers.IntegerField()
+    pilot_job_id = serializers.IntegerField(
+        allow_null=True, help_text="The new pilot job; null when the record was derived from a reference (UP-6).")
     measurement_id = serializers.IntegerField()
 
 

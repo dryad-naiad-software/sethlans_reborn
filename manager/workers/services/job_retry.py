@@ -41,7 +41,10 @@ from ..models.job_failures import MAX_ERROR_LENGTH
 from ..renderers.unreal_machine import DOES_NOT_FIT, FAILED, pair_state_case
 from ..worker_states import available_q, eligible_q
 from . import benchmark_gate
+from ..models.unreal_measurement import SOURCE_REFERENCE as REFERENCE
+from ..models.unreal_measurement import STALE_JOB_FAILED as JOB_FAILED
 from .machine_tests import pairs_of
+from .row_locks import lock_own_rows
 from .sethlans_share import configured_share
 from .worker_locks import lock_workers
 
@@ -207,6 +210,35 @@ def _requeue(job, changes, message, count):
     logger.info("Job %s failed; retry %d of %d on another machine.", job.pk, count, MAX_RETRIES)
 
 
+def _reported_record(job):
+    """The pk of the record the job's accepted memory report named (read before the report is cleared), else ``None``."""
+    stored = job.unreal_memory_report
+    report = stored.get('report') if isinstance(stored, dict) else None
+    pk = report.get('measurement_id') if isinstance(report, dict) else None
+    return pk if isinstance(pk, int) and not isinstance(pk, bool) else None
+
+
+def stale_reference_records(job, worker):
+    """RT-3: a machine failure of an Unreal job on a reference-derived record stales that record (``job_failed``).
+
+    The record is the one the job's memory report named, else every current reference-derived record of
+    the job's key on ``worker``.  The pair then pilots for itself (UP-5 step 2 is skipped).  Run it after
+    ``lock_workers()`` (Job rows, Worker rows, then the records by pk).  Returns the staled pks.
+    """
+    reported = _reported_record(job)
+    records = UnrealMeasurement.objects.filter(worker=worker, current=True, verdict_source=REFERENCE)
+    if reported is not None:
+        records = records.filter(pk=reported)
+    else:
+        records = records.filter(asset_id=job.asset_id, overrides_sha256=job.asset.project.unreal_overrides_sha256,
+                                 target_sha256=_key_target(job))
+    pks = list(lock_own_rows(records).order_by('pk').values_list('pk', flat=True))
+    if pks:
+        UnrealMeasurement.objects.filter(pk__in=pks, current=True, stale_reason='').update(stale_reason=JOB_FAILED)
+        logger.info("Job %s failed on worker %s; its reference-derived results %s are re-tested.", job.pk, worker.name, pks)
+    return pks
+
+
 def record_failure(job, worker, changes, failure_kind=None):
     """RT-3: handle a worker's ERROR report on the locked ``job``.
 
@@ -223,6 +255,7 @@ def record_failure(job, worker, changes, failure_kind=None):
         kind = FailureKind.PROJECT
     if retryable and job.renderer == Renderer.UNREAL and kind == FailureKind.MACHINE:
         lock_workers()  # Job rows, then Workers, then the failure row (a claim holds the Job and waits on a Worker)
+        stale_reference_records(job, worker)  # then the records, by pk
     error = (changes.get('error_message') or '')[:MAX_ERROR_LENGTH]
     JobFailure.objects.create(job=job, worker=worker, worker_name=worker.name, kind=kind, error=error)
     if not retryable:

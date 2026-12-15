@@ -22,8 +22,8 @@ from tests.unit.worker.unreal._executor_fakes import KIND, params
 from tests.unit.worker.unreal._memory_report_fakes import CARD_KEY, DRIVER, job_run, render_run, result, watch
 from tests.unit.worker.unreal.sequence._pieces import audio_params, piece_params
 
-KEYS = ['measurement_id', 'card_kind', 'card_key', 'driver_version', 'spilled', 'spill_cause', 'shared_peak_mb',
-        'job_peak_mb']
+KEYS = ['measurement_id', 'card_kind', 'card_key', 'driver_version', 'render_launched', 'spilled', 'spill_cause',
+        'shared_peak_mb', 'job_peak_mb']
 
 
 class TestDue:
@@ -51,7 +51,8 @@ class TestBody:
         body = memory_report.body(job_run([run]))
         assert list(body) == KEYS
         assert body == {'measurement_id': 7, 'card_kind': KIND, 'card_key': CARD_KEY, 'driver_version': DRIVER,
-                        'spilled': False, 'spill_cause': None, 'shared_peak_mb': 640, 'job_peak_mb': 7300}
+                        'render_launched': True, 'spilled': False, 'spill_cause': None, 'shared_peak_mb': 640,
+                        'job_peak_mb': 7300}
         assert all(type(body[k]) is int for k in ('measurement_id', 'shared_peak_mb', 'job_peak_mb'))
 
     @pytest.mark.parametrize('spilled,cause,sent', [

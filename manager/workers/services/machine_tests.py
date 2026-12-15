@@ -15,7 +15,9 @@ live card reading and is never eligible (D14).
 :func:`ensure_machine_tests` serves every eligible pair of a key that
 has no current record, or whose current record is ``retest_due``: a
 covering result of the same machine and kind gives a derived record
-(``machine_coverage``, D8), else a targeted pilot.  A pair that is
+(``machine_coverage``, FR-MT-P-2), else the smart pilot plan (``machine_plan``,
+UP-5) gives a reference-derived record (``machine_reference``, UP-6), a
+targeted pilot, or nothing yet while the vendor's lead pair tests.  A pair that is
 testing, fits, does not fit or failed gets none (a failed pair waits for
 the admin retry).  A worker with ``MAX_OPEN_PILOTS`` QUEUED targeted
 pilots gets no more; that is logged at WARNING at most once an hour per
@@ -46,9 +48,10 @@ from django.utils import timezone
 from ..constants import PILOT_NAME_PREFIX, WORKER_STALENESS_SECONDS, JobPriority, RenderDevice, UnrealKind
 from ..constants_sequence import CARD_KIND_KEY
 from ..models import Job, JobStatus, UnrealMeasurement, Worker
-from ..renderers.unreal_machine import RETEST_DUE, eligible_kinds, live_pilot, pair_state_case, serves_build
+from ..renderers.unreal_machine import eligible_kinds, live_pilot, pair_state_case, serves_build
 from ..renderers.unreal_settings import MAP, OUTPUT_FORMAT, PRESET, SEQUENCE
 from .machine_coverage import covering_records, derive, needed_ranges
+from .machine_plan import WAIT_STEP, key_rows, needing_pairs, plan_steps, tested_pairs
 from .machine_test_cancel import cancel_ineligible_pilots, release_records
 from .row_locks import lock_own_rows
 from .sethlans_share import configured_share
@@ -218,13 +221,24 @@ def create_pilots(project, asset, target, pairs, *, reason, frame=0, remeasured=
     return records
 
 
-def ensure_machine_tests(project, asset, target, *, reason, frame=0, workers=None):
-    """Serve every eligible pair of the key that needs a result (D5, D8, FR-MT-P-1).
+def _uncovered(asset, overrides, target, needing, key):
+    """UP-5 step 1: the pairs a covering result of the same machine does not serve (FR-MT-P-2), after deriving the others."""
+    covering = covering_records(asset, overrides, target, needed_ranges(target), needing)
+    uncovered = []
+    for pair in needing:
+        record = covering.get((pair[0].pk, pair[1]))
+        if record is None or derive(record, key) is None:
+            uncovered.append(pair)
+    return uncovered, len(uncovered) < len(needing)
 
-    A pair with a covering result gets a derived record; the others get
-    a targeted pilot within the cap.  ``workers`` narrows the pairs (the
-    heartbeat sweep passes its own worker).  Returns the new pilot jobs
-    (possibly none).
+
+def ensure_machine_tests(project, asset, target, *, reason, frame=0, workers=None):
+    """Serve every eligible pair of the key that needs a result (FR-MT-P-1, FR-MT-P-2, UP-5).
+
+    A pair with a covering result gets a derived record; the others follow the smart pilot plan
+    (``machine_plan``): a reference-derived record, a targeted pilot within the cap, or nothing yet while
+    the vendor's lead tests.  ``workers`` narrows the pairs (the heartbeat sweep passes its own worker);
+    the lead of a vendor with needing pairs still gets its pilot.  Returns the new pilot jobs (possibly none).
 
     Raises:
         ProjectLockMissing: the caller did not take the project lock.
@@ -233,20 +247,33 @@ def ensure_machine_tests(project, asset, target, *, reason, frame=0, workers=Non
     canceled = [] if workers_locked() else cancel_ineligible_pilots(locked)  # D15: Job rows before Workers
     within = lock_workers()
     release_records(canceled)  # D15: records after Workers
-    overrides = locked.unreal_overrides_sha256
-    pairs = eligible_pairs(target.engine_build, workers, within=within)
-    states = pair_states(asset, overrides, target.sha256(), pairs)
-    # D2: no current record (not tried), or a current record that is retest_due.
-    needing = [(worker, kind) for worker, kind in pairs
-               if states.get((worker.pk, kind)) in (None, RETEST_DUE)]
-    covering = covering_records(asset, overrides, target, needed_ranges(target), needing)
-    tested = []
-    for worker, kind in needing:
-        record = covering.get((worker.pk, kind))
-        # D8: a covering result gives a derived record; one that changed under the lock gives a pilot.
-        if record is None or derive(record, (locked, asset, target)) is None:
-            tested.append((worker, kind))
+    overrides, key = locked.unreal_overrides_sha256, (locked, asset, target)
+    all_pairs = eligible_pairs(target.engine_build, within=within)
+    rows = key_rows(asset, overrides, target.sha256())
+    uncovered, derived = _uncovered(asset, overrides, target, needing_pairs(all_pairs, workers, rows), key)
+    if derived:
+        rows = key_rows(asset, overrides, target.sha256())
+    tested, _derived = tested_pairs(key, rows, all_pairs, uncovered)
     return [record.pilot_job for record in create_pilots(locked, asset, target, tested, reason=reason, frame=frame)]
+
+
+def would_write(project, asset, target, worker_pk, all_pairs=None):
+    """UP-5: whether ``ensure_machine_tests(workers=[worker_pk])`` would write now, read without any lock.
+
+    False for a pair that would only wait, so the heartbeat sweep takes no lock for it; the plan is read
+    again under the locks before anything is written.  ``all_pairs`` are the build's eligible pairs when
+    the caller already read them (once per build per sweep).
+    """
+    overrides = project.unreal_overrides_sha256
+    if all_pairs is None:
+        all_pairs = eligible_pairs(target.engine_build)
+    rows = key_rows(asset, overrides, target.sha256())
+    needing = needing_pairs(all_pairs, [worker_pk], rows)
+    if not needing:
+        return False
+    if covering_records(asset, overrides, target, needed_ranges(target), needing):
+        return True
+    return any(step.action != WAIT_STEP for step in plan_steps(project, rows, all_pairs, needing).values())
 
 
 def ensure_for_worker(worker_id, *, worker=None):

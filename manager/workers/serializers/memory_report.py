@@ -14,7 +14,10 @@ Strict JSON, every key required (``null`` where allowed):
 * ``spilled`` -- true, false or null (no reading, Linux);
 * ``spill_cause`` -- ``self`` or ``contention``; null exactly when ``spilled`` is not true;
 * ``shared_peak_mb`` -- null or ``0..MAX_PEAK_MB``;
-* ``job_peak_mb`` -- null or ``1..MAX_PEAK_MB``.
+* ``job_peak_mb`` -- null or ``1..MAX_PEAK_MB``;
+* ``render_launched`` -- true or false (UP-9): a render launch of the job started.  A report sent after
+  the warm-up only has it false and null spill figures; a ``null`` ``spilled`` after a render launch
+  means the machine could not check for spill.
 
 The answer is ``{"result": <pair state>}`` with D2's state names
 (``unreal_machine.PAIR_STATES``, ``MachineStateEnum``; ``SpillCauseEnum``
@@ -52,6 +55,9 @@ class MemoryReportRequestSerializer(serializers.Serializer):
         help_text="Largest shared GPU memory of the job's processes on its card.")
     job_peak_mb = StrictIntegerField(
         min_value=1, max_value=MAX_PEAK_MB, allow_null=True, help_text="The job's own peak GPU memory.")
+    render_launched = StrictBooleanField(
+        help_text="A render launch of the job started (UP-9); false for a report sent after the warm-up only, "
+                  "which has no spill figure.")
 
     def validate_card_key(self, value):
         if not is_pci_card_key(value):
@@ -59,6 +65,10 @@ class MemoryReportRequestSerializer(serializers.Serializer):
         return value
 
     def validate(self, attrs):
+        if not attrs['render_launched'] and (
+                attrs['spilled'] is not None or attrs['spill_cause'] is not None or attrs['shared_peak_mb'] is not None):
+            raise serializers.ValidationError(
+                {'render_launched': ["Must be true when the report has a spill figure."]})
         if (attrs['spilled'] is True) != (attrs['spill_cause'] is not None):
             raise serializers.ValidationError(
                 {'spill_cause': ["Must be set exactly when spilled is true."]})

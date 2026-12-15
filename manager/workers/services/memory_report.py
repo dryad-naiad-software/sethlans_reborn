@@ -29,18 +29,22 @@ is held.
 
 **Effects, in order** (``memory_report_effects``): (1) the report is
 stored on the job (written last in the transaction, together with the
-answer it got); (2) while the record is still current, D3 for the pair;
+answer it got); (2) while the record is still current, D3 for the pair (a
+reference-derived record with no driver adopts the reported one first,
+UP-9);
 when that stales the record itself (the driver changed) only the
 warning (4) follows, no verdict or peak change; (3) D6's job-peak
 feedback and D9's ``self`` spill, conditional on the record being current
-and ``fits``, and for a derived record also its current ``fits`` covering
+and ``fits``, and for a covered record also its current ``fits`` covering
 record (only one of the caller's pair: a covering record of another
 worker or kind is never locked or written, and is logged at WARNING);
 (4) for a piece or audio job the version warning, once (the report is
 stored once per job); (5) the fits-nowhere check ``on_commit`` for each
 key whose verdict (3) changed (anything else is the heartbeat sweep's:
 the reporting job is still RENDERING, so D12 could not stop its key
-now).  A record no longer current gets only (1) and (4).  The answer is
+now).  On a reference-derived record, ``spilled`` null with ``render_launched``
+true sets ``stale_reason='no_spill_check'`` (UP-9); a ``self`` spill marks only
+that record.  A record no longer current gets only (1) and (4).  The answer is
 the pair's D2 state after the effects.
 """
 
@@ -53,7 +57,7 @@ from ..models import Job, JobStatus, SequenceSubmission, UnrealMeasurement, Work
 from ..parent_status import take_write_lock
 from ..renderers.unreal_machine import RETEST_DUE, stored_card_kind
 from .fits_nowhere import check_on_commit
-from .memory_report_effects import add_warning, feed_back, pair_state
+from .memory_report_effects import add_warning, adopt_driver, feed_back, mark_no_spill_check, pair_state
 from .pair_locks import lock_pair, stale_older_drivers
 from .row_locks import lock_own_rows
 
@@ -139,6 +143,7 @@ def _apply(job, worker, record, data):
     if locked is None or not locked.current:  # AC-8: superseded meanwhile, no verdict, peak or driver change
         add_warning(job, worker, data, record)
         return pair_state(record, worker)
+    adopt_driver(locked, driver)  # UP-9: before the driver re-test, so the record is not staled by its own report
     pair = [row for row in rows if _same_pair(row, worker, locked.card_kind)]
     if locked.pk in stale_older_drivers(locked, pair, driver, include_record=True):
         # D3: the driver change wins over any verdict change in the same report; the spill is still told.
@@ -146,6 +151,8 @@ def _apply(job, worker, record, data):
         return RETEST_DUE
     covering = _locked_covering(locked, by_pk, worker)
     record_changed, covering_changed = feed_back(locked, covering, data)
+    if not record_changed:
+        mark_no_spill_check(locked, data)
     add_warning(job, worker, data, locked)
     # (5) Only for a verdict changed here; anything else is the heartbeat sweep's (D16).
     for changed, row in ((record_changed, locked), (covering_changed, covering)):

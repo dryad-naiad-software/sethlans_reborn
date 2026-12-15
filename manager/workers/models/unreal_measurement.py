@@ -21,6 +21,11 @@ and one card kind.  Exactly one record per (key, worker, card kind) is
 ``current``; the flag is moved under the D15 locks when a new record of
 the pair is created (no partial unique constraint: MySQL drops those).
 Records made before migration 0032 stay as history, never current.
+
+Smart pilot (UP-6, UP-12): ``verdict_source='reference'`` marks a result
+derived from another machine's ``reference`` record of the same key; it is
+usable only while that record is current, ``fits`` and not stale
+(``services/machine_reference.valid_q``).
 """
 
 from django.db import models
@@ -37,9 +42,13 @@ class MeasurementVerdict(models.TextChoices):
     DOES_NOT_FIT = 'does_not_fit', 'Does not fit'
 
 
+# The one home of these values (UP-12); everything else imports them.
+SOURCE_REFERENCE = 'reference'
+STALE_DRIVER_CHANGED, STALE_NO_SPILL_CHECK, STALE_JOB_FAILED = 'driver_changed', 'no_spill_check', 'job_failed'
 VERDICT_SOURCE_CHOICES = (('', ''), ('pilot', 'pilot'), ('spill', 'spill'), ('job_peak', 'job_peak'),
-                          ('covered', 'covered'))
-STALE_REASON_CHOICES = (('', ''), ('driver_changed', 'driver_changed'))
+                          ('covered', 'covered'), (SOURCE_REFERENCE, SOURCE_REFERENCE))
+STALE_REASON_CHOICES = (('', ''), (STALE_DRIVER_CHANGED, STALE_DRIVER_CHANGED),
+                        (STALE_NO_SPILL_CHECK, STALE_NO_SPILL_CHECK), (STALE_JOB_FAILED, STALE_JOB_FAILED))
 
 
 class UnrealMeasurement(models.Model):
@@ -109,11 +118,15 @@ class UnrealMeasurement(models.Model):
     card_kind = models.CharField(max_length=32, blank=True, default='')
     driver_version = models.CharField(max_length=64, blank=True, default='')
     verdict = models.CharField(max_length=16, blank=True, default='', choices=MeasurementVerdict.choices)
-    verdict_source = models.CharField(max_length=8, blank=True, default='', choices=VERDICT_SOURCE_CHOICES)
+    verdict_source = models.CharField(max_length=16, blank=True, default='', choices=VERDICT_SOURCE_CHOICES)
     stale_reason = models.CharField(max_length=16, blank=True, default='', choices=STALE_REASON_CHOICES)
     current = models.BooleanField(default=False)
     covered_by = models.ForeignKey(
         'self', on_delete=models.SET_NULL, null=True, blank=True, related_name='covers',
+    )
+    # UP-6: the record a ``reference`` result was derived from (read-side validity, UP-7).
+    reference = models.ForeignKey(
+        'self', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
     )
     base_target_sha256 = models.CharField(max_length=64, blank=True, default='')
     measured_ranges = models.JSONField(null=True, blank=True)

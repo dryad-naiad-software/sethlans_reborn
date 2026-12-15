@@ -70,7 +70,7 @@ describe('MachineRowsComponent', () => {
       machineRow({ state: 'does_not_fit', peak_mb: null, lower_bound_mb: 19012 }),
       machineRow({ state: 'failed', reason: 'Unreal crashed' }),
       machineRow({ state: 'failed', reason: null }),
-      machineRow({ state: 'retest_due' }),
+      machineRow({ state: 'retest_due', stale_reason: 'driver_changed' }),
     ]);
     expect(rows(el).map(r => text(r.querySelector('.machine-text')))).toEqual([
       'render-01, Radeon RX 7900 XT: does not fit: at least 19,012 MB on a 20,464 MB card',

@@ -47,18 +47,23 @@ class UnrealMeasurementActionsMixin:
     @action(detail=True, methods=['post'], url_path='unreal-measurement/retry',
             permission_classes=[IsAdminNotWorker])
     def unreal_measurement_retry(self, request, pk=None):
-        """Create a new pilot for one measurement key of this project.
+        """Create a new pilot, or a result derived from a reference, for one measurement key.
+
+        Without ``remeasure`` the pairs that need a test are planned again (UP-5): one may get a
+        reference-derived record (UP-6) or wait for its vendor's lead test instead of a pilot; with
+        ``remeasure`` every named pair gets a pilot.
 
         Body (optional): ``{"job_id": <int>, "remeasure": <bool>, "worker": <int>}``.
 
         Returns:
-            201 ``{"pilot_job_id": n, "measurement_id": n}``; 400 for a bad
+            201 ``{"pilot_job_id": n or null, "measurement_id": n}`` (``pilot_job_id`` is
+            null for a reference-derived record); 400 for a bad
             body, a Blender project, a ``job_id`` that is not a normal
             Unreal job of this project or a ``worker`` that cannot test
             the key now; 403 for a non-admin or a worker; 404 for an
             unknown project; 409 when the key is pending, measured
-            (without ``remeasure``), every machine is at the open-test
-            limit, no held job needs one, or the project has no Unreal
+            (without ``remeasure``), every chosen pair waits for its vendor's lead
+            test, every machine is at the open-test limit, no held job needs one, or the project has no Unreal
             asset.
         """
         project = self.get_object()

@@ -164,7 +164,8 @@ def _valid_gpu(raw, seen, keys):
 def _capabilities(raw, source, gpus):
     """The stored ``gpu_memory.capabilities``, or ``None`` when absent or invalid (FR-GH-2, AC-26).
 
-    ``card`` as sent is not trusted: it is ``False`` for the override, which
+    ``shared`` is stored as a bool (false when missing or not a bool).  ``card`` as sent is not
+    trusted: it is ``False`` for the override, which
     reads no card, and for a reading with no kept GPU that has a card key
     (a pilot's result is matched by card key, so it could never pass).
     """
@@ -174,7 +175,8 @@ def _capabilities(raw, source, gpus):
         return None
     keyed = any(gpu['card_key'] is not None for gpu in gpus)
     card = caps['card'] and source != OVERRIDE_SOURCE and keyed
-    return {'card': card, 'process': caps['process']}
+    # UP-10: ``shared`` (the reader measures shared memory) missing or not a bool is false.
+    return {'card': card, 'process': caps['process'], 'shared': caps.get('shared') is True}
 
 
 def _valid_gpus(gpus):

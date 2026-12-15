@@ -6,7 +6,7 @@ A job's ``unreal_machine_results`` (Unreal per-machine memory test D2,
 D10, D11, FR-MT-T-3).
 
 For a worker-token request on an Unreal render or audio job: the
-caller's own current, not stale, ``fits`` records of the job's key (an
+caller's own current, not stale, valid (UP-7) ``fits`` records of the job's key (an
 audio job: its submission's piece key), one per card kind the caller is
 eligible for (at most four), as::
 
@@ -28,6 +28,7 @@ from rest_framework import serializers
 from ..constants import Renderer, UnrealKind
 from ..models import Job, SequenceSubmission, UnrealMeasurement
 from ..renderers.unreal_machine import FITS, PIECE_TARGET, eligible_kinds
+from ..services.machine_reference import valid_q
 from .pilot_ram import UnrealRamSerializer
 
 CONTEXT_KEY = '_unreal_machine_results'
@@ -86,7 +87,7 @@ def _load(worker, asset_ids):
     if not kinds or not asset_ids:
         return {}
     records = UnrealMeasurement.objects.filter(
-        worker=worker, current=True, verdict=FITS, stale_reason='', card_kind__in=list(kinds),
+        valid_q(), worker=worker, current=True, verdict=FITS, stale_reason='', card_kind__in=list(kinds),
         asset_id__in=sorted(asset_ids), overrides_sha256=F('project__unreal_overrides_sha256'),
         peak_mb__isnull=False,
     ).order_by('card_kind').values(

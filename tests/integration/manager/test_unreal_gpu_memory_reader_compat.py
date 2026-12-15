@@ -50,7 +50,7 @@ def _wire(payload):
 def _heartbeat_payload():
     payload = _wire(vram.to_payload(_reading(), now=103.0))
     # Guard: the worker really sends the chunk-2 shape this test is about.
-    assert payload['capabilities'] == {'card': True, 'process': True}
+    assert payload['capabilities'] == {'card': True, 'process': True, 'shared': False}
     assert payload['gpus'][0]['card_key'] == CARD_KEY
     return payload
 
@@ -100,7 +100,7 @@ class TestUnrealGpuMemoryReaderCompatIntegration:
         sent = _heartbeat_payload()
         assert Worker.objects.get(pk=worker.pk).gpu_memory == {
             'schema': 1, 'source': 'nvidia-smi', 'age_s': sent['age_s'],
-            'capabilities': {'card': True, 'process': True},
+            'capabilities': {'card': True, 'process': True, 'shared': False},
             'gpus': [{'index': 0, 'name': CARD_NAME, 'total_mb': TOTAL_MB, 'used_mb': 2048,
                       'sethlans_used_mb': 512, 'other_used_mb': 1536, 'card_key': CARD_KEY}],
         }

@@ -28,7 +28,7 @@ from .unreal_pilot_helpers import JOBS, KIND
 
 ROW_KEYS = {
     'worker', 'name', 'hostname', 'online', 'card_kind', 'card_name', 'card_total_mb', 'state', 'peak_mb',
-    'lower_bound_mb', 'driver_version', 'reason', 'covered', 'ram',
+    'lower_bound_mb', 'driver_version', 'reason', 'covered', 'stale_reason', 'reference_name', 'waiting_for', 'ram',
 }
 # The name ``card_report_helpers.card()`` gives every stored card; ``ready_worker``'s reading total.
 STORED_NAME = 'NVIDIA GeForce RTX 5090'

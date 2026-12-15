@@ -98,7 +98,8 @@ class TestDisabledAndDeleted:
             'worker': worker.pk, 'name': 'host-a-stored', 'hostname': 'host-a-stored', 'online': False,
             'card_kind': KIND,
             'card_name': None, 'card_total_mb': None, 'state': 'fits', 'peak_mb': 8102, 'lower_bound_mb': None,
-            'driver_version': None, 'reason': None, 'covered': False, 'ram': None,
+            'driver_version': None, 'reason': None, 'covered': False, 'stale_reason': '', 'reference_name': None,
+            'waiting_for': None, 'ram': None,
         }]
 
     def test_disabled_worker_without_a_record_is_not_listed(self, admin_client, job):
