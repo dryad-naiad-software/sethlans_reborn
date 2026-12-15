@@ -11,7 +11,7 @@ import logging
 
 import pytest
 
-from sethlans_worker_agent.gpu_memory import win_backend, win_pdh
+from sethlans_worker_agent.gpu_memory import types, win_backend, win_pdh
 from sethlans_worker_agent.gpu_memory.win_pdh import PDH_CSTATUS_NEW_DATA, PDH_CSTATUS_NO_INSTANCE, PdhError
 from tests.unit.worker.gpu_memory._win_fakes import (
     ADAPTER, KEY_A, KEY_B, LUID_A, LUID_B, MIB, OTHER_PID, OURS, PROCESS, FakeApi, FakeQuery, adapter_item, hex_luid,
@@ -250,3 +250,27 @@ class TestOpenRetry:
         assert api.log[5:8] == ['open', 'add ' + ADAPTER, 'add ' + PROCESS]
         assert [message for message in caplog.messages if OPEN_WORDS in message] == [
             SHARED_LINE + f"PdhAddEnglishCounterW failed for {SHARED} (0xC0000BB8)"]
+
+
+class TestMeasuresShared:
+    """UP-10: ``measures_shared`` is true only when the query with the ``Shared Usage`` counter opened."""
+
+    def test_true_when_the_query_with_shared_usage_opened(self):
+        reading = sampled()
+        assert reading.measures_shared is True
+
+    def test_true_even_when_the_shared_array_is_unreadable(self):
+        assert sampled(shared=None).measures_shared is True
+
+    def test_false_on_the_fallback_query_without_shared_usage(self):
+        backend = make_backend(refusing(OpenedPaths([three()]), PdhError('no shared counter')))
+        assert backend.open() is True
+        assert backend.sample(OURS).measures_shared is False
+
+    def test_false_by_default_and_for_a_reading_built_without_it(self):
+        assert types.GpuMemoryReading(1.0, 'nvidia-smi', ()).measures_shared is False
+
+    def test_the_heartbeat_reports_it_as_capabilities_shared(self):
+        from sethlans_worker_agent.unreal_executor import vram
+        reading = types.GpuMemoryReading(1.0, 'pdh', (), measures_shared=True)
+        assert vram.to_payload(reading, now=1.0)['capabilities']['shared'] is True

@@ -41,6 +41,8 @@ export type MachineState = 'fits' | 'does_not_fit' | 'testing' | 'failed' | 'ret
 export interface MachineRow {
   /** Null once the worker was deleted. */
   worker: number | null;
+  /** The worker's name, the label shown for the machine. */
+  name: string;
   hostname: string;
   online: boolean;
   /** `vvvv:dddd:rrrr` (PCI vendor, device, revision or `none`). */
@@ -57,6 +59,12 @@ export interface MachineRow {
   reason: string | null;
   /** Derived from a covering result of the same machine. */
   covered: boolean;
+  /** Why a `retest_due` row is stale ('' when none), e.g. `driver_changed`. */
+  stale_reason: string;
+  /** A result derived from another machine's test: that machine's name. */
+  reference_name: string | null;
+  /** A not-tried pair held while another machine's test runs: that machine's name. */
+  waiting_for: string | null;
   /** Null until measured and for `not_tried`. */
   ram: UnrealRam | null;
 }

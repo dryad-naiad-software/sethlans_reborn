@@ -15,8 +15,8 @@ not in that shape counts as no card here.
 A **pair** is (key, worker, card kind); its current record gives its
 state (D2) as one SQL ``Case`` (:func:`pair_state_case`).  The poll
 (:func:`machine_poll_q`) offers a render job only to a worker with a
-current, not stale, ``fits`` record of the job's key for one of its kinds
-(:func:`fits_exists`), an audio job the same for its submission's piece
+current, not stale, valid (UP-7) ``fits`` record of the job's key for one
+of its kinds (:func:`fits_exists`), an audio job the same for its submission's piece
 key (D10), a pilot only to its target worker, and ``shots`` jobs to every
 worker.  A worker without a live card reading has no kinds (D14).
 """
@@ -28,6 +28,7 @@ from shared.unreal.card_kind import card_kind
 from ..constants import UnrealKind
 from ..models import JobStatus, UnrealMeasurement
 from ..models.workers import reports_share_reachable
+from ..services.machine_reference import valid_q
 
 # D5: at most this many kinds per worker, so a changing revision id cannot
 # grow the number of pilots a worker gets.
@@ -101,6 +102,37 @@ def measures_card(worker):
     return reading_measures_card(worker.gpu_memory)
 
 
+def reports_shared(worker):
+    """UP-9, UP-10: whether the worker's stored ``gpu_memory`` says its reader measures shared memory."""
+    reading = worker.gpu_memory if isinstance(worker.gpu_memory, dict) else {}
+    capabilities = reading.get('capabilities')
+    return isinstance(capabilities, dict) and capabilities.get('shared') is True
+
+
+def pair_card(worker, kind):
+    """``(stored GPU reading, stored card)`` of the worker's first ticked ``ok`` card of ``kind`` (UP-2).
+
+    Each is ``{}`` when not stored: no such card, or no reading entry for its key.
+    """
+    status = worker.card_status
+    cards = status.get('cards') if isinstance(status, dict) else None
+    reading = worker.gpu_memory if isinstance(worker.gpu_memory, dict) else {}
+    for card in cards if isinstance(cards, list) else ():
+        if _card_kind_of(card) != kind:
+            continue
+        for gpu in reading.get('gpus') or ():
+            if isinstance(gpu, dict) and card.get('key') is not None and gpu.get('card_key') == card.get('key'):
+                return gpu, card
+        return {}, card
+    return {}, {}
+
+
+def pair_card_total(worker, kind):
+    """UP-2: the pair's card size in MB (``total_mb`` of its first ticked ``ok`` card), else ``None``."""
+    total = pair_card(worker, kind)[0].get('total_mb')
+    return total if isinstance(total, int) and not isinstance(total, bool) else None
+
+
 def eligible_kinds(worker) -> tuple:
     """The worker's kinds, or none without a live card reading (D14)."""
     return worker_kinds(worker) if measures_card(worker) else ()
@@ -119,8 +151,8 @@ def current_records(asset, overrides, target):
 
 
 def fits_records(refs):
-    """The key's current, not stale, ``fits`` records (any worker)."""
-    return current_records(*refs).filter(verdict=FITS, stale_reason='')
+    """The key's current, not stale, valid (UP-7) ``fits`` records (any worker)."""
+    return current_records(*refs).filter(valid_q(), verdict=FITS, stale_reason='')
 
 
 def fits_exists(refs, worker, kinds):
@@ -133,9 +165,12 @@ PAIR_STATES = (FITS, DOES_NOT_FIT, TESTING, FAILED, RETEST_DUE, NOT_TRIED)
 
 
 def pair_state_case(prefix=''):
-    """The D2 state of a current record (or one reached through ``prefix``)."""
+    """The pair state of a current record (or one reached through ``prefix``).
+
+    A reference-derived record whose reference is no longer valid (UP-7) is ``retest_due``.
+    """
     return Case(
-        When(~Q(**{f'{prefix}stale_reason': ''}), then=Value(RETEST_DUE)),
+        When(~Q(**{f'{prefix}stale_reason': ''}) | ~valid_q(prefix), then=Value(RETEST_DUE)),
         When(**{f'{prefix}verdict': FITS}, then=Value(FITS)),
         When(**{f'{prefix}verdict': DOES_NOT_FIT}, then=Value(DOES_NOT_FIT)),
         When(**{f'{prefix}pilot_job__status__in': _ACTIVE}, then=Value(TESTING)),

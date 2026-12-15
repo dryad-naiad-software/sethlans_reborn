@@ -61,7 +61,21 @@ class TestWarmUpOnlyBody:
         jr = on_the_card(job_run([render_run(tmp_path, max_job=30000, phase='prep'), run]), run)
         assert memory_report.body(jr) == {
             'measurement_id': 7, 'card_kind': KIND, 'card_key': CARD_KEY, 'driver_version': DRIVER,
-            'spilled': None, 'spill_cause': None, 'shared_peak_mb': None, 'job_peak_mb': 12000}
+            'render_launched': False, 'spilled': None, 'spill_cause': None, 'shared_peak_mb': None, 'job_peak_mb': 12000}
+
+    def test_render_launched_is_false_after_a_warm_up_only_and_true_after_a_render_launch(self, tmp_path):
+        """UP-9: the report says whether a render launch of the job started."""
+        warm = warm_up(tmp_path)
+        assert memory_report.body(on_the_card(job_run([warm]), warm))['render_launched'] is False
+        render = render_run(tmp_path, max_job=7000)
+        assert memory_report.body(on_the_card(job_run([warm_up(tmp_path), render]), render))['render_launched'] is True
+
+    def test_a_render_that_started_and_raised_still_reports_with_render_launched(self, tmp_path):
+        """UP-9: no warm-up and no finished run, but a render launch started: due, and ``render_launched`` is true."""
+        jr = job_run([], launched=['render'])
+        assert memory_report.due(jr.params, jr.runner) is True
+        assert memory_report.body(jr)['render_launched'] is True
+        assert memory_report.due(jr.params, job_run([], launched=[]).runner) is False
 
     def test_the_driver_comes_from_the_warm_up_log(self, tmp_path):
         run = render_run(tmp_path, max_job=12000, phase='warmup', driver='33.0.1.2')

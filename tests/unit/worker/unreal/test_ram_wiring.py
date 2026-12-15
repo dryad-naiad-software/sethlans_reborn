@@ -8,6 +8,7 @@ drops it but keeps its slot; the job's runner publishes under the claim; every s
 per-phase keys; the pilot body carries the figures.
 """
 from types import SimpleNamespace
+from tests.unit.worker.unreal._memory_report_fakes import FakeRunner
 
 import pytest
 
@@ -101,8 +102,8 @@ class _Phases:
         self.world, self.runs = world, runs
 
     def __call__(self, config, registry, job_, cancel, shutdown, sampler):
-        return SimpleNamespace(config=config, runs=self.runs, profile_reset=0, user_cvars=0, collisions=[],
-                               zen_ok=True)
+        return FakeRunner(config=config, runs=self.runs, profile_reset=0, user_cvars=0, collisions=[],
+                          zen_ok=True)
 
 
 def _phase_run(phase, ws, commit, process, shader_workers=False):

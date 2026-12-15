@@ -58,7 +58,7 @@ class TestRetry:
         assert pilot.submitted_at == pilot.queued_at == failed.queued_at  # RT-11
         message = log.warning.call_args.args[0] % log.warning.call_args.args[1:]
         assert message.startswith(f"Unreal measurement retry by admin for project {asset.project_id}, asset {asset.pk}")
-        assert message.endswith("(remeasure=False, 1 pilots).")
+        assert message.endswith("(remeasure=False, 1 pilots and 0 reference-derived records).")
         state = admin_client.get(f'{JOBS}{failed.pk}/').data['routing_note']
         assert state == "Waiting for memory tests on 1 machine(s)."
 

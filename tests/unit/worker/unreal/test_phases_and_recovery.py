@@ -193,6 +193,23 @@ def test_no_launch_after_a_cancel_cause_or_shutdown():
     assert calls['prelaunch'] == calls2['prelaunch'] == [] and calls['specs'] == []
 
 
+def test_a_render_that_raised_after_it_started_is_recorded_as_launched():
+    """UP-9: ``launched`` is written before the process starts, so a failure while it ran still leaves it."""
+    r, _ = runner()
+
+    def raising(spec, registry):
+        raise OSError('monitor failed')
+
+    r.run = raising
+    with pytest.raises(OSError):
+        r.launch('render', 1, SimpleNamespace())
+    assert r.launched == ['render'] and r.runs == []
+    r.cancel = lambda: 'canceled'
+    with pytest.raises(Cancelled):
+        r.launch('render', 2, SimpleNamespace())
+    assert r.launched == ['render']   # a launch blocked before the start is not recorded
+
+
 def test_the_zen_guard_runs_again_before_every_launch():
     from sethlans_worker_agent.unreal_executor.zen_guard import GuardHit, ZenGuardResult
     r, calls = runner()

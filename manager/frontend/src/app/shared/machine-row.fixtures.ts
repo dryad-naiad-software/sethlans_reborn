@@ -16,13 +16,14 @@ export const MACHINE_RAM: UnrealRam = {
 };
 
 export function machineRow(overrides: Partial<MachineRow> = {}): MachineRow {
-  return {
-    worker: 3, hostname: 'render-01', online: true, card_kind: '1002:744c:c8',
+  const row: MachineRow = {
+    worker: 3, name: 'render-01', hostname: 'render-01', online: true, card_kind: '1002:744c:c8',
     card_name: 'Radeon RX 7900 XT', card_total_mb: 20464, state: 'fits',
     peak_mb: 13689, lower_bound_mb: null, driver_version: '32.0.21025.10016',
-    reason: null, covered: false, ram: null,
+    reason: null, covered: false, stale_reason: '', reference_name: null, waiting_for: null, ram: null,
     ...overrides,
   };
+  return { ...row, name: overrides.name ?? row.hostname };
 }
 
 export function measurementKey(overrides: Partial<UnrealMeasurementKey> = {}): UnrealMeasurementKey {

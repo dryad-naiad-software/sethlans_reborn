@@ -34,8 +34,9 @@ The read applies the rules the locked check applies, so a worker with a
 mismatched share or at the cap finds nothing after its first sweep: one
 query, no lock, no write.  (A key at the cap that a covering
 result could serve waits until the worker is under the cap.)  Otherwise
-one transaction per project with ``test`` or ``cancel`` rows:
-``lock_project`` first, the pilots to
+one transaction per project with ``cancel`` rows or ``test`` rows whose
+pair the smart pilot plan, read without locks, would not only make wait
+(``machine_tests.would_write``, UP-5): ``lock_project`` first, the pilots to
 cancel (Job rows, ``SKIP LOCKED``) and, when any were canceled, every
 Worker row and their records; then, per key that still has a job to
 test, every Worker row (``lock_workers``, once per transaction) and
@@ -67,8 +68,10 @@ from ..models.workers import reported_unreal_builds, reports_share_reachable
 from ..renderers.unreal_machine import eligible_kinds, live_pilot
 from .fits_nowhere import candidate_q, check, stop_due
 from .machine_test_cancel import cancel_ineligible_pilots, release_records
+from .machine_reference import valid_q
 from .machine_tests import MAX_OPEN_PILOTS, ensure_machine_tests
 from .sethlans_share import share_of
+from .sweep_writes import TEST, key_waits, writing_rows
 from .unreal_pilot import lock_project
 from .unreal_target import Target
 from .worker_locks import lock_workers
@@ -77,7 +80,9 @@ logger = logging.getLogger(__name__)
 
 # D16: keys one sweep reads.
 SWEEP_MAX_KEYS = 20
-TEST, CANCEL, PILOT, STOP = 'test', 'cancel', 'pilot', 'stop'
+# The read keeps this many times SWEEP_MAX_KEYS test rows, so rows that would only wait (UP-5) do not fill the window.
+SWEEP_READ_FACTOR = 5
+CANCEL, PILOT, STOP = 'cancel', 'pilot', 'stop'
 _OVERRIDES = 'asset__project__unreal_overrides_sha256'
 # The read yields a role's rank (its index here) and is ordered by it, so stop candidates never crowd
 # test rows out of the read's slice; ``sweep_rows`` maps the rank back to the name.
@@ -115,7 +120,7 @@ def _have(worker, kinds):
         asset=OuterRef('asset_id'), overrides_sha256=OuterRef('asset__project__unreal_overrides_sha256'),
         target_sha256=OuterRef('_key_target'), worker=worker.pk, card_kind__in=list(kinds),
         current=True, stale_reason='',
-    ).order_by().values('worker').annotate(_n=Count('card_kind', distinct=True)).values('_n')
+    ).filter(valid_q()).order_by().values('worker').annotate(_n=Count('card_kind', distinct=True)).values('_n')
     return Coalesce(Subquery(records, output_field=IntegerField()), 0)
 
 
@@ -164,7 +169,8 @@ def _query(worker, builds, kinds, stop_builds):
 
 def _kept(role, served, counts):
     """Whether a row with ``role`` is acted on; counts the ``test`` and ``stop`` rows kept."""
-    if role == PILOT or (role == TEST and not served) or counts.get(role, 0) >= SWEEP_MAX_KEYS:
+    limit = SWEEP_READ_FACTOR * SWEEP_MAX_KEYS if role == TEST else SWEEP_MAX_KEYS
+    if role == PILOT or (role == TEST and not served) or counts.get(role, 0) >= limit:
         return False
     counts[role] = counts.get(role, 0) + (role in (TEST, STOP))
     return True
@@ -173,13 +179,15 @@ def _kept(role, served, counts):
 def sweep_rows(worker):
     """The D16 read, one query: ``[{project, asset, target, overrides, role, first}]``.
 
-    At most ``SWEEP_MAX_KEYS`` ``test`` and as many ``stop`` rows.  The
+    At most ``SWEEP_READ_FACTOR * SWEEP_MAX_KEYS`` ``test`` (``writing_rows`` keeps ``SWEEP_MAX_KEYS`` of
+    them) and ``SWEEP_MAX_KEYS`` ``stop`` rows.  The
     manager's share comes with the rows: a worker that does not serve it
     (none configured, another share) gets no ``test`` rows and every pilot
     of its own is a ``cancel`` row, as the locked check decides.
     """
     builds, kinds = _caps_served(worker)
-    rows = list(_query(worker, builds, kinds, _stop_builds(worker))[:2 * SWEEP_MAX_KEYS + MAX_OPEN_PILOTS])
+    window = (SWEEP_READ_FACTOR + 1) * SWEEP_MAX_KEYS + MAX_OPEN_PILOTS
+    rows = list(_query(worker, builds, kinds, _stop_builds(worker))[:window])
     share = share_of(rows[0]['_share']) if rows else ''
     served = bool(kinds) and reports_share_reachable(worker.unreal_capabilities, share)
     found, counts = [], {}
@@ -190,22 +198,6 @@ def sweep_rows(worker):
             found.append({'project': row['asset__project_id'], 'asset': row['asset_id'], 'target': row['_key_target'],
                           'overrides': row[_OVERRIDES], 'role': role, 'first': row['_first']})
     return found
-
-
-def _key_job(asset_id, target_hash):
-    """Under the lock: the render job whose target builds the key's pilot, or ``None`` when nothing waits."""
-    waiting = Job.objects.filter(asset_id=asset_id, status=JobStatus.QUEUED).filter(
-        Q(unreal_kind=UnrealKind.RENDER, unreal_target_sha256=target_hash)
-        | Q(unreal_kind=UnrealKind.AUDIO, sequence_submission__piece_target_sha256=target_hash),
-    )
-    if not waiting.exists():
-        return None
-    return Job.objects.filter(
-        asset_id=asset_id, unreal_kind=UnrealKind.RENDER, unreal_target_sha256=target_hash,
-    ).select_related('asset').order_by(
-        Case(When(status=JobStatus.QUEUED, then=Value(0)), default=Value(1), output_field=IntegerField()),
-        'submitted_at', 'pk',
-    ).first()
 
 
 def _sweep_project(project_id, worker_pk, rows):
@@ -221,8 +213,8 @@ def _sweep_project(project_id, worker_pk, rows):
             lock_workers()
             release_records(canceled)  # D15: records after the Worker rows
         for row in rows:
-            job = _key_job(row['asset'], row['target']) if row['role'] == TEST else None
-            if job is None:
+            job = row.get('job')  # read without locks by ``writing_rows``
+            if job is None or not key_waits(row['asset'], row['target']):  # re-checked under the lock
                 continue
             lock_workers()  # only once a key has a job to test (D15: before ensure's record locks)
             created += len(ensure_machine_tests(project, job.asset, Target.of(job), reason='sweep',
@@ -248,7 +240,7 @@ def ensure_for_worker(worker_id, *, worker=None):
     if not isinstance(caps, dict) or caps.get('enabled') is not True:
         return 0
     by_project, stops = defaultdict(list), []
-    for row in sweep_rows(worker):
+    for row in writing_rows(worker.pk, sweep_rows(worker), SWEEP_MAX_KEYS):
         (stops if row['role'] == STOP else by_project[row['project']]).append(row)
     created = 0
     for project_id, rows in by_project.items():

@@ -233,7 +233,8 @@ def to_payload(reading: Optional[GpuMemoryReading],
                 'card_key': gpu.card_key,
             })
     return {'schema': 1, 'source': reading.source, 'age_s': age,
-            'capabilities': {'card': bool(reading.measures_card), 'process': bool(reading.measures_process)},
+            'capabilities': {'card': bool(reading.measures_card), 'process': bool(reading.measures_process),
+                             'shared': bool(reading.measures_shared)},
             'gpus': gpus}
 
 

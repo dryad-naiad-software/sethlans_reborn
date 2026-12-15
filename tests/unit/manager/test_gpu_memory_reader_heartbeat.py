@@ -43,7 +43,7 @@ class TestSources:
     def test_card_sources_are_accepted(self, source):
         stored = _stored(_mem(source=source))
         assert stored['source'] == source
-        assert stored['capabilities'] == {'card': True, 'process': False}
+        assert stored['capabilities'] == {'card': True, 'process': False, 'shared': False}
         assert stored['gpus'] == [_gpu()]
 
     def test_override_source_is_accepted(self):
@@ -80,7 +80,7 @@ class TestCapabilities:
     @pytest.mark.parametrize('card, process', [(True, True), (True, False), (False, True), (False, False)])
     def test_valid_capabilities_are_stored(self, card, process):
         stored = _stored(_mem(capabilities={'card': card, 'process': process}))
-        assert stored['capabilities'] == {'card': card, 'process': process}
+        assert stored['capabilities'] == {'card': card, 'process': process, 'shared': False}
 
     def test_absent_capabilities_are_not_stored(self):
         raw = _mem()
@@ -103,7 +103,7 @@ class TestCapabilities:
 
     def test_extra_capability_keys_are_dropped(self):
         stored = _stored(_mem(capabilities={'card': True, 'process': True, 'evil': True}))
-        assert stored['capabilities'] == {'card': True, 'process': True}
+        assert stored['capabilities'] == {'card': True, 'process': True, 'shared': False}
 
 
 class TestCardForcedFalse:
@@ -112,7 +112,7 @@ class TestCardForcedFalse:
     @pytest.mark.parametrize('process', [True, False])
     def test_override_with_card_true_is_stored_false(self, process):
         stored = _stored(_mem(source='override', capabilities={'card': True, 'process': process}))
-        assert stored['capabilities'] == {'card': False, 'process': process}
+        assert stored['capabilities'] == {'card': False, 'process': process, 'shared': False}
 
     @pytest.mark.parametrize('process', [True, False])
     def test_every_gpu_dropped_stores_card_false(self, process):
@@ -120,12 +120,12 @@ class TestCardForcedFalse:
                    capabilities={'card': True, 'process': process})
         stored = _stored(raw)
         assert stored['gpus'] == []
-        assert stored['capabilities'] == {'card': False, 'process': process}
+        assert stored['capabilities'] == {'card': False, 'process': process, 'shared': False}
 
     def test_empty_gpu_list_stores_card_false(self):
         stored = _stored(_mem(gpus=[]))
         assert stored['gpus'] == []
-        assert stored['capabilities'] == {'card': False, 'process': False}
+        assert stored['capabilities'] == {'card': False, 'process': False, 'shared': False}
 
     def test_one_valid_gpu_left_keeps_card_true(self):
         stored = _stored(_mem(_gpu(index=64), _gpu(index=1)))
@@ -142,11 +142,11 @@ class TestCardForcedFalse:
 
     def test_one_keyed_gpu_among_keyless_keeps_card_true(self):
         stored = _stored(_mem(_gpu(index=0, card_key=None), _gpu(index=1, card_key=KEY_B)))
-        assert stored['capabilities'] == {'card': True, 'process': False}
+        assert stored['capabilities'] == {'card': True, 'process': False, 'shared': False}
 
     def test_card_false_is_never_raised_to_true(self):
         stored = _stored(_mem(capabilities={'card': False, 'process': True}))
-        assert stored['capabilities'] == {'card': False, 'process': True}
+        assert stored['capabilities'] == {'card': False, 'process': True, 'shared': False}
 
 
 class TestCardKey:

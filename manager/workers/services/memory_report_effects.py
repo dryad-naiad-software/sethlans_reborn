@@ -13,6 +13,8 @@ caller's Worker row and the records locked.
   (``'job_peak'``), with ``lower_bound_mb = max(result peak, job_peak_mb)``.
   The update is ``WHERE pk AND current AND verdict='fits'``; for a derived
   record its current ``fits`` covering record becomes ``does_not_fit`` too.
+* :func:`adopt_driver` and :func:`mark_no_spill_check` -- UP-9: a reference-derived record adopts the first
+  driver reported for it; ``spilled`` null after a render launch makes it ``retest_due``.
 * :func:`add_warning` -- D9: a piece's or audio job's spill adds one
   warning to its version (the submission row is locked here, after the
   records).
@@ -31,6 +33,8 @@ from ..models import SequenceSubmission, UnrealMeasurement
 from ..parent_status import lock_parent
 from ..renderers.unreal_machine import DOES_NOT_FIT, FITS, NOT_TRIED, current_records, pair_state_case
 from ..serializers.memory_report import SPILL_CONTENTION, SPILL_SELF
+from ..models.unreal_measurement import SOURCE_REFERENCE as REFERENCE
+from ..models.unreal_measurement import STALE_NO_SPILL_CHECK as NO_SPILL_CHECK
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +98,35 @@ def feed_back(record, covering, data):
     logger.info("Worker %s, card kind %s: result %s does not fit any more (%s, at least %s MB).",
                 record.worker_hostname, record.card_kind, record.pk, source, updates['lower_bound_mb'])
     return True, covering is not None and _mark_covering(covering, source, updates['lower_bound_mb'])
+
+
+def adopt_driver(record, driver):
+    """UP-9: a reference-derived ``record`` with no driver stores the reported one, staling nothing.
+
+    Returns whether it was stored; the caller then treats ``record`` as having ``driver`` (the driver re-test is applied
+    to the pair's other current records as usual).
+    """
+    if not driver or record.driver_version or record.verdict_source != REFERENCE:
+        return False
+    UnrealMeasurement.objects.filter(pk=record.pk).update(driver_version=driver)
+    record.driver_version = driver
+    return True
+
+
+def mark_no_spill_check(record, data):
+    """UP-9: ``spilled`` null after a render launch on a reference-derived ``record`` still ``fits`` stales it.
+
+    The pair is then ``retest_due`` and the sweep gives it a pilot of its own (never another derived
+    record).  A report with no render launch (the warm-up's) never stales.
+    """
+    if record.verdict_source != REFERENCE or data['spilled'] is not None or not data['render_launched']:
+        return False
+    changed = UnrealMeasurement.objects.filter(_STILL_FITS, pk=record.pk, stale_reason='').update(
+        stale_reason=NO_SPILL_CHECK)
+    if changed:
+        logger.info("Worker %s, card kind %s: result %s has no spill check; it is re-tested.",
+                    record.worker_hostname, record.card_kind, record.pk)
+    return changed > 0
 
 
 def _card_name(worker, card_key, record):

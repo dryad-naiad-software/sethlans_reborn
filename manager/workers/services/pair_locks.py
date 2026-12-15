@@ -17,11 +17,12 @@ import logging
 from django.db.models import Q
 
 from ..models import UnrealMeasurement
+from ..models.unreal_measurement import STALE_DRIVER_CHANGED
 from .row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
 
-DRIVER_CHANGED = 'driver_changed'
+DRIVER_CHANGED = STALE_DRIVER_CHANGED
 
 
 def lock_pair(record, worker, driver, extra=()):

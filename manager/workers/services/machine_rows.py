@@ -8,7 +8,8 @@ The machine list and the routing note's memory part of a measurement key
 **Rows** (:meth:`MachineCache.rows`): one per (worker, card kind) pair, as::
 
     {"worker", "name", "hostname", "online", "card_kind", "card_name", "card_total_mb", "state",
-     "peak_mb", "lower_bound_mb", "driver_version", "reason", "covered", "ram"}
+     "peak_mb", "lower_bound_mb", "driver_version", "reason", "covered", "stale_reason", "reference_name",
+     "waiting_for", "ram"}
 
 for every current record of the key (whatever its worker's state), plus a
 ``not_tried`` row for every eligible pair without one.  Eligible pairs are
@@ -23,7 +24,10 @@ give no untried rows; their records are listed with ``online`` false.
 the result peak (D2) once measured; ``reason`` is the failure reason of a
 ``failed`` pair only; ``covered`` marks a derived record (D8); ``ram`` is
 the record's RAM figures (Q8, the ``UnrealRam`` object) once measured,
-else null (also for ``not_tried``).  The card
+else null (also for ``not_tried``).  ``reference_name`` is the name of the
+worker whose test a reference-derived record (UP-6) comes from (its stored
+hostname once removed), else null; ``waiting_for`` is the name of the lead
+worker whose test a not-tried online pair waits for (UP-5 step 4), else null.  The card
 name and size come from the record once measured, else from the worker's
 stored card of that kind.
 
@@ -52,9 +56,13 @@ from shared.unreal.card_kind import card_kind
 from ..constants import WORKER_STALENESS_SECONDS, Renderer, UnrealKind
 from ..models import JobStatus, UnrealMeasurement, Worker
 from ..models.workers import reported_unreal_builds, reports_share_reachable
-from ..renderers.unreal_machine import FAILED, FITS, NOT_TRIED, PIECE_TARGET, RETEST_DUE, TESTING, pair_state_case
+from ..renderers.unreal_machine import (
+    FAILED, FITS, NOT_TRIED, PIECE_TARGET, RETEST_DUE, TESTING, pair_card_total, pair_state_case,
+)
 from ..renderers.unreal_measured import TOO_BIG_NOTE, failed_note, record_reason
 from ..worker_states import eligible_q
+from ..models.unreal_measurement import SOURCE_REFERENCE as REFERENCE
+from .machine_plan import leads, references, waiting_lead
 from .machine_tests import pairs_of
 from .sethlans_share import configured_share
 
@@ -68,7 +76,8 @@ _WORKER_FIELDS = ('pk', 'name', 'hostname', 'last_seen', 'unreal_capabilities', 
 _RECORD_FIELDS = (
     'pk', 'asset_id', 'target_sha256', 'worker_id', 'worker_hostname', 'card_kind', 'engine_build', 'map',
     'sequence', 'preset', 'gpu_name', 'gpu_total_mb', 'peak_mb', 'job_peak_max_mb', 'lower_bound_mb',
-    'driver_version', 'verdict_source', 'ram',
+    'driver_version', 'verdict_source', 'ram', 'verdict', 'stale_reason', 'shared_peak_mb',
+    'reference__worker_id', 'reference__worker_hostname',
 )
 
 
@@ -94,22 +103,17 @@ def page_keys(jobs):
     return keys
 
 
-def _total_mb(worker, card_key):
-    reading = worker.gpu_memory if isinstance(worker.gpu_memory, dict) else {}
-    for gpu in reading.get('gpus') or ():
-        if isinstance(gpu, dict) and card_key is not None and gpu.get('card_key') == card_key:
-            return gpu.get('total_mb') if isinstance(gpu.get('total_mb'), int) else None
-    return None
-
-
 def _stored_card(worker, kind):
-    """``(name, total MB)`` of the worker's first stored card of ``kind``, else ``(None, None)``."""
+    """``(name, total MB)`` of the worker's first stored card of ``kind``, else ``(None, None)``.
+
+    The name is the first card's of that kind whatever its tick; the size is the pair's (UP-2).
+    """
     status = worker.card_status if worker is not None else None
     cards = status.get('cards') if isinstance(status, dict) else None
     for card in cards if isinstance(cards, list) else ():
         if isinstance(card, dict) and card_kind(card.get('vendor_id'), card.get('device_id'),
                                                 card.get('revision_id')) == kind:
-            return card.get('name') or None, _total_mb(worker, card.get('key'))
+            return card.get('name') or None, pair_card_total(worker, kind)
     return None, None
 
 
@@ -196,27 +200,52 @@ class MachineCache:
             'peak_mb': None if peak is None else max(peak, record['job_peak_max_mb'] or 0),
             'lower_bound_mb': record['lower_bound_mb'], 'driver_version': record['driver_version'] or None,
             'reason': (record['_pair_reason'] or '')[:200] if state == FAILED else None,
-            'covered': record['verdict_source'] == 'covered',
-            'ram': None if peak is None else record['ram'],
+            'covered': record['verdict_source'] == 'covered', 'stale_reason': record['stale_reason'],
+            'reference_name': self._reference_name(record),
+            'waiting_for': None, 'ram': None if peak is None else record['ram'],
         }
 
+    def _reference_name(self, record):
+        """UP-11: the reference worker's ``name`` (its stored hostname once removed) of a reference-derived record."""
+        if record['verdict_source'] != REFERENCE or record['reference__worker_hostname'] is None:
+            return None
+        worker = self.workers.get(record['reference__worker_id'])
+        return worker.name if worker is not None else record['reference__worker_hostname']
+
     @staticmethod
-    def _untried_row(worker, kind, online):
+    def _untried_row(worker, kind, online, waiting=None):
         name, total = _stored_card(worker, kind)
         return {
             'worker': worker.pk, 'name': worker.name, 'hostname': worker.hostname, 'online': online, 'card_kind': kind,
             'card_name': name, 'card_total_mb': total, 'state': NOT_TRIED, 'peak_mb': None,
-            'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False, 'ram': None,
+            'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False,
+            'stale_reason': '', 'reference_name': None, 'waiting_for': waiting, 'ram': None,
         }
+
+    def _waits(self, build, records):
+        """``{(worker pk, kind): lead worker name}`` of the online pairs held by the plan's wait (UP-11).
+
+        The wait's time cap is not read here: the sweep ends it on the next heartbeat.
+        """
+        pairs = self.pairs(build)
+        by_pair = {(record['worker_id'], record['card_kind']): record for record in records}
+        refs, lead_of = references(records), leads(pairs)
+        found = {}
+        for worker, kind in pairs:
+            lead = None if (worker.pk, kind) in by_pair else waiting_lead((worker, kind), refs, lead_of, by_pair)
+            if lead is not None:
+                found[worker.pk, kind] = lead.name
+        return found
 
     def rows(self, key, build):
         """FR-MT-U-1: the machine rows of ``key`` (``(asset id, target hash)``) for ``build``."""
         records = self.records(key)
         rows = [self._record_row(record) for record in records]
         seen = {(record['worker_id'], record['card_kind']) for record in records}
+        waits = self._waits(build, records)
         for online in (True, False):
-            rows += [self._untried_row(worker, kind, online) for worker, kind in self.pairs(build, online)
-                     if (worker.pk, kind) not in seen]
+            rows += [self._untried_row(worker, kind, online, waits.get((worker.pk, kind)) if online else None)
+                     for worker, kind in self.pairs(build, online) if (worker.pk, kind) not in seen]
         return sorted(rows, key=lambda row: (row['name'].lower(), row['card_kind'], row['worker'] or 0))
 
     def memory_note(self, key, build, project_id):

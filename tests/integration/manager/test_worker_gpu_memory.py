@@ -43,10 +43,12 @@ class TestGpuMemory:
     def test_valid_payload_is_stored_and_returned(self, make_worker_client, admin_client):
         worker, client, _token = make_worker_client('gpu-valid')
         resp = _post(client, 'gpu-valid', gpu_memory=_mem())
-        assert resp.data['gpu_memory'] == _mem()
-        assert _stored(worker) == _mem()
+        stored = _mem()
+        stored['capabilities'] = {**stored['capabilities'], 'shared': False}  # UP-10: false when not sent
+        assert resp.data['gpu_memory'] == stored
+        assert _stored(worker) == stored
         row = next(w for w in admin_client.get(HB).data if w['hostname'] == 'gpu-valid')
-        assert row['gpu_memory'] == _mem()
+        assert row['gpu_memory'] == stored
 
     @pytest.mark.parametrize('mem', [
         _mem(schema=2), _mem(source='rocm'), _mem(age_s=86401), _mem(*[_gpu(index=i) for i in range(17)]),

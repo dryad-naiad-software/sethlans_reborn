@@ -34,7 +34,7 @@ def _gpu(**extra):
 
 
 def _mem(*gpus, **extra):
-    mem = {'schema': 1, 'source': 'nvidia-smi', 'age_s': 4, 'capabilities': {'card': True, 'process': True},
+    mem = {'schema': 1, 'source': 'nvidia-smi', 'age_s': 4, 'capabilities': {'card': True, 'process': True, 'shared': False},
            'gpus': list(gpus) or [_gpu()]}
     mem.update(extra)
     return mem

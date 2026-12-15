@@ -1,0 +1,226 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""
+The smart pilot plan of one measurement key (UP-1 to UP-5; per-machine
+memory test, FR-MT-P-1).
+
+For key K and a card vendor v (the first four hex digits of a card kind):
+
+* the **reference** R is, among K's current, not stale ``fits`` records of
+  v's kinds measured on their own machine (``pilot`` or ``covered``, with a
+  shared-memory peak and a known card size), the one with the largest card,
+  then the largest result peak, then the lowest pk (UP-3);
+* the **lead** pair is, among all eligible online pairs of v whose worker
+  reports ``capabilities.shared`` and whose card size is known, the one with
+  the largest card, then the lowest worker pk, then kind (UP-4).
+
+:func:`plan_steps` gives each needing pair (no current record, or
+``retest_due``; the covered record of the same machine, UP-5 step 1, is the
+caller's) one step: a **reference** (``REFERENCE_SHARE_PERCENT`` rule), a
+**pilot** (the lead, or a pair that cannot be derived or wait) or a **wait**
+for the lead's test (up to ``REFERENCE_WAIT_CAP_SECONDS``, never while the
+project is paused).  The read takes no lock; the caller re-reads it under its
+locks before it writes anything.
+"""
+
+from collections import namedtuple
+from datetime import timedelta
+
+from django.utils import timezone
+
+from ..renderers.unreal_machine import (
+    FITS, RETEST_DUE, TESTING, current_records, pair_card, pair_card_total, pair_state_case, reports_shared,
+)
+from ..models.unreal_measurement import STALE_JOB_FAILED, STALE_NO_SPILL_CHECK
+from .machine_reference import derive_from_reference, fits_share, result_peak
+
+REFERENCE_SHARE_PERCENT = 60
+REFERENCE_WAIT_CAP_SECONDS = 3600
+REFERENCE_STEP, PILOT_STEP, WAIT_STEP = 'reference', 'pilot', 'wait'
+Step = namedtuple('Step', 'action record lead')
+_REFERENCE_SOURCES = ('pilot', 'covered')
+_NO_REFERENCE_REASONS = (STALE_NO_SPILL_CHECK, STALE_JOB_FAILED)
+_FIELDS = (
+    'pk', 'worker_id', 'card_kind', 'created_at', 'verdict', 'verdict_source', 'stale_reason', 'peak_mb',
+    'job_peak_max_mb', 'shared_peak_mb', 'gpu_total_mb',
+)
+
+
+def vendor(kind):
+    """UP-1: a kind's vendor, its first four hex digits (only compared for equality)."""
+    return kind[:4]
+
+
+def is_reference_candidate(row):
+    """UP-3: a current record row that can be the reference of its vendor (current and ``stale`` read by the caller)."""
+    return (row['worker_id'] is not None and row['verdict'] == FITS and not row['stale_reason']
+            and row['verdict_source'] in _REFERENCE_SOURCES
+            and row['shared_peak_mb'] is not None and bool(row['gpu_total_mb']) and row['peak_mb'] is not None)
+
+
+def references(rows):
+    """``{vendor: reference row}`` of K's current record rows (UP-3)."""
+    best = {}
+    for row in sorted(rows, key=lambda row: (-(row['gpu_total_mb'] or 0), -result_peak(row), row['pk'])):
+        if is_reference_candidate(row):
+            best.setdefault(vendor(row['card_kind']), row)
+    return best
+
+
+def leads(pairs):
+    """``{vendor: (worker, kind)}``: the lead pair of each vendor among ``pairs`` (UP-4)."""
+    sized = [(pair_card_total(worker, kind), worker, kind) for worker, kind in pairs if reports_shared(worker)]
+    best = {}
+    for size, worker, kind in sorted((item for item in sized if item[0]), key=lambda item: (-item[0], item[1].pk, item[2])):
+        best.setdefault(vendor(kind), (worker, kind))
+    return best
+
+
+def key_rows(asset, overrides, target_hash):
+    """K's current records as values rows, with their pair state ``_pair_state`` (one query, every worker)."""
+    return list(current_records(asset, overrides, target_hash).annotate(_pair_state=pair_state_case()).values(
+        *_FIELDS, '_pair_state'))
+
+
+def with_leads(all_pairs, needing, rows):
+    """``needing`` plus each vendor's lead pair that has no current record and that a waiting pair would wait for.
+
+    A call narrowed to other workers still starts the lead's pilot (UP-5), so the plan does not depend on
+    which machine's heartbeat came first.
+    """
+    refs, lead_of = references(rows), leads(all_pairs)
+    have = {(row['worker_id'], row['card_kind']) for row in rows}
+    wanted = {(worker.pk, kind) for worker, kind in needing}
+    extra = []
+    for worker, kind in needing:
+        lead = lead_of.get(vendor(kind))
+        if (lead is None or vendor(kind) in refs or lead[0].pk == worker.pk or not reports_shared(worker)
+                or not pair_card_total(worker, kind) or (lead[0].pk, lead[1]) in wanted or (lead[0].pk, lead[1]) in have):
+            continue
+        wanted.add((lead[0].pk, lead[1]))
+        extra.append(lead)
+    return list(needing) + extra
+
+
+def waiting_lead(pair, refs, lead_of, rows_by_pair):
+    """UP-11: the worker a not-tried ``pair`` waits for (step 4 without its clock), else ``None``.
+
+    ``refs`` and ``lead_of`` are :func:`references` and :func:`leads`; ``rows_by_pair`` the key's current
+    record rows by ``(worker pk, kind)``.  The lead is waited for while it has no record yet or is testing.
+    """
+    worker, kind = pair
+    lead = lead_of.get(vendor(kind))
+    if (lead is None or vendor(kind) in refs or lead[0].pk == worker.pk
+            or not reports_shared(worker) or not pair_card_total(worker, kind)):
+        return None
+    lead_row = rows_by_pair.get((lead[0].pk, lead[1]))
+    return lead[0] if lead_row is None or lead_row['_pair_state'] == TESTING else None
+
+
+def _wait_clock(project, lead_row):
+    """The start of the wait: the lead's record's ``created_at``, or the project's later ``pause_changed_at``."""
+    start = lead_row['created_at']
+    if project.pause_changed_at is not None and project.pause_changed_at > start:
+        start = project.pause_changed_at
+    return start
+
+
+def _waits(project, lead_pair, lead_row, steps, now, capped):
+    """UP-5 step 4: whether the lead's test is live (a QUEUED or RENDERING pilot, or created in this call) and not too old.
+
+    A lead whose worker is at the open-pilot cap (``capped``, worker pks) gets no pilot in this call.
+    """
+    step = steps.get((lead_pair[0].pk, lead_pair[1]))
+    if step is not None:  # the lead is planned in this call: its pilot (a new record, a fresh wait) or not
+        return step.action == PILOT_STEP and lead_pair[0].pk not in capped
+    if lead_row is None or lead_row['_pair_state'] != TESTING:
+        return False
+    if project.is_paused:
+        return True
+    return now - _wait_clock(project, lead_row) < timedelta(seconds=REFERENCE_WAIT_CAP_SECONDS)
+
+
+def _step(project, pair, rows_by_pair, refs, lead_of, steps, now, capped):
+    worker, kind = pair
+    ref, lead = refs.get(vendor(kind)), lead_of.get(vendor(kind))
+    own = rows_by_pair.get((worker.pk, kind))
+    size = pair_card_total(worker, kind)
+    capable = reports_shared(worker) and bool(size)
+    # UP-5 step 2: R is another worker's record on a card at least as big as P's.
+    if (ref is not None and capable and ref['worker_id'] != worker.pk and ref['gpu_total_mb'] >= size
+            and (own is None or own['stale_reason'] not in _NO_REFERENCE_REASONS)
+            and fits_share(result_peak(ref), size, REFERENCE_SHARE_PERCENT)):
+        return Step(REFERENCE_STEP, ref, None)
+    if lead is not None and (lead[0].pk, lead[1]) == (worker.pk, kind):
+        return Step(PILOT_STEP, None, None)
+    # A lead on P's own worker could never serve it (step 2 needs another worker's record): P pilots.
+    if ref is None and capable and lead is not None and lead[0].pk != worker.pk:
+        lead_row = rows_by_pair.get((lead[0].pk, lead[1]))
+        if _waits(project, lead, lead_row, steps, now, capped):
+            return Step(WAIT_STEP, None, lead[0])
+    return Step(PILOT_STEP, None, None)
+
+
+def _capped_leads(lead_of):
+    """The pks of the lead workers at the open-pilot cap (one query); ``create_pilots`` gives them no pilot."""
+    from .machine_tests import MAX_OPEN_PILOTS, open_pilot_counts  # machine_tests imports this module
+    counts = open_pilot_counts({lead[0].pk for lead in lead_of.values()}) if lead_of else {}
+    return {pk for pk, count in counts.items() if count >= MAX_OPEN_PILOTS}
+
+
+def plan_steps(project, rows, all_pairs, needing, now=None):
+    """``{(worker pk, kind): Step}`` for the ``needing`` pairs (UP-5 steps 2 to 5; step 1 is the caller's).
+
+    ``rows`` are K's current records (:func:`key_rows`, read after any covered record was written);
+    ``all_pairs`` are **all** eligible online pairs of the key's build, whatever workers the call is
+    narrowed to; ``project`` has ``is_paused`` and ``pause_changed_at``.  Leads come first, so a pair
+    that waits sees whether the lead's pilot is created in this call; a lead at the open-pilot cap
+    gets none, so the pair falls to its own pilot (the counts are read here: without locks in
+    ``would_write``, under ``lock_workers()`` in the write path).
+    """
+    now = now or timezone.now()
+    refs, lead_of = references(rows), leads(all_pairs)
+    capped = _capped_leads(lead_of) if needing else set()
+    rows_by_pair = {(row['worker_id'], row['card_kind']): row for row in rows}
+    is_lead = {(lead[0].pk, lead[1]) for lead in lead_of.values()}
+    steps = {}
+    for worker, kind in sorted(needing, key=lambda pair: (pair[0].pk, pair[1]) not in is_lead):
+        steps[worker.pk, kind] = _step(project, (worker, kind), rows_by_pair, refs, lead_of, steps, now, capped)
+    return steps
+
+
+def needing_pairs(all_pairs, workers, rows):
+    """The pairs of ``workers`` (``None``: all) with no record or a ``retest_due`` one, plus the leads they wait for.
+
+    ``all_pairs`` are every eligible online pair of the key's build, so the lead of a vendor is the same
+    whichever worker's call this is (UP-4).
+    """
+    states = {(row['worker_id'], row['card_kind']): row['_pair_state'] for row in rows}
+    wanted = None if workers is None else {getattr(worker, 'pk', worker) for worker in workers}
+    needing = [(worker, kind) for worker, kind in all_pairs if wanted is None or worker.pk in wanted
+               if states.get((worker.pk, kind)) in (None, RETEST_DUE)]
+    return with_leads(all_pairs, needing, rows)
+
+
+def tested_pairs(key, rows, all_pairs, uncovered):
+    """UP-5 steps 2 to 5: ``(pairs that get a pilot, derived records)``.
+
+    A pair derives from a reference or waits; a failed derivation gives a pilot.
+    """
+    project, asset, target = key
+    steps = plan_steps(project, rows, all_pairs, uncovered)
+    tested, derived = [], []
+    for worker, kind in uncovered:
+        step = steps[worker.pk, kind]
+        if step.action == WAIT_STEP:
+            continue
+        record = None
+        if step.action == REFERENCE_STEP:
+            record = derive_from_reference(
+                step.record['pk'], key, (worker, kind), pair_card(worker, kind), REFERENCE_SHARE_PERCENT)
+        if record is not None:
+            derived.append(record)
+        else:
+            tested.append((worker, kind))
+    return tested, derived

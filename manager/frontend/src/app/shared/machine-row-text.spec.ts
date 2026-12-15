@@ -57,11 +57,35 @@ describe('machineStateText', () => {
   });
 
   it('shows a re-test due after a driver change', () => {
-    expect(machineStateText(machineRow({ state: 'retest_due' }))).toBe('re-test due (driver changed)');
+    expect(machineStateText(machineRow({ state: 'retest_due', stale_reason: 'driver_changed' })))
+      .toBe('re-test due (driver changed)');
+  });
+
+  it('names the other stale reasons and a stale reference (UP-11)', () => {
+    const text = (o: Partial<MachineRow>) => machineStateText(machineRow({ state: 'retest_due', ...o }));
+    expect(text({ stale_reason: 'no_spill_check' })).toBe('re-test due (spill could not be checked)');
+    expect(text({ stale_reason: 'job_failed' })).toBe('re-test due (a render failed)');
+    expect(text({ stale_reason: '', reference_name: 'render-02' })).toBe("re-test due (render-02's test no longer valid)");
+    expect(text({ stale_reason: 'other_new' })).toBe('re-test due');
+    expect(text({ stale_reason: '' })).toBe('re-test due');
+  });
+
+  it('labels the row with the worker name, else the hostname (UP-11)', () => {
+    expect(machineRowText(machineRow({ name: 'Studio A' }))).toContain('Studio A, ');
+    expect(machineRowText(machineRow({ name: '' }))).toContain('render-01, ');
   });
 
   it('shows "not tried yet"', () => {
     expect(machineStateText(machineRow({ state: 'not_tried', peak_mb: null }))).toBe('not tried yet');
+  });
+
+  it('names the reference machine of a derived fit (UP-11)', () => {
+    expect(machineStateText(machineRow({ reference_name: 'render-02' }))).toBe("fits (from render-02's test)");
+  });
+
+  it('names the machine a not-tried pair waits for (UP-11)', () => {
+    const row = machineRow({ state: 'not_tried', peak_mb: null, waiting_for: 'render-02' });
+    expect(machineStateText(row)).toBe("not tried yet (waiting for render-02's test)");
   });
 
   it('says "unknown" for missing figures instead of hiding them (NF-2)', () => {
@@ -103,7 +127,7 @@ describe('machineRowText', () => {
       [{ state: 'does_not_fit', lower_bound_mb: 19012 }, 'does not fit: at least 19,012 MB on a 20,464 MB card'],
       [{ state: 'testing' }, 'testing'],
       [{ state: 'failed', reason: 'crash' }, 'test failed: crash'],
-      [{ state: 'retest_due' }, 're-test due (driver changed)'],
+      [{ state: 'retest_due', stale_reason: 'driver_changed' }, 're-test due (driver changed)'],
       [{ state: 'not_tried' }, 'not tried yet'],
     ];
     for (const [overrides, state] of cases) {

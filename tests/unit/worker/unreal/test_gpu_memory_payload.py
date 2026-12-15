@@ -28,14 +28,14 @@ class TestHeartbeatPayload:
 
     def test_capabilities_and_card_keys(self):
         payload = vram.to_payload(two_cards(), now=12.0)
-        assert payload['schema'] == 1 and payload['capabilities'] == {'card': True, 'process': True}
+        assert payload['schema'] == 1 and payload['capabilities'] == {'card': True, 'process': True, 'shared': False}
         assert [gpu['card_key'] for gpu in payload['gpus']] == ['pci:0000:0a:00.0', 'pci:0001:0b:00.1']
         assert all(CARD_KEY.fullmatch(gpu['card_key']) for gpu in payload['gpus'])
 
     @pytest.mark.parametrize('card,process', [(True, False), (False, False), (False, True)])
     def test_capabilities_follow_the_reading(self, card, process):
         reading = GpuMemoryReading(1.0, 'fake-a', (GpuMem(0, 'Test Card A', 1024, 0, None, None),), card, process)
-        assert vram.to_payload(reading, now=1.0)['capabilities'] == {'card': card, 'process': process}
+        assert vram.to_payload(reading, now=1.0)['capabilities'] == {'card': card, 'process': process, 'shared': False}
 
     def test_an_unknown_card_key_is_null(self):
         reading = GpuMemoryReading(1.0, 'fake-a', (GpuMem(0, 'Test Card A', 1024, 0, None, None),), True)
@@ -52,7 +52,8 @@ class TestHeartbeatPayload:
 
     def test_the_override_measures_nothing(self):
         payload = vram.to_payload(vram.take_reading(4096, clock=lambda: 1.0), now=1.0)
-        assert payload['source'] == 'override' and payload['capabilities'] == {'card': False, 'process': False}
+        assert payload['source'] == 'override'
+        assert payload['capabilities'] == {'card': False, 'process': False, 'shared': False}
         assert payload['gpus'] == [{'index': 0, 'name': '', 'total_mb': 4096, 'used_mb': 0, 'sethlans_used_mb': None,
                                     'other_used_mb': None, 'card_key': None}]
 

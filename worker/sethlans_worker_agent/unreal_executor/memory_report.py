@@ -21,6 +21,7 @@ the driver comes from the warm-up log). The body
      "card_kind": "vvvv:dddd:rrrr",  # the gated card's kind (GateResult.card_kind)
      "card_key": "pci:...",          # the held card the job rendered on (reservation.card_key)
      "driver_version": str | null,   # the render launch's internal: driver; Unknown -> null (D3)
+     "render_launched": bool,        # UP-9: a render launch of the job started; false after a warm-up only
      "spilled": bool | null,         # D9 over the render launches (spill.outcome)
      "spill_cause": "self" | "contention" | null,  # null exactly when spilled is not true
      "shared_peak_mb": int | null,   # the job's own shared peak on its card, 0..MAX_PEAK_MB
@@ -67,10 +68,16 @@ class ReportError(ValueError):
 
 
 def due(params, runner) -> bool:
-    """A render (not pilot) or audio job with at least one warm-up or render launch (Q11)."""
+    """A render (not pilot) or audio job with at least one warm-up launch, or a render launch that started (Q11)."""
     if runner is None or not (params.kind == 'render' or params.is_audio):
         return False
-    return any(run.phase in job_memory.PEAK_PHASES for run in getattr(runner, 'runs', ()))
+    return (any(run.phase in job_memory.PEAK_PHASES for run in getattr(runner, 'runs', ()))
+            or render_started(runner))
+
+
+def render_started(runner) -> bool:
+    """UP-9: a render launch started, even if it raised before it finished and left no run."""
+    return 'render' in runner.launched
 
 
 def _in_range(name: str, value: Optional[int], low: int) -> Optional[int]:
@@ -112,7 +119,8 @@ def body(job_run) -> dict:
     _note_driver(job_run.summary, result, driver, job_run.params.job_id)
     outcome = spill.outcome(runs)
     return {'measurement_id': result.measurement_id, 'card_kind': kind, 'card_key': card_key,
-            'driver_version': driver, 'spilled': outcome.spilled,
+            'driver_version': driver, 'render_launched': render_started(job_run.runner),
+            'spilled': outcome.spilled,
             'spill_cause': outcome.cause if outcome.spilled is True else None,
             'shared_peak_mb': _in_range('shared_peak_mb', outcome.shared_peak_mb, 0),
             'job_peak_mb': _in_range('job_peak_mb', job_memory.job_peak_mb(runs) or None, 1)}

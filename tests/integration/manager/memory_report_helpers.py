@@ -31,7 +31,7 @@ ALREADY = "A different memory report was already accepted for this job."
 KIND_MISMATCH = "Does not match the kind of this worker's card card_key."
 NOT_THE_RECORD = "Not a memory result of this worker, card kind and job."
 BODY_KEYS = ('measurement_id', 'card_kind', 'card_key', 'driver_version', 'spilled', 'spill_cause',
-             'shared_peak_mb', 'job_peak_mb')
+             'shared_peak_mb', 'job_peak_mb', 'render_launched')
 
 
 def spill_text(host, job_name, card=CARD_NAME):
@@ -51,7 +51,7 @@ def report_body(record, **overrides):
     body = {
         'measurement_id': record.pk, 'card_kind': record.card_kind or KIND, 'card_key': CARD_KEY,
         'driver_version': record.driver_version or None, 'spilled': False, 'spill_cause': None,
-        'shared_peak_mb': 96, 'job_peak_mb': 4000,
+        'shared_peak_mb': 96, 'job_peak_mb': 4000, 'render_launched': True,
     }
     body.update(overrides)
     return body

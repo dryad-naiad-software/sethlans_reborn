@@ -3123,6 +3123,12 @@ export interface components {
             reason: string | null;
             /** @description The result was derived from a covering result of the same machine (D8). */
             covered: boolean;
+            /** @description Why a re-test is due: driver_changed, no_spill_check or job_failed; empty when none. */
+            stale_reason: string;
+            /** @description A result derived from another machine's test (UP-6): that worker's name. */
+            reference_name: string | null;
+            /** @description A not-tried pair waiting for its vendor's lead test (UP-5): the lead worker's name. */
+            waiting_for: string | null;
             /** @description The result's RAM figures (Q8); null until measured and for not_tried. */
             ram: components["schemas"]["UnrealRam"] | null;
         };
@@ -3168,7 +3174,8 @@ export interface components {
             worker?: number;
         };
         MeasurementRetryResponse: {
-            pilot_job_id: number;
+            /** @description The new pilot job; null when the record was derived from a reference (UP-6). */
+            pilot_job_id: number | null;
             measurement_id: number;
         };
         /** @description Schema of a project's ``unreal_measurement`` (FR-PM-7, FR-MT-U-1). */
@@ -3214,6 +3221,8 @@ export interface components {
             shared_peak_mb: number | null;
             /** @description The job's own peak GPU memory. */
             job_peak_mb: number | null;
+            /** @description A render launch of the job started (UP-9); false for a report sent after the warm-up only, which has no spill figure. */
+            render_launched: boolean;
         };
         MemoryReportResponse: {
             /**
@@ -4925,6 +4934,7 @@ export interface components {
         WorkerGpuMemoryCapabilities: {
             card: boolean;
             process: boolean;
+            shared?: boolean;
         };
         WorkerGpuMemoryEntry: {
             card_key?: string | null;

@@ -52,7 +52,9 @@ class TestMeasuredStates:
         assert _row(admin_client, job, worker) == {
             'worker': worker.pk, 'name': 'host-a', 'hostname': 'host-a', 'online': True, 'card_kind': KIND,
             'card_name': 'Example GPU 32', 'card_total_mb': 32000, 'state': 'fits', 'peak_mb': 9000,
-            'lower_bound_mb': None, 'driver_version': DRIVER, 'reason': None, 'covered': False, 'ram': PILOT_RAM,
+            'lower_bound_mb': None, 'driver_version': DRIVER, 'reason': None, 'covered': False,
+            'stale_reason': '', 'reference_name': None,
+            'waiting_for': None, 'ram': PILOT_RAM,
         }
 
     @pytest.mark.parametrize('job_peak', [None, 7000])
@@ -94,7 +96,9 @@ class TestOpenStates:
         assert _row(admin_client, job, worker) == {
             'worker': worker.pk, 'name': 'host-a', 'hostname': 'host-a', 'online': True, 'card_kind': KIND,
             'card_name': STORED_NAME, 'card_total_mb': STORED_TOTAL, 'state': 'testing', 'peak_mb': None,
-            'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False, 'ram': None,
+            'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False,
+            'stale_reason': '', 'reference_name': None,
+            'waiting_for': None, 'ram': None,
         }
 
     @pytest.mark.parametrize(('pilot', 'error', 'reason'), [
@@ -113,7 +117,9 @@ class TestOpenStates:
         assert machines(admin_client, job) == [{
             'worker': worker.pk, 'name': 'host-a', 'hostname': 'host-a', 'online': True, 'card_kind': KIND,
             'card_name': STORED_NAME, 'card_total_mb': STORED_TOTAL, 'state': 'not_tried', 'peak_mb': None,
-            'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False, 'ram': None,
+            'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False,
+            'stale_reason': '', 'reference_name': None,
+            'waiting_for': None, 'ram': None,
         }]
 
     def test_second_kind_without_a_reading_total_has_a_null_size(self, admin_client, job):

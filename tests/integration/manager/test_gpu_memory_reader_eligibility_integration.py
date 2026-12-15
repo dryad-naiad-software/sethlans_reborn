@@ -66,7 +66,7 @@ class TestCardReadingIsEligibleIntegration:
     def test_nvidia_smi_card_reading_with_valid_key_is_offered_the_pilot(self, admin_client, worker_with_token):
         worker, client = worker_with_token
         stored = send_heartbeat(client, worker, payload_of(reading(nv_gpu())))
-        assert stored['capabilities'] == {'card': True, 'process': True}
+        assert stored['capabilities'] == {'card': True, 'process': True, 'shared': False}
         assert [gpu['card_key'] for gpu in stored['gpus']] == [NV_KEY]
         _assert_pilot_offered(admin_client, worker, client)
 
@@ -74,7 +74,7 @@ class TestCardReadingIsEligibleIntegration:
     def test_mixed_brands_under_a_card_measuring_source_are_eligible(self, admin_client, worker_with_token, source):
         worker, client = worker_with_token
         stored = send_heartbeat(client, worker, payload_of(reading(nv_gpu(), amd_gpu(), source=source)))
-        assert (stored['source'], stored['capabilities']) == (source, {'card': True, 'process': True})
+        assert (stored['source'], stored['capabilities']) == (source, {'card': True, 'process': True, 'shared': False})
         assert [(g['index'], g['name'], g['total_mb'], g['card_key']) for g in stored['gpus']] == [
             (0, NV_NAME, NV_TOTAL, NV_KEY), (1, AMD_NAME, AMD_TOTAL, AMD_KEY)]
         _assert_pilot_offered(admin_client, worker, client)
@@ -98,7 +98,7 @@ class TestNoCardReadingIntegration:
         payload = payload_of(reading(nv_gpu(card_key=None), source='override', card=True, process=False))
         assert payload['capabilities']['card'] is True  # guard: the body really claims a card reading
         stored = send_heartbeat(client, worker, payload)
-        assert (stored['source'], stored['capabilities']) == ('override', {'card': False, 'process': False})
+        assert (stored['source'], stored['capabilities']) == ('override', {'card': False, 'process': False, 'shared': False})
         assert len(stored['gpus']) == 1
         _assert_no_pilot(admin_client, worker, client)
 
@@ -113,7 +113,7 @@ class TestNoCardReadingIntegration:
         payload = _all_invalid_payload()
         assert payload['capabilities']['card'] is True  # guard
         stored = send_heartbeat(client, worker, payload)
-        assert (stored['gpus'], stored['capabilities']) == ([], {'card': False, 'process': True})
+        assert (stored['gpus'], stored['capabilities']) == ([], {'card': False, 'process': True, 'shared': False})
         _assert_no_pilot(admin_client, worker, client)
 
     def test_card_false_gets_no_pilot(self, admin_client, worker_with_token):

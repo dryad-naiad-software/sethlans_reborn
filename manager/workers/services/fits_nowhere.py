@@ -14,7 +14,7 @@ submission's piece key is K become ERROR when **all** hold:
 * every eligible online pair's current record of K is ``does_not_fit``
   and not stale (a pair not tried, testing, failed or ``retest_due``
   blocks the stop);
-* no current record of K with verdict ``fits`` exists on any worker,
+* no current, valid (UP-7) record of K with verdict ``fits`` exists on any worker,
   online or not, stale or not (a machine that fit and is off, or is due a
   re-test, may still take the render);
 * no job of K is RENDERING: no render job, no audio job of the piece key,
@@ -75,6 +75,7 @@ from ..constants_sequence import SequenceStatus
 from ..models import Job, JobStatus, Project, SequenceSubmission, UnrealMeasurement
 from ..renderers.unreal_machine import DOES_NOT_FIT, FITS, current_records, pair_state_case
 from ..renderers.unreal_sequence import output_size_text
+from .machine_reference import valid_q
 from .machine_tests import eligible_pairs
 from .row_locks import lock_own_rows
 from .sequence_status import refresh_submission
@@ -135,7 +136,7 @@ def largest_tried(asset_id, overrides, target_hash, build, within=None):
     those ``lock_workers`` locked.
     """
     pairs = eligible_pairs(build, within=within)
-    if not pairs or current_records(asset_id, overrides, target_hash).filter(verdict=FITS).exists():
+    if not pairs or current_records(asset_id, overrides, target_hash).filter(valid_q(), verdict=FITS).exists():
         return None
     hosts = {worker.pk: worker.name for worker, _kind in pairs}
     records = current_records(asset_id, overrides, target_hash).filter(
@@ -274,7 +275,7 @@ def candidate_q(target_ref, overrides_ref):
         | Q(unreal_kind=UnrealKind.AUDIO, sequence_submission__piece_target_sha256=target_ref)
         | Q(unreal_kind=UnrealKind.PILOT, unreal_measurement__target_sha256=target_ref))
     return (Q(unreal_kind__in=_KEYED)
-            & ~Exists(records.filter(verdict=FITS))
+            & ~Exists(records.filter(valid_q(), verdict=FITS))
             & ~Exists(rendering)
             & Exists(records.filter(online, verdict=DOES_NOT_FIT, stale_reason=''))
             & ~Exists(records.filter(online, verdict='', pilot_job__status=JobStatus.QUEUED)))

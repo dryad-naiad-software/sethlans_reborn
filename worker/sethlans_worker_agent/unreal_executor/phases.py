@@ -106,6 +106,7 @@ class PhaseRunner:
     user_cvars: int = 0
     collisions: List[str] = field(default_factory=list)
     runs: List[PhaseRun] = field(default_factory=list)
+    launched: List[str] = field(default_factory=list)   # the phase of every launch that was started (UP-9)
     project_dir: object = None              # the working copy's project folder (set by job_run)
     zen_scan: Optional[Callable] = None     # zen_guard.scan_project_config, re-run before every launch
     add_alert: Optional[Callable] = None    # store.add_alert (adapter_log's default when None)
@@ -185,6 +186,7 @@ class PhaseRunner:
         pre = self.used(pre_reading)
         spec = self._spec(launch, phase, attempt, success_marker, success_check, sample,
                           pre or ({} if sample else None), adapter)
+        self.launched.append(phase)   # before the process starts: a monitor failure later still leaves it
         outcome = self.run(spec, self.registry)
         run = PhaseRun(phase, attempt, outcome, spec.log_path, pre=pre, pre_reading=pre_reading)
         self.runs.append(run)

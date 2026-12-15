@@ -46,6 +46,7 @@ _GPU_MEMORY_SCHEMA = inline_serializer('WorkerGpuMemory', {
     'capabilities': inline_serializer('WorkerGpuMemoryCapabilities', {
         'card': serializers.BooleanField(),
         'process': serializers.BooleanField(),
+        'shared': serializers.BooleanField(required=False),
     }, required=False, allow_null=True),
     'gpus': serializers.ListField(required=False, child=inline_serializer('WorkerGpuMemoryEntry', {
         'card_key': serializers.CharField(required=False, allow_null=True),

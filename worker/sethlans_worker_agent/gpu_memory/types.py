@@ -30,6 +30,8 @@ the old positional constructors keep working. Sizes are MiB
   ``\\GPU Process Memory(*)\\Shared Usage`` counter. ``None`` when that
   counter is not available (every backend but ``pdh``, or a Windows build
   without it). Left out of the hash; not reported.
+* ``measures_shared`` (UP-10): the backend opened its query with the ``Shared Usage`` counter, so spill-over is
+  measured. Only the ``pdh`` backend sets it; reported as ``capabilities.shared``.
 
 ``problem(reading)`` names the first broken rule of a backend's reading
 ('' when it holds); the reader drops a reading that breaks one.
@@ -67,6 +69,7 @@ class GpuMemoryReading:
     measures_process: bool = False
     per_pid: Optional[Mapping[str, Mapping[int, int]]] = field(default=None, hash=False)
     per_pid_shared: Optional[Mapping[str, Mapping[int, int]]] = field(default=None, hash=False)
+    measures_shared: bool = False
 
 
 def make_gpu(index: int, name: str, total_mb: int, used_mb: int, sethlans_used_mb: Optional[int],

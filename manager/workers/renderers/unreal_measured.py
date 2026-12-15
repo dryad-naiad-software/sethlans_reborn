@@ -16,7 +16,8 @@ goes to its target worker while its record is current and fresh.
 
 For the project's held-job counts and the admin retry the key also has a
 farm-wide state, one ``Case`` over its current records (:func:`key_state_case`):
-**measured** when some pair fits, else **pending** while some pair's
+**measured** when some pair fits (a reference-derived result counts only while its
+reference is valid, UP-7), else **pending** while some pair's
 pilot is QUEUED or RENDERING, else **failed** when some pair's test
 failed (pilot ERROR, CANCELED, DONE without a result, or deleted), else
 **does_not_fit** when some pair does not fit, else **none**.  Blender rows
@@ -29,6 +30,7 @@ from django.db.models import Case, Exists, F, OuterRef, Subquery, TextField, Val
 
 from ..constants import UnrealKind
 from ..models import Job, JobStatus, UnrealMeasurement
+from ..services.machine_reference import valid_q
 from .unreal_machine import (
     DOES_NOT_FIT, FITS, RETEST_DUE, TESTING, current_records, eligible_kinds, measures_card, pair_state_case,
 )
@@ -94,7 +96,7 @@ def key_aliases(refs, prefix):
     records = current_records(*refs)
     untested = records.filter(verdict='')
     return {
-        f'{prefix}fits': Exists(records.filter(verdict=FITS, stale_reason='')),
+        f'{prefix}fits': Exists(records.filter(valid_q(), verdict=FITS, stale_reason='')),
         f'{prefix}testing': Exists(untested.filter(pilot_job__status__in=_ACTIVE)),
         f'{prefix}failed': Exists(untested.filter(stale_reason='').exclude(pilot_job__status__in=_ACTIVE)),
         f'{prefix}too_big': Exists(records.filter(verdict=DOES_NOT_FIT, stale_reason='')),

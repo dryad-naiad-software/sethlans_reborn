@@ -8,6 +8,7 @@ manager), shared by the ``test_job_run*`` modules.
 import threading
 from pathlib import Path
 from types import SimpleNamespace
+from tests.unit.worker.unreal._memory_report_fakes import FakeRunner
 
 from sethlans_worker_agent import api_extras
 from sethlans_worker_agent.executors.base import ExecutionContext
@@ -86,7 +87,7 @@ class World:
         return SimpleNamespace(confirm_all=lambda: (world.calls.append(('confirm_all',)), world.survivors)[1])
 
     def phase_runner(self, config, registry, job, cancel, shutdown, sampler):
-        return SimpleNamespace(config=config, runs=[], profile_reset=0, user_cvars=0, collisions=[], zen_ok=True)
+        return FakeRunner(config=config, runs=[], profile_reset=0, user_cvars=0, collisions=[], zen_ok=True)
 
     def upload(self, job_id, handle, filename):
         self.calls.append(('upload', filename, handle.read()))

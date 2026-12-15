@@ -56,7 +56,7 @@ class TestPayload:
             vram.GpuMem(0, 'NVIDIA GeForce RTX 5090', 32607, 1012, 0, 1012, 'pci:0000:01:00.0'),),
             measures_card=True, measures_process=True)
         assert vram.to_payload(reading, now=14.6) == {
-            'schema': 1, 'source': 'nvidia-smi', 'age_s': 4, 'capabilities': {'card': True, 'process': True},
+            'schema': 1, 'source': 'nvidia-smi', 'age_s': 4, 'capabilities': {'card': True, 'process': True, 'shared': False},
             'gpus': [{'index': 0, 'name': 'NVIDIA GeForce RTX 5090', 'total_mb': 32607,
                       'used_mb': 1012, 'sethlans_used_mb': 0, 'other_used_mb': 1012,
                       'card_key': 'pci:0000:01:00.0'}]}

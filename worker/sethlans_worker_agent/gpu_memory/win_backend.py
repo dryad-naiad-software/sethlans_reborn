@@ -105,7 +105,7 @@ def adapter_usage(items: Iterable[win_pdh.Item]) -> Dict[int, int]:
 
 def build_reading(cards: Tuple[Card, ...], used: Dict[int, int], ours: Optional[Dict[int, int]],
                   taken_at: float, by_pid: Optional[ByPid] = None,
-                  shared_by_pid: Optional[ByPid] = None) -> Optional[GpuMemoryReading]:
+                  shared_by_pid: Optional[ByPid] = None, measures_shared: bool = False) -> Optional[GpuMemoryReading]:
     """The reading of ``cards``; ``None`` when there is no card or one has no adapter figure (partial).
 
     ``by_pid`` and ``shared_by_pid`` (``process_usage_by_pid`` of the dedicated and shared process items) fill
@@ -122,7 +122,8 @@ def build_reading(cards: Tuple[Card, ...], used: Dict[int, int], ours: Optional[
     if not gpus:
         return None
     return GpuMemoryReading(taken_at, SOURCE, tuple(gpus), measures_card=True, measures_process=ours is not None,
-                            per_pid=per_pid_map(cards, by_pid), per_pid_shared=per_pid_map(cards, shared_by_pid))
+                            per_pid=per_pid_map(cards, by_pid), per_pid_shared=per_pid_map(cards, shared_by_pid),
+                            measures_shared=measures_shared)
 
 
 def _default_cards():
@@ -147,6 +148,7 @@ class PdhBackend:
         self._is_64bit = sys.maxsize > 2 ** 32 if is_64bit is None else is_64bit
         self._cross_check = cross_check
         self._query = None
+        self._measures_shared = False
         self._cards: Tuple[Card, ...] = ()
         self._assignment: tuple = ()
         self._known: set = set()
@@ -183,7 +185,7 @@ class PdhBackend:
         by_pid = by_pid_or_none(data.get(PROCESS_PATH), pids)
         ours = None if by_pid is None else luid_sums(by_pid)
         shared = by_pid_or_none(data.get(SHARED_PATH), pids)
-        reading = build_reading(self._cards, used, ours, taken_at, by_pid, shared)
+        reading = build_reading(self._cards, used, ours, taken_at, by_pid, shared, self._measures_shared)
         if reading is not None and self._check_state == _CHECK_WAITING:
             self._check_state = _CHECK_DUE
         return reading
@@ -209,8 +211,11 @@ class PdhBackend:
 
     def _open_query(self):
         """The query over ``PATHS``; else over ``DEDICATED_PATHS`` (FR-MT-S-1); ``None`` when neither opens."""
+        self._measures_shared = False
         try:
-            return self._query_factory(PATHS)
+            query = self._query_factory(PATHS)
+            self._measures_shared = True
+            return query
         except _OPEN_ERRORS as exc:
             shared_error = exc
         try:

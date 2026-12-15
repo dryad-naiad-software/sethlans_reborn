@@ -209,4 +209,4 @@ class TestNf6:
         sampler.fresh(0, deadline=time.monotonic() + 5)  # one more sample, through the same path
         assert no_reader.calls == [] and gpu_reader._reader is None
         assert capabilities.snapshot()['enabled'] is True
-        assert capabilities.gpu_memory_payload()['capabilities'] == {'card': False, 'process': False}
+        assert capabilities.gpu_memory_payload()['capabilities'] == {'card': False, 'process': False, 'shared': False}
