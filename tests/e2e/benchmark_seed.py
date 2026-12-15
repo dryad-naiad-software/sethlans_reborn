@@ -7,9 +7,10 @@ Benchmark rows for e2e workers (BM-20).
 
 A worker that has no stored benchmark row for a live device runs the real
 benchmark before its first claim (BM-5). The e2e harness does not want that
-in every test, so it writes the rows itself while the worker is still
-pending (``worker_process.accept_seeded_worker``): the rows are in the
-database before the first heartbeat answer that lets the worker claim.
+in every test, so it writes the rows itself before the worker may claim
+(``worker_process.accept_seeded_worker``): while it is pending, or, when the
+worker must first get Blender (the manager fetches builds only for accepted
+workers, #497), while it is accepted but disabled, enabled after the seed.
 
 The rows carry ``backend = 'SEED'``. A worker that finds its identity or
 settings signature different from the seeded one runs its own benchmark and
