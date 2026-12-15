@@ -132,17 +132,20 @@ def accept_seeded_worker(session, base_url, worker_data_dir, worker_env, db_path
     """
     Seed the worker's benchmark rows before it can claim, then leave it accepted and enabled (BM-20).
 
-    With ``wait_blender`` the order is disable, accept, wait for Blender, seed, enable: the manager
-    fetches Blender builds only for accepted workers (#497), so waiting for Blender while the worker
-    is pending never ends, and a disabled worker starts no benchmark of its own. Without it the
-    rows are seeded while the worker is pending, then it is accepted.
+    With ``wait_blender`` the order is disable, accept, wait until the manager shows the worker's
+    Blender as installed, compute the live devices, wait until the worker stores their settings
+    signature, seed, enable: the manager fetches Blender builds only for accepted workers (#497), so
+    waiting for Blender while the worker is pending never ends, and a disabled worker starts no
+    benchmark of its own. The worker reports a Blender only once its extraction is done, so the
+    live devices never come from a half-extracted install. Without ``wait_blender`` the rows are
+    seeded while the worker is pending, then it is accepted.
 
     Ties the seed and the Accept to this worker only, never to "a pending
     row": the worker's own ``worker_uuid`` comes from its ``config.json``,
     the row with that uuid gives the ``id`` to seed and the ``verify_code``
     to accept with (a re-enrollment in between changes the code and Accept
     answers 409). The devices come from the worker's own
-    ``benchmark.due.live_devices()``, run once its Blender is installed
+    ``benchmark.due.live_devices()``, run once its Blender is reported installed
     (the card list needs it; ``wait_blender=False`` for a harness whose worker
     gets no Blender). No answer that lets the worker claim comes before the
     seed committed, so no device is ever due.
@@ -173,8 +176,10 @@ def accept_seeded_worker(session, base_url, worker_data_dir, worker_env, db_path
     # benchmark (the benchmark pump runs after the polling gate), so the seed is in before it could.
     _post_action(session, base_url, worker_uuid, "disable")
     _accept(session, base_url, row)
-    benchmark_seed.wait_for_blender_install(worker_data_dir)
-    benchmark_seed.seed_benchmarks(db_path, row["id"], benchmark_seed.live_devices(worker_env))
+    benchmark_seed.wait_for_reported_blender(session, base_url, worker_uuid)
+    devices = benchmark_seed.live_devices(worker_env)
+    benchmark_seed.wait_for_worker_signature(db_path, row["id"], devices)
+    benchmark_seed.seed_benchmarks(db_path, row["id"], devices)
     enabled = _post_action(session, base_url, worker_uuid, "enable")
     assert enabled["approval"] == "accepted" and not enabled["disabled"], enabled
     return enabled

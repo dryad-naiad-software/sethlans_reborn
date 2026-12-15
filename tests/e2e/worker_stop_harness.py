@@ -113,6 +113,10 @@ class JobWatcher:
 class WorkerStopHarness:
     """Manager + restartable worker shared by the worker stop tests."""
 
+    # BM-20: the teardown asserts the seeded rows are untouched. A class that deletes the seeded worker
+    # itself (Remove drops its benchmark rows by design) sets this to False.
+    seed_check_after = True
+
     @classmethod
     def setup_class(cls):
         cls.temp_dir = None
@@ -197,7 +201,7 @@ class WorkerStopHarness:
                     blender_cache.save(cls.manager_env)
             finally:
                 try:
-                    if cls.seeded_worker_id is not None:  # BM-20: the worker ran no benchmark of its own
+                    if cls.seeded_worker_id is not None and cls.seed_check_after:  # BM-20: no benchmark of its own
                         assert_seed_untouched(cls.db_path, cls.seeded_worker_id)
                 finally:
                     remove_tree(cls.temp_dir)

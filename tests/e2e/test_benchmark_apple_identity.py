@@ -12,6 +12,7 @@ environment (as the seeding does), once the worker has its Blender: Blender
 is what lists the Metal device. No render.
 """
 
+import os
 import platform
 import sys
 
@@ -20,10 +21,16 @@ import pytest
 from tests.e2e import benchmark_seed
 from tests.e2e.core_workflows_harness import CoreWorkflowsHarness
 
-pytestmark = pytest.mark.skipif(
-    sys.platform != "darwin" or platform.machine() != "arm64",
-    reason="the Apple GPU identity needs Apple Silicon (a Metal device listed by Blender)",
-)
+pytestmark = [
+    pytest.mark.skipif(
+        sys.platform != "darwin" or platform.machine() != "arm64",
+        reason="the Apple GPU identity needs Apple Silicon (a Metal device listed by Blender)",
+    ),
+    pytest.mark.skipif(
+        os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted",
+        reason="a GitHub-hosted macOS VM has no real Apple GPU for Cycles (Blender lists no Metal device)",
+    ),
+]
 
 
 class TestAppleGpuIdentity(CoreWorkflowsHarness):

@@ -25,17 +25,17 @@ import subprocess
 import sys
 import time
 from datetime import datetime, timezone
-from pathlib import Path
 
-from sethlans_worker_agent.platform_utils import get_executable_path_for_blender
+import requests
 
 from tests.e2e.env_config import REPO_ROOT
-from tests.e2e.scratch_home import worker_identity_dir
 
 SEED_BACKEND = "SEED"
 LIVE_DEVICES_MARKER = "SETHLANS_LIVE_DEVICES="
 LIVE_DEVICES_TIMEOUT_S = 180
 BLENDER_INSTALL_WAIT_S = 1200  # a cold worker gets Blender from the manager, which fetches it first
+SIGNATURE_WAIT_S = 180  # the worker's next heartbeats (every few seconds) carry its rebuilt profile
+SIGNATURE_POLL_S = 2.5
 _LIVE_DEVICES_CODE = (
     "import json\n"
     "from sethlans_worker_agent.benchmark import due\n"
@@ -96,16 +96,65 @@ def assert_seed_untouched(db_path, worker_id):
         f"identity or settings signature differs from the seeded one")
 
 
-def wait_for_blender_install(worker_data_dir, timeout=BLENDER_INSTALL_WAIT_S):
-    """Wait until the worker has a Blender with an executable; the card list needs it (BM-2)."""
-    tools = worker_identity_dir(worker_data_dir) / "tools" / "blender"
+def wait_for_reported_blender(session, base_url, worker_uuid, timeout=BLENDER_INSTALL_WAIT_S):
+    """Wait until the manager's row of the worker lists an installed Blender; the card list needs it (BM-2).
+
+    The executable file appears while the archive is still being extracted into the final folder, so the
+    file is no sign of a finished install. The worker's scan leaves out a version still installing
+    (``tool_manager.scan_for_local_blenders``) and its heartbeat reports only the scanned versions, so a
+    non-empty ``available_tools["blender"]`` on the manager means the extraction is done.
+    """
     deadline = time.monotonic() + timeout
+    row = None
+    last_error = None
     while time.monotonic() < deadline:
-        for install in sorted(tools.glob("blender-*")) if tools.is_dir() else ():
-            if Path(get_executable_path_for_blender(tools, install.name)).is_file():
-                return
+        try:
+            resp = session.get(f"{base_url}/api/heartbeat/", timeout=10)
+            if 400 <= resp.status_code < 500:
+                resp.raise_for_status()  # 401/403 and the like never get better: fail at once
+            if resp.status_code >= 500:
+                last_error = f"HTTP {resp.status_code}"
+            else:
+                row = next((w for w in resp.json() if w["uuid"] == worker_uuid), None)
+                if row and (row.get("available_tools") or {}).get("blender"):
+                    return row
+        except requests.HTTPError:
+            raise
+        except (requests.RequestException, ValueError) as exc:
+            last_error = repr(exc)
         time.sleep(3)
-    raise AssertionError(f"the worker installed no Blender under {tools} within {timeout} s")
+    raise AssertionError(
+        f"worker {worker_uuid} reported no installed Blender to the manager within {timeout} s: {row} "
+        f"(last request error: {last_error})")
+
+
+def wait_for_worker_signature(db_path, worker_id, devices, timeout=SIGNATURE_WAIT_S, sleep=time.sleep,
+                              clock=time.monotonic):
+    """Wait until the worker's own stored settings signature equals the one of the live ``devices`` (BM-20).
+
+    The worker sends its signature on every heartbeat and may rebuild its profile once Blender is
+    complete, so the signature the child computed is only a good seed once the worker stores the same
+    one. Every live device shares one signature; a different one on any is a harness error. Fails loudly
+    with both signatures after ``timeout``.
+    """
+    assert devices, "no live devices to seed: the worker's device list is empty"
+    sigs = {device["settings_sig"] for device in devices}
+    assert len(sigs) == 1, f"the live devices carry {len(sigs)} settings signatures, expected one: {devices}"
+    wanted = sigs.pop()
+    deadline = clock() + timeout
+    stored = None
+    while True:
+        with contextlib.closing(_connect(db_path)) as db:
+            row = db.execute("SELECT benchmark_settings_sig FROM workers_worker WHERE id = ?", (worker_id,)).fetchone()
+        stored = row[0] if row else None
+        if stored == wanted:
+            return wanted
+        if clock() >= deadline:
+            break
+        sleep(SIGNATURE_POLL_S)
+    raise AssertionError(
+        f"worker {worker_id} stores settings signature {stored!r}, the live devices compute {wanted!r}: "
+        f"the profile the worker reports differs from the one the seed would carry (waited {timeout} s)")
 
 
 def live_devices(worker_env):

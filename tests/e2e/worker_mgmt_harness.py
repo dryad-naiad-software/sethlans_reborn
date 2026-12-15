@@ -27,6 +27,7 @@ import psutil
 import requests
 
 from tests.e2e import worker_stop_procs as procs
+from tests.e2e.benchmark_seed import assert_seed_untouched
 from tests.e2e.helpers import admin_login
 from tests.e2e.process_manager import (
     ADMIN_PASSWORD,
@@ -39,7 +40,7 @@ from tests.e2e.process_manager import (
     wait_for_manager,
 )
 from tests.e2e.scratch_home import PER_USER_VARS
-from tests.e2e.worker_process import accept_pending_workers
+from tests.e2e.worker_process import accept_pending_workers, accept_seeded_worker
 from tests.e2e.worker_stop_harness import UI_PASSWORD, WorkerStopHarness
 from tests.e2e.worker_ui_env import enable_worker_ui
 
@@ -57,7 +58,10 @@ class WorkerMgmtHarness(WorkerStopHarness):
     """The stop harness plus a second worker and the admin actions."""
 
     second_proc = None
+    second_env = None
+    second_data_dir = None
     second_ui_upstream_port = None
+    second_seeded_worker_id = None
 
     # --- isolation ---
 
@@ -74,16 +78,30 @@ class WorkerMgmtHarness(WorkerStopHarness):
     @classmethod
     def start_second_worker(cls):
         """Start a second worker with its own data folder (its own machine id), UI on free ports."""
+        cls.second_data_dir = cls.temp_dir / "worker2_data"
         env = build_worker_env(
             cls.manager_env["SETHLANS_SECURITY_ENROLLMENT_KEY"], "127.0.0.1", cls.port,
-            worker_data_dir=cls.temp_dir / "worker2_data",
+            worker_data_dir=cls.second_data_dir,
         )
+        cls.second_env = env
         cls.second_ui_upstream_port = find_free_port()
         enable_worker_ui(env, cls.second_ui_upstream_port, UI_PASSWORD)
         cls.assert_scratch(env)
         cls.second_proc = start_worker(env)
         cls.all_worker_procs.append(cls.second_proc)
         return cls.second_proc
+
+    def accept_second_worker(self):
+        """Accept the second worker with seeded benchmark rows (BM-20), so it runs no benchmark before it claims."""
+        row = accept_seeded_worker(
+            self.session, self.base_url, self.second_data_dir, self.second_env, self.db_path)
+        self.second_seeded_worker_id = row["id"]
+        return row
+
+    def assert_second_seed_untouched(self):
+        """BM-20: the second worker ran no benchmark of its own either (its seeded rows are unchanged)."""
+        assert self.second_seeded_worker_id is not None, "no second worker was seeded"
+        assert_seed_untouched(self.db_path, self.second_seeded_worker_id)
 
     # --- manager API ---
 

@@ -21,6 +21,7 @@ import logging
 
 import pytest
 
+from tests.e2e.benchmark_seed import assert_seed_untouched
 from tests.e2e.helpers import verify_image_output
 from tests.e2e.worker_mgmt_harness import QUICK_RENDER_SETTINGS, WorkerMgmtHarness
 from tests.e2e.worker_stop_harness import JobWatcher
@@ -50,6 +51,7 @@ class TestDisableMidRender(WorkerMgmtHarness):
         self.assert_scratch(self.worker_env)
         self.assert_scratch(self.manager_env)
         self.start_second_worker()
+        self.accept_second_worker()
         assert len(self.wait_for_accepted_workers(2, SETUP_TIMEOUT)) == 2
 
         job_id = self.submit_job("disable_flow")
@@ -85,11 +87,14 @@ class TestDisableMidRender(WorkerMgmtHarness):
                            self.submit_job("enable_flow", settings=QUICK_RENDER_SETTINGS))
         job = _finished(quick, "the re-enabled worker to render")
         assert job["assigned_worker"] == first_id
+        self.assert_second_seed_untouched()
 
 
 @pytest.mark.timeout(1800)
 class TestRemoveMidRender(WorkerMgmtHarness):
     """AC-3: a removed worker stops rendering and reports "Not enrolled"."""
+
+    seed_check_after = False  # Remove deletes the seeded worker and, by design, its benchmark rows
 
     def test_remove_stops_render_and_worker_is_not_enrolled(self):
         self.assert_scratch(self.worker_env)
@@ -99,6 +104,7 @@ class TestRemoveMidRender(WorkerMgmtHarness):
         watcher = JobWatcher(self.session, self.base_url, job_id)
         renders = self.wait_for_render(watcher, "remove_flow_####", SETUP_TIMEOUT, cpu_seconds=10)
         row = self.row_by_id(watcher.last["assigned_worker"])
+        assert_seed_untouched(self.db_path, self.seeded_worker_id)  # BM-20: no benchmark of its own so far
 
         self.remove_worker(row)
         job = watcher.poll()
