@@ -17,7 +17,7 @@ import logging
 import threading
 from typing import Dict, Iterable, Optional, Set, Tuple
 
-from sethlans_worker_agent.capacity import bench_gate, rebuild, unreal_hold
+from sethlans_worker_agent.capacity import bench_gate, free_keys, rebuild, unreal_hold
 from sethlans_worker_agent.capacity.profile import (
     CapacityProfile,
     SlotReservation,
@@ -95,6 +95,10 @@ class WorkerCapacity:
         if gpu_free or cpu_free:
             prefs.append('ANY')
         return prefs
+
+    def free_device_keys(self) -> list:
+        """Free cleared devices in reservation order, for the poll's ``free_devices`` (TL-7); see free_keys.py."""
+        return free_keys.free_device_keys(self)
 
     def _reserve_gpu_locked(self, job_id: int) -> Optional[Tuple[str, ...]]:
         """Mark card keys for ``job_id``. Caller must already hold self._lock.

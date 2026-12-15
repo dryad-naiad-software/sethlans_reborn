@@ -25,6 +25,7 @@ from rest_framework.exceptions import ValidationError
 
 from ..constants import RenderDevice, Renderer
 from ..renderers import get_strategy
+from ..renderers.blender_tail import parse_free_devices
 from ..services.job_retry import failed_here_q
 
 logger = logging.getLogger(__name__)
@@ -70,6 +71,21 @@ LIST_PARAMETERS = [
             "BLENDER only. Invalid values return HTTP 400. A worker poll "
             "returns jobs by priority (highest first), then oldest first (queued_at, then id), "
             "and never a job that failed on the polling worker."
+        ),
+    ),
+    OpenApiParameter(
+        name='free_devices',
+        type=OpenApiTypes.STR,
+        location=OpenApiParameter.QUERY,
+        required=False,
+        description=(
+            "Worker polls only: the worker's free render devices in the order its reservation "
+            "would use them, comma-separated, at most 17: ``cpu``, a card key, or the card "
+            "keys of a combined slot joined by ``+``. Anything else returns HTTP 400. When "
+            "the device a job would use is more than 2x slower than the fastest "
+            "available device of its class, a nearly finished Cycles animation or tiled job that "
+            "started a job recently is left out of the answer. A poll without the parameter holds "
+            "nothing. The claim does not re-check it."
         ),
     ),
     OpenApiParameter(
@@ -120,6 +136,7 @@ def apply_worker_poll_filters(queryset, params, worker=None):
             (HTTP 400).
     """
     renderers = _parse_renderers(params)
+    parse_free_devices(params)  # a bad free_devices is 400 on any worker poll
     q = functools.reduce(
         operator.or_,
         (get_strategy(r).poll_q(params, worker) for r in sorted(renderers)),

@@ -23,7 +23,6 @@ machine's overall speed and is never re-run for a new Blender version).
 from shared.benchmark_identity import device_identity
 
 from ..models import BenchmarkStatus, DeviceBenchmark
-from ..worker_states import online_q
 
 CPU_KEY = 'cpu'
 _CPU_METHODS = ('cpu', 'cpu_gpu')
@@ -77,18 +76,27 @@ def is_current(row, worker, live=None):
     return live.get(row.device_key) == row.identity
 
 
-def current_done_rows(extra=None):
+# The fields the current check and the entries read: a deferred one would cost a query per row.
+_LIGHT_FIELDS = ('worker', 'device_key', 'identity', 'settings_sig', 'seconds',
+                 'worker__card_status', 'worker__cpu_name', 'worker__benchmark_settings_sig')
+
+
+def current_done_rows(extra=None, light=False):
     """Every current ``done`` row: one query, "current" decided in Python (BM-16, BM-17).
 
     ``extra`` is an optional ``Q`` on the rows (the display passes the online filter).
     ``card_status`` is JSON, so the database cannot tell; each worker's live devices are read once.
+    ``light`` loads only the fields the check reads (the tail rule's poll path).
     """
     lives = {}
     rows = []
     queryset = DeviceBenchmark.objects.filter(status=BenchmarkStatus.DONE)
     if extra is not None:
         queryset = queryset.filter(extra)
-    for row in queryset.select_related('worker'):
+    queryset = queryset.select_related('worker')
+    if light:
+        queryset = queryset.only(*_LIGHT_FIELDS)
+    for row in queryset:
         if row.worker_id not in lives:
             lives[row.worker_id] = live_devices(row.worker)
         live = lives[row.worker_id]
@@ -102,15 +110,58 @@ def device_class(device_key):
     return CLASS_CPU if device_key == CPU_KEY else CLASS_GPU
 
 
-def farm_speeds(now):
-    """The farm's fastest current seconds per class, over every online worker (BM-16).
+def combined_figure(seconds_by_key, keys):
+    """The combined slot's seconds, ``1 / sum(1 / s_i)``; ``None`` when any card of it has no current ``done`` row (BM-12)."""
+    figures = [seconds_by_key.get(key) for key in keys]
+    if not figures or any(not figure for figure in figures):
+        return None
+    return 1 / sum(1 / figure for figure in figures)
 
-    Online (``worker_states.online_q``), not available: the display shows measured speed and does not
-    change with a worker's hold.  Returns ``{'fastest': {'cpu': seconds, 'gpu': seconds}}``; a class
-    nobody has measured is absent.
+
+def _entries(worker_id, worker, seconds_by_key):
+    """``[(worker_id, device_key, class, seconds)]``: a card each in split mode, one combined slot, and ``cpu`` (TL-3)."""
+    entries = []
+    if CPU_KEY in seconds_by_key:
+        entries.append((worker_id, CPU_KEY, CLASS_CPU, seconds_by_key[CPU_KEY]))
+    cards = sorted(key for key in live_devices(worker) if key != CPU_KEY)
+    status = worker.card_status if isinstance(worker.card_status, dict) else {}
+    if status.get('gpu_mode') == 'combined' and len(cards) > 1:
+        figure = combined_figure(seconds_by_key, cards)
+        if figure is not None:
+            entries.append((worker_id, '+'.join(cards), CLASS_GPU, figure))
+    else:
+        entries.extend((worker_id, key, CLASS_GPU, seconds_by_key[key]) for key in cards if key in seconds_by_key)
+    return entries
+
+
+def farm_speeds(worker_q, light=False):
+    """The farm's current figures over the workers ``worker_q`` selects: one query (BM-16, TL-3).
+
+    ``worker_q`` is a ``Q`` on the rows with the ``worker__`` prefix: the display passes
+    ``online_q(now, 'worker__')`` (measured speed, unchanged by a worker's hold); the tail rule passes
+    ``available_q(now, 'worker__') | Q(worker=poller)`` with ``light=True``.  Returns:
+
+    * ``fastest``: ``{class: seconds}``, the smallest current figure per class over the rows (the
+      display, BM-16); a class nobody has measured is absent;
+    * ``slot_fastest``: the same over ``entries`` (a combined slot counts once, at its combined figure;
+      the tail rule, TL-3);
+    * ``devices``: ``{worker_id: {device_key: seconds}}``, the per-device figures;
+    * ``entries``: ``[(worker_id, device_key, class, seconds)]``, a card each in split mode and one
+      combined slot (key: its card keys joined by ``+``, figure ``1 / sum(1 / s_i)``, unknown when a
+      card of it has no current row), plus ``cpu``.
     """
     fastest = {}
-    for row in current_done_rows(online_q(now, 'worker__')):
+    devices = {}
+    workers = {}
+    for row in current_done_rows(worker_q, light):
         key = device_class(row.device_key)
         fastest[key] = min(row.seconds, fastest.get(key, row.seconds))
-    return {'fastest': fastest}
+        devices.setdefault(row.worker_id, {})[row.device_key] = row.seconds
+        workers[row.worker_id] = row.worker
+    entries = []
+    for worker_id, seconds_by_key in devices.items():
+        entries.extend(_entries(worker_id, workers[worker_id], seconds_by_key))
+    slot_fastest = {}
+    for _worker_id, _key, kind, seconds in entries:
+        slot_fastest[kind] = min(seconds, slot_fastest.get(kind, seconds))
+    return {'fastest': fastest, 'slot_fastest': slot_fastest, 'devices': devices, 'entries': entries}

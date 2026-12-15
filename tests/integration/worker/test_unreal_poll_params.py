@@ -49,14 +49,18 @@ def _blenders(mocker):
 
 
 def _params():
-    return job_processor._build_poll_params(PREFS)
+    """The poll parameters without ``free_devices`` (the tail rule's, TL-7; checked on its own below)."""
+    params = job_processor._build_poll_params(PREFS)
+    params.pop('free_devices', None)
+    return params
 
 
 def test_disabled_is_byte_identical_to_today(monkeypatch):
     monkeypatch.setattr(config_unreal, 'ENABLED', False)
     install_capacity(gpu_slot_count=2, cpu_slot_count=1)
-    params = _params()
-    assert params == TODAY and list(params) == list(TODAY)
+    full = job_processor._build_poll_params(PREFS)
+    assert full.pop('free_devices') == f'{key(0)},{key(1)},cpu'  # TL-7: the free cards, then cpu, after today's keys
+    assert full == TODAY and list(full) == list(TODAY)
 
 
 def test_enabled_idle_and_reachable_asks_for_unreal(monkeypatch):

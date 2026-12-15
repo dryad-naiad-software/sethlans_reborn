@@ -39,6 +39,7 @@ from ..services.machine_tests import ensure_for_worker
 from ..services import worker_reconcile
 from ..services.farm_speeds import farm_speeds
 from ..services.blender_cache import runner as blender_cache_runner
+from ..worker_states import online_q
 from . import heartbeat_card_sync
 from .benchmark_actions import WorkerBenchmarkActionsMixin
 from .card_actions import WorkerCardActionsMixin
@@ -137,7 +138,7 @@ class WorkerHeartbeatViewSet(
         now = timezone.now()
         serializer = WorkerSerializer(
             workers, many=True,
-            context={'now': now, 'farm_speeds': farm_speeds(now)},
+            context={'now': now, 'farm_speeds': farm_speeds(online_q(now, 'worker__'))},
         )
         return Response(serializer.data)
 
