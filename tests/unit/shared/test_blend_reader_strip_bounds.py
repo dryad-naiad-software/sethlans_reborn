@@ -143,13 +143,16 @@ def test_accessor_misses_stay_at_their_cap():
 
 
 def test_a_long_dir_is_cleaned_once_and_decodes_no_name(tmp_path, mocker):
-    """Security review S2: a 1 MB dir (changed DNA) costs one clean; its 4,096 elements count as unchecked."""
+    """Security review S2: a 1 MB dir (changed DNA) costs one clean; its 4,096 elements count as unchecked.
+
+    (#517: no wall-clock deadline)
+    """
     strips = StripFile()
     patch_dna(strips.blend, b'dir[768]', b'dir[1000000]')
     strips.link([strips.strip(IMAGE, b'd' * 1_000_000, _named(4_096))])
     cleaned = mocker.spy(strips_module, 'folder_text')
     names = mocker.spy(strips_module._Walk, '_names')
-    scene = _read(tmp_path, strips, ReaderLimits(run_bytes=64 * MIB, runs_total=64 * MIB, seconds=5))
+    scene = _read(tmp_path, strips, ReaderLimits(run_bytes=64 * MIB, runs_total=64 * MIB, seconds=float('inf')))
     assert (cleaned.call_count, names.call_count) == (1, 0)  # one clean of dir, no name decoded
     assert (scene.paths, scene.unchecked) == ([], 4_096)
 
