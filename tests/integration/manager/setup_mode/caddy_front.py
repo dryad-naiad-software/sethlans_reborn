@@ -74,6 +74,16 @@ def lan_address():
     return None
 
 
+def spare_ports(count: int, taken) -> list:
+    """``count`` free loopback ports, distinct from each other and from every port in ``taken``."""
+    ports = []
+    while len(ports) < count:
+        port = free_port()
+        if port not in taken and port not in ports:
+            ports.append(port)
+    return ports
+
+
 class CaddyFront:
     """One Caddy process; ``folder`` holds its Caddyfile and logs, ``cert_root`` the certificate."""
 
@@ -89,9 +99,10 @@ class CaddyFront:
 
     def start(self, upstream_port: int) -> "CaddyFront":
         caddyfile = self.folder / "Caddyfile"
+        plaintext_port, internal_port = spare_ports(2, {self.port, upstream_port})
         caddyfile.write_text(render_manager_caddyfile(
-            public_tls_port=self.port, loopback_plaintext_port=free_port(),
-            waitress_public_port=upstream_port, waitress_internal_port=free_port(),
+            public_tls_port=self.port, loopback_plaintext_port=plaintext_port,
+            waitress_public_port=upstream_port, waitress_internal_port=internal_port,
             cert_path=self.cert, key_path=self.key, manager_data_dir=self.cert_root,
         ), encoding="utf-8", newline="\n")
         home = self.folder / "caddy-home"
