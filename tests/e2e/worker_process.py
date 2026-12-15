@@ -16,6 +16,7 @@ import subprocess
 import sys
 import time
 
+from tests.e2e import benchmark_seed
 from tests.e2e.env_config import WORKER_ENTRY
 from tests.e2e.log_capture import open_log_files
 
@@ -125,3 +126,77 @@ def wait_for_worker(session, base_url, timeout=180, accept=True):
     raise TimeoutError(
         f"No {wanted} worker appeared within {timeout}s"
     )
+
+
+def accept_seeded_worker(session, base_url, worker_data_dir, worker_env, db_path, timeout=180, wait_blender=True):
+    """
+    Seed the worker's benchmark rows before it can claim, then leave it accepted and enabled (BM-20).
+
+    With ``wait_blender`` the order is disable, accept, wait until the manager shows the worker's
+    Blender as installed, compute the live devices, wait until the worker stores their settings
+    signature, seed, enable: the manager fetches Blender builds only for accepted workers (#497), so
+    waiting for Blender while the worker is pending never ends, and a disabled worker starts no
+    benchmark of its own. The worker reports a Blender only once its extraction is done, so the
+    live devices never come from a half-extracted install. Without ``wait_blender`` the rows are
+    seeded while the worker is pending, then it is accepted.
+
+    Ties the seed and the Accept to this worker only, never to "a pending
+    row": the worker's own ``worker_uuid`` comes from its ``config.json``,
+    the row with that uuid gives the ``id`` to seed and the ``verify_code``
+    to accept with (a re-enrollment in between changes the code and Accept
+    answers 409). The devices come from the worker's own
+    ``benchmark.due.live_devices()``, run once its Blender is reported installed
+    (the card list needs it; ``wait_blender=False`` for a harness whose worker
+    gets no Blender). No answer that lets the worker claim comes before the
+    seed committed, so no device is ever due.
+
+    Returns:
+        dict: The accepted worker row (the Enable answer, or the Accept answer without ``wait_blender``).
+    """
+    # Imported here: ``enrollment_helpers`` imports ``process_manager``, which imports this module.
+    from tests.e2e.enrollment_helpers import resolve_worker_config_path, wait_for_worker_config
+    config = wait_for_worker_config(resolve_worker_config_path(worker_data_dir), timeout=timeout)
+    worker_uuid = config.get("worker_uuid") or (config.get("worker") or {}).get("worker_uuid")
+    assert worker_uuid, f"the worker's config.json holds no worker_uuid: {sorted(config)}"
+    deadline = time.monotonic() + timeout
+    row = None
+    while row is None and time.monotonic() < deadline:
+        resp = session.get(f"{base_url}/api/heartbeat/", timeout=10)
+        resp.raise_for_status()
+        row = next((w for w in resp.json() if w["uuid"] == worker_uuid), None)
+        if row is None:
+            time.sleep(1)
+    assert row is not None, f"no worker row with uuid {worker_uuid} within {timeout}s"
+    assert row["approval"] == "pending", f"worker {worker_uuid} is {row['approval']}, not pending"
+    if not wait_blender:
+        benchmark_seed.seed_benchmarks(db_path, row["id"], benchmark_seed.live_devices(worker_env))
+        return _accept(session, base_url, row)
+    # The manager fetches Blender only for an accepted worker (#497), so the worker must be accepted
+    # before its Blender can arrive. Disabled first: a disabled worker polls nothing and starts no
+    # benchmark (the benchmark pump runs after the polling gate), so the seed is in before it could.
+    _post_action(session, base_url, worker_uuid, "disable")
+    _accept(session, base_url, row)
+    benchmark_seed.wait_for_reported_blender(session, base_url, worker_uuid)
+    devices = benchmark_seed.live_devices(worker_env)
+    benchmark_seed.wait_for_worker_signature(db_path, row["id"], devices)
+    benchmark_seed.seed_benchmarks(db_path, row["id"], devices)
+    enabled = _post_action(session, base_url, worker_uuid, "enable")
+    assert enabled["approval"] == "accepted" and not enabled["disabled"], enabled
+    return enabled
+
+
+def _post_action(session, base_url, worker_uuid, action):
+    """POST an admin action (``disable``/``enable``) for the worker; return the worker row."""
+    answer = session.post(f"{base_url}/api/heartbeat/{worker_uuid}/{action}/", timeout=10)
+    assert answer.status_code == 200, f"{action} of worker {worker_uuid} failed: {answer.status_code} {answer.text}"
+    return answer.json()
+
+
+def _accept(session, base_url, row):
+    """Accept the pending worker ``row`` with its verify code; return the accepted row."""
+    answer = session.post(
+        f"{base_url}/api/heartbeat/{row['uuid']}/accept/", timeout=10, json={"verify_code": row["verify_code"]},
+    )
+    assert answer.status_code == 200, f"Accepting worker {row['uuid']} failed: {answer.status_code} {answer.text}"
+    assert answer.json()["approval"] == "accepted", answer.text
+    return answer.json()

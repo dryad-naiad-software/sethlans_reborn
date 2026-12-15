@@ -18,6 +18,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from tests._ffmpeg_processes import fresh_ffmpeg_processes  # noqa: F401 - autouse, VO-ENC-9
+from tests._benchmark_gate_open import _open_benchmark_gate  # noqa: F401 - autouse, BM-18
 from .scene_helpers import csrf_client, scene_roots  # noqa: F401 - Blender scenes fixtures
 from .client_token_helpers import fresh_client_limiters, pairing_clock  # noqa: F401 - Blender add-on BA-MGR fixtures
 from workers import enrollment_key

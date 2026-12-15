@@ -212,7 +212,8 @@ FAILED_UPLOADS_DIR = _DATA_DIR / 'failed_uploads'
 
 # Paths to test .blend files used in the end-to-end test suite.
 TEST_BLEND_FILE_PATH = REPO_ROOT / 'tests' / 'assets' / 'test_scene.blend'
-BENCHMARK_BLEND_FILE_PATH = REPO_ROOT / 'tests' / 'assets' / 'bmw27.blend'
+# The packaged benchmark scene (BM-11), found beside the package in source and frozen runs alike.
+BENCHMARK_BLEND_FILE_PATH = WORKER_AGENT_DIR / 'benchmark' / 'bmw27.blend'
 ANIMATION_BLEND_FILE_PATH = REPO_ROOT / 'tests' / 'assets' / 'animation.blend'
 
 

@@ -37,8 +37,9 @@ from tests.e2e.process_manager import (
     start_manager,
     start_worker,
     wait_for_manager,
-    wait_for_worker,
 )
+from tests.e2e.benchmark_seed import assert_seed_untouched
+from tests.e2e.worker_process import accept_seeded_worker
 from tests.e2e.tree_cleanup import remove_tree
 
 logger = logging.getLogger(__name__)
@@ -61,6 +62,7 @@ class TestRobustness:
     worker_proc = None
     manager_env = None
     temp_dir = None
+    seeded_worker_id = None  # the worker row whose benchmark rows were seeded (BM-20)
 
     @classmethod
     def setup_class(cls):
@@ -108,7 +110,9 @@ class TestRobustness:
         )
 
         cls.worker_proc = start_worker(cls.worker_env)
-        wait_for_worker(cls.session, cls.base_url, timeout=180)
+        cls.seeded_worker_id = accept_seeded_worker(
+            cls.session, cls.base_url, cls.worker_data_dir, cls.worker_env, cls.db_path,
+        )["id"]
 
         # Create project and upload asset.
         resp = cls.session.post(
@@ -156,8 +160,12 @@ class TestRobustness:
                     if cls.manager_env is not None:
                         blender_cache.save(cls.manager_env)
                 finally:
-                    if cls.temp_dir is not None:
-                        remove_tree(cls.temp_dir)
+                    try:
+                        if cls.seeded_worker_id is not None:  # BM-20: the worker ran no benchmark of its own
+                            assert_seed_untouched(cls.db_path, cls.seeded_worker_id)
+                    finally:
+                        if cls.temp_dir is not None:
+                            remove_tree(cls.temp_dir)
 
     def _submit_job(self, name):
         """Helper to submit a simple CPU render job."""

@@ -20,6 +20,7 @@ from drf_spectacular.utils import inline_serializer
 from rest_framework import serializers
 
 from ..constants_worker import WorkerNameRequestResult
+from ..models import BenchmarkStatus
 from ..serializers import WorkerAnswerSerializer
 from ..serializers.worker_card_schemas import CardChoiceRequestField
 
@@ -37,6 +38,18 @@ _RequiredBlenderVersionItem = inline_serializer(
         "version": serializers.CharField(
             help_text="Resolved patch version, e.g. '4.2.3'.",
         ),
+    },
+)
+
+
+# Item shape for ``benchmarks``: the worker's stored rows, as the worker matches them against its devices.
+_BenchmarkItem = inline_serializer(
+    name="WorkerBenchmarkRow",
+    fields={
+        "device_key": serializers.CharField(help_text="'cpu' or a card key."),
+        "identity": serializers.CharField(help_text="The card kind, or the CPU name, the run measured."),
+        "settings_sig": serializers.CharField(help_text="The compute settings signature of the run."),
+        "status": serializers.ChoiceField(choices=BenchmarkStatus.choices),
     },
 )
 
@@ -78,6 +91,21 @@ class WorkerHeartbeatResponseSerializer(WorkerAnswerSerializer):
         ),
         required=False,
     )
+    benchmarks = serializers.ListField(
+        child=_BenchmarkItem,
+        help_text=(
+            "The worker's stored benchmark rows (BM-14).  The worker matches them against its live "
+            "devices to decide which are due.  Absent while the worker is waiting for approval."
+        ),
+        required=False,
+    )
+    benchmark_epoch = serializers.IntegerField(
+        help_text=(
+            "The count a \"Run again\" raises (BM-15); a benchmark report carries the value of the answer "
+            "its run started from.  Absent while the worker is waiting for approval."
+        ),
+        required=False,
+    )
     dismissed_card_alerts = serializers.ListField(
         child=serializers.CharField(),
         help_text=(
@@ -114,6 +142,8 @@ class WorkerHeartbeatResponseSerializer(WorkerAnswerSerializer):
         # serializer's output for every other consumer.
         fields = list(WorkerAnswerSerializer.Meta.fields) + [
             "required_blender_versions",
+            "benchmarks",
+            "benchmark_epoch",
             "dismissed_card_alerts",
             "name_request_result",
         ]

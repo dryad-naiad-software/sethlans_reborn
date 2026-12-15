@@ -37,6 +37,7 @@ from ..services.row_locks import lock_own_rows
 from ..services.worker_alerts import raise_worker_alert
 from ..services.worker_names import name_key
 from ..worker_states import eligible_q
+from .heartbeat_benchmark import apply_benchmark_sig
 
 logger = logging.getLogger(__name__)
 
@@ -82,16 +83,17 @@ def save_reported_fields(worker, update_fields):
         raise
 
 
-def apply_reported_state(worker, data):
-    """Set the reported ``hold`` and ``hostname`` on the bound row; return the fields to save.
+def apply_reported_state(worker, data, registration=False):
+    """Set the reported ``hold``, ``hostname`` and benchmark settings signature; return the fields to save.
 
     ``hold`` absent or unknown is stored null (WM-PA-2).  The hostname was
     checked by ``bind_heartbeat_caller`` and is only information (WM-NM-2).
+    The signature is BM-19's; it is optional on the registration heartbeat.
     """
     hold = data.get('hold')
     worker.hold = hold if isinstance(hold, str) and hold in _HOLDS else None
     worker.hostname = data['hostname']
-    return ['hold', 'hostname']
+    return ['hold', 'hostname', *apply_benchmark_sig(worker, data, registration)]
 
 
 def clear_offline(worker):

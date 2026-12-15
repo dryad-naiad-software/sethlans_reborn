@@ -207,6 +207,11 @@ class Worker(models.Model):
     # True for the row the manager's own first start made or matched for the local worker.
     set_up_with_manager = models.BooleanField(default=False, editable=False)
 
+    # Blender benchmark (BM-15, BM-19): the live compute settings signature the worker reports in each
+    # heartbeat ('' until it does), and the counter a "Run again" raises.
+    benchmark_settings_sig = models.CharField(max_length=64, blank=True, default='', editable=False)
+    benchmark_epoch = models.PositiveIntegerField(default=0, editable=False)
+
     def has_blender_version(self, version_str):
         """Check if this worker has a specific Blender version installed."""
         blender_list = (self.available_tools or {}).get('blender', [])

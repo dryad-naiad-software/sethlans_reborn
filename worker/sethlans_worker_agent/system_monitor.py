@@ -21,7 +21,7 @@ from sethlans_worker_agent import config
 from sethlans_worker_agent import api_handler
 from sethlans_worker_agent import blender_wait, boot_id, unreal_bridge
 from sethlans_worker_agent import version_sync
-from sethlans_worker_agent.identity import heartbeat as identity_heartbeat
+from sethlans_worker_agent import heartbeat_hooks
 from sethlans_worker_agent.cards import choice as card_choice
 from sethlans_worker_agent.cards import payload as card_payload
 from sethlans_worker_agent.cards import remote as card_remote
@@ -211,7 +211,7 @@ def register_with_manager(hold=None):
     payload['hold'] = hold  # WM-PA-2: a worker that starts paused is held from its first report
     _add_unreal_payload(payload)
     card_payload.add_to(payload)  # FR-CR-1; display data only, never raises
-    identity_heartbeat.add_to(payload, registration=True)  # WM-ID-4 machine id, WM-NM-5 name request; never raises
+    heartbeat_hooks.add_to(payload, registration=True)  # WM-ID-4 machine id, WM-NM-5 name request; never raises
 
     logger.info("Using existing API token for registration heartbeat.")
     response_data = api_handler.send_authenticated_heartbeat(payload)
@@ -225,7 +225,7 @@ def register_with_manager(hold=None):
         return None
 
     logger.info(f"Heartbeat successful. Worker is registered as ID: {WORKER_ID}")
-    identity_heartbeat.handle_answer(response_data)  # the row's uuid and name, the name request's result
+    heartbeat_hooks.handle_answer(response_data)  # the row's uuid and name, the name request's result; BM-3 rows
     _note_reported(payload, answered=True)
 
     card_choice.apply_manager_dismissals(response_data)  # FR-CR-6, from this authenticated answer only
@@ -276,12 +276,12 @@ def send_heartbeat(is_busy=False, active_jobs=None, hold=None):
     _add_unreal_payload(payload)
     _add_active_job_ids(payload)
     card_payload.add_to(payload)
-    identity_heartbeat.add_to(payload)  # the pending name request (WM-NM-5)
+    heartbeat_hooks.add_to(payload)  # the pending name request (WM-NM-5), BM-19
 
     response_data = api_handler.send_authenticated_heartbeat(payload)
     _note_reported(payload, answered=bool(response_data))  # before version sync installs anything
     if response_data:
-        identity_heartbeat.handle_answer(response_data)
+        heartbeat_hooks.handle_answer(response_data)
         card_choice.apply_manager_dismissals(response_data)
         ready = _process_heartbeat_versions(
             response_data, is_busy=is_busy,

@@ -78,6 +78,8 @@ NEW_KEYS_BY_KIND = {
         # Worker management WM-ST-5, WM-ID-5: approval, disable, hold and identity state.
         'uuid', 'name', 'approval', 'accepted_at', 'accepted_by', 'disabled', 'disabled_at', 'disabled_by',
         'offline_since', 'hold', 'first_seen', 'enroll_ip', 'verify_code',
+        # Job assignment BM-14: an accepted worker's benchmark rows and run-again epoch.
+        'benchmarks', 'benchmark_epoch',
     }),
 }
 # ``name`` is new on the worker, but projects, assets and jobs always had one: it is stripped per kind

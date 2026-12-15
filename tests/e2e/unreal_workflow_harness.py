@@ -60,8 +60,8 @@ from tests.e2e.process_manager import (
     start_manager,
     start_worker,
     wait_for_manager,
-    wait_for_worker,
 )
+from tests.e2e.worker_process import accept_seeded_worker
 
 logger = logging.getLogger(__name__)
 
@@ -217,11 +217,10 @@ class UnrealWorkflowHarness(CoreWorkflowsHarness):
         cls.test_secrets = generate_secrets()
         media_root = cls.temp_dir / "media"
         media_root.mkdir(parents=True, exist_ok=True)
+        cls.db_path = cls.temp_dir / "test_e2e_db.sqlite3"
         cls.manager_env = build_manager_env(
-            cls.temp_dir / "test_e2e_db.sqlite3", media_root,
-            cls.test_secrets["enrollment_key"],
-            cls.test_secrets["secret_key"],
-            cls.port,
+            cls.db_path, media_root, cls.test_secrets["enrollment_key"],
+            cls.test_secrets["secret_key"], cls.port,
         )
         setup_database(cls.manager_env)
         cls.manager_proc = start_manager(cls.manager_env, cls.port)
@@ -253,7 +252,8 @@ class UnrealWorkflowHarness(CoreWorkflowsHarness):
             **cls.compute_env,
         })
         cls.worker_proc = start_worker(worker_env)
-        wait_for_worker(cls.session, cls.base_url, timeout=180)
+        cls.seeded_worker_id = accept_seeded_worker(cls.session, cls.base_url, cls.temp_dir / "worker_data",
+                                                    worker_env, cls.db_path, wait_blender=False)["id"]
         cls.worker_data = wait_for_unreal_worker(
             cls.session, cls.base_url, cls.share,
         )

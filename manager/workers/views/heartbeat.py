@@ -19,7 +19,7 @@ See ``enroll.py`` for the enrollment flow and
 
 import logging
 
-from django.db import DatabaseError, models, transaction
+from django.db import DatabaseError, transaction
 from django.db.models import Exists, OuterRef
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema, extend_schema_view
@@ -29,7 +29,7 @@ from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 
 from ..constants_worker import WorkerApproval
-from ..models import SupportedBlenderVersion, Worker
+from ..models import Worker
 from ..permissions import HeartbeatViewSetPermission
 from ..session_auth import BrowserSessionAuthentication
 from ..serializers import WorkerAnswerSerializer, WorkerSerializer
@@ -39,8 +39,10 @@ from ..services.machine_tests import ensure_for_worker
 from ..services import worker_reconcile
 from ..services.blender_cache import runner as blender_cache_runner
 from . import heartbeat_card_sync
+from .benchmark_actions import WorkerBenchmarkActionsMixin
 from .card_actions import WorkerCardActionsMixin
 from .heartbeat_auth import bind_heartbeat_caller
+from .heartbeat_benchmark import accepted_answer_fields
 from .heartbeat_cards import apply_card_report
 from .heartbeat_schema import WorkerHeartbeatResponseSerializer
 from .heartbeat_worker_state import (
@@ -93,6 +95,7 @@ class WorkerHeartbeatViewSet(
     WorkerYieldActionsMixin,
     WorkerTokenActionsMixin,
     WorkerCardActionsMixin,
+    WorkerBenchmarkActionsMixin,
     viewsets.ViewSet,
 ):
     """Worker heartbeats and admin token management.
@@ -172,12 +175,7 @@ class WorkerHeartbeatViewSet(
             result['name_request_result'] = name_result
         result.update(heartbeat_card_sync.sync(worker, request.data))  # after the handler's save (D24)
         transaction.on_commit(lambda: ensure_for_worker(worker.pk, worker=worker), robust=True)  # memory tests D16
-        if worker.approval == WorkerApproval.ACCEPTED:  # a pending worker gets none (#496)
-            result['required_blender_versions'] = list(
-                SupportedBlenderVersion.objects.values(
-                    'series', version=models.F('resolved_version'),
-                )
-            )
+        result.update(accepted_answer_fields(worker))  # an accepted worker only (#496, BM-14)
         return Response(result, status=status.HTTP_200_OK)
 
     def _handle_full_registration(self, request, worker):
@@ -212,7 +210,7 @@ class WorkerHeartbeatViewSet(
             'ip_address', 'os', 'available_tools', 'last_seen',
             'ui_url', 'cpu_name', 'gpu_name', 'status',
             'ui_cert_fingerprint', 'blender_platform',
-        ] + apply_reported_state(worker, request.data)
+        ] + apply_reported_state(worker, request.data, registration=True)
             + apply_unreal_registration(worker, request.data) + apply_card_report(worker, request.data))
         clear_offline(worker)
         # The wanted builds count accepted workers only; Accept wakes the runner for a pending one (#497).

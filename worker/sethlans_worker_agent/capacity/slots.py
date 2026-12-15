@@ -17,7 +17,7 @@ import logging
 import threading
 from typing import Dict, Iterable, Optional, Set, Tuple
 
-from sethlans_worker_agent.capacity import rebuild, unreal_hold
+from sethlans_worker_agent.capacity import bench_gate, rebuild, unreal_hold
 from sethlans_worker_agent.capacity.profile import (
     CapacityProfile,
     SlotReservation,
@@ -40,6 +40,7 @@ class WorkerCapacity:
         self._cpu_slot_job_id: Optional[int] = None
         self._unreal_jobs: Dict[int, str] = {}  # Unreal owner -> the one card key it holds (unreal_hold.py)
         self._shared: Set[int] = set()  # owners that saw another reservation held (D10)
+        self._cleared: Tuple[Optional[str], frozenset] = (None, frozenset())  # BM-10: (settings sig, device keys)
 
     @property
     def profile(self) -> CapacityProfile:
@@ -53,15 +54,17 @@ class WorkerCapacity:
         """True when a GPU slot is free; counts only held keys of cards in the profile (FR-CL-3).
 
         Never while a rebuild is pending (FR-CL-4); ``rebuild._lock`` is
-        taken inside this lock, which the lock order allows.
+        taken inside this lock, which the lock order allows. Only cleared cards count (BM-10): a split
+        slot is free when a cleared card is free, the combined slot when every card is cleared and free.
         """
         profile = self._profile
         if profile.gpu_slot_count == 0 or rebuild.pending():
             return False
-        held = [key for key in profile.card_keys if key in self._gpu_assignments]
+        cleared = bench_gate.cleared_locked(self)
+        keys = profile.card_keys
         if profile.gpu_mode == "combined":
-            return not held
-        return len(held) < profile.gpu_slot_count
+            return all(key in cleared and key not in self._gpu_assignments for key in keys)
+        return any(key in cleared and key not in self._gpu_assignments for key in keys)
 
     def is_full(self) -> bool:
         """True if no slot is available for any device preference.
@@ -74,8 +77,9 @@ class WorkerCapacity:
             return not self._gpu_free_locked() and not self._cpu_free_locked()
 
     def _cpu_free_locked(self) -> bool:
-        """The CPU slot is free: it exists, nobody holds it and no Unreal job runs (D2)."""
+        """The CPU slot is free: it exists, has passed its benchmark, nobody holds it and no Unreal job holds a card."""
         return (self._profile.cpu_slot_count > 0 and self._cpu_slot_job_id is None
+                and 'cpu' in bench_gate.cleared_locked(self)
                 and not unreal_hold.cpu_taken_by_unreal_locked(self))
 
     def free_device_prefs(self) -> list:
@@ -96,14 +100,15 @@ class WorkerCapacity:
         """Mark card keys for ``job_id``. Caller must already hold self._lock.
 
         Split mode marks the first free card in use (address order); combined
-        mode marks every card in use at once. Returns the marked keys, or
-        None when no GPU slot is free.
+        mode marks every card in use at once. Only cleared cards are taken (BM-10).
+        Returns the marked keys, or None when no GPU slot is free.
         """
         if not self._gpu_free_locked():
             return None
         keys = self._profile.card_keys
         if self._profile.gpu_mode != "combined":
-            keys = next(((key,) for key in keys if key not in self._gpu_assignments), ())
+            cleared = bench_gate.cleared_locked(self)
+            keys = next(((key,) for key in keys if key not in self._gpu_assignments and key in cleared), ())
         for key in keys:
             self._gpu_assignments[key] = job_id
         return keys or None
@@ -133,6 +138,10 @@ class WorkerCapacity:
                 unreal_hold.mark_shared_locked(self, job_id)
                 return SlotReservation(job_id=job_id, device_used='CPU', problem=profile.problem)
         return None
+
+    def set_cleared(self, sig: str, keys: Iterable[str]) -> None:
+        """The devices the latest heartbeat answer clears, for the settings signature ``sig`` (BM-10); see bench_gate.py."""
+        bench_gate.set_cleared(self, sig, keys)
 
     def reserve_unreal_card(self, job_id: int, key) -> Optional[SlotReservation]:
         """Hold one card for an Unreal job, by PCI address (FR-PC-CAP-1); see unreal_hold.py."""
