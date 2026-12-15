@@ -1,0 +1,122 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+
+"""
+Benchmark rows for e2e workers (BM-20).
+
+A worker that has no stored benchmark row for a live device runs the real
+benchmark before its first claim (BM-5). The e2e harness does not want that
+in every test, so it writes the rows itself while the worker is still
+pending (``worker_process.accept_seeded_worker``): the rows are in the
+database before the first heartbeat answer that lets the worker claim.
+
+The rows carry ``backend = 'SEED'``. A worker that finds its identity or
+settings signature different from the seeded one runs its own benchmark and
+replaces the row; :func:`assert_seed_untouched` fails the test loudly then.
+"""
+
+import contextlib
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+from sethlans_worker_agent.platform_utils import get_executable_path_for_blender
+
+from tests.e2e.env_config import REPO_ROOT
+from tests.e2e.scratch_home import worker_identity_dir
+
+SEED_BACKEND = "SEED"
+LIVE_DEVICES_MARKER = "SETHLANS_LIVE_DEVICES="
+LIVE_DEVICES_TIMEOUT_S = 180
+BLENDER_INSTALL_WAIT_S = 1200  # a cold worker gets Blender from the manager, which fetches it first
+_LIVE_DEVICES_CODE = (
+    "import json\n"
+    "from sethlans_worker_agent.benchmark import due\n"
+    f"print({LIVE_DEVICES_MARKER!r} + json.dumps(due.live_devices()))\n"
+)
+
+
+def _connect(db_path):
+    return sqlite3.connect(str(db_path), timeout=30, isolation_level=None)
+
+
+def default_blender_version(db_path):
+    """The ``resolved_version`` of the manager's default Blender series."""
+    with contextlib.closing(_connect(db_path)) as db:
+        row = db.execute(
+            "SELECT resolved_version FROM workers_supportedblenderversion WHERE is_default = 1").fetchone()
+    assert row and row[0], "the manager has no default Blender version to stamp the seeded rows with"
+    return row[0]
+
+
+def seed_benchmarks(db_path, worker_id, devices):
+    """Write one ``done`` row per live device for the worker with ``worker_id`` (BM-20).
+
+    ``devices`` is the list ``due.live_devices()`` returns. The Worker row is
+    checked by ``id`` and the rows are plain INSERTs in one ``BEGIN IMMEDIATE``
+    transaction (a second seed of the same device fails, never replaces).
+    """
+    version = default_blender_version(db_path)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S.%f")
+    with contextlib.closing(_connect(db_path)) as db:
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            found = db.execute("SELECT 1 FROM workers_worker WHERE id = ?", (worker_id,)).fetchone()
+            assert found, f"no Worker row with id {worker_id} to seed"
+            for device in devices:
+                assert device["identity"], f"device {device['device_key']} has no identity to seed"
+                db.execute(
+                    "INSERT INTO workers_devicebenchmark (worker_id, device_key, identity, settings_sig, backend,"
+                    " status, seconds, threads, blender_version, error, measured_at)"
+                    " VALUES (?, ?, ?, ?, ?, 'done', 1.0, ?, ?, '', ?)",
+                    (worker_id, device["device_key"], device["identity"], device["settings_sig"], SEED_BACKEND,
+                     1 if device["device_key"] == "cpu" else None, version, now))
+            db.execute("COMMIT")
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise
+
+
+def assert_seed_untouched(db_path, worker_id):
+    """Teardown check: every row of the worker still has ``backend = 'SEED'`` (and there is at least one)."""
+    with contextlib.closing(_connect(db_path)) as db:
+        rows = db.execute(
+            "SELECT device_key, backend FROM workers_devicebenchmark WHERE worker_id = ?", (worker_id,)).fetchall()
+    assert rows, f"worker {worker_id} has no benchmark rows: the seed is gone"
+    changed = [(key, backend) for key, backend in rows if backend != SEED_BACKEND]
+    assert not changed, (
+        f"worker {worker_id} replaced seeded benchmark rows {changed}: it ran its own benchmark, so its live "
+        f"identity or settings signature differs from the seeded one")
+
+
+def wait_for_blender_install(worker_data_dir, timeout=BLENDER_INSTALL_WAIT_S):
+    """Wait until the worker has a Blender with an executable; the card list needs it (BM-2)."""
+    tools = worker_identity_dir(worker_data_dir) / "tools" / "blender"
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for install in sorted(tools.glob("blender-*")) if tools.is_dir() else ():
+            if Path(get_executable_path_for_blender(tools, install.name)).is_file():
+                return
+        time.sleep(3)
+    raise AssertionError(f"the worker installed no Blender under {tools} within {timeout} s")
+
+
+def live_devices(worker_env):
+    """The worker's own ``due.live_devices()``, run in a child with the worker's environment and hardware."""
+    env = dict(worker_env)
+    paths = [str(REPO_ROOT), str(REPO_ROOT / "worker")]
+    if env.get("PYTHONPATH"):
+        paths.append(env["PYTHONPATH"])
+    env["PYTHONPATH"] = os.pathsep.join(paths)
+    run = subprocess.run([sys.executable, "-c", _LIVE_DEVICES_CODE], env=env, capture_output=True, text=True,
+                         errors="replace", timeout=LIVE_DEVICES_TIMEOUT_S)
+    lines = [line for line in run.stdout.splitlines() if line.startswith(LIVE_DEVICES_MARKER)]
+    assert run.returncode == 0 and lines, (
+        f"live_devices() failed (exit {run.returncode}):\n{run.stdout[-3000:]}\n{run.stderr[-3000:]}")
+    return json.loads(lines[-1][len(LIVE_DEVICES_MARKER):])

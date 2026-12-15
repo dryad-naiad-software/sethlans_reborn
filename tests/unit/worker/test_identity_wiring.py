@@ -31,7 +31,7 @@ def monitor(mocker):
     mocker.patch.object(system_monitor.version_sync, 'sync_versions', return_value=True)
     answer = {'id': 11, 'uuid': UUID, 'name': 'Studio'}
     mocker.patch.object(system_monitor.api_handler, 'send_authenticated_heartbeat', return_value=answer)
-    identity = mocker.patch.object(system_monitor, 'identity_heartbeat')
+    identity = mocker.patch.object(system_monitor, "heartbeat_hooks")
     identity.answer = answer
     yield identity
     system_monitor.WORKER_ID, system_monitor._versions_ready = saved

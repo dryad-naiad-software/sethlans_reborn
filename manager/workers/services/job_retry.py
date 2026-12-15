@@ -22,8 +22,9 @@ stored as sent.
 job.  ``available=True`` (the moment of the failure) also needs it online
 and not held; ``available=False`` (the sweep: a retry already queued keeps waiting for a machine that is
 only offline or held) drops both.
-An Unreal job also needs a pair of that worker whose current record of the
-job's key is not ``does_not_fit`` and not ``failed``.
+A Blender job also needs the worker to hold a current ``done`` benchmark row of a device the job's
+``render_device`` can use (BM-18).  An Unreal job also needs a pair of that worker whose current
+record of the job's key is not ``does_not_fit`` and not ``failed``.
 
 **Locks:** Job rows first, then the Worker rows (:func:`lock_workers`) for an
 Unreal job; the project branch takes no Worker lock.
@@ -39,6 +40,7 @@ from ..models import FailureKind, JobFailure, JobStatus, UnrealMeasurement, Work
 from ..models.job_failures import MAX_ERROR_LENGTH
 from ..renderers.unreal_machine import DOES_NOT_FIT, FAILED, pair_state_case
 from ..worker_states import available_q, eligible_q
+from . import benchmark_gate
 from .machine_tests import pairs_of
 from .sethlans_share import configured_share
 from .worker_locks import lock_workers
@@ -135,6 +137,16 @@ def _unreal_survivors(jobs, workers, failed):
     return found
 
 
+def _blender_survivors(jobs, workers, failed):
+    """The ids of Blender ``jobs`` that a worker outside ``failed[job]`` with a passed device can still take.
+
+    BM-18's term: the worker must hold a current ``done`` benchmark row of a device the job's
+    ``render_device`` can use; one query for every candidate worker.  No Worker lock is taken.
+    """
+    cleared = benchmark_gate.cleared_by_render_device(workers, {job.render_device for job in jobs})
+    return {job.pk for job in jobs if cleared[job.render_device] - failed.get(job.pk, set())}
+
+
 def _survivors(jobs, available, within=None):
     """The ids of ``jobs`` that still have another machine (RT-5): one query per term for the whole batch."""
     if not jobs:
@@ -150,8 +162,7 @@ def _survivors(jobs, available, within=None):
     blender = [job for job in jobs if job.renderer != Renderer.UNREAL]
     found = _unreal_survivors(unreal, list(workers), failed) if unreal else set()
     if blender:
-        pks = set(workers.values_list('pk', flat=True))
-        found |= {job.pk for job in blender if pks - failed.get(job.pk, set())}
+        found |= _blender_survivors(blender, list(workers), failed)
     return found
 
 

@@ -131,6 +131,21 @@ def _validate_ui_cert_fingerprint(raw_value):
     return raw_value
 
 
+def validate_settings_sig(raw_value):
+    """Return the reported benchmark settings signature (64 lowercase hex), else ``''`` with a WARNING (BM-19).
+
+    Never an error: a refused heartbeat would stop ``last_seen``.  A blank value makes no benchmark row
+    current.
+    """
+    if isinstance(raw_value, str) and re.fullmatch(r'[0-9a-f]{64}', raw_value):
+        return raw_value
+    logger.warning(
+        "Worker reported no valid benchmark_settings_sig (%r); storing ''.",
+        raw_value[:80] if isinstance(raw_value, str) else type(raw_value).__name__,
+    )
+    return ''
+
+
 def _validate_blender_platform(raw_value):
     """Return the reported Blender platform id if it is one of the six, else ``''`` with a WARNING (BS-MGR-1)."""
     if is_platform_id(raw_value):

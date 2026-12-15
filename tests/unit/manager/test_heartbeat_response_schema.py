@@ -110,14 +110,16 @@ class TestHeartbeatResponseSerializerSmoke:
         assert 'manager_setup_complete' not in fields
 
     def test_extra_fields_are_exactly_the_heartbeat_additions(self):
-        """Beyond WorkerSerializer the envelope adds exactly these three (WM-ST-5)."""
+        """Beyond WorkerSerializer the envelope adds exactly these fields (WM-ST-5, BM-14)."""
         from workers.serializers import WorkerSerializer
 
         extra = (
             set(WorkerHeartbeatResponseSerializer().fields)
             - set(WorkerSerializer().fields)
         )
-        assert extra == {'required_blender_versions', 'dismissed_card_alerts', 'name_request_result'}
+        assert extra == {
+            'required_blender_versions', 'benchmarks', 'benchmark_epoch', 'dismissed_card_alerts', 'name_request_result',
+        }
 
     def test_serializer_does_not_document_a_token(self):
         """The heartbeat response never carries an API token (#215)."""

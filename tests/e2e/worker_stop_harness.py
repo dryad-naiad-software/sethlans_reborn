@@ -45,8 +45,9 @@ from tests.e2e.process_manager import (
     start_manager,
     start_worker,
     wait_for_manager,
-    wait_for_worker,
 )
+from tests.e2e.benchmark_seed import assert_seed_untouched
+from tests.e2e.worker_process import accept_seeded_worker
 from tests.e2e.tree_cleanup import remove_tree
 from tests.e2e.worker_ui_env import enable_worker_ui
 
@@ -115,6 +116,7 @@ class WorkerStopHarness:
     @classmethod
     def setup_class(cls):
         cls.temp_dir = None
+        cls.seeded_worker_id = None  # BM-20
         try:
             cls._start_stack()
         except BaseException:
@@ -159,7 +161,9 @@ class WorkerStopHarness:
         cls.session = manager_session(cls.manager_env)
         admin_login(cls.session, cls.base_url, ADMIN_USERNAME, ADMIN_PASSWORD)
         cls.start_worker_process()
-        wait_for_worker(cls.session, cls.base_url, timeout=180)
+        cls.seeded_worker_id = accept_seeded_worker(
+            cls.session, cls.base_url, worker_data_dir, cls.worker_env, cls.db_path,
+        )["id"]
 
         resp = cls.session.post(
             f"{cls.base_url}/api/projects/", json={"name": "Worker Stop Project"}, timeout=30,
@@ -192,7 +196,11 @@ class WorkerStopHarness:
                 if getattr(cls, "manager_env", None):
                     blender_cache.save(cls.manager_env)
             finally:
-                remove_tree(cls.temp_dir)
+                try:
+                    if cls.seeded_worker_id is not None:  # BM-20: the worker ran no benchmark of its own
+                        assert_seed_untouched(cls.db_path, cls.seeded_worker_id)
+                finally:
+                    remove_tree(cls.temp_dir)
 
     def teardown_method(self, method):
         """Log the tail of every worker log of this class (failure triage)."""

@@ -115,6 +115,19 @@ for _list_file in ('common-passwords.txt.gz', 'LICENSE.txt'):
         raise SystemExit(f"Common-password list file missing: {COMMON_PASSWORDS / _list_file}")
     datas.append((str(COMMON_PASSWORDS / _list_file), 'sethlans_worker_agent/web_ui/common_passwords'))
 
+# Blender benchmark (BM-11): the packaged BMW27 scene, with its REUSE sidecar (CC BY 4.0), and the
+# licence notice in the bundle's licenses/ folder. Without the scene no device could pass its benchmark,
+# so a missing file stops the build.
+BENCHMARK_DIR = WORKER_DIR / 'sethlans_worker_agent' / 'benchmark'
+for _bench_file in ('bmw27.blend', 'bmw27.blend.license'):
+    if not (BENCHMARK_DIR / _bench_file).is_file():
+        raise SystemExit(f"Benchmark scene file missing: {BENCHMARK_DIR / _bench_file}")
+    datas.append((str(BENCHMARK_DIR / _bench_file), 'sethlans_worker_agent/benchmark'))
+_BMW27_LICENSE = SPEC_DIR.parent / 'licenses' / 'bmw27-CC-BY-4.0.txt'
+if not _BMW27_LICENSE.is_file():
+    raise SystemExit(f"Licence notice missing: {_BMW27_LICENSE}")
+datas.append((str(_BMW27_LICENSE), 'licenses'))
+
 # Unreal foundation FR-UE-20: the scripts UE's embedded Python runs (prep,
 # warm-up, and the preset facts, shot helpers and duplicate edits the prep
 # loads by file path). They import ``unreal``, so they are data, never

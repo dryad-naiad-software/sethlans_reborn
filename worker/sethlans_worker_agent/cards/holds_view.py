@@ -24,6 +24,7 @@ Display data only. Holds no lock of its own and keeps no state.
 """
 from typing import Dict, Optional, Tuple
 
+from sethlans_worker_agent.capacity.bench_hold import BENCH_OWNER
 from sethlans_worker_agent.cards.identity import key_address
 
 MAX_JOB_ID = 2 ** 31 - 1
@@ -38,8 +39,11 @@ def checked(job_id, renderer) -> Dict[str, Optional[object]]:
 
 
 def _job_of(owner) -> Optional[int]:
-    """The job id behind an owner key; a retained owner (``-job_id - 1``) maps back to its job."""
-    if not isinstance(owner, int) or isinstance(owner, bool):
+    """The job id behind an owner key; a retained owner (``-job_id - 1``) maps back to its job.
+
+    The benchmark's owner (BM-6) is no job: ``None``, the card shows no job (it is not job 0).
+    """
+    if not isinstance(owner, int) or isinstance(owner, bool) or owner == BENCH_OWNER:
         return None
     return owner if owner > 0 else -owner - 1
 

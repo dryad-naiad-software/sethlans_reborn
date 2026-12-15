@@ -102,8 +102,8 @@ class TestClaimParity:
         (SimpleNamespace(resolved_version='4.5.8'), []),
     ])
     def test_claim_rejection_matches_old_check(self, blender, effective, installed):
-        job = SimpleNamespace(effective_blender_version=effective)
-        worker = SimpleNamespace(has_blender_version=lambda v: v in installed)
+        job = SimpleNamespace(effective_blender_version=effective, render_device='ANY')
+        worker = SimpleNamespace(pk=1, has_blender_version=lambda v: v in installed)  # the benchmark gate is open
         assert blender.claim_rejection(worker, job) == _old_claim_message(job, worker)
 
 

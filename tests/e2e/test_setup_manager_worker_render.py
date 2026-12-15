@@ -25,14 +25,17 @@ from tests.integration.manager.setup_mode.caddy_front import caddy_binary_or_ski
 
 RENDER_HERE = sys.platform.startswith("linux") or os.environ.get("SETHLANS_E2E_SETUP_RENDER") == "1"
 
+# The worker is accepted at once, so there is no window to seed: it runs the real benchmark before its first
+# claim (BM-20; CPU at most 3 min plus about 1 min per card, BM-8; room for three cards).
+BENCHMARK_S = 3 * 60 + 3 * 60
+FRAME_S = 900 + BENCHMARK_S  # a cold worker fetches Blender first, then benchmarks
+WORKER_S = 180
+
 pytestmark = [
-    pytest.mark.timeout(TIMEOUT_S * 2, method="thread"),
+    pytest.mark.timeout(TIMEOUT_S * 2 + BENCHMARK_S, method="thread"),
     pytest.mark.skipif(not RENDER_HERE, reason="the setup render e2e runs on Linux only (owner decision "
                                                "2026-11-29); SETHLANS_E2E_SETUP_RENDER=1 runs it here"),
 ]
-
-FRAME_S = 900  # a cold worker fetches Blender first
-WORKER_S = 180
 
 
 @pytest.fixture

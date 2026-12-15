@@ -1,0 +1,17 @@
+Blender 4.5.17 LTS (hash 000000000000 built 2026-01-01 00:00:00)
+Read blend: "benchmark/bmw27.blend"
+Fra:1 Mem:166.81M (Peak 201.50M) | Time:00:00.27 | Mem:114.74M, Peak:114.74M | Scene, RenderLayer | Updating Images
+Fra:1 Mem:169.21M (Peak 201.50M) | Time:00:00.28 | Mem:117.22M, Peak:117.22M | Scene, RenderLayer | Sample 0/512
+Fra:1 Mem:175.56M (Peak 201.50M) | Time:00:05.63 | Mem:120.19M, Peak:120.19M | Scene, RenderLayer | Sample 512/512
+Fra:1 Mem:175.56M (Peak 201.50M) | Time:00:05.63 | Compositing
+Saved: 'frames/c4.5_0001.png'
+Time: 00:05.75 (Saving: 00:00.08)
+
+Fra:2 Mem:176.60M (Peak 213.30M) | Time:00:00.00 | Mem:120.19M, Peak:120.19M | Scene, RenderLayer | Sample 0/512
+Fra:2 Mem:179.57M (Peak 213.30M) | Time:00:05.38 | Mem:120.19M, Peak:120.19M | Scene, RenderLayer | Sample 512/512
+Fra:2 Mem:179.57M (Peak 213.30M) | Time:00:05.38 | Compositing
+Saved: 'frames/c4.5_0002.png'
+Time: 00:05.49 (Saving: 00:00.08)
+
+
+Blender quit

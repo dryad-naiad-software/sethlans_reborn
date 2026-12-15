@@ -858,6 +858,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/heartbeat/benchmark/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Store the caller's benchmark result of one device (BM-9). */
+        post: operations["heartbeat_benchmark_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/": {
         parameters: {
             query?: never;
@@ -2536,6 +2553,35 @@ export interface components {
             /** Format: uuid */
             project: string;
             readonly project_details: components["schemas"]["Project"];
+        };
+        /** @description The body of one benchmark report (BM-9); OpenAPI and shape checks. */
+        BenchmarkReport: {
+            /** @description 'cpu' or a card key of the caller's report. */
+            device_key: string;
+            /** @description The card identity, or the CPU name. */
+            identity: string;
+            /** @description The compute settings signature of the run's start. */
+            settings_sig: string;
+            /** @description 'CPU', or the card's backend. */
+            backend: string;
+            status: components["schemas"]["WorkerBenchmarkStatusEnum"];
+            /**
+             * Format: double
+             * @description Frame time in the 4096-sample unit; null when failed.
+             */
+            seconds?: number | null;
+            threads?: number | null;
+            blender_version: string;
+            /** @default  */
+            error: string;
+            /** @description The benchmark_epoch of the answer the run started from. */
+            epoch: number;
+        };
+        BenchmarkStale: {
+            error: string;
+        };
+        BenchmarkStored: {
+            stored: boolean;
         };
         BlenderBuildMetadata: {
             version: string;
@@ -4655,6 +4701,21 @@ export interface components {
          * @enum {string}
          */
         WorkerApprovalEnum: "pending" | "accepted";
+        WorkerBenchmarkRow: {
+            /** @description 'cpu' or a card key. */
+            device_key: string;
+            /** @description The card kind, or the CPU name, the run measured. */
+            identity: string;
+            /** @description The compute settings signature of the run. */
+            settings_sig: string;
+            status: components["schemas"]["WorkerBenchmarkStatusEnum"];
+        };
+        /**
+         * @description * `done` - Done
+         *     * `failed` - Failed
+         * @enum {string}
+         */
+        WorkerBenchmarkStatusEnum: "done" | "failed";
         WorkerCard: {
             key?: string;
             name?: string;
@@ -4895,6 +4956,10 @@ export interface components {
             readonly verify_code: string | null;
             /** @description Blender series/versions the manager wants every worker to have installed.  Workers compare this list against their local installations and download missing builds.  Absent while the worker is waiting for approval. */
             required_blender_versions?: components["schemas"]["RequiredBlenderVersion"][];
+            /** @description The worker's stored benchmark rows (BM-14).  The worker matches them against its live devices to decide which are due.  Absent while the worker is waiting for approval. */
+            benchmarks?: components["schemas"]["WorkerBenchmarkRow"][];
+            /** @description The count a "Run again" raises (BM-15); a benchmark report carries the value of the answer its run started from.  Absent while the worker is waiting for approval. */
+            benchmark_epoch?: number;
             /** @description Ids of card alerts an admin dismissed (worker card selection FR-CR-4).  The worker removes these alerts; an unknown id is ignored.  Taken only from this authenticated answer. */
             dismissed_card_alerts: string[];
             /** @description The answer to the worker's name request (WM-NM-6); absent when the heartbeat carried none. */
@@ -6964,6 +7029,49 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    heartbeat_benchmark_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BenchmarkReport"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkStored"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkStale"];
+                };
             };
         };
     };

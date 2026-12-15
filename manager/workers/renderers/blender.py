@@ -186,6 +186,10 @@ class BlenderStrategy(RendererStrategy):
                 "Worker does not have required Blender "
                 f"version {effective.resolved_version} installed."
             )
+        # BM-18: after the version check (a missing version is the more useful message).
+        from ..services.benchmark_gate import NO_BENCHMARKED_DEVICE, has_cleared_device  # services import the registry
+        if not has_cleared_device(worker, job.render_device):
+            return NO_BENCHMARKED_DEVICE
         return None
 
     def routing_note(self, job, context):

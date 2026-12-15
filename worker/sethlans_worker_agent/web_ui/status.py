@@ -15,6 +15,8 @@ convention documented in job_processor.py:
 import logging
 
 from sethlans_worker_agent import config, job_processor, blender_executor
+from sethlans_worker_agent.benchmark import due as benchmark_due
+from sethlans_worker_agent.capacity.bench_hold import BENCH_OWNER
 from sethlans_worker_agent.web_ui import worker_view
 from sethlans_worker_agent.web_ui.auth import is_password_configured
 from sethlans_worker_agent.hardware_detection import (
@@ -32,10 +34,11 @@ def _gpu_allocation_labels(raw):
 
     A negative owner is a slot kept until restart for job ``-owner - 1``,
     whose render process could not be stopped (capacity ``retain_slots``);
-    it is shown under that job's id instead of as a negative number.
+    it is shown under that job's id instead of as a negative number. The
+    benchmark's own owner (BM-6) is shown as "benchmark".
     """
     return {
-        str(k): v if v >= 0 else f"{-v - 1} (held until restart)"
+        str(k): 'benchmark' if v == BENCH_OWNER else v if v >= 0 else f"{-v - 1} (held until restart)"
         for k, v in raw.items()
     }
 
@@ -140,4 +143,5 @@ def get_status_snapshot():
         'gpu_allocation': gpu_allocation,
         'recent_jobs': recent_jobs,
         'tools': tool_versions,
+        'benchmark_parked': benchmark_due.parked_snapshot(),  # BM-3a: devices due but not run, with the reason
     }

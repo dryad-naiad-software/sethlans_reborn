@@ -21,6 +21,7 @@ from sethlans_worker_agent import (
     api_handler, blender_wait, config, hold, job_processor, manager_state, poll_wake, system_monitor,
     version_sync,
 )
+from sethlans_worker_agent.benchmark import pump as benchmark_pump
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +64,15 @@ def _should_skip_polling(hold_now):
         logger.debug("Machine is not idle. Skipping job poll.")
         return config.JOB_POLLING_INTERVAL_SECONDS
     return None
+
+
+def _benchmark_holds_claims(agent):
+    """BM-4, BM-5: start the next due benchmark; True while claims of both renderers must wait."""
+    hold_claims, thread = benchmark_pump.step(agent._shutdown_event)
+    if thread is not None:  # registered like a job thread, so a shutdown waits for it
+        with agent._active_threads_lock:
+            agent._active_threads.append(thread)
+    return hold_claims
 
 
 def _try_register_worker():
@@ -120,6 +130,12 @@ def _run_loop_iteration(worker_id):
     if skip_wait is not None:
         poll_wake.end_burst()
         poll_wake.wait(_loop_wait(skip_wait, is_busy), agent._shutdown_event)
+        return
+
+    if _benchmark_holds_claims(agent):  # a benchmark is due or runs: no claim until the last one is done (BM-5)
+        logger.debug("A benchmark is due or running. Skipping poll.")
+        poll_wake.end_burst()
+        poll_wake.wait(_loop_wait(config.JOB_POLLING_INTERVAL_SECONDS, is_busy), agent._shutdown_event)
         return
 
     # Capacity gate (FR-6). Source of truth is WorkerCapacity.is_full(),

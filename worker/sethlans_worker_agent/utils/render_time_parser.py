@@ -56,3 +56,26 @@ def parse_render_time(stdout_text):
         "summary line in the render output."
     )
     return None
+
+
+_FRAME_TIME_REGEX = re.compile(r"Time: (?:(\d{2}):)?(\d{2}):(\d{2}\.\d{2}) \(Saving: ")
+
+
+def parse_frame_times(stdout_text):
+    """
+    Parses every per-frame ``Time: MM:SS.ss (Saving: ...)`` line of a multi-frame render (BM-7).
+
+    A line counts only with ``Time: `` (with the space), the time and then ``(Saving: ``: Blender 4.5's
+    progress lines carry ``Time:00:05.38`` with no space and are not per-frame lines. Blender 5.x puts a
+    log prefix before the line, which the search skips.
+
+    Returns:
+        list[float]: one time in seconds (hundredths kept) per frame, in output order.
+    """
+    times = []
+    for line in stdout_text.splitlines():
+        match = _FRAME_TIME_REGEX.search(line)
+        if match:
+            hours, minutes, seconds = match.groups()
+            times.append(int(hours or 0) * 3600 + int(minutes) * 60 + float(seconds))
+    return times

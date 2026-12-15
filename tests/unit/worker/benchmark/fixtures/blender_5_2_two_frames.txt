@@ -1,0 +1,14 @@
+00:00.000  blend             | Read blend: "benchmark/bmw27.blend"
+00:01.375  render           | Fra: 1 | Mem: 117M | Sample 0/512
+00:06.531  render           | Fra: 1 | Mem: 120M | Sample 512/512
+00:06.531  render           | Fra: 1 | Compositing
+00:06.641  render           | Saved: 'frames/c5.2_0001.png'
+00:06.641  render           | Time: 00:05.52 (Saving: 00:00.08)
+00:06.641  render           | Rendering frame 2
+00:06.656  render           | Fra: 2 | Mem: 120M | Sample 0/512
+00:11.860  render           | Fra: 2 | Mem: 120M | Sample 512/512
+00:11.860  render           | Fra: 2 | Compositing
+00:11.953  render           | Saved: 'frames/c5.2_0002.png'
+00:11.953  render           | Time: 00:05.30 (Saving: 00:00.08)
+
+Blender quit
