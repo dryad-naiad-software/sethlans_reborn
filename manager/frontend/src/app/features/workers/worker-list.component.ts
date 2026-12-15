@@ -14,6 +14,7 @@ import { WorkerService, Worker } from '../../core/services/worker.service';
 import { WorkerCardsComponent } from './worker-cards.component';
 import { statusLabel } from './worker-status.util';
 import { WorkerActionsComponent } from './worker-actions.component';
+import { WorkerBenchmarksComponent } from './worker-benchmarks.component';
 import { EnrollmentKeyPanelComponent } from './enrollment-key-panel.component';
 import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
 
@@ -23,7 +24,7 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
   imports: [
     CommonModule, MatTableModule, MatButtonModule, MatIconModule,
     MatChipsModule, MatProgressSpinnerModule, WorkerCardsComponent, WorkerActionsComponent,
-    EnrollmentKeyPanelComponent,
+    EnrollmentKeyPanelComponent, WorkerBenchmarksComponent,
   ],
   template: `
     <h1>Workers</h1>
@@ -62,6 +63,7 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
                 Check that this code matches the one shown on the worker before you accept.
               </div>
             }
+            <app-worker-benchmarks [worker]="w" (reload)="reload()" />
           </td>
         </ng-container>
         <ng-container matColumnDef="ip_address">
@@ -218,9 +220,11 @@ export class WorkerListComponent implements OnInit, OnDestroy {
     this.workers = this.workers.map(w => w.id === id ? toRow({ ...w, ...patch }) : w);
   }
 
-  /** Replaces a row with an admin action's answer. */
+  /** Replaces a row with an admin action's answer; keeps the benchmark lines, as the answers carry null for them. */
   applyWorker(answer: Worker): void {
-    this.workers = this.workers.map(w => w.uuid === answer.uuid ? toRow({ ...w, ...answer }) : w);
+    this.workers = this.workers.map(w => w.uuid === answer.uuid
+      ? toRow({ ...w, ...answer, benchmark_display: answer.benchmark_display ?? w.benchmark_display })
+      : w);
   }
 
   removeWorker(uuid: string): void {

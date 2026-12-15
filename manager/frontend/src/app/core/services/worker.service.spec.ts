@@ -105,6 +105,14 @@ describe('WorkerService', () => {
     }
   });
 
+  it('BM-15 POSTs rerun-benchmarks to the worker uuid with an empty body', () => {
+    service.rerunBenchmarks(U).subscribe();
+    const req = httpMock.expectOne(`/api/heartbeat/${U}/rerun-benchmarks/`);
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({});
+    req.flush({ benchmark_epoch: 1 });
+  });
+
   it('POSTs disable and enable to the worker uuid with no body fields', () => {
     for (const action of ['disable', 'enable'] as const) {
       service[action](U).subscribe();

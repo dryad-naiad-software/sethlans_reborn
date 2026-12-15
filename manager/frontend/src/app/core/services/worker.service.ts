@@ -11,6 +11,13 @@ import {
   CardChoiceBody, CardChoiceOutcome, CardChoiceRequest, CardChoiceSendResponse, CardStatus,
   DismissCardAlertResponse,
 } from './worker-cards.model';
+import { components } from '../api-types';
+
+/** The answer of Run again (BM-15). */
+type BenchmarkRerun = components['schemas']['BenchmarkRerun'];
+
+/** One live device of a worker and its current benchmark row (BM-16). */
+export type WorkerBenchmarkItem = components['schemas']['WorkerBenchmarkItem'];
 
 /** The status the manager shows for a worker (WM-ST-5). */
 export type WorkerStatus =
@@ -54,6 +61,8 @@ export interface Worker {
   card_choice_request: CardChoiceRequest | null;
   /** Last outcome the worker reported for a change request; `null` before the first. */
   card_choice_outcome: CardChoiceOutcome | null;
+  /** One item per live device (BM-16); `null` or absent when the answer does not carry it. */
+  benchmark_display?: WorkerBenchmarkItem[] | null;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -119,6 +128,11 @@ export class WorkerService {
 
   enable(workerUuid: string): Observable<Worker> {
     return this.http.post<Worker>(`${this.baseUrl}/${workerUuid}/enable/`, {});
+  }
+
+  /** Run again (BM-15): every device of the worker is benchmarked anew. */
+  rerunBenchmarks(workerUuid: string): Observable<BenchmarkRerun> {
+    return this.http.post<BenchmarkRerun>(`${this.baseUrl}/${workerUuid}/rerun-benchmarks/`, {});
   }
 
   /** Removes the worker; its jobs go back to the queue (204, no body). */

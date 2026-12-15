@@ -23,7 +23,10 @@ from rest_framework.response import Response
 
 from ..models import BenchmarkStatus
 from ..permissions import IsWorker
+from ..serializers.worker_card_schemas import DetailResponse
 from ..services import benchmarks
+from .token_actions import ADMIN_ONLY
+from .worker_lookup import worker_not_found, worker_pk_for
 
 logger = logging.getLogger(__name__)
 
@@ -75,10 +78,11 @@ class BenchmarkReportSerializer(serializers.Serializer):
 
 _StoredResponse = inline_serializer('BenchmarkStored', {'stored': serializers.BooleanField()})
 _StaleResponse = inline_serializer('BenchmarkStale', {'error': serializers.CharField()})
+_RerunResponse = inline_serializer('BenchmarkRerun', {'benchmark_epoch': serializers.IntegerField()})
 
 
 class WorkerBenchmarkActionsMixin:
-    """Mixin providing the benchmark report action for WorkerHeartbeatViewSet."""
+    """Mixin providing the benchmark report and Run again actions for WorkerHeartbeatViewSet."""
 
     @extend_schema(
         tags=['Worker Agent'], request=BenchmarkReportSerializer,
@@ -101,3 +105,17 @@ class WorkerBenchmarkActionsMixin:
             logger.warning("Refused a benchmark report from worker id=%s: %s", worker.pk, refusal.message)
             return Response({"error": refusal.message}, status=status.HTTP_400_BAD_REQUEST)
         return Response({"stored": True}, status=status.HTTP_200_OK)
+
+    @extend_schema(
+        tags=['Management UI'], request=None,
+        responses={200: _RerunResponse, 401: DetailResponse, 403: DetailResponse, 404: DetailResponse},
+    )
+    @action(detail=True, methods=['post'], url_path='rerun-benchmarks', permission_classes=ADMIN_ONLY)
+    def rerun_benchmarks(self, request, uuid=None):
+        """Run again (BM-15): every device of the worker is benchmarked anew on its next pass."""
+        pk = worker_pk_for(uuid)
+        epoch = benchmarks.rerun_benchmarks(pk) if pk is not None else None
+        if epoch is None:
+            return worker_not_found()
+        logger.info("Worker id=%s benchmarks run again by user id=%s", pk, request.user.pk)
+        return Response({"benchmark_epoch": epoch}, status=status.HTTP_200_OK)

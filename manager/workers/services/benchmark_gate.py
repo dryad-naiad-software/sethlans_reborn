@@ -37,7 +37,9 @@ def cleared_by_render_device(workers, render_devices):
     cleared = {render_device: set() for render_device in render_devices}
     for row in rows:
         worker = workers[row.worker_id]
-        live = lives.setdefault(worker.pk, live_devices(worker))
+        if worker.pk not in lives:
+            lives[worker.pk] = live_devices(worker)
+        live = lives[worker.pk]
         if not is_current(row, worker, live):
             continue
         for render_device in cleared:

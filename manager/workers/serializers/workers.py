@@ -15,6 +15,7 @@ from ..constants import WORKER_STALENESS_SECONDS, WorkerStatus
 from ..constants_worker import WorkerApproval, WorkerShownStatus
 from ..models import Worker
 from ..services.verify_code import worker_verify_code
+from .worker_benchmarks import WorkerBenchmarkItemSerializer, display_items
 from .worker_card_schemas import (
     CardChoiceOutcomeField, CardChoiceRequestField, CardStatusField,
     card_alert_dismissals_field,
@@ -95,6 +96,7 @@ class WorkerSerializer(serializers.ModelSerializer):
     card_alert_dismissals = card_alert_dismissals_field()
     card_choice_request = CardChoiceRequestField()
     card_choice_outcome = CardChoiceOutcomeField()
+    benchmark_display = serializers.SerializerMethodField()
 
     class Meta:
         model = Worker
@@ -109,6 +111,7 @@ class WorkerSerializer(serializers.ModelSerializer):
             'blender_platform',
             'approval', 'accepted_at', 'accepted_by', 'disabled', 'disabled_at', 'disabled_by',
             'offline_since', 'hold', 'first_seen', 'enroll_ip', 'verify_code', 'set_up_with_manager',
+            'benchmark_display',
         ]
         read_only_fields = [
             'uuid', 'name', 'hostname', 'approval', 'hold', 'accepted_at', 'disabled_at',
@@ -141,6 +144,12 @@ class WorkerSerializer(serializers.ModelSerializer):
         if obj.status in (WorkerStatus.RENDERING, WorkerStatus.OFFLINE):
             return obj.status
         return WorkerShownStatus.IDLE.value
+
+    @extend_schema_field(WorkerBenchmarkItemSerializer(many=True, allow_null=True))
+    def get_benchmark_display(self, obj):
+        """Return the speed items (BM-16); ``None`` unless the list passes ``farm_speeds`` in the context."""
+        farm_speeds = self.context.get('farm_speeds')
+        return None if farm_speeds is None else display_items(obj, farm_speeds)
 
     def get_verify_code(self, obj) -> str | None:
         """Return the verify code (WM-ID-5); the answer gives the caller's token in the context."""
@@ -177,7 +186,7 @@ class WorkerAnswerSerializer(WorkerSerializer):
     class Meta(WorkerSerializer.Meta):
         fields = [
             name for name in WorkerSerializer.Meta.fields
-            if name not in ('accepted_by', 'disabled_by', 'set_up_with_manager')
+            if name not in ('accepted_by', 'disabled_by', 'set_up_with_manager', 'benchmark_display')
         ]
         read_only_fields = [
             name for name in WorkerSerializer.Meta.read_only_fields if name != 'set_up_with_manager'
