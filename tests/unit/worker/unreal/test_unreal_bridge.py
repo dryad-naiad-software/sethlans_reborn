@@ -96,6 +96,7 @@ class TestImportIsolation:
         expected = {
             'status': 'QUEUED', 'assigned_worker__isnull': 'true',
             'device_prefs': 'GPU,CPU,ANY', 'available_versions': '4.2.1',
+            'free_devices': 'pci:0000:01:00.0,cpu',
         }
         assert self._baseline_params(mocker) == expected
         fail_imports(monkeypatch, target)

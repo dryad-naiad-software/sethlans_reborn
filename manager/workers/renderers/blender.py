@@ -22,6 +22,7 @@ from rest_framework.exceptions import ValidationError
 from ..constants import AssetSourceType, CyclesFeatureSet, RenderEngine, RenderSettings, Renderer
 from ..models import JobStatus, SupportedBlenderVersion
 from .base import RendererStrategy
+from .blender_tail import tail_exclusion_q
 from .unreal_routing import is_worker_request
 
 VERSION_REGEX = re.compile(r'^\d+\.\d+\.\d+$')
@@ -155,7 +156,8 @@ class BlenderStrategy(RendererStrategy):
         BS-MGR-15 (D12): the job's own version, or with none its project's,
         must be one of the reported ``X.Y.Z`` versions, so the poll agrees
         with :meth:`claim_rejection`. A poll without the parameter matches
-        no Blender job. ``worker`` is ignored.
+        no Blender job. A worker poll with ``free_devices`` also leaves out the
+        jobs the tail rule holds (:func:`.blender_tail.tail_exclusion_q`).
         """
         q = Q(renderer=self.renderer)
         param = params.get('available_versions')
@@ -171,13 +173,14 @@ class BlenderStrategy(RendererStrategy):
             if not VERSION_REGEX.match(v):
                 raise ValidationError(f"Invalid version format: {v}")
 
-        return q & (
+        versions_q = q & (
             Q(blender_version__resolved_version__in=versions)
             | Q(
                 blender_version__isnull=True,
                 asset__project__blender_version__resolved_version__in=versions,
             )
         )
+        return versions_q & tail_exclusion_q(params, worker)  # TL-1..TL-6
 
     def claim_rejection(self, worker, job):
         effective = job.effective_blender_version

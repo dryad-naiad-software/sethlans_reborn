@@ -134,6 +134,9 @@ def _build_poll_params(free_prefs, unreal_params=None):
     }
     if free_prefs:
         params['device_prefs'] = ','.join(free_prefs)
+    free_devices = _capacity.free_device_keys() if _capacity is not None else []
+    if free_devices:  # TL-7: cleared free devices, reservation order
+        params['free_devices'] = ','.join(free_devices)
     # Only versions the manager has heard of: its claim check refuses the rest (#400). None at all
     # means no Blender jobs (the manager's poll filter), as while the scene cache is unusable (SC-WK-2).
     reported = system_monitor.reported_blender_versions()

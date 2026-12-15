@@ -7183,6 +7183,8 @@ export interface operations {
                 available_versions?: string;
                 /** @description Comma-separated list of RenderDevice values (CPU, GPU, ANY) to include. Used by workers to filter for jobs matching their currently free slots. Empty or invalid values return HTTP 400. Example: ``device_prefs=GPU,ANY``. */
                 device_prefs?: string;
+                /** @description Worker polls only: the worker's free render devices in the order its reservation would use them, comma-separated, at most 17: ``cpu``, a card key, or the card keys of a combined slot joined by ``+``. Anything else returns HTTP 400. When the device a job would use is more than 2x slower than the fastest available device of its class, a nearly finished Cycles animation or tiled job that started a job recently is left out of the answer. A poll without the parameter holds nothing. The claim does not re-check it. */
+                free_devices?: string;
                 /** @description Which field to use when ordering the results. */
                 ordering?: string;
                 /**
