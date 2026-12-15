@@ -9,6 +9,7 @@ time), so nothing here scales.
 """
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from ..models import DeviceBenchmark, Worker
@@ -87,3 +88,19 @@ def store_report(worker_pk, data):
                 'blender_version': data['blender_version'], 'error': data['error'], 'measured_at': timezone.now(),
             },
         )
+
+
+def rerun_benchmarks(worker_pk):
+    """BM-15 "Run again": make every live device of the worker due; return the new epoch, ``None`` if it is gone.
+
+    One transaction: the Worker row is locked, its ``benchmark_epoch`` goes up by one and its rows are
+    deleted.  A report from a run that started earlier carries the old epoch and is refused (BM-13), so an
+    in-flight result cannot bring back a deleted row.
+    """
+    with transaction.atomic():
+        worker = lock_own_rows(Worker.objects).filter(pk=worker_pk).first()
+        if worker is None:
+            return None
+        Worker.objects.filter(pk=worker_pk).update(benchmark_epoch=F('benchmark_epoch') + 1)
+        DeviceBenchmark.objects.filter(worker_id=worker_pk).delete()
+        return worker.benchmark_epoch + 1

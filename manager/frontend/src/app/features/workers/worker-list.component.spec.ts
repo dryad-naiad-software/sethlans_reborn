@@ -207,4 +207,14 @@ describe('WorkerListComponent', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.workers[0].verify_code).toBe('NEWCODE2');
   });
+
+  it('BM-16 keeps the benchmark lines when an action answer carries a null display', () => {
+    const line = { device_key: 'cpu', device_name: 'CPU', settings_reported: true, status: null, seconds: null,
+      relative: null, backend: null, threads: null, blender_version: null, measured_at: null, error: null };
+    emit([makeWorker({ benchmark_display: [line] })]);
+    fixture.componentInstance.applyWorker(makeWorker({ disabled: true, benchmark_display: null }));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.workers[0].disabled).toBeTrue();
+    expect(fixture.nativeElement.querySelector('.benchmark-lines li')).not.toBeNull();
+  });
 });

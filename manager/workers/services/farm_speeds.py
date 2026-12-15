@@ -22,8 +22,13 @@ machine's overall speed and is never re-run for a new Blender version).
 
 from shared.benchmark_identity import device_identity
 
+from ..models import BenchmarkStatus, DeviceBenchmark
+from ..worker_states import online_q
+
 CPU_KEY = 'cpu'
 _CPU_METHODS = ('cpu', 'cpu_gpu')
+CLASS_CPU = 'cpu'
+CLASS_GPU = 'gpu'
 
 
 def _identity_of(card):
@@ -70,3 +75,42 @@ def is_current(row, worker, live=None):
         return False
     live = live_devices(worker) if live is None else live
     return live.get(row.device_key) == row.identity
+
+
+def current_done_rows(extra=None):
+    """Every current ``done`` row: one query, "current" decided in Python (BM-16, BM-17).
+
+    ``extra`` is an optional ``Q`` on the rows (the display passes the online filter).
+    ``card_status`` is JSON, so the database cannot tell; each worker's live devices are read once.
+    """
+    lives = {}
+    rows = []
+    queryset = DeviceBenchmark.objects.filter(status=BenchmarkStatus.DONE)
+    if extra is not None:
+        queryset = queryset.filter(extra)
+    for row in queryset.select_related('worker'):
+        if row.worker_id not in lives:
+            lives[row.worker_id] = live_devices(row.worker)
+        live = lives[row.worker_id]
+        if is_current(row, row.worker, live):
+            rows.append(row)
+    return rows
+
+
+def device_class(device_key):
+    """``cpu`` for the CPU device, else ``gpu`` (the two classes a figure is compared in)."""
+    return CLASS_CPU if device_key == CPU_KEY else CLASS_GPU
+
+
+def farm_speeds(now):
+    """The farm's fastest current seconds per class, over every online worker (BM-16).
+
+    Online (``worker_states.online_q``), not available: the display shows measured speed and does not
+    change with a worker's hold.  Returns ``{'fastest': {'cpu': seconds, 'gpu': seconds}}``; a class
+    nobody has measured is absent.
+    """
+    fastest = {}
+    for row in current_done_rows(online_q(now, 'worker__')):
+        key = device_class(row.device_key)
+        fastest[key] = min(row.seconds, fastest.get(key, row.seconds))
+    return {'fastest': fastest}

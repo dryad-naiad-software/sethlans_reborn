@@ -824,6 +824,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/heartbeat/{uuid}/rerun-benchmarks/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Run again (BM-15): every device of the worker is benchmarked anew on its next pass. */
+        post: operations["heartbeat_rerun_benchmarks_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/heartbeat/{uuid}/revoke_token/": {
         parameters: {
             query?: never;
@@ -2576,6 +2593,9 @@ export interface components {
             error: string;
             /** @description The benchmark_epoch of the answer the run started from. */
             epoch: number;
+        };
+        BenchmarkRerun: {
+            benchmark_epoch: number;
         };
         BenchmarkStale: {
             error: string;
@@ -4689,6 +4709,7 @@ export interface components {
             /** @description Return the verify code (WM-ID-5); the answer gives the caller's token in the context. */
             readonly verify_code: string | null;
             readonly set_up_with_manager: boolean;
+            readonly benchmark_display: components["schemas"]["WorkerBenchmarkItem"][] | null;
         };
         /** @description Body of ``accept/``: the verify code the admin saw next to the worker (WM-ADM-1, WM-ID-5). */
         WorkerAcceptRequest: {
@@ -4701,6 +4722,38 @@ export interface components {
          * @enum {string}
          */
         WorkerApprovalEnum: "pending" | "accepted";
+        /** @description One live device of a worker and its current benchmark row (BM-16, BM-17). */
+        WorkerBenchmarkItem: {
+            /** @description 'cpu' or the card key. */
+            device_key: string;
+            /** @description The card's name, or the CPU name. */
+            device_name: string | null;
+            /** @description False while the worker has not reported its benchmark settings (BM-19): no row is current then, and every item reads 'benchmark settings not reported'. */
+            settings_reported: boolean;
+            /**
+             * @description Null when the device has no current row (not run yet).
+             *
+             *     * `done` - Done
+             *     * `failed` - Failed
+             */
+            status: (components["schemas"]["WorkerBenchmarkStatusEnum"] | components["schemas"]["NullEnum"]) | null;
+            /**
+             * Format: double
+             * @description Frame time in the 4096-sample unit.
+             */
+            seconds: number | null;
+            /**
+             * Format: double
+             * @description seconds / the fastest current seconds of the same class (GPU or CPU) over online workers; 1.0 is the fastest. Null for a failed row, no row or no figure.
+             */
+            relative: number | null;
+            backend: string | null;
+            threads: number | null;
+            blender_version: string | null;
+            /** Format: date-time */
+            measured_at: string | null;
+            error: string | null;
+        };
         WorkerBenchmarkRow: {
             /** @description 'cpu' or a card key. */
             device_key: string;
@@ -6983,6 +7036,51 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+        };
+    };
+    heartbeat_rerun_benchmarks_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BenchmarkRerun"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CardActionDetail"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

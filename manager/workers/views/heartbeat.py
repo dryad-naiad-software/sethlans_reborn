@@ -37,6 +37,7 @@ from ..services.machine_tests import ensure_for_worker
 # Module import, attributes read at call time: ``worker_reconcile`` imports
 # ``views.stuck_jobs``, so a ``from`` import here would be an import cycle.
 from ..services import worker_reconcile
+from ..services.farm_speeds import farm_speeds
 from ..services.blender_cache import runner as blender_cache_runner
 from . import heartbeat_card_sync
 from .benchmark_actions import WorkerBenchmarkActionsMixin
@@ -130,12 +131,13 @@ class WorkerHeartbeatViewSet(
         )
         workers = Worker.objects.select_related(
             'accepted_by', 'disabled_by', 'user__auth_token',
-        ).annotate(
+        ).prefetch_related('benchmarks').annotate(
             _has_token=Exists(token_exists),
         )
+        now = timezone.now()
         serializer = WorkerSerializer(
             workers, many=True,
-            context={'now': timezone.now()},
+            context={'now': now, 'farm_speeds': farm_speeds(now)},
         )
         return Response(serializer.data)
 
