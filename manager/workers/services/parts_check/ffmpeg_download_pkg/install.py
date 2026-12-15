@@ -15,8 +15,8 @@ Orchestrates the per-spec Tech §220-230 sequence:
     1. HTTPS GET into ``<final_dir>.tmp``
        ->  failed("download_failed") on transport/TLS/HTTP failure;
        transient transport/TLS/timeout/5xx (and 408/429) failures are
-       retried, 3 attempts with waits of 10 s and 30 s (#513); another
-       4xx is not
+       retried, 3 attempts, waits 10 s and 30 s or a longer 429/503
+       Retry-After up to 60 s (#513, #525); another 4xx is not
     2. SHA-256 verify against pinned constant
        ->  failed("checksum_mismatch") on mismatch (and the back-off
        marker is written)
@@ -70,6 +70,8 @@ logger = logging.getLogger(__name__)
 # all, waiting RETRY_WAITS between them).  Tests patch ``_sleep``.
 DOWNLOAD_ATTEMPTS = 3
 RETRY_WAITS = (10, 30)
+# Issue #525: a 429/503 ``Retry-After`` may only lengthen the wait, capped.
+MAX_RETRY_AFTER = 60
 _sleep = time.sleep
 
 
@@ -153,7 +155,10 @@ def _download_with_retry(
                 "FFmpeg download attempt %d of %d failed for %s: %s",
                 attempt, DOWNLOAD_ATTEMPTS, url, exc,
             )
-            _sleep(RETRY_WAITS[min(attempt, len(RETRY_WAITS)) - 1])
+            wait = RETRY_WAITS[min(attempt, len(RETRY_WAITS)) - 1]
+            if exc.retry_after is not None:
+                wait = max(wait, min(exc.retry_after, MAX_RETRY_AFTER))
+            _sleep(wait)
     return False
 
 

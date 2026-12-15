@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import math
 from pathlib import Path
 from typing import Optional, Union
 
@@ -42,13 +43,31 @@ class DownloadFailedError(Exception):
     ``retryable`` is False when asking again cannot help (an HTTP 4xx
     answer other than 408 and 429: the pinned file is gone) and True for
     connection, TLS, timeout, stream and HTTP 5xx errors, and for the
-    temporary HTTP 408 and 429.
+    temporary HTTP 408 and 429.  ``retry_after`` is the wait in seconds
+    a 429 or 503 asked for with ``Retry-After`` (None when absent or not
+    a plain number of seconds).
     """
 
     def __init__(self, message: str = "download failed", *,
-                 retryable: bool = True) -> None:
+                 retryable: bool = True,
+                 retry_after: Optional[float] = None) -> None:
         super().__init__(message)
         self.retryable = retryable
+        self.retry_after = retry_after
+
+
+def _retry_after_seconds(resp: object) -> Optional[float]:
+    """Return the ``Retry-After`` seconds of a 429/503 answer, else None.
+
+    An HTTP-date, a negative or a non-finite value is ignored (issue #525).
+    """
+    if getattr(resp, "status_code", None) not in (429, 503):
+        return None
+    try:
+        seconds = float(resp.headers.get("Retry-After", ""))  # type: ignore[attr-defined]
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return seconds if math.isfinite(seconds) and seconds >= 0 else None
 
 
 class ChecksumMismatchError(Exception):
@@ -97,6 +116,8 @@ def stream_download(
                 status is not None and 400 <= status < 500
                 and status not in (408, 429)
             ),
+            retry_after=_retry_after_seconds(
+                getattr(exc, "response", None)),
         ) from exc
     except OSError as exc:
         raise DownloadFailedError(

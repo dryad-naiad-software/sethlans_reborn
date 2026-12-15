@@ -166,6 +166,56 @@ jobs:
           path: ~/.cache/sethlans-e2e/blender
           key: ${{ runner.os }}-blender-lts-${{ hashFiles('manager/workers/migrations/*.py') }}
 
+      # The e2e manager's data folder is a fresh scratch folder per test, so
+      # its own FFmpeg download cannot be cached. The parts check looks on
+      # PATH first (FFmpeg >= 8), so the pinned build is installed once per
+      # pin, cached, and put on PATH; the e2e manager then finds it there and
+      # does not download. No e2e test downloads FFmpeg itself: the real
+      # download runs only in this step, on a cold cache (new key, re-pin or
+      # eviction). Key: the pin file holds the version, URLs and SHA-256, so
+      # a re-pin changes the key. If that install fails, the job goes on, the
+      # e2e manager downloads FFmpeg itself, and nothing is saved.
+      - name: Restore pinned FFmpeg
+        id: ffmpeg-cache
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.cache/sethlans-e2e/ffmpeg
+          key: ffmpeg-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('manager/workers/services/parts_check/ffmpeg_download_pkg/constants.py') }}
+
+      - name: Put pinned FFmpeg on PATH
+        id: ffmpeg-install
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, sys
+          from pathlib import Path
+          sys.path[:0] = [".", "manager"]
+          from workers.services.parts_check.ffmpeg_download_pkg.install import download_and_install_bundled
+          from workers.services.parts_check.ffmpeg_download_pkg.locate import get_ffmpeg_binary
+
+          install_dir = Path.home() / ".cache" / "sethlans-e2e" / "ffmpeg" / "pinned"
+          binary = get_ffmpeg_binary(install_dir)
+          if binary is None:  # cold cache: the product's own installer
+              status = download_and_install_bundled(install_dir)
+              if status.status != "ready":
+                  print(f"::warning::FFmpeg install failed: {status.error}; "
+                        "the e2e manager will download it itself")
+                  sys.exit(0)
+              binary = Path(status.path)
+              with open(os.environ["GITHUB_OUTPUT"], "a", newline="\n") as f:
+                  f.write("installed=true\n")
+          print(f"FFmpeg on PATH from {binary.parent}")
+          with open(os.environ["GITHUB_PATH"], "a", newline="\n") as f:
+              f.write(f"{binary.parent}\n")
+          PY
+
+      - name: Save pinned FFmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true' && steps.ffmpeg-install.outputs.installed == 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.cache/sethlans-e2e/ffmpeg
+          key: ${{ steps.ffmpeg-cache.outputs.cache-primary-key }}
+
       - name: Lint with flake8
         run: |
           flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics --exclude=venv,.venv,managed_tools,node_modules,migrations
