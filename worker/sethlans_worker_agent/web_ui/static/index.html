@@ -156,6 +156,11 @@
     </table>
     <h2 style="margin-top:0.5rem">GPUs</h2>
     <div id="hw-gpus"></div>
+    <!-- BM-3a: devices due for a benchmark that cannot run it yet, with the reason; hidden when there are none -->
+    <div id="bm-parked" style="display:none">
+      <h2 style="margin-top:0.5rem">Benchmarks waiting</h2>
+      <div id="bm-parked-list"></div>
+    </div>
   </div>
   <div class="card">
     <h2>Configuration</h2>
@@ -315,6 +320,16 @@
       });
       gpuDiv.appendChild(buildTable(['Name', 'Backend'], rows));
     }
+
+    var parked = Array.isArray(data.benchmark_parked) ? data.benchmark_parked : [];
+    var parkedDiv = document.getElementById('bm-parked-list');
+    clearChildren(parkedDiv);
+    if (parked.length > 0) {
+      parkedDiv.appendChild(buildTable(['Device', 'Reason'], parked.map(function(p) {
+        return [p.device_key, p.reason];
+      })));
+    }
+    document.getElementById('bm-parked').style.display = parked.length > 0 ? '' : 'none';
 
     var cfg = data.config || {};
     var pollEl = document.getElementById('cfg-poll');
