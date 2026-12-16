@@ -16,8 +16,7 @@ set -euo pipefail
 API_URL="${API_URL:-https://127.0.0.1:8080/api}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(realpath "$SCRIPT_DIR/..")"
-BASE_ASSET_PATH="${BASE_ASSET_PATH:-$PROJECT_ROOT/tests/assets}"
-BMW_ASSET_PATH="$BASE_ASSET_PATH/bmw27.blend"
+BMW_ASSET_PATH="$PROJECT_ROOT/worker/sethlans_worker_agent/benchmark/bmw27.blend"
 
 # --- Generate Unique Names ---
 TIMESTAMP="$(date +"%Y%m%d_%H%M%S")"

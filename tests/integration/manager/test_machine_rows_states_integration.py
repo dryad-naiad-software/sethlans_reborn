@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Integration tests: one machine row per D2 state (Unreal per-machine memory
-test FR-MT-U-1, chunk 8), read from ``GET /api/jobs/{id}/``'s
+Integration tests: one machine row per pair state (Unreal per-machine memory
+test FR-MT-U-1), read from ``GET /api/jobs/{id}/``'s
 ``unreal_machines``.
 
 Covers the row's exact field set; ``fits`` with the result peak

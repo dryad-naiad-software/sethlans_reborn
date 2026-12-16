@@ -113,7 +113,7 @@ def test_regex_like_names_on_other_objects_are_still_listed(tmp_path):
     assert {'start', 'flags'} <= set(found['members'])
 
 
-def test_only_an_exception_classs_attributes_are_the_scripts_own(tmp_path):
+def test_only_attributes_of_the_scripts_own_exception_classes_are_not_unreal_members(tmp_path):
     """RT-12: ``project`` on a script's error class is its own tag; a class attribute elsewhere may be Unreal's."""
     found, _ = names_of(tmp_path, '''
         class StepError(RuntimeError):

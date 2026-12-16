@@ -18,7 +18,7 @@ API_URL="https://127.0.0.1:8080/api"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(realpath "$SCRIPT_DIR/..")"
 BASE_ASSET_PATH="$PROJECT_ROOT/tests/assets"
-BMW_ASSET_PATH="$BASE_ASSET_PATH/bmw27.blend"
+BMW_ASSET_PATH="$PROJECT_ROOT/worker/sethlans_worker_agent/benchmark/bmw27.blend"
 SIMPLE_SCENE_ASSET_PATH="$BASE_ASSET_PATH/test_scene.blend"
 ANIMATION_ASSET_PATH="$BASE_ASSET_PATH/animation.blend"
 
@@ -42,7 +42,7 @@ for asset in "${ASSET_PATHS[@]}"; do
 done
 
 if [ "$ASSETS_FOUND" = false ]; then
-    echo "Please update the BASE_ASSET_PATH variable in the script."
+    echo "A file is missing; the BMW scene is worker/sethlans_worker_agent/benchmark/bmw27.blend and the others are in tests/assets."
     exit 1
 fi
 echo "✅ All asset files found."

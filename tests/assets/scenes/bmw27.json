@@ -14,7 +14,7 @@
     "fps_base": 1.0,
     "eevee_samples": null,
     "cycles_samples": 1225,
-    "cycles_feature_set": "EXPERIMENTAL",
+    "cycles_feature_set": "SUPPORTED",
     "camera_name": "Camera",
     "uses_compositor": true,
     "saved_with": "2.77",

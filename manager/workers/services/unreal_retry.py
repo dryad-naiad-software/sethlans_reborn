@@ -8,12 +8,12 @@ The admin measurement retry (Unreal foundation FR-PM-6).
 measurement records and targeted pilots for one key of the project: the
 key of the job named by ``job_id``, or of the project's oldest held
 QUEUED normal job whose key is failed or none.  Per machine (per-machine
-memory test D5, FR-MT-P-4): one pilot for every eligible (worker, card
+memory test FR-MT-P-4): one pilot for every eligible (worker, card
 kind) pair whose current record failed, is due a re-test or is missing;
 with ``remeasure``, also every pair with a result.  ``worker`` narrows
 this to that worker's eligible kinds (400 when it has none for the key's
 build now).  A pair whose pilot is still QUEUED or RENDERING is never
-tested again, and the D5 cap of open pilots per worker applies.  The retry
+tested again, and the cap of open pilots per worker applies.  The retry
 is refused only when nothing was created; the response names the first
 new record and its pilot (null for a reference-derived record).  With
 ``remeasure`` the retry always creates pilots (an admin asks for a new
@@ -51,7 +51,7 @@ NO_MACHINE = "No machine that is on can run this memory test now."
 AT_LIMIT = (f"Every machine that needs this memory test already has {MAX_OPEN_PILOTS} queued memory tests; "
             "retry when some of them have run.")
 NOT_ELIGIBLE = "This machine cannot run this memory test now."
-# D2 pair states a retry without ``remeasure`` tests again (``None``: no current record).
+# Pair states a retry without ``remeasure`` tests again (``None``: no current record).
 _RETRIED_STATES = (None, 'failed', 'retest_due')
 # Pairs with a result: their new record is a re-measurement (``remeasure`` true).
 _MEASURED_STATES = ('fits', 'does_not_fit')
@@ -88,9 +88,9 @@ def _chosen_job(project, job_id):
 
 
 def _refusal(chosen, found, remeasure):
-    """Why no pilot was created (``chosen``: the pairs that wanted one; ``found``: the D2 states)."""
+    """Why no pilot was created (``chosen``: the pairs that wanted one; ``found``: the pair states)."""
     if chosen:
-        # Every pair that needed a pilot was refused by the D5 cap (the pairs are within the Worker locks).
+        # Every pair that needed a pilot was refused by the cap of open pilots (the pairs are within the Worker locks).
         return AT_LIMIT
     if not remeasure and found & set(_MEASURED_STATES):
         return ALREADY_MEASURED
@@ -100,7 +100,7 @@ def _refusal(chosen, found, remeasure):
 
 
 def _create(project, job, target, remeasure, worker):
-    """The pilots of the pairs that need one (D5 cap applies); 409 when none was created."""
+    """The pilots of the pairs that need one (the cap of open pilots applies); 409 when none was created."""
     pairs = eligible_pairs(target.engine_build, None if worker is None else [worker], within=lock_workers())
     if worker is not None and not pairs:
         raise RetryRefused(400, {'worker': [NOT_ELIGIBLE]})
