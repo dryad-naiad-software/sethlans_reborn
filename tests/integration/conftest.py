@@ -11,8 +11,8 @@ settings folder at per-test paths for code that runs inside a test.
 What this does not cover: pytest-django imports
 ``sethlans_manager.settings`` once at session start, before any fixture
 runs. That import reads ``<repo>/manager/sethlans.ini`` (when present)
-and, with no ``SETHLANS_SECURITY_SECRET_KEY``, creates the secret key in
-the real per-user Sethlans folder (``<settings folder>/manager``).
+and takes its secret key from ``pytest.ini`` (#529), so the real
+per-user Sethlans folder is not read for it.
 Module-level values computed then (``config_loader._config``,
 ``settings.DATABASES``, ``logging_config.LOGS_DIR``) keep that start's
 paths for the whole session.
