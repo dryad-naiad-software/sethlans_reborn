@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unreal Engine build strings (Unreal foundation FR-MU-5, R14).
+Unreal Engine build strings (Unreal foundation FR-MU-5).
 
 A build is ``"<major>.<minor>.<patch>-<changelist>"``, for example
 ``5.8.4-58902052``. It identifies an installed engine exactly: the
@@ -15,7 +15,7 @@ from dataclasses import dataclass
 BUILD_RE = r'^(\d{1,3})\.(\d{1,3})\.(\d{1,4})-(\d{1,12})\Z'
 _BUILD = re.compile(BUILD_RE, re.ASCII)
 
-# Engine series (major, minor) phase 1 renders with (R14).
+# Engine series (major, minor) phase 1 renders with.
 SUPPORTED_SERIES = frozenset({(5, 8)})
 
 

@@ -47,7 +47,7 @@ class TestRegistry:
         assert str(info.value) == f"Unsupported renderer '{renderer}' on this worker."
 
     def test_real_unreal_executor_loads_once_without_threads(self):
-        """Chunk 7b: the real executor loads lazily; its __init__ starts no thread (chunk 3 L3)."""
+        """The real executor loads lazily; its __init__ starts no thread."""
         before = {t.ident for t in threading.enumerate()}
         executor = executors.get_executor('UNREAL')
         assert type(executor).__module__ == UNREAL_MODULE

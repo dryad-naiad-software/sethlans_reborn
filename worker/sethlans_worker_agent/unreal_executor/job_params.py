@@ -18,7 +18,7 @@ offending field. Checks:
 * ``render_settings`` holds the FR-MU-10 keys (map, sequence and preset
   required, output format optional) with valid object paths, plus only the
   sequence keys the job may carry (``job_params_sequence``); the output
-  format is ``PNG`` (D5), or ``EXR`` for a sequence piece;
+  format is ``PNG``, or ``EXR`` for a sequence piece;
 * ``start_frame == end_frame``, ints in range (standalone render jobs; a
   pilot's frames come from the prep, FR-UE-25; a sequence piece has a frame
   range and a lead-in, ``job_params_sequence``);
@@ -108,7 +108,7 @@ class JobParams:
 
     @property
     def card_kind(self) -> str:
-        """A pilot's card kind (D4, ``unreal.card_kind``); '' for any other job."""
+        """A pilot's card kind (``unreal.card_kind``); '' for any other job."""
         return self.seq.card_kind
 
     @property

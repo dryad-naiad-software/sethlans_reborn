@@ -4,7 +4,7 @@
 """
 The record locks and the driver re-test of one (worker, card kind) pair,
 shared by ``pilot-result/`` and ``memory-report/`` (Unreal per-machine
-memory test D3, D15).
+memory test).
 
 Both callers hold the Job row, then the caller's own Worker row, before
 :func:`lock_pair` locks records (the invariant of ``worker_locks``: every
@@ -26,10 +26,10 @@ DRIVER_CHANGED = STALE_DRIVER_CHANGED
 
 
 def lock_pair(record, worker, driver, extra=()):
-    """D15: lock the record, the pks in ``extra`` and the pair's current records (any key) of another
+    """Lock the record, the pks in ``extra`` and the pair's current records (any key) of another
     driver, in one ``ORDER BY pk`` query.
 
-    With ``driver`` unknown ('') only the record and ``extra`` are locked (D3 stales nothing).
+    With ``driver`` unknown ('') only the record and ``extra`` are locked (nothing is staled).
     ``memory-report/`` passes a derived record's ``covered_by`` record in ``extra``.
     """
     wanted = Q(pk=record.pk) | Q(pk__in=list(extra))
@@ -39,7 +39,7 @@ def lock_pair(record, worker, driver, extra=()):
 
 
 def stale_older_drivers(record, rows, driver, include_record=False):
-    """D3: when another current record has a non-null driver other than ``driver``, stale every
+    """When another current record has a non-null driver other than ``driver``, stale every
     current record of the pair whose driver is not ``driver`` (unknown '' included); returns their pks.
 
     ``rows`` are the pair's locked rows.  ``record`` itself is a candidate only with

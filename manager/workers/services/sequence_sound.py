@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Sound items from the audio jobs (Unreal sequence rendering FR-SA-8,
-FR-SV-8, FR-SS-3, D22).
+FR-SV-8, FR-SS-3).
 
 :func:`settle_sound` runs inside ``refresh_submission``, under the
 submission lock (the caller already holds any Job lock: Job ->

@@ -134,8 +134,8 @@ class Worker(models.Model):
             "dismiss action, only under the row lock."
         ),
     )
-    # Card choice from the manager (worker card selection FR-CM-9, D23,
-    # D24): written only under the row lock.  ``card_choice_issued`` is
+    # Card choice from the manager (worker card selection FR-CM-9):
+    # written only under the row lock.  ``card_choice_issued`` is
     # never exposed through the API, like ``boot_id``.
     card_choice_request = models.JSONField(
         default=dict,

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The ``shots`` job kind on the worker (sequence rendering D3, FR-SD-3, FR-SD-4, FR-SD-8): the payload rules, no
+The ``shots`` job kind on the worker (sequence rendering FR-SD-3, FR-SD-4, FR-SD-8): the payload rules, no
 memory gate but the Unreal cards still held, the prep-only flow, and ``shots-result/`` delivery.
 """
 import json
@@ -50,7 +50,7 @@ class TestReservation:
     def test_reserved_without_a_reading_and_holding_the_unreal_cards(self, sampler):
         reserver, reach = make(sampler=lambda: sampler, card_keys=lambda: KEYS)
         reservation = reserver.try_reserve(job(kind='shots', frame=0))
-        assert reservation is not None and reservation.card_keys == KEYS  # reserve_exclusive marks them (D3)
+        assert reservation is not None and reservation.card_keys == KEYS  # reserve_exclusive marks them
         assert reservation.gate.gate == 'skipped' and reservation.gate.card_key is None
         assert reach.calls  # every other check still runs (here: the share probes)
         reservation.release()

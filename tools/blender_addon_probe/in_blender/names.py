@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The ``bpy`` names of the add-on spec's "Verified External API Names" table (chunk 0, item 2).
+"""The ``bpy`` names of the add-on spec's "Verified External API Names" table.
 
 Runs in Blender's Python (3.11 and newer). Each check is a plain tuple, so
 the list reads like the spec's table:

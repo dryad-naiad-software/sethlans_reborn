@@ -81,7 +81,7 @@ def _asset_body(project, name, archive):
 
 
 def _one_pending_per_key():
-    """Per-machine D2: QUEUED pilots per (key, worker, card kind) pair."""
+    """QUEUED pilots per (key, worker, card kind) pair."""
     keys = {}
     for record in UnrealMeasurement.objects.filter(pilot_job__status='QUEUED'):
         key = (record.asset_id, record.overrides_sha256, record.target_sha256, record.worker_id, record.card_kind)

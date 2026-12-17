@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 How an Unreal job ends, before it is turned into a ``RenderResult``
-(Unreal foundation FR-UE-2, FR-UE-17, FR-UE-25, chunk 7 req. 15).
+(Unreal foundation FR-UE-2, FR-UE-17, FR-UE-25).
 
 The phases raise one of these; ``job_run`` maps them:
 
@@ -13,7 +13,7 @@ The phases raise one of these; ``job_run`` maps them:
 * ``IsolationFailure(message)``: a ``JobFailure`` of the farm's isolation
   (the Zen/ini guard before a launch, the Zen log verification after one),
   never caused by the card's memory, so a pilot never turns it into a
-  measurement (per-machine memory test D6, ``pilot_flow.after_failure``);
+  measurement (``pilot_flow.after_failure``);
 * ``LocalConflict(reason, message)``: a local, transient condition (a
   foreign listener on the Zen port, a failed known-folder check, the
   pilot's freed-memory, sampling-gap or other-programs rule) -> ``release/`` with

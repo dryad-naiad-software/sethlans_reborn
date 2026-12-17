@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Streaming frame zips: the Unreal sequence frames (sequence rendering
-FR-SL-2, D17, ``sequence_downloads``) and the Blender animation frames
+FR-SL-2, ``sequence_downloads``) and the Blender animation frames
 (video-output VO-ZIP-1..3, ``animation_downloads``).
 
 A zip is written on the fly while the client reads it: ``zipfile`` writes

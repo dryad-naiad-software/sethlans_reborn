@@ -12,7 +12,7 @@ pattern (UE's literal ``Unknown`` counts as null) and every number's
 bounds and type; the body is checked before the job id (a bad body for an
 unknown job is 400, a good one 404); only worker tokens may report.  Every
 refusal leaves the job without a stored report and the record unchanged.
-The OpenAPI schema pins ``SpillCauseEnum`` and answers with D2's ``MachineStateEnum``.
+The OpenAPI schema pins ``SpillCauseEnum`` and answers with ``MachineStateEnum``.
 """
 
 import json

@@ -186,7 +186,7 @@ def _support(build: Optional[str], reason: str, trusted: bool) -> Tuple[bool, st
         return False, reason
     if not is_supported(build):
         major, minor = build.split('.')[:2]
-        return False, f"UE {major}.{minor} not supported (R14)"
+        return False, f"UE {major}.{minor} not supported"
     if not trusted:
         return False, UNTRUSTED_LOCATION_REASON
     return True, ''

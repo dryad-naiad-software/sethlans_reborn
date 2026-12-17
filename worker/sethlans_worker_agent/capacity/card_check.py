@@ -18,7 +18,7 @@ The card checks at start, periodically and for a rebuild (FR-CK-1, FR-CK-3, FR-C
   (``card_stops``) and a rebuild is requested when the cards in use differ
   from the profile.
 - ``check_during_unreal(capacity, now)``: while any Unreal job holds a card
-  ``check`` never runs (FR-CK-1, render per card D15). Instead, once per
+  ``check`` never runs (FR-CK-1). Instead, once per
   heartbeat interval, the OS list alone (DXGI and D3DKMT reads; no device is
   created, Blender is never started) with the known Blender list: the same
   alerts, the stop of the jobs whose card is lost, changed or held (C-24 m),

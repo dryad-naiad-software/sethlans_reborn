@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The per-claim job directory and its post-report cleanup (FR-PA-17, FR-UE-20; chunk 7 req. 3, 4)."""
+"""The per-claim job directory and its post-report cleanup (FR-PA-17, FR-UE-20)."""
 import os
 import threading
 import time
@@ -56,7 +56,7 @@ def test_cleanup_removes_output_and_prunes_old_dirs_but_never_the_active_one(tmp
 
 
 def test_a_job_started_during_another_jobs_cleanup_is_never_pruned(tmp_path, monkeypatch):
-    """Review M1/W1: A's cleanup runs after A released the machine, so B may already be creating its dir."""
+    """Review finding: A's cleanup runs after A released the machine, so B may already be creating its dir."""
     layout = _layout(tmp_path)
     a = job_dir.create(layout, 1, 'aaaaaaaa')
     os.utime(a.root, (time.time() + 100, time.time() + 100))  # A is the newest by mtime

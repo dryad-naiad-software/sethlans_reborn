@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Card check corner cases from the chunk 4 reviews (FR-CK-1, FR-CK-2, FR-CK-7, FR-CL-4, FR-CB-5).
+Card check corner cases from the reviews (FR-CK-1, FR-CK-2, FR-CK-7, FR-CL-4, FR-CB-5).
 
 - A card held from Blender after a driver update comes back once Blender
   offers it again and the alert is dismissed, with no Blender card left in
@@ -112,7 +112,7 @@ class TestRebuildOnFailedProbe:
 class TestRebuildDuringUnreal:
 
     def test_an_unreal_hold_on_a_kept_card_lets_the_rebuild_swap_without_blender(self, monkeypatch):
-        """Render per card D15: the rebuild runs beside Unreal; its OS probe never starts Blender."""
+        """Render per card: the rebuild runs beside Unreal; its OS probe never starts Blender."""
         machine = CardEnv(monkeypatch, count=1)
         cap = WorkerCapacity(profile(gpu_slot_count=1))
         cap.reserve_unreal_card(5, key(0))

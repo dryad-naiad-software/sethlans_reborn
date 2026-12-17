@@ -1,14 +1,14 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""What a render runs with, read from the job's preset (GPU memory reader D23, FR-GC-1, FR-GC-2).
+"""What a render runs with, read from the job's preset (FR-GC-1, FR-GC-2).
 
 Runs in UE 5.8's embedded Python, loaded by the prep script from one fixed
 file (``importlib.util.spec_from_file_location``, never through
 ``sys.path``). Data, not a worker module: it imports only ``unreal``.
 
 It **only reads** the preset: it never sets a property, adds a setting,
-enables or disables anything, or saves an asset (D23).
+enables or disables anything, or saves an asset.
 
 * ``graph_scalability(dup, warnings)``: the Movie Render Graph scalability
   level the warm-up uses.
@@ -25,7 +25,7 @@ warning. A node that does not override a value does not take part for it
 the conflict rule too (scalability 4, ``unknown``, one warning).
 
 * ``output_facts(preset, kind)``: shot discovery's output facts (sequence
-  rendering FR-SD-5, D5b, D6, D7): resolution, sample counts, which outputs
+  rendering FR-SD-5): resolution, sample counts, which outputs
   the farm can use, and the output settings the farm's duplicate normalises.
 
 Warnings carry fixed text and the exception's class name only, never its
@@ -210,7 +210,7 @@ def _flat(name):
 
 
 def _refuse_exposed(nodes):
-    """A D5b value promoted to a pin or variable renders with what feeds it, not the stored value: refused."""
+    """An output-settings value promoted to a pin or variable renders with what feeds it, not the stored value: refused."""
     wanted = {_flat(name): name for name in _D5B_PROPS}
     for node in nodes:
         for info in node.get_exposed_properties():
@@ -251,7 +251,7 @@ def _samples(preset, kind):
 
 
 def _outputs(preset, kind):
-    """What the farm can render to (D6, D7): legacy duplicates get EXR and wave outputs added; graphs need the nodes."""
+    """What the farm can render to: legacy duplicates get EXR and wave outputs added; graphs need the nodes."""
     if kind == "legacy":
         png = any(isinstance(s, unreal.MoviePipelineImageSequenceOutput_PNG) for s in preset.get_all_settings())
         return {"can_png": png, "can_exr": True, "can_sound": True}
@@ -262,7 +262,7 @@ def _outputs(preset, kind):
 
 
 def output_warnings(preset, kind):
-    """D8: a graph whose Global Output Settings adapt the resolution (``adapt_resolution`` not Disabled) renders a
+    """A graph whose Global Output Settings adapt the resolution (``adapt_resolution`` not Disabled) renders a
     constrained camera's aspect ratio (``GetDesiredOutputResolution``, MovieGraphBlueprintLibrary.cpp:653-701). The
     cameras are not read here (the prep loads no level), so it is a warning whenever adapting is on."""
     if kind != "graph":
@@ -276,7 +276,7 @@ def output_warnings(preset, kind):
 
 
 def output_facts(preset, kind):
-    """FR-SD-5, D5b: the preset's output facts; ``FactsError`` with fixed text (and a class name) when unreadable."""
+    """FR-SD-5: the preset's output facts; ``FactsError`` with fixed text (and a class name) when unreadable."""
     try:
         facts = (_legacy_output if kind == "legacy" else _graph_output)(preset)
         facts["temporal_samples"], facts["spatial_samples"] = _samples(preset, kind)

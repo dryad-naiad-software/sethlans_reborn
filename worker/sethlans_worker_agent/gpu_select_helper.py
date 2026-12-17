@@ -15,7 +15,7 @@ Entries are matched by **backend and place**, never by the full id, so a
 Blender version that names a card differently still finds it (B2). The
 place is the PCI address at the end of the id (``_sethlans_pci``, the rule
 of ``cards.identity.blender_pci``, compared as integers); a Metal entry has
-none and is matched by count (D9, B3); an id without an address is matched
+none and is matched by count (B3); an id without an address is matched
 by itself without a trailing ``_OptiX``.
 
 ``_sethlans_select_gpus(prefs, backend, mode, cards, job_cards, ignored)``:
@@ -68,7 +68,7 @@ def _sethlans_pci(dev_id):
 
 
 def _sethlans_place(dev_type, dev_id):
-    # Metal by count (D9); else the PCI address; else the id without _OptiX.
+    # Metal by count; else the PCI address; else the id without _OptiX.
     # dev_type None (an ignored id) is Metal when the id says so.
     if dev_type == 'METAL' or (dev_type is None and dev_id.startswith('METAL_')):
         return ('metal',)

@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The prep script's ``prepare_audio`` mode and the audio edits module against the stub ``unreal`` module (sequence
-rendering FR-SA-2, D5b, D7, U-4). The params are the ones the worker writes (``sequence_prep.audio_params``):
-image outputs off, the audio output kept with the farm's file name, 128x72, 2 temporal samples, D5b, the range from
+rendering FR-SA-2, U-4). The params are the ones the worker writes (``sequence_prep.audio_params``):
+image outputs off, the audio output kept with the farm's file name, 128x72, 2 temporal samples, the range from
 ``r0``; the artist's preset is never touched.
 """
 import ast

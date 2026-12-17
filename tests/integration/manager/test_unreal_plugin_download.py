@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``GET /api/unreal-plugin/`` and ``GET /api/unreal-plugin/<series>/<os>/`` through the real view and URL stack
-(UP-MGR-7, UP-MGR-8; chunk 3 integration test 8).
+(UP-MGR-7, UP-MGR-8; integration test 8).
 
 The plugin source, pins and build zips are a copy under ``tmp_path`` (``tests/unit/unreal_plugin/_plugin_zip_fakes``);
 Windows is built and pinned, Linux and macOS are not.

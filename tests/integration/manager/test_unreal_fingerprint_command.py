@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: ``manage.py unreal_fingerprint`` (Unreal foundation
-FR-MS-4, D3, FR-T-3, AC-34).
+FR-MS-4, FR-T-3, AC-34).
 """
 
 import hashlib

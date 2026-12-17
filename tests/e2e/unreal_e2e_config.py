@@ -58,7 +58,7 @@ FRAME = 1000
 # upper bound is the measured card's own memory (``peak_upper_bound_mb``).
 MIN_PILOT_PEAK_MB = 6000
 
-# Sequence E2E (sequence rendering chunk 9). The PoC sequence runs at 24/1,
+# Sequence E2E. The PoC sequence runs at 24/1,
 # frames 0-1928, 23 shot-track shots; the two chosen shots are adjacent.
 # With piece_seconds 5 (T = 120, limit 180) and the default 1 s lead-in
 # (24 frames) the planner gives three pieces: the 212-frame shot splits in
@@ -75,7 +75,7 @@ SEQUENCE_PIECES = [(518, 623, 24), (624, 729, 24), (730, 863, 24)]
 # The audio job renders the run from r0 = 518 - 24 (FR-SP-5).
 SEQUENCE_AUDIO = (518, 863, 24)
 # First frames of the chosen shots and of shot 02_010_0052 (448-518), which
-# the first piece's lead-in and the audio lead-in reach into (OQ-2 (b)).
+# the first piece's lead-in and the audio lead-in reach into.
 SEQUENCE_PILOT_FRAMES = [448, 518, 730]
 SEQUENCE_SIZE = (640, 360)
 SEQUENCE_VIDEO = {"preset": "web_h264"}

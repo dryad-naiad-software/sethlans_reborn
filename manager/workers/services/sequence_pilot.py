@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-What a sequence submission's pilot measures (Unreal sequence spec FR-SR-1,
-OQ-2 (b), D8).  Pure, no database access.
+What a sequence submission's pilot measures (Unreal sequence spec FR-SR-1).  Pure, no database access.
 
 The pilot measures the chosen shots plus the unchosen shots the lead-ins
 render (their memory counts too): the first frame of each chosen shot
@@ -47,7 +46,7 @@ def reached_shots(result, shots, sound):
 
 
 def measured_ranges(result, shots, sound):
-    """D8, OQ-2 (b): ``[start, end)`` of the chosen parts and the reached shots (the key's shot set)."""
+    """``[start, end)`` of the chosen parts and the reached shots (the key's shot set)."""
     return [(part.start, part.end) for part in result.parts] + [
         (shot.start, shot.end) for shot in reached_shots(result, shots, sound)
     ]

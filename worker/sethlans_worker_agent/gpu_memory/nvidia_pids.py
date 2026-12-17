@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The ``nvidia-smi -q -d PIDS`` parser (GPU memory reader FR-GN-3, D6).
+The ``nvidia-smi -q -d PIDS`` parser (GPU memory reader FR-GN-3).
 
 The listing covers graphics (Vulkan, OpenGL) and compute processes, so a
 Linux render is seen. Its documented layout, one block per card::

@@ -2,13 +2,13 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The graphics card an Unreal launch renders on (card selection FR-CU-1, D8, B4).
+The graphics card an Unreal launch renders on (card selection FR-CU-1, B4).
 
 ``choose(job_id)`` runs on the job thread before each warm-up and render
 launch: a fresh OS probe (``cards.os_probe``; it never starts Blender), the
 cached Blender list, the saved choice (``store.snapshot``) and the Unreal
 cards in use (``cards.unreal_cards.evaluate``, read-only: no alert is raised
-here). D8 (``card_order``) picks the only card, else the one with the most
+here). The card order (``card_order``) picks the only card, else the one with the most
 dedicated memory (DXGI ``DedicatedVideoMemory``); among equal sizes a card
 without a screen before one with a screen (an unknown mark counts as no
 screen), then the lowest PCI address. The screen marks
@@ -22,7 +22,7 @@ index UE 5.8 reads ``-graphicsadapter`` by. No card: ``LocalConflict
 ('local_conflict', <FR-CU-6 reason>)`` before any launch.
 
 The latest choice of each running Unreal claim is kept, keyed by the
-reservation's ``claim_id`` (render per card D16, FR-PC-SEL-3), so the card
+reservation's ``claim_id`` (FR-PC-SEL-3), so the card
 check can stop the job on a card that is lost, changed or held while it
 renders, and only that job (FR-CK-3, C-24 m, FR-PC-SEL-4): ``all_current()``
 lists them; ``forget(claim_id)`` drops one when its job ends. Two claims of
@@ -59,7 +59,7 @@ _current: Dict[str, Choice] = {}   # claim_id -> the claim's latest choice
 
 
 def pick(cards):
-    """D8 (``card_order``): the only card, else the most dedicated memory; ties to a card without a screen,
+    """By ``card_order``: the only card, else the most dedicated memory; ties to a card without a screen,
     then to the lowest PCI address."""
     return min(cards, key=lambda card: card_order.sort_key(card.dedicated_mib, card.screen, card.key))
 
@@ -76,13 +76,13 @@ def _cards_now(section, with_screens: bool):
 def choose(job_id, key: Optional[str] = None, *, claim_id: str) -> Choice:
     """The card for this launch and its DXGI index; ``LocalConflict`` when Unreal has no card now.
 
-    ``key``: the card of the job's first launch (the held card). D8 gives a
+    ``key``: the card of the job's first launch (the held card). The card order gives a
     job one card, so later launches only re-resolve that card's index, and
     fail when it can no longer be used (warm-up and render never land on two
-    cards). ``claim_id``: the reservation's (D16), the key the choice is kept by.
+    cards). ``claim_id``: the reservation's, the key the choice is kept by.
     """
     if not claim_id:
-        raise ValueError("adapter_choice.choose needs the reservation's claim_id (D16).")
+        raise ValueError("adapter_choice.choose needs the reservation's claim_id.")
     section = store.snapshot()
     if section.read_failed:
         raise LocalConflict('local_conflict', READ_FAILED_REASON)
@@ -103,8 +103,8 @@ def choose(job_id, key: Optional[str] = None, *, claim_id: str) -> Choice:
     return choice
 
 
-def d8_key() -> Optional[str]:
-    """D8's card among the Unreal cards in use now, screen marks read (the reading override, render per card D14).
+def card_order_key() -> Optional[str]:
+    """The card by ``card_order`` among the Unreal cards in use now, screen marks read (the reading override).
 
     The claim holds it and the first launch is asked for it (``choose(key=)``),
     so the held card is the card the job renders on. ``None`` when the saved

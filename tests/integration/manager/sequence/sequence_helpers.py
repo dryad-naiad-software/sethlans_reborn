@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared helpers for the Unreal sequence integration tests (chunk 2: shot
+Shared helpers for the Unreal sequence integration tests (shot
 discovery).  Not a test module.  Paths and names are made up.
 """
 

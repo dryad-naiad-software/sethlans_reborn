@@ -9,13 +9,13 @@ the read is strict and the write is one ``config_store.set_many`` through ``stor
 alerts kept in memory). Neither changes ``revision`` (FR-CM-2).
 
 - ``set_allow_manager_changes(allow, source)``: written only from the worker's own pages, never by a request
-  (D18); ``SwitchEnvOverride`` when ``SETHLANS_COMPUTE_ALLOW_MANAGER_CHANGES`` sets it. One INFO line.
+ ; ``SwitchEnvOverride`` when ``SETHLANS_COMPUTE_ALLOW_MANAGER_CHANGES`` sets it. One INFO line.
 - ``set_last_request(record)``: the outcome of a refused request, written with the last 8 evaluated ids
   (``store.request_pairs``). When it cannot be written it is kept in memory for the process
   (``store.remember_request``, inside the section lock) and the error is raised (FR-CM-7); ``last_request(section)``
   returns it instead of the saved one until a later outcome is written. An applied request's outcome is written by
   ``store.save`` with the choice; any write of ``last_request`` empties the memory in the same critical section.
-- ``already_evaluated(section, id)``: the id is among the last 8 evaluated, so it is never evaluated again (D16).
+- ``already_evaluated(section, id)``: the id is among the last 8 evaluated, so it is never evaluated again.
 - ``outcome_for_report`` and ``view_fields`` shape the record for the heartbeat (FR-CR-1) and the card GETs.
 """
 import logging
@@ -73,7 +73,7 @@ def last_request(section) -> Optional[dict]:
 
 
 def already_evaluated(section, request_id: str) -> bool:
-    """True for an id among the last 8 evaluated (saved or kept in memory) or the last outcome's (D16)."""
+    """True for an id among the last 8 evaluated (saved or kept in memory) or the last outcome's."""
     remembered, ids = store.remembered_request()
     saved = section.last_request.get('id') if isinstance(section.last_request, dict) else None
     return request_id in set(section.recent_request_ids) | set(ids) | {saved} | (

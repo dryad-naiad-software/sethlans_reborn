@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the heartbeat sweep (``services/machine_sweep``,
-``views/heartbeat.py`` on-commit hook; Unreal per-machine memory test D5,
-D16, FR-MT-P-3).
+``views/heartbeat.py`` on-commit hook; Unreal per-machine memory test
+FR-MT-P-3).
 
 Every sweep here runs from a real heartbeat POST: its on-commit callbacks
 are captured with pytest-django's ``django_capture_on_commit_callbacks``

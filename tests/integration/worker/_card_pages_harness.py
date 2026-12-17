@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-Shared plumbing for the graphics card page integration tests (card selection, chunk 3).
+Shared plumbing for the graphics card page integration tests (card selection).
 
 The requests go through the real worker WSGI app (routes, Bearer check against
 the page password hash, body cap) and the saves through the real
@@ -59,7 +59,7 @@ def install(monkeypatch, tmp_path):
     monkeypatch.setattr(os_probe, 'probe', lambda: os_cards)
     monkeypatch.setattr(startup_log, 'cached_blender_list', lambda: ([dict(r) for r in BLENDER_LIST], '4.5.1'))
     real_build = inventory.build
-    # Join as on Windows and Linux on every CI runner (macOS has its own one-card rule, D9).
+    # Join as on Windows and Linux on every CI runner (macOS has its own one-card rule).
     monkeypatch.setattr(inventory, 'build', lambda os_list, blender_list, version=None, **_kw:
                         real_build(os_list, blender_list, version, platform_name='linux'))
     auth.reset_for_tests()

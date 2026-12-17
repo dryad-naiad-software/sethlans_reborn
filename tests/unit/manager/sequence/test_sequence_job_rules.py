@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for the manager-created job kinds of Unreal sequence rendering
-(spec D3, D12, D20, FR-SD-3, FR-SD-9).
+(spec FR-SD-3, FR-SD-9).
 
 Covers: the refusal texts and which kinds they apply to
 (``job_kind_rules``), the ungated poll and claim rule for ``shots`` jobs
 (``renderers/unreal_sequence``), the reserved ``sethlans-seq-`` name
-prefix, the D20 job name, and why a discovery fails for its job
+prefix, the job name, and why a discovery fails for its job
 (``failure_reason``).  No database.
 """
 
@@ -60,7 +60,7 @@ class TestJobKindRules:
 
 class TestUngatedKinds:
     def test_only_shots_skip_the_gate(self):
-        """Per-machine D10: an audio job is gated by its submission's piece key; only shots stay ungated."""
+        """An audio job is gated by its submission's piece key; only shots stay ungated."""
         assert skips_measured_gate(_job(UnrealKind.SHOTS))
         for kind in (UnrealKind.RENDER, UnrealKind.PILOT, UnrealKind.AUDIO):
             assert not skips_measured_gate(_job(kind))

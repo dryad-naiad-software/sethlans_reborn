@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The VRAM gate per job kind (Unreal per-machine memory test D7, D10,
-FR-MT-G-2, FR-MT-V-2; GPU memory reader D22, FR-GU-10).
+The VRAM gate per job kind (Unreal per-machine memory test
+FR-MT-G-2, FR-MT-V-2, FR-GU-10).
 
 The arithmetic is ``shared.unreal.vram_gate`` (shared with the manager, so
 the two cannot drift). It checks one card at a time, the **free** cards in
-D8 order (render per card D4, FR-PC-SEL-1): the reading's cards whose PCI
+card order (FR-PC-SEL-1): the reading's cards whose PCI
 address (``cards.identity.key_address``, integer tuples) equals that of a
 key in ``free_keys``, sorted by ``card_order.sort_key`` (the most
 ``total_mb``; among equal sizes a card without a screen before one with a
@@ -18,28 +18,28 @@ reading card without a readable address is never a candidate. No free key
 fails with ``NO_FREE_CARD``; free keys that no reading card matches (no
 keyed reading of them) with ``NO_FREE_READING``. ``free_keys=None`` (no card
 keys to check against) makes every reading card a candidate, as does the
-override reading (one keyless GPU, D14).
+override reading (one keyless GPU).
 
-A card's kind is the reading's ``GpuMem.card_kind`` (D1, set by ``vram``
+A card's kind is the reading's ``GpuMem.card_kind`` (set by ``vram``
 from the card inventory; ``None`` when the card has none). The gate per kind:
 
-* **render** and **audio** (D7, D10; gate ``measured`` or ``audio``): the
+* **render** and **audio** (gate ``measured`` or ``audio``): the
   candidates whose kind has a result in ``params.machine_results``; a card
   passes when ``vram_gate.fits_result(result peak, total, used)``, i.e.
   ``result peak <= floor(total * 0.93) - used``, with no margin. No such
   candidate fails with ``NO_RESULT_CARD``; candidates that all fail name
   the first one's figures (``needs <peak> MB (this machine's test); ...``).
-* **pilot** (D7, FR-MT-V-2): the first candidate whose kind equals the
+* **pilot** (FR-MT-V-2): the first candidate whose kind equals the
   job's ``unreal.card_kind``, with **no memory need** (S2); the reading must
   measure card memory (``measures_card``; the override does not). None
   fails with ``no free card of kind <k>``.
-* **shots** (sequence rendering D3, FR-SD-3): never gated; the prep
+* **shots** (FR-SD-3): never gated; the prep
   commandlet uses no GPU, so no reading is needed (gate ``skipped``, no
   card key). The reservation holds the first free Unreal card (``reserve_card``).
 
 No reading (``None``) or no GPU in it fails. The result carries the chosen
 card's key (``card_key``, ``None`` with the override), its kind
-(``card_kind``), its ``used`` (``used_mb``: D9's ``used_at_gate`` when the
+(``card_kind``), its ``used`` (``used_mb``: the ``used_at_gate`` when the
 reading is the fresh gate's), the chosen card's result (``result``, render
 and audio), the FR-UE-21 log line and the summary values (the chosen card,
 or on a failure the first candidate, and ``vram_source``, the reading's
@@ -68,13 +68,13 @@ class GateResult:
     summary: Dict[str, object] = field(default_factory=dict)
     reading: object = None
     card_key: Optional[str] = None  # the checked card (FR-GU-10); the job's first launch renders on it
-    card_kind: Optional[str] = None  # the checked card's kind (D1)
-    used_mb: Optional[int] = None   # the checked card's used (D9 used_at_gate, from the fresh gate)
-    result: Optional[machine_results.MachineResult] = None  # render, audio: the checked card's result (D7, D11)
+    card_kind: Optional[str] = None  # the checked card's kind
+    used_mb: Optional[int] = None   # the checked card's used (used_at_gate, from the fresh gate)
+    result: Optional[machine_results.MachineResult] = None  # render, audio: the checked card's result
 
 
 def job_card(reading):
-    """D8's card of the reading (``card_order``, as ``adapter_choice.pick``): size, then no screen, then key."""
+    """The card of the reading (``card_order``, as ``adapter_choice.pick``): size, then no screen, then key."""
     return min(reading.gpus, key=lambda gpu: card_order.sort_key(gpu.total_mb, gpu.screen, gpu.card_key))
 
 
@@ -89,9 +89,9 @@ def _summary(gate: str, gpu, source: str, result) -> Dict[str, object]:
 
 
 def _candidates(reading, free_keys: Optional[Sequence[str]]) -> list:
-    """``(gpu, card key)`` pairs in D8 order: the free cards, by address (D4); every card without ``free_keys``."""
+    """``(gpu, card key)`` pairs in card order: the free cards, by address; every card without ``free_keys``."""
     ordered = sorted(reading.gpus, key=lambda gpu: card_order.sort_key(gpu.total_mb, gpu.screen, gpu.card_key))
-    if free_keys is None or reading.source == SOURCE_OVERRIDE:  # the override's one GPU has no key (D14)
+    if free_keys is None or reading.source == SOURCE_OVERRIDE:  # the override's one GPU has no key
         return [(gpu, gpu.card_key) for gpu in ordered]
     free = {}
     for key in free_keys:
@@ -107,7 +107,7 @@ def _passed(gate: str, gpu, key, source: str, result) -> GateResult:
 
 
 def _check_result(gate: str, gpu, key, source: str, result) -> GateResult:
-    """D7 on one card: the card kind's result peak under the 93% line, no margin."""
+    """On one card: the card kind's result peak under the 93% line, no margin."""
     if vram_gate.fits_result(result.peak_mb, gpu.total_mb, gpu.used_mb):
         return _passed(gate, gpu, key, source, result)
     usable = vram_gate.usable_mb(gpu.total_mb, gpu.used_mb)
@@ -126,7 +126,7 @@ def _pilot(params, candidates: list, source: str) -> Optional[GateResult]:
 
 
 def _measured(params, gate: str, candidates: list, source: str):
-    """``(passed result or None, first failure or None)`` over the candidates with a result of their kind (D7)."""
+    """``(passed result or None, first failure or None)`` over the candidates with a result of their kind."""
     first = None
     for gpu, key in candidates:
         result = machine_results.for_kind(params.machine_results, gpu.card_kind)
@@ -140,8 +140,8 @@ def _measured(params, gate: str, candidates: list, source: str):
 
 
 def evaluate(params, reading, free_keys: Optional[Sequence[str]] = None) -> GateResult:
-    """The first free card (D8 order) on which the job's gate passes; ``free_keys=None``: every card is free."""
-    if params.is_shots:  # D3: no memory gate and no card reading
+    """The first free card (card order) on which the job's gate passes; ``free_keys=None``: every card is free."""
+    if params.is_shots:  # no memory gate and no card reading
         return GateResult(True, 'skipped', summary={'vram_gate': 'skipped'})
     gate = 'pilot' if params.is_pilot else 'audio' if params.is_audio else 'measured'
     if reading is None or not reading.gpus:

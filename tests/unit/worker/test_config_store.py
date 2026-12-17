@@ -149,7 +149,7 @@ class TestConcurrentSet:
 
 class TestSharedFileIo:
     def test_writes_and_reads_go_through_the_windows_retry(self, _tmp_data_dir, mocker):
-        """Chunk 4 review (concurrency): config.json is replaced and read with the shared settings-file helpers,
+        """Concurrency review: config.json is replaced and read with the shared settings-file helpers,
         whose Windows sharing-violation retry is tested in tests/unit/shared/test_settings_file.py."""
         assert io_mod.replace_with_retry is settings_file_io.replace_with_retry
         assert io_mod.read_limited is settings_file_io.read_limited
@@ -165,7 +165,7 @@ class TestSharedFileIo:
 
     @pytest.mark.parametrize("extra, fails", [(0, False), (1, True)], ids=["at-cap", "one-byte-over"])
     def test_file_over_the_cap_is_a_read_error(self, _tmp_data_dir, monkeypatch, extra, fails):
-        """Chunk 4 review: a config.json larger than MAX_CONFIG_BYTES is not parsed; a strict read raises."""
+        """Review: a config.json larger than MAX_CONFIG_BYTES is not parsed; a strict read raises."""
         cap = 64
         monkeypatch.setattr(io_mod, "MAX_CONFIG_BYTES", cap)
         _tmp_data_dir.mkdir()
@@ -200,7 +200,7 @@ class TestCompareAndSet:
         return path
 
     def test_matching_check_writes(self, config_file):
-        """Chunk 4 review (concurrency): a passing check writes every pair in one write."""
+        """Concurrency review: a passing check writes every pair in one write."""
         config_store.set_many([("compute.revision", 4), ("unreal.enabled", True)],
                               expect={"compute.revision": lambda value: value == 3})
         assert json.loads(config_file.read_text(encoding="utf-8")) == {
@@ -209,7 +209,7 @@ class TestCompareAndSet:
     @pytest.mark.parametrize("dotted, found", [("compute.revision", 3), ("compute.missing", None)],
                              ids=["other-value", "missing"])
     def test_failing_check_raises_and_writes_nothing(self, config_file, dotted, found):
-        """Chunk 4 review (concurrency): a failing check raises ConfigChangedError (key, stored value or None)
+        """Concurrency review: a failing check raises ConfigChangedError (key, stored value or None)
         and the file is left byte for byte."""
         before = config_file.read_bytes()
         with pytest.raises(config_store.ConfigChangedError) as caught:
@@ -218,7 +218,7 @@ class TestCompareAndSet:
         assert config_file.read_bytes() == before
 
     def test_check_sees_the_file_as_it_is_inside_both_locks(self, config_file):
-        """Chunk 4 review (concurrency): the check runs on config.json read again inside the in-process and the
+        """Concurrency review: the check runs on config.json read again inside the in-process and the
         cross-process lock, so a write by another process just before is seen."""
         seen = []
         config_file.write_text(json.dumps({"compute": {"revision": 7}}), encoding="utf-8")  # the other process

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``setup_mode.answers_map``: the answers file's keys onto the setup form's answers
-(FR-UA-1, FR-UA-7, owner decision 2026-11-29 a). Pure functions; the cards answer is a dict.
+(FR-UA-1, FR-UA-7). Pure functions; the cards answer is a dict.
 """
 import pytest
 

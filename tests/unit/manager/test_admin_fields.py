@@ -79,7 +79,7 @@ DECODED = {"salt": "c2FsdHNhbHQ", "hash": "ZGlnZXN0ZGlnZXN0"}
     pytest.param(GOOD_HASH, {"must_update": True}, admin_fields.HASH_OUTDATED, id="must-update"),
 ])
 def test_hash_problems(mocker, password_hash, case, reason):
-    """FR-FS-1, FR-UA-2, D6: exact prefix, decodable, default hasher's algorithm, usable, non-empty salt and hash,
+    """FR-FS-1, FR-UA-2: exact prefix, decodable, default hasher's algorithm, usable, non-empty salt and hash,
     no update needed (same iterations and salt size); one reason, never holding the hash."""
     hasher = mocker.Mock(algorithm="pbkdf2_sha256")
     decode = case.get("decode", DECODED)

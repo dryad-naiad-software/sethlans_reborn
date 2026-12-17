@@ -5,7 +5,7 @@
 Success delivery of sequence rendering's job kinds (FR-SD-8, FR-SW-10,
 FR-SS-4, FR-SA-6). Failure, release, cancel and share outcomes
 stay in ``delivery``. The manager sets these jobs DONE itself (a worker
-PATCH to DONE is refused, D12), so the lifecycle reports nothing more
+PATCH to DONE is refused), so the lifecycle reports nothing more
 (``released=True``), as for a pilot.
 
 ``shots``: the checked discovery goes to ``shots-result/``.

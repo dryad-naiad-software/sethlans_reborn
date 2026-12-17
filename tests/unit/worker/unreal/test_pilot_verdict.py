@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A pilot's verdict and report (Unreal per-machine memory test D6, FR-MT-V-2, FR-MT-V-3, FR-MT-G-4; AC-4).
+A pilot's verdict and report (Unreal per-machine memory test FR-MT-V-2, FR-MT-V-3, FR-MT-G-4; AC-4).
 
 ``does_not_fit`` when a sample of the card reached ``floor(total * 0.93)`` or when ``peak_mb +
 baseline_used_mb`` is over that line (``peak_mb`` may be the CSV LocalUsed figure), else ``fits``;
@@ -29,7 +29,7 @@ def _render(max_used, baseline=1000, **kwargs):
 
 
 class TestCsvTerm:
-    """D6: the gate's own figure, ``max(card delta, CSV LocalUsed)``, plus the baseline against the line."""
+    """The gate's own figure, ``max(card delta, CSV LocalUsed)``, plus the baseline against the line."""
 
     def test_the_csv_peak_over_the_line_without_a_saturated_sample_does_not_fit(self):
         metrics = pilot.measure([_render(29000)], LINE - 1000 + 1)    # 29325 + 1000 > 30324

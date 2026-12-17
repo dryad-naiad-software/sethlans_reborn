@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for ``shots`` jobs and ``POST /api/jobs/{id}/shots-result/``
-(Unreal sequence spec D3, D12, FR-SD-3, FR-SD-8, AC-1, AC-2 manager side,
+(Unreal sequence spec FR-SD-3, FR-SD-8, AC-1, AC-2 manager side,
 AC-13, AC-33, AC-41).
 
 Covers: the poll and claim offer a ``shots`` job to a worker with no card

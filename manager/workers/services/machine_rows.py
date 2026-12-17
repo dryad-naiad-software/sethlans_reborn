@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The machine list and the routing note's memory part of a measurement key
-(Unreal per-machine memory test D2, D5, FR-MT-U-1, FR-MT-U-2, NF-3).
+(Unreal per-machine memory test, FR-MT-U-1, FR-MT-U-2, NF-3).
 
 **Rows** (:meth:`MachineCache.rows`): one per (worker, card kind) pair, as::
 
@@ -13,17 +13,17 @@ The machine list and the routing note's memory part of a measurement key
 
 for every current record of the key (whatever its worker's state), plus a
 ``not_tried`` row for every eligible pair without one.  Eligible pairs are
-D5's: an active worker that serves the key's build (reports it, and the
+those of an active worker that serves the key's build (reports it, and the
 manager's share as reachable) with a ticked ``ok`` card of the kind and a
 live card reading, all read from its stored heartbeat.  A worker seen
 within ``WORKER_STALENESS_SECONDS`` is online; an active worker seen
 earlier is offline and its untried pairs are listed with ``online``
 false, judged on the last heartbeat it sent.  Inactive (disabled) workers
 give no untried rows; their records are listed with ``online`` false.
-``state`` is a D2 state (``unreal_machine.PAIR_STATES``); ``peak_mb`` is
-the result peak (D2) once measured; ``reason`` is the failure reason of a
-``failed`` pair only; ``covered`` marks a derived record (D8); ``ram`` is
-the record's RAM figures (Q8, the ``UnrealRam`` object) once measured,
+``state`` is a pair state (``unreal_machine.PAIR_STATES``); ``peak_mb`` is
+the result peak once measured; ``reason`` is the failure reason of a
+``failed`` pair only; ``covered`` marks a derived record; ``ram`` is
+the record's RAM figures (the ``UnrealRam`` object) once measured,
 else null (also for ``not_tried``).  ``reference_name`` is the name of the
 worker whose test a reference-derived record (UP-6) comes from (its stored
 hostname once removed), else null; ``waiting_for`` is the name of the lead

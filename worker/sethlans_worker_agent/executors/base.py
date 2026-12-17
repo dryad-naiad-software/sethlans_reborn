@@ -88,7 +88,7 @@ class RenderResult:
     stop_reason: Optional[str] = None
     # Called by the lifecycle after the status report (or after a released
     # result), never raising into it: Unreal's per-job output cleanup and
-    # job-dir pruning (chunk 7 integration requirements 3, 4). Blender: None.
+    # job-dir pruning. Blender: None.
     after_report: Optional[Callable[[], None]] = None
     # Unreal only (RT-12): what an error is, ``machine`` or ``project``; sent with an ERROR report. Blender: None.
     failure_kind: Optional[str] = None
@@ -159,7 +159,7 @@ class RenderExecutor(Protocol):
     """What the claim path and the lifecycle need from a renderer."""
     renderer: str
     # 'shared': one capacity slot per job (Blender).
-    # 'unreal_card': one card key per job, the reservation's ``card_key`` (Unreal, render per card D1).
+    # 'unreal_card': one card key per job, the reservation's ``card_key`` (Unreal).
     capacity_mode: CapacityMode
 
     def try_reserve(self, job_data: dict) -> Optional[RendererReservation]:

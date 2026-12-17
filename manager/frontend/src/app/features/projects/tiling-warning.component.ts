@@ -60,7 +60,7 @@ export class TilingWarningComponent {
   /**
    * Whether the scene uses the compositor. `null` means unknown, which is the
    * case for every scene today, so the compositor line shows on every tiled
-   * render. Hook for theme E: once the manager reads the scene at upload and
+   * render. Once the manager reads the scene at upload and
    * stores this flag on the asset, the create form passes it here and the line
    * shows only for scenes that use the compositor.
    */

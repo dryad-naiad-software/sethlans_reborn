@@ -4,7 +4,7 @@
 """
 ``execute`` paths without processes: success, survivors, failures and the
 output checks (Unreal foundation FR-UE-2, FR-UE-11 survivors, FR-UE-16,
-FR-UE-17; Conc R2-M1; chunk 7 integration requirements 2-6, 8, 12, 15).
+FR-UE-17; Conc R2-M1).
 
 Releases, cancels and shutdown are in ``test_job_run_release.py``; pilots
 in ``test_job_run_pilot.py``; the fakes in ``_job_run_world.py``.
@@ -52,7 +52,7 @@ def test_survivors_retain_disable_and_quarantine(tmp_path, monkeypatch, source):
 
 
 def test_an_unexpected_error_is_an_error_report_with_cleanup(tmp_path, monkeypatch):
-    """Review L4/W4: a bug still gets exit confirmation, finish, an ERROR report and the post-report cleanup."""
+    """Review finding: a bug still gets exit confirmation, finish, an ERROR report and the post-report cleanup."""
     w = World(tmp_path, monkeypatch)
     w.flow_action = lambda job: 1 / 0
     result = w.run()

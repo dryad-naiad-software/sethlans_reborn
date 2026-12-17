@@ -28,7 +28,7 @@ caller asks again later. ``InstallResult.manager_state`` is the manager's
 answer (``"ready"``, ``"queued"``, ``"fetching"``, ``"failed"``,
 ``"not_wanted"``), or None when it gave none or was not asked; on
 ``WAITING``, ``InstallResult.retry_after`` is the manager's checked hint for
-the next ask (D10), or None.
+the next ask, or None.
 
 A non-blocking call that finds the lock held returns ``BUSY`` at once:
 version sync skips the version this round, with no back-off. A blocking
@@ -78,7 +78,7 @@ class InstallResult:
     exe_path: Optional[str] = None
     error: Optional[str] = None
     manager_state: Optional[str] = None
-    retry_after: Optional[int] = None  # WAITING only: the manager's hint for the next ask, seconds (D10)
+    retry_after: Optional[int] = None  # WAITING only: the manager's hint for the next ask, seconds
 
     @property
     def ok(self) -> bool:

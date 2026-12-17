@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The memory report after a warm-up launch, and the summary's ``vram_job_peak_phase`` (Unreal per-machine memory
-test v2, Q11, D6).
+test).
 
 A render (not pilot) or audio job's memory report is due once a warm-up **or** render launch ran, so a cold
-warm-up that fails before any render launch still feeds D6: its ``job_peak_mb`` is the warm-up's, the spill
+warm-up that fails before any render launch still feeds the memory report: its ``job_peak_mb`` is the warm-up's, the spill
 fields are null (only a render launch has a spill watch) and the driver comes from the warm-up log.
 ``vram_job_peak_phase`` names the launch that gave ``job_peak_mb`` (``job_memory.job_peak``): ``warmup`` only
 when it peaked strictly above every render launch, ``render`` on a tie, ``''`` without a figure (0 included).

@@ -2,9 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Static checks on the setup-rebuild chunk 8f steps of ``build-installers.yml``.
+"""Static checks on the install smoke steps of ``build-installers.yml``.
 
-Chunk 8f adds the install smoke (``tools/install_smoke.py``: the frozen
+The install smoke is (``tools/install_smoke.py``: the frozen
 launcher's unattended ``--setup-file`` start through to RUNNING) after
 the setup-mode smoke in every build job and every local build script,
 the real-install jobs that install the built artifacts on fresh runners
@@ -64,11 +64,11 @@ def _uses(steps: list[dict], action: str) -> list[dict]:
 
 
 class TestInstallSmokeSteps:
-    """Chunk 8f: every build job takes the frozen launcher through unattended setup to RUNNING."""
+    """Every build job takes the frozen launcher through unattended setup to RUNNING."""
 
     @pytest.mark.parametrize("job", BUILD_JOBS)
     def test_install_smoke_runs_after_the_setup_smoke(self, workflow, job):
-        """Chunk 8f / FR-IN-1, FR-IN-3, FR-IN-4: each OS runs install_smoke.py once the
+        """FR-IN-1, FR-IN-3, FR-IN-4: each OS runs install_smoke.py once the
         setup-mode smoke has passed, on the bundles the job just built."""
         steps = workflow["jobs"][job]["steps"]
         names = _names(steps)
@@ -87,7 +87,7 @@ class TestInstallSmokeSteps:
 
     @pytest.mark.parametrize("script", BUILD_SCRIPTS)
     def test_build_script_runs_the_install_smoke_after_the_setup_smoke(self, script):
-        """Chunk 8f: a local build runs the same two smokes as CI, setup mode first."""
+        """A local build runs the same two smokes as CI, setup mode first."""
         text = (REPO_ROOT / "tools" / script).read_text(encoding="utf-8")
         calls = [
             match.group(1)
@@ -99,7 +99,7 @@ class TestInstallSmokeSteps:
 
 
 class TestInstallCheckJobs:
-    """Chunk 8f: the built installers are installed for real on fresh runners."""
+    """The built installers are installed for real on fresh runners."""
 
     @pytest.mark.parametrize("job_id", sorted(INSTALL_CHECK_JOBS))
     def test_job_installs_its_build_jobs_artifact(self, workflow, job_id):
@@ -126,14 +126,14 @@ class TestInstallCheckJobs:
 
 
 def test_release_waits_on_both_install_checks(workflow):
-    """Chunk 8f / AC-12, AC-11: no release is cut unless the real Windows and Linux installs passed."""
+    """AC-12, AC-11: no release is cut unless the real Windows and Linux installs passed."""
     needs = _needs(workflow["jobs"]["release"])
     for job_id in INSTALL_CHECK_JOBS:
         assert job_id in needs, f"release must need {job_id!r}"
 
 
 def test_windows_checks_caddy_in_launcher_and_worker_bundles(workflow):
-    """Chunk 8f: both the launcher's and the worker's Caddy must be bundled, since
+    """Both the launcher's and the worker's Caddy must be bundled, since
     sethlans.nsi ties a firewall rule to each caddy.exe; a missing one fails the build."""
     steps = workflow["jobs"]["build-windows"]["steps"]
     run = _step(steps, "Assert Caddy binary bundled (Windows)")["run"]

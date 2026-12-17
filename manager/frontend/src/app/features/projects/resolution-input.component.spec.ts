@@ -159,7 +159,7 @@ describe('ResolutionInputComponent', () => {
     });
   });
 
-  describe('unknown preset id defensive guard (Q2)', () => {
+  describe('unknown preset id defensive guard', () => {
     it('should NOT modify parent X/Y when an unknown preset id is set in preset mode', async () => {
       const parentForm = createParentForm();
       await setup(parentForm);
@@ -169,7 +169,7 @@ describe('ResolutionInputComponent', () => {
     });
   });
 
-  describe('auto-detect on load (brainstorm decision #1)', () => {
+  describe('auto-detect on load', () => {
     it('should land on preset mode with uhd4k when X/Y are pre-set to 3840/2160', async () => {
       const parentForm = createParentForm({ resolutionX: 3840, resolutionY: 2160 });
       await setup(parentForm);

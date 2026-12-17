@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Contract: the GPU memory reader's worker payloads (gpu-memory-reader chunk 2,
-FR-GU-7, FR-GU-9) against the manager of chunk 1 (FR-GH-1..3, FR-GH-10):
+Contract: the GPU memory reader's worker payloads (gpu-memory-reader,
+FR-GU-7, FR-GU-9) against the manager of (FR-GH-1..3, FR-GH-10):
 
 * the heartbeat ``gpu_memory`` with ``capabilities`` and per-GPU ``card_key``
   (``vram.to_payload``) is stored with both, and the worker is offered pilots
@@ -49,7 +49,7 @@ def _wire(payload):
 
 def _heartbeat_payload():
     payload = _wire(vram.to_payload(_reading(), now=103.0))
-    # Guard: the worker really sends the chunk-2 shape this test is about.
+    # Guard: the worker really sends the worker-side shape this test is about.
     assert payload['capabilities'] == {'card': True, 'process': True, 'shared': False}
     assert payload['gpus'][0]['card_key'] == CARD_KEY
     return payload
@@ -80,13 +80,13 @@ def _pilot_body(metrics):
 
 @pytest.fixture
 def heartbeat(worker_with_token):
-    """The worker after one chunk-2 heartbeat; returns ``(worker, client, response)``."""
+    """The worker after one heartbeat; returns ``(worker, client, response)``."""
     worker, client = worker_with_token
     set_share(SHARE)
     resp = client.post(HB, {'hostname': worker.hostname, 'unreal_capabilities': caps(),
                             'gpu_memory': _heartbeat_payload()}, format='json')
     assert resp.status_code == 200, resp.data
-    # Per-machine D5: the stored card report has the card ticked, so the worker gets pilots.
+    # The stored card report has the card ticked, so the worker gets pilots.
     Worker.objects.filter(pk=worker.pk).update(card_status=stored(cards=[card(key=CARD_KEY)]))
     worker.refresh_from_db()
     return worker, client, resp

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The answers file, environment, ports and command line of the frozen install smoke
-(``tools/_install_smoke_files.py``, ``tools/install_smoke.py``; setup-rebuild chunk 8f).
+(``tools/_install_smoke_files.py``, ``tools/install_smoke.py``).
 
 The smoke runs the frozen launcher with ``--setup-file`` only in CI
 (FR-IN-4, FR-UA-5, -8); these tests pin the pieces it builds on: an
@@ -43,7 +43,7 @@ def test_answers_text_passes_the_real_answers_schema(tmp_path):
 
 
 def test_launcher_env_leaves_the_settings_folder_to_the_installed_default(tmp_path, monkeypatch):
-    """FR-IN-4 / chunk 8 carry-over: no SETHLANS_SETTINGS_DIR (or other SETHLANS_* of ours), so the
+    """FR-IN-4: no SETHLANS_SETTINGS_DIR (or other SETHLANS_* of ours), so the
     launcher resolves the installed default, which ``settings_folder`` names, under the scratch
     per-user folders; every port is handed over, and the Blender fetch is off."""
     ports = {name: 40000 + index for index, name in enumerate(files.PORT_ENV)}

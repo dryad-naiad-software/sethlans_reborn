@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``manage.py unreal_fingerprint <share-relative path>`` (Unreal foundation
-FR-MS-4, D3 scaffolding).
+FR-MS-4, scaffolding).
 
 Prints the pin an admin supplies when adding an Unreal asset:
 

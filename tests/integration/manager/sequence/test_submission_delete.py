@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for ``DELETE`` of a sequence version and the start
-hook's folder sweep (Unreal sequence spec FR-SS-7, D16, D22, AC-22).
+hook's folder sweep (Unreal sequence spec FR-SS-7, AC-22).
 
 Covers: 409 while a piece renders or an item is assembling; otherwise the
 rows and the storage folder are removed; a folder in use is left, the

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: ``gpu_memory`` in registration and heartbeats (Unreal
-foundation FR-RT-16, D8, FR-T-3, AC-35).
+foundation FR-RT-16, FR-T-3, AC-35).
 """
 
 import pytest

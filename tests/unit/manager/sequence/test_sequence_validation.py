@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for the submission rules ``serializers/sequence_validation.py``
-(Unreal sequence spec FR-SQ-3, FR-SQ-5..8, D5b, AC-7, AC-8, AC-38).
+(Unreal sequence spec FR-SQ-3, FR-SQ-5..8, AC-7, AC-8, AC-38).
 
 Covers: ``request_errors`` (one selection, frame range pair and order,
 distinct shots, resolution pair, EXR with video, merge without sound or

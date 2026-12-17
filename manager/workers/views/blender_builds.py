@@ -10,8 +10,7 @@ Cached Blender builds for enrolled workers (BS-MGR-9 .. BS-MGR-13).
 - FAILED, retry time not come: 404 ``{"status": "failed"}``;
 - QUEUED, FAILED-due or FETCHING while this process's runner thread is
   alive: 202 ``{"status": "queued" | "fetching", "retry_after": <2-60>}``
-  with the same seconds in a ``Retry-After`` header (D10 as amended
-  2026-11-29, BS-WK-10; ``services.blender_cache.retry_hint``). A
+  with the same seconds in a ``Retry-After`` header (BS-WK-10; ``services.blender_cache.retry_hint``). A
   ``queued`` answer wakes an idle runner once per round (``runner.wake_if_idle``);
 - otherwise (not wanted, or no live runner): 404 ``{"status": "not_wanted"}``.
 

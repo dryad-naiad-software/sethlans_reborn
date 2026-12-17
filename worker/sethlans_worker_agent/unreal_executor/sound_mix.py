@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Excerpts of ``.wav`` files and the mix of a run's sound sources (sequence
-rendering D23, FR-SA-10). Pure stdlib (``wave``, ``array``, ``math``); no
+rendering FR-SA-10). Pure stdlib (``wave``, ``array``, ``math``); no
 numpy, no new dependency.
 
 ``Source`` reads **excerpts only** of one open ``.wav`` (``wave.setpos``),

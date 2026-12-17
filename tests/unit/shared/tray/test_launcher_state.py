@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""``shared/tray/launcher_state.py``: the tray's reader of the launcher state (FR-LN-4, chunk 6c)."""
+"""``shared/tray/launcher_state.py``: the tray's reader of the launcher state (FR-LN-4)."""
 
 from __future__ import annotations
 

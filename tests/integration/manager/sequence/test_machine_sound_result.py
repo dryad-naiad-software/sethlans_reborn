@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the sound job and its machine's result of the piece key
-(Unreal per-machine memory test D10, D11, FR-MT-V-3, AC-9).
+(Unreal per-machine memory test FR-MT-V-3, AC-9).
 
 Covers: a sound (audio) job is offered only to a machine with a current,
 not stale, ``fits`` result of its submission's piece key, and its job

@@ -164,7 +164,7 @@ class TestNothingWrittenOnFailure:
         world.set_many.assert_not_called()
 
     def test_a_failed_enrollment_writes_nothing(self, world):
-        """FR-WK-1, OQ-7: an enrollment failure gives its code and nothing is saved."""
+        """FR-WK-1: an enrollment failure gives its code and nothing is saved."""
         world.enroll.side_effect = enrollment_client.InvalidKeyError('The enrollment key is not valid.')
         with pytest.raises(CliError) as caught:
             apply_cmd.run(_request())
@@ -178,7 +178,7 @@ class TestNothingWrittenOnFailure:
         (config_store.ConfigChangedError('compute.revision', 2), 'card_changed'),
     ], ids=['lock-timeout', 'oserror', 'card-choice-changed'])
     def test_a_failed_save_has_its_code(self, world, error, code):
-        """FR-WK-1: a write that fails answers ``save_failed``; chunk 4 review (concurrency): a card choice the
+        """FR-WK-1: a write that fails answers ``save_failed``; concurrency review: a card choice the
         worker page saved meanwhile answers ``card_changed``. Nothing is saved either way."""
         world.set_many.side_effect = error
         with pytest.raises(CliError) as caught:

@@ -116,7 +116,7 @@ def test_the_clean_world_has_no_finding(farm):
 
 @pytest.mark.parametrize("code", sorted(CASES))
 def test_one_field_changed_gives_exactly_that_code(farm, code):
-    """UP-PF-2..4: each code, its level, its words, and no other code (W4 is not used)."""
+    """UP-PF-2..4: each code, its level, its words, and no other code (code W4 is not used)."""
     text, make = CASES[code][:2]
     expected = CASES[code][2] if len(CASES[code]) > 2 else (code,)
     found = _apply(farm, make(farm))

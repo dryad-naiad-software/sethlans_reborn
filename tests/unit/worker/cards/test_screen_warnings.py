@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for the screen warning ``ticked_drives_screen`` (FR-CS-3, AC-37, D21).
+Unit tests for the screen warning ``ticked_drives_screen`` (FR-CS-3, AC-37).
 
 The exact texts, the main-screen variant, the 200-character fallback to
 ``PCI <address>``, no warning for an unticked card or an unknown mark, the

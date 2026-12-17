@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Shared builders for the chunk 7b executor unit tests (no processes, no filesystem beyond tmp_path)."""
+"""Shared builders for the executor unit tests (no processes, no filesystem beyond tmp_path)."""
 import copy
 from types import SimpleNamespace
 
@@ -19,7 +19,7 @@ SETTINGS = {'unreal.map': '/Game/Maps/Main', 'unreal.sequence': '/Game/Seq/Edit'
             'unreal.preset': '/Game/Presets/MRG', 'unreal.output_format': 'PNG'}
 OVERRIDES = {'Constraints.NewEvaluation': '1', 'r.Streaming.PoolSize': '9000',
              'r.RayTracing.ResidentGeometryMemoryPoolSizeInMB': '2048'}
-KIND = '10de:2b85:00a1'  # the card kind (D1) of the fake reading's card and of the default machine result
+KIND = '10de:2b85:00a1'  # the card kind of the fake reading's card and of the default machine result
 
 
 def machine_result(peak=7930, kind=KIND, measurement_id=1, ram=None, shared_peak_mb=None, driver_version=None):

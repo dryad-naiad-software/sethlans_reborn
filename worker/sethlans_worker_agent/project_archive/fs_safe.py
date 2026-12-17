@@ -176,7 +176,7 @@ def remove_tree(path) -> bool:
     can swap the directory for a junction between the two calls, and the
     listing (and the deletes under it) would then follow the junction.
     Phase 1 accepts this: such a process already has full rights over the
-    same files (D6). Phase 2 (separate render account, OQ-10) must delete
+    same files. Phase 2 (separate render account) must delete
     by handle (``FILE_FLAG_OPEN_REPARSE_POINT`` + ``FILE_DISPOSITION_INFO``)
     or ensure the render account cannot write under the tree being deleted.
     """

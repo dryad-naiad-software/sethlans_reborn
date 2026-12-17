@@ -116,7 +116,7 @@ class TestPresetFacts:
         assert error is None and result['ok'] is True
         assert (result['scalability'], result['game_overrides'], result['texture_streaming']) == (3, 'preset', 'off')
         assert result['warnings'] == [] and world['assets'][PRESET].branches['Globals'][1] is node
-        assert node.props == ue.overrides_node(scalability=3, streaming=True).props  # read, never written (D23)
+        assert node.props == ue.overrides_node(scalability=3, streaming=True).props  # read, never written
 
     def test_no_enabled_node_gives_the_class_defaults(self, tmp_path, monkeypatch):
         result, _error, _world = run(tmp_path, monkeypatch, poc_assets(overrides=[ue.overrides_node(1, True, True)]))

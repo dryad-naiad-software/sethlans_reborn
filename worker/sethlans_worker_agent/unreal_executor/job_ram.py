@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-An Unreal job's RAM need (render per card FR-PC-RAM-4, D8, D9).
+An Unreal job's RAM need (render per card FR-PC-RAM-4).
 
-``parse_measured(raw)`` checks one ``unreal_machine_results[].ram`` of the poll payload (per-machine
-memory test D11: the ``ram`` of this machine's result for one card kind, or null), the shape the
+``parse_measured(raw)`` checks one ``unreal_machine_results[].ram`` of the poll payload
+(the ``ram`` of this machine's result for one card kind, or null), the shape the
 manager's ``UnrealRamSerializer`` stores::
 
     {"prep":   {"ws_mb": n, "commit_mb": n},
@@ -22,7 +22,7 @@ result ``ram`` (FR-MT-G-3, ``reserve_local.measured_ram``). Parts with no measur
 defaults: no measurement at all (pilots, ``shots``, a result without RAM figures), or a planned warm-up
 whose measured warm-up was not cold (or did not run). Default working set ``default_ws_mb``;
 default commit the larger of ``default_commit_mb`` and ``default_ws_mb + card_total_mb`` (commit is
-about the working set plus the process's GPU memory, D8, so a larger card needs more commit).
+about the working set plus the process's GPU memory, so a larger card needs more commit).
 ``render_ws_mb``/``render_commit_mb`` are the render phase's figure (measured, else the default): the
 claim's need once its warm-up's process tree has exited (``runner_ram``), so a cold warm-up's peak does
 not hold back a second job for the whole render.

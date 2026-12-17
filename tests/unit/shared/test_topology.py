@@ -4,7 +4,7 @@
 
 """Unit tests for ``shared/topology.py`` (issue #210).
 
-The launcher and the tray branch on ``[setup] mode`` (the D14 names
+The launcher and the tray branch on ``[setup] mode`` (the mode names
 ``manager`` / ``manager_worker`` / ``worker``) through these helpers, so
 both must map every mode the same way.
 """
@@ -20,7 +20,7 @@ from shared.settings_file import SETUP_MODES
 class TestNormalizeTopology:
 
     def test_every_setup_mode_is_known(self):
-        """Contract with ``sethlans.ini``: every D14 mode is recognized, and nothing else."""
+        """Contract with ``sethlans.ini``: every mode is recognized, and nothing else."""
         assert topo.CANONICAL_TOPOLOGIES == SETUP_MODES
         for value in SETUP_MODES:
             assert topo.normalize_topology(value) == value

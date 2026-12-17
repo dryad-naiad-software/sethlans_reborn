@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A job's ``unreal_machine_results`` (Unreal per-machine memory test FR-MT-G-1, D4, D7, D11) and a pilot's
-``unreal.card_kind`` and ``unreal.draft`` (FR-MT-R-5, OQ-1).
+A job's ``unreal_machine_results`` (Unreal per-machine memory test FR-MT-G-1) and a pilot's
+``unreal.card_kind`` and ``unreal.draft`` (FR-MT-R-5).
 
 ``machine_results.parse`` takes a list of at most 4 entries for a render or audio job (``[]`` allowed, null
 refused) and null or ``[]`` for a pilot or ``shots`` job; every entry has exactly six keys, a positive
@@ -201,13 +201,13 @@ class TestPilotSettings:
         assert validate_job_data(_pilot(**{'unreal.card_kind': '10de:2b85:none'})).card_kind == '10de:2b85:none'
 
     def test_only_a_pilot_may_carry_a_card_kind(self):
-        """D4: ``unreal.card_kind`` is a pilot's manager-only key; a render job carrying it is refused."""
+        """``unreal.card_kind`` is a pilot's manager-only key; a render job carrying it is refused."""
         with pytest.raises(JobDataError) as info:
             validate_job_data(job(render_settings=dict(SETTINGS, **{'unreal.card_kind': KIND})))
         assert info.value.field == 'render_settings'
 
     def test_a_pilot_accepts_a_draft_and_sends_its_cvars(self):
-        """OQ-1: a draft is part of the key a pilot measures; its CVars join the merged list like a piece's."""
+        """FR-MT-R-5: a draft is part of the key a pilot measures; its CVars join the merged list like a piece's."""
         draft = {'screen_percentage': 50, 'motion_blur': False}
         p = validate_job_data(_pilot(**{'unreal.draft': draft}))
         assert p.seq.draft == (('motion_blur', False), ('screen_percentage', 50))

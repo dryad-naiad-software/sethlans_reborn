@@ -20,7 +20,7 @@ foundation FR-PA-18 step 3, Sec N2; review fix Sec S1d).
 Residual (phase 1, documented for the spec): across a restart the anchor
 is rebuilt from disk, so a same-user rewrite of tree + record + index
 while the worker is stopped is not detectable; only the phase-2 separate
-render account (D6) closes it.
+render account closes it.
 """
 import json
 import logging

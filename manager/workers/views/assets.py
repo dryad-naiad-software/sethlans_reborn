@@ -58,7 +58,7 @@ class AssetViewSet(ClientTokenScopeMixin, AssetSceneActionsMixin, viewsets.Model
     filterset_fields = ['project']
 
     def perform_destroy(self, instance):
-        """Take the delete's locks first, in D15 order, then delete (FR-PM-10, issue #288).
+        """Take the delete's locks first, in lock order, then delete (FR-PM-10, issue #288).
 
         The cascade deletes the asset's measurement records, jobs and
         sequence rows.  For a renderer with measurement records: the

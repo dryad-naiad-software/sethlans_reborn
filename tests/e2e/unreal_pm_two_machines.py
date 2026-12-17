@@ -4,7 +4,7 @@
 
 """
 The two-machine harness of the per-machine memory test E2E, Part B
-(Unreal per-machine memory test chunk 9, AC-E7, AC-E8).
+(Unreal per-machine memory test, AC-E7, AC-E8).
 
 The least that makes a real second card kind: this machine runs the test,
 the manager and one local worker as every real Unreal E2E does; a second
@@ -39,7 +39,7 @@ enrollment flow.
 - ``_remote`` waits, bounded by ``SETHLANS_UNREAL_E2E_PM_REMOTE_WAIT_S``
   (default 45 min), for a second active worker that reports Unreal ready on
   the same share and whose ticked cards are of exactly one card kind, other
-  than this machine's (kinds from the heartbeat ``card_status``, D1; never
+  than this machine's (kinds from the heartbeat ``card_status``; never
   from names). The test assumes one pilot per machine and card kind.
 """
 

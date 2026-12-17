@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The sequencer fixtures of ``make_fixtures.py`` (Blender scenes spec, chunk 1b).
+"""The sequencer fixtures of ``make_fixtures.py`` (Blender scenes spec).
 
 ``s50v.zip`` (Blender 5.0, zstd) and ``s45v.blend`` (Blender 4.5, plain)
 hold one sequencer with every strip kind (SC-RD-11) and an Alembic cache
-sequence (SC-RD-7, D8). Every path is given as a ``//`` path, so no
+sequence (SC-RD-7). Every path is given as a ``//`` path, so no
 absolute path is ever stored; the render output path, the one absolute
 path the build needs, is overwritten before the save.
 """

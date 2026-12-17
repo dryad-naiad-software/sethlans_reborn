@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""``shared/tray/app_phase.py``: the menu follows the launcher's state (FR-LN-4, chunk 6c)."""
+"""``shared/tray/app_phase.py``: the menu follows the launcher's state (FR-LN-4)."""
 
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def test_tick_rebuilds_on_a_launcher_state_change(qapp, ctx, settings_dir):
 
 
 def test_starting_notice_is_shown_once(qapp, ctx, settings_dir):
-    """OQ-10: the tray's first phase STARTING gives "Sethlans is starting" once; the
+    """The tray's first phase STARTING gives "Sethlans is starting" once; the
     state polls that follow, while STARTING stays, show nothing more."""
     tray = QSystemTrayIcon()
     write_launcher_state(settings_dir, "STARTING")

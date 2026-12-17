@@ -7,13 +7,13 @@ Remove one account's Sethlans data on uninstall (FR-IN-5, AC-18), stdlib only.
 :func:`remove_data` takes the settings folder and the data folder of the
 account running it (the caller resolves them; no other account's folders
 are ever looked for) and removes only the names Sethlans writes there
-(owner decision 2026-11-29, Q2 a; the names are in
+(the names are in
 ``shared.data_removal_names``):
 
 * data folder: ``manager/``, ``worker/`` and the ``.sethlans-data`` marker,
   only when the marker is there as a plain file;
 * settings folder: ``sethlans.ini``, the locks, ``setup/``, ``logs/``, the
-  identity folders ``manager/`` and ``worker/`` (D7), the tray's request
+  identity folders ``manager/`` and ``worker/``, the tray's request
   markers and the earlier setup's leftovers (FR-SM-7), only when the
   folder shows it is Sethlans's (``sethlans.ini`` or the marker as a plain
   file, or ``setup/`` holding the setup token or the launcher state);

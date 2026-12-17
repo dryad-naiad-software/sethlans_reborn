@@ -12,7 +12,7 @@ setup token, tray or browser (FR-UA-5). :func:`run`:
    so a bad path changes nothing;
 2. refuses the Windows SYSTEM account (``launcher.account_check``,
    FR-IN-1): setup is per user, and SYSTEM's settings folder is nobody's;
-3. takes the launcher's single-instance lock (8b security W4), through
+3. takes the launcher's single-instance lock, through
    ``take_lock`` from ``run_launcher``, and keeps it for the whole run, so
    the setup page of a running launcher and an unattended run never both
    write ``sethlans.ini``; a lock held by another launcher is refused;
@@ -28,8 +28,7 @@ setup token, tray or browser (FR-UA-5). :func:`run`:
 The exit code is the child's: 0 saved or skipped, 1 invalid answers, 2 a
 failure. Every refusal here (result file, SYSTEM, lock, a child that
 gives no result line or an unknown code, a stop) is 2. The result is
-``{"ok", "mode", "errors"}``, plus ``"skipped"`` when nothing was applied
-(owner decision 2026-11-29 b). It never holds a secret: the errors are
+``{"ok", "mode", "errors"}``, plus ``"skipped"`` when nothing was applied. It never holds a secret: the errors are
 the child's validation sentences or the fixed texts here.
 
 Without ``--setup-only``, ``run_launcher`` goes on into the loop after

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Download and unpack the Blender builds the add-on probe runs (Blender add-on spec, chunk 0).
+"""Download and unpack the Blender builds the add-on probe runs.
 
 Usage::
 

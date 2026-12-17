@@ -2323,8 +2323,8 @@
           "JobAlpha"
         ]
       },
-      "requirement": "FR-RT-15 / D7",
-      "text": "Deliberate change, not a regression: worker polls return QUEUED jobs oldest first (submitted_at, then id) after FR-RT-15 / D7. Captures marked \"set-by-name\" are compared as sets keyed by job name. pre_change_order records the newest-first order of master before chunk 1; nothing asserts it. The new order is asserted by test_poll_fifo_order.py (FR-T-3)."
+      "requirement": "FR-RT-15",
+      "text": "Deliberate change, not a regression: worker polls return QUEUED jobs oldest first (submitted_at, then id) after FR-RT-15. Captures marked \"set-by-name\" are compared as sets keyed by job name. pre_change_order records the newest-first order of master before this change; nothing asserts it. The new order is asserted by test_poll_fifo_order.py (FR-T-3)."
     }
   ]
 }

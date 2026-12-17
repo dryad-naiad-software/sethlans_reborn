@@ -143,7 +143,7 @@ class TestRamSettings:
 
 
 class TestSpillMargin:
-    """Per-machine memory test FR-MT-S-2 (D9): ``unreal.spill_margin_mb``, 0-65536, default 256."""
+    """Per-machine memory test FR-MT-S-2: ``unreal.spill_margin_mb``, 0-65536, default 256."""
 
     def test_the_default(self):
         assert config_unreal.load(getter({}))['SPILL_MARGIN_MB'] == 256
@@ -184,7 +184,7 @@ class TestSpillMargin:
 
 
 class TestPilotOthersMargin:
-    """Owner decision Q10: ``unreal.pilot_others_margin_mb``, 0-65536, default 512; the spill margin stays 256."""
+    """``unreal.pilot_others_margin_mb``, 0-65536, default 512; the spill margin stays 256."""
 
     def test_the_default_and_the_spill_margin_untouched(self):
         values = config_unreal.load(getter({}))

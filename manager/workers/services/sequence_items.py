@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The result items of a sequence submission (Unreal sequence rendering
-FR-SV-2..7, FR-SS-3, D16): which become PENDING, which fail because an
+FR-SV-2..7, FR-SS-3): which become PENDING, which fail because an
 input failed, and which are ready to build.
 
 An item is ``video``, ``sound`` or ``sound_video`` (the merged copy), per
@@ -12,7 +12,7 @@ shot or for the whole submission; its fields are ``<item>_status``,
 yet"; only the work queue moves PENDING -> ASSEMBLING -> DONE/ERROR.
 
 :func:`open_items` runs inside ``refresh_submission`` under the submission
-lock (Job -> SequenceSubmission -> SequenceShot, D22).  It marks, with
+lock (Job -> SequenceSubmission -> SequenceShot).  It marks, with
 ``QuerySet.update()`` only:
 
 * a shot's video PENDING when the shot is DONE and video is asked for

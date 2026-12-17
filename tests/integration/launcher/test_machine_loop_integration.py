@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The launcher loop from source with its real children (setup-rebuild chunk 6b).
+The launcher loop from source with its real children.
 
 Each test drives the setup page through the loop's own Caddy, the way a
 person does, and follows the loop through ``setup/launcher_state.json``.
@@ -66,7 +66,7 @@ def _stopped_cleanly(run) -> None:
 class TestMachineLoopIntegration:
     @pytest.mark.parametrize("mode", ["manager", "manager_worker"])
     def test_a_browser_setup_reaches_running(self, loop_run, data_root, mode):
-        """FR-LN-1, FR-SEC-1, D3, D8: setup on the setup port through Caddy, then the chosen
+        """FR-LN-1, FR-SEC-1: setup on the setup port through Caddy, then the chosen
         mode runs on the same port; the token file goes when setup finishes; Quit stops all."""
         loop_run.start()
         assert loop_run.wait_state("SETUP", 60)["port"] == loop_run.public_port
@@ -89,7 +89,7 @@ class TestMachineLoopIntegration:
         _stopped_cleanly(loop_run)
 
     def test_worker_mode_enrolls_with_a_separate_manager(self, loop_run, manager_process, data_root, tmp_path):
-        """FR-LN-1, D3, FR-WK-1: worker-only setup enrolls with another manager; the launcher
+        """FR-LN-1, FR-WK-1: worker-only setup enrolls with another manager; the launcher
         then stops its Caddy (the setup port closes) and runs only the worker."""
         manager = _separate_manager(manager_process, tmp_path)
         front = CaddyFront(caddy_binary_or_skip(), _folder(tmp_path / "front"), manager["cert"], manager["key"],

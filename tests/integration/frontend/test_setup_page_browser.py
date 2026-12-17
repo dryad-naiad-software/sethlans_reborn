@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The setup page in a browser against real setup mode (setup-rebuild chunk 5).
+The setup page in a browser against real setup mode.
 
 Setup mode (``run_manager --setup``) serves the built page and runs a fake
 worker program (``_setup_page_browser``); every page is at phone width.
@@ -65,7 +65,7 @@ def test_token_step_refuses_a_wrong_token_and_loads_the_form(browser, reader):
 
 
 def test_manager_mode_sections_and_restarting_finish(browser, tmp_path, data_root):  # noqa: F811
-    """FR-WZ-3, OQ-9, FR-WZ-8: Manager only shows Admin, a collapsed Advanced and Data folder
+    """FR-WZ-3, FR-WZ-8: Manager only shows Admin, a collapsed Advanced and Data folder
     (no Worker, no Manager); the submit writes sethlans.ini and the page shows the restart."""
     with sp.setup_server(tmp_path) as (proc, fake), sp.phone_page(browser) as page:
         sp.open_form(page, proc, 'Manager only')
@@ -189,7 +189,7 @@ def test_saved_card_not_on_this_machine_must_be_unticked(browser, tmp_path, data
 
 @pytest.mark.parametrize('mode_label', ['Manager and worker', 'Worker only'])
 def test_form_fits_phone_width(browser, reader, mode_label):
-    """FR-WZ-10 (chunk 5, phone width): the form scrolls only vertically at 390 px, with the
+    """FR-WZ-10 (phone width): the form scrolls only vertically at 390 px, with the
     card list (manager and worker) and the discovered managers with their long ids (worker)."""
     with sp.phone_page(browser) as page:
         sp.open_form(page, reader, mode_label)

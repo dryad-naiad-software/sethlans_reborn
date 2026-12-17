@@ -35,9 +35,9 @@ def main_deps(mocker, settings_dir):
 
 
 def test_main_starts_the_poller_and_state_timer_in_every_mode(main_deps, settings_dir):
-    """6c: the state timer follows the launcher, and the poller (which watches the
-    launcher process) runs in every mode, so a worker-only tray also exits with it. OQ-10:
-    the first phase's notice is queued last, so it comes once the tray is shown."""
+    """The state timer follows the launcher, and the poller (which watches the
+    launcher process) runs in every mode, so a worker-only tray also exits with it.
+    The first phase's notice is queued last, so it comes once the tray is shown."""
     app.main()
     started = [c.args[1] for c in main_deps["timer"].singleShot.call_args_list]
     assert started[:2] == [main_deps["poller"].return_value.start, main_deps["timer"].return_value.start]

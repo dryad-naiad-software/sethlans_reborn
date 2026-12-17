@@ -36,7 +36,7 @@ without a re-apply. Otherwise project-archive recovery (FR-PA-18) must
 clean it and then call ``mark_content_trusted``; until then every
 startup reports it untrusted.
 
-Forward requirements for chunk 6 (``project_archive``):
+Forward requirements for ``project_archive``:
 
 * create the fixed top-level children (``p/``, ``w/``, ``o/``, ``j/``,
   ``downloads/``, ``trash/``, ``index.json``) exclusively (fail if they

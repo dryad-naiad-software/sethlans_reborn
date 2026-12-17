@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for ``settle_discovery`` (Unreal sequence spec FR-SD-9,
-D22, AC-33).
+AC-33).
 
 A ``shots`` job that ends ERROR or CANCELED by any path, or is deleted,
 fails its discovery after commit.  Covered paths: the worker PATCH, the

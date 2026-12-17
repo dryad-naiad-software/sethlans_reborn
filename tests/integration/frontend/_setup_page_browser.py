@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Harness for the setup page browser tests (setup-rebuild chunk 5, FR-WZ-10).
+Harness for the setup page browser tests (FR-WZ-10).
 
 A real ``run_manager --setup`` child (``SetupProcess`` of the setup-mode
 integration tests) serves the built page at ``/setup/`` on its Waitress

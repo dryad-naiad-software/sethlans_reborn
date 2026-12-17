@@ -4,7 +4,7 @@
 """
 Integration tests: per-machine result records, worker deletion, the
 ``unreal_machine_results`` field and ``unreal_memory_report`` clearing
-(Unreal per-machine memory test D2, D4, FR-MT-R-1, FR-MT-R-2, FR-MT-R-5,
+(Unreal per-machine memory test FR-MT-R-1, FR-MT-R-2, FR-MT-R-5,
 FR-MT-T-3).
 
 Covers: two creations for one pair leave exactly one current record (the

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: a key's RAM figures (per-card spec FR-PC-MGR-2, FR-PC-MGR-4;
-per-machine memory test D2, D11, FR-MT-T-3, AC-10).
+per-machine memory test FR-MT-T-3, AC-10).
 
 * A job's ``unreal_machine_results`` carry, per card kind, the RAM figures
   of exactly the record that gives the peak: the caller's own current,
@@ -39,7 +39,7 @@ RAM_B = {'prep': {'ws_mb': 4100, 'commit_mb': 8100},
 
 @pytest.fixture
 def machine(worker_with_token):
-    """One eligible machine with one card kind (per-machine D5): ``(worker, client)``."""
+    """One eligible machine with one card kind: ``(worker, client)``."""
     worker, client = worker_with_token
     ready_worker(worker)
     return worker, client

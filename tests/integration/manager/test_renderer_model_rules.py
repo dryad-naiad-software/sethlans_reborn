@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: renderer rules on the models (spec FR-MR-3, FR-MU-4,
-FR-MS-1, FR-MR-12, FR-RT-13; chunk 1).
+FR-MS-1, FR-MR-12, FR-RT-13).
 
 * ``Job.save()`` derives ``renderer`` and an empty ``engine_build``;
 * the check constraints (and their readable ``validate_constraints``

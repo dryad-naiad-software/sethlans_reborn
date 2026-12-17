@@ -4,7 +4,7 @@
 """
 Integration tests for the sound items and the audio jobs in the
 submission state machine (Unreal sequence spec FR-SA-8, FR-SV-8, FR-SS-3,
-FR-SS-8, FR-SL-5, D22, AC-34, AC-39).
+FR-SS-8, FR-SL-5, AC-34, AC-39).
 
 Covers: an audio job that fails makes the sound items of its run's shots
 and the whole sound item ERROR with "The sound render failed: <reason>."
@@ -151,7 +151,7 @@ class TestRetrySound:
         assert post_sound(client, other).status_code == 200
         _finish_pieces(client, worker, submission)
         submission.refresh_from_db()
-        assert submission.status == 'ASSEMBLING'  # the sound cuts wait for the build queue (chunk 6)
+        assert submission.status == 'ASSEMBLING'  # the sound cuts wait for the build queue
         with manual_queue():
             build_all(django_capture_on_commit_callbacks, submission.pk)
         submission.refresh_from_db()

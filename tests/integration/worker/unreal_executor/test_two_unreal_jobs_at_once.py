@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Two Unreal jobs at once on a two-card worker (render per card chunk 4b: D1, D4, D5, D16, FR-PC-SEL-1, -3).
+Two Unreal jobs at once on a two-card worker (render per card: FR-PC-SEL-1, -3).
 
 The real reserver gates both jobs over a real ``WorkerCapacity``: the first
-takes D8's card (the lower address); its hold (as ``job_claim`` takes it) makes the second
+takes the card with the lower address; its hold (as ``job_claim`` takes it) makes the second
 job's gate skip that card and take the next free card it fits. Both jobs then
 run in their own threads through the real executor with the fake engine. A
 watcher sees the two fake renders alive at the same time, each launched with
@@ -90,7 +90,7 @@ def test_two_jobs_render_at_once_each_on_its_own_card_and_slot(tmp_path, monkeyp
     first, second = h.job(91), h.job(92)
     a = _hold(cap, h, first)
     b = _hold(cap, h, second)
-    assert (a.card_key, b.card_key) == (FIRST.key, SECOND.key)  # D4: the held card is skipped
+    assert (a.card_key, b.card_key) == (FIRST.key, SECOND.key)  # The held card is skipped
     assert (a.slot, b.slot) == (0, 1) and a.claim_id != b.claim_id
 
     results = {}
@@ -110,12 +110,12 @@ def test_two_jobs_render_at_once_each_on_its_own_card_and_slot(tmp_path, monkeyp
 
     for job_id in (91, 92):
         assert results[job_id].success and not results[job_id].released, results[job_id].error_message
-    # Both renders ran together, each on its own card's DXGI index and its own slot's Zen port (D5).
+    # Both renders ran together, each on its own card's DXGI index and its own slot's Zen port.
     assert frozenset({(FIRST.dxgi_index, h.port), (SECOND.dxgi_index, h.port + 1)}) in watch.together
     assert summary(results[91])['card'] == FIRST.key and summary(results[92])['card'] == SECOND.key
     assert summary(results[91])['slot'] == '0' and summary(results[92])['slot'] == '1'
     assert {job_id: card for job_id, _key, card in h.choices} == {91: FIRST.key, 92: SECOND.key}
-    # D16: each job's choices went under its own claim, and each was forgotten when its job ended.
+    # Each job's choices went under its own claim, and each was forgotten when its job ended.
     assert seen_claims == {91: {a.claim_id}, 92: {b.claim_id}}
     assert adapter_choice.all_current() == ()
     assert h.token_free() and cap.holds_snapshot() == {}

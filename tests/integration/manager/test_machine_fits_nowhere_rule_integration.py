@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the fits-nowhere rule of ``fits_nowhere.check``
-(Unreal per-machine memory test D12, FR-MT-N-1, AC-11).
+(Unreal per-machine memory test FR-MT-N-1, AC-11).
 
 Covers: with at least one eligible online pair, every such pair
 ``does_not_fit`` and nothing of the key RENDERING, every QUEUED job of the
@@ -17,7 +17,7 @@ machine not tried does not block; records of other CVar overrides and
 superseded records do not count.  A check for overrides the project no
 longer has, an empty target or a deleted project stops nothing.  A check
 called in a transaction that already locked the Worker rows raises
-(D15: its Project and Job locks come first) and changes nothing; inside
+(its Project and Job locks come first) and changes nothing; inside
 an outer transaction without that lock it still runs.
 """
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Containment of the packager's reads (Unreal foundation FR-PK-5, FR-PK-10;
-security review of chunk 5): a directory or the project root swapped for a
+security review): a directory or the project root swapped for a
 junction (Windows) or symlink (POSIX) at any point of the scan or the
 package run is refused, and nothing outside the project is read.
 """

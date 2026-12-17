@@ -35,7 +35,7 @@ if str(SPEC_DIR) not in sys.path:
 from version_info import make_version_info  # noqa: E402
 
 # --- Hidden imports ---
-# PySide6 collection strategy (spec OQ-3): pin the three Qt modules the tray
+# PySide6 collection strategy: pin the three Qt modules the tray
 # actually imports (QtCore, QtGui, QtWidgets) plus the shiboken6 binding runtime.
 # PyInstaller's built-in PySide6 hooks (hook-PySide6.QtCore / QtGui / QtWidgets)
 # pull the Qt shared libraries and the `platforms/` plugin dir automatically

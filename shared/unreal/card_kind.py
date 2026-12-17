@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Card kind strings (Unreal per-machine memory test D1, FR-MT-K-1).
+Card kind strings (FR-MT-K-1).
 
 A card kind is ``vvvv:dddd:rrrr``: the PCI vendor, device and revision ids
 as four lower-case hex digits each, the revision ``none`` when it is not

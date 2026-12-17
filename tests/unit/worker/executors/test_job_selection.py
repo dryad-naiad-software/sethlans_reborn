@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``job_selection.select_claimable_job`` (Unreal foundation FR-WX-6,
-FR-WX-13, D1; FR-T-5 "job_selection" and "idle-only eligibility").
+FR-WX-13; FR-T-5 "job_selection" and "idle-only eligibility").
 """
 import pytest
 
@@ -44,7 +44,7 @@ class TestFirstEligible:
         assert "Unsupported renderer 'MAYA'" in caplog.text
 
     def test_unreal_without_executor_is_skipped(self):
-        """Chunk 3: no unreal_executor.executor, so Unreal jobs are skipped."""
+        """No unreal_executor.executor, so Unreal jobs are skipped."""
         jobs = [unreal_job(1), blender_job(2)]
         selection = job_selection.select_claimable_job(jobs, install_capacity())
         assert selection.job is jobs[1]

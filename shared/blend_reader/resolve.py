@@ -21,7 +21,7 @@ Sorting external paths into found and missing (Blender scenes SC-RD-7).
   ``isdigit`` (Python's ``\\d`` also matches other scripts' digits);
 * a volume or cache sequence (``FRAME``) matches as a sequence only when
   that digit run ends right at the extension (``BLI_path_frame_get``),
-  else exactly (D8, #427);
+  else exactly (#427);
 * a sequencer image strip of one numbered sequence (``ELEMENTS``) is one
   external file: each element read is looked up exactly, and the first
   missing one is its one ``missing_files`` entry (SC-RD-11);

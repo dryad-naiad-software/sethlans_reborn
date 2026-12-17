@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-FR-UE-25 rejection boundaries and the CSV capture's hardening (chunk 7b
-review: code M2/L3/L6, security W3/W4).
+FR-UE-25 rejection boundaries and the CSV capture's hardening (code and
+security review findings).
 """
 import csv
 import os

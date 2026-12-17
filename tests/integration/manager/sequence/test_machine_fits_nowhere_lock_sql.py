@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the row locks of ``fits_nowhere.check`` (Unreal
-per-machine memory test D15, FR-MT-N-1).
+per-machine memory test FR-MT-N-1).
 
 SQLite never emits ``FOR UPDATE``; as in the other ``*_lock_sql`` tests
 the connection is told it supports ``FOR UPDATE OF`` and the lock clause

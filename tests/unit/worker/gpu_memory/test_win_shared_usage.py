@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Spill-over FR-MT-S-1 (per machine memory test D9): the Windows ``pdh`` backend's ``per_pid_shared`` from the
+Spill-over FR-MT-S-1 (per machine memory test): the Windows ``pdh`` backend's ``per_pid_shared`` from the
 ``\\GPU Process Memory(*)\\Shared Usage`` items, and ``open()`` falling back to the dedicated counters when the
 shared counter cannot be added. Fake queries and PDH items only; no DLL is loaded, so these run on every OS.
 """

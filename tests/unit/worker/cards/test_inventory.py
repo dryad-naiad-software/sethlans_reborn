@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for ``cards.inventory.build`` joining an OS card list with Blender's
-(FR-CI-6 rows for Windows and Linux, D2, the "Matching across lists" table).
+(FR-CI-6 rows for Windows and Linux, the "Matching across lists" table).
 The failed-probe fallback and macOS are in ``test_inventory_fallback_macos.py``.
 """
 import logging

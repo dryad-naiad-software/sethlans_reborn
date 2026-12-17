@@ -82,7 +82,7 @@ class TestTrace:
 
 
 class TestOthers:
-    """Q10: other programs' use of the launch's card is its ``used`` minus the members' own MiB on it."""
+    """Other programs' use of the launch's card is its ``used`` minus the members' own MiB on it."""
 
     def test_card_used_minus_the_members_on_that_card(self):
         trace = VramTrace()
@@ -107,7 +107,7 @@ class TestOthers:
         assert trace.max_others == {1: 3000}
 
     def test_others_at_the_card_peak_sample(self):
-        """Q10 band 2: what a card peak already holds of other programs' use (``pilot_others.counted``)."""
+        """Band 2: what a card peak already holds of other programs' use (``pilot_others.counted``)."""
         trace = VramTrace()
         trace.add(reading(1.0, {MINE: {ROOT_PID: 7000}}, used=9000), OWN)    # others 2000
         trace.add(reading(2.0, {MINE: {ROOT_PID: 8000}}, used=9500), OWN)    # the peak: others 1500
@@ -173,4 +173,4 @@ class TestRunnerHandsItsMembers:
         world.steps[3] = lambda: setattr(world.root, 'alive', False)
         outcome = world.run(world.spec(vram_sample=lambda t: reading(world.clock.now, {MINE: {ROOT_PID: 5000}})))
         assert outcome.vram.max_job == {1: 5000} and outcome.vram.job_peak_mb is None
-        assert outcome.vram.max_others == {1: 9000 - 5000}   # Q10: every attributed sample, no window needed
+        assert outcome.vram.max_others == {1: 9000 - 5000}   # every attributed sample, no window needed

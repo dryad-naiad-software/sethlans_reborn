@@ -2,17 +2,17 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-VRAM gate arithmetic (Unreal per-machine memory test D6, D7; Unreal
+VRAM gate arithmetic (Unreal
 foundation FR-MU-5).
 
 Pure arithmetic shared by the worker's gate and the manager, so the two
 cannot drift. A render or audio job fits a card when its machine's own
 measured result peak (that card kind's current ``fits`` result on that
-worker, D7) is under the card's 93% line, with no margin::
+worker) is under the card's 93% line, with no margin::
 
     peak_mb <= floor(total_mb * VRAM_BUDGET_FRACTION) - used_mb
 
-A pilot has no memory need (S2). The pilot's verdict (D6) uses the same
+A pilot has no memory need (S2). The pilot's verdict uses the same
 line: ``fits_result(peak_mb, total_mb, baseline_used_mb)`` is false exactly
 when ``peak_mb + baseline_used_mb > floor(total_mb * 0.93)``.
 
@@ -39,9 +39,9 @@ def usable_mb(total_mb: int, used_mb: int) -> int:
 
 
 def fits_result(peak_mb: int, total_mb: int, used_mb: int) -> bool:
-    """D7: whether a result peak fits a card: ``peak_mb <= floor(total_mb * 0.93) - used_mb``.
+    """Whether a result peak fits a card: ``peak_mb <= floor(total_mb * 0.93) - used_mb``.
 
-    Also D6's pilot rule with ``used_mb`` = the pilot's baseline: false exactly when
+    Also the pilot rule with ``used_mb`` = the pilot's baseline: false exactly when
     ``peak_mb + baseline_used_mb > floor(total_mb * 0.93)``.
     """
     return peak_mb <= usable_mb(total_mb, used_mb)

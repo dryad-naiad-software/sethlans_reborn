@@ -15,7 +15,7 @@ smoke steps to the bundle installed from the DMG.
 
 Fixes #236.
 
-Setup-rebuild chunk 7a replaced the wizard smoke with
+The setup rebuild replaced the wizard smoke with
 ``tools/setup_smoke.py`` ("Smoke test — Setup mode", 3-minute step
 timeout) on all three OSes and took the wizard bundle out of the build.
 """
@@ -128,17 +128,17 @@ class TestMacosSmokeLayout:
 
 
 class TestSetupSmokeSteps:
-    """Chunk 7a: the setup-mode smoke replaces the wizard smoke on every OS."""
+    """The setup-mode smoke replaces the wizard smoke on every OS."""
 
     @pytest.mark.parametrize("job", BUILD_JOBS)
     def test_each_job_runs_the_setup_smoke_with_a_step_timeout(self, workflow, job):
-        """Chunk 7a smoke steps: every OS runs setup_smoke.py, bounded by a 3-minute step timeout."""
+        """Smoke steps: every OS runs setup_smoke.py, bounded by a 3-minute step timeout."""
         step = _step(workflow["jobs"][job]["steps"], SETUP_SMOKE_STEP)
         assert "python tools/setup_smoke.py --bin-root " in step["run"]
         assert step["timeout-minutes"] == 3
 
     def test_no_wizard_left_in_the_workflow(self, workflow):
-        """Chunk 7a: wizard.spec and its requirements are gone, so a wizard build or smoke step fails CI."""
+        """The wizard.spec file and its requirements are gone, so a wizard build or smoke step fails CI."""
         text = WORKFLOW.read_text(encoding="utf-8").lower()
         assert "wizard" not in text, (
             "build-installers.yml still builds, installs or smokes the old wizard"
@@ -175,7 +175,7 @@ MENU_BAR_STEP = "Installed app is menu-bar only"
 
 
 def test_installed_macos_app_is_checked_menu_bar_only(macos_steps):
-    """AC-21 / OQ-10: CI reads LSUIElement from the app installed out of the DMG, since
+    """AC-21: CI reads LSUIElement from the app installed out of the DMG, since
     build_dmg.sh writes the shipped Info.plist, and fails unless it is true."""
     names = _names(macos_steps)
     assert names.index(INSTALL_STEP) < names.index(MENU_BAR_STEP)

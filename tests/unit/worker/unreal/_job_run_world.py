@@ -47,7 +47,7 @@ class World:
         self.retained = False
         self.params = params(kind=kind)
         self.reading = reading()
-        self.card_key = None  # the held card (render per card D1); None: the gate's card
+        self.card_key = None  # the held card (render per card); None: the gate's card
         monkeypatch.setattr(job_run, 'UeFlow', self._flow_factory)
 
     # -- fakes ----------------------------------------------------------

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Per-card Unreal hold (render per card FR-PC-CAP-1, -2, -4; D1, D2, D4, D10).
+Per-card Unreal hold (render per card FR-PC-CAP-1, -2, -4).
 
 Functions taking a ``WorkerCapacity`` and using its ``_lock``; they live
 here so ``slots.py`` stays under the 300-line limit, and ``WorkerCapacity``
@@ -18,10 +18,10 @@ delegates to them in one line each.
   free and is never held. The key the caller holds is the inventory key
   (the Unreal reserver matches the gate's key to it), so Blender's own
   text match of its profile keys sees the hold.
-- D2: while any Unreal job holds a card (a retained one included) the CPU
+- while any Unreal job holds a card (a retained one included) the CPU
   slot counts as taken; an Unreal card is not held while the CPU slot is
   held (a retained Blender CPU job included: its process may still run).
-- D10: every successful reservation of any kind, when another holder
+- every successful reservation of any kind, when another holder
   exists, adds every current holder and the new one to ``_shared``. A job
   that starts and ends inside another's lifetime therefore still marks it.
 - ``release_slot`` drops the owner from ``_unreal_jobs`` and ``_shared``;
@@ -58,7 +58,7 @@ def _holders_locked(capacity: 'WorkerCapacity') -> Set[int]:
 
 
 def mark_shared_locked(capacity: 'WorkerCapacity', job_id: int) -> None:
-    """D10, caller holds ``_lock`` and has just recorded ``job_id``'s reservation."""
+    """Caller holds ``_lock`` and has just recorded ``job_id``'s reservation."""
     others = _holders_locked(capacity) - {job_id}
     if others:
         capacity._shared.update(others)
@@ -66,7 +66,7 @@ def mark_shared_locked(capacity: 'WorkerCapacity', job_id: int) -> None:
 
 
 def cpu_taken_by_unreal_locked(capacity: 'WorkerCapacity') -> bool:
-    """D2, caller holds ``_lock``: the CPU slot counts as taken while any Unreal job holds a card."""
+    """Caller holds ``_lock``: the CPU slot counts as taken while any Unreal job holds a card."""
     return bool(capacity._unreal_jobs)
 
 
@@ -83,8 +83,8 @@ def reserve_unreal_card(capacity: 'WorkerCapacity', job_id: int, key) -> Optiona
     """Hold ``key`` for Unreal job ``job_id``, or return None (FR-PC-CAP-1).
 
     None when a rebuild is pending, ``key`` has no readable address, a held
-    key has the same address (whatever its spelling), the CPU slot is held
-    (D2), or ``job_id`` already holds something.
+    key has the same address (whatever its spelling), the CPU slot is held,
+   or ``job_id`` already holds something.
     """
     address = key_address(key)
     with capacity._lock:
@@ -121,7 +121,7 @@ def has_unreal_job(capacity: 'WorkerCapacity') -> bool:
 
 
 def was_shared(capacity: 'WorkerCapacity', job_id: int) -> bool:
-    """D10: another reservation was held on the machine at some moment while ``job_id``'s was."""
+    """Another reservation was held on the machine at some moment while ``job_id``'s was."""
     with capacity._lock:
         return job_id in capacity._shared
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The graphics driver version UE logged for its D3D12 adapters (per-machine
-memory test D3, FR-MT-V-1).
+memory test FR-MT-V-1).
 
 UE 5.8.4 ``Runtime/D3D12RHI/Private/Windows/WindowsD3D12Device.cpp``
 enumerates every D3D12 adapter and logs, per adapter:

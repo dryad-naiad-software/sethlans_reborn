@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Setup mode with the real worker program (setup-rebuild chunk 5, the API layer).
+Setup mode with the real worker program (the API layer).
 
 A real ``run_manager --setup`` child runs the worker program from source
 (``run_worker --setup-cards``, ``--setup-discover``, ``--setup-apply``) as its
@@ -123,7 +123,7 @@ class TestSetupWorkerCliIntegration:
 
     def test_worker_only_enrolls_retries_and_keeps_enrollment(self, tls_manager, setup_process, data_root,
                                                               tmp_path):
-        """OQ-7, FR-WK-1, FR-WK-2: a wrong key is refused on its field with nothing saved, and the same
+        """FR-WK-1, FR-WK-2: a wrong key is refused on its field with nothing saved, and the same
         session may submit again; the right key enrolls and writes only [setup] and [paths].
         FR-RS-3: after a Reset the form shows the enrollment, and keeping it needs no key."""
         url = tls_manager.base_url.removesuffix('/api/')

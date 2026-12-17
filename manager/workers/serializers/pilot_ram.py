@@ -44,7 +44,7 @@ class _ExactKeysMixin:
 
 
 class UnrealRamPhaseSerializer(_ExactKeysMixin, serializers.Serializer):
-    """One phase's peak private working set and commit (D8)."""
+    """One phase's peak private working set and commit."""
 
     ws_mb = ram_megabytes(help_text="Peak summed private working set of the job's processes (MB).")
     commit_mb = ram_megabytes(help_text="Peak commit of the launch's Job Object (MB).")

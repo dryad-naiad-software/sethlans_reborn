@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A job's ``unreal_machine_results`` (Unreal per-machine memory test D2, D7,
-D11, FR-MT-G-1).
+A job's ``unreal_machine_results`` (Unreal per-machine memory test FR-MT-G-1).
 
 The manager sends, on a render or audio job, this worker's own current
 ``fits`` results of the job's key (an audio job: its submission's piece

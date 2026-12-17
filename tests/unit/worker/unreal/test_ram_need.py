@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-An Unreal job's RAM need (render per card FR-PC-RAM-4, D9; AC-5): the measured figures from the poll
-payload (a machine result's ``ram``, per-machine memory test D11), the defaults where a part is not measured,
+An Unreal job's RAM need (render per card FR-PC-RAM-4; AC-5): the measured figures from the poll
+payload (a machine result's ``ram``, per-machine memory test), the defaults where a part is not measured,
 and the warm-up a cold **or stale** slot plans.
 """
 import pytest

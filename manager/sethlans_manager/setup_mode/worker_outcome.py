@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 What the setup page gets back from the worker program's commands at submit
-(FR-WZ-2, FR-WZ-8, FR-WK-5, FR-SEC-9, OQ-7).
+(FR-WZ-2, FR-WZ-8, FR-WK-5, FR-SEC-9).
 
 :func:`failure` turns a failed command into the submit's error answer:
 

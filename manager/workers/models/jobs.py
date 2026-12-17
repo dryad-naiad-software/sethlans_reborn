@@ -137,7 +137,7 @@ class Job(models.Model):
     assigned_worker = models.ForeignKey(Worker, on_delete=models.SET_NULL, null=True, blank=True, related_name='jobs')
     target_worker = models.ForeignKey(
         Worker, on_delete=models.SET_NULL, null=True, blank=True, related_name='targeted_jobs',
-        help_text="Unreal pilots: the only worker that may claim this memory test (per-machine D4).",
+        help_text="Unreal pilots: the only worker that may claim this memory test.",
     )
     unreal_memory_report = models.JSONField(
         null=True, blank=True, help_text="Unreal render and audio jobs: the accepted memory report.",
@@ -184,7 +184,7 @@ class Job(models.Model):
     )
     sequence_submission = models.ForeignKey(
         'workers.SequenceSubmission', on_delete=models.CASCADE, null=True, blank=True, related_name='jobs',
-        help_text="Unreal sequence pieces and audio jobs: their submission (sequence D2).",
+        help_text="Unreal sequence pieces and audio jobs: their submission.",
     )
     unreal_lead_in_frames = models.PositiveIntegerField(
         default=0, db_default=0, help_text="Unreal pieces: discarded frames rendered before start_frame.",
@@ -248,9 +248,9 @@ class Job(models.Model):
     def compute_target_sha256(self):
         """The measurement target hash of an Unreal job, ``''`` otherwise (FR-PM-1).
 
-        Sequence D8: the output resolution and the chosen shot set stored in
+        The output resolution and the chosen shot set stored in
         ``render_settings`` are part of the key, so every save keeps it; so
-        are the draft values (per-machine memory test OQ-1).
+        are the draft values.
         """
         if self.renderer != Renderer.UNREAL:
             return ''

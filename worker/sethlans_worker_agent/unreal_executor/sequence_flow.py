@@ -21,7 +21,7 @@ with four hooks replaced:
   ``unreal.output_size``) must fit in the cache drive's free space above
   ``MIN_FREE_GB``, else the piece is released (``local_conflict``) with a
   message naming both figures; without an output size it is skipped; the
-  claim's ``disk_ledger`` (render per card D12, FR-PC-DSK-1) subtracts what
+  claim's ``disk_ledger`` (FR-PC-DSK-1) subtracts what
   the other running pieces have not written yet and counts as free only the
   frames of job folders no running claim owns;
 * the prep runs in mode ``prepare_range`` (one duplicate over ``[start -
@@ -117,7 +117,7 @@ def check_disk(piece, ext: str, output_dir, reserve_gb: int, disk, job_root=None
     """Raise ``LocalConflict`` when the piece's frames do not fit above the reserve; returns the estimate.
 
     ``disk`` is the claim's ``disk_ledger.DiskTarget``: the other running pieces' unwritten frames are
-    subtracted and only job folders of no running claim count as free (D12). ``job_root`` is the
+    subtracted and only job folders of no running claim count as free. ``job_root`` is the
     claim's job folder (``None``: no folder, no leftovers looked for)."""
     need = disk_need(piece, ext)
     if need is None:

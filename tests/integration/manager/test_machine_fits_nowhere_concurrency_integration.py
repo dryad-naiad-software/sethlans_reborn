@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: a pilot claim against a running fits-nowhere check
-(Unreal per-machine memory test D12, D15).
+(Unreal per-machine memory test).
 
 ``fits_nowhere.check`` decides "nothing of the key is RENDERING" under
 every Worker row lock.  It stays true until the commit because every

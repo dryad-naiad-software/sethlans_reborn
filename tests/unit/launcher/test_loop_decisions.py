@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Unit tests for :mod:`launcher.loop_decisions` (D8, FR-LN-1, -2, -6; owner Q2, Q3, Q5)."""
+"""Unit tests for :mod:`launcher.loop_decisions` (FR-LN-1, -2, -6)."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ REASON = "First start failed: database error"
     ), id="saved-but-file-not-finished"),
 ])
 def test_decide_after_setup(exit_code, finished, expected):
-    """D8: after setup mode ends the settings file decides; not finished means
+    """After setup mode ends the settings file decides; not finished means
     stopped with a tray message (spec launcher-loop sketch)."""
     assert ld.decide_after_setup(exit_code, finished, REASON) == expected
 
@@ -47,7 +47,7 @@ BROWSER, UNATTENDED = ld.SETUP_BY_BROWSER, ld.SETUP_UNATTENDED
     pytest.param(1, None, FAILED, id="normal-start-other-failed"),
 ])
 def test_decide_after_manager_exit(exit_code, setup_kind, expected):
-    """FR-LN-6 (same token right after a browser setup) and owner Q2/Q3: on a normal start
+    """FR-LN-6 (same token right after a browser setup): on a normal start
     12 re-opens setup with a fresh token; 11 and 13 fail in the tray with setup closed and
     no retry. After an unattended setup (8c) there was no page or token: setup opens with
     a fresh one."""
@@ -60,7 +60,7 @@ def test_decide_after_manager_exit(exit_code, setup_kind, expected):
     pytest.param(None, FAILED, id="normal-start-failed"),
 ])
 def test_decide_after_worker_exit(setup_kind, expected):
-    """FR-LN-6 and owner Q3 for worker-only mode: the worker is what the mode stands on;
+    """FR-LN-6 for worker-only mode: the worker is what the mode stands on;
     it has no "no admin" ending, so a normal start never re-opens setup."""
     assert ld.decide_after_worker_exit(setup_kind=setup_kind, reason=REASON) == expected
 
@@ -74,7 +74,7 @@ def test_decide_after_worker_exit(setup_kind, expected):
     pytest.param(ld.RUNNING, None, False, False, False, id="running-normal-start"),
 ])
 def test_should_open_browser(entering, setup_kind, headless, no_browser, expected):
-    """FR-LN-2 with owner Q5: SETUP opens the setup page; RUNNING opens the
+    """FR-LN-2: SETUP opens the setup page; RUNNING opens the
     login page only after an unattended setup."""
     assert ld.should_open_browser(entering, setup_kind=setup_kind, headless=headless,
                                   no_browser=no_browser) is expected
@@ -87,5 +87,5 @@ def test_should_open_browser(entering, setup_kind, headless, no_browser, expecte
     pytest.param((None, None, None), None, id="nothing"),
 ])
 def test_ipc_precedence(pending, expected):
-    """Chunk 6 plan (running.py): quit beats reset, which beats restart."""
+    """Running state (running.py): quit beats reset, which beats restart."""
     assert ld.ipc_precedence(*pending) == expected

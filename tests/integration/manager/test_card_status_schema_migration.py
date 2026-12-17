@@ -71,7 +71,7 @@ class TestSerializer:
         assert fields['card_status'].read_only and fields['card_alert_dismissals'].read_only
 
     def test_django_admin_cannot_edit_the_card_fields(self, admin_user):
-        """The admin form would save them without the row lock and unvalidated (D24).
+        """The admin form would save them without the row lock and unvalidated.
 
         Read-only fields are excluded from the admin's model form.  The form
         itself is not built here: Django 5.2 warns about the ``ui_url``

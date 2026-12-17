@@ -121,7 +121,7 @@ def can_take_unreal() -> bool:
     A free Unreal card in use (``cards.unreal_cards.current_keys`` from the
     cached card probe: no probe on the poll path), no Blender CPU job and
     no pending rebuild (``WorkerCapacity.can_take_unreal``); with the
-    reading override set, no Unreal job holding a card (D14, FR-PC-SEL-5,
+    reading override set, no Unreal job holding a card (FR-PC-SEL-5,
     ``reserve_card.override_blocks``). The poll, the polling gate and the
     reserver's check 0 all use it. Takes the card store's lock, then
     ``WorkerCapacity._lock``, one after the other.
@@ -140,7 +140,7 @@ def can_take_unreal() -> bool:
 
 
 def drift_check_allowed() -> bool:
-    """False while any Unreal job holds a card (FR-WX-14, render per card FR-PC-CAP-6, D15).
+    """False while any Unreal job holds a card (FR-WX-14, render per card FR-PC-CAP-6).
 
     The GPU drift check spawns a Blender ``detect_gpus.py`` subprocess
     that enumerates CUDA/OptiX devices on every card for 5-15 s; it must
@@ -157,7 +157,7 @@ def drift_check_allowed() -> bool:
 
 
 def note_blender_claim(job_id) -> None:
-    """A Blender job was claimed: it counts ``unreal.ram_blender_mb`` for 300 s in the RAM gate (D9, FR-PC-RAM-5).
+    """A Blender job was claimed: it counts ``unreal.ram_blender_mb`` for 300 s in the RAM gate (FR-PC-RAM-5).
 
     Fallback: nothing recorded (logged once).
     """
@@ -179,7 +179,7 @@ def forget_blender_claim(job_id) -> None:
 
 
 def blender_ram_block() -> str:
-    """D9's Blender side (FR-PC-RAM-6): ``''`` when a Blender job may start beside the running Unreal jobs.
+    """The Blender side of the RAM gate (FR-PC-RAM-6): ``''`` when a Blender job may start beside the running Unreal jobs.
 
     Otherwise why not: the free physical RAM or the commit headroom above its reserve is below what the
     running claims may still take, or a figure is not available (fail closed). Called only while an

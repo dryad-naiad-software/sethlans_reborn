@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The RAM figures wired into the job (render per card FR-PC-RAM-2, -3, -5; D16): ``try_reserve``
+The RAM figures wired into the job (render per card FR-PC-RAM-2, -3, -5): ``try_reserve``
 registers each claim under its own id, the release drops it on every path and a retained claim
 drops it but keeps its slot; the job's runner publishes under the claim; every summary carries the
 per-phase keys; the pilot body carries the figures.
@@ -152,7 +152,7 @@ class TestPilotBody:
         w.run()
         body = next(call[1] for call in w.calls if call[0] == 'pilot')
         assert body['ram'] == ram and body['ram_process_commit_peak_mb'] == 27000
-        assert body['shared_machine'] is False   # until the per-card hold (chunk 4a)
+        assert body['shared_machine'] is False   # until the per-card hold
 
     def test_the_pilot_collect_fills_the_figures_from_its_launches(self, monkeypatch, tmp_path):
         from tests.unit.worker.unreal.test_job_flow_card import IDLE_KEY, _pilot_flow

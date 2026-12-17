@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: ``pilot-result/``'s job-dependent per-machine checks and
-the stored verdict (Unreal per-machine memory test FR-MT-V-3, D6, AC-4).
+the stored verdict (Unreal per-machine memory test FR-MT-V-3, AC-4).
 
 Covers: the reported ``card_kind`` must be the job's ``unreal.card_kind``
 and the kind of the caller's stored card ``gpu.card_key`` (400 otherwise;
-a stored card that is un-ticked or not ``ok`` still has its kind); D6
+a stored card that is un-ticked or not ``ok`` still has its kind); the verdict is
 recomputed from ``peak_mb + baseline_used_mb`` against
 ``floor(total * 0.93)``: ``fits`` over the line is 400, ``does_not_fit``
 under or at the line is accepted (the manager cannot see the samples),

@@ -184,7 +184,7 @@ class TestHttpErrorMapping:
     ], ids=["400-detail", "400-text", "5xx", "other", "network-error"])
     def test_server_text_in_the_message_is_printable_and_cut_to_200(self, mocker, status, detail, prefix):
         """FR-WK-1: manager text reaches CLI answers and logs, so control characters (CR/LF too) are removed and
-        it is cut to 200 characters; a network error's text too (chunk 5 security review)."""
+        it is cut to 200 characters; a network error's text too (security review)."""
         text = "bad\r\nline\x1b[2J\x00" + "x" * 300
         if status is None:
             session = MagicMock()

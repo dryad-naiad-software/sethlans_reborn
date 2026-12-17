@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Refresh a sequence submission from its jobs (Unreal sequence rendering
-FR-SS-3, FR-SS-4, D22).
+FR-SS-3, FR-SS-4).
 
 :func:`refresh_submission` runs on every save of a piece or audio job
 (``parent_dispatch.dispatch_for_job``), after ``piece-result/`` and after

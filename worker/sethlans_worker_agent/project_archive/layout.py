@@ -15,7 +15,7 @@ On-disk layout under ``CACHE_DIR`` (Unreal foundation FR-PA-1)::
 ``key16`` is the first 16 hex characters of the pinned SHA-256 and is
 used **for the path only**; identity is always the full SHA-256.
 
-Fixed children (chunk-4 forward requirement): each is created
+Fixed children: each is created
 exclusively and owner-only (``create_owner_only_dir``); one that already
 exists is used only after an ``lstat`` shows no reparse point and its
 owner is the token user. ``verify_root`` repeats the owner-only check of

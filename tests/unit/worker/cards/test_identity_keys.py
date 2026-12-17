@@ -2,9 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for the chunk-2 parts of ``cards.identity``: the address list of
+Unit tests for the key parts of ``cards.identity``: the address list of
 ``SETHLANS_COMPUTE_CARDS`` (``parse_key_list``), saved-key validation
-(``is_card_key``), ``has_ids``, and ``revision_id`` in "same model" (D3, C-17).
+(``is_card_key``), ``has_ids``, and ``revision_id`` in "same model" (C-17).
 """
 from types import SimpleNamespace
 

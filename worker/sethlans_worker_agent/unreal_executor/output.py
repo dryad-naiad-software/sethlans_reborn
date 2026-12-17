@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Render output collection (Unreal foundation FR-UE-13, FR-UE-25, FR-PA-21;
-D5; sequence rendering FR-SW-7, D5, D5b).
+sequence rendering FR-SW-7).
 
 The job's ``j/<...>/output/`` is scanned **recursively** without following
 links (``fs_safe.walk_tree`` raises on any reparse point or special file).
@@ -21,7 +21,7 @@ ignored and logged.
   after the check; the kept ones come in frame order with their mtimes.
 
 Frame files lie directly in ``output/``; frame numbers have 4 to 7 digits
-(zero-pad at least 4, D5b; long edits, D5); a frame under two spellings
+(zero-pad at least 4; long edits); a frame under two spellings
 (``0070`` and ``00070``) counts as an extra file.
 """
 import logging

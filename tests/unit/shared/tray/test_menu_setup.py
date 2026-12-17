@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""``shared/tray/menu_setup.py``: the tray menus outside RUNNING (FR-LN-4, FR-SEC-1,
-owner decision 2026-11-28 (a) for FAILED, security L5)."""
+"""``shared/tray/menu_setup.py``: the tray menus outside RUNNING (FR-LN-4, FR-SEC-1)."""
 
 from __future__ import annotations
 
@@ -106,7 +105,7 @@ def test_read_setup_token_refuses_anything_but_a_token(settings_dir, data):
 
 
 def test_failed_menu(qapp, settings_dir, notices):
-    """Owner decision 2026-11-28 (a): FAILED is the reason, View Logs, Reset setup... and Quit."""
+    """FAILED is the reason, View Logs, Reset setup... and Quit."""
     section = StatusSection(settings_dir, Phase("FAILED", reason="The database is down"),
                             threading.Event(), notices.append)
     menu = section.build_qmenu()

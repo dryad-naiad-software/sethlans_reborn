@@ -4,7 +4,7 @@
 """
 The pure checks of the frozen setup-mode smoke (``tools/_setup_smoke_checks.py``).
 
-The smoke is the build-time guard of setup-rebuild chunk 7a: setup mode
+The smoke is the build-time guard of the setup rebuild: setup mode
 answers health and the page, a manager-mode submit leaves a correct
 ``sethlans.ini`` (FR-SM-4) with no plain password, and
 ``run_worker --setup-cards`` keeps its one-line JSON contract (FR-WK-1).

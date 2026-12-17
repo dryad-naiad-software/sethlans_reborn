@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The graphics card key, as the worker reports it (worker card selection D3;
+The graphics card key, as the worker reports it (worker card selection;
 gpu-memory-reader FR-GH-3).
 
 A leaf module: it imports only ``re``, so both heartbeat view modules

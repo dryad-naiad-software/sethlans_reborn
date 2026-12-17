@@ -4,7 +4,7 @@
 
 """
 Checks shared by the real Unreal E2E tests (Unreal foundation FR-T-8,
-sequence rendering chunk 9).
+sequence rendering).
 
 ``UnrealChecks`` is the manager + Unreal worker harness plus the checks
 every real Unreal run makes: the pilot's summary and CSV peak; the
@@ -13,7 +13,7 @@ this machine's row in the project's measurement key (per-machine memory
 test FR-MT-U-1: ``unreal_measurement.keys[*].machines``) with the
 brand-independent peak bound (#281); the worker's own memory results for
 a job (``unreal_machine_results``, sent only to worker-token requests:
-FR-MT-T-3); the isolation snapshot (HostAuth excluded, OQ-31), no orphans,
+FR-MT-T-3); the isolation snapshot (HostAuth excluded), no orphans,
 and no farm process that would prompt the firewall.
 """
 
@@ -44,7 +44,7 @@ COMMON_SUMMARY = {
     "survivors": "",
     "pristine_integrity": "ok",
 }
-# Machine row states (per-machine memory test D2): a pilot QUEUED or RENDERING, a fitting result.
+# Machine row states: a pilot QUEUED or RENDERING, a fitting result.
 TESTING, FITS = "testing", "fits"
 
 

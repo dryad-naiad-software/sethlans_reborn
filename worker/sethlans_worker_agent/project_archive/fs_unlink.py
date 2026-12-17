@@ -27,7 +27,7 @@ when it fails.
 
 Verified (spec "Verified External API Names"): ``SetFileInformationByHandle``
 with ``FileDispositionInfoEx`` (21) and flags 0x13 removes a read-only hard
-link on NTFS; without 0x10 it fails with error 5 (chunk 0 probe).
+link on NTFS; without 0x10 it fails with error 5.
 """
 import os
 import stat

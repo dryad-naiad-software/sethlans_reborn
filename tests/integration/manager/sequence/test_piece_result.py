@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for ``POST /api/jobs/{id}/piece-result/`` (Unreal
-sequence spec FR-SS-4, D12, R7, AC-12, AC-13).
+sequence spec FR-SS-4, R7, AC-12, AC-13).
 
 Covers: a missing frame gets 409 naming it; with every frame stored the
 piece is DONE and each covered shot gains one R7 timing; shots that do not

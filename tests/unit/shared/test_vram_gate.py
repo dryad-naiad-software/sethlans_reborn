@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``shared.unreal.vram_gate`` (Unreal foundation D2, FR-MU-5, FR-UE-21, FR-T-4).
+``shared.unreal.vram_gate`` (Unreal foundation FR-MU-5, FR-UE-21, FR-T-4).
 """
 from shared.unreal import vram_gate as g
 

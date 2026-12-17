@@ -77,7 +77,7 @@ class TestSectionsByMode:
             hasher.assert_not_called()
 
     def test_failed_setup_cards_raises(self, check, tmp_path, monkeypatch):
-        """FR-WZ-2 / OQ-7: a failed --setup-cards stops the check with the worker's result."""
+        """FR-WZ-2: a failed --setup-cards stops the check with the worker's result."""
         failed = worker_cli.CliResult(worker_cli.CARDS, error="worker_timeout", message="late", broken=True)
         monkeypatch.setattr(worker_cli, "cards", lambda: failed)
         with pytest.raises(validate_worker.WorkerCliFailure) as raised:

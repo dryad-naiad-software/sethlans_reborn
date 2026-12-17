@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-# Blender add-on probe (Blender add-on spec, chunk 0). Runs
+# Blender add-on probe. Runs
 # tools/blender_addon_probe/ on Blender 4.2 LTS, 4.5 LTS and the newest
 # 5.x, CPU only, against a loopback Caddy with a throwaway certificate.
 # Each Blender build is downloaded from download.blender.org and checked

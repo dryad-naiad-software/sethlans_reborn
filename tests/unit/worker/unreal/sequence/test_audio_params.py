@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The audio job's payload, CVars, memory gate and command line (sequence rendering FR-SA-1, FR-SA-3, FR-SA-4,
-FR-SR-5, D3, AC-15): kind ``audio`` with its run, lead-in and shot parts; the audio CVars in its farm tier only (and
-out of the warm-up key); the machine result's gate like a piece (per-machine memory test D10); the four audio flags
+FR-SR-5, AC-15): kind ``audio`` with its run, lead-in and shot parts; the audio CVars in its farm tier only (and
+out of the warm-up key); the machine result's gate like a piece (per-machine memory test); the four audio flags
 on its render only.
 """
 import pytest
@@ -27,7 +27,7 @@ class TestPayload:
         run = p.audio
         assert (run.submission, run.start, run.end, run.lead, run.first, run.rendered) == (7, 100, 279, 8, 92, 188)
         assert run.shots == ((3, 100, 190), (4, 190, 280))
-        assert [r.peak_mb for r in p.machine_results] == [7930]  # gated by this machine's result (D10)
+        assert [r.peak_mb for r in p.machine_results] == [7930]  # gated by this machine's result
 
     @pytest.mark.parametrize('changes,field', [
         ({'sequence_submission': None}, 'sequence_submission'),
@@ -76,7 +76,7 @@ class TestCvars:
 class TestGate:
 
     def test_gated_like_a_piece_by_the_machine_result(self):
-        """Per-machine memory test D10: the result peak of the card's kind is the need (no pilot need any more)."""
+        """Per-machine memory test: the result peak of the card's kind is the need (no pilot need any more)."""
         gate = vram_gate_check.evaluate(audio_params(), reading())
         assert gate.ok and gate.gate == 'audio' and gate.need_mb == 7930 and gate.result.measurement_id == 1
         assert gate.summary['vram_gate'] == 'audio' and gate.summary['vram_need_mb'] == 7930

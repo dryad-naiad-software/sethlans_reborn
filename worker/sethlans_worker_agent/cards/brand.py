@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The brand of a graphics card and the one-brand rule for ticked cards (unreal-render-per-card D7, FR-PC-BR-1).
+The brand of a graphics card and the one-brand rule for ticked cards (FR-PC-BR-1).
 
 ``brand(card)`` is the PCI vendor id's brand (0x10DE NVIDIA, 0x1002 AMD, 0x8086 Intel, any other
 ``PCI <vvvv>``), or, when the inventory card has no vendor id (the inventory built from Blender after a failed
@@ -26,7 +26,7 @@ MIXED_BRANDS_TEXT = ("Graphics cards of more than one brand ({brands}) cannot be
 
 
 def brand(card) -> Optional[str]:
-    """The brand of an inventory card (D7), or ``None`` when its vendor id and Blender backend are both unknown."""
+    """The brand of an inventory card, or ``None`` when its vendor id and Blender backend are both unknown."""
     vendor_id = getattr(card, 'vendor_id', None)
     if isinstance(vendor_id, int) and not isinstance(vendor_id, bool) and 0 <= vendor_id <= 0xFFFF:
         return VENDOR_BRANDS.get(vendor_id, f'PCI {vendor_id:04x}')

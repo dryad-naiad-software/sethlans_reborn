@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Pilot jobs and measurement records (Unreal foundation FR-PM-1, FR-PM-2,
-FR-PM-6, FR-PM-10, D2; per-machine memory test D5, FR-MT-R-5).
+FR-PM-6, FR-PM-10; per-machine memory test, FR-MT-R-5).
 
 A normal Unreal job goes to a machine only after that machine's own
 **pilot** job measured its key.  The ``UnrealStrategy`` hooks call
@@ -18,7 +18,7 @@ statement: a zero-row ``UPDATE`` of the project (SQLite takes its write
 lock), then ``SELECT ... FOR UPDATE`` of the project row only.  Two
 requests on one project therefore serialize from their first statement.
 :func:`ensure_pilot` asserts the lock is held in the current transaction
-and computes the key from the locked, re-read row.  Lock order (D15):
+and computes the key from the locked, re-read row.  Lock order:
 Project, then Job rows, then the pair's Worker row, then its records.
 """
 

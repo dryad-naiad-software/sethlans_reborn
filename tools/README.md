@@ -111,8 +111,7 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   verified TLS session with PyMySQL and psycopg. Linux runners only.
 - `fetch_caddy.py` — populates `.venv-build/caddy/` with the Caddy
   binary used by frozen builds.
-- `blender_addon_probe/` — the Blender add-on probe (add-on spec,
-  chunk 0). `fetch_blender.py` downloads Blender builds from
+- `blender_addon_probe/` — the Blender add-on probe. `fetch_blender.py` downloads Blender builds from
   download.blender.org through `shared.blender_sources` (published
   SHA-256 checked, also for an archive already downloaded) and unpacks
   each into its own folder; `run_probe.py` runs every probe step on one or

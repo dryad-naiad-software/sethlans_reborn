@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Probe step ``pack``: the packing child of BA-PK-1, with everything recorded (chunk 0, items 4, 5, 16).
+"""Probe step ``pack``: the packing child of BA-PK-1, with everything recorded.
 
 The host starts it with BA-PK-1's argv, on a scratch copy of a fixture::
 

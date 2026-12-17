@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The cache of assembled Unreal plugin zips (UP-PKG-3; chunk 3 unit test 7)."""
+"""The cache of assembled Unreal plugin zips (UP-PKG-3; unit test 7)."""
 import shutil
 import threading
 from pathlib import Path

@@ -48,7 +48,7 @@ def _claim_outcome(job, worker):
         renderers whose strategy allows it), or the 409 rejection (any
         other value; the caller sends ``str()`` of it).
     """
-    # Per-machine memory test D4, FR-MT-T-2: first, for every renderer.
+    # Per-machine memory test, FR-MT-T-2: first, for every renderer.
     if job.target_worker_id is not None and job.target_worker_id != worker.pk:
         return OTHER_MACHINE_MESSAGE
     if job.target_worker_id is None and job.unreal_kind == UnrealKind.PILOT:

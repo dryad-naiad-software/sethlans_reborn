@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The offset step of an audio job (sequence rendering D23, D24, FR-SA-9,
+The offset step of an audio job (FR-SA-9,
 FR-SA-10), run after the render passed FR-SA-5.
 
 ``measure(flow, wav_path, rate_fraction)``:

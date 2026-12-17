@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Card check and rebuild rules not covered elsewhere (card selection chunk 4: FR-CK-3, FR-CL-4, C-24).
+Card check and rebuild rules not covered elsewhere (card selection: FR-CK-3, FR-CL-4, C-24).
 
 - Which running jobs a check stops (C-24 e): ``lost``, ``changed`` and
   ``held`` stop any job on the card, ``blender_lost`` only a Blender job;
@@ -69,7 +69,7 @@ class TestJobsOnUnusableCards:
         (matching.OK, []), (matching.UNTICKED, []), (matching.UNKNOWN, []),
     ])
     def test_unreal_job_by_the_state_of_the_card_it_chose(self, monkeypatch, state, stopped):
-        """C-24 m, D19: only the Unreal job's own card counts, and Unreal may keep a ``blender_lost`` card."""
+        """C-24 m: only the Unreal job's own card counts, and Unreal may keep a ``blender_lost`` card."""
         cap = WorkerCapacity(profile(gpu_slot_count=2))
         assert cap.reserve_unreal_card(7, key(1)) is not None
         monkeypatch.setattr(unreal_bridge, 'unreal_cards_in_use', lambda: ((7, key(1)),))
@@ -85,7 +85,7 @@ class TestJobsOnUnusableCards:
         assert cap.jobs_on_unusable_cards({key(0): matching.LOST, key(1): matching.LOST}) == []
 
     def test_of_two_unreal_jobs_only_the_one_on_the_unusable_card_is_stopped(self, monkeypatch):
-        """Render per card FR-PC-SEL-4: per-job stops; ``blender_lost`` never stops either Unreal job (D19)."""
+        """Render per card FR-PC-SEL-4: per-job stops; ``blender_lost`` never stops either Unreal job."""
         cap = WorkerCapacity(profile(gpu_slot_count=2))
         assert cap.reserve_unreal_card(7, key(0)) and cap.reserve_unreal_card(8, key(1))
         monkeypatch.setattr(unreal_bridge, 'unreal_cards_in_use', lambda: ((7, key(0)), (8, key(1))))
@@ -109,7 +109,7 @@ class TestJobsOnUnusableCards:
         assert two_jobs.jobs_on_unusable_cards({key(0): matching.OK, key(1): matching.LOST}) == []
 
     def test_unticked_card_lets_its_job_finish_then_the_rebuild_swaps(self, monkeypatch, two_jobs, cpu_count):
-        """D7: unticking stops nothing; the rebuild waits for the job on the unticked card."""
+        """Unticking stops nothing; the rebuild waits for the job on the unticked card."""
         machine = CardEnv(monkeypatch, count=2)
         jobs = {job_id: blender_job(job_id) for job_id in (11, 12)}
         for job in jobs.values():

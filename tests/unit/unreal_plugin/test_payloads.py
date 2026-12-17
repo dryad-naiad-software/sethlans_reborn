@@ -39,7 +39,7 @@ def test_a_retry_name_keeps_the_limit_and_asset_names_follow_the_mode(pay):
 
 
 def test_jobs_without_sound_go_first_in_a_stable_order(plugin, pay):
-    """UP-SND-4 (D9): graph jobs without an audio node first; the others keep their order."""
+    """UP-SND-4: graph jobs without an audio node first; the others keep their order."""
     jobs = _jobs(plugin, job_dict(0), job_dict(1, "graph", audio=False), job_dict(2, "graph"),
                  job_dict(3, "graph", audio=False))
     assert [job.index for job in pay.job_order(jobs)] == [1, 3, 0, 2]
@@ -54,7 +54,7 @@ def test_jobs_without_sound_go_first_in_a_stable_order(plugin, pay):
     ("graph", True, True, (True, None)),
 ])
 def test_a_jobs_sound_and_its_reason(plugin, pay, mode, audio, project_sound, expected):
-    """UP-SND-4 (D9): the two reasons; a preset job always counts as having sound."""
+    """UP-SND-4: the two reasons; a preset job always counts as having sound."""
     [job] = _jobs(plugin, job_dict(0, mode, audio=audio))
     assert pay.job_sound(job, project_sound) == expected
 

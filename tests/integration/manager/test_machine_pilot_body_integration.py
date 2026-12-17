@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the strict ``pilot-result/`` body's per-machine fields
-(Unreal per-machine memory test FR-MT-V-3, D3, D6).
+(Unreal per-machine memory test FR-MT-V-3).
 
 Covers: ``card_kind``, ``driver_version``, ``verdict``, ``shared_peak_mb``
 and ``lower_bound_mb`` are required (a missing one is 400, an unknown key

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The ``retry_after`` hint of a 202 build answer (D10 as amended 2026-11-29, BS-WK-10).
+The ``retry_after`` hint of a 202 build answer (BS-WK-10).
 
 While the manager answers ``queued`` or ``fetching``, the worker asks again
 after a growing delay and follows this hint when sent. The hint is whole

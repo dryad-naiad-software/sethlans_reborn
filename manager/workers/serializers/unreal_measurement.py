@@ -41,7 +41,7 @@ MAX_FRAME = 2 ** 31 - 1
 MAX_WORKER_ID = 2 ** 31 - 1  # a worker primary key (signed 32-bit)
 MAX_SUMMARY_BYTES = 32 * 1024
 MAX_GPU_NAME = 128
-# D6 verdicts a pilot reports (``MeasurementVerdictEnum`` in the schema, drf_config).
+# Verdicts a pilot reports (``MeasurementVerdictEnum`` in the schema, drf_config).
 PILOT_VERDICTS = (FITS, DOES_NOT_FIT)
 _SHA256 = re.compile(r'[0-9a-f]{64}', re.ASCII)
 # The heartbeat's GPU/CPU name charset (``heartbeat_validators._sanitize_cpu_name``).
@@ -89,7 +89,7 @@ def _total_bound_errors(attrs, errors):
     The card delta and the baseline are dedicated-memory readings of the card,
     so never above its total.  The CSV LocalUsed peak (and so ``peak_mb``) of
     an over-full render can be (part of it already in shared memory): for
-    ``does_not_fit`` those two are bounded by ``MAX_PEAK_MB`` only (D6, #290).
+    ``does_not_fit`` those two are bounded by ``MAX_PEAK_MB`` only (#290).
     """
     total = attrs['gpu']['total_mb']
     fields = ['card_delta_peak_mb', 'baseline_used_mb', 'baseline_drift_mb']
@@ -102,7 +102,7 @@ def _total_bound_errors(attrs, errors):
 
 
 def _lower_bound_errors(attrs, errors):
-    """D6: ``lower_bound_mb`` is ``peak_mb`` exactly for ``does_not_fit`` and null for ``fits``."""
+    """``lower_bound_mb`` is ``peak_mb`` exactly for ``does_not_fit`` and null for ``fits``."""
     bound = attrs['lower_bound_mb']
     if attrs['verdict'] == DOES_NOT_FIT and bound != attrs['peak_mb']:
         errors['lower_bound_mb'] = ["Must equal peak_mb for does_not_fit."]
@@ -139,17 +139,17 @@ class PilotResultRequestSerializer(serializers.Serializer):
     ram = UnrealRamSerializer(allow_null=True)
     ram_process_commit_peak_mb = ram_megabytes(allow_null=True)
     shared_machine = StrictBooleanField(
-        help_text="Another job held the worker at some moment of the pilot (D10).",
+        help_text="Another job held the worker at some moment of the pilot.",
     )
-    # Per-machine memory test FR-MT-V-3: the card kind it ran on, the driver and D6's verdict.
+    # Per-machine memory test FR-MT-V-3: the card kind it ran on, the driver and the verdict.
     card_kind = CardKindField()
     driver_version = DriverVersionField()
     verdict = serializers.ChoiceField(choices=PILOT_VERDICTS)
     shared_peak_mb = _megabytes(
-        allow_null=True, help_text="Largest shared GPU memory of the pilot's processes on its card (D9).")
+        allow_null=True, help_text="Largest shared GPU memory of the pilot's processes on its card.")
     lower_bound_mb = StrictIntegerField(
         min_value=MIN_PLAUSIBLE_PEAK_MB, max_value=MAX_PEAK_MB, allow_null=True,
-        help_text="peak_mb for does_not_fit (a lower bound of the need), null for fits (D6).")
+        help_text="peak_mb for does_not_fit (a lower bound of the need), null for fits.")
 
     def validate_engine_build(self, value):
         if not re.fullmatch(BUILD_RE, value, re.ASCII):

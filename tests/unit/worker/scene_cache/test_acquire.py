@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Acquire and the check before each job (Blender scenes SC-WK-3, D3; tests 14 and 14a).
+Acquire and the check before each job (Blender scenes SC-WK-3; tests 14 and 14a).
 
 Real files under ``tmp_path``; the manager's download is the counting ``LocalFetch``.
 """
@@ -86,8 +86,8 @@ def _count_hashes(monkeypatch):
 
 
 @pytest.mark.parametrize('kind, expected', [('blend', 3), ('zip', len(ZIP_FILES))])
-def test_hits_after_a_start_hash_as_d3_says(tmp_path, monkeypatch, kind, expected):
-    """D3: a .blend is hashed against the pin on every job; a zip once after a (simulated) worker start."""
+def test_hits_after_a_start_hash_as_specified(tmp_path, monkeypatch, kind, expected):
+    """A .blend is hashed against the pin on every job; a zip once after a (simulated) worker start."""
     data, blend_rel, _files = SCENES[kind]
     first, fetch = make_scene_cache(tmp_path), LocalFetch(data)
     _job(first, data, kind, blend_rel, fetch)
@@ -102,7 +102,7 @@ def test_hits_after_a_start_hash_as_d3_says(tmp_path, monkeypatch, kind, expecte
 
 
 def test_blend_record_rewritten_to_match_is_still_caught_by_the_pin(tmp_path):
-    """D3: the .blend hash is compared with the pin itself, not the record's copy of it."""
+    """The .blend hash is compared with the pin itself, not the record's copy of it."""
     sc, fetch = make_scene_cache(tmp_path), LocalFetch(BLEND)
     pin = _job(sc, BLEND, 'blend', '', fetch).sha256
     entry = sc.archive.entry_dir(pin)
@@ -117,7 +117,7 @@ def test_blend_record_rewritten_to_match_is_still_caught_by_the_pin(tmp_path):
 
 
 def test_zip_changed_with_time_reset_is_caught_after_a_start(tmp_path):
-    """D3, AC-6a: a mismatch at the first job after a start quarantines the entry and fetches it again."""
+    """AC-6a: a mismatch at the first job after a start quarantines the entry and fetches it again."""
     data = SCENES['zip'][0]
     sc, fetch = make_scene_cache(tmp_path), LocalFetch(data)
     pin = _job(sc, data, 'zip', ZIP_BLEND, fetch).sha256

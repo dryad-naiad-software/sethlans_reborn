@@ -8,7 +8,7 @@ Runs ``/usr/sbin/system_profiler SPDisplaysDataType -json`` (list form, no
 shell, 15 s timeout, output capped at 1 MiB) and returns one ``OsCard`` per
 GPU it lists, with the GPU's name and whether a display is listed under it.
 The cards carry no key: macOS GPUs have no PCI address, and the inventory
-forms the ``apple-gpu`` card only when there is exactly one GPU (D9). Any
+forms the ``apple-gpu`` card only when there is exactly one GPU. Any
 failure returns ``None`` ("probe unavailable").
 
 The output goes to a temporary file, so the cap bounds memory however much

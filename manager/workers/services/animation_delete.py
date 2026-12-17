@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``DELETE /api/animations/<id>/`` with the locks taken first (video-output
-VO-VID lock rule; concurrency review of chunk 4).
+VO-VID lock rule).
 
 Django's delete collector removes child rows (jobs, frames, videos) before
 the Animation row, the reverse of the order every video writer uses

@@ -14,7 +14,7 @@ card AC-E1, AC-E3, AC-E4, AC-E6).
   that two Unreal renders ran at once, one per card.
 - **Per-slot TEMP:** for every farm editor (``UnrealEditor-Cmd``) and
   ShaderCompileWorker under the worker, the slot is read from the editor's
-  ``-ZenDataPath=`` (the slot's Zen data folder, D5; a worker's parent
+  ``-ZenDataPath=`` (the slot's Zen data folder; a worker's parent
   editor for a ShaderCompileWorker) and its ``TEMP`` and ``TMP`` must be
   that slot's ``<profile>\\Temp``: UE puts its shader working folder under
   ``GetTempPath`` (``TMP``, then ``TEMP``).

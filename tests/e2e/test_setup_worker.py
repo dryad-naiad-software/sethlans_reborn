@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A worker set up from a clean machine through the launcher against another manager
-(setup-rebuild chunk 10).
+A worker set up from a clean machine through the launcher against another manager.
 
 The other manager is the e2e suite's own (``process_manager``: Waitress and Caddy, its own
 scratch folders, a known enrollment key, the session Blender cache as in
@@ -101,7 +100,7 @@ def _wrong_key(right: str) -> str:
 
 
 def test_wrong_key_stays_in_setup_then_the_right_key_enrolls_and_heartbeats(other_manager, setup_run):  # noqa: F811
-    """AC-2, FR-WK-8, D3 (chunk 10, worker only): a wrong enrollment key is refused on the key
+    """AC-2, FR-WK-8 (worker only): a wrong enrollment key is refused on the key
     field with ``invalid_key``; ``sethlans.ini`` has no ``completed_at`` and the machine stays in
     setup with no worker on the manager. The right key then enrolls: the finish answer and
     ``config.json`` hold the manager certificate's fingerprint, the launcher runs the worker only

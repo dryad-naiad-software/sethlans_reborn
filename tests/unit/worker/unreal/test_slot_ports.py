@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """A slot's Zen port belongs to its own zenserver only, and one Unreal job per card through the real
-capacity check (render per card FR-PC-SLOT-1, FR-PC-SLOT-3, FR-PC-CAP-5; chunk 2 review fixes)."""
+capacity check (render per card FR-PC-SLOT-1, FR-PC-SLOT-3, FR-PC-CAP-5; review fixes)."""
 from types import SimpleNamespace
 
 import pytest

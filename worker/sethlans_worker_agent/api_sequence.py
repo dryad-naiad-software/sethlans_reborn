@@ -11,7 +11,7 @@ other 4xx -> ``rejected`` with the response's error text. None raises.
 
 * ``report_shots_result(job_id, body)``: ``POST jobs/{id}/shots-result/``.
   The body is at most about 300 KB (2,000 shots of 64-character names, 64
-  warnings), well inside the endpoint's 1 MiB class (D21).
+  warnings), well inside the endpoint's 1 MiB class.
 * ``upload_frame(job_id, frame, handle, filename)``: ``POST
   jobs/{id}/frames/`` (multipart ``frame``, ``file``) from the handle
   ``fs_safe.open_output_file`` returned: the checked bytes are read once
@@ -39,9 +39,9 @@ from shared.unreal.sound_result import MAX_SECONDS, SUMMARY_MAX_BYTES, offset_te
 logger = logging.getLogger(__name__)
 
 SHOTS_RESULT, PIECE_RESULT, FRAMES, SOUND_RESULT = 'shots-result', 'piece-result', 'frames', 'sound-result'
-MAX_SOUND_BYTES = 4 * 1024 ** 3  # the manager's SOUND_FILE_CAP (D21)
+MAX_SOUND_BYTES = 4 * 1024 ** 3  # the manager's SOUND_FILE_CAP
 SOUND_TIMEOUT_SECONDS = (15, 900)  # connect; then the manager re-reads the whole .wav before it answers
-MAX_FRAME_BYTES = 512 * 1024 * 1024  # the manager's FRAME_FILE_CAP (D21)
+MAX_FRAME_BYTES = 512 * 1024 * 1024  # the manager's FRAME_FILE_CAP
 FRAME_TIMEOUT_SECONDS = 120
 _MIME = {'.png': 'image/png', '.exr': 'image/x-exr'}
 

@@ -110,9 +110,9 @@ class TestSuccess:
         _poll_returns(mocker, [unreal_job(7)])
         mocker.patch('sethlans_worker_agent.api_handler.claim_job', return_value=True)
         job = job_processor.poll_and_claim_job(worker_id=1)
-        assert job['_reservation'].card_keys == (key(0),)  # one card held (render per card D1)
+        assert job['_reservation'].card_keys == (key(0),)  # one card held (render per card)
         assert job['_renderer_reservation'] is not None
-        assert cap.free_device_prefs() == ['GPU', 'ANY']  # the other card; no CPU job beside Unreal (D2)
+        assert cap.free_device_prefs() == ['GPU', 'ANY']  # the other card; no CPU job beside Unreal
         entry = job_processor.get_active_jobs_snapshot()[7]
         assert entry['renderer'] == 'UNREAL' and 'exclusive' not in entry and entry['gpu_cards'] == key(0)
         assert job_processor.get_unfinished_job_ids() == [7]
@@ -156,7 +156,7 @@ class TestThreadStartFailure:
         fake_extras = types.ModuleType('sethlans_worker_agent.api_extras')
         fake_extras.release_job = mocker.Mock()
         monkeypatch.setitem(sys.modules, 'sethlans_worker_agent.api_extras', fake_extras)
-        monkeypatch.setattr(sethlans_worker_agent, 'api_extras', fake_extras, raising=False)  # chunk 7b: real module exists
+        monkeypatch.setattr(sethlans_worker_agent, 'api_extras', fake_extras, raising=False)  # the real module exists
         self._start_fails(mocker)
         assert job_processor.get_and_claim_job(worker_id=1) is None
         fake_extras.release_job.assert_called_once_with(4, 'dispatch_failed')
@@ -169,7 +169,7 @@ class TestThreadStartFailure:
         fake_extras = types.ModuleType('sethlans_worker_agent.api_extras')
         fake_extras.release_job = mocker.Mock()
         monkeypatch.setitem(sys.modules, 'sethlans_worker_agent.api_extras', fake_extras)
-        monkeypatch.setattr(sethlans_worker_agent, 'api_extras', fake_extras, raising=False)  # chunk 7b: real module exists
+        monkeypatch.setattr(sethlans_worker_agent, 'api_extras', fake_extras, raising=False)  # the real module exists
         self._start_fails(mocker)
         assert job_processor.get_and_claim_job(worker_id=1) is None
         fake_extras.release_job.assert_not_called()

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-What an Unreal render ran with (GPU memory reader D23, FR-GC-2, FR-GC-4, FR-GC-7): the one home of the
+What an Unreal render ran with (FR-GC-2, FR-GC-4, FR-GC-7): the one home of the
 words the worker's prep reports and the manager stores.
 
 * ``GAME_OVERRIDES_VALUES``: whether the preset carries its own Game Overrides (``preset``), relies on

@@ -91,7 +91,7 @@ class TestNoKey:
     ], ids=['loaded-on-the-next-look', 'shutdown-while-waiting'])
     def test_saved_token_counts_only_once_the_reload_made_it_live(self, start, live_after, stop_after, expected,
                                                                   waits):
-        """FR-WK-7, chunk 4 review (concurrency): a saved token is ``ENROLLED`` only when ``config.API_TOKEN`` holds
+        """FR-WK-7, concurrency review: a saved token is ``ENROLLED`` only when ``config.API_TOKEN`` holds
         it after the reload (the file may be mid-replace); else it looks again after an interruptible 60 s wait.
         FR-SEC-6: a key taken at start is not used and not kept in memory once a saved token is found."""
         assert enrollment_start.take_key({enrollment_start.ENV_KEY: KEY}) is True
@@ -156,7 +156,7 @@ class TestWithKey:
     @pytest.mark.parametrize('error', [config_store.ConfigLockTimeoutError('lock busy'),
                                        OSError(28, 'No space left on device')], ids=['lock-timeout', 'oserror'])
     def test_an_answer_that_cannot_be_saved_is_a_failed_try(self, keyed, caplog, error):
-        """FR-WK-6, chunk 4 review (concurrency): a good enroll whose save fails is a failed try (one WARNING each,
+        """FR-WK-6, concurrency review: a good enroll whose save fails is a failed try (one WARNING each,
         no traceback); five of them end with exit 4."""
         keyed.set_many.side_effect = error
         event = FakeEvent()

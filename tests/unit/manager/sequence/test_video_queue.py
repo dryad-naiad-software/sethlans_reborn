@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for :mod:`workers.video_queue` and the item rules of
-:mod:`workers.services.sequence_items` (Unreal sequence spec D16, FR-SV-2,
+:mod:`workers.services.sequence_items` (Unreal sequence spec FR-SV-2,
 FR-SV-7, NF-3).
 
 Covers: the queue accepts nothing until started; a waiting key is not

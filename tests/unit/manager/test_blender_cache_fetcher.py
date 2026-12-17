@@ -157,7 +157,7 @@ def test_a_file_already_in_place_is_kept_only_with_the_listed_sha256(objects, fe
 
 @pytest.mark.parametrize('outcome', ['ready', 'failed'])
 def test_a_fetch_records_its_phases_for_the_hint_and_clears_them(objects, fetch_env, monkeypatch, outcome):
-    """D10 sliding wait, BS-WK-10: the fetch records that it reads the release list, then checks the file
+    """BS-WK-10 sliding wait: the fetch records that it reads the release list, then checks the file
     in place, then downloads (the download's own progress callback reports the bytes); the record is gone
     when the fetch ends, ready or failed."""
     seen = []

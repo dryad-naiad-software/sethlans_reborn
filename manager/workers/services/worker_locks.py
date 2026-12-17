@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Worker step of the D15 lock order for per-machine memory tests
-(Unreal per-machine memory test D15, NF-1).
+The Worker step of the lock order for per-machine memory tests
+(Unreal per-machine memory test, NF-1).
 
-D15 orders every path Project -> Job rows -> Worker -> UnrealMeasurement
+lock orders every path Project -> Job rows -> Worker -> UnrealMeasurement
 records -> SequenceDiscovery -> SequenceSubmission.  ``lock_project``
 serializes writes within one project only, so two transactions on
 different projects could lock two workers in opposite orders when each
@@ -29,7 +29,7 @@ row, the Job rows, the Worker rows of the deleted records (an ascending
 subset of :func:`lock_workers`' order), then the records, each by pk,
 all before Django's delete collector runs).  The Worker row therefore
 serializes every writer of one (worker, card kind) pair's records across
-projects, which is what lets ``pilot-result/`` apply D3 to other
+projects, which is what lets ``pilot-result/`` apply the driver re-test to other
 projects' records without their ``lock_project``.  The only other record
 lock is a single Job delete's ``SET_NULL`` of ``pilot_job``: one record
 (the pilot's own), after that pilot's Job row; it writes none of those
@@ -62,7 +62,7 @@ def workers_locked():
     """Whether :func:`lock_workers` already locked the Worker rows in the current transaction.
 
     A path that still has to lock existing Job rows must do so only while
-    this is false (D15: Job rows before Workers).
+    this is false (Job rows before Workers).
     """
     connection = transaction.get_connection()
     if not connection.in_atomic_block:

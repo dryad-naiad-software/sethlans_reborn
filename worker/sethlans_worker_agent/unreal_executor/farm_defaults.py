@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Farm defaults for Unreal launches (Unreal foundation FR-UE-4, D2).
+Farm defaults for Unreal launches (Unreal foundation FR-UE-4).
 
 Data only. ``FARM_DEFAULTS_VERSION`` is bumped whenever a value here
 changes the rendered result, which invalidates every warm-up marker
@@ -11,17 +11,17 @@ changes the rendered result, which invalidates every warm-up marker
 ``Constraints.NewEvaluation=1`` and the two pool CVars are A-COM project
 settings, not farm defaults: ``-DPCVars`` applies at ``SetByDeviceProfile``
 priority, above a project's own ``DefaultEngine.ini [SystemSettings]``, so
-a farm value would override other projects' own settings (D2).
+a farm value would override other projects' own settings.
 """
 
 FARM_DEFAULTS_VERSION = 2
 
-# D2: MRQ advances game time by 1/(fps x temporal samples).
+# MRQ advances game time by 1/(fps x temporal samples).
 FARM_CVARS = {"gc.TimeBetweenPurgingPendingKillObjects": "4"}
 # The top precedence tier (FR-UE-5); empty in phase 1.
 FARM_CRITICAL_CVARS: dict = {}
 
-# Audio-only jobs only (sequence rendering FR-SA-4, R10): the farm tier of their CVars and their render flags.
+# Audio-only jobs only (sequence rendering FR-SA-4): the farm tier of their CVars and their render flags.
 AUDIO_CVARS = {"au.NeverMuteNonRealtimeAudioDevices": "1", "au.NeverDisableSubmixes": "1"}
 AUDIO_FLAGS = ["-deterministicaudio", "-audiomixer", "-AudioCallbackBufferFrameSize=32",
                "-AudioNumBuffersToEnqueue=2"]

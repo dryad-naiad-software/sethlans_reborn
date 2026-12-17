@@ -4,7 +4,7 @@
 """
 Integration tests: the driver re-test and a superseded record on
 ``memory-report/`` (Unreal per-machine memory test FR-MT-S-3 step (2),
-D3, AC-6, AC-8).
+AC-6, AC-8).
 
 Covers: a report with a non-null driver other than a current record's
 non-null driver stales every current record of the pair (any key, fits

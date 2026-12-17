@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The ``cards`` object of registration and every heartbeat (FR-CR-1, D21).
+The ``cards`` object of registration and every heartbeat (FR-CR-1).
 
 ``build()`` reads the saved choice once (``store.snapshot()``) and takes the
 card list from the probe cache of the worker's card pages

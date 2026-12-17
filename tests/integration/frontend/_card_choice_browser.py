@@ -2,11 +2,11 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Plumbing for the card change browser tests (worker card selection chunk 12;
+Plumbing for the card change browser tests (worker card selection;
 FR-CF-5 to FR-CF-7).
 
-The manager and Chromium come from the chunk 6 harness
-(``_manager_worker_list_browser``). The fake worker is the chunk 11
+The manager and Chromium come from the harness
+(``_manager_worker_list_browser``). The fake worker is the
 round-trip harness (``_card_choice_trip_harness``): a real ``config.json``,
 the worker's real report, ``system_monitor.send_heartbeat`` and
 ``cards.remote.handle_response``. Only its heartbeat transport is replaced
@@ -15,7 +15,7 @@ token to the same Waitress listener the page talks to, so the page, the
 manager and the worker meet in one database through real requests.
 
 ``choice_trip`` is the body of each module's ``trip`` fixture (``yield
-from``), as ``trip_worker`` is in chunk 11.
+from``), as ``trip_worker`` does.
 
 Module name starts with an underscore so pytest does not collect it.
 """
@@ -65,7 +65,7 @@ class HttpWorkerClient:
 
 
 def choice_trip(monkeypatch, tmp_path, base_url):
-    """Generator for a module's ``trip`` fixture: chunk 11's ``Trip``, heartbeats over HTTP to ``base_url``."""
+    """Generator for a module's ``trip`` fixture: the harness's ``Trip``, heartbeats over HTTP to ``base_url``."""
     def make_worker_client(hostname):
         fake = lb.FakeWorker(base_url, hostname)
         return fake.row, HttpWorkerClient(base_url, fake.token), fake.token

@@ -44,8 +44,7 @@ class WorkerAdmin(admin.ModelAdmin):
     search_fields = ('name', 'hostname', 'ip_address')
     ordering = ('name_key',)
     # The card report is self-reported and the dismissals are written only
-    # under the row lock by the dismiss and card-choice actions (worker card
-    # selection D24).  The approval, disable, offline, identity and name
+    # under the row lock by the dismiss and card-choice actions.  The approval, disable, offline, identity and name
     # fields are written only by their own actions (WM-ST-2), and ``user`` is
     # linked by enrollment: none is edited here.
     readonly_fields = (
@@ -71,7 +70,7 @@ class WorkerAdmin(admin.ModelAdmin):
         return actions
 
     def save_model(self, request, obj, form, change):
-        """On a change, write only the edited fields (D24).
+        """On a change, write only the edited fields.
 
         A full ``save()`` would write back the read-only card fields as the
         form loaded them, without the row lock: it could restore a withdrawn
@@ -96,7 +95,7 @@ class JobAdmin(admin.ModelAdmin):
     # ``renderer`` is derived from the project and ``engine_build`` is
     # pinned at submission (spec FR-MR-3, FR-MU-3): never edited here.
     # ``unreal_kind`` is set only by the manager (pilot jobs, FR-PM-9), as
-    # are a sequence piece's submission and lead-in (sequence D2).
+    # are a sequence piece's submission and lead-in.
     readonly_fields = (
         'submitted_at', 'started_at', 'completed_at',
         'last_output', 'error_message', 'renderer', 'engine_build',
@@ -104,7 +103,7 @@ class JobAdmin(admin.ModelAdmin):
     )
 
     def get_readonly_fields(self, request, obj=None):
-        """A manager-created job's target and status are manager-owned (FR-PM-9, FR-RT-14, D12).
+        """A manager-created job's target and status are manager-owned (FR-PM-9, FR-RT-14).
 
         Sequence pieces too: an edit would re-key them or set DONE without ``piece-result/``.
         """

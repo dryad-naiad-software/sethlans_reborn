@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``renderers.unreal_machine.worker_kinds`` (Unreal per-machine memory test
-D1, D5, FR-MT-K-3).
+FR-MT-K-3).
 
 The function reads only ``worker.card_status``, so a plain object with that
 attribute stands in for the ``Worker`` row (no database).

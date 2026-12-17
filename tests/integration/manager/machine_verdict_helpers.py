@@ -2,13 +2,13 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared helpers for the per-machine memory test chunk 5 integration tests
-(Unreal per-machine memory test FR-MT-V-3, D3, D6: the pilot's card kind,
+Shared helpers for the per-machine memory test integration tests
+(Unreal per-machine memory test FR-MT-V-3: the pilot's card kind,
 driver and verdict on ``POST /api/jobs/{id}/pilot-result/``).  Not a test
 module.
 
 ``pilot_body()`` (``unreal_pilot_helpers``) runs on a 32,607 MB card with
-``baseline_used_mb`` 945, so D6's 93% line is ``floor(32607 * 0.93)`` =
+``baseline_used_mb`` 945, so the 93% line is ``floor(32607 * 0.93)`` =
 :data:`LINE` and the largest ``fits`` peak is ``LINE - 945``.
 """
 
@@ -37,14 +37,14 @@ def peak_body(peak_mb, verdict='fits', **overrides):
 
 
 def dnf_body(**overrides):
-    """``pilot_body()`` with D6's ``does_not_fit`` verdict (``lower_bound_mb`` = ``peak_mb``)."""
+    """``pilot_body()`` with the ``does_not_fit`` verdict (``lower_bound_mb`` = ``peak_mb``)."""
     body = pilot_body(verdict='does_not_fit', lower_bound_mb=8102)
     body.update(overrides)
     return body
 
 
 def state_of(record):
-    """The D2 state of ``record`` as the poll and claim read it."""
+    """The state of ``record`` as the poll and claim read it."""
     return UnrealMeasurement.objects.filter(pk=record.pk).annotate(
         _state=pair_state_case()).values_list('_state', flat=True).get()
 

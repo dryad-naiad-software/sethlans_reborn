@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for ``cancel/`` and ``shots/<index>/rerender/`` of a
-sequence version (Unreal sequence spec FR-SS-5, FR-SS-6, Q9, D22, AC-18,
+sequence version (Unreal sequence spec FR-SS-5, FR-SS-6, AC-18,
 AC-22).  ``DELETE`` is in ``test_submission_delete.py``.
 
 Covers: cancel leaves the shared pilot QUEUED and the shots job alone and
@@ -61,7 +61,7 @@ class TestCancel:
         worker, client = worker_with_token
         discovery = done_discovery(admin_client, asset, worker, client)
         submission, _ = submit(admin_client, asset, sound=True)
-        measure_submission(asset, worker=worker, submission=submission)  # per-machine D10
+        measure_submission(asset, worker=worker, submission=submission)
         audio = audio_jobs_of(submission)
         assert claim(client, audio[0], worker).status_code == 200
         resp = _post(admin_client, submission, 'cancel')

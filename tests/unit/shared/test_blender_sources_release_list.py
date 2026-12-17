@@ -57,7 +57,7 @@ def _value(sha=SHA_LINUX, source=A, file_name=FILE):
 
 
 def test_first_full_answer_wins_and_is_cached(three_sources, tmp_path):
-    """BS-REL-1, BS-REL-2, BS-REL-6, BS-REL-8, BS-SUM-4 (D11): A lists the build but its checksum file is
+    """BS-REL-1, BS-REL-2, BS-REL-6, BS-REL-8, BS-SUM-4: A lists the build but its checksum file is
     404, so A has not answered; B's full answer wins and every platform of it is cached, in lower case,
     with no other version's link; each request carries the listing timeout (#113), streams and asks for
     an uncompressed body (BS-DL-9, #323)."""

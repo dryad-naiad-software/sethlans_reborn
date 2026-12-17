@@ -11,8 +11,8 @@ alert, which can return a held card to use (O8).  Admin-only, as the
 token actions (``IsAdminNotWorker``): a worker token gets 403 and an
 anonymous caller 401.  The id must name an alert the worker reported, so
 the action cannot invent an alert; knowing an id (the worker's card page
-is anonymous) is never permission.  The write happens under the row lock
-of D24.  Every non-2xx answer is ``{"detail": "<sentence>"}`` (R6).
+is anonymous) is never permission.  The write happens under the row lock.
+Every non-2xx answer is ``{"detail": "<sentence>"}``.
 
 ``POST /api/heartbeat/{uuid}/card-choice/`` sends a graphics card change
 and ``DELETE`` on the same path withdraws the pending one (FR-CM-10,

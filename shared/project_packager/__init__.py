@@ -11,7 +11,7 @@ deterministic and always passes the worker's extraction rules
 (FR-PK-14). The project directory is only read.
 
 This is the library only. Which program on the user's computer calls it
-(and its UI) is parked (OQ-1); it has no Django dependency and reports
+(and its UI) is parked; it has no Django dependency and reports
 progress through a callback with a cancel event, so a local app can call
 it directly::
 
@@ -19,7 +19,7 @@ it directly::
 
     preview = scan(project_dir)
     result = package(project_dir, out_path)
-    result.archive_sha256   # the asset's archive pin (D3)
+    result.archive_sha256   # the asset's archive pin
 
 Modules: ``rules`` (allowlist and worker rules), ``scanner``, ``writer``,
 ``manifest``, ``source_io`` (read-only, link-refusing, contained file

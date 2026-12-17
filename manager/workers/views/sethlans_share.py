@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``GET`` / ``PUT /api/sethlans-share/``: the manager's Sethlans share
-setting (Unreal foundation FR-MS-1, FR-MS-2, D3b).
+setting (Unreal foundation FR-MS-1, FR-MS-2).
 
 The value is the manager's own: where Unreal projects live and what each
 worker's reported share is compared against for routing.  It is never

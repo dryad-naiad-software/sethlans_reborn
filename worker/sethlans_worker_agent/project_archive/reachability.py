@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Share reachability of archive and overlay paths (Unreal foundation
-FR-PA-3, D3b/Q3, Conc R2-M2c, Sec N5, Dom N-16).
+FR-PA-3).
 
 Every share path is ``resolve_share_path(job_params.share_root, relpath,
 kind)``: the root is the worker's own configured root captured at
@@ -54,7 +54,7 @@ POOL_SIZE = 2
 
 def resolve_share_path(root: UncPath, relpath: str, kind: str) -> UncPath:
     """FR-MU-15 + FR-MU-6 + containment in ``root``; raises ``ValueError``."""
-    from shared.unreal.share_paths import resolve_in_share, validate_share_relpath  # chunk 2
+    from shared.unreal.share_paths import resolve_in_share, validate_share_relpath
     validate_share_relpath(relpath, kind=kind, suffix='.zip' if kind == 'file' else None)
     resolved = resolve_in_share(root, relpath)
     if not resolved.is_within(root):

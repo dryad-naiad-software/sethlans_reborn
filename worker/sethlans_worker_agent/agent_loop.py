@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 def _loop_wait(normal, is_busy):
     """The wait after this pass: ``normal``, cut while idle so the next pass comes when a manager wait's
-    next ask is due (``blender_wait.loop_wait``, D10). That pass's heartbeat is the call version sync
+    next ask is due (``blender_wait.loop_wait``). That pass's heartbeat is the call version sync
     needs; with no ask ahead, or while rendering, the wait is ``normal``."""
     return normal if is_busy else blender_wait.loop_wait(normal)
 

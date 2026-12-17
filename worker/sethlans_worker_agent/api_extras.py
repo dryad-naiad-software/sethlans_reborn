@@ -97,7 +97,7 @@ def upload_output_handle(job_id: int, handle, filename: str) -> bool:
     from sethlans_worker_agent.api_handler import _retry_request
     try:
         # Read the checked bytes once: a file object would be consumed by the first attempt, and the
-        # retry helper would send an empty body on a 5xx retry (review M1/W2).
+        # retry helper would send an empty body on a 5xx retry.
         handle.seek(0)
         data = handle.read(MAX_UPLOAD_BYTES + 1)
     except OSError as exc:

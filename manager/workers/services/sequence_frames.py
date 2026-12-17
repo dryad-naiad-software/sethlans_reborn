@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Store and attach a piece's frame (Unreal sequence rendering FR-SS-2,
-FR-SS-2b, D12, D22; the ``job_output_upload`` pattern).
+FR-SS-2b; the ``job_output_upload`` pattern).
 
 Before anything is stored: the job is a piece RENDERING on the calling
 worker (409), the frame lies in the piece's kept range and in one of the
@@ -16,7 +16,7 @@ SequenceFrame).  A repeat upload of a frame replaces the row's file; the
 old file is removed after commit.  A rejected attach removes the new file
 unless a row references it.
 
-The frame clash (chunk 7): once a shot is rendered again beside a piece
+The frame clash: once a shot is rendered again beside a piece
 still running, the same frame can arrive from two jobs, and two inserts
 can race on the unique (shot, frame) key.  The losing insert re-reads the
 winner's row; **the frame of the job that started later is kept**.  An
@@ -135,7 +135,7 @@ def holder_is_newer(holder_id, job):
     """Whether the frame's current job ``holder_id`` started after ``job`` (FR-SS-2, the frame clash).
 
     A deleted holder (``None``) or ``job`` itself is never newer.  The holder's
-    row is read without a lock: D22 locks Job rows only in ascending id, and
+    row is read without a lock: the lock order locks Job rows only in ascending id, and
     a holder requeued meanwhile has no claim time, so it reads as older.
     """
     if holder_id is None or holder_id == job.pk:

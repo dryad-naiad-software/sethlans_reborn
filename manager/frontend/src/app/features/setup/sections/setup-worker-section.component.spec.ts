@@ -8,7 +8,7 @@ import { setupForm } from '../setup.fixtures';
 import { SetupWorkerSectionComponent } from './setup-worker-section.component';
 
 describe('SetupWorkerSectionComponent', () => {
-  /** FR-WZ-1, OQ-4: the worker page password is never sent back; an empty field keeps it. */
+  /** FR-WZ-1: the worker page password is never sent back; an empty field keeps it. */
   const cases: { set: boolean; placeholder: string }[] = [
     { set: true, placeholder: 'Empty: keep the current password' },
     { set: false, placeholder: '' },

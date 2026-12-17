@@ -86,7 +86,7 @@ class TestLauncherFixture:
         installs = detection.detect_engines([detection.WindowsLauncherLocator(str(dat))])
         assert [(i.build, i.supported, i.source) for i in installs] == [
             ('5.7.4-51494982', False, 'launcher'), ('5.8.4-58902052', True, 'launcher')]
-        assert installs[0].reason == 'UE 5.7 not supported (R14)'
+        assert installs[0].reason == 'UE 5.7 not supported'
         assert installs[1].editor_cmd == ue58 / 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe'
 
     def test_outside_program_files_is_untrusted_unless_configured(self, launcher_like):

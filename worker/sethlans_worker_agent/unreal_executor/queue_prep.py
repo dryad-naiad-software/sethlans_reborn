@@ -8,7 +8,7 @@ foundation FR-UE-8, FR-UE-7 "prep-result return path", FR-UE-25 prep).
 ``write_params`` writes ``params.json`` (atomic replace) from validated
 ``JobParams`` only; no job value is ever interpolated into Python source
 (UE scripts read this file through ``SETHLANS_UE_JOB_PARAMS``). A pilot with
-a draft (``unreal.draft``, per-machine memory test OQ-1: the draft is part
+a draft (``unreal.draft``, the draft is part
 of the key it measures) gets the ``draft`` and ``draft_cvars`` a piece gets
 (``sent_draft_cvars``), so the prep's existing edit step (``edits.apply``,
 run on every duplicate) lowers the same settings the draft's pieces lower.
@@ -28,7 +28,7 @@ A violation raises ``PrepError("Prep pass returned an invalid result
 (<field>).")``; ``ok: false`` raises ``PrepError`` with the sanitized error.
 
 ``game_overrides`` and ``texture_streaming`` (what the render runs with,
-GPU memory reader D23, FR-GC-4) are only shown, never acted on: a word
+GPU memory reader FR-GC-4) are only shown, never acted on: a word
 outside ``GAME_OVERRIDES`` / ``TEXTURE_STREAMING``, or none, is
 ``unknown`` and never fails the job. The words live once, in
 ``shared.unreal.render_context``, which the manager uses too.
@@ -111,18 +111,18 @@ def prep_params(params, output_dir: str, result_path: str, scripts_dir: str) -> 
             'max_pilot_frames': PILOT_MAX_FRAMES, 'scripts_dir': str(scripts_dir)}
     if not params.is_pilot:
         data['frame'] = params.frame
-    seq = getattr(params, 'seq', None)  # sequence rendering: an output size (D8) and a sequence pilot's frames
+    seq = getattr(params, 'seq', None)  # sequence rendering: an output size and a sequence pilot's frames
     if seq is not None and seq.resolution:
         data['resolution'] = list(seq.resolution)
     if seq is not None and seq.pilot_frames and params.is_pilot:
         data['pilot_frames'] = list(seq.pilot_frames)
-    if seq is not None and seq.draft and params.is_pilot:  # a draft pilot measures the draft (memory test OQ-1)
+    if seq is not None and seq.draft and params.is_pilot:  # a draft pilot measures the draft
         data.update(draft=dict(seq.draft), draft_cvars=[name for name, _value in sent_draft_cvars(params)])
     return data
 
 
 def sent_draft_cvars(params) -> Tuple[Tuple[str, str], ...]:
-    """The draft CVars the merged list really sends (one a lower tier already beats is not sent, D11)."""
+    """The draft CVars the merged list really sends (one a lower tier already beats is not sent)."""
     merged = {name.casefold(): value for name, value in params.merged}
     return tuple((name, value) for name, value in params.seq.draft_cvars if merged.get(name.casefold()) == value)
 

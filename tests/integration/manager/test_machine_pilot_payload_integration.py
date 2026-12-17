@@ -4,7 +4,7 @@
 """
 Integration tests: what a stored pilot result gives the render jobs of its
 key, the pool-CVar project rule and the schema (Unreal per-machine memory
-test FR-MT-V-3, D7, D11, FR-MT-U-3, AC-10).
+test FR-MT-V-3, FR-MT-U-3, AC-10).
 
 Covers: a pilot result reaches the normal job's ``unreal_machine_results``
 with its own record id, peak, RAM, shared peak and driver (a blank driver

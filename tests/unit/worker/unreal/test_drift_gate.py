@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Card check and Unreal holds (Unreal foundation FR-WX-14; FR-T-5 "GPU drift"; render per card D15).
+Card check and Unreal holds (Unreal foundation FR-WX-14; FR-T-5 "GPU drift"; render per card).
 
 The check never enumerates GPUs through Blender while an Unreal job holds
 a card. A lost card no longer ends the worker or sets the

@@ -139,7 +139,7 @@ describe('worker-cards.util', () => {
     expect(actionErrorText(0, null)).toBe('The request failed (HTTP 0).');
   });
 
-  it('cardBrand names the PCI vendor, else the backend family, else null (D7)', () => {
+  it('cardBrand names the PCI vendor, else the backend family, else null', () => {
     expect(cardBrand({ vendor_id: 0x10de, backend: null })).toBe('NVIDIA');
     expect(cardBrand({ vendor_id: 0x1002, backend: 'CUDA' })).toBe('AMD');
     expect(cardBrand({ vendor_id: 0x8086 })).toBe('Intel');

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: a project's ``unreal_measurement.keys`` (Unreal
-per-machine memory test FR-MT-U-1, chunk 8; ``latest`` is gone).
+per-machine memory test FR-MT-U-1; ``latest`` is gone).
 
 Covers: QUEUED and RENDERING render jobs' keys first, newest submission
 first, then keys with a current record under the current CVars, newest

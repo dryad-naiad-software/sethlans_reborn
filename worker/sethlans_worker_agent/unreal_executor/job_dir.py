@@ -13,7 +13,7 @@ worker-bundled UE scripts (``ue_scripts/``, PyInstaller data) are copied
 into ``scripts\\`` and run from there, so their paths are under
 ``CACHE_DIR`` and contain no space, ``,`` or ``;`` (FR-WC-3).
 ``cleanup_after_report`` removes ``output\\`` (FR-PA-17) and prunes old
-job directories, never the active one (chunk 7 req. 3, 4).
+job directories, never the active one.
 """
 import logging
 import shutil
@@ -34,7 +34,7 @@ FACTS_SCRIPT = 'sethlans_preset_facts.py'  # loaded by the prep script from scri
 SHOTS_SCRIPT = 'sethlans_shots.py'  # the shot and cut helpers, loaded the same way (FR-SW-4)
 EDITS_SCRIPT = 'sethlans_sequence_edits.py'  # the edits on the farm's duplicate, loaded the same way (FR-SW-4)
 AUDIO_EDITS_SCRIPT = 'sethlans_audio_edits.py'  # an audio job's duplicate, loaded the same way (FR-SA-2)
-EXPORT_SCRIPT = 'sethlans_audio_export.py'  # an audio job's sound-source export commandlet (D23, FR-SA-9)
+EXPORT_SCRIPT = 'sethlans_audio_export.py'  # an audio job's sound-source export commandlet (FR-SA-9)
 SOUND_RULES_SCRIPT = 'sethlans_sound_rules.py'  # how a sound loops and ends in UE, loaded by the export by file path
 UE_SCRIPTS = (PREP_SCRIPT, WARMUP_SCRIPT, FACTS_SCRIPT, SHOTS_SCRIPT, EDITS_SCRIPT, AUDIO_EDITS_SCRIPT, EXPORT_SCRIPT,
               SOUND_RULES_SCRIPT)
@@ -93,7 +93,7 @@ def create(layout: CacheLayout, job_id: int, att8: str) -> JobDir:
     """Create ``j/<id>-<att8>/`` and its children owner-only; copy the UE scripts.
 
     The name is registered as **active** before anything is created, so a
-    concurrent cleanup of another job never prunes it (review M1/W1).
+    concurrent cleanup of another job never prunes it.
     """
     layout.check_child('j')
     job = JobDir(layout.job_dir(job_id, att8))

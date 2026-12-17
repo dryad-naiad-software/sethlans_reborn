@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The worker's own Sethlans share (Unreal foundation FR-WC-7, D3b/Q3,
+The worker's own Sethlans share (Unreal foundation FR-WC-7,
 Conc R2-M2/M3, Sec N4; FR-T-5 "Share").
 """
 import os

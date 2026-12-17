@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The card an Unreal claim holds (render per card D1, D3, D4, D14; FR-PC-CAP-3, FR-PC-SEL-1, -5; AC-3).
+The card an Unreal claim holds (render per card; FR-PC-CAP-3, FR-PC-SEL-1, -5; AC-3).
 
-A gated job takes the first free card, in D8 order, that it fits; a held card
+A gated job takes the first free card, in card order, that it fits; a held card
 is skipped; with no free card that fits it is declined in ``try_reserve``, so
 the claim walk moves on to the jobs behind it; ``shots`` take the first free
-card; the reading override holds D8's card and runs one Unreal job at a time;
+card; the reading override holds the chosen card and runs one Unreal job at a time;
 the audio job's card is given to no other job while it is held.
 """
 import logging
@@ -24,7 +24,7 @@ from tests.unit.worker.unreal._executor_fakes import KIND, job, params, reading
 from tests.unit.worker.unreal.sequence._pieces import audio_data
 from tests.unit.worker.unreal.test_reserve import Sampler, make, token_free
 
-IDLE_KEY = 'pci:0000:41:00.0'   # D8's card (the larger one)
+IDLE_KEY = 'pci:0000:41:00.0'   # the chosen card (the larger one)
 OTHER_KEY = 'pci:0000:0a:00.0'
 CARDS = (GpuMem(0, 'Test 16G', 16303, 300, None, None, OTHER_KEY, card_kind=KIND),
          GpuMem(1, 'Test 24G', 24560, 300, None, None, IDLE_KEY, card_kind=KIND))
@@ -47,7 +47,7 @@ class TestGatedJob:
 
     @pytest.mark.parametrize('holder', ['UNREAL', 'BLENDER'])
     def test_a_held_card_is_skipped_for_the_next_free_card(self, holder):
-        """D4: D8's card is held (by address, in any spelling), so the job takes the next free card it fits."""
+        """The chosen card is held (by address, in any spelling), so the job takes the next free card it fits."""
         cap = WorkerCapacity(profile(gpu_slot_count=0))
         if holder == 'UNREAL':
             cap.reserve_unreal_card(1, 'pci:00000000:41:00.0')  # the same address, another spelling
@@ -59,7 +59,7 @@ class TestGatedJob:
         reservation.release()
 
     def test_the_first_free_card_that_fits_not_the_first_free_card(self):
-        """D4: the larger free card is too busy for the job; the next free card in D8 order that fits is taken."""
+        """The larger free card is too busy for the job; the next free card in card order that fits is taken."""
         cap = WorkerCapacity(profile(gpu_slot_count=0))
         busy_big = GpuMem(1, 'Test 24G', 24560, 20000, None, None, IDLE_KEY, card_kind=KIND)
         live = reading(gpus=(CARDS[0], busy_big))
@@ -92,7 +92,7 @@ class TestGatedJob:
         cap = WorkerCapacity(profile(gpu_slot_count=0))
         gate = SimpleNamespace(card_key=IDLE_KEY)
         cap.reserve_unreal_card(1, IDLE_KEY)
-        deps = SimpleNamespace(capacity=lambda: cap, d8_key=None)
+        deps = SimpleNamespace(capacity=lambda: cap, card_order_key=None)
         key, why = reserve_card.choose(params(), gate, KEYS, deps)
         assert key is None and 'is held by another job' in why
 
@@ -126,15 +126,15 @@ class TestShots:
         assert reserver.try_reserve(job(kind='shots', frame=0)) is None and token_free(reserver)
 
 
-def _choose(cap, d8=IDLE_KEY):
-    deps = SimpleNamespace(capacity=lambda: cap, d8_key=lambda: d8)
+def _choose(cap, chosen=IDLE_KEY):
+    deps = SimpleNamespace(capacity=lambda: cap, card_order_key=lambda: chosen)
     return reserve_card.choose(params(), SimpleNamespace(card_key=None), KEYS, deps)
 
 
 class TestReadingOverride:
-    """D14: no card key in the reading; one Unreal job at a time, on D8's card, which the launch is asked for."""
+    """No card key in the reading; one Unreal job at a time, on the chosen card, which the launch is asked for."""
 
-    def test_holds_d8s_card_not_the_first_card(self, caplog):
+    def test_holds_the_chosen_card_not_the_first_card(self, caplog):
         cap = WorkerCapacity(profile(gpu_slot_count=0))
         with caplog.at_level(logging.INFO, logger='sethlans_worker_agent.unreal_executor.reserve_card'):
             assert _choose(cap) == (IDLE_KEY, '')
@@ -146,11 +146,11 @@ class TestReadingOverride:
         cap.reserve_unreal_card(1, OTHER_KEY)
         assert _choose(cap) == (None, reserve_card.OVERRIDE_ONE_JOB)
 
-    def test_d8s_card_held_by_blender_or_not_found_declines(self):
+    def test_chosen_card_held_by_blender_or_not_found_declines(self):
         cap = WorkerCapacity(profile(gpu_slot_count=0))
         cap._gpu_assignments[IDLE_KEY] = 9
         assert _choose(cap)[0] is None
-        assert _choose(WorkerCapacity(profile(gpu_slot_count=0)), d8=None) == (None, reserve_card.NO_D8_CARD)
+        assert _choose(WorkerCapacity(profile(gpu_slot_count=0)), chosen=None) == (None, reserve_card.NO_ORDERED_CARD)
 
     def test_the_poll_asks_for_no_second_unreal_job(self, monkeypatch, caplog):
         """FR-PC-SEL-5: with the override set, ``can_take_unreal`` is false while an Unreal job holds a card."""
@@ -167,17 +167,17 @@ class TestReadingOverride:
             assert unreal_bridge.can_take_unreal() is True  # without the override the free card is asked for
         assert caplog.text.count('one Unreal job at a time') == 1
 
-    def test_through_the_reserver_the_held_card_is_d8s(self):
+    def test_through_the_reserver_the_held_card_is_the_chosen_one(self):
         cap = WorkerCapacity(profile(gpu_slot_count=0))
         reserver, _ = make(sampler=lambda: Sampler(reading(source='override')), card_keys=lambda: KEYS,
-                           capacity=lambda: cap, d8_key=lambda: IDLE_KEY)
+                           capacity=lambda: cap, card_order_key=lambda: IDLE_KEY)
         reservation = reserver.try_reserve(job())
         assert reservation.gate.card_key is None and reservation.card_key == IDLE_KEY
         reservation.release()
 
 
 class TestAudioCardToItself:
-    """AC-3 / Q6: an audio job's card is given to no other job until its release."""
+    """AC-3: an audio job's card is given to no other job until its release."""
 
     def test_no_other_unreal_or_blender_job_takes_the_audio_card(self):
         cap = install_capacity(gpu_slot_count=2, cpu_slot_count=0)  # Blender cards key(0), key(1)
@@ -190,7 +190,7 @@ class TestAudioCardToItself:
         assert audio is not None and audio.card_key == key(0)
         assert cap.reserve_unreal_card(50, audio.card_key) is not None
         other = reserver.try_reserve(job(job_id=51))
-        assert other.card_key == key(1)  # the next Unreal job skips the audio card (D4)
+        assert other.card_key == key(1)  # the next Unreal job skips the audio card
         other.release()
         assert cap.reserve_for_job(52, 'GPU').card_keys == (key(1),)  # Blender takes only the other card
         assert reserver.try_reserve(job(job_id=54)) is None  # no free card is left for Unreal either

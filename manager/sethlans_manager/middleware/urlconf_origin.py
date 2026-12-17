@@ -4,8 +4,7 @@
 """
 URLconf-origin middleware — defense-in-depth for the loopback listener.
 
-Part of the manager's waitress-migration (spec:
-``development/specs/waitress-migration-manager.md`` Phases 2 & 5).
+Part of the manager's waitress-migration (Phases 2 and 5).
 
 Phase 5 dual-Waitress topology:
 

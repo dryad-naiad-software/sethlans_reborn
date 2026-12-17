@@ -4,7 +4,7 @@
 """
 Integration tests: QUEUED targeted pilots that can no longer run are
 canceled (``services/machine_test_cancel.cancel_ineligible_pilots``;
-Unreal per-machine memory test D2, D5, D15, FR-MT-P-1).
+Unreal per-machine memory test FR-MT-P-1).
 
 Covers: after a card kind is un-ticked, the next pilot trigger (and the
 next heartbeat sweep) cancels that kind's QUEUED pilot with "This machine
@@ -17,7 +17,7 @@ record was replaced is canceled as superseded even when its worker is
 offline; a pilot made under other CVar overrides and a RENDERING pilot
 are kept; the Job rows are locked ``SKIP LOCKED`` before the records (a
 pilot row another transaction holds is skipped, not waited on);
-canceling after the Worker rows are locked raises (D15).
+canceling after the Worker rows are locked raises.
 """
 
 import pytest
@@ -60,7 +60,7 @@ def _untick_amd(worker):
 
 
 def _cancel(asset):
-    """Both steps under the D15 locks: cancel (Job rows), ``lock_workers()``, release the records; the pks."""
+    """Both steps under the lock order: cancel (Job rows), ``lock_workers()``, release the records; the pks."""
     with transaction.atomic():
         pks = cancel_ineligible_pilots(lock_project(asset.project))
         lock_workers()

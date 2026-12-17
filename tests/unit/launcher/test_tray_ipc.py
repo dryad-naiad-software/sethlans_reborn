@@ -133,7 +133,7 @@ def _iso(seconds_from_now: float) -> str:
     pytest.param(MARKER_RESET, {"target": "all", "requested_at": -60}, False, id="reset-stale"),
 ])
 def test_marker_action_target_and_reset_freshness(tmp_path, name, fields, accepted):
-    """FR-RS-1 (chunk 6 review M2): a marker's ``action`` must match its file
+    """FR-RS-1: a marker's ``action`` must match its file
     name, each action has its own targets, and a reset must be within 30 s of now."""
     path = tmp_path / name
     if "requested_at" in fields:  # seconds from now, taken when the test runs
@@ -164,7 +164,7 @@ def test_the_trays_markers_still_validate(monkeypatch, tmp_path, write, name, ta
 
 
 def test_consume_all_markers_reads_and_deletes_all_three(tmp_path):
-    """FR-RS-1, chunk 6 plan: quit, reset and restart are each validated and
+    """FR-RS-1: quit, reset and restart are each validated and
     deleted; an invalid one reads as None (the loop applies the precedence)."""
     _write_marker_raw(tmp_path / MARKER_QUIT, secret="wrong-secret-xxxxxxxxxxxxxxxxxxxxxxxxx", target="all")
     _write_marker_raw(tmp_path / MARKER_RESET, target="all")

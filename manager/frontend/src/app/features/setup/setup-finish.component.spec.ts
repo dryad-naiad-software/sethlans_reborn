@@ -41,7 +41,7 @@ describe('SetupFinishComponent', () => {
     return fixture.nativeElement.textContent.replace(/\s+/g, ' ');
   }
 
-  /** FR-WZ-8, OQ-7: worker only shows the enrollment result and that the page is done. */
+  /** FR-WZ-8: worker only shows the enrollment result and that the page is done. */
   it('shows the worker result and the close text without polling', () => {
     start(finishInfo({
       mode: 'worker', restarting: false, first_admin: null,

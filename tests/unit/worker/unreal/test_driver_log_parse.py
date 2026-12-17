@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The graphics driver version parsed from UE's D3D12 adapter lines (per-machine memory test D3, FR-MT-V-1).
+The graphics driver version parsed from UE's D3D12 adapter lines (per-machine memory test FR-MT-V-1).
 
 ``driver_versions`` maps every ``Found`` adapter to the ``internal:`` value of the first driver line of its
 block (``None`` for the Basic Render Driver, ``Unknown`` or a value outside the bounds); ``chosen_driver``

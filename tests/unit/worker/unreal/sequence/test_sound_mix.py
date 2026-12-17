@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The excerpt reader and the mix of a run's sound sources (sequence rendering D23, FR-SA-10, AC-45): start offsets,
+The excerpt reader and the mix of a run's sound sources (sequence rendering FR-SA-10, AC-45): start offsets,
 volume, looping, a section that starts before ``r0``, linear-interpolation resampling, integer PCM of 8 to 32 bits
 and silence outside a wave.
 """

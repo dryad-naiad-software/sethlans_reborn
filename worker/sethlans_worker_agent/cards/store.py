@@ -16,7 +16,7 @@ through ``_load``) merges the memory in, so ``save`` sees such an alert as
 holding; the next successful write puts the memory in the file and empties it.
 ``snapshot`` takes no ``_section_lock``: it copies the memory first.
 
-Manager requests (FR-CM-7, D16): an outcome whose write failed is kept in
+Manager requests (FR-CM-7): an outcome whose write failed is kept in
 memory (``remember_request``, read by ``cards.store_requests``); a later write of
 ``last_request`` empties it inside the same critical section. The refusal rules
 and exception classes live in ``cards.store_rules``.
@@ -96,7 +96,7 @@ def _write(pairs: list, section, expect=None) -> None:
 
 
 def request_pairs(section, record: dict) -> list:
-    """``last_request`` and the last 8 evaluated ids (file, memory, this one) for one write (D16, FR-CM-7)."""
+    """``last_request`` and the last 8 evaluated ids (file, memory, this one) for one write (FR-CM-7)."""
     with _memory_lock:
         ids = [item for item in list(section.recent_request_ids) + _memory_request_ids if item != record['id']]
     return [('compute.last_request', dict(record)),

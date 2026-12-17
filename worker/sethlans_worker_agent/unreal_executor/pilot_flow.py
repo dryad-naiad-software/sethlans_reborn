@@ -3,20 +3,20 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 A pilot's measurement step in ``job_flow.UeFlow`` (Unreal foundation
-FR-UE-25; GPU memory reader FR-GU-4; per-machine memory test D3, D6,
+FR-UE-25; GPU memory reader FR-GU-4,
 FR-MT-V-1..3).
 
 ``collect(flow, result, prep, run, before)`` runs after a pilot's render
 succeeded: UE's chosen adapter name (summary), the rule that every warm-up
 and render log names the chosen adapter (``require_adapter_lines``), the
 card it rendered on (``pilot.check_card``), the CSV capture, the metrics and
-D6's verdict (``pilot.measure``), the RAM figures, the driver version
-(``driver``) and ``shared_peak_mb`` (D9: the largest summed shared usage of
+the pilot verdict (``pilot.measure``), the RAM figures, the driver version
+(``driver``) and ``shared_peak_mb`` (the largest summed shared usage of
 the pilot's own processes on its card over the whole render launch, start-up
 included, ``spill.shared_peak``; ``None`` without the shared counter or a
 render launch), which becomes the reference of the jobs' spill check.
 
-``after_failure(flow, prep, failure)`` is D6's second case: a pilot whose
+``after_failure(flow, prep, failure)`` is the second case of the verdict: a pilot whose
 warm-up or render launch failed (``JobFailure``) **after a saturated sample**
 (``pilot.saturated`` over the launches so far) reports ``does_not_fit``
 with the card figures sampled until the failure (no CSV capture: it may be
@@ -27,7 +27,7 @@ or when the figures cannot be tied to the card (no adapter line, no reading
 of the card, no sample, an implausible peak), the original failure is raised
 again, so the job fails as before.
 
-**Other programs (owner decision Q10, D9's contention rule for the pilot).**
+**Other programs (the contention rule for the pilot).**
 Render machines are often everyday computers used while they render (the
 desktop on the same card), so normal desktop use must not cost a pilot its
 result. ``check_others(flow, runs)``: per sample of every sampled launch
@@ -39,18 +39,18 @@ pre-launch reading (the runner's ``vram_baseline``; no member runs yet, so
 it is the card's ``used`` then). ``rise`` is the largest rise over every
 checked launch (``others_rise``) and ``margin`` is
 ``unreal.pilot_others_margin_mb`` (default 512, read at call time;
-``unreal.spill_margin_mb`` is D9's spill margin only). Three bands:
+``unreal.spill_margin_mb`` is the spill margin only). Three bands:
 
 1. ``rise`` unknown or ``<= margin``: the result stands as measured.
 2. ``rise > margin`` and the card stayed clear of full: no sample of any
    launch reached the gate's usable line ``floor(total * 0.93)``
-   (``pilot.saturated``, D6's own test on ``vram_gate.usable_mb``). The
+   (``pilot.saturated``, the verdict's own test on ``vram_gate.usable_mb``). The
    result stands, erring on the safe side: ``check_others`` returns the
    highest other-programs figure (``pilot_others.top_others``) and
    ``pilot.measure`` adds the part of it that ``peak + baseline`` does not
    already hold (``pilot_others``: other programs' use at a card peak's
    sample, or the baseline under a CSV peak, is already counted) to the
-   figure that set the peak before D6's verdict, so the reported
+   figure that set the peak before the verdict, so the reported
    ``peak_mb``, ``lower_bound_mb`` and verdict agree and pass the manager's
    checks; an INFO line, and ``pilot_others_added_mb`` in the summary. When
    the adjusted card delta plus the baseline is more than the card's whole
@@ -105,7 +105,7 @@ OVER_CARD_MESSAGE = ("other programs' use of the pilot's graphics card rose; wit
 
 
 def others_rise(runs) -> Optional[Tuple[int, str]]:
-    """Q10: ``(largest rise of other programs' use of the card over its pre-launch figure, phase)``; None unknown."""
+    """``(largest rise of other programs' use of the card over its pre-launch figure, phase)``; None unknown."""
     best = None
     for run in runs:
         others = getattr(run.outcome.vram, 'max_others', {})
@@ -118,14 +118,14 @@ def others_rise(runs) -> Optional[Tuple[int, str]]:
 
 
 def _release(flow, message: str):
-    """Q10 band 3: no verdict; the pilot is released with a WARNING and a summary warning."""
+    """Band 3: no verdict; the pilot is released with a WARNING and a summary warning."""
     logger.warning("Pilot job %s records no verdict: %s", flow.params.job_id, message)
     flow.summary.warn(f"pilot_others_rose: {message}"[:300])
     raise LocalConflict('local_conflict', message)
 
 
 def check_others(flow, runs) -> Optional[int]:
-    """Q10's bands: band 2's highest other-programs figure for ``pilot.measure``, ``None`` for band 1.
+    """The bands: band 2's highest other-programs figure for ``pilot.measure``, ``None`` for band 1.
 
     Band 3 releases the pilot.
     """
@@ -143,9 +143,9 @@ def check_others(flow, runs) -> Optional[int]:
 
 
 def check_over_card(flow, metrics, gpu) -> None:
-    """Q10 band 2: a card figure with others' use added that the card could not hold is released as band 3.
+    """Band 2: a card figure with others' use added that the card could not hold is released as band 3.
 
-    The manager's own bound on ``card_delta_peak_mb + baseline_used_mb`` (D6, #290); a CSV peak above the card
+    The manager's own bound on ``card_delta_peak_mb + baseline_used_mb`` (#290); a CSV peak above the card
     is an over-full render's figure the manager accepts for ``does_not_fit``, so it is reported.
     """
     if metrics.others_added_mb and metrics.card_delta_peak_mb + metrics.baseline_used_mb > gpu.total_mb:
@@ -193,12 +193,12 @@ def _adapter(render_log, runs) -> str:
 
 
 def _measure(flow, result, prep, render_log, csv_peak: Optional[int], others_top: Optional[int] = None):
-    """Metrics, D6 verdict, RAM figures, driver and summary; ``result.card`` is already the checked card."""
+    """Metrics, pilot verdict, RAM figures, driver and summary; ``result.card`` is already the checked card."""
     result.metrics = pilot.measure(flow.runner.runs, csv_peak, others_top)
     check_over_card(flow, result.metrics, result.card)
     result.ram, result.ram_process_commit_peak_mb = job_memory.pilot_ram(flow.runner.runs)
     result.driver_version = driver(flow, render_log)
-    result.shared_peak_mb = spill.shared_peak(flow.runner.runs)  # D9: the jobs' reference on this machine
+    result.shared_peak_mb = spill.shared_peak(flow.runner.runs)  # the jobs' reference on this machine
     flow.summary.update(pilot.summary_values(result.metrics, list(prep.pilot_frames), result.adapter, flow.cvars_sha))
     return result
 
@@ -209,22 +209,22 @@ def collect(flow, result, prep, run, before):
     result.adapter = pilot.chosen_adapter(run.log_path) or ''  # UE's name for it, summary only
     require_adapter_lines(flow.runner.runs, result.adapter)
     result.card = pilot.check_card(flow.choice, flow.reading)
-    others_top = check_others(flow, flow.runner.runs)  # Q10: band 2's figure for the measurement; band 3 releases
+    others_top = check_others(flow, flow.runner.runs)  # band 2's figure for the measurement; band 3 releases
     csv_peak = pilot_csv.collect(run.log_path, flow.config.profile, before, flow.job.logs)
     return _measure(flow, result, prep, run.log_path, csv_peak, others_top)
 
 
 def after_failure(flow, prep, failure: JobFailure, result):
-    """D6: a launch that failed after a saturated sample is a ``does_not_fit`` measurement; else re-raise.
+    """A launch that failed after a saturated sample is a ``does_not_fit`` measurement; else re-raise.
 
     An ``IsolationFailure`` (no launch failed: the Zen/ini guard, or the Zen log check) is always re-raised;
-    other programs' rise past the margin (Q10) releases the pilot instead (``check_others``: the card was full,
+    other programs' rise past the margin releases the pilot instead (``check_others``: the card was full,
     so a rise past the margin is always band 3, never band 2).
     """
     runs = flow.runner.runs
     if not flow.params.is_pilot or isinstance(failure, IsolationFailure) or not pilot.saturated(runs):
         raise failure
-    check_others(flow, runs)  # Q10 band 3: a card filled by other programs is released, never does_not_fit
+    check_others(flow, runs)  # band 3: a card filled by other programs is released, never does_not_fit
     renders = [run.log_path for run in runs if run.phase == 'render']
     render_log = renders[-1] if renders else None
     try:

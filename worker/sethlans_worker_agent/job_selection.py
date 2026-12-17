@@ -6,7 +6,7 @@ Pick the job to claim from a poll response (Unreal foundation FR-WX-6).
 
 ``select_claimable_job`` walks the poll response in order (oldest first,
 FR-RT-15) and returns the **first** job whose executor's ``try_reserve``
-returns a reservation. There is no drain and no renderer preference (D1).
+returns a reservation. There is no drain and no renderer preference.
 A job's renderer is ``job.get('renderer') or 'BLENDER'``: a missing key
 or a JSON ``null`` means Blender (Dom N-6). An unknown renderer, an
 executor that fails to load, or a ``try_reserve`` that raises is skipped
@@ -189,7 +189,7 @@ def _no_blender_slot(job, free_prefs, now: float) -> bool:
 
 
 def _blender_ram_blocked(job, capacity, now: float) -> bool:
-    """True (logged) for a Blender job while an Unreal job runs and RAM does not allow it (render per card D9)."""
+    """True (logged) for a Blender job while an Unreal job runs and RAM does not allow it."""
     renderer = job.get('renderer') or executors.DEFAULT_RENDERER
     if capacity is None or renderer != executors.DEFAULT_RENDERER or not capacity.has_unreal_job():
         return False
@@ -233,8 +233,7 @@ def select_claimable_job(available_jobs: List[Dict[str, Any]],
 
     ``capacity`` is the worker's ``WorkerCapacity``; a Blender job whose
     render device no free slot serves is skipped (C-27 b), and so is one
-    the RAM beside a running Unreal job does not allow (render per card D9,
-    ``unreal_bridge.blender_ram_block``). Executors read it through
+    the RAM beside a running Unreal job does not allow (``unreal_bridge.blender_ram_block``). Executors read it through
     ``job_processor`` themselves.
     """
     from sethlans_worker_agent import job_processor  # circular at import time

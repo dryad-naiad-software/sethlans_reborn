@@ -27,7 +27,7 @@ def _url(project_id):
 
 @pytest.fixture
 def machine(worker_with_token):
-    """One eligible machine with one card kind (per-machine D5)."""
+    """One eligible machine with one card kind."""
     return ready_worker(worker_with_token[0])
 
 
@@ -91,7 +91,7 @@ class TestRetry:
         assert resp.status_code == 201, resp.data
         assert UnrealMeasurement.objects.get(pk=resp.data['measurement_id']).remeasure is True
         assert 'remeasure=True' in log.warning.call_args.args[0] % log.warning.call_args.args[1:]
-        # Per-machine D2: the new record is the pair's current one, so the machine tests again.
+        # The new record is the pair's current one, so the machine tests again.
         old.refresh_from_db()
         assert old.current is False
         assert admin_client.get(f'{JOBS}{job.pk}/').data['routing_note'] == (

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The pure sequence planner (Unreal sequence spec FR-SP-1..7, OQ-1 (a)).  No
+The pure sequence planner (Unreal sequence spec FR-SP-1..7).  No
 database access.
 
 * Shot parts: the chosen shots (or all), clipped to the frame range.
@@ -10,7 +10,7 @@ database access.
 * Pieces, per run, ``T = max(1, round(piece_seconds * num / den))`` frames:
   a part longer than ``T + T // 2`` splits into ``ceil(n / T)`` sub-parts
   differing by at most one frame; other parts are grouped greedily.
-* Lead-in (OQ-1 (a)): every piece gets ``min(L, start - covered_start)``
+* Lead-in: every piece gets ``min(L, start - covered_start)``
   frames, where ``covered_start`` is the first frame of the gap-free
   stretch of **all** discovered shots holding the start.  So a piece right
   after a gap or at the playback start gets none.

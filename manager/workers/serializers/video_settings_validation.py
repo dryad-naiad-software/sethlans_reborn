@@ -60,7 +60,7 @@ def validate_video_settings_create_guard(value):
 def expand_and_validate_video_settings(video_settings, file_format, require_framerate=True):
     """Validate and expand video_settings, returning the final dict.
 
-    ``require_framerate=False`` (Unreal sequences, D19): the rate comes
+    ``require_framerate=False`` (Unreal sequences): the rate comes
     from the sequence, so a sent ``framerate`` is refused.
     """
     if not isinstance(video_settings, dict):

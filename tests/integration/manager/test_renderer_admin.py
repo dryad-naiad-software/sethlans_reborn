@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Integration tests: Django admin guards for the renderer fields (chunk 1
-review follow-up).
+Integration tests: Django admin guards for the renderer fields (review
+follow-up).
 
 * ``JobAdmin`` shows ``renderer`` and ``engine_build`` read-only: the
   first is derived from the project, the second pinned at submission.

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Blender API snapshot test (Unreal foundation FR-T-2, chunk 0).
+Blender API snapshot test (Unreal foundation FR-T-2).
 
 Captured on master after the prerequisite fixes #215-#221 and #223, before
 the renderer abstraction lands.  Every later chunk must keep this test
@@ -18,7 +18,7 @@ keys per serializer kind and normalizes ids by row name, then compares
 canonical JSON text, so the same requests must produce the same status
 codes and type-exact bodies.
 
-Documented exception (D7, FR-RT-15): worker-poll lists are compared as
+Documented exception (FR-RT-15): worker-poll lists are compared as
 sets keyed by job ``name``.  Their pre-change (newest first) order is
 kept in the snapshot's ``documented_exceptions`` entry as metadata only;
 the oldest-first order is asserted by ``test_poll_fifo_order.py``.
@@ -27,11 +27,11 @@ The snapshot is ``snapshots/renderer_blender_invariance.json``.  It is
 regenerated only by hand on pre-change master with
 ``SETHLANS_UPDATE_BLENDER_SNAPSHOT=1``.  Regeneration refuses to run in
 CI and fails if any raw response already carries a new key name, so it
-cannot silently absorb a chunk 1+ change.
+cannot silently absorb a later change.
 
 Documented removal (issue #304): the heartbeat no longer sends
 ``manager_setup_complete`` (the manager setup-complete gate was removed).
-Regeneration refuses after chunk 1, so that one key was deleted by hand
+Regeneration refuses once the change landed, so that one key was deleted by hand
 from the ``heartbeat`` and ``heartbeat_registration`` captures; nothing
 else in the snapshot changed.
 
@@ -73,7 +73,7 @@ canonical-UUID folder to ``assets/<project-uuid>`` (8-hex file names stay
 ``assets/<hex8>/<hex8>.blend`` to ``assets/<project-uuid>/<hex8>.blend``;
 nothing else in the snapshot changed.
 
-Documented change (Blender scenes chunk 2, SC-UP-1/3/9, SC-FM-3, #269),
+Documented change (Blender scenes, SC-UP-1/3/9, SC-FM-3, #269),
 by script: the 49 ``blend_file`` media URLs deleted (write-only); a job's
 and tiled job's ``asset`` is the slim poll asset, so 135 ``created_at``,
 ``project`` and ``project_details`` keys deleted there; the default feature
@@ -103,14 +103,14 @@ UPDATE_ENV = 'SETHLANS_UPDATE_BLENDER_SNAPSHOT'
 
 POLL_ORDER_EXCEPTION = {
     'id': 'worker-poll-order',
-    'requirement': 'FR-RT-15 / D7',
+    'requirement': 'FR-RT-15',
     'metadata_only': True,
     'text': (
         'Deliberate change, not a regression: worker polls return QUEUED '
-        'jobs oldest first (submitted_at, then id) after FR-RT-15 / D7. '
+        'jobs oldest first (submitted_at, then id) after FR-RT-15. '
         'Captures marked "set-by-name" are compared as sets keyed by job '
         'name. pre_change_order records the newest-first order of master '
-        'before chunk 1; nothing asserts it. The new order is asserted '
+        'before this change; nothing asserts it. The new order is asserted '
         'by test_poll_fifo_order.py (FR-T-3).'
     ),
 }
@@ -190,13 +190,13 @@ class TestRendererBlenderInvarianceIntegration:
 
 
 class TestBlenderSnapshotDocument:
-    """The committed snapshot carries the D7 exception and no new keys."""
+    """The committed snapshot carries the poll-order exception and no new keys."""
 
     def test_poll_captures_carry_documented_order(self):
         document = _load_snapshot()
         (exception,) = document['documented_exceptions']
-        assert exception['requirement'] == 'FR-RT-15 / D7'
-        assert 'FR-RT-15' in exception['text'] and 'D7' in exception['text']
+        assert exception['requirement'] == 'FR-RT-15'
+        assert 'FR-RT-15' in exception['text']
         assert exception['metadata_only'] is True
 
         unordered = {
@@ -216,7 +216,7 @@ class TestBlenderSnapshotDocument:
         The comparator strips new keys only where a serializer adds them,
         and never inside free-form JSON or error bodies.  This checks the
         whole document at every depth, so a baseline that was captured
-        after chunk 1 (or hand-edited to include a new key) fails here.
+        after the change (or hand-edited to include a new key) fails here.
         """
         assert new_key_paths(_load_snapshot()) == []
 

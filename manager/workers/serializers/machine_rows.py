@@ -44,7 +44,7 @@ class MachineRowSerializer(serializers.Serializer):
     driver_version = serializers.CharField(allow_null=True)
     reason = serializers.CharField(allow_null=True, help_text="Why the memory test failed (failed only).")
     covered = serializers.BooleanField(
-        help_text="The result was derived from a covering result of the same machine (D8).")
+        help_text="The result was derived from a covering result of the same machine.")
     stale_reason = serializers.CharField(
         help_text="Why a re-test is due: driver_changed, no_spill_check or job_failed; empty when none.")
     reference_name = serializers.CharField(
@@ -52,7 +52,7 @@ class MachineRowSerializer(serializers.Serializer):
     waiting_for = serializers.CharField(
         allow_null=True, help_text="A not-tried pair waiting for its vendor's lead test (UP-5): the lead worker's name.")
     ram = UnrealRamSerializer(
-        allow_null=True, help_text="The result's RAM figures (Q8); null until measured and for not_tried.")
+        allow_null=True, help_text="The result's RAM figures; null until measured and for not_tried.")
 
 
 def _admin_request(context):

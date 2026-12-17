@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Integration tests: D3 on ``pilot-result/`` (Unreal per-machine memory test
-D3, FR-MT-V-3, AC-6 for the pilot path).
+Integration tests: staling on ``pilot-result/`` (Unreal per-machine memory test
+FR-MT-V-3, AC-6 for the pilot path).
 
 **Trigger:** some current record of the same worker and card kind has a
 non-null driver that differs from the reported non-null driver.
@@ -15,7 +15,7 @@ another worker's or another kind's records, records that are no longer
 current, records with the reported driver, the pilot's own record.  No
 trigger (only '' or equal-driver records), a null driver (UE's
 ``Unknown`` included) and a refused result stale nothing; when the
-pilot's record is no longer current its figures are still written but D3
+pilot's record is no longer current its figures are still written but staling
 is skipped.  A staled record is no longer sent in the job payload and the
 claim names the re-test.
 """

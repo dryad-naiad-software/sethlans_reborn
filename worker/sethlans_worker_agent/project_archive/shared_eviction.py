@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Eviction across the caches of one volume (Blender scenes SC-WK-6, D11;
+Eviction across the caches of one volume (Blender scenes SC-WK-6;
 Unreal review UC3-1).
 
 The Unreal cache and the Blender scene cache sit on one volume by default.

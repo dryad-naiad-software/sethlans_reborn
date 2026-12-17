@@ -10,7 +10,7 @@ never string-formatted. Settings are checked against the hardcoded
 allowlists of :mod:`workers.constants_video` before use.
 
 A frame rate is an integer (Blender animations) or a ``(num, den)``
-fraction (Unreal sequences, D19).  Sequence videos (D13, FR-SV-3..6) add
+fraction (Unreal sequences).  Sequence videos (FR-SV-3..6) add
 a ``-video_track_timescale`` that is a multiple of ``num`` for MP4 and MOV,
 and the same ``-movie_timescale``, so every frame and every edit list lasts
 a whole number of ticks and shot videos join by stream copy; the concat
@@ -94,13 +94,13 @@ def _codec_args(codec, crf, container=None):
 
 
 def track_timescale(rate):
-    """D13: the smallest multiple of ``num`` of at least 90000; a frame then lasts exactly ``k * den`` ticks."""
+    """The smallest multiple of ``num`` of at least 90000; a frame then lasts exactly ``k * den`` ticks."""
     num = rate[0] if isinstance(rate, (list, tuple)) else int(rate)
     return math.ceil(TRACK_TIMESCALE_BASE / num) * num
 
 
 def timescale_args(container, rate):
-    """D13: ``-video_track_timescale`` and ``-movie_timescale`` (:func:`track_timescale`) for MP4 and MOV.
+    """``-video_track_timescale`` and ``-movie_timescale`` (:func:`track_timescale`) for MP4 and MOV.
 
     The movie timescale also carries the edit list's duration; left at the
     muxer's default (1000) a B-frame video's length is written in whole
@@ -139,7 +139,7 @@ def build_ffmpeg_command(frame_pattern, output_path, video_settings):
 
 
 def build_sequence_video_command(frame_pattern, output_path, video_settings, rate, start_number=0, frames=None):
-    """FR-SV-3: frames to a shot video at ``-framerate num/den`` with the fixed track timescale (D13)."""
+    """FR-SV-3: frames to a shot video at ``-framerate num/den`` with the fixed track timescale."""
     codec, container, crf = _checked(video_settings)
     cmd = [resolve_ffmpeg_executable(), '-y', *PROGRESS_ARGS, '-framerate', rate_text(rate),
            '-start_number', str(int(start_number)), '-i', frame_pattern]
@@ -164,7 +164,7 @@ def concat_list_text(paths):
 
 
 def build_concat_command(list_path, output_path, container, rate):
-    """D13: join shot videos by stream copy; ``-safe 0`` always with ``-protocol_whitelist file``."""
+    """Join shot videos by stream copy; ``-safe 0`` always with ``-protocol_whitelist file``."""
     if container not in VIDEO_CONTAINERS:
         raise ValueError(f"Invalid container '{container}'.")
     return [resolve_ffmpeg_executable(), '-y', *PROGRESS_ARGS, '-f', 'concat', '-safe', '0',

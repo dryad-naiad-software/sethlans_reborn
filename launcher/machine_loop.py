@@ -15,7 +15,7 @@ finished mode. Each state returns the next ``loop_decisions.Decision``:
   ``ctx.setup_kind`` so its first start counts as right after a setup;
 * ``STARTING``: ``starting.start_mode``;
 * ``RUNNING``: ``starting.enter_running``, then ``running.run``;
-* ``FAILED`` (owner Q2/Q3): Caddy stops, so nothing is open on the LAN;
+* ``FAILED``: Caddy stops, so nothing is open on the LAN;
   the tray shows the reason with View Logs and Quit; nothing is retried.
   Only Quit, or a Reset from the tray, leaves it.
 

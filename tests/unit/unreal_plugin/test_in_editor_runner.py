@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The real-editor runner's pure parts (chunk 6b, tests 21-23): no Unreal, no editor is started."""
+"""The real-editor runner's pure parts (tests 21-23): no Unreal, no editor is started."""
 import importlib
 import json
 import socket

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The prep script's piece mode and the edits module against the stub ``unreal`` module (sequence rendering
-FR-SW-3, FR-SW-4, D5b, D6, D8, D11, FR-SR-1, AC-38). The params are the ones the worker writes
+FR-SW-3, FR-SW-4, FR-SR-1, AC-38). The params are the ones the worker writes
 (``sequence_prep.range_params``, ``queue_prep.prep_params``), so the scripts see exactly what production sends.
 """
 import json
@@ -57,7 +57,7 @@ def _globals(world):
 
 class TestGraphPiece:
 
-    def test_one_duplicate_over_the_whole_range_with_d5b_settings(self, tmp_path, monkeypatch):
+    def test_one_duplicate_over_the_whole_range_with_the_output_settings(self, tmp_path, monkeypatch):
         preset = ue.graph()
         original = dict(preset.branches['Globals'][0].props)
         result, error, world = run(tmp_path, monkeypatch, preset, piece_params())
@@ -137,7 +137,7 @@ class TestSizeAndDraft:
 
     @pytest.mark.parametrize('kind', ['graph', 'legacy'])
     def test_motion_blur_off_forces_one_temporal_sample_and_leaves_cameras_alone(self, tmp_path, monkeypatch, kind):
-        """Owner decision (a): temporal samples 1 here, r.MotionBlurQuality=0 from the worker; spatial as set."""
+        """Temporal samples 1 here, r.MotionBlurQuality=0 from the worker; spatial as set."""
         aa = ue.MoviePipelineAntiAliasingSetting(temporal_sample_count=8, spatial_sample_count=4)
         cam = ue.MoviePipelineCameraSetting()
         preset = self._graph_samples() if kind == 'graph' else legacy(aa, cam)
@@ -155,7 +155,7 @@ class TestSizeAndDraft:
             assert (aa_dup.props['temporal_sample_count'], aa_dup.props['spatial_sample_count']) == (1, 4)
         assert cam_dup.props == type(cam_dup)().props  # the artist's camera settings are never touched
 
-    def test_legacy_draft_exr_and_d5b(self, tmp_path, monkeypatch):
+    def test_legacy_draft_exr_and_output_settings(self, tmp_path, monkeypatch):
         aa = ue.MoviePipelineAntiAliasingSetting(temporal_sample_count=8, spatial_sample_count=1)
         draft = {'temporal_samples': 2, 'spatial_samples': 1, 'motion_blur': False}
         result, error, world = run(tmp_path, monkeypatch, legacy(aa), piece_params(fmt='EXR', draft=draft))
@@ -282,7 +282,7 @@ class TestZeroPadMotionBlurAndAuthor:
 
 class TestSequencePilot:
 
-    def test_the_managers_frames_each_with_its_own_duplicate_and_d5b(self, tmp_path, monkeypatch):
+    def test_the_managers_frames_each_with_its_own_duplicate_and_output_settings(self, tmp_path, monkeypatch):
         p = params(kind='pilot', render_settings=dict(SETTINGS, **{'unreal.pilot_frames': [0, 90, 700]}))
         result, error, world = run(tmp_path, monkeypatch, ue.graph(), p)
         _ok(result, error)

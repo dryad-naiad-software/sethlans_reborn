@@ -22,7 +22,7 @@ file, ``strip_elements`` element names per image strip,
 meta strips. ``STRIP_STRIDE_MAX`` bounds the ``StripElem`` stride taken
 from the file's DNA, and ``MAX_MISSES`` the reads past a kept prefix that
 ``sdna.Accessor`` records. The values marked [Proposed] are the spec's
-proposed values (chunk 1b).
+proposed values.
 """
 import time
 from dataclasses import dataclass

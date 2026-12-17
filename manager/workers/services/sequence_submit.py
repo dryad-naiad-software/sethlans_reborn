@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Creating sequence submissions (Unreal sequence rendering FR-SQ-2, FR-SQ-4,
-FR-SQ-8, D18, D22) and the hooks a finished discovery calls.
+FR-SQ-8) and the hooks a finished discovery calls.
 
 ``create_submission`` runs one transaction: ``lock_project`` first, the
 discovery found or created (FR-SD-2), the rules that need the shots when
@@ -42,14 +42,14 @@ PLANNING_FAILED = "Planning this version failed on the manager; submit it again.
 
 
 def submission_name(sequence, version):
-    """D20: ``<sequence asset name> v<version>``, at most 80 characters."""
+    """The name ``<sequence asset name> v<version>``, at most 80 characters."""
     suffix = f" v{version}"
     asset_name = sequence.rsplit('/', 1)[-1].split('.', 1)[0] or 'Sequence'
     return asset_name[:SUBMISSION_NAME_MAX - len(suffix)] + suffix
 
 
 def preset_offsets(project, preset):
-    """D18: the project's manual sound offsets of ``preset`` (``{"<preset>@<num>/<den>": ms}``)."""
+    """The project's manual sound offsets of ``preset`` (``{"<preset>@<num>/<den>": ms}``)."""
     offsets = project.unreal_sound_offsets if isinstance(project.unreal_sound_offsets, dict) else {}
     return {key: ms for key, ms in offsets.items() if str(key).rpartition('@')[0] == preset}
 
@@ -93,7 +93,7 @@ def create_submission(data):
     asset = data['asset']
     with transaction.atomic():
         project = lock_project(asset.project)
-        lock_workers()  # D15: Workers before the discovery and the submission; planning creates pilots
+        lock_workers()  # Workers before the discovery and the submission; planning creates pilots
         discovery, _created = find_or_create_discovery(asset, data['map'], data['sequence'], data['preset'])
         _refuse_on_facts(data, discovery)
         submission = _row(project, discovery, data, _next_version(project, data['sequence']))

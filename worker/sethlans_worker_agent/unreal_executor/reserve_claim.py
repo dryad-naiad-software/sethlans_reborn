@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A reservation's entries in the worker's claim books (render per card D16, FR-PC-RAM-5, FR-PC-DSK-1,
+A reservation's entries in the worker's claim books (FR-PC-RAM-5, FR-PC-DSK-1,
 FR-PC-SU-1), for ``reserve.Reserver``.
 
 ``register(claimed, books)`` is the last step of ``try_reserve``: the RAM ledger with the need check

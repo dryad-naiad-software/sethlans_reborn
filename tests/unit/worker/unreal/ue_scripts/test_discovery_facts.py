@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shot discovery's preset facts on the UE side (sequence rendering FR-SD-5, D5b, D6, D7, U-1): what the prep in
+Shot discovery's preset facts on the UE side (sequence rendering FR-SD-5, U-1): what the prep in
 mode ``list_shots`` reports about a graph or legacy preset, read only, against the stub ``unreal`` module.
 """
 import copy
@@ -64,7 +64,7 @@ class TestGraph:
         facts = facts_of(tmp_path, monkeypatch, preset)
         assert facts == dict(GRAPH_DEFAULTS, resolution=[3840, 2160], custom_frame_rate=[25, 1], zero_pad=6,
                              handle_frames=5, frame_number_offset=100, temporal_samples=8, spatial_samples=4,
-                             can_exr=True, can_sound=True)  # a disabled EXR node still counts (D6)
+                             can_exr=True, can_sound=True)  # a disabled EXR node still counts
 
     def test_a_value_set_without_its_override_flag_is_not_used(self, tmp_path, monkeypatch):
         node = output_node(output_frame_rate=ue.FrameRate(60), zero_pad_frame_numbers=9)
@@ -87,7 +87,7 @@ class TestGraph:
         (['ZeroPadFrameNumbers'], 'zero_pad_frame_numbers'), (['OutputFrameRate'], 'output_frame_rate'),
         (['OutputResolution', 'OutputDirectory'], 'output_resolution'), (['OutputDirectory'], None), ([], None),
     ])
-    def test_a_d5b_value_exposed_as_a_pin_fails_the_discovery(self, tmp_path, monkeypatch, exposed, refused):
+    def test_an_output_setting_exposed_as_a_pin_fails_the_discovery(self, tmp_path, monkeypatch, exposed, refused):
         """Domain should-fix 2: a promoted property renders with what feeds it, not the stored value."""
         node = output_node()
         node.get_exposed_properties = lambda: [ue.types.SimpleNamespace(name=name) for name in exposed]
@@ -186,7 +186,7 @@ class TestLegacy:
         assert facts_of(tmp_path, monkeypatch, preset) == {
             'resolution': [1280, 720], 'custom_frame_rate': [30000, 1001], 'frame_step': 2, 'handle_frames': 2,
             'frame_number_offset': 10, 'zero_pad': 5, 'temporal_samples': 4, 'spatial_samples': 2, 'layers_ok': True,
-            'can_png': True, 'can_exr': True, 'can_sound': True,  # the farm's duplicate adds EXR and wave (D6, D7)
+            'can_png': True, 'can_exr': True, 'can_sound': True,  # the farm's duplicate adds EXR and wave
             'game_overrides': 'implicit', 'texture_streaming': 'off'}
 
     def test_no_settings_give_the_class_defaults(self, tmp_path, monkeypatch):

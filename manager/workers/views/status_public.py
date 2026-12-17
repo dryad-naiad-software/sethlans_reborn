@@ -12,7 +12,7 @@ The public-origin listener does NOT register this path; requests to
 
 Network isolation (loopback-only socket binding) is the authorization
 gate — the view itself has no auth classes and no permission check.
-See ``development/specs/tray-helper-unified.md`` FR-22, FR-22a, FR-22c,
+See FR-22, FR-22a, FR-22c,
 FR-24.
 """
 

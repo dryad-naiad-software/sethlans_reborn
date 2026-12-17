@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Metal by count (D9, B3; AC-43 macOS part), oneAPI ids by address, and the
+Metal by count (B3; AC-43 macOS part), oneAPI ids by address, and the
 helper's address rule against ``cards.identity.blender_pci`` (FR-CB-4).
 """
 import sys

@@ -1,8 +1,8 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Unit tests for :mod:`launcher.machine_loop` (FR-LN-1; ``FAILED`` per owner Q2/Q3; FR-21;
-unexpected errors to ``FAILED`` per OQ-10)."""
+"""Unit tests for :mod:`launcher.machine_loop` (FR-LN-1; FR-21;
+unexpected errors to ``FAILED``)."""
 
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def test_states_follow_each_other_until_a_quit(parts, mocker, tmp_path):
     (ld.SETUP, "during setup"), (ld.STARTING, "while starting"), (ld.RUNNING, "while running"),
 ])
 def test_an_unexpected_step_error_goes_to_failed_with_a_fixed_reason(parts, mocker, tmp_path, caplog, state, when):
-    """OQ-10 (owner decision): an unexpected error in a loop step lands in FAILED instead of
+    """An unexpected error in a loop step lands in FAILED instead of
     killing the loop: the traceback goes to the log, the worker and the manager (or setup
     mode) stop with the tray left up, after the broadcaster (so the LAN is not told about a
     manager that is stopping), and the tray gets a fixed reason without the error's text
@@ -100,7 +100,7 @@ def test_an_unexpected_step_error_goes_to_failed_with_a_fixed_reason(parts, mock
 
 
 def test_an_error_in_failed_itself_is_raised_not_looped(parts, mocker, tmp_path):
-    """OQ-10: only SETUP, STARTING and RUNNING go to FAILED; an error in FAILED is raised
+    """Only SETUP, STARTING and RUNNING go to FAILED; an error in FAILED is raised
     after STOPPING (FR-6, no orphans), so the loop never goes round on its own failure."""
     mocker.patch.object(machine_loop, "initial_decision", return_value=ld.Decision(ld.FAILED, reason="db down"))
     parts.stop_caddy.side_effect = [RuntimeError("bug"), None]
@@ -129,7 +129,7 @@ def test_stop_all_stops_worker_then_manager_or_setup_then_tray(parts, tmp_path):
 
 
 def test_failed_closes_setup_and_waits_for_quit(parts, tmp_path):
-    """Owner Q2/Q3: FAILED stops Caddy and the broadcaster (nothing open or advertised on
+    """FAILED stops Caddy and the broadcaster (nothing open or advertised on
     the LAN), deletes the token file, shows the reason in the tray, retries
     nothing, takes only tray requests made from now on, and leaves on Quit."""
     parts.markers.return_value = (None, None, "manager")  # a restart is not a retry

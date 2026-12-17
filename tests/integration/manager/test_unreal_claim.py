@@ -17,7 +17,7 @@ from .unreal_pilot_helpers import live_card, measure_key
 @pytest.fixture
 def job(db, worker_with_token):
     job = Job.objects.create(name='ClaimUnreal', asset=unreal_asset(), output_file_pattern='//r/u.png')
-    # Per-machine D2: the worker's own fits result of the key (an unmeasured key is held, AC-46).
+    # The worker's own fits result of the key (an unmeasured key is held, AC-46).
     measure_key(job, worker=worker_with_token[0])
     return job
 

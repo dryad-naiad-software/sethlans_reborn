@@ -32,7 +32,7 @@ IGPU_HIP = ('HIP', 'HIP_AMD Radeon(TM) Graphics_0000:0c:00', 'AMD Radeon(TM) Gra
 # The issue's Blender list and the worker's matching per-card list.
 BLENDER_MIXED = [RTX_CUDA, CPU, RTX_OPTIX, IGPU_HIP]
 
-# Apple silicon: a Metal id carries no PCI address (D9). Intel oneAPI:
+# Apple silicon: a Metal id carries no PCI address. Intel oneAPI:
 # ONEAPI_<platform>_<name>_<SYCL ext_intel_pci_address>, with a function digit.
 METAL_GPU = ('METAL', 'METAL_Apple M2 Max', 'Apple M2 Max')
 ARC_ONEAPI = ('ONEAPI', 'ONEAPI_Intel(R) Level-Zero_Intel(R) Arc(TM) A770 Graphics_0000:03:00.0',

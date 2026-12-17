@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Requeue jobs a worker is no longer running (Unreal foundation FR-RT-12,
-FR-RT-17, D4).
+FR-RT-17).
 
 * :func:`reconcile_worker_restart` runs when a registration carries a new
   ``worker_boot_id``: the worker process restarted (hard kill, crash, a

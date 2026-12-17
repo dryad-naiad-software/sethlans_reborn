@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the fits-nowhere stop of a version's pieces and sound
-jobs (Unreal per-machine memory test D12, D10, FR-MT-N-1/2, AC-11).
+jobs (Unreal per-machine memory test FR-MT-N-1/2, AC-11).
 
 The only machine's pilot of the piece key reports ``does_not_fit``
 through the real ``pilot-result/``; its on-commit check stops the key.

@@ -8,7 +8,7 @@ After a successful unattended setup the file's path (resolved with
 ``os.path.realpath``, so a Windows short name and the long one are the
 same file), the SHA-256 of the bytes read and the time (ISO 8601 UTC) are
 added. A file whose path and SHA-256 are both listed is not applied again
-(owner decision 2026-11-29 b: skipped, exit 0); an edited file has a new
+(skipped, exit 0); an edited file has a new
 SHA-256 and is applied. Paths compare as the OS does (``normcase``).
 
 The list is JSON, ``{"version": 1, "used": [{"path", "sha256", "used_at"}]}``,

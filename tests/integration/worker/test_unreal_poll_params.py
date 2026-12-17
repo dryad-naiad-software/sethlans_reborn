@@ -17,7 +17,7 @@ from sethlans_worker_agent.cards import unreal_cards
 from tests._unreal_worker_state import (  # noqa: F401
     BUILD_58, enable_unreal, reachable, unreal_runtime_reset,
 )
-from tests.unit.worker.executors._fakes import install_capacity, key, reset_chunk3_state
+from tests.unit.worker.executors._fakes import install_capacity, key, reset_executor_state
 
 pytestmark = pytest.mark.usefixtures('unreal_runtime_reset')
 
@@ -36,7 +36,7 @@ def _unreal_cards(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _blenders(mocker):
-    reset_chunk3_state()
+    reset_executor_state()
     mocker.patch(
         'sethlans_worker_agent.job_processor.tool_manager_instance.scan_for_local_blenders',
         return_value=[{'version': '4.2.1'}, {'version': '4.5.0'}],
@@ -45,7 +45,7 @@ def _blenders(mocker):
     saved = job_processor._capacity
     yield
     job_processor._capacity = saved
-    reset_chunk3_state()
+    reset_executor_state()
 
 
 def _params():
@@ -70,7 +70,7 @@ def test_enabled_idle_and_reachable_asks_for_unreal(monkeypatch):
 
 
 def test_enabled_with_a_free_card_beside_blender_asks_for_unreal(monkeypatch):
-    """Render per card Q2: a Blender GPU job on one card leaves the other to Unreal."""
+    """Render per card: a Blender GPU job on one card leaves the other to Unreal."""
     enable_unreal(monkeypatch, share=SHARE, share_state=reachable(SHARE))
     cap = install_capacity(gpu_slot_count=2, cpu_slot_count=1)
     cap.reserve_for_job(41, 'GPU')
@@ -78,7 +78,7 @@ def test_enabled_with_a_free_card_beside_blender_asks_for_unreal(monkeypatch):
 
 
 def test_enabled_but_no_free_card_or_a_cpu_job_is_byte_identical(monkeypatch):
-    """Every Unreal card held, or a Blender CPU job running (D2): no UNREAL."""
+    """Every Unreal card held, or a Blender CPU job running: no UNREAL."""
     enable_unreal(monkeypatch, share=SHARE, share_state=reachable(SHARE))
     cap = install_capacity(gpu_slot_count=2, cpu_slot_count=1)
     cap.reserve_for_job(41, 'GPU')

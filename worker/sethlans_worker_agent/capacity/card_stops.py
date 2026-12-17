@@ -11,7 +11,7 @@ The alerts and per-job stops of one card evaluation (FR-CK-3, FR-CL-5, C5; C-24 
   that is ``lost``, ``changed``, ``held`` or ``blender_lost``; each Unreal job
   whose card, the one it chose at its latest launch (``unreal_bridge.
   unreal_cards_in_use``, one per claim), is ``lost``, ``changed`` or ``held``
-  (D19: Unreal may keep a ``blender_lost`` card). Only that job is stopped:
+  (Unreal may keep a ``blender_lost`` card). Only that job is stopped:
   another Unreal job on a usable card runs on (render per card FR-PC-SEL-4).
   A choice counts only while its card's address is the card that job id
   holds now (``_unreal_jobs``, same snapshot), so a later claim of the same

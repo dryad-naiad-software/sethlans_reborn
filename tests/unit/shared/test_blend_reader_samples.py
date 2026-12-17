@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Square samples: ``cycles_samples`` is what Blender renders (Blender scenes
-SC-RD-6, D7, test 5a).
+SC-RD-6, test 5a).
 
 Built from ``s45.blend``: the header version, ``FileGlobal.subversion`` and
 the ``Shot`` scene's ``cycles`` group (``samples``, ``use_square_samples``)
@@ -83,7 +83,7 @@ CASES = [
 @pytest.mark.parametrize('label, version, subversion, samples, square, expected', CASES,
                          ids=[case[0] for case in CASES])
 def test_cycles_samples_is_what_blender_renders(tmp_path, label, version, subversion, samples, square, expected):
-    """SC-RD-6, D7: the version test, range check before squaring, versioned default and the 2**24 cap.
+    """SC-RD-6: the version test, range check before squaring, versioned default and the 2**24 cap.
 
     Blender review r2 (M2 note): a missing cycles group, or no ID properties at all, is unset too.
     """

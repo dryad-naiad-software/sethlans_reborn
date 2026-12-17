@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Manager worker list, the card change form against a live report, in a real
-browser (worker card selection chunk 12; FR-CF-5, FR-CF-7, R1, R2, C-25(k)).
+browser (worker card selection; FR-CF-5, FR-CF-7, R1, R2, C-25(k)).
 
 Same plumbing as ``test_worker_list_card_choice_browser``: the built Angular
-app served by the real manager, a staff login, and the chunk 11 fake worker
+app served by the real manager, a staff login, and the fake worker
 posting its real report over HTTP (``_card_choice_browser``), except where a
 literal report is the point (hostile texts). Covered here: a stale revision
 while the form is open, the read-only sentences, and hostile texts.

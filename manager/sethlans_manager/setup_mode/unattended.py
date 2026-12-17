@@ -9,7 +9,7 @@ Steps, all logged to ``<settings>/logs/unattended-setup.log`` (and stderr):
 1. Under the lock ``<settings>/setup/answers_used.lock`` (a second run at
    the same time fails at once): setup already finished
    (``settings_file.setup_finished``) means nothing is applied, and the
-   answers file is not even read (owner decision 2026-11-29 b); the
+   answers file is not even read; the
    FR-UA-4 warning is still logged when it exists.
 2. The leftover ``pending_setup.json`` is deleted (FR-SM-7). The answers
    file is read once through ``read_checked`` (FR-UA-3), with a warning

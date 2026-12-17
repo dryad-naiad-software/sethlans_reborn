@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared helpers for the Unreal sequence sound tests (chunk 5: audio jobs,
+Shared helpers for the Unreal sequence sound tests (audio jobs,
 ``sound-result/``, sound items).  Not a test module.
 
 With :data:`submission_helpers.SMALL_SHOTS` at 30 fps the plan has two
@@ -84,7 +84,7 @@ def post_sound(client, job, file_obj=None, offset_value=None, skipped='false', *
 def claimed_audio(admin_client, asset, worker, worker_client, index=0, **submit_overrides):
     """Read the shots, submit with sound and claim one audio job.
 
-    Per-machine D10: the worker needs a live card and a fits result of the piece key.
+    The worker needs a live card and a fits result of the piece key.
     """
     done_discovery(admin_client, asset, worker, worker_client)
     submission, _ = submit(admin_client, asset, sound=True, **submit_overrides)

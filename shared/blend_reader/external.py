@@ -18,7 +18,7 @@ a sound, volume, font or library, or a 5.0 archive library's
 1) and tiles (image source 6, or a ``<UDIM>`` / ``<UVTILE>`` token) are
 marked for pattern matching. A volume or cache with ``is_sequence`` is
 marked ``FRAME``: Blender opens another frame only when digits end right
-at the extension (``BLI_path_frame_get``), else the stored file (D8).
+at the extension (``BLI_path_frame_get``), else the stored file.
 Sequencer strips add their own paths (``strips``); a strip of one
 numbered sequence is one ``ELEMENTS`` path that lists each element read.
 """

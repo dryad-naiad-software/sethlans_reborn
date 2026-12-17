@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for ``/api/sequence-discoveries/`` (Unreal sequence spec
-FR-SD-1..3, FR-SD-9, FR-SL-5, D20, AC-1, AC-39).
+FR-SD-1..3, FR-SD-9, FR-SL-5, AC-1, AC-39).
 
 Covers: create and reuse per key (QUEUED, RUNNING and DONE reused; ERROR
 replaced), the ``shots`` job it makes, request validation, list filters,

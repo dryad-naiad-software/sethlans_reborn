@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``shared.unreal.overlay_digest`` (Unreal foundation FR-MU-5, D3, FR-T-4).
+``shared.unreal.overlay_digest`` (Unreal foundation FR-MU-5, FR-T-4).
 """
 import hashlib
 import json

@@ -3,8 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Turning a finished Unreal job into a ``RenderResult`` (Unreal foundation
-FR-UE-13, FR-UE-16, FR-UE-17, FR-UE-25 "Report"; chunk 7 req. 6, 8, 12,
-15).
+FR-UE-13, FR-UE-16, FR-UE-17, FR-UE-25 "Report").
 
 Runs **after** exit confirmation and the FR-PA-16 integrity check:
 
@@ -76,7 +75,7 @@ class DeliveryDeps:
     upload_frame: Callable                # (job_id, frame, handle, filename) -> PilotReport (frames/, FR-SW-10)
     report_piece: Callable                # (job_id, body) -> PilotReport (piece-result/, FR-SW-10)
     upload_sound: Callable                # (job_id, handle, offset, skipped, render_s, summary, cause=) (FR-SA-6)
-    was_shared: Callable[[int], bool] = lambda job_id: False  # D10: capacity.was_shared (the pilot's shared_machine)
+    was_shared: Callable[[int], bool] = lambda job_id: False  # capacity.was_shared (the pilot's shared_machine)
     report_memory: Optional[Callable] = None  # (job_id, body, attempts=) -> PilotReport (memory-report/, FR-MT-S-4)
 
 
@@ -164,7 +163,7 @@ class Delivery:
 
     def _pilot(self, flow) -> RenderResult:
         from shared.unreal.validation import overrides_sha256
-        gpu = flow.card  # the job's card, found by key (pilot.check_card); every trace holds it alone (D22)
+        gpu = flow.card  # the job's card, found by key (pilot.check_card); every trace holds it alone
         if gpu is None:
             return self.failed("the card of the measured peak is not in the GPU memory reading.")
         if gpu.card_key is None:  # backstop (the reserver refuses a keyless pilot): this worker's fault, requeue
@@ -181,7 +180,7 @@ class Delivery:
                                  texture_streaming=flow.prep.texture_streaming, ram=flow.ram,
                                  ram_process_commit_peak_mb=flow.ram_process_commit_peak_mb,
                                  shared_machine=bool(self.deps.was_shared(self.params.job_id)),  # read before
-                                 shared_peak_mb=flow.shared_peak_mb)  # D9: the pilot's own shared peak
+                                 shared_peak_mb=flow.shared_peak_mb)  # the pilot's own shared peak
         report = self.deps.report_pilot(self.params.job_id, body)
         if report.outcome == 'rejected':
             return self.failed(f"Pilot result rejected by the manager: {report.detail}"[:1000], prefix=False)

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The manager step of a Blender install: the manager first, then online (BS-WK-4..7, D5).
+The manager step of a Blender install: the manager first, then online (BS-WK-4..7).
 
 ``fetch(version, platform_id, dest_dir, ...)`` asks
 ``GET <manager>/api/blender-builds/<version>/<platform>/`` over the pinned
@@ -16,7 +16,7 @@ session (``tls_adapter.get_session()``) with the worker token:
   (BS-WK-5). Result ``SUPPLIED``.
 - 202 ``queued``/``fetching``: ``WAIT`` when the caller waits for the
   manager (version sync, BS-WK-10); otherwise one WARNING and ``UNAVAILABLE``.
-  ``WAIT`` carries the manager's hint for the next ask (D10): the body's
+  ``WAIT`` carries the manager's hint for the next ask: the body's
   ``retry_after``, else the ``Retry-After`` header, when it is a whole
   number of seconds from 2 to 60 (``ManagerResult.retry_after``). A
   missing, non-integer or out-of-range hint counts as none.
@@ -57,7 +57,7 @@ METADATA_TIMEOUT = (5, 15)  # (connect, read) seconds; the metadata answer is sm
 MAX_JSON_BYTES = 64 * 1024
 WAIT_STATES = ("queued", "fetching")
 KNOWN_STATES = frozenset(WAIT_STATES + ("failed", "not_wanted", "not_ready"))
-RETRY_AFTER_MIN, RETRY_AFTER_MAX = 2, 60  # D10: the manager's hint is used only inside these seconds
+RETRY_AFTER_MIN, RETRY_AFTER_MAX = 2, 60  # the manager's hint is used only inside these seconds
 
 
 class ManagerAnswer(enum.Enum):
@@ -71,7 +71,7 @@ class ManagerResult:
     answer: ManagerAnswer
     state: Optional[str] = None  # the manager's answer: "ready", "queued", "fetching", "failed", "not_wanted"
     archive: Optional[Path] = None
-    retry_after: Optional[int] = None  # WAIT only: the manager's checked hint for the next ask, seconds (D10)
+    retry_after: Optional[int] = None  # WAIT only: the manager's checked hint for the next ask, seconds
 
 
 class _Unavailable(Exception):
@@ -147,7 +147,7 @@ def _header_seconds(value: object) -> Optional[int]:
 
 
 def _retry_after_of(body: object, response) -> Optional[int]:
-    """The manager's hint for the next ask: the body's ``retry_after``, else the ``Retry-After`` header (D10)."""
+    """The manager's hint for the next ask: the body's ``retry_after``, else the ``Retry-After`` header."""
     hint = _hint_seconds(body.get("retry_after")) if isinstance(body, dict) else None
     return hint if hint is not None else _header_seconds(response.headers.get("Retry-After"))
 

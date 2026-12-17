@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Two-card harness for the "Unreal on its card" tests (gpu-memory-reader
-chunk 7: D22, FR-GU-4, FR-GU-10, FR-GU-11).
+Two-card harness for the "Unreal on its card" tests (gpu-memory-reader:
+FR-GU-4, FR-GU-10, FR-GU-11).
 
-Two made-up identical cards of one brand (the brand rule, render per card
-D7; identical cards are the case only the card key tells apart). D8 orders
-equal cards by PCI address, so ``FIRST`` (the lower address) comes first.
+Two made-up identical cards of one brand (the brand rule, render per card;
+identical cards are the case only the card key tells apart). Equal
+cards are ordered by PCI address, so ``FIRST`` (the lower address) comes first.
 The reading index and the DXGI index differ on purpose (FR-GN-5), and the
 fake engine logs each card at its own DXGI index, so ``adapter_log`` checks
 the card the launch was given. The real ``Reserver`` runs over local
@@ -56,7 +56,7 @@ class Card:
         return card_kind(self.vendor_id, self.device_id, self.revision_id)
 
 
-FIRST = Card('pci:0000:0a:00.0', 'Example Graphics 20G', 20464, 1000, 1, 3, 0x1002, 0x7448, 0x00)  # D8's card
+FIRST = Card('pci:0000:0a:00.0', 'Example Graphics 20G', 20464, 1000, 1, 3, 0x1002, 0x7448, 0x00)  # chosen first
 SECOND = Card('pci:0000:2c:00.0', 'Example Graphics 20G', 20464, 500, 0, 1, 0x1002, 0x7448, 0x00)
 CARDS = (SECOND, FIRST)   # reading order
 JOB_DELTA_MB = 2000
@@ -74,7 +74,7 @@ def raw_reading(used=None, keyless=(), taken_at=None) -> GpuMemoryReading:
 
 
 def with_kinds(reading):
-    """The kinds ``vram`` gives the Unreal cards in use from the card inventory (D1), here from ``CARDS``."""
+    """The kinds ``vram`` gives the Unreal cards in use from the card inventory, here from ``CARDS``."""
     if reading is None:
         return None
     kinds = {key_address(card.key): card.kind for card in CARDS}
@@ -126,7 +126,7 @@ class TwoCardHarness(Harness):
         return self.choices[-1][2] if self.choices else self.gated_key
 
     def choose_adapter(self, job_id, key=None, claim_id=None):
-        """``adapter_choice.choose`` over the ticked cards: D8, or the ``key`` card only; ``LocalConflict`` else."""
+        """``adapter_choice.choose`` over the ticked cards: lowest address or the ``key`` card; else ``LocalConflict``."""
         cards = [card for card in self.ticked if key is None or card.key == key]
         if not cards:
             raise LocalConflict('local_conflict', adapter_choice.KEPT_CARD_REASON)
@@ -142,7 +142,7 @@ class TwoCardHarness(Harness):
             isolation_ok=lambda: True, share_state=lambda: SimpleNamespace(root=SHARE_ROOT, reachable=True),
             entry_ready=lambda sha: False, reachability=AlwaysReachable, resolve=resolve_share_path,
             budget=lambda: None, card_keys=lambda: tuple(self.reserve_keys),
-            ram_readers=reserve_local.RamReaders(lambda: 1 << 20, lambda: 1 << 20))  # not the host's RAM (D9)
+            ram_readers=reserve_local.RamReaders(lambda: 1 << 20, lambda: 1 << 20))  # not the host's RAM
 
     def token_free(self) -> bool:
         """Every Unreal slot is free (the slot pool replaced the token, FR-PC-SLOT-1)."""

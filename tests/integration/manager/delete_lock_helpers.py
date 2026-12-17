@@ -28,9 +28,9 @@ from workers.models import Job, Project, SequenceDiscovery, SequenceSubmission
 
 from .unreal_helpers import BUILD, RENDER_SETTINGS
 
-D15 = ['workers_project', 'workers_job', 'workers_worker', 'workers_unrealmeasurement',
-       'workers_sequencediscovery', 'workers_sequencesubmission']
-NO_WORKER_LOCK = [table for table in D15 if table != 'workers_worker']
+LOCK_ORDER = ['workers_project', 'workers_job', 'workers_worker', 'workers_unrealmeasurement',
+              'workers_sequencediscovery', 'workers_sequencesubmission']
+NO_WORKER_LOCK = [table for table in LOCK_ORDER if table != 'workers_worker']
 FROM_TABLE = re.compile(r'\bFROM "(workers_\w+)"')
 WRITE = re.compile(r'^\s*(UPDATE|DELETE|INSERT)\b')
 PROJECT_WRITE_LOCK = 'UPDATE "workers_project"'

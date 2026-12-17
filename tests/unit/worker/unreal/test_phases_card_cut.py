@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Every reading of a launch is cut to the launch's card (GPU memory reader
-D22, FR-GU-11, AC-22): pre-launch, per tick and post-exit, then the pilot
+FR-GU-11, AC-22): pre-launch, per tick and post-exit, then the pilot
 metrics see that card alone.
 """
 from pathlib import Path

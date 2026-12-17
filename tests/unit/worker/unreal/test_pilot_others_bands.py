@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Owner decision Q10, band 2 (``pilot_others``): other programs' rise past ``unreal.pilot_others_margin_mb`` while
-the pilot's card stayed clear of full adds to the pilot's peak, before D6's verdict, only the part of other
+Band 2 (``pilot_others``): other programs' rise past ``unreal.pilot_others_margin_mb`` while
+the pilot's card stayed clear of full adds to the pilot's peak, before the verdict, only the part of other
 programs' use that ``peak + baseline`` does not already hold.
 
 ``added = max(0, top - counted)``: ``top`` is the highest other-programs figure over the checked launches;

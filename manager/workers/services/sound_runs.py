@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 One sound run's record and its warnings (Unreal sequence rendering
-FR-SA-11, D15, D18, D24).  Pure functions, no database access.
+FR-SA-11).  Pure functions, no database access.
 
 The correction a run's cuts use (``applied_samples``, positive = the sound
 leads the picture):
@@ -15,7 +15,7 @@ leads the picture):
   (``override``);
 * otherwise 0 (``none``).
 
-A run that is not ``measured`` gets the D24 warning naming its shots, the
+A run that is not ``measured`` gets the warning naming its shots, the
 status, the reason and the correction used.  A ``measured`` run whose
 confident shots lie more than 64 samples from its offset gets the
 disagreement warning naming them.  Both rules are
@@ -55,14 +55,14 @@ SILENT = "The sound render is silent."
 
 
 def override_ms(value):
-    """The submission's ``sound_offset_ms`` when it is a usable override, else ``None`` (D18 bounds)."""
+    """The submission's ``sound_offset_ms`` when it is a usable override, else ``None`` (within its bounds)."""
     if isinstance(value, int) and not isinstance(value, bool) and abs(value) <= SOUND_OFFSET_MS_MAX:
         return value
     return None
 
 
 def applied(offset, rate, override):
-    """``(applied_samples, applied_source)`` for a checked ``offset`` object (D24)."""
+    """``(applied_samples, applied_source)`` for a checked ``offset`` object."""
     return applied_offset(offset, override_ms(override), rate)
 
 
@@ -81,7 +81,7 @@ def _disagreement(offset, rate, run_names):
 
 
 def run_warnings(offset, rate, source, applied_samples, run_names, preset):
-    """The D24 warnings of one run; ``run_names`` maps the run's shot indexes to names, in edit order."""
+    """The warnings of one run; ``run_names`` maps the run's shot indexes to names, in edit order."""
     if offset['status'] == MEASURED:
         return _disagreement(offset, rate, run_names)
     names = list(run_names.values())

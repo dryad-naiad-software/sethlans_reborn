@@ -25,7 +25,7 @@ DATA = "/home/alice/.local/share/sethlans"
 
 
 def test_no_sweep_of_every_home_and_no_su() -> None:
-    """FR-IN-5 (owner decision 3a): only one account's data, never every /home/* folder; runuser, not su."""
+    """FR-IN-5: only one account's data, never every /home/* folder; runuser, not su."""
     code = "\n".join(line for line in UNINSTALL_SH.read_text(encoding="utf-8").splitlines()
                      if not line.lstrip().startswith("#"))
     assert "/home/" not in code and "/root/" not in code
@@ -52,7 +52,7 @@ def test_data_is_kept_without_the_flag(harness) -> None:
     ("alice", ["--user=alice"]),              # --user without --remove-data
 ], ids=["no-account", "sudo-root", "user-without-flag"])
 def test_refusals_remove_nothing(harness, sudo_user, args) -> None:
-    """FR-IN-5 (owner decision 3a): refused before anything is stopped or removed."""
+    """FR-IN-5: refused before anything is stopped or removed."""
     folder = harness.scratch_install()
     harness.add_process(101, harness.canonical(folder) + "/" + LAUNCHER.as_posix())
     run = harness.uninstall(folder / "uninstall.sh", *args, sudo_user=sudo_user)
@@ -71,7 +71,7 @@ def test_folder_without_the_marker_is_refused(harness) -> None:
 
 
 def test_folder_others_can_write_is_refused_before_sourcing(harness) -> None:
-    """FR-IN-5 (owner decision 2026-11-29 a): a folder root does not own, or others can write, is refused
+    """FR-IN-5: a folder root does not own, or others can write, is refused
     before its common.sh is sourced, so nothing there runs and nothing is removed."""
     folder = harness.scratch_install()
     run = harness.uninstall(folder / "uninstall.sh",

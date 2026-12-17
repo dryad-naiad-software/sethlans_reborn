@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Unit tests for :mod:`launcher.reset_setup` (FR-RS-1, FR-RS-2, owner Q4)."""
+"""Unit tests for :mod:`launcher.reset_setup` (FR-RS-1, FR-RS-2)."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def test_reset_from_the_tray_stops_worker_then_manager_and_the_broadcaster(mocke
 
 
 def test_reset_from_the_command_line_changes_only_completed_at(settings_dir, tmp_path):
-    """Owner Q4 (not running: reset at once), FR-RS-2: completed_at goes, every other line
+    """Not running: reset at once, FR-RS-2: completed_at goes, every other line
     stays, and stale broadcaster params are deleted."""
     settings_dir.mkdir()
     ini = settings_dir / "sethlans.ini"

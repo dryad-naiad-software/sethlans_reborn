@@ -4,11 +4,11 @@
 """
 Integration tests: pilot creation per (worker, card kind) pair through
 ``services/machine_tests.ensure_machine_tests`` (Unreal per-machine memory
-test D2, D5, D14, FR-MT-P-1).
+test FR-MT-P-1).
 
 Covers: every eligible online pair of a key gets exactly one targeted
 pilot (two cards of one kind are one pair) and a second trigger adds
-none; an offline worker and a worker with the VRAM override (D14) get
+none; an offline worker and a worker with the VRAM override get
 none; a pair that fits, does not fit, is testing or failed gets none (a
 failed pair waits for the admin retry), while a ``retest_due`` pair gets a
 new pilot and its old record stops being current; ``workers`` narrows the

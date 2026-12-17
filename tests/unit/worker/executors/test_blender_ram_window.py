@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Blender jobs in the Unreal RAM gate (render per card D9, FR-PC-RAM-5, FR-PC-RAM-6): a claimed Blender
+Blender jobs in the Unreal RAM gate (render per card FR-PC-RAM-5, FR-PC-RAM-6): a claimed Blender
 job is noted in the RAM ledger (it counts ``ram_blender_mb`` for 300 s) and dropped at its release; an
 Unreal claim is not noted; a Blender job beside a running Unreal job is claimed only when the RAM
 left above the reserves covers what the Unreal claims may still take.

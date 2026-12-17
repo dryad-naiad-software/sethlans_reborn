@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the row locks of ``pilot-result/`` (Unreal per-machine
-memory test D15, NF-1, D3; ``services.pilot_result.record_pilot_result``).
+memory test NF-1; ``services.pilot_result.record_pilot_result``).
 
 SQLite never emits ``FOR UPDATE``.  As in ``test_worker_write_lock_sql.py``
 the connection is told it supports ``FOR UPDATE OF`` and the lock clause
@@ -13,7 +13,7 @@ captured SQL shows what PostgreSQL would receive and still runs here.
 Checks: the locking statements come in the order Job -> Worker ->
 UnrealMeasurement, one each, each locking only its own table; the
 record lock is ``ORDER BY`` primary key ascending; with a non-null driver
-it locks the pilot's record and the pair's current records D3 may stale
+it locks the pilot's record and the pair's current records it may stale
 (another driver, or an unknown one) but not a record that already has
 the reported driver, nor another worker's, another kind's or a
 superseded record.  The locked set is read back by running the captured

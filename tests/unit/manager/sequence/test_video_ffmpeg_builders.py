@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for the sequence ffmpeg builders in :mod:`workers.video_ffmpeg`
-(Unreal sequence spec FR-SV-3, FR-SV-4, FR-SV-6, D13, D19, AC-19, AC-40).
+(Unreal sequence spec FR-SV-3, FR-SV-4, FR-SV-6, AC-19, AC-40).
 
 Covers: integer and ``(num, den)`` rates and their bounds; the shot-video
 command (``-framerate num/den``, start number, frame count, the fixed

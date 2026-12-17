@@ -6,9 +6,9 @@ Integration tests for a sequence version's routing note (Unreal sequence
 spec FR-SR-3, FR-SR-4, FR-SR-5, FR-SQ-11, AC-23, AC-42).
 
 Covers: the note of the first QUEUED piece (held while the key is
-unmeasured; per-machine memory test D7: no farm-wide memory estimate once
+unmeasured; per-machine memory test: no farm-wide memory estimate once
 some machine fits); the first QUEUED audio job's note, which follows the
-piece key (D10), when no piece is queued; null when nothing is queued; a
+piece key, when no piece is queued; null when nothing is queued; a
 version still reading its shots shows its shots job's note; the list's query count stays the
 same for 1 and 20 versions with notes; an audio job's own note in the job
 API.
@@ -26,7 +26,7 @@ from .sound_helpers import audio_jobs_of
 from .submission_helpers import SUBMISSIONS, done_discovery, measure_submission, pieces_of, submit
 
 pytestmark = pytest.mark.django_db
-# Per-machine FR-MT-U-2: the one online machine has not tested the key yet.
+# FR-MT-U-2: the one online machine has not tested the key yet.
 HELD = "Waiting for memory tests on 1 machine(s)."
 
 
@@ -59,7 +59,7 @@ class TestNote:
         submission, resp = submit(admin_client, asset, sound=False, resolution_x=128, resolution_y=72)
         assert resp.data['routing_note'] == HELD
         assert _list_note(admin_client) == HELD
-        # D7: the old peak + 15% estimate refused a 16 GB card for 14,000 MB; now the machine's result decides.
+        # The old peak + 15% estimate refused a 16 GB card for 14,000 MB; now the machine's result decides.
         measure_submission(asset, peak_mb=14000)
         assert _list_note(admin_client) is None
         assert _detail_note(admin_client, submission) is None
@@ -71,7 +71,7 @@ class TestNote:
         assert _detail_note(admin_client, submission) is None
 
     def test_audio_job_when_no_piece_is_queued(self, admin_client, asset, card):
-        """D10: the audio job waits for the piece key's result; no pilot minimum (S2)."""
+        """The audio job waits for the piece key's result; no pilot minimum (S2)."""
         submission, _ = submit(admin_client, asset, sound=True)
         Job.objects.filter(pk__in=[piece.pk for piece in pieces_of(submission)]).update(status='DONE')
         ready_worker(card, total_mb=8188)

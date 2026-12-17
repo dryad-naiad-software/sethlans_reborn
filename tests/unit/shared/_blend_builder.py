@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Test helper for the scene reader (Blender scenes SC-RD-4 to SC-RD-7):
-split a plain chunk 0 fixture into its blocks, change them, and write the
+split a plain fixture into its blocks, change them, and write the
 file again; build struct bytes from the file's own DNA.
 """
 import struct

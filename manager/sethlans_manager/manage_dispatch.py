@@ -13,7 +13,7 @@ mode for the few Django commands a frozen build may run.
 The dispatcher lives in this module rather than ``run_manager.py``
 itself to keep both files under the project-wide 300-line cap.
 
-Key contract (see ``development/specs/frozen_apply_pipeline.md``):
+Key contract:
 
 * ``_ALLOWED_MANAGE_SUBCOMMANDS`` is an allowlist enforced BEFORE any
   Django initialization, so disallowed commands cannot leverage

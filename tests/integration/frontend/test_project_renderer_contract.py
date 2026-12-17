@@ -17,7 +17,7 @@ Unreal row, so the fixtures in ``*.component.unreal.spec.ts`` stay honest:
   ``Job.effective_blender_version``);
 * ``renderer`` is one of the TS union literals.
 
-Chunk 1's ``UnrealStrategy`` stub rejects Unreal creation through the
+The ``UnrealStrategy`` stub rejects Unreal creation through the
 API, so the Unreal rows are created through the ORM; the Blender project
 goes through the API.
 """

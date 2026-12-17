@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Shared helpers of ``make_fixtures.py`` (Blender scenes spec, chunks 0 and 1b).
+"""Shared helpers of ``make_fixtures.py`` (Blender scenes spec).
 
 They run in Blender's Python: start an empty file, read the SC-RD-6 values
 from ``bpy``, save with the privacy check, and write the JSON, PNG and zip

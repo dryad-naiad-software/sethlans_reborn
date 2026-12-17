@@ -22,7 +22,7 @@ const FAILED = blenderAssetFixture(PROJECT, { id: 4, scene_status: 'failed', sce
 const READY = blenderAssetFixture(PROJECT, { id: 4, scene_status: 'ready', scene_info: s45SceneInfo() });
 
 /**
- * Blender scenes SC-FM-1 on the project page (owner decision 2026-12-03 (a)):
+ * Blender scenes SC-FM-1 on the project page:
  * choose, read again and the summary at any time; buttons for admins only.
  */
 describe('ProjectSceneSectionComponent', () => {

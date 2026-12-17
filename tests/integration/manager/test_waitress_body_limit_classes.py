@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for the request size classes (Unreal sequence spec
-D21, FR-BL-2, FR-BL-4) on real Waitress listeners.
+FR-BL-2, FR-BL-4) on real Waitress listeners.
 
-Most tests install the D21 class table (``tests._body_limit_classes``)
+Most tests install the sequence class table (``tests._body_limit_classes``)
 and start a manager-style listener with a 2 MiB ceiling, as the issue #260
-tests do; the live table (every D21 class since chunk 5) is checked
+tests do; the live table (every class) is checked
 without it. Covers:
 
 - A JSON result of 1 MiB + 1 on each result path gets 413 from the
@@ -28,7 +28,7 @@ import waitress
 
 from sethlans_manager.body_limits import RESULT_BODY_LIMIT
 from sethlans_manager.waitress_body_limits import limit_request_bodies
-from tests._body_limit_classes import use_d21_classes
+from tests._body_limit_classes import use_body_limit_classes
 from tests.integration.manager import test_waitress_body_limits as base
 
 LARGE = base.LARGE  # 1 MiB: above the small limit, below the ceiling
@@ -40,8 +40,8 @@ FILE_PATHS = ['/api/jobs/7/frames/', '/api/jobs/7/sound-result/']
 
 @pytest.fixture
 def serve_d21(monkeypatch):
-    """Factory: start a listener with the D21 table installed, return (port, app)."""
-    use_d21_classes(monkeypatch)
+    """Factory: start a listener with the sequence class table installed, return (port, app)."""
+    use_body_limit_classes(monkeypatch)
     started = []
 
     def _start(*, allow_uploads=True):
@@ -117,7 +117,7 @@ def serve_live():
 
 
 class TestLiveResultClass:
-    """Every D21 result path is in the live result class (1 MiB), ``frames/``
+    """Every result path is in the live result class (1 MiB), ``frames/``
     in the live frame class and ``sound-result/`` in the live sound class."""
 
     @pytest.mark.parametrize('path', RESULT_PATHS)

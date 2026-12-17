@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The checks of the frozen install smoke (``tools/_install_smoke_checks.py``; setup-rebuild chunk 8f).
+The checks of the frozen install smoke (``tools/_install_smoke_checks.py``).
 
 The smoke itself runs only in CI against a frozen build. These tests pin
 that each check passes a good answer and names a bad one, so a smoke

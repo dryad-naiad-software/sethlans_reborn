@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The UE phases of an audio-only job (sequence rendering FR-SA-2..10, D14,
-D23). ``AudioFlow`` is ``UeFlow`` with its hooks replaced:
+The UE phases of an audio-only job (sequence rendering FR-SA-2..10).
+``AudioFlow`` is ``UeFlow`` with its hooks replaced:
 
 * the prep runs in mode ``prepare_audio`` (one duplicate over ``[r0, end +
   1)``: image outputs off, the audio output kept, 128x72, 2 temporal
@@ -12,11 +12,11 @@ D23). ``AudioFlow`` is ``UeFlow`` with its hooks replaced:
   start inside the rendered range (FR-SW-6, at most 64);
 * the render is the normal render on the job's card with the audio flags
   (``_render_extra``, FR-SA-4); its log is scanned for the streaming fault
-  (fails the job, D14) and MRG's skipped latency compensation (information)
+  (fails the job) and MRG's skipped latency compensation (information)
   before the normal render check;
 * the output step (FR-SA-5): exactly one ``.wav`` and no image, opened with
   ``fs_safe.open_output_file`` and checked from that handle
-  (``wav_check``); then the offset step (``audio_offset_step``, D23), which
+  (``wav_check``); then the offset step (``audio_offset_step``), which
   never fails the job.
 
 The result's ``sound`` (``SoundOutput``) is what ``sequence_delivery``

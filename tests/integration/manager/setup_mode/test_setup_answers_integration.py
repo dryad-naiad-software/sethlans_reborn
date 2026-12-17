@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``run_manager --setup --answers <file>`` as a real process (FR-SM-6, FR-UA-1..7, owner decision 2026-11-29 b).
+``run_manager --setup --answers <file>`` as a real process (FR-SM-6, FR-UA-1..7).
 
 Each run is a real setup-mode child on SQLite in the test's own folders
 (``answers_process``). The ``manager`` mode needs no worker program; the

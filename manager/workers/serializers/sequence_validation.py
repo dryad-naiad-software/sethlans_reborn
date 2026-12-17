@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Submission rules of Unreal sequence rendering (spec FR-SQ-3, FR-SQ-5..9,
-D5b, D19).
+D5b).
 
 Two stages:
 
@@ -148,7 +148,7 @@ def effective_size(data, facts):
 
 
 def facts_errors(data, discovery):
-    """The rules that need the DONE ``discovery`` (FR-SQ-3, FR-SQ-5..8, D5b); ``{field: message}``."""
+    """The rules that need the DONE ``discovery`` (FR-SQ-3, FR-SQ-5..8); ``{field: message}``."""
     errors = {}
     facts = discovery.preset_facts or {}
     _rate_errors(facts, [discovery.frame_rate_num, discovery.frame_rate_den], errors)
@@ -158,7 +158,7 @@ def facts_errors(data, discovery):
 
 
 def facts_warnings(discovery):
-    """D5b: a preset frame step above 1 or handle frames make a submission warning."""
+    """A preset frame step above 1 or handle frames make a submission warning."""
     facts = discovery.preset_facts or {}
     if (facts.get('frame_step') or 1) > 1 or (facts.get('handle_frames') or 0) > 0:
         return [STEP_OR_HANDLES]

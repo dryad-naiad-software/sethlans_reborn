@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for ``POST /api/sequence-submissions/`` (Unreal sequence
-spec FR-SQ-2..9, FR-SD-8, FR-SD-9, FR-SP-8, FR-SL-5, D5b, D19, AC-6, AC-7,
+spec FR-SQ-2..9, FR-SD-8, FR-SD-9, FR-SP-8, FR-SL-5, AC-6, AC-7,
 AC-8, AC-33, AC-38).
 
 Covers: versions per project and sequence; the project's sound remembered

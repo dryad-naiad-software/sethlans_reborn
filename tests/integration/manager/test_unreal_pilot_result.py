@@ -72,7 +72,7 @@ class TestSuccess:
         job, worker, client = pilot
         post_result(client, job.pk, pilot_body())
         normal = Job.objects.get(name='Still01')
-        # Per-machine FR-MT-T-3: the worker's own result reaches its view of the job.
+        # FR-MT-T-3: the worker's own result reaches its view of the job.
         [result] = client.get(f'{JOBS}{normal.pk}/').data['unreal_machine_results']
         assert result['peak_mb'] == 8102
         assert record_of(job).verdict == 'fits'

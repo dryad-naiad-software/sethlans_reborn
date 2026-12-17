@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for the brand rule on the manager (Unreal render per card
-D7, FR-PC-BR-5, AC-6 manager part): ``POST /api/heartbeat/{uuid}/card-choice/``
+FR-PC-BR-5, AC-6 manager part): ``POST /api/heartbeat/{uuid}/card-choice/``
 refuses ticked cards of more than one brand with 400 and the "not
 supported" sentence, from the reported ``vendor_id`` and ``backend``; one
 brand is accepted, also on a machine that has two; and the worker's
@@ -96,7 +96,7 @@ class TestOneBrandAccepted:
 
 @pytest.mark.django_db
 class TestUnknownBrand:
-    """D7: no vendor id -> the Blender backend family; neither -> unknown (FR-PC-BR-2)."""
+    """No vendor id -> the Blender backend family; neither -> unknown (FR-PC-BR-2)."""
 
     def test_backend_family_names_the_brand_when_the_vendor_id_is_null(self, admin_client, make_worker_client):
         worker, _client = reported(make_worker_client, 'family-mixed', cards=[
@@ -121,7 +121,7 @@ class TestUnknownBrand:
 
     @pytest.mark.parametrize('gpu_mode', ['split', 'combined'])
     def test_one_unknown_beside_one_known_brand_is_refused(self, admin_client, make_worker_client, gpu_mode):
-        """D7: all ticked cards have one known brand; an unknown card goes only on its own."""
+        """All ticked cards have one known brand; an unknown card goes only on its own."""
         worker, _client = reported(make_worker_client, f'unknown-known-{gpu_mode}', cards=[
             card(), card(key=KEY_2, ticked=False, backend=None, blender=False, **NULL_IDS)])
         resp = _post(admin_client, worker, _ticks((KEY, NVIDIA), (KEY_2, NULL_IDS)), gpu_mode=gpu_mode)

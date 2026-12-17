@@ -2,9 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Unreal claims that are still starting, for the start-up rule (render per card FR-PC-SU, D13, D16).
+The Unreal claims that are still starting, for the start-up rule (render per card FR-PC-SU).
 
-Keyed by ``claim_id`` (never by job id, D16):
+Keyed by ``claim_id`` (never by job id):
 
 * ``mark(claim_id)``: ``try_reserve``, on the agent-loop thread, just before it returns the
   reservation (every claim is marked, whatever the rule);

@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Warnings about the card choice, as data for the pages and the manager (D21, FR-CB-5, FR-CS-3).
+Warnings about the card choice, as data for the pages and the manager (FR-CB-5, FR-CS-3).
 
 ``build(inventory, result)`` gives ``[{"code", "key", "text"}]`` for one
 ``matching.evaluate`` result. ``engine_not_tied`` (key ``None``) holds when the
 inventory is not empty and holds a card that is not a Blender card in use
-(D22): with method ``cpu`` no card is in use, so any card counts. Eevee and
+: with method ``cpu`` no card is in use, so any card counts. Eevee and
 Workbench do not read the Cycles device preferences (#251), so the ticks do
 not bind them. Then one ``ticked_drives_screen`` (key = the card) per ticked
 inventory card whose ``screen`` mark is ``True``, in PCI address order,
@@ -51,7 +51,7 @@ _screen_logged: FrozenSet[str] = frozenset()  # screen warning texts logged at t
 
 
 def engine_not_tied(inventory, result) -> bool:
-    """D22: a non-empty inventory holding a card that is not a Blender card in use."""
+    """A non-empty inventory holding a card that is not a Blender card in use."""
     if result.failed or not inventory.cards:
         return False
     in_use = {card.key for card in result.blender_cards}

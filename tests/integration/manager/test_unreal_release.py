@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: ``POST /api/jobs/{id}/release/`` (Unreal foundation
-FR-RT-11, FR-RT-13, D4, FR-T-3, AC-22).
+FR-RT-11, FR-RT-13, FR-T-3, AC-22).
 """
 
 import json

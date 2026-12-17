@@ -2,13 +2,13 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared helpers for the per-machine memory test chunk 6 integration tests
-(Unreal per-machine memory test FR-MT-S-3, D3, D6, D9: ``POST
+Shared helpers for the per-machine memory test integration tests
+(Unreal per-machine memory test FR-MT-S-3: ``POST
 /api/jobs/{id}/memory-report/``).  Not a test module.
 
 :func:`rendering_render` gives a standalone Unreal render job RENDERING
 on the caller, gated by a current ``fits`` record of the caller's card
-kind ``KIND`` on a 32,607 MB card with a 945 MB baseline (D6's line is
+kind ``KIND`` on a 32,607 MB card with a 945 MB baseline (the verdict line is
 ``machine_verdict_helpers.LINE``) and the driver :data:`OLD_DRIVER`.
 :func:`report_body` is a report that passes every rule for that record
 and changes nothing: no spill, a job peak below the record's peak and the
@@ -78,7 +78,7 @@ def accepted(client, job, body, result='fits'):
 
 
 def keyed_record(asset, target_hash, worker, kind=KIND, **fields):
-    """A current ``fits`` record of the pair with the card figures D6 needs and :data:`OLD_DRIVER`."""
+    """A current ``fits`` record of the pair with the card figures the verdict needs and :data:`OLD_DRIVER`."""
     values = dict(verdict='fits', driver_version=OLD_DRIVER, gpu_total_mb=TOTAL, baseline_used_mb=BASELINE,
                   gpu_name='Example GPU')
     values.update(fields)
@@ -96,7 +96,7 @@ def rendering_render(asset, worker, client, name='MtReport', render_settings=Non
 
 
 def derive_from(record, covering):
-    """Make ``record`` a derived record of ``covering`` (D8: ``verdict_source='covered'``)."""
+    """Make ``record`` a derived record of ``covering`` (``verdict_source='covered'``)."""
     UnrealMeasurement.objects.filter(pk=record.pk).update(verdict_source='covered', covered_by=covering)
     record.refresh_from_db()
     return record

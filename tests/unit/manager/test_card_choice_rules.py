@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for the card-choice rules (worker card selection FR-CM-10
-steps 3-5, FR-CC-4, D19, AC-26, AC-34, AC-43): every shape rule and its
+steps 3-5, FR-CC-4, AC-26, AC-34, AC-43): every shape rule and its
 order, the state checks and their order, the one-family rule and the
 rules against the stored report.
 """

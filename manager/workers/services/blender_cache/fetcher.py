@@ -16,7 +16,7 @@ One fetch of one cached Blender build, run only by the runner thread (BS-MGR-3a,
    SHA-256 is kept without a download. No session is passed: ``download_build`` makes a
    plain one, so no credentials can follow a redirect (BS-DL-7). The phase
    and the download progress go to ``progress`` (in memory) for the 202
-   ``retry_after`` hint (D10, BS-WK-10), and are cleared when the fetch ends.
+   ``retry_after`` hint (BS-WK-10), and are cleared when the fetch ends.
 4. **Result**: READY with ``sha256``, ``size`` and ``source``; or FAILED
    with the error text (500 characters at most) and ``next_try_at`` = now +
    30 min. Both are conditional on the row still being FETCHING. When the

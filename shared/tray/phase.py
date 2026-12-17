@@ -15,7 +15,7 @@ too. The mode is kept only in ``RUNNING``: no other menu depends on it.
   rebuilds the menu.
 * :func:`edge_notice`: the notification for a change of phase, if any:
   entering ``STARTING`` ("Sethlans is starting", in place of the old
-  splash window, OQ-10), reaching ``RUNNING``, a new ``RUNNING`` reason
+  splash window), reaching ``RUNNING``, a new ``RUNNING`` reason
   (a child that ended), and ``FAILED``. The tray's first phase counts as
   a change from :data:`NO_PHASE`. A notice comes once per entry, never
   again while the state stays.

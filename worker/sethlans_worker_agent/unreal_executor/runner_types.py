@@ -16,7 +16,7 @@ Inputs and outputs of the UE process runner (Unreal foundation FR-UE-11).
 * ``hang``: no new tailed bytes for ``hang_s`` **and** under
   ``HANG_CPU_SECONDS`` of tree CPU over the last ``HANG_CPU_WINDOW_SECONDS``
   (an idle UE uses about 0.9 CPU-s per minute, S3; comparing 5 CPU-s with a
-  900 s window could never fire, review D1);
+  900 s window could never fire);
 * ``fatal``: a fatal log rule (``fatal_rule``; ``log_flood`` included);
 * ``local_conflict``: a per-tick check (``tick_check``, e.g. the farm
   zenserver's loopback rule, FR-UE-26) asked to end the phase;
@@ -38,7 +38,7 @@ REASONS = ('exited', 'exited_after_grace', 'canceled', 'shutdown', 'reassigned',
            'local_conflict', 'adapter_mismatch')
 CANCEL_CAUSES = ('canceled', 'shutdown', 'reassigned')
 HANG_CPU_SECONDS = 5.0           # tree CPU below this over HANG_CPU_WINDOW_SECONDS ... (S1, S3)
-HANG_CPU_WINDOW_SECONDS = 60.0   # ... once the log has been silent for hang_s (review D1: 0.9 CPU-s/min idle)
+HANG_CPU_WINDOW_SECONDS = 60.0   # ... once the log has been silent for hang_s (0.9 CPU-s/min idle)
 TICK_SECONDS = 2.0               # monitor interval (FR-UE-11)
 VRAM_TICK_SECONDS = 1.0          # while sampling GPU memory: at least every 2 s (FR-WD-10)
 VRAM_SAMPLE_TIMEOUT_S = 1.5      # each sample's fresh() wait (Conc R3-L6), relative to the sampler's clock
@@ -88,7 +88,7 @@ class RunSpec:
     #                                                   first file on (FR-PC-ATT-2)
     on_first_output: Optional[Callable[[], None]] = None  # called once at that first file: the start-up is over
     #                                                   (FR-PC-SU-1)
-    spill: Optional[object] = None                    # a render launch's spill.SpillWatch (per-machine memory test D9)
+    spill: Optional[object] = None                    # a render launch's spill.SpillWatch
 
     @property
     def phase(self) -> str:
@@ -111,19 +111,19 @@ class VramTrace:
     job_other_cards_mb: Optional[int] = None  # the largest on any other card, from the first output file on
     job_unknown: bool = False                 # a sample in that window could not be attributed
     # Other programs' use of the launch's card: card used minus the members' own MiB on it, the largest per GPU
-    # over the attributed samples of the whole launch (per-machine memory test Q10; D9's ``others``).
+    # over the attributed samples of the whole launch (per-machine memory test).
     max_others: Dict[int, int] = field(default_factory=dict)
-    # Q10: other programs' use at the sample that set ``max_used`` (the smaller on a tie); absent when that sample
+    # other programs' use at the sample that set ``max_used`` (the smaller on a tie); absent when that sample
     # could not be split by process. ``pilot_others`` uses it: a card peak already holds this much of theirs.
     others_at_max: Dict[int, int] = field(default_factory=dict)
-    # D9 (FR-MT-S-2): a render launch's spill.SpillWatch, fed every attributed sample of the launch's card.
+    # FR-MT-S-2: a render launch's spill.SpillWatch, fed every attributed sample of the launch's card.
     spill: Optional[object] = None
 
     def add(self, reading, own_pids: Optional[FrozenSet[int]] = None, window: bool = False) -> None:
         """Add one reading, timed by its own ``taken_at``; a reading already added is skipped.
 
         ``own_pids``: the launch's members at this tick (``None``: no per-job attribution); ``window``: the
-        render has written its first output file. D9: a missing reading (``None``, also a reading cut to a card
+        render has written its first output file. A missing reading (``None``, also a reading cut to a card
         it lacks) and a tick without attribution break the spill watch's run of over samples; a repeated
         reading is no new sample, so it neither advances nor breaks it.
         """
@@ -189,7 +189,7 @@ class VramTrace:
 
 
 def _own(per_pid_shared, key, own_pids: FrozenSet[int]) -> Optional[int]:
-    """The members' shared MiB on the card ``key`` (D9), or None when the reading has no shared figure for it."""
+    """The members' shared MiB on the card ``key``, or None when the reading has no shared figure for it."""
     address = key_address(key)
     for other, by_pid in (per_pid_shared or {}).items():
         if key_address(other) == address:
@@ -216,4 +216,4 @@ class RunOutcome:
     adapter_found: bool = False            # the log has "Found D3D12 adapter" lines
     adapter_problem: str = ''              # what the log chose instead of the expected card ('' when it matched)
     ram: Optional[object] = None           # runner_ram.PhaseRam, set after the exit is confirmed (FR-PC-RAM-2)
-    shader_workers: bool = False           # a ShaderCompileWorker was a member: the launch compiled shaders (D8)
+    shader_workers: bool = False           # a ShaderCompileWorker was a member: the launch compiled shaders

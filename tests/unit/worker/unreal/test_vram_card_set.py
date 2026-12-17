@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Unreal reading cut to the Unreal cards in use (GPU memory reader D22,
+The Unreal reading cut to the Unreal cards in use (GPU memory reader
 FR-GU-2) and to the one card of a launch (FR-GU-11, ``only_card``).
 """
 import logging

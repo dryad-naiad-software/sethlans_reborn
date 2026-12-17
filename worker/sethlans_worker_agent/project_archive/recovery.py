@@ -44,7 +44,7 @@ Failures other than in steps 0 and 2 are logged and never fatal.
 Messages are built from the cache's ``name`` ("Unreal cache" by default,
 which keeps Unreal's wording word for word; "Scene cache" for Blender
 scenes, lower-case in ``work_reason``). A root whose volume cannot be read gets ``volume_reason``. The
-opened cache registers with its volume's ledger (shared eviction, D11).
+opened cache registers with its volume's ledger (shared eviction).
 """
 import logging
 import os

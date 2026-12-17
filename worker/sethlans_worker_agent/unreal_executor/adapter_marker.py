@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Project text that could fake UE's D3D12 adapter log lines (card selection
-FR-CU-3; chunk 7 security review).
+FR-CU-3).
 
 UE echoes ini values into its log (``LogConfig: Set CVar [[...]]``) and
 quoted ini values unescape ``\\n``, so a project ini can write a whole line

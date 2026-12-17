@@ -148,7 +148,7 @@ class ArchiveCache:
             return key if in_use and not (holder.sha256 == sha256 and holder.state == READY) else ''
 
     def close(self) -> None:
-        """Leave the volume's list of caches (shared eviction, D11)."""
+        """Leave the volume's list of caches (shared eviction)."""
         self.ledger.volume.unregister(self)
 
     # -- refcounted use --------------------------------------------------------

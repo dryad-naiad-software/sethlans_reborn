@@ -22,7 +22,7 @@ class CapacityProfile:
     """Frozen result of the capacity computation (FR-CL-2).
 
     ``cards`` are the Blender cards in use, ``cards.in_use.CardInUse``
-    tuples ``(key, name, blender_id, backend)`` in PCI address order (D4);
+    tuples ``(key, name, blender_id, backend)`` in PCI address order;
     GPU slots are keyed by card key. ``ignored`` are the Blender ids of the
     detected cards that are not in use (FR-CB-2). ``problem`` is the FR-CK-6
     text when the method includes GPU but no card is in use. ``cpu_only_hint``

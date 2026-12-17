@@ -2,15 +2,15 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Pilot render metrics, worker side (Unreal foundation FR-UE-25, D2;
+Pilot render metrics, worker side (Unreal foundation FR-UE-25;
 Dom R3-1..4, Conc R3-M7, R3-L6, Sec R3-F1).
 
 ``PILOT_CSV_CAPTURE_FRAMES`` is a frame count far above any pilot's
 length, so the CSV capture covers the whole render and ends when UE exits.
 
 ``measure(runs, csv_peak)`` turns the card samples of every pilot phase
-into the measurement. Every trace holds the job's card only (D22,
-FR-GU-11: ``phases`` cuts each reading to it), so every rule below sees
+into the measurement. Every trace holds the job's card only
+(FR-GU-11: ``phases`` cuts each reading to it), so every rule below sees
 that card alone:
 
 * **per-phase baselines**: ``baseline(phase, gpu) = min(pre-launch reading,
@@ -24,7 +24,7 @@ that card alone:
   members on the peak's GPU (``VramTrace.max_job``, render per card
   FR-PC-ATT-2; summary ``pilot_process_peak_mb`` only, never reported).
 
-**Other programs' use** (owner decision Q10, band 2; ``pilot_flow.check_others``
+**Other programs' use** (band 2; ``pilot_flow.check_others``
 decides it): ``measure(runs, csv_peak, others_top_mb)`` adds the part of
 the highest other-programs figure that ``peak + baseline`` does not already
 hold (``pilot_others.added``) to the figure that set the peak
@@ -34,7 +34,7 @@ both); the verdict below and ``lower_bound_mb`` follow from that adjusted
 peak. ``others_added_mb`` is in the summary only (``pilot_others_added_mb``).
 The implausible-peak rule sees the peak before the addition.
 
-**Verdict** (per-machine memory test D6, FR-MT-V-2), never a rejection:
+**Verdict** (FR-MT-V-2), never a rejection:
 ``does_not_fit`` when any sample of the card reached ``floor(total * 0.93)``
 (``saturated``) **or** ``peak_mb + baseline_used_mb > floor(total * 0.93)``
 (``vram_gate.fits_result`` with the baseline as ``used``, the gate's own
@@ -48,7 +48,7 @@ Rejections: an implausible peak (< ``MIN_PLAUSIBLE_PEAK_MB``) ->
 After a saturated sample the freed-memory and gap rules do not apply and a
 phase without samples is left out: the card was full, so another program's
 memory being evicted or a stall is expected, and the figure is a lower
-bound anyway (D6).
+bound anyway.
 
 ``check_card(choice, reading)`` (FR-GU-4): the card the launch rendered on
 (``adapter_choice.Choice.key``) must be in the GPU memory reading, by card
@@ -77,7 +77,7 @@ MIN_PLAUSIBLE_PEAK_MB = vram_gate.MIN_PLAUSIBLE_PEAK_MB
 PILOT_SUMMARY_MAX_BYTES = 32 * 1024  # JSON size; also the manager's UTF-8 limit on ``summary`` (#260)
 
 # Anchored to the line start (UE's optional "[time][frame]" prefix) with bounded digits, so a project ini
-# value that UE echoes inside another line ("LogConfig: Set CVar [[...]]") does not match (chunk 7 security).
+# value that UE echoes inside another line ("LogConfig: Set CVar [[...]]") does not match.
 _UE_PREFIX = r'^(?:\[[^\]]*\]\[\s*\d+\])?'
 FOUND_ADAPTER = re.compile(_UE_PREFIX + r'LogD3D12RHI: Found D3D12 adapter ([0-9]{1,2}): (.{1,200}?) '
                            r'\(VendorId: ([0-9a-fA-F]{1,4})(?:, DeviceId: ([0-9a-fA-F]{1,4}))?', re.ASCII)
@@ -102,10 +102,10 @@ class PilotMetrics:
     gpu_index: int
     max_sample_gap_s: float
     process_peak_mb: Optional[int] = None  # largest memory of the job's own processes on the peak's GPU (summary only)
-    verdict: str = FITS                    # D6: 'fits' or 'does_not_fit'
-    lower_bound_mb: Optional[int] = None   # D6: peak_mb for does_not_fit, else None
+    verdict: str = FITS                    # 'fits' or 'does_not_fit'
+    lower_bound_mb: Optional[int] = None   # peak_mb for does_not_fit, else None
     saturated: bool = False                # a sample reached floor(total * 0.93)
-    others_added_mb: int = 0               # Q10 band 2: other programs' rise added to the peak's figure
+    others_added_mb: int = 0               # band 2: other programs' rise added to the peak's figure
 
 
 def _process_peak(runs: Sequence, index: int) -> Optional[int]:
@@ -124,7 +124,7 @@ def _baselines(run) -> Dict[int, int]:
 
 
 def _check_saturation(run) -> bool:
-    """D6: a sample of the run's card reached ``floor(total * 0.93)`` (the shared line)."""
+    """A sample of the run's card reached ``floor(total * 0.93)`` (the shared line)."""
     trace = run.outcome.vram
     for index, used in trace.max_used.items():
         total = trace.total.get(index)
@@ -134,7 +134,7 @@ def _check_saturation(run) -> bool:
 
 
 def saturated(runs: Sequence) -> bool:
-    """D6: any sample of any phase reached its card's 93% line."""
+    """Any sample of any phase reached its card's 93% line."""
     return any(_check_saturation(run) for run in runs)
 
 
@@ -156,15 +156,15 @@ def _check_reliable(run, baselines: Dict[int, int], full: bool) -> Optional[floa
 
 
 def _verdict(full: bool, peak: int, baseline: int, total: Optional[int]) -> Tuple[str, Optional[int]]:
-    """D6: ``(verdict, lower_bound_mb)``; ``does_not_fit`` on a saturated sample or past the line."""
+    """``(verdict, lower_bound_mb)``; ``does_not_fit`` on a saturated sample or past the line."""
     over = total is not None and not vram_gate.fits_result(peak, total, baseline)
     return (DOES_NOT_FIT, peak) if full or over else (FITS, None)
 
 
 def measure(runs: Sequence, csv_peak_mb: Optional[int], others_top_mb: Optional[int] = None) -> PilotMetrics:
-    """FR-UE-25 "Peak metric", its rejection rules and D6's verdict over every pilot phase.
+    """FR-UE-25 "Peak metric", its rejection rules and the pilot verdict over every pilot phase.
 
-    ``others_top_mb`` (Q10 band 2; ``None`` otherwise): the highest other-programs figure; the part of it not
+    ``others_top_mb`` (band 2; ``None`` otherwise): the highest other-programs figure; the part of it not
     already in ``peak + baseline`` is added to the figure that set the peak before the verdict.
     """
     best = None  # (delta, phase, gpu, baseline, total, run)
@@ -234,16 +234,16 @@ def report_body(metrics: PilotMetrics, gpu, *, prep_s: float, warmup_s: float, r
     """The FR-PM-4 ``pilot-result/`` body (strict schema; ``per_shot`` is left empty).
 
     Per-machine memory test FR-MT-V-3: ``card_kind`` is the kind of the card the pilot rendered on
-    (D1, the job's ``unreal.card_kind``); ``driver_version`` the chosen adapter's ``internal:`` driver
+    (the job's ``unreal.card_kind``); ``driver_version`` the chosen adapter's ``internal:`` driver
     from the render launch's log (``driver_log.launch_driver``), ``None`` when unknown; ``verdict``
-    and ``lower_bound_mb`` are D6's (``metrics``); ``shared_peak_mb`` the pilot's largest summed shared
-    usage of its own processes on its card over the render launch (D9, ``spill.shared_peak``), ``None``
+    and ``lower_bound_mb`` belong to the pilot verdict (``metrics``); ``shared_peak_mb`` the pilot's largest summed shared
+    usage of its own processes on its card over the render launch (``spill.shared_peak``), ``None``
     when unknown (no shared counter, not Windows, or no render launch).
 
     ``ram``, ``ram_process_commit_peak_mb`` and ``shared_machine`` (per-card FR-PC-RAM-3) are always
     sent: ``ram`` is ``{"prep": {"ws_mb", "commit_mb"}, "warmup": {"ws_mb", "commit_mb", "cold"} | None,
     "render": {"ws_mb", "commit_mb"}}`` or ``None`` when any figure is unknown (``job_memory.pilot_ram``
-    over the runner's figures). ``shared_machine`` stays False until the per-card hold (chunk 4a).
+    over the runner's figures). ``shared_machine`` stays False until the per-card hold.
 
     ``game_overrides`` and ``texture_streaming`` are the prep's allowlisted words (``queue_prep``,
     FR-GC-4); the manager requires both (FR-GC-8), so they are always sent, ``unknown`` included.

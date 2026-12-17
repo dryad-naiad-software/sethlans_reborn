@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration test: ``pilot-result/`` and ``memory-report/`` of one pair at
-once (Unreal per-machine memory test D15, NF-1, D3; chunk 6 concurrency).
+once (Unreal per-machine memory test NF-1).
 
 One machine and one card kind: a pilot of one key and a render job of
 another key are both RENDERING on it; the pilot reports the new driver
@@ -11,7 +11,7 @@ and the render job's memory report reports the same new driver for its
 older-driver result, at the same moment, on real threads with their own
 connections, on a file SQLite database (``sqlite_file_db.py``) as in
 ``test_machine_pilot_result_concurrency_integration.py``.  Both lock the
-pair's records after Job and Worker (D15), so both finish without an
+pair's records after Job and Worker, so both finish without an
 error, in either order with the same end state: the pilot is DONE with
 the new driver, the render's result is ``driver_changed`` and its report
 answered ``retest_due``.

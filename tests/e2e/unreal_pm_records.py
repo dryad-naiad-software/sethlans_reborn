@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-What the per-machine memory test E2E reads outside the API (chunk 9).
+What the per-machine memory test E2E reads outside the API.
 
 - **Records** (``key_records``, ``pilot_target``): the manager's own SQLite
   test database (the harness's ``test_e2e_db.sqlite3``), opened read-only.
@@ -13,7 +13,7 @@ What the per-machine memory test E2E reads outside the API (chunk 9).
   peak of AC-E4's key so the gate admits a piece. It changes that one
   current ``does_not_fit`` record to ``fits`` with the given peak, clears
   its job peak and lower bound, and sets its ``shared_peak_mb`` (the
-  piece's spill reference, D9) to the value the test chose; nothing else
+  piece's spill reference) to the value the test chose; nothing else
   is written.
 - **Driver lines** (``driver_lines``): an independent read of UE's
   ``Found D3D12 adapter`` / ``Driver Version`` / ``Chosen D3D12 Adapter Id``
@@ -97,7 +97,7 @@ def pilot_record(db_path, pilot_id):
 
 
 def pilot_target(db_path, pilot_id):
-    """The pilot job's ``target_worker_id`` (D4; not in the API)."""
+    """The pilot job's ``target_worker_id`` (not in the API)."""
     rows = _rows(db_path, "SELECT target_worker_id FROM workers_job WHERE id = ?", (pilot_id,))
     assert rows, f"No job {pilot_id}"
     return rows[0]["target_worker_id"]
@@ -106,7 +106,7 @@ def pilot_target(db_path, pilot_id):
 def admit_record(db_path, record_id, peak_mb, shared_ref_mb):
     """AC-E5: the one current does_not_fit record becomes ``fits`` with result peak ``peak_mb``.
 
-    ``shared_ref_mb`` becomes its ``shared_peak_mb``, the piece's spill reference (D9).
+    ``shared_ref_mb`` becomes its ``shared_peak_mb``, the piece's spill reference.
     """
     sql = ("UPDATE workers_unrealmeasurement SET verdict = 'fits', verdict_source = 'pilot', peak_mb = ?, "
            "job_peak_max_mb = NULL, lower_bound_mb = NULL, shared_peak_mb = ? WHERE id = ? AND current = 1 "

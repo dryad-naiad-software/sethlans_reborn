@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A job's warm-up launch is sampled and counts toward its memory report (Unreal per-machine memory test v2, Q11, D6).
+A job's warm-up launch is sampled and counts toward its memory report (Unreal per-machine memory test).
 
 Every warm-up launch samples GPU memory on its card (``UeFlow.warm_up``: ``sample=True``), for render, piece
 and audio jobs alike; a job's prep, the shots prep and the audio export step stay unsampled (a pilot samples

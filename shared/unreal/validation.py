@@ -27,14 +27,14 @@ MAX_CVARS = 64
 # UE command-line switches. ``FParse::Value`` searches the command line by
 # substring, so a CVar name is rejected when any ``.``-separated component,
 # case-folded, is one of these (``-DPCVars=x.abslog=...`` was read as
-# ``-abslog=``; v4.1 spike S1).
+# ``-abslog=``).
 UE_SWITCH_DENYLIST = frozenset({
     'execcmds', 'abslog', 'log', 'ini', 'dpcvars', 'moviepipelineconfig',
     'game', 'unattended', 'nosplash', 'windowed', 'resx', 'resy', 'run',
     'script', 'executepythonscript', 'graphicsadapter', 'zendatapath',
     'localdatacachepath', 'shareddatacachepath', 'ddc', 'cvarsini',
     'logfilename', 'zenlogpath', 'zencfgpath',
-    # CSV profiler switches (v4.4, Sec R3-W7): the pilot passes the first
+    # CSV profiler switches: the pilot passes the first
     # two itself; the others could redirect the capture or run commands.
     'csvcaptureframes', 'csvgpustats', 'csvexeccmds', 'csvfile',
     'csvfilename', 'csvmetadata', 'csvcategories',
@@ -189,7 +189,7 @@ def _draft_text(draft) -> str:
 
 
 def target_sha256(engine_build, map_path, sequence, preset, resolution=None, shot_set=None, draft=None) -> str:
-    """Return the frozen hash of a measurement target (FR-PM-1, OQ-26; sequence D8; per-machine OQ-1).
+    """Return the frozen hash of a measurement target (FR-PM-1).
 
     The same frozen, pure, never-raising form as :func:`overrides_sha256`
     over ``[engine_build, map, sequence, preset]`` (each ``str(x)``,
@@ -212,5 +212,5 @@ def target_sha256(engine_build, map_path, sequence, preset, resolution=None, sho
 
 
 def shot_set_sha256(pairs) -> str:
-    """D8: the hash of the canonical JSON of the sorted chosen ``[start, end]`` pairs."""
+    """The hash of the canonical JSON of the sorted chosen ``[start, end]`` pairs."""
     return _frozen_sha256(sorted([int(start), int(end)] for start, end in pairs))

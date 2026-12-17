@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Overlay directory digest (Unreal foundation FR-MU-5, D3).
+Overlay directory digest (Unreal foundation FR-MU-5).
 
 An overlay's pin (``Asset.overlay_sha256``) is::
 

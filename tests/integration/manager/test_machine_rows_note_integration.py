@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the routing note's memory part (Unreal per-machine
-memory test FR-MT-U-2, chunk 8), over the online eligible pairs.
+memory test FR-MT-U-2), over the online eligible pairs.
 
 Covers: null as soon as one online pair fits, whatever the others; the
 waiting note while any online pair is testing, not tried or re-test due,

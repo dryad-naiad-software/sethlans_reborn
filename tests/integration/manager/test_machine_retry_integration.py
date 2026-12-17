@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the admin measurement retry per (worker, card kind)
-pair (``services/unreal_retry.py``; Unreal per-machine memory test D2, D5,
+pair (``services/unreal_retry.py``; Unreal per-machine memory test
 FR-MT-R-5; foundation FR-PM-6).
 
 Covers: one worker's ``fits`` result does not block retrying another
@@ -14,7 +14,7 @@ are retried; ``remeasure`` re-measures pairs with a result (``remeasure``
 true on their records only); the 409 texts of ``_refusal``: every pair
 measured (or measured and testing) without ``remeasure``, every pair
 testing, no machine that can run the test (offline), and every machine
-that needs one at the D5 cap of open pilots; a refused retry creates
+that needs one at the cap of open pilots; a refused retry creates
 nothing.  With ``worker`` (FR-MT-P-4): only that worker's eligible kinds are
 tested, ``remeasure`` re-measures only that worker, a worker that cannot
 test now (offline, override, unknown) is 400, a malformed ``worker`` is

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for the sequence downloads (Unreal sequence spec FR-SL-1..5,
-D17, AC-20, AC-21, AC-39).
+AC-20, AC-21, AC-39).
 
 Covers: the whole version's and one shot's video, merged video, sound and
 frames zip, with manager-made file names and content types; the zip's

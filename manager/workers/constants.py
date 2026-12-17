@@ -33,12 +33,12 @@ class AssetSourceType(models.TextChoices):
     SHARED_PROJECT = 'shared_project', 'Project archive on a share'
 
 
-# Output formats Unreal jobs may request in phase 1 (spec D5: PNG only).
+# Output formats Unreal jobs may request in phase 1 (PNG only).
 UNREAL_OUTPUT_FORMATS = ('PNG',)
 
 
 class UnrealKind(models.TextChoices):
-    """A job's role in the Unreal measured-peak gate (spec FR-PM-1; sequence D3)."""
+    """A job's role in the Unreal measured-peak gate (spec FR-PM-1)."""
     RENDER = 'render', 'Render'
     PILOT = 'pilot', 'Pilot'
     AUDIO = 'audio', 'Audio'

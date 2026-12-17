@@ -30,8 +30,7 @@ const FFMPEG_URL = '/api/ffmpeg-status/';
  * follow the `<name>.<topic>.spec.ts` pattern (precedent:
  * `job-create-form.component.resolution.spec.ts`).
  *
- * Coverage (per development/specs/wizard-ffmpeg-rewrite.md tests-NEW list,
- * lines 421–428):
+ * Coverage:
  *  - Call-count assertion: GET /api/ffmpeg-status/ fires exactly once per
  *    component instance (FR §112, AC §474).
  *  - Default state: `videoAssemblyReady()` is `false` before the response

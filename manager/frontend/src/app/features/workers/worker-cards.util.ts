@@ -130,16 +130,16 @@ export function oneFamily(cards: Pick<CardEntry, 'backend'>[]): boolean {
   return families.length >= 2 && families.every(f => f === families[0]);
 }
 
-/** D7: brand names of the known PCI vendor ids. */
+/** Brand names of the known PCI vendor ids. */
 const VENDOR_BRANDS: Record<number, string> = { 0x10de: 'NVIDIA', 0x1002: 'AMD', 0x8086: 'Intel' };
 
-/** D7: the brand of a Blender backend family, used only when the card has no vendor id. */
+/** The brand of a Blender backend family, used only when the card has no vendor id. */
 const BACKEND_BRANDS: Record<CardBackend, string> = {
   CUDA: 'NVIDIA', OPTIX: 'NVIDIA', HIP: 'AMD', ONEAPI: 'Intel', METAL: 'Apple',
 };
 
 /**
- * The card's brand per D7: its PCI vendor id (`PCI <vvvv>` for another
+ * The card's brand: its PCI vendor id (`PCI <vvvv>` for another
  * vendor), else its Blender backend family, else `null` (unknown).
  */
 export function cardBrand(card: Pick<CardEntry, 'vendor_id' | 'backend'>): string | null {

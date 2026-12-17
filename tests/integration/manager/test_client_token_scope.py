@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-What a Blender client token may do (Blender add-on BA-MGR-5, -6; chunk 1
+What a Blender client token may do (Blender add-on BA-MGR-5, -6;
 integration test 3).
 
 A real token of the admin, sent as ``Authorization: Bearer``, through the

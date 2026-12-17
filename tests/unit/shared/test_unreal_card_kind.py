@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``shared.unreal.card_kind`` (Unreal per-machine memory test D1, FR-MT-K-1).
+``shared.unreal.card_kind`` (Unreal per-machine memory test FR-MT-K-1).
 
 - ``card_kind``: ``vvvv:dddd:rrrr`` in four lower-case hex digits each;
   ``None`` when the vendor or device id is missing or not an integer PCI id

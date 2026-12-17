@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Delete a version with its files (Unreal sequence rendering FR-SS-7, D22).
+Delete a version with its files (Unreal sequence rendering FR-SS-7).
 
 One transaction: the version's Job rows are locked (``SELECT ... FOR
 UPDATE``, ascending id), then the submission (``lock_parent``).  A job
@@ -15,7 +15,7 @@ and stay.  After commit the storage folder
 :mod:`.media_remove` (unresolved path, parent checked, a link removed as a
 link only, #393) and the project manifest is refreshed, even when the
 folder cannot be removed yet; such a folder is removed at the next server
-start (:func:`remove_orphan_folders`, from the D16 start hook).  A work-queue task
+start (:func:`remove_orphan_folders`, from the start hook).  A work-queue task
 for a deleted version finds no row and does nothing.
 """
 

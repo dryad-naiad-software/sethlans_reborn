@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Body and answer of ``POST /api/jobs/{id}/memory-report/`` (Unreal
-per-machine memory test D3, D6, D9, FR-MT-S-3).
+per-machine memory test, FR-MT-S-3).
 
 Strict JSON, every key required (``null`` where allowed):
 
 * ``measurement_id`` -- the result the job's gate used (positive int);
-* ``card_kind`` -- the D1 kind of the card the job ran on;
+* ``card_kind`` -- the card kind of the card the job ran on;
 * ``card_key`` -- that card's key ``pci:dddd:bb:dd.f``;
 * ``driver_version`` -- null or ``[0-9A-Za-z.\\-]{1,40}``; UE's ``Unknown`` is null;
 * ``spilled`` -- true, false or null (no reading, Linux);
@@ -19,7 +19,7 @@ Strict JSON, every key required (``null`` where allowed):
   the warm-up only has it false and null spill figures; a ``null`` ``spilled`` after a render launch
   means the machine could not check for spill.
 
-The answer is ``{"result": <pair state>}`` with D2's state names
+The answer is ``{"result": <pair state>}`` with the state names
 (``unreal_machine.PAIR_STATES``, ``MachineStateEnum``; ``SpillCauseEnum``
 for the cause, both pinned in ``drf_config``).
 """
@@ -47,7 +47,7 @@ class MemoryReportRequestSerializer(serializers.Serializer):
     card_key = StrictCharField(max_length=20, help_text="The key of the card the job ran on, pci:dddd:bb:dd.f.")
     driver_version = DriverVersionField()
     spilled = StrictBooleanField(
-        allow_null=True, help_text="The job spilled into shared memory (D9); null when not measurable.")
+        allow_null=True, help_text="The job spilled into shared memory; null when not measurable.")
     spill_cause = serializers.ChoiceField(
         choices=SPILL_CAUSES, allow_null=True, help_text="self or contention; null unless spilled is true.")
     shared_peak_mb = StrictIntegerField(

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Manager-owned card fields and their part of the heartbeat answer
-(worker card selection D24, FR-CR-4).
+(worker card selection, FR-CR-4).
 
 ``sync`` runs once per heartbeat or registration, after the handler's own
 save (which never lists the manager-owned fields).  It reads the row

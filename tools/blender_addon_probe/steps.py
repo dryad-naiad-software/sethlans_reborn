@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The probe's steps for one Blender build (Blender add-on spec, chunk 0).
+"""The probe's steps for one Blender build.
 
 Each step starts Blender through ``blender_run`` (scratch user folders,
 ``--background --factory-startup``) and returns plain data for the report.

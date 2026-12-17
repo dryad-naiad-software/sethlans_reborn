@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``setup_mode.unattended``: ``run_manager --setup --answers`` (FR-SM-6, FR-UA-4, -5, -6, -7, owner decision
-2026-11-29 b). Every collaborator is mocked: the log set-up, the lock, the settings file, the answers
+``setup_mode.unattended``: ``run_manager --setup --answers`` (FR-SM-6, FR-UA-4, -5, -6, -7).
+Every collaborator is mocked: the log set-up, the lock, the settings file, the answers
 reader and loader, ``answers_used``, ``--setup-cards`` and ``submit.apply_answers``. The real process is
 in ``tests/integration/manager/setup_mode/test_setup_answers_integration.py``.
 """

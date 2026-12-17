@@ -12,7 +12,7 @@ thread starts (fetching is off), so "runner alive" is marked by replacing
 ``runner.is_alive``: the one thing outside the parts under test.
 
 Covers Blender sources BS-MGR-1, BS-MGR-5, BS-MGR-9..12, BS-MGR-15 and the
-202 ``retry_after`` hint (D10 sliding wait, BS-WK-10).
+202 ``retry_after`` hint (sliding wait, BS-WK-10).
 """
 
 from datetime import timedelta
@@ -125,7 +125,7 @@ class TestBlenderBuildEndpointsIntegration:
     ])
     def test_wanted_missing_build_gets_a_queued_row(self, worker_client, monkeypatch, alive, expected):
         """BS-MGR-5, BS-MGR-10: the request inserts only that row; 202 only while a runner can fetch it.
-        D10 sliding wait: queued with an idle runner hints 3 s in the body and ``Retry-After``; a 404 has
+        sliding wait: queued with an idle runner hints 3 s in the body and ``Retry-After``; a 404 has
         neither."""
         monkeypatch.setattr(runner, 'is_alive', lambda: alive)
         response = worker_client.get(META_URL)
@@ -151,7 +151,7 @@ class TestBlenderBuildEndpointsIntegration:
     ], ids=['due-wakes-once', 'not-due'])
     def test_a_due_failed_build_wakes_the_runner_once(
             self, worker_client, cache_root, runner_alive, monkeypatch, retry_in, expected, wakes):
-        """D10 sliding wait, BS-WK-10, BS-MGR-10: a FAILED build whose retry time has come answers queued
+        """sliding wait, BS-WK-10, BS-MGR-10: a FAILED build whose retry time has come answers queued
         and wakes the idle runner once however often it is asked; only the ask that woke it gets the short
         hint, the others 15 s. One not yet due answers 404 failed and wakes nothing."""
         row = _ready_row(cache_root, with_file=False)
@@ -167,7 +167,7 @@ class TestBlenderBuildEndpointsIntegration:
 
     def test_fetching_answer_carries_the_hint_in_body_and_header(
             self, worker_client, cache_root, runner_alive, monkeypatch):
-        """D10 sliding wait, BS-WK-10, BS-MGR-10: a FETCHING build answers 202 with ``retry_after`` from
+        """sliding wait, BS-WK-10, BS-MGR-10: a FETCHING build answers 202 with ``retry_after`` from
         the runner's recorded download (a quarter in 10 s: the remaining 30 s), and the ``Retry-After``
         header holds the same seconds."""
         row = _ready_row(cache_root, with_file=False)

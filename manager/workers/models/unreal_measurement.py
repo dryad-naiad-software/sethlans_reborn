@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-One record per Unreal pilot attempt (Unreal foundation FR-PM-1, D2).
+One record per Unreal pilot attempt (Unreal foundation FR-PM-1).
 
 A record is keyed by ``(asset, overrides_sha256, target_sha256)``: the
 asset (which carries the archive pins), the project's CVar-override hash
@@ -16,9 +16,9 @@ move to another project, FR-MR-11).  Rows are created only by
 ``pilot-result/`` action; no serializer writes them.  The state of a
 record and of a key is derived (``renderers/unreal_measured.py``).
 
-Per-machine memory test (D2, FR-MT-R-1): a record belongs to one worker
+Per-machine memory test (FR-MT-R-1): a record belongs to one worker
 and one card kind.  Exactly one record per (key, worker, card kind) is
-``current``; the flag is moved under the D15 locks when a new record of
+``current``; the flag is moved under the locks when a new record of
 the pair is created (no partial unique constraint: MySQL drops those).
 Records made before migration 0032 stay as history, never current.
 
@@ -35,7 +35,7 @@ from ..constants import UNREAL_GAME_OVERRIDES_CHOICES, UNREAL_TEXTURE_STREAMING_
 
 
 class MeasurementVerdict(models.TextChoices):
-    """A result's verdict (D2, D6); '' while testing or after a failed test."""
+    """A result's verdict; '' while testing or after a failed test."""
 
     NONE = '', 'None'
     FITS = 'fits', 'Fits'
@@ -114,7 +114,7 @@ class UnrealMeasurement(models.Model):
     ram_process_commit_peak_mb = models.IntegerField(null=True, blank=True)
     shared_machine = models.BooleanField(null=True, blank=True)
     measured_at = models.DateTimeField(null=True, blank=True)
-    # Per-machine result (D2, D3, D6, D8, D9; FR-MT-R-1).
+    # Per-machine result (FR-MT-R-1).
     card_kind = models.CharField(max_length=32, blank=True, default='')
     driver_version = models.CharField(max_length=64, blank=True, default='')
     verdict = models.CharField(max_length=16, blank=True, default='', choices=MeasurementVerdict.choices)

@@ -8,7 +8,7 @@ location", FR-UE-27 "Pilot CSV captures"; Dom R3-10).
 The capture lives in the farm profile's
 ``P\\Profile\\AppData\\Local\\UnrealEngine\\5.8\\Saved\\Profiling\\CSV\\``.
 
-**Location (chunk 7 integration requirement 14).** 5.8.4 logs the file
+**Location.** 5.8.4 logs the file
 name only when a capture ends normally: ``CsvProfiler.cpp:4533``
 ``"Capture Ended. Writing CSV to file : %ls"``. A capture that runs until
 UE exits (``-csvCaptureFrames=5000000``) is written during shutdown after
@@ -60,7 +60,7 @@ def csv_dir(profile) -> Path:
 
 
 def safe_csv_dir(profile) -> Optional[Path]:
-    """The CSV folder, or None unless ``P`` and every folder down to it is a real directory (review W3).
+    """The CSV folder, or None unless ``P`` and every folder down to it is a real directory.
 
     A junction anywhere on the chain (planted by project code running as the
     worker user) could otherwise make the worker read, or move, a file from

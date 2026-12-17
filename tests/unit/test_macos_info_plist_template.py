@@ -2,13 +2,13 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""The shipped macOS Info.plist agrees with ``launcher.spec`` (AC-21, OQ-10).
+"""The shipped macOS Info.plist agrees with ``launcher.spec`` (AC-21).
 
 ``packaging/macos/build_dmg.sh`` replaces the ``Contents/Info.plist`` that
 PyInstaller's ``BUNDLE`` writes with ``packaging/macos/Info.plist.template``.
 The template is what ships in the DMG; the spec's ``info_plist`` only reaches
 the raw ``dist/Sethlans.app``. When the owner decided the launcher app is
-menu-bar only (chunk 7 Q2: ``LSUIElement`` True, no Dock tile), only the spec
+menu-bar only (``LSUIElement`` True, no Dock tile), only the spec
 changed at first, so the DMG kept the Dock tile. These tests keep the two
 files from drifting apart again.
 
@@ -58,7 +58,7 @@ def spec_literals(bundle_call: ast.Call) -> dict:
 
 
 def test_template_is_menu_bar_only(template: dict) -> None:
-    """Owner decision (chunk 7 Q2), AC-21/OQ-10: the shipped app has ``LSUIElement`` True,
+    """AC-21: the shipped app has ``LSUIElement`` True,
     so the launcher shows no Dock tile."""
     assert template["LSUIElement"] is True
 

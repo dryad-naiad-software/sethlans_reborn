@@ -23,7 +23,7 @@ class CvarOverridesField(serializers.JSONField):
 
 @extend_schema_field({'type': 'object', 'nullable': True, 'additionalProperties': {'type': 'integer'}})
 class SoundOffsetsField(serializers.JSONField):
-    """``unreal_sound_offsets`` (sequence D18): checked by ``validate_sound_offsets``."""
+    """``unreal_sound_offsets``: checked by ``validate_sound_offsets``."""
 
     def to_internal_value(self, data):
         value = super().to_internal_value(data)

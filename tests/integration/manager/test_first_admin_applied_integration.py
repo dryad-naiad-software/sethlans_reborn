@@ -57,7 +57,7 @@ def _removal_fails(section, ini_path):
 
 class TestFirstAdminAppliedIntegration:
     def test_leftover_section_keeps_the_changed_password(self, ini, setup_hash, monkeypatch):
-        """W1 (chunk 3 review), FR-FS-1: a section whose removal failed is already_applied next time; no revert."""
+        """FR-FS-1: a section whose removal failed is already_applied next time; no revert."""
         finish_setup(ini, first_admin=first_admin(setup_hash, replace="true"))
         with monkeypatch.context() as patch:
             patch.setattr(settings_file, "remove_section", _removal_fails)

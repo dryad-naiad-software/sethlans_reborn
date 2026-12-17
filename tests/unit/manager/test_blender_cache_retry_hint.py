@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The 202 ``retry_after`` hint and the runner's in-memory fetch progress (D10 sliding wait, BS-WK-10).
+"""The 202 ``retry_after`` hint and the runner's in-memory fetch progress (sliding wait, BS-WK-10).
 
 ``retry_hint`` is pure (fixed clock values); ``progress`` is the module record with an injected clock.
 No database.
@@ -46,7 +46,7 @@ def _no_record():
     'queued-behind-another-download', 'queued-behind-another-check',
 ])
 def test_the_hint_follows_what_the_runner_is_doing(answer, record, woke, hint):
-    """D10 sliding wait, BS-WK-10: checking a file in place is short, a download is estimated from its
+    """BS-WK-10 sliding wait: checking a file in place is short, a download is estimated from its
     progress, the ask that woke an idle runner is short (it claims the row at once), a queued row behind
     another fetch waits for it, and anything not known (no record, no bytes or no total, an idle runner
     this ask did not wake) is the middle value 15 s."""
@@ -59,13 +59,13 @@ def test_the_hint_follows_what_the_runner_is_doing(answer, record, woke, hint):
     (50, 100, 20.5, 21),
 ], ids=['slow-download-clamped-to-60', 'nearly-done-clamped-to-2', 'remaining-rounded-up'])
 def test_a_download_estimate_is_rounded_up_and_clamped(done, total, elapsed, hint):
-    """D10 sliding wait: remaining = (total - done) * elapsed / done, rounded up to whole seconds, 2-60."""
+    """Sliding wait: remaining = (total - done) * elapsed / done, rounded up to whole seconds, 2-60."""
     record = _fp(DOWNLOADING, done=done, total=total, started=NOW - elapsed)
     assert retry_hint.retry_after_seconds('fetching', PK, record, NOW) == hint
 
 
 def test_the_record_follows_one_fetch_and_each_download_attempt():
-    """D10 sliding wait: the runner records the phase; a download callback with 0 bytes starts a new
+    """Sliding wait: the runner records the phase; a download callback with 0 bytes starts a new
     attempt (a source fallback restarts the clock); clearing another row's fetch leaves the record."""
     clock = iter([1.0, 2.0, 3.0, 4.0])
     progress.begin(PK, CHECKING, clock=lambda: next(clock))
@@ -85,7 +85,7 @@ def test_the_record_follows_one_fetch_and_each_download_attempt():
 
 
 def test_an_idle_runner_is_woken_once_per_row_per_round(mocker):
-    """D10 sliding wait, BS-WK-10: asks for a row wake an idle runner once (only that call reports it);
+    """BS-WK-10 sliding wait: asks for a row wake an idle runner once (only that call reports it);
     a fetching runner is not woken; the start of the next round forgets the wakes, so a row whose claim
     failed is woken for again."""
     runner.reset_for_tests()

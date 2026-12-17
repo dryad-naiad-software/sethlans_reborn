@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Startup recovery wiring (Unreal foundation FR-PA-18, FR-UE-23, FR-UE-27;
-chunk 7 integration requirements 1 and 5).
+Startup recovery wiring (Unreal foundation FR-PA-18, FR-UE-23, FR-UE-27).
 
 ``run_once()`` is called by ``capabilities.startup()`` (reached from the
 agent's startup hook ``unreal_bridge.startup()``, before the first poll),

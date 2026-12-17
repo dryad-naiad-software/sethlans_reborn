@@ -5,7 +5,7 @@
 Which Blender builds the manager keeps, and the row writes outside a fetch (BS-MGR-3a..5, BS-MGR-9).
 
 Wanted = {``resolved_version`` of every supported series} x {every non-empty
-``Worker.blender_platform``} (BS-MGR-4, D7). :func:`reconcile` changes rows
+``Worker.blender_platform``} (BS-MGR-4). :func:`reconcile` changes rows
 only, never files: it inserts a ``QUEUED`` row for each wanted build without
 one and deletes the rows no longer wanted. The runner's sweep then removes
 the files no row names (BS-MGR-8).

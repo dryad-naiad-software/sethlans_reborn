@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The sound offset of one audio run (sequence rendering D23, D24, FR-SA-10):
+The sound offset of one audio run (FR-SA-10):
 where the rendered ``.wav`` lines up with the mix of the sequence's raw
 sound sources. Pure stdlib (``math.sumprod``); no numpy.
 
@@ -28,7 +28,7 @@ edge of the +-64 window (the coarse lag missed the true one, which lies outside
 it). ``lag_samples`` is the ``L`` for which
 rendered sample ``p`` holds mix sample ``p + L`` (positive: the sound leads).
 
-**The run** (D24): a shot is confident when it is not ambiguous and its
+**The run**: a shot is confident when it is not ambiguous and its
 sample-stage peak is at least 0.80. ``measured`` needs 3 confident shots
 (or, when fewer than 3 shots could be correlated and none was left out,
 every one of them confident with a peak of at least 0.90) and at least 75 %
@@ -65,7 +65,7 @@ def _offset(status, reason, rows=(), offset=None, counts=(0, 0), unsupported=0, 
 
 
 def unavailable(reason, unsupported=0, export_s=None, correlate_s=None):
-    """D24: nothing could be compared."""
+    """Nothing could be compared."""
     return _offset(sr.UNAVAILABLE, reason, unsupported=unsupported, export_s=export_s, correlate_s=correlate_s)
 
 
@@ -150,7 +150,7 @@ def _dbfs(values):
 
 
 def _decide(rows, few):
-    """``(status, reason, offset, (confident, agreeing))`` by D24."""
+    """``(status, reason, offset, (confident, agreeing))`` by the offset rules."""
     confident = [row for row in rows if sr.confident(row)]
     if not confident:
         median, agreeing = None, []

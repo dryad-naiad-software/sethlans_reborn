@@ -57,7 +57,7 @@ def test_an_unreadable_blend_is_an_error_reply(tmp_path):
 
 
 def test_an_os_error_reports_no_local_path(tmp_path):
-    """Security review W1: an OSError's text holds the manager's path; the reply gives the reason only."""
+    """Security review: an OSError's text holds the manager's path; the reply gives the reason only."""
     path = tmp_path / 'secret-folder' / 'scene.blend'
     code, reply = _run({'path': str(path), 'kind': 'blend', 'blend_path': 'scene.blend'})
     assert code == child.EXIT_FAILED

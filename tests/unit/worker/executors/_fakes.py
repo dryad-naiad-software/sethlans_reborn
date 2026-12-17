@@ -2,9 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared fakes for the executor-interface tests (Unreal foundation chunk 3).
+Shared fakes for the executor-interface tests (Unreal foundation).
 
-The real Unreal executor lands in chunk 7. ``FakeUnrealExecutor`` has the
+The real Unreal executor is tested elsewhere. ``FakeUnrealExecutor`` has the
 shape the spec gives it: ``capacity_mode='unreal_card'``, a
 ``BoundedSemaphore(1)`` token acquired non-blocking in ``try_reserve``,
 and a ``try_reserve`` that rejects unless its card may be held (check 0,
@@ -136,7 +136,7 @@ def unreal_job(job_id=201, **extra):
     return job
 
 
-def reset_chunk3_state():
+def reset_executor_state():
     """Clear module state the pre-existing conftests do not know about."""
     with job_processor._active_jobs_lock:
         job_processor._unfinished_job_ids.clear()

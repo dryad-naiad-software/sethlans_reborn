@@ -45,7 +45,7 @@ the output upload's ``MAX_UPLOAD_SIZE``) plus 2 MiB of headroom for
 the output upload's thumbnail (up to 1 MiB) and the multipart
 envelope, so a file the serializer accepts is not refused here.
 
-The Unreal sequence classes (spec D21) join the table with their
+The Unreal sequence classes join the table with their
 endpoints: ``FRAME_BODY_LIMIT`` is one frame of up to 512 MiB (a large
 EXR), ``SOUND_BODY_LIMIT`` one ``.wav`` of up to 4 GiB (a 32-bit RIFF
 size), each plus the same 2 MiB headroom; ``RESULT_BODY_LIMIT`` (1 MiB)
@@ -74,7 +74,7 @@ UPLOAD_HEADROOM = 2 * MIB
 UPLOAD_BODY_LIMIT = UPLOAD_FILE_CAP + UPLOAD_HEADROOM
 SMALL_BODY_LIMIT = 128 * 1024
 
-# Unreal sequence classes (spec D21); the file caps are the views' own.
+# Unreal sequence classes; the file caps are the views' own.
 FRAME_FILE_CAP = 512 * MIB
 FRAME_BODY_LIMIT = FRAME_FILE_CAP + UPLOAD_HEADROOM
 SOUND_FILE_CAP = 4 * GIB
@@ -142,7 +142,7 @@ def check_disjoint(classes) -> None:
 
 UPLOAD_CLASS = BodyClass('upload', UPLOAD_BODY_LIMIT, UPLOAD_PATHS)
 
-# D21's classes.
+# The Unreal sequence classes.
 FRAME_PATHS = (
     '/api/jobs/*/frames/',
 )

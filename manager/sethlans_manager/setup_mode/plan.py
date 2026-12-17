@@ -6,7 +6,7 @@ The checked answers (:class:`Plan`) and how they become ``sethlans.ini``.
 
 :func:`write_settings` is one read-modify-write of the settings file under
 its lock (``shared.settings_file.update_settings``: owner-only, atomic
-replace), done last, after every check (D9). It sets ``[setup]``,
+replace), done last, after every check. It sets ``[setup]``,
 ``[paths]``, ``[server] host/port``, replaces ``[database]`` (keeping
 ``conn_max_age``) and sets or removes ``[first_admin]``. Every other
 section and key is kept. The admin password is in it only as a hash.

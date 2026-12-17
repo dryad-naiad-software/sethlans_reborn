@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The RAM gate, reserver check 9a (render per card D9, FR-PC-RAM-4..6; AC-5, AC-8): never applied to a
+The RAM gate, reserver check 9a (render per card FR-PC-RAM-4..6; AC-5, AC-8): never applied to a
 job alone; with another job running the physical and the commit check each decline with their
 message, a failed or stale figure fails closed, both checks exactly met admit; a just-claimed
 Blender job counts ``ram_blender_mb`` for 300 s; a cold slot's need includes the warm-up.

@@ -75,7 +75,7 @@ class SequenceControlMixin:
                    responses=_responses('SequenceRerender', dict(_STATE, requeued=serializers.IntegerField()), 404, 409))
     @action(detail=True, methods=['post'], url_path=r'shots/(?P<index>[0-9]{1,6})/rerender')
     def rerender(self, request, pk=None, index=None):
-        """Render a failed or canceled shot again (FR-SS-5, Q9).
+        """Render a failed or canceled shot again (FR-SS-5).
 
         Returns 200 ``{"status", "requeued"}``; 404 for an unknown version or
         shot; 409 for a canceled version or a shot that did not fail.

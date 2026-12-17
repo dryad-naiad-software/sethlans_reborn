@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Worker-initiated release of a job, and the per-renderer worker PATCH
-allowlist (Unreal foundation FR-RT-11, FR-RT-14, D4).
+allowlist (Unreal foundation FR-RT-11, FR-RT-14).
 
 ``POST /api/jobs/{id}/release/`` returns a RENDERING job to the queue when
 its worker shuts down cleanly, cannot dispatch it, loses the Sethlans
@@ -126,7 +126,7 @@ class JobReleaseActionsMixin:
     )
     @action(detail=True, methods=['post'])
     def release(self, request, pk=None):
-        """Return the caller's RENDERING job to the queue (D4).
+        """Return the caller's RENDERING job to the queue.
 
         Returns:
             200 ``{"status": "QUEUED" | "ERROR", "auto_requeue_count": n}``;

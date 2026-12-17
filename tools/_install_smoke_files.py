@@ -10,7 +10,7 @@ folder, so it finds its settings folder the way an installed Sethlans
 does (``shared.settings_file.get_settings_dir``), and the answers file
 names that same folder as the data folder, as the setup form pre-fills
 it. A real install's folders must pass the owner-only and data-folder
-checks (chunk 8 carry-over); this is where the smoke proves it.
+checks; this is where the smoke proves it.
 
 Every port the launcher's children bind is a free one picked here and
 handed over the way the product reads it, so a Sethlans already running

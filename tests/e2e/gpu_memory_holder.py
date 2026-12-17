@@ -4,7 +4,7 @@
 
 """
 A stand-in "other program" on one graphics card (Windows only), for the
-real per-machine memory test E2E (owner decision Q10, band 2).
+real per-machine memory test E2E.
 
 Run as its own process, so the worker sees it as another program and never
 as a member of a job's Job Object::

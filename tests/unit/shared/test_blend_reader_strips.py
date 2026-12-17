@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Sequencer strips: their files join SC-RD-7's check (Blender scenes
-SC-RD-11, SC-RD-7, D8, test 5b).
+SC-RD-11, SC-RD-7, test 5b).
 
 ``s50v.zip`` and ``s45v.blend`` hold every strip kind, saved by Blender
 5.0 and 4.5. The other cases are hand-built in ``s45.blend``'s own DNA
@@ -37,7 +37,7 @@ S50V_PATHS = [
 
 @needs_zstd
 def test_s50v_strips_give_exactly_their_paths():
-    """SC-RD-11, D8, AC-11: every strip kind (two-level meta included), each file once.
+    """SC-RD-11, AC-11: every strip kind (two-level meta included), each file once.
 
     Sound, scene, clip, mask and effect strips give no path of their own; a
     movie clip and a movie strip of one file are one path (Blender review N1).
@@ -60,7 +60,7 @@ def test_s50v_reply_lists_the_missing_strip_files_and_checks_everything():
 
 @needs_zstd
 def test_s50v_cache_sequence_is_found_by_another_frame():
-    """SC-RD-7, D8, AC-11, #427: the real CacheFile is found by its frame rule, not only by its own file."""
+    """SC-RD-7, AC-11, #427: the real CacheFile is found by its frame rule, not only by its own file."""
     scene = read_zip_entry(SCENES / 's50v.zip', 's50v.blend')
     entries = [entry for entry in scene.entries if entry != 'cache/c_0001.abc']
     cache = [item for item in scene.paths if item.kind == 'cache']

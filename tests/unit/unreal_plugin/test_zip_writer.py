@@ -106,7 +106,7 @@ def test_a_highly_compressible_entry_restarts_stored(plugin, make, share, monkey
 
 
 def test_a_running_total_over_the_limit_stores_only_the_entries_over_it(plugin, make, share, monkeypatch):
-    """UP-ZIP-3 (v1.13): files each under 1 MiB pass the entry rule but not the total (limit lowered to 50, as above):
+    """UP-ZIP-3: files each under 1 MiB pass the entry rule but not the total (limit lowered to 50, as above):
     the restart stores the entries whose own ratio is over it and keeps the others deflated."""
     monkeypatch.setattr(plugin.core("zip_writer"), "TOTAL_RATIO_LIMIT", 50)
     files = {f"Content/z{n}.bin": b"\0" * (300 * 1024) for n in range(5)}
@@ -246,7 +246,7 @@ def test_the_share_folder_and_the_upload_name_are_checked(plugin, make, share, t
 
 @pytest.mark.parametrize("stem", ["a/b", r"a\b", "", "CON", "a.", "x~1", "a:b"])
 def test_a_stem_that_cannot_be_a_file_name_is_refused_before_the_target_is_opened(plugin, tmp_path, share, stem):
-    """UP-ZIP-3 (v1.12): a slash, a backslash or a name the farm refuses; nothing is made on the share."""
+    """UP-ZIP-3: a slash, a backslash or a name the farm refuses; nothing is made on the share."""
     walk = plugin.core("project_walk").walk(str(tmp_path))
     with pytest.raises(plugin.core("errors").AddonError, match="cannot be used in the zip's file name"):
         plugin.core("zip_writer").write(walk, str(share), "sethlans-uploads", stem)
@@ -254,7 +254,7 @@ def test_a_stem_that_cannot_be_a_file_name_is_refused_before_the_target_is_opene
 
 
 def test_a_failing_on_part_leaves_no_part_behind(plugin, make, share):
-    """UP-ZIP-3 (v1.12): ``on_part`` runs where the handle is closed again, so its failure removes the ``.part``
+    """UP-ZIP-3: ``on_part`` runs where the handle is closed again, so its failure removes the ``.part``
     (a Windows share would keep an open one)."""
     def boom(path):
         raise RuntimeError("status file")
@@ -265,7 +265,7 @@ def test_a_failing_on_part_leaves_no_part_behind(plugin, make, share):
 
 
 def test_a_file_replaced_by_another_one_after_the_walk_fails_the_send(plugin, make, share, monkeypatch):
-    """UP-ZIP-3 (v1.12): the walk's ``st_dev``/``st_ino`` are compared with the opened file; a replacement of the same
+    """UP-ZIP-3: the walk's ``st_dev``/``st_ino`` are compared with the opened file; a replacement of the same
     size and time (a swapped link target, a saved-over file) counts as a changed file."""
     module = plugin.core("zip_writer")
     real = module._Pass.copy

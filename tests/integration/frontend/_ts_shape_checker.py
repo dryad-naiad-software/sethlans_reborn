@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Check a JSON value against a hand-written TypeScript shape (Unreal
-sequence chunk 8 contract tests).
+sequence contract tests).
 
 The TS source is read as text: ``export interface X { ... }`` (generic
 ``Page<T>`` included) and ``export type X = ...;`` aliases.  A value

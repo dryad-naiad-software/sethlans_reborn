@@ -37,7 +37,7 @@ def _count(client, url, params=None):
 
 @pytest.fixture
 def machine(worker_with_token):
-    """One eligible machine with one card kind (per-machine D5): ``(worker, client)``."""
+    """One eligible machine with one card kind: ``(worker, client)``."""
     worker, client = worker_with_token
     ready_worker(worker)
     return worker, client
@@ -136,7 +136,7 @@ class TestQueryCounts:
         assert len(resp.data) == 6 and many == few
 
     def test_job_list_adds_no_query_for_the_results(self, admin_client, asset, machine):
-        """Per-machine FR-MT-T-3: a worker's list reads its results in one query per response."""
+        """FR-MT-T-3: a worker's list reads its results in one query per response."""
         _worker, client = machine
         created_job(admin_client, asset, name='Job0')
         measure(record_of(pilots()[0]))

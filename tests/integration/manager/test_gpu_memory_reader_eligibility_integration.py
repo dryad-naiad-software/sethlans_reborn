@@ -7,7 +7,7 @@ Integration tests: which heartbeats make a worker eligible for pilots
 
 Every reading goes through the real ``/api/heartbeat/``; eligibility is then
 checked on both the worker's poll and its claim of the pilot.  Per machine
-(per-machine memory test D5, D14) a pilot is created only for a worker
+(per-machine memory test) a pilot is created only for a worker
 with a live card reading and a ticked card of a known kind.
 """
 

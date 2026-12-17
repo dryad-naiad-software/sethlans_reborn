@@ -12,7 +12,7 @@ negative current frame; no camera (``ReadNotes.no_camera``, Blender's own
 rule, see ``scene.SceneReader.no_camera``); missing external files;
 external files the kept budget or the strip caps left unchecked (SC-RD-11);
 settings the budget left unread. The 2.7x engines map to Eevee and give
-no engine warning (D10).
+no engine warning.
 """
 from dataclasses import dataclass
 from typing import List, Optional

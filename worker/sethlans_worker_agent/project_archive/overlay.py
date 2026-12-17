@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Overlay staging and its pin (Unreal foundation FR-PA-2, FR-PA-12, D3).
+Overlay staging and its pin (Unreal foundation FR-PA-2, FR-PA-12).
 
 ``stage_overlay(source, dest_dir, pin, abort, ...)``:
 
@@ -59,7 +59,7 @@ def default_share_validator(path) -> str:
 
 
 def default_digest(root: Path) -> str:
-    from shared.unreal.overlay_digest import compute_overlay_digest  # chunk 2 (FR-MU-5)
+    from shared.unreal.overlay_digest import compute_overlay_digest  # FR-MU-5
     return compute_overlay_digest(Path(root)).digest
 
 

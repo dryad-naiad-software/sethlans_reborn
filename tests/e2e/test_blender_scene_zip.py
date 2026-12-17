@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-E2E tests of Blender zip scenes (Blender scenes spec, chunk 5: tests 28 and 29).
+E2E tests of Blender zip scenes (Blender scenes spec: tests 28 and 29).
 
 A real manager, worker and Blender (CPU). The worker's Blender builds a
 scene whose plane is textured from ``//textures/red.png``; the zip of

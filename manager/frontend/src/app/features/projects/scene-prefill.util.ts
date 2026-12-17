@@ -4,7 +4,7 @@
 
 /**
  * The create form's scene prefill and its "only changed values" diff
- * (Blender scenes SC-FM-2..5, owner decision D2).
+ * (Blender scenes SC-FM-2..5).
  *
  * With scene values (`scene_info` of a `ready` asset) the form opens with
  * the scene's own settings, and a samples or resolution key goes into

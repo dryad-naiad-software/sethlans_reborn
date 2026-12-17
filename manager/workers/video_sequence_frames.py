@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Frames as ffmpeg input for the sequence builds (Unreal sequence rendering
-FR-SV-3, D13), never copied.
+FR-SV-3), never copied.
 
 A shot's stored frames are named ``<frame, 7 digits>.<ext>`` in their shot
 folder, so ffmpeg reads them in place with a ``%07d`` pattern and the shot's

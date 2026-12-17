@@ -104,20 +104,20 @@ def test_packages_are_found_by_folded_name_and_either_extension(run):
 
 
 def test_text_assets_count_as_packages(run):
-    """UP-ZIP-5 (v1.12): ``.utxtmap`` and ``.utxt`` are the text forms of ``.umap`` and ``.uasset``."""
+    """UP-ZIP-5: ``.utxtmap`` and ``.utxt`` are the text forms of ``.umap`` and ``.uasset``."""
     names = ["Shot/Shot.uproject", "Shot/Content/Maps/Main.utxtmap", "Shot/Content/Seq/S0.utxt", "Shot/Content/Presets/P.utxt"]
     assert [item.code for item in run(names).findings] == ["UP-PF-N2"]
 
 
 def test_a_file_that_is_not_the_one_checked_inside_the_share_is_e11(plugin, share, run, monkeypatch):
-    """UP-PF-E11 (v1.12): after the open, the file must be the one at the real path checked inside the share
+    """UP-PF-E11: after the open, the file must be the one at the real path checked inside the share
     (``samestat``); a swap in between is refused."""
     monkeypatch.setattr(os.path, "samestat", lambda a, b: False)
     assert [item.code for item in run().findings] == ["UP-PF-E11"]
 
 
 def test_anything_but_a_regular_file_is_refused_before_it_is_opened(plugin, share, monkeypatch):
-    """UP-ZIP-5 (v1.12): the ``lstat`` decides (a FIFO would block the open); here a folder named like a zip."""
+    """UP-ZIP-5: the ``lstat`` decides (a FIFO would block the open); here a folder named like a zip."""
     (share / "x.zip").mkdir()
     monkeypatch.setattr(os, "open", lambda *a, **k: pytest.fail("opened"))
     found = _codes(plugin.core("zip_check").check(str(share / "x.zip"), str(share), "Shot", []))["UP-ZIP-E7"]

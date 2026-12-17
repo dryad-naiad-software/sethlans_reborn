@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``cards.remote`` and ``cards.store`` against the chunk 10 concurrency review (FR-CM-1, FR-CM-5, FR-CM-7, D16).
+``cards.remote`` and ``cards.store`` against the concurrency review (FR-CM-1, FR-CM-5, FR-CM-7).
 
 1. The switch is re-checked under the section lock: turned off during the request's probe, the change is
    refused ``not_allowed`` and nothing is saved (``store.save(manager_request=True)`` -> ``ManagerChangesOff``).

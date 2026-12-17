@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-An audio job's output and log checks (sequence rendering FR-SA-5, D14, U-4).
+An audio job's output and log checks (sequence rendering FR-SA-5, U-4).
 
 * ``collect(output_dir)``: exactly one ``.wav``, directly in ``output/``,
   and no image or video file; the folder is walked without following links

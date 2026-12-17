@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The manager's cache of Blender builds for its workers (roadmap theme F, D7).
+The manager's cache of Blender builds for its workers.
 
 The manager keeps one official archive of each supported Blender version for
 each platform its workers run on, and serves it to enrolled workers

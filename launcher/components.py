@@ -144,7 +144,7 @@ def start_manager(stderr_path: Path) -> subprocess.Popen:
 
 
 def start_worker(stderr_path: Path) -> subprocess.Popen:
-    """``run_worker`` with the embedded web UI on (FR-10, D4), its stderr in ``stderr_path`` (#489)."""
+    """``run_worker`` with the embedded web UI on (FR-10), its stderr in ``stderr_path`` (#489)."""
     return start_component("worker", extra_env={WORKER_UI_ENV: "true"}, stderr_path=stderr_path)
 
 

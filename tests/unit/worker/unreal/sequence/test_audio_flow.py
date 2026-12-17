@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``AudioFlow``, an audio job's UE phases, against a fake phase runner that writes what UE would: the prep result,
-the render's ``.wav`` and log, and the export step's sources and manifest (sequence rendering FR-SA-2..10, D14,
-D23, D24, AC-16, AC-46): the measured offset, the ``.wav`` checks, the fault lines, and an export that fails or
+the render's ``.wav`` and log, and the export step's sources and manifest (sequence rendering FR-SA-2..10,
+AC-16, AC-46): the measured offset, the ``.wav`` checks, the fault lines, and an export that fails or
 returns something invalid, which never fails the job.
 """
 import json

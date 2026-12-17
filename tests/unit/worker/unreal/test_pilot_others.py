@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Other programs' use of the pilot's card (Unreal per-machine memory test, owner decision Q10; D9's ``others``).
+Other programs' use of the pilot's card (Unreal per-machine memory test).
 
 ``others_rise(runs)``: the largest ``max_others[gpu] - run.pre[gpu]`` over every sampled launch (prep, warm-up,
 render) with its phase; ``None`` when no launch has both a pre-launch reading and per-process samples.
@@ -32,7 +32,7 @@ from tests.unit.worker.unreal.test_job_flow_card import BUSY, IDLE, IDLE_KEY, ME
 from tests.unit.worker.unreal.test_pilot_flow_failure import LINE, failing_flow, launch
 
 MARGIN = 512
-FULL = 30324                      # floor(32607 * 0.93): the card's usable line, D6's saturated sample
+FULL = 30324                      # floor(32607 * 0.93): the card's usable line, the saturated sample
 LOGGER = pilot_flow.__name__
 
 
@@ -162,7 +162,7 @@ class TestCheckOthers:
 
     @pytest.mark.parametrize('spill', [0, 1, 256, 65536])
     def test_the_spill_margin_plays_no_part(self, monkeypatch, spill):
-        """``unreal.spill_margin_mb`` stays D9's spill margin; the pilot reads its own setting."""
+        """``unreal.spill_margin_mb`` stays the spill margin; the pilot reads its own setting."""
         monkeypatch.setattr(config_unreal, 'SPILL_MARGIN_MB', spill)
         assert pilot_flow.check_others(flow_stub(), [run('render', {0: 400}, {0: 400 + 300}, used=FULL)]) is None
         with pytest.raises(LocalConflict):

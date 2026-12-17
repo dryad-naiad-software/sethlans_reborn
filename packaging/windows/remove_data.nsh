@@ -40,7 +40,7 @@ Function un.RemoveDataPageLeave
 FunctionEnd
 
 ; Remove the Sethlans settings and data of the account running the
-; uninstaller (FR-IN-5, owner decisions 2a and 3a), through the installed
+; uninstaller (FR-IN-5), through the installed
 ; launcher, so it runs while bin\ is still there. A refused or partial
 ; removal is reported here but does not fail the uninstall.
 Function un.RemoveSethlansData

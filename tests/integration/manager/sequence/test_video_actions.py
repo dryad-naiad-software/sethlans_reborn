@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for the build actions and the task's claim (Unreal
-sequence spec FR-SV-6, FR-SV-7, FR-SV-8, FR-SL-5, D16, D22, AC-18,
+sequence spec FR-SV-6, FR-SV-7, FR-SV-8, FR-SL-5, AC-18,
 AC-35).
 
 Covers: ``retry-video/`` resets failed builds, reopens a finished version

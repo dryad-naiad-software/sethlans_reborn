@@ -2,11 +2,11 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The one validation of the setup answers (D10, FR-WZ-5).
+The one validation of the setup answers (FR-WZ-5).
 
 :func:`validate` checks every section, tests the database (FR-WZ-7),
 reads its admin accounts read-only (FR-WZ-11) and hashes the admin
-password (D6). It writes nothing; the data folder is only checked here
+password. It writes nothing; the data folder is only checked here
 and is created by ``shared.data_folder.prepare_data_root`` at apply time,
 which runs the same checks again.
 

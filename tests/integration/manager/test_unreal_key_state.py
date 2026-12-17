@@ -4,7 +4,7 @@
 """
 Integration tests: the farm-wide key state on a table of current record
 states, and the strategy hooks (Unreal foundation FR-PM-1, FR-PM-2 steps
-1-4, FR-MR-8, FR-T-4; per-machine memory test D2: only current records
+1-4, FR-MR-8, FR-T-4; per-machine memory test: only current records
 of a (worker, card kind) pair count).
 """
 

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Probe step ``ui``: the items background mode cannot answer (chunk 0, items 6, 10, 15).
+"""Probe step ``ui``: the items background mode cannot answer.
 
 Runs with a window, by hand on a desktop, never in CI::
 

@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for the chunk 5 review items on the manager side (Unreal
-sequence spec FR-SA-6, FR-SA-11, D24).
+Unit tests for the review items on the manager side (Unreal
+sequence spec FR-SA-6, FR-SA-11).
 
 Covers: a shot's ``lag_samples`` is bounded to 20 s of samples, so a huge
 value is a 400 and never an ``OverflowError``; the OpenAPI enums of

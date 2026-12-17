@@ -4,7 +4,7 @@
 
 """
 Real render-per-card E2E on a machine with two graphics cards of one brand
-(Unreal render per card, chunk 8, AC-E1, AC-E3, AC-E4, AC-E6, AC-E7, AC-E9).
+(Unreal render per card, AC-E1, AC-E3, AC-E4, AC-E6, AC-E7, AC-E9).
 
 One sequence version of two shots of the PoC sequence at 1280x720, PNG, no
 sound and no videos, planned into three pieces. The shots job reads the
@@ -17,7 +17,7 @@ three pieces queued.
 
 The pilot runs alone because the pieces are held until it has measured.
 Beside another render a job is admitted only when its RAM and commit need
-fit above the reserves (FR-PC-RAM-4, D9). A pair fits on a 64 GB machine
+fit above the reserves (FR-PC-RAM-4). A pair fits on a 64 GB machine
 with a 32 GB page file. With a smaller page file the second piece may be
 declined; the test then fails and quotes the worker's
 ``Skipping Unreal job`` lines.

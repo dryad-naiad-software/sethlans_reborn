@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 A stand-in for ``run_worker --setup-cards | --setup-discover | --setup-apply``
-in the setup page browser tests (setup-rebuild chunk 5).
+in the setup page browser tests.
 
 Usage: ``python _fake_worker_cli.py <folder> <command>`` with one JSON object
 on stdin, as setup mode's ``worker_cli`` runs the real program. ``<folder>``

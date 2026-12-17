@@ -144,7 +144,7 @@ class TestStillCurrent:
     @pytest.mark.parametrize('new_value', [fast_hash('another-password'), '{not json'], ids=['changed', 'unreadable'])
     def test_password_changed_or_unreadable_after_the_check_is_bad(self, page_password, worker_home, monkeypatch,
                                                                    cached, new_value):
-        """FR-SEC-8 step 4, chunk 4 review (concurrency): a right password whose stored hash was replaced (or the
+        """FR-SEC-8 step 4, concurrency review: a right password whose stored hash was replaced (or the
         file became unreadable) before the re-read is ``BAD``; the attempt stays forgiven (not a failure)."""
         real = auth.current_hash
         reads = []

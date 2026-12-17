@@ -2,9 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for ``cards.warnings`` (FR-CB-5, D21, D22, AC-38).
+Unit tests for ``cards.warnings`` (FR-CB-5, AC-38).
 
-Every row of the D22 table, the warning entry, and the log line an Eevee or
+Every row of the warning table, the warning entry, and the log line an Eevee or
 Workbench job start writes (once per job, never refused), also through
 ``render_script.generate_render_config_script``.
 """
@@ -34,8 +34,8 @@ def _two():
     return inv(xt_03(), xt_23())
 
 
-# (inventory, method, ticked, alerts, expected) for each row of the D22 table, in its order.
-D22_ROWS = [
+# (inventory, method, ticked, alerts, expected) for each row of the warning table, in its order.
+WARNING_ROWS = [
     ('no card', Inventory, 'gpu', [], [], False),
     ('1 card unticked, method CPU', _one, 'cpu', [], [], True),
     ('1 card ticked, method CPU', _one, 'cpu', [KEY_XT_03], [], True),
@@ -56,7 +56,8 @@ def _evaluated(make, method, ticked, alerts):
 
 class TestD22:
 
-    @pytest.mark.parametrize('name, make, method, ticked, alerts, expected', D22_ROWS, ids=[row[0] for row in D22_ROWS])
+    @pytest.mark.parametrize('name, make, method, ticked, alerts, expected', WARNING_ROWS,
+                             ids=[row[0] for row in WARNING_ROWS])
     def test_row(self, name, make, method, ticked, alerts, expected):
         inventory, result = _evaluated(make, method, ticked, alerts)
         warnings = card_warnings.build(inventory, result)

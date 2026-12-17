@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the R8 ``routing_note`` of Unreal jobs (Unreal foundation
-FR-RT-9, FR-T-3, AC-7).  Per-machine memory test D7: whether a render fits
+FR-RT-9, FR-T-3, AC-7).  Per-machine memory test: whether a render fits
 is each machine's own result, so the note no longer estimates a farm-wide
 memory need from card sizes (no 15% margin, no pool caps, no pilot minimum).
 FR-MT-U-2: the memory part follows the online machines' own pairs; an
@@ -57,7 +57,7 @@ def job(db):
                                                     'r.RayTracing.ResidentGeometryMemoryPoolSizeInMB': '2048'})
     job = Job.objects.create(name='NoteJob', asset=unreal_asset(project), output_file_pattern='//r/f.png',
                              render_settings=RENDER_SETTINGS, render_device='GPU')
-    # Per-machine D2: one (offline) machine's fits result measures the key.
+    # One (offline) machine's fits result measures the key.
     measure_key(job, peak_mb=PEAK_MB, worker=_worker('note-tester', caps(), online=False))
     return job
 
@@ -89,7 +89,7 @@ class TestMessages:
         assert _note(admin_client, job) == NO_REACH
 
     def test_small_cards_give_no_memory_note(self, admin_client, job):
-        """D7: no farm-wide estimate; the old peak + 15% rule refused these cards."""
+        """No farm-wide estimate; the old peak + 15% rule refused these cards."""
         set_share(SHARE)
         _worker('note-16', caps(), gpu_memory(16303))
         _worker('note-mixed', caps(), gpu_memory(16303, 12282))
@@ -113,7 +113,7 @@ class TestMessages:
         assert _note(admin_client, job) is None
 
     def test_a_pilot_has_no_memory_need(self, admin_client):
-        """S2, D7: the 12,478 MB pilot minimum is gone."""
+        """S2: the 12,478 MB pilot minimum is gone."""
         set_share(SHARE)
         job = Job.objects.create(name='NoteDefault', asset=unreal_asset(name='A2'), output_file_pattern='//r/f.png',
                                  unreal_kind='pilot')
@@ -130,7 +130,7 @@ def _without_total(memory, index):
 
 @pytest.mark.django_db
 class TestNoFarmMemoryEstimate:
-    """D7 replaces AC-25 / FR-GH-9's largest-card estimate: card sizes never make a note."""
+    """The machine's own result replaces AC-25 / FR-GH-9's largest-card estimate: card sizes never make a note."""
 
     @pytest.mark.parametrize('make_memory', [
         lambda: gpu_memory(12282, 32607), lambda: gpu_memory(8188, 12282), lambda: gpu_memory(16303),

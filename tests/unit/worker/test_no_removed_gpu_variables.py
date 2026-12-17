@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-AC-19: the four GPU variables replaced by the ``compute`` section (D10) are
+AC-19: the four GPU variables replaced by the ``compute`` section are
 used nowhere in ``worker/``, ``deploy/`` or ``tests/`` outside this file.
 
 ``worker/`` and ``tests/`` always exist. ``deploy/`` is scanned whenever it

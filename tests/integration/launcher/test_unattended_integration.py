@@ -95,7 +95,7 @@ def test_setup_only_saves_writes_the_result_and_starts_nothing(tmp_path, setting
     pytest.param(("--remove-data",), id="remove-data"),
 ])
 def test_refused_while_another_launcher_holds_the_lock(tmp_path, settings_dir, args):
-    """8b security W4, FR-UA-5, FR-IN-5: while a launcher holds this account's lock, neither
+    """Security, FR-UA-5, FR-IN-5: while a launcher holds this account's lock, neither
     unattended setup nor data removal runs: exit 2, nothing written or removed."""
     owner_only_acl.create_owner_only_dir(settings_dir)
     ini = settings_dir / "sethlans.ini"
@@ -115,7 +115,7 @@ def test_refused_while_another_launcher_holds_the_lock(tmp_path, settings_dir, a
 
 
 def test_remove_data_removes_the_sethlans_names_and_keeps_a_foreign_file(tmp_path, settings_dir):
-    """FR-IN-5, AC-18, owner decision 2a: in the default layout (data in the settings folder)
+    """FR-IN-5, AC-18: in the default layout (data in the settings folder)
     the Sethlans names go (the held lock file last), a foreign file and so the folder stay, and
     what stayed is listed on stdout and in the result file (8c review item 5)."""
     owner_only_acl.create_owner_only_dir(settings_dir)

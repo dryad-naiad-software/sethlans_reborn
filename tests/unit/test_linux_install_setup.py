@@ -80,7 +80,7 @@ def test_foreign_folder_is_refused(harness) -> None:
 
 @pytest.mark.parametrize("owner", ["1000 755", "0 775"], ids=["user-owned-parent", "group-writable-parent"])
 def test_prefix_not_under_root_only_folders_is_refused(harness, owner) -> None:
-    """FR-IN-3 (owner decision 2026-11-29 a): standard folders only; the prefix's nearest existing
+    """FR-IN-3: standard folders only; the prefix's nearest existing
     folder and every parent must be root's and writable by nobody else."""
     parent = harness.root / "parent"
     parent.mkdir()
@@ -91,7 +91,7 @@ def test_prefix_not_under_root_only_folders_is_refused(harness, owner) -> None:
 
 
 def test_default_prefix_is_accepted(harness) -> None:
-    """FR-IN-3 (owner decision 2026-11-29 a): the default /opt/sethlans under root-only folders installs."""
+    """FR-IN-3: the default /opt/sethlans under root-only folders installs."""
     run = harness.install()
     assert run.code == 0, run.stderr
     assert "INSTALL" in run.order() and "installed successfully to /opt/sethlans" in run.stdout

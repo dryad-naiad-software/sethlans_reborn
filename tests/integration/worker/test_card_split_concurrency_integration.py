@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-Concurrent split-mode reservations on cards from the saved choice (card selection, chunk 2).
+Concurrent split-mode reservations on cards from the saved choice (card selection).
 
 In the style of ``test_gpu_lock_concurrency.py``, but the capacity comes
 from the real choice path (``install_card_choice``: cards A and C ticked,

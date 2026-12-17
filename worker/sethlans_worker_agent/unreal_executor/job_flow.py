@@ -14,15 +14,15 @@ measurement step is ``pilot_flow.collect``: the card it rendered on must be
 in the gate's GPU memory reading, by card key (``pilot.check_card``,
 FR-GU-4); it is released when a warm-up or render log lacks UE's ``Chosen``
 adapter line (``require_adapter_lines``; normal jobs keep ``adapter_log``'s
-rule); it collects the CSV capture, computes its metrics and D6 verdict
+rule); it collects the CSV capture, computes its metrics and pilot verdict
 (``pilot.measure``) over **every** phase it ran and reads the driver version
 (per-machine memory test FR-MT-V-1). A pilot whose warm-up or render fails
 after a saturated sample reports ``does_not_fit`` instead of failing
-(``pilot_flow.after_failure``, D6; an ``IsolationFailure`` is raised again).
-Either way, other programs' use of the card (Q10, ``pilot_flow.check_others``) is
+(``pilot_flow.after_failure``; an ``IsolationFailure`` is raised again).
+Either way, other programs' use of the card (``pilot_flow.check_others``) is
 judged in three bands against ``unreal.pilot_others_margin_mb`` (default 512): a rise up to the margin leaves
 the result as measured; after a larger rise while the card stayed clear of full (no sample at its 93% line),
-the part of other programs' use the measurement does not already hold is added to the peak before D6's
+the part of other programs' use the measurement does not already hold is added to the peak before the
 verdict (``pilot_others``); a larger rise when the card came close to full releases the pilot
 with no verdict. ``result_peak_mb`` (set by ``job_run``) is the peak of the machine result the gate chose
 (FR-MT-G-4's summary).
@@ -33,9 +33,9 @@ Every launch goes through ``PhaseRunner.launch`` (pre-launch checks, Zen
 verification) and every command through the builders in ``command``. GPU
 memory is sampled on every warm-up and render launch (the prep only for a
 pilot): a cold warm-up can peak above the render, and a job's memory report
-counts its warm-up launches (per-machine memory test Q11, ``job_memory.job_peak_mb``). Each
+counts its warm-up launches (per-machine memory test, ``job_memory.job_peak_mb``). Each
 warm-up and render launch resolves its card's DXGI index afresh (``choose``,
-``adapter_choice.choose``; FR-CU-1), always the card of the first launch (D8).
+``adapter_choice.choose``; FR-CU-1), always the card of the first launch.
 The first launch asks for the gated card (``first_key``, FR-GU-10; ``None``
 with the override): it renders there or ``choose``'s ``LocalConflict`` releases it.
 """
@@ -84,7 +84,7 @@ class FlowResult:
     ram: Optional[dict] = None    # pilot: the body's RAM figures per phase (FR-PC-RAM-3); None when unknown
     ram_process_commit_peak_mb: Optional[int] = None
     driver_version: Optional[str] = None  # pilot: the render launch's driver version (FR-MT-V-1); None unknown
-    shared_peak_mb: Optional[int] = None  # pilot: its own largest shared usage over the render launch (D9)
+    shared_peak_mb: Optional[int] = None  # pilot: its own largest shared usage over the render launch
 
 
 class UeFlow:
@@ -144,7 +144,7 @@ class UeFlow:
             self.summary.warn(f"cvar_overridden={name}")
         for text in prep.warnings:
             self.summary.warn(text)
-        # What the render runs with (D23, FR-GC-5): shown only; the worker never changes it (FR-GC-6).
+        # What the render runs with (FR-GC-5): shown only; the worker never changes it (FR-GC-6).
         self.summary.update({'preset_kind': prep.preset_kind, 'game_overrides': prep.game_overrides,
                              'texture_streaming': prep.texture_streaming, 'queue': prep.queue_asset})
         if prep.game_overrides == 'implicit':
@@ -163,7 +163,7 @@ class UeFlow:
                                             job.log('warmup', attempt), job.warmup_params, params.merged)
         self.warmup_logs.append((self.choice.key, job.log('warmup', attempt)))
         run = self.runner.launch('warmup', attempt, launch, success_marker=WARMUP_SUCCESS, sample=True,
-                                 adapter=self.choice)  # Q11: a job's own warm-up peak feeds its memory report
+                                 adapter=self.choice)  # a job's own warm-up peak feeds its memory report
         self.warmup_s += run.outcome.wall_s
         self._note_quit(run, 'warmup')
         render_check.check_warmup(run.outcome)
@@ -227,7 +227,7 @@ class UeFlow:
         try:
             warmed = self._warm_if_needed(prep)
             run, check, before = self._render_with_retry(prep)
-        except JobFailure as failure:  # D6: a pilot that failed after a saturated sample does not fit (else re-raised)
+        except JobFailure as failure:  # a pilot that failed after a saturated sample does not fit (else re-raised)
             failed = FlowResult(prep=prep, render_s=self.render_s, prep_s=self.prep_s, warmup_s=self.warmup_s,
                                 warmup_ran=bool(self.warmup_logs), render_time_seconds=int(self.render_s),
                                 gate_reading=self.reading)

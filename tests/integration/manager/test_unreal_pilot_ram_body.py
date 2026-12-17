@@ -82,7 +82,7 @@ class TestStored:
         assert (record.ram, record.ram_process_commit_peak_mb) == (ram, 1)
 
     def test_ram_figures_are_not_bounded_by_the_card(self, pilot):
-        """gpu.total_mb is 32607; RAM commit above it is normal (D8)."""
+        """gpu.total_mb is 32607; RAM commit above it is normal."""
         big = {'ws_mb': MAX_PEAK_MB, 'commit_mb': MAX_PEAK_MB}
         ram = {'prep': dict(big), 'warmup': None, 'render': dict(big)}
         record = _stored(pilot, pilot_body(ram=ram, ram_process_commit_peak_mb=MAX_PEAK_MB))

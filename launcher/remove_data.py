@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``sethlans --remove-data [--remove-data-result <file>]``: remove this account's Sethlans data
-(FR-IN-5; owner decisions 2a and 3a).
+(FR-IN-5).
 
 Used by the uninstallers. :func:`run`:
 

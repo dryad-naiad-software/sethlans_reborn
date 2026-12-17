@@ -9,8 +9,8 @@ that does not resolve to a kept ``SC`` block, the first ``SC`` block. Each
 value is read by DNA name from the kept prefixes and is ``None`` when it is
 missing, unreadable or outside its range. Cycles' samples and feature set
 come from the ``cycles`` ID-property group (``samples``; square samples in
-old files, D7). The 2.7x engines ``BLENDER_RENDER`` and ``BLENDER_GAME``
-map to Eevee, as Blender 2.80+ switches them on load (D10).
+old files). The 2.7x engines ``BLENDER_RENDER`` and ``BLENDER_GAME``
+map to Eevee, as Blender 2.80+ switches them on load.
 
 ``no_camera`` follows Blender's render check (SC-RD-8): with no
 ``Scene.camera``, Blender takes a camera object from the view layer
@@ -38,7 +38,7 @@ ENGINE_CHOICES = {
     'BLENDER_EEVEE': 'BLENDER_EEVEE_NEXT',
     'BLENDER_EEVEE_NEXT': 'BLENDER_EEVEE_NEXT',
     'BLENDER_WORKBENCH': 'WORKBENCH',
-    'BLENDER_RENDER': 'BLENDER_EEVEE_NEXT',  # 2.7x; versioning_280.cc switches it to Eevee (D10)
+    'BLENDER_RENDER': 'BLENDER_EEVEE_NEXT',  # 2.7x; versioning_280.cc switches it to Eevee
     'BLENDER_GAME': 'BLENDER_EEVEE_NEXT',
 }
 

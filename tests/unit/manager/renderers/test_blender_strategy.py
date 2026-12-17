@@ -7,7 +7,7 @@ behavior (spec FR-MR-9, FR-T-4 "Blender strategy parity").
 
 The pre-change claim view's version check is reproduced below as an
 oracle; the strategy must give the same messages on a table of inputs.
-The poll filter is the exact-version rule of BS-MGR-15 (D12), which
+The poll filter is the exact-version rule of BS-MGR-15, which
 replaced the old series-level match so the poll agrees with the claim
 check.  Database-backed behavior (``prepare_project_create``, the poll
 view's queryset) is covered by the integration tests.
@@ -72,7 +72,7 @@ class TestPollExactVersion:
         (','.join(TWENTY), TWENTY),
     ], ids=['one', 'spaces-and-empties', 'twenty'])
     def test_matches_only_the_listed_exact_versions(self, blender, param, versions):
-        """BS-MGR-15 (D12): a poll matches a Blender job only by its exact X.Y.Z, never by series, so a
+        """BS-MGR-15: a poll matches a Blender job only by its exact X.Y.Z, never by series, so a
         worker reporting 4.5.8 is not offered a 4.5.9 job its claim would refuse."""
         assert blender.poll_q(_versions(param)) == _exact(versions)
 

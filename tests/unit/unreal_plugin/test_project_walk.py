@@ -75,7 +75,7 @@ def test_skipped_folders_and_the_lists_for_the_notes(plugin, project):
 
 
 def test_a_skipped_folder_that_is_a_link_is_skipped_not_refused(plugin, project, tmp_path):
-    """UP-ZIP-1 (v1.12): the skip names are tested before the link check, so an artist's ``Saved`` or ``Intermediate``
+    """UP-ZIP-1: the skip names are tested before the link check, so an artist's ``Saved`` or ``Intermediate``
     on another drive is listed as skipped, never entered and no E1; the same inside a plugin folder."""
     outside = tmp_path / "outside"
     _touch(outside, "big.bin")
@@ -89,7 +89,7 @@ def test_a_skipped_folder_that_is_a_link_is_skipped_not_refused(plugin, project,
 
 
 def test_plugin_folders_are_under_plugins_mods_and_the_given_roots(plugin, project):
-    """UP-ZIP-1 (v1.12): ``Intermediate`` and ``Saved`` of a plugin folder are skipped under ``Plugins/``, a top-level
+    """UP-ZIP-1: ``Intermediate`` and ``Saved`` of a plugin folder are skipped under ``Plugins/``, a top-level
     ``Mods/`` and each ``plugin_roots`` folder; elsewhere (and in a root not given) they are zipped."""
     for root in ("Plugins", "Mods", "Extra/Plugs", "Other"):
         _touch(project, root, "P", "P.uplugin")
@@ -108,7 +108,7 @@ def test_plugin_folders_are_under_plugins_mods_and_the_given_roots(plugin, proje
 
 
 def test_an_entry_carries_the_identity_of_the_walked_file(plugin, project):
-    """UP-ZIP-3 (v1.12): ``st_dev`` and ``st_ino`` from the walk's ``lstat``, for the writer's check after the open."""
+    """UP-ZIP-3: ``st_dev`` and ``st_ino`` from the walk's ``lstat``, for the writer's check after the open."""
     entry = plugin.core("project_walk").walk(str(project)).entries[0]
     info = os.stat(entry.path)
     assert (entry.st_dev, entry.st_ino) == (info.st_dev, info.st_ino) and entry.st_ino
@@ -164,7 +164,7 @@ def test_a_name_that_breaks_a_rule_is_listed_with_its_reason(plugin, project, na
 
 
 def test_a_backslash_in_a_name_is_e2(plugin, project):
-    """UP-ZIP-2 (E2, v1.13): the zip would read a backslash as a separator; ``name_ok`` refuses it on any OS."""
+    """UP-ZIP-2 (E2): the zip would read a backslash as a separator; ``name_ok`` refuses it on any OS."""
     module = plugin.core("project_walk")
     walker = module._Walker(str(project), False, None, ())
     assert walker.name_ok(r"Content/a\b") is False and walker.name_ok("Content/ab") is True
@@ -175,7 +175,7 @@ def test_a_backslash_in_a_name_is_e2(plugin, project):
 
 @POSIX_ONLY
 def test_a_file_with_a_backslash_in_its_name_is_listed(plugin, project):
-    """UP-ZIP-2 (E2, v1.13): on a file system that allows it, the walk lists the file and leaves it out."""
+    """UP-ZIP-2 (E2): on a file system that allows it, the walk lists the file and leaves it out."""
     _touch(project, "Content", "a" + chr(92) + "b.txt")
     walk = plugin.core("project_walk").walk(str(project))
     assert _codes(walk)["UP-ZIP-E2"].items == ("Content/a" + chr(92) + "b.txt: a backslash in the name",)

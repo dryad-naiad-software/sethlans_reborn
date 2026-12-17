@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-AC-E9 output checks of the per-machine memory test E2E (chunk 9), the same
+AC-E9 output checks of the per-machine memory test E2E, the same
 checks as the sequence E2E (``test_unreal_sequence``), as functions on a
 ``MachineTestFlow`` instance:
 

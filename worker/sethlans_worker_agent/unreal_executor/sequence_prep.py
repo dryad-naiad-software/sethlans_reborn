@@ -26,7 +26,7 @@ rendered range ``[start - lead, end + 1)``, the first kept frame (it must
 lie in a camera cut), the output format, the resolution, the draft and the
 names of the draft CVars the job sends. ``draft_conflicts`` checks the
 prep's untrusted ``draft_conflicts``: at most 16 names, each one of the
-draft CVars this job sent (D11, Security notes); anything else is
+draft CVars this job sent (Security notes); anything else is
 ``PrepError("Prep pass returned an invalid result (draft_conflicts).")``.
 
 An audio job (FR-SA-2, FR-SA-9): ``audio_params`` writes the
@@ -73,7 +73,7 @@ def range_params(params, output_dir, result_path, scripts_dir) -> Dict[str, Any]
 
 
 def draft_conflicts(data: Optional[dict], sent) -> Tuple[str, ...]:
-    """D11: the draft CVars the preset sets itself, as the names this job sent (``sent``: ``(name, value)``)."""
+    """The draft CVars the preset sets itself, as the names this job sent (``sent``: ``(name, value)``)."""
     raw = (data or {}).get('draft_conflicts', [])
     names = {name.casefold(): name for name, _value in sent}
     if not isinstance(raw, list) or len(raw) > MAX_DRAFT_CONFLICTS \

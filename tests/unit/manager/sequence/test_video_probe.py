@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for :mod:`workers.video_probe` (Unreal sequence spec D13, U-8).
+Unit tests for :mod:`workers.video_probe` (Unreal sequence spec U-8).
 
 Covers: the ``framecrc`` lines are read (timebase, packets, other streams
 and comments ignored); a joined MP4 or MOV passes only with the shots'

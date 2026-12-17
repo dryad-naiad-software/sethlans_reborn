@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A render or audio job's memory report (Unreal per-machine memory test D3,
-D6, D9, FR-MT-S-3, FR-MT-S-4).
+A render or audio job's memory report (Unreal per-machine memory test FR-MT-S-3, FR-MT-S-4).
 
 ``send(job_run)`` runs in ``job_run.JobRun.run`` after exit confirmation and
 ``finish``, **before** the delivery (the completion call: ``piece-result/``,
@@ -13,16 +12,16 @@ It sends once per job when the job is a ``render`` (not a pilot: its
 ``pilot-result/`` carries the figures) or ``audio`` job and at least one
 warm-up or render launch ran (``PhaseRunner.runs`` holds one; a job's
 warm-up launches are always sampled, so a cold warm-up that fails before
-any render launch still feeds D6, Q11; the spill fields are then null and
+any render launch still feeds the pilot verdict; the spill fields are then null and
 the driver comes from the warm-up log). The body
 (strict, the manager refuses any other key)::
 
     {"measurement_id": int,          # the result the gate used (GateResult.result)
      "card_kind": "vvvv:dddd:rrrr",  # the gated card's kind (GateResult.card_kind)
      "card_key": "pci:...",          # the held card the job rendered on (reservation.card_key)
-     "driver_version": str | null,   # the render launch's internal: driver; Unknown -> null (D3)
+     "driver_version": str | null,   # the render launch's internal: driver; Unknown -> null
      "render_launched": bool,        # UP-9: a render launch of the job started; false after a warm-up only
-     "spilled": bool | null,         # D9 over the render launches (spill.outcome)
+     "spilled": bool | null,         # spill check over the render launches (spill.outcome)
      "spill_cause": "self" | "contention" | null,  # null exactly when spilled is not true
      "shared_peak_mb": int | null,   # the job's own shared peak on its card, 0..MAX_PEAK_MB
      "job_peak_mb": int | null}      # the job's own dedicated peak on its card, 1..MAX_PEAK_MB
@@ -30,16 +29,16 @@ the driver comes from the warm-up log). The body
 ``job_peak_mb`` is the job's own Job Object processes' dedicated peak on its
 card over the whole of every warm-up and render launch, start-up spike
 included (``job_memory.job_peak_mb``; the pilot's result peak includes its
-start-up too; Q11: a cold warm-up can peak above the render, so D6's
+start-up too; a cold warm-up can peak above the render, so the verdict's
 feedback counts it), never the card's rise over its baseline: the rise counts other
-programs, and D6's feedback would turn a result ``does_not_fit`` for their
+programs, and the verdict's feedback would turn a result ``does_not_fit`` for their
 memory. 0 (nothing attributed to the job) is sent as null; other figures
 outside their range are sent as null (logged).
 
 The driver is read from the render launch's log (``pilot_flow.driver``,
 which also sets ``driver_version`` and ``driver_source`` in the summary);
 when it differs from the result's own driver (both known) the summary gets
-``driver_changed=1`` and an INFO line: the manager re-tests the machine (D3).
+``driver_changed=1`` and an INFO line: the manager re-tests the machine.
 
 Responses (``api_extras.report_memory``, the standard report retries; one
 attempt only on a shutdown, whose budget the retries would exceed): 200 ->
@@ -68,7 +67,7 @@ class ReportError(ValueError):
 
 
 def due(params, runner) -> bool:
-    """A render (not pilot) or audio job with at least one warm-up launch, or a render launch that started (Q11)."""
+    """A render (not pilot) or audio job with at least one warm-up launch, or a render launch that started."""
     if runner is None or not (params.kind == 'render' or params.is_audio):
         return False
     return (any(run.phase in job_memory.PEAK_PHASES for run in getattr(runner, 'runs', ()))
@@ -96,7 +95,7 @@ def _driver(job_run, runs) -> Optional[str]:
 
 
 def _note_driver(summary, result, driver: Optional[str], job_id) -> None:
-    """D3: a known launch driver that differs from the result's known driver; the manager re-tests."""
+    """A known launch driver that differs from the result's known driver; the manager re-tests."""
     changed = driver is not None and result.driver_version is not None and driver != result.driver_version
     summary.set('driver_changed', 1 if changed else 0)
     if changed:

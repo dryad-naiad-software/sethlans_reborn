@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The launcher loop from source, set up through its setup page, for the setup e2e tests
-(setup-rebuild chunk 10).
+The launcher loop from source, set up through its setup page, for the setup e2e tests.
 
 :class:`SetupRun` is the launcher loop harness
 (``tests/integration/launcher/_loop_harness.LoopRun``: the loop in this process with its real
@@ -12,10 +11,10 @@ children, free ports, the tray's markers) with the e2e environment:
 * every per-user location is under the test's folder (``scratch_home.apply``) and the settings
   folder is ``SETHLANS_SETTINGS_DIR``; no ``SETHLANS_MANAGER_DATA_DIR`` or
   ``SETHLANS_WORKER_DATA_DIR`` is set, so the data folder named in the setup form decides where
-  the database, media, logs and the worker's files go (FR-DF-3, D7);
+  the database, media, logs and the worker's files go (FR-DF-3);
 * one exception, from source only: a manager run from source keeps its TLS pair in
   ``<repo>/manager/tls`` (``tls_setup.get_tls_dir``). ``SETHLANS_TLS_DATA_DIR`` puts it where an
-  installed manager keeps it, ``<settings>/manager/tls`` (D7), so nothing is written into the
+  installed manager keeps it, ``<settings>/manager/tls``, so nothing is written into the
   checkout and every client here verifies the manager's certificate;
 * the worker claims at once (no idle detection) and heartbeats every 5 s.
 

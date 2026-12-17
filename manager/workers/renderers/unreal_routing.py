@@ -4,14 +4,14 @@
 """
 Unreal routing: the worker-poll filter, the claim check and the R8 routing
 note (Unreal foundation FR-RT-2..5, FR-RT-9, FR-MS-5; per-machine memory
-test FR-MT-T-1, FR-MT-U-2, D7).
+test FR-MT-T-1, FR-MT-U-2).
 
 A worker gets an Unreal job only when the job's exact engine build is one
 the worker reports as supported **and** the worker reports the manager's
 Sethlans share (``shares_match``) as reachable. The claim enforces this;
 the poll excludes what the claim would refuse and the manager can know,
 so the oldest Unreal job never blocks a worker's queue with a 409 on
-every cycle (D7 head-of-line).
+every cycle (head-of-line).
 """
 
 from django.db.models import Q
@@ -69,7 +69,7 @@ def unreal_poll_q(params, worker):
     follow ``unreal_machine.machine_poll_q`` (FR-MT-T-1): a worker gets
     render and audio jobs only of keys it has a ``fits`` result for, and
     only its own pilots; a worker without a live card reading gets only
-    ``shots`` jobs (D14).
+    ``shots`` jobs.
     """
     builds = parse_poll_builds(params)
     share = configured_share()
@@ -144,10 +144,10 @@ def unreal_routing_note(job, context):
 
 
 def _memory_note(job, cache):
-    """The key part: none for ``shots`` and pilots (no memory need, D7); the machines' states otherwise.
+    """The key part: none for ``shots`` and pilots (no memory need); the machines' states otherwise.
 
-    An audio job reads its submission's piece key (D10).  No farm-wide
-    memory estimate: whether a render fits is each machine's own result (D7).
+    An audio job reads its submission's piece key.  No farm-wide
+    memory estimate: whether a render fits is each machine's own result.
     """
     if job.unreal_kind == UnrealKind.PILOT or skips_measured_gate(job):
         return None

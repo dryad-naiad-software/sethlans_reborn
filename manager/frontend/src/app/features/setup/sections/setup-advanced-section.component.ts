@@ -18,7 +18,7 @@ const BIND_LABELS: Record<string, string> = {
   '127.0.0.1': '127.0.0.1 (this machine only)',
 };
 
-/** Advanced (OQ-9): bind address, port and database, collapsed, defaults filled in. */
+/** Advanced: bind address, port and database, collapsed, defaults filled in. */
 @Component({
   selector: 'app-setup-advanced-section',
   standalone: true,

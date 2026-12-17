@@ -5,7 +5,7 @@
 """Mode vocabulary shared by the launcher and the tray.
 
 The machine's mode is ``[setup] mode`` in ``sethlans.ini``: one of the
-D14 names ``manager``, ``manager_worker`` or ``worker``
+names ``manager``, ``manager_worker`` or ``worker``
 (``shared.settings_file.SETUP_MODES``). Launcher and tray code that
 branches on the mode goes through :func:`normalize_topology` (or the
 :func:`has_manager` / :func:`has_worker` predicates) instead of matching
@@ -35,7 +35,7 @@ _WORKER_BEARING = frozenset({TOPOLOGY_WORKER, TOPOLOGY_BOTH})
 
 
 def normalize_topology(value: object) -> Optional[str]:
-    """Return *value* when it is a D14 mode name, else ``None``.
+    """Return *value* when it is a mode name, else ``None``.
 
     Non-string input (``None``, numbers, dicts from a malformed file)
     yields ``None``; callers decide their own fallback.

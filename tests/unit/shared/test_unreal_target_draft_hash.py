@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests: ``shared.unreal.validation.target_sha256`` with the draft
-values (Unreal per-machine memory test OQ-1, FR-MT-R-3).
+values (Unreal per-machine memory test, FR-MT-R-3).
 
 - Without a draft (``None``, empty, or anything that is not an object)
   every key is unchanged: the literal

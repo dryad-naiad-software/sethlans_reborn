@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-From the saved card choice to the device entries a render enables (card selection, chunk 2).
+From the saved card choice to the device entries a render enables (card selection).
 
 Each job goes through the real worker path: ``get_and_claim_job`` polls a
 mocked manager, ``job_selection`` and ``job_claim`` reserve a slot on the

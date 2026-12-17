@@ -149,12 +149,12 @@ REMOVED_MESSAGE = TAKEN_BACK_REMOVED
 
 @receiver(pre_delete, sender=Worker)
 def cancel_targeted_pilots(sender, instance, **kwargs):
-    """Per-machine memory test D4: cancel the deleted worker's open targeted pilots.
+    """Per-machine memory test: cancel the deleted worker's open targeted pilots.
 
     ``Job.target_worker`` is SET_NULL so the pilots and their records stay
     as history; an open pilot without a target could never be claimed, and
     the worker's results stop being current (with ``worker`` NULL they must
-    not keep counting).  Locks first, in D15 order, before the delete's own
+    not keep counting).  Locks first, in lock order, before the delete's own
     SET_NULL updates reach these rows: the worker's Job rows (target or
     assignee) by pk, then the Worker row, then its records by pk.
     Queryset ``update()`` for the cancels; the requeue of a job still

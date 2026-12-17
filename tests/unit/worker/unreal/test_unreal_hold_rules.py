@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The per-card hold in the worker's loop (render per card FR-PC-CAP-3, -5, -6, FR-PC-SEL-4 Blender loop, D15).
+The per-card hold in the worker's loop (render per card FR-PC-CAP-3, -5, -6, FR-PC-SEL-4 Blender loop).
 
 - The poll asks for Unreal jobs while an Unreal card is free, a Blender GPU
   job running or not; not while none is free, a Blender CPU job runs or a
@@ -11,7 +11,7 @@ The per-card hold in the worker's loop (render per card FR-PC-CAP-3, -5, -6, FR-
   ``exclusive`` any more.
 - A rebuild waits while an Unreal job holds a card the new profile drops,
   swaps when it keeps it, and no longer waits for Unreal jobs as such.
-- The Blender card-stop loop never stops an Unreal job (D19).
+- The Blender card-stop loop never stops an Unreal job.
 """
 import dataclasses
 
@@ -130,7 +130,7 @@ def _without(prof, index):
 class TestRebuild:
 
     def test_an_unreal_job_on_a_card_the_new_profile_drops_does_not_block(self):
-        """D19: Blender lost the card, Unreal keeps rendering on it; the swap goes ahead and the hold stays."""
+        """Blender lost the card, Unreal keeps rendering on it; the swap goes ahead and the hold stays."""
         cap = install_capacity(gpu_slot_count=2, cpu_slot_count=1)
         cap.reserve_unreal_card(7, key(1))
         rebuild.request_rebuild()
@@ -168,7 +168,7 @@ class TestRebuild:
         assert cap.try_rebuild(_without(cap.profile, 1), rebuild.generation()) == rebuild.SWAPPED
 
     def test_step_builds_the_profile_while_an_unreal_job_runs(self, monkeypatch):
-        """D15: the rebuild no longer waits for Unreal jobs to end; it uses the OS probe only."""
+        """The rebuild no longer waits for Unreal jobs to end; it uses the OS probe only."""
         cap = install_capacity(gpu_slot_count=2, cpu_slot_count=1)
         cap.reserve_unreal_card(7, key(0))
         new = _without(cap.profile, 1)

@@ -5,7 +5,7 @@
 Frontend-backend contract tests for the loopback-only tray status
 endpoint ``GET /api/status/public/``.
 
-Per ``development/specs/tray-helper-unified.md`` FR-22 / FR-22a:
+Per FR-22 / FR-22a:
 
 * Served ONLY by the internal-origin Waitress loopback listener,
   which pins ``request.urlconf`` to

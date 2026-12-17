@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Unit tests for :mod:`launcher.run_launcher` (FR-LN-5, FR-LN-7, FR-UA-5, FR-UA-8, FR-IN-5, owner Q4, chunk 7 Q9)."""
+"""Unit tests for :mod:`launcher.run_launcher` (FR-LN-5, FR-LN-7, FR-UA-5, FR-UA-8, FR-IN-5)."""
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ def test_main_scrubs_before_the_first_spawn(boot, settings_dir):
 
 
 def test_reset_setup_while_running_is_refused_and_changes_nothing(boot, capsys):
-    """Owner Q4 (a): while Sethlans runs (the lock is held) --reset-setup refuses with
+    """While Sethlans runs (the lock is held) --reset-setup refuses with
     the tray hint and changes nothing."""
     boot.lock.return_value = None
 
@@ -88,7 +88,7 @@ def test_reset_setup_while_running_is_refused_and_changes_nothing(boot, capsys):
 
 
 def test_reset_setup_when_not_running_resets_then_starts(boot):
-    """Owner Q4 (a), FR-RS-1: not running, the flag is the confirmation: reset at once,
+    """FR-RS-1: not running, the flag is the confirmation: reset at once,
     then the launcher starts (into SETUP)."""
     order = []
     boot.reset.side_effect = lambda: order.append("reset")
@@ -118,7 +118,7 @@ def test_tray_starts_with_a_fresh_starting_state(boot, settings_dir):
 
 @pytest.mark.parametrize("system, tray", [("Linux", False), ("Windows", True), ("Darwin", True)])
 def test_only_headless_linux_runs_without_a_tray(boot, mocker, caplog, system, tray):
-    """Chunk 7 Q9 (headless Linux): with no display the launcher carries on without a tray,
+    """Headless Linux: with no display the launcher carries on without a tray,
     with one clear log line, and the loop gets no tray; Windows and macOS start it as before."""
     boot.headless.return_value = True
     mocker.patch.object(run_launcher.platform, "system", return_value=system)

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-Shared plumbing for the card-choice integration tests (card selection, chunk 2).
+Shared plumbing for the card-choice integration tests (card selection).
 
 Unlike ``_capacity_harness.install_fake_capacity``, which hands
 ``init_capacity`` a ready-made card selection, ``install_card_choice`` runs
@@ -72,7 +72,7 @@ def install_card_choice(mocker, *, method, gpu_mode='split', ticked=(), present=
     probe = mocker.patch.object(os_probe, 'probe', return_value=os_cards)
     mocker.patch.object(startup_log, 'cached_blender_list', return_value=([dict(r) for r in BLENDER_LIST], '4.5.1'))
     real_build = inventory.build
-    # Join as on Windows and Linux on every CI runner (macOS has its own one-card rule, D9).
+    # Join as on Windows and Linux on every CI runner (macOS has its own one-card rule).
     mocker.patch.object(inventory, 'build', side_effect=lambda os_list, blender_list, version=None, **_kw:
                         real_build(os_list, blender_list, version, platform_name='linux'))
     raw = {'method': method, 'gpu_mode': gpu_mode, 'cards': [saved_record(key) for key in ticked],

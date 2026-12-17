@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Edits on an audio job's duplicate of a preset (sequence rendering FR-SA-2, D5b, D7, U-4).
+"""Edits on an audio job's duplicate of a preset (sequence rendering FR-SA-2, U-4).
 
 Runs in UE 5.8's embedded Python, loaded by the prep script from one fixed
 file (``importlib.util.spec_from_file_location``, never through
@@ -16,13 +16,13 @@ sets ``Sequencer.Audio.UsePlayUntilFinished`` or ``Sequencer.Audio.UseRepeating`
 itself (console variable setting or Set Console Variable node) is refused, as
 the sound export reads them before the render and cannot see that value.
 
-1. **Outputs** (D7): every image and video output is disabled and the sound
+1. **Outputs**: every image and video output is disabled and the sound
    output kept, writing the farm's file name format. Legacy: the wave output
    is added when missing (enabled), its own file name override cleared so the
    output setting's farm format applies. Graph: the preset's one audio output
    node (an enabled one preferred) is enabled; none, or more than one that
    could render, fails with fixed text.
-2. **Output settings** (D5b), as on every farm duplicate.
+2. **Output settings**, as on every farm duplicate.
 3. **Size**: 128x72; the render pass is kept (MRG writes no ``.wav``
    without image data reaching its outputs).
 4. **Temporal samples 2** (1 drifts about a frame per shot): legacy on the
@@ -52,7 +52,7 @@ class AudioEditsError(RuntimeError):
 
 
 def _audio_node(nodes):
-    """D7: the preset's one audio output node, an enabled one preferred; none, or several that could render, fail."""
+    """The preset's one audio output node, an enabled one preferred; none, or several that could render, fail."""
     found = [n for n in nodes if isinstance(n, unreal.MovieGraphAudioOutputNode)]
     enabled = [n for n in found if not n.is_disabled()]
     if not found:

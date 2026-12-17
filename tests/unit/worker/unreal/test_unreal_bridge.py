@@ -6,7 +6,7 @@
 FR-WX-1, FR-WX-12, NF-6; FR-T-5 "Bridge" and "Import isolation"; AC-29).
 
 The registration/heartbeat half of FR-WX-12 needs the ``system_monitor``
-payload wiring (FR-WD-8, spec chunk 4) and is tested there.
+payload wiring (FR-WD-8) and is tested there.
 """
 import pytest
 

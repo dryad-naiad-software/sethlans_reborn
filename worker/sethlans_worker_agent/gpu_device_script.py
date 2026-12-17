@@ -19,7 +19,7 @@ detected cards that are not in use (``ignored``, FR-CB-2), and in Blender
 - matches every job card to exactly one device entry by backend and PCI
   address (FR-CB-4, B2), not by the full id, so another Blender version's
   name for the card still finds it; a Metal card is the only ``METAL``
-  entry (D9, B3); no entry, or two, fails the job;
+  entry (B3); no entry, or two, fails the job;
 - isolated mode (one job card): switches exactly that entry on; combined
   mode: every card in use must have exactly one entry of the chosen
   backend, and those are switched on; every other entry, and every entry

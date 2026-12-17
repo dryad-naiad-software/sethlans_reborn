@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The scene cache against a real HTTPS "manager" on loopback (Blender scenes SC-WK-3, SC-WK-4, D3;
+The scene cache against a real HTTPS "manager" on loopback (Blender scenes SC-WK-3, SC-WK-4;
 tests 23 and 24).
 
 The real download (``fetch.make_fetch``) runs on its own pinned session; the cache, the read-only
@@ -90,7 +90,7 @@ def test_a_linked_file_cannot_be_opened_for_writing(tmp_path, manager):
 
 
 def test_a_changed_blend_is_downloaded_again_before_the_next_job(tmp_path, manager):
-    """D3, AC-6: a byte changed with its time reset is caught by the next job's hash against the pin."""
+    """AC-6: a byte changed with its time reset is caught by the next job's hash against the pin."""
     server, sc = manager(BLEND), make_scene_cache(tmp_path)
     pin = _job(sc, server, BLEND, 'blend').sha256
     rewrite_keeping_stat(sc.archive.entry_dir(pin) / 'tree' / 'scene.blend', b'Z')
@@ -101,7 +101,7 @@ def test_a_changed_blend_is_downloaded_again_before_the_next_job(tmp_path, manag
 
 
 def test_a_changed_zip_is_caught_at_the_first_job_after_a_start(tmp_path, manager):
-    """D3, AC-6a: within one run the stat walk cannot see it (the accepted limit); after a start it is caught."""
+    """AC-6a: within one run the stat walk cannot see it (the accepted limit); after a start it is caught."""
     server, sc = manager(ZIP), make_scene_cache(tmp_path)
     pin = _job(sc, server, ZIP, 'zip').sha256
     rewrite_keeping_stat(sc.archive.entry_dir(pin) / 'tree' / 'shot' / 'tex' / 'red.png', b'Z')

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``UnrealExecutor.try_reserve`` (Unreal foundation FR-UE-1, FR-UE-21,
-FR-UE-26 check 6a, FR-UE-27 check 6b; Conc R2-M2, chunk 3 L2 contract).
+FR-UE-26 check 6a, FR-UE-27 check 6b; Conc R2-M2).
 
 Checks, in order; the first failure returns ``None`` (the job is skipped,
 not claimed):
@@ -26,8 +26,8 @@ not claimed):
    a pilot on the first free card of its card kind (no memory need, a
    reading that measures card memory), a render or audio job on the first
    free card whose kind has this machine's result and where that result's
-   peak fits under the 93% line (per-machine memory test D7, FR-MT-G-2,
-   ``vram_gate_check``; render per card D4, FR-PC-SEL-1;
+   peak fits under the 93% line (FR-MT-G-2,
+   ``vram_gate_check``, FR-PC-SEL-1;
    ``reserve_card.free_now``);
 6a. the slot's farm Zen port is free or held by a farm zenserver;
 6b. the latest known-folder check passed within ``check_6b_max_age_s()``;
@@ -38,25 +38,25 @@ not claimed):
    pilot's card must have a card key (FR-GU-10). The reservation keeps that
    gate: the job's first launch is asked for its card (``gate.card_key``);
    the gate also carries the card's kind, its ``used`` and its result.
-9a. the RAM gate (``reserve_local.ram_gate``, render per card D9,
+9a. the RAM gate (``reserve_local.ram_gate``,
    FR-PC-RAM-4, -6): the job's physical and commit need (from the gate's
-   result, per-machine memory test D11), checked only while another job runs
+   result), checked only while another job runs
    on the machine.
 
-A ``shots`` job (sequence rendering D3, FR-SD-3) skips only the memory gate
+A ``shots`` job (FR-SD-3) skips only the memory gate
 (steps 6 and 9: no reading is needed); every other check runs.
 
 The reservation's ``card_key`` is the card ``job_claim`` holds and the
-first launch is asked for (``reserve_card.choose``, render per card D4,
-D14, FR-PC-CAP-3); a job with no free card it fits is declined, so the
+first launch is asked for (``reserve_card.choose``,
+FR-PC-CAP-3); a job with no free card it fits is declined, so the
 claim walk moves on. The hold, taken under ``WorkerCapacity._lock`` after this
 returns, is the final check.
 
-**No resource is held when this returns None or raises** (chunk 3 L2): the
+**No resource is held when this returns None or raises**: the
 slot is given back on every such path. The reservation's release gives it
 back; a retained reservation keeps it until restart.
 
-Each reservation has a ``claim_id`` (uuid4 hex, D16) and is registered, as the
+Each reservation has a ``claim_id`` (uuid4 hex) and is registered, as the
 last step, in the RAM ledger (``ReserveDeps.ram``) with the need check 9a
 worked out (FR-PC-RAM-5) and in the disk ledger (``ReserveDeps.disk``) with a
 need of 0 (FR-PC-DSK-1), then marked *starting* in the start-up watch
@@ -107,8 +107,8 @@ class ReserveDeps:
     clock: Callable[[], float] = time.monotonic
     card_keys: Optional[Callable[[], tuple]] = None  # the Unreal cards in use (C-27 b); None: not checked
     ram: Optional[ram_ledger.RamLedger] = None  # production: ram_ledger.ledger; None: a ledger of this Reserver
-    capacity: Optional[Callable[[], object]] = None  # the WorkerCapacity (free keys, D14); None: not checked
-    d8_key: Optional[Callable[[], Optional[str]]] = None  # D8's Unreal card now (override, D14)
+    capacity: Optional[Callable[[], object]] = None  # the WorkerCapacity (free keys); None: not checked
+    card_order_key: Optional[Callable[[], Optional[str]]] = None  # the Unreal card (card order) now (override)
     disk: Optional[disk_ledger.DiskLedger] = None  # production: disk_ledger.ledger; None: one of this Reserver
     entry_dir: Optional[Callable[[str], Optional[Path]]] = None  # the archive's cache entry (warm-up marker)
     ram_readers: Optional[reserve_local.RamReaders] = None  # None: psutil and GetPerformanceInfo
@@ -191,7 +191,7 @@ class Reserver:
         return True
 
     def _fresh_gate(self, params, card_keys: tuple):
-        if params.is_shots:  # D3: no memory gate, no reading, no card choice; the card keys are still held
+        if params.is_shots:  # no memory gate, no reading, no card choice; the card keys are still held
             return vram_gate_check.evaluate(params, None)
         sampler = self.deps.sampler()
         if sampler is None:

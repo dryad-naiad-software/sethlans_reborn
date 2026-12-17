@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``run_worker.py --setup-cards`` as its own process (setup-rebuild FR-WK-1, chunk 4 "card probe outside a running worker").
+``run_worker.py --setup-cards`` as its own process (setup FR-WK-1, "card probe outside a running worker").
 
 Real parts: the worker program's argument dispatch, stdin and stdout, the
 OS card probe of this machine and the worker log, in a child with a scratch

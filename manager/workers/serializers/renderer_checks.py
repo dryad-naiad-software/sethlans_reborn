@@ -78,7 +78,7 @@ def _asset_errors(instance, attrs):
 
 
 def _pilot_errors(instance, attrs):
-    """A manager-created job's target is fixed (FR-PM-9; sequence D12, FR-SW-2)."""
+    """A manager-created job's target is fixed (FR-PM-9, FR-SW-2)."""
     kind = 'piece' if is_piece(instance) else instance.unreal_kind
     article = 'An' if kind == UnrealKind.AUDIO else 'A'
     return {

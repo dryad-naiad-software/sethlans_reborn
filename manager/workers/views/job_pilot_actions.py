@@ -47,7 +47,7 @@ _ERROR = inline_serializer('PilotResultError', {'error': serializers.CharField()
 
 
 def refuse_pilot_done(job, data):
-    """Raise a 400 when a write would set a pilot, shots or audio job DONE (FR-RT-14, D12)."""
+    """Raise a 400 when a write would set a pilot, shots or audio job DONE (FR-RT-14)."""
     if (done_only_by_result(job) and hasattr(data, 'get')
             and data.get('status') == JobStatus.DONE):
         raise ValidationError({'detail': pilot_done_message(job)})

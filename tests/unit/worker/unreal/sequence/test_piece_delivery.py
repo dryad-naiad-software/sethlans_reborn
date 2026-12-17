@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A piece's delivery (sequence rendering FR-SW-10, FR-SS-4, D12): every kept frame to ``frames/`` from a checked
+A piece's delivery (sequence rendering FR-SW-10, FR-SS-4): every kept frame to ``frames/`` from a checked
 handle, deleted after a 2xx, then ``piece-result/``; 404/409 stop quietly, other 4xx fail the job, retries
 exhausted leave it for reconciliation. Also the two worker calls and their production wiring.
 """

@@ -10,9 +10,7 @@ Angular ``FFmpegStatusService`` expects — i.e. catches schema drift
 between ``manager/workers/serializers/ffmpeg_status.py`` and
 ``manager/frontend/src/app/core/services/ffmpeg-status.service.ts``.
 
-Spec: ``development/specs/wizard-ffmpeg-rewrite.md`` FR §83-95 (status
-API), FR §124-126 (frontend DTO is a single discriminated union),
-AC §463-469.
+Contract: the status API; the frontend DTO is a single discriminated union.
 
 Per-field type alignment, ``system-status.models.ts`` cross-validation,
 and worker-token contract live in

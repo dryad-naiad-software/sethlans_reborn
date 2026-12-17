@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Unit tests for :mod:`launcher.caddy_wiring` (D3, FR-LN-3, FR-SF-5)."""
+"""Unit tests for :mod:`launcher.caddy_wiring` (FR-LN-3, FR-SF-5)."""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ def caddy(monkeypatch, mocker, settings_dir, tmp_path):
 
 
 def test_start_then_same_port_is_a_no_op(caddy, tmp_path):
-    """D3: one Caddy for setup and the manager, on the manager's certificate;
+    """One Caddy for setup and the manager, on the manager's certificate;
     asking again for the same Caddyfile does not restart it."""
     fake, build = caddy
 
@@ -102,7 +102,7 @@ def test_start_then_same_port_is_a_no_op(caddy, tmp_path):
     pytest.param(8081, False, id="caddy-not-running"),
 ])
 def test_retarget_restarts_with_the_new_caddyfile(caddy, second_port, running):
-    """D3 / FR-LN-3: a changed port (or a Caddy that is not running) restarts
+    """FR-LN-3: a changed port (or a Caddy that is not running) restarts
     the same supervisor with the new kwargs."""
     fake, build = caddy
     caddy_wiring.start_or_retarget(8081)
@@ -116,7 +116,7 @@ def test_retarget_restarts_with_the_new_caddyfile(caddy, second_port, running):
 
 
 def test_failed_start_raises_and_the_next_call_tries_again(caddy):
-    """D3: a manager without its TLS listener is unreachable, so a failed
+    """A manager without its TLS listener is unreachable, so a failed
     start is raised, and is not remembered as running."""
     fake, _build = caddy
     fake.start.side_effect = RuntimeError("bind failed")
@@ -128,7 +128,7 @@ def test_failed_start_raises_and_the_next_call_tries_again(caddy):
 
 
 def test_stop_caddy_stops_and_unregisters(caddy):
-    """D3: worker-only mode stops the manager's Caddy; stopping twice is harmless."""
+    """Worker-only mode stops the manager's Caddy; stopping twice is harmless."""
     fake, _build = caddy
     caddy_wiring.start_or_retarget(8081)
 

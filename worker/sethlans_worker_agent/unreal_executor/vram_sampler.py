@@ -15,7 +15,7 @@ caller of the reader (a reader call can block without limit in a driver).
   thread for **one** sample and waits until ``deadline`` (absolute
   ``time.monotonic()``). The first sample that *started* at or after the
   request (``requested_at``, default now; startup passes the thread's
-  start) is final, even when it failed: at most one extra sample (D1).
+  start) is final, even when it failed: at most one extra sample.
 * ``never_succeeded()``: the thread was started or a sample completed,
   and no sample has produced a reading (F6: Unreal reported disabled).
 

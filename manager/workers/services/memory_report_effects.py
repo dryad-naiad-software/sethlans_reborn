@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The effects of an accepted memory report (Unreal per-machine memory test
-D2, D6, D9, FR-MT-S-3), called by ``memory_report`` with the Job, the
+FR-MT-S-3), called by ``memory_report`` with the Job, the
 caller's Worker row and the records locked.
 
-* :func:`feed_back` -- D6: the report's ``job_peak_mb`` raises the
+* :func:`feed_back` -- the report's ``job_peak_mb`` raises the
   record's ``job_peak_max_mb`` when larger; the record becomes
   ``does_not_fit`` on a ``self`` spill (``verdict_source='spill'``) or when
   ``result peak + baseline_used_mb > floor(total x 0.93)``
@@ -15,10 +15,10 @@ caller's Worker row and the records locked.
   record its current ``fits`` covering record becomes ``does_not_fit`` too.
 * :func:`adopt_driver` and :func:`mark_no_spill_check` -- UP-9: a reference-derived record adopts the first
   driver reported for it; ``spilled`` null after a render launch makes it ``retest_due``.
-* :func:`add_warning` -- D9: a piece's or audio job's spill adds one
+* :func:`add_warning` -- a piece's or audio job's spill adds one
   warning to its version (the submission row is locked here, after the
   records).
-* :func:`pair_state` -- the D2 state of the record's pair.
+* :func:`pair_state` -- the pair state of the record's pair.
 """
 
 import logging
@@ -46,12 +46,12 @@ _STILL_FITS = Q(current=True, verdict=FITS)
 
 
 def _result_peak(record):
-    """D2: ``max(peak_mb, job_peak_max_mb or 0)``."""
+    """``max(peak_mb, job_peak_max_mb or 0)``."""
     return max(record.peak_mb or 0, record.job_peak_max_mb or 0)
 
 
 def _over_line(peak, record):
-    """D6: the result peak plus the pilot's baseline is over the card's 93% line (unknown figures: no)."""
+    """The result peak plus the pilot's baseline is over the card's 93% line (unknown figures: no)."""
     total, baseline = record.gpu_total_mb, record.baseline_used_mb
     if not total or baseline is None:
         return False
@@ -67,7 +67,7 @@ def _mark_covering(covering, source, bound):
 
 
 def _updates(record, data):
-    """``(updates, source)``: the raised job peak and, past D6's line or on a ``self`` spill, the verdict."""
+    """``(updates, source)``: the raised job peak and, past the 93% line or on a ``self`` spill, the verdict."""
     job_peak = data['job_peak_mb']
     raised = record.job_peak_max_mb
     if job_peak is not None and job_peak > (raised or 0):
@@ -164,7 +164,7 @@ def add_warning(job, worker, data, record):
 
 
 def pair_state(record, worker):
-    """The D2 state of ``record``'s pair (its key, the caller, its kind) now; ``not_tried`` without one."""
+    """The pair state of ``record``'s pair (its key, the caller, its kind) now; ``not_tried`` without one."""
     state = current_records(record.asset_id, record.overrides_sha256, record.target_sha256).filter(
         worker_id=worker.pk, card_kind=record.card_kind,
     ).annotate(_pair_state=pair_state_case()).order_by('-pk').values_list('_pair_state', flat=True).first()

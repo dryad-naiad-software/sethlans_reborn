@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Constants of Unreal sequence rendering (spec FR-SD-1, FR-SQ, FR-SP, FR-SS,
-D8, D18, D20): statuses, the manager-only ``render_settings`` keys, limits,
+Constants of Unreal sequence rendering (spec FR-SD-1, FR-SQ, FR-SP, FR-SS):
+statuses, the manager-only ``render_settings`` keys, limits,
 the reserved job-name prefix and the manager-made job names.
 
 No model import here: ``models/jobs.py`` reads the key names.
@@ -62,7 +62,7 @@ FINAL_SEQUENCE_STATUSES = (
 
 SHOT_SOURCE_CHOICES = tuple((value, value) for value in SHOT_SOURCES)
 
-# Manager-only ``render_settings`` keys of pieces and pilots (D8, FR-SW-2).
+# Manager-only ``render_settings`` keys of pieces and pilots (FR-SW-2).
 RESOLUTION_KEY = 'unreal.resolution'
 SHOT_SET_KEY = 'unreal.shot_set_sha256'
 # One key for a piece's and an audio job's shots; the worker reads it from the shared module.
@@ -70,12 +70,12 @@ PIECE_SHOTS_KEY = RUN_SHOTS_KEY
 OUTPUT_SIZE_KEY = 'unreal.output_size'
 PILOT_FRAMES_KEY = 'unreal.pilot_frames'
 DRAFT_KEY = 'unreal.draft'
-# A pilot's card kind (per-machine memory test D4, FR-MT-R-5).
+# A pilot's card kind (per-machine memory test, FR-MT-R-5).
 CARD_KIND_KEY = 'unreal.card_kind'
 # Clients never send these (FR-SW-2); ``unreal.resolution`` is open to standalone jobs.
 MANAGER_ONLY_KEYS = (SHOT_SET_KEY, PIECE_SHOTS_KEY, OUTPUT_SIZE_KEY, PILOT_FRAMES_KEY, DRAFT_KEY, CARD_KIND_KEY)
 
-# Limits (FR-SQ-3, FR-SQ-5, FR-SP-7, FR-SR-1, FR-SS-1, D18).
+# Limits (FR-SQ-3, FR-SQ-5, FR-SP-7, FR-SR-1, FR-SS-1).
 MAX_SUBMISSION_SHOTS = 2_000
 MAX_PIECES = 10_000
 MAX_PILOT_FRAMES = 256
@@ -89,7 +89,7 @@ SOUND_OFFSET_MS_MAX = 10_000
 MAX_SOUND_OFFSETS = 64
 SUBMISSION_NAME_MAX = 80
 
-# D20: names of manager-created sequence jobs; reserved as ``sethlans-pilot-`` is.
+# Names of manager-created sequence jobs; reserved as ``sethlans-pilot-`` is.
 SEQUENCE_NAME_PREFIX = 'sethlans-seq-'
 SHOTS_JOB_PREFIX = f'{SEQUENCE_NAME_PREFIX}shots-'
 
@@ -99,7 +99,7 @@ SHOTS_JOB_DELETED = "The shots job was deleted."
 SHOTS_JOB_DONE_WITHOUT_RESULT = "The shots job finished without a result."
 SHOTS_JOB_FAILED = "The shots job failed."
 
-# FR-SA-11, D24: where a run's applied correction came from; the form flag's values (FR-SA-6).
+# FR-SA-11: where a run's applied correction came from; the form flag's values (FR-SA-6).
 SOUND_APPLIED_SOURCES = ('measured', 'override', 'none')
 SOUND_FLAG_VALUES = ('true', 'false')
 
@@ -110,15 +110,15 @@ SOUND_RENDER_CANCELED = SOUND_RENDER_PREFIX + "was canceled."
 
 
 def shots_job_name(discovery_id):
-    """D20: ``sethlans-seq-shots-<discovery id>`` (at most 40 characters)."""
+    """The name ``sethlans-seq-shots-<discovery id>`` (at most 40 characters)."""
     return f'{SHOTS_JOB_PREFIX}{discovery_id}'
 
 
 def piece_job_name(submission_id, number):
-    """D20: ``sethlans-seq-<submission id>-p<n>``, ``n`` from 1."""
+    """The name ``sethlans-seq-<submission id>-p<n>``, ``n`` from 1."""
     return f'{SEQUENCE_NAME_PREFIX}{submission_id}-p{number}'
 
 
 def audio_job_name(submission_id, number):
-    """D20: ``sethlans-seq-<submission id>-a<n>``, ``n`` from 1."""
+    """The name ``sethlans-seq-<submission id>-a<n>``, ``n`` from 1."""
     return f'{SEQUENCE_NAME_PREFIX}{submission_id}-a{number}'

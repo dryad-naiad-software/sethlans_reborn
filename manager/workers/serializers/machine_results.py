@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A job's ``unreal_machine_results`` (Unreal per-machine memory test D2,
-D10, D11, FR-MT-T-3).
+A job's ``unreal_machine_results`` (Unreal per-machine memory test
+FR-MT-T-3).
 
 For a worker-token request on an Unreal render or audio job: the
 caller's own current, not stale, valid (UP-7) ``fits`` records of the job's key (an
@@ -12,7 +12,7 @@ eligible for (at most four), as::
 
     [{"measurement_id", "card_kind", "peak_mb", "ram", "shared_peak_mb", "driver_version"}]
 
-``peak_mb`` is the result peak, ``max(peak_mb, job_peak_max_mb)`` (D2);
+``peak_mb`` is the result peak, ``max(peak_mb, job_peak_max_mb)``;
 ``driver_version`` is null when unknown.  ``[]`` when the caller has no
 fits result; null for other callers and for Blender, pilot and ``shots``
 jobs.

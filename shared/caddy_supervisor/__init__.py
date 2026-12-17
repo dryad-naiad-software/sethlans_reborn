@@ -17,8 +17,7 @@ and manager-specific templates live alongside their own code
 (``worker/sethlans_worker_agent/caddy_template.py`` and
 ``manager/sethlans_manager/caddy_template.py`` respectively).
 
-Supervision semantics mirror the canonical lifecycle table in
-``development/specs/waitress-migration-manager.md`` (see the
+Supervision semantics mirror the canonical lifecycle table of the Waitress migration (see the
 "Caddy crashes mid-operation" row):
 
 * Max 3 restart attempts with 1 s backoff between attempts.

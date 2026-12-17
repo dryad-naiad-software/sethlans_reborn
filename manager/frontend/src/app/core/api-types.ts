@@ -610,7 +610,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description HMAC-bootstrapped worker enrollment with a key proof (proof v2): the worker sends {hostname, nonce, proof, machine_id, name, issued_at} (and name_request_seq, token_proof when it has them), never the key.  See development/specs/worker-enrollment.md and development/specs/setup-rebuild.md FR-WK-8. */
+        /** @description HMAC-bootstrapped worker enrollment with a key proof (proof v2): the worker sends {hostname, nonce, proof, machine_id, name, issued_at} (and name_request_seq, token_proof when it has them), never the key (FR-WK-8). */
         post: operations["enroll_create"];
         delete?: never;
         options?: never;
@@ -1180,7 +1180,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Return the caller's RENDERING job to the queue (D4).
+         * @description Return the caller's RENDERING job to the queue.
          *
          *     Returns:
          *         200 ``{"status": "QUEUED" | "ERROR", "auto_requeue_count": n}``;
@@ -1652,18 +1652,23 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Create a new pilot for one measurement key of this project.
+         * @description Create a new pilot, or a result derived from a reference, for one measurement key.
+         *
+         *     Without ``remeasure`` the pairs that need a test are planned again (UP-5): one may get a
+         *     reference-derived record (UP-6) or wait for its vendor's lead test instead of a pilot; with
+         *     ``remeasure`` every named pair gets a pilot.
          *
          *     Body (optional): ``{"job_id": <int>, "remeasure": <bool>, "worker": <int>}``.
          *
          *     Returns:
-         *         201 ``{"pilot_job_id": n, "measurement_id": n}``; 400 for a bad
+         *         201 ``{"pilot_job_id": n or null, "measurement_id": n}`` (``pilot_job_id`` is
+         *         null for a reference-derived record); 400 for a bad
          *         body, a Blender project, a ``job_id`` that is not a normal
          *         Unreal job of this project or a ``worker`` that cannot test
          *         the key now; 403 for a non-admin or a worker; 404 for an
          *         unknown project; 409 when the key is pending, measured
-         *         (without ``remeasure``), every machine is at the open-test
-         *         limit, no held job needs one, or the project has no Unreal
+         *         (without ``remeasure``), every chosen pair waits for its vendor's lead
+         *         test, every machine is at the open-test limit, no held job needs one, or the project has no Unreal
          *         asset.
          */
         post: operations["projects_unreal_measurement_retry_create"];
@@ -2027,7 +2032,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * @description Render a failed or canceled shot again (FR-SS-5, Q9).
+         * @description Render a failed or canceled shot again (FR-SS-5).
          *
          *     Returns 200 ``{"status", "requeued"}``; 404 for an unknown version or
          *     shot; 409 for a canceled version or a shot that did not fail.
@@ -3121,7 +3126,7 @@ export interface components {
             driver_version: string | null;
             /** @description Why the memory test failed (failed only). */
             reason: string | null;
-            /** @description The result was derived from a covering result of the same machine (D8). */
+            /** @description The result was derived from a covering result of the same machine. */
             covered: boolean;
             /** @description Why a re-test is due: driver_changed, no_spill_check or job_failed; empty when none. */
             stale_reason: string;
@@ -3129,7 +3134,7 @@ export interface components {
             reference_name: string | null;
             /** @description A not-tried pair waiting for its vendor's lead test (UP-5): the lead worker's name. */
             waiting_for: string | null;
-            /** @description The result's RAM figures (Q8); null until measured and for not_tried. */
+            /** @description The result's RAM figures; null until measured and for not_tried. */
             ram: components["schemas"]["UnrealRam"] | null;
         };
         /**
@@ -3208,7 +3213,7 @@ export interface components {
             card_key: string;
             /** @description The chosen adapter's internal driver version from the Unreal log; null when unknown (Unreal's 'Unknown' counts as null). */
             driver_version: string | null;
-            /** @description The job spilled into shared memory (D9); null when not measurable. */
+            /** @description The job spilled into shared memory; null when not measurable. */
             spilled: boolean | null;
             /**
              * @description self or contention; null unless spilled is true.
@@ -3836,16 +3841,16 @@ export interface components {
             texture_streaming: components["schemas"]["UnrealTextureStreamingEnum"];
             ram: components["schemas"]["UnrealRam"] | null;
             ram_process_commit_peak_mb: number | null;
-            /** @description Another job held the worker at some moment of the pilot (D10). */
+            /** @description Another job held the worker at some moment of the pilot. */
             shared_machine: boolean;
             /** @description The card kind vvvv:dddd:rrrr (PCI vendor, device, revision or none). */
             card_kind: string;
             /** @description The chosen adapter's internal driver version from the Unreal log; null when unknown (Unreal's 'Unknown' counts as null). */
             driver_version: string | null;
             verdict: components["schemas"]["MeasurementVerdictEnum"];
-            /** @description Largest shared GPU memory of the pilot's processes on its card (D9). */
+            /** @description Largest shared GPU memory of the pilot's processes on its card. */
             shared_peak_mb: number | null;
-            /** @description peak_mb for does_not_fit (a lower bound of the need), null for fits (D6). */
+            /** @description peak_mb for does_not_fit (a lower bound of the need), null for fits. */
             lower_bound_mb: number | null;
         };
         PilotResultResponse: {
@@ -4624,7 +4629,7 @@ export interface components {
             warmup: components["schemas"]["UnrealRamWarmup"] | null;
             render: components["schemas"]["UnrealRamPhase"];
         };
-        /** @description One phase's peak private working set and commit (D8). */
+        /** @description One phase's peak private working set and commit. */
         UnrealRamPhase: {
             /** @description Peak summed private working set of the job's processes (MB). */
             ws_mb: number;

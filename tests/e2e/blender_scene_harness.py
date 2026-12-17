@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-Harness of the Blender scenes e2e tests (spec chunk 5, tests 28 and 29).
+Harness of the Blender scenes e2e tests (tests 28 and 29).
 
 On top of ``CoreWorkflowsHarness`` (manager, worker, project), the class
 waits for the worker's Blender, builds the textured scene with it

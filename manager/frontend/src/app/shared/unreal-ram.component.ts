@@ -22,7 +22,7 @@ export function ramPeakText(ram: UnrealRam | null | undefined): string | null {
 
 /**
  * The RAM figures of one machine's Unreal memory test result (FR-PC-MGR-4,
- * per-machine memory test Q8), shown in its machine row. Shows nothing when
+ * per-machine memory test), shown in its machine row. Shows nothing when
  * the result has no RAM figures. Basic UI only.
  */
 @Component({

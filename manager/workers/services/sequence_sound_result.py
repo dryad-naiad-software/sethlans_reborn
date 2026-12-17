@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-An audio job's result (Unreal sequence rendering FR-SA-6, FR-SA-11, D15,
-D22, D24; the ``job_output_upload`` pattern).
+An audio job's result (Unreal sequence rendering FR-SA-6, FR-SA-11; the ``job_output_upload`` pattern).
 
 Before anything is stored: the job is an audio job RENDERING on the
 calling worker (409), the file is at most 4 GiB (413), its header and
@@ -12,8 +11,8 @@ object passes the shared strict check (400, ``serializers/sequence_sound``).
 The ``.wav`` is then written under a name the manager makes
 (``runs/<job id>.wav``, never the worker's) outside any transaction, and
 recorded in one transaction: the job lock with ownership checked again,
-then the submission lock (Job -> SequenceSubmission -> SequenceShot, D22).
-There the run joins ``sound_runs`` with its correction (D24), the
+then the submission lock (Job -> SequenceSubmission -> SequenceShot).
+There the run joins ``sound_runs`` with its correction, the
 submission's warnings are updated (the worker's text cleaned of control
 characters and NUL): the run's offset warnings, then the audio job's own
 summary warnings (``sound_runs.summary_warnings``, #284), read from the
@@ -75,7 +74,7 @@ def upload_slot(job_pk):
 
     Taken before the body is parsed, so a worker's retry after a client
     timeout is refused without a second temporary copy or stored file (the
-    manager runs one serving process, D16; across processes the job lock
+    manager runs one serving process; across processes the job lock
     still refuses the later record).
     """
     with _IN_FLIGHT_LOCK:

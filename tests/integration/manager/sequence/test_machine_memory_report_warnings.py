@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: a piece's or sound job's memory report and its
-version (Unreal per-machine memory test FR-MT-S-3 step (4), D9, D10,
+version (Unreal per-machine memory test FR-MT-S-3 step (4),
 AC-7, AC-8).
 
 Covers: a ``self`` spill on a piece marks the machine's piece-key result

@@ -76,7 +76,7 @@ def test_the_report_carries_what_the_prep_said_the_render_ran_with(calls, game_o
 
 
 def test_the_report_names_the_flows_card_never_a_gate_reading_lookup(calls):
-    """D22: ``FlowResult.card`` is the job's card; the gate reading's card at the peak's index is another one."""
+    """``FlowResult.card`` is the job's card; the gate reading's card at the peak's index is another one."""
     job_card = GpuMem(1, 'Radeon Test 24G', 24560, 300, None, None, 'pci:0000:41:00.0', card_kind=KIND)
     flow = dataclasses.replace(_flow(KEY), card=job_card)   # gate reading: index 0 is 'Test Card A' (KEY)
     assert flow.metrics.gpu_index == 0 and flow.gate_reading.gpus[0].card_key == KEY
@@ -88,7 +88,7 @@ def test_the_report_names_the_flows_card_never_a_gate_reading_lookup(calls):
 
 @pytest.mark.parametrize('shared', [False, True])
 def test_shared_machine_is_the_capacitys_mark_for_this_job(calls, shared):
-    """Render per card D10, FR-PC-RAM-3: ``shared_machine`` is ``was_shared(job_id)``, read before the report."""
+    """Render per card FR-PC-RAM-3: ``shared_machine`` is ``was_shared(job_id)``, read before the report."""
     asked = []
     deliver = _delivery(calls, was_shared=lambda job_id: asked.append(job_id) or shared)
     deliver.deliver(Outcome('success', flow=_flow(KEY)), integrity_ok=True)

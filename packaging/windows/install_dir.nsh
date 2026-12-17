@@ -2,7 +2,7 @@
 ;
 ; SPDX-License-Identifier: GPL-2.0-or-later
 
-; The install folder rule (owner decision 2026-11-29, a: standard folders
+; The install folder rule (standard folders
 ; only). Included by sethlans.nsi.
 ;
 ; Sethlans installs only in a folder under Program Files. Only

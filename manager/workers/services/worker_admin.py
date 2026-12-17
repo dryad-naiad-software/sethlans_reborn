@@ -204,7 +204,7 @@ def _remove_in_transaction(pk, guard=None):
         take_write_lock(Job.objects.all())  # SQLite takes its write lock now
         jobs = Job.objects.filter(Q(target_worker_id=pk) | Q(assigned_worker_id=pk))
         list(lock_own_rows(jobs).order_by('pk').values_list('pk', flat=True))
-        # The Worker row right after the Job rows and before any requeue: Job, Worker, records (D15).
+        # The Worker row right after the Job rows and before any requeue: Job, Worker, records.
         worker = lock_own_rows(Worker.objects).filter(pk=pk).first()
         if worker is None:
             return False

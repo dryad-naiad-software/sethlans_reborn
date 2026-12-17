@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The memory gate on this machine's own results (Unreal per-machine memory test D7, D10, D11, FR-MT-G-2,
+The memory gate on this machine's own results (Unreal per-machine memory test FR-MT-G-2,
 FR-MT-G-3, FR-MT-V-2; AC-3, AC-9, AC-10).
 
-A render or audio job: the free cards in D8 order whose kind has a result; a card passes when the result peak
+A render or audio job: the free cards in card order whose kind has a result; a card passes when the result peak
 is at most ``floor(total * 0.93) - used`` (no margin), a card of a kind without a result is skipped. A pilot:
 the first free card of its ``unreal.card_kind``, no memory need. The ``GateResult`` carries the card's kind,
 its ``used`` and the result; the RAM need comes from that same result.
@@ -52,7 +52,7 @@ class TestTheLine:
                                   f"32607 MB GPU ({used} MB in use).")
 
     def test_the_audio_job_uses_the_same_line(self):
-        """D10, AC-9: the sound job's gate is the piece key's result peak."""
+        """AC-9: the sound job's gate is the piece key's result peak."""
         assert vram_gate_check.evaluate(audio_params(unreal_machine_results=[machine_result(LINE - 1000)]),
                                         reading()).ok
         over = vram_gate_check.evaluate(audio_params(unreal_machine_results=[machine_result(LINE - 999)]), reading())
@@ -62,7 +62,7 @@ class TestTheLine:
 class TestKinds:
 
     def test_a_card_whose_kind_has_no_result_is_skipped(self):
-        """The larger card (first in D8 order) is of a kind this machine has no result for."""
+        """The larger card (first in card order) is of a kind this machine has no result for."""
         two = reading(gpus=(card(BIG_KEY, 32607, 0, OTHER, 0), card(SMALL_KEY, 16303, 300, KIND, 1)))
         result = vram_gate_check.evaluate(params(peak=7930), two)
         assert result.ok and result.card_key == SMALL_KEY and result.card_kind == KIND
@@ -116,12 +116,12 @@ class TestGateResultFields:
 class TestPilotCard:
 
     def test_only_a_card_of_the_pilots_kind(self):
-        """FR-MT-V-2: the larger card (first in D8 order) is of another kind; the pilot takes the smaller one."""
+        """FR-MT-V-2: the larger card (first in card order) is of another kind; the pilot takes the smaller one."""
         two = reading(gpus=(card(BIG_KEY, 32607, 0, OTHER, 0), card(SMALL_KEY, 16303, 300, KIND, 1)))
         result = vram_gate_check.evaluate(params(kind='pilot'), two)
         assert result.ok and result.gate == 'pilot' and result.card_key == SMALL_KEY and result.card_kind == KIND
 
-    def test_the_first_card_of_its_kind_in_d8_order(self):
+    def test_the_first_card_of_its_kind_in_card_order(self):
         two = reading(gpus=(card(SMALL_KEY, 16303, 300, KIND, 0), card(BIG_KEY, 24560, 300, KIND, 1)))
         assert vram_gate_check.evaluate(params(kind='pilot'), two).card_key == BIG_KEY
 
@@ -143,7 +143,7 @@ class TestPilotCard:
 
 
 class TestMeasuredRam:
-    """D11, FR-MT-G-3: the RAM figures are those of the result the gate chose."""
+    """FR-MT-G-3: the RAM figures are those of the result the gate chose."""
 
     def test_measured_ram_reads_the_gates_result(self):
         p = params(unreal_machine_results=[machine_result(ram=RAM)])

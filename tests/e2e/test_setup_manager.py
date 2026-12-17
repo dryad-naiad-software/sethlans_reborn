@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A manager set up from a clean machine through the launcher (setup-rebuild chunk 10).
+A manager set up from a clean machine through the launcher.
 
 The launcher loop runs from source with its real children (``setup_harness``); the test makes
 the setup page's calls through the launcher's Caddy, then logs in to the running manager on the
@@ -48,7 +48,7 @@ def _assert_no_wizard(run) -> None:
 
 
 def test_manager_setup_reaches_a_running_manager_with_no_secret_or_old_file_left(setup_run):  # noqa: F811
-    """AC-15, AC-5, AC-7 (chunk 10, manager only): the page is served through the launcher's
+    """AC-15, AC-5, AC-7 (manager only): the page is served through the launcher's
     Caddy; after the submit the manager runs on the same port and the admin logs in;
     ``/api/setup/*`` answers 404 through the running manager's Caddy (GET and POST); no ``run_wizard`` process and nothing on
     8100-8104; after Quit no file in the settings folder, data folder or home (logs included)

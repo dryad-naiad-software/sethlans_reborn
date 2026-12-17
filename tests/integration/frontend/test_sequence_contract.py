@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Frontend-backend contract test for the Unreal sequence UI (sequence
-rendering spec, chunk 8).
+rendering spec).
 
 The shapes in ``core/services/sequence.types.ts`` are checked against real
 API answers (``_ts_shape_checker``): the discovery list and detail, the
 submission list and detail, and the ``downloads`` flags of a version and
-of its shots.  The data is made by the real flow (the chunk 3 and 6
+of its shots.  The data is made by the real flow (the shared
 helpers): a discovery read by a worker, a submission planned from it,
 every piece rendered but the last, which fails, and the shot videos built
 with a fake FFmpeg, so the version ends PARTLY_DONE with two DONE shots

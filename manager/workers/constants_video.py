@@ -68,7 +68,7 @@ VIDEO_AUDIO_CODECS = {
     'mov': ('pcm_s16le',),
 }
 
-# The MP4 and MOV track timescale for a rate num/den (D13): the smallest
+# The MP4 and MOV track timescale for a rate num/den: the smallest
 # multiple k x num of at least 90000, so every frame lasts exactly k x den
 # ticks (24000/1001: 96000, 4004 ticks; 30000/1001: 90000, 3003; 60000/1001:
 # 120000, 2002; 24: 90000, 3750).  Every frame then has the same duration

@@ -13,7 +13,7 @@ unaffected.
 ``step(capacity)`` runs on the agent-loop thread on every
 ``job_processor.maybe_assert_gpu_list_unchanged`` call, before its rate
 limit, and only while a rebuild is pending, also while Unreal jobs run: its
-OS probe never starts Blender (render per card D15). It reads the
+OS probe never starts Blender. It reads the
 generation, builds
 the new profile (``card_check.rebuild_profile``: ``store.snapshot()``, a
 fresh OS probe and the Blender list of the last check, with the
@@ -24,7 +24,7 @@ job (not retained) belongs to a card absent from the new profile, or while
 the GPU mode changes and any such key is held. Unreal holds never block: an
 Unreal job does not use the Blender profile, its hold stays in the
 assignments across the swap, and a lost card stops it through
-``card_stops`` (render per card D15, D19, C-27 b). Otherwise it swaps the
+``card_stops`` (C-27 b). Otherwise it swaps the
 profile and clears the mark: jobs on cards that stay in use keep running,
 and keys retained until restart do not block.
 The CPU slot holder is kept.

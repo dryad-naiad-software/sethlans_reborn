@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Contract: a pilot whose peak carries other programs' use (owner decision Q10, band 2) passes the manager's own
+Contract: a pilot whose peak carries other programs' use passes the manager's own
 ``pilot-result/`` checks unchanged.
 
 The worker adds the part of the highest other-programs figure that ``peak + baseline`` does not already hold
 (``pilot_others``) to the figure that set the peak, so the manager's ``peak_mb == max(card_delta_peak_mb,
-csv_local_used_peak_mb)``, ``peak_source``, D6 recompute, ``lower_bound_mb`` and card-total checks see a
+csv_local_used_peak_mb)``, ``peak_source`` recompute, ``lower_bound_mb`` and card-total checks see a
 consistent body. The worker releases a band-2 pilot only when its adjusted card delta plus baseline is more than
 the card's ``gpu.total_mb`` (``pilot_flow.check_over_card``), the manager's own bound for ``does_not_fit``: the
 last case shows a card figure past it is refused with 400, while a CSV peak above the card is accepted.

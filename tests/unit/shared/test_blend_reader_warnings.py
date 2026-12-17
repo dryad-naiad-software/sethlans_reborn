@@ -24,7 +24,7 @@ from tests.unit.shared._blend_builder import SCENES, BlendFile
 def test_engine_mapping(tmp_path, engine, choice):
     """SC-RD-6, SC-RD-8: Scene.r.engine maps to the job's engine choice; an unknown engine to null and a warning.
 
-    D10, AC-12: the 2.7x engines map to Eevee, as Blender 2.80+ switches them, with no engine warning.
+    AC-12: the 2.7x engines map to Eevee, as Blender 2.80+ switches them, with no engine warning.
     """
     blend = BlendFile.load('s45.blend')
     blend.set(blend.scene('Shot'), 'r.engine', engine.encode())

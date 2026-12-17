@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Chunk 7a review fixes: linear log rules, bounded scans, profile repair, DDC keys, engine CVars (S1-S4, D2-D6, L8)."""
+"""Review fixes: linear log rules, bounded scans, profile repair, DDC keys, engine CVars."""
 import os
 import sys
 import time
@@ -33,7 +33,7 @@ ISO3_EDITOR_SETTINGS = (
 ISO3_MANIFEST = '[Manifest]\nVersion=2\n\n'
 
 
-# --- S3: linear rules, bounded scans --------------------------------------------------------------
+# --- linear rules, bounded scans --------------------------------------------------------------
 
 ADVERSARIAL = [
     'LogRHI' * (1024 * 1024 // 6),
@@ -105,7 +105,7 @@ def test_zen_log_fails_on_a_zenserver_with_another_data_directory():
     assert not zen_log.verify_lines([line], r'D:\uecache', 8668, require=False).ok
 
 
-# --- S4: profile repair -----------------------------------------------------------------------------
+# --- profile repair -----------------------------------------------------------------------------
 
 @pytest.fixture()
 def cache(tmp_path):
@@ -147,7 +147,7 @@ def test_a_clean_profile_needs_no_repair(cache):
     assert user_state.repair_profile(cache / 'ueprofile', cache / 'trash') == 0
 
 
-# --- D2, D4: DDC keys and the any-ini layers -----------------------------------------------------------
+# --- DDC keys and the any-ini layers -----------------------------------------------------------
 
 def test_iso3_editor_settings_produce_no_reset(cache):
     profile = cache / 'ueprofile'
@@ -207,7 +207,7 @@ def test_any_ini_in_a_user_layer_resets(cache, index):
     assert result.reset == 1 and list(layer.iterdir()) == []
 
 
-# --- D5: engine ConsoleVariables.ini ------------------------------------------------------------------
+# --- engine ConsoleVariables.ini ------------------------------------------------------------------
 
 def _engine(tmp_path, text):
     ini = tmp_path / 'UE_5.8' / 'Engine' / 'Config' / 'ConsoleVariables.ini'
@@ -230,7 +230,7 @@ def test_startup_windows_and_non_stock_entries_warn(tmp_path):
     assert counted.collisions == ('r.Streaming.PoolSize',) and counted.warn
 
 
-# --- L8 ---------------------------------------------------------------------------------------------
+# --- isolation reason ---------------------------------------------------------------------------
 
 def test_reason_is_not_run_once_a_profile_is_expected():
     isolation_state.reset_for_tests()

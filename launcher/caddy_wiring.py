@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""The manager's Caddy, as the launcher runs it (D3, FR-LN-3, FR-SF-5).
+"""The manager's Caddy, as the launcher runs it (FR-LN-3, FR-SF-5).
 
 One Caddy fronts setup mode and then the running manager, on the
 manager's certificate:

@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: a sequence version's ``machines`` (Unreal per-machine
-memory test FR-MT-U-1, NF-3, chunk 8) and the audio job's
-``unreal_machines`` (D10: the piece key).
+memory test FR-MT-U-1, NF-3) and the audio job's
+``unreal_machines`` (the piece key).
 
 Covers: the detail lists the piece key's machines (the planned pilot's
 ``testing`` row, then the result); null while the version reads its

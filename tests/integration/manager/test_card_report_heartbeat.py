@@ -4,7 +4,7 @@
 """
 Integration tests: the ``cards`` report in registration and heartbeats,
 and the dismissal round trip (worker card selection FR-CR-2..4, FR-CR-7,
-D24, AC-15, AC-17, AC-35 for ``card_status``).
+AC-15, AC-17, AC-35 for ``card_status``).
 """
 
 import pytest
@@ -73,7 +73,7 @@ class TestReportStored:
         assert row['card_alert_dismissals'] == [ALERT_ID]
 
     def test_handler_save_never_writes_the_dismissals(self, make_worker_client, mocker):
-        """A dismissal stored between the bind and the handler's save survives the save (D24)."""
+        """A dismissal stored between the bind and the handler's save survives the save."""
         worker, client, _token = make_worker_client('cards-save')
         Worker.objects.filter(pk=worker.pk).update(card_status=stored())
         original = heartbeat_mod.apply_card_report

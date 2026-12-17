@@ -4,7 +4,7 @@
 
 """
 Download and media checks for the real Unreal sequence E2E (sequence
-rendering chunk 9).
+rendering).
 
 Downloads are streamed to files in the test's temp dir. Videos are read
 with the manager's own FFmpeg (``GET /api/ffmpeg-status/``) as a

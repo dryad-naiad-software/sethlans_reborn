@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Reset helper for worker job-claim state (Unreal foundation chunk 3).
+Reset helper for worker job-claim state (Unreal foundation).
 
 Touches only modules that are already imported, so manager-only test
 runs never import the worker package.

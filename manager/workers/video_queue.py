@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The manager's build queue for sequence videos and sound files (Unreal
-sequence rendering D16, FR-SV-7).
+sequence rendering, FR-SV-7).
 
 One daemon thread in the serving process takes keys from a
 ``queue.Queue`` and runs one task per key

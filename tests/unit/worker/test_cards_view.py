@@ -118,7 +118,7 @@ class TestSavedChoice:
         answer = _view([], cards=(xt_23(),), sect=saved)
         assert (answer['method'], answer['gpu_mode'], answer['revision']) == ('cpu_gpu', 'combined', 12)
         assert answer['env_override'] is False and answer['blender_version'] is None
-        assert [w['code'] for w in answer['warnings']] == ['engine_not_tied']  # no card in use (D22)
+        assert [w['code'] for w in answer['warnings']] == ['engine_not_tied']  # no card in use
 
     def test_env_override_is_reported(self):
         saved = config_compute.parse(None, {config_compute.ENV_METHOD: 'gpu'})
@@ -126,7 +126,7 @@ class TestSavedChoice:
 
 
 class TestStates:
-    """Chunk 4: states, alerts, notices, problem and warnings, for display only (FR-CW-3, FR-CW-4, S1)."""
+    """States, alerts, notices, problem and warnings, for display only (FR-CW-3, FR-CW-4, S1)."""
 
     ALERT = {'id': 'a' * 32, 'kind': 'card_changed', 'key': KEY_XT_23, 'name': 'AMD Radeon RX 7900 XT',
              'detail': 'was RX 7900 XT, now RX 7800 XT', 'raised_at': '2026-11-19T08:00:00+00:00'}

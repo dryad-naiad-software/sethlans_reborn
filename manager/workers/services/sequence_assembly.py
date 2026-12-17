@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Advance a sequence submission's builds (Unreal sequence rendering FR-SV-6,
-FR-SV-7, FR-SV-8, D16, D22).
+FR-SV-7, FR-SV-8).
 
 :func:`advance` runs after every work-queue task and at server start: it
 refreshes the submission (``refresh_submission`` with no changed shot),

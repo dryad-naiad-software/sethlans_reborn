@@ -12,7 +12,7 @@ as integers; the function digit is ignored. A Blender device that cannot be
 tied to an OS card is not a card. When the OS probe failed on Windows or
 Linux, the cards come from Blender devices whose id carries an address, so the
 identity is still the address. On macOS the one GPU is the card ``apple-gpu``
-when Blender lists exactly one ``METAL`` device (D9).
+when Blender lists exactly one ``METAL`` device.
 
 ``build`` is pure apart from once-only log lines; it holds no lock.
 """
@@ -163,7 +163,7 @@ def _from_blender(blender_cards, blender_version) -> Inventory:
 
 
 def _macos(os_cards, blender_cards, blender_version) -> Inventory:
-    """D9: one GPU and exactly one Metal device form ``apple-gpu``; any other count, no card."""
+    """One GPU and exactly one Metal device form ``apple-gpu``; any other count, no card."""
     if os_cards is None:
         log_once(logger, logging.WARNING, "Could not list the graphics cards through system_profiler; no card "
                  "is offered.")

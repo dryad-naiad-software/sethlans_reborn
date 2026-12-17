@@ -3,13 +3,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration test: two ``pilot-result/`` calls of one pair at once (Unreal
-per-machine memory test D15, NF-1, D3).
+per-machine memory test NF-1).
 
 One machine and one card kind test two keys; both pilots are RENDERING on
 it and report at the same moment, with different drivers, on real
 threads with their own connections, on a file SQLite database
 (``sqlite_file_db.py``) as in ``test_machine_lock_concurrency_integration.py``.
-Each locks the pair's current records (D15), so both must finish without
+Each locks the pair's current records, so both must finish without
 an error and the second must see the first's stored driver: exactly one
 of the two records ends ``driver_changed`` (the one stored first), and a
 third record of the pair with an unknown driver is staled once, by the

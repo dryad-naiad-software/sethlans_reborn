@@ -79,7 +79,7 @@ class TestSummary:
 
 
 class TestWarmupCold:
-    """D8: cold exactly when a ShaderCompileWorker was among a warm-up launch's members."""
+    """Cold exactly when a ShaderCompileWorker was among a warm-up launch's members."""
 
     def test_a_shader_worker_in_the_warm_up_is_cold(self):
         assert job_memory.summary_values([run('prep'), run('warmup', scw=True), run('render')])['ram_warmup_cold'] == 1

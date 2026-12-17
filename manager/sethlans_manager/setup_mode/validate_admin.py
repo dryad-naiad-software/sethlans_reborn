@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Admin section (FR-WZ-5, FR-WZ-6, FR-WZ-11; D6).
+The Admin section (FR-WZ-5, FR-WZ-6, FR-WZ-11).
 
 * ``keep_existing: true`` keeps the database's admin accounts and makes
   none; the database must hold at least one superuser.

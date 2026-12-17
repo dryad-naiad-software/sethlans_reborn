@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared helpers for the GPU memory reader manager tests (gpu-memory-reader
-chunk 1, FR-GH-1..3, FR-GH-10, FR-GT-5).
+Shared helpers for the GPU memory reader manager tests (gpu-memory-reader,
+FR-GH-1..3, FR-GH-10, FR-GT-5).
 
 Not a test module.  Heartbeat and pilot-result bodies come from the worker's
 own builders (``vram.to_payload``, ``pilot.report_body``) and travel through
@@ -27,7 +27,7 @@ NV_NAME = 'Example NV-like Graphics 16G'
 AMD_NAME = 'Example AMD-like Graphics 20G'
 NV_TOTAL = 16303
 AMD_TOTAL = 20464
-# Card kinds (per-machine memory test D1): NV_KIND is ``card_report_helpers.card()``'s ids.
+# Card kinds: NV_KIND is ``card_report_helpers.card()``'s ids.
 NV_KIND = '10de:2b85:00a1'
 AMD_KIND = '1002:744c:00c8'
 AMD_IDS = {'vendor_id': 0x1002, 'device_id': 0x744C, 'revision_id': 0xC8}

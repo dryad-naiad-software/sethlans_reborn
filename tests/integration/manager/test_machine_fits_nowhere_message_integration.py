@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the fits-nowhere message (Unreal per-machine memory
-test FR-MT-N-2, D12).
+test FR-MT-N-2).
 
 Covers: the message names the largest card tried among the **online**
 pairs' ``does_not_fit`` records (largest ``gpu_total_mb``; ties go to the

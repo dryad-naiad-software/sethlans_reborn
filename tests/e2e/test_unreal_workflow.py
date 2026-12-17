@@ -9,8 +9,8 @@ Exercises the whole Unreal pipeline against a real manager, a real worker
 and a real UE 5.8 install: a single-frame job on the PoC project
 (``ACOMAnimationSample``, frame 1000) first makes the manager create the
 project's pilot for this machine's card kind (FR-PM; per-machine memory
-test D4, D5); the normal job is held QUEUED until the pilot records a
-memory result that fits, then renders to DONE, gated by that result (D7).
+test); the normal job is held QUEUED until the pilot records a
+memory result that fits, then renders to DONE, gated by that result.
 
 The output is verified the way the Blender E2E verifies its renders
 (``verify_image_output``: a valid, not solid-black image) plus the
@@ -116,7 +116,7 @@ class TestUnrealWorkflow(UnrealChecks):
         assert summary["vram_card_kind"] == kind, (kind, summary)
         assert int(summary["vram_need_mb"]) <= int(summary["vram_usable_mb"]), summary
         # The job's payload for this worker: its result of that kind, the one the gate used. The
-        # result peak is max(pilot peak, job peaks reported since), so never below the pilot's (D2).
+        # result peak is max(pilot peak, job peaks reported since), so never below the pilot's.
         entry = self._machine_result(result["id"], kind)
         assert int(summary["vram_measurement_id"]) == entry["measurement_id"], (entry, summary)
         assert entry["peak_mb"] >= peak and entry["ram"] == row["ram"], (entry, row)

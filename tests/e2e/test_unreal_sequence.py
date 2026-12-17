@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-Real Unreal sequence render E2E (Unreal sequence rendering chunk 9,
+Real Unreal sequence render E2E (Unreal sequence rendering,
 AC-28, U-6).
 
 One version of two adjacent shots of the PoC sequence, end to end against
@@ -49,7 +49,7 @@ DISCOVERY_TIMEOUT = 3600
 # the audio job usually runs first (about 5 min, U-9).
 PILOT_TIMEOUT = 7200
 # Three pieces of about 130 frames at 640x360 (under 0.6 s a frame, which is
-# the 1080p figure from chunk 4), about a minute of start-up each, and the builds.
+# the 1080p figure), about a minute of start-up each, and the builds.
 FINISH_TIMEOUT = 3600
 VERSION_FINAL = {"DONE", "PARTLY_DONE", "ERROR", "CANCELED"}
 KEEP_DIR_ENV = "SETHLANS_UNREAL_E2E_KEEP_DIR"

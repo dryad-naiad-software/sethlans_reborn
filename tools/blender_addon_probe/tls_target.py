@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""A loopback Caddy with a throwaway manager-style certificate (Blender add-on spec, chunk 0, item 1).
+"""A loopback Caddy with a throwaway manager-style certificate.
 
 The certificate comes from the manager's own generator
 (``shared.cert_utils.generate_self_signed_cert``: RSA 4096, self-signed) and

@@ -106,7 +106,7 @@ class TestRemoveLockOrderAndEnabledAgain:
         assert Token.objects.filter(user_id=worker.user_id).exists()
 
     def test_the_worker_is_locked_before_any_requeue(self, make_worker_client, asset, monkeypatch):
-        """WM-ADM-4 (D15): Job rows, then the Worker row, then the requeue."""
+        """WM-ADM-4: Job rows, then the Worker row, then the requeue."""
         worker, _client, _token = make_worker_client('lock-order')
         Job.objects.create(
             name='Run', asset=asset, output_file_pattern='//r/#.png', status=JobStatus.RENDERING,

@@ -58,7 +58,7 @@ class Project(models.Model):
         max_length=64, blank=True, default='', db_default='', editable=False,
         help_text="Unreal projects: hash of unreal_cvar_overrides (measurement key); '' for Blender.",
     )
-    # Unreal sequence rendering (D18).  Each submission copies them at create,
+    # Unreal sequence rendering.  Each submission copies them at create,
     # so an edit never changes a running submission.  ``db_default``: the
     # migration adds the columns without rewriting the table (0028).
     unreal_piece_seconds = models.PositiveSmallIntegerField(

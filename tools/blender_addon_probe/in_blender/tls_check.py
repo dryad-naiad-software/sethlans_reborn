@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The add-on's pinned HTTPS request, run in Blender's Python (chunk 0, item 1; BA-NET-3, BA-NET-4).
+"""The add-on's pinned HTTPS request, run in Blender's Python (BA-NET-3, BA-NET-4).
 
 Standard library only, as the add-on's ``core/tls_client.py`` will be: an
 ``ssl.SSLContext(PROTOCOL_TLS_CLIENT)`` with no CA check and TLS 1.2 as the

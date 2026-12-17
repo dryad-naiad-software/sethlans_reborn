@@ -24,7 +24,7 @@ describe('sceneCallErrorText (SC-FM-1 refusals)', () => {
   }
 });
 
-/** Owner decision 2026-12-03 (a): a non-admin sees a note instead of the buttons. */
+/** A non-admin sees a note instead of the buttons. */
 describe('SceneReadPanelComponent for a non-admin', () => {
   const statuses: [string, Partial<Asset>, string][] = [
     ['choose', { scene_status: 'choose', blend_candidates: ['a.blend', 'b.blend'] }, 'Use this .blend'],

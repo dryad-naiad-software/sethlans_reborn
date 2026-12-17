@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-AC-8: a ticked card that leaves the OS list while jobs render (card selection chunk 4).
+AC-8: a ticked card that leaves the OS list while jobs render.
 
 Two GPU jobs run on real job threads, one on card A and one on card C. Card C
 then disappears from the OS probe and from Blender's detection. The real

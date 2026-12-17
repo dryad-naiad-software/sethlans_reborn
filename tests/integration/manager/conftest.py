@@ -167,7 +167,7 @@ def _fresh_identity_warning_state(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _fresh_cap_warnings():
-    """Forget when the open-pilot cap was last logged (per-machine memory test D5).
+    """Forget when the open-pilot cap was last logged.
 
     ``machine_tests`` logs the cap at most once an hour per worker pk in
     module state; pks repeat across tests, so without this a test could

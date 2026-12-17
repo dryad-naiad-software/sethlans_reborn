@@ -7,19 +7,18 @@ FR-UE-27 "Farm profile config check", FR-UE-22; Sec R3-F2, Dom R3-9).
 
 ``scan_farm_profile_config(P, trash_dir)`` runs immediately before every
 UE launch. The farm profile is persistent and written by UE, and project
-code runs as the worker user (D6), so a Zen/DDC key or a CVar entry
+code runs as the worker user, so a Zen/DDC key or a CVar entry
 written there by one project would apply to every later launch. It reads
 every ``*.ini`` under the three config layers a farm launch reads
 (``config_layers``):
 
 * ``UnrealEngine\\5.8\\Saved\\Config`` (UE writes it itself): ``zen_guard``'s
   ``ZEN_DDC_INI_RULES`` with the FR-UE-24 line rules (including a non-empty
-  ``Local/SharedDerivedDataCache`` ``Path``, review D2) and any
+  ``Local/SharedDerivedDataCache`` ``Path``) and any
   ``[ConsoleVariables]`` or ``[SystemSettings]`` entry are findings;
   ``[ScalabilityGroups]`` is not (the editor writes it);
 * the two ``User*.ini`` layers ``Unreal Engine\\Engine\\Config`` (Local
-  AppData and Documents): **any** ``*.ini`` there is a finding (review D4;
-  UE never writes them, a farm launch must read none).
+  AppData and Documents): **any** ``*.ini`` there is a finding (UE never writes them, a farm launch must read none).
 
 A finding, an undecodable file, a forbidden line break or a reparse point
 **resets** the three directories: each is moved to ``CACHE_DIR\\trash\\`` (and deleted
@@ -29,7 +28,7 @@ there when possible) and re-created empty. The launch then proceeds.
 ``Engine\\Config\\ConsoleVariables.ini`` ``[Startup]`` and ``[Startup_Windows]``
 entries (``ConfigCacheIni.cpp:6943-6951``), which are machine-wide, still read
 and applied above ``-DPCVars`` (FR-UE-22). The stock 5.8 entries
-(``STOCK_ENGINE_CVARS_5_8``) are counted but do not warn (review D5).
+(``STOCK_ENGINE_CVARS_5_8``) are counted but do not warn.
 
 Both read files only; neither is called while Unreal is disabled (NF-6).
 """

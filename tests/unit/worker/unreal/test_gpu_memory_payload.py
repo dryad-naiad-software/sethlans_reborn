@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Heartbeat ``gpu_memory``, the pilot gate and the pilot's summary values (GPU memory reader FR-GU-3, FR-GU-7, FR-GU-9).
 
-Chunk 2: the pilot-result body does not carry ``card_key`` yet (the manager's strict schema gets it in chunk 1).
+The pilot-result body does not carry ``card_key`` yet (the manager's strict schema gets it first).
 """
 import re
 
@@ -72,7 +72,7 @@ class TestPilotGate:
         assert result.ok and result.summary['vram_source'] == 'fake-a'
 
     def test_the_measured_gate_refuses_the_override(self):
-        """Per-machine memory test D14: the override's one GPU has no card kind, so no result applies to it."""
+        """Per-machine memory test: the override's one GPU has no card kind, so no result applies to it."""
         result = vram_gate_check.evaluate(params(kind='render', peak=4000), vram.take_reading(32768))
         assert not result.ok and result.message == vram_gate_check.NO_RESULT_CARD
 

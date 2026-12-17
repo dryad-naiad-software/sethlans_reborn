@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The brand of a card and the one-brand rule of ``cards.store.save`` (unreal-render-per-card D7, FR-PC-BR-1/2).
+The brand of a card and the one-brand rule of ``cards.store.save`` (unreal-render-per-card FR-PC-BR-1/2).
 
 A machine may have cards of two brands; only ticking both is refused. A card of unknown brand may be ticked
 only on its own. The rule holds whatever the compute method (Unreal uses the ticked cards with ``cpu`` too).

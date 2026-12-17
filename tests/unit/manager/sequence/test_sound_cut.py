@@ -3,16 +3,16 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for :mod:`workers.services.sound_cut` (Unreal sequence spec
-FR-SV-5, D15, AC-17).
+FR-SV-5, AC-17).
 
-Covers: the cut window with the D15 sign (a positive offset = the sound
+Covers: the cut window with its sign (a positive offset = the sound
 leads, so the window starts earlier); AC-17, a 3-shot run at 48 kHz and
 30 fps cut with +196 ms gives exactly ``frames x 1,600`` samples per shot,
 the first starting with 9,408 samples of silence; a negative offset pads
 the end; a 30000/1001 rate rounds each boundary once, so the cuts of a run
 join without a gap; a window wholly outside the file is silence; joining
 in order and refusing mixed formats.  The cut does not depend on whether
-MRG skipped its latency compensation (D15: the measured offset covers it),
+MRG skipped its latency compensation (the measured offset covers it),
 so nothing here takes that flag.  Files are made-up synthetic signals.
 """
 

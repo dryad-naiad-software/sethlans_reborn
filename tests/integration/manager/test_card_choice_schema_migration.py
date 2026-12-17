@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for the card-choice fields' migration, serializer and
-OpenAPI shapes (worker card selection FR-CM-9, FR-CM-14, FR-CR-4, D3,
+OpenAPI shapes (worker card selection FR-CM-9, FR-CM-14, FR-CR-4,
 AC-35).
 """
 
@@ -82,7 +82,7 @@ class TestSerializer:
         assert 'card_choice_issued' not in WorkerHeartbeatResponseSerializer().fields
 
     def test_django_admin_cannot_edit_the_choice_fields(self, admin_user):
-        """Written only under the row lock (D24); see the chunk 5 test for why no form is built."""
+        """Written only under the row lock, so the admin has them read-only (see ``TestAdminSave``)."""
         model_admin = admin.site._registry[Worker]
         request = RequestFactory().get('/admin/')
         request.user = admin_user
@@ -91,7 +91,7 @@ class TestSerializer:
 
 @pytest.mark.django_db
 class TestAdminSave:
-    """The admin writes only the edited fields, never the card fields (D24)."""
+    """The admin writes only the edited fields, never the card fields."""
 
     def _save(self, admin_user, obj, changed, change=True):
         request = RequestFactory().post('/admin/')

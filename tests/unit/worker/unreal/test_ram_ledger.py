@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The RAM ledger (render per card FR-PC-RAM-5, D9's outstanding figures, D16 per-claim keys)."""
+"""The RAM ledger (render per card FR-PC-RAM-5, outstanding figures, per-claim keys)."""
 import threading
 
 import pytest
