@@ -10,12 +10,12 @@
 1. Locks, by renderer:
 
    - a renderer with measurement records (Unreal):
-     ``delete_locks.lock_for_delete``, D15 order, as before;
+     ``delete_locks.lock_for_delete``, lock order, as before;
    - Blender: the Project row, then (``take_write_lock`` first, for
      SQLite) the project's Job rows, its TiledJob rows, its AnimationFrame
      rows and its Animation rows, each ascending by pk.  That is the parent
      refresh's order (Job, then TiledJob or frame, then Animation) and the
-     animation delete's (chunk 4), so no writer waits on a row this delete
+     animation delete's, so no writer waits on a row this delete
      holds while holding one it wants.  The TiledJob and frame locks are an
      addition to the spec's Job-then-Animation order: they make the
      ASSEMBLING reads below stable and hold every parent row the collector

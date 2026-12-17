@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Plumbing for the card-change round trips, manager -> worker -> manager
-(worker card selection chunks 10-11, FR-CM-4..13).
+(worker card selection, FR-CM-4..13).
 
-Built on the chunk 5 contract harness (``_card_contract_harness``): a real
+Built on the contract harness (``_card_contract_harness``): a real
 ``config.json``, the worker's real report and its real
 ``system_monitor.register_with_manager`` / ``send_heartbeat``, with only the
 HTTP call routed to the Django test client through the real heartbeat
@@ -54,7 +54,7 @@ def trip_compute(**changes):
 
 
 def without(compute, *names):
-    """``compute`` without ``names``; the default leaves out what a refusal writes (FR-CM-7, D16)."""
+    """``compute`` without ``names``; the default leaves out what a refusal writes (FR-CM-7)."""
     names = names or ('last_request', 'recent_request_ids')
     return {name: value for name, value in compute.items() if name not in names}
 

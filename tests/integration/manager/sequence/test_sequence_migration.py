@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for ``0028_sequence_submissions`` (Unreal sequence spec
-FR-SQ-1, FR-SS-1, FR-SS-2, D2, D18; additive migration).
+FR-SQ-1, FR-SS-1, FR-SS-2; additive migration).
 
 Covers: forward from 0027 keeps existing projects and jobs and gives the
 new columns their defaults (piece length 30 s, lead-in 1000 ms, sound on,

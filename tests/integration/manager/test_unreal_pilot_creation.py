@@ -26,7 +26,7 @@ CVARS = {'r.Streaming.PoolSize': '3000'}
 
 @pytest.fixture
 def machine(worker_with_token):
-    """One eligible machine with one card kind (per-machine D5): each key gets one pilot."""
+    """One eligible machine with one card kind: each key gets one pilot."""
     return ready_worker(worker_with_token[0])
 
 
@@ -70,7 +70,7 @@ class TestFirstJob:
         {'engine_build': '5.8.3-1'},
     ], ids=['sequence', 'preset', 'map', 'engine_build'])
     def test_other_target_gets_its_own_pilot(self, admin_client, asset, machine, change):
-        # Per-machine D5: the machine must report the other build to be eligible for its key.
+        # The machine must report the other build to be eligible for its key.
         machine.unreal_capabilities = caps(builds=(BUILD, '5.8.3-1'))
         machine.save(update_fields=['unreal_capabilities'])
         created_job(admin_client, asset, name='Still01')

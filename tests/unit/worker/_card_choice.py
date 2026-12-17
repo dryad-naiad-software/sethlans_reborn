@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Builders for the card-choice tests (chunk 2: saved choice and slots).
+Builders for the card-choice tests (saved choice and slots).
 
 ``inv(...)`` makes an inventory from ``card(...)`` entries, ``section(...)``
 the effective ``compute`` section that ticks some of them (records as

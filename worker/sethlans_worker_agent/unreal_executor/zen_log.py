@@ -8,19 +8,19 @@ Each phase log is scanned to EOF after exit confirmation:
 
 * every ``Found command line override ZenDataPath=<p>`` line must name
   the job's slot's data folder (``CACHE_DIR\\zen\\data`` for slot 0,
-  ``CACHE_DIR\\zen-s<n>\\data`` for slot ``n``; render per card D5), and so
+  ``CACHE_DIR\\zen-s<n>\\data`` for slot ``n``), and so
   must the ``data dir '...'`` and ``--data-dir`` of zenserver's launch line;
 * the ``Skipping command line override ZenDataPath=`` warning (UE refused
   the path) fails;
 * ``Found existing instance running on port <n> with different data
   directory`` (``:4210``) fails: the farm launch would shut that zenserver
-  down (review D6);
+  down;
 * every Zen line that names a port (``--port <n>`` on the launch line,
   ``... on port <n> ...``) must name the slot's port (``ZEN_PORT + n``);
 * when ``require`` is set, the log must contain the override line **and**
   a launch or attach line on that port.
 
-5.8.4 source lines (chunk 7 integration requirement 14), from
+5.8.4 source lines, from
 ``Engine/Source/Developer/Zen/Private/ZenServerInterface.cpp``:
 
 * override: ``:1024`` ``"Found command line override ZenDataPath=%ls"``
@@ -124,7 +124,7 @@ class _Scan:
             return
         text = text[:MAX_LINE_CHARS]
         self.result.zen_lines += 1
-        if _OTHER_DATA_DIR.search(text):  # review D6: a farm launch would shut another zenserver down
+        if _OTHER_DATA_DIR.search(text):  # a farm launch would shut another zenserver down
             self.fail("a zenserver with another data directory held the farm port")
             return
         override = _OVERRIDE.search(text)

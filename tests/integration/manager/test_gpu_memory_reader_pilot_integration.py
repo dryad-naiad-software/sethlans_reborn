@@ -29,7 +29,7 @@ DONE = {'status': 'DONE', 'peak_mb': 8102}
 def _rendering_on(admin_client, worker_with_token, ticked):
     """A pilot claimed by a worker whose heartbeat reported one NV-like and one AMD-like card.
 
-    Per-machine D5: only the ``ticked`` card counts, so the key gets one
+    Only the ``ticked`` card counts, so the key gets one
     pilot for this worker, of that card's kind; the other card is stored
     un-ticked (its kind is still known, FR-MT-V-3).
     """

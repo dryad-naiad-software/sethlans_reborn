@@ -23,7 +23,7 @@ from waitress.channel import HTTPChannel
 
 from sethlans_manager import waitress_body_limits as wbl
 from sethlans_manager.body_limits import RESULT_BODY_LIMIT, SMALL_BODY_LIMIT, UPLOAD_BODY_LIMIT
-from tests._body_limit_classes import FRAME_CLASS, RESULT_CLASS, SOUND_CLASS, use_d21_classes
+from tests._body_limit_classes import FRAME_CLASS, RESULT_CLASS, SOUND_CLASS, use_body_limit_classes
 
 
 def _app(environ, start_response):  # pragma: no cover - never served
@@ -118,11 +118,11 @@ class TestFailsClosed:
 
 class TestBodyClassSelfTest:
     """The start check also proves each class below the ceiling gets its own
-    limit (spec D21), with the D21 table installed."""
+    limit, with the body-limit table installed."""
 
     def test_live_table_checks_the_frame_sound_and_result_classes(self):
         """The upload class is capped by the ceiling, so it is not probed;
-        the live frame, sound and result classes (chunk 5) are, both ways."""
+        the live frame, sound and result classes are, both ways."""
         expected = []
         for path, limit in ((b'/api/jobs/1/frames/', FRAME_CLASS.limit), (b'/api/jobs/1/sound-result/', SOUND_CLASS.limit),
                             (b'/api/jobs/1/shots-result/', RESULT_BODY_LIMIT)):
@@ -132,8 +132,8 @@ class TestBodyClassSelfTest:
             ]
         assert wbl._class_checks(UPLOAD_BODY_LIMIT) == expected
 
-    def test_d21_checks_each_class_both_ways(self, monkeypatch):
-        use_d21_classes(monkeypatch)
+    def test_checks_each_class_both_ways(self, monkeypatch):
+        use_body_limit_classes(monkeypatch)
         checks = wbl._class_checks(UPLOAD_BODY_LIMIT)
         expected = []
         for body_class in (FRAME_CLASS, SOUND_CLASS, RESULT_CLASS):
@@ -145,16 +145,16 @@ class TestBodyClassSelfTest:
         assert checks == expected
 
     def test_lowered_ceiling_skips_classes_above_it(self, monkeypatch):
-        use_d21_classes(monkeypatch)
+        use_body_limit_classes(monkeypatch)
         checks = wbl._class_checks(2 * 1024 * 1024)
         assert {request.split(b' ')[1] for request, _refuse in checks} == {b'/api/jobs/1/shots-result/'}
 
-    @pytest.mark.parametrize('d21', [False, True], ids=['live', 'd21'])
-    def test_ceiling_above_the_upload_limit_starts(self, make_server, monkeypatch, d21):
+    @pytest.mark.parametrize('body_table', [False, True], ids=['live', 'body_table'])
+    def test_ceiling_above_the_upload_limit_starts(self, make_server, monkeypatch, body_table):
         """Upload paths get the configured ceiling, so a 20 GiB ceiling is not
         a class fault (``waitress_max_request_body_size`` may be raised)."""
-        if d21:
-            use_d21_classes(monkeypatch)
+        if body_table:
+            use_body_limit_classes(monkeypatch)
         ceiling = 20 * 1024 ** 3
         assert all(b'/api/assets/' not in request for request, _ in wbl._class_checks(ceiling))
         server = make_server(max_request_body_size=ceiling)
@@ -162,15 +162,15 @@ class TestBodyClassSelfTest:
 
     @pytest.mark.parametrize('allow_uploads', [True, False])
     @pytest.mark.parametrize('ceiling', [None, 2 * 1024 * 1024])
-    def test_installs_with_the_d21_table(self, make_server, monkeypatch, allow_uploads, ceiling):
-        use_d21_classes(monkeypatch)
+    def test_installs_with_the_body_limit_table(self, make_server, monkeypatch, allow_uploads, ceiling):
+        use_body_limit_classes(monkeypatch)
         server = make_server(max_request_body_size=ceiling or UPLOAD_BODY_LIMIT)
         assert wbl.limit_request_bodies(server, allow_uploads=allow_uploads) is server
 
     def test_class_given_the_small_limit_refused(self, make_server, monkeypatch):
         """Simulate the hook ignoring the classes: a frame body of exactly
         its limit would be refused, so the start check fails."""
-        use_d21_classes(monkeypatch)
+        use_body_limit_classes(monkeypatch)
         server = make_server()
         monkeypatch.setattr(
             wbl, 'body_limit_for_path',
@@ -183,7 +183,7 @@ class TestBodyClassSelfTest:
     def test_class_given_the_ceiling_refused(self, make_server, monkeypatch):
         """Simulate a class path getting the server ceiling: one byte over
         the class's limit would be accepted, so the start check fails."""
-        use_d21_classes(monkeypatch)
+        use_body_limit_classes(monkeypatch)
         server = make_server()
         monkeypatch.setattr(
             wbl, 'body_limit_for_path',

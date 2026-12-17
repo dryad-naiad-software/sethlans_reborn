@@ -87,7 +87,7 @@ class TestFirstAdminFromSetupIntegration:
     ])
     def test_username_clash(self, ini, setup_hash, old_hash, stored, replace, expected_exit,
                             expected_hash, section_kept):
-        """FR-FS-1, OQ-2 (AC-10): equal hash no-op, replace_password, or exit 12; the digest only on success."""
+        """FR-FS-1 (AC-10): equal hash no-op, replace_password, or exit 12; the digest only on success."""
         hashes = {"setup": setup_hash, "old": old_hash}
         superuser(USERNAME, hashes[stored])
         finish_setup(ini, first_admin=first_admin(setup_hash, replace))

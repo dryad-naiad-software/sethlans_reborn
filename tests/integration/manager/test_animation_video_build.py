@@ -150,7 +150,7 @@ class TestBuild:
         assert logged.call_count == (expected == 'ASSEMBLING')
 
     def test_vo_vid_9_a_failure_never_overwrites_a_row_no_longer_assembling(self, built):
-        """Chunk 3 note: ``_fail`` wrote ERROR with no lock and no ASSEMBLING filter."""
+        """Review note: ``_fail`` wrote ERROR with no lock and no ASSEMBLING filter."""
         AnimationVideo.objects.filter(pk=built.pk).update(status='DONE')
         with mock.patch('workers.services.parts_check.get_status') as status:
             status.return_value.status = 'installing'

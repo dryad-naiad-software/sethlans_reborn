@@ -27,7 +27,7 @@ def objects(mocker):
 
 
 def test_wanted_is_every_supported_version_times_every_reported_platform(mocker):
-    """BS-MGR-4 (D7): wanted = resolved versions x non-empty worker platforms; malformed values are left out."""
+    """BS-MGR-4: wanted = resolved versions x non-empty worker platforms; malformed values are left out."""
     supported = mocker.patch.object(wanted, 'SupportedBlenderVersion')
     supported.objects.values_list.return_value = ['4.5.8', '4.2.19', '']
     workers = mocker.patch.object(wanted, 'Worker')

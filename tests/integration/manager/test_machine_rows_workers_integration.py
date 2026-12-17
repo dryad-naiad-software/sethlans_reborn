@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: which machines get a row (Unreal per-machine memory
-test D5, FR-MT-U-1, chunk 8).
+test FR-MT-U-1).
 
-Covers: an offline active worker that would pass D5 on its stored
+Covers: an offline active worker that would pass the eligibility rule on its stored
 heartbeat is listed ``not_tried`` with ``online`` false, and one that
 would not (share not reachable, no live card reading, other build) is not
 listed; an offline worker's record keeps its state; an online worker that
@@ -13,7 +13,7 @@ is not eligible gets no untried row; a record of a kind the worker no
 longer ticks is still listed beside its untried row; a disabled worker's
 record is listed ``online`` false under its stored hostname and a disabled
 worker without one is not listed; deleting a worker ends its records'
-currency (D4), so they leave the list; a current record without a worker
+currency, so they leave the list; a current record without a worker
 shows ``worker`` null and its stored hostname; without the share only the
 records are listed.
 """

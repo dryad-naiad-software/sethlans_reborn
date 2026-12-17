@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Frontend-backend contract test for the per-machine memory test machine
-lists (Unreal per-machine memory test FR-MT-U-1, chunk 8).
+lists (Unreal per-machine memory test FR-MT-U-1).
 
 Real API answers are checked against the hand-written TS shapes with
 ``_ts_shape_checker`` (which follows the ``import`` of

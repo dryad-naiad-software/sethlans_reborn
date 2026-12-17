@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 One UE launch of a job (Unreal foundation FR-UE-2, FR-UE-11, FR-UE-25,
-FR-UE-26, FR-UE-27; chunk 7 integration requirements 10, 11, 15).
+FR-UE-26, FR-UE-27).
 
 ``PhaseRunner.launch(phase, attempt, launch, ...)`` runs, in order:
 
@@ -17,18 +17,18 @@ FR-UE-26, FR-UE-27; chunk 7 integration requirements 10, 11, 15).
    ``LocalConflict`` (``dispatch_failed`` before the first launch, else
    ``local_conflict``);
 2. a pre-launch GPU reading when the phase samples GPU memory (every pilot
-   phase, every warm-up and every render; Q11);
+   phase, every warm-up and every render);
 3. ``process_runner.run(spec, registry)`` (publishing RAM figures to the
    claim's ``ram_target``; a render's output folder for FR-PC-ATT-2) with a **fresh**
    ``zen_port.LoopbackWatch`` as ``tick_check`` and
    ``phase_vram_sample(sampler)``. Every reading of the launch (pre-launch,
-   per tick, post-exit) is cut to the launch's card (D22, FR-GU-11,
+   per tick, post-exit) is cut to the launch's card (FR-GU-11,
    ``vram.only_card``): the ``adapter`` choice's key, else the gated card
    (``card_key``, set by ``job_run``; a pilot's prep has no choice). A
    reading without that card counts as no sample. With no key at all (the
    override) nothing is cut; a sampled render launch also gets a
    fresh ``spill.SpillWatch`` (``spill``, set by ``job_run``), which its
-   trace feeds every sample of the launch (per-machine memory test D9);
+   trace feeds every sample of the launch;
 4. a warm-up or render whose log names another D3D12 adapter than its
    ``-graphicsadapter`` card raises the alert and refuses the project
    (``adapter_log.check_run``), then releases the job unless survivors
@@ -114,7 +114,7 @@ class PhaseRunner:
     card_key: Optional[str] = None          # the gated card (set by job_run): traces of a launch without a choice
     ram_target: Optional[object] = None     # runner_ram.RamTarget of the claim (set by job_run, FR-PC-RAM-2)
     startup_done: Optional[Callable[[], None]] = None  # a render's first output file ends the start-up (FR-PC-SU-1)
-    spill: Optional[Callable[[], object]] = None  # a new spill.SpillWatch per sampled render launch (set by job_run, D9)
+    spill: Optional[Callable[[], object]] = None  # a new spill.SpillWatch per sampled render launch (set by job_run)
 
     def _stop_requested(self) -> None:
         """No launch once a cancel cause or the shutdown is known (review L2)."""
@@ -125,7 +125,7 @@ class PhaseRunner:
             raise Cancelled(cause)
 
     def _guard(self) -> None:
-        """FR-UE-24 again before every launch: an earlier phase ran project code that can write ini files (W5)."""
+        """FR-UE-24 again before every launch: an earlier phase ran project code that can write ini files."""
         if self.zen_scan is None or self.project_dir is None:
             return
         result = self.zen_scan(self.project_dir)

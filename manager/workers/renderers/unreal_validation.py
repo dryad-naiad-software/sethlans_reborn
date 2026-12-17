@@ -34,8 +34,8 @@ REQUIRED_MESSAGE = "This field is required."
 def check_pool_cvars(cvars):
     """The pool CVars (``vram_gate.POOL_CVARS``), when set, are non-negative integer MB (FR-UE-21).
 
-    The rule the removed pool-caps gate applied (per-machine memory test
-    D7), kept as project validation: the worker fails a job whose pool
+    The rule the removed pool-caps gate applied (per-machine memory test),
+    kept as project validation: the worker fails a job whose pool
     value UE changed at render time (``cvars.check_effective``), so only a
     plain size is accepted.  ``cvars`` is already normalized by
     ``validate_cvars`` (string values, no name twice in any letter case).
@@ -84,7 +84,7 @@ _OFFSET_RATE = re.compile(r'([0-9]{1,7})/([0-9]{1,4})', re.ASCII)
 
 
 def validate_sound_offsets(value):
-    """D18 ``unreal_sound_offsets``: ``{"<preset object path>@<num>/<den>": ms}``, at most 64,
+    """The ``unreal_sound_offsets`` setting: ``{"<preset object path>@<num>/<den>": ms}``, at most 64,
     each an integer of -10,000 to 10,000 ms; returns it or raises ``ValueError`` naming the entry."""
     if not isinstance(value, dict):
         raise ValueError("Must be an object.")

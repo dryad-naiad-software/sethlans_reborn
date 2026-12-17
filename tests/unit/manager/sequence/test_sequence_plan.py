@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for the pure sequence planner ``services/sequence_plan.py``
-(Unreal sequence spec FR-SP-1..7, OQ-1 (a), AC-4, AC-5, AC-37, NF-8).
+(Unreal sequence spec FR-SP-1..7, AC-4, AC-5, AC-37, NF-8).
 
 Covers: the worked example of the spec (AC-4); a seeded property test over
 random shot lists with gaps and random selections (AC-5: piece size bound,
@@ -140,7 +140,7 @@ class TestSelection:
 
 
 class TestLeadIn:
-    """OQ-1 (a): every piece above its stretch start gets the lead-in; gaps stop it."""
+    """Every piece above its stretch start gets the lead-in; gaps stop it."""
 
     def test_none_at_playback_start_and_after_a_gap(self):
         shots = _shots([100, 100], start=10, gaps={1: 50})

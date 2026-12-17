@@ -2,7 +2,7 @@
 ;
 ; SPDX-License-Identifier: GPL-2.0-or-later
 
-; Unattended setup at install time (FR-IN-1, OQ-1). Included by sethlans.nsi,
+; Unattended setup at install time (FR-IN-1). Included by sethlans.nsi,
 ; after installer_helpers.nsh, the LAUNCHER_EXE define and the SETUP_FILE
 ; variable.
 

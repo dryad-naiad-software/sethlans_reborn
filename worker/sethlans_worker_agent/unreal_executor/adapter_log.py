@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The adapter Unreal says it chose, against the card the worker asked for
-(card selection FR-CU-3, B5, C5; chunk 7 security review).
+(card selection FR-CU-3, B5, C5).
 
 ``AdapterWatch`` reads each new log line of a warm-up or render launch in
 the runner's line monitor (``runner_state``). Only whole lines count

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for the sequence measurement key and the client-facing job
-rules of chunk 3 (Unreal sequence spec D8, FR-SR-1, FR-SW-2, D12, D18,
+rules (Unreal sequence spec FR-SR-1, FR-SW-2,
 AC-9, AC-41).
 
 Covers: ``target_sha256`` keeps its four-part form without a resolution or
@@ -62,7 +62,7 @@ def _job(**settings):
 
 
 class TestJobAndTarget:
-    """D8: the job row and ``Target.of`` give the same key."""
+    """The job row and ``Target.of`` give the same key."""
 
     @pytest.mark.parametrize('settings', [
         {}, {RESOLUTION_KEY: [1920, 1080]}, {SHOT_SET_KEY: SHOT_SET},
@@ -118,7 +118,7 @@ class TestClientSettings:
 
 
 class TestSoundOffsets:
-    """D18, AC-41."""
+    """AC-41."""
 
     @pytest.mark.parametrize('value', [{}, {f'{PRESET}@30/1': 196}, {f'{PRESET}@30000/1001': -10_000},
                                        {f'{PRESET}@24/1': 10_000}])
@@ -145,7 +145,7 @@ class TestSoundOffsets:
 
 
 class TestPieceRules:
-    """D12: a piece becomes DONE only through ``piece-result/`` and may be requeued."""
+    """A piece becomes DONE only through ``piece-result/`` and may be requeued."""
 
     def _job(self, kind=UnrealKind.RENDER, submission=9):
         return SimpleNamespace(unreal_kind=kind, sequence_submission_id=submission, pk=42,

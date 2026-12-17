@@ -4,7 +4,7 @@
 """
 FR-FS-1: the first admin from ``[first_admin]`` in ``sethlans.ini``.
 
-Setup mode wrote only a password hash there (D6). Here, in the running
+Setup mode wrote only a password hash there. Here, in the running
 manager's own process and against its own database:
 
 1. The section is checked: a username Django accepts (normalized the same

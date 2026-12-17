@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""The launcher, manager and worker bundles carry no tray and no Qt (AC-21, OQ-10),
-and the macOS launcher app is menu-bar only (owner decision, chunk 7 Q2).
+"""The launcher, manager and worker bundles carry no tray and no Qt (AC-21),
+and the macOS launcher app is menu-bar only.
 
 The specs are parsed with ``ast`` (a name in a comment does not count) and need no
 PyInstaller, so these run in every test environment. Whether PyInstaller's real
@@ -82,7 +82,7 @@ def test_spec_filters_the_tray_and_excludes_qt(component):
 
 
 def test_macos_launcher_app_is_menu_bar_only():
-    """Chunk 7 Q2 (owner decision): ``LSUIElement`` True, so the launcher app shows no Dock
+    """``LSUIElement`` True, so the launcher app shows no Dock
     tile, like the tray."""
     tree = ast.parse((SPEC_DIR / "launcher.spec").read_text(encoding="utf-8"))
     (bundle,) = _calls(tree, "BUNDLE")

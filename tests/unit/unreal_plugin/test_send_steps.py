@@ -163,7 +163,7 @@ def _graph_job(index, audio):
 
 
 def test_a_mixed_send_goes_sound_off_first_and_the_project_setting_is_unchanged(send_world):
-    """UP-SND-4 (D9): graph without audio then preset, project sound on: ``false`` first, ``true`` second, no warning."""
+    """UP-SND-4: graph without audio then preset, project sound on: ``false`` first, ``true`` second, no warning."""
     world = send_world
     result = world.send(jobs=[job_dict(1), _graph_job(0, audio=False)])
     assert _sounds(world) == [False, True]
@@ -173,7 +173,7 @@ def test_a_mixed_send_goes_sound_off_first_and_the_project_setting_is_unchanged(
 
 
 def test_graphs_without_audio_turn_the_project_off_and_the_next_send_reads_it(send_world):
-    """UP-SND-4 (D9): every job without audio: ``false`` with the reason, a warning; the next preset job reads off."""
+    """UP-SND-4: every job without audio: ``false`` with the reason, a warning; the next preset job reads off."""
     world = send_world
     first = world.send(jobs=[_graph_job(0, False), _graph_job(1, False)])
     assert _sounds(world) == [False, False] and first['sound_after'] is False
@@ -185,7 +185,7 @@ def test_graphs_without_audio_turn_the_project_off_and_the_next_send_reads_it(se
 
 
 def test_a_refused_sound_job_leaves_the_project_off_and_warns(send_world, api_error):
-    """UP-SND-4 (D9): in a mixed send the ``true`` job is refused (400): the setting ends off, and the result says so."""
+    """UP-SND-4: in a mixed send the ``true`` job is refused (400): the setting ends off, and the result says so."""
     world = send_world
     world.client.fail['create_submission'] = [None, api_error("preset: bad.")]
     result = world.send(jobs=[_graph_job(0, False), job_dict(1)])

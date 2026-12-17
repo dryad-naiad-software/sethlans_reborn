@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shot discovery's shot list on the UE side (sequence rendering D4, FR-SD-4..6, AC-3): the prep script in mode
+Shot discovery's shot list on the UE side (sequence rendering FR-SD-4..6, AC-3): the prep script in mode
 ``list_shots`` against the stub ``unreal`` module. Sequence and shot names are made up.
 """
 import importlib.util
@@ -180,7 +180,7 @@ def shots_module(monkeypatch):
 
 
 def test_the_interval_arithmetic_agrees_with_the_per_frame_rule(shots_module):
-    """D4: the coverage computed without a frame loop equals ``in_shot_cut`` frame by frame (random sections)."""
+    """The coverage computed without a frame loop equals ``in_shot_cut`` frame by frame (random sections)."""
     rng = random.Random(7)
     for _ in range(300):
         cuts = sorted({(a, a + rng.randint(1, 40)) for a in rng.sample(range(0, 200), rng.randint(0, 4))})

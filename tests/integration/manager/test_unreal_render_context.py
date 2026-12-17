@@ -40,7 +40,7 @@ PAIRS = [('implicit', 'off'), ('preset', 'fully_load')]
 
 @pytest.fixture
 def machine(worker_with_token):
-    """One eligible machine with one card kind (per-machine D5): ``(worker, client)``."""
+    """One eligible machine with one card kind: ``(worker, client)``."""
     worker, client = worker_with_token
     ready_worker(worker)
     return worker, client
@@ -139,7 +139,7 @@ class TestKeyUnchanged:
         second.pilot_job = None
         second.created_at = first.created_at + timedelta(seconds=1)
         second.peak_mb, second.game_overrides, second.texture_streaming = 9000, newer[0], newer[1]
-        # Per-machine D2: the later record is the pair's current one.
+        # The later record is the pair's current one.
         UnrealMeasurement.objects.filter(pk=first.pk).update(current=False)
         second.save()
         assert _key_state(job) == um.MEASURED

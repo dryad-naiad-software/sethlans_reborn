@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Cut and join sound with the stdlib ``wave`` module (Unreal sequence
-rendering FR-SV-5, D15).  Pure functions on files the manager made; no
+rendering FR-SV-5).  Pure functions on files the manager made; no
 database access, no ffmpeg.
 
-A run's ``.wav`` is kept as rendered (R27).  For a shot part ``[s, e)`` in
+A run's ``.wav`` is kept as rendered.  For a shot part ``[s, e)`` in
 a run rendered from frame ``r0`` at ``num/den`` fps, with ``spf = rate *
 den / num`` samples per frame and the run's ``applied_samples`` correction
 ``offset`` (positive = the sound leads the picture), the cut is the samples::
@@ -16,7 +16,7 @@ den / num`` samples per frame and the run's ``applied_samples`` correction
 Samples before the file's start or after its end are silence, so every
 cut has exactly its window's length and the cuts of a run join without a
 gap.  A skipped latency compensation needs no adjustment here: the
-measured offset already includes it (D15).  Files are streamed in chunks,
+measured offset already includes it.  Files are streamed in chunks,
 never read whole.
 """
 

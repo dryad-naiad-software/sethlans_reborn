@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared helpers for the Unreal sequence build tests (chunk 6: the work
+Shared helpers for the Unreal sequence build tests (the work
 queue, videos, sound cuts, merged copies).  Not a test module.
 
 :func:`manual_queue` lets the queue accept keys without its thread;
@@ -157,7 +157,7 @@ def finish_pieces(client, worker, submission, fail_last=False):
 
 
 def finish_sound(client, worker, submission):
-    """Claim every audio job and post its ``.wav`` (a measured run; per-machine D10: a fits result first)."""
+    """Claim every audio job and post its ``.wav`` (a measured run; A fits result first)."""
     measure_submission(submission.asset, worker=worker, submission=submission)
     for job in audio_jobs_of(submission):
         ready_worker(worker)

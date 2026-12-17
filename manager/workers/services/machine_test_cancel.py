@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Canceling QUEUED memory tests that can no longer run (Unreal per-machine
-memory test D5, FR-MT-P-1).
+memory test, FR-MT-P-1).
 
 :func:`cancel_ineligible_pilots` cancels a project's QUEUED targeted
 pilots when:
@@ -24,7 +24,7 @@ The canceled pilot's record stops being current, so the pair reads "not
 tried" again (not "failed", which would wait for the admin retry): when
 the kind is ticked again, the next trigger or heartbeat tests it.
 
-**Locks (D15), in two steps:**
+**Locks, in two steps:**
 
 1. :func:`cancel_ineligible_pilots`, under the caller's ``lock_project``
    and before ``lock_workers()`` (a claim holds its Job row and waits on
@@ -93,7 +93,7 @@ def _reason(job, share, cutoff):
     if worker is not None and not is_eligible(worker):
         return DISABLED_MESSAGE  # disabled (or not accepted): canceled even while offline (WM-ST-3)
     if worker is None or worker.last_seen is None or worker.last_seen < cutoff:
-        return None  # no target (never offered) or offline: it waits (D5)
+        return None  # no target (never offered) or offline: it waits
     eligible = (record.card_kind in eligible_kinds(worker)
                 and serves_build(worker, job.engine_build, share.get()))
     return None if eligible else NO_LONGER_ELIGIBLE
@@ -115,7 +115,7 @@ def release_records(pilot_pks):
     """Step 2: the canceled pilots' current records stop being current (after ``lock_workers()``).
 
     Raises:
-        RuntimeError: the Worker rows are not locked yet in this transaction (D15).
+        RuntimeError: the Worker rows are not locked yet in this transaction.
     """
     if not pilot_pks:
         return
@@ -134,7 +134,7 @@ def cancel_ineligible_pilots(project):
     with the returned pks in the same transaction.
 
     Raises:
-        RuntimeError: the Worker rows are already locked in this transaction (D15).
+        RuntimeError: the Worker rows are already locked in this transaction.
     """
     if workers_locked():
         raise RuntimeError("cancel_ineligible_pilots must lock its Job rows before lock_workers()")

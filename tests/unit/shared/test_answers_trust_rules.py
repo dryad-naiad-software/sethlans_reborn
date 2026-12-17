@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""FR-UA-3 (owner decision 2026-11-29 b): the pure rules of ``shared.answers_trust.rules``.
+"""FR-UA-3: the pure rules of ``shared.answers_trust.rules``.
 
 One rule for every secret on every OS: only the user, Administrators,
 SYSTEM or TrustedInstaller (POSIX: root or the euid) may own, change or

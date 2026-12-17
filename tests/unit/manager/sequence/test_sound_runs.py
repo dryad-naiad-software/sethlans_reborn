@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for :mod:`workers.services.sound_runs` (Unreal sequence spec
-FR-SA-11, D18, D24, AC-45d, AC-47).
+FR-SA-11, AC-45d, AC-47).
 
 Covers: the correction a run uses (measured; else the preset's override in
-samples, within +-10,000 ms; else none); the D24 warning of a run that is
+samples, within +-10,000 ms; else none); the warning of a run that is
 not measured names its first and last shot, the status, the cleaned reason
 and the correction used; a measured run whose shots 7 and 8 lie 2,000
 samples away names them (AC-45d) and an agreeing run has no warning; the

@@ -6,7 +6,7 @@ Scene uploads through the browser's path (Blender scenes SC-UP-1 to
 SC-UP-5, SC-AS, SC-RD-1, test 9; #269).
 
 A session login with CSRF enforced, so the CSRF check parses the upload
-with the hashing handler; the real scene reader child reads the chunk 0
+with the hashing handler; the real scene reader child reads the
 fixtures (``tests/assets/scenes``).
 """
 import hashlib

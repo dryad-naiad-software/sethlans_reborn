@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Reset setup (FR-RS-1, FR-RS-2; owner decision Q4).
+Reset setup (FR-RS-1, FR-RS-2).
 
 * :func:`reset_running`, from the tray while Sethlans runs (the tray
   asks for the confirmation):

@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Unreal job's reservation (Unreal foundation FR-UE-1; render per card FR-PC-SLOT-1, D16,
+The Unreal job's reservation (Unreal foundation FR-UE-1; render per card FR-PC-SLOT-1,
 FR-PC-RAM-5), handed out by ``reserve.Reserver.try_reserve`` (re-exported there).
 
 It carries what ``execute`` needs from the checks, the job's slot, the card it holds
-(``card_key``, D1: ``job_claim`` holds it; default the gate's card) and its ``claim_id`` (uuid4
-hex, D16: the ledgers' key, never the job id). ``ram`` is the RAM ledger the claim is registered
+(``card_key``: ``job_claim`` holds it; default the gate's card) and its ``claim_id`` (uuid4
+hex: the ledgers' key, never the job id). ``ram`` is the RAM ledger the claim is registered
 in (``None``: not registered); ``ram_target()`` is where the runner publishes the claim's figures;
 ``ram_need`` is the need the RAM gate registered (``job_ram.RamNeed``, FR-PC-RAM-4). ``disk`` is the
 disk ledger the claim is registered in (FR-PC-DSK-1); ``disk_target()`` is the job thread's handle on
@@ -38,9 +38,9 @@ class UnrealReservation(RendererReservation):
         self.install = install
         self.gate = gate
         self.card_keys = tuple(card_keys)  # the Unreal cards in use at reserve time (C-27 b)
-        self.card_key = card_key if card_key is not None else getattr(gate, 'card_key', None)  # the held card (D1)
+        self.card_key = card_key if card_key is not None else getattr(gate, 'card_key', None)  # the held card
         self.slot = slot  # the job's Unreal slot (FR-PC-SLOT-1); its release gives it back
-        self.claim_id = claim_id or uuid.uuid4().hex  # D16: the ledgers' key, never the job id
+        self.claim_id = claim_id or uuid.uuid4().hex  # the ledgers' key, never the job id
         self.ram = ram  # the RAM ledger the claim is registered in (None: not registered)
         self.ram_need = ram_need  # job_ram.RamNeed the RAM gate registered (None: not gated here)
         self.disk = disk  # the disk ledger the claim is registered in (None: not registered)

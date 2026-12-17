@@ -62,9 +62,9 @@ _INT_SETTINGS = (
     ('RAM_DEFAULT_WS_MB', 16384, 0, 1048576),
     ('RAM_DEFAULT_COMMIT_MB', 32768, 0, 1048576),
     ('RAM_BLENDER_MB', 4096, 0, 1048576),
-    # Per-machine memory test FR-MT-S-2 (D9): the spill check's margin for a job's shared usage and others' use (MB).
+    # Per-machine memory test FR-MT-S-2: the spill check's margin for a job's shared usage and others' use (MB).
     ('SPILL_MARGIN_MB', 256, 0, 65536),
-    # Owner decision Q10: how far other programs' use of a pilot's card may rise with the pilot's result left as is (MB).
+    # How far other programs' use of a pilot's card may rise with the pilot's result left as is (MB).
     ('PILOT_OTHERS_MARGIN_MB', 512, 0, 65536),
 )
 # FR-WC-2 / FR-UE-26: the farm-private zenserver's port; never UE's default 8558.
@@ -75,7 +75,7 @@ ZEN_PORT_FORBIDDEN = 8558
 ZEN_PORT_SLOTS = 16
 ZEN_PORT_MAX = 65519  # FR-PC-SLOT-4: 1024..65519
 WORKCOPY_MODES = ('hardlink', 'copy')
-# Render per card FR-PC-SU-2, D13: may a second Unreal render start while another is still starting?
+# Render per card FR-PC-SU-2: may a second Unreal render start while another is still starting?
 STARTUP_TOGETHER = 'together'            # the default: nothing waits
 STARTUP_ONE_AT_A_TIME = 'one_at_a_time'  # an Unreal job is not claimed while another claim is starting
 STARTUP_RULES = (STARTUP_TOGETHER, STARTUP_ONE_AT_A_TIME)

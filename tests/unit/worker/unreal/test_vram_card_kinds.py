@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Each card of the Unreal reading carries its kind (Unreal per-machine memory test D1, D7): ``vram`` keeps the
+Each card of the Unreal reading carries its kind (Unreal per-machine memory test): ``vram`` keeps the
 inventory card's ``vvvv:dddd:rrrr`` per PCI address with the decided set, and every kept card of a reading
 gets it in ``GpuMem.card_kind`` (``None`` for a card without one), so the gate matches a card to this machine's
 result by the card's own kind.

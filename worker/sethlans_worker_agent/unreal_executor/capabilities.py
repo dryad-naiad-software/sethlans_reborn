@@ -105,7 +105,7 @@ def poll_params(can_take: bool) -> dict:
     runtime.startup()
     current = runtime.installs()
     enabled, _reason = runtime.status(current)
-    if not enabled or not startup_recovery.ready():  # chunk 7 req. 1: never before recover() succeeded
+    if not enabled or not startup_recovery.ready():  # never before recover() succeeded
         return {}
     share = unreal_share.state()
     if share.root is None or not share.reachable:

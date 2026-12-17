@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build the Blender add-on fixtures in this folder (Blender add-on spec, chunk 0).
+"""Build the Blender add-on fixtures in this folder (Blender add-on spec).
 
 Run it once with Blender 4.2 (``packable``, ``mixed``) and once with Blender
 4.5 (``brush45``); see ``README.md`` here for the command and what each file

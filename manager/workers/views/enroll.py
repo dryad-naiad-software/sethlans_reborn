@@ -14,9 +14,8 @@ answer carries the API token encrypted under ``derive_token_subkey``
 (setup-rebuild FR-WK-8, WM-ID-2).  Matching, the flood limits and the
 write live in ``services/worker_enrollment.py``.
 
-The request-processing order in ``enroll_view`` is non-negotiable — see
-``development/specs/worker-enrollment.md`` FR-18 for the rationale behind
-each step.  Reviewers committed to the ordering specifically to close
+The request-processing order in ``enroll_view`` is non-negotiable (FR-18 gives the rationale
+for each step).  Reviewers committed to the ordering specifically to close
 the "nonce burned before key validation" and "nonce consumed on
 downstream failure" hazards: the proof is checked before the nonce is
 recorded, so a bad proof never burns a nonce.
@@ -199,9 +198,7 @@ def _bad_request(body):
     description=(
         "HMAC-bootstrapped worker enrollment with a key proof (proof v2): the "
         "worker sends {hostname, nonce, proof, machine_id, name, issued_at} "
-        "(and name_request_seq, token_proof when it has them), never the key.  "
-        "See development/specs/worker-enrollment.md and "
-        "development/specs/setup-rebuild.md FR-WK-8."
+        "(and name_request_seq, token_proof when it has them), never the key (FR-WK-8)."
     ),
 )
 @api_view(["POST"])

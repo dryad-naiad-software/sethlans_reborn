@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Isolation of farm UE launches from the user's per-user Unreal files
-(Unreal foundation FR-UE-27, D12; ``development/research/unreal-user-isolation.md``).
+(Unreal foundation FR-UE-27).
 
 Mechanism: every UE child runs with ``USERPROFILE``, ``LOCALAPPDATA``,
 ``APPDATA``, ``HOMEDRIVE``/``HOMEPATH`` and ``TEMP``/``TMP`` pointed at one
@@ -75,7 +75,7 @@ class IsolationError(ValueError):
 
 
 def profile_dir(cache_dir, slot: int = 0) -> str:
-    """``CACHE_DIR\\ueprofile`` (slot 0) or ``CACHE_DIR\\ueprofile-s<n>`` (slot ``n``, D5) as a string.
+    """``CACHE_DIR\\ueprofile`` (slot 0) or ``CACHE_DIR\\ueprofile-s<n>`` (slot ``n``) as a string.
 
     Wrap it in ``Path`` for file work. Raises ``ValueError`` for a slot outside ``0..15``.
     """

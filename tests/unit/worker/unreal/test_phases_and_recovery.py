@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-One UE launch (``PhaseRunner``: chunk 7 req. 10, 11, 15; FR-UE-26, FR-UE-27)
+One UE launch (``PhaseRunner``: FR-UE-26, FR-UE-27)
 and the startup recovery wiring (FR-PA-18, FR-UE-23, req. 1 and 5).
 """
 from pathlib import Path
@@ -224,7 +224,7 @@ def test_the_zen_guard_runs_again_before_every_launch():
 
 
 def test_isolation_failures_are_isolation_failures_and_still_errors():
-    """Per-machine memory test D6: the Zen/ini guard and ``zen=FAILED`` are never a pilot's measurement."""
+    """Per-machine memory test: the Zen/ini guard and ``zen=FAILED`` are never a pilot's measurement."""
     from sethlans_worker_agent.unreal_executor import job_outcome, zen_log
     from sethlans_worker_agent.unreal_executor.delivery import Outcome
     from sethlans_worker_agent.unreal_executor.outcomes import IsolationFailure

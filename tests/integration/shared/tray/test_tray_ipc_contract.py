@@ -4,7 +4,7 @@
 
 """The tray's markers (``shared.tray.ipc``) are what the launcher accepts
 (``launcher.tray_ipc``): action, target, secret, PID and ``requested_at``
-(FR-RS-1, chunk 6c; the reset envelope 6a/6b validate)."""
+(FR-RS-1; the reset envelope 6a/6b validate)."""
 
 from __future__ import annotations
 

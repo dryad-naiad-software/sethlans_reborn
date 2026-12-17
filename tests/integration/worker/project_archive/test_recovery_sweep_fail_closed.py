@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Recovery step 1 fails closed when the orphan sweep raises (FR-PA-18, FR-UE-23; chunk 7a review R2-L1)."""
+"""Recovery step 1 fails closed when the orphan sweep raises (FR-PA-18, FR-UE-23)."""
 import pytest
 
 from sethlans_worker_agent.project_archive import owner_lock, recovery

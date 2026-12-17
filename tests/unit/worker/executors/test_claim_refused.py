@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Refused claims do not stall the oldest-first walk (FIFO head-of-line,
-chunk 1 concurrency review): a job whose claim the manager refused is
+concurrency review): a job whose claim the manager refused is
 skipped for ``CLAIM_REFUSED_TTL_SECONDS``, then eligible again.
 """
 import types

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for the sequence builds through the work queue (Unreal
-sequence spec FR-SV-1..7, D13, D15, D16, AC-18, AC-19, AC-35), with a fake
+sequence spec FR-SV-1..7, AC-18, AC-19, AC-35), with a fake
 ffmpeg and real sound cuts.
 
 Covers: once the shots are DONE their items are PENDING and the version is

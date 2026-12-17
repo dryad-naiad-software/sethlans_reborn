@@ -73,7 +73,7 @@ class ProjectViewSet(
     def perform_destroy(self, instance):
         """Delete through ``services.project_delete.delete_project`` for every renderer (VO-DEL-2).
 
-        Its locks come first (D15 order for a renderer with measurement
+        Its locks come first (lock order for a renderer with measurement
         records, issue #287; Project, Job, ..., Animation rows for Blender),
         then the refusals, the delete and, on commit, the project's media
         folders.  A project deleted after ``get_object`` is a 404.
@@ -104,7 +104,7 @@ class ProjectViewSet(
         project = self.get_object()
 
         with transaction.atomic():
-            # Unreal locks the project first (sequence D22: Project -> Job
+            # Unreal locks the project first (lock order: Project -> Job
             # rows -> SequenceDiscovery); Blender takes no lock (None).
             locked = get_strategy(project.renderer).lock_for_write(project)
             # Bulk cancel all active jobs (the first statement is a write,
@@ -128,7 +128,7 @@ class ProjectViewSet(
             if count > 0 and locked is not None:
                 # The UPDATE fires no signal: fail the discoveries of the
                 # shots jobs canceled here (FR-SD-9, FR-SS-8), before any
-                # submission is refreshed (D22: ... -> SequenceDiscovery ->
+                # submission is refreshed (... -> SequenceDiscovery ->
                 # SequenceSubmission).
                 settle_canceled_shots_jobs(project, canceled_at)
             if count > 0:

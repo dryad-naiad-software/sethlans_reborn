@@ -4,7 +4,7 @@
 """
 The pure parts of the frozen ``--setup --answers`` smoke step (``tools/_setup_smoke_answers.py``).
 
-Owner decision chunk 7 Q3: the build-time smoke runs ``run_manager
+The build-time smoke runs ``run_manager
 --hash-password`` and ``run_manager --setup --answers`` against the
 frozen bundle (FR-SM-6, FR-UA-2). These tests pin that each check passes
 a good answer and names a bad one; the step itself runs only in CI.
@@ -55,7 +55,7 @@ def test_answers_text_is_manager_mode_with_the_hash_only():
     (0, b"argon2$x\n", "", "pbkdf2_sha256"),
 ])
 def test_hash_problems(code, stdout, expected_hash, problem):
-    """FR-UA-2 / chunk 7 Q3: --hash-password exits 0 with one pbkdf2_sha256$ line."""
+    """FR-UA-2: --hash-password exits 0 with one pbkdf2_sha256$ line."""
     found, problems = step.hash_problems(code, stdout)
 
     assert found == expected_hash
@@ -64,7 +64,7 @@ def test_hash_problems(code, stdout, expected_hash, problem):
 
 @pytest.mark.parametrize("answer, skipped", [(SAVED, False), (SKIPPED, True)])
 def test_result_problems_accepts_saved_and_skipped(answer, skipped):
-    """FR-SM-6 + owner decision 2026-11-29 b: one JSON line, saved first, skipped on the second run."""
+    """FR-SM-6: one JSON line, saved first, skipped on the second run."""
     assert step.result_problems(0, _line(answer), skipped=skipped) == []
 
 

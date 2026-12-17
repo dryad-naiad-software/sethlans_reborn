@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests of animation videos as records (video-output spec
-VO-VID-2, VO-VID-4, the VO-VID lock rule and the chunk 3 build note).
+VO-VID-2, VO-VID-4, the VO-VID lock rule and the build note).
 
 * VO-VID-4: an animation created with ``video_settings`` has one
   ``PENDING`` video; when its last frame turns DONE that video is claimed
@@ -14,7 +14,7 @@ VO-VID-2, VO-VID-4, the VO-VID lock rule and the chunk 3 build note).
   second video of the same animation lands in its own folder and leaves
   the first one alone; a PATCH, and a whole-row ``Animation.save()`` of a
   row read before the record step, during a build change no video row
-  (the chunk 3 note: the old PATCH wrote back a stale ``video_file``); a
+  (the note: the old PATCH wrote back a stale ``video_file``); a
   create, retry or delete during a build is refused; a create while the
   first video waits ``PENDING`` on a DONE animation claims that orphan
   and answers 409 (review conc 5).

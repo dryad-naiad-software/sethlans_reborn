@@ -3,8 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for ``GET /api/status/public/`` — the tray helper's
-loopback-only status endpoint (FR-22 / FR-22a / FR-22c in
-``development/specs/tray-helper-unified.md``).
+loopback-only status endpoint (FR-22 / FR-22a / FR-22c).
 
 What these tests cover:
 

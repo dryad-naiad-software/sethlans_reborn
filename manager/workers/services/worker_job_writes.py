@@ -85,7 +85,7 @@ def refuse_pilot_status(job, changes):
     """Refuse a status a manager-created job may not be given by a PATCH or PUT.
 
     Every caller and write path, checked on the locked row
-    (``job_kind_rules``; FR-RT-14, FR-PM-9, sequence D12):
+    (``job_kind_rules``; FR-RT-14, FR-PM-9):
 
     * DONE -- :class:`PilotDoneRefused` (400): a pilot, ``shots`` or
       ``audio`` job becomes DONE only through its result endpoint;

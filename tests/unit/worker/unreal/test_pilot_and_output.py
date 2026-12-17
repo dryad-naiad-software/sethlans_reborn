@@ -37,7 +37,7 @@ class TestMeasure:
         assert pilot.measure(runs(), 7959).peak_source == 'card'
 
     def test_saturation_is_a_does_not_fit_verdict_not_a_failure(self):
-        """Per-machine memory test D6: a sample at floor(32607 * 0.93) = 30324 MB; lower bound = the peak."""
+        """Per-machine memory test: a sample at floor(32607 * 0.93) = 30324 MB; lower bound = the peak."""
         full = runs()[:2] + [phase_run('render', {0: 1000}, {0: 1000}, trace({0: 30324}))]
         metrics = pilot.measure(full, None)
         assert (metrics.verdict, metrics.lower_bound_mb, metrics.saturated) == ('does_not_fit', 29324, True)

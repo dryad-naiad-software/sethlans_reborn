@@ -18,7 +18,7 @@ from .unreal_pilot_helpers import JOBS, claimed_pilot, created_job, pilots, read
 
 @pytest.fixture
 def asset(db, worker_with_token):
-    """An Unreal asset; the worker is an eligible machine, so each key gets its pilot (per-machine D5)."""
+    """An Unreal asset; the worker is an eligible machine, so each key gets its pilot."""
     ready_worker(worker_with_token[0])
     return unreal_asset()
 
@@ -28,7 +28,7 @@ def _done_message(job):
 
 
 def _failed_status(admin_client, project_id):
-    # Per-machine FR-MT-U-1: the pilot's machine row of the key.
+    # FR-MT-U-1: the pilot's machine row of the key.
     [key] = admin_client.get(f'/api/projects/{project_id}/').data['unreal_measurement']['keys']
     [row] = key['machines']
     return row['state'], row['reason']

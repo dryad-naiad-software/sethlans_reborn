@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The three release-list lookups (BS-REL-1 .. BS-REL-3, BS-REL-8, D11).
+The three release-list lookups (BS-REL-1 .. BS-REL-3, BS-REL-8).
 
 Each lookup asks the sources in list order (never last-worked order) and
 takes the first that answers it fully:
@@ -137,7 +137,7 @@ def _full_answer(source, version, builds: Dict[str, str], sums: Dict[str, str]) 
 
 def find_build(version: str, platform_id: str, cache_file=None, *,
                session=None, timeout=LISTING_TIMEOUT) -> BuildEntry:
-    """The build of ``version`` for ``platform_id``, with its official SHA-256 (BS-REL-1, D11).
+    """The build of ``version`` for ``platform_id``, with its official SHA-256 (BS-REL-1).
 
     ``cache_file`` is read first and gets every full answer merged into it;
     None means no cache.

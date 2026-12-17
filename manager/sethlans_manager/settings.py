@@ -106,7 +106,7 @@ MIDDLEWARE = [
 ]
 
 # --- Waitress listener configuration ---
-# See ``development/specs/waitress-migration-manager.md`` Phases 2 & 5.
+# Phases 2 and 5 of the Waitress migration.
 # Phase 5 promoted Waitress to serve BOTH listeners (public-origin +
 # internal-origin) in the same process, both fronted by Caddy.
 # Settings surface eagerly so ``UrlconfOriginMiddleware`` can validate

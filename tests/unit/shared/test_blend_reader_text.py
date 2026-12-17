@@ -28,7 +28,7 @@ BIDI = ['؜', '‎', '‏', '‪', '‮', '⁦', '⁩']
 def test_text_rule(raw, expected):
     """SC-RD-6: bytes to the first NUL, UTF-8 with replacement, no control or bidi characters.
 
-    Security review W3: zero-width, format (Cf) and line/paragraph separators (Zl, Zp) go too.
+    Security review: zero-width, format (Cf) and line/paragraph separators (Zl, Zp) go too.
     """
     assert text_from_bytes(raw) == expected
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unreal slots and their per-slot isolation (render per card FR-PC-SLOT-1,
-FR-PC-SLOT-2; D5).
+FR-PC-SLOT-2).
 
 Every Unreal job holds one **slot** ``n`` (``0..SLOT_COUNT-1``) for as long
 as its reservation lives. The slot decides every place two UE processes on
@@ -48,7 +48,7 @@ SLOT_COUNT = config_unreal.ZEN_PORT_SLOTS
 
 @dataclass(frozen=True)
 class Slot:
-    """One slot's isolation paths and Zen port (D5)."""
+    """One slot's isolation paths and Zen port."""
     n: int
     cache_dir: str
     profile: str

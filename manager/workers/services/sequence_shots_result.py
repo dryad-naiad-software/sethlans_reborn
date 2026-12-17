@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A ``shots`` job's result (Unreal sequence rendering FR-SD-8, D22).
+A ``shots`` job's result (Unreal sequence rendering FR-SD-8).
 
 One transaction: ``lock_project``, the job lock and its checks, the
 discovery lock, the result stored, discovery and job DONE, then every
@@ -69,7 +69,7 @@ def record_shots_result(job_pk, worker, result):
             return 409, {'error': NOT_RENDERING_HERE}
         if job.unreal_kind != UnrealKind.SHOTS:
             return 409, {'error': NOT_A_SHOTS_JOB}
-        lock_workers()  # D15: Workers before the discovery; planning creates pilots
+        lock_workers()  # Workers before the discovery; planning creates pilots
         discovery = lock_own_rows(SequenceDiscovery.objects).filter(job_id=job.pk).first()
         if discovery is None or discovery.status not in OPEN_DISCOVERY_STATUSES:
             return 409, {'error': NOT_WAITING}

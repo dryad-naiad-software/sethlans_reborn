@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unreal log rules, as data (Unreal foundation FR-UE-12, FR-UE-13, FR-UE-15;
-v4.1: S1, S3; review Sec S3, S1).
+Unreal log rules, as data (Unreal foundation FR-UE-12, FR-UE-13, FR-UE-15).
 
 ``LOG_RULES`` is a tuple of ``LogRule``, versioned ``LOG_RULES_VERSION = 5``.
 Lines carry a ``[timestamp][frame]`` prefix, so rules search anywhere in a
@@ -88,7 +87,7 @@ _COMPUTE = 'LogComputeFramework: '
 LOG_RULES: Tuple[LogRule, ...] = (
     _rule('compilation_cancelled', re.escape(_COMPUTE), 'retry', then=r': Compilation cancelled\.',
           literals=('Compilation cancelled.',)),
-    # v4.1 (S3): the benign cold-cache line "... from DDC failed. Shader needs recompile." is excluded.
+    # The benign cold-cache line "... from DDC failed. Shader needs recompile." is excluded.
     _rule('compute_framework_error', re.escape(_COMPUTE), 'warn', then=r'Error|failed',
           exclude='from DDC failed. Shader needs recompile.', literals=(_COMPUTE,)),
     _rule('memory_over_budget', r'REQUESTED MEMORY OVER BUDGET', 'warn'),
@@ -103,8 +102,8 @@ LOG_RULES: Tuple[LogRule, ...] = (
     _rule('dx12_unsupported', r"User requested RHI 'D3D12' but that is not supported by this project's data", 'warn',
           literals=("User requested RHI 'D3D12'",)),
     _rule('ensure_failed', r'Ensure condition failed', 'warn'),
-    # v4.1 (S1): also the legacy line "Movie Pipeline completed. Duration: +00:00:04.643";
-    # review D6: the "+d.hh:mm:ss" form of runs longer than a day.
+    # Also the legacy line "Movie Pipeline completed. Duration: +00:00:04.643";
+    # and the "+d.hh:mm:ss" form of runs longer than a day.
     _rule('mrq_completed', r'(Movie Graph Render|Movie Pipeline) completed\. Duration: \+(?:(\d+)\.)?'
           r'(\d\d):(\d\d):(\d\d\.\d+)', 'info', capture=True, literals=(' completed. Duration: +',)),
     _rule('mrq_executor_finished', r'MoviePipelineLinearExecutorBase finished (\d+) jobs', 'info', capture=True),

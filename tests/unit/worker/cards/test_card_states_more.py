@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Card states, notices and alert writes not covered elsewhere (card selection chunk 4).
+Card states, notices and alert writes not covered elsewhere (card selection).
 
 - AC-9: a ``changed`` card is used by neither renderer and is alerted.
 - FR-CK-2 order: ``changed`` wins over ``blender_lost``.
@@ -80,7 +80,7 @@ class TestChanged:
 
 
 class TestNewCardNotice:
-    """AC-10: the notice follows the keys shown at the last save (D20); the new card is not used."""
+    """AC-10: the notice follows the keys shown at the last save; the new card is not used."""
 
     def _check(self, expected_notices):
         result = evaluate(store.snapshot(), inv(xt_03(), xt_23()))

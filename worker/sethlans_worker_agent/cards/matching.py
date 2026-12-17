@@ -8,11 +8,11 @@ The state of each ticked card; the first matching row wins (FR-CK-2):
 
 - ``lost``: the key is not in the inventory (macOS: no single Metal device,
   so the inventory has no ``apple-gpu``);
-- ``changed``: the model differs (D3 with ``revision_id``, C-17). A card whose
+- ``changed``: the model differs (identity with ``revision_id``, C-17). A card whose
   saved or current side has no vendor and device ids (the Blender fallback
   when the OS probe failed, macOS) has an unknown model and is never
   ``changed`` (C-18);
-- ``held``: an open ``card_lost`` or ``card_changed`` alert names it (D19);
+- ``held``: an open ``card_lost`` or ``card_changed`` alert names it;
 - ``blender_lost``: an open ``card_lost_blender`` alert names it, or Blender
   offered it in the profile (``profile_keys``) and a fresh detection with the
   same Blender (``blender_fresh=True``) does not; Unreal may still use it;
@@ -41,7 +41,7 @@ logger = logging.getLogger(__name__)
 
 LOST, CHANGED, HELD, BLENDER_LOST, OK = 'lost', 'changed', 'held', 'blender_lost', 'ok'
 UNTICKED, UNKNOWN = 'unticked', 'unknown'
-HOLDING_KINDS = frozenset({'card_lost', 'card_changed'})                      # held from both renderers (D19)
+HOLDING_KINDS = frozenset({'card_lost', 'card_changed'})                      # held from both renderers
 BLENDER_HOLDING_KINDS = HOLDING_KINDS | {'card_lost_blender'}                 # held from Blender
 ALERT_KIND = {LOST: 'card_lost', CHANGED: 'card_changed', BLENDER_LOST: 'card_lost_blender'}
 

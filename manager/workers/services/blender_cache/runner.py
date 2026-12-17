@@ -55,7 +55,7 @@ def wake() -> None:
 
 
 def wake_if_idle(pk: int) -> bool:
-    """Wake an idle runner for row ``pk`` (QUEUED, or FAILED-due) a worker asked for (D10, BS-WK-10).
+    """Wake an idle runner for row ``pk`` (QUEUED, or FAILED-due) a worker asked for (BS-WK-10).
 
     With no fetch in progress, the runner would claim the row only at its next
     round (up to 10 min). A runner that is fetching claims every due row in

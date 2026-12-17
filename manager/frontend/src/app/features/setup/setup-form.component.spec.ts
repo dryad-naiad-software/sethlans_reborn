@@ -63,7 +63,7 @@ describe('SetupFormComponent', () => {
       'app-setup-data-folder-section']);
   });
 
-  /** FR-WZ-2, OQ-9: a 400 shows each message by its dotted key and opens Advanced for its fields. */
+  /** FR-WZ-2: a 400 shows each message by its dotted key and opens Advanced for its fields. */
   it('shows field errors in their sections and opens Advanced', () => {
     api.submit.and.returnValue(throwError(() => failure(400, 'invalid', 'The setup server answered 400.', {
       'server.port': ['Port 8080 is in use.'], 'data_folder.path': ['Use an absolute path.'],
@@ -123,7 +123,7 @@ describe('SetupFormComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('Some fields need a change');
   });
 
-  /** FR-WZ-2, OQ-7: how each failed submit is shown. */
+  /** FR-WZ-2: how each failed submit is shown. */
   const failures: { why: string; failure: SetupFailure; message: string; lost: boolean }[] = [
     { why: '403 not_authenticated goes back to the token',
       failure: failure(403, 'not_authenticated', 'Enter the setup token first.'),

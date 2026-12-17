@@ -10,7 +10,7 @@ load) and AC-5 (boot_id stability across same-process reads + uniqueness
 across simulated process restarts via ``importlib.reload``).
 
 The same-process stability assertion is the Conc LOW-2 strengthening
-(per spec v2): proves the value is bound at import time rather than
+(runtime state): proves the value is bound at import time rather than
 regenerated per access, guarding against a future refactor that moves
 the assignment into a function or property.
 """

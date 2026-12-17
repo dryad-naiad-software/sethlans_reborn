@@ -2,9 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``vram_gate.fits_result`` (Unreal per-machine memory test D6, D7; AC-3): a result peak fits a card when
+``vram_gate.fits_result`` (Unreal per-machine memory test; AC-3): a result peak fits a card when
 ``peak_mb <= floor(total_mb * 0.93) - used_mb``, with no margin and no floor; with the pilot's baseline as
-``used_mb`` it is D6's rule, false exactly when ``peak_mb + baseline_used_mb > floor(total_mb * 0.93)``.
+``used_mb`` it is the 93% line rule, false exactly when ``peak_mb + baseline_used_mb > floor(total_mb * 0.93)``.
 """
 import math
 

@@ -4,7 +4,7 @@
 
 """
 Real per-machine memory test E2E, Part A: one machine with two Unreal cards
-of one card kind (Unreal per-machine memory test chunk 9, AC-E1..AC-E6,
+of one card kind (Unreal per-machine memory test, AC-E1..AC-E6,
 AC-E9; U-1, U-2, U-4).
 
 One manager and one worker for the class, both cards ticked. Each test
@@ -112,7 +112,7 @@ class TestUnrealPerMachineMemory(MachineTestFlow):
         return kind
 
     def _one_pilot(self, before, kind, label):
-        """Exactly one new pilot, targeted at this worker, of ``kind`` (D4, D5)."""
+        """Exactly one new pilot, targeted at this worker, of ``kind``."""
         pilots = self._new_pilots(before)
         assert len(pilots) == 1, f"{label}: expected one pilot, got {[(p['id'], p['status']) for p in pilots]}"
         pilot = pilots[0]
@@ -290,7 +290,7 @@ class TestUnrealPerMachineMemory(MachineTestFlow):
         assert after["verdict"] == "does_not_fit", f"AC-E5: the result stayed {after}"
         if piece["status"] == "DONE" or first.get("spill_reference_mb"):
             assert first.get("spill_reference_mb") == str(reference), (reference, rec.summary_facts(first))
-        if (first.get("spilled"), first.get("spill_cause")) == ("1", "self"):  # contention never marks (D9)
+        if (first.get("spilled"), first.get("spill_cause")) == ("1", "self"):  # contention never marks
             assert after["verdict_source"] == "spill", f"AC-E5: a spill marked the result by {after['verdict_source']}"
         assert piece["status"] == "ERROR" or (first.get("spilled"), first.get("spill_cause")) == ("1", "self"), (
             f"U-1: the over-size piece finished without a self spill: {rec.summary_facts(first)}")

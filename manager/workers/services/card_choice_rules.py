@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The pure rules of the card-choice action (worker card selection FR-CM-10
-steps 3-5, FR-CC-4, D19), each returning the one refusal sentence or
+steps 3-5, FR-CC-4), each returning the one refusal sentence or
 ``None``.  ``services.card_choice`` applies them in order: the body's
 shape (400) before the reported state (409), and the rules against the
 stored report (400) last, since they need a usable report.
@@ -17,7 +17,7 @@ from .card_brand import brand, mixed_brands
 BODY_KEYS = ('method', 'gpu_mode', 'cards', 'shown', 'base_revision')
 CARD_KEYS = ('key', 'vendor_id', 'device_id')
 GPU_METHODS = frozenset({'gpu', 'cpu_gpu'})
-# Stored states and alert kinds that hold a card from being newly ticked (D19).
+# Stored states and alert kinds that hold a card from being newly ticked.
 HOLDING_STATES = frozenset({'lost', 'changed', 'held', 'blender_lost'})
 HOLDING_ALERTS = frozenset({'card_lost', 'card_changed', 'card_lost_blender'})
 # The one-family rule of FR-CC-4 (B1): CUDA and OptiX are one family.
@@ -119,7 +119,7 @@ def report_error(body, card_status):
     """Step 5: the 400 sentence for a rule against the stored report, or ``None``.
 
     A card the worker reports as ticked with the same ids may stay ticked
-    while held (AC-26); only a newly ticked one is refused (D19).  The
+    while held (AC-26); only a newly ticked one is refused.  The
     ticked cards must be of one brand (Unreal render per card FR-PC-BR-5),
     from the reported ``vendor_id`` and ``backend``; that check follows the
     ids check, as the worker's check 6b follows its check 6.

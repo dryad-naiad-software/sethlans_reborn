@@ -6,7 +6,7 @@ The Windows ``pdh`` backend of the GPU memory reader, for every brand (FR-GW).
 
 Cards: ``cards.os_probe_windows.cards_with_luids()`` (DXGI in Unreal's
 order, the card rule, each card's LUID). Per card ``index`` is the DXGI
-index, ``total_mb`` DXGI's dedicated memory (D21) and ``card_key`` the PCI
+index, ``total_mb`` DXGI's dedicated memory and ``card_key`` the PCI
 address key. A card with no ``GPU Adapter Memory`` instance in the first
 collect is left out (one INFO line); at most ``MAX_REPORTED_GPUS`` cards.
 

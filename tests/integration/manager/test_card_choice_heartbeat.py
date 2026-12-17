@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the pending card change in heartbeat answers and the
-worker's outcome (worker card selection FR-CM-12, FR-CM-13, D24, AC-23
+worker's outcome (worker card selection FR-CM-12, FR-CM-13, AC-23
 manager part, AC-29, AC-30, AC-33, AC-35).
 """
 

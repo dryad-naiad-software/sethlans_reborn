@@ -3,15 +3,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for audio jobs and ``POST /api/jobs/{id}/sound-result/``
-(Unreal sequence spec FR-SA-1, FR-SA-5, FR-SA-6, FR-SA-11, FR-SR-5, D3,
-D20, D21, D24, AC-13, AC-30, AC-41, AC-45d, AC-47, AC-48).
+(Unreal sequence spec FR-SA-1, FR-SA-5, FR-SA-6, FR-SA-11, FR-SR-5,
+AC-13, AC-30, AC-41, AC-45d, AC-47, AC-48).
 
 Covers: planning makes one audio job per run before the pieces, with only
 map, sequence and preset as settings, and none without sound; an audio job
 is offered and claimed with no measurement and no card reading; a result
 stores the ``.wav`` under a manager-made name, records the run with its
 correction and finishes the job; a run that is not measured uses the
-preset's override, else none, with the D24 warning (reason cleaned); a
+preset's override, else none, with the warning (reason cleaned); a
 measured run names disagreeing shots; a silent file is kept with a
 warning; refused offsets, files, fields, owners and repeats; uploads go to
 temporary files only; a PATCH to DONE is refused.
@@ -83,7 +83,7 @@ class TestPlanning:
         assert audio_jobs_of(submission) == []
 
     def test_offered_only_with_a_fits_result_of_the_piece_key(self, admin_client, asset, worker_with_token):
-        """Per-machine D10: an audio job is gated like a piece, by the submission's piece key."""
+        """An audio job is gated like a piece, by the submission's piece key."""
         worker, client = worker_with_token
         done_discovery(admin_client, asset, worker, client)
         submission, _ = submit(admin_client, asset, sound=True)
@@ -97,7 +97,7 @@ class TestPlanning:
         assert resp.status_code == 200, resp.data
         [result] = resp.data['unreal_machine_results']
         assert result['peak_mb'] == 8102
-        ready_worker(worker, source='override')  # D14: no live card reading, no audio job
+        ready_worker(worker, source='override')  # no live card reading, no audio job
         assert not {j.pk for j in jobs} & set(poll_ids(client))
 
 

@@ -147,7 +147,7 @@ def duplicate(eal, edit, kind, index, start, end):
     if dup is None:
         fail("Could not duplicate the preset.")
     (override_graph if kind == "graph" else override_legacy)(dup, start, end)
-    RES.update(edit(dup, kind, P, RES["warnings"]))  # format (or sound), D5b, size, draft; never the original
+    RES.update(edit(dup, kind, P, RES["warnings"]))  # format (or sound), output settings, size, draft; never the original
     layers = graph_layers(dup) if kind == "graph" else legacy_passes(dup)
     if layers != 1 and (kind == "graph" or layers > 1):
         fail(f"Preset renders {layers} layers; phase 1 supports one.", project=True)
@@ -234,7 +234,7 @@ def prepare():
     first, last = playback(seq)
     RES["camera_cut_starts"] = shots.cut_starts(seq)
     ranges = job_ranges(shots, seq, first, last)
-    if P.get("draft_cvars"):  # D11: draft CVars the preset's own console variables set again at render time
+    if P.get("draft_cvars"):  # draft CVars the preset's own console variables set again at render time
         RES["draft_conflicts"] = edits.draft_conflicts(preset, kind, P["draft_cvars"], RES["warnings"])
     queue = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
         f"Q_Job{P['job_id']}", root, unreal.MoviePipelineQueue, None)
@@ -270,7 +270,7 @@ def discover():
         fail(f"Sequence has {len(found)} shots; at most {P['max_shots']} are supported.", project=True)
     RES["shot_source"], RES["shots"] = source, found
     out = facts.output_facts(preset, kind)  # FactsError with fixed text when unreadable
-    RES["warnings"] += facts.output_warnings(preset, kind)  # D8: an adapted resolution (#283)
+    RES["warnings"] += facts.output_warnings(preset, kind)  # an adapted resolution (#283)
     out["layers_ok"] = graph_layers(preset) == 1 if kind == "graph" else legacy_passes(preset) <= 1
     out["game_overrides"], out["texture_streaming"] = RES["game_overrides"], RES["texture_streaming"]
     RES["preset_facts"] = out

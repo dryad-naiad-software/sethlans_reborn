@@ -3,14 +3,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Per-machine memory tests: which (worker, card kind) pairs test a key, and
-creating their targeted pilots (Unreal per-machine memory test D2, D4, D5,
-D15, FR-MT-R-5, FR-MT-P-1).
+creating their targeted pilots (Unreal per-machine memory test,
+FR-MT-R-5, FR-MT-P-1).
 
-**Eligible pair (D5):** an active worker seen within
+**Eligible pair:** an active worker seen within
 ``WORKER_STALENESS_SECONDS`` that reports the key's engine build and the
 manager's share as reachable and has a live card reading, with one of its
 ``worker_kinds`` (at most four).  A worker with the VRAM override has no
-live card reading and is never eligible (D14).
+live card reading and is never eligible.
 
 :func:`ensure_machine_tests` serves every eligible pair of a key that
 has no current record, or whose current record is ``retest_due``: a
@@ -24,9 +24,9 @@ pilots gets no more; that is logged at WARNING at most once an hour per
 worker.  First, while the transaction has not locked the Worker rows yet,
 the project's QUEUED pilots that can no longer run are canceled
 (``machine_test_cancel``).  The heartbeat sweep is
-``machine_sweep.ensure_for_worker`` (D16).
+``machine_sweep.ensure_for_worker``.
 
-**Locks (D15):** the caller holds ``lock_project``; the pilots to cancel
+**Locks:** the caller holds ``lock_project``; the pilots to cancel
 (Job rows, ``SKIP LOCKED``) come next; then every Worker row is locked
 once per transaction in ascending pk order (``worker_locks.lock_workers``,
 before any record lock, so several keys in one transaction never lock
@@ -61,9 +61,9 @@ from .worker_locks import lock_workers, workers_locked
 
 logger = logging.getLogger(__name__)
 
-# D5: open (QUEUED) targeted pilots one worker may have.
+# Open (QUEUED) targeted pilots one worker may have.
 MAX_OPEN_PILOTS = 20
-# D5: the cap WARNING at most once per this many seconds per worker (per process).
+# The cap WARNING at most once per this many seconds per worker (per process).
 CAP_WARNING_SECONDS = 3600
 _cap_warned = {}
 _cap_warned_lock = threading.Lock()
@@ -90,7 +90,7 @@ def reset_cap_warnings():
 
 
 def eligible_pairs(build, workers=None, within=None):
-    """The D5 ``(worker, kind)`` pairs for ``build``, by worker pk then kind.
+    """The ``(worker, kind)`` pairs for ``build``, by worker pk then kind.
 
     ``workers`` narrows them; ``within`` (the pks :func:`lock_workers` locked) too.
     """
@@ -107,13 +107,13 @@ def eligible_pairs(build, workers=None, within=None):
 
 
 def pairs_of(workers, build, share):
-    """The D5 ``(worker, kind)`` pairs of already loaded ``workers`` for ``build`` (activity and age aside)."""
+    """The ``(worker, kind)`` pairs of already loaded ``workers`` for ``build`` (activity and age aside)."""
     return [(worker, kind) for worker in workers if serves_build(worker, build, share)
             for kind in eligible_kinds(worker)]
 
 
 def pair_states(asset, overrides, target_hash, pairs):
-    """``{(worker pk, kind): D2 state}`` of the pairs' current records (one query; missing: not tried)."""
+    """``{(worker pk, kind): pair state}`` of the pairs' current records (one query; missing: not tried)."""
     if not pairs:
         return {}
     records = UnrealMeasurement.objects.filter(
@@ -145,7 +145,7 @@ def _queue_position(asset, target_hash, now):
 
 
 def _make_current(project, asset, target_hash, worker, card_kind):
-    """With every Worker row locked, lock the pair's current records by pk and clear their ``current`` (D15)."""
+    """With every Worker row locked, lock the pair's current records by pk and clear their ``current``."""
     if worker.pk not in lock_workers():
         return False
     pair = UnrealMeasurement.objects.filter(
@@ -164,7 +164,7 @@ def create_pilot(project, asset, target, *, worker, card_kind, reason, frame=0, 
     Runs in the caller's locked transaction (``lock_project``).  The
     record first (its pk names the job), then the job, then the record's
     ``pilot_job``.  A sequence target's resolution, shot set, draft and
-    frames go into the pilot's ``render_settings`` (D8, FR-SR-1), so its
+    frames go into the pilot's ``render_settings`` (FR-SR-1), so its
     key equals its pieces' key; ``unreal.card_kind`` names the card kind
     it measures.  Returns ``None`` when the worker row was gone when the
     Worker rows were locked.
@@ -202,11 +202,11 @@ def create_pilot(project, asset, target, *, worker, card_kind, reason, frame=0, 
 
 
 def create_pilots(project, asset, target, pairs, *, reason, frame=0, remeasured=frozenset()):
-    """One :func:`create_pilot` per pair, within the D5 cap of open pilots per worker; the new records.
+    """One :func:`create_pilot` per pair, within the open-pilot cap per worker; the new records.
 
     ``remeasured`` holds the ``(worker pk, kind)`` pairs measured again by an admin (``remeasure``).
     """
-    lock_workers()  # D15, D5: count the cap under the Worker locks
+    lock_workers()  # count the cap under the Worker locks
     counts = open_pilot_counts({worker.pk for worker, _kind in pairs})
     records = []
     for worker, kind in pairs:
@@ -244,9 +244,9 @@ def ensure_machine_tests(project, asset, target, *, reason, frame=0, workers=Non
         ProjectLockMissing: the caller did not take the project lock.
     """
     locked = locked_project(project)
-    canceled = [] if workers_locked() else cancel_ineligible_pilots(locked)  # D15: Job rows before Workers
+    canceled = [] if workers_locked() else cancel_ineligible_pilots(locked)  # Job rows before Workers
     within = lock_workers()
-    release_records(canceled)  # D15: records after Workers
+    release_records(canceled)  # Records after Workers
     overrides, key = locked.unreal_overrides_sha256, (locked, asset, target)
     all_pairs = eligible_pairs(target.engine_build, within=within)
     rows = key_rows(asset, overrides, target.sha256())
@@ -277,6 +277,6 @@ def would_write(project, asset, target, worker_pk, all_pairs=None):
 
 
 def ensure_for_worker(worker_id, *, worker=None):
-    """The heartbeat sweep for one worker (D16); see ``machine_sweep.ensure_for_worker``."""
+    """The heartbeat sweep for one worker; see ``machine_sweep.ensure_for_worker``."""
     from .machine_sweep import ensure_for_worker as _sweep
     return _sweep(worker_id, worker=worker)

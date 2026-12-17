@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Starting Blender for the add-on probe, never with the user's real Blender folders (chunk 0).
+"""Starting Blender for the add-on probe, never with the user's real Blender folders.
 
 Every run gets an environment, with no inherited Blender folder override,
 whose Blender user folder (``BLENDER_USER_RESOURCES``) and home folders (``HOME``, ``APPDATA``,

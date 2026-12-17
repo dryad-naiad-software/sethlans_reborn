@@ -13,7 +13,7 @@ budget, a non-HTTPS redirect hop, too many bytes or a checksum mismatch
 fault.
 
 The expected SHA-256 is the entry's, from the release list, whichever source
-serves the file (BS-SUM-1, D4). The archive is written to
+serves the file (BS-SUM-1). The archive is written to
 ``<dest_dir>/<file>.part``, hashed while written, and renamed to
 ``<dest_dir>/<file>`` only after the checksum matches; every failure deletes
 the ``.part`` (BS-DL-5). Callers make sure no two calls write the same

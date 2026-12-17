@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Audio jobs end to end against the fake ``UnrealEditor-Cmd.exe`` (sequence rendering FR-SA-2..10, D14, D23, D24):
+Audio jobs end to end against the fake ``UnrealEditor-Cmd.exe`` (sequence rendering FR-SA-2..10):
 real cache, working copy, Job Objects and command lines; the share and the GPU are fakes. The fake render writes a
 ``.wav`` holding a noise source 4,800 samples ahead, and the fake export commandlet writes that source; the worker
 must find the lag, upload the ``.wav`` with its offset, and never fail the job on the measurement. The round trip

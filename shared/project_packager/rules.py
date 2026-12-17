@@ -66,12 +66,12 @@ _RESERVED = frozenset(
 
 @dataclass(frozen=True)
 class ExtensionRule:
-    """How an extra top-level directory is packaged (parked OQ-2)."""
+    """How an extra top-level directory is packaged (parked)."""
     description: str
 
 
 # Extra top-level directories that ``PackagerOptions.extra_top_level`` may
-# name. Empty in phase 1: ``Plugins/`` and ``Source/`` wait on OQ-2.
+# name. Empty in phase 1: ``Plugins/`` and ``Source/`` are parked.
 EXTENSION_DIRS: Dict[str, ExtensionRule] = {}
 
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 What each sequence build task makes (Unreal sequence rendering FR-SV-3..6,
-D13, D15, U-8).  ``video_sequence`` claims the item and records the
+U-8).  ``video_sequence`` claims the item and records the
 result; this module only reads rows and writes files.
 
 * Shot video: the shot's frames in frame order, ``-framerate num/den`` and
@@ -15,10 +15,10 @@ result; this module only reads rows and writes files.
   with stream copy; the list is written into a fresh temporary folder.  Its
   packets are then checked (``video_probe``, U-8): the frame count, and for
   MP4 and MOV a constant frame duration and the exact length; a WebM that
-  misses is encoded from every frame instead (D13), any other container
+  misses is encoded from every frame instead, any other container
   fails.
 * Shot sound: cut from its run's ``.wav`` with the run's applied offset
-  (``sound_cut.cut_shot``, D15).  Whole sound: the shot cuts joined.
+  (``sound_cut.cut_shot``).  Whole sound: the shot cuts joined.
 * Merged copy: one video and one audio stream (``build_mux_command``).
 
 Frames are read in place or through links in the build folder, never

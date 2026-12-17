@@ -48,7 +48,7 @@ class ComputeSection:
     revision: int = 0
     allow_manager_changes: bool = True
     last_request: Optional[dict] = None
-    recent_request_ids: Tuple[str, ...] = ()  # the last 8 manager request ids evaluated (D16); not validated beyond
+    recent_request_ids: Tuple[str, ...] = ()  # the last 8 manager request ids evaluated; not validated beyond
     alerts: Tuple[dict, ...] = ()
     env_override: bool = False
     env_cards: bool = False

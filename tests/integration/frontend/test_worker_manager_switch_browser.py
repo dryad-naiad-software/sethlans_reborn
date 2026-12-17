@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The manager-changes switch and the "Last change from the manager" line in a real browser (card selection D18, S2).
+The manager-changes switch and the "Last change from the manager" line in a real browser (card selection S2).
 
 Chromium drives ``/`` of the real worker WSGI app (``_worker_cards_browser``):
 ``GET /api/cards/`` and the Bearer-checked ``POST /api/control/cards/manager-changes``
@@ -65,7 +65,7 @@ def test_switch_off_and_save_writes_config_json(page, settings_ui):
     errors = _open_settings(page, base_url)
     posts = ui.record_posts(page, SWITCH_PATH)
     assert page.inner_text('#gc-mgr-help') == HELP_TEXT
-    assert page.is_checked('#gc-mgr-on') and page.is_enabled('#gc-mgr-on')  # default on (D18)
+    assert page.is_checked('#gc-mgr-on') and page.is_enabled('#gc-mgr-on')  # default on
     assert page.is_disabled('#gc-mgr-save')
     assert not page.locator('#gc-mgr-env').is_visible() and not page.locator('#gc-mgr-last').is_visible()
     _flip(page)

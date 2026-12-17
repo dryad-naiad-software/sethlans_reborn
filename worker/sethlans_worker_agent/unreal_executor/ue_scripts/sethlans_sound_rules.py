@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""How long and how often an audio section's sound plays in UE 5.8.4 (sequence rendering D23, FR-SA-9, #283).
+"""How long and how often an audio section's sound plays in UE 5.8.4 (FR-SA-9, #283).
 
 Runs in UE 5.8's embedded Python, loaded by the sound-source export (``sethlans_audio_export.py``) from one fixed
 file (``importlib.util.spec_from_file_location``, never through ``sys.path``). Data, not a worker module: it

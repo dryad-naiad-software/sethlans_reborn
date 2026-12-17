@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Integration tests: a worker poll returns jobs oldest first (spec D7, FR-RT-15).
+Integration tests: a worker poll returns jobs oldest first (spec FR-RT-15).
 
 ``apply_worker_poll_filters`` orders every worker poll by
 ``(queued_at, id)`` (RT-11; ``queued_at`` starts as the creation time).  Non-poll lists keep ``Job.Meta.ordering``
@@ -172,11 +172,11 @@ class TestSpawnedTileOrder:
 
 @pytest.mark.django_db
 class TestRendererInterleaving:
-    """No special treatment of Unreal jobs in the queue (D1)."""
+    """No special treatment of Unreal jobs in the queue."""
 
     def _jobs(self, asset, unreal_asset):
         _job(asset, 'MixBlender1', 1)
-        # chunk 2b: the Unreal jobs share one key, measured so they are offered (AC-46).
+        # The Unreal jobs share one key, measured so they are offered (AC-46).
         measure_key(_job(unreal_asset, 'MixUnreal2', 2))
         _job(asset, 'MixBlender3', 3)
         _job(unreal_asset, 'MixUnreal4', 4)
@@ -191,7 +191,7 @@ class TestRendererInterleaving:
         set_share(SHARE)
         worker.unreal_capabilities = caps()
         worker.save(update_fields=['unreal_capabilities'])
-        live_card(worker)  # per-machine D14: render jobs need a live card reading and a card kind
+        live_card(worker)  # per-machine Render jobs need a live card reading and a card kind
         self._jobs(asset, unreal_asset)
         names = _names(_poll(client, renderers='BLENDER,UNREAL', unreal_builds=BUILD))
         assert names == [

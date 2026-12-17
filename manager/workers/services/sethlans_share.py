@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The manager's Sethlans share setting (Unreal foundation FR-MS-1, D3b).
+The manager's Sethlans share setting (Unreal foundation FR-MS-1).
 
 ``ManagerSettings.sethlans_share`` is the farm's single share root in
 canonical UNC form, or ``''`` when not configured. It is the manager's

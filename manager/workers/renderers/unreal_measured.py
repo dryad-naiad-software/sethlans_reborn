@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The measured gate in SQL (Unreal foundation FR-PM-1, FR-MS-5, FR-RT-4,
-FR-RT-9; per-machine memory test D2, FR-MT-T-1..3).
+FR-RT-9; per-machine memory test, FR-MT-T-1..3).
 
 A normal Unreal job's **measurement key** is ``(asset, the project's
 unreal_overrides_sha256, the job's unreal_target_sha256)``; an audio
-job's is its submission's piece key (D10).  A result belongs to one key,
+job's is its submission's piece key.  A result belongs to one key,
 one worker and one card kind; the **pair** states are in
 ``renderers.unreal_machine``.  The poll and the claim judge the caller's
 own pairs only: a render or audio job goes to a worker with a current,

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the PCI ``revision_id`` of each reported card (Unreal
-per-machine memory test FR-MT-K-2, chunk 1).
+per-machine memory test FR-MT-K-2).
 
 ``revision_id`` is *nullable on invalid* on its own: an absent or invalid
 value is stored ``null`` and the card is kept, unlike an invalid

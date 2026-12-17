@@ -74,7 +74,7 @@ FRAME_ENTRIES = ('cache/c_0001.abc', 'vol/v_0001_den.vdb', 'vol/smoke_0001.vdb')
     ('//cache/c_0002.abc', EXACT, NOT_IN_ZIP),
 ], ids=['cache frame', 'volume frame', 'digits not at the extension', 'that file itself', 'cache not a sequence'])
 def test_volume_and_cache_sequences_follow_blenders_frame_rule(path, match, reason):
-    """SC-RD-7, D8, #427: with is_sequence, any frame matches only when its digits end at the extension.
+    """SC-RD-7, #427: with is_sequence, any frame matches only when its digits end at the extension.
 
     Otherwise Blender opens the stored file, so it is matched exactly (BLI_path_frame_get).
     """

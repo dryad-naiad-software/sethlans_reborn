@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared helpers for the per-machine memory test chunk 7 integration tests
-(Unreal per-machine memory test D12, D15, D16 (b), FR-MT-N-1/2: the
+Shared helpers for the per-machine memory test integration tests
+(Unreal per-machine memory test FR-MT-N-1/2: the
 fits-nowhere stop, ``services/fits_nowhere``).  Not a test module.
 
 :func:`dnf_record` stores a current ``does_not_fit`` record of a pair
@@ -44,7 +44,7 @@ def stop_text(card, total, host, lower, size=PRESET_SIZE):
 
 
 def go_offline(worker):
-    """Make ``worker`` not seen within ``WORKER_STALENESS_SECONDS`` (not online, D5)."""
+    """Make ``worker`` not seen within ``WORKER_STALENESS_SECONDS`` (not online)."""
     Worker.objects.filter(pk=worker.pk).update(last_seen=timezone.now() - OFFLINE)
 
 

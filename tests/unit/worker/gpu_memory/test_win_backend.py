@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Windows ``pdh`` backend with a fake ``PdhQuery`` and a fake card list (GPU memory reader FR-GW-4..10, D4, D6,
-D21, AC-12, AC-13, AC-14). No DLL is loaded, so these run on every OS.
+The Windows ``pdh`` backend with a fake ``PdhQuery`` and a fake card list (GPU memory reader FR-GW-4..10,
+AC-12, AC-13, AC-14). No DLL is loaded, so these run on every OS.
 """
 import ctypes
 import logging

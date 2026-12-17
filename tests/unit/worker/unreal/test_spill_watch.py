@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``spill.SpillWatch`` over one render launch (Unreal per-machine memory test D9, FR-MT-S-2).
+``spill.SpillWatch`` over one render launch (Unreal per-machine memory test FR-MT-S-2).
 
 A sample is **over** when the job's own shared usage on its card is above ``reference + margin``
 (exactly at that line is not over); the launch **spilled** after 2 consecutive over samples. Any sample

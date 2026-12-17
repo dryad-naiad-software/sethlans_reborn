@@ -70,7 +70,7 @@ def job_order(jobs):
 
 
 def job_sound(job, project_sound):
-    """``(sound, reason)``: ``reason`` says why ``sound`` is off, ``None`` when it is on (D9)."""
+    """``(sound, reason)``: ``reason`` says why ``sound`` is off, ``None`` when it is on."""
     if _sound_off_graph(job):
         return False, NO_AUDIO_REASON
     if not project_sound:

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 UnrealExecutor end to end against a fake ``UnrealEditor-Cmd.exe`` (Unreal
-foundation FR-UE-2, FR-UE-8..16, FR-UE-25, FR-UE-26; chunk 7 integration
+foundation FR-UE-2, FR-UE-8..16, FR-UE-25, FR-UE-26; integration
 requirements 2-4, 8-12). Real cache, real working copy, real Job Objects,
 real command lines and log checks; the share, GPU and manager are fakes.
 """
@@ -105,7 +105,7 @@ def test_warm_up_and_render_run_on_the_chosen_card(tmp_path, monkeypatch):
     h = Harness(tmp_path, monkeypatch)
     result = h.execute(h.job(21))
     assert result.success, result.error_message
-    # The first launch asks for the gated card (FR-GU-10); the render keeps that card (D8).
+    # The first launch asks for the gated card (FR-GU-10); the render keeps that card.
     assert h.choices == [(21, 'pci:0000:01:00.0'), (21, 'pci:0000:01:00.0')]
     logs = next(h.cache.layout.j.iterdir()) / 'logs'
     for name in ('warmup.1.log', 'render.1.log'):

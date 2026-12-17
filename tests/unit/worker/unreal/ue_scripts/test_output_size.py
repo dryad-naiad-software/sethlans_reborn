@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The output size on the farm's copy of a graph preset renders the size the job asked for (issue #283, D8, FR-SA-2).
+The output size on the farm's copy of a graph preset renders the size the job asked for (issue #283, FR-SA-2).
 
 UE 5.8.4 renders a Global Output Settings node's ``output_resolution`` by its profile name when Project Settings
 knows that name, and only otherwise by the stored size (``GetDesiredOutputResolution``). A default-built named

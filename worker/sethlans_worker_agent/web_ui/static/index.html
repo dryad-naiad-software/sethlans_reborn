@@ -211,7 +211,7 @@
         aria-label="Save the Unreal switch" onclick="saveUnreal()">Save</button></div>
       <p class="gc-msg" id="gc-unreal-result" role="status"></p>
     </div>
-    <!-- The manager-changes switch (D18): saved on its own, separate from the card choice and the Unreal switch. -->
+    <!-- The manager-changes switch: saved on its own, separate from the card choice and the Unreal switch. -->
     <div class="gc-unreal" id="gc-mgr" style="display:none">
       <label class="gc-opt" for="gc-mgr-on"><span class="toggle"><input type="checkbox" role="switch" id="gc-mgr-on"
         aria-describedby="gc-mgr-help gc-mgr-env"><span class="slider"></span></span>
@@ -619,7 +619,7 @@
   function localTime(iso) { var t = new Date(iso); return isNaN(t.getTime()) ? String(iso || '') : t.toLocaleString(); }
   function changed() { cards.dirty = true; refreshCards(); }
 
-  // Brand rule (D7): the PCI vendor id, else the Blender backend family; null when neither is known.
+  // Brand rule: the PCI vendor id, else the Blender backend family; null when neither is known.
   var VENDOR_BRAND = { 0x10de: 'NVIDIA', 0x1002: 'AMD', 0x8086: 'Intel' };
   var BACKEND_BRAND = { CUDA: 'NVIDIA', OPTIX: 'NVIDIA', HIP: 'AMD', ONEAPI: 'Intel', METAL: 'Apple' };
   function brandOf(c) {
@@ -889,7 +889,7 @@
   }
   window.saveUnreal = saveUnreal;
 
-  // --- The manager-changes switch (D18): saved on its own; a refresh never overwrites a change not yet saved. ---
+  // --- The manager-changes switch: saved on its own; a refresh never overwrites a change not yet saved. ---
   var mgrSaved = null;  // the saved value from the last answer; null while config.json cannot be read
   function setMgrResult(text, cls) { setMsg('gc-mgr-result', text, cls); }
 

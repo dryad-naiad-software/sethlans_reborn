@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Project text that could fake the D3D12 adapter log lines (card selection FR-CU-3, chunk 7 security re-check).
+Project text that could fake the D3D12 adapter log lines (card selection FR-CU-3, security re-check).
 
 The pre-launch project scan (``zen_guard.scan_project_config``, run before
 every launch on the working copy, overlay files included) refuses any

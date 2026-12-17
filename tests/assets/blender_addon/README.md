@@ -2,7 +2,7 @@
 
 Small `.blend` files and the files they refer to, for the Blender add-on's
 tests (pre-flight facts, the packing child, the end-to-end send) and for the
-chunk 0 probe in `tools/blender_addon_probe/`. `make_fixtures.py` builds
+probe in `tools/blender_addon_probe/`. `make_fixtures.py` builds
 them; `fixture_scene.py` holds its scene helpers. The privacy check and two
 helpers (`reset`, `write_png`) come from `../scenes/`.
 

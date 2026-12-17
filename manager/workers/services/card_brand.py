@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The brand of a graphics card, from what the worker reported (Unreal render
-per card D7, FR-PC-BR-1, FR-PC-BR-5).
+per card, FR-PC-BR-1, FR-PC-BR-5).
 
 The manager cannot import the worker's ``cards/brand.py``, so the same
 rule lives here, applied to a stored report entry's ``vendor_id`` and
@@ -16,7 +16,7 @@ rule lives here, applied to a stored report entry's ``vendor_id`` and
   HIP AMD, oneAPI Intel, Metal Apple;
 - neither: unknown (``None``).
 
-The ticked cards must all have one known brand (D7): they are refused
+The ticked cards must all have one known brand: they are refused
 together when they have more than one known brand, and a card of unknown
 brand may be ticked only on its own (beside any other card, known or
 unknown, it is refused).  A machine may have two brands; only ticking
@@ -40,7 +40,7 @@ MIXED_BRANDS_TEXT = (
 
 
 def brand(vendor_id, backend) -> Optional[str]:
-    """The card's brand per D7, or ``None`` when neither value names one."""
+    """The card's brand, or ``None`` when neither value names one."""
     if _int_in(vendor_id, 0, MAX_PCI_ID):
         return VENDOR_BRANDS.get(vendor_id, f'PCI {vendor_id:04x}')
     if isinstance(backend, str):

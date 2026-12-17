@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: renderer fields and checks on the Project, Asset and
-Job serializers (spec FR-MR-10/11, FR-MU-8/13/14; chunk 1).
+Job serializers (spec FR-MR-10/11, FR-MU-8/13/14).
 
 * the additive response fields and their Blender defaults;
 * the generic immutability checks (``renderer_checks.py``), which run

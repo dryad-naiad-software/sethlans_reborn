@@ -106,7 +106,7 @@ class RendererStrategy(ABC):
     def supports_release(self):
         """Return whether ``POST /api/jobs/{id}/release/`` applies."""
 
-    # -- Measured-peak gate hooks (FR-MR-8, v4.3/v4.4; chunk 2b) ------------
+    # -- Measured-peak gate hooks (FR-MR-8) ------------
     # Concrete no-op defaults: a renderer without a measured-peak gate
     # (Blender) takes no lock and creates nothing.  The view or serializer
     # that writes opens ``transaction.atomic()``, calls ``lock_for_write``

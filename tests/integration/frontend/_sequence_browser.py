@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Seed rows for the sequence versions browser test (Unreal sequence chunk 8).
+Seed rows for the sequence versions browser test.
 
 One Unreal project with one version written straight to the database, no
 render: a DONE discovery with two shots, a RENDERING version whose shot 1

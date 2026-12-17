@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The heartbeat sweep: memory tests for a machine that comes online,
-changes its cards or driver (Unreal per-machine memory test D16,
+changes its cards or driver (Unreal per-machine memory test
 FR-MT-P-3).
 
 ``views/heartbeat.py`` calls :func:`ensure_for_worker` after the
@@ -14,15 +14,15 @@ its project cancels it).  Otherwise **one read without locks**
 ``SWEEP_MAX_KEYS`` keys to test, finds:
 
 * ``test`` rows: keys with QUEUED render or audio jobs (an audio job by
-  its submission's piece key, D10) of a build the worker reports, where
+  its submission's piece key) of a build the worker reports, where
   fewer of the worker's eligible card kinds have a current, not stale
   record than it has kinds (a pair not tried yet or due a re-test), for a
-  worker that serves the manager's share and is under the D5 cap of open
+  worker that serves the manager's share and is under the open-pilot cap of open
   pilots;
 * ``cancel`` rows: QUEUED pilots targeted at the worker whose build or
   card kind it no longer serves (or the share), or whose record is no
   longer current (the rules of ``machine_test_cancel``);
-* ``stop`` rows (D16 (b), at most ``SWEEP_MAX_KEYS``): keys with QUEUED
+* ``stop`` rows (at most ``SWEEP_MAX_KEYS``): keys with QUEUED
   render or audio jobs of a build the worker reports, not a ``test`` row,
   where no current record fits on any worker, nothing of the key is
   RENDERING, an online worker's current record does not fit and no online
@@ -45,7 +45,7 @@ everything under the locks (eligibility, the pair states, the cap,
 coverage).
 
 Each ``stop`` row is then confirmed by ``fits_nowhere.stop_due``, a
-lock-free read of the exact D12 rule (eligible online pairs, failed
+lock-free read of the exact rule (eligible online pairs, failed
 pairs, pairs not tried, ``retest_due``), and only then
 ``fits_nowhere.check`` runs, in its own transaction (never inside the
 per-project transaction above).  So a key that the read cannot settle (a
@@ -78,7 +78,7 @@ from .worker_locks import lock_workers
 
 logger = logging.getLogger(__name__)
 
-# D16: keys one sweep reads.
+# Keys one sweep reads.
 SWEEP_MAX_KEYS = 20
 # The read keeps this many times SWEEP_MAX_KEYS test rows, so rows that would only wait (UP-5) do not fill the window.
 SWEEP_READ_FACTOR = 5
@@ -98,7 +98,7 @@ _MANAGER_SHARE = Subquery(ManagerSettings.objects.filter(pk=1).values('sethlans_
 
 
 def _caps_served(worker):
-    """``(builds, kinds)`` the worker's own report could test (D5), before the share is compared."""
+    """``(builds, kinds)`` the worker's own report could test, before the share is compared."""
     caps = worker.unreal_capabilities
     if not isinstance(caps, dict) or caps.get('share_reachable') is not True:
         return (), ()
@@ -125,7 +125,7 @@ def _have(worker, kinds):
 
 
 def _stop_builds(worker):
-    """The builds whose keys the worker's sweep reads for stop candidates (D16 (b)): those it reports."""
+    """The builds whose keys the worker's sweep reads for stop candidates: those it reports."""
     caps = worker.unreal_capabilities
     return sorted(reported_unreal_builds(caps)) if isinstance(caps, dict) else []
 
@@ -155,7 +155,7 @@ def _query(worker, builds, kinds, stop_builds):
     wanted, test = Q(unreal_kind=UnrealKind.PILOT, target_worker=worker.pk), None
     if kinds:
         aliases.update(_have=_have(worker, kinds), _open=_open_pilots(worker))
-        # A worker at the D5 cap gets no pilot under the lock either: no test rows for it.
+        # A worker at the open-pilot cap gets no pilot under the lock either: no test rows for it.
         test = keyed & Q(engine_build__in=builds, _have__lt=len(kinds), _open__lt=MAX_OPEN_PILOTS)
         wanted |= test
     if stop_builds:
@@ -177,7 +177,7 @@ def _kept(role, served, counts):
 
 
 def sweep_rows(worker):
-    """The D16 read, one query: ``[{project, asset, target, overrides, role, first}]``.
+    """The sweep read, one query: ``[{project, asset, target, overrides, role, first}]``.
 
     At most ``SWEEP_READ_FACTOR * SWEEP_MAX_KEYS`` ``test`` (``writing_rows`` keeps ``SWEEP_MAX_KEYS`` of
     them) and ``SWEEP_MAX_KEYS`` ``stop`` rows.  The
@@ -201,29 +201,29 @@ def sweep_rows(worker):
 
 
 def _sweep_project(project_id, worker_pk, rows):
-    """One transaction for one project (D16); the number of new pilots."""
+    """One transaction for one project; the number of new pilots."""
     created = 0
     with transaction.atomic():
         try:
             project = lock_project(Project(pk=project_id))
         except Project.DoesNotExist:
             return 0
-        canceled = cancel_ineligible_pilots(project)  # D15: Job rows (SKIP LOCKED) before the Worker rows
+        canceled = cancel_ineligible_pilots(project)  # Job rows (SKIP LOCKED) before the Worker rows
         if canceled:
             lock_workers()
-            release_records(canceled)  # D15: records after the Worker rows
+            release_records(canceled)  # Records after the Worker rows
         for row in rows:
             job = row.get('job')  # read without locks by ``writing_rows``
             if job is None or not key_waits(row['asset'], row['target']):  # re-checked under the lock
                 continue
-            lock_workers()  # only once a key has a job to test (D15: before ensure's record locks)
+            lock_workers()  # only once a key has a job to test (before ensure's record locks)
             created += len(ensure_machine_tests(project, job.asset, Target.of(job), reason='sweep',
                                                 frame=job.start_frame, workers=[worker_pk]))
     return created
 
 
 def ensure_for_worker(worker_id, *, worker=None):
-    """D16 sweep for one worker after its heartbeat committed; the number of new pilots.
+    """Heartbeat sweep for one worker after its heartbeat committed; the number of new pilots.
 
     ``worker`` is the heartbeat's own saved row (no re-read); without it
     the row is read by ``worker_id``.  A worker without Unreal enabled is
@@ -257,7 +257,7 @@ def ensure_for_worker(worker_id, *, worker=None):
 
 
 def _stop_key(worker, row):
-    """D16 (b): confirm a stop candidate without locks, then run the fits-nowhere check (own transaction)."""
+    """Confirm a stop candidate without locks, then run the fits-nowhere check (own transaction)."""
     try:
         if stop_due(row['asset'], row['overrides'], row['target']):
             check(row['project'], row['asset'], row['overrides'], row['target'])

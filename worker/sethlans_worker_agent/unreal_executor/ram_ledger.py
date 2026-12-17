@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-RAM figures of the running claims, for the RAM gate (render per card FR-PC-RAM-5, D9, D16).
+RAM figures of the running claims, for the RAM gate (render per card FR-PC-RAM-5).
 
 Sizes are MB (MiB, bytes // 1,048,576), like the ``unreal.ram_*_mb`` settings and the reported
 ``ram_<phase>_*_mb`` values. Times are ``time.monotonic()`` seconds.
 
-* **Unreal claims**, keyed by ``claim_id`` (never by job id, D16): ``register(claim_id, need_ws,
+* **Unreal claims**, keyed by ``claim_id`` (never by job id): ``register(claim_id, need_ws,
   need_commit)`` in ``try_reserve``; the runner, on its own thread, calls ``launch_started``,
   ``publish(claim_id, current_ws, current_commit)`` on every tick, ``mark_failed`` when a read
   fails, and ``launch_ended`` (current figures back to 0: no process runs between launches);
@@ -22,7 +22,7 @@ Sizes are MB (MiB, bytes // 1,048,576), like the ``unreal.ram_*_mb`` settings an
   ``unregister_blender(job_id)`` at release. Each counts ``ram_blender_mb`` for
   ``BLENDER_WINDOW_SECONDS`` after its claim time.
 
-``outstanding(...)`` is D9's ``outstanding_x``: for every other Unreal claim ``max(0, need_x -
+``outstanding(...)`` is the gate's ``outstanding_x``: for every other Unreal claim ``max(0, need_x -
 current_x)``, plus ``blender_mb`` for each Blender claim made in the window. It fails closed, with
 ``UNAVAILABLE_REASON``, when another claim is ``failed`` or is in a launch and has not published in
 the last ``STALE_SECONDS`` (FR-PC-RAM-6).
@@ -134,7 +134,7 @@ class RamLedger:
             return bool(self._claims) or bool(self._blender)
 
     def outstanding(self, blender_mb: int, exclude: Optional[str] = None, now: Optional[float] = None) -> Outstanding:
-        """D9's outstanding physical and commit MB of every claim but ``exclude``."""
+        """The outstanding physical and commit MB of every claim but ``exclude``."""
         now = self._clock() if now is None else now
         with self._lock:
             claims = [entry for claim_id, entry in self._claims.items() if claim_id != exclude]

@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for ``cards.in_use`` (FR-CL-1, FR-CC-2, FR-CC-4, FR-CK-6, D3, D4,
-D19, C-17, C-18, B6): which ticked cards Blender renders on, the ignored ids,
+Unit tests for ``cards.in_use`` (FR-CL-1, FR-CC-2, FR-CC-4, FR-CK-6,
+C-17, C-18, B6): which ticked cards Blender renders on, the ignored ids,
 the problem text, and Combine GPUs over two backend families.
 """
 import dataclasses
@@ -46,7 +46,7 @@ class TestOneFamily:
 class TestBlenderCardsInUse:
 
     def test_ticked_cards_in_address_order(self):
-        """D4: the saved order does not matter; slot i is the i-th card by address."""
+        """The saved order does not matter; slot i is the i-th card by address."""
         cards = inv(rtx_a(), xt_03(), xt_23(), igpu())
         result = blender_cards_in_use(cards, section('gpu', 'split', [KEY_IGPU, KEY_XT_23, KEY_XT_03], cards))
         assert result == (

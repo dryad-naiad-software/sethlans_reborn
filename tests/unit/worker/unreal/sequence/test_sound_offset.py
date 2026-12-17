@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The sound-offset measurement on synthetic signals with a known lag (sequence rendering D23, D24, FR-SA-10, AC-44,
+The sound-offset measurement on synthetic signals with a known lag (sequence rendering FR-SA-10, AC-44,
 AC-45b, AC-45c, AC-45d, AC-46, AC-49). A render is built as the source mix shifted by the lag (rendered sample
 ``p`` holds mix sample ``p + lag``), optionally degraded; ``sound_offset.measure`` must find the lag and apply the
 confidence rules. Pure stdlib, no real audio file.

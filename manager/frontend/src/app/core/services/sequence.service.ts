@@ -96,7 +96,7 @@ export class SequenceService {
     return this.http.post<{ status: string }>(`${this.submissions}/${id}/merge-sound/`, {});
   }
 
-  /** A plain link to a download (session cookie, never a blob: FR-SU-4, D17). */
+  /** A plain link to a download (session cookie, never a blob: FR-SU-4). */
   downloadUrl(id: number, kind: SequenceDownload, shotIndex?: number): string {
     const shot = shotIndex === undefined ? '' : `shots/${shotIndex}/`;
     const base = `${this.submissions}/${id}/${shot}`;

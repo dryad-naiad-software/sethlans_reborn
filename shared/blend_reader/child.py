@@ -20,8 +20,7 @@ included) ``oom_score_adj`` 1000, so the OOM killer picks the child first.
 On Linux neither is optional: when one cannot be set the child reads
 nothing, replies ``{"error": ...}`` and exits ``EXIT_FAILED``. macOS may
 refuse ``RLIMIT_AS`` (security review M2): the child then reads without
-it, and the manager's resident-memory watch and 120 s limit still apply
-(owner decision 2026-12-03, option (a)).
+it, and the manager's resident-memory watch and 120 s limit still apply.
 
 On Windows the parent puts the child in a Job Object with a per-process
 memory limit (``shared.win_job``), and only then writes the request. So
@@ -131,7 +130,7 @@ def _address_limit_reason(system: str, res) -> str | None:
     except (OSError, ValueError):
         if system != 'darwin':
             return ADDRESS_LIMIT_FAILED
-        # macOS may refuse RLIMIT_AS (M2, owner decision (a)): read on without it; nothing on stdout.
+        # macOS may refuse RLIMIT_AS (security review M2): read on without it; nothing on stdout.
     return None
 
 

@@ -39,7 +39,7 @@ class WorkerCapacity:
         self._gpu_assignments: Dict[str, int] = {}  # card key -> job_id
         self._cpu_slot_job_id: Optional[int] = None
         self._unreal_jobs: Dict[int, str] = {}  # Unreal owner -> the one card key it holds (unreal_hold.py)
-        self._shared: Set[int] = set()  # owners that saw another reservation held (D10)
+        self._shared: Set[int] = set()  # owners that saw another reservation held
         self._cleared: Tuple[Optional[str], frozenset] = (None, frozenset())  # BM-10: (settings sig, device keys)
 
     @property
@@ -164,7 +164,7 @@ class WorkerCapacity:
         return unreal_hold.has_unreal_job(self)
 
     def was_shared(self, job_id: int) -> bool:
-        """D10: another reservation was held while job_id's was; see unreal_hold.py."""
+        """Another reservation was held while job_id's was; see unreal_hold.py."""
         return unreal_hold.was_shared(self, job_id)
 
     def holds_snapshot(self) -> Dict[str, Tuple[int, str]]:

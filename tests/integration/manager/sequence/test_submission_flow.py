@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 End-to-end manager flow of one sequence submission (Unreal sequence spec
-FR-SQ-4, FR-SP-8, FR-SR-1, FR-SS-2b, FR-SS-3, FR-SS-4, D8): read the
+FR-SQ-4, FR-SP-8, FR-SR-1, FR-SS-2b, FR-SS-3, FR-SS-4): read the
 shots, submit, plan pieces and a pilot, measure, claim a piece, upload its
 frames, finish it, and see the shots and the submission follow.  The
 flow submits without sound; the audio jobs have their own tests.

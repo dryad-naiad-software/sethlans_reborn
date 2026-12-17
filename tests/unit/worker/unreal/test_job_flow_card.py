@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The gated card travels to the job's first launch (GPU memory reader D22,
+The gated card travels to the job's first launch (GPU memory reader
 FR-GU-10, AC-21) and a pilot checks its card by key (FR-GU-4).
 """
 from dataclasses import dataclass
@@ -142,7 +142,7 @@ class TestJobRunHandOff:
         assert w.first_key == IDLE_KEY and w.runner.card_key == IDLE_KEY
 
     def test_the_override_hands_over_the_held_card(self, tmp_path, monkeypatch):
-        """Render per card D14: the launch is asked for the card the claim holds (D8's), so the two never differ."""
+        """Render per card: the launch is asked for the card the claim holds (the chosen one), so the two never differ."""
         w = World(tmp_path, monkeypatch)
         w.reading = reading(source='override')
         w.card_key = IDLE_KEY

@@ -4,7 +4,7 @@
 
 """
 A deliberate "other program" during this machine's AC-E7 pilot (Part B,
-opt-in ``SETHLANS_UNREAL_E2E_PM_OTHERS_MB``; owner decision Q10, band 2).
+opt-in ``SETHLANS_UNREAL_E2E_PM_OTHERS_MB``).
 
 The worker compares other programs' use of the pilot's card in every sample
 of a launch with that launch's **pre-launch** reading. A program opened
@@ -18,7 +18,7 @@ rise, so the holder (``gpu_memory_holder``, its own process) starts
   later launch's pre-launch reading (that, with the holder gone during the
   launch, would read as memory freed under the baseline and release the
   pilot). It runs on every pilot, warm caches or not (a warm warm-up can be
-  short or skipped), and is the launch D6 is about. Its UE start-up alone
+  short or skipped), and is the launch the verdict rule is about. Its UE start-up alone
   takes well over the trigger delay.
 - **Trigger.** ``OthersHolder.poll`` runs on every poll round of the pilot
   waits (``_sample``, about every 2 s). It looks for a running Unreal

@@ -84,7 +84,7 @@ class TestUnicodeAndRemovedSwitches:
 class TestUnattendedSetup:
 
     def test_setup_file_parsed_and_system_refused_before_anything_is_touched(self, nsi: str) -> None:
-        """FR-IN-1 (OQ-1): /SETUP_FILE= is read, and SYSTEM is refused before the upgrade or any copy."""
+        """FR-IN-1: /SETUP_FILE= is read, and SYSTEM is refused before the upgrade or any copy."""
         on_init = _block(nsi, "Function .onInit", "FunctionEnd")
         assert '${GetOptions} $0 "/SETUP_FILE=" $SETUP_FILE' in on_init
         check = on_init.index("Call IsSystemAccount")
@@ -95,7 +95,7 @@ class TestUnattendedSetup:
         assert "SetErrorLevel 2" in refuse and refuse.index("SetErrorLevel 2") < refuse.index("Abort")
 
     def test_an_account_that_cannot_be_checked_is_refused(self, nsi: str) -> None:
-        """FR-IN-1 (security W2): a failed or unreadable whoami fails closed instead of passing as "not SYSTEM"."""
+        """FR-IN-1: a failed or unreadable whoami fails closed instead of passing as "not SYSTEM"."""
         on_init = _block(nsi, "Function .onInit", "FunctionEnd")
         assert re.search(r'\$\{ElseIf\} \$1 == ""\s+!insertmacro REFUSE_SETUP '
                          r'"The account running the installer could not be checked\.', on_init)
@@ -110,7 +110,7 @@ class TestUnattendedSetup:
         assert re.search(r'\$\{If\} \$R1 == "<sethlans-stack-mark>"\s+StrCpy \$R1 ""\s+\$\{Else\}\s+Pop \$R2', run)
 
     def test_setup_file_must_name_an_existing_file(self, nsi: str) -> None:
-        """FR-IN-1 (gatekeeper W3): a quote, a relative path, a folder or a trailing backslash is refused."""
+        """FR-IN-1: a quote, a relative path, a folder or a trailing backslash is refused."""
         on_init = _block(nsi, "Function .onInit", "FunctionEnd")
         assert re.search(r'StrCpy \$2 \$SETUP_FILE "" -1\s+\$\{If\} \$2 == "\\"\s+'
                          r'\$\{OrIf\} \$\{FileExists\} "\$SETUP_FILE\\\*\.\*"\s+'
@@ -121,7 +121,7 @@ class TestUnattendedSetup:
         assert on_init.index("not a folder") < on_init.index("ReadRegStr $R0")
 
     def test_launcher_runs_with_the_three_flags_and_a_fresh_result_path(self, nsi: str) -> None:
-        """FR-IN-1 (OQ-1): ExecWait as the installing account, with a result file that does not exist yet."""
+        """FR-IN-1: ExecWait as the installing account, with a result file that does not exist yet."""
         body = _block(nsi, "Function RunUnattendedSetup", "FunctionEnd")
         command = (f"ExecWait '\"{LAUNCHER}\" --setup-file \"$SETUP_FILE\" --setup-only "
                    "--setup-result \"$0\"' $1")
@@ -155,7 +155,7 @@ class TestStopProcesses:
 
     @pytest.mark.parametrize("start,end", [("Function .onInit", "FunctionEnd"), ('Section "Uninstall"', "SectionEnd")])
     def test_launcher_and_worker_are_stopped_with_their_children(self, nsi: str, start: str, end: str) -> None:
-        """Security W3: /T ends the Caddy children too; caddy.exe itself is never stopped by name."""
+        """Security review: /T ends the Caddy children too; caddy.exe itself is never stopped by name."""
         body = _block(nsi, start, end)
         for exe in ("run_launcher.exe", "run_worker.exe"):
             assert f"{TASKKILL} /F /T /IM {exe}'" in body

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Who may change or read a secret file (FR-UA-3, owner decision 2026-11-29 b), pure checks.
+Who may change or read a secret file (FR-UA-3), pure checks.
 
 One rule for the answers file and every ``*_file`` it names, on every OS:
 only the user, Administrators, SYSTEM or TrustedInstaller (POSIX: root or

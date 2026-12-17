@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``shared.unreal.builds`` and ``shared.unreal.unc`` (Unreal foundation
-FR-MU-5, FR-MU-6). The worker needs these for detection and its share
-(chunk 4); the manager-side tables of FR-T-4 extend them.
+FR-MU-5, FR-MU-6). The worker needs these for detection and its share.
+The manager-side tables of FR-T-4 extend them.
 """
 import pytest
 

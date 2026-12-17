@@ -10,7 +10,7 @@ Build the extras of spec tests 20 and 21 in a scratch folder (nothing is committ
 
 - ``<folder>/gnlib/gnlib.blend``: the probe's Geometry Nodes disk bake
   (object ``GNBake``, baked to ``//gnbake/``), to be linked;
-- ``<folder>/extras/extras.blend``: the chunk 0 probe's extras
+- ``<folder>/extras/extras.blend``: the probe's extras
   (``tools/blender_addon_probe/in_blender/probe_extras.py``: a sound, a font,
   a movie, a fluid cache and a volume sequence, a Geometry Nodes disk bake,
   an external point cache, an Alembic file), plus a file in the external

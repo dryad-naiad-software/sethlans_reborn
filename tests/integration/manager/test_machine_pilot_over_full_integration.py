@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: an over-full memory test result whose peak is above the
-card's total (GitHub issue #290; Unreal per-machine memory test D6).
+card's total (GitHub issue #290; Unreal per-machine memory test).
 
 When a render over-fills its card, Unreal's CSV LocalUsed peak (and so
 ``peak_mb`` and the ``does_not_fit`` lower bound) can be above

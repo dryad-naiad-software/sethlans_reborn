@@ -7,7 +7,7 @@ Unreal sequence rendering records (spec FR-SD-1, FR-SQ-1).
 ``SequenceDiscovery`` holds what a ``shots`` job read from one sequence:
 its playback range, display rate, shots and the preset's facts.  It is
 keyed by (asset, engine build, map, sequence, preset) and reused by later
-submissions of the same key (D1, FR-SD-2); ``target_sha256`` holds the
+submissions of the same key (FR-SD-2); ``target_sha256`` holds the
 frozen hash of the last four (``shared.unreal.validation.target_sha256``).  Rows are created and written
 only by ``services/sequence_discovery.py``; no serializer writes them.
 
@@ -128,16 +128,16 @@ class SequenceSubmission(models.Model):
     sound = models.BooleanField(default=True)
     merge_sound = models.BooleanField(default=False)
     draft = models.JSONField(null=True, blank=True)
-    # Project settings copied at create (D18): the preset's override entries,
+    # Project settings copied at create: the preset's override entries,
     # resolved to ``sound_offset_ms`` for the sequence's rate once it is known.
     piece_seconds = models.PositiveSmallIntegerField()
     lead_in_ms = models.PositiveIntegerField()
     sound_offsets = models.JSONField(default=dict, blank=True)
     sound_offset_ms = models.IntegerField(null=True, blank=True)
-    # Planning (FR-SR-1, D8): the key's shot set and the pilot's frames.
+    # Planning (FR-SR-1): the key's shot set and the pilot's frames.
     shot_set_sha256 = models.CharField(max_length=64, blank=True, default='')
     pilot_frames = models.JSONField(default=list, blank=True)
-    # The pieces' key target and the measured [start, end) ranges (per-machine D8, D10).
+    # The pieces' key target and the measured [start, end) ranges.
     piece_target_sha256 = models.CharField(max_length=64, blank=True, default='')
     measured_ranges = models.JSONField(null=True, blank=True)
     status = _status(SequenceStatus.choices, default=SequenceStatus.DISCOVERING)

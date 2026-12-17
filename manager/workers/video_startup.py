@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The server start hook of the build queue (Unreal sequence rendering D16,
+The server start hook of the build queue (Unreal sequence rendering
 FR-SD-9).
 
 :func:`on_server_start` is called once by the serving process
@@ -48,7 +48,7 @@ def reset_stale(boot):
     """Step 2: items ASSEMBLING under another boot id -> PENDING; returns how many."""
     from .models import SequenceShot, SequenceSubmission
     reset = 0
-    for model in (SequenceSubmission, SequenceShot):  # D22: submission rows before shot rows
+    for model in (SequenceSubmission, SequenceShot):  # Submission rows before shot rows
         for item in video_queue.ITEMS:
             status = f'{item}_status'
             reset += model.objects.filter(**{status: VideoStatus.ASSEMBLING}).exclude(assembly_boot=boot).update(
@@ -94,7 +94,7 @@ def _step(name, function, *args):
 
 
 def on_server_start():
-    """D16 start hook of the serving process; returns the boot id (the running one when called again)."""
+    """Start hook of the serving process; returns the boot id (the running one when called again)."""
     if video_queue.is_accepting():
         return video_queue.boot_id()
     from .services.media_sweep import sweep_at_start

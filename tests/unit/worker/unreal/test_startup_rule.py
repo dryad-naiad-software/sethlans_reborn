@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The start-up rule (render per card FR-PC-SU, D13): ``try_reserve`` marks every claim *starting* just
+The start-up rule (render per card FR-PC-SU): ``try_reserve`` marks every claim *starting* just
 before it returns it; under ``one_at_a_time`` check 0b declines an Unreal job while another claim is
 starting, under ``together`` (the default) nothing waits; the setting ``unreal.startup_rule``.
 """

@@ -4,7 +4,7 @@
 """
 Unit tests for ``cards.inventory.build`` when the OS probe failed on Windows
 or Linux (the inventory comes from Blender devices with an address) and on
-macOS (D9: ``apple-gpu`` only with exactly one GPU and one ``METAL`` device).
+macOS (``apple-gpu`` only with exactly one GPU and one ``METAL`` device).
 """
 import logging
 

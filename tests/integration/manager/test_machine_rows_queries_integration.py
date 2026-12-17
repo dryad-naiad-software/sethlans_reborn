@@ -3,8 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: what the machine list and the routing note's memory
-part cost (Unreal per-machine memory test NF-3, FR-MT-U-1, FR-MT-U-2,
-chunk 8).
+part cost (Unreal per-machine memory test NF-3, FR-MT-U-1, FR-MT-U-2).
 
 Covers: an admin job list costs the same for 1 job as for 20 jobs over
 five projects whose keys all have records, reads the records in one

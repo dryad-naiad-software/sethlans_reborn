@@ -3,8 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 UE command lines and launch environments (Unreal foundation FR-UE-6,
-FR-UE-7, FR-UE-8, FR-UE-9, FR-UE-26, FR-UE-27; chunk 7 integration
-requirements 10 and 11).
+FR-UE-7, FR-UE-8, FR-UE-9, FR-UE-26, FR-UE-27).
 
 Every UE launch (prep, warm-up, render, pilot render) is built by **one**
 function, ``_finish``, which appends, in this order and exactly once::
@@ -16,7 +15,7 @@ function, ``_finish``, which appends, in this order and exactly once::
     [-csvCaptureFrames=5000000 -csvGpuStats]   pilot render only
                                                (an audio job's render has farm_defaults.AUDIO_FLAGS after
                                                RENDER_FLAGS, in its head; FR-SA-4)
-    *zen_private.zen_flags(CACHE_DIR, port, slot)  the job's slot's Zen folders and port (D5)
+    *zen_private.zen_flags(CACHE_DIR, port, slot)  the job's slot's Zen folders and port
     *user_state.isolation_args()               (-notraceserver)
     -DPCVars=<merged>                          always last
 
@@ -69,7 +68,7 @@ _PATH_PREFIXES = ('-abslog=', '-script=', '-zendatapath=', '-localdatacachepath=
 class LaunchContext:
     editor_cmd: str     # str(EngineInstall.editor_cmd), never job data
     cache_dir: str      # CACHE_DIR (validated by FR-WC-3)
-    zen_port: int       # the slot's port: config_unreal.ZEN_PORT + slot (D5)
+    zen_port: int       # the slot's port: config_unreal.ZEN_PORT + slot
     profile: str        # user_state.profile_dir(CACHE_DIR, slot)
     graphics_adapter: Optional[int] = None  # DXGI index of the chosen card (adapter_choice, FR-CU-1)
     slot: int = 0       # the job's Unreal slot (FR-PC-SLOT-2): its Zen folders and farm profile

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Two redeems of one code at once (Blender add-on BA-MGR-4 step 5; chunk 1
+Two redeems of one code at once (Blender add-on BA-MGR-4 step 5;
 integration test 2).
 
 Two real request threads, each with its own connection, on a file SQLite

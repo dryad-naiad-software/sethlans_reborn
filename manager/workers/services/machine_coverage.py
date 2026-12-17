@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Coverage: one machine's result serving a smaller or draft key (Unreal
-per-machine memory test D8, Q5, OQ-1, FR-MT-P-2).
+per-machine memory test, FR-MT-P-2).
 
 A current, not stale, ``fits`` record **R** of the same worker and card
 kind covers key **K** when R's ``base_target_sha256`` (the target without
@@ -20,7 +20,7 @@ without ``unreal.draft`` in its settings): a derived record never covers
 another key, so a spill on a derived record reaches its covering record in
 one step (FR-MT-S-3).  Of several covering records the newest is used.
 
-:func:`derive` creates K's derived record from R under the D15 locks:
+:func:`derive` creates K's derived record from R under the locks:
 every Worker row (``lock_workers``), then R and K's current records of
 the pair together, by pk.  It re-checks R under the lock; when R is no
 longer current, ``fits`` or not stale it creates nothing and the caller
@@ -42,7 +42,7 @@ from .worker_locks import lock_workers
 
 logger = logging.getLogger(__name__)
 
-# Figures, driver and ranges a derived record copies from its covering record (D8).
+# Figures, driver and ranges a derived record copies from its covering record.
 COPIED_FIELDS = (
     'peak_mb', 'peak_source', 'game_overrides', 'texture_streaming', 'card_delta_peak_mb',
     'baseline_used_mb', 'baseline_drift_mb', 'peak_phase', 'max_sample_gap_s', 'prep_s', 'warmup_s',
@@ -68,7 +68,7 @@ def needed_ranges(target):
 
 
 def covering_records(asset, overrides, target, needed, pairs):
-    """``{(worker pk, kind): R}`` for the pairs a record covers (D8; one query, subset in Python)."""
+    """``{(worker pk, kind): R}`` for the pairs a record covers (one query, subset in Python)."""
     needed = _range_set(needed)
     wanted = {(getattr(worker, 'pk', worker), kind) for worker, kind in pairs}
     if not needed or not wanted:

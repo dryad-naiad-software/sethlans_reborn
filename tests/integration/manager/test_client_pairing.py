@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Pairing a Blender add-on through the real views and database (Blender
-add-on BA-MGR-2, -3, -4; chunk 1 integration test 1).
+add-on BA-MGR-2, -3, -4; integration test 1).
 
 A session login with CSRF enforced makes the code, an anonymous client
 redeems it, and the token it gets lists projects. The 10-minute life and

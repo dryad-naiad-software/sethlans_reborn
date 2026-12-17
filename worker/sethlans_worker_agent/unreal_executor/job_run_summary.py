@@ -29,4 +29,4 @@ def from_runner(summary, runner) -> None:
     for name in runner.collisions:
         summary.append('user_cvar_collision', name)
     summary.update(job_memory.summary_values(runner.runs))
-    summary.update(spill.summary_values(runner.runs))  # per-machine memory test FR-MT-S-2 (D9)
+    summary.update(spill.summary_values(runner.runs))  # per-machine memory test FR-MT-S-2

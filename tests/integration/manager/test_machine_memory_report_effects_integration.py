@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: what an accepted ``memory-report/`` does to its result
-(Unreal per-machine memory test FR-MT-S-3 steps (1), (3), (5); D6, D9,
-D8, AC-7 first half).
+(Unreal per-machine memory test FR-MT-S-3 steps (1), (3), (5);
+AC-7 first half).
 
 Covers: the report and its answer are stored on the job; ``job_peak_mb``
 raises ``job_peak_max_mb`` only when larger; a raised result peak at
-D6's line stays ``fits``, one MB over turns ``does_not_fit``
+the verdict line stays ``fits``, one MB over turns ``does_not_fit``
 (``job_peak``); a record without card figures is never marked; a ``self``
 spill turns the record ``does_not_fit`` (``spill``) with ``lower_bound_mb
 = max(result peak, job_peak_mb)``; ``contention``, ``spilled`` false and
@@ -103,7 +103,7 @@ class TestJobPeak:
         assert state(record)[:5] == ('does_not_fit', 'job_peak', '', over, over)
 
     def test_the_result_peak_includes_the_records_own_peak(self, asset, caller):
-        # D2: result peak = max(peak_mb, job_peak_max_mb); a small job peak cannot hide a peak already over.
+        # Result peak = max(peak_mb, job_peak_max_mb); a small job peak cannot hide a peak already over.
         over = LARGEST_FITS_PEAK + 5
         job, record, client = _with(asset, caller, peak=over)
         accepted(client, job, report_body(record, job_peak_mb=4000), result='does_not_fit')

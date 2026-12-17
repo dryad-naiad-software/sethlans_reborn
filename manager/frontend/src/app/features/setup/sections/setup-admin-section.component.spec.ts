@@ -52,7 +52,7 @@ describe('SetupAdminSectionComponent', () => {
     expect(form.admin.replace_password).toBeFalse();
   });
 
-  /** FR-WZ-11, OQ-2: "Replace its password?" once the server's code says the account exists, or when set. */
+  /** FR-WZ-11: "Replace its password?" once the server's code says the account exists, or when set. */
   const offers: { why: string; codes: FieldCodes; replace: boolean; offered: boolean }[] = [
     { why: 'no code', codes: {}, replace: false, offered: false },
     { why: 'another username code', codes: { 'admin.username': ['invalid'] },

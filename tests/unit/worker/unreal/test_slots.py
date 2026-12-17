@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Unreal slots: paths, ports, Zen flags, launch checks, farm zenserver identity, port range and marker
-(render per card D5, D6, FR-PC-SLOT-1..4, FR-PC-SLOT-7; AC-4, AC-5)."""
+(render per card FR-PC-SLOT-1..4, FR-PC-SLOT-7; AC-4, AC-5)."""
 import logging
 import os
 

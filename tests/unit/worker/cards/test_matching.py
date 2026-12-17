@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for ``cards.matching`` (FR-CK-2, FR-CK-4, FR-CK-6, FR-CL-1, D19, C-17, C-18, AC-9, AC-10, AC-11).
+Unit tests for ``cards.matching`` (FR-CK-2, FR-CK-4, FR-CK-6, FR-CL-1, C-17, C-18, AC-9, AC-10, AC-11).
 
 Every row of the FR-CK-2 table and its order, the model rules with the PCI
 revision (C-17) and without ids (C-18), failed probes and detections, the
@@ -240,7 +240,7 @@ class TestInUseAndProblem:
 
 
 class TestMacos:
-    """D9: ``lost`` on macOS is "no single Metal device"; the inventory then lists no ``apple-gpu``."""
+    """``lost`` on macOS is "no single Metal device"; the inventory then lists no ``apple-gpu``."""
 
     def test_two_metal_devices_make_apple_gpu_lost(self):
         sect = config_compute.parse({'method': 'gpu', 'cards': [{'key': 'apple-gpu', 'name': 'Apple M2 Max'}]}, {})

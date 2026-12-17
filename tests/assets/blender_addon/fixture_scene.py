@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Scene pieces of the add-on fixtures (Blender add-on spec, chunk 0).
+"""Scene pieces of the add-on fixtures (Blender add-on spec).
 
 They run in Blender's Python (4.2 and 4.5) from ``make_fixtures.py``:
 images by ``//`` path, an emission material, a linked library, a particle

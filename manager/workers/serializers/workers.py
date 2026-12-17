@@ -36,7 +36,7 @@ _UNREAL_CAPABILITIES_SCHEMA = inline_serializer('WorkerUnrealCapabilities', {
     'share': serializers.CharField(required=False),
     'share_reachable': serializers.BooleanField(required=False),
 }, required=False)
-# The ``gpu_memory.source`` names (gpu-memory-reader D9, FR-GH-6): one sorted
+# The ``gpu_memory.source`` names (gpu-memory-reader, FR-GH-6): one sorted
 # tuple, pinned as ``WorkerGpuMemorySourceEnum`` in ``ENUM_NAME_OVERRIDES``.
 GPU_MEMORY_SOURCE_CHOICES = ('amdgpu-sysfs', 'mixed', 'nvidia-smi', 'override', 'pdh')
 _GPU_MEMORY_SCHEMA = inline_serializer('WorkerGpuMemory', {

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: coverage and the heartbeat sweep for real sequence
-submissions (Unreal per-machine memory test AC-5, D8, D10, D16,
+submissions (Unreal per-machine memory test AC-5,
 FR-MT-P-2, FR-MT-P-3, FR-MT-P-4).
 
 A full submission's pilot (all three shots) is measured ``fits`` the way

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""FR-UE-1 ``try_reserve`` checks and order, FR-UE-21 gate per kind (chunk 3 L2: no resource held on None)."""
+"""FR-UE-1 ``try_reserve`` checks and order, FR-UE-21 gate per kind (no resource held on None)."""
 from types import SimpleNamespace
 
 import pytest
@@ -84,7 +84,7 @@ def test_each_failed_check_declines_and_holds_nothing(override):
 
 
 def test_the_reservation_carries_the_unreal_cards_in_use():
-    """C-27 b: the Unreal cards in use stay on the reservation; it holds the gated one (render per card D1)."""
+    """C-27 b: the Unreal cards in use stay on the reservation; it holds the gated one (render per card)."""
     from sethlans_worker_agent.unreal_executor.vram import GpuMem
     keyed = reading(gpus=(GpuMem(0, 'a', 32607, 1000, None, None, 'pci:0000:23:00.0', card_kind=KIND),))
     reserver, _reach = make(card_keys=lambda: ('pci:0000:23:00.0', 'pci:0000:24:00.0'), sampler=lambda: Sampler(keyed))
@@ -135,11 +135,11 @@ def test_the_static_gate_runs_before_the_share_and_the_fresh_reading_after_the_p
 
 
 class TestGate:
-    """FR-UE-21 worked examples (PoC caps 9,000 + 2,048; 1,000 MB in use), per-machine memory test D7."""
+    """FR-UE-21 worked examples (PoC caps 9,000 + 2,048; 1,000 MB in use), per-machine memory test."""
 
     @pytest.mark.parametrize('total', [32607, 20464, 16303, 12282])
     def test_pilot_has_no_memory_need(self, total):
-        """D7, S2: the 12,478 MB pilot minimum is gone; a card of the pilot's kind is enough."""
+        """S2: the 12,478 MB pilot minimum is gone; a card of the pilot's kind is enough."""
         result = vram_gate_check.evaluate(params(kind='pilot'), reading(total=total))
         assert result.ok and result.need_mb is None and result.gate == 'pilot'
 
@@ -152,12 +152,12 @@ class TestGate:
         (9600, False, "needs 7930 MB (this machine's test); 7928 MB usable on a 9600 MB GPU (1000 MB in use)."),
     ])
     def test_measured_gate(self, total, ok, text):
-        """D7: the result peak against floor(total * 0.93) - used, no margin and no pool-caps bound."""
+        """The result peak against floor(total * 0.93) - used, no margin and no pool-caps bound."""
         result = vram_gate_check.evaluate(params(peak=7930), reading(total=total))
         assert result.ok is ok and result.message == text and result.need_mb == 7930
 
     def test_the_first_card_that_fits_is_gated_and_named_in_the_summary(self):
-        """Render per card D4 (D22, FR-GU-10): the largest card first; a busy one gives way to the next that fits."""
+        """Render per card (FR-GU-10): the largest card first; a busy one gives way to the next that fits."""
         from sethlans_worker_agent.unreal_executor.vram import GpuMem
         two = reading(gpus=(GpuMem(0, 'a', 32607, 1000, None, None, 'pci:0000:01:00.0', card_kind=KIND),
                             GpuMem(1, 'b', 16303, 9000, None, None, 'pci:0000:02:00.0', card_kind=KIND)))

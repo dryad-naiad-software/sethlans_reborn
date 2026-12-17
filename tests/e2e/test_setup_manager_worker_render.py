@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 A manager and worker set up from a clean machine through the launcher, a CPU frame, Reset
-setup, and a second frame (setup-rebuild chunk 10).
+setup, and a second frame.
 
 The launcher loop runs from source (``setup_harness``) with the manager's Blender cache runner
-on and the session Blender cache, so a warm run downloads nothing. Owner decision 2026-11-29:
-this render test runs on Linux only (cloud Ubuntu in CI, where ``pytest tests/e2e`` runs it
+on and the session Blender cache, so a warm run downloads nothing.
+This render test runs on Linux only (cloud Ubuntu in CI, where ``pytest tests/e2e`` runs it
 with the setup-only tests); the setup-only tests run on every OS. ``SETHLANS_E2E_SETUP_RENDER=1``
 runs it on another OS by hand. About 2-4 min warm; a cold Blender cache adds the download.
 """
@@ -33,8 +33,8 @@ WORKER_S = 180
 
 pytestmark = [
     pytest.mark.timeout(TIMEOUT_S * 2 + BENCHMARK_S, method="thread"),
-    pytest.mark.skipif(not RENDER_HERE, reason="the setup render e2e runs on Linux only (owner decision "
-                                               "2026-11-29); SETHLANS_E2E_SETUP_RENDER=1 runs it here"),
+    pytest.mark.skipif(not RENDER_HERE, reason="the setup render e2e runs on Linux only"
+                                               "; SETHLANS_E2E_SETUP_RENDER=1 runs it here"),
 ]
 
 
@@ -110,8 +110,8 @@ def _reset_form(run) -> dict:
 
 
 def test_render_then_reset_keeps_everything_and_renders_again(render_run):
-    """AC-8, AC-9 (chunk 10, manager and worker): after setup a CPU frame renders and the data
-    folder has the D7 layout; Reset setup with the form submitted unchanged keeps the project,
+    """AC-8, AC-9 (manager and worker): after setup a CPU frame renders and the data
+    folder has the layout the setup form names; Reset setup with the form submitted unchanged keeps the project,
     its output, the admin login and the worker's enrollment (same token, one worker), and the
     worker renders a second frame without enrolling again."""
     run = render_run.start()

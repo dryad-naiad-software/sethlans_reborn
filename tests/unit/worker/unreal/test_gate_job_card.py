@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The memory gate on the job's one card and its hand-off to the reservation
-(GPU memory reader D22, FR-GU-10, AC-21).
+(GPU memory reader FR-GU-10, AC-21).
 """
 import logging
 from types import SimpleNamespace
@@ -64,7 +64,7 @@ class TestJobCard:
                                   "(20000 MB in use).")
 
     def test_no_pool_caps_bound_any_more(self):
-        """Per-machine memory test D7, OQ-2: pool caps 9,000 + 2,048 above the 10,475 MB line no longer decline."""
+        """Per-machine memory test: pool caps 9,000 + 2,048 above the 10,475 MB line no longer decline."""
         small = GpuMem(3, 'Arc Test 11G', 11264, 0, None, None, 'pci:0000:05:00.0', card_kind=KIND)
         result = vram_gate_check.evaluate(params(peak=7930), two_cards(small))
         assert result.ok and result.card_key == 'pci:0000:05:00.0'
@@ -75,7 +75,7 @@ class TestJobCard:
         assert result.card_key is None and result.ok is (total == 32607)
 
     def test_no_free_key_and_no_reading_of_a_free_key_are_told_apart(self):
-        """Render per card D4: every card held, versus a free card the reading has no keyed figures for."""
+        """Render per card: every card held, versus a free card the reading has no keyed figures for."""
         keyless = GpuMem(1, 'Radeon Test 24G', 24560, 300, None, None, None, card_kind=KIND)
         held = vram_gate_check.evaluate(params(peak=7930), two_cards(), free_keys=())
         unread = vram_gate_check.evaluate(params(peak=7930), two_cards(BUSY, keyless), free_keys=(IDLE_KEY,))
@@ -103,7 +103,7 @@ class TestGatedCardHandOff:
         reservation.release()
 
     def test_a_card_no_longer_in_use_is_never_gated(self, caplog):
-        """Render per card D4: only the Unreal cards in use are candidates; the busy one cannot hold the job."""
+        """Render per card: only the Unreal cards in use are candidates; the busy one cannot hold the job."""
         reserver = _reserver((BUSY, IDLE), (BUSY_KEY,))
         with caplog.at_level(logging.WARNING, logger=LOGGER):
             assert reserver.try_reserve(job()) is None
@@ -113,7 +113,7 @@ class TestGatedCardHandOff:
     @pytest.mark.parametrize('in_use', ['pci:00000000:41:00.0', 'pci:000000:41:00.0'])
     def test_keys_compare_as_address_integers(self, in_use):
         reservation = _reserver((BUSY, IDLE), (in_use,)).try_reserve(job())
-        assert reservation is not None and reservation.gate.card_key == in_use  # the inventory's spelling (D4)
+        assert reservation is not None and reservation.gate.card_key == in_use  # the inventory's spelling
         assert reservation.card_key == in_use  # the hold uses the inventory's spelling of that address
         reservation.release()
 
@@ -126,7 +126,7 @@ class TestGatedCardHandOff:
         assert reserver.try_reserve(job()) is None and token_free(reserver)
 
     def test_a_keyless_card_is_never_free(self, caplog):
-        """Render per card D4: a reading card without a readable address matches no Unreal card in use."""
+        """Render per card: a reading card without a readable address matches no Unreal card in use."""
         keyless = GpuMem(1, 'Arc Test 24G', 24560, 300, None, None, None, card_kind=KIND)
         reserver = _reserver((keyless,), (IDLE_KEY,))
         with caplog.at_level(logging.WARNING, logger=LOGGER):

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-What the runner's one fetch is doing right now, in memory (D10 as amended 2026-11-29, BS-WK-10).
+What the runner's one fetch is doing right now, in memory (BS-WK-10).
 
 The runner thread writes it (``fetcher.fetch``); the metadata view reads it
 to build the 202 ``retry_after`` hint (``retry_hint``). Both run in the

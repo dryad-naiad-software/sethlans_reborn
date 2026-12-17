@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The locks a project or asset delete takes before Django's delete collector
-runs (Unreal per-machine memory test D15; issues #287, #288).
+runs (Unreal per-machine memory test; issues #287, #288).
 
 The collector writes the measurement records first (the ``SET_NULL`` of
 ``pilot_job`` and ``covered_by``, in index order, then their delete), then
@@ -16,7 +16,7 @@ writers (``video_sequence``, ``sequence_assembly``, ``sequence_control``,
 so the collector alone could deadlock with any of them on
 PostgreSQL/MySQL.
 
-:func:`lock_for_delete` takes D15's order instead, for the delete's scope
+:func:`lock_for_delete` takes the lock order instead, for the delete's scope
 (the asset or the project): the Project row (``lock_for_write``), the Job
 rows by pk, the Worker rows of the scope's records by pk (a record lock
 needs its Worker row first; an ascending subset of
@@ -45,7 +45,7 @@ def _lock_by_pk(queryset):
 
 
 def lock_for_delete(strategy, project_pk, jobs, **scope):
-    """Lock the scope in D15 order, each step by pk; False if the project is gone.
+    """Lock the scope in lock order, each step by pk; False if the project is gone.
 
     Order: the Project row, ``jobs``, the Worker rows of the scope's records,
     the records, the SequenceDiscovery rows, the SequenceSubmission rows.

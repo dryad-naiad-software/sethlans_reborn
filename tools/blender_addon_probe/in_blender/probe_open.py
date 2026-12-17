@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Probe step ``open``: a packed copy opened on its own, as a worker would (chunk 0, items 4, 18).
+"""Probe step ``open``: a packed copy opened on its own, as a worker would.
 
 The host copies the packed ``.blend`` alone into an empty folder, so no file
 it named can be found beside it, and runs::

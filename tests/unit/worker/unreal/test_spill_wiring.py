@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Where D9's watches come from and where their figures go (Unreal per-machine memory test D9, FR-MT-S-2).
+Where the spill watches come from and where their figures go (Unreal per-machine memory test FR-MT-S-2).
 
 ``job_run`` hands the phase runner ``spill.watch_for(gate, job_id)`` (not for a shots job); the phase
 runner gives each **sampled render** launch a fresh watch (``RunSpec.spill``); the process runner's trace

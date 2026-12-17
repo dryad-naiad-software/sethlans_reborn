@@ -125,7 +125,7 @@ class TestTryRebuild:
         assert cap.try_rebuild(combined, rebuild.generation()) == rebuild.SWAPPED
 
     def test_an_unreal_hold_never_blocks_and_survives_the_swap(self):
-        """Render per card D15, D19: Unreal does not use the Blender profile; its hold stays held."""
+        """Render per card: Unreal does not use the Blender profile; its hold stays held."""
         cap = WorkerCapacity(profile(gpu_slot_count=1))
         cap.reserve_unreal_card(7, key(0))
         rebuild.request_rebuild()

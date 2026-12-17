@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: ``DELETE /api/projects/<id>/`` with the project's media
-folders (video-output VO-DEL-2, VO-DEL-5; spec chunk 5 tests 21 and 22).
+folders (video-output VO-DEL-2, VO-DEL-5; spec tests 21 and 22).
 
 Real view, service, models and ``media_remove`` against a temporary
 ``MEDIA_ROOT``; on-commit callbacks are captured, so "after commit" is the

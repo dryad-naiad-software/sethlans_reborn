@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Tests for :mod:`launcher.single_instance` (FR-14b; owner Q4; security review M1).
+"""Tests for :mod:`launcher.single_instance` (FR-14b; security review M1).
 
 They use the real OS lock (``msvcrt.locking`` or ``flock``) on a file in a
 temporary folder, held for a moment.
@@ -22,7 +22,7 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(o
 
 
 def test_a_second_lock_on_a_folder_fails_and_another_folder_is_free(tmp_path):
-    """Owner Q4: "running" is per settings folder; a released lock can be taken again."""
+    """"Running" is per settings folder; a released lock can be taken again."""
     first = single_instance.acquire_single_instance_lock(tmp_path / "a")
     try:
         assert first is not None

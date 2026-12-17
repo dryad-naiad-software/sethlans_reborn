@@ -19,14 +19,14 @@ alone. Then, by the arguments:
   its code; otherwise it goes on as below with the lock still held, and
   the loop starts in ``STARTING`` (FR-UA-8).
 * otherwise: the single-instance lock of the settings folder, then
-  ``--reset-setup`` (``launcher.reset_setup``, owner Q4).
+  ``--reset-setup`` (``launcher.reset_setup``).
 
 It then starts the tray and the IPC poll thread, and runs
 ``launcher.machine_loop`` on the main thread. On Linux with no display
-(chunk 7 Q9) there is no tray: one log line says so, a stop signal is
+there is no tray: one log line says so, a stop signal is
 Quit, and Reset is ``--reset-setup`` while stopped. Windows and macOS
-always start the tray. There is no splash window
-(OQ-10): the tray says "Sethlans is starting", and the launcher imports
+always start the tray. There is no splash window:
+the tray says "Sethlans is starting", and the launcher imports
 no Qt.
 """
 
@@ -121,7 +121,7 @@ def _pre_orchestration_setup(data_dir: Path):
 
     The tray's state file is set to ``STARTING`` before the tray starts, so it never
     shows the last run's state (``STOPPING``, or ``RUNNING`` after a crash). With no
-    display on Linux there is no tray (chunk 7 Q9): ``tray`` is ``None``, which the loop, the
+    display on Linux there is no tray: ``tray`` is ``None``, which the loop, the
     cascade and the teardown all take; the poll thread still runs the broadcaster.
     """
     supervision.install_signal_handlers()

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Unit tests for :mod:`launcher.remove_data` (FR-IN-5; owner decisions 2a, 3a; 8a re-review; 8c review).
+"""Unit tests for :mod:`launcher.remove_data` (FR-IN-5).
 
 ``shared.data_removal`` itself (what is removed and what is refused) is tested in
 ``tests/unit/shared`` and ``tests/integration/shared``; here it is mocked. Refused while

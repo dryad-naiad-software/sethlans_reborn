@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``POST /api/jobs/{id}/sound-result/`` (Unreal sequence rendering FR-SA-6,
-D21, FR-BL-3): an audio job's ``.wav`` and its measured offset.  Worker
+FR-BL-3): an audio job's ``.wav`` and its measured offset.  Worker
 tokens only; the worker's own running audio job only.
 
 ``multipart/form-data`` with the fields of ``serializers/sequence_sound``

@@ -4,7 +4,7 @@
 
 """
 Gating, card choice and constants of the real per-machine memory test E2E
-(Unreal per-machine memory test, chunk 9, AC-E1..AC-E9).
+(Unreal per-machine memory test, AC-E1..AC-E9).
 
 Both parts need everything the other real Unreal E2E tests need
 (``unreal_e2e_config.unreal_skip_reason``: ``SETHLANS_UNREAL_E2E=1``,
@@ -12,7 +12,7 @@ Both parts need everything the other real Unreal E2E tests need
 
 - **Part A** (``test_unreal_per_machine_memory``): ``SETHLANS_UNREAL_E2E_PM=1``
   and at least two Unreal cards of **one card kind** (PCI vendor, device and
-  revision ids, D1) on this machine. Cards are grouped by kind only, never
+  revision ids) on this machine. Cards are grouped by kind only, never
   by name or brand.
 - **Part B** (``test_unreal_per_machine_two_machines``):
   ``SETHLANS_UNREAL_E2E_PM_TWO_MACHINES=1``, the cards of exactly one kind
@@ -45,7 +45,7 @@ Part B only: ``SETHLANS_UNREAL_E2E_PM_OTHERS_MB`` (MB, ``OTHERS_MIN_MB`` to
 ``OTHERS_MAX_MB``; unset: Part B exactly as without it). When set, a
 stand-in "other program" (``gpu_memory_holder``, its own process) holds that
 much video memory on this machine's ticked card inside its AC-E7 pilot's
-render launch, and E7 also checks owner decision Q10's band 2 on that pilot
+render launch, and E7 also checks band 2 (other programs' use) on that pilot
 (``unreal_pm_others``). 1536 is a good value: clearly over the 512 MB margin,
 far from filling a large card. The value plus the pilot's own use must leave
 the card clear of 93% full: a saturated sample is band 3, which correctly
@@ -89,7 +89,7 @@ PIECES_A = [(518, 729, 24), (730, 863, 24)]
 # Part B: piece_seconds 5 gives three pieces (cfg.SEQUENCE_PIECES), one per card of the farm.
 PIECE_SECONDS_B = base.PIECE_SECONDS
 SMALL_SIZE = base.SEQUENCE_SIZE
-# AC-E6 draft (FR-SQ-7 keys; no draft control raises the peak, SEQ D10). Screen percentage alone
+# AC-E6 draft (FR-SQ-7 keys; no draft control raises the peak). Screen percentage alone
 # leaves the warm-up as it is, so the draft pieces reuse V1's warm slots.
 DRAFT = {"screen_percentage": 50}
 # The over-size versions render a 12-frame range of shot 0060 (one piece, 24-frame lead-in).
@@ -102,7 +102,7 @@ READBACK_MB_PER_MPX = 46
 # that crawls in shared memory (AC-E5) is stopped after 45 minutes instead of 4 hours.
 WORKER_EXTRA_ENV = {"SETHLANS_UNREAL_KEEP_JOB_LOGS": "100", "SETHLANS_UNREAL_RENDER_TIMEOUT_SECONDS": "2700"}
 DEFAULT_REMOTE_WAIT_S = 2700
-# Part B's other program (Q10 band 2): enough over the 512 MB margin to stand clear of desktop noise.
+# Part B's other program (band 2): enough over the 512 MB margin to stand clear of desktop noise.
 OTHERS_MIN_MB = 1024
 OTHERS_MAX_MB = 8192
 _KEY_PREFIX = "pci:"
@@ -162,7 +162,7 @@ def kind_groups(environ=None, probe=pcc._probe):
     groups = {}
     for card in usable:
         groups.setdefault(_kind(card), []).append(card)
-    groups.pop(None, None)  # a card without vendor or device id has no kind and is never tested (D1)
+    groups.pop(None, None)  # a card without vendor or device id has no kind and is never tested
     return groups, None
 
 

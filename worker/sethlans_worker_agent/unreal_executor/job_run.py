@@ -3,8 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``UnrealExecutor.execute`` for one claim (Unreal foundation FR-UE-2,
-FR-UE-11, FR-UE-17, FR-UE-24; Conc R2-M1; chunk 7 integration
-requirements 2-6, 8, 9).
+FR-UE-11, FR-UE-17, FR-UE-24; Conc R2-M1).
 
 Order: cancel watcher -> ``j/<id>-<att8>/`` -> ``prepare_workspace``
 (cache, overlay, working copy) -> ``zen_guard.scan_project_config`` ->
@@ -160,7 +159,7 @@ class JobRun:
         self.job = job_dir.create(cache.layout, self.params.job_id, att8)
         disk = self.reservation.disk_target()
         if disk is not None:
-            disk.attach(self.job.root)  # D12: from now on its folder is never a leftover
+            disk.attach(self.job.root)  # from now on its folder is never a leftover
         self._workspace(cache, att8)
         self._guard_and_counts()
         slot = slots.slot_for(cache.layout.root, config_unreal.ZEN_PORT, self.reservation.slot)
@@ -171,21 +170,21 @@ class JobRun:
         runner.project_dir, runner.zen_scan = self.ws.working_copy.project_dir, self.deps.zen_scan  # every phase
         runner.project = adapter_log.project_key(self.params)  # what a mismatch refuses (adapter_log)
         gate = self.reservation.gate
-        runner.card_key = gate.card_key  # the gated card: the traces of a launch without a choice (D22)
+        runner.card_key = gate.card_key  # the gated card: the traces of a launch without a choice
         runner.ram_target = self.reservation.ram_target()  # each launch publishes its RAM figures (FR-PC-RAM-2)
         p = self.params  # FR-PC-SU-1: a picture render's first output file ends the start-up; audio, shots at the end
         runner.startup_done = None if p.is_audio or p.is_shots else self.reservation.startup_ended
-        runner.spill = None if p.is_shots else spill.watch_for(gate, p.job_id)  # D9 on every render launch
+        runner.spill = None if p.is_shots else spill.watch_for(gate, p.job_id)  # spill check on every render launch
         marker = warmup.marker_path(self.ws.entry.entry_dir, self.params.overlay_sha256, self.params.engine_build,
                                     slot.n)
         # FR-SD-4: shots run the prep only; a sequence piece renders a frame range (FR-SW-3); FR-SA: sound only.
         flow_class = ShotsFlow if p.is_shots else RangeFlow if p.is_piece else AudioFlow if p.is_audio else UeFlow
-        choose = functools.partial(self.deps.choose_adapter or adapter_choice.choose,  # kept per claim (D16)
+        choose = functools.partial(self.deps.choose_adapter or adapter_choice.choose,  # kept per claim
                                    claim_id=self.reservation.claim_id)
         flow = flow_class(self.params, self.deps.launch_context(self.install, slot), self.job, runner,
                           self.summary, self.deps.builders, marker, self.ws.working_copy.uproject,
                           self.deps.flow_config(slot.profile), reading=gate.reading, choose=choose,
-                          first_key=self.reservation.card_key)  # the held card (render per card D1, D14)
+                          first_key=self.reservation.card_key)  # the held card
         flow.disk = disk  # a piece's disk check counts the other running claims (FR-PC-DSK-1)
         flow.result_peak_mb = gate.result.peak_mb if getattr(gate, 'result', None) else None  # FR-MT-G-4
         self.flow = flow  # the memory report reads the render launch's driver through it (FR-MT-S-4)

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Spill-over into shared memory, Windows (Unreal per-machine memory test D9,
+Spill-over into shared memory, Windows (Unreal per-machine memory test
 FR-MT-S-2).
 
 Every render launch of a job or a pilot gets a ``SpillWatch``
@@ -16,7 +16,7 @@ card's ``used``.
 
 * **Over** sample: own shared > ``reference + margin``; ``reference`` is the
   gate's result ``shared_peak_mb`` (the pilot's own figure at the same size,
-  D9), ``margin`` is ``unreal.spill_margin_mb`` (read when the watch is made).
+  spill rule), ``margin`` is ``unreal.spill_margin_mb`` (read when the watch is made).
 * **Spilled** after ``OVER_SAMPLES`` (2) consecutive over samples; a sample
   without the job's shared figure on its card (no ``per_pid_shared``, or the
   card missing from it), without per-pid attribution (no Job Object), or no
@@ -57,7 +57,7 @@ OVER_SAMPLES = 2
 
 @dataclass
 class SpillWatch:
-    """D9 over one render launch, fed sample by sample by the launch's ``VramTrace``."""
+    """The spill check over one render launch, fed sample by sample by the launch's ``VramTrace``."""
     reference_mb: Optional[int]     # the gate's result shared_peak_mb; None: a pilot, or no reference
     used_at_gate_mb: Optional[int]  # the card's used in the fresh gate's reading
     margin_mb: int
@@ -114,7 +114,7 @@ class SpillWatch:
 
 @dataclass(frozen=True)
 class Spill:
-    """A job's D9 outcome over its render launches (the memory report and the summary)."""
+    """A job's spill outcome over its render launches (the memory report and the summary)."""
     spilled: Optional[bool] = None
     cause: Optional[str] = None
     shared_peak_mb: Optional[int] = None
@@ -143,7 +143,7 @@ def _largest(values) -> Optional[int]:
 
 
 def outcome(runs) -> Spill:
-    """D9 over every render launch: spilled if any launch spilled, False if any said no, else None."""
+    """The spill check over every render launch: spilled if any launch spilled, False if any said no, else None."""
     watches = render_watches(runs)
     states = [watch.spilled for watch in watches]
     spilled = True if True in states else False if False in states else None
@@ -156,7 +156,7 @@ def outcome(runs) -> Spill:
 
 
 def shared_peak(runs) -> Optional[int]:
-    """A pilot's ``shared_peak_mb`` (D9): its own largest shared usage on the card over its **last** render launch.
+    """A pilot's ``shared_peak_mb``: its own largest shared usage on the card over its **last** render launch.
 
     The last render launch is the one whose log, CSV capture and driver the pilot reports (``pilot_flow``); an
     earlier launch of a render retry was cut short and its figures are not the pilot's. ``None`` without one.

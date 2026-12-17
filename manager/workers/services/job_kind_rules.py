@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Status rules for manager-created Unreal jobs (Unreal foundation FR-RT-14,
-FR-PM-9; sequence rendering D12).
+FR-PM-9).
 
 * A pilot, ``shots`` or ``audio`` job, or a sequence piece, becomes DONE
   only through its own result endpoint, never through a PATCH or PUT,
@@ -27,12 +27,12 @@ NO_REQUEUE_KINDS = frozenset({UnrealKind.PILOT, UnrealKind.SHOTS})
 
 
 def is_piece(job):
-    """A sequence piece: a ``render`` job of a sequence submission (D2)."""
+    """A sequence piece: a ``render`` job of a sequence submission."""
     return job.unreal_kind == UnrealKind.RENDER and getattr(job, 'sequence_submission_id', None) is not None
 
 
 def pilot_done_message(job):
-    """The one refusal text for setting a manager-created job DONE (FR-RT-14, D12)."""
+    """The one refusal text for setting a manager-created job DONE (FR-RT-14)."""
     if is_piece(job):
         label, path = PIECE_ACTION
     else:

@@ -26,7 +26,7 @@ from typing import Dict, Iterable, Optional, Sequence, Tuple
 from sethlans_worker_agent.unreal_executor.runner_ram import PhaseRam
 
 PHASES = ('prep', 'warmup', 'render')
-PEAK_PHASES = ('warmup', 'render')  # the launches the memory report's job_peak_mb covers (D6, Q11)
+PEAK_PHASES = ('warmup', 'render')  # the launches the memory report's job_peak_mb covers
 
 
 def _largest(values: Sequence[Optional[int]]) -> Optional[int]:
@@ -54,7 +54,7 @@ def _value(value: Optional[int]):
 
 
 def warmup_cold(runs: Sequence) -> bool:
-    """A warm-up launch compiled shaders: a ShaderCompileWorker was one of its members (D8)."""
+    """A warm-up launch compiled shaders: a ShaderCompileWorker was one of its members."""
     return any(run.outcome.shader_workers for run in runs if run.phase == 'warmup')
 
 
@@ -79,13 +79,13 @@ def _last_render_trace(runs: Sequence):
 
 
 def job_peak_mb(runs: Sequence) -> Optional[int]:
-    """The memory report's ``job_peak_mb`` (per-machine memory test D6, FR-MT-S-3); None when unknown.
+    """The memory report's ``job_peak_mb`` (FR-MT-S-3); None when unknown.
 
     The job's own Job Object members' dedicated usage on its card (``VramTrace.max_job``, every attributed
     sample of the **whole** launch, start-up spike included, as the pilot's result peak includes its start-up),
     the largest over **every** warm-up and render launch (a failed first launch and a retry's warm-up count;
-    Q11: a cold warm-up can peak above the render). Never the card's rise, which counts other programs too. A
-    launch with only some samples attributed gives a lower bound, still valid for D6's feedback. Each trace
+    a cold warm-up can peak above the render). Never the card's rise, which counts other programs too. A
+    launch with only some samples attributed gives a lower bound, still valid for the verdict's feedback. Each trace
     holds the launch's card alone (``phases`` cuts every reading to it). The prep is never counted (no card
     of its own, not sampled for a job). The summary's ``vram_job_peak_mb`` (the last render launch, from its
     first output file on) is a different figure.

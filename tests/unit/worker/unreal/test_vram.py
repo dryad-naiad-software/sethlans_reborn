@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 GPU memory reading for Unreal and the sampler (Unreal foundation FR-WD-10,
-FR-RT-16, D8; FR-T-5 "VRAM" reading part; the gate table belongs to the
+FR-RT-16; FR-T-5 "VRAM" reading part; the gate table belongs to the
 executor). The ``nvidia-smi`` parsing moved to
 ``tests/unit/worker/gpu_memory/test_nvidia_smi.py``.
 """
@@ -130,7 +130,7 @@ class TestSampler:
         assert sampler.sample_once() is None and sampler.latest() is None
 
     def test_failing_source_is_sampled_at_most_twice_per_fresh_call(self):
-        """D1: a sample that started after the request is final, even when it failed."""
+        """A sample that started after the request is final, even when it failed."""
         calls = []
 
         def failing():

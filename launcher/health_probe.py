@@ -39,7 +39,7 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-# FR-3 / D5 — 30 s wall-clock cold-boot health budget shared by every
+# FR-3 — 30 s wall-clock cold-boot health budget shared by every
 # orchestration path. The 250 ms cadence balances UX latency
 # (sub-perceptual jitter on dismissal) against TLS handshake cost.
 HEALTH_TIMEOUT = 30.0

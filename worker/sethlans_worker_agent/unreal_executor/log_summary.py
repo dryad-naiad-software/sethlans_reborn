@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Summary values from a render log scan (Unreal foundation FR-UE-12,
-FR-UE-14, FR-UE-11 VRAM peak, FR-UE-21; OQ-7).
+FR-UE-14, FR-UE-11 VRAM peak, FR-UE-21).
 
 * ``cvars_applied=<n>/<m>``: ``n`` distinct ``dp_cvar_set`` names in the
   merged set, ``m`` the merged set size;

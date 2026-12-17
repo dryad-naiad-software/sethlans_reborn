@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Entry removal and ledger review fixes (chunk-6 reviews Conc C1, C3, C6,
-C8): pending moves never delete a live entry; deletes never raise;
+Entry removal and ledger review fixes (review fixes): pending moves never delete a live entry; deletes never raise;
 survivors quarantine; concurrent populates count against CACHE_MAX.
 """
 import pytest

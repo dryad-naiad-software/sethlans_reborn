@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Real-install CI check, part 2 of 3 (Linux): the installed launcher runs
-# headless (chunk 7 Q9). CI runners only (see install_check_linux_common.sh),
+# headless. CI runners only (see install_check_linux_common.sh),
 # after part 1.
 #
 #   1. Starts the installed `<prefix>/sethlans --no-browser` as the runner account,

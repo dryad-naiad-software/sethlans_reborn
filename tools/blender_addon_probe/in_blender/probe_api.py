@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Probe step ``api`` (Blender add-on spec, chunk 0, items 1, 2, 3, 9, 11, 12).
+"""Probe step ``api``.
 
 Run in ``--background --factory-startup``::
 

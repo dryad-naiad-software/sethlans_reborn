@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Contract: what a pilot ran with (gpu-memory-reader chunk 6, FR-GC-2, FR-GC-4,
+Contract: what a pilot ran with (gpu-memory-reader, FR-GC-2, FR-GC-4,
 FR-GC-7, FR-GC-8) is the same set of words on both sides.
 
 * The worker's allowlists (``queue_prep.GAME_OVERRIDES`` /

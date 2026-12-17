@@ -17,7 +17,7 @@ from sethlans_worker_agent import boot_id, job_processor, system_monitor, unreal
 from tests._unreal_worker_state import (  # noqa: F401
     BUILD_58, FakeSampler, enable_unreal, reachable, reading, unreal_runtime_reset,
 )
-from tests.unit.worker.executors._fakes import fail_imports, reset_chunk3_state
+from tests.unit.worker.executors._fakes import fail_imports, reset_executor_state
 
 pytestmark = pytest.mark.usefixtures('unreal_runtime_reset')
 
@@ -30,7 +30,7 @@ FAILING_IMPORTS = [
 
 @pytest.fixture(autouse=True)
 def _monitor_state(mocker):
-    reset_chunk3_state()
+    reset_executor_state()
     saved = system_monitor.WORKER_ID
     mocker.patch('sethlans_worker_agent.system_monitor.get_system_info',
                  side_effect=lambda: {'hostname': 'w1', 'os': 'Windows', 'available_tools': {}})
@@ -41,7 +41,7 @@ def _monitor_state(mocker):
     mocker.patch('sethlans_worker_agent.config.API_TOKEN', 'token')
     yield
     system_monitor.WORKER_ID = saved
-    reset_chunk3_state()
+    reset_executor_state()
 
 
 def _capture(mocker, response=None):

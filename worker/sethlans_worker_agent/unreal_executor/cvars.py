@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 CVar merge and the effective-CVar check (Unreal foundation FR-UE-5,
-FR-UE-8 step 4a; R10; v4.1: S1).
+FR-UE-8 step 4a).
 
 * ``merge(farm, overrides, critical, draft)``: farm defaults (``farm_tier``: an audio job adds
   ``AUDIO_CVARS``, FR-SA-4) < project overrides < a piece's draft CVars
-  (sequence D11, R10; a draft value only ever lowers, ``draft_tier``) < farm-critical, names compared
+  (a draft value only ever lowers, ``draft_tier``) < farm-critical, names compared
   case-insensitively (UE treats them as one). Farm keys first in declared order, then the rest sorted; every
   name and value re-validated with ``shared.unreal.validation``.
 * ``cvars_sha256(merged)``: SHA-256 of the ``-DPCVars`` string; ``warmup_cvars_sha256``, the warm-up marker
@@ -26,7 +26,7 @@ from shared.unreal import validation, vram_gate
 
 MAX_VALUE = 64
 _CONTROL = re.compile(r'[\x00-\x1f\x7f]')
-# D11: the only CVars a draft sends, by draft key (motion blur: also temporal samples 1 on the preset copy).
+# the only CVars a draft sends, by draft key (motion blur: also temporal samples 1 on the preset copy).
 DRAFT_CVARS = {'screen_percentage': 'r.ScreenPercentage', 'ray_traced_shadows': 'r.RayTracing.Shadows',
                'ray_traced_reflections': 'r.Lumen.Reflections.HardwareRayTracing', 'motion_blur': 'r.MotionBlurQuality'}
 # Shader-neutral, so left out of the warm-up key; the ray-tracing and Lumen switches change shaders and stay in.
@@ -37,7 +37,7 @@ _NAME = re.compile(validation.CVAR_NAME_RE, re.ASCII)
 
 
 def farm_tier(audio: bool = False) -> Optional[dict]:
-    """The farm tier of a job: ``None`` (the farm defaults), or with ``AUDIO_CVARS`` for an audio job (R10)."""
+    """The farm tier of a job: ``None`` (the farm defaults), or with ``AUDIO_CVARS`` for an audio job."""
     return {**farm_defaults.FARM_CVARS, **farm_defaults.AUDIO_CVARS} if audio else None
 
 
@@ -64,7 +64,7 @@ def merge(farm: Optional[dict] = None, overrides: Optional[dict] = None,
 
 
 def draft_tier(draft: dict, below: Dict[str, str]) -> dict:
-    """D11: a draft value a lower tier sets too (``below``, folded) stays only when both are numbers and it is lower."""
+    """A draft value a lower tier sets too (``below``, folded) stays only when both are numbers and it is lower."""
     kept = {}
     for name, value in draft.items():
         current = below.get(str(name).casefold())

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unreal Engine renderer strategy (Unreal foundation FR-MR-8, chunk 2).
+Unreal Engine renderer strategy (Unreal foundation FR-MR-8).
 
 Phase 1 renders one Unreal still per job from a project archive on the
 farm's Sethlans share.  The rules live in three modules this class
@@ -33,7 +33,7 @@ from .unreal_validation import validate_unreal_asset, validate_unreal_project
 
 # FR-RT-14's Unreal worker PATCH allowlist, applied on top of (never
 # instead of) ``WORKER_PATCH_FIELDS`` (#217), which bounds every worker
-# PATCH.  v4's set also listed ``started_at``; v4.1 drops it because #217
+# PATCH.  An earlier set also listed ``started_at``; it is dropped because #217
 # does not allow it (the worker never sends it).  A unit test keeps this
 # a subset of ``WORKER_PATCH_FIELDS`` plus ``WORKER_REPORT_ONLY_FIELDS`` (RT-12 ``failure_kind``).
 UNREAL_WORKER_PATCH_FIELDS = frozenset({
@@ -95,7 +95,7 @@ class UnrealStrategy(RendererStrategy):
     def supports_release(self):
         return True
 
-    # -- Measured-peak gate (D2, FR-PM-2, FR-PM-7, FR-PM-10) ----------------
+    # -- Measured-peak gate (FR-PM-2, FR-PM-7, FR-PM-10) ----------------
     # The pilot service is imported at call time: it imports the registry.
 
     def lock_for_write(self, project):

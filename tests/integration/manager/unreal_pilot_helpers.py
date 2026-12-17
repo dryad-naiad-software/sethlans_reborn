@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared helpers for the chunk 2b measured-peak tests (Unreal foundation
+Shared helpers for the measured-peak tests (Unreal foundation
 FR-PM, FR-T-3 ``test_unreal_pilot*.py``).
 
 Not a test module: imported by the ``test_unreal_pilot*.py`` and
@@ -24,7 +24,7 @@ JOBS = '/api/jobs/'
 POLL = {'status': 'QUEUED', 'assigned_worker__isnull': 'true',
         'renderers': 'BLENDER,UNREAL', 'unreal_builds': BUILD}
 OTHER_SEQUENCE = '/Game/Cinematics/Other.Other'
-# The card kind ``ready_worker`` gives (per-machine memory test D1): card_report_helpers.card().
+# The card kind ``ready_worker`` gives: card_report_helpers.card().
 KIND = '10de:2b85:00a1'
 # A driver version as UE logs it (``internal:`` value of the Driver Version line).
 DRIVER = '32.0.16.1692'
@@ -67,8 +67,8 @@ def record_of(pilot):
 def ready_worker(worker, total_mb=32607, source='nvidia-smi'):
     """Make ``worker`` eligible for Unreal jobs on the manager's share.
 
-    One ticked card of kind ``KIND`` (per-machine D5); with ``source='override'``
-    the worker has no live card reading and so no kind (D14).
+    One ticked card of kind ``KIND``; with ``source='override'``
+    the worker has no live card reading and so no kind.
     """
     set_share(SHARE)
     worker.unreal_capabilities = caps()
@@ -101,7 +101,7 @@ def measure(record, peak_mb=8102, worker=None, game_overrides='preset', texture_
 
 
 def fits_record(asset, target_sha256, worker, peak_mb=8102, kind=KIND, ram=None, **fields):
-    """A current ``fits`` result of ``worker`` and ``kind`` for a key (no pilot job, per-machine D2)."""
+    """A current ``fits`` result of ``worker`` and ``kind`` for a key (no pilot job)."""
     project = asset.project
     UnrealMeasurement.objects.filter(
         asset=asset, overrides_sha256=project.unreal_overrides_sha256, target_sha256=target_sha256,
@@ -121,8 +121,8 @@ def fits_record(asset, target_sha256, worker, peak_mb=8102, kind=KIND, ram=None,
 def measure_key(job, peak_mb=8102, worker=None, ram=None):
     """Store a ``fits`` result of ``job``'s key (no pilot job) for ``worker``, else for every worker.
 
-    For tests written before chunk 2b, whose ORM-created jobs would
-    otherwise be held as unmeasured (AC-46).  Per machine (D2) a result
+    For tests written before, whose ORM-created jobs would
+    otherwise be held as unmeasured (AC-46).  A result
     belongs to one worker and card kind: ``KIND``, the kind ``ready_worker``
     gives.  Returns the last record.
     """
@@ -134,7 +134,7 @@ def measure_key(job, peak_mb=8102, worker=None, ram=None):
     return record
 
 
-# A pilot's RAM figures (per-card spec FR-PC-RAM-3): commit ~ working set + GPU memory (D8).
+# A pilot's RAM figures (per-card spec FR-PC-RAM-3): commit ~ working set + GPU memory.
 PILOT_RAM = {
     'prep': {'ws_mb': 5200, 'commit_mb': 9100},
     'warmup': {'ws_mb': 9400, 'commit_mb': 24600, 'cold': True},
@@ -157,7 +157,7 @@ def pilot_body(**overrides):
         'engine_build': BUILD, 'csv_local_used_peak_mb': 8102,
         'overrides_sha256': overrides_sha256({}), 'summary': 'pilot_frames=23',
         'game_overrides': 'implicit', 'texture_streaming': 'off',
-        # Per-machine memory test FR-MT-V-3: the pilot's card kind, driver and D6 verdict.
+        # Per-machine memory test FR-MT-V-3: the pilot's card kind, driver and verdict.
         'card_kind': KIND, 'driver_version': DRIVER, 'verdict': 'fits', 'shared_peak_mb': None,
         'lower_bound_mb': None,
     }

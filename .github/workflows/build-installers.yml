@@ -479,7 +479,7 @@ jobs:
           echo "SMOKE_APP=${SMOKE_APP}" >> "$GITHUB_ENV"
           echo "SMOKE_BIN=${SMOKE_BIN}" >> "$GITHUB_ENV"
 
-      # AC-21 / OQ-10: the launcher has no window, so the shipped app is
+      # AC-21: the launcher has no window, so the shipped app is
       # menu-bar only (no Dock tile). Read from the app installed out of
       # the DMG, since build_dmg.sh writes the Info.plist the user gets.
       - name: Installed app is menu-bar only

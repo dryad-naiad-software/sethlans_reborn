@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The sound-source export commandlet (``ue_scripts/sethlans_audio_export.py``, sequence rendering D23, FR-SA-9)
+The sound-source export commandlet (``ue_scripts/sethlans_audio_export.py``, sequence rendering FR-SA-9)
 against the stub ``unreal`` module, with the params the worker writes (``sequence_prep.export_params``): the rows
 of the sections that overlap the run, start offsets in source samples, sounds inside shots mapped and clipped,
 unsupported sections counted, each wave exported once, the limits, and errors without paths. The rows it writes

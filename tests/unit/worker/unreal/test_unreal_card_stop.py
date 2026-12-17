@@ -5,7 +5,7 @@
 An Unreal job on a card that is lost, changed or held is stopped (card selection FR-CK-3, C-24 m).
 
 While an Unreal job holds a card the periodic card check does not run
-(FR-CK-1, render per card D15). Once per heartbeat interval the OS list alone is
+(FR-CK-1, render per card). Once per heartbeat interval the OS list alone is
 read instead (no Blender): the red alert is raised and the Unreal job whose
 chosen card is gone gets its own stop, which the executor sees wherever it
 sees a shutdown; the job is released, ``finish`` runs, and the worker's
@@ -54,7 +54,7 @@ class TestCheckDuringTheHold:
         assert held.probes == 1 and held.detections == 0          # the OS list only, never Blender
         assert agent_shutdown._shutdown_event.is_set() is False
         assert rebuild.pending() is True
-        assert rebuild.step(held.cap) == rebuild.SWAPPED           # an Unreal hold never blocks it (D15)
+        assert rebuild.step(held.cap) == rebuild.SWAPPED           # an Unreal hold never blocks it
         assert held.cap.holds_snapshot() == {key(1): (5, 'UNREAL')}  # held until the stopped job ends
 
     @pytest.mark.parametrize('change', ['changed', 'held'])
@@ -222,7 +222,7 @@ class TestExecutorHandBack:
         assert result.released and 'quarantine' in w.names() and 'finish' not in w.names()
 
     def test_the_claims_choice_is_forgotten_when_execute_returns(self, tmp_path, monkeypatch):
-        """D16: only this claim's entry goes; another claim of the same job id keeps its own."""
+        """Only this claim's entry goes; another claim of the same job id keeps its own."""
         w = World(tmp_path, monkeypatch)
         kept = adapter_choice.Choice(w.params.job_id, key(1), 'GPU 1', 1)
         monkeypatch.setitem(adapter_choice._current, 'f' * 32, kept)

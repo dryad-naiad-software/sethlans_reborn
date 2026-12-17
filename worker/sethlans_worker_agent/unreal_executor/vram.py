@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-GPU memory reading for Unreal (Unreal foundation FR-WD-10, D2/Q1, D8/Q2):
+GPU memory reading for Unreal (Unreal foundation FR-WD-10):
 the Unreal adapter on top of the GPU memory reader (``gpu_memory``).
 
 One ``GpuMemoryReading`` feeds both the VRAM gate (FR-UE-21) and the
@@ -38,12 +38,11 @@ before any decision), so the gate's ``job_card`` can break a size tie
 of any age, so after a monitor is moved only the preference lags; the gated
 card is still the card the job renders on (its key is handed to the launch).
 
-The decided set also keeps each card's kind (per-machine memory test D1:
-``shared.unreal.card_kind`` of the inventory card's vendor, device and
+The decided set also keeps each card's kind (``shared.unreal.card_kind`` of the inventory card's vendor, device and
 revision ids; a card without a vendor or device id has none), and each kept
 card of the reading carries it in ``GpuMem.card_kind`` (``None`` when it has
 none or before any decision), so the memory gate matches a card to its
-machine result by the card's own kind (D7) on the reading alone.
+machine result by the card's own kind on the reading alone.
 
 ``only_card(reading, key)`` keeps the one card a launch renders on
 (FR-GU-11). ``taken_at`` is the time the sample started. Any failure
@@ -75,7 +74,7 @@ class _Decided(NamedTuple):
     at: float
     generation: int
     screens: dict             # address -> True/False: the cards' known screen marks (never mutated)
-    kinds: dict = {}          # address -> card kind (D1) of each card that has one (never mutated)
+    kinds: dict = {}          # address -> card kind of each card that has one (never mutated)
 
 
 _set_lock = threading.Lock()  # leaf lock
@@ -149,7 +148,7 @@ def unreal_card_set(clock: Callable[[], float] = time.monotonic, current: Callab
 
 
 def _kind_of(card):
-    """D1: the inventory card's kind, ``None`` without a vendor or device id."""
+    """The inventory card's kind, ``None`` without a vendor or device id."""
     return card_kind(getattr(card, 'vendor_id', None), getattr(card, 'device_id', None),
                      getattr(card, 'revision_id', None))
 
@@ -168,7 +167,7 @@ def card_kinds() -> dict:
 
 def with_screens(reading: Optional[GpuMemoryReading], screens: dict,
                  kinds: Optional[dict] = None) -> Optional[GpuMemoryReading]:
-    """The reading with each card's screen mark (D8's tie rule) and card kind (D7); ``None`` when unknown."""
+    """The reading with each card's screen mark (the card-order tie rule) and card kind; ``None`` when unknown."""
     if reading is None:
         return None
     kinds = kinds or {}

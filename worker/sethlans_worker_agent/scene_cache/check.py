@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The scene cache's check of a cached hit before each job (Blender scenes
-SC-WK-3 step 2, D3, OQ-4).
+SC-WK-3 step 2).
 
 ``populate.try_hit`` first runs ``verify_entry`` (the record digest this
 process published or loaded at start, the record's ``sha256`` against the

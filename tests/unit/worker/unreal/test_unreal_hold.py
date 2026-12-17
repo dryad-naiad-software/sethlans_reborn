@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Per-card Unreal hold (render per card FR-PC-CAP-1, -2, -4; D1, D2, D4, D10; AC-1, AC-2).
+Per-card Unreal hold (render per card FR-PC-CAP-1, -2, -4; AC-1, AC-2).
 
 Holds by PCI address, Blender beside Unreal, the combined and CPU rules,
 the shared mark, retain and ``holds_snapshot``.
@@ -114,7 +114,7 @@ class TestBlenderBesideUnreal:
 
 
 class TestCpuRule:
-    """D2: no Blender CPU job beside Unreal and no Unreal job beside a Blender CPU job."""
+    """No Blender CPU job beside Unreal and no Unreal job beside a Blender CPU job."""
 
     def test_unreal_takes_the_cpu_slot_away(self):
         cap = _cap(gpu_slot_count=2, cpu_slot_count=1)
@@ -146,7 +146,7 @@ class TestCpuRule:
 
 
 class TestSharedMark:
-    """D10 / FR-PC-CAP-4: shared when another reservation was held at any moment of the job's own."""
+    """FR-PC-CAP-4: shared when another reservation was held at any moment of the job's own."""
 
     def test_alone_is_not_shared(self):
         cap = _cap(gpu_slot_count=2, cpu_slot_count=1)
@@ -215,7 +215,7 @@ class TestSnapshots:
         cap = _cap(gpu_slot_count=2, cpu_slot_count=1)
         cap.reserve_unreal_card(1, key(0))
         cap.reserve_for_job(2, 'GPU')
-        assert cap.reserve_for_job(3, 'CPU') is None  # D2
+        assert cap.reserve_for_job(3, 'CPU') is None  # no CPU job beside Unreal
         assert cap.holds_snapshot() == {key(0): (1, 'UNREAL'), key(1): (2, 'BLENDER')}
         cap.release_slot(1)
         assert cap.holds_snapshot() == {key(1): (2, 'BLENDER')} and not cap.has_unreal_job()

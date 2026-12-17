@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 An audio job's result (Unreal sequence rendering FR-SA-1, FR-SA-5, FR-SA-6,
-FR-SA-10, FR-SA-11, FR-SV-5, D24): the run's shots on the job row, the
+FR-SA-10, FR-SA-11, FR-SV-5): the run's shots on the job row, the
 ``.wav`` rules, the fields of ``POST /api/jobs/{id}/sound-result/`` and the
-D24 rules, in one place for the worker that builds them and the manager
+offset rules, in one place for the worker that builds them and the manager
 that checks them again.
 
 The audio job's ``render_settings`` carry, besides map, sequence and preset,
@@ -64,7 +64,7 @@ SUMMARY_MAX_BYTES = 32 * 1024
 MAX_OFFSET_SECONDS = 10
 MAX_SECONDS = 86_400
 PEAK_MIN = 0.80                    # a confident shot's sample-stage peak (FR-SA-10)
-AGREE_SAMPLES = 64                 # two 32-sample callbacks (D24)
+AGREE_SAMPLES = 64                 # two 32-sample callbacks
 LENGTH_SLACK = 256                 # FR-SA-5
 CHANNELS = (1, 8)
 RATES = (8_000, 192_000)
@@ -194,7 +194,7 @@ def offset_text(data):
 
 
 def confident(row):
-    """D24: a shot whose envelope peak is unambiguous and whose sample-stage peak is at least 0.80."""
+    """A shot whose envelope peak is unambiguous and whose sample-stage peak is at least 0.80."""
     return not row['ambiguous'] and row['peak'] >= PEAK_MIN
 
 
@@ -211,7 +211,7 @@ def disagreeing_shots(data):
 
 
 def applied_offset(data, override_ms, rate):
-    """FR-SV-5 / D24: ``(samples, source)``: the measured offset, else the preset's override (ms), else 0."""
+    """FR-SV-5: ``(samples, source)``: the measured offset, else the preset's override (ms), else 0."""
     if data['status'] == MEASURED and data['offset_samples'] is not None:
         return data['offset_samples'], 'measured'
     if override_ms is not None:

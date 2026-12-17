@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-U-8 with a real ffmpeg (Unreal sequence spec D13, FR-SV-3, FR-SV-4,
+U-8 with a real ffmpeg (Unreal sequence spec FR-SV-3, FR-SV-4,
 FR-SV-6): skipped when ``ffmpeg`` is not on the PATH (the per-packet
 duration check also needs ``ffprobe``).
 

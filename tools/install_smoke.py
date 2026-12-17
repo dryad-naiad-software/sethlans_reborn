@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Build-time install smoke: the frozen launcher's unattended setup through to RUNNING (setup-rebuild chunk 8f).
+"""Build-time install smoke: the frozen launcher's unattended setup through to RUNNING.
 
 Runs the built launcher (``--launcher-dir``, default ``<bin-root>/launcher``;
 on macOS ``Sethlans.app/Contents/MacOS``) and ``run_manager`` from

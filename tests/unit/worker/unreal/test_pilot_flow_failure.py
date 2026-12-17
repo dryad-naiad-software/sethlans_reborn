@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``pilot_flow`` (Unreal per-machine memory test D6, FR-MT-V-1, FR-MT-G-4).
+``pilot_flow`` (Unreal per-machine memory test FR-MT-V-1, FR-MT-G-4).
 
 ``after_failure``: a pilot whose warm-up or render launch failed **after a saturated sample** reports
 ``does_not_fit`` with the figures sampled until the failure and ends DONE; without a saturated sample, for any

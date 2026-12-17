@@ -24,7 +24,7 @@ UNREAL = {**POLL, 'renderers': 'BLENDER,UNREAL', 'unreal_builds': BUILD}
 def jobs(asset, worker_with_token):
     blender = Job.objects.create(name='PollBlender', asset=asset, output_file_pattern='//r/b.png')
     unreal = Job.objects.create(name='PollUnreal', asset=unreal_asset(), output_file_pattern='//r/u.png')
-    # Per-machine D2: the worker's own fits result (an unmeasured key is held, AC-46).
+    # The worker's own fits result (an unmeasured key is held, AC-46).
     measure_key(unreal, worker=worker_with_token[0])
     return blender, unreal
 

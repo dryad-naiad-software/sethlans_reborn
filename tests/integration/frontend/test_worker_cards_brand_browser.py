@@ -8,7 +8,7 @@ Chromium drives the settings page (``/``) of the real worker WSGI app
 (``_worker_cards_browser``); the worker's own setup page is gone (setup-rebuild
 FR-WK-7), setup sends its card choice through ``--setup-apply``. Once a card
 is ticked, the boxes of cards of another brand are disabled with
-"Not supported together with <brand> cards."; a card of unknown brand (D7) may be
+"Not supported together with <brand> cards."; a card of unknown brand may be
 ticked only on its own ("Not supported together with other cards."). A save of
 a mixed choice (seeded the way a hand edit would leave it) reaches the real
 ``cards.store`` and its 400 answer (FR-PC-BR-2) is shown on the page.
@@ -22,7 +22,7 @@ from . import _worker_cards_browser as ui
 from ._worker_cards_browser import CUDA_1, HIP_1, HIP_2, NO_FAMILY, XSS_CARD
 
 UNKNOWN = len(ui.CARDS)
-# The fake cards plus one with neither a vendor id nor a Blender backend: its brand is unknown (D7).
+# The fake cards plus one with neither a vendor id nor a Blender backend: its brand is unknown.
 CARDS_WITH_UNKNOWN = ui.CARDS + (('pci:0000:44:00.0', 'Card Of Unknown Brand', None, None, None),)
 OTHER_CARDS_NOTE = 'Not supported together with other cards.'
 MIXED_START, MIXED_END = MIXED_BRANDS_TEXT.split('{brands}')

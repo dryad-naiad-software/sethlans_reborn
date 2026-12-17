@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for the streaming frame zip (Unreal sequence spec FR-SL-2, D17,
+Unit tests for the streaming frame zip (Unreal sequence spec FR-SL-2,
 AC-20, AC-39).
 
 Covers: the stream is a valid stored zip with the given entry names and

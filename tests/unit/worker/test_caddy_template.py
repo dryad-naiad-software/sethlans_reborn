@@ -144,7 +144,7 @@ class TestHardeningInvariants:
         assert 'log\n' not in out
 
     def test_no_setup_rule_and_the_page_site_stays(self, worker_paths):
-        """setup-rebuild FR-WK-7, OQ-3: the ``/setup*`` 404 rule is gone; the HTTPS page site on 8081 stays."""
+        """Setup-rebuild FR-WK-7: the ``/setup*`` 404 rule is gone; the HTTPS page site on 8081 stays."""
         kwargs = dict(_valid_kwargs(worker_paths), public_tls_port=8081)
         out = render_worker_caddyfile(**kwargs)
         assert '/setup' not in out and 'setup_paths' not in out

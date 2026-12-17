@@ -6,7 +6,7 @@ Warm-up marker (Unreal foundation FR-UE-9, FR-UE-10, FR-UE-25; Dom U-5,
 U-6, N-12; Conc L4).
 
 The marker ``p/<key16>/warmup/<ov16>/<build>.json`` (slot 0; ``<build>-s<n>.json`` for
-slot ``n``, render per card D6) holds::
+slot ``n``) holds::
 
     {"warmed": [{"map": ..., "sequence": ...}], "farm_defaults_version": 2,
      "cvars_sha256": "...", "completed_at": ...}
@@ -46,7 +46,7 @@ _locks: Dict[str, threading.Lock] = {}
 
 
 def marker_path(entry_dir, overlay_sha256: str, build: str, slot: int = 0) -> Path:
-    """``warmup/<ov16>/<build>.json`` for slot 0 (today's marker), ``<build>-s<n>.json`` for slot ``n`` (D6).
+    """``warmup/<ov16>/<build>.json`` for slot 0 (today's marker), ``<build>-s<n>.json`` for slot ``n``.
 
     A warm-up fills only its own slot's Zen DDC and driver shader cache, so each slot has its own marker.
     """

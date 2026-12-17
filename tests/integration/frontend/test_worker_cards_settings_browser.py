@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Worker settings page "Graphics Cards" section in a real browser (card selection, chunks 3 and 4).
+Worker settings page "Graphics Cards" section in a real browser (card selection).
 
 Chromium drives ``/`` of the real worker WSGI app after setup
 (``_worker_cards_browser``): ``GET /api/cards/``, the Bearer-checked
@@ -71,7 +71,7 @@ def test_settings_save_with_bearer_password_writes_config_json(page, worker_ui):
     base_url, data_dir = worker_ui
     errors = _open_settings(page, base_url, ui.PASSWORD)
     posts = ui.record_posts(page, CONTROL_CARDS)
-    # Nothing saved yet, so every card is new (FR-CK-4); the notices go away with the save (D20).
+    # Nothing saved yet, so every card is new (FR-CK-4); the notices go away with the save.
     notices = page.locator('#gc-notice-list li')
     assert notices.count() == len(ui.CARDS)
     assert notices.first.inner_text() == f'New card found: {ui.CARDS[HIP_1][1]}'

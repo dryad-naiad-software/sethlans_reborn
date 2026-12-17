@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Find or create a shot discovery (Unreal sequence rendering FR-SD-2,
-FR-SD-3, D22).
+FR-SD-3).
 
 The latest record of a key (asset, engine build, map, sequence, preset) is
 reused while it is QUEUED, RUNNING or DONE; otherwise a new record and its

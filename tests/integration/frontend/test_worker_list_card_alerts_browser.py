@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Manager worker list, card alerts and Dismiss, in a real browser (card selection chunk 6;
+Manager worker list, card alerts and Dismiss, in a real browser (card selection;
 FR-CF-2 to FR-CF-4, AC-16 to AC-18, R1).
 
 Chromium drives the built Angular app served by the real manager
@@ -261,7 +261,7 @@ def test_worker_that_never_reported_cards(manager, ui_page):
     lb.expand(ui_page, 'silent-host')
     panel = lb.panel(ui_page, 'silent-host')
 
-    expect(panel.locator('.read-only')).to_have_text(NOT_REPORTED)  # said by the choice status since chunk 12
+    expect(panel.locator('.read-only')).to_have_text(NOT_REPORTED)  # said by the choice status
     expect(panel.locator('button.change')).to_have_count(0)
     expect(panel.locator('tr.card, li.alert, .warning')).to_have_count(0)
     expect(lb.worker_row(ui_page, 'silent-host').locator('.card-alert-chip')).to_have_count(0)

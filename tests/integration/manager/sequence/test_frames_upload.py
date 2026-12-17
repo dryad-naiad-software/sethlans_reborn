@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for ``POST /api/jobs/{id}/frames/`` (Unreal sequence spec
-FR-SS-2, FR-SS-2b, FR-SV-1, FR-BL-3, D21, AC-30 handler part, AC-31).
+FR-SS-2, FR-SS-2b, FR-SV-1, FR-BL-3, AC-30 handler part, AC-31).
 
 Covers: frames outside the kept range (a lead-in frame included) or in no
 shot of ``unreal.piece_shots`` are refused naming the frame; ownership

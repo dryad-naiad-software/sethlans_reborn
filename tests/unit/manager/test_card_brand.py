@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for the manager's card brand rule (Unreal render per card D7,
+Unit tests for the manager's card brand rule (Unreal render per card,
 FR-PC-BR-1, FR-PC-BR-2, FR-PC-BR-5): the brand from the vendor id or the
 Blender backend, unknown brands, and when ticked cards may go together
 (one known brand; a card of unknown brand only on its own).
@@ -41,7 +41,7 @@ class TestBrand:
         assert brand(vendor_id, backend) is None
 
     def test_the_brand_names_are_the_only_vendor_names(self):
-        """NF-5: D7's names, nothing else."""
+        """NF-5: the brand names, nothing else."""
         assert set(card_brand.VENDOR_BRANDS.values()) | set(card_brand.BACKEND_BRANDS.values()) == {
             'NVIDIA', 'AMD', 'Intel', 'Apple'}
 

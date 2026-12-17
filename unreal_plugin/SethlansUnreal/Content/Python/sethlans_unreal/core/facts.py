@@ -7,7 +7,7 @@ The plain values the editor glue hands to the pre-flight (UP-PF-1).
 - ``JobFacts``: one job of the editor's Movie Render Queue.
 - ``UprojectFacts``: what the ``.uproject`` says (``read_uproject``).
 - ``EditorFacts``: the editor, the project and its jobs; the glue fills it
-  on the game thread (chunk 6), tests build it by hand.
+  on the game thread, tests build it by hand.
 - ``SendPlan``: the dialog's choices.
 - ``Finding``: one pre-flight result (``level``, ``code``, ``text``, up to
   200 ``items`` and the count beyond in ``more``).

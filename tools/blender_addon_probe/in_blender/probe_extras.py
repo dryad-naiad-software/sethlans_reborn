@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Probe step ``extras``: a scratch ``extras.blend`` with the kinds the fixtures leave out (chunk 0, items 4, 5).
+"""Probe step ``extras``: a scratch ``extras.blend`` with the kinds the fixtures leave out.
 
 ::
 

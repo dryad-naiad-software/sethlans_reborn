@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The answers file's keys mapped onto the setup form's answers (FR-UA-1, FR-UA-7, owner decision 2026-11-29 a).
+The answers file's keys mapped onto the setup form's answers (FR-UA-1, FR-UA-7).
 
 FR-UA-1's names where it gives them; for the four it leaves out, the
 form's own key names (``[admin] keep_existing``, ``[admin]

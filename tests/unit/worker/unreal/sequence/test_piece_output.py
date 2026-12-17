@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A piece's output (sequence rendering FR-SW-7, D5, AC-10, AC-11), its per-shot timings (FR-SW-9, R7, a piece
+A piece's output (sequence rendering FR-SW-7, AC-10, AC-11), its per-shot timings (FR-SW-9, R7, a piece
 down to one frame) and its render check (FR-SW-8, AC-14).
 """
 import os

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-Requests and waits shared by the per-machine memory test E2E (chunk 9).
+Requests and waits shared by the per-machine memory test E2E.
 
 ``MachineTestFlow`` is ``UnrealChecks`` (the manager + Unreal worker harness
 and the shared Unreal checks) plus: one shots job per class (memoized, so
@@ -13,7 +13,7 @@ and audio jobs; the pilots created since a point; job pause and unpause
 (``POST /api/jobs/{id}/pause/``: a paused QUEUED job is skipped by the poll,
 which is how the tests release jobs held for a pilot in a fixed order); a version's
 machine rows (``machines``, FR-MT-U-1); a worker's ticked card kinds from
-its heartbeat ``card_status`` (D1, ``shared.unreal.card_kind``, never from
+its heartbeat ``card_status`` (``shared.unreal.card_kind``, never from
 a card's name); and the test database for what no API shows
 (``unreal_pm_records``).
 """
@@ -155,7 +155,7 @@ class MachineTestFlow(UnrealChecks):
 
     @staticmethod
     def ticked_kinds(worker):
-        """The D1 kinds of a worker's ticked ``ok`` cards (its heartbeat ``card_status``)."""
+        """The card kinds of a worker's ticked ``ok`` cards (its heartbeat ``card_status``)."""
         from shared.unreal.card_kind import card_kind
         cards = (worker.get("card_status") or {}).get("cards") or []
         kinds = {card_kind(card.get("vendor_id"), card.get("device_id"), card.get("revision_id"))

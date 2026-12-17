@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A real HTTPS "manager" on loopback that serves scene files (Blender scenes chunk 3, test 23).
+A real HTTPS "manager" on loopback that serves scene files (Blender scenes, test 23).
 
 ``serving(folder, files)`` serves ``files`` ({url path: bytes}) with ``Content-Length`` on
 ``127.0.0.1`` (an ephemeral port), with the self-signed certificate of ``_tls_loopback``, and yields

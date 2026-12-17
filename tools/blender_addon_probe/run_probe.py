@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Run the add-on probe on one or more Blender builds (Blender add-on spec, chunk 0).
+"""Run the add-on probe on one or more Blender builds.
 
 Usage, from the repository root::
 

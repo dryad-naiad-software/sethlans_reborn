@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 RAM figures of one UE launch, measured by the runner that owns its Job Object (render per card
-FR-PC-RAM-2, D8).
+FR-PC-RAM-2).
 
 ``RunnerRam`` lives on the runner's own (job) thread; the agent loop never touches a Job Object
 or a process handle. Per launch:
@@ -41,7 +41,7 @@ MB = 1024 * 1024
 
 @dataclass(frozen=True)
 class RamTarget:
-    """Where a launch publishes: the RAM ledger and the claim's id (D16).
+    """Where a launch publishes: the RAM ledger and the claim's id.
 
     ``full_need`` and ``render_need`` (``(ws_mb, commit_mb)``, ``None``: not changed) are the claim's
     registered need and its render phase's figure: a warm-up launch raises the need to ``full_need``

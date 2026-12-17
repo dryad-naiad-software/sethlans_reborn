@@ -5,7 +5,7 @@
 FR-FS-3: trust for the local worker of a ``manager_worker`` machine.
 
 Only when ``[setup] mode`` is ``manager_worker``. The local worker's
-``config.json`` (its identity folder, D7) is checked, and filesystem
+``config.json`` (its identity folder) is checked, and filesystem
 trust runs again when:
 
 * it has no ``manager.api_token``;

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Plumbing for the manager worker list browser tests (card selection chunk 6).
+Plumbing for the manager worker list browser tests.
 
 The real manager WSGI app (``django.core.handlers.wsgi.WSGIHandler``: the
 full middleware stack, WhiteNoise serving the built Angular app, the SPA

@@ -8,7 +8,7 @@ The switch is the existing ``[unreal] ENABLED`` setting: environment
 ``SETHLANS_UNREAL_ENABLED`` > JSON config store ``unreal.enabled`` > legacy
 ``config.ini`` > ``False`` (``config_unreal``). ``config_unreal`` reads it once,
 at import, so a change takes effect at the next worker start. It is not part
-of the card choice and the manager cannot change it (D17).
+of the card choice and the manager cannot change it.
 
 - ``state()``: ``unreal_enabled`` (the value the next start will use),
   ``unreal_enabled_env`` (set by the environment variable, so the page

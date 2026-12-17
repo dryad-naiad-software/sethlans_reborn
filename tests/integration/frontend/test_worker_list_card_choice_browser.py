@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Manager worker list, a graphics card change sent from the page and answered by
-the worker, in a real browser (worker card selection chunk 12; FR-CF-5,
+the worker, in a real browser (worker card selection; FR-CF-5,
 FR-CF-6, FR-CM-3..13).
 
 Chromium drives the built Angular app served by the real manager and logs in
-as a staff user. The fake worker is the chunk 11 round-trip harness: its real
+as a staff user. The fake worker is the round-trip harness: its real
 heartbeat, report and ``cards.remote.handle_response`` against a real
 ``config.json``, posting over HTTP with a worker token
 (``_card_choice_browser``). Each test follows one change from the form to

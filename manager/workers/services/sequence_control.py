@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Cancel a version and render one shot again (Unreal sequence rendering
-FR-SS-5, FR-SS-6, Q9, D22).
+FR-SS-5, FR-SS-6).
 
-Both run in one transaction and keep D22's order: Job rows first, then the
+Both run in one transaction and keep that lock order: Job rows first, then the
 submission (``lock_parent``), then its shots by ``update()``.
 
 * :func:`cancel_submission` (``cancel/``): every piece and audio job of
@@ -70,7 +70,7 @@ def cancel_submission(submission_id):
         RetryRefused: the version has already finished (409).
     """
     with transaction.atomic():
-        # D22: lock every job of the version in ascending id first (as rerender and delete do), so a
+        # Lock every job of the version in ascending id first (as rerender and delete do), so a
         # piece a concurrent rerender requeues is seen after its commit and no lock order can deadlock.
         mine = Job.objects.filter(sequence_submission_id=submission_id,
                                   unreal_kind__in=(UnrealKind.RENDER, UnrealKind.AUDIO))

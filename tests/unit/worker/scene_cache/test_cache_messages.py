@@ -104,7 +104,7 @@ def test_an_unreadable_volume_has_its_own_reason(root, monkeypatch):
 
 
 def test_recovery_registers_the_cache_and_a_reopen_replaces_it(root):
-    """D11: the opened cache joins its volume's list; opening the root again replaces it."""
+    """The opened cache joins its volume's list; opening the root again replaces it."""
     first = recovery.recover(PreparedCacheDir(root, True), LIMITS, keep_job_logs=0, disk_usage=_big_disk).cache
     second = recovery.recover(PreparedCacheDir(root, True), LIMITS, keep_job_logs=0, disk_usage=_big_disk).cache
 

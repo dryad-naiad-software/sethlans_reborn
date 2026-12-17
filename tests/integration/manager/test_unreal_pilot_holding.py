@@ -22,9 +22,9 @@ from .unreal_pilot_helpers import (
     JOBS, KIND, POLL, claim, created_job, measure, pilots, ready_worker, record_of,
 )
 
-# Per-machine FR-MT-U-2: the one online machine has not tested the key yet.
+# FR-MT-U-2: the one online machine has not tested the key yet.
 PENDING = "Waiting for memory tests on 1 machine(s)."
-# Per-machine FR-MT-T-2: the claim judges the caller's own pair.
+# FR-MT-T-2: the claim judges the caller's own pair.
 NOT_TESTED = "This machine has not tested this render yet."
 CVARS = {'r.Streaming.PoolSize': '3000'}
 
@@ -169,7 +169,7 @@ class TestPilotExclusions:
         assert claim(client, old_pilot, worker).status_code == 200
 
     def test_superseded_pilot(self, admin_client, held):
-        """Per-machine D2: a later pilot of the same pair makes the earlier record not current."""
+        """A later pilot of the same pair makes the earlier record not current."""
         job, pilot, worker, client = held
         record = record_of(pilot)
         url = f'/api/projects/{pilot.asset.project_id}/unreal-measurement/retry/'
@@ -216,7 +216,7 @@ def _online_worker(hostname, total):
 
 @pytest.mark.django_db
 class TestNoFarmMemoryNote:
-    """Per-machine D7, S2: no pilot minimum, no 15% margin, no pool-caps bound in the routing note."""
+    """S2: no pilot minimum, no 15% margin, no pool-caps bound in the routing note."""
 
     def test_pilot_has_no_memory_need(self, admin_client):
         set_share(SHARE)
@@ -241,7 +241,7 @@ class TestNoFarmMemoryNote:
 
 @pytest.mark.django_db
 def test_claim_reads_the_results_a_fixed_number_of_times(held):
-    """Per-machine FR-MT-T-2/3: the claim row, the caller's pair states, and the response's results."""
+    """FR-MT-T-2/3: the claim row, the caller's pair states, and the response's results."""
     from django.db import connection
     from django.test.utils import CaptureQueriesContext
     job, pilot, worker, client = held

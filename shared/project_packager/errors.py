@@ -25,7 +25,7 @@ class PackagerError(Exception):
 
 
 class UnsupportedProjectFeature(PackagerError):
-    """The project uses something phase 1 cannot package (FR-PK-4, OQ-2)."""
+    """The project uses something phase 1 cannot package (FR-PK-4)."""
 
 
 class SourceChangedError(PackagerError):

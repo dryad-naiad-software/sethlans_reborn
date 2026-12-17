@@ -32,7 +32,7 @@ SEQUENCE = 'unreal.sequence'
 PRESET = 'unreal.preset'
 OUTPUT_FORMAT = 'unreal.output_format'
 REQUIRED_KEYS = (MAP, SEQUENCE, PRESET)
-# ``unreal.resolution`` is open to standalone jobs too (sequence FR-SW-2, D8).
+# ``unreal.resolution`` is open to standalone jobs too (sequence FR-SW-2).
 ALLOWED_KEYS = frozenset(REQUIRED_KEYS + (OUTPUT_FORMAT, RESOLUTION_KEY))
 DEFAULT_OUTPUT_FORMAT = 'PNG'
 
@@ -137,7 +137,7 @@ def _output_pattern_errors(attrs, instance, errors):
 
 
 def _reserved_name_errors(attrs, instance, errors):
-    """FR-PM-9, sequence D20: ``sethlans-pilot-`` and ``sethlans-seq-`` names are the manager's."""
+    """FR-PM-9: ``sethlans-pilot-`` and ``sethlans-seq-`` names are the manager's."""
     name = attrs.get('name')
     if not isinstance(name, str) or (instance is not None and name == instance.name):
         return

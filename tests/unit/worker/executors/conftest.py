@@ -4,14 +4,14 @@
 """Fixtures for the executor-interface unit tests."""
 import pytest
 
-from ._fakes import install_fake_unreal, reset_chunk3_state
+from ._fakes import install_fake_unreal, reset_executor_state
 
 
 @pytest.fixture(autouse=True)
-def _reset_chunk3_state():
-    reset_chunk3_state()
+def _reset_executor_state():
+    reset_executor_state()
     yield
-    reset_chunk3_state()
+    reset_executor_state()
 
 
 @pytest.fixture()

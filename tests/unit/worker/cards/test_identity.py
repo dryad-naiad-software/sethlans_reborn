@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for ``cards.identity`` (FR-CI-1, D1, D3, D4): card keys, the
+Unit tests for ``cards.identity`` (FR-CI-1): card keys, the
 address in a Blender device id, key order and "same model".
 """
 from types import SimpleNamespace

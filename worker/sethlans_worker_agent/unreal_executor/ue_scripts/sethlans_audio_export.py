@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Sethlans sound-source export (sequence rendering D23, FR-SA-9): the raw sources of an audio run.
+"""Sethlans sound-source export (FR-SA-9): the raw sources of an audio run.
 
 Runs in UE 5.8's embedded Python (3.11) as the PythonScript commandlet (``-run=pythonscript -script=<this file>``,
 no GPU); imports only unreal, importlib, json, math, os, sys and time; loads ``sethlans_shots.py`` and

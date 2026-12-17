@@ -17,7 +17,7 @@ Monitor helpers for the UE process runner (Unreal foundation FR-UE-11).
   Object's own member list (the RAM reads use it, so a member psutil cannot
   open is still read, render per card FR-PC-RAM-2); ``shader_workers`` says
   whether a ``ShaderCompileWorker.exe`` was ever a member (the warm-up's
-  cold flag, D8). A cached ``psutil.Process``
+  cold flag). A cached ``psutil.Process``
   is reused only while ``is_running()`` (psutil checks the create time),
   so a reused PID is never attributed to the old process (Conc L1).
   ``procs.json`` lists ``(pid, create_time, exe)``; it is cumulative across

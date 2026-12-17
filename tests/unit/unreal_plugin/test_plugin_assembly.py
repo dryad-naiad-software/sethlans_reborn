@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Assembly of the Unreal plugin zip (UP-PKG-3, UP-PL-4, UP-CPP-1; chunk 3 unit test 7)."""
+"""Assembly of the Unreal plugin zip (UP-PKG-3, UP-PL-4, UP-CPP-1; unit test 7)."""
 import io
 import json
 import os

@@ -116,7 +116,7 @@ class JobViewSet(
             'asset__project__blender_version',
             'assigned_worker',
         )
-        # The piece key of audio jobs (per-machine D10): no query per row.
+        # The piece key of audio jobs: no query per row.
         # The routing note reads the page's machine states in one query
         # (``services/machine_rows.py``, FR-MT-U-2).
         queryset = queryset.annotate(**piece_target_annotation())

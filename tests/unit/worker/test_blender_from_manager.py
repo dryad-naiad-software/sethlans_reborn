@@ -138,7 +138,7 @@ def test_a_ready_build_is_streamed_with_its_size_as_the_limit(manager, caplog):
 ], ids=['no-hint', 'body', 'header', 'body-before-header', 'bad-body-then-header', 'body-below-2', 'body-above-60',
         'body-float', 'body-bool', 'body-string', 'header-negative', 'header-too-long', 'header-http-date'])
 def test_a_fetching_manager_means_wait_with_its_checked_hint(manager, caplog, body_hint, header, retry_after):
-    """BS-WK-5, BS-WK-10, D10: a 202 ``queued`` answer to a waiting caller is WAIT and nothing else is asked.
+    """BS-WK-5, BS-WK-10: a 202 ``queued`` answer to a waiting caller is WAIT and nothing else is asked.
     The hint is the body's integer ``retry_after``, else the ``Retry-After`` header's delta-seconds, each only
     from 2 to 60 s; anything else (out of range, a float, a bool, a string in the body, an HTTP date) is no
     hint."""

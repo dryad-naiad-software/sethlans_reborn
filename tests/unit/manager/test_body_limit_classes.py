@@ -3,17 +3,17 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for the request size class table of
-:mod:`sethlans_manager.body_limits` (Unreal sequence spec D21, FR-BL-1,
+:mod:`sethlans_manager.body_limits` (Unreal sequence spec FR-BL-1,
 FR-BL-2, FR-BL-4).
 
 Covers:
 
-- The D21 sizes and the class table's validation.
-- The live table is the whole D21 table since chunk 5: the upload class,
+- The body-limit sizes and the class table's validation.
+- The live table is the whole body-limit table: the upload class,
   the frame class (``frames/``), the sound class (``sound-result/``) and
-  the result class with every D21 result path; the static Docker
+  the result class with every result path; the static Docker
   Caddyfile carries the live classes.
-- With the D21 table installed: ``body_limit_for_path`` for every
+- With the body-limit table installed: ``body_limit_for_path`` for every
   sequence path and near-miss paths, the listener ceiling, and that no
   two classes share a path.
 - The Caddyfile text generated from the table: one matcher and one
@@ -48,11 +48,11 @@ from sethlans_manager.body_limits import (
 from sethlans_manager.caddy_body_classes import body_limit_directives
 from sethlans_manager.waitress_body_limits import class_probe_path
 from tests._body_limit_classes import (
-    D21_CLASSES,
+    BODY_LIMIT_CLASSES,
     FRAME_CLASS,
     RESULT_CLASS,
     SOUND_CLASS,
-    use_d21_classes,
+    use_body_limit_classes,
 )
 from tests.unit.manager.test_body_limits import REPO_ROOT, _docker_caddyfile_text
 
@@ -86,12 +86,12 @@ NEAR_MISSES = [
 
 
 @pytest.fixture
-def d21(monkeypatch):
-    return use_d21_classes(monkeypatch)
+def body_table(monkeypatch):
+    return use_body_limit_classes(monkeypatch)
 
 
 class TestSizes:
-    def test_d21_sizes(self):
+    def test_sizes(self):
         assert FRAME_BODY_LIMIT == 514 * MIB
         assert SOUND_BODY_LIMIT == 4 * GIB + 2 * MIB
         assert RESULT_BODY_LIMIT == 1 * MIB
@@ -108,10 +108,10 @@ class TestSizes:
 
 
 class TestLiveTable:
-    """Chunk 5: every D21 class is live, ``sound-result/`` in the sound class."""
+    """Every body-limit class is live, ``sound-result/`` in the sound class."""
 
-    def test_live_table_is_the_d21_table(self):
-        assert body_limits.BODY_CLASSES == D21_CLASSES
+    def test_live_table_is_the_whole_table(self):
+        assert body_limits.BODY_CLASSES == BODY_LIMIT_CLASSES
         assert body_limits.SOUND_CLASS == SOUND_CLASS
         assert UPLOAD_CLASS.paths is UPLOAD_PATHS
         assert UPLOAD_CLASS.limit == UPLOAD_BODY_LIMIT
@@ -119,7 +119,7 @@ class TestLiveTable:
         assert body_limits.RESULT_CLASS.limit == RESULT_BODY_LIMIT
         assert body_limits.FRAME_CLASS == FRAME_CLASS
 
-    def test_live_result_paths_equal_d21(self):
+    def test_live_result_paths_equal_the_table(self):
         assert set(body_limits.RESULT_PATHS) == set(RESULT_CLASS.paths)
 
     @pytest.mark.parametrize('path, limit', SEQUENCE_PATHS)
@@ -166,26 +166,26 @@ class TestBodyClassValidation:
 
 class TestD21Classifier:
     @pytest.mark.parametrize('path, limit', SEQUENCE_PATHS)
-    def test_sequence_path_gets_its_class(self, d21, path, limit):
+    def test_sequence_path_gets_its_class(self, body_table, path, limit):
         assert body_limit_for_path(path) == limit
 
     @pytest.mark.parametrize('path', NEAR_MISSES)
-    def test_near_miss_is_small(self, d21, path):
+    def test_near_miss_is_small(self, body_table, path):
         assert body_class_for_path(path) is None
         assert body_limit_for_path(path) == SMALL_BODY_LIMIT
 
     @pytest.mark.parametrize('path', ['/api/assets/', '/api/jobs/7/upload_output/'])
-    def test_upload_paths_unchanged(self, d21, path):
+    def test_upload_paths_unchanged(self, body_table, path):
         assert body_limit_for_path(path) == UPLOAD_BODY_LIMIT
 
-    def test_ceiling_caps_every_class(self, d21):
+    def test_ceiling_caps_every_class(self, body_table):
         for path, _limit in SEQUENCE_PATHS:
             assert body_limit_for_path(path, upload_limit=1000) == 1000
         assert body_limit_for_path('/api/jobs/7/frames/', upload_limit=2 * MIB) == 2 * MIB
         assert body_limit_for_path('/api/jobs/7/shots-result/', upload_limit=2 * MIB) == RESULT_BODY_LIMIT
 
 
-@pytest.mark.parametrize('table', [D21_CLASSES, body_limits.BODY_CLASSES], ids=['d21', 'live'])
+@pytest.mark.parametrize('table', [BODY_LIMIT_CLASSES, body_limits.BODY_CLASSES], ids=['table', 'live'])
 class TestClassesDisjoint:
     """Caddy applies every matching limit, ``body_limit_for_path`` the first."""
 
@@ -216,17 +216,17 @@ class TestOverlapRefused:
     ])
     def test_overlapping_class_refused(self, paths):
         with pytest.raises(ValueError, match='overlaps'):
-            check_disjoint(D21_CLASSES + (BodyClass('extra', MIB, paths),))
+            check_disjoint(BODY_LIMIT_CLASSES + (BodyClass('extra', MIB, paths),))
 
     def test_duplicate_name_refused(self):
         with pytest.raises(ValueError, match='unique'):
-            check_disjoint(D21_CLASSES + (BodyClass('frame', MIB, ('/api/other/',)),))
+            check_disjoint(BODY_LIMIT_CLASSES + (BodyClass('frame', MIB, ('/api/other/',)),))
 
 
 class TestCaddyText:
-    def test_one_matcher_and_limit_per_class(self, d21):
+    def test_one_matcher_and_limit_per_class(self, body_table):
         text = body_limit_directives(allow_uploads=True)
-        for body_class in D21_CLASSES:
+        for body_class in BODY_LIMIT_CLASSES:
             assert (
                 f'    @{body_class.name}_body {{\n'
                 f'        path {" ".join(body_class.paths)}\n    }}\n'
@@ -235,24 +235,24 @@ class TestCaddyText:
                 f'    request_body @{body_class.name}_body {{\n'
                 f'        max_size {body_class.limit}\n    }}\n'
             ) in text
-        assert text.count('request_body @') == len(D21_CLASSES) + 1
+        assert text.count('request_body @') == len(BODY_LIMIT_CLASSES) + 1
 
-    def test_exact_sizes_in_the_text(self, d21):
+    def test_exact_sizes_in_the_text(self, body_table):
         text = body_limit_directives(allow_uploads=True)
         sizes = [int(n) for n in re.findall(r'max_size (\d+)', text)]
         assert sizes == [UPLOAD_BODY_LIMIT, 514 * MIB, 4 * GIB + 2 * MIB, MIB, SMALL_BODY_LIMIT]
 
-    def test_small_matcher_excludes_every_class_path(self, d21):
+    def test_small_matcher_excludes_every_class_path(self, body_table):
         text = body_limit_directives(allow_uploads=True)
-        every = ' '.join(p for body_class in D21_CLASSES for p in body_class.paths)
+        every = ' '.join(p for body_class in BODY_LIMIT_CLASSES for p in body_class.paths)
         assert f'    @small_body {{\n        not path {every}\n    }}\n' in text
         assert text.index('@small_body {') > text.index('@result_body {')
 
-    def test_loopback_stays_small(self, d21):
+    def test_loopback_stays_small(self, body_table):
         text = body_limit_directives(allow_uploads=False)
         assert text == f'    request_body {{\n        max_size {SMALL_BODY_LIMIT}\n    }}\n'
 
-    def test_rendered_caddyfile_carries_the_table(self, d21, tmp_path):
+    def test_rendered_caddyfile_carries_the_table(self, body_table, tmp_path):
         from sethlans_manager.caddy_template import render_manager_caddyfile
         (tmp_path / 'tls').mkdir()
         cert, key = tmp_path / 'tls' / 'm.crt', tmp_path / 'tls' / 'm.key'

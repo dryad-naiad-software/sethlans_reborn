@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests: the claim decision fails closed, and ``requeue_or_fail``
-checks the job's own connection (chunk 1 review follow-ups).
+checks the job's own connection (review follow-ups).
 """
 
 from types import SimpleNamespace
@@ -20,7 +20,7 @@ def _job(**extra):
     values = {
         'renderer': 'BLENDER', 'status': JobStatus.QUEUED,
         'assigned_worker_id': None, 'is_paused': False,
-        # Per-machine D4: the target check runs first for every renderer.
+        # The target check runs first for every renderer.
         'target_worker_id': None, 'unreal_kind': 'render',
         # PP-4: the project's flag, read with the locked row.
         'asset': SimpleNamespace(project=SimpleNamespace(is_paused=False)),

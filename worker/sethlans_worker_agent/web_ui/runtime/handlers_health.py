@@ -11,7 +11,7 @@ runtime mode so probes (Docker HEALTHCHECK, the launcher's health
 probe) have a stable target.
 
 Mirrors the manager's ``GET /api/health/`` shape, with one extra field
-(``worker_id``) per the brainstorm Q1 resolution.  Pre-enrollment
+(``worker_id``) as agreed for the health response.  Pre-enrollment
 behavior is intentional: the Docker HEALTHCHECK runs from container
 start and the launcher probes before enrollment, so the response MUST
 return 200 even when ``worker_id`` is unset (FR-H-7).

@@ -39,7 +39,7 @@ def test_choose_setup_port(settings_dir, earlier, busy, held, expected):
 
 
 def test_own_loopback_ports_are_never_chosen_and_none_free_is_an_error(settings_dir):
-    """FR-LN-3 (chunk 6 plan): 8088/8089 are setup mode's own loopback ports,
+    """FR-LN-3: 8088/8089 are setup mode's own loopback ports,
     skipped even when free; with nothing else free the choice fails loudly."""
     ini = _ini(settings_dir, None)
     with pytest.raises(setup_port.SetupPortError):

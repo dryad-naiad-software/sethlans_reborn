@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``api_extras`` (FR-UE-3, FR-UE-16, FR-UE-17, FR-UE-25 "Report"), the summary
-(FR-UE-14), the lifecycle's post-report hook (chunk 7 req. 3, 4),
+(FR-UE-14), the lifecycle's post-report hook,
 registration on a 503 (req. 7) and the PyInstaller data (FR-UE-20).
 """
 import io
@@ -114,7 +114,7 @@ class TestApiExtras:
             api_extras.upload_output_handle(3, io.BytesIO(b'x'), 'out.png')
 
     def test_upload_retry_sends_the_checked_bytes_again(self, session, monkeypatch):
-        """Review M1/W2: a 5xx retry must not send an empty body (a file object is consumed once)."""
+        """Review finding: a 5xx retry must not send an empty body (a file object is consumed once)."""
         monkeypatch.setattr(api_handler.time, 'sleep', lambda s: None)
         s = session(Response(500), Response(201))
         png = PNG_MAGIC + b'-bytes'
@@ -179,7 +179,7 @@ class TestLifecycleHook:
 
 
 def test_registration_treats_a_503_as_failure(monkeypatch):
-    """Chunk 7 req. 7: FR-RT-12's boot-reconciliation rollback answers 503; that is not 'registered'."""
+    """FR-RT-12's boot-reconciliation rollback answers 503; that is not 'registered'."""
     monkeypatch.setattr(config, 'API_TOKEN', 'tok')
     monkeypatch.setattr(config, 'MANAGER_API_URL', 'https://m/api/')
     monkeypatch.setattr(system_monitor, 'get_system_info', lambda: {})

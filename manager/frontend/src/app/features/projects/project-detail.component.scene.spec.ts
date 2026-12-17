@@ -34,8 +34,7 @@ const CHOOSE = scene({ scene_status: 'choose', blend_candidates: ['a.blend', 'b.
 const READY = scene({ scene_status: 'ready', blend_path: 'a.blend', scene_info: s45SceneInfo() });
 
 /**
- * Blender scenes SC-FM-1/SC-FM-2 on the project page (owner decision
- * 2026-12-03 (a)): the scene section, Create Job disabled while `choose`,
+ * Blender scenes SC-FM-1/SC-FM-2 on the project page: the scene section, Create Job disabled while `choose`,
  * and the job form prefilled only from a `ready` scene.
  */
 describe('ProjectDetailComponent scene section', () => {

@@ -10,9 +10,8 @@ the five Waitress tunables and the two Waitress loopback ports so
 is ``sethlans.ini`` (:func:`shared.settings_file.settings_path`); callers
 pass its path in.
 
-Tunable defaults come from ``development/specs/waitress-migration-manager.md``
-Phase 5 "Waitress tuning" table. Changing any default is a spec-level
-change — edit the spec first.
+Tunable defaults come from the Phase 5 "Waitress tuning" table of the
+Waitress migration. Changing any default is a spec-level change.
 """
 
 from __future__ import annotations

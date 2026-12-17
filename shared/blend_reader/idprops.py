@@ -9,7 +9,7 @@ A group (``IDProperty.type`` ``IDP_GROUP`` = 6) lists its children in
 old address. A pointer resolves only to a kept block. A walk stops at
 ``list_steps`` steps or at a pointer already seen, and its result is then
 ``None``. ``find`` tells an absent child (``ABSENT``) from one that cannot
-be read (``None``), which the square-samples rule needs (SC-RD-6, D7).
+be read (``None``), which the square-samples rule needs (SC-RD-6).
 """
 from typing import Dict, Optional
 

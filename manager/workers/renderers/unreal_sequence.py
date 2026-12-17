@@ -3,14 +3,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Poll and claim rules for the Unreal sequence job kinds (sequence rendering
-D3, FR-SD-3; per-machine memory test D10).
+FR-SD-3; per-machine memory test).
 
 * a ``shots`` job runs the prep commandlet only: no GPU work, no warm-up,
   no render.  It is held by no measurement key and needs no card reading,
   so it is offered to every worker that passes the Unreal build and share
   rules (``unreal_routing``).
 * an ``audio`` job renders sound only.  It is gated like a piece by its
-  submission's piece key (D10): offered only to a worker with a ``fits``
+  submission's piece key: offered only to a worker with a ``fits``
   result for that key (``unreal_machine``).
 
 :func:`output_size_text` gives the output-size part of a memory note
@@ -36,7 +36,7 @@ def version_canceled(job):
     """Whether ``job`` belongs to a sequence version with a cancel requested (claim guard, FR-SS-6).
 
     One read of the submission row, no lock (the claim holds the Job lock;
-    D22: Job -> Submission).  ``cancel/`` locks every job of the version
+    lock order: Job -> Submission).  ``cancel/`` locks every job of the version
     before it cancels them and sets ``cancel_requested``: a claim that took
     the Job lock first is canceled by that update, and a later claim (for
     example of a piece requeued by ``rerender/``) is refused here.

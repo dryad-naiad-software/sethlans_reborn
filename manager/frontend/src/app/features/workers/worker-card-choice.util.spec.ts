@@ -87,7 +87,7 @@ describe('worker card choice helpers', () => {
     expect(canNewlyTick({ ...free, state: 'unknown' }, [])).toBeTrue();
   });
 
-  describe('canNewlyTick brand rule (D7, FR-PC-BR-5)', () => {
+  describe('canNewlyTick brand rule (FR-PC-BR-5)', () => {
     const snap = takeSnapshot(makeStatus({ cards: [
       makeCard({ key: KEY1, ticked: true }),
       makeCard({ key: KEY2, ticked: false, state: 'unticked', vendor_id: 0x10de, backend: 'CUDA' }),

@@ -14,7 +14,7 @@ manager step and the online step both failed: one failure) waits
 ``min(60 * 2**attempts, 1800)`` s before the next try. A busy or stopped
 install is not a failure (BS-WK-3).
 
-**Manager wait (BS-WK-10, D10 as amended 2026-11-29: a sliding wait).**
+**Manager wait (BS-WK-10: a sliding wait).**
 While the manager answers ``queued`` or ``fetching``, the install returns
 ``WAITING`` with no online request. The wait table keeps, per version, the
 time of the first such answer, the manager's last answer, the step and the
@@ -61,8 +61,8 @@ logger = logging.getLogger(__name__)
 _clock = time.monotonic  # injectable for tests
 
 BACKOFF_BASE, BACKOFF_MAX = 60, 1800  # seconds
-ASK_STEPS = (5, 10, 20, 40, 60)  # D10: the sliding delays to the next ask; the last one repeats
-MAX_WAIT_SECONDS = 30 * 60  # D10: then go online
+ASK_STEPS = (5, 10, 20, 40, 60)  # the sliding delays to the next ask; the last one repeats
+MAX_WAIT_SECONDS = 30 * 60  # then go online
 LOOP_WAIT_FLOOR = RETRY_AFTER_MIN  # the main loop never waits less for an ask than the shortest hint
 
 _failed_lock = threading.Lock()  # leaf; guards _failed_versions
@@ -85,7 +85,7 @@ _NOT_TRIED = (blender_install.InstallOutcome.BUSY, blender_install.InstallOutcom
 
 
 def next_delay(step: int, retry_after: Optional[int] = None) -> int:
-    """Seconds to the next ask: the manager's hint clamped to 2-60 s, else ``ASK_STEPS[step]`` (D10)."""
+    """Seconds to the next ask: the manager's hint clamped to 2-60 s, else ``ASK_STEPS[step]``."""
     if retry_after is not None:
         return min(max(retry_after, RETRY_AFTER_MIN), RETRY_AFTER_MAX)
     return ASK_STEPS[min(step, len(ASK_STEPS) - 1)]
@@ -149,7 +149,7 @@ def seconds_to_next_ask() -> Optional[float]:
 
 def loop_wait(normal: float) -> float:
     """The main loop's wait: ``normal``, or less so the next pass (heartbeat, then version sync) comes when
-    the earliest next ask is due; never below ``LOOP_WAIT_FLOOR`` unless ``normal`` itself is (D10)."""
+    the earliest next ask is due; never below ``LOOP_WAIT_FLOOR`` unless ``normal`` itself is."""
     due = seconds_to_next_ask()
     return normal if due is None else min(normal, max(LOOP_WAIT_FLOOR, due))
 

@@ -59,8 +59,7 @@ def get_status_snapshot():
     rewrite.  Function body and return shape are unchanged.
 
     Spec 4 should additionally consider auth-gating this response --
-    see the Security review section of
-    ``development/specs/worker-health-endpoint.md`` (SEC-MED-1) for the
+    see the security review (SEC-MED-1) for the
     disclosure surface (``manager_url``, ``password_configured``,
     ``hostname``/``ip_address``/``os``, GPU inventory,
     ``last_output_line``) that the dashboard rewrite needs to address.

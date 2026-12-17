@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The files of the sequencer's strips (Blender scenes SC-RD-11, D8).
+The files of the sequencer's strips (Blender scenes SC-RD-11).
 
 Every kept scene's sequencer is walked, as SC-RD-7 checks every image
 block, used or not. Names come from the file's own DNA (Blender renamed

@@ -76,7 +76,7 @@ UninstPage custom un.RemoveDataPage un.RemoveDataPageLeave
 ; /S                  silent install (NSIS built-in)
 ; /SETUP_FILE=<path>  after installing, set Sethlans up from this answers
 ;                     file (absolute path) for the account running the
-;                     installer, which becomes the Sethlans user (OQ-1):
+;                     installer, which becomes the Sethlans user:
 ;                       run_launcher.exe --setup-file <path> --setup-only
 ;                                        --setup-result <new file>
 ;                     Refused for the SYSTEM account. Secrets come from the
@@ -306,7 +306,7 @@ Section /o "Desktop Shortcut" SEC_DESKTOP
   CreateShortCut "$DESKTOP\Sethlans.lnk" "$INSTDIR\bin\launcher\run_launcher.exe"
 SectionEnd
 
-; --- Unattended setup (FR-IN-1, OQ-1), last, so a failure leaves the
+; --- Unattended setup (FR-IN-1), last, so a failure leaves the
 ; program installed and only the setup undone ---
 
 Section "-Unattended setup" SEC_SETUP

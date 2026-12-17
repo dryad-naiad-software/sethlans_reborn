@@ -9,7 +9,7 @@ Worker-poll filtering for ``GET /api/jobs/`` (Unreal foundation FR-RT-1..3, 15).
   ``assigned_worker__isnull`` both present), after the pause checks.  It
   selects each requested renderer's jobs through its strategy's
   ``poll_q``, leaves out the jobs the polling worker already failed (RT-4) and orders the
-  result by priority, then oldest first (D7, PR-5, RT-11).
+  result by priority, then oldest first (PR-5, RT-11).
 * :func:`apply_device_prefs_filter` applies to every list, as before.
 
 ``renderers`` absent means Blender only, so workers that predate the

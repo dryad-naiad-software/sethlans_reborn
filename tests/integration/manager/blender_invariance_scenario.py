@@ -53,7 +53,7 @@ class Recorder:
         """Record *response* under *name* and return its parsed body.
 
         *kind* selects the id normalization (see ``ID_REFS``).
-        *unordered* marks a worker-poll list (D7 documented exception).
+        *unordered* marks a worker-poll list (documented exception).
         """
         assert name not in self._raw, f'duplicate capture {name}'
         body = json.loads(response.content) if response.content else None
@@ -64,7 +64,7 @@ class Recorder:
         """Paths of any new key name in the raw bodies, before stripping.
 
         Empty on pre-change master; regenerating the snapshot requires
-        it to be empty, so a regeneration after chunk 1 fails.
+        it to be empty, so a later regeneration fails.
         """
         return [
             path for name, (_, body, _, _) in self._raw.items()
@@ -212,7 +212,7 @@ def capture_heartbeats(rec, worker_client):
 
 
 def capture_polls(rec, worker_client):
-    """Worker polls (D7: compared as sets) and their 400 errors."""
+    """Worker polls (compared as sets) and their 400 errors."""
     def poll(name, unordered=True, **params):
         rec.capture(name, worker_client.get(JOBS_URL, {**POLL, **params}),
                     'job', unordered)

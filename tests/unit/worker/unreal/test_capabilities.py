@@ -60,7 +60,7 @@ class TestDisabledByConfig:
 class TestEnabled:
 
     def test_enabled_report(self, monkeypatch):
-        enable_unreal(monkeypatch, installs=(install(BUILD_57, False, reason='UE 5.7 not supported (R14)'),
+        enable_unreal(monkeypatch, installs=(install(BUILD_57, False, reason='UE 5.7 not supported'),
                                              install()),
                       share=r'\\nas.lan\sethlans', share_state=reachable())
         snap = capabilities.snapshot()

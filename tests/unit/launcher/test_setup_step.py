@@ -48,7 +48,7 @@ def parts(mocker):
 
 
 def test_saved_setup_starts_the_mode_and_deletes_the_token_file(parts, tmp_path):
-    """D3, FR-LN-3, FR-SEC-1, owner Q5: Caddy serves the chosen setup port (our running one
+    """FR-LN-3, FR-SEC-1: Caddy serves the chosen setup port (our running one
     counts as free); the tray sees a neutral state first and SETUP with the port only once
     setup answers; no broadcaster runs in setup; the page opens; a saved
     setup deletes the token file and the loop keeps the token for FR-LN-6."""
@@ -86,7 +86,7 @@ def test_after_a_failed_first_start_the_same_token_and_reason(parts, tmp_path):
 
 @pytest.mark.parametrize("broken", ["choose", "caddy", "start"])
 def test_a_setup_that_cannot_start_fails_with_its_reason(parts, tmp_path, broken):
-    """FR-LN-3 (no free port is a clear error), D3: a port, Caddy or start failure is FAILED."""
+    """FR-LN-3 (no free port is a clear error): a port, Caddy or start failure is FAILED."""
     getattr(parts, broken).side_effect = OSError("nope")
 
     nxt = setup_step.enter_setup(make_ctx(tmp_path), ld.Decision(ld.SETUP, token=ld.TOKEN_FRESH))
@@ -107,7 +107,7 @@ def test_setup_that_never_answers_is_stopped(parts, tmp_path):
 
 
 def test_setup_that_ends_unfinished_fails_with_its_reason(parts, tmp_path):
-    """D8: setup mode that ends before answering, with the file not finished, is FAILED
+    """Setup mode that ends before answering, with the file not finished, is FAILED
     with the reason from its stderr (the loop's FAILED then closes the token file)."""
     parts.health.return_value = False
     parts.proc.end(2)

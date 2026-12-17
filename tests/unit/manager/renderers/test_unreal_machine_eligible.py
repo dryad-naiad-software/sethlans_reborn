@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``renderers.unreal_machine`` live-reading helpers (Unreal per-machine memory
-test D14, FR-MT-T-1; gpu-memory-reader FR-GH-4).
+test FR-MT-T-1; gpu-memory-reader FR-GH-4).
 
 ``reading_measures_card``, ``measures_card`` and ``eligible_kinds`` read only
 ``worker.gpu_memory`` and ``worker.card_status``, so a plain object stands in

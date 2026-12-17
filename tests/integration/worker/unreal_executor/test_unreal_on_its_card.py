@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unreal on its card, end to end on a two-card worker (gpu-memory-reader
-chunk 7: D22, FR-GU-4, FR-GU-10, FR-GU-11; FR-GH-10 round trip).
+Unreal on its card, end to end on a two-card worker (gpu-memory-reader:
+FR-GU-4, FR-GU-10, FR-GU-11; FR-GH-10 round trip).
 
 The real reserver gates the job, the real executor runs the fake engine, and
 the pilot body the worker built goes to the real ``pilot-result/`` endpoint.
@@ -59,7 +59,7 @@ def manager_pilot(db):
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=user).key}')
     send_heartbeat(client, worker, payload_of(raw_reading(taken_at=100.0)))
-    # Per-machine memory test D5: the pilot is made only for a ticked ``ok`` card with a known kind.
+    # The pilot is made only for a ticked ``ok`` card with a known kind.
     resp = client.post('/api/heartbeat/', {'hostname': worker.hostname, 'cards': _cards_report()}, format='json')
     assert resp.status_code == 200, resp.data
     asset = unreal_asset(unreal_project(unreal_cvar_overrides=dict(OVERRIDES)))
@@ -97,7 +97,7 @@ def _skipped(caplog, message):
 
 
 @pytest.mark.django_db
-def test_d8s_card_is_gated_handed_to_the_first_launch_and_reported(tmp_path, monkeypatch, manager_pilot):
+def test_chosen_card_is_gated_handed_to_the_first_launch_and_reported(tmp_path, monkeypatch, manager_pilot):
     from tests.integration.manager.unreal_pilot_helpers import post_result, record_of
     manager_job, client = manager_pilot
     h = TwoCardHarness(tmp_path, monkeypatch, opts=PILOT_OPTS)
@@ -106,7 +106,7 @@ def test_d8s_card_is_gated_handed_to_the_first_launch_and_reported(tmp_path, mon
     assert reservation is not None and reservation.gate.card_key == FIRST.key
     assert reservation.card_keys == (FIRST.key, SECOND.key)
     result = h.run(job, reservation)
-    # FR-GU-10: the first choose gets the gated key; the render keeps that card (D8).
+    # FR-GU-10: the first choose gets the gated key; the render keeps that card.
     assert h.choices == [(77, FIRST.key, FIRST.key), (77, FIRST.key, FIRST.key)]
     _launched_on(h, FIRST)
     body = _pilot_on(h, FIRST, result)
@@ -134,8 +134,8 @@ def test_render_job_runs_on_the_gated_card(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('kind', ['pilot', 'render'])
 def test_a_card_unticked_before_reserve_is_never_gated(tmp_path, monkeypatch, caplog, kind):
-    """The reading still holds D8's card (the cut set is up to 5 s old); the card code no longer has it, so the
-    gate takes the ticked card (render per card D4: only free Unreal cards in use are candidates)."""
+    """The reading still holds the first card (the cut set is up to 5 s old); the card code no longer has it, so the
+    gate takes the ticked card (only free Unreal cards in use are candidates)."""
     h = TwoCardHarness(tmp_path, monkeypatch)
     h.reserve_keys = [SECOND.key]
     job = h.job(80, kind=kind)
@@ -143,14 +143,14 @@ def test_a_card_unticked_before_reserve_is_never_gated(tmp_path, monkeypatch, ca
     assert reservation is not None and reservation.gate.card_key == SECOND.key == reservation.card_key
     assert h.choices == [] and h.nothing_prepared()
     assert reservation.release() and h.token_free()
-    h.reserve_keys = [FIRST.key, SECOND.key]   # ticked again: D8's card is gated first again
+    h.reserve_keys = [FIRST.key, SECOND.key]   # ticked again: the first card is gated first again
     reservation = h.executor.try_reserve(job)
     assert reservation is not None and reservation.gate.card_key == FIRST.key
     assert reservation.release() and h.token_free()
 
 
 def test_a_keyless_card_is_never_gated_so_a_pilot_takes_the_keyed_one(tmp_path, monkeypatch, caplog):
-    """D4: a reading card without a readable address is never free, so it is skipped before any prep."""
+    """A reading card without a readable address is never free, so it is skipped before any prep."""
     h = TwoCardHarness(tmp_path, monkeypatch, cut_to=None, keyless=(FIRST.key,))
     job = h.job(81, kind='pilot')
     reservation = h.executor.try_reserve(job)
@@ -160,7 +160,7 @@ def test_a_keyless_card_is_never_gated_so_a_pilot_takes_the_keyed_one(tmp_path, 
 
 
 def test_one_card_ticked_of_two_is_the_only_card_gated_or_used(tmp_path, monkeypatch):
-    """The second card is the only Unreal card: D8's card never reaches the gate, a launch or a trace."""
+    """The second card is the only Unreal card: the first card never reaches the gate, a launch or a trace."""
     h = TwoCardHarness(tmp_path, monkeypatch, ticked=(SECOND,), cut_to=(SECOND.key,), opts=PILOT_OPTS)
     job = h.job(82, kind='pilot')
     reservation = h.executor.try_reserve(job)

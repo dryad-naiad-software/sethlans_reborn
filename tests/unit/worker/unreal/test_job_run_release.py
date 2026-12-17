@@ -4,7 +4,7 @@
 """
 ``execute`` paths without processes that hand the job back: local
 conflicts, share failures, cancels, shutdown and a missing cache (Unreal
-foundation FR-UE-2, FR-UE-17; chunk 7 integration requirements 3-5, 8).
+foundation FR-UE-2, FR-UE-17).
 """
 import threading
 

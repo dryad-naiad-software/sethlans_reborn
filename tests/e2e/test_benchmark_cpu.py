@@ -44,7 +44,7 @@ POLL_SECONDS = 2
 
 pytestmark = [
     pytest.mark.timeout(ENROLL_TIMEOUT + COLD_START_TIMEOUT + RENDER_TIMEOUT + BOOT_MARGIN, method="thread"),
-    pytest.mark.skipif(not BENCHMARK_HERE, reason="the real CPU benchmark e2e runs on Linux only (owner decision); "
+    pytest.mark.skipif(not BENCHMARK_HERE, reason="the real CPU benchmark e2e runs on Linux only; "
                                                   "SETHLANS_E2E_BENCHMARK_CPU=1 runs it here"),
 ]
 

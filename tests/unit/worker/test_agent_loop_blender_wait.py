@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The main loop wakes when a manager wait's next ask is due (D10, BS-WK-10).
+"""The main loop wakes when a manager wait's next ask is due (BS-WK-10).
 
 ``agent._run_loop_iteration`` with the heartbeat, card check and pending work faked, the polling gate
 answering "skip for the heartbeat interval" (no Blender installed yet) and ``blender_wait``'s clock
@@ -47,7 +47,7 @@ def loop(mocker, monkeypatch):
     (True, True, HEARTBEAT),
 ], ids=['ask-due-in-5s', 'no-manager-wait', 'rendering'])
 def test_the_loop_wakes_for_the_next_ask_only_while_idle(loop, waiting, busy, wait):
-    """D10: with a manager wait due in 5 s and a 30 s heartbeat wait, an idle worker's loop waits 5 s (its
+    """With a manager wait due in 5 s and a 30 s heartbeat wait, an idle worker's loop waits 5 s (its
     next pass sends the heartbeat version sync runs in); with no wait, or while rendering, it waits the
     normal 30 s. One heartbeat per pass either way."""
     if waiting:

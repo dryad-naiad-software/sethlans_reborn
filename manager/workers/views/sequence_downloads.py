@@ -2,13 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Downloads of a sequence version (Unreal sequence rendering FR-SL-1..5,
-Q11, D17): admin only, as every submission endpoint.
+Downloads of a sequence version (Unreal sequence rendering FR-SL-1..5): admin only, as every submission endpoint.
 
 For the whole version and for one shot (``shots/<index>/...``):
 
 * ``download-video/`` -- the silent video; ``?sound=1`` the video with the
-  sound merged in (chunk 6's merged copy);
+  sound merged in (the merged copy);
 * ``download-sound/`` -- the ``.wav``;
 * ``download-frames/`` -- the frames as a streamed zip (``zip_stream``):
   entries ``<index>_<shot>/<shot>.<frame, 7 digits>.<ext>`` for the whole

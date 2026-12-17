@@ -31,7 +31,7 @@ images; the ledger covers the job's own). ``AccessDenied`` and
 cannot relaunch workers), then the rest; the processes are re-enumerated
 once afterwards. ``SweepResult.survivors`` lists what did not die.
 
-**Contract for chunk 7b:** recovery calls its ``sweep`` hook with no
+**Contract for the executor:** recovery calls its ``sweep`` hook with no
 arguments and ignores the return value, so pass a closure::
 
     def _sweep():

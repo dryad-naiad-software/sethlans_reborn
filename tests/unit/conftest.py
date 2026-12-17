@@ -4,7 +4,7 @@
 """
 Unit-stage fixtures.
 
-Resets worker job-claim state added by the Unreal foundation (chunk 3)
+Resets worker job-claim state added by the Unreal foundation
 that the older per-package conftests predate: ``_unfinished_job_ids``
 outlives a test whose claim is never processed, and ``job_selection``
 skips an id that is still listed there.

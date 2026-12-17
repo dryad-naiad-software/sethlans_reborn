@@ -9,9 +9,9 @@ The process-wide state of the known-folder check: the farm profile it is
 run for, and the latest ``KnownFolderResult``.
 
 * ``register(P)``: called once at worker start, after recovery has created
-  the farm profile (FR-PA-18 step 1b; chunk 7b wires the call), runs the
+  the farm profile (FR-PA-18 step 1b; the executor wires the call), runs the
   first check. Until it is called, nothing here runs a probe (NF-6, and
-  the chunk-4 test fakes never call it).
+  the test fakes never call it).
 * ``refresh()``: re-runs the check when the last one is at least
   ``RESCAN_SECONDS`` old (``runtime.rescan`` calls it with the engine scan).
 * ``check_now(P)``: before each job's first UE launch, for the job's slot's profile
@@ -24,7 +24,7 @@ run for, and the latest ``KnownFolderResult``.
   ``enabled=false``); empty otherwise.
   ``passed_within(max_age_s)`` is FR-UE-1 check 6b.
 
-**Contract for chunk 7b:** call ``expect()`` then, after recovery step 1b,
+**Contract for the executor:** call ``expect()`` then, after recovery step 1b,
 ``register(P)``; gate check 6b with ``passed_within(check_6b_max_age_s())``.
 ``runtime.rescan`` forces a refresh on every engine scan, so a result is
 replaced at least every ``RESCAN_SECONDS`` plus the delay until the next

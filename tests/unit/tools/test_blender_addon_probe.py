@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Pure-Python parts of the Blender add-on probe (Blender add-on spec, chunk 0).
+"""Pure-Python parts of the Blender add-on probe (Blender add-on spec).
 
 ``tools/blender_addon_probe/report.py`` turns a probe report into one answer
 per "Not verified" item, ``blender_run.scratch_env`` keeps every Blender run
@@ -106,12 +106,12 @@ def _report():
     ("18", "engines read NoCam=BLENDER_EEVEE_NEXT; engine messages: Error: Engine 'BLENDER_EEVEE' not available"),
 ])
 def test_answers_read_each_item(item, expected):
-    """Chunk 0 report: each "Not verified" item gets its answer line from the probe report."""
+    """Report: each "Not verified" item gets its answer line from the probe report."""
     assert expected in report.answers(_report())[item]
 
 
 def test_answers_survive_missing_data():
-    """Chunk 0 report: a step that wrote no result gives "no data" lines, never an exception."""
+    """Report: a step that wrote no result gives "no data" lines, never an exception."""
     out = report.answers({"api": {"error": "no result (exit 3)", "version": [4, 2, 23]}})
     assert set(out) == set(report.ITEMS)
     assert out["1"].startswith("no data")
@@ -119,12 +119,12 @@ def test_answers_survive_missing_data():
 
 
 def test_gn_bake_is_not_asked_before_4_3():
-    """Chunk 0 item 4: Blender 4.2 cannot pack a Geometry Nodes bake, so its answer says n/a."""
+    """Blender 4.2 cannot pack a Geometry Nodes bake, so its answer says n/a."""
     assert report.gn_bake({"api": {"version": [4, 2, 23]}}) == "n/a (bake packing came with 4.3)"
 
 
 def test_table_has_a_column_per_report():
-    """Chunk 0 report: the summary lays each build's answers side by side, ``|`` escaped."""
+    """Report: the summary lays each build's answers side by side, ``|`` escaped."""
     rows = report.table([{"label": "a 4.2", "answers": {"1": "x|y"}}, {"label": "b 5.3", "answers": {}}])
     lines = rows.splitlines()
     assert lines[0] == "| Item | a 4.2 | b 5.3 |"
@@ -139,12 +139,12 @@ def test_table_has_a_column_per_report():
      ["/p/tex.png"], "not listed"),
 ])
 def test_cache_listed(cache, listed, expected):
-    """Chunk 0 item 5: a disk cache is found in ``blend_paths`` by its folder, or as the empty path 4.x gives."""
+    """A disk cache is found in ``blend_paths`` by its folder, or as the empty path 4.x gives."""
     assert report.cache_listed(cache, listed) == expected
 
 
 def test_redact_replaces_the_machine_folders(tmp_path):
-    """Chunk 0 reports: no folder of the probing machine lands in a report or its summary line."""
+    """Reports: no folder of the probing machine lands in a report or its summary line."""
     work = tmp_path / "work"
     build = work / "4.5" / "blender-4.5"
     raw = {
@@ -170,7 +170,7 @@ def test_relative_path_arguments_become_absolute(tmp_path, monkeypatch):
 
 
 def test_scratch_env_moves_every_user_folder(tmp_path):
-    """Chunk 0 isolation: Blender's user folder and every home folder of a probe run lie in the scratch folder."""
+    """Isolation: Blender's user folder and every home folder of a probe run lie in the scratch folder."""
     env = blender_run.scratch_env(tmp_path, base={"PATH": "/bin", "APPDATA": "C:/real", "HOME": "/real"})
     moved = ("BLENDER_USER_RESOURCES",) + blender_run.HOME_VARS
     assert all(Path(env[name]).is_relative_to(tmp_path.resolve()) for name in moved)
@@ -179,7 +179,7 @@ def test_scratch_env_moves_every_user_folder(tmp_path):
 
 
 def test_scratch_env_drops_blender_folder_overrides(tmp_path):
-    """Chunk 0 isolation (also the add-on test runner): no inherited BLENDER_USER_*/BLENDER_SYSTEM_* reaches Blender."""
+    """Isolation (also the add-on test runner): no inherited BLENDER_USER_*/BLENDER_SYSTEM_* reaches Blender."""
     base = {"PATH": "/bin", "BLENDER_USER_EXTENSIONS": "/real/ext", "BLENDER_USER_CONFIG": "/real/config",
             "BLENDER_SYSTEM_SCRIPTS": "/real/scripts", "BLENDER_USER_RESOURCES": "/real"}
     env = blender_run.scratch_env(tmp_path, base=base)
@@ -203,14 +203,14 @@ def _privacy_module():
     (b"//lib/props.blend\x00desktop_icon", False),
 ])
 def test_privacy_refuses_climbing_paths_and_home_folders(text, refused):
-    """Chunk 0 fixture rule: a path climbing with ``/..`` or a home folder's name is private text."""
+    """Fixture rule: a path climbing with ``/..`` or a home folder's name is private text."""
     privacy = _privacy_module()
     privacy.configure(FIXTURES, names=())
     assert bool(privacy.problems(b"BLENDER-v405" + text)) is refused
 
 
 def test_privacy_without_names_ignores_the_local_host_name(monkeypatch):
-    """Chunk 0 fixture rule: ``names=()`` checks committed fixtures without this computer's names.
+    """Fixture rule: ``names=()`` checks committed fixtures without this computer's names.
 
     "Emission" is a node socket name Blender stores in the fixtures; as a host
     name it would fail every fixture when the local names were searched.
@@ -227,7 +227,7 @@ def test_privacy_without_names_ignores_the_local_host_name(monkeypatch):
 @needs_zstd
 @pytest.mark.parametrize("folder", [FIXTURES, SCENES], ids=["blender_addon", "scenes"])
 def test_committed_fixtures_hold_no_private_text(folder):
-    """Chunk 0 fixture rule: no committed fixture holds the checkout path or a climbing or home-folder path."""
+    """Fixture rule: no committed fixture holds the checkout path or a climbing or home-folder path."""
     privacy = _privacy_module()
     privacy.configure(folder, names=())
     files = sorted(p for p in folder.rglob("*") if p.suffix in (".blend", ".png", ".bphys", ".zip"))

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""FR-IN-5 / AC-18 (owner decision 2026-11-29, Q2 a): ``shared.data_removal.remove_data`` paths.
+"""FR-IN-5 / AC-18: ``shared.data_removal.remove_data`` paths.
 
 Fake trees under ``tmp_path``; the folder checks of ``shared.data_folder_rules``,
 the owner check and the changeable-by-others check are mocked to pass

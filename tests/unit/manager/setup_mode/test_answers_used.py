@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``setup_mode.answers_used``: the list of applied answers files (FR-UA-6, owner decision 2026-11-29 b).
+``setup_mode.answers_used``: the list of applied answers files (FR-UA-6).
 
 The list is a small real file in the test's own settings folder (the
 setup-mode conftest points ``SETHLANS_SETTINGS_DIR`` under ``tmp_path``).

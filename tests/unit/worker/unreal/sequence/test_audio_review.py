@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Chunk 5 review items (sequence rendering FR-SA-5, FR-SA-6, FR-SA-10): the upload stops on a shutdown or cancel and
+Review items (sequence rendering FR-SA-5, FR-SA-6, FR-SA-10): the upload stops on a shutdown or cancel and
 never resends after a read timeout; a refined peak on the window's edge is not confident; the log scan bounds a line
 without a newline; a skipped latency compensation expects 7 more frames.
 """

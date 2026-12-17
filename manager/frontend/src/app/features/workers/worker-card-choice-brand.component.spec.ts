@@ -17,7 +17,7 @@ const KEY3 = 'pci:0000:03:00.0';
 const MIXED_BRANDS_TEXT = 'Graphics cards of more than one brand (AMD, NVIDIA) cannot be ticked together on one '
   + 'machine; this is not supported. Tick the cards of one brand only.';
 
-/** The card-change form's brand rule (D7, FR-PC-BR-5). */
+/** The card-change form's brand rule (FR-PC-BR-5). */
 describe('WorkerCardChoiceFormComponent brand rule', () => {
   let fixture: ComponentFixture<WorkerCardChoiceFormComponent>;
   let service: jasmine.SpyObj<WorkerService>;

@@ -10,12 +10,12 @@ the job id parsed (step 2).  Under one transaction it write-locks the
 row), and checks, in order: the caller owns the RENDERING job (409), the
 renderer supports pilot measurement (409), the job is a pilot (409), the
 job-dependent rules (400: engine build, the GPU cross-check against the
-caller's own heartbeat reading, plausibility, the card kind and D6's
+caller's own heartbeat reading, plausibility, the card kind and the
 verdict), and the CVar hash (409, which also fails the pilot).  On
 success the record's results are written by primary key with
 ``verdict_source='pilot'`` and the job becomes DONE.
 
-**Locks (per-machine memory test D15):** the Job row, then the caller's
+**Locks:** the Job row, then the caller's
 own Worker row (``FOR UPDATE``; one row only, so it cannot run against
 the ascending order of ``worker_locks.lock_workers``, and nothing here
 locks another Worker), then, in one ``ORDER BY pk`` ``FOR UPDATE`` query,
@@ -27,20 +27,20 @@ reported one, the common case, are neither locked nor written.  The
 
 **Invariant (see ``worker_locks``):** every path that locks a measurement
 record or writes its ``current``, ``verdict`` or ``stale_reason`` holds
-that record's Worker row first.  That is why D3 below may change records
+that record's Worker row first.  That is why the driver rule below may change records
 of other projects without their ``lock_project``: the Worker row
 serializes every writer of this pair's records.
 
-**Driver (D3):** when a non-null reported driver differs from the
+**Driver:** when a non-null reported driver differs from the
 non-null driver of some other current record of the pair, **every**
 current record of the pair whose driver is not the reported one, those
 stored with '' (unknown) included, becomes
 ``stale_reason='driver_changed'``, whatever its verdict.  Without such a
 record (all others unknown or equal) nothing is staled; a null driver
-(UE's ``Unknown`` included) stales nothing.  D3 applies only while the
+(UE's ``Unknown`` included) stales nothing.  This applies only while the
 pilot's record is still current (and was locked): a superseded record
 keeps its figures as history and changes no other record.  The record
-locks and D3 are ``pair_locks.lock_pair`` and
+locks and this rule are ``pair_locks.lock_pair`` and
 ``pair_locks.stale_older_drivers`` (shared with ``memory-report/``).  The
 fits-nowhere check of the key is registered ``on_commit``
 (``fits_nowhere.check_on_commit``).
@@ -111,7 +111,7 @@ def _plausibility_errors(data, errors):
     For ``fits`` the whole ``peak_mb`` plus the baseline stays within the card.
     For ``does_not_fit`` only the card delta does: an over-full render's CSV
     LocalUsed peak (and so ``peak_mb``) can be above the card's total, part of
-    it already in shared memory (D6, #290).
+    it already in shared memory (#290).
     """
     card, csv = data['card_delta_peak_mb'], data['csv_local_used_peak_mb'] or 0
     if data['peak_mb'] != max(card, csv):
@@ -136,7 +136,7 @@ def _card_kind_errors(job, worker, data, errors):
 
 
 def _verdict_errors(data, errors):
-    """D6 recomputed: past the 93% line the verdict must be ``does_not_fit``.
+    """Verdict recomputed: past the 93% line the verdict must be ``does_not_fit``.
 
     The manager cannot see the samples, so under the line either verdict is
     accepted: a saturated sample may only turn ``fits`` into ``does_not_fit``.
@@ -189,7 +189,7 @@ def _store(job, record, worker, data, now):
     driver = data['driver_version'] or ''
     rows = lock_pair(record, worker, driver)
     locked = next((row for row in rows if row.pk == record.pk), None)
-    if locked is not None and locked.current:  # a record gone or superseded meanwhile: no D3
+    if locked is not None and locked.current:  # a record gone or superseded meanwhile: no staling
         stale_older_drivers(locked, rows, driver)
     UnrealMeasurement.objects.filter(pk=record.pk).update(
         **results, verdict=data['verdict'], verdict_source='pilot', lower_bound_mb=data['lower_bound_mb'],
@@ -222,7 +222,7 @@ def record_pilot_result(job_pk, worker, data):
         record = UnrealMeasurement.objects.filter(pilot_job_id=job.pk).first()
         if record is None:
             return 409, {'error': NOT_A_PILOT}
-        # D15: the caller's own Worker row after the Job row, before any record lock.
+        # The caller's own Worker row after the Job row, before any record lock.
         worker = lock_own_rows(Worker.objects).get(pk=worker.pk)
         errors = job_dependent_errors(job, worker, data)
         if errors:

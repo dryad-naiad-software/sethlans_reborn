@@ -11,8 +11,7 @@ A farm render must leave the logged-in user's Unreal and Epic state alone.
 - every file under the user's Unreal and Epic folders (relpath, size and
   ``st_mtime_ns``; this covers the artist's ``Common\\Zen\\Data``);
 - an export of ``HKCU\\Software\\Epic Games`` minus the single value
-  ``Zen\\HostAuth``, which every farm zenserver launch deletes (FR-UE-27,
-  the open item OQ-31);
+  ``Zen\\HostAuth``, which every farm zenserver launch deletes (FR-UE-27);
 - whether something listens on the artist's Zen port 8558;
 - the size and ``st_mtime_ns`` of the archive on the share.
 

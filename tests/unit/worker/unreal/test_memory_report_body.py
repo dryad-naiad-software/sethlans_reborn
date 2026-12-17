@@ -2,13 +2,13 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The memory report's body and when one is due (Unreal per-machine memory test D3, D6, D9, FR-MT-S-3, FR-MT-S-4).
+The memory report's body and when one is due (Unreal per-machine memory test FR-MT-S-3, FR-MT-S-4).
 
 Exactly eight keys: ``measurement_id`` (the gate's result), ``card_kind`` (the gated card), ``card_key`` (the
 held card), ``driver_version`` (the render launch's; Unknown -> null), ``spilled`` (bool or null),
 ``spill_cause`` (null exactly when ``spilled`` is not true), ``shared_peak_mb`` (0..MAX_PEAK_MB or null) and
 ``job_peak_mb`` (1..MAX_PEAK_MB or null): the job's own dedicated peak on its card over the whole launch,
-start-up included, the largest over every warm-up and render launch (Q11), never the card's rise. A figure out of range is
+start-up included, the largest over every warm-up and render launch, never the card's rise. A figure out of range is
 sent as null with a WARNING. A known launch driver other than the result's known driver sets
 ``driver_changed=1``.
 """
@@ -36,7 +36,7 @@ class TestDue:
         assert memory_report.due(p, job_run([render_run(tmp_path)]).runner) is due
 
     def test_no_warm_up_or_render_launch_is_not_due(self, tmp_path):
-        """Q11: a warm-up launch alone makes it due (``test_warmup_report``); the prep alone never does."""
+        """A warm-up launch alone makes it due (``test_warmup_report``); the prep alone never does."""
         assert memory_report.due(params(), job_run([render_run(tmp_path, phase='prep')]).runner) is False
         assert memory_report.due(params(), job_run([]).runner) is False
 
@@ -88,7 +88,7 @@ class TestJobPeak:
         assert job_memory.summary_values([run])['vram_job_peak_mb'] == 7000   # the summary keeps its window
 
     def test_the_largest_over_every_warm_up_and_render_launch(self, tmp_path):
-        """A crashed first launch counts, and so does a warm-up (Q11: a cold warm-up can peak above the render)."""
+        """A crashed first launch counts, and so does a warm-up (a cold warm-up can peak above the render)."""
         runs = [render_run(tmp_path, 1, max_job=9800), render_run(tmp_path, 2, max_job=12000, phase='warmup'),
                 render_run(tmp_path, 2, max_job=7100)]
         assert memory_report.body(job_run(runs))['job_peak_mb'] == 12000

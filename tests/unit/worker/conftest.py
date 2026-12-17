@@ -71,7 +71,7 @@ def _reset_job_processor_state():
 
 
 def _reset_unreal_card_state():
-    """The Unreal job's card choice and the last FR-CU-6 reason (card selection chunk 7).
+    """The Unreal job's card choice and the last FR-CU-6 reason (card selection).
 
     The choice module is looked up, not imported: some tests make importing
     ``unreal_executor`` fail on purpose.

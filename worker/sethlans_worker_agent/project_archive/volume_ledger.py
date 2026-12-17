@@ -18,7 +18,7 @@ volume-wide counters:
 ``for_root(root)`` returns the ledger of ``root``'s volume, keyed by
 ``os.stat(root).st_dev``, so both caches get the same object.
 
-**Caches on the volume (shared eviction, D11).** ``recovery.recover``
+**Caches on the volume (shared eviction).** ``recovery.recover``
 registers each cache it opens (``register``), keyed by its root, so a
 reopened cache replaces the old one; ``ArchiveCache.close`` unregisters it.
 ``others(cache)`` lists the other caches, which ``shared_eviction`` asks to
@@ -82,7 +82,7 @@ class VolumeLedger:
         with self.lock:
             self._pending = max(int(amount), 0)
 
-    # -- caches on this volume (D11) ------------------------------------------
+    # -- caches on this volume ------------------------------------------
     def register(self, cache) -> None:
         """Add ``cache`` (replacing an older cache of the same root)."""
         key = _root_key(cache.layout.root)

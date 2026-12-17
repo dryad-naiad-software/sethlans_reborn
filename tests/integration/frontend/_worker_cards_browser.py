@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Plumbing for the worker graphics card page browser tests (card selection, chunks 3 and 4).
+Plumbing for the worker graphics card page browser tests (card selection).
 
 The worker's real WSGI app is served by the real Waitress bring-up of the
 worker ``/api/health/`` integration tests (``_health_fixtures._bring_up_wsgi``),

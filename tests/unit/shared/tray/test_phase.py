@@ -67,7 +67,7 @@ def test_reset_offered_only_where_the_launcher_acts_on_it(state):
 ])
 def test_edge_notice(prev, nxt, expected):
     """The launcher's state edges give the tray's notifications (FR-LN-6 reason, FR-LN-1 child
-    ended; OQ-10: "Sethlans is starting" once per entry into STARTING, in place of the splash;
+    ended; "Sethlans is starting" once per entry into STARTING, in place of the splash;
     one FAILED title for a failed start and for an unexpected error while running)."""
     notice = phase.edge_notice(prev, nxt)
     assert (notice if notice is None else (notice.title, notice.message)) == expected

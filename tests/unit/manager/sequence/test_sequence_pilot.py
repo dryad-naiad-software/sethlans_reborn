@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for the pilot frames of a sequence submission
-``services/sequence_pilot.py`` (Unreal sequence spec FR-SR-1, OQ-2 (b),
+``services/sequence_pilot.py`` (Unreal sequence spec FR-SR-1,
 AC-43).
 
 Covers: 800 chosen shots give 256 evenly spaced frames, first and last
@@ -54,7 +54,7 @@ class TestSampling:
 
 
 class TestLeadInShots:
-    """OQ-2 (b): the shots a lead-in renders are measured too."""
+    """The shots a lead-in renders are measured too."""
 
     def test_unchosen_shot_reached_by_a_piece_lead_in(self):
         # sh0002 starts at 100; its 30-frame lead-in renders frames 70-99 of sh0001.
@@ -117,7 +117,7 @@ class TestSampleEvenly:
 
 
 class TestMeasuredRanges:
-    """Review round (D8, OQ-2 (b)): the key's shot set is the measured set."""
+    """Review round: the key's shot set is the measured set."""
 
     def test_reached_shots_join_the_chosen_parts(self):
         from workers.services.sequence_pilot import measured_ranges

@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-One build task of the work queue (Unreal sequence rendering D16, FR-SV-7,
-D22): claim, build, record, advance.
+One build task of the work queue (Unreal sequence rendering, FR-SV-7):
+claim, build, record, advance.
 
 1. **Claim**, under the submission lock: a compare-and-set of the item from
    PENDING to ASSEMBLING that writes the serving process's boot id to the

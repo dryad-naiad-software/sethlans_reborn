@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for the build queue's server start hook (Unreal
-sequence spec D16, FR-SD-9, AC-24).
+sequence spec FR-SD-9, AC-24).
 
 Covers: under a new boot id an item ASSEMBLING under an old boot id is
 PENDING again, queued and built; one ASSEMBLING under the current boot id

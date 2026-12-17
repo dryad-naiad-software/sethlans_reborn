@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Other programs' use added to a pilot's peak (Unreal per-machine memory test,
-owner decision Q10, band 2; ``pilot_flow.check_others`` decides the band).
+band 2; ``pilot_flow.check_others`` decides the band).
 
-D6's verdict sum is ``peak + baseline`` (``pilot.measure``). Part of other
+The verdict sum is ``peak + baseline`` (``pilot.measure``). Part of other
 programs' use is already in it, so band 2 adds only the rest:
 
 * ``top`` (``top_others``): the highest other-programs figure seen on the
@@ -35,7 +35,7 @@ from typing import Optional, Tuple
 
 
 def top_others(runs) -> Optional[int]:
-    """Q10: the highest other-programs figure over every checked launch; ``None`` when no launch was checked."""
+    """The highest other-programs figure over every checked launch; ``None`` when no launch was checked."""
     best = None
     for run in runs:
         for index, value in getattr(run.outcome.vram, 'max_others', {}).items():

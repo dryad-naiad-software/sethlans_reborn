@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The refusals of ``cards.store.save`` and the checks behind them (FR-CC-4, D19, FR-CM-1, FR-PC-BR-2).
+The refusals of ``cards.store.save`` and the checks behind them (FR-CC-4, FR-CM-1, FR-PC-BR-2).
 
 Pure functions over a section read by ``store`` under its ``_section_lock``; this module holds no lock and no
 state. ``store`` re-exports the exception classes, so callers keep naming them ``store.EnvOverride`` and so on.
@@ -32,7 +32,7 @@ class StaleRevision(Exception):
 
 
 class CardHeld(Exception):
-    """A newly ticked card is named by an alert that holds it (D19)."""
+    """A newly ticked card is named by an alert that holds it."""
 
     def __init__(self, key: str, name: str):
         super().__init__(f'{name} has an open alert; dismiss it first')

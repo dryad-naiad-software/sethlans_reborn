@@ -82,7 +82,7 @@ class CancelWatcher:
 
     def _check_once(self) -> None:
         # The worker's own shutdown only: a job's card stop (a ``JobStop`` joins it) is not a cancel cause,
-        # and the manager is still asked so a later CANCELED is recorded (chunk 7 review).
+        # and the manager is still asked so a later CANCELED is recorded.
         worker = getattr(self._shutdown, 'shutdown_event', self._shutdown)
         if worker is not None and worker.is_set():
             self.cause.set('shutdown')

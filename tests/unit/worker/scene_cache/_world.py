@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Helpers for the scene cache tests (Blender scenes chunk 3): a scene cache under ``tmp_path``, scene
+Helpers for the scene cache tests (Blender scenes): a scene cache under ``tmp_path``, scene
 bytes (a ``.blend`` and a zip with Blender's cache folders), the slim job asset, and a local ``fetch``
 that stands in for the manager's download and counts each "GET".
 

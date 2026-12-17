@@ -40,7 +40,7 @@ def parts(mocker):
 
 
 def test_manager_worker_starts_the_worker_after_the_manager_answers(parts, tmp_path):
-    """FR-LN-1, FR-FS-3, D3: Caddy on [server] port, the manager (its stderr in
+    """FR-LN-1, FR-FS-3: Caddy on [server] port, the manager (its stderr in
     manager-start.log), its health, and only then the worker. Entering STARTING deletes the
     token file (security review L1) and stops the old broadcaster."""
     ctx = make_ctx(tmp_path)
@@ -60,7 +60,7 @@ def test_manager_worker_starts_the_worker_after_the_manager_answers(parts, tmp_p
 
 
 def test_worker_mode_stops_caddy_and_starts_only_the_worker(parts, tmp_path):
-    """D3: in worker mode the manager's Caddy stops and only the worker runs."""
+    """In worker mode the manager's Caddy stops and only the worker runs."""
     ctx = make_ctx(tmp_path)
 
     assert starting.start_mode(ctx, "worker").state == ld.RUNNING
@@ -76,7 +76,7 @@ def test_worker_mode_stops_caddy_and_starts_only_the_worker(parts, tmp_path):
     pytest.param(None, ld.Decision(ld.FAILED, reason="db"), id="normal-start"),
 ])
 def test_a_manager_that_ends_is_decided_with_its_reason(parts, mocker, tmp_path, setup_kind, expected):
-    """FR-LN-6, owner Q2/Q3: the manager's end goes to decide_after_manager_exit with its
+    """FR-LN-6: the manager's end goes to decide_after_manager_exit with its
     exit code and the reason from manager-start.log."""
     parts.health.side_effect = lambda url, proc, timeout: proc.end(11) or False
     reason = mocker.patch.object(starting.components, "failure_reason", return_value="db")
@@ -135,7 +135,7 @@ def test_a_worker_that_ends(parts, tmp_path, mode, expected):
     pytest.param(ld.SETUP_UNATTENDED, True, False, id="print-url-prints-instead"),
 ])
 def test_enter_running(parts, tmp_path, capsys, setup_kind, print_url, opens):
-    """FR-LN-2 with owner Q5, FR-LN-6: RUNNING clears last_failure, tells the tray, opens
+    """FR-LN-2, FR-LN-6: RUNNING clears last_failure, tells the tray, opens
     the dashboard only after an unattended setup (--print-url prints its address instead),
     and forgets the token."""
     ctx = make_ctx(tmp_path, setup_kind=setup_kind, token="t", port=PORT, mode="manager", print_url=print_url)

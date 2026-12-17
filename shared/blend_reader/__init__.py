@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The scene reader: a ``.blend``'s own settings and external files, read in
-pure Python without Blender (Blender scenes SC-RD-3 to SC-RD-10, OQ-2 (a)).
+pure Python without Blender (Blender scenes SC-RD-3 to SC-RD-10).
 
 Standard library only (``compression.zstd`` for zstd, imported only when a
 zstd file is opened, #432), no Django and no third-party package.

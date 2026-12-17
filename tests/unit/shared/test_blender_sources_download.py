@@ -102,7 +102,7 @@ def test_each_failure_moves_to_the_next_source_and_leaves_no_part(
 
 
 def test_progress_is_reported_per_attempt_from_zero(three_sources, tmp_path):
-    """D10 sliding wait (the manager's ``retry_after`` hint): ``progress(written, total)`` is called at 0
+    """Sliding wait (the manager's ``retry_after`` hint): ``progress(written, total)`` is called at 0
     before the first chunk and after each chunk, with the declared ``Content-Length`` (None when absent);
     a fallback to the next source starts again at 0."""
     calls = []
@@ -164,7 +164,7 @@ def test_all_sources_failing_is_one_error_naming_each(three_sources, tmp_path):
 
 
 def test_checksum_from_the_list_source_build_from_another(three_sources, tmp_path, caplog):
-    """BS-SUM-1, BS-LOG-3 (D4): the list's source refuses the build, a mirror serves it; the list's
+    """BS-SUM-1, BS-LOG-3: the list's source refuses the build, a mirror serves it; the list's
     checksum is accepted and the success line names both hosts."""
     session = FakeSession({build_url(A): FakeResponse(status=403), build_url(B): _good()})
 
@@ -178,7 +178,7 @@ def test_checksum_from_the_list_source_build_from_another(three_sources, tmp_pat
 
 @pytest.mark.parametrize("sha256", ["", SHA[:-1]], ids=["none", "63-hex"])
 def test_no_checksum_is_refused_before_any_request(three_sources, tmp_path, sha256):
-    """BS-SUM-3 (D4): an entry without a 64-hex SHA-256 sends nothing."""
+    """BS-SUM-3: an entry without a 64-hex SHA-256 sends nothing."""
     session = FakeSession({build_url(A): _good()})
 
     with pytest.raises(BlenderSourcesError, match=f"no SHA-256 published for {FILE}"):

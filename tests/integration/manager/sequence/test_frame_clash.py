@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for the frame clash (Unreal sequence spec FR-SS-2,
-FR-SS-5, chunk 3's review note for chunk 7).
+FR-SS-5).
 
 Once a shot is rendered again beside a piece still running, the same frame
 can arrive from two jobs.  Covers: the frame of the job that started later

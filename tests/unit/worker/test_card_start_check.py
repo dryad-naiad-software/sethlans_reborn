@@ -58,7 +58,7 @@ class TestStartCheck:
 
     def test_start_remembers_the_engine_warning_condition(self, machine):
         card_warnings.reset_for_tests(None)
-        machine.compute['cards'] = [machine.record(0)]  # card 1 is not ticked: Eevee may land on it (D22)
+        machine.compute['cards'] = [machine.record(0)]  # card 1 is not ticked: Eevee may land on it
 
         job_processor.init_capacity()
 

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The unattended-setup answers: an INI file and ``SETHLANS_SETUP_*`` env vars (FR-UA-1, FR-UA-3, D16).
+The unattended-setup answers: an INI file and ``SETHLANS_SETUP_*`` env vars (FR-UA-1, FR-UA-3).
 
 :func:`read_file` reads the answers file once through
 ``shared.answers_trust.read_checked`` (refused when anyone but this user,

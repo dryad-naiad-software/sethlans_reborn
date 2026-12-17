@@ -4,7 +4,7 @@
 
 """
 Real per-machine memory test E2E, Part B: two machines with different card
-kinds (Unreal per-machine memory test chunk 9, AC-E7, AC-E8, AC-E9; U-1).
+kinds (Unreal per-machine memory test, AC-E7, AC-E8, AC-E9; U-1).
 
 This machine runs the manager and one worker (the cards of one kind
 ticked); a second machine runs one more worker started by hand with
@@ -27,7 +27,7 @@ describes the handoff). Each method first waits, bounded, for that worker.
 With ``SETHLANS_UNREAL_E2E_PM_OTHERS_MB`` set (opt-in; unset, E7 is as
 above), E7 also starts a stand-in other program holding that much video
 memory on this machine's ticked card inside its pilot's render launch and
-checks owner decision Q10's band 2 on that pilot: DONE with a verdict on the
+checks band 2 (other programs' use) on that pilot: DONE with a verdict on the
 run the holder was in, ``pilot_others_rise_mb`` over the 512 MB margin, a
 ``pilot_others_added_mb`` key and a consistent peak (``unreal_pm_others``).
 The second machine's pilot and E8 are unchanged.
@@ -97,7 +97,7 @@ class TestUnrealPerMachineTwoMachines(TwoMachineFlow):
 
     def _two_pilots(self, before, machines, label):
         """One new pilot per machine, targeted at it, of its kind; waits for both: ``{worker id: pilot}``."""
-        deadline = time.monotonic() + PILOTS_APPEAR_S  # a pilot can also come from the next heartbeat sweep (D16)
+        deadline = time.monotonic() + PILOTS_APPEAR_S  # a pilot can also come from the next heartbeat sweep
         pilots = self._new_pilots(before)
         while len(pilots) < 2 and time.monotonic() < deadline:
             time.sleep(POLL_INTERVAL)

@@ -4,7 +4,7 @@
 """
 Contract: the worker's real memory report against the manager's real
 ``memory-report/`` (Unreal per-machine memory test FR-MT-S-3, FR-MT-S-4,
-D3, D9, FR-MT-G-1).
+FR-MT-G-1).
 
 The round trip uses each side's own code: the manager's job payload
 (``unreal_machine_results`` for the worker) is parsed by the worker's
@@ -66,7 +66,7 @@ def piece(admin_client, worker_with_token, settings, tmp_path, monkeypatch):
 
 
 def _gate(client, job, reference=REFERENCE):
-    """The worker's ``GateResult`` from the manager's own job payload (FR-MT-G-1, D7)."""
+    """The worker's ``GateResult`` from the manager's own job payload (FR-MT-G-1)."""
     if reference != REFERENCE:
         UnrealMeasurement.objects.filter(pk__in=[r['measurement_id'] for r in _results(client, job)]).update(
             shared_peak_mb=reference)

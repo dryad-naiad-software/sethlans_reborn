@@ -2,15 +2,14 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Unreal executor (Unreal foundation FR-WX-1, FR-UE-1, FR-UE-2; D1).
+The Unreal executor (Unreal foundation FR-WX-1, FR-UE-1, FR-UE-2).
 
 Registered through ``executors.get_executor('UNREAL')`` (lazy import).
 ``capacity_mode = 'unreal_card'``: an Unreal job holds one card (its
-reservation's ``card_key``, render per card D1); Blender GPU jobs may run on
-the other cards, Blender CPU jobs never beside it (D2).
+reservation's ``card_key``); Blender GPU jobs may run on
+the other cards, Blender CPU jobs never beside it.
 
-**``__init__`` is lock-free and starts no threads** (chunk 3 L3 contract:
-it runs under the registry's ``_unreal_lock``): it only builds plain
+**``__init__`` is lock-free and starts no threads** (it runs under the registry's ``_unreal_lock``): it only builds plain
 objects; every dependency is resolved at call time.
 
 * ``try_reserve(job_data)``: ``reserve.Reserver`` (FR-UE-1 checks, holds no
@@ -20,7 +19,7 @@ objects; every dependency is resolved at call time.
   ``JobParams`` come from that reservation, never from the raw dict. The
   job's own card stop (``blender_job_stop``, registered at claim) is joined
   with ``ctx.shutdown_event``; the claim's card choice is forgotten when
-  ``execute`` returns (``adapter_choice``, keyed by ``claim_id``; C-24 m, D16).
+  ``execute`` returns (``adapter_choice``, keyed by ``claim_id``; C-24 m).
 
 ``default_reserve_deps`` / ``default_run_deps`` wire the production
 modules; tests pass their own.
@@ -46,7 +45,7 @@ def _capacity_can_take() -> bool:
 
 
 def _was_shared(job_id) -> bool:
-    """D10: another reservation was held on the machine while this job's was (the pilot's ``shared_machine``)."""
+    """Another reservation was held on the machine while this job's was (the pilot's ``shared_machine``)."""
     from sethlans_worker_agent import job_processor
     capacity = job_processor.get_worker_capacity()
     return capacity is not None and capacity.was_shared(job_id)
@@ -128,7 +127,7 @@ def default_reserve_deps() -> reserve.ReserveDeps:
         reachability=_Lazy.reachability, resolve=resolve_share_path,
         budget=lambda: ProbeBudget(config_unreal.POLL_PROBE_BUDGET_SECONDS), card_keys=_unreal_card_keys,
         ram=ram_ledger.ledger,  # the process's one RAM ledger: the runners publish into it (FR-PC-RAM-5)
-        capacity=_capacity, d8_key=adapter_choice.d8_key,
+        capacity=_capacity, card_order_key=adapter_choice.card_order_key,
         disk=disk_ledger.ledger, entry_dir=_entry_dir,  # FR-PC-DSK-1; the warm-up markers (FR-PC-RAM-4)
         startup=startup_watch.watch, startup_rule=lambda: config_unreal.STARTUP_RULE)  # FR-PC-SU-1, -2
 
@@ -211,4 +210,4 @@ class UnrealExecutor:
         try:
             return job_run.JobRun(reservation, ctx, deps).run()
         finally:
-            adapter_choice.forget(reservation.claim_id)  # this claim's choice only (D16)
+            adapter_choice.forget(reservation.claim_id)  # this claim's choice only

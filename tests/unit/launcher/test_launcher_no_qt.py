@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The launcher imports no Qt and has no splash (AC-21, OQ-10).
+"""The launcher imports no Qt and has no splash (AC-21).
 
 A fresh interpreter (``-I``, so nothing this test process already imported
 counts) imports the launcher entry and every module of the ``launcher``

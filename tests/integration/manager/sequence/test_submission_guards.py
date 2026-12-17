@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Integration tests for the chunk 3 review round (Unreal sequence spec D8,
-OQ-2 (b), FR-SS-8, AC-36, FR-SL-5, D18, D22).
+Integration tests for the review round (Unreal sequence spec
+FR-SS-8, AC-36, FR-SL-5).
 
 Covers:
 - the key's shot set follows what the pilot measures: the same chosen shots

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-Single-instance lock for the launcher (FR-14b; owner decision Q4).
+Single-instance lock for the launcher (FR-14b).
 
 One launcher per settings folder. The lock is an OS lock on
 ``<settings folder>/.launcher.lock``, held for the launcher's life and

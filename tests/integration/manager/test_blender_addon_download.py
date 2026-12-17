@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``GET /api/blender-addon/`` through the real view and URL stack (Blender
-add-on BA-MGR-9; chunk 2 integration test 7).
+add-on BA-MGR-9; integration test 7).
 
 An admin's session login gets the zip built from the shipped add-on
 source; a client token or a worker token cannot use it. A missing source

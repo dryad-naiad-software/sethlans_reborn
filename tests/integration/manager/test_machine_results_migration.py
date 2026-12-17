@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for ``0032_machine_results`` (Unreal per-machine memory
-test FR-MT-R-4, D13, OQ-1).
+test FR-MT-R-4).
 
 Covers the data step: farm-wide records stay as history (not current, no
 card kind, results kept); QUEUED and RENDERING pilots are CANCELED and

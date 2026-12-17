@@ -56,7 +56,7 @@ SHOT_NAME_MAX = 64
 RAW_NAME_MAX = 512
 RESOLUTION_MAX = 32_768
 SAMPLES_MAX = 10_000
-# Bounds of the D5b output settings; ``None`` means the preset kind has no such setting.
+# Bounds of the output settings; ``None`` means the preset kind has no such setting.
 _OPTIONAL_INT_FACTS = {
     'frame_step': (1, 10_000),
     'handle_frames': (0, 100_000),

@@ -2,9 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Integration tests: the Worker step of the D15 lock order
+Integration tests: the Worker step of the lock order
 (``services/worker_locks.lock_workers``; Unreal per-machine memory test
-D15, D5, NF-1).
+NF-1).
 
 Covers: ``lock_workers`` refuses to run outside ``transaction.atomic()``;
 it locks every Worker row in one ascending statement and returns their

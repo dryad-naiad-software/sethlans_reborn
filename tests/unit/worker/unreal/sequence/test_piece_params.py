@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 A sequence piece's payload and the manager-only render settings on the worker (sequence rendering FR-SW-1,
-FR-SW-2, D8, D11): the bounds of ``job_params_sequence``, which keys each job may carry, and the draft CVar tier
-(R10: preset < farm < project < draft < farm-critical).
+FR-SW-2): the bounds of ``job_params_sequence``, which keys each job may carry, and the draft CVar tier
+(CVar tiers: preset < farm < project < draft < farm-critical).
 """
 import pytest
 

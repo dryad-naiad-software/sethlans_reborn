@@ -39,7 +39,7 @@ class TestCheckHash:
                      id="outdated-says-reset"),
     ])
     def test_hash_problem_is_exit_11(self, mocker, problems, reason):
-        """FR-FS-1, D6: a problem of ``admin_fields.hash_problems`` (the rules are tested there) is exit 11
+        """FR-FS-1: a problem of ``admin_fields.hash_problems`` (the rules are tested there) is exit 11
         naming [first_admin]; an outdated hash also says to run Reset setup."""
         checker = mocker.patch.object(admin_from_hash, "hash_problems", return_value=problems)
 
@@ -63,7 +63,7 @@ class TestReadFirstAdmin:
                      "replace_password must be true or false", id="replace-empty"),
     ])
     def test_section_rejected_before_the_hash(self, mocker, values, problems, reason):
-        """FR-FS-1, OQ-2: a bad username or a replace_password not true/false is exit 11; the hash is not looked at."""
+        """FR-FS-1: a bad username or a replace_password not true/false is exit 11; the hash is not looked at."""
         clean = mocker.patch.object(admin_from_hash, "clean_username", side_effect=lambda raw: (raw, problems))
         check_hash = mocker.patch.object(admin_from_hash, "check_hash")
 

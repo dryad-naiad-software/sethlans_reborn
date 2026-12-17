@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A piece's result (Unreal sequence rendering FR-SS-4, D12, R7, D22).
+A piece's result (Unreal sequence rendering FR-SS-4, R7).
 
 One transaction: the job lock and ownership (409), the body's shots
 against the piece's ``unreal.piece_shots`` (400), every kept frame stored

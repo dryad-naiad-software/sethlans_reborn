@@ -4,7 +4,7 @@
 """
 Waitress launch orchestration for the Sethlans Manager (Phase 5).
 
-Phase 5 of ``development/specs/waitress-migration-manager.md`` wired
+Phase 5 of the Waitress migration wired
 the manager's serving path to Waitress+WSGI with two loopback
 listeners:
 
@@ -217,7 +217,7 @@ def launch(
     # hook; builds wait PENDING while it runs and are queued again after.
     from workers.parts_check_startup import start_for_server
     start_for_server()
-    # D16: the build queue starts in the serving process only, once.
+    # The build queue starts in the serving process only, once.
     from workers.video_startup import on_server_start
     on_server_start()
     from workers.video_ffmpeg import stop_all as stop_ffmpeg_runs

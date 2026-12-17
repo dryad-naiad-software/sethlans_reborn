@@ -3,13 +3,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for the submission state machine and the lock order
-(Unreal sequence spec FR-SS-3, FR-SS-4, D22).
+(Unreal sequence spec FR-SS-3, FR-SS-4).
 
 Covers: a failed piece fails its shots with its error, and the
 submission ends PARTLY_DONE (with a message and ``completed_at``) once the
 other piece is DONE; every piece failed gives ERROR; canceled pieces give
 CANCELED; ``refresh_submission`` recomputes only the shots it is given;
-and the D22 order Project -> Job -> SequenceDiscovery ->
+and the lock order Project -> Job -> SequenceDiscovery ->
 SequenceSubmission -> SequenceFrame on submission create, ``shots-result/``
 planning, ``frames/``, ``piece-result/`` and a worker status PATCH.  The
 piece states are checked without sound (audio jobs: ``test_sound_state``).

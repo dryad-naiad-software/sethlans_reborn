@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Helpers for the Unreal-foundation chunk-4 worker tests (config, share,
+Helpers for the Unreal-foundation worker tests (config, share,
 detection, GPU memory, capabilities).
 
 ``unreal_runtime_reset`` is an autouse-able fixture: import it into a
@@ -104,7 +104,7 @@ def enable_unreal(monkeypatch, installs=(install(),), share='', share_state=None
     monkeypatch.setattr(runtime.owner_lock, 'acquire_for_process', lock)
     monkeypatch.setattr(runtime, '_start_threads', start_threads)
     monkeypatch.setattr(detection, 'detect_engines', detect)
-    # Chunk 7b: the startup recovery would touch the (fake) cache dir; mark it done (or not) instead.
+    # The startup recovery would touch the (fake) cache dir; mark it done (or not) instead.
     monkeypatch.setattr(startup_recovery, 'run_once', lambda: None)
     if recovered:
         startup_recovery.mark_ready_for_tests()

@@ -4,7 +4,7 @@
 """
 Integration tests: the job, once-per-job, card-kind and record checks of
 ``memory-report/`` and their order (Unreal per-machine memory test
-FR-MT-S-3, D10, FR-MT-R-2).
+FR-MT-S-3, FR-MT-R-2).
 
 Order as built: 409 when the job is not RENDERING on the caller; 409 when
 it is not an Unreal render or audio job (Blender, pilot, shots); once per

@@ -23,7 +23,7 @@ export const METHOD_OPTIONS: readonly { value: CardMethod; label: string }[] = [
   { value: 'cpu_gpu', label: 'CPU and GPU' },
 ];
 
-/** Alert kinds that hold a card from being newly ticked (D19); `adapter_mismatch` holds nothing. */
+/** Alert kinds that hold a card from being newly ticked; `adapter_mismatch` holds nothing. */
 const HOLDING_ALERTS: readonly CardAlertKind[] = ['card_lost', 'card_changed', 'card_lost_blender'];
 /** States in which a card that is not ticked yet cannot be ticked (FR-CF-5). */
 const HELD_STATES: readonly CardState[] = ['changed', 'held', 'blender_lost'];
@@ -126,8 +126,8 @@ export const HELD_NOTE = 'Dismiss its alert first';
  * Why a card cannot be ticked now, or `null` when it can. `tickedNow` is
  * the cards ticked in the form at this moment; a card among them can
  * always be unticked. A card ticked when the form opened may be ticked
- * again despite its alert (D19). Beside other ticked cards, a card must
- * share their one known brand (D7, FR-PC-BR-5); a lone card is never
+ * again despite its alert. Beside other ticked cards, a card must
+ * share their one known brand (FR-PC-BR-5); a lone card is never
  * refused for its brand.
  */
 export function tickBlockNote(

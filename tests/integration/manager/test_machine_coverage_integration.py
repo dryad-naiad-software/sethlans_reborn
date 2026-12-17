@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: one machine's result covering a smaller or draft key
-(``services/machine_coverage``; Unreal per-machine memory test D8, D15,
+(``services/machine_coverage``; Unreal per-machine memory test
 FR-MT-P-1, FR-MT-P-2).
 
 Covering record **R** is made the way a real pilot leaves it: created by

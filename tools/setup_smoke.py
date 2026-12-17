@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Build-time smoke of the frozen setup mode (setup-rebuild chunk 7a).
+"""Build-time smoke of the frozen setup mode.
 
 Runs the built ``run_manager`` and ``run_worker`` from ``--bin-root``
 (``<bin-root>/<component>/run_<component>``) against a fresh scratch

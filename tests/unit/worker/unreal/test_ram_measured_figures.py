@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The RAM gate with the measured figures (two 20 GB AMD cards; render per card "Measured", D9,
+The RAM gate with the measured figures (two 20 GB AMD cards; render per card "Measured",
 FR-PC-RAM-4): commit limit 71,045 MB; a cold render about 30.7 GB commit and 12.3 GB working set, a warm
 one 17.6 / 7.6. A cold pair is declined by the commit check; a warm pair is admitted while the base commit
 is under about 27 GB. A claim's need drops to its render figure once its warm-up's process tree has

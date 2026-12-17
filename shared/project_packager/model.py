@@ -94,7 +94,7 @@ class PackageResult:
     """The archive ``package()`` wrote (FR-PK-1, FR-PK-12).
 
     ``archive_sha256`` is the SHA-256 of the archive bytes: the value an
-    Unreal asset pins (D3).
+    Unreal asset pins.
     """
     manifest: Manifest
     archive_sha256: str

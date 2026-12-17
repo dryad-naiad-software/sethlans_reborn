@@ -4,7 +4,7 @@
 """
 Integration-stage fixtures.
 
-Resets worker job-claim state added by the Unreal foundation (chunk 3);
+Resets worker job-claim state added by the Unreal foundation;
 see ``tests/_worker_claim_state.py``. Points the settings file and the
 settings folder at per-test paths for code that runs inside a test.
 

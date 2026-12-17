@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Shared eviction between the Unreal cache and the scene cache on one volume (Blender scenes SC-WK-6,
-D11; test 18; Unreal review UC3-1 and UC3-4).
+test 18; Unreal review UC3-1 and UC3-4).
 
 Two real ``ArchiveCache`` objects share one ``VolumeLedger``. Entries are real ``p/<key16>/``
 folders with recorded sizes; the fake disk's ``free`` grows by an entry's recorded size once its
@@ -75,7 +75,7 @@ def pair(tmp_path):
 
 @pytest.mark.parametrize('direction', ['unreal-asks-scenes', 'scenes-asks-unreal'])
 def test_a_reservation_frees_the_other_caches_idle_entries_oldest_first(pair, direction):
-    """UC3-1, D11, test 18: own idle entries first, then the other cache's, oldest first, no more than needed."""
+    """UC3-1, test 18: own idle entries first, then the other cache's, oldest first, no more than needed."""
     unreal, scenes, disk = pair
     asking, other = (unreal, scenes) if direction == 'unreal-asks-scenes' else (scenes, unreal)
     _fill(asking, disk, [('a', 10, 5)])
@@ -149,7 +149,7 @@ class _Tracked:
 
 
 def test_no_thread_ever_holds_two_cache_locks(pair):
-    """D11, test 18: shared eviction works on one cache lock at a time, the volume lock nested inside."""
+    """Test 18: shared eviction works on one cache lock at a time, the volume lock nested inside."""
     unreal, scenes, disk = pair
     errors = []
     for cache in (unreal, scenes):

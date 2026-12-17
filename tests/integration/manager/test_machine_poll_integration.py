@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: what a poll offers under per-machine results (Unreal
-per-machine memory test D2, D4, D14, FR-MT-T-1).
+per-machine memory test FR-MT-T-1).
 
 Covers: a render job goes only to a worker with a current, not stale,
 ``fits`` record of the key for one of its ticked kinds (not another
@@ -92,7 +92,7 @@ class TestRenderJobOffer:
         assert job.pk not in _ids(client)
 
     def test_override_worker_gets_no_render_job(self, asset, worker_with_token):
-        """D14: without a live card reading a worker has no kinds, whatever its records."""
+        """Without a live card reading a worker has no kinds, whatever its records."""
         worker, client = worker_with_token
         ready_worker(worker)
         job = render_job(asset)

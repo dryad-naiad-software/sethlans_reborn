@@ -83,7 +83,7 @@ class TestAssetNotAvailable:
 
 
 class TestBlenderVersionNotInstalled:
-    """BS-WK-11 (D12): the job path never downloads Blender."""
+    """BS-WK-11: the job path never downloads Blender."""
 
     def test_missing_version_starts_no_download_and_no_render(self, mocker, sample_job_data):
         """BS-WK-11: a missing exact version installs nothing, fetches no asset, starts no Blender and

@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared helpers for the animation video tests (video-output spec, chunks 3
-and 4).  Not a test module.
+Shared helpers for the animation video tests (video-output spec).  Not a test module.
 
 :func:`created` posts an animation (its frame jobs are spawned on create);
 :func:`done_frames` writes a PNG per frame under ``MEDIA_ROOT`` and marks

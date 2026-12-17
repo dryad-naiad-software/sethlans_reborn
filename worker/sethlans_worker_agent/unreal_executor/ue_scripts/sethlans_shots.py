@@ -9,7 +9,7 @@ file (``importlib.util.spec_from_file_location``, never through
 
 It **only reads** the sequence: shot sections (CinematicShotTrack and
 SubTrack), camera cuts, the edit-to-inner frame mapping, the pilot frames
-and the shot list of shot discovery (``list_shots``, D4, FR-SD-5, FR-SD-6).
+and the shot list of shot discovery (``list_shots``, FR-SD-5, FR-SD-6).
 It never sets a property or saves an asset.
 """
 import unreal
@@ -128,7 +128,7 @@ def _first_at(start, base, ratio, bound):
     """The first edit frame f whose inner frame ``base + (f - start) * ratio`` (``in_shot_cut``) is >= ``bound``.
 
     One estimate, then a few unit steps on the same comparison, so float rounding agrees with the per-frame rule
-    and no loop runs over the frames (D4: interval arithmetic).
+    and no loop runs over the frames (interval arithmetic).
     """
     f = -int(-(start + (bound - base) / ratio) // 1)
     for _ in range(4):
@@ -171,7 +171,7 @@ def _nested_cuts(sub):
 
 
 def discovery_sections(seq, warnings):
-    """D4's shot sections: the enabled sections of the top-level cinematic shot tracks.
+    """The shot sections: the enabled sections of the top-level cinematic shot tracks.
 
     A section whose play rate is not 1, or cannot be read, is refused (the edit-to-inner mapping assumes 1). Track
     mute and row eval-disabled state are not readable from Python in 5.8.4 (probe), so muted shots are planned:
@@ -204,7 +204,7 @@ def discovery_sections(seq, warnings):
 
 
 def _section_rows(sections, first, last, warnings):
-    """D4: each section clipped to its inner camera-cut coverage and the playback range; a hole splits it."""
+    """Each section clipped to its inner camera-cut coverage and the playback range; a hole splits it."""
     rows = []
     for start, end, sub, inner_start, offset, ratio in sections:
         lo_edit, hi_edit = max(start, first), min(end, last)
@@ -239,7 +239,7 @@ def _no_overlap(rows, message):
 
 
 def list_shots(seq, first, last, warnings):
-    """D4: ``(shot_source, [[name, start, end], ...])`` in edit order, end exclusive; raises when there is none.
+    """``(shot_source, [[name, start, end], ...])`` in edit order, end exclusive; raises when there is none.
 
     Shot tracks first (``discovery_sections``, each clipped to its inner camera cuts), else the top-level camera
     cuts; both clipped to the playback range ``[first, last)``. Overlap is checked on the **sections** clipped to

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests for the measurement key of sequence pieces (Unreal
-sequence spec D8, FR-SR-1, FR-SW-2, AC-9, AC-32).
+sequence spec FR-SR-1, FR-SW-2, AC-9, AC-32).
 
 Covers: a piece and its pilot share one key, kept by the claim's
 ``save()`` and rebuilt by the measurement retry (``Target.of``) with the
@@ -108,7 +108,7 @@ class TestStandaloneJobs:
             BUILD, RENDER_SETTINGS['unreal.map'], RENDER_SETTINGS['unreal.sequence'], RENDER_SETTINGS['unreal.preset'])
 
     def test_resolution_accepted_and_keyed(self, admin_client, asset, worker_with_token):
-        ready_worker(worker_with_token[0])  # per-machine D5: an eligible machine gets the pilot
+        ready_worker(worker_with_token[0])  # An eligible machine gets the pilot
         job = created_job(admin_client, asset, render_settings=job_settings(resolution=[1280, 720]))
         plain = target_sha256(BUILD, RENDER_SETTINGS['unreal.map'], RENDER_SETTINGS['unreal.sequence'],
                               RENDER_SETTINGS['unreal.preset'])

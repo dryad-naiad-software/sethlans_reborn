@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""``clean_env_for_unreal`` (FR-UE-18; AC-43) and the chunk-7 ``[unreal]`` keys (FR-WC-2; AC-41, AC-52)."""
+"""``clean_env_for_unreal`` (FR-UE-18; AC-43) and the ``[unreal]`` keys (FR-WC-2; AC-41, AC-52)."""
 import logging
 
 import pytest
@@ -45,7 +45,7 @@ def _load(**values):
     return config_unreal.load(lambda section, key, default: lowered.get(key, default))
 
 
-def test_chunk7_defaults():
+def test_unreal_key_defaults():
     values = _load()
     assert values['QUIT_GRACE_SECONDS'] == 60
     assert values['LOG_MAX_MB'] == 512

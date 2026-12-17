@@ -32,7 +32,7 @@ from tests.integration.worker.unreal_executor._fake_ue import FAKE_UE_SCRIPT, ma
 BUILD = '5.8.4-58902052'
 GPU = 'NVIDIA GeForce RTX 5090'
 CARD_KEY = 'pci:0000:01:00.0'
-KIND = '10de:2b85:00a1'  # the card kind (per-machine memory test D1) of the fake card: choose_adapter's ids
+KIND = '10de:2b85:00a1'  # the card kind of the fake card: choose_adapter's ids
 ADAPTER_INDEX = 1  # not 0, so a launch that ignored the choice would show
 OVERRIDES = {'Constraints.NewEvaluation': '1', 'r.Streaming.PoolSize': '9000'}
 

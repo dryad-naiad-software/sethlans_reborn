@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Build the scene-reader fixtures in this folder (Blender scenes spec, chunks 0 and 1b).
+"""Build the scene-reader fixtures in this folder (Blender scenes spec).
 
 Run it once with a Blender 4.5 build and once with a Blender 5.0 build; see
 ``README.md`` here for the command, the fixtures and the JSON they come with.
-The sequencer fixtures of chunk 1b are built by ``fixture_vse.py``.
+The sequencer fixtures are built by ``fixture_vse.py``.
 """
 
 import shutil
@@ -67,7 +67,7 @@ def link_prop(scene, lib_path):
 
 
 def make_s45(out, _tmp):
-    """4.5 plain; two scenes, the second active with the chunk 0 values."""
+    """4.5 plain; two scenes, the second active with its own values."""
     reset()
     shot = bpy.data.scenes.new("Shot")
     bpy.context.window_manager.windows[0].scene = shot

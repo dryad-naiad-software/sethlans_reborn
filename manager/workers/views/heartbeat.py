@@ -13,8 +13,7 @@ first to obtain a token (enrollment creates the ``User``, ``Token`` and
 heartbeat only ever acts on the caller's own ``Worker`` row and never
 creates a worker, user or token (issue #215, see ``heartbeat_auth``).
 
-See ``enroll.py`` for the enrollment flow and
-``development/specs/worker-enrollment.md`` for the full rationale.
+See ``enroll.py`` for the enrollment flow and its rationale.
 """
 
 import logging
@@ -176,8 +175,8 @@ class WorkerHeartbeatViewSet(
             )
         if name_result is not None:
             result['name_request_result'] = name_result
-        result.update(heartbeat_card_sync.sync(worker, request.data))  # after the handler's save (D24)
-        transaction.on_commit(lambda: ensure_for_worker(worker.pk, worker=worker), robust=True)  # memory tests D16
+        result.update(heartbeat_card_sync.sync(worker, request.data))  # after the handler's save
+        transaction.on_commit(lambda: ensure_for_worker(worker.pk, worker=worker), robust=True)  # memory tests
         result.update(accepted_answer_fields(worker))  # an accepted worker only (#496, BM-14)
         return Response(result, status=status.HTTP_200_OK)
 

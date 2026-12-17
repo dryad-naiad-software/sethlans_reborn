@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Shared helpers for the per-machine memory test integration tests
-(Unreal per-machine memory test chunk 3: results, targeting, poll and
+(Unreal per-machine memory test: results, targeting, poll and
 claim).  Not a test module.
 
 A **pair** is (key, worker, card kind).  :func:`kinds_worker` makes a
 worker eligible with one ticked ``ok`` card per given kind;
-:func:`pair_record` stores one record of a pair in a chosen D2 state.
+:func:`pair_record` stores one record of a pair in a chosen state.
 """
 
 import contextlib
@@ -57,7 +57,7 @@ def emulated_row_locks():
 
 
 def heartbeat(client, worker, capture, **extra):
-    """POST a heartbeat as ``worker`` and run its on-commit callbacks (the D16 sweep); the response.
+    """POST a heartbeat as ``worker`` and run its on-commit callbacks (the heartbeat sweep); the response.
 
     ``capture`` is pytest-django's ``django_capture_on_commit_callbacks``.
     """
@@ -68,7 +68,7 @@ def heartbeat(client, worker, capture, **extra):
 
 
 def ids_of(kind):
-    """``{'vendor_id', 'device_id', 'revision_id'}`` of a D1 kind string."""
+    """``{'vendor_id', 'device_id', 'revision_id'}`` of a card kind string."""
     vendor, device, revision = kind.split(':')
     return {'vendor_id': int(vendor, 16), 'device_id': int(device, 16),
             'revision_id': None if revision == 'none' else int(revision, 16)}

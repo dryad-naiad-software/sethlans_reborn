@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Unreal sequence request size classes of spec D21, for tests.
+The Unreal sequence request size classes, for tests.
 
-Chunk 1 added the class table with no new path; each class joined
-``body_limits.BODY_CLASSES`` with its endpoint, the sound class last (chunk
-5), so the live table now equals this one. The tests still install it
-(``use_d21_classes``) to check that every layer applies a class from the
+The class table was added with no new path; each class joined
+``body_limits.BODY_CLASSES`` with its endpoint, the sound class last, so
+the live table now equals this one. The tests still install it
+(``use_body_limit_classes``) to check that every layer applies a class from the
 table alone.
 """
 
@@ -34,10 +34,10 @@ FRAME_CLASS = BodyClass('frame', FRAME_BODY_LIMIT, FRAME_PATHS)
 SOUND_CLASS = BodyClass('sound', SOUND_BODY_LIMIT, SOUND_PATHS)
 RESULT_CLASS = BodyClass('result', RESULT_BODY_LIMIT, RESULT_PATHS)
 
-D21_CLASSES = (UPLOAD_CLASS, FRAME_CLASS, SOUND_CLASS, RESULT_CLASS)
+BODY_LIMIT_CLASSES = (UPLOAD_CLASS, FRAME_CLASS, SOUND_CLASS, RESULT_CLASS)
 
 
-def use_d21_classes(monkeypatch):
-    """Install the D21 table as ``body_limits.BODY_CLASSES`` for one test."""
-    monkeypatch.setattr(body_limits, 'BODY_CLASSES', D21_CLASSES)
-    return D21_CLASSES
+def use_body_limit_classes(monkeypatch):
+    """Install the sequence class table as ``body_limits.BODY_CLASSES`` for one test."""
+    monkeypatch.setattr(body_limits, 'BODY_CLASSES', BODY_LIMIT_CLASSES)
+    return BODY_LIMIT_CLASSES

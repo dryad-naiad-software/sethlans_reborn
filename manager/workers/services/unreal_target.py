@@ -3,13 +3,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The render target of an Unreal measurement key (Unreal foundation
-FR-PM-1, D2; sequence D8, FR-SR-1): the engine build and the map, sequence
+FR-PM-1, FR-SR-1): the engine build and the map, sequence
 and preset a pilot renders, plus, for sequence pieces, the output
 resolution and the chosen shot set, both read from the job row so every
 path that rebuilds the key gets the same hash.  ``services.unreal_pilot``
 re-exports :class:`Target`.
 
-Per-machine memory test (OQ-1, D8): the draft values are part of the key
+Per-machine memory test: the draft values are part of the key
 too; :meth:`Target.base_sha256` is the key without shot set and draft (a
 covering result's match), and ``measured_ranges`` are the ``[start, end)``
 pairs a sequence pilot measures (not part of the key).
@@ -36,11 +36,11 @@ def _draft(value):
 
 @dataclass(frozen=True)
 class Target:
-    """What a pilot renders: the job's build, map, sequence, preset, (D8) size and shot set, and draft.
+    """What a pilot renders: the job's build, map, sequence, preset, size and shot set, and draft.
 
     ``pilot_frames`` and ``measured_ranges`` (not part of the key) are the
     frames a sequence pilot renders (FR-SR-1) and the ranges it measures
-    (D8); empty for a standalone job's pilot.
+   ; empty for a standalone job's pilot.
     """
 
     engine_build: str
@@ -77,18 +77,18 @@ class Target:
                              self.resolution, self.shot_set_sha256 or None, self.draft_settings())
 
     def base_sha256(self):
-        """D8: the key without shot set and draft (what a covering result must equal)."""
+        """The key without shot set and draft (what a covering result must equal)."""
         return target_sha256(self.engine_build, self.map, self.sequence, self.preset, self.resolution)
 
     def rendered_ranges(self):
-        """D8: the measured ranges whose start frame the pilot renders, or ``None`` without ranges."""
+        """The measured ranges whose start frame the pilot renders, or ``None`` without ranges."""
         if not self.measured_ranges:
             return None
         frames = set(self.pilot_frames)
         return [[start, end] for start, end in self.measured_ranges if start in frames]
 
     def pilot_settings(self):
-        """The pilot's extra ``render_settings``: the key fields (D8) and the frames (FR-SR-1)."""
+        """The pilot's extra ``render_settings``: the key fields and the frames (FR-SR-1)."""
         extra = {}
         if self.resolution is not None:
             extra[RESOLUTION_KEY] = list(self.resolution)

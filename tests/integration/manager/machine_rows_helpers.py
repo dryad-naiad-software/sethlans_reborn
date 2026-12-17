@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared helpers for the per-machine memory test chunk 8 integration tests
+Shared helpers for the per-machine memory test integration tests
 (Unreal per-machine memory test FR-MT-U-1..3, NF-3: the machine list and
 the routing note's memory part, ``services/machine_rows.py``).  Not a
 test module.
 
-:func:`machine` makes an eligible worker (D5) with one ticked ``ok`` card
+:func:`machine` makes an eligible worker with one ticked ``ok`` card
 per kind, online, offline or disabled; :func:`keyed_job` a QUEUED Unreal
 render job made through the ORM (no pilot), whose key the tests fill with
 :func:`machine_test_helpers.pair_record` rows.  The note texts are written

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 A client token's life: refused tokens, last use, the connected computers
-list, revoke and ``me`` (Blender add-on BA-MGR-5, -7, -8; chunk 1
+list, revoke and ``me`` (Blender add-on BA-MGR-5, -7, -8;
 integration tests 4 and 5).
 
 Tokens are made through the pairing service; the list and revoke use a

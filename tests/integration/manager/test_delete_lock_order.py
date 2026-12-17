@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the project delete (issue #287) and the asset delete
-(issue #288) take the D15 locks before Django's delete collector runs
+(issue #288) take the row locks in a fixed order before Django's delete collector runs
 (``services.delete_locks.lock_for_delete``).  Row locks are emulated on
 SQLite (``delete_lock_helpers.row_locks``).
 
@@ -33,7 +33,7 @@ from workers.views.assets import AssetViewSet
 from workers.views.projects import ProjectViewSet
 
 from .delete_lock_helpers import (
-    D15, NO_WORKER_LOCK, PROJECT_WRITE_LOCK, collector_writes, delete_captured, lock_statements, locked_pks,
+    LOCK_ORDER, NO_WORKER_LOCK, PROJECT_WRITE_LOCK, collector_writes, delete_captured, lock_statements, locked_pks,
     project_vanishes, sequence_rows, targets,
 )
 from .machine_test_helpers import pair_record, render_job
@@ -66,14 +66,14 @@ def scene(db, make_worker_client):
 @pytest.mark.django_db
 @pytest.mark.parametrize('target', ['project', 'asset'])
 class TestUnrealDeleteLocks:
-    """Issues #287 (project) and #288 (asset): D15 order before the collector writes."""
+    """Issues #287 (project) and #288 (asset): lock order before the collector writes."""
 
     def test_d15_order_before_the_first_collector_write(self, admin_client, scene, target):
         url, _expected = targets(scene)[target]
         status, sqls = delete_captured(admin_client, url)
         assert status == 204
         locks = lock_statements(sqls)
-        assert [table for _i, table, _sql in locks] == D15
+        assert [table for _i, table, _sql in locks] == LOCK_ORDER
         for _i, table, sql in locks:
             assert locked_tables(sql) == {table}, sql
             assert postgres_lock_error(sql) is None, sql
@@ -86,7 +86,7 @@ class TestUnrealDeleteLocks:
     def test_every_row_lock_is_by_ascending_pk(self, admin_client, scene, target):
         url, _expected = targets(scene)[target]
         locks = {table: sql for _i, table, sql in lock_statements(delete_captured(admin_client, url)[1])}
-        for table in D15[1:]:
+        for table in LOCK_ORDER[1:]:
             assert re.search(rf'ORDER BY (1|"{table}"\."id") ASC\s*(/\*|$)', locks[table]), locks[table]
 
     def test_locked_sets(self, admin_client, scene, target):
@@ -105,7 +105,7 @@ class TestUnrealDeleteLocks:
         status, sqls = delete_captured(admin_client, url, of=of)
         assert status == 204
         locks = lock_statements(sqls)
-        assert [table for _i, table, _sql in locks] == D15
+        assert [table for _i, table, _sql in locks] == LOCK_ORDER
         for _i, _table, sql in locks:
             assert 'JOIN' not in sql, sql
         if target == 'project':
@@ -143,7 +143,7 @@ class TestUnrealDeleteResults:
 
     @pytest.mark.parametrize('records', ['none', 'null-worker'])
     def test_a_scope_without_record_workers_locks_no_worker(self, admin_client, scene, records):
-        """No record, or only records without a worker: no Worker lock; the rest of D15 stays."""
+        """No record, or only records without a worker: no Worker lock; the rest of the lock order stays."""
         other = UnrealMeasurement.objects.filter(pk=scene.other.pk)
         if records == 'none':
             other.delete()

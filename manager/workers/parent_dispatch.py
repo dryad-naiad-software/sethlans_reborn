@@ -50,8 +50,7 @@ def _trigger_video_assembly(animation_id):
     (``robust``, #225).  An animation without a ``PENDING`` video, or no
     longer DONE under the lock, starts nothing.
 
-    NOTE: this handler MUST NOT call ``instance.save()`` — issue #10
-    in development/code_review_findings.md is the recurring footgun.
+    NOTE: this handler MUST NOT call ``instance.save()``: it is a recurring footgun.
     """
     from .video_assembler import schedule_build
 
@@ -178,7 +177,7 @@ def dispatch_parents(rows):
     Each parent is refreshed once, in sorted order: tiled jobs, then
     frames, then animations (frame before animation, as everywhere), then
     sequence submissions, every shot (sequence FR-SS-8; the caller holds
-    the Job rows, so the order is Job -> SequenceSubmission, D22).
+    the Job rows, so the order is Job -> SequenceSubmission).
     """
     rows = [(tuple(row) + (None,))[:4] for row in rows]
     tiled_ids = sorted({t for t, _a, _f, _s in rows if t})

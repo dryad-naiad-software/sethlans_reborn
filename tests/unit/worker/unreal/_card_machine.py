@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A fake Windows machine for the Unreal card tests (card selection chunk 7).
+A fake Windows machine for the Unreal card tests (card selection).
 
 ``CardMachine`` replaces the DXGI and D3DKMT bindings (no DLL is loaded, so
 the tests run on every OS), makes the OS probe and the inventory take the

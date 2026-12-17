@@ -19,7 +19,7 @@ steps:
    oldest first normalize identically.  DRF timestamps, random media
    file names and the native path separator are replaced too.
 3. ``keyed_by_name`` turns a worker-poll list into a mapping keyed by job
-   ``name``: the poll's order is the D7 documented exception, so only
+   ``name``: the poll's order is the documented exception, so only
    the set of jobs (and each job's body) is compared.
 4. ``canonical`` renders the result as sorted JSON text, so ``True``,
    ``1`` and ``1.0`` are all different (Python ``==`` would not tell).
@@ -37,7 +37,7 @@ import re
 NEW_KEYS_BY_KIND = {
     'project': frozenset({
         'renderer', 'engine_build', 'unreal_cvar_overrides', 'unreal_measurement',
-        # Unreal sequence rendering (D18).
+        # Unreal sequence rendering.
         'unreal_piece_seconds', 'unreal_lead_in_ms', 'unreal_sound', 'unreal_sound_offsets',
         # Job assignment PP-1, PP-6: the project pause flag.
         'is_paused',
@@ -55,7 +55,7 @@ NEW_KEYS_BY_KIND = {
         'unreal_machine_results',
         # Per-machine memory test FR-MT-U-1: the key's machine list (job detail only).
         'unreal_machines',
-        # Unreal sequence rendering (D2): pieces' submission and lead-in.
+        # Unreal sequence rendering: pieces' submission and lead-in.
         'sequence_submission', 'unreal_lead_in_frames',
         # Worker management WM-NM-9: the assigned worker's name.
         'assigned_worker_name',
@@ -286,7 +286,7 @@ def normalize(value, kind, labels):
 
 
 def keyed_by_name(jobs):
-    """Return a worker-poll job list as ``{name: job}`` (D7 exception)."""
+    """Return a worker-poll job list as ``{name: job}`` (documented exception)."""
     by_name = {job['name']: job for job in jobs}
     assert len(by_name) == len(jobs), 'poll returned duplicate job names'
     return by_name

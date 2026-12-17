@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The disk check of pieces beside other Unreal jobs (render per card D12, FR-PC-DSK-1; AC-9, AC-11):
+The disk check of pieces beside other Unreal jobs (render per card FR-PC-DSK-1; AC-9, AC-11):
 another running piece's unwritten frames count as used (its partial output as written), a running
 pilot's folder is never free, a finished job's leftover frames are, a claim registered after the walk
 counts as nothing written; every claim is registered at reservation and dropped on release and retain.

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the claim under per-machine results (Unreal per-machine
-memory test D2, D4, D14, FR-MT-T-2).
+memory test FR-MT-T-2).
 
 Covers: the target check comes first, for every renderer (another
 worker's pilot, render job or Blender row with a target is refused with

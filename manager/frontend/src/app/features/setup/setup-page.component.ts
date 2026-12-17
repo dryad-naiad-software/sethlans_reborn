@@ -16,7 +16,7 @@ import { FinishInfo, SetupFailure, SetupForm, SetupHealth } from './setup.types'
 type Step = 'starting' | 'normal' | 'token' | 'loading' | 'form' | 'finish' | 'broken';
 
 /**
- * The setup page at /setup/ (FR-WZ-10, OQ-8), served by setup mode. It
+ * The setup page at /setup/ (FR-WZ-10), served by setup mode. It
  * talks to the setup API only (no login, no runtime endpoint): health,
  * then the token, then the form (about 5 s), then the finish page.
  */

@@ -37,7 +37,7 @@ class TestAmd:
         host.card('0000:03:00.0', AMD, 'Test Card A', amd_files(24560, 1000))
         reading = opened(host).sample(frozenset({1}))
         assert reading.source == 'amdgpu-sysfs' and reading.taken_at == 7.0
-        assert reading.measures_card is True and reading.measures_process is False  # OQ-7: AMD never attributed
+        assert reading.measures_card is True and reading.measures_process is False  # AMD never attributed
         assert reading.gpus == (make_gpu(0, 'Test Card A', 24560, 1000, None, 'pci:0000:03:00.0'),
                                 make_gpu(1, 'Test Card B', 20464, 300, None, 'pci:0000:23:00.0'))
         assert host.calls == []  # no nvidia-smi on an AMD-only host

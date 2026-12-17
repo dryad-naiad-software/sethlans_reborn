@@ -12,7 +12,7 @@ import { errorsFor } from '../setup-errors';
 import { FieldErrors, PasswordConfirm, SetupForm } from '../setup.types';
 import { SetupCardsComponent } from './setup-cards.component';
 
-/** Worker (FR-WZ-3, FR-WZ-4): cards, Unreal, and the worker page password (OQ-4). */
+/** Worker (FR-WZ-3, FR-WZ-4): cards, Unreal, and the worker page password. */
 @Component({
   selector: 'app-setup-worker-section',
   standalone: true,

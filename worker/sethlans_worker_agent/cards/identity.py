@@ -48,7 +48,7 @@ def key_address(key) -> Optional[Tuple[int, int, int, int]]:
 
 
 def key_sort_value(key) -> Tuple[int, ...]:
-    """Sort value giving PCI address order (D4); keys without an address sort last."""
+    """Sort value giving PCI address order; keys without an address sort last."""
     address = key_address(key)
     return (0,) + address if address is not None else (1,)
 
@@ -109,7 +109,7 @@ def has_ids(record) -> bool:
 
 
 def same_model(saved, now) -> bool:
-    """D3: equal ``vendor_id`` and ``device_id`` when both sides have both, else equal names.
+    """Equal ``vendor_id`` and ``device_id`` when both sides have both, else equal names.
 
     With ids on both sides, ``revision_id`` is compared too when both sides
     have it (C-17: AMD gives several models one device id). ``saved`` and

@@ -66,7 +66,7 @@ class TestCpuMethodWorker:
         assert set(manager['polls'][0]['device_prefs'].split(',')) == {'CPU', 'ANY', 'GPU'}
         assert manager['polls'][0]['renderers'] == 'BLENDER,UNREAL'
         assert cap.gpu_assignments_snapshot() == {CARD: 2} and cap._cpu_slot_job_id is None
-        assert cap.free_device_prefs() == [] and job_processor.capacity_is_full()  # D2: no CPU job beside it
+        assert cap.free_device_prefs() == [] and job_processor.capacity_is_full()  # no CPU job beside it
         _forget(job)
 
     def test_a_blender_cpu_job_is_still_taken_before_a_later_unreal_job(self, manager, unreal_on):

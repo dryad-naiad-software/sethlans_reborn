@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The processes of the frozen install smoke (``tools/_install_smoke_teardown.py``,
-``tools/_install_smoke_run.py``; setup-rebuild chunk 8f, issue #198).
+``tools/_install_smoke_run.py``; issue #198).
 
 Tear-down ends only what the smoke started: the launcher PID it spawned
 and the processes found under it while it ran, one that lost its parent

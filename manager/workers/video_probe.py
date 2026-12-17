@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Check a joined sequence video's frames (Unreal sequence rendering D13,
+Check a joined sequence video's frames (Unreal sequence rendering
 U-8) from ffmpeg's ``framecrc`` packet list
 (``video_ffmpeg.build_probe_command``), read line by line so a long video
 is never held in memory.
@@ -18,7 +18,7 @@ compares them with what the shots add up to:
   quarter of a frame of ``(frames - 1) * den / num`` seconds.  Each joined
   shot can shift the next by up to a millisecond of rounding, so a long
   join drifts; past a quarter frame (8 ms at 30 fps, well under what an eye
-  sees against the sound) the WebM is encoded from the frames instead (D13).
+  sees against the sound) the WebM is encoded from the frames instead.
 """
 
 from fractions import Fraction

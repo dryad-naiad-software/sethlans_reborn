@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""``worker_outcome`` and the worker steps of ``submit.apply_answers`` (FR-WZ-2, FR-WZ-8, OQ-7, FR-SEC-9).
+"""``worker_outcome`` and the worker steps of ``submit.apply_answers`` (FR-WZ-2, FR-WZ-8, FR-SEC-9).
 
 The worker program is the conftest's ``fake_worker_cli``; the database test and free space are mocked.
 """
@@ -38,7 +38,7 @@ class TestFailure:
         ("card_held", "worker.cards"),
     ])
     def test_refusal_is_400_on_its_field(self, code, field):
-        """FR-WZ-2 / OQ-7: a refusal the person can fix is a 400 on the field it points at."""
+        """FR-WZ-2: a refusal the person can fix is a 400 on the field it points at."""
         assert worker_outcome.failure(_refused(code)) == (400, {
             "error": code, "message": f"{code} text", "fields": {field: [f"{code} text"]}})
 
@@ -114,7 +114,7 @@ def steps(fake_worker_cli, monkeypatch, fake_net, probe, free_space):
 class TestApplyAnswers:
 
     def test_order_validate_folder_apply_write(self, steps, ctx, tmp_path, fake_worker_cli, hasher):
-        """FR-WZ-2 / OQ-7: validate, data folder, --setup-apply, then sethlans.ini last."""
+        """FR-WZ-2: validate, data folder, --setup-apply, then sethlans.ini last."""
         outcome = submit.apply_answers(answers(tmp_path, mode="manager_worker", worker=WORKER), ctx, "h")
         root = tmp_path / "sethlans-data"
         assert (outcome.status, outcome.saved) == (200, True)
@@ -125,7 +125,7 @@ class TestApplyAnswers:
     @pytest.mark.parametrize("result, status", [
         (_refused("invalid_key"), 400), (_refused(worker_cli.TIMED_OUT, broken=True), 500)])
     def test_failed_apply_writes_nothing(self, steps, ctx, tmp_path, ini_path, monkeypatch, caplog, result, status):
-        """OQ-7 / FR-WK-2: a failed --setup-apply leaves sethlans.ini unwritten; no secret in the answer or log."""
+        """FR-WK-2: a failed --setup-apply leaves sethlans.ini unwritten; no secret in the answer or log."""
         fake_run = worker_cli.run
         monkeypatch.setattr(worker_cli, "run", lambda command, *args, **kwargs: result if command == worker_cli.APPLY
                             else fake_run(command, *args, **kwargs))
@@ -137,7 +137,7 @@ class TestApplyAnswers:
             assert secret not in json.dumps(outcome.body) and secret not in caplog.text
 
     def test_failed_setup_cards_stops_before_the_data_folder(self, steps, ctx, tmp_path, ini_path, monkeypatch):
-        """FR-WZ-2 / OQ-7: a failed --setup-cards while checking is answered before anything is written."""
+        """FR-WZ-2: a failed --setup-cards while checking is answered before anything is written."""
         failed = worker_cli.CliResult(worker_cli.CARDS, error=worker_cli.UNAVAILABLE, message="gone", broken=True)
         monkeypatch.setattr(worker_cli, "cards", lambda: failed)
         outcome = submit.apply_answers(answers(tmp_path, mode="worker", worker=WORKER, manager=ENROLL), ctx, "h")

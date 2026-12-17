@@ -6,15 +6,15 @@ import pytest
 
 from sethlans_worker_agent.unreal_executor import job_dir, reserve_local
 
-from ..executors._fakes import install_fake_unreal, reset_chunk3_state
+from ..executors._fakes import install_fake_unreal, reset_executor_state
 
 
 @pytest.fixture(autouse=True)
-def _reset_chunk3_state():
-    reset_chunk3_state()
+def _reset_executor_state():
+    reset_executor_state()
     job_dir.reset_for_tests()
     yield
-    reset_chunk3_state()
+    reset_executor_state()
     job_dir.reset_for_tests()
 
 

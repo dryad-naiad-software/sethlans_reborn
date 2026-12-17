@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``POST /api/jobs/{id}/memory-report/`` (Unreal per-machine memory test
-FR-MT-S-3, D9).  Worker tokens only; the default small body class.
+FR-MT-S-3).  Worker tokens only; the default small body class.
 
 Check order: the body's shape (400: unknown keys, then
 ``MemoryReportRequestSerializer``, before any database access), the job

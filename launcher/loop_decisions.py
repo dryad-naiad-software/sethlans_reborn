@@ -2,14 +2,14 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The launcher loop's decisions, as pure functions (D8, FR-LN-1, -2, -6).
+The launcher loop's decisions, as pure functions (FR-LN-1, -2, -6).
 
 No files, processes or clocks: the loop (``launcher.machine_loop``)
 gathers the facts (exit code, ``setup_finished()``, the reason) and acts
 on the answer.
 
 * :func:`decide_after_setup`: setup mode ended. The settings file
-  decides (D8): finished means ``STARTING`` in that mode, whatever the
+  decides: finished means ``STARTING`` in that mode, whatever the
   exit code; not finished means ``FAILED`` with the reason (exit 10
   with an unfinished file gets its own reason). The person quitting is
   handled by the loop before it asks.
@@ -80,7 +80,7 @@ class Decision:
 
 
 def decide_after_setup(exit_code: int, finished_mode: Optional[str], reason: str) -> Decision:
-    """Setup mode ended with ``exit_code``; ``finished_mode`` is ``setup_finished()`` (D8)."""
+    """Setup mode ended with ``exit_code``; ``finished_mode`` is ``setup_finished()``."""
     if finished_mode is not None:
         return Decision(STARTING, mode=finished_mode)
     if exit_code == EXIT_SETUP_SAVED:
@@ -95,7 +95,7 @@ def token_after_setup(setup_kind: str) -> str:
 
 
 def decide_after_manager_exit(exit_code: int, *, setup_kind: Optional[str], reason: str) -> Decision:
-    """The manager ended in ``STARTING`` with ``exit_code`` (FR-LN-6, owner Q2/Q3);
+    """The manager ended in ``STARTING`` with ``exit_code`` (FR-LN-6);
     ``setup_kind`` is how the setup just before ended (``None``: a normal start)."""
     if setup_kind is not None:  # every ending, not only 11/12/13
         return Decision(SETUP, token=token_after_setup(setup_kind), reason=reason, last_failure=reason)
@@ -112,7 +112,7 @@ def decide_after_worker_exit(*, setup_kind: Optional[str], reason: str) -> Decis
 
 
 def should_open_browser(entering: str, *, setup_kind: Optional[str], headless: bool, no_browser: bool) -> bool:
-    """FR-LN-2 with the owner's Q5 decision; ``setup_kind`` is how the setup before ended."""
+    """FR-LN-2; ``setup_kind`` is how the setup before ended."""
     if headless or no_browser:
         return False
     if entering == SETUP:

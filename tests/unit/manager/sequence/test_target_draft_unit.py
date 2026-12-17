@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests for the draft and coverage fields of ``services.unreal_target.Target``
-and ``Job.compute_target_sha256`` (Unreal per-machine memory test OQ-1, D8,
+and ``Job.compute_target_sha256`` (Unreal per-machine memory test,
 FR-MT-R-3).
 
 Covers: ``draft`` is part of the key and order-free; ``measured_ranges`` is

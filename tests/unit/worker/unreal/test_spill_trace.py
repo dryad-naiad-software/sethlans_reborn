@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-D9's samples from a launch's ``VramTrace`` and the job's outcome over its render launches
-(Unreal per-machine memory test D9, FR-MT-S-2).
+The spill samples from a launch's ``VramTrace`` and the job's outcome over its render launches
+(Unreal per-machine memory test FR-MT-S-2).
 
 The trace feeds its ``spill`` watch every attributed sample of the **whole** launch (before the first
 output file too): the members' shared MiB on the card (``per_pid_shared``), their dedicated MiB

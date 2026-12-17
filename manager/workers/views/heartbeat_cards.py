@@ -6,7 +6,7 @@ The ``cards`` key of the worker heartbeat (worker card selection FR-CR-1, FR-CR-
 
 Self-reported and untrusted: reduced to a fixed shape and stored in
 ``Worker.card_status`` for display only, on the caller's own row, with the
-handler's own save.  Never writes the manager-owned fields (D24, see
+handler's own save.  Never writes the manager-owned fields (see
 ``heartbeat_card_sync``).  A report that is not an object with ``schema ==
 1`` leaves the stored value unchanged; unknown keys are dropped at every
 level; an invalid list entry is dropped and the rest kept; an invalid

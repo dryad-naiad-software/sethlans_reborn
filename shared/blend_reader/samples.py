@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Cycles' samples and feature set from the scene's ``cycles`` ID-property
-group (Blender scenes SC-RD-6, D7).
+group (Blender scenes SC-RD-6).
 
 Which group, by the header version:
 
@@ -121,6 +121,6 @@ class CyclesGroup:
         return value
 
     def feature_set(self) -> Optional[str]:
-        """``cycles_feature_set``: the stored value as read (D9)."""
+        """``cycles_feature_set``: the stored value as read."""
         value = self.int_child('feature_set')
         return FEATURE_SETS.get(value) if isinstance(value, int) else None

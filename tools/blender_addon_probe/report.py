@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Short answers to the spec's "Not verified" items from one probe report (Blender add-on spec, chunk 0).
+"""Short answers to the spec's "Not verified" items from one probe report.
 
 Pure functions, no Blender: ``answers(report)`` maps each item number the
 probe covers to one line; ``table(reports)`` lays the lines of several

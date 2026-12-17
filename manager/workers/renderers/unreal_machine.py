@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Per-machine Unreal memory results (Unreal per-machine memory test D1, D2,
-D4, D5, D10, D14, FR-MT-K-3, FR-MT-T-1).
+Per-machine Unreal memory results (Unreal per-machine memory test
+FR-MT-K-3, FR-MT-T-1).
 
 ``worker_kinds(worker)`` gives the card kinds a worker is eligible for:
 the first ``MAX_KINDS_PER_WORKER`` sorted distinct kinds of the cards in
@@ -13,12 +13,12 @@ self-reported and already reduced by ``views.heartbeat_cards``; anything
 not in that shape counts as no card here.
 
 A **pair** is (key, worker, card kind); its current record gives its
-state (D2) as one SQL ``Case`` (:func:`pair_state_case`).  The poll
+state as one SQL ``Case`` (:func:`pair_state_case`).  The poll
 (:func:`machine_poll_q`) offers a render job only to a worker with a
 current, not stale, valid (UP-7) ``fits`` record of the job's key for one
 of its kinds (:func:`fits_exists`), an audio job the same for its submission's piece
-key (D10), a pilot only to its target worker, and ``shots`` jobs to every
-worker.  A worker without a live card reading has no kinds (D14).
+key, a pilot only to its target worker, and ``shots`` jobs to every
+worker.  A worker without a live card reading has no kinds.
 """
 
 from django.db.models import Case, Exists, F, OuterRef, Q, TextField, Value, When
@@ -30,18 +30,18 @@ from ..models import JobStatus, UnrealMeasurement
 from ..models.workers import reports_share_reachable
 from ..services.machine_reference import valid_q
 
-# D5: at most this many kinds per worker, so a changing revision id cannot
+# At most this many kinds per worker, so a changing revision id cannot
 # grow the number of pilots a worker gets.
 MAX_KINDS_PER_WORKER = 4
 _OK = 'ok'
 _ACTIVE = (JobStatus.QUEUED, JobStatus.RENDERING)
 
-# D2 pair states.
+# Pair states.
 FITS, DOES_NOT_FIT, TESTING = 'fits', 'does_not_fit', 'testing'
 FAILED, RETEST_DUE, NOT_TRIED = 'failed', 'retest_due', 'not_tried'
 
 # References from a Job query to its own key columns (render jobs), and to
-# its submission's piece key (audio jobs, D10).
+# its submission's piece key (audio jobs).
 JOB_KEY_REFS = (
     OuterRef('asset_id'),
     OuterRef('asset__project__unreal_overrides_sha256'),
@@ -56,14 +56,14 @@ PIECE_TARGET = '_unreal_piece_target'
 
 
 def _card_kind_of(card):
-    """The D1 kind of a stored card that is ticked and ``ok``, else ``None``."""
+    """The card kind of a stored card that is ticked and ``ok``, else ``None``."""
     if not isinstance(card, dict) or card.get('ticked') is not True or card.get('state') != _OK:
         return None
     return card_kind(card.get('vendor_id'), card.get('device_id'), card.get('revision_id'))
 
 
 def worker_kinds(worker) -> tuple:
-    """The first four sorted distinct kinds of the worker's ticked ``ok`` cards (D5)."""
+    """The first four sorted distinct kinds of the worker's ticked ``ok`` cards."""
     status = worker.card_status
     cards = status.get('cards') if isinstance(status, dict) else None
     if not isinstance(cards, list):
@@ -73,7 +73,7 @@ def worker_kinds(worker) -> tuple:
 
 
 def stored_card_kind(worker, card_key):
-    """The D1 kind of the worker's stored card ``card_key`` (whatever its tick or state), else ``None``.
+    """The card kind of the worker's stored card ``card_key`` (whatever its tick or state), else ``None``.
 
     The kind is the card's identity (FR-MT-V-3's cross-check), so a card
     un-ticked since its job started still has it.
@@ -87,7 +87,7 @@ def stored_card_kind(worker, card_key):
 
 
 def reading_measures_card(gpu_memory):
-    """Whether a stored ``gpu_memory`` is a live card reading (gpu-memory-reader D7, FR-GH-4).
+    """Whether a stored ``gpu_memory`` is a live card reading (gpu-memory-reader, FR-GH-4).
 
     True only when ``capabilities.card is True`` as the heartbeat stored it
     (FR-GH-2 forces it false for the override and for an empty reading).
@@ -134,12 +134,12 @@ def pair_card_total(worker, kind):
 
 
 def eligible_kinds(worker) -> tuple:
-    """The worker's kinds, or none without a live card reading (D14)."""
+    """The worker's kinds, or none without a live card reading."""
     return worker_kinds(worker) if measures_card(worker) else ()
 
 
 def serves_build(worker, build, share) -> bool:
-    """D5: the worker reports ``build`` and the manager's ``share`` as reachable (activity and age aside)."""
+    """The worker reports ``build`` and the manager's ``share`` as reachable (activity and age aside)."""
     return bool(share) and worker.has_unreal_build(build) and reports_share_reachable(worker.unreal_capabilities, share)
 
 
@@ -160,7 +160,7 @@ def fits_exists(refs, worker, kinds):
     return Exists(fits_records(refs).filter(worker=worker, card_kind__in=list(kinds)))
 
 
-# Every D2 pair state, once (``MachineStateEnum`` in the schema, drf_config).
+# Every pair state, once (``MachineStateEnum`` in the schema, drf_config).
 PAIR_STATES = (FITS, DOES_NOT_FIT, TESTING, FAILED, RETEST_DUE, NOT_TRIED)
 
 

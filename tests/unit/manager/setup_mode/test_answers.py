@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``setup_mode.answers``: the answers file and ``SETHLANS_SETUP_*`` env vars (FR-UA-1, FR-UA-3, D16).
+``setup_mode.answers``: the answers file and ``SETHLANS_SETUP_*`` env vars (FR-UA-1, FR-UA-3).
 
 ``read_checked`` is mocked for the ``*_file`` secrets (its own rules are
 tested in ``tests/unit/shared/answers_trust``); the env is a plain dict.
@@ -75,7 +75,7 @@ class TestFile:
 class TestEnvironment:
 
     def test_env_wins_and_every_setup_name_is_removed(self):
-        """FR-UA-1, D16: SETHLANS_SETUP_{SECTION}_{KEY} wins over the file; once read none stays in the env."""
+        """FR-UA-1: SETHLANS_SETUP_{SECTION}_{KEY} wins over the file; once read none stays in the env."""
         env = {"SETHLANS_SETUP_ADMIN_USERNAME": "from-env", "sethlans_setup_database_tls_ca_file": "/ca.pem",
                "SETHLANS_SETUP_PORT": "9443", "OTHER": "kept"}
         values, problems, environ = _load("[admin]\nusername = from-file\nemail = a@example.com\n", env)
@@ -96,7 +96,7 @@ class TestEnvironment:
         assert environ == {}
 
     def test_an_env_answer_replaces_the_files_whole_group(self):
-        """FR-UA-1, D16: env password_hash wins over the file's password (one answer, not two given)."""
+        """FR-UA-1: env password_hash wins over the file's password (one answer, not two given)."""
         values, problems, _env = _load(f"[admin]\npassword = {SECRET}\n",
                                        {"SETHLANS_SETUP_ADMIN_PASSWORD_HASH": "pbkdf2_sha256$x"})
         assert problems == [] and values == {"admin": {"password_hash": "pbkdf2_sha256$x"}}

@@ -3,11 +3,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: worker poll, claim and parent-job checks through the
-renderer strategies (spec FR-RT-1..4, FR-MR-4; chunk 1).
+renderer strategies (spec FR-RT-1..4, FR-MR-4).
 
 Unreal rows are created through the ORM.  The Unreal routing rules
 themselves are covered by ``test_unreal_poll_routing.py`` and
-``test_unreal_claim.py`` (chunk 2).
+``test_unreal_claim.py``.
 """
 
 from unittest.mock import patch

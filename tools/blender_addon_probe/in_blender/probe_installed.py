@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Probe step ``installed`` (Blender add-on spec, chunk 0, items 8 and 14; BA-AD-3).
+"""Probe step ``installed`` (BA-AD-3).
 
 Runs after ``--command extension install-file -r user_default`` put the
 stand-in add-on into the scratch user folder::

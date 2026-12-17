@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``run_manager.py --setup`` with the worker program replaced by
-``_fake_worker_cli.py`` (setup page browser tests, setup-rebuild chunk 5).
+``_fake_worker_cli.py`` (setup page browser tests).
 
 Setup mode finds the worker program through
 ``sethlans_manager.setup_mode.worker_cli.worker_command``; this starter

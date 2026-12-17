@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the fits-nowhere triggers (Unreal per-machine memory
-test D12, D16 (b), FR-MT-P-3, FR-MT-V-3, FR-MT-S-3 step (5)).
+test FR-MT-P-3, FR-MT-V-3, FR-MT-S-3 step (5)).
 
 Every sweep runs from a real heartbeat POST whose on-commit callbacks are
 captured and run, as Django runs them after the request's commit.

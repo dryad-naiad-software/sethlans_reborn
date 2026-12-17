@@ -68,7 +68,7 @@ is_system_dir() {
     return 1
 }
 
-# The rule for install folders (owner decision 2026-11-29 a: standard folders only).
+# The rule for install folders (standard folders only).
 ROOT_ONLY_RULE="Sethlans installs only into a folder that root owns and nobody else can write to (the default is /opt/sethlans)."
 
 # uninstall.sh carries a copy of this function, to check its folder before it

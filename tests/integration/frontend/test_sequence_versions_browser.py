@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Sequence versions on the Unreal project page, in a real browser (Unreal
-sequence rendering chunk 8: FR-SU-3, FR-SU-4, FR-SL-4, FR-SS-6).
+sequence rendering: FR-SU-3, FR-SU-4, FR-SL-4, FR-SS-6).
 
 Chromium drives the built Angular app served by the real manager
 (``_manager_worker_list_browser``) and logs in as a staff user.  One

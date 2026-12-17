@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-What a render ran with (GPU memory reader D23, FR-GC-1..6, FR-GT-11, AC-23, AC-24): the UE-side facts
+What a render ran with (GPU memory reader FR-GC-1..6, FR-GT-11, AC-23, AC-24): the UE-side facts
 module against a stub ``unreal`` module, the static never-writes checks, the worker's parsing and summary.
 """
 import ast

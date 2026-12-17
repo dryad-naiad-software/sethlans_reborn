@@ -181,7 +181,7 @@ def test_the_manager_is_asked_before_the_online_sources(installer, monkeypatch, 
                                                         outcome):
     """BS-WK-4, BS-WK-7, BS-WK-10: the manager is asked first. A build it supplies is extracted with no
     online request (release list included); only an unavailable manager sends the install online; a
-    fetching manager ends a waiting install at once with WAITING (carrying the manager's hint, D10), nothing
+    fetching manager ends a waiting install at once with WAITING (carrying the manager's hint), nothing
     online and nothing extracted."""
     installer.release.set()
     supplied = tmp_path / 'blender-4.5.8-linux-x64.tar.xz'

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Shared pre-launch check and the per-phase loopback watch (FR-UE-26, FR-UE-27; chunk 7 req. 15; AC-52, AC-53)."""
+"""Shared pre-launch check and the per-phase loopback watch (FR-UE-26, FR-UE-27; AC-52, AC-53)."""
 import pytest
 
 from sethlans_worker_agent.unreal_executor import prelaunch, process_runner, user_state, zen_port

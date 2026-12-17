@@ -7,7 +7,7 @@ The operating system's list of graphics cards (FR-CI-5).
 ``probe()`` picks the platform module (``os_probe_windows``,
 ``os_probe_linux``, ``os_probe_macos``), never raises, and returns ``None``
 when the probe failed, as opposed to ``()`` when it worked and found no card.
-At most ``MAX_CARDS`` cards are kept, in key order (PCI address order, D4).
+At most ``MAX_CARDS`` cards are kept, in key order (PCI address order).
 The probe holds no lock and keeps no state except the once-only log record.
 
 ``log_once`` is shared by the card modules so a fault seen at every periodic
@@ -35,7 +35,7 @@ class OsCard:
     """One card as the operating system lists it.
 
     ``key`` is ``None`` only on macOS, where cards have no PCI address and the
-    inventory decides the key (D9). ``dxgi_index`` is the Windows adapter index
+    inventory decides the key. ``dxgi_index`` is the Windows adapter index
     in Unreal's order (FR-CI-2), ``None`` elsewhere. ``display`` is macOS only:
     whether ``system_profiler`` lists a display under this GPU.
     """

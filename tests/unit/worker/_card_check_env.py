@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A fake machine for the card check tests (card selection chunk 4, FR-CK-1..3, FR-CL-4).
+A fake machine for the card check tests (card selection, FR-CK-1..3, FR-CL-4).
 
 ``CardEnv`` fakes everything the check reads: the saved ``compute`` section
 (``config_compute._read_raw``, with ``config_store.set_many`` applying the

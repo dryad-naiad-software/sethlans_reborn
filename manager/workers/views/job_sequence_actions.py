@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Worker result endpoints of Unreal sequence rendering (spec FR-SD-8,
-FR-SS-2b, FR-SS-4, D12, D21).  Worker tokens only.
+FR-SS-2b, FR-SS-4).  Worker tokens only.
 
 * ``POST /api/jobs/{id}/shots-result/`` (body class ``RESULT_BODY_LIMIT``):
   a ``shots`` job's discovery result.
@@ -46,7 +46,7 @@ _VALIDATION = OpenApiResponse(
     response=inline_serializer('SequenceResultValidationError', {'detail': serializers.CharField(required=False)}),
     description='{"detail": "Unknown keys: ..."}, or {"<field>": ["<message>"]}.',
 )
-# Actions whose multipart body must go to temporary files (D21, FR-BL-3); ``sound_result``
+# Actions whose multipart body must go to temporary files (FR-BL-3); ``sound_result``
 # is ``job_sound_actions``.
 TEMP_FILE_ACTIONS = frozenset({'frames', 'sound_result'})
 

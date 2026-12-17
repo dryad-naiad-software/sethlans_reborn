@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: which pairs get a targeted pilot (Unreal per-machine
-memory test D1, D5, D14, FR-MT-K-3, FR-MT-P-1 interim).
+memory test FR-MT-K-3, FR-MT-P-1 interim).
 
 Covers: a real heartbeat with five ticked ``ok`` cards of different
 kinds, an unticked, a lost and a vendor-less card stores a report whose
@@ -89,7 +89,7 @@ class TestNoPilot:
         assert pilots(uasset) == []
 
     def test_override_worker(self, admin_client, uasset, worker_with_token):
-        """D14: ``SETHLANS_UNREAL_VRAM_MB`` means no live card reading, so never eligible."""
+        """``SETHLANS_UNREAL_VRAM_MB`` means no live card reading, so never eligible."""
         ready_worker(worker_with_token[0], source='override')
         created_job(admin_client, uasset)
         assert pilots(uasset) == []

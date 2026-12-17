@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""A stand-in for the add-on (Blender add-on spec, chunk 0, items 8 and 14).
+"""A stand-in for the add-on.
 
 Same manifest as BA-AD-2 and the same package layout as BA-AD-1/-3: the
 preferences class takes its ``bl_idname`` from ``glue.ADDON_PACKAGE``. It is

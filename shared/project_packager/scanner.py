@@ -186,9 +186,9 @@ def _check_names(result_dirs: List[str], files: List[SourceFile], uproject: str)
 
 
 def _feature_warnings(features: Dict[str, bool], uproject: str) -> List[str]:
-    notes = {'source': "Source/ is present and is not packaged (C++ support is parked, OQ-2)",
-             'plugins': "Plugins/ is present and is not packaged (project plugins are parked, OQ-2)",
-             'cpp_modules': f"{uproject} lists C++ Modules, which are not packaged (parked, OQ-2)"}
+    notes = {'source': "Source/ is present and is not packaged (C++ support is parked)",
+             'plugins': "Plugins/ is present and is not packaged (project plugins are parked)",
+             'cpp_modules': f"{uproject} lists C++ Modules, which are not packaged (parked)"}
     return [notes[key] for key in ('source', 'plugins', 'cpp_modules') if features[key]]
 
 

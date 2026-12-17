@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Readiness of a series and platform of the Unreal plugin (UP-PKG-1, UP-PKG-3; chunk 3 unit test 7)."""
+"""Readiness of a series and platform of the Unreal plugin (UP-PKG-1, UP-PKG-3; unit test 7)."""
 import json
 import os
 import zipfile

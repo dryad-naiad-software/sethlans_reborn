@@ -193,7 +193,7 @@ def _valid_gpus(gpus):
 def _validate_gpu_memory(raw):
     """Reduce a reported ``gpu_memory`` to its FR-RT-16 / FR-GH shape, else ``{}``.
 
-    The stored value is rebuilt from known keys only; ``schema`` stays 1 (D8).
+    The stored value is rebuilt from known keys only; ``schema`` stays 1.
     """
     if not isinstance(raw, dict) or not _is_int(raw.get('schema')) or raw.get('schema') != 1:
         return {}

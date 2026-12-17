@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the held job of each reported card (Unreal render per
-card FR-PC-MGR-3, chunk 6).
+card FR-PC-MGR-3).
 
 ``job_id`` and ``renderer`` are *nullable on invalid*: an invalid value is
 stored ``null`` and the card is kept, and the two are a pair, both

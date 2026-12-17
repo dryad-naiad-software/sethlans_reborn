@@ -153,7 +153,7 @@ class BlenderStrategy(RendererStrategy):
     def poll_q(self, params, worker=None):
         """Blender jobs whose effective resolved version the poll's ``available_versions`` holds exactly.
 
-        BS-MGR-15 (D12): the job's own version, or with none its project's,
+        BS-MGR-15: the job's own version, or with none its project's,
         must be one of the reported ``X.Y.Z`` versions, so the poll agrees
         with :meth:`claim_rejection`. A poll without the parameter matches
         no Blender job. A worker poll with ``free_devices`` also leaves out the

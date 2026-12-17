@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A graphics card change sent by the manager in a heartbeat answer (FR-CM-3..8, D14-D17).
+A graphics card change sent by the manager in a heartbeat answer (FR-CM-3..8).
 
 ``handle_response(answer)`` runs on the agent-loop thread after each heartbeat answer (never a registration
-answer) and never raises. The answer's ``card_choice_request`` is evaluated once per id (D16): an id among the
+answer) and never raises. The answer's ``card_choice_request`` is evaluated once per id: an id among the
 last 8 evaluated (``compute.recent_request_ids`` and the memory) is not evaluated again, also when it arrives late
 or out of order; the last outcome is what every heartbeat reports (``cards.request_outcome``). A request whose id
 is not 32 lower-case hex is ignored with one WARNING (until a request with a valid id arrives).
@@ -145,7 +145,7 @@ def _fresh_inventory():
 
 
 def identity_mismatch(cards, inv) -> Optional[str]:
-    """Check 6: the reason for the first ticked card that is absent or another model, else ``None`` (D15)."""
+    """Check 6: the reason for the first ticked card that is absent or another model, else ``None``."""
     by_key = {card.key: card for card in inv.cards}
     for wanted in cards:
         card = by_key.get(wanted['key'])
@@ -238,7 +238,7 @@ def _handle(answer) -> None:
         os_probe.log_once(logger, logging.WARNING, READ_FAILED)
         return
     if store_requests.already_evaluated(section, request_id):
-        return  # evaluated once (D16), also a late older id; the last outcome is what the heartbeat reports
+        return  # evaluated once, also a late older id; the last outcome is what the heartbeat reports
     if not unreal_bridge.drift_check_allowed():  # no card probe while an Unreal render holds the machine
         logger.debug("Graphics card change %s waits until the Unreal render ends.", ascii(request_id))
         return

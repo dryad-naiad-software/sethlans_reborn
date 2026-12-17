@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: draft values in the key and the audio job's piece key
-under per-machine results (Unreal per-machine memory test OQ-1, D8, D10,
+under per-machine results (Unreal per-machine memory test
 FR-MT-R-2, FR-MT-R-3, FR-MT-T-1, FR-MT-T-2).
 
 Covers: a draft changes the pieces' key (stored, recomputed by

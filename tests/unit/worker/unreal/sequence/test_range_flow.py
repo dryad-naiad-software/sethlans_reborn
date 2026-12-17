@@ -4,7 +4,7 @@
 """
 ``RangeFlow``, a sequence piece's UE phases, against a fake phase runner that writes the files UE would
 (sequence rendering FR-SW-3, FR-SW-5, FR-SW-6, FR-SW-7, FR-SW-9, FR-SW-11), and the prep params of sequence
-pilots and standalone jobs (D8, FR-SR-1).
+pilots and standalone jobs (FR-SR-1).
 """
 import json
 import os
@@ -208,7 +208,7 @@ class TestDisk:
             sequence_flow.check_disk(piece, 'png', tmp_path, 0, target(400 - 1050 - 1), jobs / '9-own')
 
     def test_the_flow_checks_through_its_claims_disk_target(self, tmp_path):
-        """D12: ``job_run`` hands the flow the claim's target; a running piece's unwritten frames count."""
+        """``job_run`` hands the flow the claim's target; a running piece's unwritten frames count."""
         flow, runner, _job = _flow(tmp_path, piece_params(size=(10, 10)))
         ledger = disk_ledger.DiskLedger(free_bytes=lambda path: 10 ** 12)
         ledger.register('other')

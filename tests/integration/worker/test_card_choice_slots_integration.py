@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-Saved card choice to slots, poll parameters and claims (card selection, chunk 2).
+Saved card choice to slots, poll parameters and claims (card selection).
 
 Each test saves a ``compute`` section, lets the real ``init_capacity`` build
 the profile from it (``config_compute`` -> ``cards.in_use`` -> capacity

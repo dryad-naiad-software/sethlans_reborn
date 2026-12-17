@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""What a ``.blend`` refers to, and what of it is packed (chunk 0, items 4, 5, 16, 18).
+"""What a ``.blend`` refers to, and what of it is packed.
 
 Runs in Blender's Python. ``files()`` lists every data-block with a file
 path (images, sounds, fonts, volumes, movie clips, cache files, libraries)

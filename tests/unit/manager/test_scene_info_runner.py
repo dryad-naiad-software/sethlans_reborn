@@ -216,7 +216,7 @@ def test_two_reads_hold_the_two_slots():
     ({'step': 61.0}, TIMEOUT),
 ], ids=['resident memory over 1 GiB', 'over 120 s'])
 def test_the_watch_holds_on_macos_without_a_job_object(monkeypatch, hook_kwargs, reason):
-    """Owner decision M2: a macOS child may run without RLIMIT_AS; the parent's watch and 120 s still kill it."""
+    """A macOS child may run without RLIMIT_AS; the parent's watch and 120 s still kill it."""
     from types import SimpleNamespace
     monkeypatch.setattr(child_process, 'sys', SimpleNamespace(platform='darwin'))
     calls = []

@@ -5,7 +5,7 @@
 Executor dispatch through the real claim path and job thread
 (Unreal foundation FR-T-7 ``test_executor_dispatch``; FR-WX-4, FR-WX-7).
 
-A fake Unreal executor (the real one lands in spec chunk 7) is found by
+A fake Unreal executor is found by
 the real lazy import in ``executors.get_executor``. Each case polls,
 selects, holds the job's one card (render per card FR-PC-CAP), claims,
 starts the job thread via ``get_and_claim_job`` and joins it, then checks
@@ -20,7 +20,7 @@ from sethlans_worker_agent.capacity.unreal_hold import retained_owner
 from tests.unit.worker.executors._fakes import (
     install_fake_unreal,
     make_result,
-    reset_chunk3_state,
+    reset_executor_state,
     unreal_job,
 )
 
@@ -29,9 +29,9 @@ from ._capacity_harness import install_fake_capacity, stub_scan_for_local_blende
 
 @pytest.fixture(autouse=True)
 def _chunk3_state():
-    reset_chunk3_state()
+    reset_executor_state()
     yield
-    reset_chunk3_state()
+    reset_executor_state()
 
 
 @pytest.fixture()
@@ -100,7 +100,7 @@ def test_the_unreal_job_holds_its_card_and_the_cpu_slot_rule_until_release(worke
 
     fake.execute = execute
     _dispatch(mocks, unreal_job(33))
-    assert observed['prefs'] == ['GPU', 'ANY']  # the other card is free; no Blender CPU job beside Unreal (D2)
+    assert observed['prefs'] == ['GPU', 'ANY']  # the other card is free; no Blender CPU job beside Unreal
     assert observed['assignments'] == {'pci:0000:01:00.0': 33}
     assert capacity.has_no_reservations()
 
@@ -122,7 +122,7 @@ def test_retained_reservation_keeps_token_and_slots(worker):
 
 
 def test_pilot_results_through_the_lifecycle(worker):
-    """Chunk 7b: a reported pilot is released (no PATCH, no upload); a rejected one PATCHes ERROR.
+    """A reported pilot is released (no PATCH, no upload); a rejected one PATCHes ERROR.
 
     Both run the executor's post-report hook (output cleanup and pruning) after the report.
     """

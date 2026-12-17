@@ -3,13 +3,13 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Fields of the per-machine memory results a worker reports (Unreal
-per-machine memory test D1, D3, FR-MT-V-3, FR-MT-S-3).
+per-machine memory test, FR-MT-V-3, FR-MT-S-3).
 
-* :class:`CardKindField` -- a D1 card kind string (``KIND_RE``).
+* :class:`CardKindField` -- a card kind string (``KIND_RE``).
 * :class:`DriverVersionField` -- the ``internal:`` driver version of UE's
   ``Driver Version`` log line: ``null`` or ``[0-9A-Za-z.\\-]{1,40}``.  UE's
   literal ``Unknown`` (its value when the lookup fails) becomes ``None``,
-  like ``null``: a driver that is not known is never compared (D3).
+  like ``null``: a driver that is not known is never compared.
 
 ``pilot-result/`` uses both; ``memory-report/`` takes the same rules.
 """

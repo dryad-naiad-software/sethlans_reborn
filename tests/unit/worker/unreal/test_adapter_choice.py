@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Unreal card choice (card selection FR-CU-1, D8, B4; AC-12's ``N``).
+The Unreal card choice (card selection FR-CU-1, B4; AC-12's ``N``).
 
 ``choose()`` re-runs the Windows probe at each call, takes the Unreal cards in
-use and picks one per D8; ``N`` is the card's raw index in the DXGI list,
+use and picks one by the card order; ``N`` is the card's raw index in the DXGI list,
 which counts the software and virtual adapters. The fake bindings stand for
 the ``EnumAdapterByGpuPreference(HIGH_PERFORMANCE)`` list; that ``win_dxgi``
 walks that list, and ``EnumAdapters1`` only without ``IDXGIFactory6``, is
@@ -67,7 +67,7 @@ class TestD8:
         assert adapter_choice.choose(1, claim_id=CLAIM).index == 0
 
     def test_a_card_blender_lost_is_still_used(self, monkeypatch):
-        """D19: Unreal may still render on a card Blender no longer offers."""
+        """Unreal may still render on a card Blender no longer offers."""
         alert = {'id': 'a' * 32, 'kind': 'card_lost_blender', 'key': key(A23), 'name': 'Card 1', 'detail': ''}
         CardMachine(monkeypatch, [adapter(0, A03), adapter(1, A23, gib=24)], ticked=[A03, A23], alerts=[alert])
         assert adapter_choice.choose(1, claim_id=CLAIM).key == key(A23)
@@ -79,7 +79,7 @@ class TestD8:
 
 
 class TestOneCardPerJob:
-    """D8 (review): later launches keep the card of the job's first launch and only re-resolve its index."""
+    """(review): later launches keep the card of the job's first launch and only re-resolve its index."""
 
     def test_the_kept_card_wins_over_a_larger_one(self, monkeypatch):
         machine = CardMachine(monkeypatch, [adapter(0, A03, gib=16), adapter(1, A23, gib=16)], ticked=[A03, A23])
@@ -147,7 +147,7 @@ class TestNoCard:
 
 
 class TestCurrent:
-    """C-24 m: each running Unreal claim's card, for the card check (render per card D16, FR-PC-SEL-3)."""
+    """C-24 m: each running Unreal claim's card, for the card check (render per card FR-PC-SEL-3)."""
 
     def test_the_latest_choice_is_kept_until_the_claim_ends(self, monkeypatch):
         CardMachine(monkeypatch, [adapter(0, A03)], ticked=[A03])
@@ -159,7 +159,7 @@ class TestCurrent:
         assert adapter_choice.all_current() == ()
 
     def test_the_map_is_keyed_by_claim_not_job(self, monkeypatch):
-        """D16: a retained claim and a re-claim of the same job keep one entry each; forgetting one keeps the other."""
+        """A retained claim and a re-claim of the same job keep one entry each; forgetting one keeps the other."""
         CardMachine(monkeypatch, [adapter(0, A03), adapter(1, A23)], ticked=[A03, A23])
         retained = adapter_choice.choose(9, key=key(A03), claim_id='a' * 32)
         again = adapter_choice.choose(9, key=key(A23), claim_id='b' * 32)

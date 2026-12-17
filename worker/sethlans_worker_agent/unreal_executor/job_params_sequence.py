@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The Unreal job kinds and render settings of sequence rendering in a poll
-payload (sequence rendering FR-SW-1, FR-SW-2, FR-SD-3, D3, D8, D11), kept
+payload (sequence rendering FR-SW-1, FR-SW-2, FR-SD-3), kept
 apart so ``job_params`` stays small. ``job_params`` passes its own
 ``require(condition, field, reason)``.
 
@@ -24,16 +24,15 @@ apart so ``job_params`` stays small. ``job_params`` passes its own
   ``unreal.resolution``, ``unreal.shot_set_sha256``, ``unreal.piece_shots``,
   ``unreal.output_size`` and ``unreal.draft``; a pilot ``unreal.resolution``,
   ``unreal.shot_set_sha256``, ``unreal.pilot_frames`` (1-256 increasing
-  ints >= 0), ``unreal.draft`` (a draft is part of the measurement key,
-  per-machine memory test OQ-1) and, required, ``unreal.card_kind`` (the
-  card kind it measures, D4: ``KIND_RE``); a standalone render
+  ints >= 0), ``unreal.draft`` (a draft is part of the measurement key) and, required, ``unreal.card_kind`` (the
+  card kind it measures: ``KIND_RE``); a standalone render
   ``unreal.resolution`` only. Anything else is refused naming the key.
 
 Bounds: ``unreal.resolution`` ints 64-16,384; ``unreal.output_size`` ints
 1-16,384; ``unreal.shot_set_sha256`` 64 lowercase hex; ``unreal.draft``
 only the FR-SQ-7 keys (samples ints 1-1,024; ``screen_percentage`` 10-100;
 the three switches only ``false``). The draft's CVars come only from
-``cvars.DRAFT_CVARS`` (D11).
+``cvars.DRAFT_CVARS``.
 """
 import re
 from dataclasses import dataclass
@@ -89,11 +88,11 @@ class SequenceSettings:
     draft: Tuple[Tuple[str, Any], ...] = ()
     piece: Optional[Piece] = None
     audio: Optional[Piece] = None    # an audio job's run: its frames, audio lead-in and shot parts (FR-SA-1)
-    card_kind: str = ''              # a pilot's card kind (per-machine memory test D4); '' for any other job
+    card_kind: str = ''              # a pilot's card kind; '' for any other job
 
     @property
     def draft_cvars(self) -> Tuple[Tuple[str, str], ...]:
-        """The draft tier (D11): ``(name, value)`` from the fixed ``DRAFT_CVARS`` only."""
+        """The draft tier: ``(name, value)`` from the fixed ``DRAFT_CVARS`` only."""
         values = dict(self.draft)
         return tuple((name, str(values[key]) if key == 'screen_percentage' else '0')
                      for key, name in DRAFT_CVARS.items() if key in values)
@@ -114,7 +113,7 @@ def check(kind: str, job_data: dict, require: Require) -> None:
 
 
 def _card_kind(role: str, raw: dict, require: Require) -> str:
-    """D4: a pilot's card kind, required and in the ``KIND_RE`` form; '' for any other role."""
+    """A pilot's card kind, required and in the ``KIND_RE`` form; '' for any other role."""
     if role != 'pilot':
         return ''
     value = raw.get(CARD_KIND)

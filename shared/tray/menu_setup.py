@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""The tray menus outside ``RUNNING`` (FR-LN-4, owner decision 2026-11-28).
+"""The tray menus outside ``RUNNING`` (FR-LN-4).
 
 :class:`SetupSection`, ``SETUP``::
 

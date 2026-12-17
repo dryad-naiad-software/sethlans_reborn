@@ -3,8 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Disk-budget reservations with LRU eviction (Unreal foundation FR-PA-11),
-shared eviction across the caches of a volume (Blender scenes SC-WK-6,
-D11) and age eviction (SC-WK-6).
+shared eviction across the caches of a volume (Blender scenes SC-WK-6) and age eviction (SC-WK-6).
 
 ``reserve(cache, required, populate_bytes=None)``:
 
@@ -73,7 +72,7 @@ def _select_victims_locked(cache: ArchiveCache, free: int, reserved: int, requir
         cache_ok = ledger.cache_fits(populate_bytes, limits.cache_max_bytes)
     short = reserved + required + limits.min_free_bytes - free - freed
     if cache_ok and 0 < short <= others_idle:
-        return chosen, True  # D11: all of this cache's idle entries, then the other caches'
+        return chosen, True  # all of this cache's idle entries, then the other caches'
     return [], False
 
 

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The one JSON line ``run_manager --setup --answers`` prints on stdout (FR-UA-5, owner decision 2026-11-29 b).
+The one JSON line ``run_manager --setup --answers`` prints on stdout (FR-UA-5).
 
 ``{"ok": bool, "mode": str | null, "errors": [str, ...]}``, plus
 ``"skipped": "<why>"`` when nothing was applied. Exit codes beside it:

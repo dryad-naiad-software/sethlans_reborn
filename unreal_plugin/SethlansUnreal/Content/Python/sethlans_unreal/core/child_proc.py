@@ -82,7 +82,7 @@ _lock = threading.Lock()
 
 
 def engine_python(base_prefix, system=sys.platform):
-    """Unreal's own Python for ``base_prefix`` (Linux and macOS: not verified until chunk 6)."""
+    """Unreal's own Python for ``base_prefix`` (Linux and macOS: not verified yet)."""
     path = os.path.join(base_prefix, 'python.exe') if system == 'win32' else os.path.join(base_prefix, 'bin', 'python3')
     if not os.path.isfile(path):
         raise ChildError(f"Unreal's own Python was not found at {path}.")

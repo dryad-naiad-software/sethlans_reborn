@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The ``DNA1`` parse stays bounded (Blender scenes SC-RD-5; security review
-F1 and W2): caps on names, name length, arrays and field references, the
+findings): caps on names, name length, arrays and field references, the
 deadline on every struct, and each name parsed once.
 """
 import itertools
@@ -63,6 +63,6 @@ def test_the_parse_checks_the_deadline(real_dna):
 
 
 def test_a_pointer_too_small_for_its_size_reads_as_null():
-    """Security review W2: a zero-size pointer array never reads the bytes after it."""
+    """Security review: a zero-size pointer array never reads the bytes after it."""
     dna = parse_dna(dna_bytes([b'a', b'*p[0]'], [b'int', b'S'], [4, 4], [(1, [(0, 0), (0, 1)])]), 8)
     assert Accessor(dna).value(bytes(range(16)), 'S', 'p') is None

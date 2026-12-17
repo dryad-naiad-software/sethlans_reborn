@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The disk check of sequence pieces with several Unreal jobs at once (render per card D12,
-FR-PC-DSK-1; extends sequence rendering FR-SW-11). Keyed by ``claim_id`` (D16).
+The disk check of sequence pieces with several Unreal jobs at once (render per card FR-PC-DSK-1;
+extends sequence rendering FR-SW-11). Keyed by ``claim_id``.
 
 * ``register(claim_id)`` in ``try_reserve`` (need 0, no folder yet) for **every** Unreal claim;
   ``attach(claim_id, job_dir)`` once the claim's ``j\\<id>-<att8>\\`` exists (``job_run``, before

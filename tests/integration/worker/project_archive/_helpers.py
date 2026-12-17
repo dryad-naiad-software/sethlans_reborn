@@ -159,7 +159,7 @@ def local_fetch(cache, zip_path, pin, *, counter=None, **kwargs):
 
 
 def spec_digest(root) -> str:
-    """The FR-MU-5 overlay digest formula, for tests that run before chunk 2 lands."""
+    """The FR-MU-5 overlay digest formula, for tests that run before the overlay code lands."""
     rows = []
     for dirpath, _dirs, files in os.walk(root):
         for name in files:

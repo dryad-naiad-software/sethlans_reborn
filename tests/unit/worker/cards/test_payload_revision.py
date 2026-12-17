@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 FR-MT-K-2: ``revision_id`` on every card of the ``cards`` report and of the
-card GET answer (Unreal per-machine memory test, chunk 1).
+card GET answer (Unreal per-machine memory test).
 
 - ``cards_view._card_view`` and ``_missing_view`` pass the id through as
   held (the inventory card, or the lost card's saved record).

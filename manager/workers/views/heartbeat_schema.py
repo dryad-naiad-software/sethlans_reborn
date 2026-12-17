@@ -117,7 +117,7 @@ class WorkerHeartbeatResponseSerializer(WorkerAnswerSerializer):
 
     # Inherited from WorkerSerializer (so not re-added to ``fields``); in
     # this answer it is the value after the heartbeat's outcome was
-    # processed (FR-CM-12, D3).
+    # processed (FR-CM-12).
     card_choice_request = CardChoiceRequestField(
         help_text=(
             "The pending graphics card change for this worker (worker card "

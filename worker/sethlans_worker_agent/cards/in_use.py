@@ -9,7 +9,7 @@ FR-CK-2) is ``ok`` and Blender offers it; for Unreal when its state is ``ok``
 or ``blender_lost`` and it has a DXGI index. With method ``cpu`` no card is in
 use for Blender (B6); the Unreal list does not depend on the method (C-23).
 ``unreal_card_addresses`` gives the addresses of the Unreal cards (FR-CU-5).
-The probing itself is done by ``capacity.card_check``. The cards in use are in PCI address order (D4);
+The probing itself is done by ``capacity.card_check``. The cards in use are in PCI address order;
 the Blender ones are frozen into the capacity profile, and ``ignored`` are the
 Blender ids of the detected cards that are not in use, so the render script
 switches them off without a mismatch line (FR-CB-2).
@@ -73,7 +73,7 @@ def one_family(backends: Iterable[Optional[str]]) -> bool:
 
 
 def record_of(card) -> dict:
-    """The saved record of an inventory card (D3 plus ``revision_id``, C-17)."""
+    """The saved record of an inventory card (its identity plus ``revision_id``, C-17)."""
     return {'key': card.key, 'vendor_id': card.vendor_id, 'device_id': card.device_id,
             'revision_id': card.revision_id, 'name': card.name}
 

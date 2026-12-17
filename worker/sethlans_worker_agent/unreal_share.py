@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The worker's own Sethlans share (Unreal foundation FR-WC-7, D3b/Q3).
+The worker's own Sethlans share (Unreal foundation FR-WC-7).
 
 The root comes **only** from this worker's config
 (``config_unreal.SHARE`` / ``SETHLANS_UNREAL_SHARE``); nothing the

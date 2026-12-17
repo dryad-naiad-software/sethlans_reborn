@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Zen/DDC data-path guard (Unreal foundation FR-UE-24, v4.1: S2; review
-fixes Sec S2, S3).
+Zen/DDC data-path guard (Unreal foundation FR-UE-24).
 
 A project or overlay ini that configures Zen or a DDC data path is
 refused, because UE can **delete** the worker user's DDC: a
@@ -34,8 +33,7 @@ case-insensitively, after stripping an ini array prefix (``+``, ``-``,
 4. ``LocalDerivedDataCache`` or ``SharedDerivedDataCache`` in
    ``[/Script/UnrealEd.EditorSettings]`` with any value other than the
    empty forms UE writes itself (``(Path="")``, ``(Path=)``, ``()``, empty;
-   whitespace and case ignored). Fail closed, no ``Path=`` parsing (review
-   D2, N1).
+   whitespace and case ignored). Fail closed, no ``Path=`` parsing).
 
 The files are never rewritten (they are part of the pinned project). A
 hit is a content failure (job ERROR) with ``zen_ddc_guard=FAILED``.
@@ -66,7 +64,7 @@ ZEN_DDC_INI_RULES: Tuple[Tuple[str, str, Tuple[str, ...]], ...] = (
     ('graph', 'deriveddatabackendgraph', ()),
     # Registry-backed in 5.8 (EditorSettings.h:69, 76); kept as extras.
     ('keys', '/script/unrealed.editorsettings', ('globallocalddcpath', 'globalsharedddcpath', 'globals3ddcpath')),
-    # Review D2/N1: the config keys that do redirect a DDC (EditorSettings.h:83, 90; BaseEngine.ini:2866,
+    # The config keys that do redirect a DDC (EditorSettings.h:83, 90; BaseEngine.ini:2866,
     # 2868) and outrank -LocalDataCachePath/-SharedDataCachePath (FileSystemCacheStore.cpp:3043-3057). UE
     # itself writes LocalDerivedDataCache=(Path="") on every launch, so only UE's empty forms are allowed.
     ('path_keys', '/script/unrealed.editorsettings', ('localderiveddatacache', 'sharedderiveddatacache')),

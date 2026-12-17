@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: where the job API shows ``unreal_machines`` (Unreal
-per-machine memory test FR-MT-U-1, FR-MT-U-3, chunk 8) and the schema.
+per-machine memory test FR-MT-U-1, FR-MT-U-3) and the schema.
 
 Covers: the render job detail (QUEUED and RENDERING) lists its key's
 machines; the job list, the create and update responses, pilots and

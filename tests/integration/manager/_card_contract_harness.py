@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Plumbing for the worker -> manager ``cards`` contract tests (card selection chunk 5).
+Plumbing for the worker -> manager ``cards`` contract tests.
 
 The worker side is real from ``config.json`` to the report: a real file in
 a temporary data dir (``SETHLANS_WORKER_DATA_DIR``), the real

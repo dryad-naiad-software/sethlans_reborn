@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Unit tests for ``cards.store.save`` (FR-CC-4, AC-3, AC-26, AC-27, AC-43, D19, D20).
+Unit tests for ``cards.store.save`` (FR-CC-4, AC-3, AC-26, AC-27, AC-43).
 
 The saved ``compute`` section lives in a dict: ``config_compute._read_raw``
 reads it and a fake ``config_store.set_many`` records each write and applies
@@ -183,7 +183,7 @@ class TestRefused:
         assert saved.writes == []
 
     def test_revision_saved_by_another_process_before_the_write_is_stale(self, saved, full, monkeypatch):
-        """Chunk 4 review (concurrency): ``--setup-apply`` saved revision 3 after this save read revision 0; the
+        """Concurrency review: ``--setup-apply`` saved revision 3 after this save read revision 0; the
         check inside the file lock refuses the write as ``StaleRevision`` (current 3, base 0)."""
         monkeypatch.setattr(config_compute, '_read_raw', lambda: {'revision': 0})  # what this save read
         saved.compute['revision'] = 3                                                # what the file now holds

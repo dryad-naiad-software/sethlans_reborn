@@ -9,7 +9,7 @@ import {
   COMPOSITOR_TILING_WARNING,
 } from './tiling-warning.component';
 
-/** VO-TILE-5: seam warnings while a tile grid is chosen (OQ-3 (a): compositor line on every grid). */
+/** VO-TILE-5: seam warnings while a tile grid is chosen (compositor line on every grid). */
 @Component({
   standalone: true,
   imports: [TilingWarningComponent],

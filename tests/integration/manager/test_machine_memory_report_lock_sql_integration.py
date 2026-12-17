@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: the row locks of ``memory-report/`` (Unreal per-machine
-memory test D15, NF-1, D3; ``services.memory_report.record_memory_report``).
+memory test NF-1; ``services.memory_report.record_memory_report``).
 
 SQLite never emits ``FOR UPDATE``; as in
 ``test_machine_pilot_lock_sql_integration.py`` the connection is told it

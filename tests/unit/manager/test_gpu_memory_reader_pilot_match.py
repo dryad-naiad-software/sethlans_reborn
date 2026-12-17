@@ -76,7 +76,7 @@ class TestMeasuredClaimRejection:
         claim_row.assert_not_called()
 
     def test_pilot_with_card_reading_goes_on_to_the_row(self):
-        """Per-machine FR-MT-T-2: a row that cannot be read is refused, never skipped."""
+        """FR-MT-T-2: a row that cannot be read is refused, never skipped."""
         worker = SimpleNamespace(gpu_memory=_reading())
         job = SimpleNamespace(unreal_kind=UnrealKind.PILOT)
         with patch.object(um, 'claim_row', return_value=None) as claim_row:
@@ -91,7 +91,7 @@ class TestMeasuredClaimRejection:
         claim_row.assert_called_once_with(job)
 
     def test_normal_job_needs_a_card_reading(self):
-        """Per-machine D14: a worker without a live card reading takes no render job."""
+        """A worker without a live card reading takes no render job."""
         worker = SimpleNamespace(gpu_memory={}, card_status={})
         job = SimpleNamespace(unreal_kind=UnrealKind.RENDER)
         with patch.object(um, 'claim_row', return_value={'asset__project_id': 1}):

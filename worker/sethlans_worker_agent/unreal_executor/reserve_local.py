@@ -2,24 +2,24 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The RAM gate, reserver check 9a (render per card D9, FR-PC-RAM-4, FR-PC-RAM-6), and its Blender side.
+The RAM gate, reserver check 9a (FR-PC-RAM-4, FR-PC-RAM-6), and its Blender side.
 
 ``ram_gate(params, gate, slot, deps, ledger)`` runs in ``Reserver.try_reserve`` on the agent-loop
 thread, after the fresh VRAM gate and the card choice. It always works out the job's need
 (``job_ram.need``) so the reserver can register it in the RAM ledger, and it **checks** the need
 only when another job runs on the machine: the capacity holds a reservation, or the RAM ledger
-holds a claim (Unreal or Blender). A job alone is never held (D9: today's behaviour, no starvation).
+holds a claim (Unreal or Blender). A job alone is never held (today's behaviour, no starvation).
 
 * **Warm-up planned** (FR-PC-RAM-4): the same test the job's flow makes (``warmup.decide`` on the
   slot's marker with the warm-up CVar hash): a pilot always warms up; a normal job when its pair is
   absent **or** the marker is stale (other farm defaults or shader-relevant CVars). Without the
   archive's cache entry (``ReserveDeps.entry_dir`` gives ``None``) the marker is absent, so a
   warm-up is planned. A ``shots`` job runs the prep only: no warm-up.
-* **Measured figures** (per-machine memory test D11, FR-MT-G-3): the ``ram`` of the result the gate
+* **Measured figures** (FR-MT-G-3): the ``ram`` of the result the gate
   chose for the job's card (``gate.result``, the same record and card kind as the gate's peak); a pilot,
   a ``shots`` job or a result without RAM figures uses the defaults (``job_ram.need``).
 * **Card size** for the commit default: the gated card's ``total_mb`` (``gate.summary['vram_mb']``);
-  ``shots`` 0 (its prep commandlet uses no GPU, D3). A gated job without the figure is declined.
+  ``shots`` 0 (its prep commandlet uses no GPU). A gated job without the figure is declined.
 * **Physical:** ``need_ws <= available - ram_reserve - outstanding_ws``, ``available`` =
   ``psutil.virtual_memory().available`` (psutil 7.0.0, checked on the worker's venv 2026-11-21).
 * **Commit:** ``need_commit <= headroom - commit_reserve - outstanding_commit``, ``headroom`` =
@@ -28,7 +28,7 @@ holds a claim (Unreal or Blender). A job alone is never held (D9: today's behavi
   ``ram_blender_mb`` per Blender job claimed in the last 300 s. A failed or stale figure there, or
   a reader that fails, declines with ``ram_ledger.UNAVAILABLE_REASON`` (fail closed, NF-2).
 
-``blender_fits(ledger)`` is D9's Blender side (``unreal_bridge.blender_ram_block``, before a Blender GPU
+``blender_fits(ledger)`` is the Blender side of the RAM gate (``unreal_bridge.blender_ram_block``, before a Blender GPU
 reservation while an Unreal job runs): ``headroom - reserve - outstanding - ram_blender_mb >= 0`` for both
 kinds (``ram_blender_mb`` is the Blender job's own memory).
 Sizes are MB (bytes // 1,048,576).
@@ -110,7 +110,7 @@ def warmup_planned(params, entry_dir, slot: int) -> bool:
 
 def card_total_mb(params, gate) -> int:
     if params.is_shots:
-        return 0  # D3: the prep commandlet uses no GPU memory
+        return 0  # the prep commandlet uses no GPU memory
     total = (getattr(gate, 'summary', None) or {}).get('vram_mb')
     if isinstance(total, bool) or not isinstance(total, int) or total < 0:
         raise ValueError(NO_CARD_SIZE)
@@ -118,7 +118,7 @@ def card_total_mb(params, gate) -> int:
 
 
 def measured_ram(gate) -> Optional[job_ram.MeasuredRam]:
-    """D11: the RAM figures of the result the gate chose (``None``: no result, or one without figures)."""
+    """The RAM figures of the result the gate chose (``None``: no result, or one without figures)."""
     result = getattr(gate, 'result', None)
     return result.ram if result is not None else None
 
@@ -137,7 +137,7 @@ def _read(reader: Callable[[], int], what: str) -> Optional[int]:
 
 
 def check(need: job_ram.RamNeed, ledger, readers: RamReaders, settings: RamSettings) -> RamDecision:
-    """D9's two checks of ``need`` beside the running jobs."""
+    """The two RAM checks of ``need`` beside the running jobs."""
     out = ledger.outstanding(settings.blender_mb)
     if out.reason:
         return RamDecision(False, need, out.reason, True)
@@ -175,7 +175,7 @@ def ram_gate(params, gate, slot: int, deps, ledger) -> RamDecision:
 
 
 def blender_fits(ledger, readers: Optional[RamReaders] = None, settings: Optional[RamSettings] = None) -> str:
-    """D9's Blender side: ``''`` when it fits, else why not (fail closed)."""
+    """The Blender side of the RAM gate: ``''`` when it fits, else why not (fail closed)."""
     readers, settings = readers or default_readers(), settings or RamSettings.from_config()
     out = ledger.outstanding(settings.blender_mb)
     if out.reason:

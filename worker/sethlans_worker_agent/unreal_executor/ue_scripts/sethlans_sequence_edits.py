@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Edits on the farm's duplicate of a preset (sequence rendering FR-SW-3, FR-SW-4, D5b, D6, D11).
+"""Edits on the farm's duplicate of a preset (sequence rendering FR-SW-3, FR-SW-4).
 
 Runs in UE 5.8's embedded Python, loaded by the prep script from one fixed
 file (``importlib.util.spec_from_file_location``, never through
@@ -11,21 +11,21 @@ It edits **only the duplicate** the prep made (and reads the loaded preset
 for ``draft_conflicts``); it never saves an asset, so the artist's preset
 is never changed. ``apply(dup, kind, params, warnings)``, in this order:
 
-1. **Output format** (D6): PNG keeps the preset's PNG output (none fails,
+1. **Output format**: PNG keeps the preset's PNG output (none fails,
    as before); EXR uses the preset's EXR output, enabled (graph: exactly
    one node of the exact EXR class, an enabled one preferred, never the
    multilayer subclass; none or several fail; legacy: the setting is added
    when missing). Every other file output is disabled; the kept one writes
    the farm's file name format.
-2. **Output settings** (D5b): handle frames 0, frame-number offset 0,
+2. **Output settings**: handle frames 0, frame-number offset 0,
    frame step 1 and zero-pad ``preset's`` clamped to 4-7 on the legacy output
    setting and on every graph Global Output Settings node (with its
    override flag). UE 5.8.4's graph node has no frame step (U-1), so the
    graph list leaves it out; nothing is probed.
-3. **Resolution** (D8): ``params["resolution"]`` when set. Graph: a ``Custom``
+3. **Resolution**: ``params["resolution"]`` when set. Graph: a ``Custom``
    named resolution from ``unreal.MovieGraphLibrary`` (the library's Python
    name), read back; a known profile name would win over the size (#283).
-4. **Draft** (D11, ``params["draft"]``, pieces only): sample counts are only
+4. **Draft** (``params["draft"]``, pieces only): sample counts are only
    ever lowered (legacy anti-aliasing setting; graph sampling nodes and
    image pass nodes that override them). Motion blur off: in 5.8.4 the shutter
    comes only from each camera's post-process Motion Blur Amount, which no
@@ -40,7 +40,7 @@ The helpers ``graph_nodes``, ``prop``, ``override``, ``named_resolution``,
 module (``sethlans_audio_edits.py``, FR-SA-2) uses them on its duplicate.
 
 ``draft_conflicts(preset, kind, names, warnings)``: the draft CVar names
-the preset sets itself (D11): legacy, the enabled entries of its console
+the preset sets itself: legacy, the enabled entries of its console
 variable setting; graph, its enabled Set Console Variable nodes (UE 5.8.4
 ``MovieGraphSetCVarValueNode``, the only graph node that names a CVar).
 Console variable presets are not read: a warning says so.
@@ -97,7 +97,7 @@ def override(node, name, value):
 
 
 def _exr_node(nodes):
-    """D6: the one EXR node, by exact class (a multilayer EXR node derives from it and is never used), an enabled
+    """The one EXR node, by exact class (a multilayer EXR node derives from it and is never used), an enabled
     one preferred; none, or more than one that could render, fails."""
     exact = [n for n in nodes if type(n) is unreal.MovieGraphImageSequenceOutputNode_EXR]
     enabled = [n for n in exact if not n.is_disabled()]
@@ -126,7 +126,7 @@ def _graph_outputs(dup, fmt, file_name_format):
 
 def _legacy_outputs(dup, fmt):
     wanted = unreal.MoviePipelineImageSequenceOutput_EXR if fmt == "EXR" else unreal.MoviePipelineImageSequenceOutput_PNG
-    if fmt == "EXR":  # D6: added when missing; a disabled one is reused and enabled
+    if fmt == "EXR":  # added when missing; a disabled one is reused and enabled
         dup.find_or_add_setting_by_class(wanted, True).set_is_enabled(True)
     kept = 0
     for setting in dup.get_all_settings():
@@ -261,7 +261,7 @@ def preset_cvars(preset, kind):
 
 
 def draft_conflicts(preset, kind, names, warnings):
-    """D11: which of ``names`` (the draft CVars sent) the preset sets itself; at most 16."""
+    """Which of ``names`` (the draft CVars sent) the preset sets itself; at most 16."""
     wanted = {str(n).casefold(): str(n) for n in names}
     if not wanted:
         return []

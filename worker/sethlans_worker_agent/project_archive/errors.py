@@ -45,7 +45,7 @@ class ArchiveChangedError(ArchiveError):
 
 
 class ArchivePinMismatchError(ArchiveError):
-    """The copied bytes do not hash to the asset's pin (FR-PA-5, D3)."""
+    """The copied bytes do not hash to the asset's pin (FR-PA-5)."""
 
     def __init__(self, pin: str, got: str):
         self.pin, self.got = pin, got

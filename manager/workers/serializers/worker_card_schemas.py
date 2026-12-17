@@ -8,7 +8,7 @@ card selection FR-CR-1, FR-CR-5, FR-CR-7).
 Every inner key is optional (``required=False``): the stored value is
 whatever ``views.heartbeat_cards`` kept of a self-reported report, and an
 absent or invalid top-level value is left out.  ``card_status`` is
-``null`` when the worker never sent a usable report (D3, R3).  The card
+``null`` when the worker never sent a usable report (R3).  The card
 change from the manager (FR-CM-14) adds the pending request, the last
 outcome (each ``null`` when empty), the action's body and its 202 answer;
 the issued ids are never exposed.
@@ -84,7 +84,7 @@ _CARD_STATUS_SCHEMA = inline_serializer('WorkerCardStatus', {
 
 
 class NullWhenEmptyJSONField(serializers.JSONField):
-    """A read-only JSON value shown as ``null`` while the stored value is empty (D3)."""
+    """A read-only JSON value shown as ``null`` while the stored value is empty."""
 
     def __init__(self, **kwargs):
         kwargs.setdefault('read_only', True)
@@ -97,7 +97,7 @@ class NullWhenEmptyJSONField(serializers.JSONField):
 
 @extend_schema_field(_CARD_STATUS_SCHEMA)
 class CardStatusField(NullWhenEmptyJSONField):
-    """Self-reported card report, not verified; ``null`` when empty (D3, R3)."""
+    """Self-reported card report, not verified; ``null`` when empty (R3)."""
 
 
 def card_alert_dismissals_field():

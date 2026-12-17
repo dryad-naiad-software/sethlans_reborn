@@ -3,8 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Static checks of the Windows installer's install-folder rule and upgrade path
-(``packaging/windows/sethlans.nsi`` and ``install_dir.nsh``; owner decision
-2026-11-29 a, issue #379). Split from ``test_nsi_setup_rebuild.py``, which
+(``packaging/windows/sethlans.nsi`` and ``install_dir.nsh``; issue #379). Split from ``test_nsi_setup_rebuild.py``, which
 holds the rest of the setup-rebuild installer checks.
 """
 import re
@@ -24,7 +23,7 @@ def nsi() -> str:
 
 
 class TestInstallFolder:
-    """Owner decision 2026-11-29 (a): Sethlans installs only under Program Files."""
+    """Sethlans installs only under Program Files."""
 
     def test_only_a_plain_folder_under_program_files_is_accepted(self, nsi: str) -> None:
         """Install-folder rule: normalised, compared without case, the root itself and links refused."""

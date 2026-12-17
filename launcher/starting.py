@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The ``STARTING`` state and the entry into ``RUNNING`` (FR-LN-1, -2, -6; D3).
+The ``STARTING`` state and the entry into ``RUNNING`` (FR-LN-1, -2, -6).
 
 :func:`start_mode` starts what the finished mode runs:
 
@@ -12,7 +12,7 @@ The ``STARTING`` state and the entry into ``RUNNING`` (FR-LN-1, -2, -6; D3).
   Caddy is waited for up to :data:`HEALTH_TIMEOUT` while it lives. In
   ``manager_worker`` the worker starts only once the manager answers (it
   needs the local worker's token the manager writes, FR-FS-3).
-* ``worker``: Caddy stops (D3) and only the worker starts.
+* ``worker``: Caddy stops and only the worker starts.
 
 A manager that ends, or does not answer in time (it is then stopped), is
 decided by ``loop_decisions.decide_after_manager_exit`` with the reason
@@ -32,7 +32,7 @@ cannot be made private (``SettingsPermissionError``) is its own, generic
 failure text.
 
 :func:`enter_running` clears ``last_failure``, writes the state and
-opens the browser only after an unattended setup (owner Q5; FR-LN-2);
+opens the browser only after an unattended setup (FR-LN-2);
 with ``--print-url`` it prints the address instead.
 """
 from __future__ import annotations
@@ -143,7 +143,7 @@ def start_mode(ctx: LoopContext, mode: str) -> ld.Decision:
 
 
 def _show_dashboard(ctx: LoopContext) -> None:
-    """``--print-url`` prints the address; else the browser opens per FR-LN-2 / owner Q5."""
+    """``--print-url`` prints the address; else the browser opens per FR-LN-2."""
     if ctx.print_url:
         print(f"Sethlans is running at: https://localhost:{ctx.port}{DASHBOARD_PATH}")
     elif ld.should_open_browser(ld.RUNNING, setup_kind=ctx.setup_kind,

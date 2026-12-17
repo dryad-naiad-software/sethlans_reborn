@@ -2,8 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared helpers for the Unreal sequence submission tests (chunk 3:
-submissions, planning, frames, piece results).  Not a test module.
+Shared helpers for the Unreal sequence submission tests (submissions, planning, frames, piece results).  Not a test module.
 
 The made-up sequence has small shots so a piece has few frames:
 ``sh010`` [0, 4), ``sh020`` [4, 10), a gap, ``sh030`` [20, 24) at 30 fps,
@@ -58,7 +57,7 @@ def done_discovery(admin_client, asset, worker, worker_client, body=None):
     """Read the shots: claim the shots job and post ``body`` (default :func:`small_shots_body`).
 
     The worker then has a live card reading and a ticked card (``ready_worker``), so a
-    submission planned after this gets its pilot for that machine (per-machine D5).
+    submission planned after this gets its pilot for that machine.
     """
     discovery, job = claimed_shots_job(admin_client, asset, worker, worker_client)
     resp = post_shots(worker_client, job.pk, body or small_shots_body())
@@ -72,7 +71,7 @@ def finish_discovery(worker, worker_client, discovery, body=None):
     """Claim a waiting discovery's shots job and post ``body``; return the response.
 
     The worker has a live card reading (``ready_worker``), so the submissions planned
-    by the result get their pilot for that machine (per-machine D5).
+    by the result get their pilot for that machine.
     """
     ready_worker(worker)
     job = shots_job_of(discovery)
@@ -110,7 +109,7 @@ def pilot_of(asset):
 def measure_submission(asset, peak_mb=8102, worker=None, submission=None):
     """A ``fits`` result of the submission's piece key for ``worker``, else for every worker.
 
-    As a successful pilot on that machine would leave it (per-machine D2),
+    As a successful pilot on that machine would leave it,
     for the card kind ``ready_worker`` gives.  ``submission`` defaults to
     the asset's latest.
     """

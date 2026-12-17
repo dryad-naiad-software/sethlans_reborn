@@ -39,7 +39,7 @@ class TestLaunchDualListeners:
         """The fake servers are mocks; the real hook's self-test would
         refuse them (it is covered in test_waitress_body_limits)."""
         self.limit_bodies = mocker.patch.object(waitress_launcher, "limit_request_bodies")
-        # The build queue's start hook needs the database (D16); it is
+        # The build queue's start hook needs the database; it is
         # covered by the sequence video integration tests.
         self.start_hook = mocker.patch("workers.video_startup.on_server_start")
         # Issue #292: the Blender series fetch (network) starts here.
@@ -216,7 +216,7 @@ class TestLaunchDualListeners:
         ]
 
     def test_build_queue_start_hook_runs_once_before_the_listeners(self, mocker, tmp_path):
-        """Sequence D16: the serving process starts the build queue, once, before serving."""
+        """The serving process starts the build queue, once, before serving."""
         events = []
         mocker.patch.object(
             waitress_launcher.waitress, "create_server",

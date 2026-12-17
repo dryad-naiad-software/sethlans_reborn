@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Shared pieces of the Blender scenes chunk 2 integration tests.
+Shared pieces of the Blender scenes integration tests.
 
 Not a test module. ``scene_roots`` points ``SCENE_ROOT``,
 ``FILE_UPLOAD_TEMP_DIR`` and ``MEDIA_ROOT`` at per-test folders.

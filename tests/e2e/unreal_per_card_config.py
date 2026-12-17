@@ -4,12 +4,12 @@
 
 """
 Gating, card choice and constants of the real render-per-card E2E
-(Unreal render per card, chunk 8, AC-E1..E9).
+(Unreal render per card, AC-E1..E9).
 
 The test needs everything the other real Unreal E2E tests need
 (``unreal_e2e_config.unreal_skip_reason``) plus at least two graphics
 cards of one brand that Unreal can use (a PCI address and a DXGI index):
-only cards of one brand may be ticked together (D7). A machine with one
+only cards of one brand may be ticked together. A machine with one
 card of each of two brands is skipped with that reason. The checks run in
 the module's ``skipif``, so a skipped machine never starts a manager, a
 worker or Unreal.

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-``POST /api/setup/submit/`` after the session check (FR-WZ-2, D9).
+``POST /api/setup/submit/`` after the session check (FR-WZ-2).
 
 Order: validate everything (no writes; the Worker section runs
 ``--setup-cards``) -> create or adopt the data folder
@@ -10,7 +10,7 @@ Order: validate everything (no writes; the Worker section runs
 and ``worker``, ``--setup-apply`` (it enrolls first in the ``worker`` mode
 unless the enrollment is kept, then saves the worker's settings) -> build
 the 200 body -> write ``sethlans.ini``, last. A failed worker command
-writes nothing to ``sethlans.ini``, so nothing is marked finished (OQ-7).
+writes nothing to ``sethlans.ini``, so nothing is marked finished.
 Once the file holds the new settings the submit counts as saved, whatever
 fails after that (it is logged), so nothing after the replace can send
 the state back to ``IDLE``.

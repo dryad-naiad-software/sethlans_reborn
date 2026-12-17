@@ -141,7 +141,7 @@ def test_failed_and_unreadable_results():
 
 
 def test_the_largest_body_fits_the_result_class():
-    """D21: 2,000 shots with 64-character names and 64 long warnings stay far under 1 MiB."""
+    """2,000 shots with 64-character names and 64 long warnings stay far under 1 MiB."""
     shots = [['n' * 64, i * 5000, i * 5000 + 5000] for i in range(2000)]
     discovery = parse(playback_range=[0, 10_000_000], shots=shots, warnings=['w' * 600] * 64)
     assert len(json.dumps(discovery.body()).encode('utf-8')) < 400 * 1024

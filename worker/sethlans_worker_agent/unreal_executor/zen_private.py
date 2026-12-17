@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Farm-private Zen/DDC on its own port (Unreal foundation FR-UE-26, D11).
+Farm-private Zen/DDC on its own port (Unreal foundation FR-UE-26).
 
 Every farm UE launch passes ``zen_flags(CACHE_DIR, ZEN_PORT)``::
 
@@ -14,7 +14,7 @@ Every farm UE launch passes ``zen_flags(CACHE_DIR, ZEN_PORT)``::
 ``-ZenDataPath=`` outranks every env, registry and ini data path
 (``ZenServerInterface.cpp DetermineDataPath``, S2).
 
-**Shared DDC (review D3), checked against the 5.8.4 source.** The shared
+**Shared DDC, checked against the 5.8.4 source.** The shared
 file-system node is ``Shared=(Type=FileSystem, ..., EnvPathOverride=UE-SharedDataCachePath,
 EditorOverrideSetting=SharedDerivedDataCache, CommandLineOverride=SharedDataCachePath)``
 (``BaseEngine.ini:2868``). ``FFileSystemCacheStoreParams::Parse``
@@ -33,7 +33,7 @@ registry value; their env overrides (``UE-ZenSharedDataCacheHost``,
 no ``=None`` host switch is needed (``-ZenSharedDataCacheHost=``/
 ``-CloudDataCacheHost=`` do exist as command-line host overrides).
 
-**Loopback setting (chunk 7 integration requirement 13), checked against
+**Loopback setting, checked against
 the UE 5.8.4 source on the dev machine:** the spec's ``AllowRemoteNetworkService=false``
 does not exist in 5.8. ``[Zen.AutoLaunch]`` is read by
 ``ZenServerInterface.cpp:1562-1566`` as ``RemoteNetworkService`` (a string:
@@ -48,7 +48,7 @@ The comma form is supported: ``FConfigFile::OverrideFromCommandline``
 applies **every** ``-ini:Engine:`` token, not only the first. The
 per-phase listener check (``zen_port.check_loopback``) stays in any case.
 
-**Slots (render per card D5, FR-PC-SLOT-2).** Slot 0 keeps
+**Slots (FR-PC-SLOT-2).** Slot 0 keeps
 ``CACHE_DIR\\zen\\{data,fs}``; slot ``n >= 1`` uses ``CACHE_DIR\\zen-s<n>\\{data,fs}``
 (the ``slot`` argument below; ``slot.Slot`` pairs it with the slot's port).
 
@@ -81,7 +81,7 @@ UE_DEFAULT_ZEN_PORT = 8558
 ZEN_IMAGE_WINDOWS = 'zenserver.exe'
 ZEN_IMAGE_POSIX = 'zenserver'
 ZEN_LOOPBACK_SETTING = '[Zen.AutoLaunch]:RemoteNetworkService=None'
-# Review D3: disables the file-system shared DDC (FileSystemCacheStore.cpp:1037 "None").
+# Disables the file-system shared DDC (FileSystemCacheStore.cpp:1037 "None").
 SHARED_DDC_DISABLED = '-SharedDataCachePath=None'
 DATA_DIR_OPTION = '--data-dir'
 # Where zenserver runs from: the engine's binaries or the per-user Zen
@@ -98,7 +98,7 @@ def check_slot(slot) -> int:
 
 
 def zen_dir(cache_dir, slot: int = 0) -> str:
-    """``CACHE_DIR\\zen`` for slot 0, ``CACHE_DIR\\zen-s<n>`` for slot ``n`` (D5)."""
+    """``CACHE_DIR\\zen`` for slot 0, ``CACHE_DIR\\zen-s<n>`` for slot ``n``."""
     slot = check_slot(slot)
     return winpath.join(cache_dir, ZEN_DIR if slot == 0 else f"{ZEN_DIR}-s{slot}")
 
@@ -117,7 +117,7 @@ def zen_ini_token(port: int) -> str:
 
 
 def zen_flags(cache_dir, port: int, slot: int = 0) -> Tuple[str, str, str, str]:
-    """``ZEN_FLAGS`` for slot ``slot`` of ``cache_dir`` on ``port`` (FR-UE-6, FR-UE-26, review D3, D5)."""
+    """``ZEN_FLAGS`` for slot ``slot`` of ``cache_dir`` on ``port`` (FR-UE-6, FR-UE-26)."""
     if int(port) == UE_DEFAULT_ZEN_PORT:
         raise ValueError(f"the farm Zen port must not be {UE_DEFAULT_ZEN_PORT}")
     return (f"-ZenDataPath={zen_data_dir(cache_dir, slot)}",

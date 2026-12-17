@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Read the launcher's state for the tray (FR-LN-4, chunk 6c).
+"""Read the launcher's state for the tray (FR-LN-4).
 
 The launcher writes ``<settings>/setup/launcher_state.json``
 (``launcher.setup_state.write_launcher_state``) on each state entry:

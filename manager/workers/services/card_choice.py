@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Sending and withdrawing a graphics card change for a worker (worker card
-selection FR-CM-10, FR-CM-11, FR-CM-15, D23, D24, S2).
+selection FR-CM-10, FR-CM-11, FR-CM-15, S2).
 
 ``send`` runs the FR-CM-10 checks in order, the first failing one deciding:
 the body length before anything reads the body (411, 413); the worker

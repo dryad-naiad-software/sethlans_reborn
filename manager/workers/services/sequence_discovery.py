@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Settling shot discovery records (Unreal sequence rendering FR-SD-8,
-FR-SD-9, D22).
+FR-SD-9).
 
 * :func:`plan_waiting_submissions` / :func:`fail_waiting_submissions` -- the
   hooks a finished discovery calls for its DISCOVERING submissions (the
@@ -11,11 +11,11 @@ FR-SD-9, D22).
 * :func:`settle_discovery` -- a ``shots`` job that ended ERROR, CANCELED,
   DONE without a result, or was deleted, fails its discovery.  It runs
   after commit under ``lock_project`` and is idempotent; reads call it for
-  open records whose job is final, and the server start hook (D16) calls
+  open records whose job is final, and the server start hook calls
   :func:`settle_open_discoveries`.
 
 Creating records is ``sequence_discovery_create``; storing a result is
-``sequence_shots_result``.  Lock order (D22): Project -> Job ->
+``sequence_shots_result``.  Lock order: Project -> Job ->
 SequenceDiscovery -> SequenceSubmission.  The status mirror
 (:func:`on_shots_job_saved`) runs after the caller's Job lock and writes
 the discovery by ``update()``, never ``save()``.
@@ -148,7 +148,7 @@ def settle_canceled_shots_jobs(project, canceled_at):
     """Project cancel-all (FR-SS-8): settle the discoveries of the shots jobs it canceled.
 
     Runs in the cancel's transaction after its job UPDATE, under the
-    project lock (D22: Project -> Job rows -> SequenceDiscovery), in pk order.
+    project lock (Project -> Job rows -> SequenceDiscovery), in pk order.
     """
     locked_project(project)
     ids = SequenceDiscovery.objects.filter(
