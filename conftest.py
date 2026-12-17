@@ -10,7 +10,39 @@ SETHLANS_SECURITY_DEBUG=True is set via pytest.ini [env] section
 Provides shared fixtures for authenticated API testing.
 """
 
+import os
+import shutil
+import tempfile
+
 import pytest
+
+_SETTINGS_DIR_VAR = "SETHLANS_SETTINGS_DIR"
+
+# #532: ``sethlans_worker_agent.config`` reads the worker's ``config.json``
+# from the per-user identity folder when it is imported, so a test run read
+# the real one of whoever ran it. A fixed path in ``pytest.ini`` would be
+# shared by every run and keep files between runs, so each run gets its own
+# folder, removed at the end. It is set here, at module level, not in
+# ``pytest_configure``: pytest imports the initial conftests on the
+# argument's path (many import worker modules that reach the config) in
+# ``pytest_load_initial_conftests``, before ``pytest_configure``, and loads
+# this root conftest before every deeper one. Tests that need another folder
+# set ``SETHLANS_SETTINGS_DIR`` themselves; child processes build their own
+# environment.
+_scratch_settings_dir = tempfile.mkdtemp(prefix="sethlans-pytest-settings-")
+os.environ[_SETTINGS_DIR_VAR] = _scratch_settings_dir
+
+
+def pytest_unconfigure(config):
+    """Remove this run's scratch settings folder (#532).
+
+    A leftover folder (a file still held open on Windows, or the folder
+    already gone) is harmless and never fails the run.
+    """
+    global _scratch_settings_dir
+    if _scratch_settings_dir is not None:
+        shutil.rmtree(_scratch_settings_dir, ignore_errors=True)
+        _scratch_settings_dir = None
 
 
 @pytest.fixture

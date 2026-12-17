@@ -31,6 +31,7 @@ class TestGetDataDirWindows:
 
     def test_uses_localappdata(self, mocker):
         env = os.environ.copy()
+        env.pop("SETHLANS_SETTINGS_DIR", None)  # the OS default is under test (#532)
         env.pop("SETHLANS_MANAGER_DATA_DIR", None)
         env["LOCALAPPDATA"] = "C:\\Users\\artist\\AppData\\Local"
         with patch.dict(os.environ, env, clear=True):
@@ -44,6 +45,7 @@ class TestGetDataDirWindows:
 
     def test_falls_back_to_userprofile(self, mocker):
         env = os.environ.copy()
+        env.pop("SETHLANS_SETTINGS_DIR", None)  # the OS default is under test (#532)
         env.pop("SETHLANS_MANAGER_DATA_DIR", None)
         env.pop("LOCALAPPDATA", None)
         env["USERPROFILE"] = "C:\\Users\\artist"
@@ -60,6 +62,7 @@ class TestGetDataDirWindows:
         fake_home = Path("C:/Users/artist")
         mocker.patch("pathlib.Path.home", return_value=fake_home)
         env = os.environ.copy()
+        env.pop("SETHLANS_SETTINGS_DIR", None)  # the OS default is under test (#532)
         env.pop("SETHLANS_MANAGER_DATA_DIR", None)
         env.pop("LOCALAPPDATA", None)
         env.pop("USERPROFILE", None)
@@ -77,6 +80,7 @@ class TestGetDataDirDarwin:
         fake_home = Path("/Users/artist")
         mocker.patch("pathlib.Path.home", return_value=fake_home)
         env = os.environ.copy()
+        env.pop("SETHLANS_SETTINGS_DIR", None)  # the OS default is under test (#532)
         env.pop("SETHLANS_MANAGER_DATA_DIR", None)
         with patch.dict(os.environ, env, clear=True):
             mocker.patch("platform.system", return_value="Darwin")
@@ -92,6 +96,7 @@ class TestGetDataDirLinux:
 
     def test_with_xdg(self, mocker):
         env = os.environ.copy()
+        env.pop("SETHLANS_SETTINGS_DIR", None)  # the OS default is under test (#532)
         env.pop("SETHLANS_WORKER_DATA_DIR", None)
         env["XDG_DATA_HOME"] = "/home/artist/.local/share"
         with patch.dict(os.environ, env, clear=True):
@@ -106,6 +111,7 @@ class TestGetDataDirLinux:
         fake_home = Path("/home/artist")
         mocker.patch("pathlib.Path.home", return_value=fake_home)
         env = os.environ.copy()
+        env.pop("SETHLANS_SETTINGS_DIR", None)  # the OS default is under test (#532)
         env.pop("SETHLANS_WORKER_DATA_DIR", None)
         env.pop("XDG_DATA_HOME", None)
         with patch.dict(os.environ, env, clear=True):
@@ -124,6 +130,7 @@ class TestGetDataDirComponentInPath:
         fake_home = Path("/Users/artist")
         mocker.patch("pathlib.Path.home", return_value=fake_home)
         env = os.environ.copy()
+        env.pop("SETHLANS_SETTINGS_DIR", None)  # the OS default is under test (#532)
         env.pop("SETHLANS_MANAGER_DATA_DIR", None)
         with patch.dict(os.environ, env, clear=True):
             mocker.patch("platform.system", return_value="Darwin")
@@ -134,6 +141,7 @@ class TestGetDataDirComponentInPath:
         fake_home = Path("/Users/artist")
         mocker.patch("pathlib.Path.home", return_value=fake_home)
         env = os.environ.copy()
+        env.pop("SETHLANS_SETTINGS_DIR", None)  # the OS default is under test (#532)
         env.pop("SETHLANS_WORKER_DATA_DIR", None)
         with patch.dict(os.environ, env, clear=True):
             mocker.patch("platform.system", return_value="Darwin")
