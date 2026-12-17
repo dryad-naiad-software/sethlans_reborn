@@ -23,9 +23,10 @@ import pytest
 from shared.blend_reader import BlendReadError
 from shared.blend_reader.source import NO_ZSTD_MESSAGE, ZSTD_MAGIC, open_source
 from tests._zstd_support import needs_zstd
-from tests.unit.shared._blend_builder import ASSETS, SCENES
+from tests.unit.shared._blend_builder import SCENES
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+BENCHMARK_SCENE = REPO_ROOT / 'worker' / 'sethlans_worker_agent' / 'benchmark' / 'bmw27.blend'
 
 NO_ZSTD_SCRIPT = f"""
 import io, json, sys
@@ -33,7 +34,7 @@ sys.path.insert(0, {str(REPO_ROOT)!r})
 sys.modules['_zstd'] = None  # import of _zstd now fails, as on a Python built without it
 from shared.blend_reader import child, read_blend_file
 plain = read_blend_file({str(SCENES / 's45.blend')!r}).values
-gzip = read_blend_file({str(ASSETS / 'bmw27.blend')!r}).values
+gzip = read_blend_file({str(BENCHMARK_SCENE)!r}).values
 out = io.StringIO()
 code = child.run(io.BytesIO(json.dumps({{'path': {str(SCENES / 's50.blend')!r}, 'kind': 'blend',
                                         'blend_path': 's50.blend'}}).encode()), out)

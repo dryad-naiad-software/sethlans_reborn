@@ -19,7 +19,7 @@ $apiUrl = "https://127.0.0.1:8080/api"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ProjectRoot = Resolve-Path (Join-Path $ScriptDir "..") | Select-Object -ExpandProperty Path
 $baseAssetPath = Join-Path $ProjectRoot "tests" "assets"
-$bmwAssetPath = Join-Path $baseAssetPath "bmw27.blend"
+$bmwAssetPath = Join-Path $ProjectRoot "worker" "sethlans_worker_agent" "benchmark" "bmw27.blend"
 $simpleSceneAssetPath = Join-Path $baseAssetPath "test_scene.blend"
 $animationAssetPath = Join-Path $baseAssetPath "animation.blend"
 
@@ -43,7 +43,7 @@ foreach ($asset in $assetPaths) {
 }
 
 if (-not $assetsFound) {
-    Write-Host "Please update the `$baseAssetPath variable in the script." -ForegroundColor Yellow
+    Write-Host "A file is missing; the BMW scene is worker/sethlans_worker_agent/benchmark/bmw27.blend and the others are in tests/assets." -ForegroundColor Yellow
     exit 1
 }
 Write-Host "✅ All asset files found." -ForegroundColor Green

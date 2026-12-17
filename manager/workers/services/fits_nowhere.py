@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The fits-nowhere stop of one measurement key (Unreal per-machine memory
-test Q9, D12, D15, D16, FR-MT-N-1, FR-MT-N-2).
+test FR-MT-N-1, FR-MT-N-2).
 
-**Rule (D12).**  Key K = (asset, the project's current CVar overrides,
+**Rule.**  Key K = (asset, the project's current CVar overrides,
 target).  Its QUEUED render jobs and the QUEUED audio jobs whose
 submission's piece key is K become ERROR when **all** hold:
 
@@ -29,10 +29,10 @@ affected submission's ``error_message`` when its refresh leaves it ERROR
 or PARTLY_DONE.  An audio job's size text is its pieces' (a piece of the
 key), since the figure is the pieces'.
 
-**Locks (D15), in its own transaction:** :func:`check` refuses to run in
+**Locks, in its own transaction:** :func:`check` refuses to run in
 a transaction that already locked the Worker rows (``RuntimeError``),
 then runs ``lock_project`` first, the key's QUEUED jobs in ascending id,
-every Worker row (``worker_locks.lock_workers``; the D3 staling and the
+every Worker row (``worker_locks.lock_workers``; the driver-change staling and the
 ``memory-report/`` verdict changes write records under the Worker row
 without ``lock_project``, so the pair states are read only after it),
 then reads the records and the RENDERING jobs (no record lock: nothing
@@ -54,7 +54,7 @@ submission, in ascending pk order, which locks each submission row last.
 
 **Triggers.**  :func:`check_on_commit` from ``pilot-result/`` after every
 stored verdict and from ``memory-report/`` after a verdict change; the
-heartbeat sweep (``machine_sweep``, D16 (b)) reads stop candidates in its
+heartbeat sweep (``machine_sweep``) reads stop candidates in its
 lock-free query (:func:`candidate_q`), confirms each with the lock-free
 :func:`stop_due` and only then runs :func:`check`.  That covers a key
 whose last RENDERING job ended, a machine that went off, and "Render
@@ -121,14 +121,14 @@ def _rendering(asset_id, target_hash, submissions):
 
 
 def _lower_bound(record):
-    """The record's lower bound; without one, its result peak (D2)."""
+    """The record's lower bound; without one, its result peak."""
     if record.lower_bound_mb is not None:
         return record.lower_bound_mb
     return max(record.peak_mb or 0, record.job_peak_max_mb or 0)
 
 
 def largest_tried(asset_id, overrides, target_hash, build, within=None):
-    """D12 on the rows as they are now: the largest card tried when K fits nowhere, else ``None``.
+    """The stop rule on the rows as they are now: the largest card tried when K fits nowhere, else ``None``.
 
     Returns ``(record, hostname)`` of the eligible online pairs' ``does_not_fit``
     records with the largest ``gpu_total_mb`` (ties: larger lower bound).
@@ -205,12 +205,12 @@ def _build(jobs):
 
 
 def check(project_id, asset_id, overrides, target_hash):
-    """Stop the key's QUEUED jobs when no online machine fits it (D12); return the number stopped.
+    """Stop the key's QUEUED jobs when no online machine fits it; return the number stopped.
 
     Its own transaction; see the module docstring for the rule and the locks.
 
     Raises:
-        RuntimeError: called in a transaction that already locked the Worker rows (D15: the
+        RuntimeError: called in a transaction that already locked the Worker rows (the
             Project and Job locks come first, so the check must start its own transaction).
     """
     if workers_locked():
@@ -228,7 +228,7 @@ def check(project_id, asset_id, overrides, target_hash):
         jobs = list(lock_own_rows(_key_jobs(asset_id, target_hash, submissions, JobStatus.QUEUED)).order_by('pk'))
         if not jobs:
             return 0
-        within = lock_workers()  # D15: after the Job rows; the pair states are read under it
+        within = lock_workers()  # Lock order: after the Job rows; the pair states are read under it
         if _rendering(asset_id, target_hash, submissions):
             return 0
         largest = largest_tried(asset_id, overrides, target_hash, _build(jobs), within=within)
@@ -244,7 +244,7 @@ def check_on_commit(project_id, asset_id, overrides, target_hash):
 
 
 def stop_due(asset_id, overrides, target_hash):
-    """D16 (b): whether :func:`check` would stop the key now, read without any lock."""
+    """Whether :func:`check` would stop the key now, read without any lock."""
     submissions = _submissions(asset_id, target_hash)
     jobs = list(_key_jobs(asset_id, target_hash, submissions, JobStatus.QUEUED).only(
         'pk', 'unreal_kind', 'engine_build')[:1])
@@ -254,7 +254,7 @@ def stop_due(asset_id, overrides, target_hash):
 
 
 def candidate_q(target_ref, overrides_ref):
-    """D16 (b): the sweep's stop-candidate condition on a Job query, by its key's references.
+    """The sweep's stop-candidate condition on a Job query, by its key's references.
 
     True when no current record of the key fits on any worker, no job of
     the key is RENDERING, an online worker holds a current, not stale
@@ -263,7 +263,7 @@ def candidate_q(target_ref, overrides_ref):
     term).  "Online" is eligible (accepted, not disabled) and seen within ``WORKER_STALENESS_SECONDS``.
     Failed records, eligibility (build, share, ticked kinds), pairs not
     tried and ``retest_due`` are left to :func:`stop_due`, which applies
-    D12 exactly: a failed record of a worker no longer eligible must not
+    the stop rule exactly: a failed record of a worker no longer eligible must not
     hide the key.
     """
     cutoff = timezone.now() - timedelta(seconds=WORKER_STALENESS_SECONDS)

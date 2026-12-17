@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The scene reader on every chunk 0 fixture, ``test_scene.blend`` (4.5,
-plain) and ``bmw27.blend`` (2.77, gzip) (Blender scenes SC-RD-3 to
-SC-RD-6, test 1), and the chunk 1b sequencer fixtures ``s45v.blend`` and
-``s50v.zip``.
+The scene reader on the scene fixtures under ``tests/assets`` (plain, zstd and zip, among
+them ``test_scene.blend`` and the sequencer fixtures ``s45v.blend`` and
+``s50v.zip``) and the shipped benchmark scene ``bmw27.blend`` (2.77, gzip)
+(Blender scenes SC-RD-3 to SC-RD-6, test 1).
 
 Every SC-RD-6 key equals the fixture's JSON, and no field the reader
 reads lies past its kept prefix.
@@ -18,13 +18,15 @@ from shared.blend_reader import read_blend_file, read_zip_entry
 from tests._zstd_support import needs_zstd
 from tests.unit.shared._blend_builder import ASSETS, SCENES
 
+BENCHMARK_SCENE = ASSETS.parents[1] / 'worker' / 'sethlans_worker_agent' / 'benchmark' / 'bmw27.blend'
+
 CASES = [
     ('scenes/s45.blend', None, 's45.json'),
     ('scenes/s45p.blend', None, 's45p.json'),
     pytest.param('scenes/s50.blend', None, 's50.json', marks=needs_zstd),
     ('scenes/s50c.blend', None, 's50c.json'),
     ('test_scene.blend', None, 'test_scene.json'),
-    ('bmw27.blend', None, 'bmw27.json'),  # cycles_samples 1225: 35 squared (D7, AC-12)
+    pytest.param(BENCHMARK_SCENE, None, 'bmw27.json', id='bmw27.blend'),  # cycles_samples 1225: 35 squared (AC-12)
     ('scenes/s45v.blend', None, 's45v.json'),
     pytest.param('scenes/s50v.zip', 's50v.blend', 's50v.json', marks=needs_zstd),
     pytest.param('scenes/s50z.zip', 's50.blend', 's50z.json', marks=needs_zstd),

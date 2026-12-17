@@ -3,8 +3,8 @@
 Small `.blend` files and two zips for the scene reader's tests, made by
 `make_fixtures.py` with a Blender 4.5 build and a Blender 5.0 build. Each
 fixture has a `<fixture>.json` with the values the reader must give (SC-RD-6).
-`make_fixtures.py` builds the chunk 0 fixtures; `fixture_vse.py` the
-sequencer fixtures (chunk 1b); `fixture_common.py` holds their shared
+`make_fixtures.py` builds s45, s45p, s50, s50c and s50z; `fixture_vse.py` the
+sequencer fixtures; the gzip case is the shipped benchmark scene; `fixture_common.py` holds their shared
 helpers and `fixture_privacy.py` the privacy check.
 
 | File | Blender | What it holds |
@@ -52,13 +52,14 @@ before the save:
 - `fps_base` is the stored 32-bit float, so 1.001 reads as 1.0010000467300415.
 
 `test_scene.json` and `bmw27.json` describe `../test_scene.blend` (Blender
-4.5) and `../bmw27.blend` (2.77, gzip). They hold the values **stored in the
+4.5) and the shipped benchmark scene
+`worker/sethlans_worker_agent/benchmark/bmw27.blend` (2.77, gzip). They hold the values **stored in the
 files**, read from their DNA, not what `bpy` shows: Blender updates old files
 when it opens them. The one exception is `cycles_samples`, which the reader
-reports as Blender renders it (D7): `bmw27.blend` stores 35 with square
+reports as Blender renders it: `bmw27.blend` stores 35 with square
 samples on, so 1225, as `bpy` shows. `bpy` also shows 64 Eevee samples for
-`bmw27.blend` (the file has no Eevee settings, so `null`); Blender 5.0 drops
-its `EXPERIMENTAL` feature set and shows `test_scene.blend`'s engine as
+`bmw27.blend` (the file has no Eevee settings, so `null`); Blender 5.0 has no
+Cycles feature set and shows `test_scene.blend`'s engine as
 `BLENDER_EEVEE`.
 
 ## Privacy check

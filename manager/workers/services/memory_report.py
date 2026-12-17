@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 A render or audio job's memory report (Unreal per-machine memory test
-D3, D6, D9, D10, D15, FR-MT-S-3).
+FR-MT-S-3).
 
 Runs after the body passed ``MemoryReportRequestSerializer`` and the job
 id parsed.  Under one transaction, checks in order: the job is RENDERING
@@ -16,7 +16,7 @@ is the kind of the caller's stored card ``card_key`` (400); the record
 by asset and target: a CVar change during the render leaves the record
 the gate used valid for its report.
 
-**Locks (D15):** the Job row (SQLite write lock first), then the
+**Locks:** the Job row (SQLite write lock first), then the
 caller's own Worker row (``FOR UPDATE``, one row, no other Worker and no
 Job after it), then in ONE ``ORDER BY pk`` ``FOR UPDATE`` query
 (``pair_locks.lock_pair``) the target record, its ``covered_by``
@@ -29,23 +29,23 @@ is held.
 
 **Effects, in order** (``memory_report_effects``): (1) the report is
 stored on the job (written last in the transaction, together with the
-answer it got); (2) while the record is still current, D3 for the pair (a
+answer it got); (2) while the record is still current, the driver re-test for the pair (a
 reference-derived record with no driver adopts the reported one first,
 UP-9);
 when that stales the record itself (the driver changed) only the
-warning (4) follows, no verdict or peak change; (3) D6's job-peak
-feedback and D9's ``self`` spill, conditional on the record being current
+warning (4) follows, no verdict or peak change; (3) the job-peak
+feedback and the ``self`` spill, conditional on the record being current
 and ``fits``, and for a covered record also its current ``fits`` covering
 record (only one of the caller's pair: a covering record of another
 worker or kind is never locked or written, and is logged at WARNING);
 (4) for a piece or audio job the version warning, once (the report is
 stored once per job); (5) the fits-nowhere check ``on_commit`` for each
 key whose verdict (3) changed (anything else is the heartbeat sweep's:
-the reporting job is still RENDERING, so D12 could not stop its key
+the reporting job is still RENDERING, so the fits-nowhere stop could not stop its key
 now).  On a reference-derived record, ``spilled`` null with ``render_launched``
 true sets ``stale_reason='no_spill_check'`` (UP-9); a ``self`` spill marks only
 that record.  A record no longer current gets only (1) and (4).  The answer is
-the pair's D2 state after the effects.
+the pair's state after the effects.
 """
 
 import logging
@@ -88,7 +88,7 @@ def _repeat(stored, report):
 
 
 def _key_target(job):
-    """The target hash of the job's key: its own, or (audio) its submission's piece key (D10)."""
+    """The target hash of the job's key: its own, or (audio) its submission's piece key."""
     if job.unreal_kind != UnrealKind.AUDIO:
         return job.unreal_target_sha256
     return SequenceSubmission.objects.filter(pk=job.sequence_submission_id).values_list(
@@ -146,7 +146,7 @@ def _apply(job, worker, record, data):
     adopt_driver(locked, driver)  # UP-9: before the driver re-test, so the record is not staled by its own report
     pair = [row for row in rows if _same_pair(row, worker, locked.card_kind)]
     if locked.pk in stale_older_drivers(locked, pair, driver, include_record=True):
-        # D3: the driver change wins over any verdict change in the same report; the spill is still told.
+        # The driver change wins over any verdict change in the same report; the spill is still told.
         add_warning(job, worker, data, locked)
         return RETEST_DUE
     covering = _locked_covering(locked, by_pk, worker)
@@ -154,7 +154,7 @@ def _apply(job, worker, record, data):
     if not record_changed:
         mark_no_spill_check(locked, data)
     add_warning(job, worker, data, locked)
-    # (5) Only for a verdict changed here; anything else is the heartbeat sweep's (D16).
+    # (5) Only for a verdict changed here; anything else is the heartbeat sweep's.
     for changed, row in ((record_changed, locked), (covering_changed, covering)):
         if changed:
             check_on_commit(row.project_id, row.asset_id, row.overrides_sha256, row.target_sha256)
@@ -177,7 +177,7 @@ def record_memory_report(job_pk, worker, data):
             return refusal
         if job.unreal_memory_report is not None:
             return _repeat(job.unreal_memory_report, report)
-        # D15: the caller's own Worker row after the Job row, before any record lock.
+        # Lock order: the caller's own Worker row after the Job row, before any record lock.
         worker = lock_own_rows(Worker.objects).get(pk=worker.pk)
         record, errors = _checked_record(job, worker, data)
         if errors:
