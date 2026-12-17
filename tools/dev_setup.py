@@ -9,7 +9,8 @@ pinned in ``tools/caddy.lock`` into ``.venv-build/caddy/`` so
 migration phases add more build-time assets, they are wired in here.
 
 Idempotent: :mod:`tools.caddy_fetch.download` skips re-downloading if
-the target binary already exists.
+the target binary already hashes to the ``binary_sha256`` pinned in
+``tools/caddy.lock``.
 
 Usage::
 

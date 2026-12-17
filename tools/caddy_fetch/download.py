@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import logging
 import os
 import shutil
@@ -18,17 +17,9 @@ from pathlib import Path
 
 from .exceptions import IntegrityError
 from .gpg import verify_gpg
+from .hashing import sha256_of
 
 logger = logging.getLogger("fetch_caddy")
-
-
-def sha256_of(path: Path) -> str:
-    """Compute SHA-256 of a file using a 64 KB buffer."""
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def download_archive(url: str, dest: Path) -> None:
@@ -140,9 +131,16 @@ def extract_archive(archive: Path, dest: Path) -> Path:
 
 def install_binary(
     archive: Path, target_binary: Path, work_dir: Path,
+    expected_binary_sha256: str,
 ) -> Path:
-    """Extract ``archive`` into ``work_dir`` and copy caddy to ``target_binary``."""
+    """Extract ``archive`` into ``work_dir``, check the binary, copy it.
+
+    The extracted binary is hashed in ``work_dir`` and must equal
+    ``expected_binary_sha256`` before anything is written to
+    ``target_binary``.
+    """
     extracted = extract_archive(archive, work_dir)
+    verify_sha256(extracted, expected_binary_sha256)
     target_binary.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(extracted, target_binary)
     _mark_executable(target_binary)
@@ -154,33 +152,23 @@ def fetch_and_install(
     expected_sha256: str,
     target_binary: Path,
     *,
+    expected_binary_sha256: str,
     idempotent_skip: bool = True,
     signature_url: str | None = None,
 ) -> Path:
-    """Idempotent download → verify → extract → install.
+    """Idempotent download -> verify -> extract -> verify -> install.
 
-    Fast-path semantics (when ``idempotent_skip`` is True, default):
+    ``expected_sha256`` pins the release archive and
+    ``expected_binary_sha256`` pins the binary extracted from it; both
+    come from ``caddy.lock`` (git). With ``idempotent_skip`` (default) the
+    download is skipped when ``target_binary`` already hashes to
+    ``expected_binary_sha256`` (#534). Any other existing file (stale,
+    corrupted or replaced) is re-downloaded.
 
-      * If ``target_binary`` exists **and** its SHA-256 matches
-        ``expected_sha256`` (the extracted-binary hash, not the archive
-        hash — see below), we skip the download entirely. Re-hashing a
-        ~40 MB file is ~200 ms and cheap insurance against a poisoned
-        CI cache entry or a stale dev binary that survived a lockfile
-        bump.
-      * If ``target_binary`` exists but its hash does NOT match, we
-        treat the on-disk file as invalidated (cache poisoned, stale
-        binary, or corrupted write), log a warning, and fall through
-        to re-download. We only raise :class:`IntegrityError` if the
-        freshly-downloaded archive itself mismatches ``expected_sha256``.
-
-    Note: ``expected_sha256`` here is the archive hash (from
-    ``caddy.lock``), which is what's used to verify the downloaded
-    archive before extraction. The fast-path re-hash compares the same
-    value against the installed binary — if it matches, the installed
-    binary is byte-for-byte identical to an archive-contents member,
-    which is the strongest idempotence signal we can get without a
-    separate binary-level pin. A mismatch on the fast path just means
-    "refetch"; correctness is enforced by the post-download verify.
+    A fresh download must match ``expected_sha256`` (else
+    :class:`IntegrityError`), and the extracted binary must match
+    ``expected_binary_sha256`` (else :class:`IntegrityError`) before it is
+    copied to ``target_binary``; a refused binary is never installed.
     """
     if idempotent_skip and target_binary.is_file():
         try:
@@ -191,18 +179,17 @@ def fetch_and_install(
                 target_binary, exc,
             )
         else:
-            if actual.lower() == expected_sha256.lower():
+            if actual.lower() == expected_binary_sha256.lower():
                 logger.info(
-                    "Caddy already present at %s with matching SHA-256; "
-                    "skipping download (idempotent).",
-                    target_binary,
+                    "Caddy already present at %s with the locked SHA-256; "
+                    "skipping download.", target_binary,
                 )
                 _mark_executable(target_binary)
                 return target_binary
             logger.warning(
-                "Existing binary at %s has SHA-256 %s but lockfile expects "
-                "%s; treating cache as invalidated and re-downloading.",
-                target_binary, actual, expected_sha256,
+                "Existing binary at %s has SHA-256 %s but caddy.lock "
+                "expects %s; re-downloading.",
+                target_binary, actual, expected_binary_sha256,
             )
 
     target_binary.parent.mkdir(parents=True, exist_ok=True)
@@ -217,7 +204,9 @@ def fetch_and_install(
         # Passing signature_url=None makes this a best-effort warning.
         if signature_url is not None:
             verify_gpg(archive_path, signature_url)
-        install_binary(archive_path, target_binary, tmp)
+        install_binary(
+            archive_path, target_binary, tmp, expected_binary_sha256,
+        )
 
     logger.info("Installed caddy -> %s", target_binary)
     return target_binary

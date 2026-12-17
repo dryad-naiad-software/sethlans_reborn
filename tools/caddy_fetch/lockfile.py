@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import json
 import platform as host_platform
+import re
 from pathlib import Path
 
+_SHA256_RE = re.compile(r"[0-9a-fA-F]{64}")
 LOCKFILE_RELATIVE = Path("tools") / "caddy.lock"
 
 
@@ -19,7 +21,14 @@ def _repo_root() -> Path:
 
 
 def load_lockfile(path: Path | None = None) -> dict:
-    """Read ``tools/caddy.lock`` and validate the top-level schema."""
+    """Read ``tools/caddy.lock`` and validate its schema.
+
+    Per platform, ``sha256`` pins the release archive and ``binary_sha256``
+    pins the ``caddy`` / ``caddy.exe`` extracted from it. To bump Caddy,
+    update ``version`` and both hashes for every platform: download each
+    archive, check ``sha256`` against the upstream checksums, extract the
+    binary and hash it for ``binary_sha256``.
+    """
     lock_path = path or (_repo_root() / LOCKFILE_RELATIVE)
     if not lock_path.is_file():
         raise FileNotFoundError(f"caddy.lock not found at {lock_path}")
@@ -41,10 +50,16 @@ def load_lockfile(path: Path | None = None) -> dict:
         raise ValueError("caddy.lock 'platforms' must be a non-empty object")
 
     for plat, info in data["platforms"].items():
-        for key in ("ext", "sha256"):
+        for key in ("ext", "sha256", "binary_sha256"):
             if key not in info:
                 raise ValueError(
                     f"caddy.lock platforms[{plat!r}] missing {key!r}"
+                )
+        for key in ("sha256", "binary_sha256"):
+            if not _SHA256_RE.fullmatch(str(info[key])):
+                raise ValueError(
+                    f"caddy.lock platforms[{plat!r}] {key!r} must be 64 "
+                    "hex characters"
                 )
     return data
 

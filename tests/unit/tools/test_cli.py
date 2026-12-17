@@ -31,16 +31,19 @@ VALID_LOCK = {
             "release_platform": "linux_amd64",
             "ext": ".tar.gz",
             "sha256": "a" * 64,
+            "binary_sha256": "a" * 64,
         },
         "linux-arm64": {
             "release_platform": "linux_arm64",
             "ext": ".tar.gz",
             "sha256": "b" * 64,
+            "binary_sha256": "b" * 64,
         },
         "windows-amd64": {
             "release_platform": "windows_amd64",
             "ext": ".zip",
             "sha256": "c" * 64,
+            "binary_sha256": "c" * 64,
         },
     },
 }
