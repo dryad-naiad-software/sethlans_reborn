@@ -195,6 +195,18 @@ class TestInstallBinary:
         archive = build_targz(tmp_path, {"caddy": b"binary bytes"})
         target = tmp_path / "target" / "caddy"
         work = tmp_path / "work"
-        result = dl_mod.install_binary(archive, target, work)
+        result = dl_mod.install_binary(
+            archive, target, work, sha256(b"binary bytes"),
+        )
         assert result == target
         assert target.read_bytes() == b"binary bytes"
+
+    def test_refuses_binary_that_does_not_match_pin(self, tmp_path):
+        """#534: a mismatching extracted binary is never copied."""
+        archive = build_targz(tmp_path, {"caddy": b"binary bytes"})
+        target = tmp_path / "target" / "caddy"
+        with pytest.raises(IntegrityError, match="SHA-256 mismatch"):
+            dl_mod.install_binary(
+                archive, target, tmp_path / "work", "0" * 64,
+            )
+        assert not target.exists()

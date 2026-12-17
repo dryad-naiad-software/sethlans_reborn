@@ -112,6 +112,7 @@ def _fetch_for_platform(
 
     fetch_and_install(
         url, info["sha256"], target_binary,
+        expected_binary_sha256=info["binary_sha256"],
         signature_url=signature_url,
     )
 

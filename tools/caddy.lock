@@ -5,27 +5,32 @@
     "linux-amd64": {
       "release_platform": "linux_amd64",
       "ext": ".tar.gz",
-      "sha256": "a7e8306c54138cf88e371c5ec0caf7baf142ecc1d60a30897dfb67d65d3748c8"
+      "sha256": "a7e8306c54138cf88e371c5ec0caf7baf142ecc1d60a30897dfb67d65d3748c8",
+      "binary_sha256": "d3491373b2d78e4eaa3f498b42852d399d404b0df3f274bbee66d62c12084be0"
     },
     "linux-arm64": {
       "release_platform": "linux_arm64",
       "ext": ".tar.gz",
-      "sha256": "93a3eb31883d678c6590c6d823eb6bb9f7a3af66dcd9d53df3eb2c7528b2af05"
+      "sha256": "93a3eb31883d678c6590c6d823eb6bb9f7a3af66dcd9d53df3eb2c7528b2af05",
+      "binary_sha256": "9820dc7de90fa6c044c5a98b50dfc63460d006d47532b78a6f7b00bfad674f3d"
     },
     "darwin-amd64": {
       "release_platform": "mac_amd64",
       "ext": ".tar.gz",
-      "sha256": "d566885bfed36198f980fdefa63aabdb18f1e3264a0e3121ad9f028de851f311"
+      "sha256": "d566885bfed36198f980fdefa63aabdb18f1e3264a0e3121ad9f028de851f311",
+      "binary_sha256": "264a53af81908f916fb4c199bad4396dcf93c833b18b7db5a62f4c6c429226f1"
     },
     "darwin-arm64": {
       "release_platform": "mac_arm64",
       "ext": ".tar.gz",
-      "sha256": "8445900771cb8455d1dee729486d692c6a60519bb682322270b32d1d602d37dc"
+      "sha256": "8445900771cb8455d1dee729486d692c6a60519bb682322270b32d1d602d37dc",
+      "binary_sha256": "a9cd89dbf68227293b15f1a902473572dd601ca065a8b4e7bcb90407a84c25c6"
     },
     "windows-amd64": {
       "release_platform": "windows_amd64",
       "ext": ".zip",
-      "sha256": "2631fbe1c4f6fb08783ed6dc6ac238d6655b4c923abe2bce1433dbd7fd079630"
+      "sha256": "2631fbe1c4f6fb08783ed6dc6ac238d6655b4c923abe2bce1433dbd7fd079630",
+      "binary_sha256": "1b0ad44998d673252bae082e3010ae455a511c528e61c90cd8cd778236c20c17"
     }
   }
 }

@@ -30,11 +30,13 @@ VALID_LOCK = {
             "release_platform": "linux_amd64",
             "ext": ".tar.gz",
             "sha256": "a" * 64,
+            "binary_sha256": "c" * 64,
         },
         "windows-amd64": {
             "release_platform": "windows_amd64",
             "ext": ".zip",
             "sha256": "b" * 64,
+            "binary_sha256": "d" * 64,
         },
     },
 }
@@ -63,7 +65,9 @@ class TestLoadLockfile:
         data = lock_mod.load_lockfile(None)
         assert "version" in data
         assert "platforms" in data
-        assert "linux-amd64" in data["platforms"]
+        assert {"linux-amd64", "windows-amd64", "darwin-arm64"} <= set(
+            data["platforms"]
+        )
 
     def test_missing_file_raises_file_not_found(self, tmp_path):
         missing = tmp_path / "does-not-exist.lock"
@@ -120,6 +124,23 @@ class TestLoadLockfile:
         del bad["platforms"]["linux-amd64"]["sha256"]
         path = _write_lock(tmp_path, bad)
         with pytest.raises(ValueError, match="'sha256'"):
+            lock_mod.load_lockfile(path)
+
+    def test_platform_entry_missing_binary_sha256_raises(self, tmp_path):
+        """#534: every entry pins the extracted binary; none is optional."""
+        bad = json.loads(json.dumps(VALID_LOCK))
+        del bad["platforms"]["linux-amd64"]["binary_sha256"]
+        path = _write_lock(tmp_path, bad)
+        with pytest.raises(ValueError, match="'binary_sha256'"):
+            lock_mod.load_lockfile(path)
+
+    @pytest.mark.parametrize("key", ["sha256", "binary_sha256"])
+    @pytest.mark.parametrize("value", ["a" * 63, "g" * 64])
+    def test_platform_hash_must_be_64_hex(self, tmp_path, key, value):
+        bad = json.loads(json.dumps(VALID_LOCK))
+        bad["platforms"]["linux-amd64"][key] = value
+        path = _write_lock(tmp_path, bad)
+        with pytest.raises(ValueError, match="64 hex"):
             lock_mod.load_lockfile(path)
 
 
