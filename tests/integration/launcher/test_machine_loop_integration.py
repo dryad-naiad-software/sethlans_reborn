@@ -77,7 +77,9 @@ class TestMachineLoopIntegration:
 
         running = loop_run.wait_state("RUNNING")
 
-        assert running == {"state": "RUNNING", "port": loop_run.public_port, "reason": None}
+        # Start at login is skipped from source (not a frozen build), so both of its keys are null.
+        assert running == {"state": "RUNNING", "port": loop_run.public_port, "reason": None,
+                           "start_at_login": None, "start_at_login_note": None}
         health = loop_run.https("GET", "/api/health/")
         assert health.status == 200 and health.json()["mode"] == "normal", health.raw
         assert _login(loop_run) == 200
