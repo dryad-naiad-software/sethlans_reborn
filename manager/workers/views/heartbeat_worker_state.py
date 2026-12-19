@@ -38,6 +38,7 @@ from ..services.worker_alerts import raise_worker_alert
 from ..services.worker_names import name_key
 from ..worker_states import eligible_q
 from .heartbeat_benchmark import apply_benchmark_sig
+from .heartbeat_validators import validate_software_version
 
 logger = logging.getLogger(__name__)
 
@@ -93,7 +94,8 @@ def apply_reported_state(worker, data, registration=False):
     hold = data.get('hold')
     worker.hold = hold if isinstance(hold, str) and hold in _HOLDS else None
     worker.hostname = data['hostname']
-    return ['hold', 'hostname', *apply_benchmark_sig(worker, data, registration)]
+    worker.software_version = validate_software_version(data.get('software_version'))
+    return ['hold', 'hostname', 'software_version', *apply_benchmark_sig(worker, data, registration)]
 
 
 def clear_offline(worker):

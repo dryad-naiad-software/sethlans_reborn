@@ -53,6 +53,10 @@ export interface Worker {
   ui_url: string | null;
   last_heartbeat: string;
   has_token: boolean;
+  /** The worker's Sethlans version; '' when unknown. */
+  software_version: string;
+  /** Compared with the manager's version (FR-VC-4). */
+  version_status: 'same' | 'different' | 'unknown';
   /** Self-reported graphics card report; `null` until the worker sent one. */
   card_status: CardStatus | null;
   /** Alert ids an admin dismissed that the worker still reports. */

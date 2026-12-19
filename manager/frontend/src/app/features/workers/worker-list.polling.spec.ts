@@ -12,6 +12,7 @@ import { WorkerCardsComponent } from './worker-cards.component';
 import { WorkerCardAlertsComponent } from './worker-card-alerts.component';
 import { STALE_TEXT, WorkerCardChoiceFormComponent } from './worker-card-choice-form.component';
 import { AuthService } from '../../core/services/auth.service';
+import { ManagerVersionService } from '../../core/services/manager-version.service';
 import { WorkerService, Worker } from '../../core/services/worker.service';
 import { DismissCardAlertResponse } from '../../core/services/worker-cards.model';
 import { makeAlert, makeCard, makeRequest, makeStatus, makeWorker } from './worker-cards.fixtures';
@@ -32,6 +33,7 @@ describe('WorkerListComponent polling', () => {
       imports: [WorkerListComponent, NoopAnimationsModule],
       providers: [
         { provide: WorkerService, useValue: service },
+        { provide: ManagerVersionService, useValue: { version: () => of('0.2.0') } },
         { provide: ManagerSummaryService, useValue: { get: () => NEVER } },
         { provide: AuthService, useValue: { user: { username: 'admin', is_staff: true } } },
       ],

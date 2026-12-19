@@ -128,6 +128,13 @@ if not _BMW27_LICENSE.is_file():
     raise SystemExit(f"Licence notice missing: {_BMW27_LICENSE}")
 datas.append((str(_BMW27_LICENSE), 'licenses'))
 
+# Issue #539 / FR-VC-2: the repo-root VERSION file, read by shared.version.get_version() at
+# sys._MEIPASS / 'VERSION' when frozen, so the worker can report its version in the heartbeat.
+_VERSION_SRC = PROJECT_ROOT / 'VERSION'
+if not _VERSION_SRC.is_file():
+    raise SystemExit(f"VERSION file not found at {_VERSION_SRC}")
+datas.append((str(_VERSION_SRC), '.'))
+
 # Unreal foundation FR-UE-20: the scripts UE's embedded Python runs (prep,
 # warm-up, and the preset facts, shot helpers and duplicate edits the prep
 # loads by file path). They import ``unreal``, so they are data, never
