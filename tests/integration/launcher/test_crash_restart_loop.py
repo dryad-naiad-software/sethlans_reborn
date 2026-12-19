@@ -2,14 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Crash restart through the whole loop (FR-CR-2 to FR-CR-8): ``machine_loop.run_loop`` with the real
-``starting``, ``running``, ``running_children`` and ``failed``, fake child processes and a fake clock.
-
-Only what lies outside the launcher is replaced: the two child programs (a :class:`FakeProc` each, spawned
-on request), the health probe, Caddy, the tray's markers and the state file the tray reads. Time is a
-number the loop's own wait advances by half a second per pass, so a run of minutes takes milliseconds
-and nothing sleeps. A script runs at the end of each pass (``World.on_tick``) and plays the part of the
-outside world: a child crashing, a tray click.
+Crash restart through the whole loop (FR-CR-2 to FR-CR-8): ``machine_loop.run_loop`` with fake child
+processes and a fake clock (``_crash_world.World``).
 """
 from __future__ import annotations
 
@@ -17,89 +11,10 @@ import itertools
 
 import pytest
 
-from launcher import caddy_wiring, components, health_probe, machine_loop, setup_state, supervision
 from launcher import loop_decisions as ld
-from launcher.loop_context import LoopContext
-from shared import settings_file
-from tests.unit.launcher._loop_fakes import FakeProc, make_ctx
+from tests.integration.launcher._crash_world import START
 
 PAUSED_REASON = "The worker kept stopping; restarts are paused"
-START = 1000.0
-TICK = 0.5
-
-
-class World:
-    """The fake outside world of one loop run (module doc)."""
-
-    def __init__(self, mocker, tmp_path, mode):
-        self.mode = mode
-        self.now = START
-        self.tick = 0
-        self.spawned = {"manager": [], "worker": []}
-        self.spawn_times = {"manager": [], "worker": []}
-        self.written = []  # (state, reason) for the tray, in order
-        self.markers = {}  # tick -> (quit, reset, restart) read on that pass
-        self.on_tick = lambda world: None
-        self.worker_obeys = True
-        self.setup_calls = []
-        self.stop_caddy = mocker.patch.object(caddy_wiring, "stop_caddy")
-        mocker.patch.object(caddy_wiring, "configured_public_port", return_value=8080)
-        mocker.patch.object(caddy_wiring, "start_or_retarget")
-        mocker.patch.object(caddy_wiring, "loopback_ports", return_value=(1, 8090, 8088))
-        mocker.patch.object(health_probe, "probe_health_once", return_value=True)
-        mocker.patch.object(health_probe, "wait_for_health", return_value=True)
-        mocker.patch.object(settings_file, "setup_finished", return_value=mode)
-        mocker.patch.object(setup_state, "write_launcher_state",
-                            side_effect=lambda state, port=None, reason=None: self.written.append((state, reason)))
-        mocker.patch.object(setup_state, "delete_token")
-        mocker.patch.object(setup_state, "clear_last_failure")
-        mocker.patch.object(components, "start_manager", side_effect=lambda log: self._spawn("manager", True))
-        mocker.patch.object(components, "start_worker", side_effect=lambda log: self._spawn("worker", self.worker_obeys))
-        mocker.patch.object(supervision, "wait_or_quit", side_effect=self._wait)
-        mocker.patch.object(LoopContext, "consume_markers", lambda ctx: self.markers.pop(self.tick, (None, None, None)))
-        self.ctx = make_ctx(tmp_path, clock=lambda: self.now, no_browser=True)
-
-    def _spawn(self, name, obeys):
-        proc = FakeProc(pid=100 * len(self.spawned["worker"] + self.spawned["manager"]) + 1, obeys=obeys)
-        self.spawned[name].append(proc)
-        self.spawn_times[name].append(self.now)
-        return proc
-
-    def _wait(self, timeout):
-        self.now += timeout
-        self.tick += 1
-        self.on_tick(self)
-        return supervision.quit_requested()
-
-    def states(self):
-        return [state for state, _ in self.written]
-
-    def reasons(self, state):
-        return [reason for s, reason in self.written if s == state]
-
-    def quit(self):
-        supervision.request_quit(supervision.QUIT_ALL)
-
-    def setup(self, ctx, decision):
-        """The SETUP step: record what the loop hands over, then end the run."""
-        self.setup_calls.append((self.tick, ctx.manager, ctx.worker, decision))
-        self.quit()
-        return decision
-
-    def run(self) -> int:
-        return machine_loop.run_loop(self.ctx, self.setup)
-
-
-@pytest.fixture(autouse=True)
-def _clean_quit_state():
-    supervision._reset_quit_requested_for_tests()
-    yield
-    supervision._reset_quit_requested_for_tests()
-
-
-@pytest.fixture
-def world(mocker, tmp_path):
-    return lambda mode: World(mocker, tmp_path, mode)
 
 
 def _crash_every_new_worker(world):
@@ -179,7 +94,7 @@ def test_a_quit_while_a_restart_waits_starts_nothing(world, target):
     worker running and the launcher in RUNNING."""
     w = world("manager_worker")
     crashed = "manager" if target == "manager" else "worker"
-    w.markers[8] = (target, None, None)  # the crash is seen at tick 2, its restart is due at tick 12
+    w.markers[8] = (target, None, None, None)  # the crash is seen at tick 2, its restart is due at tick 12
     worker_stopped = []
 
     def on_tick(world_):
@@ -199,16 +114,18 @@ def test_a_quit_while_a_restart_waits_starts_nothing(world, target):
         assert w.tick == 200 and worker_stopped == [False] and "FAILED" not in w.states()
 
 
-def test_restart_from_failed_starts_everything_again_with_a_clean_slate(world):
-    """FR-CR-8, FR-CR-2: a Restart marker in FAILED (here the manager's, taken as all) runs STARTING
-    again; the stop list is forgotten, so the new worker starts RUNNING with no reason."""
+@pytest.mark.parametrize("marker", [(None, None, "manager", None), (None, None, None, "worker")],
+                         ids=["restart-manager", "restart-worker"])
+def test_restart_from_failed_starts_everything_again_with_a_clean_slate(world, marker):
+    """FR-CR-8, FR-CR-2: either Restart marker in FAILED (Restart Manager's or Restart Worker's, taken as
+    all) runs STARTING again; the stop list is forgotten, so the new worker starts RUNNING with no reason."""
     w = world("worker")
     restarted = []
 
     def on_tick(world_):
         if not restarted and world_.states()[-1:] == ["FAILED"]:
             restarted.append(world_.tick)
-            world_.markers[world_.tick + 1] = (None, None, "manager")
+            world_.markers[world_.tick + 1] = marker
         elif restarted and world_.states()[-1:] == ["RUNNING"]:
             world_.quit()
         elif not restarted:

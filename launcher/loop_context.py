@@ -111,7 +111,7 @@ class LoopContext:
         self.markers_since = _dt.datetime.now(_dt.timezone.utc)
 
     def consume_markers(self) -> tuple:
-        """``(quit, reset, restart)`` targets from the tray's markers."""
+        """``(quit, reset, restart, restart_worker)`` targets from the tray's markers."""
         return tray_ipc.consume_all_markers(self.settings_dir, self.secret, self.tray_pid, self.markers_since)
 
     def second_quit_check(self) -> bool:

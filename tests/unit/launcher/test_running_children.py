@@ -26,6 +26,7 @@ class Clock:
 def parts(mocker):
     m = mocker.MagicMock()
     m.clock = Clock()
+    mocker.patch.object(rc.front_door, "step")  # the front door has its own tests
     m.probe = mocker.patch.object(rc.health_probe, "probe_health_once", return_value=False)
     m.state = mocker.patch.object(rc, "setup_state")
     m.start_manager = mocker.patch.object(rc.components, "start_manager", side_effect=lambda log: FakeProc(pid=11))

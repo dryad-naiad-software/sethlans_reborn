@@ -20,12 +20,12 @@ from tests.unit.shared.tray.conftest import action, texts  # noqa: E402
 
 
 @pytest.mark.parametrize(("worker_only", "expected"), [
-    (True, ["[Worker] Idle", "---", "Open Sethlans Status", "View Logs", "Reset setup...",
-            "About Sethlans", "Quit Sethlans"]),
-    (False, ["[Worker] Idle", "---", "Open Sethlans Status", "Quit Sethlans"]),
+    (True, ["[Worker] Idle", "---", "Open Sethlans Status", "Restart Worker", "View Logs",
+            "Reset setup...", "About Sethlans", "Quit Sethlans"]),
+    (False, ["[Worker] Idle", "---", "Open Sethlans Status", "Restart Worker", "Quit Sethlans"]),
 ])
 def test_worker_menu_items(qapp, settings_dir, worker_only, expected):
-    """FR-LN-4: the worker-only menu gets View Logs and Reset setup...; next to the
+    """FR-LN-4, FR-CR-8: both menus get Restart Worker; the worker-only menu gets View Logs and Reset setup...; next to the
     manager section they are the manager section's."""
     section = WorkerSection(settings_dir, threading.Event(), worker_only=worker_only)
     menu = section.build_qmenu()
@@ -62,3 +62,17 @@ def test_reset_opens_the_confirm_dialog(qapp, settings_dir, mocker):
     menu = section.build_qmenu()
     action(menu, "Reset setup...").trigger()
     ask.assert_called_once_with(settings_dir, None)
+
+
+def test_restart_worker_writes_its_own_marker_and_greys_out(qapp, settings_dir, monkeypatch):
+    """FR-CR-8: Restart Worker writes the worker's own marker (not the manager's) and is greyed out
+    while it waits for the launcher."""
+    monkeypatch.setenv(ipc.ENV_SECRET, "s")
+    section = WorkerSection(settings_dir, threading.Event())
+    menu = section.build_qmenu()
+    action(menu, "Restart Worker").trigger()
+    payload = json.loads((settings_dir / ipc.MARKER_RESTART_WORKER).read_text(encoding="utf-8"))
+    assert (payload["action"], payload["target"], (settings_dir / ipc.MARKER_RESTART).exists()) == (
+        "restart_worker", "worker", False)
+    section.refresh()
+    assert not action(menu, "Restart Worker").isEnabled()

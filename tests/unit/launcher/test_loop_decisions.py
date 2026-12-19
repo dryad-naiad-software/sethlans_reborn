@@ -84,8 +84,11 @@ def test_should_open_browser(entering, setup_kind, headless, no_browser, expecte
     pytest.param(("all", "all", "manager"), (ld.IPC_QUIT, "all"), id="quit-beats-all"),
     pytest.param((None, "all", "manager"), (ld.IPC_RESET, "all"), id="reset-beats-restart"),
     pytest.param((None, None, "manager"), (ld.IPC_RESTART, "manager"), id="restart-alone"),
+    pytest.param((None, None, None, "worker"), (ld.IPC_RESTART_WORKER, "worker"), id="restart-worker-alone"),
+    pytest.param((None, None, "manager", "worker"), (ld.IPC_RESTART, "manager"), id="restart-manager-first"),
+    pytest.param(("all", None, "manager", "worker"), (ld.IPC_QUIT, "all"), id="quit-beats-both-restarts"),
     pytest.param((None, None, None), None, id="nothing"),
 ])
 def test_ipc_precedence(pending, expected):
-    """Running state (running.py): quit beats reset, which beats restart."""
+    """FR-CR-8: quit beats reset, which beats a restart; one winner (FAILED takes any restart as all)."""
     assert ld.ipc_precedence(*pending) == expected

@@ -34,7 +34,9 @@ on the answer.
   ``RUNNING`` after an unattended setup only (the setup page already
   goes to ``/login/`` after a browser setup). Never when headless or
   ``--no-browser``.
-* :func:`ipc_precedence`: quit beats reset, which beats restart.
+* :func:`ipc_precedence`: quit beats reset, which beats Restart Manager, which beats Restart Worker. It
+  names one winner (``FAILED`` takes any restart as ``all``); in ``RUNNING`` the loop reads the markers itself
+  and carries out both restarts.
 """
 from __future__ import annotations
 
@@ -60,6 +62,7 @@ SETUP_UNATTENDED = "unattended"  # --setup-file (launcher.unattended)
 IPC_QUIT = "quit"
 IPC_RESET = "reset"
 IPC_RESTART = "restart"
+IPC_RESTART_WORKER = "restart_worker"
 
 
 @dataclass(frozen=True)
@@ -122,9 +125,11 @@ def should_open_browser(entering: str, *, setup_kind: Optional[str], headless: b
 
 def ipc_precedence(
     quit_target: Optional[str], reset_target: Optional[str], restart_target: Optional[str],
+    restart_worker_target: Optional[str] = None,
 ) -> Optional[tuple]:
     """``(action, target)`` of the tray request that wins, or ``None``."""
-    for action, target in ((IPC_QUIT, quit_target), (IPC_RESET, reset_target), (IPC_RESTART, restart_target)):
+    for action, target in ((IPC_QUIT, quit_target), (IPC_RESET, reset_target), (IPC_RESTART, restart_target),
+                           (IPC_RESTART_WORKER, restart_worker_target)):
         if target is not None:
             return action, target
     return None

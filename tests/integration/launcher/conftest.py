@@ -8,12 +8,15 @@ Fixtures for the launcher integration tests.
 (``_loop_harness.LoopRun``); it is stopped, and every child it started
 ended, at teardown. It needs the pinned Caddy binary and skips without it.
 ``data_root`` and ``manager_process`` are the setup-mode tests' fixtures.
+``world`` builds the fake outside world of a loop run (``_crash_world.World``).
 """
 import pytest
 
+from launcher import supervision
 from tests.integration.manager.setup_mode.caddy_front import caddy_binary_or_skip
 from tests.integration.manager.setup_mode.conftest import data_root, manager_process  # noqa: F401 - shared fixtures
 
+from ._crash_world import World
 from ._loop_harness import LoopRun
 
 
@@ -23,3 +26,16 @@ def loop_run(tmp_path, monkeypatch):
     run = LoopRun(tmp_path, monkeypatch)
     yield run
     run.stop()
+
+
+@pytest.fixture
+def _clean_quit_state():
+    supervision._reset_quit_requested_for_tests()
+    yield
+    supervision._reset_quit_requested_for_tests()
+    supervision.take_caddy_supervisor()
+
+
+@pytest.fixture
+def world(mocker, tmp_path, _clean_quit_state):
+    return lambda mode: World(mocker, tmp_path, mode)

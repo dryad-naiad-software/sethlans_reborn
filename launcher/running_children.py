@@ -17,6 +17,7 @@ The running loop's children, one pass at a time (FR-CR-3, FR-CR-4, FR-CR-5, FR-C
   unexpected stop;
 * a ``STOPPING`` child that is gone takes its next state; one that is
   still there is killed once ``kill_at`` passed;
+* the front door (Caddy) is restarted when its supervisor gave up (``front_door``);
 * a ``PENDING`` start that is due spawns the process, unless a quit is
   pending (the quit target is read again just before the spawn) or no
   start may happen (the manager ended with 12, see below). A spawn error
@@ -37,7 +38,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from launcher import caddy_wiring, cascade, components, health_probe, setup_state, supervision
+from launcher import caddy_wiring, cascade, components, front_door, health_probe, setup_state, supervision
 from launcher import component_state as cs
 from launcher import loop_decisions as ld
 from launcher import restart_policy as rp
@@ -273,6 +274,7 @@ def step(ctx: LoopContext) -> Optional[ld.Decision]:
     if states.setup_reason is not None:
         decision = _after_manager_exit_12(ctx, now)
     else:
+        front_door.step(ctx, now)
         for name in PROCESSES:
             if states.start_due(name, now):
                 _spawn(ctx, name, now)

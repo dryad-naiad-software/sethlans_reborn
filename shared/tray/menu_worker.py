@@ -6,7 +6,7 @@
 
     [Worker] Idle
     ---
-    Open Sethlans Status
+    Open Sethlans Status / Restart Worker
     View Logs / Reset setup... / About Sethlans     (worker-only mode)
     Quit Sethlans
 
@@ -67,6 +67,7 @@ class WorkerSection:
         # QAction references held so refresh() can mutate them.
         self._menu: Optional[QMenu] = None
         self._act_header: Optional[QAction] = None
+        self._act_restart: Optional[QAction] = None
         self._act_reset: Optional[QAction] = None
         self._act_quit: Optional[QAction] = None
 
@@ -77,6 +78,12 @@ class WorkerSection:
     # ---- click callbacks (no-arg; QAction.triggered signal) ----
     def on_open_worker_status(self) -> None:
         webbrowser.open(f"https://{self.host}:{self.port}/")
+
+    def on_restart_worker(self) -> None:
+        try:
+            ipc.request_restart_worker(self.data_dir)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("request_restart_worker failed: %s", exc)
 
     def on_view_logs(self) -> None:
         open_launcher_logs(self.data_dir)
@@ -101,6 +108,7 @@ class WorkerSection:
         self._act_header = add_label(menu, "")
         menu.addSeparator()
         add_action(menu, "Open Sethlans Status", self.on_open_worker_status)
+        self._act_restart = add_action(menu, "Restart Worker", self.on_restart_worker)
         self._act_reset = None
         if self.worker_only:
             add_action(menu, VIEW_LOGS_LABEL, self.on_view_logs)
@@ -112,10 +120,11 @@ class WorkerSection:
         return menu
 
     def refresh(self, snapshot=None) -> None:
-        """Header text, and Reset / Quit greyed out while in flight."""
+        """Header text, and Restart / Reset / Quit greyed out while in flight."""
         del snapshot
         if self._menu is None:
             return
         self._act_header.setText(self.header_text())
+        set_enabled(self._act_restart, not ipc.marker_exists(self.data_dir, ipc.MARKER_RESTART_WORKER))
         set_enabled(self._act_reset, not ipc.marker_exists(self.data_dir, ipc.MARKER_RESET))
         set_enabled(self._act_quit, not ipc.marker_exists(self.data_dir, ipc.MARKER_QUIT))

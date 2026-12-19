@@ -139,6 +139,67 @@ def test_restart_manager_goes_to_the_children_without_waiting(parts, tmp_path):
     assert parts.step.call_count == 1  # the same pass goes on to the children
 
 
+def test_restart_manager_also_restarts_the_front_door(parts, tmp_path, mocker):
+    """FR-CR-8: Restart Manager restarts the manager and gives the front door its restart too."""
+    front = mocker.patch.object(running.front_door, "restart")
+    parts.markers.side_effect = [(None, None, "manager", None), (None, None, None, None)]
+    ctx = _ctx(tmp_path)
+
+    with pytest.raises(QuitRequested):
+        running.run(ctx)
+
+    front.assert_called_once()
+    assert front.call_args.args[0] is ctx
+
+
+@pytest.mark.parametrize(("mode", "restarted"), [("manager_worker", True), ("manager", False)])
+def test_restart_worker_restarts_only_the_worker(parts, tmp_path, mocker, mode, restarted):
+    """FR-CR-8: a Restart Worker marker restarts the worker alone (not the manager or the front door); a
+    mode with no worker restarts nothing."""
+    front = mocker.patch.object(running.front_door, "restart")
+    parts.markers.side_effect = [(None, None, None, "worker"), (None, None, None, None)]
+    ctx = _ctx(tmp_path)
+    ctx.mode = mode
+
+    with pytest.raises(QuitRequested):
+        running.run(ctx)
+
+    assert [call.args[1] for call in parts.restart.call_args_list] == (["worker"] if restarted else [])
+    front.assert_not_called()
+
+
+def test_both_restart_markers_in_one_pass_are_the_two_single_restarts(parts, tmp_path, mocker):
+    """FR-CR-8: Restart Manager and Restart Worker together restart the manager (with its front door)
+    and then the worker; the Restart-all cascade is never used in RUNNING."""
+    front = mocker.patch.object(running.front_door, "restart")
+    parts.markers.side_effect = [(None, None, "manager", "worker"), (None, None, None, None)]
+
+    with pytest.raises(QuitRequested):
+        running.run(_ctx(tmp_path))
+
+    assert [call.args[1] for call in parts.restart.call_args_list] == ["manager", "worker"]
+    front.assert_called_once()
+    parts.restart_all.assert_not_called()
+
+
+def test_a_restart_worker_with_quit_manager_runs_after_it_and_is_logged_when_beaten(parts, tmp_path, caplog):
+    """FR-CR-8: Quit Manager that keeps the worker, then the worker restart; a full Quit beats the worker
+    restart and the drop is logged at info."""
+    caplog.set_level("INFO")
+    parts.markers.side_effect = [("manager", None, None, "worker"), (None, None, None, None)]
+    with pytest.raises(QuitRequested):  # the fixture's later full quit ends the run
+        running.run(_ctx(tmp_path))
+    assert [call.args[1] for call in parts.restart.call_args_list] == ["worker"]
+
+    parts.restart.reset_mock()
+    supervision._reset_quit_requested_for_tests()
+    parts.markers.side_effect = [("all", None, None, "worker")]
+    with pytest.raises(QuitRequested):
+        running.run(_ctx(tmp_path))
+    parts.restart.assert_not_called()
+    assert any("restart_worker" in r.getMessage() and "dropped" in r.getMessage() for r in caplog.records)
+
+
 def test_restart_in_worker_mode_has_no_manager_to_restart(parts, tmp_path):
     """FR-LN-1: a manager restart in worker mode restarts nothing."""
     parts.markers.side_effect = [(None, None, "manager"), (None, None, None)]

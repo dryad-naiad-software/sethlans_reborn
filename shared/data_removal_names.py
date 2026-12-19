@@ -18,7 +18,8 @@ from typing import Tuple
 
 from shared.data_folder import COMPONENTS, MARKER_NAME
 from shared.data_folder_rules import is_link
-from shared.launcher_names import LAUNCHER_LOCK_NAME, LAUNCHER_STATE_NAME, MARKER_QUIT, MARKER_RESET, MARKER_RESTART
+from shared.launcher_names import (LAUNCHER_LOCK_NAME, LAUNCHER_STATE_NAME, MARKER_QUIT, MARKER_RESET, MARKER_RESTART,
+                                   MARKER_RESTART_WORKER)
 from shared.settings_file import SETTINGS_FILENAME, SETUP_SUBDIR, SETUP_TOKEN_NAME, lock_path
 from shared.setup_leftovers import settings_leftover_names
 
@@ -30,7 +31,7 @@ __all__ = ["COMPONENTS", "MARKER_NAME", "LOGS_SUBDIR", "has_settings_sign", "pla
 def settings_names() -> Tuple[str, ...]:
     """The names removed from the settings folder, in removal order."""
     names = [SETTINGS_FILENAME, lock_path(Path(SETTINGS_FILENAME)).name, LAUNCHER_LOCK_NAME,
-             SETUP_SUBDIR, LOGS_SUBDIR, *COMPONENTS, MARKER_RESTART, MARKER_QUIT, MARKER_RESET,
+             SETUP_SUBDIR, LOGS_SUBDIR, *COMPONENTS, MARKER_RESTART, MARKER_RESTART_WORKER, MARKER_QUIT, MARKER_RESET,
              *settings_leftover_names()]
     return tuple(dict.fromkeys(names))
 

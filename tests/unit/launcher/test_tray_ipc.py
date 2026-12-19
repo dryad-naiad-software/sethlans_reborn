@@ -17,6 +17,7 @@ from launcher.tray_ipc import (
     MARKER_QUIT,
     MARKER_RESET,
     MARKER_RESTART,
+    MARKER_RESTART_WORKER,
     consume_all_markers,
     generate_secret,
     read_and_validate_marker,
@@ -52,11 +53,11 @@ class TestGenerateSecret:
 class TestSweepStaleMarkers:
 
     def test_deletes_existing_markers(self, tmp_path):
-        """FR-20e; FR-RS-1: the reset marker is swept too."""
-        for name in (MARKER_QUIT, MARKER_RESTART, MARKER_RESET):
+        """FR-20e; FR-RS-1, FR-CR-8: the reset and Restart Worker markers are swept too."""
+        for name in (MARKER_QUIT, MARKER_RESTART, MARKER_RESET, MARKER_RESTART_WORKER):
             (tmp_path / name).write_text("x", encoding="utf-8")
         sweep_stale_markers(tmp_path)
-        for name in (MARKER_QUIT, MARKER_RESTART, MARKER_RESET):
+        for name in (MARKER_QUIT, MARKER_RESTART, MARKER_RESET, MARKER_RESTART_WORKER):
             assert not (tmp_path / name).exists()
 
     def test_no_files_is_noop(self, tmp_path):
@@ -125,6 +126,8 @@ def _iso(seconds_from_now: float) -> str:
 
 @pytest.mark.parametrize("name, fields, accepted", [
     pytest.param(MARKER_RESET, {"target": "all"}, True, id="reset-ok"),
+    pytest.param(MARKER_RESTART_WORKER, {"target": "worker", "action": "restart_worker"}, True, id="worker-ok"),
+    pytest.param(MARKER_RESTART_WORKER, {"target": "all", "action": "restart_worker"}, False, id="worker-target"),
     pytest.param(MARKER_RESET, {"target": "all", "action": "quit"}, False, id="quit-payload-renamed-to-reset"),
     pytest.param(MARKER_RESTART, {"target": "manager", "action": "reset"}, False, id="reset-payload-as-restart"),
     pytest.param(MARKER_QUIT, {"target": "all", "action": None}, False, id="no-action"),
@@ -163,15 +166,16 @@ def test_the_trays_markers_still_validate(monkeypatch, tmp_path, write, name, ta
     assert read_and_validate_marker(tmp_path / name, _SECRET, os.getpid()) == target
 
 
-def test_consume_all_markers_reads_and_deletes_all_three(tmp_path):
-    """FR-RS-1: quit, reset and restart are each validated and
+def test_consume_all_markers_reads_and_deletes_all_four(tmp_path):
+    """FR-RS-1, FR-CR-8: quit, reset and both restarts are each validated and
     deleted; an invalid one reads as None (the loop applies the precedence)."""
     _write_marker_raw(tmp_path / MARKER_QUIT, secret="wrong-secret-xxxxxxxxxxxxxxxxxxxxxxxxx", target="all")
     _write_marker_raw(tmp_path / MARKER_RESET, target="all")
     _write_marker_raw(tmp_path / MARKER_RESTART, target="manager")
+    _write_marker_raw(tmp_path / MARKER_RESTART_WORKER, target="worker")
 
-    assert consume_all_markers(tmp_path, _SECRET, _TRAY_PID) == (None, "all", "manager")
-    for name in (MARKER_QUIT, MARKER_RESET, MARKER_RESTART):
+    assert consume_all_markers(tmp_path, _SECRET, _TRAY_PID) == (None, "all", "manager", "worker")
+    for name in (MARKER_QUIT, MARKER_RESET, MARKER_RESTART, MARKER_RESTART_WORKER):
         assert not (tmp_path / name).exists()
 
 
@@ -242,6 +246,6 @@ def test_requests_made_before_the_state_began_are_dropped(tmp_path):
     earlier = _iso(-5)
     for name, target in ((MARKER_QUIT, "all"), (MARKER_RESET, "all"), (MARKER_RESTART, "manager")):
         _write_marker_raw(tmp_path / name, target=target, requested_at=earlier)
-    assert consume_all_markers(tmp_path, _SECRET, _TRAY_PID, not_before=cutoff) == ("all", None, None)
+    assert consume_all_markers(tmp_path, _SECRET, _TRAY_PID, not_before=cutoff) == ("all", None, None, None)
     _write_marker_raw(tmp_path / MARKER_RESET, target="all", requested_at=_iso(1))
-    assert consume_all_markers(tmp_path, _SECRET, _TRAY_PID, not_before=cutoff) == (None, "all", None)
+    assert consume_all_markers(tmp_path, _SECRET, _TRAY_PID, not_before=cutoff) == (None, "all", None, None)
