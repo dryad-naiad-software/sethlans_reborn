@@ -13,8 +13,14 @@ These tests pin that each check passes a good answer and names a bad one.
 import datetime
 import json
 import pathlib
+from types import SimpleNamespace
 
 import pytest
+
+from sethlans_worker_agent import config_compute, config_store, unreal_switch
+from sethlans_worker_agent.setup_cli import cards_cmd
+from sethlans_worker_agent.web_ui import auth
+from tests.unit.worker._card_choice import inv, xt_03
 
 import _setup_smoke_checks as checks
 import setup_smoke
@@ -40,7 +46,7 @@ GOOD_CARDS = {
     "saved": {"compute": "cpu", "cards": [], "combine": False, "env_override": False,
               "config_read_failed": False},
     "unreal_enabled": False, "unreal_enabled_env": False, "enrollment": None,
-    "ui_password_set": False,
+    "ui_password_set": False, "worker_name": None,
 }
 
 
@@ -185,6 +191,28 @@ def test_cards_problems_names_a_broken_answer(stdout, problem):
     """FR-WK-1: a second line, non-JSON, a missing key or a wrong type each breaks the contract."""
     found = checks.cards_problems(stdout)
     assert problem in " ".join(found), found
+
+
+def test_cards_keys_match_what_the_worker_answers(monkeypatch):
+    """#546: the smoke's key tables are the keys ``--setup-cards`` really answers, nested ones too.
+
+    The answer is built by the worker's own ``cards_cmd.run`` with fakes for the card probe and
+    the config, so a key added to one side and not the other fails here, not in an installer build.
+    """
+    section = SimpleNamespace(method="gpu", ticked_keys=[xt_03().key], gpu_mode="combined",
+                              env_override=False, read_failed=False)
+    stored = {"worker_name": "render-node",
+              "manager": {"api_token": "t", "cert_fingerprint": "f", "manager_id": "m", "name": "Farm",
+                          "host": "farm", "port": 8080}}
+    monkeypatch.setattr(cards_cmd, "probe", lambda: inv(xt_03()))
+    monkeypatch.setattr(config_compute, "load", lambda strict=False: section)
+    monkeypatch.setattr(config_store, "load_strict", lambda: stored)
+    monkeypatch.setattr(auth, "current_hash", lambda: "hash")
+    monkeypatch.setattr(unreal_switch, "saved", lambda: False)
+    monkeypatch.setattr(unreal_switch, "env_set", lambda: False)
+    answer = cards_cmd.run({})
+    assert answer["cards"] and answer["enrollment"] and answer["worker_name"] == "render-node"
+    assert checks.cards_problems(_line(answer)) == []
 
 
 def test_component_cmd_fails_loudly_for_a_missing_executable(tmp_path):
