@@ -20,11 +20,13 @@ import datetime as _dt
 import logging
 import os
 import subprocess
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from launcher import supervision, tray_ipc
+from launcher.component_state import Components
 from launcher.components import MANAGER_START_LOG, SETUP_START_LOG, WORKER_START_LOG
 from launcher.health_probe import QuitRequested
 
@@ -76,6 +78,9 @@ class LoopContext:
     mode: Optional[str] = None
     port: Optional[int] = None  # the manager's public port while it runs
     markers_since: Optional[_dt.datetime] = None  # reset/restart older than this are dropped
+    worker_start_exit: Optional[int] = None  # exit code of a worker that ended while starting (FR-CR-4)
+    states: Components = field(default_factory=Components)  # one state per running component (FR-CR-2)
+    clock: Callable[[], float] = time.monotonic  # injectable, so no test sleeps (FR-CR-5)
 
     def __post_init__(self) -> None:
         self.settings_dir = Path(self.settings_dir)

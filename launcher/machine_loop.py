@@ -16,8 +16,9 @@ finished mode. Each state returns the next ``loop_decisions.Decision``:
 * ``STARTING``: ``starting.start_mode``;
 * ``RUNNING``: ``starting.enter_running``, then ``running.run``;
 * ``FAILED``: Caddy stops, so nothing is open on the LAN;
-  the tray shows the reason with View Logs and Quit; nothing is retried.
-  Only Quit, or a Reset from the tray, leaves it.
+  the tray shows the reason with View Logs, Restart and Quit; nothing is
+  retried on its own. Quit, a Reset or a Restart from the tray leaves it
+  (a Restart of any target starts the whole mode again, FR-CR-8).
 
 A quit request (tray or signal) at any point raises ``QuitRequested``;
 the loop then stops everything in ``STOPPING``: the worker, the manager
@@ -42,9 +43,11 @@ from __future__ import annotations
 
 import logging
 import sys
-from typing import Callable
+from typing import Callable, Optional
 
-from launcher import caddy_wiring, cascade, reset_setup, running, setup_state, setup_step, starting, supervision
+from launcher import (
+    caddy_wiring, cascade, reset_setup, running, running_children, setup_state, setup_step, starting, supervision,
+)
 from launcher import loop_decisions as ld
 from launcher.health_probe import QuitRequested
 from launcher.loop_context import LoopContext, raise_if_quit
@@ -79,8 +82,17 @@ def _close_setup(ctx: LoopContext) -> None:
     ctx.setup_kind = None
 
 
+def _restart_all(ctx: LoopContext) -> Optional[ld.Decision]:
+    """``STARTING`` again in the finished mode, with nothing left running; ``None`` without a mode."""
+    mode = settings_file.setup_finished()  # not ctx.mode: that is stale after a Reset and a failed setup
+    if mode is None:
+        logger.info("Restart asked in %s, but setup is not finished; nothing to start", ld.FAILED)
+        return None
+    return running_children.restart_all(ctx, mode)
+
+
 def failed(ctx: LoopContext, reason: str) -> ld.Decision:
-    """``FAILED``: wait for Quit (raises) or a tray Reset (``SETUP``)."""
+    """``FAILED``: wait for Quit (raises), a tray Reset (``SETUP``) or a tray Restart (``STARTING``)."""
     caddy_wiring.stop_caddy()
     supervision.stop_broadcaster(ctx.params_dir)
     ctx.port = None
@@ -97,6 +109,10 @@ def failed(ctx: LoopContext, reason: str) -> ld.Decision:
         if action is not None and action[0] == ld.IPC_RESET:
             reset_setup.reset_running(ctx)
             return ld.Decision(ld.SETUP, token=ld.TOKEN_FRESH)
+        if action is not None:  # a restart of any target is a restart of all (FR-CR-8)
+            nxt = _restart_all(ctx)
+            if nxt is not None:
+                return nxt
         supervision.wait_or_quit(FAILED_POLL_SECONDS)
 
 

@@ -106,9 +106,10 @@ def _write_marker(data_dir: Path, name: str, target: str) -> Path:
         raise
 
 
-def request_restart(data_dir: Path) -> Path:
-    """Write ``.restart_requested`` with ``target="manager"``."""
-    return _write_marker(data_dir, MARKER_RESTART, "manager")
+def request_restart(data_dir: Path, target: str = "manager") -> Path:
+    """Write ``.restart_requested``: ``target="manager"`` (Restart Manager) or ``"all"``
+    (Restart in the FAILED menu)."""
+    return _write_marker(data_dir, MARKER_RESTART, target)
 
 
 def request_quit(data_dir: Path, target: str = "all") -> Path:

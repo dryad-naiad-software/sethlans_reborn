@@ -211,3 +211,27 @@ class TestTwoURLSerial:
             assert wait_for_health(
                 wkr, timeout=2.0,
             ) is False
+
+
+def test_the_probe_reaches_a_plain_http_health_endpoint():
+    """FR-CR-3: probe_health_once also answers for the manager's plain-HTTP Waitress port
+    (the running loop probes it on loopback, not through the front door)."""
+    class Health(BaseHTTPRequestHandler):
+        def do_GET(self):
+            body = b'{"mode": "normal", "boot_id": "b", "version": "1"}'
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Health)
+    thread = threading.Thread(target=server.handle_request, daemon=True)
+    thread.start()
+    try:
+        assert probe_health_once(f"http://127.0.0.1:{server.server_port}/api/health/") is True
+    finally:
+        thread.join(timeout=5)
+        server.server_close()

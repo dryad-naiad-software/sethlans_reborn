@@ -140,16 +140,6 @@ def cascade_quit(
         _hard_kill([worker, manager, tray])
 
 
-def quit_manager_only(manager: Optional[subprocess.Popen]) -> None:
-    """Handle ``target="manager"`` Quit Manager marker."""
-    try:
-        _terminate_with_grace(
-            manager, "manager", MANAGER_GRACE_SECONDS,
-        )
-    except _SecondQuitRequested:  # pragma: no cover - no check supplied
-        _hard_kill([manager])
-
-
 def emergency_kill_all(
     worker: Optional[subprocess.Popen],
     manager: Optional[subprocess.Popen],

@@ -12,7 +12,6 @@ from launcher import cascade
 from launcher.cascade import (
     cascade_quit,
     emergency_kill_all,
-    quit_manager_only,
 )
 
 
@@ -85,25 +84,6 @@ class TestCascadeQuitAll:
         proc.wait.side_effect = _wait
         cascade._terminate_with_grace(proc, "manager", 0.01)
         proc.kill.assert_called_once()
-
-
-# ------------------------------------------------------------------
-# quit_manager_only (target="manager")
-# ------------------------------------------------------------------
-
-class TestQuitManagerOnly:
-
-    def test_only_manager_affected(self, mocker):
-        worker = _mock_proc(mocker)
-        manager = _mock_proc(mocker)
-        tray = _mock_proc(mocker)
-        quit_manager_only(manager)
-        manager.terminate.assert_called_once()
-        worker.terminate.assert_not_called()
-        tray.terminate.assert_not_called()
-
-    def test_none_is_safe(self):
-        quit_manager_only(None)  # must not raise
 
 
 # ------------------------------------------------------------------
