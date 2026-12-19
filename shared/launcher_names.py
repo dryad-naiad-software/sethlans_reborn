@@ -16,7 +16,8 @@ carry it.
 LAUNCHER_LOCK_NAME = ".launcher.lock"
 
 # <settings>/<marker>: the tray's requests to the launcher (FR-20b).
-MARKER_RESTART = ".restart_requested"
+MARKER_RESTART = ".restart_requested"  # Restart Manager (or all, from FAILED)
+MARKER_RESTART_WORKER = ".restart_worker_requested"  # Restart Worker
 MARKER_QUIT = ".quit_requested"
 MARKER_RESET = ".reset_requested"
 

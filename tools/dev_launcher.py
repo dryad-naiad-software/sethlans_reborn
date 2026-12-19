@@ -17,7 +17,7 @@ launcher's normal cascade.
 The tray's IPC secret is the launcher's own: it makes one per session
 and gives it to the tray alone (FR-LN-7), so this script does not set
 one. Tray markers (``.quit_requested``, ``.restart_requested``,
-``.reset_requested``) live in the settings folder; see
+``.restart_worker_requested``, ``.reset_requested``) live in the settings folder; see
 :mod:`launcher.tray_ipc`.
 
 For iterating on a single component in isolation, prefer
