@@ -4653,6 +4653,13 @@ export interface components {
          */
         UnrealTextureStreamingEnum: "fully_load" | "off" | "unchanged" | "unknown";
         /**
+         * @description * `same` - same
+         *     * `different` - different
+         *     * `unknown` - unknown
+         * @enum {string}
+         */
+        VersionStatusEnum: "same" | "different" | "unknown";
+        /**
          * @description * `PENDING` - Pending
          *     * `ASSEMBLING` - Assembling
          *     * `DONE` - Done
@@ -4724,6 +4731,9 @@ export interface components {
             readonly verify_code: string | null;
             readonly set_up_with_manager: boolean;
             readonly benchmark_display: components["schemas"]["WorkerBenchmarkItem"][] | null;
+            /** @description Sethlans version the worker reported in its heartbeat, '' when unknown. Self-reported. */
+            readonly software_version: string;
+            readonly version_status: components["schemas"]["VersionStatusEnum"];
         };
         /** @description Body of ``accept/``: the verify code the admin saw next to the worker (WM-ADM-1, WM-ID-5). */
         WorkerAcceptRequest: {

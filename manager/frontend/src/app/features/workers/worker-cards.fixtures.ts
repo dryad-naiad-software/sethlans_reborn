@@ -53,7 +53,7 @@ export function makeWorker(overrides: Partial<Worker> = {}): Worker {
     first_seen: '2026-11-19T08:00:00Z', enroll_ip: '10.0.0.5', verify_code: 'ABCD1234',
     cpu_name: 'AMD Ryzen 9', gpu_name: 'Legacy GPU name', os: 'Linux',
     ui_url: 'https://10.0.0.5:7443/', last_heartbeat: '2026-11-19T10:00:00Z',
-    has_token: true,
+    has_token: true, software_version: '0.2.0', version_status: 'same',
     card_status: makeStatus(), card_alert_dismissals: [],
     card_choice_request: null, card_choice_outcome: null,
     ...overrides,

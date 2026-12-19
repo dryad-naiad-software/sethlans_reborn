@@ -11,6 +11,8 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema_field, inline_serializer
 from rest_framework import serializers
 
+from shared.version import get_version
+
 from ..constants import WORKER_STALENESS_SECONDS, WorkerStatus
 from ..constants_worker import WorkerApproval, WorkerShownStatus
 from ..models import Worker
@@ -98,6 +100,7 @@ class WorkerSerializer(serializers.ModelSerializer):
     card_choice_request = CardChoiceRequestField()
     card_choice_outcome = CardChoiceOutcomeField()
     benchmark_display = serializers.SerializerMethodField()
+    version_status = serializers.SerializerMethodField()
 
     class Meta:
         model = Worker
@@ -112,7 +115,7 @@ class WorkerSerializer(serializers.ModelSerializer):
             'blender_platform',
             'approval', 'accepted_at', 'accepted_by', 'disabled', 'disabled_at', 'disabled_by',
             'offline_since', 'hold', 'first_seen', 'enroll_ip', 'verify_code', 'set_up_with_manager',
-            'benchmark_display',
+            'benchmark_display', 'software_version', 'version_status',
         ]
         read_only_fields = [
             'uuid', 'name', 'hostname', 'approval', 'hold', 'accepted_at', 'disabled_at',
@@ -122,7 +125,7 @@ class WorkerSerializer(serializers.ModelSerializer):
             'unreal_capabilities', 'gpu_memory',
             'card_status', 'card_alert_dismissals',
             'card_choice_request', 'card_choice_outcome',
-            'blender_platform',
+            'blender_platform', 'software_version',
         ]
 
     @extend_schema_field(serializers.ChoiceField(choices=WorkerShownStatus.choices))
@@ -145,6 +148,13 @@ class WorkerSerializer(serializers.ModelSerializer):
         if obj.status in (WorkerStatus.RENDERING, WorkerStatus.OFFLINE):
             return obj.status
         return WorkerShownStatus.IDLE.value
+
+    @extend_schema_field(serializers.ChoiceField(choices=['same', 'different', 'unknown']))
+    def get_version_status(self, obj):
+        """Return whether the worker's version equals the manager's (FR-VC-4); exact, no older/newer."""
+        if not obj.software_version:
+            return 'unknown'
+        return 'same' if obj.software_version == get_version() else 'different'
 
     @extend_schema_field(WorkerBenchmarkItemSerializer(many=True, allow_null=True))
     def get_benchmark_display(self, obj):
@@ -181,13 +191,15 @@ class WorkerAnswerSerializer(WorkerSerializer):
     """The worker as the heartbeat answers it: the row loaded at bind time, no joins.
 
     Leaves out ``accepted_by`` and ``disabled_by`` (usernames would cost a query
-    per heartbeat).
+    per heartbeat), and ``software_version`` and ``version_status`` (the answer goes to the worker,
+    which does not need them).
     """
 
     class Meta(WorkerSerializer.Meta):
         fields = [
             name for name in WorkerSerializer.Meta.fields
-            if name not in ('accepted_by', 'disabled_by', 'set_up_with_manager', 'benchmark_display')
+            if name not in ('accepted_by', 'disabled_by', 'set_up_with_manager', 'benchmark_display',
+                            'software_version', 'version_status')
         ]
         read_only_fields = [
             name for name in WorkerSerializer.Meta.read_only_fields if name != 'set_up_with_manager'

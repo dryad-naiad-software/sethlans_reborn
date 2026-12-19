@@ -182,6 +182,13 @@ class Worker(models.Model):
         ),
     )
 
+    software_version = models.CharField(
+        max_length=32,
+        blank=True,
+        default='',
+        help_text="Sethlans version the worker reported in its heartbeat, '' when unknown. Self-reported.",
+    )
+
     # Approval, disable, offline and identity state (WM-ST-1).  Written only
     # by the writers WM-ST-2 lists, never with ``last_seen`` (WM-ST-4).
     approval = models.CharField(

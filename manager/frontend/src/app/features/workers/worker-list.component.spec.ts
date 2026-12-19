@@ -8,6 +8,7 @@ import { NEVER, Subject, of } from 'rxjs';
 import { ManagerSummaryService } from '../../core/services/manager-summary.service';
 import { WorkerListComponent } from './worker-list.component';
 import { AuthService } from '../../core/services/auth.service';
+import { ManagerVersionService } from '../../core/services/manager-version.service';
 import { WorkerService, Worker } from '../../core/services/worker.service';
 import { MatDialog } from '@angular/material/dialog';
 import {
@@ -29,6 +30,7 @@ describe('WorkerListComponent', () => {
       imports: [WorkerListComponent, NoopAnimationsModule],
       providers: [
         { provide: WorkerService, useValue: service },
+        { provide: ManagerVersionService, useValue: { version: () => of('0.2.0') } },
         { provide: ManagerSummaryService, useValue: { get: () => NEVER } },
         { provide: AuthService, useValue: { user: { username: 'admin', is_staff: true } } },
       ],

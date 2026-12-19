@@ -23,6 +23,7 @@ import psutil
 from shared.blender_sources import current_platform_id
 from shared.hostnames import clean_hostname
 from shared.lan_address import primary_ipv4
+from shared.version import get_version
 from sethlans_worker_agent.cpu_detection import get_cpu_name  # noqa: F401
 from sethlans_worker_agent.gpu_select_helper import KNOWN_BACKENDS
 from sethlans_worker_agent.tool_manager import tool_manager_instance
@@ -273,6 +274,7 @@ def get_system_info():
         "ip_address": current_ip_address(),
         "os": OS_INFO,
         "cpu_name": get_cpu_name(),
+        "software_version": get_version(),  # FR-VC-2: the manager compares it with its own
         "blender_platform": current_platform_id(),  # the build the manager keeps for this worker (BS-WK-8)
         "available_tools": {
             "blender": [v['version'] for v in available_blenders],

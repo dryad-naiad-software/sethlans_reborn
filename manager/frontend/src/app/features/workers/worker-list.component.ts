@@ -16,6 +16,7 @@ import { statusLabel } from './worker-status.util';
 import { WorkerActionsComponent } from './worker-actions.component';
 import { WorkerBenchmarksComponent } from './worker-benchmarks.component';
 import { EnrollmentKeyPanelComponent } from './enrollment-key-panel.component';
+import { WorkerVersionComponent } from './worker-version.component';
 import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
 
 @Component({
@@ -24,7 +25,7 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
   imports: [
     CommonModule, MatTableModule, MatButtonModule, MatIconModule,
     MatChipsModule, MatProgressSpinnerModule, WorkerCardsComponent, WorkerActionsComponent,
-    EnrollmentKeyPanelComponent, WorkerBenchmarksComponent,
+    EnrollmentKeyPanelComponent, WorkerBenchmarksComponent, WorkerVersionComponent,
   ],
   template: `
     <h1>Workers</h1>
@@ -63,6 +64,7 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
                 Check that this code matches the one shown on the worker before you accept.
               </div>
             }
+            <app-worker-version [worker]="w" />
             <app-worker-benchmarks [worker]="w" (reload)="reload()" />
           </td>
         </ng-container>

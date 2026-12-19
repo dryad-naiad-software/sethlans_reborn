@@ -157,6 +157,16 @@ def _validate_blender_platform(raw_value):
     return ''
 
 
+def validate_software_version(raw_value):
+    """Return the reported Sethlans version if it is a short plain version string, else ``''`` (FR-VC-3).
+
+    Never an error: a refused heartbeat would stop ``last_seen``.
+    """
+    if isinstance(raw_value, str) and re.fullmatch(r'[0-9A-Za-z.+-]{1,32}', raw_value):
+        return raw_value
+    return ''
+
+
 def _extract_gpu_name(available_tools):
     """Extract GPU name(s) from available_tools JSON."""
     if not isinstance(available_tools, dict):

@@ -2,4 +2,6 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-__version__ = "0.1.0"
+from shared.version import get_version
+
+__version__ = get_version()

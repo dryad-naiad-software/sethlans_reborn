@@ -58,6 +58,9 @@ COPY worker/ /app/
 # as source mode. Issue #157.
 COPY shared/ /app/shared/
 
+# Repo-root VERSION: shared.version.get_version() reads /app/VERSION (issue #539).
+COPY VERSION /app/VERSION
+
 VOLUME ["/data", "/config"]
 
 ENV SETHLANS_WORKER_DATA_DIR=/data \
