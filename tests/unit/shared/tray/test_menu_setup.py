@@ -105,12 +105,12 @@ def test_read_setup_token_refuses_anything_but_a_token(settings_dir, data):
 
 
 def test_failed_menu(qapp, settings_dir, notices):
-    """FAILED is the reason, View Logs, Reset setup... and Quit."""
+    """FAILED is the reason, View Logs, Restart, Reset setup... and Quit (FR-CR-8)."""
     section = StatusSection(settings_dir, Phase("FAILED", reason="The database is down"),
                             threading.Event(), notices.append)
     menu = section.build_qmenu()
     assert texts(menu) == ["Sethlans stopped on an error", "The database is down", "---", "View Logs",
-                           "Reset setup...", "About Sethlans", "---", "Quit Sethlans"]
+                           "Restart", "Reset setup...", "About Sethlans", "---", "Quit Sethlans"]
 
 
 @pytest.mark.parametrize(("state", "has_reset"), [
@@ -122,6 +122,21 @@ def test_status_menu_offers_reset_only_where_the_launcher_acts_on_it(qapp, setti
     menu = section.build_qmenu()
     assert ("Reset setup..." in texts(menu)) is has_reset
     assert "Copy Setup Token" not in texts(menu)
+
+
+def test_restart_in_failed_asks_the_launcher_to_start_everything_again(qapp, settings_dir, monkeypatch):
+    """FR-CR-8: Restart in the FAILED menu writes a restart marker with target all, greyed while
+    it waits; no other state offers it."""
+    monkeypatch.setenv(ipc.ENV_SECRET, "s")
+    section = StatusSection(settings_dir, Phase("FAILED"), threading.Event())  # kept: a dropped section loses its slots
+    menu = section.build_qmenu()
+    action(menu, "Restart").trigger()
+    payload = json.loads((settings_dir / ipc.MARKER_RESTART).read_text(encoding="utf-8"))
+    assert (payload["action"], payload["target"]) == ("restart", "all")
+    section.refresh()
+    assert action(menu, "Restart").isEnabled() is False  # greyed while the marker waits
+    running = StatusSection(settings_dir, Phase("RUNNING"), threading.Event())
+    assert "Restart" not in texts(running.build_qmenu())
 
 
 def test_reset_opens_the_confirm_dialog(qapp, settings_dir, notices, mocker):

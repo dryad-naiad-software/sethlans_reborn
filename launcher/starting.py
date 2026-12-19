@@ -33,7 +33,10 @@ failure text.
 
 :func:`enter_running` clears ``last_failure``, writes the state and
 opens the browser only after an unattended setup (FR-LN-2);
-with ``--print-url`` it prints the address instead.
+with ``--print-url`` it prints the address instead. It also resets every
+component state (FR-CR-2): what runs now is ``ALIVE``, a component that did
+not start is classified like any other stop (retried after the back-off unless its
+exit code says a restart cannot help), nothing else is pending.
 """
 from __future__ import annotations
 
@@ -97,6 +100,7 @@ def _start_manager(ctx: LoopContext) -> Optional[ld.Decision]:
 
 def _start_worker(ctx: LoopContext) -> Optional[str]:
     """The worker; ``None`` once its page answers, else why it did not start."""
+    ctx.worker_start_exit = None
     try:
         url = local_health_url(worker_health_port())
         ctx.worker = components.start_worker(ctx.worker_log)
@@ -116,6 +120,7 @@ def _start_worker(ctx: LoopContext) -> Optional[str]:
     exited = ctx.worker.poll() is not None
     code = end_process(ctx.worker, cascade.WORKER_GRACE_SECONDS)
     ctx.worker = None
+    ctx.worker_start_exit = code if exited else None
     return (components.failure_reason(ctx.worker_log, code, "The worker") if exited
             else _not_answering("The worker"))
 
@@ -154,6 +159,9 @@ def _show_dashboard(ctx: LoopContext) -> None:
 def enter_running(ctx: LoopContext, note: Optional[str] = None) -> None:
     """``RUNNING`` reached (module doc); ``note`` is a worker that did not start."""
     setup_state.clear_last_failure()
+    ctx.states.reset(ctx.mode, manager_up=ctx.manager is not None, worker_up=ctx.worker is not None, note=note,
+                     worker_exit=ctx.worker_start_exit, now=ctx.clock())
+    ctx.worker_start_exit = None
     ctx.accept_markers_from_now()  # before the tray can see RUNNING and offer Reset
     setup_state.write_launcher_state(ld.RUNNING, port=ctx.port, reason=note)
     logger.info("Sethlans is running (%s)", ctx.mode)

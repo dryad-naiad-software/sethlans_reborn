@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pytest
 
+from launcher import component_state as cs
 from launcher import loop_decisions as ld
 from launcher import starting
 from shared.settings_file_io import SettingsPermissionError
@@ -150,6 +151,23 @@ def test_enter_running(parts, tmp_path, capsys, setup_kind, print_url, opens):
     assert (ctx.setup_kind, ctx.token) == (None, None)
 
 
+def test_enter_running_resets_every_component_state(parts, tmp_path):
+    """FR-CR-2: entering RUNNING (also after Restart all or Reset) leaves nothing pending: what runs
+    is ALIVE, a worker that did not start is classified by its exit code (4: NOT_RESTARTABLE), old stops are forgotten."""
+    ctx = make_ctx(tmp_path, mode="manager_worker", port=PORT, manager=FakeProc(pid=1))
+    ctx.states.reset("manager_worker", manager_up=True, worker_up=True)
+    ctx.states.enter("manager", cs.Target(cs.PENDING, due=99.0, reason="restarting"))
+    ctx.states.record_stops("manager", (1.0, 2.0))
+
+    ctx.worker_start_exit = 4  # it exited with its enrollment-failed code
+
+    starting.enter_running(ctx, "The worker could not start")
+
+    assert {n: ctx.states.get(n).state for n in ("manager", "front_door", "worker")} == {
+        "manager": cs.ALIVE, "front_door": cs.ALIVE, "worker": cs.NOT_RESTARTABLE}
+    assert ctx.states.get("manager").stop_times == []
+
+
 def test_a_worker_that_ends_gives_its_own_reason(parts, tmp_path):
     """#489, FR-LN-6: the reason of a worker that ends while starting is the last ``[ERROR]``
     line of ``ctx.worker_log``."""
@@ -167,6 +185,7 @@ def test_a_worker_that_ends_gives_its_own_reason(parts, tmp_path):
 
     assert starting.start_mode(ctx, "worker") == ld.Decision(
         ld.FAILED, reason="The worker's TLS certificate could not be set up.")
+    assert ctx.worker_start_exit == 1  # kept for enter_running's classification (FR-CR-4)
 
 
 def test_a_held_worker_start_log_is_a_clear_failure(parts, tmp_path):

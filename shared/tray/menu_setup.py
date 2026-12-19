@@ -19,7 +19,7 @@
     <header>                      (``phase.FAILED_TITLE`` in FAILED)
     <reason, when there is one>
     ---
-    View Logs / Reset setup... (RUNNING and FAILED only) / About Sethlans
+    View Logs / Restart (FAILED only) / Reset setup... (RUNNING and FAILED only) / About Sethlans
     ---
     Quit Sethlans
 
@@ -57,6 +57,7 @@ from shared.tray.phase import FAILED_TITLE, Phase
 
 logger = logging.getLogger(__name__)
 
+RESTART_LABEL = "Restart"
 SETUP_PAGE_PATH = "/setup/"
 _TOKEN_SHAPE = re.compile(r"^[A-Za-z0-9_-]{30,60}$")
 _MAX_TOKEN_BYTES = 1024
@@ -98,6 +99,7 @@ class _Section:
         self._menu: Optional[QMenu] = None
         self._act_quit: Optional[QAction] = None
         self._act_reset: Optional[QAction] = None
+        self._act_restart: Optional[QAction] = None
 
     def header_text(self) -> str:
         return HEADERS.get(self.phase.state, "Sethlans")
@@ -125,10 +127,11 @@ class _Section:
             logger.warning("request_quit(all) failed: %s", exc)
 
     def refresh(self, snapshot=None) -> None:
-        """Grey out Quit / Reset while their request is in flight."""
+        """Grey out Quit / Reset / Restart while their request is in flight."""
         del snapshot
         set_enabled(self._act_quit, not ipc.marker_exists(self.data_dir, ipc.MARKER_QUIT))
         set_enabled(self._act_reset, not ipc.marker_exists(self.data_dir, ipc.MARKER_RESET))
+        set_enabled(self._act_restart, not ipc.marker_exists(self.data_dir, ipc.MARKER_RESTART))
 
 
 class SetupSection(_Section):
@@ -180,10 +183,19 @@ class StatusSection(_Section):
     def on_reset(self) -> None:
         reset_confirm.ask_reset(self.data_dir, self._notify)
 
+    def on_restart(self) -> None:
+        """FAILED's Restart: start the whole mode again (target ``all``, FR-CR-8)."""
+        try:
+            ipc.request_restart(self.data_dir, target="all")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("request_restart(all) failed: %s", exc)
+
     def build_qmenu(self, parent: Optional[QWidget] = None) -> QMenu:
         menu = QMenu(parent)
         self._add_header(menu)
         add_action(menu, VIEW_LOGS_LABEL, self.on_view_logs)
+        if self.phase.state == ls.FAILED:
+            self._act_restart = add_action(menu, RESTART_LABEL, self.on_restart)
         if self.phase.offers_reset:
             self._act_reset = add_action(menu, RESET_LABEL, self.on_reset)
         self._add_tail(menu)

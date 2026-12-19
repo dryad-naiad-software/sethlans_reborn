@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The ``RUNNING`` state (FR-LN-1, FR-RS-1).
+The ``RUNNING`` state (FR-LN-1, FR-RS-1, FR-CR-2, FR-CR-8).
 
 :func:`run` watches the tray and the children until something moves the
 loop on:
@@ -10,25 +10,28 @@ loop on:
 * tray requests, quit beating reset beating restart
   (``loop_decisions.ipc_precedence``):
   - Quit: everything stops (``QuitRequested``), except Quit Manager
-    while a worker runs, which stops the manager only;
+    while the worker is, or is about to be, running (``worker_remains``),
+    which stops the manager only and cancels its pending restart;
   - Reset: ``reset_setup.reset_running``, then ``SETUP`` with a fresh
     token;
-  - Restart: the manager alone (``restart_orchestrator``, the new one
-    only after the old one has ended), or with target ``all`` both,
-    through ``STARTING`` again;
-* a child that ends: :func:`on_process_ended` logs it and writes the
-  reason for the tray; the other child and the launcher keep running (a
-  later decision adds restarts here). A manager that ends also stops the
-  broadcaster (its params deleted), so the LAN is not told about a
-  manager that is gone.
+  - Restart: the manager alone (``running_children.restart``: a live
+    process is stopped without waiting and a fresh one starts once it is
+    gone), or with target ``all`` both, through ``STARTING`` again;
+* the children, once per pass (``running_children.step``): one that
+  ended on its own is restarted after a back-off or paused
+  (``restart_policy``), and the loop leaves ``RUNNING`` for ``SETUP``
+  (the manager has no admin) or ``FAILED`` (nothing of the mode works).
+  Nothing in a pass waits, so Quit, Reset and Restart always get through.
 """
 from __future__ import annotations
 
 import logging
 from typing import Optional
 
-from launcher import cascade, components, reset_setup, restart_orchestrator, setup_state, supervision
+from launcher import reset_setup, running_children, supervision
+from launcher import component_state as cs
 from launcher import loop_decisions as ld
+from launcher import restart_policy as rp
 from launcher.health_probe import QuitRequested
 from launcher.loop_context import LoopContext
 from shared.topology import has_manager
@@ -38,79 +41,30 @@ logger = logging.getLogger(__name__)
 POLL_SECONDS = 0.5
 TARGET_MANAGER = "manager"
 TARGET_ALL = "all"
-
-
-def _alive(proc) -> bool:
-    return proc is not None and proc.poll() is None
-
-
-def _note(ctx: LoopContext, reason: str) -> None:
-    setup_state.write_launcher_state(ld.RUNNING, port=ctx.port, reason=reason)
-
-
-def on_process_ended(ctx: LoopContext, name: str, code: int) -> None:
-    """A child ended while running: log it, tell the tray, keep the rest (FR-LN-1)."""
-    if name == "manager":
-        reason = components.failure_reason(ctx.manager_log, code)
-    else:
-        reason = components.failure_reason(ctx.worker_log, code, "The worker")
-    logger.warning("The %s ended (exit code %s): %s; the launcher keeps running", name, code, reason)
-    _note(ctx, reason)
-
-
-def _reap(ctx: LoopContext) -> None:
-    for name in ("manager", "worker"):
-        proc = getattr(ctx, name)
-        if proc is not None and proc.poll() is not None:
-            setattr(ctx, name, None)
-            if name == "manager":
-                supervision.stop_broadcaster(ctx.params_dir)
-            on_process_ended(ctx, name, proc.returncode)
+MANAGER_QUIT_NOTE = "The manager was stopped from the tray"
 
 
 def _handle_quit(ctx: LoopContext) -> None:
-    """Raise for a full quit. Quit Manager while a worker runs stops only the
-    manager (if one still runs) and never the worker; it is then cleared,
-    unless a full quit came in meanwhile (``clear_manager_quit``)."""
+    """Raise for a full quit. Quit Manager while the worker is, or is on its way to being,
+    running stops only the manager without waiting (its handle stays in ``ctx.manager`` while
+    it is ``STOPPING``), cancels its pending restart and never touches the worker; the request
+    is then cleared, unless a full quit came in meanwhile."""
     target = supervision.quit_target()
     if target is None:
         return
-    if target == TARGET_MANAGER and _alive(ctx.worker):
-        if ctx.manager is not None:
-            cascade.quit_manager_only(ctx.manager)
-            ctx.manager = None
+    if target == TARGET_MANAGER and ctx.states.worker_remains():
+        running_children.stop_component(ctx, rp.MANAGER, ctx.clock(), cs.Target(cs.STOPPED, reason=MANAGER_QUIT_NOTE))
         supervision.stop_broadcaster(ctx.params_dir)
         if supervision.clear_manager_quit():
-            _note(ctx, "The manager was stopped from the tray")
             return
     raise QuitRequested()
 
 
-def _restart_manager(ctx: LoopContext) -> None:
-    def respawn():
-        supervision.stop_broadcaster(ctx.params_dir)  # the new manager writes its params again
-        return components.start_manager(ctx.manager_log)
-
-    if ctx.manager is None:
-        try:
-            ctx.manager = respawn()
-        except Exception as exc:  # noqa: BLE001
-            logger.error("Could not start the manager: %s", exc)
-    else:
-        ctx.manager = restart_orchestrator.handle_restart_request(ctx.manager, ctx.settings_dir, respawn)
-    if ctx.manager is None:
-        _note(ctx, "The manager could not be restarted; see launcher.log")
-    else:
-        _note(ctx, None)
-
-
 def _restart(ctx: LoopContext, target: str) -> Optional[ld.Decision]:
     if target == TARGET_ALL:
-        cascade.cascade_quit(ctx.worker, ctx.manager, None, second_quit_check=ctx.second_quit_check)
-        ctx.worker = ctx.manager = None
-        return ld.Decision(ld.STARTING, mode=ctx.mode)
+        return running_children.restart_all(ctx, ctx.mode)
     if has_manager(ctx.mode):
-        _restart_manager(ctx)
+        running_children.restart(ctx, rp.MANAGER, ctx.clock())
     else:
         logger.info("Restart of the manager asked in %s mode; nothing to restart", ctx.mode)
     return None
@@ -131,11 +85,14 @@ def _act(ctx: LoopContext, action) -> Optional[ld.Decision]:
 def run(ctx: LoopContext) -> ld.Decision:
     """Watch until a reset or a full restart (the next decision) or a quit (raises)."""
     while True:
+        running_children.reap(ctx)  # first: a worker that just crashed is about to restart, so it remains
         _handle_quit(ctx)
         action = ld.ipc_precedence(*ctx.consume_markers())
         if action is not None:
             nxt = _act(ctx, action)
             if nxt is not None:
                 return nxt
-        _reap(ctx)
+        nxt = running_children.step(ctx)
+        if nxt is not None:
+            return nxt
         supervision.wait_or_quit(POLL_SECONDS)

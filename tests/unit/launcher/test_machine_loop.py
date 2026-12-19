@@ -154,3 +154,31 @@ def test_a_reset_from_failed_opens_setup(parts, tmp_path):
 
     assert machine_loop.failed(ctx, "db down") == ld.Decision(ld.SETUP, token=ld.TOKEN_FRESH)
     parts.reset.assert_called_once_with(ctx)
+
+
+@pytest.mark.parametrize("target", ["manager", "all"])
+def test_a_restart_from_failed_starts_the_whole_mode(parts, mocker, tmp_path, target):
+    """FR-CR-8: FAILED takes a restart of any target as a restart of all, in the mode the settings
+    file says (the shared restart-all helper stops what still runs)."""
+    mocker.patch.object(machine_loop.settings_file, "setup_finished", return_value="manager_worker")
+    restart_all = mocker.patch.object(machine_loop.running_children, "restart_all")
+    parts.markers.return_value = (None, None, target)
+    ctx = make_ctx(tmp_path, mode="worker")  # stale on purpose: the settings file decides
+
+    assert machine_loop.failed(ctx, "The worker kept stopping; restarts are paused") is restart_all.return_value
+    restart_all.assert_called_once_with(ctx, "manager_worker")
+
+
+@pytest.mark.parametrize("stale_mode", [None, "manager_worker"])
+def test_a_restart_from_failed_without_a_finished_setup_does_nothing(parts, mocker, tmp_path, stale_mode):
+    """FR-CR-8: the mode comes from the settings file only. With setup not finished (also after a Reset
+    and a failed setup, when ctx.mode is stale) a restart is ignored; Reset is the way out; the loop
+    goes on waiting for Quit."""
+    mocker.patch.object(machine_loop.settings_file, "setup_finished", return_value=None)
+    parts.markers.return_value = (None, None, "all")
+    worker = FakeProc(1)
+
+    with pytest.raises(QuitRequested):
+        machine_loop.failed(make_ctx(tmp_path, mode=stale_mode, worker=worker), "db down")
+
+    assert not worker.terminated
