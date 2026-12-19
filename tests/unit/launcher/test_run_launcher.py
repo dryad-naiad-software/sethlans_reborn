@@ -14,6 +14,7 @@ import pytest
 
 from launcher import loop_decisions as ld
 from launcher import reset_setup, run_launcher, unattended
+from launcher.login_start import result as login_result
 
 SECRETS = {"SETHLANS_ADMIN_PASSWORD": "admin-secret", "SETHLANS_SETUP_ADMIN_PASSWORD": "setup-secret",
            "SETHLANS_TRAY_IPC_SECRET": "stray"}
@@ -113,7 +114,8 @@ def test_tray_starts_with_a_fresh_starting_state(boot, settings_dir):
     (settings_dir / "setup" / "launcher_state.json").write_text(
         json.dumps({"state": "RUNNING", "port": 8080, "reason": None}), encoding="utf-8")
     assert run_launcher.main(["--no-browser"]) == 0
-    assert boot.state_at_tray_start == {"state": "STARTING", "port": None, "reason": None}
+    assert boot.state_at_tray_start == {
+        "state": "STARTING", "port": None, "reason": None, "start_at_login": None, "start_at_login_note": None}
 
 
 @pytest.mark.parametrize("system, tray", [("Linux", False), ("Windows", True), ("Darwin", True)])
@@ -157,6 +159,33 @@ def test_only_the_unattended_child_gets_the_setup_values(setup_file):
     assert not set(SECRETS) & set(setup_file.environ_then)
     setup_file.popen.assert_not_called()
     setup_file.loop.assert_not_called()
+
+
+@pytest.fixture
+def login(setup_file, mocker):
+    """``login_start.apply`` faked: nothing touches a real login entry."""
+    return mocker.patch.object(run_launcher.login_control.login_start, "apply")
+
+
+def test_a_saved_setup_only_run_applies_the_login_entry_and_a_failure_changes_nothing(setup_file, login, caplog):
+    """FR-AL-3: at the end of a saved --setup-only run the entry is applied; a failure is a log warning
+    only: the exit code and the result stay as setup made them."""
+    login.return_value = login_result.Result(login_result.FAILED, "Could not set start at login: boom")
+
+    assert run_launcher.main(["--setup-file", "a.ini", "--setup-only"]) == 0
+
+    login.assert_called_once_with(True)
+    assert "Could not set start at login: boom" in caplog.text
+    assert setup_file.outcome.result["ok"] is True
+
+
+def test_a_setup_only_run_that_did_not_save_applies_nothing(setup_file, login):
+    """FR-AL-3: a failed setup leaves the login entry alone."""
+    setup_file.outcome = unattended.Outcome(1, {"ok": False, "mode": None, "errors": ["bad"]})
+
+    assert run_launcher.main(["--setup-file", "a.ini", "--setup-only"]) == 1
+
+    login.assert_not_called()
 
 
 @pytest.mark.parametrize("code, result, loop_kind", [

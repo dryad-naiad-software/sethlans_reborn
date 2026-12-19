@@ -3,10 +3,12 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import {
-  Component, ElementRef, EventEmitter, Injector, Input, Output, ViewChild, afterNextRender, inject,
+  Component, ElementRef, EventEmitter, Injector, Input, Output, ViewChild,
+  afterNextRender, inject,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatRadioModule } from '@angular/material/radio';
 import { SetupApiService } from './setup-api.service';
@@ -33,7 +35,7 @@ const MODE_LABELS: Record<SetupMode, string> = {
 @Component({
   selector: 'app-setup-form',
   standalone: true,
-  imports: [FormsModule, MatButtonModule, MatProgressSpinnerModule, MatRadioModule,
+  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatProgressSpinnerModule, MatRadioModule,
     SetupFieldErrorsComponent, SetupAdminSectionComponent, SetupAdvancedSectionComponent,
     SetupDataFolderSectionComponent, SetupManagerSectionComponent, SetupWorkerSectionComponent],
   template: `
@@ -82,6 +84,12 @@ const MODE_LABELS: Record<SetupMode, string> = {
       <app-setup-manager-section [form]="form" [errors]="errors" />
     }
     <app-setup-data-folder-section [form]="form" [errors]="errors" />
+
+    <section>
+      <mat-checkbox class="start-at-login" [(ngModel)]="form.launcher.start_at_login">
+        Start Sethlans when I log in
+      </mat-checkbox>
+    </section>
 
     @if (message) {
       <p #summary class="setup-error" role="alert" tabindex="-1">{{ message }}</p>

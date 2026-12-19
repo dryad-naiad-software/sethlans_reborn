@@ -58,7 +58,7 @@ describe('SetupApiService', () => {
     expect(submitReq.request.method).toBe('POST');
     // S1: only the answer parts are sent.
     expect(Object.keys(submitReq.request.body).sort()).toEqual(
-      ['admin', 'data_folder', 'database', 'manager', 'mode', 'server', 'worker']);
+      ['admin', 'data_folder', 'database', 'launcher', 'manager', 'mode', 'server', 'worker']);
     expect(submitReq.request.body.data_folder).toEqual({ path: answers.data_folder.path });
     expect(submitReq.request.headers.get('X-Setup-Session')).toBe('s3ss10n');
     submitReq.flush({});
@@ -150,8 +150,16 @@ describe('answersOf', () => {
       mode: form.mode, server: form.server, data_folder: { path: form.data_folder.path },
       database: form.database, admin: form.admin, worker: form.worker,
       manager: { ...form.manager, url: 'https://studio.local:8080' },
+      launcher: { start_at_login: true },
     });
     expect(answers.worker.cards).not.toBe(form.worker.cards);
     expect(form.manager.url).toBe('  https://studio.local:8080 \n');
+  });
+
+  /** FR-AL-2: an unticked start at login is sent as false. */
+  it('FR-AL-2 sends launcher.start_at_login=false when unticked', () => {
+    const form = setupForm();
+    form.launcher = { start_at_login: false };
+    expect(answersOf(form).launcher).toEqual({ start_at_login: false });
   });
 });

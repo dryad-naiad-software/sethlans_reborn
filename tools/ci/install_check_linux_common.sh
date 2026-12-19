@@ -67,6 +67,9 @@ LOGIN_DATA_HOME="$(sudo runuser -l "${TARGET_USER}" -c 'printf %s "${XDG_DATA_HO
 SETTINGS_DIR="${LOGIN_DATA_HOME}/sethlans"
 SETTINGS_INI="${SETTINGS_DIR}/sethlans.ini"
 SETUP_LOG="${SETTINGS_DIR}/logs/unattended-setup.log"
+# The start-at-login entry (FR-AL-4): ${XDG_CONFIG_HOME:-~/.config}/autostart/sethlans.desktop in the same login environment.
+LOGIN_CONFIG_HOME="$(sudo runuser -l "${TARGET_USER}" -c 'printf %s "${XDG_CONFIG_HOME:-${HOME}/.config}"' </dev/null)"
+AUTOSTART_FILE="${LOGIN_CONFIG_HOME}/autostart/sethlans.desktop"
 
 fail() {
     echo "::error::$*"

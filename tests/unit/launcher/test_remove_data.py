@@ -12,11 +12,13 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 
 import pytest
 
 from launcher import remove_data
 from launcher.account_check import SYSTEM_REFUSED
+from launcher.login_start import result as login_result
 from shared import data_removal
 from shared.data_removal import Removal
 from shared.launcher_names import LAUNCHER_LOCK_NAME
@@ -161,3 +163,64 @@ def test_the_result_file_holds_what_was_removed_and_left(removal, settings_dir, 
     assert json.loads((tmp_path / "r.json").read_text(encoding="utf-8")) == {
         "ok": False, "removed": [str(settings_dir / "logs")], "left": [[str(settings_dir / "x"), "could not be removed"]],
         "errors": [f"{settings_dir / 'x'}: could not be removed"]}
+
+
+def test_the_login_entry_is_removed_and_listed_with_the_rest(removal, mocker, settings_dir, capsys):
+    """FR-AL-7: remove data takes the account's login entry too and lists it among the removed."""
+    where = "HKEY_CURRENT_USER\\Run\\Sethlans"
+    apply = mocker.patch.object(remove_data.login_start, "apply", return_value=login_result.removed(where))
+    removal.remove.return_value = Removal([settings_dir / "logs"], [])
+    result_file = settings_dir.parent / "result.json"
+
+    assert remove_data.run(str(result_file)) == 0
+
+    apply.assert_called_once_with(False)
+    assert f"Removed: {where}" in capsys.readouterr().out
+    assert where in json.loads(result_file.read_text(encoding="utf-8"))["removed"]
+
+
+def test_the_login_entry_goes_even_with_no_settings_folder(mocker, settings_dir, capsys):
+    """FR-AL-7: with no settings folder the login entry is still removed and reported, exit 0."""
+    mocker.patch.object(remove_data, "system_refusal", return_value=None)
+    mocker.patch.object(remove_data.login_start, "apply", return_value=login_result.removed("the entry"))
+
+    assert remove_data.run() == 0
+
+    assert "Removed: the entry" in capsys.readouterr().out
+
+
+def test_a_login_entry_that_cannot_be_removed_is_left_and_fails_the_run(removal, mocker, capsys):
+    """FR-AL-7: a failure removing the entry is listed as left, exit 1."""
+    mocker.patch.object(remove_data.login_start, "apply",
+                        return_value=login_result.Result(login_result.FAILED, "Could not set start at login: denied"))
+
+    assert remove_data.run() == 1
+
+    assert "[LEFT] the login entry: Could not remove the start-at-login entry: denied" in capsys.readouterr().out
+
+
+def test_a_running_sethlans_keeps_its_login_entry(removal, mocker):
+    """FR-AL-7: refused while Sethlans runs: the entry is not touched either."""
+    removal.lock.side_effect = None
+    removal.lock.return_value = None
+    apply = mocker.patch.object(remove_data.login_start, "apply")
+
+    assert remove_data.run() == 2
+
+    apply.assert_not_called()
+
+
+@pytest.mark.parametrize("case, code", [("linked", 1), ("not-a-folder", 2)])
+def test_a_refused_settings_folder_still_loses_the_login_entry(removal, mocker, settings_dir, capsys, case, code):
+    """FR-AL-7: a link or a settings path that is no folder is refused whole, but the account's login
+    entry (which lives elsewhere) is still removed and reported."""
+    if case == "linked":
+        mocker.patch.object(remove_data, "is_link", return_value=True)
+    else:
+        shutil.rmtree(settings_dir)
+        settings_dir.write_bytes(b"x")
+    mocker.patch.object(remove_data.login_start, "apply", return_value=login_result.removed("the entry"))
+
+    assert remove_data.run() == code
+
+    assert "Removed: the entry" in capsys.readouterr().out

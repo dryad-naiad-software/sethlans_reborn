@@ -26,14 +26,14 @@ loop on:
   (the manager has no admin) or ``FAILED`` (nothing of the mode works).
   Nothing in a pass waits for a process, so Quit, Reset and Restart always get through. Two short
   exceptions: the front-door restart runs in the pass but does not wait, because the old Caddy is
-  already gone (``front_door``), and Quit Manager waits at most about 2 s for a live Caddy.
+  already gone (``front_door``), and Quit Manager waits normally about 2 s for a live Caddy.
 """
 from __future__ import annotations
 
 import logging
 from typing import Optional
 
-from launcher import front_door, reset_setup, running_children, supervision
+from launcher import front_door, login_control, reset_setup, running_children, supervision
 from launcher import component_state as cs
 from launcher import loop_decisions as ld
 from launcher import restart_policy as rp
@@ -94,7 +94,7 @@ def _log_dropped(**requests: Optional[str]) -> None:
 def _handle_requests(ctx: LoopContext, markers: tuple) -> Optional[ld.Decision]:
     """Carry out the tray requests of one pass: quit beats reset beats restarts; both restarts run as the
     two single restarts, never as the Restart-all cascade; a request a stronger one beat is logged."""
-    quit_t, reset_t, restart_t, worker_t = (tuple(markers) + (None,) * 4)[:4]
+    quit_t, reset_t, restart_t, worker_t = markers
     if quit_t is not None:
         _log_dropped(reset=reset_t, restart_manager=restart_t)
         supervision.request_quit(quit_t)
@@ -122,6 +122,7 @@ def run(ctx: LoopContext) -> ld.Decision:
     while True:
         running_children.reap(ctx)  # first: a worker that just crashed is about to restart, so it remains
         _handle_quit(ctx)
+        login_control.handle_tray_request(ctx)  # FR-AL-6: after the quit check, outside the restart handling
         nxt = _handle_requests(ctx, ctx.consume_markers())
         if nxt is not None:
             return nxt

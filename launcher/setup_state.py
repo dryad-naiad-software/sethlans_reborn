@@ -14,7 +14,9 @@ The launcher's files in ``<settings>/setup/`` and its one settings-file edit.
   :func:`clean_reason` is the one cleaner of every reason the launcher
   writes or shows (control characters out, one line, capped).
 * ``launcher_state.json``: the loop state, the port and the reason, for
-  the tray.
+  the tray, and the Start at login setting and its note (FR-AL-6), read on
+  every write from the source the loop binds (:func:`bind_login_source`), so
+  the tick never flickers.
 * :func:`remove_completed_at` (FR-RS-1, FR-SF-3): Reset removes
   ``[setup] completed_at`` and nothing else.
 
@@ -27,7 +29,7 @@ from __future__ import annotations
 import json
 import secrets
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from shared import settings_file
 from shared.launcher_names import LAUNCHER_STATE_NAME
@@ -38,6 +40,10 @@ LAST_FAILURE_NAME = settings_file.LAST_FAILURE_NAME
 STATE_FILE_NAME = LAUNCHER_STATE_NAME
 # Well inside the 4096 bytes setup mode reads of last_failure (leftovers.MAX_FAILURE_BYTES).
 MAX_REASON_CHARS = 500
+NO_LOGIN = {"start_at_login": None, "start_at_login_note": None}
+
+_login_source: Optional[Callable[[], dict]] = None  # the loop's Start at login fields (FR-AL-6)
+_last_state: Optional[tuple] = None  # (state, port, reason) of the last write, for rewrite_launcher_state
 
 
 def setup_dir() -> Path:
@@ -98,14 +104,30 @@ def clear_last_failure() -> bool:
     return _delete(LAST_FAILURE_NAME)
 
 
+def bind_login_source(source: Optional[Callable[[], dict]]) -> None:
+    """Take the Start at login fields of every state write from ``source`` (``None``: unbound)."""
+    global _login_source
+    _login_source = source
+
+
 def write_launcher_state(state: str, *, port: Optional[int] = None, reason: Optional[str] = None) -> None:
-    """Write ``launcher_state.json`` ``{"state", "port", "reason"}`` for the tray."""
+    """Write ``launcher_state.json`` ``{"state", "port", "reason", "start_at_login", "start_at_login_note"}``."""
+    global _last_state
     payload = {
         "state": state,
         "port": port,
         "reason": None if reason is None else clean_reason(reason),
+        **(NO_LOGIN if _login_source is None else _login_source()),
     }
     _write(STATE_FILE_NAME, json.dumps(payload).encode("utf-8"))
+    _last_state = (state, port, reason)
+
+
+def rewrite_launcher_state() -> None:
+    """Write the last state again with the Start at login fields as they are now (FR-AL-6)."""
+    if _last_state is not None:
+        state, port, reason = _last_state
+        write_launcher_state(state, port=port, reason=reason)
 
 
 def remove_completed_at(path=None) -> bool:

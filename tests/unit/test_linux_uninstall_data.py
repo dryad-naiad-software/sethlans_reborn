@@ -49,8 +49,8 @@ def test_data_is_kept_without_the_flag(harness) -> None:
 @pytest.mark.parametrize("sudo_user, args", [
     (None, ["--remove-data"]),                # whose data is unknown
     ("root", ["--remove-data"]),              # root only by name
-    ("alice", ["--user=alice"]),              # --user without --remove-data
-], ids=["no-account", "sudo-root", "user-without-flag"])
+    ("alice", ["--user=nobody-here"]),        # an account that does not exist
+], ids=["no-account", "sudo-root", "unknown-user"])
 def test_refusals_remove_nothing(harness, sudo_user, args) -> None:
     """FR-IN-5: refused before anything is stopped or removed."""
     folder = harness.scratch_install()

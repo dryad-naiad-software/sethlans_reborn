@@ -106,3 +106,10 @@ def test_parse_args_refuses(argv):
     with pytest.raises(SystemExit) as raised:
         install_smoke.parse_args(argv)
     assert raised.value.code == 2
+
+
+def test_launcher_env_skips_the_login_entry(tmp_path):
+    """FR-AL-3: the smoke's launcher gets SETHLANS_LOGIN_START=skip, so it writes no login entry."""
+    ports = {name: 40000 + index for index, name in enumerate(files.PORT_ENV)}
+
+    assert files.launcher_env({}, tmp_path, ports)["SETHLANS_LOGIN_START"] == "skip"

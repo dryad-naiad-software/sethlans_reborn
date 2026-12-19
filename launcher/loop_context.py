@@ -29,6 +29,7 @@ from launcher import supervision, tray_ipc
 from launcher.component_state import Components
 from launcher.components import MANAGER_START_LOG, SETUP_START_LOG, WORKER_START_LOG
 from launcher.health_probe import QuitRequested
+from launcher.login_start.result import Result
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +81,8 @@ class LoopContext:
     markers_since: Optional[_dt.datetime] = None  # reset/restart older than this are dropped
     worker_start_exit: Optional[int] = None  # exit code of a worker that ended while starting (FR-CR-4)
     states: Components = field(default_factory=Components)  # one state per running component (FR-CR-2)
+    login_result: Optional[Result] = None  # the latest Start at login outcome (FR-AL-3, FR-AL-6)
+    login_enabled: Optional[bool] = None  # the setting it was applied for
     clock: Callable[[], float] = time.monotonic  # injectable, so no test sleeps (FR-CR-5)
 
     def __post_init__(self) -> None:

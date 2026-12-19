@@ -24,8 +24,8 @@ Steps, all logged to ``<settings>/logs/unattended-setup.log`` (and stderr):
 5. ``submit.apply_answers``, the one apply path of the setup page, with
    ``Context(stored, setup_port=0, reserved_ports=<the loopback ports>,
    answers_file=True)``: no port is setup's own here, since nothing
-   listens; ``answers_file`` allows ``[admin] password_hash`` and
-   ``[launcher] start_at_login``, which the page never does.
+   listens; ``answers_file`` allows ``[admin] password_hash``,
+   which the page never does.
 6. Saved: what the setup page's finish page would show is logged at
    WARNING (the plan's warnings, the FR-SM-7 leftovers, the worker's
    enrollment with the pinned certificate fingerprint, FR-SEC-9), and the

@@ -37,6 +37,7 @@ export function setupForm(): SetupForm {
     managers: [],
     enrollment: null,
     manager: { url: '', name: '', enrollment_key: '', keep_enrollment: false },
+    launcher: { start_at_login: true },
     leftovers: [],
     last_failure: null,
     errors: [],

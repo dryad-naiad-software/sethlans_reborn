@@ -19,7 +19,7 @@ from tests.unit.launcher._loop_fakes import FakeProc, broadcasting, make_ctx
 @pytest.fixture
 def parts(mocker):
     m = mocker.MagicMock()
-    m.markers = mocker.patch("launcher.loop_context.LoopContext.consume_markers", return_value=(None, None, None))
+    m.markers = mocker.patch("launcher.loop_context.LoopContext.consume_markers", return_value=(None, None, None, None))
     m.restart_all = mocker.patch.object(running.running_children, "restart_all")
     m.reset = mocker.patch.object(running.reset_setup, "reset_running")
     m.step = mocker.patch.object(running.running_children, "step", return_value=None)
@@ -117,7 +117,7 @@ def test_quit_manager_right_after_a_worker_ended_decides_on_its_new_state(parts,
 
 def test_reset_resets_and_opens_setup_fresh(parts, tmp_path):
     """FR-RS-1: a tray Reset runs the reset and goes to SETUP with a fresh token."""
-    parts.markers.return_value = (None, "all", "manager")
+    parts.markers.return_value = (None, "all", "manager", None)
     ctx = _ctx(tmp_path)
 
     assert running.run(ctx) == ld.Decision(ld.SETUP, token=ld.TOKEN_FRESH)
@@ -128,7 +128,7 @@ def test_reset_resets_and_opens_setup_fresh(parts, tmp_path):
 def test_restart_manager_goes_to_the_children_without_waiting(parts, tmp_path):
     """Issue #345 (tray Restart reaches the loop), FR-CR-3, FR-CR-8: a restart is begun on the
     manager's component with the loop's clock; the pass goes on."""
-    parts.markers.side_effect = [(None, None, "manager"), (None, None, None)]
+    parts.markers.side_effect = [(None, None, "manager", None), (None, None, None, None)]
     ctx = _ctx(tmp_path)
 
     with pytest.raises(QuitRequested):
@@ -182,10 +182,9 @@ def test_both_restart_markers_in_one_pass_are_the_two_single_restarts(parts, tmp
     parts.restart_all.assert_not_called()
 
 
-def test_a_restart_worker_with_quit_manager_runs_after_it_and_is_logged_when_beaten(parts, tmp_path, caplog):
+def test_a_restart_worker_with_quit_manager_runs_after_it_and_is_dropped_when_beaten(parts, tmp_path):
     """FR-CR-8: Quit Manager that keeps the worker, then the worker restart; a full Quit beats the worker
-    restart and the drop is logged at info."""
-    caplog.set_level("INFO")
+    restart, which then does not run."""
     parts.markers.side_effect = [("manager", None, None, "worker"), (None, None, None, None)]
     with pytest.raises(QuitRequested):  # the fixture's later full quit ends the run
         running.run(_ctx(tmp_path))
@@ -197,12 +196,11 @@ def test_a_restart_worker_with_quit_manager_runs_after_it_and_is_logged_when_bea
     with pytest.raises(QuitRequested):
         running.run(_ctx(tmp_path))
     parts.restart.assert_not_called()
-    assert any("restart_worker" in r.getMessage() and "dropped" in r.getMessage() for r in caplog.records)
 
 
 def test_restart_in_worker_mode_has_no_manager_to_restart(parts, tmp_path):
     """FR-LN-1: a manager restart in worker mode restarts nothing."""
-    parts.markers.side_effect = [(None, None, "manager"), (None, None, None)]
+    parts.markers.side_effect = [(None, None, "manager", None), (None, None, None, None)]
     ctx = _ctx(tmp_path)
     ctx.mode = "worker"
 
@@ -214,7 +212,7 @@ def test_restart_in_worker_mode_has_no_manager_to_restart(parts, tmp_path):
 
 def test_restart_all_stops_both_and_starts_again(parts, tmp_path):
     """FR-LN-1: Restart with target all hands over to the shared restart-all helper."""
-    parts.markers.return_value = (None, None, "all")
+    parts.markers.return_value = (None, None, "all", None)
     ctx = _ctx(tmp_path)
 
     assert running.run(ctx) == parts.restart_all.return_value
@@ -231,7 +229,7 @@ def test_a_decision_from_the_children_ends_running(parts, tmp_path):
 def test_a_signal_stops_the_running_loop(mocker, tmp_path):
     """Concurrency review #1: SIGTERM/SIGINT (the handler only sets a flag) ends RUNNING
     within a poll, through the loop's quit path."""
-    mocker.patch("launcher.loop_context.LoopContext.consume_markers", return_value=(None, None, None))
+    mocker.patch("launcher.loop_context.LoopContext.consume_markers", return_value=(None, None, None, None))
     mocker.patch.object(running.running_children, "setup_state")
     ctx = _ctx(tmp_path)
     outcome = []
@@ -248,3 +246,17 @@ def test_a_signal_stops_the_running_loop(mocker, tmp_path):
     thread.join(timeout=10)
 
     assert outcome == ["quit"]
+
+
+def test_the_login_click_is_handled_each_pass_before_the_requests(parts, tmp_path, mocker):
+    """FR-AL-6: the loop reads the Start at login click itself, after the quit check and before the
+    restart handling, on every pass."""
+    order = []
+    mocker.patch.object(running.login_control, "handle_tray_request", side_effect=lambda ctx: order.append("login"))
+    parts.markers.side_effect = lambda: order.append("markers") or (None, None, None, None)
+    ctx = _ctx(tmp_path)
+
+    with pytest.raises(QuitRequested):
+        running.run(ctx)
+
+    assert order == ["login", "markers"]

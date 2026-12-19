@@ -113,10 +113,10 @@ class TestNsiUpgradeFlow:
     def test_on_init_execwait_uses_silent_keep_instdir(self, on_init_body: str) -> None:
         # ExecWait '"$R0" /S _?=$INSTDIR' — the _?= form blocks and prevents self-delete.
         pattern = re.compile(
-            r'ExecWait\s+\'"\$R0"\s+/S\s+_\?=\$INSTDIR\'',
+            r'ExecWait\s+\'"\$R0"\s+/S\s+/UPGRADE=1\s+_\?=\$INSTDIR\'',
         )
         assert pattern.search(on_init_body), (
-            "Expected .onInit to ExecWait the prior uninstaller with '/S _?=$INSTDIR'."
+            "Expected .onInit to ExecWait the prior uninstaller with '/S /UPGRADE=1 _?=$INSTDIR'."
         )
 
     def test_on_init_kills_all_sethlans_processes(self, on_init_body: str) -> None:

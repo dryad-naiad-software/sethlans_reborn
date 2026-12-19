@@ -36,9 +36,10 @@ from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 from shared.tray import clipboard, icons
 from shared.tray import launcher_state as ls
 from shared.tray import phase as phase_mod
+from shared.tray.menu_login import add_login_item
 from shared.tray.menu_manager import ManagerSection
 from shared.tray.menu_setup import SetupSection, StatusSection
-from shared.tray.menu_universal import add_label, reason_line
+from shared.tray.menu_universal import RESET_LABEL, add_label, reason_line
 from shared.tray.menu_worker import WorkerSection
 from shared.tray.phase import Phase
 
@@ -60,8 +61,9 @@ def build_sections(ctx, phase: Phase) -> list:
     return sections
 
 
-def build_root_menu(sections: list, phase: Phase) -> QMenu:
-    """One QMenu from the sections' actions; the ``RUNNING`` reason on top."""
+def build_root_menu(sections: list, phase: Phase, data_dir) -> QMenu:
+    """One QMenu from the sections' actions; the ``RUNNING`` reason on top; in ``RUNNING`` and
+    ``FAILED`` the Start at login item directly below "Reset setup..." (at the end if there is none)."""
     root = QMenu()
     if phase.state == ls.RUNNING and phase.reason and (phase.manager or phase.worker):
         add_label(root, reason_line(phase.reason))
@@ -71,13 +73,18 @@ def build_root_menu(sections: list, phase: Phase) -> QMenu:
             root.addSeparator()
         for action in section.build_qmenu(parent=root).actions():
             root.addAction(action)
+    if phase_mod.offers_login_item(phase):  # FR-AL-6: directly below "Reset setup...", above "About Sethlans"
+        actions = root.actions()
+        reset = next((i for i, a in enumerate(actions) if a.text() == RESET_LABEL), None)
+        before = actions[reset + 1] if reset is not None and reset + 1 < len(actions) else None
+        add_login_item(root, phase, data_dir, before)
     return root
 
 
 def install(ctx, tray: QSystemTrayIcon, phase: Phase) -> None:
     """Build the sections and menu for ``phase`` and give the menu to the tray."""
     sections = build_sections(ctx, phase)
-    menu = build_root_menu(sections, phase)
+    menu = build_root_menu(sections, phase, ctx.settings_dir)
     tray.setContextMenu(menu)
     # The old menu is closed, and kept until the next rebuild, so it is
     # never deleted while it is open or still the tray's.

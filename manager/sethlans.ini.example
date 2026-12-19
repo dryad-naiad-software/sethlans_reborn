@@ -223,5 +223,6 @@ port = 8080
 # replace_password = false
 
 # [launcher]
-# Reserved.
-# start_at_login = false
+# Start Sethlans when you log in (true or false; default true). Set from the
+# setup page or the tray.
+# start_at_login = true

@@ -63,6 +63,32 @@ describe('SetupFormComponent', () => {
       'app-setup-data-folder-section']);
   });
 
+  function startAtLogin(): HTMLInputElement | null {
+    return fixture.nativeElement.querySelector('.start-at-login input[type=checkbox]');
+  }
+
+  /** FR-AL-2: the form's own true is shown ticked. */
+  it('FR-AL-2 ticks start at login by default', async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(text('.start-at-login')).toContain('Start Sethlans when I log in');
+    expect(startAtLogin()?.checked).toBeTrue();
+  });
+
+  /** FR-AL-2: the form's own false is shown, and an untick is what the submit sends. */
+  it('FR-AL-2 pre-fills false from the form and sends the changed value', async () => {
+    form.launcher = { start_at_login: false };
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(startAtLogin()?.checked).toBeFalse();
+
+    startAtLogin()?.click();
+    fixture.detectChanges();
+    expect(form.launcher.start_at_login).toBeTrue();
+  });
+
   /** FR-WZ-2: a 400 shows each message by its dotted key and opens Advanced for its fields. */
   it('shows field errors in their sections and opens Advanced', () => {
     api.submit.and.returnValue(throwError(() => failure(400, 'invalid', 'The setup server answered 400.', {

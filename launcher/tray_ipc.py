@@ -16,8 +16,9 @@ FR-20f / FR-20g:
   30 s from now either way. At most 4 KiB is read.
 * Stale-marker sweep on startup.
 * The four-marker read of the running loop (:func:`consume_all_markers`;
-  ``launcher.loop_decisions.ipc_precedence`` picks quit, then reset,
-  then restart).
+  ``running._handle_requests`` carries them out, ``loop_decisions.ipc_precedence``
+  picks the one that ``FAILED`` acts on) and the separate read of the Start at
+  login marker (:func:`consume_login_marker`, FR-AL-6).
 * A quit-only read for the IPC poll thread (:func:`consume_quit_marker`):
   it leaves the restart and reset markers for the main loop (#345).
 * Each marker is claimed by one reader only: it is renamed to a unique
@@ -46,7 +47,8 @@ from typing import Optional
 # Re-exported for backward compatibility with code that imported the
 # helper from this module before it moved to ``shared.file_acls``.
 from shared.file_acls import tighten_acls_windows  # noqa: F401
-from shared.launcher_names import MARKER_QUIT, MARKER_RESET, MARKER_RESTART, MARKER_RESTART_WORKER
+from shared.launcher_names import (MARKER_LOGIN_START, MARKER_QUIT, MARKER_RESET, MARKER_RESTART,
+                                   MARKER_RESTART_WORKER)
 from shared.settings_file_io import read_limited
 
 logger = logging.getLogger(__name__)
@@ -56,14 +58,16 @@ ACTION_QUIT = "quit"
 ACTION_RESTART = "restart"
 ACTION_RESET = "reset"
 ACTION_RESTART_WORKER = "restart_worker"
+ACTION_LOGIN_START = "login_start"
 # Marker file name -> the action its payload must name.
 _ACTIONS = {MARKER_QUIT: ACTION_QUIT, MARKER_RESTART: ACTION_RESTART, MARKER_RESET: ACTION_RESET,
-            MARKER_RESTART_WORKER: ACTION_RESTART_WORKER}
+            MARKER_RESTART_WORKER: ACTION_RESTART_WORKER, MARKER_LOGIN_START: ACTION_LOGIN_START}
 _TARGETS = {
     ACTION_QUIT: frozenset({"manager", "all"}),
     ACTION_RESTART: frozenset({"manager", "all"}),
     ACTION_RESET: frozenset({"all"}),
     ACTION_RESTART_WORKER: frozenset({"worker"}),
+    ACTION_LOGIN_START: frozenset({"on", "off"}),
 }
 CLAIMED_SUFFIX = ".claimed"
 _MARKER_MAX_BYTES = 4096
@@ -77,7 +81,7 @@ def generate_secret() -> str:
 
 def sweep_stale_markers(data_dir: Path) -> None:
     """Delete residue markers from a prior crash (FR-20e)."""
-    for name in (MARKER_RESTART, MARKER_RESTART_WORKER, MARKER_QUIT, MARKER_RESET):
+    for name in (MARKER_RESTART, MARKER_RESTART_WORKER, MARKER_QUIT, MARKER_RESET, MARKER_LOGIN_START):
         for p in [data_dir / name, *Path(data_dir).glob(f"{name}.*{CLAIMED_SUFFIX}")]:
             try:
                 p.unlink()
@@ -252,7 +256,8 @@ def consume_all_markers(
     Returns ``(quit_target, reset_target, restart_target, restart_worker_target)``; each is
     ``None`` when its marker is missing or invalid. A reset or restart
     made before ``not_before`` is dropped; a quit never is. The caller
-    decides which wins (``launcher.loop_decisions.ipc_precedence``).
+    decides which wins (``running._handle_requests``, or
+    ``launcher.loop_decisions.ipc_precedence`` in ``FAILED``).
     """
     return (
         read_and_validate_marker(data_dir / MARKER_QUIT, expected_secret, expected_tray_pid),
@@ -260,3 +265,14 @@ def consume_all_markers(
         read_and_validate_marker(data_dir / MARKER_RESTART, expected_secret, expected_tray_pid, not_before),
         read_and_validate_marker(data_dir / MARKER_RESTART_WORKER, expected_secret, expected_tray_pid, not_before),
     )
+
+
+def consume_login_marker(
+    data_dir: Path, expected_secret: str, expected_tray_pid: int,
+    not_before: Optional[_dt.datetime] = None,
+) -> Optional[str]:
+    """Read, validate and delete ``.login_start_requested``; return ``"on"``, ``"off"`` or ``None``."""
+    path = data_dir / MARKER_LOGIN_START
+    if not path.exists():
+        return None
+    return read_and_validate_marker(path, expected_secret, expected_tray_pid, not_before)

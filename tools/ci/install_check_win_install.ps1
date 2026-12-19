@@ -19,7 +19,8 @@
          finished.
       5. Good answers: exit 0; unattended-setup.log reports the save,
          sethlans.ini [setup] has completed_at, the answers file is
-         unchanged, and the firewall holds exactly the three Sethlans
+         unchanged, the start-at-login Run value is the quoted installed
+         program with --no-browser, and the firewall holds exactly the three Sethlans
          rules, inbound allow, private and domain only.
 
 .PARAMETER Installer
@@ -72,7 +73,7 @@ cards = none
 ui_password_file = $WorkerPasswordFile
 
 [launcher]
-start_at_login = false
+start_at_login = true
 "@
 }
 
@@ -182,6 +183,16 @@ function Test-SethlansRules {
     Write-Pass 'firewall: the three Sethlans rules, inbound allow, private and domain only'
 }
 
+# FR-AL-2, FR-AL-4: the saved setup (start_at_login = true, no SETHLANS_* variable set) wrote the
+# HKCU Run value: the quoted installed program and --no-browser.
+function Test-LoginEntry {
+    $value = Get-LoginRunValue
+    if (-not $value) { Fail "the install wrote no HKCU Run value 'Sethlans' (start at login was on in the answers)" }
+    $want = "`"$LauncherExe`" --no-browser"
+    if ($value -ine $want) { Fail "the HKCU Run value 'Sethlans' is [$value], expected [$want]" }
+    Write-Pass "start at login: HKCU Run value 'Sethlans' = $value"
+}
+
 function Test-GoodInstall {
     $code = Invoke-Program $Installer "/S /SETUP_FILE=$GoodAnswers" $InstallSeconds 'installer (good answers)'
     if ($code -ne 0) { Show-SethlansLogs; Fail "the silent install with good answers exited $code, expected 0" }
@@ -197,6 +208,7 @@ function Test-GoodInstall {
     $null = Assert-UninstallKey
     if (-not (Test-Path -LiteralPath (Join-Path $InstDir 'uninstall.exe'))) { Fail "the install wrote no $InstDir\uninstall.exe" }
     Write-Pass 'good answers: exit 0, the save logged, sethlans.ini finished, answers files unchanged'
+    Test-LoginEntry
     Test-SethlansRules
 }
 

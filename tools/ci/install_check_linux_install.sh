@@ -19,7 +19,8 @@
 #      setup is not finished.
 #   4. The same with the good file exits 0;
 #      the answers files are unchanged, unattended-setup.log reports the
-#      save and sethlans.ini is finished as manager_worker.
+#      save and sethlans.ini is finished as manager_worker; the runner's
+#      autostart file points TryExec= at the installed launcher (FR-AL-4).
 #
 # Usage: bash tools/ci/install_check_linux_install.sh <path to the .run>
 
@@ -65,7 +66,7 @@ cards = none
 ui_password_file = ${WORKER_PASSWORD_FILE}
 
 [launcher]
-start_at_login = false
+start_at_login = true
 EOF
 }
 
@@ -160,6 +161,15 @@ check_file_modes() {
     pass "#382: LICENSE.txt and version.json 644, uninstall.sh 755, all root:root; LICENSE.txt readable by ${TARGET_USER}"
 }
 
+# FR-AL-2, FR-AL-4: the saved setup (start_at_login = true, no SETHLANS_* variable set) wrote the
+# runner account's autostart file, which starts the installed launcher.
+check_login_entry() {
+    [ -f "${AUTOSTART_FILE}" ] || fail "the install wrote no start-at-login file ${AUTOSTART_FILE} (start at login was on in the answers)"
+    grep -qxF "TryExec=${PREFIX}/bin/launcher/run_launcher" "${AUTOSTART_FILE}"         || { cat -- "${AUTOSTART_FILE}"; fail "${AUTOSTART_FILE} has no line TryExec=${PREFIX}/bin/launcher/run_launcher"; }
+    grep -qF -- '--no-browser' "${AUTOSTART_FILE}" || { cat -- "${AUTOSTART_FILE}"; fail "${AUTOSTART_FILE} does not start the launcher with --no-browser"; }
+    pass "start at login: ${AUTOSTART_FILE} starts ${PREFIX}/bin/launcher/run_launcher --no-browser"
+}
+
 check_good_install() {
     local code mode
     code="$(run_setup_install "${GOOD_ANSWERS}")"
@@ -177,6 +187,7 @@ check_good_install() {
     require_root_path -f "${DESKTOP_FILE}" "the install wrote no ${DESKTOP_FILE}"
     require_root_path -x "${PREFIX}/uninstall.sh" "the install wrote no executable ${PREFIX}/uninstall.sh"
     check_file_modes
+    check_login_entry
     pass "good answers: exit 0, the save logged, sethlans.ini finished, answers files unchanged"
 }
 

@@ -35,8 +35,8 @@ on the answer.
   goes to ``/login/`` after a browser setup). Never when headless or
   ``--no-browser``.
 * :func:`ipc_precedence`: quit beats reset, which beats Restart Manager, which beats Restart Worker. It
-  names one winner (``FAILED`` takes any restart as ``all``); in ``RUNNING`` the loop reads the markers itself
-  and carries out both restarts.
+  names one winner for ``FAILED`` (any restart is ``all`` there); ``RUNNING`` does not use it (``running._handle_requests``
+  carries out both restarts).
 """
 from __future__ import annotations
 

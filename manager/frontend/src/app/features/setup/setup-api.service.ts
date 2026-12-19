@@ -90,6 +90,8 @@ export function answersOf(form: SetupForm): SetupAnswers {
     admin: { ...form.admin },
     worker: { ...form.worker, cards: [...form.worker.cards] },
     manager: { ...form.manager, url: form.manager.url.trim() },
+    // FR-AL-2: always sent.
+    launcher: { start_at_login: form.launcher.start_at_login },
   };
 }
 

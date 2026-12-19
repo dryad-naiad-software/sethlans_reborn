@@ -79,6 +79,7 @@ SECTION_ENROLLMENT = "enrollment"
 SECTION_TLS = "tls"
 SECTION_FIRST_ADMIN = "first_admin"
 SECTION_LAUNCHER = "launcher"
+_FALSE_VALUES = frozenset({"false", "no", "off", "0"})
 
 
 def get_settings_dir() -> Path:
@@ -232,6 +233,22 @@ def remove_key(section: str, key: str, path=None) -> bool:
 def remove_section(section: str, path=None) -> bool:
     """Remove ``[section]``; True when it was there. A missing file is left missing."""
     return _remove(lambda parser: parser.remove_section(section), path)
+
+
+def start_at_login(parser=None) -> bool:
+    """``[launcher] start_at_login``: whether Sethlans starts when the user logs in.
+
+    Missing, unreadable or not a recognised true/false value is ``True``
+    (on by default). Takes an already parsed file, else reads the settings
+    file. Never raises.
+    """
+    try:
+        if parser is None:
+            parser = read_settings()
+        raw = parser.get(SECTION_LAUNCHER, "start_at_login", fallback="").strip().lower()
+    except Exception:  # noqa: BLE001 - any failure means the default
+        return True
+    return raw not in _FALSE_VALUES
 
 
 def setup_finished(path=None) -> Optional[str]:

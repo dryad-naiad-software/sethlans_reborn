@@ -4,13 +4,14 @@
 
 """File-based IPC from the tray to the launcher.
 
-The tray writes one of four marker files to ``<data_dir>`` (the
+The tray writes one of five marker files to ``<data_dir>`` (the
 settings folder):
 
 * ``.restart_requested`` — launcher restarts the manager.
 * ``.restart_worker_requested`` — launcher restarts the worker.
 * ``.quit_requested`` — launcher terminates the manager only, or the
   entire application (target = ``"manager"`` or ``"all"``).
+* ``.login_start_requested`` — the Start at login item (FR-AL-6), target ``"on"`` or ``"off"``.
 * ``.reset_requested`` — Reset setup (FR-RS-1), target ``"all"`` only.
   The launcher acts on it in ``RUNNING`` and ``FAILED`` only, and drops
   one made before it entered that state or more than 30 s old.
@@ -34,7 +35,8 @@ import sys
 import tempfile
 from pathlib import Path
 
-from shared.launcher_names import MARKER_QUIT, MARKER_RESET, MARKER_RESTART, MARKER_RESTART_WORKER
+from shared.launcher_names import (MARKER_LOGIN_START, MARKER_QUIT, MARKER_RESET, MARKER_RESTART,
+                                   MARKER_RESTART_WORKER)
 
 logger = logging.getLogger(__name__)
 
@@ -44,12 +46,13 @@ ENV_SECRET = "SETHLANS_TRAY_IPC_SECRET"
 # Marker file name -> the ``action`` the launcher expects in its payload,
 # and the targets ``launcher.tray_ipc`` accepts for it.
 _ACTIONS = {MARKER_RESTART: "restart", MARKER_QUIT: "quit", MARKER_RESET: "reset",
-            MARKER_RESTART_WORKER: "restart_worker"}
+            MARKER_RESTART_WORKER: "restart_worker", MARKER_LOGIN_START: "login_start"}
 _TARGETS = {
     MARKER_RESTART: frozenset({"manager", "all"}),
     MARKER_QUIT: frozenset({"manager", "all"}),
     MARKER_RESET: frozenset({"all"}),
     MARKER_RESTART_WORKER: frozenset({"worker"}),
+    MARKER_LOGIN_START: frozenset({"on", "off"}),
 }
 
 
@@ -133,3 +136,9 @@ def request_reset(data_dir: Path) -> Path:
     """Write ``.reset_requested`` (action ``reset``, target ``all``, a fresh
     ``requested_at``): Reset setup, after the person confirmed it."""
     return _write_marker(data_dir, MARKER_RESET, "all")
+
+
+def request_login_start(data_dir: Path, enabled: bool) -> Path:
+    """Write ``.login_start_requested`` (action ``login_start``, target ``on`` or ``off``): the tray's
+    Start at login item (FR-AL-6)."""
+    return _write_marker(data_dir, MARKER_LOGIN_START, "on" if enabled else "off")

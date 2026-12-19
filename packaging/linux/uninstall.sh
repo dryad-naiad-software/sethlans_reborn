@@ -7,7 +7,7 @@
 # Placed in the install directory (e.g., /opt/sethlans/uninstall.sh)
 # by install.sh.
 #
-# Usage: sudo /opt/sethlans/uninstall.sh [--remove-data [--user=<name>]]
+# Usage: sudo /opt/sethlans/uninstall.sh [--user=<name>] [--remove-data]
 #
 # The install folder is the real folder of this script (links resolved). It
 # must hold install.sh's marker and bin/launcher/run_launcher; only the
@@ -24,6 +24,12 @@
 # It removes only Sethlans's own files and folders and prints what it left
 # and why. A partial or refused removal is reported but does not fail the
 # uninstall.
+#
+# The start-at-login entry of the account (--user, else the account that ran
+# sudo) is removed too, best effort and always: the check and the removal run
+# in that account's own shell, so root never reads the file. It goes only when
+# its TryExec= line points into this install folder. Another account's entry
+# is inert once the program is gone, because TryExec= no longer exists.
 
 set -euo pipefail
 export LC_ALL=C
@@ -78,12 +84,13 @@ ICON_THEME_DIR="/usr/share/icons/hicolor"
 ICON_FILE="${ICON_THEME_DIR}/512x512/apps/sethlans.png"
 
 usage() {
-    echo "Usage: sudo ${INSTALL_DIR}/uninstall.sh [--remove-data [--user=<name>]]"
+    echo "Usage: sudo ${INSTALL_DIR}/uninstall.sh [--user=<name>] [--remove-data]"
     echo ""
     echo "Options:"
     echo "  --remove-data    Also remove one account's Sethlans data (settings, manager"
     echo "                   and worker data); other files in those folders are kept"
-    echo "  --user=<name>    The account whose data to remove (default: the account"
+    echo "  --user=<name>    The account whose start-at-login entry (and, with"
+    echo "                   --remove-data, data) to remove (default: the account"
     echo "                   that ran sudo; root only as --user=root)"
     echo ""
     echo "Without --remove-data, only the application files are removed and all"
@@ -114,9 +121,6 @@ parse_args() {
         esac
         shift
     done
-    if [ "${USER_GIVEN}" -eq 1 ] && [ "${REMOVE_DATA}" -eq 0 ]; then
-        fail 2 "--user is only used with --remove-data."
-    fi
 }
 
 require_root() {
@@ -209,6 +213,36 @@ remove_user_data() {
     echo "[WARNING] Data removal for ${TARGET_USER} was not complete (launcher exit ${code}); the uninstall goes on." >&2
 }
 
+remove_login_entry() {
+    # The account's ${XDG_CONFIG_HOME:-~/.config}/autostart/sethlans.desktop, when
+    # its TryExec= line points into this folder. Best effort: never fails the uninstall.
+    local user="" uid=""
+    if [ "${USER_GIVEN}" -eq 1 ]; then
+        user="${TARGET_USER}"
+    else
+        user="${SUDO_USER:-}"
+    fi
+    case "${user}" in
+        ""|-*|*[!\ -~]*) return 0 ;;
+    esac
+    uid="$(id -u "${user}" 2>/dev/null)" || return 0
+    if [ "${uid}" = "0" ] && [ "${USER_GIVEN}" -eq 0 ]; then
+        return 0
+    fi
+    command -v runuser >/dev/null 2>&1 || return 0
+    # Quoted for the user's shell: the folder is matched as text, not as a pattern.
+    local want command
+    want="$(printf '%q' "TryExec=${INSTALL_DIR}/")"
+    command='f="${XDG_CONFIG_HOME:-$HOME/.config}/autostart/sethlans.desktop"; [ -f "$f" ] && [ ! -L "$f" ] || exit 0; '
+    command+='ours=0; while IFS= read -r line || [ -n "$line" ]; do case "$line" in '"${want}"'*) ours=1 ;; esac; done < "$f"; '
+    command+='[ "$ours" -eq 1 ] && rm -f -- "$f"; exit 0'
+    if runuser -l "${user}" -c "${command}" </dev/null >/dev/null 2>&1; then
+        echo "Checked the start-at-login entry of ${user}."
+    else
+        echo "[WARNING] Could not check the start-at-login entry of ${user}; the uninstall goes on." >&2
+    fi
+}
+
 remove_install_entries() {
     # Only what install.sh put there; the marker last. Then the folder, if empty.
     local name path
@@ -267,12 +301,17 @@ main() {
         resolve_target_user "--remove-data" "${NOT_REMOVED}"
         require_runuser "${NOT_REMOVED}"
     fi
+    if [ "${USER_GIVEN}" -eq 1 ] && [ "${REMOVE_DATA}" -eq 0 ]; then
+        # --user alone (no data removal): a bad name is refused before anything is removed.
+        resolve_target_user "--user" "${NOT_REMOVED}"
+    fi
 
     echo "--- Uninstalling Sethlans from ${INSTALL_DIR} ---"
     stop_processes
     if [ "${REMOVE_DATA}" -eq 1 ]; then
         remove_user_data
     fi
+    remove_login_entry
     remove_program_files
 
     if [ "${REMOVE_DATA}" -eq 0 ]; then

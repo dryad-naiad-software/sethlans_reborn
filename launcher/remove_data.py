@@ -32,6 +32,11 @@ Used by the uninstallers. :func:`run`:
    why, and writes the same to the result file:
    ``{"ok", "removed": [path, ...], "left": [[path, why], ...], "errors"}``.
 
+The account's login entry (Start at login: the Windows ``Run`` value, the macOS LaunchAgent or the
+Linux autostart file, FR-AL-7) is removed too, under the skip conditions of ``launcher.login_start``,
+and listed with the rest: also when there is no settings folder or it is refused (a link, no sign of
+Sethlans, not a folder, an error), never while Sethlans runs.
+
 Exit 0 when nothing failed (files that are not Sethlans's, and folders
 they keep, may stay), 1 when something stayed because it could not be
 removed or was refused, 2 when the whole run was refused (SYSTEM,
@@ -44,7 +49,9 @@ import os
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from launcher import login_start
 from launcher.account_check import system_refusal
+from launcher.login_start import result as login_result
 from launcher.result_file import ResultFile
 from launcher.single_instance import acquire_single_instance_lock, release_lock
 from shared import data_removal, settings_file
@@ -132,6 +139,20 @@ def remove(settings: Path) -> Optional[data_removal.Removal]:
     return result
 
 
+def remove_login_entry(result: data_removal.Removal) -> data_removal.Removal:
+    """Add this account's login entry to ``result``: removed, or left with the reason it could not go."""
+    try:
+        outcome = login_start.apply(False)
+    except Exception as exc:  # noqa: BLE001 - the entry must never turn into an unforeseen stop
+        outcome = login_result.failed(exc)
+    if outcome.status == login_result.REMOVED:
+        result.removed.append(outcome.where)
+    elif outcome.status == login_result.FAILED:
+        detail = outcome.note.removeprefix(login_result.FAILED_PREFIX)
+        result.left.append(("the login entry", f"Could not remove the start-at-login entry: {detail}"))
+    return result
+
+
 def failures(result: data_removal.Removal) -> List[Tuple[Path, str]]:
     return [(path, why) for path, why in result.left if why not in NOT_FAILURES]
 
@@ -158,9 +179,15 @@ def _payload(code: int, result: Optional[data_removal.Removal] = None, errors=()
                   "left": [[str(path), why] for path, why in result.left], "errors": errors}
 
 
-def _refused(message: str) -> Tuple[int, dict]:
+def _refused(message: str, entry: bool = False) -> Tuple[int, dict]:
+    """A refusal; with ``entry`` the account's login entry still goes, like with a link or a foreign folder."""
     print(f"[ERROR] {message}")
-    return _payload(EXIT_REFUSED, errors=[message])
+    result = remove_login_entry(data_removal.Removal([], [])) if entry else None
+    for path in result.removed if result else ():
+        print(f"Removed: {path}")
+    for path, why in result.left if result else ():
+        print(f"  [LEFT] {path}: {why}")
+    return _payload(EXIT_REFUSED, result, errors=[message])
 
 
 def _run() -> Tuple[int, dict]:
@@ -172,15 +199,16 @@ def _run() -> Tuple[int, dict]:
         settings = Path(os.path.abspath(settings_file.get_settings_dir()))
         if not os.path.lexists(settings):
             print(f"No Sethlans data for this account: {settings} does not exist.")
-            return _payload(EXIT_DONE)
+            result = remove_login_entry(data_removal.Removal([], []))
+            return _payload(report(result) if result.removed or result.left else EXIT_DONE, result)
         if not is_link(settings) and not os.path.isdir(settings):
-            return _refused(f"The settings folder {settings} is not a folder. Nothing was removed.")
+            return _refused(f"The settings folder {settings} is not a folder. Nothing was removed.", entry=True)
         result = remove(settings)
     except (OSError, ValueError) as exc:
-        return _refused(f"Data removal could not run: {exc}")
+        return _refused(f"Data removal could not run: {exc}", entry=True)
     if result is None:
         return _refused(RUNNING)
-    return _payload(report(result), result)
+    return _payload(report(remove_login_entry(result)), result)
 
 
 def _close(result_file: Optional[ResultFile], payload: Optional[dict]) -> bool:

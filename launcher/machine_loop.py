@@ -46,7 +46,8 @@ import sys
 from typing import Callable, Optional
 
 from launcher import (
-    caddy_wiring, cascade, reset_setup, running, running_children, setup_state, setup_step, starting, supervision,
+    caddy_wiring, cascade, login_control, reset_setup, running, running_children, setup_state, setup_step, starting,
+    supervision,
 )
 from launcher import loop_decisions as ld
 from launcher.health_probe import QuitRequested
@@ -103,6 +104,7 @@ def failed(ctx: LoopContext, reason: str) -> ld.Decision:
     print(f"[ERROR] Sethlans stopped on an error: {reason}", file=sys.stderr)
     while True:
         raise_if_quit()
+        login_control.handle_tray_request(ctx)  # FR-AL-6
         action = ld.ipc_precedence(*ctx.consume_markers())
         if action is not None and action[0] == ld.IPC_QUIT:
             raise QuitRequested()
@@ -161,6 +163,7 @@ def stop_all(ctx: LoopContext) -> None:
 def run_loop(ctx: LoopContext, setup: SetupStep = setup_step.enter_setup) -> int:
     """Run the loop until a quit; 0 then. Errors outside :data:`GUARDED_STATES`
     are raised after ``STOPPING`` (module doc)."""
+    setup_state.bind_login_source(lambda: login_control.state_fields(ctx))  # FR-AL-6: every state write
     try:
         decision = initial_decision()
         while True:
@@ -179,5 +182,8 @@ def run_loop(ctx: LoopContext, setup: SetupStep = setup_step.enter_setup) -> int
         else:
             logger.info("Quit requested; stopping")
     finally:
-        stop_all(ctx)
+        try:
+            stop_all(ctx)
+        finally:
+            setup_state.bind_login_source(None)
     return 0

@@ -50,8 +50,8 @@ if not getattr(sys, "frozen", False):
         sys.path.insert(0, project_root)
 
 from launcher import (  # noqa: E402
-    browser_launch, cascade, child_env, components, diagnostics, machine_loop, remove_data, reset_setup, setup_state,
-    supervision, tray_ipc, unattended,
+    browser_launch, cascade, child_env, components, diagnostics, login_control, machine_loop, remove_data, reset_setup,
+    setup_state, supervision, tray_ipc, unattended,
 )
 from launcher import loop_decisions as ld  # noqa: E402
 from launcher.launcher_args import parse_args  # noqa: E402
@@ -195,6 +195,8 @@ def _unattended(args, setup_env) -> int:
         outcome = unattended.run(args.setup_file, args.setup_result, setup_env, _take_lock)
     finally:
         setup_env.clear()  # FR-LN-7: the values were for that one child; nothing else gets them
+    if outcome.code == unattended.EXIT_SAVED and args.setup_only:
+        login_control.apply_after_setup_only()  # FR-AL-3: a failure is a log warning, never the exit code
     if args.setup_only or outcome.code != unattended.EXIT_SAVED:
         return outcome.code
     return _boot(args, get_data_dir(), setup_kind=outcome.setup_kind)

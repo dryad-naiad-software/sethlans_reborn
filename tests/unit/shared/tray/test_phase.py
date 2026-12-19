@@ -71,3 +71,11 @@ def test_edge_notice(prev, nxt, expected):
     one FAILED title for a failed start and for an unexpected error while running)."""
     notice = phase.edge_notice(prev, nxt)
     assert (notice if notice is None else (notice.title, notice.message)) == expected
+
+
+def test_the_phase_carries_the_start_at_login_fields():
+    """FR-AL-6: a change of the launcher's Start at login word is a change of phase, so the menu is rebuilt."""
+    state = ls.LauncherState("RUNNING", 8080, None, True, "note")
+    shown = phase.phase_from(state, "worker")
+    assert (shown.start_at_login, shown.start_at_login_note) == (True, "note")
+    assert shown != phase.phase_from(ls.LauncherState("RUNNING", 8080), "worker")

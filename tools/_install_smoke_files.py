@@ -86,6 +86,7 @@ def launcher_env(base: Mapping[str, str], root: pathlib.Path, ports: Mapping[str
     del env["SETHLANS_SETUP_PORT"]  # setup mode's port; unattended setup serves no page
     env.update({name: str(port) for name, port in ports.items()})
     env.update(NO_FETCH)
+    env["SETHLANS_LOGIN_START"] = "skip"  # FR-AL-3: the smoke must not write a login entry
     return env
 
 

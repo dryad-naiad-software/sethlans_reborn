@@ -11,7 +11,8 @@ replace), done last, after every check. It sets ``[setup]``,
 ``conn_max_age``) and sets or removes ``[first_admin]``. Every other
 section and key is kept. The admin password is in it only as a hash.
 ``[launcher] start_at_login`` is set when the answers gave it
-(``start_at_login`` not ``None``; only an answers file does).
+(``start_at_login`` not ``None``; the setup page and an answers file
+both may give it).
 
 The ``worker`` mode runs no manager: its plan has no server, database or
 admin, and the write sets only ``[setup]`` and ``[paths]`` (and
