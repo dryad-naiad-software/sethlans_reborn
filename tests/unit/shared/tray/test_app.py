@@ -81,14 +81,14 @@ def test_a_stop_signal_during_exec_still_runs_the_shutdown(qapp, mocker, monkeyp
     monkeypatch.setattr(sys, "exit", lambda *args: exits.append(args))
     raised = getattr(signal, "SIGTERM", signal.SIGINT)
     previous = {s: signal.getsignal(s) for s in {signal.SIGINT, raised}}
-    guard = []  # only if the stop signal did not end exec()
+    guard = []  # only if the stop signal did not end exec(): a hang net, long on purpose (#449)
     guard_timer = app.QTimer()  # owned and stopped here, so it never quits a later test's qapp
     guard_timer.setSingleShot(True)
     guard_timer.timeout.connect(lambda: guard.append("timeout") or qapp.quit())
     try:
         run_tray.install_signal_handlers(app.handle_stop_signal)
         app.QTimer.singleShot(0, lambda: signal.raise_signal(raised))
-        guard_timer.start(2000)
+        guard_timer.start(60_000)  # exec() ends on the 200 ms stop timer; only a real hang waits this long (#449)
         app.main()
     finally:
         guard_timer.stop()
@@ -134,18 +134,17 @@ def test_shutdown_order_and_static_disconnect(mocker):
     disconnect.assert_called_once_with(ctx.poller)
 
 
-@pytest.mark.parametrize(("body", "port"), [
-    (None, 8088),
-    ("[server]\nwaitress_loopback_port_internal = 9101\nloopback_port = 9102\n", 9101),
-    ("[server]\nloopback_port = 9102\n", 9102),
-    ("[server]\nloopback_port = abc\n", 8088),
-    ("[server]\nloopback_port = 0\n", 8088),
-    ("[server]\nloopback_port = 65536\n", 8088),
-])
-def test_loopback_port(tmp_path, body, port):
-    """The poller asks the manager's internal listener (the manager's own key order), else
-    8088; a value that is not a port number (1..65535) is not used (security review L3)."""
+def test_loopback_port(tmp_path):
+    """The poller asks the manager's internal listener, as the settings file names it (#356)."""
     ini = tmp_path / "sethlans.ini"
-    if body is not None:
-        ini.write_text(body, encoding="utf-8")
-    assert app.read_loopback_port(ini) == port
+    ini.write_text("[server]\nloopback_port = 9102\n", encoding="utf-8")
+    assert app.read_loopback_port(ini) == 9102
+
+
+def test_loopback_port_follows_the_manager_variables(tmp_path, monkeypatch):
+    """#356: the manager's two environment variables move the tray's poll port too."""
+    monkeypatch.delenv("SETHLANS_MANAGER_LOOPBACK_PORT", raising=False)
+    monkeypatch.setenv("SETHLANS_MANAGER_WAITRESS_PORT_INTERNAL", "9201")
+    assert app.read_loopback_port(tmp_path / "sethlans.ini") == 9201
+    monkeypatch.setenv("SETHLANS_MANAGER_LOOPBACK_PORT", "9202")
+    assert app.read_loopback_port(tmp_path / "sethlans.ini") == 9202

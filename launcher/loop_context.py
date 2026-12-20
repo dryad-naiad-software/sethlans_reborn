@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import datetime as _dt
 import logging
-import os
 import subprocess
 import time
 from dataclasses import dataclass, field
@@ -30,13 +29,11 @@ from launcher.component_state import Components
 from launcher.components import MANAGER_START_LOG, SETUP_START_LOG, WORKER_START_LOG
 from launcher.health_probe import QuitRequested
 from launcher.login_start.result import Result
+from shared.loopback_port import worker_page_port
 
 logger = logging.getLogger(__name__)
 
 EXIT_POLL_SECONDS = 0.25
-WORKER_HEALTH_PORT = 8081
-# The worker's own names for its public port (worker config: env first).
-WORKER_PORT_ENVS = ("SETHLANS_WORKER_CADDY_PUBLIC_TLS_PORT", "SETHLANS_WORKER_UI_PORT")
 
 
 def local_health_url(port: int) -> str:
@@ -48,16 +45,11 @@ def worker_health_port() -> int:
     """The worker page's port: the worker's own env setting, else 8081.
 
     The launcher's children get its environment, so it reads the same
-    variable the worker does. A value that is not a port number is an
-    error, never a silent default.
+    variable the worker does, through the reader the tray uses too
+    (``shared.loopback_port``, issue #356). A value that is not a port
+    number is an error, never a silent default.
     """
-    for name in WORKER_PORT_ENVS:
-        raw = os.environ.get(name, "").strip()
-        if raw:
-            if not (raw.isascii() and raw.isdigit() and 1 <= int(raw) <= 65535):
-                raise ValueError(f"{name}={raw!r} is not a port number")
-            return int(raw)
-    return WORKER_HEALTH_PORT
+    return worker_page_port()
 
 
 @dataclass

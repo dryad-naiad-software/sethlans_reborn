@@ -38,8 +38,9 @@ from pathlib import Path
 from typing import Optional
 
 from launcher import supervision
-from launcher.setup_helpers import CADDY_LOOPBACK_PORT, CADDY_PUBLIC_TLS_PORT
+from launcher.setup_helpers import CADDY_LOOPBACK_PORT
 from shared import frozen_paths, settings_file
+from shared.public_port import manager_public_port
 
 logger = logging.getLogger(__name__)
 
@@ -81,10 +82,12 @@ def ensure_manager_tls_cert() -> tuple[Path, Path]:
 
 
 def configured_public_port(ini_path=None) -> int:
-    """``[server] port`` (``setup_port.earlier_port``, the one reader), else 8080."""
-    from launcher.setup_port import earlier_port
+    """The manager's public port, the reader the manager uses too (``shared.public_port``).
 
-    return earlier_port(ini_path) or CADDY_PUBLIC_TLS_PORT
+    ``SETHLANS_MANAGER_PORT``, then ``[server] port``, else 8080; a value that is
+    not a port number raises ``ValueError`` (issue #371).
+    """
+    return manager_public_port(ini_path)
 
 
 def caddy_loopback_port() -> int:

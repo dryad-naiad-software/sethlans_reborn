@@ -65,3 +65,13 @@ def test_run_first_start_uses_the_settings_file(mocker):
     run_manager._run_first_start()
 
     require.assert_called_once_with(INI)
+
+
+def test_a_bad_manager_port_stops_the_start_before_the_migrations(boot, mocker, capsys):
+    """#371: a value that is not a port prints one [ERROR] line and exits 1; no migration runs."""
+    bad = ValueError("SETHLANS_MANAGER_PORT = 'x' is not a port number")
+    mocker.patch.object(run_manager, "get_manager_bind", side_effect=bad)
+    with pytest.raises(SystemExit) as caught:
+        run_manager.main()
+    assert caught.value.code == 1 and _order(boot) == []
+    assert "[ERROR] SETHLANS_MANAGER_PORT = 'x' is not a port number" in capsys.readouterr().err

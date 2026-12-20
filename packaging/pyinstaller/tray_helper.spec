@@ -80,6 +80,8 @@ hiddenimports = [
     # The setup mode's manager / worker test (has_manager, has_worker).
     'shared.topology',
     'shared.frozen_paths',
+    # The tray's manager poll port and worker page port.
+    'shared.loopback_port',
     # The settings file (sethlans.ini) reader and its helpers.
     'shared.settings_file',
     'shared.settings_file_io',

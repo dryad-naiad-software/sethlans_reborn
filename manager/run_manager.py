@@ -239,6 +239,12 @@ def main():
     from sethlans_manager.data_folder_check import require_usable_data_folder
     require_usable_data_folder()  # exit 13 with one line, before the settings load
 
+    try:  # a bad SETHLANS_MANAGER_PORT or [server] port stops here, before the migrations (#371)
+        host, port = get_manager_bind()
+    except ValueError as e:
+        print(f"\n[ERROR] {e}", file=sys.stderr)
+        sys.exit(1)
+
     try:
         cert_path, key_path, cert = setup_certificates(
             dev_mode=False,
@@ -261,7 +267,6 @@ def main():
         run_migrations_subprocess(MANAGE_PY)
         run_collectstatic_subprocess(MANAGE_PY)
 
-    host, port = get_manager_bind()
     _prepare_runtime(cert, host, port)
     _run_first_start()  # after the runtime state, before Waitress (FR-FS-0)
 

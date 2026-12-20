@@ -117,7 +117,7 @@ A standalone Python application that runs on each rendering machine. It enrolls 
 System-tray indicator whose menu follows the launcher's state:
 
 - **During setup:** Open Setup, Copy Setup Token and View Logs.
-- **While running:** live status, Reset setup and Quit, plus items for what the machine runs. A manager adds Open Dashboard, Restart Manager and View Manager Logs; a worker adds Open Sethlans Status (the worker page), and on a worker-only machine View Logs.
+- **While running:** live status, Reset setup and Quit, plus items for what the machine runs. A manager adds Open Dashboard, Restart Manager and View Manager Logs; a worker adds Open Sethlans Status (the worker page), Restart Worker and View Worker Logs, and on a worker-only machine View Logs.
 - **After an error:** the title "Sethlans stopped on an error", the reason, View Logs and Reset setup. This covers any unexpected error while setting up, starting or running, not only a failed start. Nothing is retried; Reset setup or Quit leaves this state.
 
 It also shows state-change notifications ("Sethlans is starting", "Sethlans is running", "Sethlans stopped on an error"); there is no splash window. Built on **PySide6** (Qt) for unified cross-platform support; it is the only part of Sethlans that uses Qt.

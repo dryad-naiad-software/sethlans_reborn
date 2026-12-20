@@ -14,8 +14,8 @@ error, never a silent fallback.
 
 "Free" is the exclusive probe ``shared.port_probe.port_is_free`` on the
 any-address of both families (issue #350), the same one setup mode
-uses. :func:`earlier_port` is the one reader of ``[server] port``
-(``caddy_wiring.configured_public_port`` uses it too).
+uses. :func:`earlier_port` reads the public port through
+``shared.public_port``, the reader Caddy and the manager use too (issue #371).
 
 The firewall rule is tied to ``caddy.exe``, not to a port, so any of
 these works (FR-IN-2).
@@ -24,7 +24,7 @@ from __future__ import annotations
 
 from typing import Callable, Iterable, Optional
 
-from shared import settings_file
+from shared import public_port
 from shared.port_probe import port_is_free as _probe
 
 DEFAULT_SETUP_PORT = 8080
@@ -42,17 +42,11 @@ def port_is_free(port: int) -> bool:
 
 
 def earlier_port(ini_path=None) -> Optional[int]:
-    """The earlier ``[server] port`` when it is a usable port number, else ``None``."""
+    """The configured public port (``shared.public_port``), or ``None`` when unset or unusable."""
     try:
-        raw = settings_file.read_settings(ini_path).get(
-            settings_file.SECTION_SERVER, settings_file.KEY_SERVER_PORT, fallback="",
-        ).strip()
-    except OSError:  # SettingsFileError is an OSError
+        return public_port.configured_port(ini_path)
+    except ValueError:
         return None
-    if not (raw.isascii() and raw.isdigit()):
-        return None
-    port = int(raw)
-    return port if 1 <= port <= 65535 else None
 
 
 def choose_setup_port(

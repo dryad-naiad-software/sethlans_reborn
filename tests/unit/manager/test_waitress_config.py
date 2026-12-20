@@ -10,7 +10,7 @@ is probed independently so a regression only fails the responsible
 layer instead of a composite assertion.
 
 Settings-facing helpers (``resolve_public_port_for_settings``,
-``resolve_internal_port_for_settings``, ``_read_ini``) live in
+``_read_ini``) live in
 ``test_waitress_config_settings.py`` to keep both files under the
 300-line Python ceiling.
 """
@@ -158,74 +158,3 @@ class TestGetWaitressPublicPort:
             encoding="utf-8",
         )
         assert wc.get_waitress_public_port(ini) == 9099
-
-
-# ---------------------------------------------------------------------
-# Internal port resolution
-# ---------------------------------------------------------------------
-
-class TestGetWaitressInternalPort:
-
-    def test_default_8088(self, tmp_path, monkeypatch):
-        for n in (
-            "SETHLANS_MANAGER_LOOPBACK_PORT",
-            "SETHLANS_MANAGER_WAITRESS_PORT_INTERNAL",
-        ):
-            monkeypatch.delenv(n, raising=False)
-        assert wc.get_waitress_internal_port(
-            tmp_path / "missing.ini",
-        ) == 8088
-
-    def test_legacy_env_wins(self, tmp_path, monkeypatch):
-        monkeypatch.setenv(
-            "SETHLANS_MANAGER_LOOPBACK_PORT", "7777",
-        )
-        monkeypatch.setenv(
-            "SETHLANS_MANAGER_WAITRESS_PORT_INTERNAL", "8888",
-        )
-        # Legacy takes precedence.
-        assert wc.get_waitress_internal_port(
-            tmp_path / "missing.ini",
-        ) == 7777
-
-    def test_new_env_wins_when_legacy_unset(
-        self, tmp_path, monkeypatch,
-    ):
-        monkeypatch.delenv(
-            "SETHLANS_MANAGER_LOOPBACK_PORT", raising=False,
-        )
-        monkeypatch.setenv(
-            "SETHLANS_MANAGER_WAITRESS_PORT_INTERNAL", "8989",
-        )
-        assert wc.get_waitress_internal_port(
-            tmp_path / "missing.ini",
-        ) == 8989
-
-    def test_ini_new_key_wins_over_legacy_key(
-        self, tmp_path, monkeypatch,
-    ):
-        for n in (
-            "SETHLANS_MANAGER_LOOPBACK_PORT",
-            "SETHLANS_MANAGER_WAITRESS_PORT_INTERNAL",
-        ):
-            monkeypatch.delenv(n, raising=False)
-        ini = tmp_path / "manager.ini"
-        ini.write_text(
-            "[server]\n"
-            "waitress_loopback_port_internal = 6001\n"
-            "loopback_port = 6002\n",
-            encoding="utf-8",
-        )
-        assert wc.get_waitress_internal_port(ini) == 6001
-
-    def test_ini_legacy_key_fallback(self, tmp_path, monkeypatch):
-        for n in (
-            "SETHLANS_MANAGER_LOOPBACK_PORT",
-            "SETHLANS_MANAGER_WAITRESS_PORT_INTERNAL",
-        ):
-            monkeypatch.delenv(n, raising=False)
-        ini = tmp_path / "manager.ini"
-        ini.write_text(
-            "[server]\nloopback_port = 6002\n", encoding="utf-8",
-        )
-        assert wc.get_waitress_internal_port(ini) == 6002

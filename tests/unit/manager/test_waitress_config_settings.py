@@ -8,7 +8,7 @@
 Split from ``test_waitress_config.py`` to respect the 300-line Python
 file ceiling. Covers:
 
-* ``resolve_public_port_for_settings`` / ``resolve_internal_port_for_settings``
+* ``resolve_public_port_for_settings``
   — the env-var > ini hierarchy as consumed by ``settings.py``.
 * ``_read_ini`` — the settings file parsed without interpolation.
 """
@@ -50,35 +50,6 @@ class TestResolveSettingsHelpers:
             "[server]\nwaitress_loopback_port_public = 9099\n",
         )
         assert wc.resolve_public_port_for_settings(cfg) == 9099
-
-    def test_internal_default_8088(self, monkeypatch):
-        for n in (
-            "SETHLANS_MANAGER_LOOPBACK_PORT",
-            "SETHLANS_MANAGER_WAITRESS_PORT_INTERNAL",
-        ):
-            monkeypatch.delenv(n, raising=False)
-        assert wc.resolve_internal_port_for_settings(
-            self._cfg(),
-        ) == 8088
-
-    def test_internal_legacy_env_wins(self, monkeypatch):
-        monkeypatch.setenv(
-            "SETHLANS_MANAGER_LOOPBACK_PORT", "7001",
-        )
-        assert wc.resolve_internal_port_for_settings(
-            self._cfg(),
-        ) == 7001
-
-    def test_internal_ini_new_key(self, monkeypatch):
-        for n in (
-            "SETHLANS_MANAGER_LOOPBACK_PORT",
-            "SETHLANS_MANAGER_WAITRESS_PORT_INTERNAL",
-        ):
-            monkeypatch.delenv(n, raising=False)
-        cfg = self._cfg(
-            "[server]\nwaitress_loopback_port_internal = 6501\n",
-        )
-        assert wc.resolve_internal_port_for_settings(cfg) == 6501
 
 
 class TestReadIni:

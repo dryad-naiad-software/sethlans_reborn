@@ -25,6 +25,8 @@ worker is already enrolled (FR-RS-3).
 import logging
 
 from shared import data_folder
+from shared.public_port import env_port
+from shared.topology import has_manager
 from shared.settings_file import (
     KEY_DATA_DIR, KEY_SETUP_MODE, SECTION_FIRST_ADMIN, SECTION_PATHS, SECTION_SETUP, SETUP_MODES,
     get_settings_dir, start_at_login,
@@ -103,6 +105,9 @@ def build_form(parser, read_errors=()) -> dict:
     mode = stored(parser, SECTION_SETUP, KEY_SETUP_MODE)
     port = stored(parser, "server", "port")
     accounts_exist = _accounts(parser, errors)
+    # A manager mode runs on SETHLANS_MANAGER_PORT when it is set (#371); on a worker it names the
+    # remote manager's port, so a worker-only form keeps the file's value.
+    pinned = env_port() if has_manager(mode if mode in SETUP_MODES else DEFAULT_MODE) else None
     worker = worker_form.form_parts(errors)
     return {
         "mode": mode if mode in SETUP_MODES else DEFAULT_MODE,
@@ -112,7 +117,7 @@ def build_form(parser, read_errors=()) -> dict:
         "bind_addresses": net.bind_addresses(),
         "server": {
             "host": stored(parser, "server", "host") or net.ANY_ADDRESS,
-            "port": ascii_int(port) or DEFAULT_PORT,
+            "port": pinned or ascii_int(port) or DEFAULT_PORT,
         },
         "data_folder": _data_folder(parser),
         "database": _database(parser),

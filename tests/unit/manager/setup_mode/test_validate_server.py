@@ -41,6 +41,39 @@ class TestWholeForm:
         assert not ini_path.exists()
 
 
+class TestPortVariable:
+    """#371: where the manager runs, SETHLANS_MANAGER_PORT is the port it will answer on."""
+
+    def test_a_different_port_is_refused_naming_the_variable(self, check, tmp_path, monkeypatch):
+        monkeypatch.setenv("SETHLANS_MANAGER_PORT", "9443")
+        errors, plan = check(answers(tmp_path, server={"host": "0.0.0.0", "port": 8080}))
+        assert plan is None
+        assert errors == {"server.port": ["SETHLANS_MANAGER_PORT is 9443, so the port must be 9443."]}
+
+    def test_the_same_port_is_accepted(self, check, tmp_path, monkeypatch):
+        monkeypatch.setenv("SETHLANS_MANAGER_PORT", "9443")
+        errors, plan = check(answers(tmp_path, server={"host": "0.0.0.0", "port": 9443}))
+        assert (errors, plan.server_port) == ({}, 9443)
+
+    def test_a_low_port_is_accepted_only_as_the_variable(self, check, tmp_path, monkeypatch):
+        errors, _plan = check(answers(tmp_path, server={"host": "0.0.0.0", "port": 443}))
+        assert errors == {"server.port": ["The port must be between 1024 and 65535."]}
+        monkeypatch.setenv("SETHLANS_MANAGER_PORT", "443")
+        errors, plan = check(answers(tmp_path, server={"host": "0.0.0.0", "port": 443}))
+        assert (errors, plan.server_port) == ({}, 443)
+
+    def test_an_invalid_variable_is_ignored(self, check, tmp_path, monkeypatch):
+        monkeypatch.setenv("SETHLANS_MANAGER_PORT", "eighty")
+        errors, plan = check(answers(tmp_path))
+        assert errors == {} and plan.server_port == 18444
+
+    def test_a_worker_only_setup_is_not_held_to_it(self, check, tmp_path, monkeypatch, fake_worker_cli):
+        """On a worker the variable is the remote manager's port."""
+        monkeypatch.setenv("SETHLANS_MANAGER_PORT", "9443")
+        errors, _plan = check(answers(tmp_path, mode="worker", worker={"compute": "fast", "ui_password": "x"}))
+        assert "server.port" not in errors
+
+
 class TestMode:
 
     @pytest.mark.parametrize("mode, message", [
