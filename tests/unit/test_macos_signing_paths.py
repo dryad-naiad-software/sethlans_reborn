@@ -11,6 +11,8 @@ Nothing here runs ``codesign``: a signed build needs a Developer ID identity and
 
 import re
 
+import pytest
+
 from tests.unit._dmg_installer_helpers import DMG_SCRIPT, LAUNCHER_SPEC, REPO_ROOT, read_required
 
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "build-installers.yml"
@@ -36,6 +38,9 @@ def test_signed_bundle_is_the_one_the_spec_writes_and_the_dmg_reads():
 
 def test_workflow_signs_no_path_of_its_own():
     """#237/#367: the workflow runs no codesign and names no dist/launcher/*.app path; build_dmg.sh signs."""
+    if not WORKFLOW.is_file():
+        # The Docker test image excludes .github/ (.dockerignore); the host CI has the checkout.
+        pytest.skip(f"workflow not present at {WORKFLOW}")
     text = read_required(WORKFLOW, "build-installers.yml")
     assert "dist/launcher/Sethlans.app" not in text
     assert not re.search(r"^\s*codesign\b", text, re.MULTILINE)
