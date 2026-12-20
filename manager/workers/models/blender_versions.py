@@ -67,7 +67,10 @@ class SupportedBlenderVersion(models.Model):
         if not SupportedBlenderVersion.objects.filter(
             is_default=True,
         ).exists():
-            if SupportedBlenderVersion.objects.exists():
-                SupportedBlenderVersion.objects.order_by(
-                    '-major', '-minor',
-                )[:1].update(is_default=True)
+            highest_pk = SupportedBlenderVersion.objects.order_by(
+                '-major', '-minor',
+            ).values_list('pk', flat=True).first()
+            if highest_pk is not None:
+                SupportedBlenderVersion.objects.filter(pk=highest_pk).update(is_default=True)
+                if highest_pk == self.pk:
+                    self.is_default = True
