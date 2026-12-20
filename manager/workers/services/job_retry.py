@@ -44,6 +44,8 @@ from . import benchmark_gate
 from ..models.unreal_measurement import SOURCE_REFERENCE as REFERENCE
 from ..models.unreal_measurement import STALE_JOB_FAILED as JOB_FAILED
 from .machine_tests import pairs_of
+from .id_slices import id_slices
+from .requeue_files import clear_job_files
 from .row_locks import lock_own_rows
 from .sethlans_share import configured_share
 from .worker_locks import lock_workers
@@ -74,9 +76,8 @@ def failure_kind_of(raw):
 
 def clear_failures(job_ids):
     """RT-7: delete the failure rows of the jobs a manual requeue just re-queued (their locked id list)."""
-    ids = list(job_ids)
-    if ids:
-        JobFailure.objects.filter(job_id__in=ids).delete()
+    for chunk in id_slices(job_ids):
+        JobFailure.objects.filter(job_id__in=chunk).delete()
 
 
 def join_names(names):
@@ -96,12 +97,13 @@ def fresh_start(job, changes):
     """RT-7: the changes of an admin PATCH, made a full requeue when the status becomes QUEUED.
 
     The failure rows go (the failed machine can claim again) and the fields the ``requeue/`` action
-    resets are reset unless the request sent them.  Call on the locked job; returns the changes to save.
+    resets are reset unless the request sent them.  The previous attempt's output file and thumbnail are
+    cleared too and their files deleted on commit (#252).  Call on the locked job; returns the changes to save.
     """
     if changes.get('status') != JobStatus.QUEUED:
         return changes
     clear_failures([job.pk])
-    return {**_FRESH, **changes}
+    return {**_FRESH, **dict.fromkeys(clear_job_files(job)), **changes}
 
 
 def is_retryable(job):
@@ -206,7 +208,7 @@ def _requeue(job, changes, message, count):
     fields.update({key: changes[key] for key in ('last_output', 'render_time_seconds') if key in changes})
     for field, value in fields.items():
         setattr(job, field, value)
-    job.save(update_fields=sorted(fields))
+    job.save(update_fields=sorted([*fields, *clear_job_files(job)]))  # #252: the failed attempt's files go
     logger.info("Job %s failed; retry %d of %d on another machine.", job.pk, count, MAX_RETRIES)
 
 

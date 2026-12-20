@@ -29,6 +29,17 @@ from django.views.static import serve as static_serve
 # --- NEW: Import DRF Spectacular views ---
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+
+def media_serve(request, *args, **kwargs):
+    """``static_serve`` with ``Cache-Control: private, no-cache``: a browser revalidates (a 304 still works).
+
+    A requeued job's next upload can reuse an earlier file name, so a cached copy must not be shown unasked (#252).
+    """
+    response = static_serve(request, *args, **kwargs)
+    response['Cache-Control'] = 'private, no-cache'
+    return response
+
+
 urlpatterns = [
     path('admin/', admin.site.urls),
     # --- API documentation URLs ---
@@ -40,7 +51,7 @@ urlpatterns = [
     # locally-installed render farm manager, not a public internet deployment.
     re_path(
         r'^media/(?P<path>.*)$',
-        static_serve,
+        media_serve,
         {'document_root': settings.MEDIA_ROOT},
     ),
 

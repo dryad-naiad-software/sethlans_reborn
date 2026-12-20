@@ -35,6 +35,7 @@ from ..constants import UnrealKind
 from ..models import Animation, Job, Project, SequenceSubmission, TiledJob
 from ..parent_status import lock_parent
 from ..serializers.job_assignment_fields import PriorityField
+from ..services.id_slices import id_slices
 from ..services.row_locks import lock_own_rows
 from ..services.unreal_pilot import lock_project
 
@@ -116,7 +117,8 @@ class PriorityActionsMixin:
                     raise NotFound() from None
             children = Job.objects.filter(**{self.priority_child_field: pk})
             ids = list(lock_own_rows(children).order_by('pk').values_list('pk', flat=True))
-            count = Job.objects.filter(pk__in=ids).exclude(priority=value).update(priority=value)
+            count = sum(Job.objects.filter(pk__in=chunk).exclude(priority=value).update(priority=value)
+                        for chunk in id_slices(ids))
             if lock_parent(model, pk) is None:
                 raise NotFound()
             model.objects.filter(pk=pk).update(priority=value)

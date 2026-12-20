@@ -20,6 +20,8 @@ from rest_framework.response import Response
 from ..constants import UnrealKind
 from ..models import Job, JobStatus
 from ..services.job_retry import clear_failures
+from ..services.id_slices import id_slices
+from ..services.requeue_files import clear_files_of
 from ..services.row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
@@ -38,6 +40,15 @@ class CascadeChildActionsMixin:
     def _children(self, parent):
         return Job.objects.filter(**{self.cascade_child_field: parent})
 
+    def _lock_ids(self, children):
+        """Lock ``children`` ``FOR UPDATE`` in ascending pk order (issue #413); return the ids.
+
+        The same order as the animation and project deletes, so two writers of one parent's
+        Job rows queue behind each other instead of deadlocking on PostgreSQL/MySQL.
+        Run inside ``transaction.atomic()``.
+        """
+        return list(lock_own_rows(children).order_by('pk').values_list('pk', flat=True))
+
     def _log_cascade(self, verb, count, parent):
         logger.info(
             f"Cascade {verb} {count} child jobs for "
@@ -49,9 +60,8 @@ class CascadeChildActionsMixin:
         """Cascade pause: pause all QUEUED child jobs."""
         parent = self.get_object()
         with transaction.atomic():
-            count = self._children(parent).filter(
-                status=JobStatus.QUEUED, is_paused=False,
-            ).update(is_paused=True)
+            ids = self._lock_ids(self._children(parent).filter(status=JobStatus.QUEUED, is_paused=False))
+            count = sum(Job.objects.filter(pk__in=chunk).update(is_paused=True) for chunk in id_slices(ids))
         self._log_cascade('paused', count, parent)
         return Response({"paused": count})
 
@@ -60,9 +70,8 @@ class CascadeChildActionsMixin:
         """Cascade unpause: unpause all paused QUEUED child jobs."""
         parent = self.get_object()
         with transaction.atomic():
-            count = self._children(parent).filter(
-                status=JobStatus.QUEUED, is_paused=True,
-            ).update(is_paused=False)
+            ids = self._lock_ids(self._children(parent).filter(status=JobStatus.QUEUED, is_paused=True))
+            count = sum(Job.objects.filter(pk__in=chunk).update(is_paused=False) for chunk in id_slices(ids))
         self._log_cascade('unpaused', count, parent)
         return Response({"unpaused": count})
 
@@ -82,19 +91,23 @@ class CascadeChildActionsMixin:
             failed = self._children(parent).filter(
                 status__in=[JobStatus.ERROR, JobStatus.CANCELED],
             ).exclude(unreal_kind=UnrealKind.PILOT)
-            ids = list(lock_own_rows(failed).order_by('pk').values_list('pk', flat=True))
-            count = Job.objects.filter(pk__in=ids).update(
-                status=JobStatus.QUEUED,
-                assigned_worker=None,
-                started_at=None,
-                completed_at=None,
-                error_message='',
-                last_output='',
-                auto_requeue_count=0,
-                is_paused=False,
-                unreal_memory_report=None,
-            )
-            clear_failures(ids)
+            ids = self._lock_ids(failed)
+            # #252: read the file names before the update erases them; the files go on commit.
+            count = 0
+            for chunk in id_slices(ids):  # SQLite's parameter limit (#413)
+                count += Job.objects.filter(pk__in=chunk).update(
+                    **clear_files_of(chunk),
+                    status=JobStatus.QUEUED,
+                    assigned_worker=None,
+                    started_at=None,
+                    completed_at=None,
+                    error_message='',
+                    last_output='',
+                    auto_requeue_count=0,
+                    is_paused=False,
+                    unreal_memory_report=None,
+                )
+                clear_failures(chunk)
             self.cascade_dispatch(parent.pk)
         self._log_cascade('requeued', count, parent)
         return Response({"requeued": count})

@@ -20,6 +20,7 @@ from ..worker_states import is_eligible
 from ..renderers.unreal_machine import piece_target_annotation
 from ..serializers import JobSerializer
 from ..services.job_retry import clear_failures
+from ..services.requeue_files import clear_job_files
 from .job_memory_report import JobMemoryReportMixin
 from .job_pause_actions import JobPauseActionsMixin
 from .job_pilot_actions import JobPilotActionsMixin, pilot_requeue_refusal
@@ -254,6 +255,7 @@ class JobViewSet(
                     'status', 'assigned_worker', 'started_at',
                     'completed_at', 'error_message', 'last_output',
                     'auto_requeue_count', 'is_paused', 'unreal_memory_report',
+                    *clear_job_files(job),  # #252
                 ])
                 clear_failures([job.pk])  # RT-7: a manual requeue starts fresh
         except Job.DoesNotExist:

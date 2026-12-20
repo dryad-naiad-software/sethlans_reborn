@@ -28,6 +28,7 @@ def _make_mock_job(
     job.status = status
     job.auto_requeue_count = auto_requeue_count
     job.last_output = last_output
+    job.output_file.name = job.thumbnail.name = ''  # no stored files: nothing is deleted on commit (#252)
     worker = MagicMock()
     worker.hostname = worker_hostname
     worker.last_seen = worker_last_seen or (

@@ -85,6 +85,8 @@ def schedule_job_thumbnail(instance, generate_thumbnail, handler):
             sender=Job,
             handler=handler,
             thumb_content=thumb_content,
+            # #252: only while the output the thumbnail was made from is still the job's.
+            where={fresh: {'output_file': fresh.output_file.name}},
         )
 
     # robust (#225): a thumbnail error must not drop later callbacks.

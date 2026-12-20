@@ -191,7 +191,7 @@ class TestCancelAllUsesSharedRules:
             assert self._cancel_all(admin_client, project) == 1
         update = next(
             sql for sql in captured_sql(ctx)
-            if sql.startswith('UPDATE "workers_job"')
+            if sql.startswith('UPDATE "workers_job"') and '__write_lock__' not in sql  # not the SQLite write lock
         )
         assert '"workers_job"."status" IN' in update
         assert 'FROM "workers_job"' not in update  # no self-subquery
