@@ -14,11 +14,13 @@ import pytest
 
 from launcher import tray_ipc
 from launcher.tray_ipc import (
+    MARKER_LOGIN_START,
     MARKER_QUIT,
     MARKER_RESET,
     MARKER_RESTART,
     MARKER_RESTART_WORKER,
     consume_all_markers,
+    consume_login_marker,
     generate_secret,
     read_and_validate_marker,
     sweep_stale_markers,
@@ -53,11 +55,12 @@ class TestGenerateSecret:
 class TestSweepStaleMarkers:
 
     def test_deletes_existing_markers(self, tmp_path):
-        """FR-20e; FR-RS-1, FR-CR-8: the reset and Restart Worker markers are swept too."""
-        for name in (MARKER_QUIT, MARKER_RESTART, MARKER_RESET, MARKER_RESTART_WORKER):
+        """FR-20e; FR-RS-1, FR-CR-8, FR-AL-6: the reset, Restart Worker and Start at login markers are swept too."""
+        names = (MARKER_QUIT, MARKER_RESTART, MARKER_RESET, MARKER_RESTART_WORKER, MARKER_LOGIN_START)
+        for name in names:
             (tmp_path / name).write_text("x", encoding="utf-8")
         sweep_stale_markers(tmp_path)
-        for name in (MARKER_QUIT, MARKER_RESTART, MARKER_RESET, MARKER_RESTART_WORKER):
+        for name in names:
             assert not (tmp_path / name).exists()
 
     def test_no_files_is_noop(self, tmp_path):
@@ -249,3 +252,18 @@ def test_requests_made_before_the_state_began_are_dropped(tmp_path):
     assert consume_all_markers(tmp_path, _SECRET, _TRAY_PID, not_before=cutoff) == ("all", None, None, None)
     _write_marker_raw(tmp_path / MARKER_RESET, target="all", requested_at=_iso(1))
     assert consume_all_markers(tmp_path, _SECRET, _TRAY_PID, not_before=cutoff) == (None, "all", None, None)
+
+
+@pytest.mark.parametrize("target, expected", [("on", "on"), ("off", "off"), ("maybe", None)])
+def test_the_login_marker_carries_on_or_off_only(tmp_path, target, expected):
+    """FR-AL-6: ``.login_start_requested`` is read on its own and must carry ``on`` or ``off``."""
+    _write_marker_raw(tmp_path / MARKER_LOGIN_START, target=target)
+    assert consume_login_marker(tmp_path, _SECRET, _TRAY_PID) == expected
+    assert not (tmp_path / MARKER_LOGIN_START).exists()
+
+
+def test_the_login_marker_is_not_taken_by_the_four_marker_read(tmp_path):
+    """FR-AL-6: the loop's four-marker read leaves the login marker for its own handling."""
+    _write_marker_raw(tmp_path / MARKER_LOGIN_START, target="on")
+    assert consume_all_markers(tmp_path, _SECRET, _TRAY_PID) == (None, None, None, None)
+    assert (tmp_path / MARKER_LOGIN_START).exists()

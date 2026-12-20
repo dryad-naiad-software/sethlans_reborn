@@ -6,7 +6,7 @@
 
 The launcher writes ``<settings>/setup/launcher_state.json``
 (``launcher.setup_state.write_launcher_state``) on each state entry:
-``{"state", "port", "reason"}``. The launcher is the source of truth;
+``{"state", "port", "reason", "start_at_login", "start_at_login_note"}``. The launcher is the source of truth;
 the tray only shows what this file says.
 
 * ``state``: ``SETUP``, ``STARTING``, ``RUNNING``, ``FAILED`` or
@@ -15,6 +15,10 @@ the tray only shows what this file says.
 * ``port``: the public port (setup page or dashboard), or ``None``.
 * ``reason``: a one-line free-text reason, or ``None``. It is shown only
   in the tray's own menu and notifications, never sent anywhere.
+* ``start_at_login``: ``True`` or ``False`` for the Start at login setting
+  in force, ``None`` when it does not apply here (FR-AL-6); with
+  ``start_at_login_note``, a short text such as "turned off in Windows
+  Startup apps", or ``None``. Anything else in either key is ``None``.
 
 :func:`read_launcher_state` never raises. A missing, unreadable,
 oversized or garbled file, an unknown state, or anything but a regular
@@ -58,6 +62,8 @@ class LauncherState:
     state: str
     port: Optional[int] = None
     reason: Optional[str] = None
+    start_at_login: Optional[bool] = None
+    start_at_login_note: Optional[str] = None
 
 
 DEFAULT_STATE = LauncherState(STARTING)
@@ -88,7 +94,9 @@ def _parse(data: bytes) -> LauncherState:
     if not isinstance(payload, dict) or payload.get("state") not in STATES:
         logger.warning("Launcher state file has no known state; using %s", DEFAULT_STATE.state)
         return DEFAULT_STATE
-    return LauncherState(payload["state"], _port(payload.get("port")), _reason(payload.get("reason")))
+    login = payload.get("start_at_login")
+    return LauncherState(payload["state"], _port(payload.get("port")), _reason(payload.get("reason")),
+                         login if isinstance(login, bool) else None, _reason(payload.get("start_at_login_note")))
 
 
 def read_launcher_state(settings_dir: Optional[Path] = None) -> LauncherState:

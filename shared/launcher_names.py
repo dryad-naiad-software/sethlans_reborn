@@ -20,6 +20,7 @@ MARKER_RESTART = ".restart_requested"  # Restart Manager (or all, from FAILED)
 MARKER_RESTART_WORKER = ".restart_worker_requested"  # Restart Worker
 MARKER_QUIT = ".quit_requested"
 MARKER_RESET = ".reset_requested"
+MARKER_LOGIN_START = ".login_start_requested"  # the Start at login item: target "on" or "off"
 
 # <settings>/setup/launcher_state.json: the loop state the launcher writes for the tray.
 LAUNCHER_STATE_NAME = "launcher_state.json"

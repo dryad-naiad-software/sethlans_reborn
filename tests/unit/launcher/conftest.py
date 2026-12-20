@@ -56,3 +56,11 @@ def settings_dir(monkeypatch, tmp_path):
     monkeypatch.setenv("SETHLANS_SETTINGS_DIR", str(folder))
     monkeypatch.setenv("SETHLANS_SETTINGS_FILE", str(folder / "sethlans.ini"))
     return folder
+
+
+@pytest.fixture(autouse=True)
+def _no_custom_settings_at_launch(monkeypatch):
+    """FR-AL-3: ``child_env``'s launch-time flag is False for every test; one that runs the real
+    ``prepare_launcher_environment`` is put back afterwards."""
+    from launcher import child_env
+    monkeypatch.setattr(child_env, "_launched_with_custom", False)

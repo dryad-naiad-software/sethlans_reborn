@@ -43,7 +43,8 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from launcher import browser_launch, caddy_wiring, cascade, components, health_probe, setup_state, supervision
+from launcher import (browser_launch, caddy_wiring, cascade, components, health_probe, login_control, setup_state,
+                      supervision)
 from launcher import loop_decisions as ld
 from launcher.loop_context import LoopContext, end_process, local_health_url, worker_health_port
 from shared.settings_file_io import SettingsPermissionError
@@ -128,6 +129,7 @@ def _start_worker(ctx: LoopContext) -> Optional[str]:
 def start_mode(ctx: LoopContext, mode: str) -> ld.Decision:
     """Run ``STARTING`` for ``mode``; return ``RUNNING`` or the failure decision."""
     ctx.mode = mode
+    login_control.apply_setting(ctx)  # FR-AL-3: every start of a finished setup, before STARTING
     setup_state.write_launcher_state(ld.STARTING)
     setup_state.delete_token()  # setup is closed now; the loop keeps the token for FR-LN-6
     if has_manager(mode):

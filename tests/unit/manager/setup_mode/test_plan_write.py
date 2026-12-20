@@ -95,8 +95,8 @@ class TestWriteSettings:
                                                           (False, {"start_at_login": "false"}), (None, None)],
                              ids=["on", "off", "not-given"])
     def test_start_at_login_goes_to_the_launcher_section(self, old_file, tmp_path, start_at_login, expected):
-        """FR-UA-1, I: an answers file's [launcher] start_at_login pre-fills sethlans.ini [launcher];
-        the page never sends it, so it is then left alone."""
+        """FR-AL-2: a given start_at_login (page or answers file) is written to sethlans.ini [launcher];
+        when it is not given the file is left alone."""
         plan_module.write_settings(_plan(tmp_path / "data", ADMIN, start_at_login=start_at_login))
         parser = read_settings(old_file)
         assert (dict(parser["launcher"]) if parser.has_section("launcher") else None) == expected

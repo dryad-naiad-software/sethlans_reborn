@@ -11,7 +11,9 @@
       1. A foreign file goes into the data folder, and a decoy settings
          folder (holding a sethlans.ini and a log) is named by
          SETHLANS_SETTINGS_DIR and SETHLANS_SETTINGS_FILE in the
-         uninstaller's environment.
+         uninstaller's environment, together with SETHLANS_LOGIN_START=skip, so
+         the launcher's data removal leaves the start-at-login Run value and
+         the uninstaller's own removal is what the check tests.
       2. A copy of uninstall.exe runs /S /REMOVE_DATA=1 _?=<install folder>,
          so it runs in place and its exit code is real (a data removal
          that leaves foreign files is reported, not an uninstall failure:
@@ -19,8 +21,8 @@
       3. The foreign file and its folder stay; the data folder's manager\
          and worker\ and the runner account's settings folder are gone; the
          decoy is untouched; no firewall rule is left on the Sethlans
-         programs or under their names; Program Files\Sethlans and the
-         uninstall key are gone.
+         programs or under their names; Program Files\Sethlans, the
+         uninstall key and the HKCU Run value 'Sethlans' are gone (FR-AL-7).
 #>
 
 . (Join-Path $PSScriptRoot 'install_check_win_common.ps1')
@@ -34,6 +36,7 @@ function Initialize-Leftovers {
     foreach ($path in @((Join-Path $DataDir 'manager'), (Join-Path $DataDir 'worker'), $SettingsIni)) {
         if (-not (Test-Path -LiteralPath $path)) { Fail "$path is missing before the uninstall; nothing to check the removal against" }
     }
+    if (-not (Get-LoginRunValue)) { Fail "the HKCU Run value 'Sethlans' is missing before the uninstall; nothing to check its removal against" }
     Set-Content -LiteralPath $ForeignFile -Value 'A file Sethlans did not make; the uninstall must keep it.'
     New-Item -ItemType Directory -Force -Path (Split-Path $DecoyLog) | Out-Null
     Set-Content -LiteralPath $DecoyIni -Value "[setup]`r`nversion = 1`r`nmode = manager`r`ncompleted_at = 2025-01-01T00:00:00+00:00"
@@ -48,6 +51,9 @@ function Invoke-Uninstall {
     Copy-Item -LiteralPath $original -Destination $copy
     $env:SETHLANS_SETTINGS_DIR = $DecoyDir
     $env:SETHLANS_SETTINGS_FILE = $DecoyIni
+    # remove_data.nsh clears only the two settings variables before it runs the launcher, so this one reaches
+    # the launcher's --remove-data, which then leaves the Run value to the uninstaller's own removal (FR-AL-7).
+    $env:SETHLANS_LOGIN_START = 'skip'
     try {
         # _?= is NSIS's own: last, and never quoted, even with spaces.
         $code = Invoke-Program $copy "/S /REMOVE_DATA=1 _?=$InstDir" $UninstallSeconds 'uninstaller'
@@ -84,7 +90,9 @@ function Test-ProgramRemoval {
         Fail "the uninstall left $InstDir"
     }
     Assert-NoUninstallKey 'the uninstall'
-    Write-Pass 'program removal: no firewall rules, no install folder, no uninstall key'
+    $login = Get-LoginRunValue
+    if ($login) { Fail "FR-AL-7: the uninstall left the HKCU Run value 'Sethlans' = $login" }
+    Write-Pass 'program removal: no firewall rules, no install folder, no uninstall key, no start-at-login entry'
 }
 
 Clear-SethlansEnv

@@ -27,7 +27,7 @@ import logging
 from shared import data_folder
 from shared.settings_file import (
     KEY_DATA_DIR, KEY_SETUP_MODE, SECTION_FIRST_ADMIN, SECTION_PATHS, SECTION_SETUP, SETUP_MODES,
-    get_settings_dir,
+    get_settings_dir, start_at_login,
 )
 
 from sethlans_manager.db_config import build_database_config
@@ -124,6 +124,7 @@ def build_form(parser, read_errors=()) -> dict:
             "password": "",
             "replace_password": False,
         },
+        "launcher": {"start_at_login": start_at_login(parser)},
         "worker": worker["worker"],
         "cards": worker["cards"],
         "cards_os_probe_failed": worker["cards_os_probe_failed"],

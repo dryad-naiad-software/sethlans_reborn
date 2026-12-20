@@ -109,6 +109,11 @@ export interface SetupManagerChoice {
   keep_enrollment: boolean;
 }
 
+/** FR-AL-2: the launcher part of the form (start at login). */
+export interface SetupLauncher {
+  start_at_login: boolean;
+}
+
 /** `GET /api/setup/form/`; its answer parts (`SetupAnswers`) go to `POST /api/setup/submit/`. */
 export interface SetupForm {
   mode: SetupMode;
@@ -126,6 +131,7 @@ export interface SetupForm {
   managers: DiscoveredManager[];
   enrollment: SetupEnrollment | null;
   manager: SetupManagerChoice;
+  launcher: SetupLauncher;
   leftovers: string[];
   last_failure: string | null;
   errors: SetupNotice[];
@@ -149,6 +155,7 @@ export interface SetupAnswers {
   admin: SetupAdmin;
   worker: SetupWorker;
   manager: SetupManagerChoice;
+  launcher: SetupLauncher;
 }
 
 /** The page's own "password again" fields (never sent). */

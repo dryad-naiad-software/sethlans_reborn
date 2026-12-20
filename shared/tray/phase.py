@@ -20,6 +20,9 @@ too. The mode is kept only in ``RUNNING``: no other menu depends on it.
   a change from :data:`NO_PHASE`. A notice comes once per entry, never
   again while the state stays.
 
+The Start at login item (FR-AL-6) is offered in ``RUNNING`` and ``FAILED`` only, the states where
+the launcher reads the tray's markers (:func:`offers_login_item`).
+
 Reset is offered only where the launcher acts on it, ``RUNNING`` and
 ``FAILED`` (security L5); Copy Setup Token only in ``SETUP``.
 """
@@ -51,6 +54,8 @@ class Phase:
     port: Optional[int] = None
     reason: Optional[str] = None
     mode: Optional[str] = None
+    start_at_login: Optional[bool] = None  # FR-AL-6: the launcher's word; None when it does not apply
+    start_at_login_note: Optional[str] = None
 
     @property
     def manager(self) -> bool:
@@ -67,12 +72,18 @@ class Phase:
         return self.state in RESET_STATES
 
 
+def offers_login_item(phase: Phase) -> bool:
+    """The Start at login item belongs to ``RUNNING`` and ``FAILED``."""
+    return phase.state in RESET_STATES
+
+
 NO_PHASE = Phase("")  # before the tray's first read: no state
 
 
 def phase_from(state: ls.LauncherState, mode: Optional[str]) -> Phase:
     """The phase for a launcher state and a ``setup_finished()`` mode."""
-    return Phase(state.state, state.port, state.reason, mode if state.state == ls.RUNNING else None)
+    return Phase(state.state, state.port, state.reason, mode if state.state == ls.RUNNING else None,
+                 state.start_at_login, state.start_at_login_note)
 
 
 def read_phase(settings_dir: Optional[Path] = None) -> Phase:

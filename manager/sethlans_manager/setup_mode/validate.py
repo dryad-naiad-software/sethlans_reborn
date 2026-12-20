@@ -19,10 +19,10 @@ can be sent back as received after editing. Keys the form only reports
 ``worker.ui_password_set``, ``worker.compute_env_override``,
 ``worker.unreal_enabled_env``) are never read, so they are ignored.
 Unattended setup only (``Context.answers_file``): ``admin.password_hash``
-(``validate_admin``) and ``launcher.start_at_login`` (true or false, an
-answers file's ``[launcher] start_at_login``, FR-UA-1, written to
-``sethlans.ini [launcher]``, reserved for start at login, I). The setup
-page's submit ignores both.
+(``validate_admin``). The setup page's submit ignores it.
+``launcher.start_at_login`` (true or false) is read from the page and from
+an answers file alike (FR-AL-2); it is written to ``sethlans.ini
+[launcher]``, and when it is absent the file's value is kept.
 
 Sections by mode (FR-WZ-3): Server, Database and Admin for ``manager`` and
 ``manager_worker`` (and for a missing or unknown mode, so every error
@@ -62,7 +62,7 @@ class Context:
     setup_port: int                   # the port setup itself is reached on (exempt from "in use")
     reserved_ports: Set[int] = field(default_factory=set)  # the manager's loopback listeners
     cards_answer: Optional[dict] = None  # a fresh --setup-cards answer, when the caller has one
-    answers_file: bool = False  # unattended setup: password_hash and start_at_login are read
+    answers_file: bool = False  # unattended setup: password_hash is read
 
 
 def _mode(answers: dict, errors: fields.Errors) -> Optional[str]:
@@ -185,7 +185,7 @@ def validate(answers: object, ctx: Context) -> Tuple[fields.Errors, Optional[Pla
     payload = kept = None
     if mode in validate_worker.WORKER_MODES:
         payload, kept = _worker_sections(answers, mode, ctx, errors)
-    start_at_login = _start_at_login(answers, errors) if ctx.answers_file else None
+    start_at_login = _start_at_login(answers, errors)
     host = port = database = admin_values = None
     if mode != "worker":  # last: the admin password is hashed only when all else is well
         host, port, database, admin_values = _manager_sections(answers, ctx, root, errors, warnings)

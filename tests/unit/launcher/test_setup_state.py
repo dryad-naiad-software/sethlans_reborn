@@ -62,11 +62,12 @@ def test_last_failure_is_one_capped_line_and_clears(settings_dir):
 
 
 def test_launcher_state_gives_the_tray_state_port_and_reason(settings_dir):
-    """FR-LN-4: ``launcher_state.json`` carries state, port and reason."""
+    """FR-LN-4: ``launcher_state.json`` carries state, port, reason and the Start at login keys (FR-AL-6)."""
     setup_state.write_launcher_state("FAILED", port=8081, reason="no\nadmin")
 
     data = json.loads((settings_dir / "setup" / "launcher_state.json").read_text(encoding="utf-8"))
-    assert data == {"state": "FAILED", "port": 8081, "reason": "no admin"}
+    assert data == {"state": "FAILED", "port": 8081, "reason": "no admin",
+                    "start_at_login": None, "start_at_login_note": None}
 
 
 def test_remove_completed_at_leaves_the_rest_byte_equal(settings_dir):

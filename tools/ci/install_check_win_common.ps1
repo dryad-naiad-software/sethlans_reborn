@@ -112,6 +112,12 @@ function Assert-UninstallKey {
     return $item.UninstallString
 }
 
+# The per-user start-at-login entry (FR-AL-4): HKCU Run value 'Sethlans', or $null when it is not there.
+$LoginRunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+function Get-LoginRunValue {
+    try { return [string](Get-ItemPropertyValue -LiteralPath $LoginRunKey -Name 'Sethlans' -ErrorAction Stop) } catch { return $null }
+}
+
 function Get-Sha256([string]$Path) {
     (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }

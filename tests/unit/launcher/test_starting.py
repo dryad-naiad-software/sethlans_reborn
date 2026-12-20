@@ -23,6 +23,7 @@ def parts(mocker):
     m.order = []
     m.manager, m.worker = FakeProc(pid=1), FakeProc(pid=2)
     m.state = mocker.patch.object(starting, "setup_state")
+    m.login = mocker.patch.object(starting.login_control, "apply_setting")
     m.stop_broadcaster = mocker.patch.object(starting.supervision, "stop_broadcaster")
     mocker.patch.object(starting.caddy_wiring, "configured_public_port", return_value=PORT)
     m.caddy = mocker.patch.object(starting.caddy_wiring, "start_or_retarget",
@@ -209,3 +210,15 @@ def test_a_start_log_that_cannot_be_made_private_is_a_generic_failure(parts, tmp
 
     assert nxt.state == ld.FAILED
     assert nxt.reason == f"The {program} could not start: its start log could not be made private."
+
+
+def test_the_login_entry_is_applied_before_starting_is_written(parts, tmp_path):
+    """FR-AL-3: on every start of a finished setup the login entry is made to match the setting first."""
+    parts.state.write_launcher_state.side_effect = lambda *a, **k: parts.order.append("state")
+    parts.login.side_effect = lambda ctx: parts.order.append("login")
+    ctx = make_ctx(tmp_path)
+
+    starting.start_mode(ctx, "manager")
+
+    parts.login.assert_called_once_with(ctx)
+    assert parts.order[:2] == ["login", "state"]

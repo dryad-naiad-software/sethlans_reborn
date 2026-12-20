@@ -51,7 +51,7 @@ def test_sections_per_phase(qapp, ctx, phase, kinds):
 def test_manager_worker_menu_has_one_reset_and_the_reason_on_top(qapp, ctx):
     """FR-LN-4: Reset setup... once in every mode; the launcher's RUNNING reason is shown."""
     phase = Phase("RUNNING", 8080, "The worker ended (exit code 1)", "manager_worker")
-    items = texts(app_phase.build_root_menu(app_phase.build_sections(ctx, phase), phase))
+    items = texts(app_phase.build_root_menu(app_phase.build_sections(ctx, phase), phase, ctx.settings_dir))
     assert items[:2] == ["The worker ended (exit code 1)", "---"]
     assert items.count("Reset setup...") == 1
     assert items.count("About Sethlans") == 1

@@ -142,3 +142,19 @@ def test_windows_checks_caddy_in_launcher_and_worker_bundles(workflow):
     assert set(re.findall(r"'(\w+)'", loop.group(1))) == {"launcher", "worker"}
     assert '"dist\\$bundle\\_internal\\caddy.exe"' in run
     assert "Test-Path $caddy" in run and "exit 1" in run
+
+
+@pytest.mark.parametrize("script, installs, removes", [
+    ("install_check_win_install.ps1", ("start_at_login = true", "Test-LoginEntry", "--no-browser"), None),
+    ("install_check_linux_install.sh", ("start_at_login = true", "check_login_entry", "TryExec="), None),
+    ("install_check_win_uninstall.ps1", (), "Get-LoginRunValue"),
+    ("install_check_linux_uninstall.sh", (), "AUTOSTART_FILE"),
+])
+def test_install_checks_assert_the_login_entry(script, installs, removes):
+    """FR-AL-2, FR-AL-4, FR-AL-7: the install checks turn start at login on and assert the
+    entry afterwards; the uninstall checks assert it is gone."""
+    text = (REPO_ROOT / "tools" / "ci" / script).read_text(encoding="utf-8")
+    for needle in installs:
+        assert needle in text, f"{script} does not check {needle!r}"
+    if removes:
+        assert removes in text

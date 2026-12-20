@@ -101,6 +101,17 @@ class TestDefaults:
                                  "password": "", "replace_password": False}
         assert (body["cards"], body["managers"], body["errors"], body["last_failure"]) == ([], [], [], None)
 
+    def test_start_at_login_defaults_to_on(self, setup_client, session, accounts, free):
+        """FR-AL-2: the form carries the reader's value, on when the file says nothing."""
+        assert _get(setup_client, session).json()["launcher"] == {"start_at_login": True}
+
+    def test_start_at_login_is_the_stored_value(self, setup_client, session, ini_path, accounts, free):
+        """FR-AL-2: the form carries the value the settings file stores (here off)."""
+        raw, expected = "false", False
+        ini_path.parent.mkdir(parents=True)
+        ini_path.write_text(f"[launcher]{chr(10)}start_at_login = {raw}{chr(10)}")
+        assert _get(setup_client, session).json()["launcher"] == {"start_at_login": expected}
+
     @pytest.mark.parametrize("free_value, low", [(19 * 1000 ** 3, True), (20 * 1000 ** 3, False), (None, False)])
     def test_low_space_flag(self, setup_client, session, accounts, free, free_value, low):
         free.return_value = free_value

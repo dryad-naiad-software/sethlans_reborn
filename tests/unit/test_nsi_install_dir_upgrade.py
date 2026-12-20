@@ -63,7 +63,7 @@ class TestUpgrade:
         assert "WriteRegStr HKLM \"${PRODUCT_UNINST_KEY}\" \"UninstallString\" '\"$INSTDIR\\uninstall.exe\"'" \
             in NSI_PATH.read_text(encoding="utf-8")
         on_init = _block(nsi, "Function .onInit", "FunctionEnd")
-        call = "ExecWait '\"$R0\" /S _?=$INSTDIR'"
+        call = "ExecWait '\"$R0\" /S /UPGRADE=1 _?=$INSTDIR'"
         assert on_init.count("ExecWait") == 1 and call in on_init
         unquote = re.search(r'StrCpy \$R1 \$R0 1\s+\$\{If\} \$R1 == \'"\'\s+StrCpy \$R0 \$R0 "" 1\s+'
                             r'StrCpy \$R1 \$R0 "" -1\s+\$\{If\} \$R1 == \'"\'\s+StrCpy \$R0 \$R0 -1\s+'

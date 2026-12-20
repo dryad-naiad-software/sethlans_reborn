@@ -182,3 +182,27 @@ def test_a_restart_from_failed_without_a_finished_setup_does_nothing(parts, mock
         machine_loop.failed(make_ctx(tmp_path, mode=stale_mode, worker=worker), "db down")
 
     assert not worker.terminated
+
+
+def test_failed_handles_the_login_click(parts, mocker, tmp_path):
+    """FR-AL-6: the Start at login item is also offered in FAILED, and the loop handles its click there."""
+    login = mocker.patch.object(machine_loop.login_control, "handle_tray_request")
+    ctx = make_ctx(tmp_path)
+
+    with pytest.raises(QuitRequested):
+        machine_loop.failed(ctx, "db down")
+
+    login.assert_called_once_with(ctx)
+
+
+def test_the_loop_binds_the_login_fields_and_lets_go_at_the_end(parts, mocker, tmp_path):
+    """FR-AL-6: every state write takes the Start at login fields from the loop context for the loop's
+    whole life."""
+    mocker.patch.object(machine_loop.settings_file, "setup_finished", return_value="manager")
+    mocker.patch.object(machine_loop.starting, "start_mode", side_effect=QuitRequested())
+    ctx = make_ctx(tmp_path)
+
+    assert machine_loop.run_loop(ctx) == 0
+
+    sources = [c.args[0] for c in parts.state.bind_login_source.call_args_list]
+    assert sources[0] is not None and sources[-1] is None

@@ -69,3 +69,20 @@ def test_reason_is_one_capped_line(settings_dir, reason, expected):
     """The free-text reason is shown in the menu: one line, no control characters, capped."""
     write_launcher_state(settings_dir, "FAILED", reason=reason)
     assert ls.read_launcher_state().reason == expected
+
+
+@pytest.mark.parametrize("login, note, expected", [
+    pytest.param(True, "turned off in Windows Startup apps", (True, "turned off in Windows Startup apps"), id="on-with-note"),
+    pytest.param(None, "Move Sethlans to Applications", (None, "Move Sethlans to Applications"), id="not-applicable"),
+    pytest.param("yes", 7, (None, None), id="wrong-types-are-null"),
+])
+def test_start_at_login_and_its_note_are_read(settings_dir, login, note, expected):
+    """FR-AL-6: the tray learns the launcher's Start at login word and note; anything odd is null."""
+    (settings_dir / "setup").mkdir()
+    (settings_dir / "setup" / "launcher_state.json").write_text(json.dumps(
+        {"state": "RUNNING", "port": 8080, "reason": None, "start_at_login": login, "start_at_login_note": note}),
+        encoding="utf-8")
+
+    state = ls.read_launcher_state()
+
+    assert (state.start_at_login, state.start_at_login_note) == expected

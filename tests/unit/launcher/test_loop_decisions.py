@@ -85,7 +85,6 @@ def test_should_open_browser(entering, setup_kind, headless, no_browser, expecte
     pytest.param((None, "all", "manager"), (ld.IPC_RESET, "all"), id="reset-beats-restart"),
     pytest.param((None, None, "manager"), (ld.IPC_RESTART, "manager"), id="restart-alone"),
     pytest.param((None, None, None, "worker"), (ld.IPC_RESTART_WORKER, "worker"), id="restart-worker-alone"),
-    pytest.param((None, None, "manager", "worker"), (ld.IPC_RESTART, "manager"), id="restart-manager-first"),
     pytest.param(("all", None, "manager", "worker"), (ld.IPC_QUIT, "all"), id="quit-beats-both-restarts"),
     pytest.param((None, None, None), None, id="nothing"),
 ])

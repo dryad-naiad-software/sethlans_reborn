@@ -158,20 +158,40 @@ class TestPasswordHash:
     ])
     def test_page_ignores_a_hash_and_still_checks_the_password(self, check, tmp_path, hasher, mocker, password,
                                                                expected):
-        """FR-WZ-6: the setup page's submit (no answers file) ignores ``password_hash`` and
-        ``launcher.start_at_login``: the password is required, checked by Django's validators and hashed here."""
+        """FR-WZ-6: the setup page's submit (no answers file) ignores ``password_hash``: the password is
+        required, checked by Django's validators and hashed here."""
         rules = mocker.patch("sethlans_manager.setup_mode.validate_admin.hash_problems", return_value=[])
         hasher.return_value = "pbkdf2_sha256$1000000$madehere$madehere="
         admin = {"username": "boss", "password_hash": FAKE_HASH}
         if password is not None:
             admin["password"] = password
-        errors, plan = check(answers(tmp_path, admin=admin, launcher={"start_at_login": True}))
+        errors, plan = check(answers(tmp_path, admin=admin))
         assert errors == expected
         rules.assert_not_called()
         if not expected:
             assert plan.first_admin["password_hash"] == hasher.return_value
             hasher.assert_called_once_with(GOOD_PASSWORD)
-            assert plan.start_at_login is None
+
+
+class TestStartAtLogin:
+
+    @pytest.mark.parametrize("launcher, expected", [({"start_at_login": True}, True),
+                                                    ({"start_at_login": False}, False),
+                                                    ({}, None), (None, None)])
+    def test_page_submit_reads_start_at_login(self, check, tmp_path, launcher, expected):
+        """FR-AL-2: the page's submit (no answers file) takes ``launcher.start_at_login``; absent leaves
+        the file's value (``None``)."""
+        body = answers(tmp_path) if launcher is None else answers(tmp_path, launcher=launcher)
+        errors, plan = check(body)
+        assert errors == {}
+        assert plan.start_at_login is expected
+
+    def test_page_submit_refuses_a_non_boolean_start_at_login(self, check, tmp_path):
+        """FR-AL-2: a ``launcher.start_at_login`` that is not true or false is refused, so the setting
+        is never guessed."""
+        errors, plan = check(answers(tmp_path, launcher={"start_at_login": "yes"}))
+        assert errors == {"launcher.start_at_login": ["Must be true or false."]}
+        assert plan is None
 
 
 class TestExistingUsername:

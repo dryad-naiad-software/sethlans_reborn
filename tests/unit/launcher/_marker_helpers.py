@@ -15,7 +15,7 @@ TRAY_PID = 42424
 
 # The action each marker's payload names (launcher.tray_ipc checks it).
 ACTIONS = {".quit_requested": "quit", ".restart_requested": "restart", ".reset_requested": "reset",
-           ".restart_worker_requested": "restart_worker"}
+           ".restart_worker_requested": "restart_worker", ".login_start_requested": "login_start"}
 _DEFAULT = object()
 
 

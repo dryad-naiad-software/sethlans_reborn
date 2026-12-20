@@ -109,6 +109,7 @@ UninstPage custom un.RemoveDataPage un.RemoveDataPageLeave
 
 Var SETUP_FILE
 Var REMOVE_DATA
+Var UPGRADE
 Var RemoveDataCheckbox
 Var ExecCode
 
@@ -118,6 +119,8 @@ Var ExecCode
 !include "unattended_setup.nsh"
 ; un.RemoveDataPage(Leave) and un.RemoveSethlansData.
 !include "remove_data.nsh"
+; un.RemoveLoginStartEntries (FR-AL-7).
+!include "login_start.nsh"
 
 ; Stop every Sethlans process so files can be replaced or removed; used by
 ; the upgrade path and the uninstaller. The launcher goes first, so it
@@ -200,7 +203,8 @@ Function .onInit
     Call DeleteUnrealEditorFirewallRules
 
     ; Run the previous uninstaller silently with _?=$INSTDIR so it blocks until done
-    ; and does not self-delete. It keeps the user's data (no /REMOVE_DATA).
+    ; and does not self-delete. It keeps the user's data (no /REMOVE_DATA) and,
+    ; given /UPGRADE=1, the start-at-login entry (FR-AL-7).
     ; We then clean up the leftover uninstaller + bin dir.
     ; UninstallString is stored already quoted ('"$INSTDIR\uninstall.exe"'),
     ; so drop those quotes first and quote the path once here; quoting it
@@ -213,7 +217,7 @@ Function .onInit
         StrCpy $R0 $R0 -1
       ${EndIf}
     ${EndIf}
-    ExecWait '"$R0" /S _?=$INSTDIR'
+    ExecWait '"$R0" /S /UPGRADE=1 _?=$INSTDIR'
 
     Delete "$INSTDIR\uninstall.exe"
     RMDir /r "$INSTDIR\bin"
@@ -340,9 +344,14 @@ SectionEnd
 ; --- Uninstall: parse /REMOVE_DATA=1 from silent invocations ---
 Function un.onInit
   StrCpy $REMOVE_DATA "0"
+  StrCpy $UPGRADE "0"
 
   ${GetParameters} $0
   ${GetOptions} $0 "/REMOVE_DATA=" $REMOVE_DATA
+  ${GetOptions} $0 "/UPGRADE=" $UPGRADE
+  ${If} $UPGRADE != "1"
+    StrCpy $UPGRADE "0"
+  ${EndIf}
 
   ; Treat any non-empty, non-"0" value as truthy. NSIS has no native
   ; bool type and operators have historically passed e.g. "yes" or
@@ -372,6 +381,14 @@ Section "Uninstall"
     Call un.RemoveSethlansData
   ${Else}
     DetailPrint "Sethlans settings and data were kept. Uninstall with /REMOVE_DATA=1 to remove them."
+  ${EndIf}
+
+  ; The start-at-login entry (FR-AL-7). An upgrade keeps it: the new install
+  ; starts from the same program path.
+  ${If} $UPGRADE == "1"
+    DetailPrint "Upgrade: the start-at-login entry was kept."
+  ${Else}
+    Call un.RemoveLoginStartEntries
   ${EndIf}
 
   ; Remove Windows Firewall rules (FR-IN-2), the same list the install clears.
