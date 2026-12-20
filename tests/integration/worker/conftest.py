@@ -11,6 +11,7 @@ and state reset fixtures for threading-related modules.
 
 import pytest
 
+from sethlans_worker_agent.project_archive import owner_lock
 from sethlans_worker_agent.tool_manager import ToolManager
 from sethlans_worker_agent import system_monitor
 from sethlans_worker_agent.web_ui import auth, server
@@ -67,7 +68,8 @@ def tool_manager(tmp_tools_dir, mocker):
     tm = ToolManager()
     tm.tools_dir = tmp_tools_dir
     tm.blender_dir = tmp_tools_dir / "blender"
-    return tm
+    yield tm
+    owner_lock.release_for_process(tm.blender_dir)  # an install keeps the folder's owner lock (#324)
 
 
 @pytest.fixture(autouse=True)

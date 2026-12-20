@@ -11,17 +11,27 @@ archive. The install checks "installed" with the public
 """
 import threading
 import types
+from pathlib import Path
 
 import pytest
 
 from shared.blender_sources import BuildEntry
-from sethlans_worker_agent import agent_shutdown, blender_install, blender_wait, version_sync
+from sethlans_worker_agent import agent_shutdown, blender_install, blender_staging, blender_wait, version_sync
 from sethlans_worker_agent.blender_from_manager import ManagerAnswer, ManagerResult
+from sethlans_worker_agent.platform_utils import get_executable_path_for_blender
 from sethlans_worker_agent.tool_manager import tool_manager_instance
 from sethlans_worker_agent.utils import file_operations
 
 VERSION = '4.5.8'
 WAIT = 5.0
+
+
+def _unpacked(state, dest, name='blender-4.5.8-linux-x64'):
+    """Stand-in for the unpack: the version's folder with its executable inside ``dest``; marks it installed."""
+    exe = Path(get_executable_path_for_blender(dest, name))
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b'')
+    state.installed = True
 
 
 @pytest.fixture
@@ -30,6 +40,7 @@ def installer(monkeypatch, tmp_path):
     state = types.SimpleNamespace(installed=False, downloads=0, entered=threading.Event(), release=threading.Event())
     exe = str(tmp_path / 'blender-4.5.8-linux-x64' / 'blender')
     monkeypatch.setattr(blender_install, '_version_locks', {})
+    monkeypatch.setattr(blender_staging.owner_lock, 'acquire_for_process', lambda _folder: True)
     monkeypatch.setattr(tool_manager_instance, 'get_blender_executable_path', lambda _v: exe if state.installed else None)
     monkeypatch.setattr(tool_manager_instance, '_installed_exe_path', lambda _v: exe if state.installed else None)
     monkeypatch.setattr(tool_manager_instance, '_create_tools_directory_if_not_exists', lambda: None)
@@ -50,7 +61,7 @@ def installer(monkeypatch, tmp_path):
         assert state.release.wait(WAIT)
         return dest_dir / 'blender-4.5.8-linux-x64.tar.xz'  # never written: nothing to clean up
     monkeypatch.setattr(blender_install, 'download_build', download)
-    monkeypatch.setattr(file_operations, 'extract_archive', lambda _a, _d: setattr(state, 'installed', True))
+    monkeypatch.setattr(file_operations, 'extract_archive', lambda _a, dest: _unpacked(state, dest))
     monkeypatch.setattr(blender_install, '_make_executable', lambda _p: None)
     state.exe = exe
     return state
@@ -136,11 +147,9 @@ def test_a_failed_unpack_removes_the_version_folder(installer, monkeypatch, tmp_
     """BS-WK-3: an extraction that raises part-way removes ``blender-<version>-<platform>``, so the
     half-written folder never counts as installed, and the install is FAILED with the mark cleared."""
     installer.release.set()
-    folder = tmp_path / 'blender-4.5.8-linux-x64'
 
-    def unpack_part_way(_archive, _dest):
-        folder.mkdir()
-        (folder / 'blender').write_bytes(b'half')
+    def unpack_part_way(_archive, dest):
+        _unpacked(installer, dest)
         raise OSError(28, 'No space left on device')
     monkeypatch.setattr(file_operations, 'extract_archive', unpack_part_way)
 
@@ -148,7 +157,7 @@ def test_a_failed_unpack_removes_the_version_folder(installer, monkeypatch, tmp_
 
     assert result.outcome is blender_install.InstallOutcome.FAILED
     assert 'No space left on device' in result.error
-    assert not folder.exists()
+    assert list(tmp_path.iterdir()) == []  # no version folder, no staging folder
     assert VERSION not in tool_manager_instance._downloading_versions
 
 
@@ -194,9 +203,9 @@ def test_the_manager_is_asked_before_the_online_sources(installer, monkeypatch, 
                              retry_after=hint)
     monkeypatch.setattr(blender_install.blender_from_manager, 'fetch', fetch)
 
-    def extract(archive, _dest):
+    def extract(archive, dest):
         extracted.append(archive)
-        installer.installed = True
+        _unpacked(installer, dest)
     monkeypatch.setattr(file_operations, 'extract_archive', extract)
 
     result = blender_install.install(VERSION, blocking=False, wait_for_manager=True)
@@ -206,3 +215,64 @@ def test_the_manager_is_asked_before_the_online_sources(installer, monkeypatch, 
     assert (installer.lookups, installer.downloads) == (online, online)
     assert extracted == ([] if outcome is blender_install.InstallOutcome.WAITING else [str(supplied)])
     assert VERSION not in tool_manager_instance._downloading_versions
+
+
+def test_the_version_folder_appears_only_by_one_rename_after_the_execute_bit(installer, monkeypatch, tmp_path):
+    """#324: the unpack goes into ``.extract-<version>-<platform>``; while the execute bit is set the
+    version's own folder does not exist yet; afterwards it holds the executable and the staging folder is gone."""
+    installer.release.set()
+    final = tmp_path / 'blender-4.5.8-linux-x64'
+    seen = []
+    staging_name = '.extract-4.5.8-linux-x64-'
+    monkeypatch.setattr(blender_install, '_make_executable',
+                        lambda path: seen.append((Path(path).is_file(), final.exists(),
+                                                  any(part.startswith(staging_name) for part in Path(path).parts))))
+
+    result = blender_install.install(VERSION, blocking=True)
+
+    assert result.outcome is blender_install.InstallOutcome.INSTALLED
+    assert seen == [(True, False, True)]
+    assert Path(get_executable_path_for_blender(tmp_path, final.name)).is_file()
+    assert [path.name for path in tmp_path.iterdir()] == [final.name]  # no staging folder left
+
+
+def test_a_failed_execute_bit_leaves_no_installed_version(installer, monkeypatch, tmp_path):
+    """#324: a ``chmod`` that fails after a good unpack is FAILED, with no version folder and no staging folder."""
+    installer.release.set()
+
+    def refuse(_path):
+        raise PermissionError(1, 'Operation not permitted')
+    monkeypatch.setattr(blender_install, '_make_executable', refuse)
+
+    result = blender_install.install(VERSION, blocking=True)
+
+    assert result.outcome is blender_install.InstallOutcome.FAILED
+    assert sorted(path.name for path in tmp_path.iterdir()) == []
+    assert VERSION not in tool_manager_instance._downloading_versions
+
+
+def test_a_leftover_staging_folder_is_swept_and_never_counts_as_installed(monkeypatch, tmp_path):
+    """#324: a quit during an unpack leaves ``.extract-*``; a scan does not list it, the start sweep removes it,
+    and a folder of a version whose install lock is held (a running install) is left alone."""
+    monkeypatch.setattr(blender_install, '_version_locks', {})
+    monkeypatch.setattr(tool_manager_instance, 'blender_dir', tmp_path)
+    monkeypatch.setattr(tool_manager_instance, '_scan_cache', None)
+    monkeypatch.setattr(tool_manager_instance, '_downloading_versions', set())
+    monkeypatch.setattr(tool_manager_instance, '_get_platform_identifier', lambda: 'linux-x64')
+    monkeypatch.setattr(blender_staging.owner_lock, 'acquire_for_process', lambda _folder: True)
+    for version in ('4.5.8', '4.4.1'):
+        _unpacked(types.SimpleNamespace(), tmp_path / f'.extract-{version}-linux-x64-0a1b2c3d', f'blender-{version}-linux-x64')
+    monkeypatch.setattr(tool_manager_instance, '_get_executable_path_for_install',
+                        lambda name: get_executable_path_for_blender(tmp_path, name))
+    assert tool_manager_instance.scan_for_local_blenders() == []
+
+    running = blender_install._version_lock('4.4.1')
+    running.acquire()
+    try:
+        blender_install.sweep_staging()
+    finally:
+        running.release()
+
+    assert [path.name for path in tmp_path.iterdir()] == ['.extract-4.4.1-linux-x64-0a1b2c3d']
+    blender_install.sweep_staging()
+    assert list(tmp_path.iterdir()) == []

@@ -217,6 +217,18 @@ class TestCompareAndSet:
         assert (caught.value.key, caught.value.value) == (dotted, found)
         assert config_file.read_bytes() == before
 
+    @pytest.mark.parametrize("content", [b'{"manager": {"api_token": "t"', b'[1, 2]', b'\xff\xfe'],
+                             ids=["bad-json", "not-an-object", "not-utf8"])
+    @pytest.mark.parametrize("expect", [None, {"manager.api_token": lambda value: value is None}],
+                             ids=["plain", "compare-and-set"])
+    def test_an_unreadable_file_is_never_written_over(self, config_file, content, expect):
+        """#337: a config.json that exists but cannot be read or parsed raises ConfigReadError (an OSError,
+        which every caller already handles) and stays byte for byte, with or without ``expect``."""
+        config_file.write_bytes(content)
+        with pytest.raises(config_store.ConfigReadError):
+            config_store.set_many([("compute.revision", 9)], expect=expect)
+        assert config_file.read_bytes() == content
+
     def test_check_sees_the_file_as_it_is_inside_both_locks(self, config_file):
         """Concurrency review: the check runs on config.json read again inside the in-process and the
         cross-process lock, so a write by another process just before is seen."""

@@ -37,6 +37,7 @@ from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from shared.blender_sources import SOURCES_ENV, sources
 from sethlans_worker_agent import blender_install, config
 from sethlans_worker_agent import tool_manager as tool_manager_module
+from sethlans_worker_agent.project_archive import owner_lock
 from sethlans_worker_agent.platform_utils import get_executable_path_for_blender
 
 VERSION = '4.5.8'
@@ -180,5 +181,6 @@ def test_install_falls_back_to_mirror_when_official_answers_403(tool_manager, mo
                if r.levelno == logging.WARNING and official_host in r.getMessage() and 'HTTP 403' in r.getMessage()]
     assert refused, [r.getMessage() for r in caplog.records]
     assert json.loads(cache_file.read_text())[VERSION][PLATFORM_ID]['source'] == mirror_url
-    assert sorted(p.name for p in tool_manager.blender_dir.iterdir()) == [INSTALL_DIR]  # no archive, no .part
+    assert sorted(p.name for p in tool_manager.blender_dir.iterdir()) == sorted(
+        [owner_lock.LOCK_FILENAME, INSTALL_DIR])  # no archive, no .part
     assert [b['version'] for b in tool_manager.scan_for_local_blenders()] == [VERSION]

@@ -5,16 +5,20 @@
 Installing one Blender version: the single entry point (BS-WK-1, BS-WK-3, BS-WK-4).
 
 ``install(version, blocking=...)`` is used by every installer: version sync
-(main loop, ``blocking=False``) and the setup page's download thread
+(main loop, ``blocking=False``) and the setup page's install
 (``blocking=True``). The job path never installs (BS-WK-11).
 
 Steps, under a per-version lock: check "installed" again after taking the
 lock (``ToolManager._installed_exe_path``, the plain file check), mark the
 version in ``ToolManager._downloading_versions`` (so a scan and
 ``get_blender_executable_path`` never report a half-extracted folder), get
-the verified archive into ``<tools>/blender/``, then extract it there and
-set the execute bit off Windows. A failed or interrupted extraction removes
-``<tools>/blender/blender-<version>-<platform>`` before the mark is cleared.
+the verified archive into ``<tools>/blender/``, then extract it into the staging folder
+``.extract-<version>-<platform>-<id>`` next to the final one, set the execute bit off Windows and
+move the version into place with one rename (retried up to 60 s while Windows holds a file open).
+A failed or interrupted extraction never touches ``blender-<version>-<platform>``;
+a staging folder left by a quit is removed by ``sweep_staging``
+(at start, under the Blender folder's owner lock and the version's lock) and is never counted
+as installed (#324).
 
 The archive comes from the manager first (``blender_from_manager.fetch``,
 pinned session, the manager's official SHA-256; BS-WK-4..7). Only when the
@@ -43,17 +47,18 @@ import enum
 import logging
 import os
 import platform
-import shutil
 import stat
 import threading
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Callable, Dict, Optional
 
 from shared.blender_sources import (
     BlenderSourcesError, DownloadStoppedError, current_platform_id, download_build, find_build, is_version,
 )
-from sethlans_worker_agent import blender_from_manager, config
+from sethlans_worker_agent import blender_from_manager, blender_staging, config
 from sethlans_worker_agent.blender_from_manager import ManagerAnswer
+from sethlans_worker_agent.platform_utils import get_executable_path_for_blender
 from sethlans_worker_agent.tool_manager import tool_manager_instance
 from sethlans_worker_agent.utils import file_operations
 
@@ -115,13 +120,35 @@ def _make_executable(exe_path: str) -> None:
         os.chmod(exe_path, st.st_mode | stat.S_IEXEC)
 
 
-def _unpack(tm, archive, version: str, platform_id: str) -> None:
-    """Extract ``archive``; on any failure remove the version's folder, so it never counts as installed."""
+def _unpack(tm, archive, version: str, platform_id: str, stop=None) -> bool:
+    """Unpack into a staging folder, set the execute bit, then move the version into place with one rename.
+
+    The version's own folder is touched only by that last rename, after the unpack and the execute bit both
+    succeeded, so a quit or a failure at any earlier point leaves no folder that counts as installed (#324).
+    ``False`` when the archive held no executable. The staging folder (its own unique name) is always removed.
+    """
+    name = f"blender-{version}-{platform_id}"
+    staging = blender_staging.unique_dir(tm.blender_dir, blender_staging.STAGING_PREFIX, version, platform_id)
+    staging.mkdir(parents=True)
     try:
-        file_operations.extract_archive(str(archive), str(tm.blender_dir))
-    except BaseException:
-        shutil.rmtree(tm.blender_dir / f"blender-{version}-{platform_id}", ignore_errors=True)
-        raise
+        file_operations.extract_archive(str(archive), str(staging))
+        exe = get_executable_path_for_blender(staging, name)
+        if not Path(exe).is_file():
+            return False
+        _make_executable(str(exe))
+        final = tm.blender_dir / name
+        if not blender_staging.remove(final, left="the install cannot continue"):  # only a folder with no exe
+            raise OSError(f"The old folder {final.name} could not be removed.")
+        blender_staging.rename_when_free(staging / name, final, stop)
+        return True
+    finally:
+        blender_staging.remove(staging)
+
+
+def sweep_staging(tm=None) -> None:
+    """At start: remove leftover staging and removal folders (``blender_staging.sweep``). Never raises."""
+    tm = tm or tool_manager_instance
+    blender_staging.sweep(tm.blender_dir, _version_lock)
 
 
 def _download_online(tm, version: str, platform_id: str, stop):
@@ -136,15 +163,15 @@ def _extract(tm, archive, version: str, platform_id: str, stop, on_step) -> Inst
         if stop is not None and stop.is_set():
             raise DownloadStoppedError("install stopped before extraction")
         _step(on_step, "extracting")
-        _unpack(tm, archive, version, platform_id)
+        placed = _unpack(tm, archive, version, platform_id, stop)
     finally:
         if archive.exists():
             file_operations.cleanup_archive(str(archive))
     tm._scan_cache = None
-    exe_path = tm._installed_exe_path(version)  # still marked as installing
+    exe_path = tm._installed_exe_path(version) if placed else None  # still marked as installing
     if not exe_path:
+        logger.error(f"Blender {version} was extracted but has no executable.")
         return InstallResult(InstallOutcome.FAILED, error=f"Blender {version} was extracted but has no executable.")
-    _make_executable(exe_path)
     logger.info(f"Installed Blender {version}: {exe_path}")
     return InstallResult(InstallOutcome.INSTALLED, exe_path=exe_path)
 
@@ -162,6 +189,9 @@ def _install_locked(version: str, stop, on_step, wait_for_manager: bool) -> Inst
     state = None  # the manager's answer, kept on every result
     try:
         tm._create_tools_directory_if_not_exists()
+        if not blender_staging.acquire_folder(tm.blender_dir):
+            return InstallResult(InstallOutcome.FAILED,
+                                 error="The Blender folder is in use by another worker process or cannot be locked.")
         _step(on_step, "downloading")
         got = blender_from_manager.fetch(version, platform_id, tm.blender_dir, stop=stop, wait=wait_for_manager)
         state = got.state

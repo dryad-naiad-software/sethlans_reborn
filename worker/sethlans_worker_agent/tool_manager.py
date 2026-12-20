@@ -12,12 +12,12 @@ installed versions (BS-WK-11).
 
 import logging
 import re
-import shutil
+import os
 import time
 import threading
 from pathlib import Path
 from shared.blender_sources import BlenderSourcesError, current_platform_id, is_version, latest_patch
-from . import config
+from . import blender_staging, config
 from .platform_utils import get_executable_path_for_blender
 
 logger = logging.getLogger(__name__)
@@ -84,7 +84,7 @@ class ToolManager:
             found = []
             logger.debug(f"Scanning for local Blender versions in: {self.blender_dir}")
             for subdir in self.blender_dir.iterdir():
-                if subdir.is_dir():
+                if subdir.is_dir() and not subdir.name.startswith('.'):  # .extract-* is a staging folder (#324)
                     parts = subdir.name.split('-')
                     if len(parts) == 4 and parts[0] == 'blender':
                         version = parts[1]
@@ -204,14 +204,22 @@ class ToolManager:
             logger.error(f"Path traversal detected: {install_dir}")
             return False
 
+        # Rename first (a name the scan ignores, the start-up sweep clears), then delete: a quit part-way
+        # never leaves a half-deleted folder that still counts as installed (#548).
+        aside = blender_staging.unique_dir(self.blender_dir, blender_staging.REMOVING_PREFIX,
+                                           version_str, platform_id)
         try:
-            shutil.rmtree(install_dir)
-            self._scan_cache = None
-            logger.info(f"Removed Blender version directory: {install_dir}")
-            return True
+            os.replace(install_dir, aside)
         except OSError as e:
             logger.error(f"Failed to remove Blender directory {install_dir}: {e}")
             return False
+        self._scan_cache = None
+        if blender_staging.remove(aside):
+            logger.info(f"Removed Blender version directory: {install_dir}")
+        else:
+            logger.warning(f"Blender version directory {install_dir} is no longer installed; the rest of "
+                           f"{aside.name} is left for the next start.")
+        return True
 
 
 # Singleton instance
