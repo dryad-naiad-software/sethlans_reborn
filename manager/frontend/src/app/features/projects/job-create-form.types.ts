@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import type { SceneInfo } from '../../core/services/scene-info.types';
+import type { CyclesFeatureSet, SceneInfo } from '../../core/services/scene-info.types';
 
 export type RenderType = 'single' | 'tiled' | 'animation';
 
@@ -12,6 +12,8 @@ export interface JobPrefillData {
   renderEngine?: string;
   renderDevice?: string;
   samples?: number;
+  /** The job's `cycles_feature_set`; `SCENE` (or absent) starts from the scene's own. */
+  featureSet?: CyclesFeatureSet;
   resolutionX?: number;
   resolutionY?: number;
   resolutionPercentage?: number;

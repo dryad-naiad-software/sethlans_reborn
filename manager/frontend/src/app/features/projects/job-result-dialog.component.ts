@@ -12,6 +12,7 @@ import { JobService, Job } from '../../core/services/job.service';
 import { TiledJob } from '../../core/services/tiled-job.service';
 import { Animation, AnimationService } from '../../core/services/animation.service';
 import { parseRenderSettings } from './render-payload.util';
+import { CyclesFeatureSet } from '../../core/services/scene-info.types';
 import { JobPrefillData } from './job-create-form.types';
 import { AnimationFilmstripComponent } from './animation-filmstrip.component';
 import { AnimationVideosComponent } from './animation-videos.component';
@@ -187,15 +188,15 @@ export class JobResultDialogComponent {
     const { type, job: j, tiledJob: t, animation: a } = this.data;
     if (type === 'single' && j) {
       const s = parseRenderSettings(j.render_settings);
-      return { renderType: 'single', renderEngine: j.render_engine, renderDevice: j.render_device, samples: s.samples, resolutionX: s.resolutionX, resolutionY: s.resolutionY, resolutionPercentage: s.resolutionPercentage, frame: j.start_frame };
+      return { renderType: 'single', renderEngine: j.render_engine, renderDevice: j.render_device, featureSet: j.cycles_feature_set as CyclesFeatureSet, samples: s.samples, resolutionX: s.resolutionX, resolutionY: s.resolutionY, resolutionPercentage: s.resolutionPercentage, frame: j.start_frame };
     }
     if (type === 'tiled' && t) {
       const s = parseRenderSettings(t.render_settings);
-      return { renderType: 'tiled', renderEngine: t.render_engine, renderDevice: t.render_device, samples: s.samples, resolutionX: t.final_resolution_x, resolutionY: t.final_resolution_y, resolutionPercentage: s.resolutionPercentage, tilingConfig: `${t.tile_count_x}x${t.tile_count_y}` };
+      return { renderType: 'tiled', renderEngine: t.render_engine, renderDevice: t.render_device, featureSet: t.cycles_feature_set as CyclesFeatureSet, samples: s.samples, resolutionX: t.final_resolution_x, resolutionY: t.final_resolution_y, resolutionPercentage: s.resolutionPercentage, tilingConfig: `${t.tile_count_x}x${t.tile_count_y}` };
     }
     if (type === 'animation' && a) {
       const s = parseRenderSettings(a.render_settings);
-      return { renderType: 'animation', renderEngine: a.render_engine, renderDevice: a.render_device, samples: s.samples, resolutionX: s.resolutionX, resolutionY: s.resolutionY, resolutionPercentage: s.resolutionPercentage, startFrame: a.start_frame, endFrame: a.end_frame, frameStep: a.frame_step, animTilingConfig: a.tiling_config };
+      return { renderType: 'animation', renderEngine: a.render_engine, renderDevice: a.render_device, featureSet: a.cycles_feature_set as CyclesFeatureSet, samples: s.samples, resolutionX: s.resolutionX, resolutionY: s.resolutionY, resolutionPercentage: s.resolutionPercentage, startFrame: a.start_frame, endFrame: a.end_frame, frameStep: a.frame_step, animTilingConfig: a.tiling_config };
     }
     return { renderType: 'single' };
   }

@@ -69,6 +69,7 @@ describe('JobService', () => {
     const req = httpMock.expectOne(r =>
       r.url === '/api/jobs/' && r.params.get('status') === 'DONE'
     );
+    expect(req.request.method).toBe('GET');
     req.flush([]);
   });
 

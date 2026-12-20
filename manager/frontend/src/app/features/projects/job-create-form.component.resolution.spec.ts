@@ -6,6 +6,8 @@ import { TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
 import { JobCreateFormComponent } from './job-create-form.component';
 import { JobService } from '../../core/services/job.service';
@@ -28,6 +30,8 @@ describe('JobCreateFormComponent — resolution preset coverage', () => {
       await TestBed.configureTestingModule({
         imports: [JobCreateFormComponent, NoopAnimationsModule],
         providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
           { provide: JobService, useValue: mockJobService },
           { provide: TiledJobService, useValue: mockTiledJobService },
           { provide: AnimationService, useValue: mockAnimationService },
@@ -41,6 +45,8 @@ describe('JobCreateFormComponent — resolution preset coverage', () => {
       const snackBar = fixture.debugElement.injector.get(MatSnackBar);
       spyOn(snackBar, 'open');
       fixture.detectChanges();
+      TestBed.inject(HttpTestingController).match('/api/ffmpeg-status/')
+        .forEach(r => r.flush({ video_assembly_ready: true }));
     });
 
     it('should submit Preset mode with uhd4k preset producing 3840x2160 in payload', () => {
@@ -87,6 +93,8 @@ describe('JobCreateFormComponent — resolution preset coverage', () => {
       await TestBed.configureTestingModule({
         imports: [JobCreateFormComponent, NoopAnimationsModule],
         providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
           { provide: JobService, useValue: localJobService },
           { provide: TiledJobService, useValue: localTiledJobService },
           { provide: AnimationService, useValue: localAnimationService },
@@ -105,6 +113,8 @@ describe('JobCreateFormComponent — resolution preset coverage', () => {
       const localSnackBar = localFixture.debugElement.injector.get(MatSnackBar);
       spyOn(localSnackBar, 'open');
       localFixture.detectChanges();
+      TestBed.inject(HttpTestingController).match('/api/ffmpeg-status/')
+        .forEach(r => r.flush({ video_assembly_ready: true }));
       return localFixture.componentInstance;
     }
 
