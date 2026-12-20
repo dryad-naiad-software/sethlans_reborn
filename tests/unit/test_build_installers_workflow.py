@@ -150,7 +150,7 @@ NO_QT_STEP = "Launcher bundle has no Qt"
 # The first step of each job that signs, merges or packages the bundles.
 PACKAGING_STEPS = {
     "build-windows": ("Sign executables (Authenticode)", "Build NSIS installer"),
-    "build-macos": ("Sign and notarize .app bundle", "Build DMG"),
+    "build-macos": ("Select the Developer ID signing identity", "Build DMG"),
     "build-linux": ("Build .run installer",),
 }
 
