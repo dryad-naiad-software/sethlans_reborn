@@ -211,4 +211,24 @@ describe('JobResultDialogComponent', () => {
       expect(comp.filmstripFrames.length).toBe(0);
     });
   });
+
+  describe('re-render prefill', () => {
+    it('#437 carries the job\'s Cycles feature set for single, tiled and animation', () => {
+      const closed = (data: JobResultDialogData) => {
+        const comp = createComponent(data, mockJobService);
+        comp.onRerender();
+        const ref = TestBed.inject(MatDialogRef) as jasmine.SpyObj<MatDialogRef<unknown>>;
+        return (ref.close.calls.mostRecent().args[0] as { prefill: { featureSet?: string } }).prefill.featureSet;
+      };
+      expect(closed({ type: 'single', job: makeJob({ cycles_feature_set: 'EXPERIMENTAL' }) })).toBe('EXPERIMENTAL');
+      TestBed.resetTestingModule();
+      expect(closed({
+        type: 'tiled',
+        tiledJob: { render_settings: {}, cycles_feature_set: 'EXPERIMENTAL', tile_count_x: 2, tile_count_y: 2 } as any,
+      })).toBe('EXPERIMENTAL');
+      TestBed.resetTestingModule();
+      expect(closed({ type: 'animation', animation: makeAnimation({ cycles_feature_set: 'SUPPORTED', frames: [] }) }))
+        .toBe('SUPPORTED');
+    });
+  });
 });

@@ -97,7 +97,7 @@ export function scenePrefill(info: SceneInfo | null | undefined, prefill?: JobPr
   return {
     renderEngine: engine,
     samples: p.samples ?? (info ? sceneSamples(info, engine) : f.samples),
-    featureSet: prefilledFeatureSet(info),
+    featureSet: p.featureSet && p.featureSet !== 'SCENE' ? p.featureSet : prefilledFeatureSet(info),
     resolutionX: p.resolutionX ?? info?.resolution_x ?? f.resolutionX,
     resolutionY: p.resolutionY ?? info?.resolution_y ?? f.resolutionY,
     resolutionPercentage: p.resolutionPercentage ?? info?.resolution_percentage ?? f.resolutionPercentage,

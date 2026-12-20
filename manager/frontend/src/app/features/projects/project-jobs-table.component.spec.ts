@@ -5,7 +5,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { SimpleChange } from '@angular/core';
-import { of } from 'rxjs';
+import { of, Subscription } from 'rxjs';
 import { ProjectJobsTableComponent } from './project-jobs-table.component';
 import { JobService, Job } from '../../core/services/job.service';
 import { TiledJobService, TiledJob } from '../../core/services/tiled-job.service';
@@ -240,10 +240,10 @@ describe('ProjectJobsTableComponent', () => {
 
   it('should unsubscribe on destroy', () => {
     component.projectId = 'proj-uuid';
-    component.ngOnChanges({
-      projectId: new SimpleChange('', 'proj-uuid', true),
-    });
+    component.ngOnChanges({ projectId: new SimpleChange('', 'proj-uuid', true) });
+    const sub = (component as unknown as { sub?: Subscription }).sub!;
+    expect(sub.closed).toBeFalse();
     component.ngOnDestroy();
-    // No error = subscription cleaned up
+    expect(sub.closed).toBeTrue();
   });
 });

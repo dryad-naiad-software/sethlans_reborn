@@ -25,8 +25,8 @@ describe('ProjectDetailComponent project pause (PP-6)', () => {
     projects.get.and.returnValue(of(paused));
     const assets = jasmine.createSpyObj('AssetService', ['list']);
     assets.list.and.returnValue(of([]));
-    const jobs = jasmine.createSpyObj('JobService', ['pollList']);
-    jobs.pollList.and.returnValue(of([]));
+    const jobs = jasmine.createSpyObj('JobService', ['list']);
+    jobs.list.and.returnValue(of([]));
     const tiled = jasmine.createSpyObj('TiledJobService', ['list']);
     tiled.list.and.returnValue(of([]));
     const animations = jasmine.createSpyObj('AnimationService', ['list']);

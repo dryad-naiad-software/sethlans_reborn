@@ -45,6 +45,11 @@ describe('scenePrefill (SC-FM-2)', () => {
     expect(scenePrefill(EEVEE).featureSet).toBe('SCENE');
   });
 
+  it('#437 a re-render feature set wins over the scene\'s; SCENE keeps the scene\'s', () => {
+    expect(scenePrefill(S45, { renderType: 'single', featureSet: 'SUPPORTED' }).featureSet).toBe('SUPPORTED');
+    expect(scenePrefill(S45, { renderType: 'single', featureSet: 'SCENE' }).featureSet).toBe('EXPERIMENTAL');
+  });
+
   it('opens with the fixed values and SCENE without scene values (SC-FM-4)', () => {
     expect(scenePrefill(null)).toEqual({ ...FIXED_VALUES, featureSet: 'SCENE' });
   });

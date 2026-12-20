@@ -7,7 +7,7 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { of, throwError, BehaviorSubject } from 'rxjs';
+import { of, throwError, BehaviorSubject, NEVER, Subscription } from 'rxjs';
 import { ProjectDetailComponent } from './project-detail.component';
 import { ProjectService, Project, ProjectDetail } from '../../core/services/project.service';
 import { AssetService, Asset } from '../../core/services/asset.service';
@@ -53,10 +53,10 @@ describe('ProjectDetailComponent', () => {
 
     paramMapSubject = new BehaviorSubject(convertToParamMap({ id: 'abc-uuid-123' }));
 
-    const mockJobService = jasmine.createSpyObj('JobService', ['pollList']);
+    const mockJobService = jasmine.createSpyObj('JobService', ['list']);
     const mockTiledJobService = jasmine.createSpyObj('TiledJobService', ['list']);
     const mockAnimationService = jasmine.createSpyObj('AnimationService', ['list']);
-    mockJobService.pollList.and.returnValue(of([]));
+    mockJobService.list.and.returnValue(of([]));
     mockTiledJobService.list.and.returnValue(of([]));
     mockAnimationService.list.and.returnValue(of([]));
 
@@ -142,8 +142,16 @@ describe('ProjectDetailComponent', () => {
   });
 
   it('should unsubscribe on destroy', () => {
+    mockAssetService.list.and.returnValue(NEVER);
     fixture.detectChanges();
+    const subs = component as unknown as { projectSub?: Subscription; assetSub?: Subscription };
+    const project = subs.projectSub!;
+    const asset = subs.assetSub!;
+    expect(project).toBeDefined();
+    expect(project.closed).toBeFalse();
+    expect(asset.closed).toBeFalse();
     component.ngOnDestroy();
-    // No error thrown = subscriptions cleaned up
+    expect(project.closed).toBeTrue();
+    expect(asset.closed).toBeTrue();
   });
 });

@@ -7,6 +7,9 @@ import { HttpClient } from '@angular/common/http';
 import { Component, viewChild } from '@angular/core';
 import { ImagePreviewComponent } from './image-preview.component';
 
+/** A 1x1 data URI: an <img> given it makes no request to Karma's web server. */
+const PIXEL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==';
+
 /**
  * Test host that wraps ImagePreviewComponent so we can set inputs
  * declaratively and trigger change detection.
@@ -89,13 +92,13 @@ describe('ImagePreviewComponent', () => {
   });
 
   it('should render native img for PNG format', () => {
-    host.src = '/media/output/test.png';
+    host.src = PIXEL;
     host.format = 'PNG';
     fixture.detectChanges();
 
     const img: HTMLImageElement = fixture.nativeElement.querySelector('img');
     expect(img).toBeTruthy();
-    expect(img.src).toContain('/media/output/test.png');
+    expect(img.src).toBe(PIXEL);
   });
 
   it('should show spinner during loading', () => {
@@ -109,7 +112,7 @@ describe('ImagePreviewComponent', () => {
 
   it('should display error message with fallback thumbnail', () => {
     const comp = host.preview()!;
-    host.thumbnailSrc = '/media/thumbs/test.png';
+    host.thumbnailSrc = PIXEL;
     comp.errorMessage.set('Could not decode TIFF. Showing thumbnail preview.');
     fixture.detectChanges();
 
