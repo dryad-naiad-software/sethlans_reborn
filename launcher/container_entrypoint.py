@@ -95,10 +95,7 @@ from launcher.caddy_launcher import (  # noqa: E402
 )
 from launcher.container_broadcaster import ContainerBroadcaster  # noqa: E402
 from launcher.container_checks import data_dir_problem  # noqa: E402
-from launcher.setup_helpers import (  # noqa: E402
-    CADDY_LOOPBACK_PORT,
-    CADDY_PUBLIC_TLS_PORT,
-)
+from launcher.setup_helpers import CADDY_LOOPBACK_PORT  # noqa: E402
 from sethlans_manager.tls_setup import (  # noqa: E402
     get_config_file_path,
     setup_certificates,
@@ -108,7 +105,7 @@ from sethlans_manager.waitress_config import (  # noqa: E402
     get_waitress_public_port,
 )
 from shared.cert_utils import CertificateError  # noqa: E402
-from shared.settings_file import read_settings  # noqa: E402
+from shared.public_port import manager_public_port  # noqa: E402
 
 logger = logging.getLogger("sethlans.container")
 
@@ -126,15 +123,7 @@ def resolve_public_port(ini_path: Path) -> int:
     Same order the manager uses for its advertised port:
     ``SETHLANS_MANAGER_PORT`` > settings file ``[server] port`` > 8080.
     """
-    raw = os.environ.get("SETHLANS_MANAGER_PORT")
-    if not raw:
-        raw = read_settings(ini_path).get("server", "port", fallback=None)
-    if not raw:
-        return CADDY_PUBLIC_TLS_PORT
-    try:
-        return int(raw)
-    except ValueError:
-        raise ValueError(f"manager port is not a number: {raw!r}") from None
+    return manager_public_port(ini_path)
 
 
 def build_supervisor():

@@ -6,14 +6,16 @@
 
     [Worker] Idle
     ---
-    Open Sethlans Status / Restart Worker
+    Open Sethlans Status / Restart Worker / View Worker Logs
     View Logs / Reset setup... / About Sethlans     (worker-only mode)
     Quit Sethlans
 
 In ``manager_worker`` the manager section above it owns View Manager
 Logs, Reset and About, so ``worker_only=False`` leaves them out here.
 Open Sethlans Status opens the worker page, HTTPS through the worker's
-Caddy on port 8081.
+Caddy, on the port the worker is set to (``shared.loopback_port.worker_page_port``:
+8081 unless ``SETHLANS_WORKER_CADDY_PUBLIC_TLS_PORT`` or ``SETHLANS_WORKER_UI_PORT`` names another).
+View Worker Logs opens the worker's own log folder.
 """
 
 from __future__ import annotations
@@ -27,9 +29,10 @@ from typing import Callable, Optional
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMenu, QWidget
 
+from shared.loopback_port import worker_page_port
 from shared.tray import ipc, reset_confirm
 from shared.tray.about import show_about_dialog
-from shared.tray.menu_manager_helpers import open_launcher_logs
+from shared.tray.menu_manager_helpers import open_launcher_logs, open_worker_logs
 from shared.tray.menu_universal import RESET_LABEL, VIEW_LOGS_LABEL, add_action, add_label, set_enabled
 from shared.tray.notifications import NotificationEvent
 
@@ -52,7 +55,7 @@ class WorkerSection:
         quit_requested_flag: threading.Event,
         worker_only: bool = False,
         worker_host: str = "localhost",
-        worker_port: int = 8081,
+        worker_port: Optional[int] = None,
         get_worker_state: Optional[Callable[[], str]] = None,
         notify: Optional[Callable[[NotificationEvent], None]] = None,
     ) -> None:
@@ -77,7 +80,15 @@ class WorkerSection:
 
     # ---- click callbacks (no-arg; QAction.triggered signal) ----
     def on_open_worker_status(self) -> None:
-        webbrowser.open(f"https://{self.host}:{self.port}/")
+        try:
+            port = self.port if self.port is not None else worker_page_port()
+        except ValueError as exc:  # the launcher reports the same bad value
+            logger.warning("Cannot open the worker page: %s", exc)
+            return
+        webbrowser.open(f"https://{self.host}:{port}/")
+
+    def on_view_worker_logs(self) -> None:
+        open_worker_logs()
 
     def on_restart_worker(self) -> None:
         try:
@@ -109,6 +120,7 @@ class WorkerSection:
         menu.addSeparator()
         add_action(menu, "Open Sethlans Status", self.on_open_worker_status)
         self._act_restart = add_action(menu, "Restart Worker", self.on_restart_worker)
+        add_action(menu, "View Worker Logs", self.on_view_worker_logs)
         self._act_reset = None
         if self.worker_only:
             add_action(menu, VIEW_LOGS_LABEL, self.on_view_logs)

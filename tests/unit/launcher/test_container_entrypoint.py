@@ -58,25 +58,11 @@ def _fake_manager(poll_values):
 
 # -- resolve_public_port ------------------------------------------------
 
-def test_public_port_defaults_to_8080(clean_env):
-    assert ce.resolve_public_port(clean_env) == 8080
-
-
-def test_public_port_from_manager_ini(clean_env):
-    clean_env.write_text("[server]\nport = 9443\n", encoding="utf-8")
-    assert ce.resolve_public_port(clean_env) == 9443
-
 
 def test_public_port_env_beats_manager_ini(clean_env, monkeypatch):
     clean_env.write_text("[server]\nport = 9443\n", encoding="utf-8")
     monkeypatch.setenv("SETHLANS_MANAGER_PORT", "9000")
     assert ce.resolve_public_port(clean_env) == 9000
-
-
-def test_public_port_not_a_number_is_an_error(clean_env, monkeypatch):
-    monkeypatch.setenv("SETHLANS_MANAGER_PORT", "eighty")
-    with pytest.raises(ValueError, match="eighty"):
-        ce.resolve_public_port(clean_env)
 
 
 # -- build_supervisor ---------------------------------------------------

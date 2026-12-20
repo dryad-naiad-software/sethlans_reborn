@@ -48,7 +48,8 @@ from typing import Optional
 from PySide6.QtCore import QObject, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
-from shared.settings_file import get_settings_dir, read_settings, settings_path
+from shared.loopback_port import internal_port
+from shared.settings_file import get_settings_dir, settings_path
 from shared.tray import app_phase, clipboard, launcher_watch, notifications
 from shared.tray import launcher_state as ls
 from shared.tray.notifications import NotificationEvent
@@ -57,8 +58,6 @@ from shared.tray.poller import ManagerSnapshot, QtStatePoller
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_LOOPBACK_PORT = 8088
-_LOOPBACK_KEYS = ("waitress_loopback_port_internal", "loopback_port")
 STATE_POLL_MS = 1000
 # Well inside the launcher's grace for the tray (cascade.TRAY_GRACE_SECONDS, 2 s).
 STOP_POLL_MS = 200
@@ -81,21 +80,12 @@ def quit_if_stop_requested(app) -> None:
 
 
 def read_loopback_port(ini: Path) -> int:
-    """The manager's loopback status port from the settings file, else 8088.
+    """The manager's loopback status port, from the reader the manager uses (issue #356).
 
-    A value that is not a port number (1..65535) is logged and 8088 is used.
+    ``shared.loopback_port.internal_port``: the two environment variables, then the settings
+    file, else 8088; a value that is not a port number (1..65535) is logged and skipped.
     """
-    try:
-        cfg = read_settings(ini)
-        for key in _LOOPBACK_KEYS:
-            if cfg.has_option("server", key):
-                port = cfg.getint("server", key)
-                if not 1 <= port <= 65535:
-                    raise ValueError(f"[server] {key} = {port} is not a port number")
-                return port
-    except (OSError, ValueError) as exc:
-        logger.warning("Could not read the loopback port from %s: %s", ini.name, exc)
-    return _DEFAULT_LOOPBACK_PORT
+    return internal_port(ini)
 
 
 def _configure_logging() -> None:

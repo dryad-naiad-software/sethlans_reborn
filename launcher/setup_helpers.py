@@ -14,11 +14,6 @@ import socket
 MANAGER_PORT = 8080
 MANAGER_PORT_RANGE_END = 8099
 
-# Caddy public TLS listener default. Shares the same numeric port
-# workers historically used; launcher keeps the on-the-wire contract
-# identical when setup is complete (Caddy terminates TLS in front of
-# Waitress, but the handshake cert bytes match).
-CADDY_PUBLIC_TLS_PORT = 8080
 # Caddy loopback plaintext listener default. Must not overlap with
 # the Waitress loopback listener (port 8088 — spec Phase 2).
 CADDY_LOOPBACK_PORT = 8089

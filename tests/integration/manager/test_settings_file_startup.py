@@ -62,6 +62,7 @@ print(json.dumps({{
     "bind": list(run_manager.get_manager_bind()),
     "public_port": waitress_config.get_waitress_public_port(ini),
     "internal_port": waitress_config.get_waitress_internal_port(ini),
+    "django_internal_port": settings.WAITRESS_LOOPBACK_PORT_INTERNAL,
     "enrollment": runtime_init.get_enrollment_config(ini),
     "db_engine": db["ENGINE"], "db_name": str(db["NAME"]),
     "db_host": db.get("HOST", ""), "db_port": db.get("PORT", ""),
@@ -132,7 +133,7 @@ def test_manager_reads_server_and_database_from_the_settings_file(tmp_path):
 
     assert Path(result["ini"]) == settings_file
     assert result["bind"] == ["127.0.0.1", "9443"]
-    assert (result["public_port"], result["internal_port"]) == (18090, 18088)
+    assert (result["public_port"], result["internal_port"], result["django_internal_port"]) == (18090, 18088, 18088)
     assert result["enrollment"]["name"] == "Studio A"
     assert result["db_engine"] == "django.db.backends.postgresql"
     assert (result["db_name"], result["db_host"], result["db_port"]) == ("farm", "db.example.test", "6543")

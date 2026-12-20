@@ -20,9 +20,9 @@ from tests.unit.shared.tray.conftest import action, texts  # noqa: E402
 
 
 @pytest.mark.parametrize(("worker_only", "expected"), [
-    (True, ["[Worker] Idle", "---", "Open Sethlans Status", "Restart Worker", "View Logs",
+    (True, ["[Worker] Idle", "---", "Open Sethlans Status", "Restart Worker", "View Worker Logs", "View Logs",
             "Reset setup...", "About Sethlans", "Quit Sethlans"]),
-    (False, ["[Worker] Idle", "---", "Open Sethlans Status", "Restart Worker", "Quit Sethlans"]),
+    (False, ["[Worker] Idle", "---", "Open Sethlans Status", "Restart Worker", "View Worker Logs", "Quit Sethlans"]),
 ])
 def test_worker_menu_items(qapp, settings_dir, worker_only, expected):
     """FR-LN-4, FR-CR-8: both menus get Restart Worker; the worker-only menu gets View Logs and Reset setup...; next to the
@@ -39,6 +39,30 @@ def test_status_page_is_https(qapp, settings_dir, mocker):
     menu = section.build_qmenu()
     action(menu, "Open Sethlans Status").trigger()
     browser.assert_called_once_with("https://localhost:8081/")
+
+
+@pytest.mark.parametrize(("env", "port"), [
+    ("SETHLANS_WORKER_UI_PORT", 9001),
+    ("SETHLANS_WORKER_CADDY_PUBLIC_TLS_PORT", 9002),
+])
+def test_status_page_follows_the_worker_port_variables(qapp, settings_dir, mocker, monkeypatch, env, port):
+    """#356: Open Sethlans Status uses the port the launcher's health check uses."""
+    monkeypatch.delenv("SETHLANS_WORKER_UI_PORT", raising=False)
+    monkeypatch.delenv("SETHLANS_WORKER_CADDY_PUBLIC_TLS_PORT", raising=False)
+    monkeypatch.setenv(env, str(port))
+    browser = mocker.patch.object(menu_worker.webbrowser, "open")
+    section = WorkerSection(settings_dir, threading.Event())
+    action(section.build_qmenu(), "Open Sethlans Status").trigger()
+    browser.assert_called_once_with(f"https://localhost:{port}/")
+
+
+def test_view_worker_logs_opens_the_worker_log_folder(qapp, settings_dir, mocker, monkeypatch, tmp_path):
+    """#357: View Worker Logs opens <worker data folder>/logs."""
+    monkeypatch.setenv("SETHLANS_WORKER_DATA_DIR", str(tmp_path / "wrk"))
+    opened = mocker.patch("shared.tray.menu_manager_helpers.open_path", return_value=True)
+    section = WorkerSection(settings_dir, threading.Event())
+    action(section.build_qmenu(), "View Worker Logs").trigger()
+    opened.assert_called_once_with(tmp_path / "wrk" / "logs")
 
 
 def test_quit_writes_to_the_settings_folder(qapp, settings_dir, monkeypatch):

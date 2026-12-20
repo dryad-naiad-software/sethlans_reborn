@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Optional
 
 from sethlans_manager.body_limits import UPLOAD_BODY_LIMIT
+from shared.loopback_port import DEFAULT_INTERNAL_PORT, internal_port
 from shared.settings_file import read_settings
 
 logger = logging.getLogger(__name__)
@@ -39,7 +40,7 @@ DEFAULT_MAX_REQUEST_BODY_SIZE = UPLOAD_BODY_LIMIT  # 10 GiB + 2 MiB
 # Public-origin Waitress listener (Caddy's public vhost proxies here).
 DEFAULT_WAITRESS_PUBLIC_PORT = 8090
 # Internal-origin Waitress listener (tray-helper loopback vhost).
-DEFAULT_WAITRESS_INTERNAL_PORT = 8088
+DEFAULT_WAITRESS_INTERNAL_PORT = DEFAULT_INTERNAL_PORT
 
 
 def _read_ini(ini_path: Path) -> configparser.RawConfigParser:
@@ -139,96 +140,19 @@ def get_waitress_public_port(ini_path: Path) -> int:
     )
 
 
-def _try_env_int(name: str) -> Optional[int]:
-    """Parse an env var as int; return ``None`` on missing/invalid."""
-    raw = os.getenv(name)
-    if raw is None:
-        return None
-    try:
-        return int(raw)
-    except ValueError:
-        logger.warning(
-            "%s=%r is not an integer; falling back to next tier.",
-            name, raw,
-        )
-        return None
-
-
-def _try_ini_int(cfg, section: str, key: str) -> Optional[int]:
-    """Parse an INI key as int; return ``None`` on missing/invalid."""
-    if not cfg.has_option(section, key):
-        return None
-    raw = cfg.get(section, key)
-    try:
-        return int(raw)
-    except ValueError:
-        logger.warning(
-            "Settings file [%s] %s=%r is not an integer; falling back.",
-            section, key, raw,
-        )
-        return None
-
-
 def get_waitress_internal_port(ini_path: Path) -> int:
     """Resolve the internal-origin Waitress listener port.
 
-    Hierarchy: ``SETHLANS_MANAGER_LOOPBACK_PORT`` (legacy, Phase 2) >
-    ``SETHLANS_MANAGER_WAITRESS_PORT_INTERNAL`` >
-    ``[server] waitress_loopback_port_internal`` >
-    ``[server] loopback_port`` (legacy) > ``8088``.
-
-    Two aliases are honoured on each tier for backwards compatibility
-    with Phase 2 configs that named the loopback listener
-    ``loopback_port`` / ``SETHLANS_MANAGER_LOOPBACK_PORT``.
+    The order and the handling of bad values are
+    :func:`shared.loopback_port.internal_port`'s, the reader the tray and
+    ``settings.py`` use too (issue #356).
     """
-    for env_name in (
-        "SETHLANS_MANAGER_LOOPBACK_PORT",
-        "SETHLANS_MANAGER_WAITRESS_PORT_INTERNAL",
-    ):
-        value = _try_env_int(env_name)
-        if value is not None:
-            return value
-
-    cfg = _read_ini(ini_path)
-    for ini_key in (
-        "waitress_loopback_port_internal",
-        "loopback_port",
-    ):
-        value = _try_ini_int(cfg, "server", ini_key)
-        if value is not None:
-            return value
-
-    return DEFAULT_WAITRESS_INTERNAL_PORT
+    return internal_port(ini_path)
 
 
 # ---------------------------------------------------------------------
 # Settings-module helpers (called from sethlans_manager.settings).
 # ---------------------------------------------------------------------
-
-def resolve_internal_port_for_settings(
-    config, legacy_env_precedence: bool = True,
-) -> int:
-    """Resolve the internal-origin port from ``settings.py`` context.
-
-    ``config`` is the already-loaded ``ConfigParser`` the settings
-    module uses. Kept as a free function so ``settings.py`` stays thin
-    — the full override hierarchy lives here.
-    """
-    if legacy_env_precedence:
-        legacy = os.getenv("SETHLANS_MANAGER_LOOPBACK_PORT")
-        if legacy is not None:
-            return int(legacy)
-    raw = os.getenv("SETHLANS_MANAGER_WAITRESS_PORT_INTERNAL")
-    if raw is not None:
-        return int(raw)
-    if config.has_option("server", "waitress_loopback_port_internal"):
-        return int(config.get(
-            "server", "waitress_loopback_port_internal",
-        ))
-    if config.has_option("server", "loopback_port"):
-        return int(config.get("server", "loopback_port"))
-    return DEFAULT_WAITRESS_INTERNAL_PORT
-
 
 def resolve_public_port_for_settings(config) -> Optional[int]:
     """Resolve the public-origin port from ``settings.py`` context.

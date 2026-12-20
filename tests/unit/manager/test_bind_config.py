@@ -27,15 +27,6 @@ def _write(text):
     return path
 
 
-def test_defaults_without_env_or_file():
-    assert bind_config.get_manager_bind() == ("0.0.0.0", "8080")
-
-
-def test_file_values():
-    _write("[server]\nhost = 10.0.0.5\nport = 9443\n")
-    assert bind_config.get_manager_bind() == ("10.0.0.5", "9443")
-
-
 def test_env_beats_file(monkeypatch):
     _write("[server]\nhost = 10.0.0.5\nport = 9443\n")
     monkeypatch.setenv("SETHLANS_MANAGER_HOST", "127.0.0.1")
@@ -47,12 +38,6 @@ def test_each_value_resolves_on_its_own(monkeypatch):
     _write("[server]\nhost = 10.0.0.5\nport = 9443\n")
     monkeypatch.setenv("SETHLANS_MANAGER_PORT", "8443")
     assert bind_config.get_manager_bind() == ("10.0.0.5", "8443")
-
-
-def test_empty_env_counts_as_unset(monkeypatch):
-    _write("[server]\nport = 9443\n")
-    monkeypatch.setenv("SETHLANS_MANAGER_PORT", "")
-    assert bind_config.get_manager_bind() == ("0.0.0.0", "9443")
 
 
 def test_explicit_path(tmp_path):

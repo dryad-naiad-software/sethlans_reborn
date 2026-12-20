@@ -22,6 +22,7 @@ from sethlans_manager.config_loader import (  # noqa: E402
     BASE_DIR,
     _INSECURE_DEFAULT_KEY,
     _config,
+    _config_file_path,
     _get_config,
 )
 
@@ -112,12 +113,11 @@ MIDDLEWARE = [
 # Settings surface eagerly so ``UrlconfOriginMiddleware`` can validate
 # ``SERVER_PORT`` against a known set and fail closed on unknown ports.
 # Full override hierarchy documented in :mod:`waitress_config`.
-from .waitress_config import (  # noqa: E402
-    resolve_internal_port_for_settings,
-    resolve_public_port_for_settings,
-)
+from shared.loopback_port import internal_port  # noqa: E402
 
-WAITRESS_LOOPBACK_PORT_INTERNAL = resolve_internal_port_for_settings(_config)
+from .waitress_config import resolve_public_port_for_settings  # noqa: E402
+
+WAITRESS_LOOPBACK_PORT_INTERNAL = internal_port(_config_file_path)
 WAITRESS_LOOPBACK_PORT_PUBLIC = resolve_public_port_for_settings(_config)
 
 # Header-injection defense — prevent ``X-Forwarded-Port`` /

@@ -128,6 +128,19 @@ class TestDefaults:
         assert (body["server"]["port"], body["database"]["port"]) == (server_port, db_port)
 
 
+class TestPortVariable:
+
+    @pytest.mark.parametrize("mode_line, port", [("", 9443), ("[setup]\nmode = manager\n", 9443),
+                                                 ("[setup]\nmode = worker\n", 8080)])
+    def test_prefill_follows_the_variable_in_manager_modes(
+            self, setup_client, session, ini_path, accounts, free, monkeypatch, mode_line, port):
+        """#371: the form shows the port the manager will really use; a worker-only form keeps the file's."""
+        monkeypatch.setenv("SETHLANS_MANAGER_PORT", "9443")
+        ini_path.parent.mkdir(parents=True, exist_ok=True)
+        ini_path.write_text(mode_line, encoding="utf-8")
+        assert _get(setup_client, session).json()["server"]["port"] == port
+
+
 class TestEarlierValues:
 
     def test_non_secret_values_are_pre_filled(self, setup_client, session, earlier, accounts, free, tmp_path):

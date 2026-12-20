@@ -40,6 +40,7 @@ from typing import Optional, Set, Tuple
 from django.views.decorators.debug import sensitive_variables
 
 from shared import data_folder
+from shared.public_port import env_port
 from shared.settings_file import SETUP_MODES
 
 from sethlans_manager.admin_fields import clean_username
@@ -81,8 +82,14 @@ def _server(answers: dict, ctx: Context, errors: fields.Errors) -> Tuple[Optiona
     if host is not None and host not in net.bind_addresses():
         errors.add("server.host", "Choose 0.0.0.0, 127.0.0.1 or an address of this machine.")
         host = None
-    port = fields.integer(server, "port", "server.port", errors, low=1024, high=65535, label="The port")
+    pinned = env_port()  # manager modes only: this runs for them (#371)
+    # A typed port keeps the 1024 floor; the variable's own port may be any valid one (#371).
+    port = fields.integer(server, "port", "server.port", errors, low=1024 if pinned is None else min(1024, pinned), high=65535,
+                          label="The port")
     if port is None:
+        return host, None
+    if pinned is not None and port != pinned:
+        errors.add("server.port", f"SETHLANS_MANAGER_PORT is {pinned}, so the port must be {pinned}.")
         return host, None
     if port in ctx.reserved_ports:
         errors.add("server.port", f"Port {port} is used by the manager's own loopback listeners.")

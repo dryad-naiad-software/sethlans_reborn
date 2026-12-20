@@ -8,6 +8,8 @@
   ``<settings>/logs``: ``launcher.log``, ``tray.log`` and the start logs
   the failure reasons come from (``manager-start.log``,
   ``worker-start.log``, ``setup-start.log``).
+* View Worker Logs (the worker section) opens the worker's own log folder
+  (``frozen_paths.get_data_dir("worker")/logs``).
 * View Manager Logs (the manager section) opens the manager's own
   ``manager.log`` in the manager's data folder
   (``frozen_paths.get_data_dir("manager")/logs``).
@@ -39,6 +41,11 @@ def launcher_logs_dir(settings_dir: Path) -> Path:
 def manager_log_path() -> Path:
     """``manager.log`` in the manager's data folder."""
     return get_data_dir("manager") / LOGS_SUBDIR / MANAGER_LOG_NAME
+
+
+def worker_logs_dir() -> Path:
+    """The worker's own log folder, ``<worker data folder>/logs``."""
+    return get_data_dir("worker") / LOGS_SUBDIR
 
 
 def open_path(path: Path) -> bool:
@@ -74,5 +81,15 @@ def open_manager_log() -> bool:
         path = manager_log_path()
     except Exception as exc:  # noqa: BLE001 - an unreadable settings file
         logger.warning("Could not find the manager's log: %s", exc)
+        return False
+    return open_path(path)
+
+
+def open_worker_logs() -> bool:
+    """View Worker Logs: the worker's log folder; never raises (issue #357)."""
+    try:
+        path = worker_logs_dir()
+    except Exception as exc:  # noqa: BLE001 - an unreadable settings file
+        logger.warning("Could not find the worker's logs: %s", exc)
         return False
     return open_path(path)
