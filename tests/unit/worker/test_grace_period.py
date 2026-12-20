@@ -95,7 +95,7 @@ class TestHandleYieldCyclesProgress:
         # Process exits on the second call inside the while loop
         mock_process = MagicMock()
         mock_process.pid = 9999
-        mock_process.poll.side_effect = [None, None, 0, 0]
+        mock_process.poll.side_effect = [None, None, 0, 0, 0]
 
         mocker.patch(f'{MODULE}.should_abort', return_value=False)
         mocker.patch(
@@ -168,7 +168,7 @@ class TestHandleYieldNonCyclesEngines:
         # poll() calls: (1) if allow_finish and process.poll()
         # (2) while process.poll() (3) if process.poll() after loop
         mock_process = MagicMock()
-        mock_process.poll.side_effect = [None, None, 0, 0]
+        mock_process.poll.side_effect = [None, None, 0, 0, 0]
         mock_process.pid = 9999
 
         mocker.patch(f'{MODULE}.should_abort', return_value=False)

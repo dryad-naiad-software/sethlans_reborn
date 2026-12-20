@@ -126,7 +126,7 @@ def retain_failed_upload(job_id: int, output_file_path: str):
     try:
         failed_dir = Path(config.FAILED_UPLOADS_DIR)
         failed_dir.mkdir(parents=True, exist_ok=True)
-        dest = failed_dir / os.path.basename(output_file_path)
+        dest = failed_dir / f"{job_id}_{os.path.basename(output_file_path)}"
         shutil.copy2(output_file_path, dest)
         logger.error(
             f"Upload failed (auth error). Output retained at: {dest}"

@@ -18,7 +18,7 @@ import threading
 
 import psutil
 
-from sethlans_worker_agent import blender_executor, blender_stop, blender_thumbnail, job_processor, job_report
+from sethlans_worker_agent import blender_executor, blender_stop, blender_thumbnail, blender_yield, job_processor, job_report
 from sethlans_worker_agent.executors import ExecutionContext, RendererReservation
 from sethlans_worker_agent.executors.blender import BlenderExecutor
 from tests.unit.worker import test_blender_executor_gpu_check as _gpu_check
@@ -122,7 +122,8 @@ class TestStopRobustness:
 
     def test_access_denied_while_stopping_is_still_a_stop(self, loop, mocker):
         _proc, terminate, _assignment = loop
-        terminate.side_effect = psutil.AccessDenied(4242)
+        terminate.side_effect = blender_yield.terminate_process_tree  # the real one, refused by the system
+        mocker.patch('sethlans_worker_agent.blender_yield.psutil.Process', side_effect=psutil.AccessDenied(4242))
         mocker.patch('sethlans_worker_agent.blender_stop.stopped_before_start', return_value=False)
         shutdown = threading.Event()
         shutdown.set()
@@ -186,9 +187,10 @@ class TestEndedDuringShutdown:
         proc.poll.return_value = return_code  # already gone before the first loop check
         proc.wait.return_value = return_code
         mocker.patch('sethlans_worker_agent.config.WORKER_OUTPUT_DIR', str(tmp_path))
-        if out_exists:
-            (tmp_path / 'render').mkdir()
-            (tmp_path / 'render' / 'frame_0001.png').write_bytes(b'png')
+        if out_exists:  # the file stands for the one this render wrote: keep the pre-render clean-up off it
+            mocker.patch('sethlans_worker_agent.job_output.remove_job_output_dir')
+            (tmp_path / '238' / 'render').mkdir(parents=True)
+            (tmp_path / '238' / 'render' / 'frame_0001.png').write_bytes(b'png')
         shutdown = threading.Event()
         shutdown.set()
         result, hand_back, update, _upload = _run_through_report(_cpu_job(), shutdown, mocker)

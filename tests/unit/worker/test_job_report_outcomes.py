@@ -42,6 +42,7 @@ class TestDoneOnlyAfterUpload:
         assert payload['error_message'] == 'Blender finished but produced no output file (frame_0001.png).'
 
     def test_failed_upload_is_reported_error_and_the_file_kept(self, mocker, tmp_path):
+        mocker.patch('sethlans_worker_agent.config.WORKER_OUTPUT_DIR', str(tmp_path))
         out = tmp_path / 'frame_0001.png'
         out.write_bytes(b'png')
 
@@ -50,7 +51,7 @@ class TestDoneOnlyAfterUpload:
         payload = patch.call_args.args[1]
         assert payload['status'] == 'ERROR'
         assert 'uploading its output failed' in payload['error_message']
-        assert 'frame_0001.png' in payload['error_message']
+        assert payload['error_message'].endswith("worker's output folder as frame_0001.png.")
         assert str(tmp_path) not in payload['error_message']  # the local folder is not reported
         assert out.exists()
 

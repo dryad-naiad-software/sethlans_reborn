@@ -38,7 +38,7 @@ def loop(mocker, executor_env):
                              side_effect=lambda pid, job_id: setattr(proc.poll, 'return_value', 1))
     assignment = mocker.patch('sethlans_worker_agent.api_extras.get_job_assignment',
                               return_value=('RENDERING', OWN_ID))
-    mocker.patch('sethlans_worker_agent.blender_executor.time.sleep')
+    mocker.patch('sethlans_worker_agent.blender_run.time.sleep')
     mocker.patch.object(system_monitor, 'WORKER_ID', OWN_ID)
     # Let Blender start even though the tests set the shutdown event up front.
     mocker.patch('sethlans_worker_agent.blender_stop.stopped_before_start', return_value=False)
@@ -130,7 +130,6 @@ class TestRealProcessTree:
             assert blender_stop.stop_on_shutdown(event, child, 1, job) is True
             assert child.wait(timeout=10) is not None
             assert job[blender_stop.STOPPED_KEY] == blender_stop.WORKER_SHUTDOWN
-            assert job[blender_stop.STARTED_AT_KEY] > 0
         finally:
             if child.poll() is None:
                 child.kill()

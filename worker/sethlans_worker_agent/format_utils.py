@@ -21,6 +21,13 @@ FORMAT_EXTENSIONS = {
     'TARGA': '.tga',
 }
 
+# Where the command line's ``-F`` argument uses another name than the
+# ``render.image_settings.file_format`` property (#245). Only Targa differs:
+# ``-F TARGA`` is an error, ``-F TGA`` selects Targa. The names were read from
+# ``--help`` of Blender 4.1.1, 4.2.23, 4.5.16, 5.0.1, 5.2 and 5.3.0; the other
+# offered names are accepted as they are.
+CLI_FORMAT_NAMES = {'TARGA': 'TGA'}
+
 # Formats that require a worker-side thumbnail render pass because
 # Pillow cannot read them on the manager.
 EXR_HDR_FORMATS = frozenset({'OPEN_EXR', 'OPEN_EXR_MULTILAYER', 'HDR'})
@@ -45,3 +52,8 @@ def get_format_and_extension(render_settings):
         fmt = 'PNG'
     ext = FORMAT_EXTENSIONS[fmt]
     return fmt, ext
+
+
+def cli_format_name(fmt):
+    """The ``-F`` argument for a ``file_format`` property value (#245)."""
+    return CLI_FORMAT_NAMES.get(fmt, fmt)

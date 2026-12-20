@@ -188,7 +188,7 @@ class TestOutputPathSlashStripping:
         output_path = result[-4]
 
         expected_dir = os.path.normpath(
-            str(tmp_path / 'output' / 'tiles')
+            str(tmp_path / 'output' / '100' / 'tiles')
         )
         assert os.path.dirname(output_path) == expected_dir
 

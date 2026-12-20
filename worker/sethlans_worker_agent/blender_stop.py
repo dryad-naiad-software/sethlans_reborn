@@ -47,19 +47,18 @@ import platform
 import subprocess
 from typing import Optional
 
-import psutil
 
-from sethlans_worker_agent import config
+from sethlans_worker_agent import job_output
 from sethlans_worker_agent.blender_job_stop import (  # noqa: F401 - re-exported (FR-CL-5)
     CARD_STOP_KEY, WORKER_HARDWARE_CHANGED, WORKER_SHUTDOWN, JobStop, forget_card_stop, job_stop,
     register_card_stop, request_card_stop, reset_for_tests, stop_reason,
 )
 from sethlans_worker_agent.blender_yield import terminate_process_tree
+from sethlans_worker_agent.job_output import resolve_output_pattern  # noqa: F401 - re-exported
 
 logger = logging.getLogger(__name__)
 
 STOPPED_KEY = '_stopped_by_worker'
-STARTED_AT_KEY = '_blender_started_at'
 NOT_ASSIGNED = 'no_longer_assigned'
 # The job's exact Blender version is not installed (BS-WK-11): handed back
 # with this yield reason, counted by the manager like a hardware change.
@@ -71,16 +70,6 @@ CANCELED = 'canceled'
 STOP_WAIT_SECONDS = 10
 STOPPED_MESSAGE = "Stopped by the worker."
 _reason = stop_reason
-
-
-def resolve_output_pattern(output_file_pattern) -> str:
-    """Return the job's local output pattern under WORKER_OUTPUT_DIR.
-
-    Blender's ``//`` prefix is stripped to avoid UNC path interpretation on
-    Windows.
-    """
-    clean_pattern = output_file_pattern.lstrip('/')
-    return os.path.normpath(os.path.join(config.WORKER_OUTPUT_DIR, clean_pattern))
 
 
 def popen_group_kwargs() -> dict:
@@ -102,7 +91,7 @@ def mark_if_cut_short(shutdown_event, job_data, return_code, resolved_output_pat
         return
     start, end = job_data.get('start_frame', 1), job_data.get('end_frame', 1)
     if return_code == 0 and (start != end or os.path.isfile(
-            resolved_output_pattern.replace('####', f"{start:04d}"))):
+            job_output.frame_path(resolved_output_pattern, start))):
         return
     reason = _reason(shutdown_event)
     logger.warning("Job %s ended during a stop (%s) without a usable result; handing it back.",
@@ -111,16 +100,9 @@ def mark_if_cut_short(shutdown_event, job_data, return_code, resolved_output_pat
 
 
 def _stop(process, job_id, job_data, reason) -> None:
-    """Mark the job stopped, note when its process started, then kill the tree."""
+    """Mark the job stopped, then kill the tree."""
     job_data[STOPPED_KEY] = reason
-    try:
-        job_data[STARTED_AT_KEY] = psutil.Process(process.pid).create_time()
-    except psutil.Error:
-        job_data.pop(STARTED_AT_KEY, None)
-    try:
-        terminate_process_tree(process.pid, job_id)
-    except psutil.Error as exc:  # AccessDenied etc.: still a stopped job
-        logger.error("[Job %s] Could not stop the Blender process tree (pid %s): %s", job_id, process.pid, exc)
+    terminate_process_tree(process.pid, job_id)  # a refused stop is logged inside; the job is still stopped
 
 
 def stopped_before_start(shutdown_event, job_id, job_data) -> bool:
@@ -205,27 +187,8 @@ def take_stop_reason(job_data) -> Optional[str]:
 
 
 def remove_partial_output(job_data) -> None:
-    """Delete output the stopped render may have written for this job's frames.
-
-    Only files modified at or after this job's Blender process started are
-    removed: an older file with the same name belongs to someone else (the
-    output directory is shared). Without a known start time nothing is
-    removed.
-    """
-    started_at = job_data.pop(STARTED_AT_KEY, None)
-    pattern = job_data.get('output_file_pattern')
-    if started_at is None or not pattern:
-        return
-    resolved = resolve_output_pattern(pattern)
-    start, end = job_data.get('start_frame', 1), job_data.get('end_frame', 1)
-    for frame in range(start, end + 1):
-        path = resolved.replace('####', f"{frame:04d}")
-        try:
-            if os.path.isfile(path) and os.path.getmtime(path) >= started_at:
-                os.remove(path)
-                logger.info("Removed partial output %s of a stopped render.", path)
-        except OSError as exc:
-            logger.warning("Could not remove partial output %s: %s", path, exc)
+    """Delete what a stopped render wrote: the job's own output folder (#248)."""
+    job_output.remove_job_output_dir(job_data.get('id'))
 
 
 def wait_or_stop(process, stop_event, job_id, poll_seconds: float = 1.0) -> Optional[int]:
@@ -239,9 +202,5 @@ def wait_or_stop(process, stop_event, job_id, poll_seconds: float = 1.0) -> Opti
         except subprocess.TimeoutExpired:
             if stop_event is not None and stop_event.is_set():
                 logger.warning("[Job %s] Stopping (%s): stopping the thumbnail pass.", job_id, _reason(stop_event))
-                try:
-                    terminate_process_tree(process.pid, job_id)
-                except psutil.Error as exc:
-                    logger.error("[Job %s] Could not stop the thumbnail pass (pid %s): %s",
-                                 job_id, process.pid, exc)
+                terminate_process_tree(process.pid, job_id)
                 return None

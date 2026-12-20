@@ -19,7 +19,7 @@ import tempfile
 import threading
 
 from sethlans_worker_agent import config
-from sethlans_worker_agent import env_cleanup
+from sethlans_worker_agent import env_cleanup, job_output
 from sethlans_worker_agent.blender_stop import job_stop, popen_group_kwargs, wait_or_stop
 from sethlans_worker_agent.blender_failure import (
     describe_blender_failure, python_script_args, request_recheck_if_check_failed,
@@ -210,7 +210,7 @@ def render_exr_hdr_thumbnail(
         stdout_t.join(timeout=10)
         stderr_t.join(timeout=10)
         if return_code is None:  # stopped: drop any partial thumbnail
-            partial = thumb_output.replace("####", f"{start_frame:04d}")
+            partial = job_output.frame_path(thumb_output, start_frame)
             if os.path.isfile(partial):
                 os.remove(partial)
             return None
@@ -229,9 +229,7 @@ def render_exr_hdr_thumbnail(
             return None
 
         # Resolve the actual thumbnail file path
-        thumb_path = thumb_output.replace(
-            "####", f"{start_frame:04d}"
-        )
+        thumb_path = job_output.frame_path(thumb_output, start_frame)
         if os.path.exists(thumb_path):
             logger.info(
                 f"[Job {job_id}] Thumbnail generated: {thumb_path}"
