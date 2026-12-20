@@ -49,3 +49,33 @@ def test_logs_skip_an_unreadable_worker_log(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "read_text", failing)
 
     assert "secret" not in run.logs()
+
+
+def test_logs_include_the_manager_log_with_secrets_redacted(tmp_path, monkeypatch):
+    """#468: a failed wait shows the manager's own log tail, and no token, key or password in it."""
+    run = _run(tmp_path / "root", monkeypatch)
+    folder = run.manager_data / "logs"
+    folder.mkdir(parents=True)
+    key = "ABCD-EFGH-JKMN-PQRS"
+    (folder / "manager.log").write_text(
+        "Worker enrolled\n"
+        f"enrollment_key={key} sbt_AbC123_-xyz\n"
+        'body {"api_token": "0123456789abcdef0123", "password": "hunter2"}\n'
+        "Authorization: Token 0123456789abcdef0123456789abcdef01234567\n"
+        f"bare key {key.replace('-', '')} end\n"
+        "invalid token: ConnectionRefusedError\n"
+        "password:\nnext line stays\n"
+        "Token validation failed\n"
+        "Bearer abcdefgh12345678\n"
+        "Authorization: Basic dXNlcjpwYXNz\n"
+        + "token=" * 5000 + "\n", encoding="utf-8")
+
+    text = run.logs()
+
+    assert "--- manager log manager.log\nWorker enrolled" in text
+    for secret in (key, key.replace("-", ""), "sbt_AbC123", "0123456789abcdef", "hunter2"):
+        assert secret not in text
+    assert "[redacted]" in text
+    assert "invalid token: ConnectionRefusedError" in text
+    assert "next line stays" in text and "Token validation failed" in text
+    assert "abcdefgh12345678" not in text and "dXNlcjpwYXNz" not in text

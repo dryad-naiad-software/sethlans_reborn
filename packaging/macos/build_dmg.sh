@@ -15,6 +15,10 @@
 #
 # Expects PyInstaller output at dist/Sethlans.app (and dist/SethlansHelper.app).
 # Produces: dist/sethlans-<build_version>-macos-arm64.dmg
+#
+# Signing: ad-hoc by default. With SIGNING_IDENTITY set (a Developer ID
+# identity in the keychain) the staged bundle is signed with it instead,
+# by sign_bundle.sh (#237).
 
 set -euo pipefail
 
@@ -141,8 +145,9 @@ xattr -cr "${STAGING_DIR}/${APP_NAME}" || true
 # sethlans.icns, version.json). PyInstaller's embedded ad-hoc signature
 # was already invalidated by those writes; any re-sign applied before
 # them would be invalidated again and the verify below would abort.
-# Ad-hoc sign is enough to clear Gatekeeper's "damaged" gate; Developer
-# ID signing + notarization are a separate workstream — see GitHub #85.
+# Ad-hoc sign is enough to clear Gatekeeper's "damaged" gate; the Developer
+# ID signing for tagged builds is sign_bundle.sh (below), notarization the
+# workflow's "Notarize DMG" step (#85, #237).
 #
 # Inside-out signing: nested Mach-O first, then component launchers,
 # then nested .app bundles, then the outer bundle last. Apple
@@ -152,27 +157,36 @@ xattr -cr "${STAGING_DIR}/${APP_NAME}" || true
 # notarization). See:
 # https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution
 
-# 1. Sign every nested Mach-O binary (.dylib, .so) under the staged bundle.
-find "${STAGING_DIR}/${APP_NAME}" -type f \( -name "*.dylib" -o -name "*.so" \) \
-    -exec codesign --force --sign - {} +
+# Developer ID: when SIGNING_IDENTITY is set (CI, signed builds) sign the staged
+# bundle with it, inside-out (sign_bundle.sh), and skip the ad-hoc signing
+# below: an ad-hoc re-sign would replace the Developer ID signature (#237).
+# Without SIGNING_IDENTITY (unsigned builds, dev machines) the ad-hoc signing runs as before.
+if [ -n "${SIGNING_IDENTITY:-}" ]; then
+    echo "--- Signing ${APP_NAME} with the SIGNING_IDENTITY identity ---"
+    bash "${SCRIPT_DIR}/sign_bundle.sh" "${STAGING_DIR}/${APP_NAME}"
+else
+    # 1. Sign every nested Mach-O binary (.dylib, .so) under the staged bundle.
+    find "${STAGING_DIR}/${APP_NAME}" -type f \( -name "*.dylib" -o -name "*.so" \) \
+        -exec codesign --force --sign - {} +
 
-# 2. Sign component executables explicitly (PyInstaller-frozen launchers).
-for component in manager worker launcher; do
-    bin="${RESOURCES}/bin/${component}/run_${component}"
-    if [ -f "$bin" ]; then
-        codesign --force --sign - "$bin"
+    # 2. Sign component executables explicitly (PyInstaller-frozen launchers).
+    for component in manager worker launcher; do
+        bin="${RESOURCES}/bin/${component}/run_${component}"
+        if [ -f "$bin" ]; then
+            codesign --force --sign - "$bin"
+        fi
+    done
+
+    # 3. tray_helper bundled as a plain PyInstaller dir (not a .app) on
+    #    Linux/Windows but kept for parity if present here.
+    if [ -f "${RESOURCES}/bin/tray_helper/run_tray_helper" ]; then
+        codesign --force --sign - "${RESOURCES}/bin/tray_helper/run_tray_helper"
     fi
-done
 
-# 3. tray_helper bundled as a plain PyInstaller dir (not a .app) on
-#    Linux/Windows but kept for parity if present here.
-if [ -f "${RESOURCES}/bin/tray_helper/run_tray_helper" ]; then
-    codesign --force --sign - "${RESOURCES}/bin/tray_helper/run_tray_helper"
+    # 4. Outer bundle LAST. Signing the parent re-seals references to every
+    #    nested signature already applied above.
+    codesign --force --sign - "${STAGING_DIR}/${APP_NAME}"
 fi
-
-# 4. Outer bundle LAST. Signing the parent re-seals references to every
-#    nested signature already applied above.
-codesign --force --sign - "${STAGING_DIR}/${APP_NAME}"
 
 # Create Applications symlink for drag-to-install
 ln -sf /Applications "${STAGING_DIR}/Applications"
@@ -184,6 +198,15 @@ rm -f "${DMG_PATH}"
 # a broken DMG from CI or dev machines.
 echo "--- Verifying bundle signature ---"
 codesign --verify --deep --strict "${STAGING_DIR}/${APP_NAME}"
+# A Developer ID build must carry that authority, not an ad-hoc seal.
+if [ -n "${SIGNING_IDENTITY:-}" ] && [ "${SIGNING_IDENTITY}" != "-" ]; then
+    # Capture first: under pipefail, grep -q ending early would SIGPIPE codesign.
+    signed_info="$(codesign -dvv "${STAGING_DIR}/${APP_NAME}" 2>&1)"
+    if ! grep -q "^Authority=Developer ID Application" <<< "${signed_info}"; then
+        echo "[ERROR] ${APP_NAME} is not signed by a Developer ID Application identity" >&2
+        exit 1
+    fi
+fi
 
 # Create the DMG using hdiutil
 echo "--- Creating DMG with hdiutil ---"

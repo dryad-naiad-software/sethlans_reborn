@@ -32,6 +32,7 @@ from typing import Optional
 from launcher import caddy_wiring, machine_loop, supervision
 from launcher.loop_context import LoopContext
 from shared import settings_file
+from tests.integration.launcher._log_redact import redact
 from tests.integration.manager.setup_mode.setup_process import end_tree, free_port, request
 
 READY_S = 60.0
@@ -188,8 +189,19 @@ class LoopRun:
         for path in sorted((self.settings_dir / "logs").glob("*")) if (self.settings_dir / "logs").is_dir() else ():
             if path.is_file():
                 parts.append(f"--- {path.name}\n{_tail(path)}")
+        parts.extend(self._manager_logs())
         parts.extend(self._worker_logs())
         return "\n".join(part for part in parts if part)
+
+    def _manager_logs(self) -> list:
+        """The tail of the manager's own ``manager.log`` (and rotated ``manager.log.N``) under its data
+        folder; the launcher's start-up files hold only a filtered view of it (#468)."""
+        folder = self.manager_data / "logs"
+        try:
+            paths = sorted(path for path in folder.glob("manager.log*") if path.is_file())
+        except OSError:
+            return []
+        return [f"--- manager log {path.name}\n{_tail(path)}" for path in paths]
 
     def _worker_logs(self) -> list:
         """The tail of every ``worker.log`` (and ``worker.log.N``) under the root and the data folder
@@ -228,6 +240,6 @@ def _worker_log_files(base) -> list:
 
 def _tail(path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8", errors="replace")[-4000:]
+        return redact(path.read_text(encoding="utf-8", errors="replace"))[-4000:]
     except OSError:
         return ""

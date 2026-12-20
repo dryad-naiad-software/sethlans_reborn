@@ -407,34 +407,41 @@ jobs:
           security unlock-keychain -p "${KEYCHAIN_PASSWORD}" "${KEYCHAIN_PATH}"
           security import "${CERT_PATH}" -P "${MACOS_CERT_PASSWORD}" \
             -A -t cert -f pkcs12 -k "${KEYCHAIN_PATH}"
+          security set-key-partition-list -S apple-tool:,apple: -k "${KEYCHAIN_PASSWORD}" \
+            "${KEYCHAIN_PATH}" >/dev/null
           security list-keychain -d user -s "${KEYCHAIN_PATH}"
 
           rm -f "${CERT_PATH}"
 
-      - name: Sign and notarize .app bundle
+      # Signing happens inside "Build DMG": build_dmg.sh copies dist/Sethlans.app
+      # (the PyInstaller BUNDLE output), then writes into the copy (executable
+      # rename, component bundles, Info.plist), so only a signature applied to
+      # that staged bundle afterwards survives (#237, #367). This step checks
+      # that the imported identity exists and hands it to the next steps;
+      # without it the DMG keeps its ad-hoc signature. Notarization is the
+      # "Notarize DMG" step.
+      - name: Select the Developer ID signing identity
         if: >-
           (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
           || (github.event.inputs.sign == 'true')
         env:
-          APPLE_ID: ${{ secrets.APPLE_NOTARIZATION_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_NOTARIZATION_PASSWORD }}
           SIGNING_IDENTITY: ${{ secrets.MACOS_SIGNING_IDENTITY }}
         run: |
           if [ -z "${SIGNING_IDENTITY}" ]; then
-            echo "Signing identity not available, skipping."
+            echo "Signing identity not available, the DMG keeps its ad-hoc signature."
             exit 0
           fi
-          ENTITLEMENTS="packaging/macos/entitlements.plist"
-
-          # Sign the .app bundle
-          codesign --deep --force --options runtime \
-            --sign "${SIGNING_IDENTITY}" \
-            --entitlements "${ENTITLEMENTS}" \
-            dist/launcher/Sethlans.app
+          # "-" is the ad-hoc identity (a trial build): nothing in the keychain to find.
+          if [ "${SIGNING_IDENTITY}" != "-" ] \
+              && ! security find-identity -v -p codesigning | grep -qF "${SIGNING_IDENTITY}"; then
+            echo "Signing identity not found in the keychain." >&2
+            exit 1
+          fi
+          echo "SIGNING_IDENTITY=${SIGNING_IDENTITY}" >> "${GITHUB_ENV}"
 
       # --- Build DMG ---
       - name: Build DMG
+        timeout-minutes: 30
         run: |
           chmod +x packaging/macos/build_dmg.sh
           packaging/macos/build_dmg.sh "${BUILD_VERSION}"
