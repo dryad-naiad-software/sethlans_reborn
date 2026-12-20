@@ -36,6 +36,7 @@ CARDS_TOP_KEYS = {
     "unreal_enabled_env": _BOOL,
     "enrollment": (dict, type(None)),
     "ui_password_set": _BOOL,
+    "worker_name": _OPT_STR,
 }
 CARD_KEYS = {
     "address": (str,), "key": (str,), "pci": _OPT_STR, "name": (str,),
