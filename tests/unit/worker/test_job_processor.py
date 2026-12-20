@@ -144,6 +144,7 @@ class TestFinalizeAndUpload:
             'sethlans_worker_agent.api_handler.upload_render_output',
             return_value=False
         )
+        mocker.patch('sethlans_worker_agent.config.WORKER_OUTPUT_DIR', str(tmp_path))
         out_file = tmp_path / 'render.png'
         out_file.write_bytes(b'PNG')
 

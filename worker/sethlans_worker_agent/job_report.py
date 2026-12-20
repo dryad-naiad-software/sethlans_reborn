@@ -25,7 +25,7 @@ import datetime
 import logging
 import os
 
-from sethlans_worker_agent import api_handler, blender_hand_back, report_limits
+from sethlans_worker_agent import api_handler, blender_hand_back, config, job_output, report_limits
 from sethlans_worker_agent.api_conflict import NO_LONGER_ASSIGNED, JobNoLongerAssigned
 from sethlans_worker_agent.identity import snapshot as identity_snapshot
 from sethlans_worker_agent.utils.render_time_parser import parse_render_time
@@ -47,6 +47,16 @@ def _remove_local_output(*file_paths):
             logger.warning(f"Could not clean up output file: {e}")
 
 
+def _remove_job_dir(job_id):
+    """Delete the job's own output folder (#248)."""
+    job_output.remove_job_output_dir(job_id)
+
+
+def _relative_to_output(path):
+    """The kept file's path under the worker's output folder (it starts with the job id)."""
+    return os.path.relpath(path, config.WORKER_OUTPUT_DIR).replace(os.sep, '/')
+
+
 def _finalize(success, was_canceled, job_id, path, thumbnail_path=None):
     """Decide the final status, upload the output and clean up.
 
@@ -58,20 +68,24 @@ def _finalize(success, was_canceled, job_id, path, thumbnail_path=None):
         local output is removed and no status must be reported.
     """
     if not success:
+        _remove_job_dir(job_id)
         return ("CANCELED" if was_canceled else "ERROR"), None
     if not path:
-        return "DONE", None  # multi-frame: no single output path
+        return "DONE", None  # multi-frame: no single output path; its frames stay in the job's folder
     if not os.path.isfile(path):
+        _remove_job_dir(job_id)
         return "ERROR", f"Blender finished but produced no output file ({os.path.basename(path)})."
     try:
         uploaded = api_handler.upload_render_output(job_id, path, thumbnail_path=thumbnail_path)
     except JobNoLongerAssigned:
         _remove_local_output(path, thumbnail_path)
+        _remove_job_dir(job_id)
         return None, None
     if not uploaded:
         return "ERROR", ("The render finished but uploading its output failed; the file is kept in the "
-                         f"worker's output folder as {os.path.basename(path)}.")
+                         f"worker's output folder as {_relative_to_output(path)}.")
     _remove_local_output(path, thumbnail_path)
+    _remove_job_dir(job_id)
     return "DONE", None
 
 
@@ -137,6 +151,9 @@ def report_result(job_data, result, job_processor):
     if result.was_yielded and result.yield_monitor is not None:
         _handle_yield_outcome(job_data, result.yield_monitor, result.grace_outcome)
         if result.grace_outcome == "aborted":
+            # Safe after the requeue: the job's id stays in _unfinished_job_ids until this report ends, so
+            # no claim of it can start rendering into this folder before it is removed.
+            _remove_job_dir(job_id)
             return
         # grace_outcome == "finished": fall through to upload
 
@@ -167,6 +184,7 @@ def report_result(job_data, result, job_processor):
     no_longer_ours = api_handler.update_job_status(job_id, payload) == NO_LONGER_ASSIGNED
     if no_longer_ours and final_status != "CANCELED":  # a cancelled job is still recorded below
         _remove_local_output(result.output_path, result.thumbnail_path)
+        _remove_job_dir(job_id)
         return
     logger.info(
         f"Reported status '{payload['status']}' for job {job_id}."

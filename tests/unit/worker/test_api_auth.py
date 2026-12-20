@@ -87,9 +87,20 @@ class TestRetainFailedUpload:
 
         api_auth.retain_failed_upload(42, str(src))
 
-        dest = tmp_path / 'failed_uploads' / 'render_output.png'
+        dest = tmp_path / 'failed_uploads' / '42_render_output.png'
         assert dest.exists()
         assert dest.read_bytes() == b'\x89PNG'
+
+    def test_two_jobs_with_one_file_name_do_not_overwrite_each_other(self, mocker, tmp_path):
+        """#248: the retained file name carries the job id."""
+        mocker.patch('sethlans_worker_agent.config.FAILED_UPLOADS_DIR', str(tmp_path / 'failed_uploads'))
+        src = tmp_path / 'f.png'
+        src.write_bytes(b'a')
+        api_auth.retain_failed_upload(1, str(src))
+        src.write_bytes(b'b')
+        api_auth.retain_failed_upload(2, str(src))
+        assert (tmp_path / 'failed_uploads' / '1_f.png').read_bytes() == b'a'
+        assert (tmp_path / 'failed_uploads' / '2_f.png').read_bytes() == b'b'
 
     def test_handles_missing_source_gracefully(self, mocker, tmp_path):
         mocker.patch(

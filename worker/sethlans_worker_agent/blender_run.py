@@ -26,7 +26,7 @@ from typing import Any, List
 
 import psutil
 
-from sethlans_worker_agent import blender_failure, blender_stop, env_cleanup
+from sethlans_worker_agent import blender_failure, blender_stop, env_cleanup, job_output
 from sethlans_worker_agent.blender_yield import handle_yield
 from sethlans_worker_agent.format_utils import EXR_HDR_FORMATS
 
@@ -67,7 +67,7 @@ class RunOutcome:
 
 
 def _watch(process, job_id, job_data, render_engine, yield_event, outcome: RunOutcome,
-           manual_stop_event, shutdown_event) -> None:
+           manual_stop_event, shutdown_event, expected_output=None) -> None:
     """Poll until Blender exits, the job is stopped or canceled, or it yields."""
     while process.poll() is None:
         if blender_stop.stop_on_shutdown(shutdown_event, process, job_id, job_data):  # #246, #247
@@ -82,9 +82,19 @@ def _watch(process, job_id, job_data, render_engine, yield_event, outcome: RunOu
                 return
         if yield_event is not None and yield_event.is_set():  # FR-6
             outcome.was_yielded, outcome.grace_outcome = handle_yield(
-                process, job_id, render_engine, outcome.yield_monitor, manual_stop_event, shutdown_event)
+                process, job_id, render_engine, outcome.yield_monitor, manual_stop_event, shutdown_event,
+                expected_output)
+            if (outcome.grace_outcome != "finished" and shutdown_event is not None and shutdown_event.is_set()
+                    and not job_data.get(blender_stop.STOPPED_KEY)):
+                job_data[blender_stop.STOPPED_KEY] = blender_stop.stop_reason(shutdown_event)  # #268: keep the reason
             return
         time.sleep(2)
+
+
+def _single_output(job_data, resolved_output_pattern):
+    """The one file a single-frame job writes; None for a multi-frame job."""
+    start, end = job_data.get('start_frame', 1), job_data.get('end_frame', 1)
+    return job_output.frame_path(resolved_output_pattern, start) if start == end else None
 
 
 def run_process(command, blend_path, job_data, *, yield_monitor_factory, manual_stop_event, shutdown_event,
@@ -112,7 +122,7 @@ def run_process(command, blend_path, job_data, *, yield_monitor_factory, manual_
         for reader in readers:
             reader.start()
         _watch(process, job_id, job_data, job_data.get('render_engine', 'CYCLES'), yield_event, outcome,
-               manual_stop_event, shutdown_event)
+               manual_stop_event, shutdown_event, _single_output(job_data, resolved_output_pattern))
         for reader in readers:
             reader.join(timeout=10)
         logger.info(f"[Job {job_id}] Blender subprocess finished.")
@@ -153,7 +163,7 @@ def collect_result(outcome: RunOutcome, job_data, *, blender_path, blend_path, b
     stdout_output, stderr_output = "".join(outcome.stdout_lines), "".join(outcome.stderr_lines)
     error_message, success, final_output_path, thumbnail_path = outcome.error_message, False, None, None
     _log_output(job_id, outcome)
-    single = resolved_output_pattern.replace("####", f"{start_frame:04d}") if start_frame == end_frame else None
+    single = job_output.frame_path(resolved_output_pattern, start_frame) if start_frame == end_frame else None
     if outcome.was_canceled:
         error_message = "Job was canceled by user request."
     elif job_data.get(blender_stop.STOPPED_KEY):  # never by exit code: may be 0 after a kill

@@ -47,7 +47,7 @@ def env(mocker, tmp_path):
         mocker.patch(f'sethlans_worker_agent.config.{name}', str(value))
     mocker.patch('sethlans_worker_agent.config.CPU_THREADS', 0)
     mocker.patch('sethlans_worker_agent.api_extras.get_job_assignment', return_value=('RENDERING', None))
-    output = tmp_path / 'output' / 'out' / 'frame_0001.png'
+    output = tmp_path / 'output' / '31' / 'out' / 'frame_0001.png'
     return SimpleNamespace(popen=mocker.patch('subprocess.Popen'), tmp=tmp_path, events=events, output=output)
 
 

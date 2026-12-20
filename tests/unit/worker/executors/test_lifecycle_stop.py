@@ -44,20 +44,18 @@ def api(mocker):
     return calls
 
 
-def _stopped_by(reason, started_at=None):
+def _stopped_by(reason):
     def execute(job_data, **_kwargs):
         job_data[blender_stop.STOPPED_KEY] = reason
-        if started_at is not None:
-            job_data[blender_stop.STARTED_AT_KEY] = started_at
         return (False, False, False, 'Fra:1', 'killed', 'Blender exited with code 1.',
                 None, None, None, 'aborted')
     return execute
 
 
-def _run_stopped(api, mocker, reason, job=None, started_at=None):
+def _run_stopped(api, mocker, reason, job=None):
     cap = install_capacity()
     mocker.patch('sethlans_worker_agent.blender_executor.execute_blender_job',
-                 side_effect=_stopped_by(reason, started_at))
+                 side_effect=_stopped_by(reason))
     process_claimed_job(_claim(api, job or blender_job(5)))
     return cap
 
@@ -108,21 +106,19 @@ class TestHandBack:
         api['post'].assert_not_called()
         _assert_nothing_reported(api, cap)
 
-    @pytest.mark.parametrize('written_after_start', [True, False], ids=['ours', 'older-file'])
-    def test_partial_output_only_if_this_render_could_have_written_it(
-            self, api, mocker, tmp_path, written_after_start):
-        import os
+    def test_a_stop_removes_only_the_jobs_own_output_folder(self, api, mocker, tmp_path):
+        """#248: a stopped render's folder goes; another job's file with the same name stays."""
         mocker.patch('sethlans_worker_agent.config.WORKER_OUTPUT_DIR', str(tmp_path))
-        (tmp_path / 'render').mkdir()
-        frame = tmp_path / 'render' / 'frame_0003.png'
-        frame.write_bytes(b'png')
-        os.utime(frame, (1000.0, 1000.0))  # written at t=1000
-        started_at = 900.0 if written_after_start else 1100.0
+        ours, theirs = tmp_path / '6' / 'render', tmp_path / '7' / 'render'
+        for folder in (ours, theirs):
+            folder.mkdir(parents=True)
+            (folder / 'frame_0003.png').write_bytes(b'png')
         job = blender_job(6, output_file_pattern='//render/frame_####.png', start_frame=3, end_frame=3)
 
-        _run_stopped(api, mocker, blender_stop.WORKER_SHUTDOWN, job, started_at=started_at)
+        _run_stopped(api, mocker, blender_stop.WORKER_SHUTDOWN, job)
 
-        assert frame.exists() is not written_after_start
+        assert not (tmp_path / '6').exists()
+        assert (theirs / 'frame_0003.png').exists()
         api['upload'].assert_not_called()
 
 

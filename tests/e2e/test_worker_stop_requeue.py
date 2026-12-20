@@ -106,8 +106,7 @@ class TestWorkerStopRequeue(WorkerStopHarness):
         assert job["error_message"] == "Interrupted: worker_shutdown", job
         assert job["assigned_worker"] is None, job
         assert self.requeue_counts(job_id) == (0, 1)  # (auto, yield)
-        partial = sorted(self.output_dir.glob(f"renders/{name}_*"))
-        assert not partial, f"Partial frame left in the worker output folder: {partial}"
+        assert not (self.output_dir / str(job_id)).exists(), "The job's output folder was left behind"
 
         self.start_worker_process()
         _assert_done_with_output(self, watcher, worker_id)

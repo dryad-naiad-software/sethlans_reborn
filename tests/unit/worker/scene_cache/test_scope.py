@@ -127,7 +127,7 @@ def test_a_changed_scene_deletes_the_output_and_hands_the_job_back(mocker, env):
     """SC-WK-4: stat mismatch -> entry quarantined, output deleted, one scene_changed hand-back, never DONE."""
     sc = _cached_blend(env.tmp)
     job = _job(asset_data=asset(BLEND, 'blend'))
-    output = env.tmp / 'output' / 'out' / 'frame_0001.png'
+    output = env.tmp / 'output' / '16' / 'out' / 'frame_0001.png'
 
     def render(command, **kwargs):
         write_frame(output, b'png')

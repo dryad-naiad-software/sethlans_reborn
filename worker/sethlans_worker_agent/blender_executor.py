@@ -27,14 +27,14 @@ import datetime
 import logging
 import os
 import tempfile
-import time
 
 from sethlans_worker_agent import config, scene_cache
+from sethlans_worker_agent import job_output
 from sethlans_worker_agent import blender_failure, blender_run, blender_stop, gpu_device_script
 from sethlans_worker_agent.blender_run import (  # noqa: F401 - re-exported for callers and tests
     _last_output_lines, _output_lock, get_last_output_line,
 )
-from sethlans_worker_agent.format_utils import get_format_and_extension
+from sethlans_worker_agent.format_utils import cli_format_name, get_format_and_extension
 from sethlans_worker_agent.project_archive.abort import Abort
 from sethlans_worker_agent.project_archive.errors import AbortedError
 from sethlans_worker_agent.render_script import generate_render_config_script
@@ -73,7 +73,7 @@ def _command(job_data, blender_to_use, blend_path, reservation, script_path, res
     from sethlans_worker_agent.blender_thread_cap import maybe_add_threads_flag
     maybe_add_threads_flag(command, job_data.get('id'), reservation)
     command.extend(blender_failure.python_script_args(script_path))  # stops on a failing script (#240)
-    command.extend(["-o", resolved_output_pattern, "-F", blender_format])
+    command.extend(["-o", resolved_output_pattern, "-F", cli_format_name(blender_format)])
     start_frame, end_frame = job_data.get('start_frame', 1), job_data.get('end_frame', 1)
     if start_frame == end_frame:
         command.extend(["-f", str(start_frame)])
@@ -86,7 +86,13 @@ def _render(job_data, blender_to_use, blend_path, reservation, yield_monitor_fac
             shutdown_event):
     """Script, command, run and result, inside the scene scope (the version is acquired by the caller)."""
     logger.info(f"Using Blender executable: {blender_to_use}")
-    resolved_output_pattern = blender_stop.resolve_output_pattern(job_data.get('output_file_pattern'))
+    try:
+        resolved_output_pattern = job_output.resolve_output_pattern(
+            job_data.get('output_file_pattern'), job_data.get('id'))
+    except ValueError as e:
+        logger.error(f"[Job {job_data.get('id')}] {e}")
+        return _failure(str(e))
+    job_output.remove_job_output_dir(job_data.get('id'))  # a leftover of an earlier try of this job
     os.makedirs(os.path.dirname(resolved_output_pattern), exist_ok=True)
     try:
         script_path = _write_script(job_data, reservation)
@@ -115,13 +121,12 @@ def _already_stopped(job_data, result) -> bool:
     return not result[0] and bool(job_data.get(blender_stop.STOPPED_KEY) or result[1] or result[2])
 
 
-def _scene_changed(job_data, result, started_at):
+def _scene_changed(job_data, result):
     """SC-WK-4: the scene changed during the job: delete its output; hand a success or failure back."""
     job_id = job_data.get('id')
     thumbnail = result[7]
     if thumbnail and os.path.isfile(thumbnail):
         os.remove(thumbnail)
-    job_data[blender_stop.STARTED_AT_KEY] = started_at  # frames written from here on are removed
     if _already_stopped(job_data, result):  # m3: keep the stop, cancel or yield; only drop its output
         logger.warning(f"[Job {job_id}] Its scene changed on disk during the job; output deleted.")
         blender_stop.remove_partial_output(job_data)
@@ -135,7 +140,6 @@ def _run_in_scene(job_data, blender_to_use, reservation, yield_monitor_factory, 
                   shutdown_event):
     """The scene scope around the render (SC-WK-3, SC-WK-4); returns the 10-tuple."""
     job_id = job_data.get('id')
-    started_at = time.time()
     try:
         with scene_cache.acquire(job_data.get('asset'), job_id, Abort(shutdown=shutdown_event)) as scene:
             if blender_stop.stopped_before_start(shutdown_event, job_id, job_data):  # #247: no new render
@@ -152,7 +156,7 @@ def _run_in_scene(job_data, blender_to_use, reservation, yield_monitor_factory, 
         blender_stop.stopped_before_start(shutdown_event, job_id, job_data)
         return _STOPPED_RESULT
     if scene.changed:
-        return _scene_changed(job_data, result, started_at)
+        return _scene_changed(job_data, result)
     return result
 
 

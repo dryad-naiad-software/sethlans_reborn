@@ -9,6 +9,7 @@ Provides the SIGTERM->SIGKILL process tree kill, the abort-condition
 checker, and the grace-period yield handler.
 """
 import logging
+import os
 import time
 
 import psutil
@@ -19,19 +20,23 @@ logger = logging.getLogger(__name__)
 
 
 def _safe_terminate(proc):
-    """Terminate a single process, ignoring NoSuchProcess."""
+    """Terminate a single process; a vanished one is silent, a refused one is logged (#553)."""
     try:
         proc.terminate()
     except psutil.NoSuchProcess:
         pass
+    except psutil.Error as exc:  # gone, or refused (AccessDenied): go on with the others (#553)
+        logger.warning("Could not terminate process %s: %s", getattr(proc, 'pid', '?'), exc)
 
 
 def _safe_kill(proc):
-    """Kill a single process, ignoring NoSuchProcess."""
+    """Kill a single process; a vanished one is silent, a refused one is logged (#553)."""
     try:
         proc.kill()
     except psutil.NoSuchProcess:
         pass
+    except psutil.Error as exc:  # gone, or refused (AccessDenied): go on with the others (#553)
+        logger.warning("Could not kill process %s: %s", getattr(proc, 'pid', '?'), exc)
 
 
 def terminate_process_tree(pid, job_id=None):
@@ -56,6 +61,8 @@ def terminate_process_tree(pid, job_id=None):
             logger.info(f"{tag}All processes exited after SIGTERM.")
     except psutil.NoSuchProcess:
         logger.info(f"{tag}Process already exited.")
+    except psutil.Error as exc:  # the tree could not be read (#553): the caller still waits for the process
+        logger.error(f"{tag}Could not stop the process tree (pid {pid}): {exc}")
 
 
 def should_abort(manual_stop_event, job_id, shutdown_event):
@@ -77,8 +84,21 @@ def should_abort(manual_stop_event, job_id, shutdown_event):
     return False
 
 
+def _grace_result(process, job_id, expected_output):
+    """``"finished"`` only with exit code 0 and the expected output file (#268), else ``"aborted"``.
+
+    ``expected_output`` is None for a multi-frame job (no single file to check).
+    """
+    code = process.poll()
+    if code == 0 and (expected_output is None or os.path.isfile(expected_output)):
+        return "finished"
+    logger.warning("[Job %s] Blender exited during the yield grace time without a finished frame "
+                   "(exit code %s); handing the job back.", job_id, code)
+    return "aborted"
+
+
 def handle_yield(process, job_id, render_engine, yield_monitor,
-                 manual_stop_event, shutdown_event):
+                 manual_stop_event, shutdown_event, expected_output=None):
     """Handle a yield event during rendering (FR-6).
 
     Determines whether to allow the current frame to finish (grace
@@ -87,8 +107,9 @@ def handle_yield(process, job_id, render_engine, yield_monitor,
     Returns a tuple ``(was_yielded, grace_outcome)`` where:
     - ``was_yielded`` is always True (a yield was triggered).
     - ``grace_outcome`` is ``"finished"`` if the Blender process
-      exited cleanly during the grace period, ``"aborted"`` if it
-      was killed or no grace was allowed.
+      exited with code 0 and left ``expected_output`` during the grace
+      period, ``"aborted"`` if it was killed, crashed, left no output or no
+      grace was allowed (#268).
     """
     from sethlans_worker_agent.idle_detection.progress_parser import (
         parse_blender_progress,
@@ -136,8 +157,7 @@ def handle_yield(process, job_id, render_engine, yield_monitor,
                 )
             terminate_process_tree(process.pid, job_id)
         else:
-            # Process exited cleanly during the grace period
-            grace_outcome = "finished"
+            grace_outcome = _grace_result(process, job_id, expected_output)
     elif process.poll() is None:
         logger.info(
             "[Job %s] Yield (%s). Immediate abort (progress=%s).",
@@ -146,7 +166,6 @@ def handle_yield(process, job_id, render_engine, yield_monitor,
         )
         terminate_process_tree(process.pid, job_id)
     else:
-        # Process already exited before we could act
-        grace_outcome = "finished"
+        grace_outcome = _grace_result(process, job_id, expected_output)
 
     return True, grace_outcome
