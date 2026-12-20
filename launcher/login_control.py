@@ -19,7 +19,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from launcher import login_start, setup_state, tray_ipc
+from launcher import child_env, login_start, setup_state, tray_ipc
 from launcher.login_start import result as res
 from shared import settings_file
 
@@ -31,7 +31,7 @@ NOT_APPLIED = frozenset({res.SKIPPED, res.REFUSED})  # the tray shows no tick fo
 def _apply(enabled: bool) -> res.Result:
     """``login_start.apply``, and never a stop: any error is a failed Result and a log warning."""
     try:
-        result = login_start.apply(enabled)
+        result = login_start.apply(enabled, custom_location=child_env.launched_with_custom_settings())
     except Exception as exc:  # noqa: BLE001 - nothing here may stop the loop or a setup
         result = res.failed(exc)
     if result.status == res.FAILED:

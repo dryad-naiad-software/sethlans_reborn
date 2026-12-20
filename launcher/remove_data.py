@@ -49,7 +49,7 @@ import os
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from launcher import login_start
+from launcher import child_env, login_start
 from launcher.account_check import system_refusal
 from launcher.login_start import result as login_result
 from launcher.result_file import ResultFile
@@ -142,7 +142,7 @@ def remove(settings: Path) -> Optional[data_removal.Removal]:
 def remove_login_entry(result: data_removal.Removal) -> data_removal.Removal:
     """Add this account's login entry to ``result``: removed, or left with the reason it could not go."""
     try:
-        outcome = login_start.apply(False)
+        outcome = login_start.apply(False, custom_location=child_env.launched_with_custom_settings())
     except Exception as exc:  # noqa: BLE001 - the entry must never turn into an unforeseen stop
         outcome = login_result.failed(exc)
     if outcome.status == login_result.REMOVED:

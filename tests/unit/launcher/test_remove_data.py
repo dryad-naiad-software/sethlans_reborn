@@ -16,7 +16,7 @@ import shutil
 
 import pytest
 
-from launcher import remove_data
+from launcher import child_env, remove_data
 from launcher.account_check import SYSTEM_REFUSED
 from launcher.login_start import result as login_result
 from shared import data_removal
@@ -165,16 +165,17 @@ def test_the_result_file_holds_what_was_removed_and_left(removal, settings_dir, 
         "errors": [f"{settings_dir / 'x'}: could not be removed"]}
 
 
-def test_the_login_entry_is_removed_and_listed_with_the_rest(removal, mocker, settings_dir, capsys):
+def test_the_login_entry_is_removed_and_listed_with_the_rest(removal, mocker, monkeypatch, settings_dir, capsys):
     """FR-AL-7: remove data takes the account's login entry too and lists it among the removed."""
     where = "HKEY_CURRENT_USER\\Run\\Sethlans"
+    monkeypatch.setattr(child_env, "_launched_with_custom", True)
     apply = mocker.patch.object(remove_data.login_start, "apply", return_value=login_result.removed(where))
     removal.remove.return_value = Removal([settings_dir / "logs"], [])
     result_file = settings_dir.parent / "result.json"
 
     assert remove_data.run(str(result_file)) == 0
 
-    apply.assert_called_once_with(False)
+    apply.assert_called_once_with(False, custom_location=True)
     assert f"Removed: {where}" in capsys.readouterr().out
     assert where in json.loads(result_file.read_text(encoding="utf-8"))["removed"]
 

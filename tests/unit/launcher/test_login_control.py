@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Unit tests for :mod:`launcher.login_control`: Start at login in the loop (FR-AL-3, FR-AL-6).
 
-``login_start.apply`` is always faked here; no test touches the registry, a LaunchAgents folder
-or an autostart folder.
+``login_start.apply`` is faked, except in the two tests at the end that run it on a fake registry;
+no test touches the real registry, a LaunchAgents folder or an autostart folder.
 """
 
 from __future__ import annotations
@@ -14,13 +14,14 @@ import os
 
 import pytest
 
-from launcher import login_control, setup_state
+from launcher import child_env, login_control, login_start, setup_state
 from launcher import loop_decisions as ld
 from launcher.login_start import result as res
 from shared import settings_file
 from shared.tray import ipc as tray_ipc
 from tests.unit.launcher._loop_fakes import make_ctx
 from tests.unit.launcher._marker_helpers import SECRET
+from tests.unit.launcher.test_login_start import WIN_PROGRAM, FakeRegistry
 
 
 @pytest.fixture
@@ -45,7 +46,7 @@ def test_the_saved_setting_is_applied_and_kept_on_the_context(world, settings_di
 
     login_control.apply_setting(world)
 
-    world.fake_apply.assert_called_once_with(False)
+    world.fake_apply.assert_called_once_with(False, custom_location=False)
     assert (world.login_enabled, world.login_result) == (False, res.Result(res.APPLIED))
 
 
@@ -74,7 +75,7 @@ def test_a_tray_click_is_saved_applied_and_shown(world, settings_dir, click, wan
     assert login_control.handle_tray_request(world) is wanted
 
     assert settings_file.start_at_login() is wanted
-    world.fake_apply.assert_called_once_with(wanted)
+    world.fake_apply.assert_called_once_with(wanted, custom_location=False)
     assert not (settings_dir / ".login_start_requested").exists()
     assert _state(settings_dir) == {"state": "RUNNING", "port": 8080, "reason": "The worker ended",
                                     "start_at_login": wanted, "start_at_login_note": None}
@@ -118,3 +119,39 @@ def test_apply_and_state_errors_never_stop_the_loop(world, settings_dir, mocker)
     assert world.login_result.status == res.FAILED
     assert login_control.handle_tray_request(world) is True
     assert world.login_result.status == res.FAILED
+
+
+@pytest.fixture
+def launched(monkeypatch, tmp_path):
+    """The real ``prepare_launcher_environment`` on a starting environment without the user's settings
+    variables (the launcher's own export lands in ``os.environ``), and a real ``login_start.apply`` on a fake
+    Windows registry, frozen. Returns ``(prepare, registry)``."""
+    for name in ("SETHLANS_SETTINGS_DIR", "SETHLANS_SETTINGS_FILE", "SETHLANS_LOGIN_START"):
+        monkeypatch.setenv(name, "x")  # so monkeypatch restores it, whatever prepare exports
+        monkeypatch.delenv(name)
+    monkeypatch.setattr(child_env, "_launched_with_custom", False)
+    monkeypatch.setattr(child_env, "settings_location", lambda: {
+        "SETHLANS_SETTINGS_FILE": str(tmp_path / "sethlans.ini"), "SETHLANS_SETTINGS_DIR": str(tmp_path)})
+    registry, real = FakeRegistry(), login_start.apply
+    monkeypatch.setattr(login_start, "apply", lambda enabled, **kw: real(
+        enabled, platform="win32", registry=registry, program=WIN_PROGRAM, frozen=True, **kw))
+    return child_env.prepare_launcher_environment, registry
+
+
+def test_the_launchers_own_settings_export_does_not_skip_start_at_login(launched):
+    """FR-AL-3: the launcher exports SETHLANS_SETTINGS_* for its children; that export used to
+    count as a custom settings location, so start at login was never applied."""
+    prepare, registry = launched
+    prepare()
+
+    assert login_control._apply(True).status == res.APPLIED and registry.writes == 1
+    assert login_control._apply(False).status == res.REMOVED
+
+
+def test_a_settings_location_set_by_the_user_at_launch_still_skips(launched, monkeypatch, tmp_path):
+    """FR-AL-3: a SETHLANS_SETTINGS_DIR in the starting environment still means no login entry."""
+    prepare, registry = launched
+    monkeypatch.setenv("SETHLANS_SETTINGS_DIR", str(tmp_path / "mine"))
+    prepare()
+
+    assert login_control._apply(True).status == res.SKIPPED and registry.writes == 0

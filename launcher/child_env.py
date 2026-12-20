@@ -16,7 +16,11 @@ The environment the launcher gives its children (FR-LN-7, FR-SF-1).
   ``extra``;
 * it exports the absolute ``SETHLANS_SETTINGS_FILE`` and
   ``SETHLANS_SETTINGS_DIR``, so every child resolves the same
-  ``sethlans.ini`` and settings folder as the launcher.
+  ``sethlans.ini`` and settings folder as the launcher. Before it exports, it
+  notes whether the user had set either variable when the launcher started
+  (:func:`launched_with_custom_settings`; only that yes or no is kept): the
+  launcher's own export must never count as a custom settings location
+  (FR-AL-3, start at login).
 
 It returns the removed values. The one child allowed to see any of them
 is ``run_manager --setup --answers`` (unattended setup,
@@ -43,6 +47,8 @@ SETUP_PREFIX = "SETHLANS_SETUP_"
 SCRUB_PREFIXES = (SETUP_PREFIX, "SETHLANS_ADMIN_")
 TRAY_SECRET_ENV = "SETHLANS_TRAY_IPC_SECRET"
 SCRUB_NAMES = frozenset({TRAY_SECRET_ENV})
+_LOCATION_NAMES = (settings_file.SETTINGS_FILE_ENV, settings_file.SETTINGS_DIR_ENV)
+_launched_with_custom = False  # set once by prepare_launcher_environment, before it exports
 
 
 def is_scrubbed(name: str) -> bool:
@@ -72,9 +78,19 @@ def prepare_launcher_environment() -> dict:
 
     Returns the removed values (see the module doc).
     """
+    global _launched_with_custom
+    _launched_with_custom = any(os.environ.get(name) for name in _LOCATION_NAMES)
     removed = scrub(os.environ)
     os.environ.update(settings_location())
     return removed
+
+
+def launched_with_custom_settings() -> bool:
+    """True when the user had set a settings location in the environment the launcher started with (FR-AL-3).
+
+    ``False`` before :func:`prepare_launcher_environment` ran. The launcher's own export is not counted.
+    """
+    return _launched_with_custom
 
 
 def setup_answers_env(removed: Mapping[str, str]) -> dict:

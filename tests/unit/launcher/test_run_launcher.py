@@ -174,7 +174,7 @@ def test_a_saved_setup_only_run_applies_the_login_entry_and_a_failure_changes_no
 
     assert run_launcher.main(["--setup-file", "a.ini", "--setup-only"]) == 0
 
-    login.assert_called_once_with(True)
+    login.assert_called_once_with(True, custom_location=True)  # the test env sets SETHLANS_SETTINGS_FILE
     assert "Could not set start at login: boom" in caplog.text
     assert setup_file.outcome.result["ok"] is True
 
