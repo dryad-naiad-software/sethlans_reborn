@@ -89,6 +89,7 @@ def test_caddy_failure_prints_its_reason_and_exits_1(mocker, capsys):
     mocker.patch.object(agent, '_run_setup_phase', return_value=True)
     mocker.patch('sethlans_worker_agent.unreal_bridge.startup')
     mocker.patch('sethlans_worker_agent.scene_cache.startup')
+    sweep = mocker.patch('sethlans_worker_agent.blender_install.sweep_staging')  # never the real Blender folder
     mocker.patch.object(agent, '_graceful_shutdown')
     supervisor = mocker.Mock()
     supervisor.error_event.is_set.return_value = True
@@ -100,6 +101,7 @@ def test_caddy_failure_prints_its_reason_and_exits_1(mocker, capsys):
 
     assert caught.value.code == 1
     assert _error_lines(capsys) == [f'[ERROR] {CADDY}']
+    sweep.assert_called_once_with()  # #324: the leftover Blender folders are swept once, at start
 
 
 @pytest.fixture

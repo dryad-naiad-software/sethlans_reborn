@@ -119,6 +119,9 @@ def main(argv=None):
     # first poll; when it cannot be opened, no Blender job is polled and a thread retries. Never raises.
     from sethlans_worker_agent import scene_cache
     scene_cache.startup(stop_event=_shutdown_event)
+    # A Blender unpack cut short by a quit leaves a staging folder: removed here, never an installed version (#324).
+    from sethlans_worker_agent import blender_install
+    blender_install.sweep_staging()
 
     worker_id = None
 

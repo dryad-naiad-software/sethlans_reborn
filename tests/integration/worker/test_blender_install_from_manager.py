@@ -31,6 +31,7 @@ from rest_framework.authtoken.models import Token
 from shared.blender_sources import SOURCES_ENV, sources
 from sethlans_worker_agent import blender_install, config, tls_adapter
 from sethlans_worker_agent import tool_manager as tool_manager_module
+from sethlans_worker_agent.project_archive import owner_lock
 from workers.constants import BlenderBuildStatus
 from workers.models import BlenderBuild, Worker
 
@@ -112,7 +113,8 @@ def test_worker_installs_from_ready_manager_with_no_online_request(
     assert result.ok, result.error
     assert result.manager_state == 'ready'
     assert (tool_manager.blender_dir / INSTALL_DIR).is_dir()
-    assert sorted(p.name for p in tool_manager.blender_dir.iterdir()) == [INSTALL_DIR]  # no archive, no .part
+    assert sorted(p.name for p in tool_manager.blender_dir.iterdir()) == sorted(
+        [owner_lock.LOCK_FILENAME, INSTALL_DIR])  # no archive, no .part
     assert find_build.call_count == download_build.call_count == 0  # BS-WK-7: no online request at all
     assert any('downloaded from the manager 127.0.0.1:' in r.getMessage() for r in caplog.records), \
         [r.getMessage() for r in caplog.records]
