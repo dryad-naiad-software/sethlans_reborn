@@ -90,12 +90,16 @@ class TestRunMigrationsSubprocess:
         env = mocker.patch.object(migration_runner, "child_env", return_value={"PATH": "/usr/bin"})
         mock_run = mocker.patch(
             'sethlans_manager.migration_runner.subprocess.run',
+            return_value=subprocess.CompletedProcess([], 0, stderr=""),
         )
         run_migrations_subprocess("/path/to/manage.py")
         mock_run.assert_called_once_with(
             [sys.executable, "/path/to/manage.py", "migrate"],
             check=True,
             env=env.return_value,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
         )
 
     def test_exits_on_subprocess_failure(self, mocker):
@@ -117,6 +121,7 @@ class TestRunCollectstaticSubprocess:
         env = mocker.patch.object(migration_runner, "child_env", return_value={"PATH": "/usr/bin"})
         mock_run = mocker.patch(
             'sethlans_manager.migration_runner.subprocess.run',
+            return_value=subprocess.CompletedProcess([], 0, stderr=""),
         )
         run_collectstatic_subprocess("/path/to/manage.py")
         mock_run.assert_called_once_with(
@@ -126,6 +131,9 @@ class TestRunCollectstaticSubprocess:
             ],
             check=True,
             env=env.return_value,
+            stderr=subprocess.PIPE,
+            text=True,
+            errors="replace",
         )
 
     def test_does_not_exit_on_subprocess_failure(self, mocker):
@@ -138,3 +146,38 @@ class TestRunCollectstaticSubprocess:
         )
         # Should NOT raise SystemExit
         run_collectstatic_subprocess("/path/to/manage.py")
+
+
+# ---- #331: a failed child's stderr is shortened -----------------------------
+
+PG_TRACEBACK = (
+    "Traceback (most recent call last):\n"
+    '  File "manage.py", line 1, in <module>\n'
+    "psycopg.errors.UniqueViolation: duplicate key value violates unique constraint \"x\"\n"
+    "DETAIL:  Key (name)=(secret-row-value) already exists.\n"
+)
+
+
+@pytest.mark.parametrize(("runner", "stream_marker"), [
+    (run_migrations_subprocess, "[ERROR]"),
+    (run_collectstatic_subprocess, "[WARNING]"),
+])
+def test_failed_child_detail_text_never_reaches_stderr_stdout_or_log(mocker, capsys, caplog, runner, stream_marker):
+    """#331: a failing child's DETAIL: text (row values) reaches neither stream nor any log record."""
+    caplog.set_level(1)
+    mocker.patch(
+        'sethlans_manager.migration_runner.subprocess.run',
+        side_effect=subprocess.CalledProcessError(1, "x", stderr=PG_TRACEBACK),
+    )
+    try:
+        runner("/path/to/manage.py")
+    except SystemExit:
+        pass
+    captured = capsys.readouterr()
+    err = captured.err
+    assert "secret-row-value" not in captured.out
+    assert stream_marker in err
+    assert "UniqueViolation: duplicate key value violates" in err
+    assert "secret-row-value" not in err
+    assert "Traceback" not in err
+    assert all("secret-row-value" not in r.getMessage() for r in caplog.records)

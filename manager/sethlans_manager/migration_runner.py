@@ -24,7 +24,11 @@ environment without any ``SETHLANS_ADMIN_*`` variable (the admin password
 among them). The manager's own process keeps them until its first-start
 step reads and removes them, after these children have run.
 
-**Failure text:** a failed in-process run reports the exception class and
+**Failure text:** a failed child's stderr is captured, never passed through: it
+is printed shortened by ``short_stderr`` (same rule as ``short_error``; the full
+text is never logged at any level). Its stdout (the progress lines) is not captured.
+The child's stderr shows only when it ends.
+A failed in-process run reports the exception class and
 only the first line of its message (``error_text.short_error``), never
 the full database error.
 """
@@ -34,7 +38,7 @@ import os
 import subprocess
 import sys
 
-from sethlans_manager.error_text import short_error
+from sethlans_manager.error_text import short_error, short_stderr
 from shared.manager_exit_codes import EXIT_FIRST_START_FAILED
 
 logger = logging.getLogger(__name__)
@@ -49,19 +53,35 @@ def child_env() -> dict:
 
 # --- Subprocess runners (source / development mode) ----------------------
 
+def _run_child(args: list) -> "subprocess.CompletedProcess":
+    """Run a manage.py child; stdout is inherited, stderr is captured (one pipe, so it cannot deadlock)."""
+    return subprocess.run(
+        args, check=True, env=child_env(), stderr=subprocess.PIPE, text=True, errors="replace",
+    )
+
+
+def _child_failure_reason(error: subprocess.CalledProcessError) -> str:
+    """The shortened reason for a failed child. The full stderr is never logged (#331)."""
+    stderr = error.stderr if isinstance(error.stderr, str) else ""
+    reason = short_stderr(stderr) or f"exit status {error.returncode}"
+    return f"{reason} (run the same manage.py command by hand for the full text)"
+
+
+def _forward_stderr(result) -> None:
+    """Pass a successful child's stderr (warnings) on."""
+    if isinstance(result.stderr, str) and result.stderr:
+        sys.stderr.write(result.stderr)
+
+
 def run_migrations_subprocess(manage_py: str) -> None:
     """Apply pending database migrations via subprocess."""
     print("--- Applying database migrations... ---")
     try:
-        subprocess.run(
-            [sys.executable, manage_py, "migrate"],
-            check=True,
-            env=child_env(),
-        )
+        _forward_stderr(_run_child([sys.executable, manage_py, "migrate"]))
         print("--- Migrations applied successfully. ---")
     except subprocess.CalledProcessError as e:
         print(
-            f"\n[ERROR] Database migration failed. Error: {e}",
+            f"\n[ERROR] Database migration failed: {_child_failure_reason(e)}",
             file=sys.stderr,
         )
         sys.exit(EXIT_FIRST_START_FAILED)
@@ -71,15 +91,11 @@ def run_collectstatic_subprocess(manage_py: str) -> None:
     """Collect static files via subprocess."""
     print("--- Collecting static files... ---")
     try:
-        subprocess.run(
-            [sys.executable, manage_py, "collectstatic", "--noinput"],
-            check=True,
-            env=child_env(),
-        )
+        _forward_stderr(_run_child([sys.executable, manage_py, "collectstatic", "--noinput"]))
         print("--- Static files collected. ---")
     except subprocess.CalledProcessError as e:
         print(
-            f"\n[WARNING] collectstatic failed: {e}",
+            f"\n[WARNING] collectstatic failed: {_child_failure_reason(e)}",
             file=sys.stderr,
         )
 
