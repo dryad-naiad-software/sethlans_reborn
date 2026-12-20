@@ -153,7 +153,7 @@ def _delete_existing_filefield(inst, field_name: str):
 
 
 def _save_thumbnails_for_instances(
-    instances, *, sender, handler, thumb_content, field_name="thumbnail"
+    instances, *, sender, handler, thumb_content, field_name="thumbnail", where=None
 ):
     """Save the same thumbnail bytes to each instance's <field_name>.
 
@@ -192,10 +192,10 @@ def _save_thumbnails_for_instances(
             # only, then write just this column (issue #217).
             field_file = getattr(inst, field_name)
             field_file.save("thumb.png", ContentFile(data), save=False)
-            _write_file_column(inst, field_name, field_file.name)
+            _write_file_column(inst, field_name, field_file.name, (where or {}).get(inst))
 
 
-def _write_file_column(inst, field_name, name):
+def _write_file_column(inst, field_name, name, where=None):
     """Point ``inst``'s row at the stored file without a full-row save.
 
     ``inst`` was read before the (slow) thumbnail generation, so a full
@@ -203,8 +203,12 @@ def _write_file_column(inst, field_name, name):
     committed meanwhile (issue #217).  A queryset ``update()`` writes only
     this column and fires no signal.  If the row was deleted meanwhile,
     the just-stored file is removed instead of re-creating the row.
+
+    ``where`` (``{field: value}``) makes the write conditional: when the row
+    no longer matches (a requeue cleared the output the thumbnail was made
+    from, issue #252) nothing is written and the stored file is removed too.
     """
-    updated = type(inst)._default_manager.filter(pk=inst.pk).update(
+    updated = type(inst)._default_manager.filter(pk=inst.pk, **(where or {})).update(
         **{field_name: name},
     )
     if not updated:

@@ -52,6 +52,7 @@ def mock_job(mock_worker):
     job.auto_requeue_count = 0
     job.started_at = "2025-01-01T00:00:00Z"
     job.error_message = ""
+    job.output_file.name = job.thumbnail.name = ''  # no stored files (#252)
     job.save = MagicMock()
     return job
 
@@ -157,6 +158,8 @@ class TestYieldRequeueCountIncrement:
             "yield_requeue_count", "error_message",
             # FR-MT-R-2: cleared with the assignment.
             "unreal_memory_report",
+            # #252: the previous attempt's files are cleared.
+            "output_file", "thumbnail",
         }
         assert set(update_fields) == expected
 

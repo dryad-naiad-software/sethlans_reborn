@@ -15,17 +15,47 @@ from rest_framework.response import Response
 from ..client_token_scope import ClientTokenScopeMixin
 from ..models import Asset, Job, JobStatus, Project
 from ..parent_dispatch import dispatch_parents
+from ..parent_status import take_write_lock
 from ..permissions import IsAdmin
 from ..renderers import get_strategy
 from ..renderers.unreal_project_measurement import project_annotations
 from ..serializers.unreal_measurement import ProjectDetailSerializer
 from ..services.animation_video_writes import Refused
 from ..services.project_delete import delete_project
+from ..services.row_locks import lock_own_rows
 from ..services.sequence_discovery import settle_canceled_shots_jobs
 from .project_pause_actions import ProjectPauseActionsMixin
 from .unreal_measurement import UnrealMeasurementActionsMixin
 
 logger = logging.getLogger(__name__)
+
+
+def _lock_for_cancel(project):
+    """Lock the Project row, then the project's Job rows by pk (issue #422); return the Unreal lock or ``None``.
+
+    The lock order of a project delete (``project_delete``): Project, then Job rows ascending by pk,
+    so a cancel-all and a delete queue behind one another instead of deadlocking on PostgreSQL/MySQL.
+    Unreal takes the Project row through its strategy (``lock_project``); Blender locks it here.
+    Run inside ``transaction.atomic()``.
+
+    Raises:
+        NotFound: the project was deleted meanwhile.
+    """
+    jobs = Job.objects.filter(
+        asset_id__in=Asset.objects.filter(project=project).values('pk'),
+        # Only the jobs the cancel changes: a finished job's row is also locked by the tile clean-up.
+        status__in=[JobStatus.QUEUED, JobStatus.RENDERING],
+    )
+    try:
+        locked = get_strategy(project.renderer).lock_for_write(project)
+        if locked is None:
+            take_write_lock(jobs)  # SQLite takes its write lock before anything is read
+            if lock_own_rows(Project.objects.filter(pk=project.pk)).first() is None:
+                raise Project.DoesNotExist
+    except Project.DoesNotExist:
+        raise NotFound() from None
+    list(lock_own_rows(jobs).order_by('pk').values_list('pk', flat=True))
+    return locked
 
 
 @extend_schema_view(
@@ -104,11 +134,11 @@ class ProjectViewSet(
         project = self.get_object()
 
         with transaction.atomic():
-            # Unreal locks the project first (lock order: Project -> Job
-            # rows -> SequenceDiscovery); Blender takes no lock (None).
-            locked = get_strategy(project.renderer).lock_for_write(project)
-            # Bulk cancel all active jobs (the first statement is a write,
-            # so SQLite takes its write lock before anything is read).
+            # Lock order: Project -> Job rows (by pk) -> SequenceDiscovery; ``locked`` is
+            # the Unreal project lock, ``None`` for Blender.
+            locked = _lock_for_cancel(project)
+            # Bulk cancel all active jobs (their rows are locked above; on SQLite the
+            # write lock was taken first, before anything was read).
             canceled_at = timezone.now()
             # ``asset_id__in`` (not ``asset__project``) keeps the status
             # predicate on the UPDATE's own table.  A joined filter compiles

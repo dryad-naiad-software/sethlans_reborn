@@ -19,6 +19,7 @@ from django.utils import timezone
 
 from ..constants import WORKER_STALENESS_SECONDS
 from ..models import Job, JobStatus
+from ..services.requeue_files import clear_job_files
 from ..services.row_locks import lock_own_rows
 from ..services.worker_watch_state import watch_started_at
 
@@ -50,7 +51,8 @@ def requeue_or_fail(job, requeue_message):
       ``"Max auto-requeue attempts exceeded (3)"`` message.
     * Otherwise QUEUED, with ``assigned_worker``, ``started_at`` and
       ``completed_at`` cleared and ``error_message = requeue_message``.
-      ``last_output`` is kept.
+      ``last_output`` is kept.  The previous attempt's ``output_file`` and
+      ``thumbnail`` are cleared and their files deleted on commit (#252).
 
     Returns:
         The job's new status (``JobStatus.QUEUED`` or ``JobStatus.ERROR``).
@@ -87,6 +89,7 @@ def requeue_or_fail(job, requeue_message):
             'status', 'assigned_worker', 'started_at',
             'completed_at', 'error_message',
             'auto_requeue_count', 'unreal_memory_report',
+            *clear_job_files(job),
         ])
     return job.status
 
@@ -98,7 +101,8 @@ def requeue_uncounted(job, message, extra_fields=()):
     and has re-checked the job.  Neither ``auto_requeue_count`` nor
     ``yield_requeue_count`` is raised here: the yield path raises its own
     counter before calling and names it in *extra_fields*; a Disable or
-    Remove (worker management WM-ADM-3) raises none.  ``last_output`` is kept.
+    Remove (worker management WM-ADM-3) raises none.  ``last_output`` is kept; the
+    output file and thumbnail are cleared and deleted on commit (#252).
 
     Returns:
         ``JobStatus.QUEUED``.
@@ -116,6 +120,7 @@ def requeue_uncounted(job, message, extra_fields=()):
     job.unreal_memory_report = None
     job.save(update_fields=[
         'status', 'assigned_worker', 'started_at', 'error_message', 'unreal_memory_report', *extra_fields,
+        *clear_job_files(job),
     ])
     return job.status
 
