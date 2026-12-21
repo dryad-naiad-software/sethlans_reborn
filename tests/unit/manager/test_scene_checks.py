@@ -15,20 +15,34 @@ def _request(**user):
     return SimpleNamespace(user=SimpleNamespace(**user))
 
 
+_ADMIN = {'is_staff': True, 'is_active': True}
+
+
 @pytest.mark.parametrize('request_, expected', [
-    (_request(is_staff=True), False),
-    (_request(is_staff=False), True),
-    (_request(), True),
+    (_request(**_ADMIN), False),
+    (_request(is_staff=False, is_active=True), True),
+    (_request(is_staff=True, is_active=True, worker_profile=object()), True),
+    (_request(is_staff=True, is_active=False), True),
     (None, False),
-], ids=['admin', 'not staff (a person or a worker)', 'no staff flag', 'no request (code, not a person)'])
+], ids=['admin', 'person', 'worker (staff or not, never an admin)', 'inactive admin', 'no request (code, not a person)'])
 def test_the_scene_checks_apply_to_everyone_but_admins(request_, expected):
-    """UR-SC-3: an admin's scene is not checked; anyone else's is."""
+    """UR-SC-3: an admin's scene is not checked; a person's and a worker's is; code is not."""
     assert scene_checks_apply(request_) is expected
 
 
-def test_the_worker_guard_is_off_until_a_project_has_an_owner():
-    """UR-SC-4: ``job_needs_scene_guard`` is false for now."""
-    assert job_needs_scene_guard(SimpleNamespace(pk=1)) is False
+def _job(owner):
+    return SimpleNamespace(asset=SimpleNamespace(project=SimpleNamespace(owner=owner)))
+
+
+@pytest.mark.parametrize('owner, expected', [
+    (SimpleNamespace(**_ADMIN), False),
+    (SimpleNamespace(is_staff=False, is_active=True), True),
+    (SimpleNamespace(is_staff=True, is_active=False), True),
+    (None, True),
+], ids=['active admin', 'person', 'inactive admin', 'no owner (fail closed)'])
+def test_the_worker_guard_runs_unless_the_owner_is_an_admin(owner, expected):
+    """UR-SC-4: ``job_needs_scene_guard`` is false only for a project owned by an active admin."""
+    assert job_needs_scene_guard(_job(owner)) is expected
 
 
 def _asset(status='ready', **info):

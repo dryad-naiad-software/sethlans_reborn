@@ -121,6 +121,8 @@ class JobViewSet(
         queryset = super().get_queryset().select_related(
             'blender_version',
             'asset__project__blender_version',
+            # UR-SC-4: ``scene_guard`` reads the project owner and its worker-profile check.
+            'asset__project__owner__worker_profile',
             'assigned_worker',
         )
         # The piece key of audio jobs: no query per row.
