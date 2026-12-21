@@ -8,7 +8,7 @@ import os
 from django.db import transaction
 from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery, Value
 from django.db.models.functions import Coalesce
-from django_filters.rest_framework import DjangoFilterBackend
+from ..ownership import OwnedFilterBackend, OwnedQuerysetMixin
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.response import Response
@@ -18,7 +18,7 @@ from ..client_token_scope import ClientTokenScopeMixin
 from ..constants import CyclesFeatureSet, FORMAT_EXTENSIONS, RenderEngine, RenderSettings, TilingConfiguration
 from ..models import Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, Job, JobStatus
 from ..parent_dispatch import dispatch_animation
-from ..permissions import IsAdmin
+from ..permissions import IsPerson
 from ..serializers import AnimationSerializer
 from ..serializers.validation_utils import blender_has_cycles_feature_set
 from ..services.animation_delete import delete_animation
@@ -49,8 +49,8 @@ def _done_count(model, done_status):
     requeue=extend_schema(tags=['Management UI']),
 )
 class AnimationViewSet(
-    ClientTokenScopeMixin, PriorityActionsMixin, AnimationDownloadsMixin, CascadeChildActionsMixin,
-    viewsets.ModelViewSet,
+    ClientTokenScopeMixin, OwnedQuerysetMixin, PriorityActionsMixin, AnimationDownloadsMixin,
+    CascadeChildActionsMixin, viewsets.ModelViewSet,
 ):
     """
     API endpoint for creating and managing multi-frame animation jobs.
@@ -59,9 +59,10 @@ class AnimationViewSet(
     and automatically spawn a child `Job` for each frame in the sequence,
     or a grid of `Job`s for tiled animations.
     """
-    permission_classes = [IsAdmin]
+    permission_classes = [IsPerson]
+    queryset = Animation.objects.all()
     serializer_class = AnimationSerializer
-    filter_backends = [DjangoFilterBackend]
+    filter_backends = [OwnedFilterBackend]
     filterset_fields = ['status', 'project']
     cascade_child_field = 'animation'
     priority_child_field = 'animation_id'
@@ -74,7 +75,7 @@ class AnimationViewSet(
         # over the joined 'jobs' and 'frames' multiplied each other (done
         # frames x tile jobs); a subquery is an index range scan on the
         # child's FK plus a status filter, with no GROUP BY on the animation row.
-        return Animation.objects.annotate(
+        return super().get_queryset().annotate(
             annotated_completed_jobs=_done_count(Job, JobStatus.DONE),
             annotated_completed_frames=_done_count(AnimationFrame, AnimationFrameStatus.DONE),
         ).select_related(

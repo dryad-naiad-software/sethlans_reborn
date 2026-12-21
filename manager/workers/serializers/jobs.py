@@ -7,7 +7,8 @@ Serializers for the Job and TiledJob models, including status transition validat
 
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
-from ..models import Job, TiledJob, JobStatus, Asset, Project, SupportedBlenderVersion
+from ..models import Animation, Job, TiledJob, JobStatus, Asset, Project, SupportedBlenderVersion
+from ..ownership import OwnedRelatedField
 from ..constants import PILLOW_COMPATIBLE_FORMATS, RenderSettings
 from .projects import ProjectSerializer
 from .assets import JobAssetSerializer
@@ -47,12 +48,10 @@ class TiledJobSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
         help_text="The number of tiles that are in a 'DONE' status."
     )
 
-    project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all())
+    project = OwnedRelatedField(queryset=Project.objects.all())
     project_details = ProjectSerializer(source='project', read_only=True)
     asset = JobAssetSerializer(read_only=True)
-    asset_id = serializers.PrimaryKeyRelatedField(
-        queryset=Asset.objects.all(), source='asset', write_only=True
-    )
+    asset_id = OwnedRelatedField(queryset=Asset.objects.all(), source='asset', write_only=True)
     blender_version = serializers.PrimaryKeyRelatedField(
         queryset=SupportedBlenderVersion.objects.all(),
         required=False, allow_null=True,
@@ -181,9 +180,8 @@ class JobSerializer(JobRendererFieldsMixin, JobAssignmentFieldsMixin, serializer
         help_text="The human-readable status of the job."
     )
     asset = JobAssetSerializer(read_only=True)
-    asset_id = serializers.PrimaryKeyRelatedField(
-        queryset=Asset.objects.select_related('project'), source='asset', write_only=True
-    )
+    asset_id = OwnedRelatedField(queryset=Asset.objects.select_related('project'), source='asset', write_only=True)
+    animation = OwnedRelatedField(queryset=Animation.objects.all(), required=False, allow_null=True)
     blender_version = serializers.PrimaryKeyRelatedField(
         queryset=SupportedBlenderVersion.objects.all(),
         required=False, allow_null=True,

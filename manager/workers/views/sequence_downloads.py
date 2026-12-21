@@ -27,7 +27,7 @@ outside ``MEDIA_ROOT``.
 import logging
 import os
 
-from django.http import FileResponse
+from django.http import FileResponse, Http404
 from django.utils.text import slugify
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
@@ -37,7 +37,7 @@ from rest_framework.response import Response
 
 from ..constants_sequence import ShotStatus
 from ..constants_video import CONTAINER_CONTENT_TYPES, VideoStatus
-from ..models import SequenceFrame, SequenceShot, SequenceSubmission
+from ..models import SequenceFrame, SequenceShot
 from ..models.upload_paths_sequence import checked_path
 from .zip_stream import SLOTS, ZIP_BUSY, readable_file, zip_response
 
@@ -125,9 +125,11 @@ class SequenceDownloadsMixin:
     """The FR-SL download actions of ``SequenceSubmissionViewSet``."""
 
     def _version(self, pk):
-        if not str(pk).isdigit():
+        """The version of the URL from the scoped ``get_object`` (UR-OW-2), or ``None``."""
+        try:
+            return self.get_object()
+        except Http404:
             return None
-        return SequenceSubmission.objects.select_related('project').filter(pk=int(pk)).first()
 
     def _shot(self, submission, index):
         return SequenceShot.objects.filter(submission=submission, index=int(index)).first()

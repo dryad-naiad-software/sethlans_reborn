@@ -12,6 +12,7 @@ from ..models import (
     SupportedBlenderVersion,
 )
 from ..constants import PILLOW_COMPATIBLE_FORMATS, RenderSettings, TilingConfiguration
+from ..ownership import OwnedRelatedField
 from .projects import ProjectSerializer
 from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
@@ -75,13 +76,11 @@ class AnimationSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
         help_text="List of child frames for tiled animations."
     )
 
-    project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all())
+    project = OwnedRelatedField(queryset=Project.objects.all())
     project_details = ProjectSerializer(source='project', read_only=True)
     # D-M3: the slim asset (SC-UP-9); the scene read is on /api/assets/<id>/.
     asset = JobAssetSerializer(read_only=True)
-    asset_id = serializers.PrimaryKeyRelatedField(
-        queryset=Asset.objects.all(), source='asset', write_only=True
-    )
+    asset_id = OwnedRelatedField(queryset=Asset.objects.all(), source='asset', write_only=True)
     blender_version = serializers.PrimaryKeyRelatedField(
         queryset=SupportedBlenderVersion.objects.all(),
         required=False, allow_null=True,

@@ -8,6 +8,8 @@ REST_FRAMEWORK = {
         'workers.session_auth.BrowserSessionAuthentication',
         'workers.worker_token_auth.WorkerTokenAuthentication',
     ],
+    # UR-OW-3: JSON only.  The browsable pages listed every project and worker name in a filter form.
+    'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],

@@ -16,6 +16,7 @@ from shared.unreal.validation import OBJECT_PATH_MAX, validate_object_path
 
 from ..constants import Renderer
 from ..models import Asset, SequenceDiscovery
+from ..ownership import OwnedRelatedField
 
 CREATE_KEYS = frozenset({'asset', 'map', 'sequence', 'preset'})
 NOT_UNREAL_MESSAGE = "Shot discovery needs an asset of an Unreal project."
@@ -31,7 +32,7 @@ def _object_path(value):
 class SequenceDiscoveryCreateSerializer(serializers.Serializer):
     """``POST /api/sequence-discoveries/`` body (FR-SD-2)."""
 
-    asset = serializers.PrimaryKeyRelatedField(queryset=Asset.objects.select_related('project'))
+    asset = OwnedRelatedField(queryset=Asset.objects.select_related('project'))
     map = serializers.CharField(max_length=OBJECT_PATH_MAX, trim_whitespace=False, help_text="Unreal map object path.")
     sequence = serializers.CharField(
         max_length=OBJECT_PATH_MAX, trim_whitespace=False, help_text="Level Sequence object path.",

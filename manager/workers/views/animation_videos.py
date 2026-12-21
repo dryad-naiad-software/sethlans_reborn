@@ -26,7 +26,7 @@ import stat
 
 from django.http import FileResponse, Http404
 from django.utils.text import slugify
-from django_filters.rest_framework import DjangoFilterBackend
+from ..ownership import OwnedFilterBackend, OwnedQuerysetMixin, visible_to
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import mixins, status, viewsets
@@ -36,7 +36,7 @@ from rest_framework.response import Response
 from ..constants_video import CONTAINER_CONTENT_TYPES, VideoStatus
 from ..models import Animation, AnimationVideo
 from ..models.upload_paths_sequence import checked_path
-from ..permissions import IsAdmin
+from ..permissions import IsPerson
 from ..serializers.animation_videos import AnimationVideoCreateSerializer, AnimationVideoSerializer
 from ..services import animation_video_writes as writes
 
@@ -84,21 +84,19 @@ def _open_video(video):
     destroy=extend_schema(tags=_TAGS, responses={204: None, 404: _REFUSAL, 409: _REFUSAL}),
 )
 class AnimationVideoViewSet(
-    mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet,
+    OwnedQuerysetMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet,
 ):
     """The videos of animations: list, make another, retry, download, delete."""
 
-    permission_classes = [IsAdmin]
+    permission_classes = [IsPerson]
+    queryset = AnimationVideo.objects.select_related('animation__project')
     serializer_class = AnimationVideoSerializer
-    filter_backends = [DjangoFilterBackend]
+    filter_backends = [OwnedFilterBackend]
     filterset_fields = ['animation']
 
-    def get_queryset(self):
-        return AnimationVideo.objects.select_related('animation__project')
-
     def animation_queryset(self):
-        """The animations a video may be made from (narrowed later by per-user scoping)."""
-        return Animation.objects.select_related('project')
+        """The animations a video may be made from: the caller's own (UR-OW-2)."""
+        return visible_to(Animation.objects.select_related('project'), self.request)
 
     def _video(self):
         """The video of the URL, or ``None`` (the actions answer 404 ``{"error": ...}``)."""

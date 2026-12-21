@@ -95,8 +95,10 @@ def _outcome(result):
 
 
 def _create(animation_id, video_settings, animations):
+    if not animations.filter(pk=animation_id).exists():  # the caller's scope first, then the lock
+        return Refused(404, ANIMATION_GONE)
     animation = lock_parent(Animation, animation_id)
-    if animation is None or not animations.filter(pk=animation_id).exists():
+    if animation is None or not animations.filter(pk=animation_id).exists():  # again: the owner may have changed
         return Refused(404, ANIMATION_GONE)
     if animation.status != JobStatus.DONE:
         return Refused(409, NOT_DONE)

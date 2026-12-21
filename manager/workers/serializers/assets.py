@@ -14,6 +14,7 @@ from ..constants_scene import (
     BLEND_PATH_LENGTH, BLEND_PATH_ON_UPDATE, MAX_SCENE_FILE_SIZE, NOT_A_CANDIDATE, NOT_REPLACEABLE, SceneKind,
 )
 from ..models import Asset, Project
+from ..ownership import OwnedRelatedField
 from ..services.project_delete import remove_scene_folder
 from ..services.scene_info import upload as scene_upload
 from .name_checks import check_name_free, raise_if_name_taken
@@ -45,7 +46,7 @@ class AssetSerializer(serializers.ModelSerializer):
     the stored file has no URL. ``blend_path`` picks the ``.blend`` inside
     a zip on create (SC-UP-5).
     """
-    project = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all())
+    project = OwnedRelatedField(queryset=Project.objects.all())
     project_details = ProjectSerializer(source='project', read_only=True)
     blend_path = serializers.CharField(
         required=False, allow_blank=True, max_length=BLEND_PATH_LENGTH, trim_whitespace=False,

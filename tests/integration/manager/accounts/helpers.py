@@ -73,3 +73,16 @@ def make_project(owner, name='AnnProject'):
     version, _ = SupportedBlenderVersion.objects.get_or_create(
         series='4.2', defaults={'resolved_version': '4.2.19', 'is_default': True})
     return Project.objects.create(name=name, owner=owner, blender_version=version)
+
+
+def client_token_client(user, kind):
+    """An ``APIClient`` with a connected computer's token of ``kind`` ('blender' or 'unreal') for ``user``."""
+    from workers.models import ClientKind
+    from workers.services import client_pairing
+    code, _ = client_pairing.create_code(user, kind)
+    issued = client_pairing.redeem_code(
+        code=client_pairing.normalize_code(code), client_kind=ClientKind(kind), computer_name='Studio PC',
+        client_version='1.0.0', host_version='4.2.3' if kind == 'blender' else '5.8.4-58902052')
+    client = APIClient()
+    client.credentials(HTTP_AUTHORIZATION=f'Bearer {issued.token}')
+    return client

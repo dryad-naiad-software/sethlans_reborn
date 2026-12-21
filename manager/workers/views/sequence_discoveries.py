@@ -14,7 +14,7 @@ shots or warnings); it settles only the rows of the page it returns, so
 one request takes a bounded number of write locks.
 """
 
-from django_filters.rest_framework import DjangoFilterBackend
+from ..ownership import OwnedFilterBackend, OwnedQuerysetMixin
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view, inline_serializer
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.pagination import PageNumberPagination
@@ -58,14 +58,14 @@ def _settle_stale(discoveries):
     retrieve=extend_schema(tags=_TAGS),
 )
 class SequenceDiscoveryViewSet(
-    mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet,
+    OwnedQuerysetMixin, mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet,
 ):
     """Shot discovery records of Unreal sequences (admin only)."""
 
     queryset = SequenceDiscovery.objects.all()
     serializer_class = SequenceDiscoverySerializer
     permission_classes = [IsAdmin]
-    filter_backends = [DjangoFilterBackend]
+    filter_backends = [OwnedFilterBackend]
     filterset_fields = ['project', 'asset']
     pagination_class = DiscoveryPagination
 
@@ -93,7 +93,7 @@ class SequenceDiscoveryViewSet(
         unknown = unknown_keys(request.data, CREATE_KEYS)
         if unknown:
             return Response({'detail': f"Unknown keys: {', '.join(unknown)}."}, status=status.HTTP_400_BAD_REQUEST)
-        body = SequenceDiscoveryCreateSerializer(data=request.data)
+        body = SequenceDiscoveryCreateSerializer(data=request.data, context=self.get_serializer_context())
         body.is_valid(raise_exception=True)
         data = body.validated_data
         discovery, created = request_discovery(data['asset'], data['map'], data['sequence'], data['preset'])

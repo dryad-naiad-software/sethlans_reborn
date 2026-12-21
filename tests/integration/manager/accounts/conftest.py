@@ -3,7 +3,10 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 import pytest
 
+from tests.integration.manager.scene_helpers import scene_roots  # noqa: F401  (fixture of ``world``)
 from workers.services import login_limits
+
+from .scope_helpers import world  # noqa: F401  (fixture)
 
 
 @pytest.fixture(autouse=True)

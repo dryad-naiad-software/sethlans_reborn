@@ -36,8 +36,10 @@ class JobPauseActionsMixin:
             409 if job status does not allow pause or already paused.
         """
         try:
+            pk = self.visible_pk()  # the caller's scope first, then the lock
             with transaction.atomic():
                 job = Job.objects.select_for_update().get(pk=pk)
+                self.recheck_visible(job)
                 if job.status != JobStatus.QUEUED:
                     return Response(
                         {"error": "Only QUEUED jobs can be paused."},
@@ -74,8 +76,10 @@ class JobPauseActionsMixin:
             409 if job is not paused.
         """
         try:
+            pk = self.visible_pk()  # the caller's scope first, then the lock
             with transaction.atomic():
                 job = Job.objects.select_for_update().get(pk=pk)
+                self.recheck_visible(job)
                 if not job.is_paused:
                     return Response(
                         {"error": "Job is not paused."},

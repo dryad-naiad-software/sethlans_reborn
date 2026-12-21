@@ -19,6 +19,7 @@ from rest_framework.response import Response
 
 from ..constants import UnrealKind
 from ..models import Job, JobStatus
+from ..permissions import IsAdmin
 from ..services.job_retry import clear_failures
 from ..services.id_slices import id_slices
 from ..services.requeue_files import clear_files_of
@@ -32,6 +33,12 @@ class CascadeChildActionsMixin:
 
     #: Name of the ``Job`` FK pointing at this viewset's model.
     cascade_child_field = None
+
+    def get_permissions(self):
+        """Edits and the priority stay admin-only (UR-DO-1); the rest follows the viewset's ``permission_classes``."""
+        if self.action in ('update', 'partial_update', 'set_priority'):
+            return [IsAdmin()]
+        return super().get_permissions()
 
     def cascade_dispatch(self, parent_pk):
         """Refresh the parent after a cascade requeue (override)."""
