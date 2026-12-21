@@ -49,7 +49,7 @@ class TestRetry:
         assert state(job) == ('QUEUED', None)
         assert failure_rows(job) == [(a.name, 'machine')]
         job.refresh_from_db()
-        assert job.error_message == f"Failed on {a.name}: out of memory. Retry 1 of 2 on another machine."
+        assert job.error_message == "Failed on 1 machine: out of memory. Retry 1 of 2 on another machine."
         assert job.last_output == 'log of out of memory'
         assert job.started_at is None and job.completed_at is None
         assert [row['name'] for row in _poll(a_client)] == ['RetryOther']
@@ -90,9 +90,8 @@ class TestRetry:
             assert Animation.objects.get(pk=resp.data['id']).status != 'ERROR'
         fail_on(*workers[2], job, 'third')
 
-        names = [worker.name for worker, _client in workers]
         assert state(job)[0] == 'ERROR'
-        assert error_of(job) == f"Failed on {names[0]}, {names[1]} and {names[2]}: third"
+        assert error_of(job) == "Failed on 3 machines: third"
         assert Animation.objects.get(pk=resp.data['id']).status == 'ERROR'
 
 
@@ -121,7 +120,7 @@ class TestAnotherMachine:
 
         assert state(job)[0] == ('QUEUED' if requeued else 'ERROR')
         if not requeued:
-            assert error_of(job) == f"Failed on {a.name}: boom; no other machine is available to retry it on."
+            assert error_of(job) == "Failed on 1 machine: boom; no other machine is available to retry it on."
 
     def test_two_machines_that_both_failed_it_end_it(self, make_worker_client, asset):
         """RT-5: with every other machine failed, the second failure is ERROR at once."""
@@ -132,7 +131,7 @@ class TestAnotherMachine:
         assert state(job)[0] == 'QUEUED'
         fail_on(b, b_client, job)
         assert state(job)[0] == 'ERROR'
-        assert error_of(job) == f"Failed on {a.name} and {b.name}: boom; no other machine is available to retry it on."
+        assert error_of(job) == "Failed on 2 machines: boom; no other machine is available to retry it on."
 
     def test_a_queued_retry_waits_when_the_other_machine_goes_away(self, make_worker_client, asset):
         """RT-5: the availability rule applies at the failure only; a queued retry waits and C takes it back."""
@@ -167,15 +166,15 @@ class TestTexts:
         c, c_client = blender_worker(make_worker_client, 'rt-c')
         job = blender_job(asset)
         fail_on(a, a_client, job, '')
-        assert error_of(job) == f"Failed on {a.name}. Retry 1 of 2 on another machine."
+        assert error_of(job) == "Failed on 1 machine. Retry 1 of 2 on another machine."
         fail_on(b, b_client, job, '')
-        assert error_of(job) == f"Failed on {b.name}. Retry 2 of 2 on another machine."
+        assert error_of(job) == "Failed on 1 machine. Retry 2 of 2 on another machine."
         fail_on(c, c_client, job, '')
-        assert error_of(job) == f"Failed on {a.name}, {b.name} and {c.name}."
+        assert error_of(job) == "Failed on 3 machines."
         lone = blender_job(asset, 'RetryLone')
         Worker.objects.exclude(pk=a.pk).update(disabled_at=timezone.now())
         fail_on(a, a_client, lone, '')
-        assert error_of(lone) == f"Failed on {a.name}; no other machine is available to retry it on."
+        assert error_of(lone) == "Failed on 1 machine; no other machine is available to retry it on."
 
     def test_the_report_is_not_changed_by_the_write(self, make_worker_client, asset):
         """RT-3: ``record_failure`` leaves the caller's ``changes`` alone (a lock retry runs the write again)."""
@@ -187,7 +186,7 @@ class TestTexts:
             locked = Job.objects.select_for_update().get(pk=job.pk)
             stored = record_failure(locked, a, changes)
         assert changes == {'status': 'ERROR', 'error_message': 'boom'}
-        assert stored is not changes and stored['error_message'].startswith(f"Failed on {a.name}: boom;")
+        assert stored is not changes and stored['error_message'].startswith("Failed on 1 machine: boom;")
 
 
 def test_an_admin_patch_back_to_queued_starts_fresh(make_worker_client, admin_client, asset):

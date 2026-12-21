@@ -12,12 +12,14 @@ from rest_framework import viewsets
 from rest_framework.parsers import FileUploadParser, MultiPartParser
 
 from ..client_token_scope import ClientTokenScopeMixin
+from ..constants import AssetSourceType
 from ..models import Asset, Job
 from ..renderers import UnsupportedRendererError, strategy_for_source_type
 from ..services import media_remove
 from ..services.delete_locks import lock_for_delete
 from ..permissions import IsAdmin, IsPersonOrWorkerReadOnly
 from ..serializers import AssetSerializer
+from ..unreal_gate import require_unreal
 from .asset_scene_actions import AssetSceneActionsMixin
 
 logger = logging.getLogger(__name__)
@@ -97,6 +99,8 @@ class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsM
         return None
 
     def create(self, request, *args, **kwargs):
+        if request.data.get('source_type') == AssetSourceType.SHARED_PROJECT:
+            require_unreal(request)  # UR-DO-4: an Unreal project's asset needs the tick
         logger.info(
             "Asset upload request: data_keys=%s, files_keys=%s, "
             "content_type=%s",

@@ -38,10 +38,11 @@ from ..models.unreal_measurement import STALE_NO_SPILL_CHECK as NO_SPILL_CHECK
 
 logger = logging.getLogger(__name__)
 
-SPILL_WARNING = ("Machine {host} ran out of graphics card memory on {job} ({card}); "
+# No machine or card names (UR-OW-7): the warning reaches every owner of the version.
+SPILL_WARNING = ("A machine ran out of graphics card memory on {job}; "
                  "the rest of this version goes to cards where it fits.")
-CONTENTION_WARNING = ("Machine {host}'s graphics card memory was squeezed by another program during "
-                      "{job} ({card}); the render finished.")
+CONTENTION_WARNING = ("A machine's graphics card memory was squeezed by another program during "
+                      "{job}; the render finished.")
 _STILL_FITS = Q(current=True, verdict=FITS)
 
 
@@ -129,27 +130,16 @@ def mark_no_spill_check(record, data):
     return changed > 0
 
 
-def _card_name(worker, card_key, record):
-    """The stored name of the caller's card ``card_key``, else the record's GPU name, else the key."""
-    status = worker.card_status
-    cards = status.get('cards') if isinstance(status, dict) else None
-    for card in cards if isinstance(cards, list) else ():
-        if isinstance(card, dict) and card.get('key') == card_key and card.get('name') and isinstance(card['name'], str):
-            return card['name']
-    return record.gpu_name or card_key
-
-
-def _warning_text(job, worker, data, record):
+def _warning_text(job, data):
     template = {SPILL_SELF: SPILL_WARNING, SPILL_CONTENTION: CONTENTION_WARNING}.get(data['spill_cause'])
     if data['spilled'] is not True or template is None:
         return None
-    card = _card_name(worker, data['card_key'], record)
-    return clean_text(template.format(host=worker.name, job=job.name, card=card))
+    return clean_text(template.format(job=job.name))
 
 
-def add_warning(job, worker, data, record):
+def add_warning(job, data):
     """Step (4): a piece's or audio job's spill adds its warning to the version once."""
-    text = _warning_text(job, worker, data, record)
+    text = _warning_text(job, data)
     if text is None or job.sequence_submission_id is None:
         return
     submission = lock_parent(SequenceSubmission, job.sequence_submission_id)

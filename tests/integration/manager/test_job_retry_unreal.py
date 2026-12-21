@@ -57,7 +57,7 @@ class TestAtTheFailure:
         dnf_record(asset, job.unreal_target_sha256, b)
         fail_on(a, a_client, job, 'crash')
         assert state(job)[0] == 'ERROR'
-        assert error_of(job) == f"Failed on {a.name}: crash; no other machine is available to retry it on."
+        assert error_of(job) == "Failed on 1 machine: crash; no other machine is available to retry it on."
 
     @pytest.mark.parametrize('fields', [{'last_seen': timezone.now() - timedelta(seconds=91)}, {'hold': 'in_use'}],
                              ids=['seen-91-s-ago', 'held'])
@@ -96,7 +96,7 @@ class TestSweep:
         UnrealMeasurement.objects.filter(pk=record.pk).update(verdict='does_not_fit')
         ensure_for_worker(b.pk)
         assert state(job)[0] == 'ERROR'
-        assert error_of(job) == f"Failed on {a.name}: crash; no other machine is available to retry it on."
+        assert error_of(job) == "Failed on 1 machine: crash; no other machine is available to retry it on."
 
     def test_a_disabled_last_machine_ends_it(self, farm):
         """RT-6: the last other worker disabled counts as lost."""

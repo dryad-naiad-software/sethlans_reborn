@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Control actions of a sequence version (Unreal sequence rendering FR-SS-5,
-FR-SS-6, FR-SS-7, FR-SV-6, FR-SV-8, FR-SL-5): admin only.
+FR-SS-6, FR-SS-7, FR-SV-6, FR-SV-8, FR-SL-5): a person's own versions; all but ``cancel/`` and ``DELETE`` need the
+Unreal tick (UR-DO-4).
 
 ``cancel/``, ``shots/<index>/rerender/``, ``DELETE``, ``retry-sound/``,
 ``retry-video/`` and ``merge-sound/``.  Each runs one service call in its
@@ -23,6 +24,7 @@ from ..services.sequence_assembly import merge_sound, retry_video
 from ..services.sequence_control import cancel_submission, rerender_shot
 from ..services.sequence_delete import delete_submission
 from ..services.sequence_sound import RetryRefused, retry_sound
+from ..unreal_gate import require_unreal
 
 _TAGS = ['Management UI']
 _ERROR = inline_serializer('SequenceSubmissionActionError', {'error': serializers.CharField()})
@@ -36,7 +38,10 @@ def _responses(name, fields, *codes):
 class SequenceControlMixin:
     """The FR-SS and FR-SV actions of ``SequenceSubmissionViewSet``."""
 
-    def _run(self, function, ok, *args):
+    def _run(self, function, ok, *args, unreal=True):
+        """Run ``function`` on the version; ``unreal=False`` for cancel and delete, which need no tick."""
+        if unreal:
+            require_unreal(self.request)
         submission = self.get_object()
         try:
             value = function(submission.pk, *args)
@@ -54,7 +59,7 @@ class SequenceControlMixin:
             204; 404 for an unknown version; 409 while a render of it runs or
             a video or sound file of it is being built.
         """
-        response = self._run(delete_submission, lambda _value: None)
+        response = self._run(delete_submission, lambda _value: None, unreal=False)
         if response.status_code == status.HTTP_200_OK:
             return Response(status=status.HTTP_204_NO_CONTENT)
         return response
@@ -69,7 +74,7 @@ class SequenceControlMixin:
         ``{"status", "canceled"}``; 404 for an unknown version; 409 when it
         has already finished.
         """
-        return self._run(cancel_submission, lambda value: {'status': value[0], 'canceled': value[1]})
+        return self._run(cancel_submission, lambda value: {'status': value[0], 'canceled': value[1]}, unreal=False)
 
     @extend_schema(tags=_TAGS, request=None,
                    responses=_responses('SequenceRerender', dict(_STATE, requeued=serializers.IntegerField()), 404, 409))

@@ -35,8 +35,8 @@ class CascadeChildActionsMixin:
     cascade_child_field = None
 
     def get_permissions(self):
-        """Edits and the priority stay admin-only (UR-DO-1); the rest follows the viewset's ``permission_classes``."""
-        if self.action in ('update', 'partial_update', 'set_priority'):
+        """Edits stay admin-only (UR-DO-1); the rest, the priority action too (UR-DO-3), follows ``permission_classes``."""
+        if self.action in ('update', 'partial_update'):
             return [IsAdmin()]
         return super().get_permissions()
 

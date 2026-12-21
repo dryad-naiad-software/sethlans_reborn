@@ -109,15 +109,17 @@ def callers(default_version):
     boss = make_user('boss', staff=True)
     return {
         'anonymous': APIClient(), 'person': sign_in(make_user('ann')),
+        'unreal_person': sign_in(make_user('cy', may_send_unreal=True)),
         'blender': client_token_client(boss, 'blender'), 'unreal': client_token_client(boss, 'unreal'),
     }
 
 
 def _refused_for(who):
-    """The caller names the table refuses: ``(caller, may call)`` pairs, given the row's allowed set."""
+    """The caller names the table refuses, given the row's allowed set; a user with the tick is a person too."""
     if 'anyone' in who:
         return []
     return [name for name, allowed in (('anonymous', False), ('person', 'person' in who),
+                                       ('unreal_person', bool({'person', 'unreal_person'} & who)),
                                        ('blender', 'blender' in who), ('unreal', 'unreal' in who),
                                        ('worker', 'worker' in who)) if not allowed]
 

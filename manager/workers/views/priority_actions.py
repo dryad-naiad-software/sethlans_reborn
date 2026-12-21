@@ -8,6 +8,10 @@ One mixin for ``jobs/``, ``animations/``, ``tiled-jobs/`` and
 ``sequence-submissions/`` (admin only; the viewsets' own permission).  The body is
 ``{"priority": 0..3}`` as a real integer; anything else is 400.
 
+A user who is not an admin moves their own work between Low and Normal (UR-DO-3): a value above
+Normal is 400, and work that is already High or Urgent is 403, decided from the locked rows before
+anything is written.  Priority on Unreal work needs the Unreal tick (UR-DO-4).
+
 * A parent (the viewset names its child FK column in
   ``priority_child_field``): in one transaction every child ``Job``, whatever
   its status, is set by one ``UPDATE`` filtered by that column, then the
@@ -30,11 +34,14 @@ from rest_framework.exceptions import NotFound
 from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 
-from ..constants import UnrealKind
+from .. import roles
+from ..constants import JobPriority, UnrealKind
 from ..models import Animation, Job, Project, SequenceSubmission, TiledJob
 from ..ownership import still_visible
 from ..parent_status import lock_parent
+from ..refusals import Refusal
 from ..serializers.job_assignment_fields import PriorityField
+from ..unreal_gate import require_unreal, require_unreal_for
 from ..services.id_slices import id_slices
 from ..services.row_locks import lock_own_rows
 from ..services.unreal_pilot import lock_project
@@ -62,10 +69,16 @@ _RESPONSES = {
             help_text="Jobs whose priority changed: the children of a parent, or 1 or 0 for one job."),
     }),
     400: OpenApiResponse(description='priority is missing or not 0, 1, 2 or 3.'),
-    403: OpenApiResponse(description='Not an admin.'),
+    403: OpenApiResponse(description='High or Urgent work of a user who is not an admin, or no Unreal tick.'),
     404: OpenApiResponse(description='No such job, animation, tiled job or version.'),
     409: OpenApiResponse(description='A job of a parent, a memory test or a shot discovery: {"detail": "..."}.'),
 }
+
+
+def _admin_only_refusal(request, priority):
+    """UR-DO-3: a user who is not an admin may not change work that is at High or Urgent; call under the row lock."""
+    if priority > JobPriority.NORMAL and not roles.is_admin(request.user):
+        raise Refusal(403, 'priority_admin_only', "Work at High or Urgent priority can only be changed by an admin.")
 
 
 def _parent_refusal(job):
@@ -85,12 +98,16 @@ class PriorityActionsMixin:
     priority_child_field = None
     #: Lock the project first (sequence versions, whose pieces are made under that lock).
     priority_locks_project = False
+    #: Every row of this viewset is Unreal work (sequence versions): the tick is checked before the row is read.
+    priority_requires_unreal = False
 
     @extend_schema(request=PriorityBodySerializer, responses=_RESPONSES)
     @action(detail=True, methods=['post'], url_path='priority', parser_classes=[JSONParser])
     def set_priority(self, request, pk=None):
         """Set the priority (0 Low, 1 Normal, 2 High, 3 Urgent); a parent sets all its jobs."""
-        body = PriorityBodySerializer(data=request.data)
+        if self.priority_requires_unreal:
+            require_unreal(request)
+        body = PriorityBodySerializer(data=request.data, context={'request': request})
         body.is_valid(raise_exception=True)
         value = body.validated_data['priority']
         row = self.get_object()  # the caller's scope first (UR-OW-2: a row of someone else is a 404); then lock by pk
@@ -100,6 +117,7 @@ class PriorityActionsMixin:
 
     def _set_parent_priority(self, row, value):
         model, pk = type(row), row.pk
+        _admin_only_refusal(self.request, row.priority)  # quick, unlocked: no children are locked for a refusal
         with transaction.atomic():
             if self.priority_locks_project:
                 try:
@@ -110,10 +128,12 @@ class PriorityActionsMixin:
             ids = list(lock_own_rows(children).order_by('pk').values_list('pk', flat=True))
             if not still_visible(model, pk, self.request):  # the owner may have changed; nothing is written yet
                 raise NotFound()
+            parent = lock_parent(model, pk)  # after its children, as ever; the check reads the locked row
+            if parent is None:
+                raise NotFound()
+            _admin_only_refusal(self.request, parent.priority)  # the locked row decides
             count = sum(Job.objects.filter(pk__in=chunk).exclude(priority=value).update(priority=value)
                         for chunk in id_slices(ids))
-            if lock_parent(model, pk) is None:
-                raise NotFound()
             model.objects.filter(pk=pk).update(priority=value)
         logger.info("Set priority %s on %s %s (%s jobs changed).", value, model.__name__, pk, count)
         return Response({'priority': value, 'updated_jobs': count})
@@ -123,6 +143,8 @@ class PriorityActionsMixin:
             job = lock_parent(Job, pk)
             if job is None or not still_visible(Job, pk, self.request):
                 raise NotFound()
+            require_unreal_for(self.request, job.renderer)
+            _admin_only_refusal(self.request, job.priority)
             if job.unreal_kind in (UnrealKind.PILOT, UnrealKind.SHOTS):
                 return Response({'detail': ALWAYS_FIRST}, status=status.HTTP_409_CONFLICT)
             refusal = _parent_refusal(job)

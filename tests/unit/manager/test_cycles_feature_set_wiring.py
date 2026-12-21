@@ -145,7 +145,7 @@ class TestParentSerializers:
         _feature_set_errors(serializer_class(instance=instance).validate, {'cycles_feature_set': EXP})
 
     @pytest.mark.parametrize('module,serializer_class', [
-        ('workers.serializers.jobs', TiledJobSerializer),
+        ('workers.serializers.tiled_jobs', TiledJobSerializer),
         ('workers.serializers.animations', AnimationSerializer),
     ])
     def test_validator_gets_data_and_instance(self, mocker, module, serializer_class):

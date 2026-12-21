@@ -4,7 +4,7 @@
 """
 ``GET /api/blender-addon/``: the Blender add-on zip (Blender add-on BA-MGR-9).
 
-Session auth only, staff that is not a worker (``IsAdminNotWorker``): a
+Session auth only, any person (``IsPerson``): a
 client token or a worker token cannot use it.  The zip is built from the
 add-on source shipped with the manager (``shared.blender_addon_build``) at
 the first request and kept in memory for the life of the process, one entry
@@ -31,7 +31,7 @@ from rest_framework.views import APIView
 from shared.blender_addon_build import AddonSourceMissing, AddonVersionInvalid, build_addon_zip
 from shared.version import get_version
 
-from ..permissions import IsAdminNotWorker
+from ..permissions import IsPerson
 from ..session_auth import BrowserSessionAuthentication
 from ..serializers.client_tokens import DetailSerializer
 
@@ -85,7 +85,7 @@ class BlenderAddonView(APIView):
     """Serve the add-on zip as an attachment (BA-MGR-9)."""
 
     authentication_classes = [BrowserSessionAuthentication]
-    permission_classes = [IsAdminNotWorker]
+    permission_classes = [IsPerson]
     renderer_classes = [JSONRenderer]
     content_negotiation_class = JsonAnswersNegotiation
 

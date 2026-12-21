@@ -5,8 +5,10 @@
 import pytest
 
 from workers.models import Project
+from workers.views.animations import AnimationViewSet
 from workers.views.jobs import JobViewSet
 from workers.views.projects import ProjectViewSet
+from workers.views.tiled_jobs import TiledJobViewSet
 
 from .scope_helpers import snapshot
 
@@ -16,6 +18,8 @@ CASES = [
     (JobViewSet, 'jobs', 'job', 'cancel'), (JobViewSet, 'jobs', 'job', 'requeue'),
     (JobViewSet, 'jobs', 'job', 'pause'), (JobViewSet, 'jobs', 'job', 'unpause'),
     (ProjectViewSet, 'projects', 'project', 'cancel_all_jobs'),
+    (JobViewSet, 'jobs', 'job', 'priority'), (AnimationViewSet, 'animations', 'animation', 'priority'),
+    (TiledJobViewSet, 'tiled-jobs', 'tiled', 'priority'),
 ]
 
 
@@ -33,7 +37,8 @@ def test_a_row_that_changed_owner_before_its_lock_is_a_missing_row(world, mocker
 
     mocker.patch.object(viewset, 'get_object', moving)
     row = getattr(world.ann_rows, kind)
-    response = world.ann.post(f'/api/{family}/{row.pk}/{action}/')
+    response = world.ann.post(f'/api/{family}/{row.pk}/{action}/', {'priority': 0} if action == 'priority' else None,
+                              format='json')
     assert response.status_code == 404, response.content
     assert snapshot() == seen['after the move']
 

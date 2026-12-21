@@ -23,7 +23,7 @@ from .unreal_helpers import unreal_asset
 from .unreal_pilot_helpers import claim, claimed_pilot, create_job, fits_record, ready_worker
 
 pytestmark = pytest.mark.django_db
-NOT_RETRIED = "Failed on {name}: crash (not retried on another machine)."
+NOT_RETRIED = "Failed on 1 machine: crash (not retried on another machine)."
 
 
 @pytest.fixture
@@ -57,7 +57,7 @@ class TestUnrealPiece:
         assert state(piece)[0] == ('QUEUED' if requeued else 'ERROR')
         assert failure_rows(piece) == [(a.name, 'machine' if requeued else 'project')]
         if not requeued:
-            assert error_of(piece) == NOT_RETRIED.format(name=a.name)
+            assert error_of(piece) == NOT_RETRIED
 
     def test_an_unknown_value_logs_a_short_warning(self, monkeypatch):
         """RT-12: ``failure_kind_of`` gives ``project`` only for ``'project'``; the logged value is cut short."""

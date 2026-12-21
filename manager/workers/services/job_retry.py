@@ -189,9 +189,13 @@ def other_machine_exists(job, *, available=True):
 
 
 def _failed_on(names, error):
-    """``Failed on A, B and C: <error>``, or without the colon when the worker sent no error."""
+    """``Failed on 3 machines: <error>``, or without the colon when the worker sent no error.
+
+    The text names no machine (UR-OW-7): the names stay in the failure rows, which admins read as ``failed_on``.
+    """
     error = (error or '').strip()[:MAX_ERROR_LENGTH]
-    return f"Failed on {join_names(names)}: {error}" if error else f"Failed on {join_names(names)}"
+    head = f"Failed on {len(names)} machine{'' if len(names) == 1 else 's'}"
+    return f"{head}: {error}" if error else head
 
 
 def no_machine_message(names, error=''):

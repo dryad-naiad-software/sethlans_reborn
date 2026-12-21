@@ -4,8 +4,9 @@
 """
 Integration tests: ``POST .../priority/`` on jobs, animations and tiled jobs (PR-6).
 
-Admin session only; a parent sets its own row and every child, DONE ones
-included; a job that belongs to a parent is 409 naming the parent; a
+Open to persons (an admin, or a user with an approved account; a user's limits are in
+tests/integration/manager/accounts); a worker token and a login with no account are refused; a parent sets
+its own row and every child, DONE ones included; a job that belongs to a parent is 409 naming the parent; a
 standalone job changes; an unknown id is 404.
 """
 
@@ -29,7 +30,7 @@ def _make(admin_client, base, body):
 class TestWho:
 
     def test_non_admin_session_is_403(self, admin_client, asset):
-        """PR-6: only an admin may change a priority."""
+        """PR-6: a login with no account is not a person and is refused."""
         job_id = _make(admin_client, JOBS, job_payload(asset))
         resp = non_admin_client().post(priority_url(JOBS, job_id), {'priority': 3}, format='json')
         assert resp.status_code == 403

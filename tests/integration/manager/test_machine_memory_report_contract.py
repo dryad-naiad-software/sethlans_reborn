@@ -133,7 +133,7 @@ class TestWorkerBodyAgainstEndpoint:
         assert (body['spilled'], body['spill_cause'], body['shared_peak_mb']) == (True, 'self', 2100)
         accepted(client, job, body, result='does_not_fit')
         assert state(record)[:2] == ('does_not_fit', 'spill')
-        assert warnings_of(submission) == [spill_text(worker.hostname, job.name)]
+        assert warnings_of(submission) == [spill_text(job.name)]
 
     def test_unknown_driver_and_no_counters_send_nulls(self, piece):
         submission, job, record, _worker, client = piece

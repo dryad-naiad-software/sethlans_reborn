@@ -71,7 +71,7 @@ def _jobs(submission):
 
 
 def _text(host):
-    return stop_text(CARD, TOTAL, host, 8102, PIECE_SIZE)
+    return stop_text(TOTAL, 8102, PIECE_SIZE)
 
 
 def _rerender(admin_client, submission, index=1):

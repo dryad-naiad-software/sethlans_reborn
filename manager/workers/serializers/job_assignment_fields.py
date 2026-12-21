@@ -5,7 +5,8 @@
 Fields of a job's assignment, kept out of ``serializers/jobs.py`` (size limit).
 
 * :class:`PriorityField` (PR-2): a create body may carry ``priority``
-  (0 Low, 1 Normal, 2 High, 3 Urgent), as a real JSON integer only.  The
+  (0 Low, 1 Normal, 2 High, 3 Urgent), as a real JSON integer only; a user who is not an admin may
+  send Low or Normal only (UR-DO-3).  The
   sequence submission create serializer uses it directly.
 * :class:`PriorityFieldsMixin`: declares it and ignores it on an update
   (even an invalid value), so a PATCH of ``priority`` changes nothing; it
@@ -17,12 +18,17 @@ Fields of a job's assignment, kept out of ``serializers/jobs.py`` (size limit).
   ``FIELD_NAMES`` is what ``JobSerializer.Meta.fields`` adds.
 """
 
+from django.core.exceptions import ImproperlyConfigured
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
+from .. import roles
 from ..constants import JobPriority
 from ..models import JobStatus
 from ..renderers.unreal_routing import is_worker_request
+from .machine_facts import INTERNAL_CONTEXT
+
+ADMIN_ONLY_PRIORITY = "Only an admin can set High or Urgent priority."
 
 PRIORITY_HELP = (
     "Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create "
@@ -41,7 +47,14 @@ class PriorityField(serializers.ChoiceField):
     def to_internal_value(self, data):
         if isinstance(data, bool) or not isinstance(data, int):
             self.fail('invalid_choice', input=data)
-        return super().to_internal_value(data)
+        value = super().to_internal_value(data)
+        request = self.context.get('request')
+        if request is None and self.context.get(INTERNAL_CONTEXT) is not True:
+            raise ImproperlyConfigured('PriorityField needs the request in the serializer context.')
+        user = getattr(request, 'user', None)
+        if value > JobPriority.NORMAL and roles.is_person(user) and not roles.is_admin(user):
+            raise serializers.ValidationError(ADMIN_ONLY_PRIORITY)  # UR-DO-3: a user sends Low or Normal only
+        return value
 
 
 class PriorityFieldsMixin(serializers.Serializer):

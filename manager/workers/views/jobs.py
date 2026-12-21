@@ -39,7 +39,7 @@ from .priority_actions import PriorityActionsMixin
 logger = logging.getLogger(__name__)
 
 # UR-DO-1: what a person does with their own jobs; PUT, PATCH and the rest stay admin-only.
-PERSON_ACTIONS = ('create', 'destroy', 'cancel', 'requeue', 'pause', 'unpause')
+PERSON_ACTIONS = ('create', 'destroy', 'cancel', 'requeue', 'pause', 'unpause', 'set_priority')
 
 
 @extend_schema_view(
@@ -241,6 +241,7 @@ class JobViewSet(
             with transaction.atomic():
                 job = Job.objects.select_for_update().get(pk=pk)
                 self.recheck_visible(job)
+                self.require_unreal_job(job)
                 refusal = pilot_requeue_refusal(job)
                 if refusal is not None:
                     return Response({"error": refusal}, status=status.HTTP_409_CONFLICT)

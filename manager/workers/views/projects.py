@@ -18,6 +18,7 @@ from ..parent_dispatch import dispatch_parents
 from ..parent_status import take_write_lock
 from ..ownership import OwnedQuerysetMixin, still_visible
 from ..permissions import IsPerson
+from ..unreal_gate import require_unreal_for
 from ..renderers import get_strategy
 from ..renderers.unreal_project_measurement import project_annotations
 from ..serializers.unreal_measurement import ProjectDetailSerializer
@@ -99,9 +100,15 @@ class ProjectViewSet(
 
     def perform_create(self, serializer):
         """Lock the caller's user row, check it is still an active person, then insert owned by it (UR-OW-1)."""
+        require_unreal_for(self.request, serializer.validated_data.get('renderer'))  # UR-DO-4
         self.check_client_create(serializer)
         with transaction.atomic():
             serializer.save(owner=lock_active_person(self.request.user))
+
+    def perform_update(self, serializer):
+        """UR-DO-4: changing an Unreal project needs the Unreal tick."""
+        require_unreal_for(self.request, serializer.instance.renderer)
+        super().perform_update(serializer)
 
     def destroy(self, request, *args, **kwargs):
         """VO-DEL-2: 204, 404 when the project is gone, 409 ``{"error": ...}`` while it is busy."""

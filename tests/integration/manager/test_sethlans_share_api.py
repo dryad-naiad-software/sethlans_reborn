@@ -52,13 +52,14 @@ class TestPermissions:
         assert resp.status_code == 403
         assert _stored() == ''
 
-    def test_get_for_admin_and_users_not_workers(self, admin_client, user_client, worker_with_token):
+    def test_get_for_admins_not_for_workers_or_plain_users(self, admin_client, user_client, worker_with_token):
+        """An admin reads it; a worker and a user without the Unreal tick (UR-DO-4; ``user_client`` has no account) do not."""
         set_share(CANONICAL)
         _worker, worker_client = worker_with_token
-        for client in (admin_client, user_client):
-            resp = client.get(URL)
-            assert resp.status_code == 200
-            assert resp.data == {'sethlans_share': CANONICAL}
+        resp = admin_client.get(URL)
+        assert resp.status_code == 200
+        assert resp.data == {'sethlans_share': CANONICAL}
+        assert user_client.get(URL).status_code == 403
         assert worker_client.get(URL).status_code == 403
         assert APIClient().get(URL).status_code == 401  # #454: no session
 

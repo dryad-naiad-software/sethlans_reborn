@@ -12,6 +12,7 @@ from ..models import (
     SupportedBlenderVersion,
 )
 from ..constants import PILLOW_COMPATIBLE_FORMATS, RenderSettings, TilingConfiguration
+from ..job_cap import animation_job_count, check_job_cap
 from ..ownership import OwnedRelatedField
 from .projects import ProjectSerializer
 from .assets import JobAssetSerializer
@@ -184,6 +185,7 @@ class AnimationSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
             except DjangoValidationError as e:
                 raise serializers.ValidationError(e.message_dict)
             _validate_tiled_animation(instance)
+            check_job_cap(animation_job_count(instance))  # UR-DO-5
 
         return data
 

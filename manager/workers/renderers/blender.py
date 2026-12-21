@@ -20,6 +20,7 @@ from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 
 from ..constants import AssetSourceType, CyclesFeatureSet, RenderEngine, RenderSettings, Renderer
+from .. import roles
 from ..models import JobStatus, SupportedBlenderVersion
 from .base import RendererStrategy
 from .blender_tail import tail_exclusion_q
@@ -208,6 +209,8 @@ class BlenderStrategy(RendererStrategy):
         names = [row.worker_name for row in sorted(job.failures.all(), key=lambda row: (row.failed_at, row.pk))]
         if not names:
             return None
+        if request is not None and not roles.sees_machines(getattr(request, 'user', None)):  # UR-OW-7: no names
+            return f"Retry {len(names)} of {MAX_RETRIES}: waiting for another machine."
         return f"Retry {len(names)} of {MAX_RETRIES}: waiting for a machine other than {join_names(names)}."
 
     def describe_asset(self, asset):

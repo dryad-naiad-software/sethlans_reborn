@@ -5,8 +5,9 @@
 The Unreal plugin downloads (UP-MGR-7, UP-MGR-8).
 
 ``GET /api/unreal-plugin/`` lists every supported engine series and platform and whether its zip is ready;
-``GET /api/unreal-plugin/<series>/<os>/`` serves one zip. Session auth, ``IsAdminNotWorker``, as the Blender
-add-on download. The zip is assembled from the shipped plugin source and a pinned prebuilt build, once per
+``GET /api/unreal-plugin/<series>/<os>/`` serves one zip. Session auth, any person (``IsPerson``; the zip
+needs the Unreal tick), as the Blender add-on download. The zip is assembled from the shipped plugin source
+and a pinned prebuilt build, once per
 series and platform (``shared.unreal_plugin_build.cache``), into the manager's data folder, and streamed from
 there. A plugin version that is not plain ``MAJOR.MINOR.PATCH`` is a 503 on both views.
 """
@@ -26,9 +27,10 @@ from shared.blender_addon_build import AddonVersionInvalid, check_version
 from shared.unreal_plugin_build import PLATFORMS, cache, readiness
 from shared.version import get_version
 
-from ..permissions import IsAdminNotWorker
+from ..permissions import IsPerson
 from ..serializers.client_tokens import DetailSerializer
 from ..session_auth import BrowserSessionAuthentication
+from ..unreal_gate import require_unreal
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +47,7 @@ class JsonAnswersNegotiation(DefaultContentNegotiation):
 
 class UnrealPluginBase(APIView):
     authentication_classes = [BrowserSessionAuthentication]
-    permission_classes = [IsAdminNotWorker]
+    permission_classes = [IsPerson]
     renderer_classes = [JSONRenderer]
     content_negotiation_class = JsonAnswersNegotiation
 
@@ -111,6 +113,7 @@ class UnrealPluginDownloadView(UnrealPluginBase):
         description="Download the Unreal plugin zip for an engine series and operating system.",
     )
     def get(self, request, series, os):
+        require_unreal(request)  # UR-DO-4: the plugin is for people an admin has allowed to send Unreal work
         version = self._version()
         if version is None:
             return _unknown_version()

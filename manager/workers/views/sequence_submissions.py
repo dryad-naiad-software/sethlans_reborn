@@ -32,7 +32,7 @@ from ..client_token_scope import ClientTokenScopeMixin
 from ..constants import UnrealKind
 from ..constants_sequence import ShotStatus
 from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
-from ..permissions import IsAdmin
+from ..permissions import IsPerson
 from ..serializers.sequence_submission import (
     CREATE_KEYS, SequenceSubmissionCreateSerializer, SequenceSubmissionDetailSerializer,
     SequenceSubmissionSerializer,
@@ -40,6 +40,7 @@ from ..serializers.sequence_submission import (
 from ..services.sequence_routing import routing_context, routing_job_annotation
 from ..services.sequence_submit import create_submission
 from ..strict_json import unknown_keys
+from ..unreal_gate import require_unreal
 from .sequence_control import SequenceControlMixin
 from .priority_actions import PriorityActionsMixin
 from .sequence_downloads import SequenceDownloadsMixin
@@ -82,11 +83,12 @@ class SequenceSubmissionViewSet(
     ClientTokenScopeMixin, OwnedQuerysetMixin, PriorityActionsMixin, SequenceControlMixin, SequenceDownloadsMixin,
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet,
 ):
-    """Versions of Unreal sequence renders (admin only)."""
+    """Versions of Unreal sequence renders: a person reads their own; sending and changing need the Unreal tick (UR-DO-4)."""
 
     queryset = SequenceSubmission.objects.all()
     serializer_class = SequenceSubmissionSerializer
-    permission_classes = [IsAdmin]
+    permission_classes = [IsPerson]
+    priority_requires_unreal = True
     priority_child_field = 'sequence_submission_id'
     priority_locks_project = True
     filter_backends = [OwnedFilterBackend]
@@ -139,13 +141,14 @@ class SequenceSubmissionViewSet(
         through ``get_queryset()`` finds the new row: the mixin filters lists
         only.
         """
+        require_unreal(request)
         self.check_client_keys(request)
         unknown = unknown_keys(request.data, CREATE_KEYS)
         if unknown:
             return Response({'detail': f"Unknown keys: {', '.join(unknown)}."}, status=status.HTTP_400_BAD_REQUEST)
         body = SequenceSubmissionCreateSerializer(data=request.data, context=self.get_serializer_context())
         body.is_valid(raise_exception=True)
-        submission = create_submission(body.validated_data)
+        submission = create_submission(body.validated_data, request.user)
         created = self.get_queryset().prefetch_related('shots').get(pk=submission.pk)
         data = SequenceSubmissionDetailSerializer(created, context=self._with_routing([created])).data
         return Response(data, status=status.HTTP_201_CREATED)

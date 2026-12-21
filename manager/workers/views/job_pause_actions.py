@@ -80,6 +80,7 @@ class JobPauseActionsMixin:
             with transaction.atomic():
                 job = Job.objects.select_for_update().get(pk=pk)
                 self.recheck_visible(job)
+                self.require_unreal_job(job)
                 if not job.is_paused:
                     return Response(
                         {"error": "Job is not paused."},

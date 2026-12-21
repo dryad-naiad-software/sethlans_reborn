@@ -6,7 +6,7 @@ import pytest
 from tests.integration.manager.scene_helpers import scene_roots  # noqa: F401  (fixture of ``world``)
 from workers.services import login_limits
 
-from .scope_helpers import world  # noqa: F401  (fixture)
+from .scope_helpers import unreal_scene, world  # noqa: F401  (fixtures)
 
 
 @pytest.fixture(autouse=True)
