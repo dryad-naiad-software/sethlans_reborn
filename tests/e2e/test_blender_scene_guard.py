@@ -43,6 +43,8 @@ import pytest
 from sethlans_worker_agent import blender_failure, config, job_output, scene_guard_script, scene_precheck
 from sethlans_worker_agent.platform_utils import get_executable_path_for_blender
 from sethlans_worker_agent.render_script import generate_render_config_script
+from sethlans_worker_agent.utils import file_operations
+from shared.blender_sources import current_platform_id
 from tests.e2e import blender_cache
 from tools.blender_addon_probe import blender_run
 
@@ -64,11 +66,15 @@ FAILS = {
 
 
 def _unpacked_cached_blender(root):
-    archives = sorted(blender_cache.CACHE_DIR.glob("*/blender-*-windows-x64.zip" if os.name == "nt" else "*/blender-*"))
+    """The suite's cached build for this platform, installed with the worker's own extraction (zip, tar.xz, dmg)."""
+    platform_id = current_platform_id()
+    archives = sorted(blender_cache.CACHE_DIR.glob(f"*/blender-*-{platform_id}.*")) if platform_id else []
+    archives = [path for path in archives if not path.name.endswith(".part")]
     if not archives:
         pytest.skip("no Blender: set SETHLANS_TEST_BLENDER or run the e2e suite once to fill its cache")
-    shutil.unpack_archive(archives[-1], root)
-    return Path(get_executable_path_for_blender(root, archives[-1].name.rsplit(".", 1)[0].removesuffix(".tar")))
+    root.mkdir(parents=True, exist_ok=True)
+    installed = file_operations.extract_archive(str(archives[-1]), str(root))
+    return Path(get_executable_path_for_blender(root, os.path.basename(installed)))
 
 
 @pytest.fixture(scope="module")
