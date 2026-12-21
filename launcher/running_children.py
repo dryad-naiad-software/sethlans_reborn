@@ -38,8 +38,8 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from launcher import (caddy_wiring, cascade, components, front_door, health_probe, setup_state, supervision,
-                      waitress_ready)
+from launcher import (caddy_wiring, cascade, components, front_door, health_probe, running_stopping, setup_state,
+                      supervision, waitress_ready)
 from launcher import component_state as cs
 from launcher import loop_decisions as ld
 from launcher import restart_policy as rp
@@ -50,7 +50,6 @@ logger = logging.getLogger(__name__)
 
 PROCESSES = (rp.MANAGER, rp.WORKER)
 FAILED_FALLBACK = "Sethlans stopped"
-SURVIVOR_LOG_SECONDS = 60.0
 
 
 def _proc(ctx: LoopContext, name: str):
@@ -113,23 +112,6 @@ def _ended(ctx: LoopContext, name: str, code: Optional[int], now: float) -> None
     ctx.states.enter(name, cs.target_for(decision, now, why, name))
 
 
-def _gone(ctx: LoopContext, name: str) -> None:
-    setattr(ctx, name, None)
-    if name == rp.MANAGER:
-        supervision.stop_broadcaster(ctx.params_dir)
-    ctx.states.finish_stop(name)
-
-
-def _kill(ctx: LoopContext, name: str, proc, now: float) -> None:
-    comp = ctx.states.get(name)
-    comp.killed, comp.warned_at = True, now
-    logger.warning("The %s did not stop in time; killing it", name)
-    try:
-        proc.kill()
-    except OSError as exc:
-        logger.warning("kill() on the %s failed: %s", name, exc)
-
-
 # --- one component ---------------------------------------------------------------------
 
 
@@ -142,8 +124,28 @@ def _listening(ctx: LoopContext, name: str) -> bool:
     return proc is not None and waitress_ready.listener_is_ours(proc.pid, caddy_wiring.loopback_ports()[1])
 
 
+def _bad_worker_port(ctx: LoopContext, name: str, now: float, exc: ValueError) -> None:
+    """A worker port setting that is not a port number is the worker's failure only (#550); the
+    manager keeps running. The reason names the setting and its value."""
+    why = f"The worker could not start: {exc}"
+    logger.warning("%s", why)
+    proc = _proc(ctx, name)
+    target = _unexpected_target(ctx, name, now, why)
+    if proc is None:
+        ctx.states.enter(name, target)
+    else:
+        _begin_stop(ctx, name, now, target)
+
+
 def _probe(ctx: LoopContext, name: str, now: float) -> None:
-    if _listening(ctx, name) and health_probe.probe_health_once(health_url(name)):
+    try:
+        url = health_url(name)
+    except ValueError as exc:  # the worker page's port setting (#550); the manager's path is unchanged
+        if name != rp.WORKER:
+            raise
+        _bad_worker_port(ctx, name, now, exc)
+        return
+    if _listening(ctx, name) and health_probe.probe_health_once(url):
         ctx.states.mark_alive(name)
         logger.info("The %s is up", name)
     elif now >= ctx.states.get(name).deadline:
@@ -176,18 +178,7 @@ def _service(ctx: LoopContext, name: str, now: float) -> None:
         if not _reap_one(ctx, name, now) and comp.state == cs.STARTING:
             _probe(ctx, name, now)
     elif comp.state == cs.STOPPING:
-        _stopping(ctx, name, _proc(ctx, name), now)
-
-
-def _stopping(ctx: LoopContext, name: str, proc, now: float) -> None:
-    comp = ctx.states.get(name)
-    if proc is None or proc.poll() is not None:
-        _gone(ctx, name)
-    elif now >= comp.kill_at and not comp.killed:
-        _kill(ctx, name, proc, now)
-    elif comp.killed and now - comp.warned_at >= SURVIVOR_LOG_SECONDS:  # never silent
-        comp.warned_at = now
-        logger.error("The %s (pid %s) is still running after kill()", name, proc.pid)
+        running_stopping.stopping(ctx, name, _proc(ctx, name), now)
 
 
 def _spawn(ctx: LoopContext, name: str, now: float) -> None:
@@ -199,6 +190,11 @@ def _spawn(ctx: LoopContext, name: str, now: float) -> None:
             supervision.stop_broadcaster(ctx.params_dir)  # the new manager writes its params again
             ctx.manager = components.start_manager(ctx.manager_log)
         else:
+            try:
+                worker_health_port()  # a bad port setting is the worker's failure, not a spawn (#550)
+            except ValueError as exc:
+                _bad_worker_port(ctx, name, now, exc)
+                return
             ctx.worker = components.start_worker(ctx.worker_log)
     except Exception:  # noqa: BLE001 - a spawn error is an unexpected stop (FR-CR-3)
         logger.exception("Could not start the %s", name)
