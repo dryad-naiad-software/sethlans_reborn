@@ -185,7 +185,9 @@ class JobRendererFieldsMixin(serializers.Serializer):
             self.instance.renderer if self.instance is not None
             else asset.project.renderer
         )
-        return resolve_strategy(renderer).validate_job(data, asset, self.instance)
+        request = self.context.get('request')
+        by_worker = request is not None and is_worker_request(request)
+        return resolve_strategy(renderer).validate_job(data, asset, self.instance, by_worker=by_worker)
 
     def create(self, validated_data):
         """Insert the job with the project locked first, then the hook (FR-PM-10)."""

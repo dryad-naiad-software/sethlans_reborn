@@ -56,6 +56,11 @@ NOT_FAILED = "Only a scene whose read failed can be read again."
 CHOOSE_FIRST = "Choose the .blend inside the zip first."
 UPLOAD_AGAIN = "Upload the scene again."
 NEGATIVE_FRAME = "Blender frames below 0 are not supported."
+# #551: a standalone Blender job renders one frame.
+FRAME_RANGE = (
+    "A Blender job renders a single frame: end_frame must equal start_frame. "
+    "Use animations/ to render a range (one job per frame)."
+)
 
 
 def needs_newer_message(min_blender, version):
