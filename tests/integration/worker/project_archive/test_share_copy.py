@@ -123,6 +123,12 @@ def test_source_changed_during_copy(tmp_path):
 
 
 def test_stall_returns_promptly_and_part_removed_later(tmp_path):
+    """The stall returns at once; the blocked read's thread removes its own part later (#570).
+
+    The stall clock starts before the copy thread does, so on a slow machine the stall can be raised before
+    the thread has created its part. The part exists once the blocked read has been entered, so the test waits
+    for that, not for a moment relative to the stall.
+    """
     source = tmp_path / 'a.zip'
     source.write_bytes(b'q' * 64)
     cache = h.make_cache(tmp_path)
@@ -132,6 +138,7 @@ def test_stall_returns_promptly_and_part_removed_later(tmp_path):
         _copy(cache, source, '0' * 64, stall_seconds=0.3, opener=lambda p: reader)
     assert time.monotonic() - started < 3.0
     assert cache.ledger.in_flight_reserved == 0
+    assert reader.entered.wait(10)  # the copy thread created its part, then blocked reading
     assert len(list(cache.layout.downloads.iterdir())) == 1  # the blocked read still owns it
     reader.release.set()
     assert _wait_for(lambda: list(cache.layout.downloads.iterdir()) == [])
