@@ -24,7 +24,7 @@ from .client_token_helpers import (
 )
 from .scene_helpers import STUB_BLEND
 
-pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('fresh_client_limiters')]
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('fresh_client_limiters', 'behind_caddy')]
 
 
 def _revoke(row):

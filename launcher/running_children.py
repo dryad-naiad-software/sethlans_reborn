@@ -13,11 +13,11 @@ The running loop's children, one pass at a time (FR-CR-3, FR-CR-4, FR-CR-5, FR-C
   (its params deleted);
 * a ``STARTING`` child is probed once (the manager on its Waitress public
   port over loopback, not through the front door; the worker on its page);
-  up means ``ALIVE``; at the deadline it is stopped and counts as an
-  unexpected stop;
+  up means ``ALIVE`` (the manager: once its own process holds the listener, #420);
+  at the deadline it is stopped and counts as an unexpected stop;
 * a ``STOPPING`` child that is gone takes its next state; one that is
   still there is killed once ``kill_at`` passed;
-* the front door (Caddy) is restarted when its supervisor gave up (``front_door``);
+* the front door (Caddy) runs only while the manager is ``ALIVE``, also after exit 12 (``front_door``);
 * a ``PENDING`` start that is due spawns the process, unless a quit is
   pending (the quit target is read again just before the spawn) or no
   start may happen (the manager ended with 12, see below). A spawn error
@@ -38,7 +38,8 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from launcher import caddy_wiring, cascade, components, front_door, health_probe, setup_state, supervision
+from launcher import (caddy_wiring, cascade, components, front_door, health_probe, setup_state, supervision,
+                      waitress_ready)
 from launcher import component_state as cs
 from launcher import loop_decisions as ld
 from launcher import restart_policy as rp
@@ -132,8 +133,17 @@ def _kill(ctx: LoopContext, name: str, proc, now: float) -> None:
 # --- one component ---------------------------------------------------------------------
 
 
+def _listening(ctx: LoopContext, name: str) -> bool:
+    """One non-blocking check that the manager's own listener is on its public port (issue #420);
+    the worker has none."""
+    if name != rp.MANAGER:
+        return True
+    proc = _proc(ctx, name)
+    return proc is not None and waitress_ready.listener_is_ours(proc.pid, caddy_wiring.loopback_ports()[1])
+
+
 def _probe(ctx: LoopContext, name: str, now: float) -> None:
-    if health_probe.probe_health_once(health_url(name)):
+    if _listening(ctx, name) and health_probe.probe_health_once(health_url(name)):
         ctx.states.mark_alive(name)
         logger.info("The %s is up", name)
     elif now >= ctx.states.get(name).deadline:
@@ -272,6 +282,7 @@ def step(ctx: LoopContext) -> Optional[ld.Decision]:
             _service(ctx, name, now)
     decision = None
     if states.setup_reason is not None:
+        front_door.step(ctx, now)  # the manager is gone: no Caddy while the worker finishes stopping (#420)
         decision = _after_manager_exit_12(ctx, now)
     else:
         front_door.step(ctx, now)

@@ -16,8 +16,12 @@ The manager's front door (its Caddy) while ``RUNNING`` (FR-CR-6, FR-CR-8, #540).
   ``start_or_retarget`` (builds a fresh one; the old Caddy has given up, so this does not wait, and
   ``stop_caddy(timeout=1.0)`` guards an unforeseen live one). A start error counts as a stop; a start that does
   not raise makes it ``ALIVE``.
-* While the manager is ``PAUSED``, ``NOT_RESTARTABLE`` or ``STOPPED`` nothing happens here, and
-  nothing starts while a quit is pending (read again just before the start).
+* Caddy runs only while the manager is ``ALIVE`` (issue #420): in any other state of the manager
+  (``STARTING``, ``PENDING``, ``STOPPING``, ``PAUSED``, ``NOT_RESTARTABLE``, ``STOPPED``) Caddy is stopped
+  and a front door that was ``ALIVE`` waits as ``PENDING`` due now (not a counted stop); once the manager
+  is ``ALIVE`` again (it answered from its own listener) that start is due and Caddy starts. So a program
+  that took the manager's port while it restarts never gets what Caddy forwards. Nothing starts while a
+  quit is pending (read again just before the start).
 
 The manager is probed directly on its Waitress port (``running_children.health_url``), never
 through the front door, so a front door that is not ``ALIVE`` does not change the manager's
@@ -35,8 +39,6 @@ from launcher.loop_context import LoopContext
 
 logger = logging.getLogger(__name__)
 
-# While the manager is in one of these, the front door is left alone (FR-CR-6).
-MANAGER_NOT_RUNNING = frozenset({cs.PAUSED, cs.NOT_RESTARTABLE, cs.STOPPED})
 CADDY_STARTS_PER_STOP = 4  # the supervisor's first start plus its 3 internal retries
 RESTART_STOP_SECONDS = 1.0  # the old Caddy has given up and is gone; this guards an unforeseen live one
 QUIT_STOP_SECONDS = 2.0  # Quit Manager: Caddy has no grace period, an open download must not hold it
@@ -75,10 +77,21 @@ def _start(ctx: LoopContext, now: float) -> None:
     logger.info("The front door started again")
 
 
+def _hold(ctx: LoopContext, comp, now: float) -> None:
+    """The manager is not ``ALIVE``: no Caddy now. A front door that was ``ALIVE`` waits, uncounted."""
+    if supervision.get_caddy_supervisor() is not None:
+        caddy_wiring.stop_caddy(timeout=RESTART_STOP_SECONDS)
+    if comp.state == cs.ALIVE:
+        ctx.states.enter(rp.FRONT_DOOR, cs.Target(cs.PENDING, due=now))
+
+
 def step(ctx: LoopContext, now: float) -> None:
     """One pass over the front door (module doc)."""
     comp = ctx.states.get(rp.FRONT_DOOR)
-    if comp is None or ctx.states.get(rp.MANAGER).state in MANAGER_NOT_RUNNING:
+    if comp is None:
+        return
+    if ctx.states.get(rp.MANAGER).state != cs.ALIVE:
+        _hold(ctx, comp, now)
         return
     problem = _problem() if comp.state == cs.ALIVE else None
     if problem == "missing":

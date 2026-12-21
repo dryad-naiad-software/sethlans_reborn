@@ -237,3 +237,11 @@ def test_dockerignore_excludes_the_source_data_folders(ignore_file):
     """Review D-M6: scenes (up to 10 GiB), upload temp files and cached Blender builds stay out of images."""
     lines = {line.strip() for line in _text(ignore_file).splitlines()}
     assert {"manager/scenes/", "manager/upload-tmp/", "manager/blender/"} <= lines
+
+
+def test_caddyfile_sets_the_proxy_secret_header_and_trusts_no_proxy():
+    """#420: header_up replaces a client's copy of the secret header; the runtime placeholder keeps the
+    value out of Caddy's autosave; with no trusted_proxies Caddy sends one X-Forwarded-For entry."""
+    text = _text(CADDYFILE)
+    assert text.count('header_up X-Sethlans-Proxy-Secret "{env.SETHLANS_PROXY_SECRET}"') == 1
+    assert "trusted_proxies" not in text

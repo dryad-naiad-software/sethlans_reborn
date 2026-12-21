@@ -39,7 +39,7 @@ from typing import Optional
 
 from launcher import supervision
 from launcher.setup_helpers import CADDY_LOOPBACK_PORT
-from shared import frozen_paths, settings_file
+from shared import frozen_paths, proxy_trust, settings_file
 from shared.public_port import manager_public_port
 
 logger = logging.getLogger(__name__)
@@ -121,6 +121,7 @@ def running_public_port() -> Optional[int]:
 
 
 def _template_kwargs(public_port: int) -> dict:
+    proxy_trust.ensure_secret()  # Caddy and the manager both inherit it (issue #420)
     cert_path, key_path = ensure_manager_tls_cert()
     loopback, waitress_public, waitress_internal = loopback_ports()
     return {

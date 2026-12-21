@@ -40,6 +40,11 @@ def main_env(monkeypatch):
     supervise = MagicMock(return_value=0)
     monkeypatch.setattr(ce, "supervise", supervise)
     monkeypatch.setattr(ce, "ContainerBroadcaster", MagicMock())
+    monkeypatch.setattr(ce, "get_config_file_path", lambda: None)
+    monkeypatch.setattr(ce, "get_waitress_public_port", lambda _ini: 8090)
+    listening = MagicMock(return_value=True)
+    monkeypatch.setattr(ce.waitress_ready, "wait_until_listening", listening)
+    monkeypatch.setenv(ce.proxy_trust.SECRET_ENV, "a-secret")
     return caddy, spawn, supervise
 
 
@@ -82,12 +87,38 @@ def test_main_config_error_exits_2_without_starting(main_env, monkeypatch, error
     spawn.assert_not_called()
 
 
-def test_main_caddy_start_failure_exits_1_without_manager(main_env):
-    caddy, spawn, _ = main_env
+def test_main_caddy_start_failure_exits_1_and_stops_the_manager(main_env):
+    caddy, spawn, supervise = main_env
     caddy.start.side_effect = RuntimeError("Caddy binary not found")
 
     assert ce.main([], stop=ce.StopFlag()) == 1
-    spawn.assert_not_called()
+    caddy.stop.assert_called_once()
+    supervise.assert_not_called()
+
+
+def test_main_caddy_starts_only_after_the_manager_listens(main_env):
+    """#420: Caddy never starts before the manager's own listener is the manager's own process (no time limit)."""
+    caddy, spawn, supervise = main_env
+    order = []
+    manager = MagicMock()
+    spawn.side_effect = lambda _a: order.append("manager") or manager
+    ce.waitress_ready.wait_until_listening.side_effect = lambda *a, **k: order.append("listening") or True
+    caddy.start.side_effect = lambda: order.append("caddy")
+
+    assert ce.main([], stop=ce.StopFlag()) == 0
+    assert order == ["manager", "listening", "caddy"]
+    assert ce.waitress_ready.wait_until_listening.call_args.args[:3] == (8090, manager, None)  # no limit
+
+
+def test_main_a_manager_that_never_listens_never_gets_caddy(main_env):
+    """#420: a manager that ended before it listened (its port taken) is stopped; Caddy never starts."""
+    caddy, spawn, supervise = main_env
+    ce.waitress_ready.wait_until_listening.return_value = False
+
+    assert ce.main([], stop=ce.StopFlag()) == 1
+    caddy.start.assert_not_called()
+    supervise.assert_not_called()
+    caddy.stop.assert_called_once()
 
 
 def test_main_stop_signal_during_startup_skips_manager(main_env, monkeypatch):
@@ -96,15 +127,15 @@ def test_main_stop_signal_during_startup_skips_manager(main_env, monkeypatch):
 
     assert ce.main([], stop=ce.StopFlag()) == 0
     spawn.assert_not_called()
-    caddy.stop.assert_called_once()
+    caddy.start.assert_not_called()
 
 
-def test_main_manager_spawn_failure_stops_caddy(main_env):
+def test_main_manager_spawn_failure_never_starts_caddy(main_env):
     caddy, spawn, _ = main_env
     spawn.side_effect = OSError("no python")
 
     assert ce.main([], stop=ce.StopFlag()) == 1
-    caddy.stop.assert_called_once()
+    caddy.start.assert_not_called()
 
 
 @pytest.mark.parametrize("code", [2, 3])
@@ -129,7 +160,7 @@ def test_main_checks_data_dir_before_caddy_and_manager(main_env, monkeypatch):
     spawn.side_effect = lambda _a: order.append("manager") or MagicMock()
 
     assert ce.main([], stop=ce.StopFlag()) == 0
-    assert order == ["data dir", "caddy", "manager"]
+    assert order == ["data dir", "manager", "caddy"]
 
 
 # -- no setup-complete marker step (issue #304) ------------------------------
@@ -154,3 +185,13 @@ def test_container_setup_marker_module_is_gone():
     import importlib.util
 
     assert importlib.util.find_spec("launcher.container_setup_marker") is None
+
+
+def test_main_ignores_an_operator_supplied_proxy_secret(main_env):
+    """#420: ``docker run -e SETHLANS_PROXY_SECRET=...`` is never used: the manager and Caddy get a fresh one."""
+    _caddy, spawn, _ = main_env
+    seen = []
+    spawn.side_effect = lambda _a: seen.append(ce.proxy_trust.configured_secret()) or MagicMock()
+
+    assert ce.main([], stop=ce.StopFlag()) == 0
+    assert seen[0] and seen[0] != "a-secret"

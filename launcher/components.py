@@ -49,7 +49,7 @@ from typing import BinaryIO, Mapping, Optional, Sequence
 from launcher.child_env import TRAY_SECRET_ENV, child_env
 from launcher.component_paths import find_component_exe, popen_kwargs_for_component
 from launcher.setup_state import clean_reason
-from shared import owner_only_acl
+from shared import owner_only_acl, proxy_trust
 from shared.frozen_paths import is_frozen
 from shared.settings_file_io import SettingsPermissionError, ensure_owner_only_dir
 
@@ -138,9 +138,11 @@ def start_unattended_setup(answers: Path, setup_env: Mapping[str, str], stderr_p
 
 def start_manager(stderr_path: Path) -> subprocess.Popen:
     """``run_manager``, its stderr in ``stderr_path`` for :func:`failure_reason`."""
-    return start_component(
-        "manager", extra_env={CONSOLE_LOG_LEVEL_ENV: MANAGER_CONSOLE_LOG_LEVEL}, stderr_path=stderr_path,
-    )
+    extra = {CONSOLE_LOG_LEVEL_ENV: MANAGER_CONSOLE_LOG_LEVEL}
+    secret = proxy_trust.configured_secret()
+    if secret:  # only the manager and Caddy get it (issue #420)
+        extra[proxy_trust.SECRET_ENV] = secret
+    return start_component("manager", extra_env=extra, stderr_path=stderr_path)
 
 
 def start_worker(stderr_path: Path) -> subprocess.Popen:

@@ -6,9 +6,10 @@ The ``STARTING`` state and the entry into ``RUNNING`` (FR-LN-1, -2, -6).
 
 :func:`start_mode` starts what the finished mode runs:
 
-* ``manager`` and ``manager_worker``: Caddy on ``[server] port``
-  (restarted only when its Caddyfile changes), then the manager, its
-  stderr in ``logs/manager-start.log``. Its ``/api/health/`` through
+* ``manager`` and ``manager_worker``: Caddy stops, then the manager starts, its
+  stderr in ``logs/manager-start.log``; Caddy starts on ``[server] port`` only
+  once the manager's own process tree holds the listener on its public app port
+  (``launcher.waitress_ready``, issue #420; nothing is sent to the port). Its ``/api/health/`` through
   Caddy is waited for up to :data:`HEALTH_TIMEOUT` while it lives. In
   ``manager_worker`` the worker starts only once the manager answers (it
   needs the local worker's token the manager writes, FR-FS-3).
@@ -41,18 +42,21 @@ exit code says a restart cannot help), nothing else is pending.
 from __future__ import annotations
 
 import logging
+import time
 from typing import Optional
 
 from launcher import (browser_launch, caddy_wiring, cascade, components, health_probe, login_control, setup_state,
-                      supervision)
+                      supervision, waitress_ready)
 from launcher import loop_decisions as ld
 from launcher.loop_context import LoopContext, end_process, local_health_url, worker_health_port
+from shared import proxy_trust
 from shared.settings_file_io import SettingsPermissionError
 from shared.topology import has_manager, has_worker
 
 logger = logging.getLogger(__name__)
 
 HEALTH_TIMEOUT = 180.0
+MIN_HEALTH_SECONDS = 10.0  # the health wait after Caddy started always gets this much
 DASHBOARD_PATH = "/"
 
 
@@ -61,10 +65,13 @@ def _not_answering(program: str) -> str:
 
 
 def _launch_manager(ctx: LoopContext) -> Optional[str]:
-    """Caddy and the manager; the reason when they could not start, else ``None``."""
+    """The manager, with Caddy stopped; the reason when it could not start, else ``None``."""
     try:
         ctx.port = caddy_wiring.configured_public_port()
-        caddy_wiring.start_or_retarget(ctx.port)
+        # Caddy starts only once this manager's own Waitress listens (issue #420): a program that
+        # took the port first never gets what Caddy forwards. So it is down until then.
+        caddy_wiring.stop_caddy()
+        proxy_trust.ensure_secret()  # the manager and Caddy both inherit it
         supervision.stop_broadcaster(ctx.params_dir)  # the new manager writes its params again
         ctx.manager = components.start_manager(ctx.manager_log)
     except SettingsPermissionError as exc:
@@ -81,18 +88,43 @@ def _launch_manager(ctx: LoopContext) -> Optional[str]:
     return None
 
 
+def _quit_aware_wait(seconds: float) -> bool:
+    """Pause; a quit asked for meanwhile raises ``QuitRequested``, as the health wait does."""
+    if supervision.wait_or_quit(seconds):
+        raise health_probe.QuitRequested()
+    return False
+
+
+def _serve_manager(ctx: LoopContext, deadline: float) -> bool:
+    """Caddy once the manager itself listens (issue #420); ``False`` when it ended or never did."""
+    if not waitress_ready.wait_until_listening(
+            caddy_wiring.loopback_ports()[1], ctx.manager, max(deadline - time.monotonic(), 0.0), _quit_aware_wait):
+        return False
+    caddy_wiring.start_or_retarget(ctx.port)
+    return True
+
+
 def _start_manager(ctx: LoopContext) -> Optional[ld.Decision]:
     """``None`` once the manager answers, else the decision for its failure."""
     reason = _launch_manager(ctx)
     code = -1
     if reason is None:
-        if health_probe.wait_for_health(local_health_url(ctx.port), ctx.manager, timeout=HEALTH_TIMEOUT):
+        deadline = time.monotonic() + HEALTH_TIMEOUT  # one budget for the listener and the health wait
+        try:
+            serving = _serve_manager(ctx, deadline)
+        except health_probe.QuitRequested:
+            raise
+        except Exception as exc:  # noqa: BLE001 - Caddy did not start: the manager is stopped below
+            logger.exception("Caddy could not start")
+            serving, reason = False, f"The manager could not start: {exc}"
+        if serving and health_probe.wait_for_health(
+                local_health_url(ctx.port), ctx.manager, timeout=max(deadline - time.monotonic(), MIN_HEALTH_SECONDS)):
             return None
         exited = ctx.manager.poll() is not None
         ended = end_process(ctx.manager, cascade.MANAGER_GRACE_SECONDS)
         code = ended if exited else -1
-        reason = (components.failure_reason(ctx.manager_log, code) if exited
-                  else _not_answering("The manager"))
+        reason = reason or (components.failure_reason(ctx.manager_log, code) if exited
+                            else _not_answering("The manager"))
     ctx.manager = None
     supervision.stop_broadcaster(ctx.params_dir)
     logger.warning("The manager did not start: %s", reason)

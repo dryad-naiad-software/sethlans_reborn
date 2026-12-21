@@ -28,7 +28,12 @@ def parts(mocker):
     mocker.patch.object(starting.caddy_wiring, "configured_public_port", return_value=PORT)
     m.caddy = mocker.patch.object(starting.caddy_wiring, "start_or_retarget",
                                   side_effect=lambda port: m.order.append("caddy"))
-    m.stop_caddy = mocker.patch.object(starting.caddy_wiring, "stop_caddy")
+    m.stop_caddy = mocker.patch.object(starting.caddy_wiring, "stop_caddy",
+                                       side_effect=lambda: m.order.append("stop_caddy"))
+    mocker.patch.object(starting.caddy_wiring, "loopback_ports", return_value=(8089, 8090, 8088))
+    mocker.patch.dict(starting.proxy_trust.os.environ, {starting.proxy_trust.SECRET_ENV: "a-secret"})
+    m.listening = mocker.patch.object(starting.waitress_ready, "wait_until_listening",
+                                      side_effect=lambda *a, **k: m.order.append("listening") or True)
     m.start_manager = mocker.patch.object(starting.components, "start_manager",
                                           side_effect=lambda log: m.order.append("manager") or m.manager)
     m.start_worker = mocker.patch.object(starting.components, "start_worker",
@@ -50,11 +55,12 @@ def test_manager_worker_starts_the_worker_after_the_manager_answers(parts, tmp_p
     nxt = starting.start_mode(ctx, "manager_worker")
 
     assert nxt == ld.Decision(ld.RUNNING, mode="manager_worker")
-    assert parts.order == ["caddy", "manager", "health:1", "worker", "health:2"]
+    assert parts.order == ["stop_caddy", "manager", "listening", "caddy", "health:1", "worker", "health:2"]
+    assert parts.listening.call_args.args[:2] == (8090, parts.manager)  # #420: the manager's own listener
     parts.start_manager.assert_called_once_with(ctx.manager_log)
     parts.start_worker.assert_called_once_with(ctx.worker_log)  # #489
     assert parts.health.call_args_list[0].args[0] == f"https://127.0.0.1:{PORT}/api/health/"
-    assert parts.health.call_args_list[0].kwargs["timeout"] == starting.HEALTH_TIMEOUT
+    assert 0 < parts.health.call_args_list[0].kwargs["timeout"] <= starting.HEALTH_TIMEOUT  # one shared budget (#420)
     assert (ctx.manager, ctx.worker, ctx.port) == (parts.manager, parts.worker, PORT)
     parts.state.write_launcher_state.assert_called_once_with(ld.STARTING)
     parts.state.delete_token.assert_called_once_with()
@@ -69,7 +75,7 @@ def test_worker_mode_stops_caddy_and_starts_only_the_worker(parts, tmp_path):
 
     parts.stop_caddy.assert_called_once()
     parts.start_manager.assert_not_called()
-    assert parts.order == ["worker", "health:2"] and ctx.port is None
+    assert parts.order == ["stop_caddy", "worker", "health:2"] and ctx.port is None
 
 
 @pytest.mark.parametrize("setup_kind, expected", [
@@ -222,3 +228,48 @@ def test_the_login_entry_is_applied_before_starting_is_written(parts, tmp_path):
 
     parts.login.assert_called_once_with(ctx)
     assert parts.order[:2] == ["login", "state"]
+
+
+def test_caddy_never_starts_when_the_manager_does_not_listen(parts, tmp_path):
+    """#420: a manager that ended before its own listener answered (its port was taken) is
+    reported, and Caddy is never started, so nothing is forwarded to whatever holds the port."""
+    parts.listening.side_effect = lambda *a, **k: parts.manager.end(1) or False
+    ctx = make_ctx(tmp_path)
+
+    nxt = starting.start_mode(ctx, "manager")
+
+    assert nxt.state == ld.FAILED
+    parts.caddy.assert_not_called()
+    parts.health.assert_not_called()
+    assert ctx.manager is None
+
+
+def test_caddy_that_cannot_start_stops_the_manager(parts, tmp_path):
+    """#420: Caddy starts after the manager now, so a Caddy failure must not leave the manager running."""
+    parts.caddy.side_effect = RuntimeError("no binary")
+
+    nxt = starting.start_mode(make_ctx(tmp_path), "manager")
+
+    assert nxt == ld.Decision(ld.FAILED, reason="The manager could not start: no binary")
+    assert parts.manager.terminated
+
+
+def test_the_listener_and_health_waits_share_one_budget(parts, mocker, tmp_path):
+    """#420: the time the manager took to listen is taken off the health wait (no 2 x 180 s)."""
+    clock = iter([100.0, 100.0 + 170.0, 100.0 + 170.0])
+    mocker.patch.object(starting.time, "monotonic", side_effect=lambda: next(clock))
+
+    starting.start_mode(make_ctx(tmp_path), "manager")
+
+    assert parts.listening.call_args.args[2] == pytest.approx(10.0)
+    assert parts.health.call_args.kwargs["timeout"] == starting.MIN_HEALTH_SECONDS
+
+
+def test_a_tray_quit_during_the_listener_wait_is_not_swallowed(parts, tmp_path):
+    """#420: QuitRequested from the wait leaves start_mode, as it does from the health wait."""
+    parts.listening.side_effect = starting.health_probe.QuitRequested()
+
+    with pytest.raises(starting.health_probe.QuitRequested):
+        starting.start_mode(make_ctx(tmp_path), "manager")
+
+    parts.caddy.assert_not_called()

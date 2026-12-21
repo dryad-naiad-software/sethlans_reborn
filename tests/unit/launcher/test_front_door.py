@@ -73,17 +73,48 @@ def test_the_fifth_stop_pauses_the_front_door_and_the_tray_reason_shows_it(caddy
     assert ctx.states.current_reason() == "The front door kept stopping; restarts are paused"
 
 
-@pytest.mark.parametrize("manager_state", sorted(front_door.MANAGER_NOT_RUNNING))
-def test_the_front_door_is_left_alone_while_the_manager_is_not_running(caddy, tmp_path, manager_state):
-    """FR-CR-6: no front-door stop or restart while the manager is PAUSED, NOT_RESTARTABLE or STOPPED."""
+NOT_ALIVE = [cs.STARTING, cs.PENDING, cs.STOPPING, cs.PAUSED, cs.NOT_RESTARTABLE, cs.STOPPED]
+
+
+@pytest.mark.parametrize("manager_state", NOT_ALIVE)
+def test_caddy_is_stopped_and_not_started_while_the_manager_is_not_alive(caddy, tmp_path, manager_state):
+    """#420: a crash restart, Restart Manager (STOPPING, PENDING, STARTING) and a PAUSED or stopped
+    manager all leave Caddy stopped, so a program that took the manager's port gets nothing; the
+    wait is not a counted stop of the front door."""
     ctx = _ctx(tmp_path)
     ctx.states.enter("manager", cs.Target(manager_state, reason="r"))
-    caddy.supervisor.error_event.set()
     front_door.step(ctx, NOW)
-    ctx.states.enter("front_door", cs.Target(cs.PENDING, due=NOW))
-    front_door.step(ctx, NOW + 1)
+    front_door.step(ctx, NOW + 1)  # a second pass changes nothing and starts nothing
 
-    assert caddy.calls == [] and _door(ctx).state == cs.PENDING
+    assert caddy.calls == ["stop"] and caddy.timeouts == [front_door.RESTART_STOP_SECONDS]
+    assert (_door(ctx).state, _door(ctx).stop_times) == (cs.PENDING, [])
+
+
+def test_caddy_starts_only_once_the_manager_is_alive_again(caddy, tmp_path):
+    """#420: the manager's STARTING to ALIVE change (which needs its own listener) is what lets Caddy start."""
+    ctx = _ctx(tmp_path)
+    ctx.states.enter("manager", cs.Target(cs.PENDING, due=NOW))
+    front_door.step(ctx, NOW)
+    ctx.states.begin_start("manager", NOW)
+    front_door.step(ctx, NOW + 1)
+    assert caddy.calls == ["stop"]
+
+    ctx.states.mark_alive("manager")
+    front_door.step(ctx, NOW + 2)
+
+    assert caddy.calls == ["stop", "stop", ("start", 8080)] and _door(ctx).state == cs.ALIVE
+
+
+def test_a_front_door_restart_while_the_manager_is_starting_does_not_start_caddy(caddy, tmp_path):
+    """#420: Restart Manager also restarts the front door; it waits for the manager's listener."""
+    ctx = _ctx(tmp_path)
+    ctx.states.enter("manager", cs.Target(cs.PENDING, due=NOW))
+    ctx.states.begin_start("manager", NOW)
+
+    front_door.restart(ctx, NOW)
+    front_door.step(ctx, NOW)
+
+    assert ("start", 8080) not in caddy.calls and _door(ctx).state == cs.PENDING
 
 
 def test_no_start_while_a_quit_is_pending(caddy, tmp_path):
@@ -124,21 +155,22 @@ def test_a_mode_without_a_manager_has_no_front_door(caddy, tmp_path):
     assert caddy.calls == []
 
 
-def test_a_caddy_that_gave_up_while_the_manager_was_paused_comes_back_with_restart_manager(caddy, tmp_path):
-    """FR-CR-6, FR-CR-8, #540: Caddy gives up while the manager is PAUSED (nothing is done then); Restart
-    Manager sees the front door as not alive and starts a fresh Caddy, stopping the old one with the short
-    timeout."""
+def test_a_caddy_that_gave_up_while_the_manager_was_paused_is_replaced_when_it_runs_again(caddy, tmp_path):
+    """FR-CR-6, FR-CR-8, #540, #420: a PAUSED manager has no Caddy (it is stopped); when the manager is
+    alive again a fresh Caddy starts, the old one stopped with the short timeout."""
     ctx = _ctx(tmp_path)
     ctx.states.enter("manager", cs.Target(cs.PAUSED, reason="p"))
     caddy.supervisor.error_event.set()
     front_door.step(ctx, NOW)
-    assert (_door(ctx).state, caddy.calls) == (cs.ALIVE, [])
+    assert (_door(ctx).state, caddy.calls) == (cs.PENDING, ["stop"])
 
     ctx.states.enter("manager", cs.Target(cs.PENDING, due=NOW))  # Restart Manager restarts the manager first
     front_door.restart(ctx, NOW)
+    ctx.states.begin_start("manager", NOW)
+    ctx.states.mark_alive("manager")
     front_door.step(ctx, NOW)
 
-    assert (_door(ctx).state, caddy.calls, caddy.timeouts) == (cs.ALIVE, ["stop", ("start", 8080)], [1.0])
+    assert (_door(ctx).state, caddy.calls) == (cs.ALIVE, ["stop", "stop", ("start", 8080)])
 
 
 def test_an_alive_front_door_with_no_supervisor_is_an_unexpected_stop_logged_as_an_error(caddy, tmp_path, caplog):
