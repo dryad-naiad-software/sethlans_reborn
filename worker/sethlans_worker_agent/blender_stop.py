@@ -191,10 +191,13 @@ def remove_partial_output(job_data) -> None:
     job_output.remove_job_output_dir(job_data.get('id'))
 
 
-def wait_or_stop(process, stop_event, job_id, poll_seconds: float = 1.0) -> Optional[int]:
+def wait_or_stop(process, stop_event, job_id, job_data, poll_seconds: float = 1.0) -> Optional[int]:
     """Wait for ``process``; stop its tree if ``stop_event`` is set first.
 
-    Returns the exit code, or None when the process was stopped.
+    Returns the exit code, or None when the process was stopped. After a stop the wait is
+    bounded as for the main render (``wait_for_exit``, #554): a process the OS refused to
+    stop is logged CRITICAL and the job's renderer reservation retained, so the slot and
+    card stay held while it lives.
     """
     while True:
         try:
@@ -203,4 +206,5 @@ def wait_or_stop(process, stop_event, job_id, poll_seconds: float = 1.0) -> Opti
             if stop_event is not None and stop_event.is_set():
                 logger.warning("[Job %s] Stopping (%s): stopping the thumbnail pass.", job_id, _reason(stop_event))
                 terminate_process_tree(process.pid, job_id)
+                wait_for_exit(process, job_id, job_data, killed=True)
                 return None

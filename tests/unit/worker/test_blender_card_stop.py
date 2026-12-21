@@ -93,6 +93,7 @@ class TestStopPoints:
     def test_thumbnail_pass_is_stopped_while_it_runs(self, mocker, tmp_path):
         mocker.patch('sethlans_worker_agent.config.WORKER_TEMP_DIR', str(tmp_path / 'temp'))
         job = dict(_gpu_check._gpu_job(), render_device='CPU')
+        job['_renderer_reservation'] = reservation = mocker.MagicMock()
         blender_stop.register_card_stop(job)
         proc = _gpu_check._fake_process(mocker, None, [])
 
@@ -110,6 +111,7 @@ class TestStopPoints:
 
         assert result is None
         terminate.assert_called_once_with(proc.pid, 238)
+        reservation.retain_until_restart.assert_called_once()  # #554: the call site passes job_data
 
 
 class TestRegistry:

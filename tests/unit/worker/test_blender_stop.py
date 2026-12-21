@@ -168,7 +168,7 @@ class TestThumbnailPass:
         proc = mocker.Mock()
         proc.wait.side_effect = [subprocess.TimeoutExpired('b', 1), 0]
 
-        assert blender_stop.wait_or_stop(proc, threading.Event(), 1, poll_seconds=0) == 0
+        assert blender_stop.wait_or_stop(proc, threading.Event(), 1, {}, poll_seconds=0) == 0
 
 
 class TestHeartbeat:
