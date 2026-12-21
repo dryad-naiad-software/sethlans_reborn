@@ -11,19 +11,20 @@ real; the other kinds, linked, packed, generated and viewer blocks are
 hand-built from ``s50c.blend``'s own DNA.
 """
 import itertools
+from types import SimpleNamespace
 
 import pytest
 
 from shared.blend_reader import BlendReadError, ReaderLimits, read_blend_file, read_zip_entry, resolve_external
 from shared.blend_reader.blocks import Block
-from shared.blend_reader.external import EXACT, FRAME, SEQUENCE, TILES, ExternalPath, external_path
+from shared.blend_reader.external import EXACT, FRAME, SEQUENCE, TILES, ExternalPath, Pointers, external_path
 from shared.blend_reader.limits import TIMEOUT_MESSAGE, Deadline
 from shared.blend_reader.resolve import (
     ABSOLUTE, CASE_ONLY, NOT_IN_ZIP, NOT_RELATIVE, NOT_UPLOADED, OUTSIDE,
 )
 from shared.blend_reader.sdna import Accessor
 from tests._zstd_support import needs_zstd
-from tests.unit.shared._blend_builder import SCENES, BlendFile, struct_bytes
+from tests.unit.shared._blend_builder import SCENES, BlendFile, RawBlock, struct_bytes
 
 ENTRIES = (
     'shots/a.blend', 'shots/tex/red.png', 'lib/props.blend', 'top.png', 'seq/f_0001.png', 'seq/f_0002.png',
@@ -142,15 +143,18 @@ def test_s50z_paths_are_read_from_the_dna_name_field():
     assert resolve_external(scene.paths, scene.entries, 's50.blend')['missing_files'] == []
 
 
-def test_a_packed_library_in_a_real_45_file_is_skipped():
-    """SC-RD-7: s45p.blend's library is packed (Library.packedfile), so it is no external file."""
-    assert read_blend_file(SCENES / 's45p.blend').paths == []
+def test_a_packed_library_in_a_real_45_file_is_listed_as_packed():
+    """UR-SC-3: s45p.blend's library is packed (Library.packedfile); its own libraries are opened at load."""
+    paths = read_blend_file(SCENES / 's45p.blend').paths
+    assert [(item.kind, item.packed) for item in paths] == [('library', True)]
 
 
 @pytest.fixture(scope='module')
 def dna():
     return BlendFile.load('s50c.blend').dna
 
+
+LIB, FAKE = 3, 0xdeadbeef  # a kept library block's address; an address no block has
 
 HAND_BUILT = [
     ('IM', 'Image', {'id.name': b'IM//wrong.png', 'name': b'//right.png'}, ExternalPath('//right.png', 'image')),
@@ -164,17 +168,29 @@ HAND_BUILT = [
     ('CF', 'CacheFile', {'filepath': b'//cache/c_0001.abc', 'is_sequence': 1},
      ExternalPath('//cache/c_0001.abc', 'cache', FRAME)),
     ('IM', 'Image', {'name': b'//c.1001.png', 'source': 6}, ExternalPath('//c.1001.png', 'image', TILES)),
-    ('IM', 'Image', {'name': b'//linked.png', 'id.lib': 1}, None),
+    ('IM', 'Image', {'name': b'//linked.png', 'id.lib': LIB}, None),
     ('IM', 'Image', {'name': b'//gen.png', 'source': 4}, None),
     ('IM', 'Image', {'name': b'//viewer.png', 'source': 5}, None),
     ('IM', 'Image', {'name': b'//packed.png', 'packedfiles.first': 1}, None),
     ('IM', 'Image', {'name': b''}, None),
-    ('LI', 'Library', {'name': b'//packed.blend', 'packedfile': 1}, None),
-    ('LI', 'Library', {'name': b'//archive.blend', 'archive_parent_library': 1}, None),
+    ('LI', 'Library', {'name': b'//packed.blend', 'packedfile': 1}, ExternalPath('//packed.blend', 'library', packed=True)),
+    ('LI', 'Library', {'name': b'//archive.blend', 'archive_parent_library': LIB},
+     ExternalPath('//archive.blend', 'library', packed=True)),
     ('SO', 'bSound', {'name': b'//packed.wav', 'packedfile': 1}, None),
     ('VO', 'Volume', {'filepath': b'//packed.vdb', 'packedfile': 1}, None),
     ('VF', 'VFont', {'name': b'<builtin>'}, None),
     ('VF', 'VFont', {'name': b'//packed.ttf', 'packedfile': 1}, None),
+    ('LI', 'Library', {'name': b'\\\\host\\share\\x.blend', 'id.lib': LIB},
+     ExternalPath('\\\\host\\share\\x.blend', 'library', packed=True)),  # an honest Library has no id.lib
+    # a pointer that resolves to no kept block is NULL to Blender: the path is judged like any other
+    # (a packed or archived library is never safe, whatever its pointers; see test below)
+    ('LI', 'Library', {'name': b'\\\\host\\share\\x.blend', 'packedfile': FAKE},
+     ExternalPath('\\\\host\\share\\x.blend', 'library', packed=True)),
+    ('LI', 'Library', {'name': b'//a.blend', 'archive_parent_library': FAKE},
+     ExternalPath('//a.blend', 'library', packed=True)),
+    ('IM', 'Image', {'name': b'//a.png', 'id.lib': FAKE}, ExternalPath('//a.png', 'image')),
+    ('IM', 'Image', {'name': b'//a.png', 'packedfiles.first': FAKE}, ExternalPath('//a.png', 'image')),
+    ('SO', 'bSound', {'name': b'//a.wav', 'packedfile': FAKE}, ExternalPath('//a.wav', 'sound')),
 ]
 
 
@@ -184,4 +200,44 @@ def test_hand_built_blocks(dna, code, struct_name, values, expected):
     """SC-RD-7: the struct's own path field by DNA name; linked, packed, generated, viewer, builtin skipped."""
     data = struct_bytes(dna, struct_name, values)
     block = Block(code.encode() + b'\0\0', dna.index[struct_name], 1, len(data), 1, data)
-    assert external_path(Accessor(dna), block) == expected
+    library = Block(b'LI\0\0', dna.index['Library'], LIB, 0, 1, b'')
+    result = SimpleNamespace(externals=[block, library], packed={(1, 1): dna.index['PackedFile']})
+    assert external_path(Accessor(dna), block, Pointers(Accessor(dna), result)) == expected
+
+
+def _crafted_library(tmp_path, packed_pointer=None, dangling_data=False):
+    """s45p.blend with its library's path set to a network path, its ``packedfile`` pointer replaced and
+    optionally the PackedFile's ``data`` pointer made dangling."""
+    blend = BlendFile.load('s45p.blend')
+    library = blend.find(b'LI\0\0')[0]
+    blend.set(library, 'name', b'\\\\host\\share\\x.blend')
+    if packed_pointer is not None:
+        blend.set(library, 'packedfile', packed_pointer)
+    if dangling_data:
+        blend.set(next(b for b in blend.blocks if b.code == b'DATA' and blend.struct_of(b) == 'PackedFile'),
+                  'data', 0xbad)
+    return blend.write(tmp_path / 'scene.blend')
+
+
+@pytest.mark.parametrize('kwargs', [{'packed_pointer': 0xdeadbeef}, {'dangling_data': True}, {}],
+                         ids=['fake packedfile pointer', 'dangling data pointer', 'real packed library'])
+def test_a_packed_or_archived_library_is_never_safe(tmp_path, kwargs):
+    """UR-SC-3: packed, resolved or not, it is listed in ``outside_files`` with the packed reason."""
+    from shared.blend_reader.external import PACKED_LIBRARY_REASON
+    from shared.blend_reader.outside import outside_files
+    found = outside_files(read_blend_file(_crafted_library(tmp_path, **kwargs)).paths, 'scene.blend')['outside_files']
+    assert [(entry['kind'], entry['reason']) for entry in found] == [('library', PACKED_LIBRARY_REASON)]
+
+
+def test_a_packed_file_after_a_different_id_does_not_count(tmp_path):
+    """UR-SC-3: Blender resolves an image's packed-file pointer only among the blocks after that image."""
+    blend = BlendFile.load('s45p.blend')
+    library = blend.find(b'LI\0\0')[0]
+    packed = next(b for b in blend.blocks if b.code == b'DATA' and blend.struct_of(b) == 'PackedFile')
+    image = RawBlock(b'IM\0\0', blend.dna.index['Image'], 0x5151, 0, 1,
+                     bytearray(struct_bytes(blend.dna, 'Image', {'name': b'//a.png'})))
+    image.length = len(image.body)
+    blend.set(image, 'packedfiles.first', packed.old)  # a real PackedFile, but after the library, not this image
+    blend.blocks.insert(blend.blocks.index(library), image)
+    assert [item.path for item in read_blend_file(blend.write(tmp_path / 'scene.blend')).paths
+            if item.kind == 'image'] == ['//a.png']

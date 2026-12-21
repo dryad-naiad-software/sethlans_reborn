@@ -114,6 +114,7 @@ class TestRenderExrHdrThumbnail:
 
         job_data = {
             'id': 99,
+            'scene_guard': False,
             'render_engine': 'CYCLES',
             'render_device': 'CPU',
             'render_settings': {
@@ -170,6 +171,7 @@ class TestRenderExrHdrThumbnail:
 
         job_data = {
             'id': 99,
+            'scene_guard': False,
             'render_engine': 'CYCLES',
             'render_device': 'CPU',
             'render_settings': {
@@ -221,6 +223,7 @@ class TestRenderExrHdrThumbnail:
 
         job_data = {
             'id': 99,
+            'scene_guard': False,
             'render_engine': 'CYCLES',
             'render_device': 'GPU',
             'render_settings': {
@@ -262,6 +265,7 @@ class TestRenderExrHdrThumbnail:
 
         job_data = {
             'id': 99,
+            'scene_guard': False,
             'render_engine': 'CYCLES',
             'render_device': 'CPU',
             'render_settings': {},

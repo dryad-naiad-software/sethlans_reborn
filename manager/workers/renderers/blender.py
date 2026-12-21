@@ -125,9 +125,11 @@ class BlenderStrategy(RendererStrategy):
         # Resolved through ``serializers.jobs`` at call time, where the
         # check lived before, so patches of that name still apply.
         from ..serializers import jobs as job_serializers
+        from ..serializers.output_pattern import validate_output_pattern_location
         from ..serializers.validation_utils import validate_cycles_feature_set
         if attrs.get('engine_build'):
             raise ValidationError({'engine_build': ["Not applicable to Blender jobs."]})
+        validate_output_pattern_location(attrs)  # UR-SC-1, also on an update
         job_serializers.validate_output_pattern_extension(attrs)
         # #244: no experimental feature set on Blender 5.0 and later.
         validate_cycles_feature_set(attrs, instance)

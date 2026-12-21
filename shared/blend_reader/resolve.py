@@ -64,7 +64,7 @@ _TOKEN_SPLIT = re.compile('(<UDIM>|<UVTILE>)')
 _TILE_SHAPE = re.compile(r'u[0-9]+_v[0-9]+|(?<![0-9])[0-9]{4}(?![0-9])')
 
 
-def _join(blend_path: str, relative: str) -> Optional[str]:
+def join(blend_path: str, relative: str) -> Optional[str]:
     """``relative`` against the ``.blend``'s folder; ``None`` past the zip root."""
     parts = blend_path.replace('\\', '/').split('/')[:-1]
     for part in relative.replace('\\', '/').split('/'):
@@ -178,7 +178,7 @@ def _reason(item: ExternalPath, index: Optional[_Index], blend_path: str):
     if path.startswith('//'):
         if index is None:
             return NOT_UPLOADED
-        target = _join(blend_path, path[2:])
+        target = join(blend_path, path[2:])
         return OUTSIDE if target is None else index.lookup(target, item.match)
     if path.startswith(('/', '\\')) or _DRIVE.match(path):
         return ABSOLUTE
@@ -202,6 +202,8 @@ def resolve_external(paths: List[ExternalPath], entries: Optional[Iterable[str]]
     missing, unchecked = [], 0
     for item in paths:
         deadline.check()
+        if item.packed:
+            continue  # refused by ``outside_files``, not a file to look for
         if item.match == ELEMENTS:
             path, reason = _first_missing(item, index, blend_path, deadline)
         else:

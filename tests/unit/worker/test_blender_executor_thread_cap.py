@@ -112,6 +112,7 @@ class TestCpuThreadsFlag:
     def _cpu_job_data(self):
         return {
             'id': 3,
+            'scene_guard': False,
             'name': 'ThreadTest',
             'render_device': 'CPU',
             'render_engine': 'CYCLES',

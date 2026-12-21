@@ -61,13 +61,13 @@ def test_the_card_run_selects_one_card_even_in_combined_mode(monkeypatch):
 
 
 def test_the_command_is_a_jobs_with_threads_for_the_cpu_only(monkeypatch):
-    """BM-6: ``--factory-startup -b``, the script, PNG and frames 1 to 2; ``--threads`` only for ``cpu``."""
+    """BM-6, UR-SC-2: ``--factory-startup --disable-autoexec -b``, script, PNG, frames 1-2; ``--threads`` for ``cpu`` only."""
     profile, _ = live(monkeypatch, gpu_slot_count=1)
     card = command.command_for('blender', 'script.py', 'out/frame_####', command.reservation_for(profile, key(0)),
                                profile)
     cpu = command.command_for('blender', 'script.py', 'out/frame_####', command.reservation_for(profile, 'cpu'),
                               dataclasses.replace(profile, cpu_threads_effective=6))
-    assert card[:3] == ['blender', '--factory-startup', '-b'] and '--threads' not in card
+    assert card[:4] == ['blender', '--factory-startup', '--disable-autoexec', '-b'] and '--threads' not in card
     assert cpu[cpu.index('--threads') + 1] == '6'  # from the run's own profile, not the live capacity
     for argv in (card, cpu):
         assert argv[argv.index('--python') + 1] == 'script.py' and '--python-exit-code' in argv

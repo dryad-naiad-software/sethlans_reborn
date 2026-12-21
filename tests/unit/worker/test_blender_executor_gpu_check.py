@@ -80,6 +80,7 @@ def executor_env(mocker, tmp_path):
 def _gpu_job():
     return {
         'id': 238,
+        'scene_guard': False,
         'name': 'GPU check',
         'render_device': 'GPU',
         'render_engine': 'CYCLES',

@@ -124,7 +124,7 @@ def install_capacity(**kwargs):
 
 def blender_job(job_id=101, device='GPU', **extra):
     job = {'id': job_id, 'name': f'B-{job_id}', 'render_device': device,
-           'render_engine': 'CYCLES'}
+           'render_engine': 'CYCLES', 'scene_guard': False}
     job.update(extra)
     return job
 

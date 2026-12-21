@@ -30,6 +30,7 @@ import tempfile
 
 from sethlans_worker_agent import config, scene_cache
 from sethlans_worker_agent import job_output
+from sethlans_worker_agent import scene_guard_script, scene_precheck
 from sethlans_worker_agent import blender_failure, blender_run, blender_stop, gpu_device_script
 from sethlans_worker_agent.blender_run import (  # noqa: F401 - re-exported for callers and tests
     _last_output_lines, _output_lock, get_last_output_line,
@@ -56,20 +57,31 @@ def _requested_version(job_data):
 
 
 def _write_script(job_data, reservation):
-    """The render settings script's path; raises when it cannot be generated."""
+    """The render settings script's path; raises when it cannot be generated.
+
+    A guarded job (anything but ``scene_guard: false``) also gets the scene guard (UR-SC-4): at the end of
+    the script, and as a registration script beside it that runs before the scene is read. Both need the
+    work copy's folder in ``job_data`` (``scene_guard_script.WORK_ROOT_KEY``).
+    """
     os.makedirs(config.WORKER_TEMP_DIR, exist_ok=True)
+    guard = scene_guard_script.guard_for(job_data)
     script_content = generate_render_config_script(
         job_data.get('id'), job_data.get('render_engine', 'CYCLES'), job_data.get('render_device', 'CPU'),
-        job_data.get('render_settings', {}), reservation=reservation)
+        job_data.get('render_settings', {}), reservation=reservation, scene_guard=guard)
     with tempfile.NamedTemporaryFile('w', encoding='utf-8', suffix='.py', delete=False, dir=config.WORKER_TEMP_DIR) as f:
         f.write(script_content)
+    if guard:
+        scene_guard_script.write_register_script(f.name, guard)
     logger.debug(f"Generated override script at {f.name}:\n{script_content}")
     return f.name
 
 
 def _command(job_data, blender_to_use, blend_path, reservation, script_path, resolved_output_pattern,
              blender_format):
-    command = [blender_to_use, "--factory-startup", "-b", blend_path]
+    command = [blender_to_use, "--factory-startup", "--disable-autoexec", "-b"]
+    if scene_guard_script.guarded(job_data):  # registered before the scene is read, so it runs before evaluation
+        command.extend(blender_failure.python_script_args(scene_guard_script.register_path_for(script_path)))
+    command.append(blend_path)
     from sethlans_worker_agent.blender_thread_cap import maybe_add_threads_flag
     maybe_add_threads_flag(command, job_data.get('id'), reservation)
     command.extend(blender_failure.python_script_args(script_path))  # stops on a failing script (#240)
@@ -83,9 +95,18 @@ def _command(job_data, blender_to_use, blend_path, reservation, script_path, res
 
 
 def _render(job_data, blender_to_use, blend_path, reservation, yield_monitor_factory, manual_stop_event,
-            shutdown_event):
+            shutdown_event, work_root=None):
     """Script, command, run and result, inside the scene scope (the version is acquired by the caller)."""
     logger.info(f"Using Blender executable: {blender_to_use}")
+    job_data[scene_guard_script.WORK_ROOT_KEY] = work_root  # for the scene guard, also in the thumbnail pass
+    if scene_guard_script.guarded(job_data):  # UR-SC-4: read the whole work copy before Blender starts
+        try:
+            problem = scene_precheck.check(work_root, blend_path)
+        except ValueError as e:
+            problem = str(e)
+        if problem:
+            logger.error(f"[Job {job_data.get('id')}] {problem}")
+            return _failure(problem)
     try:
         resolved_output_pattern = job_output.resolve_output_pattern(
             job_data.get('output_file_pattern'), job_data.get('id'))
@@ -145,7 +166,7 @@ def _run_in_scene(job_data, blender_to_use, reservation, yield_monitor_factory, 
             if blender_stop.stopped_before_start(shutdown_event, job_id, job_data):  # #247: no new render
                 return _STOPPED_RESULT
             result = _render(job_data, blender_to_use, scene.blend_path, reservation, yield_monitor_factory,
-                             manual_stop_event, shutdown_event)
+                             manual_stop_event, shutdown_event, work_root=scene.work_root)
     except scene_cache.SceneEntryBusy:  # C23-4: hand back; counted by the manager, so repeats can still ERROR
         job_data[blender_stop.STOPPED_KEY] = blender_stop.SCENE_CHANGED
         return _STOPPED_RESULT

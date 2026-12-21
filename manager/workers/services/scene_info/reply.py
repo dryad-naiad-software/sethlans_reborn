@@ -22,6 +22,7 @@ manager's own: it does not trust the reader's key list.
 import json
 import re
 
+from shared.blend_reader.outside import MAX_OUTSIDE
 from shared.blend_reader.text import clean_str
 
 EXIT_OK = 0
@@ -143,6 +144,8 @@ SCHEMA = {
     'external_files': _int(0, COUNT_MAX, nullable=False),
     'missing_files': _list(_missing, MAX_MISSING),
     'missing_more': _int(0, COUNT_MAX, nullable=False),
+    'outside_files': _list(_missing, MAX_OUTSIDE),
+    'outside_unchecked': _int(0, COUNT_MAX, nullable=False),
     'warnings': _list(_text(WARNING_CHARS, False), MAX_WARNINGS),
 }
 

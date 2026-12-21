@@ -95,6 +95,7 @@ def _make_job(output_file_pattern, start_frame=1, end_frame=1):
     """Build a minimal job_data dict with a given output pattern."""
     return {
         'id': 100,
+        'scene_guard': False,
         'name': 'PathTest',
         'render_device': 'CPU',
         'render_engine': 'CYCLES',

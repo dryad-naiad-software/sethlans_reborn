@@ -159,7 +159,7 @@ class TestThumbnailScript:
         process.stderr.readline.return_value = ''
         mocker.patch('sethlans_worker_agent.blender_thumbnail.subprocess.Popen', return_value=process)
         spy = mocker.spy(blender_thumbnail, 'generate_render_config_script')
-        job = {'id': 242, 'render_engine': engine, 'render_device': 'CPU',
+        job = {'id': 242, 'scene_guard': False, 'render_engine': engine, 'render_device': 'CPU',
                'render_settings': {'render.resolution_x': 1600, 'render.resolution_y': 900}}
 
         blender_thumbnail.render_exr_hdr_thumbnail(

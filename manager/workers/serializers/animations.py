@@ -16,6 +16,7 @@ from .projects import ProjectSerializer
 from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
 from .job_assignment_fields import PriorityFieldsMixin
+from .output_pattern import validate_output_pattern_location
 from .job_renderer import check_blender_scene, ensure_feature_supported
 from .validation_utils import (
     validate_cycles_feature_set, validate_output_pattern_extension, validate_render_settings,
@@ -140,9 +141,10 @@ class AnimationSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "The selected Asset does not belong to the selected Project."
             )
-        check_blender_scene(asset, data, self.instance)
+        check_blender_scene(asset, data, self.instance, self.context.get('request'))
         validate_cycles_feature_set(data, self.instance)
 
+        validate_output_pattern_location(data)  # UR-SC-1
         # Validate output_file_pattern extension matches format
         validate_output_pattern_extension(data)
 

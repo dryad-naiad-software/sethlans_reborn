@@ -54,6 +54,10 @@ export interface SceneInfo {
   missing_files: MissingFile[];
   /** Missing files beyond the listed 200. */
   missing_more: number;
+  /** Files named outside the scene's own folder (an absolute or network path, or one climbing out). */
+  outside_files: MissingFile[];
+  /** Paths the read could not check (budget, strips, tiles); a person's job is refused above 0. */
+  outside_unchecked: number;
   warnings: string[];
 }
 

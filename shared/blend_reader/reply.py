@@ -15,7 +15,7 @@ from typing import List
 from shared.blend_reader.scene import SCENE_KEYS
 from shared.blend_reader.text import clean_str
 
-EXTERNAL_KEYS = ('external_files', 'missing_files', 'missing_more')
+EXTERNAL_KEYS = ('external_files', 'missing_files', 'missing_more', 'outside_files', 'outside_unchecked')
 REPLY_KEYS = SCENE_KEYS + EXTERNAL_KEYS + ('warnings',)
 ERROR_KEY = 'error'
 MAX_ERROR = 300

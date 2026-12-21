@@ -163,7 +163,7 @@ def _fill_gpu_details_cache():
         return  # Don't cache: retry after Blender is downloaded
 
     script_path = os.path.join(os.path.dirname(__file__), 'utils', 'detect_gpus.py')
-    command = [blender_exe, '--background', '--factory-startup', '--python', script_path]
+    command = [blender_exe, '--background', '--factory-startup', '--disable-autoexec', '--python', script_path]
     try:
         from sethlans_worker_agent import env_cleanup
         result = subprocess.run(  # Blender's Python writes UTF-8 whatever the locale

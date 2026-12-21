@@ -201,7 +201,7 @@ class TestThumbnailAndExecutorDevice:
         return written
 
     def _thumbnail(self, tmp_path, reservation):
-        job = {'id': 5, 'render_engine': 'CYCLES', 'render_device': 'ANY',
+        job = {'id': 5, 'scene_guard': False, 'render_engine': 'CYCLES', 'render_device': 'ANY',
                'render_settings': {'render.image_settings.file_format': 'OPEN_EXR'}}
         blender_thumbnail.render_exr_hdr_thumbnail(job, str(tmp_path / 'blender'), str(tmp_path / 'scene.blend'), 1,
                                                    str(tmp_path / 'output' / 'render_####.exr'), reservation)
@@ -226,7 +226,8 @@ class TestThumbnailAndExecutorDevice:
         mocker.patch(f'{manager}.acquire_version')
         mocker.patch(f'{manager}.release_version')
         mocker.patch('sethlans_worker_agent.api_handler.get_job_status', return_value='RENDERING')
-        job = {'id': 6, 'name': 'any', 'render_device': 'ANY', 'render_engine': 'CYCLES', 'blender_version': '4.5.0',
+        job = {'id': 6, 'scene_guard': False, 'name': 'any', 'render_device': 'ANY', 'render_engine': 'CYCLES',
+               'blender_version': '4.5.0',
                'start_frame': 1, 'end_frame': 1, 'output_file_pattern': 'render/frame_####.png',
                'asset': {'blend_file': 'https://127.0.0.1:8080/media/assets/scene.blend'}, 'render_settings': {}}
 

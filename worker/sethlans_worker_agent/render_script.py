@@ -10,7 +10,7 @@ before rendering to apply engine, device, and user-defined settings.
 import logging
 import re
 
-from sethlans_worker_agent import gpu_device_script
+from sethlans_worker_agent import gpu_device_script, scene_guard_script
 from sethlans_worker_agent.cards import warnings as card_warnings
 from sethlans_worker_agent.cards.in_use import NONE_USABLE_TEXT
 from sethlans_worker_agent.engine_script import ENGINE_HELPER, ENGINE_IDENTIFIERS, engine_call, is_known_engine
@@ -51,7 +51,8 @@ def _uses_gpu(job_id, render_device, reservation) -> bool:
     return gpu
 
 
-def generate_render_config_script(job_id, render_engine, render_device, render_settings, reservation=None):
+def generate_render_config_script(job_id, render_engine, render_device, render_settings, reservation=None,
+                                  scene_guard=None):
     """
     Generates a Python script to configure Blender's render settings.
 
@@ -73,6 +74,8 @@ def generate_render_config_script(job_id, render_engine, render_device, render_s
         render_device (str): The render device ('CPU', 'GPU', 'ANY').
         render_settings (dict): User-defined settings to override.
         reservation: The job's capacity.SlotReservation, or None (CPU).
+        scene_guard: ``(work copy folder, job output folder)`` for a job whose scene is
+            checked (scene_guard_script, UR-SC-4), else None. The guard runs last.
 
     Returns:
         str: The complete Python script as a string.
@@ -125,6 +128,9 @@ def generate_render_config_script(job_id, render_engine, render_device, render_s
                 )
                 continue
             _append_user_setting(script_lines, key, value)
+
+    if scene_guard is not None:
+        scene_guard_script.append_scene_guard(script_lines, *scene_guard)
 
     return "\n".join(script_lines)
 

@@ -24,6 +24,7 @@ from sethlans_worker_agent.blender_stop import job_stop, popen_group_kwargs, wai
 from sethlans_worker_agent.blender_failure import (
     describe_blender_failure, python_script_args, request_recheck_if_check_failed,
 )
+from sethlans_worker_agent import scene_guard_script
 from sethlans_worker_agent.render_script import generate_render_config_script
 
 logger = logging.getLogger(__name__)
@@ -152,9 +153,10 @@ def render_exr_hdr_thumbnail(
     try:
         # Generate config script with thumbnail settings, re-applying
         # GPU configuration since --factory-startup resets preferences.
+        guard = scene_guard_script.guard_for(job_data)
         script_content = generate_render_config_script(
             job_id, render_engine, render_device, thumb_settings,
-            reservation=reservation,
+            reservation=reservation, scene_guard=guard,
         )
         if uses_scene_size(render_settings):
             script_content += SCENE_SIZE_SCRIPT
@@ -166,9 +168,12 @@ def render_exr_hdr_thumbnail(
         ) as f:
             temp_script_path = f.name
             f.write(script_content)
+        if guard:
+            scene_guard_script.write_register_script(temp_script_path, guard)
 
         command = [
-            blender_path, "--factory-startup", "-b",
+            blender_path, "--factory-startup", "--disable-autoexec", "-b",
+            *(python_script_args(scene_guard_script.register_path_for(temp_script_path)) if guard else ()),
             blend_file_path, *python_script_args(temp_script_path),
             "-o", thumb_output, "-F", "PNG",
             "-f", str(start_frame),
@@ -250,6 +255,7 @@ def render_exr_hdr_thumbnail(
     finally:
         if temp_script_path and os.path.exists(temp_script_path):
             os.remove(temp_script_path)
+            scene_guard_script.remove_register_script(temp_script_path)
 
 
 def _drain_stream(stream, output_list):

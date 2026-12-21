@@ -101,7 +101,7 @@ class TiledJobSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "The selected Asset does not belong to the selected Project."
             )
-        check_blender_scene(asset, data, self.instance)
+        check_blender_scene(asset, data, self.instance, self.context.get('request'))
         validate_cycles_feature_set(data, self.instance)
 
         # Validate format is Pillow-compatible for tiled rendering
@@ -221,7 +221,7 @@ class JobSerializer(JobRendererFieldsMixin, JobAssignmentFieldsMixin, serializer
     def validate(self, data):
         """Renderer checks, the strategy's rules (Blender: pattern extension), then the scene (SC-UP-6/7)."""
         data = super().validate(self.validate_for_renderer(data))
-        check_blender_scene(None, data, self.instance)
+        check_blender_scene(None, data, self.instance, self.context.get('request'))
         return data
 
     class Meta:
@@ -265,6 +265,7 @@ class JobSerializer(JobRendererFieldsMixin, JobAssignmentFieldsMixin, serializer
             'render_time_seconds',
             'output_file',
             'thumbnail',
+            'scene_guard',
         ] + list(JobAssignmentFieldsMixin.FIELD_NAMES)
         read_only_fields = [
             'submitted_at',
