@@ -8,6 +8,7 @@ the data fill, and the unique rules per owner and per project (UR-OW-5).
 import pytest
 from django.db import IntegrityError, connection, transaction
 
+from .accounts.helpers import needs_case_distinct_usernames
 from .migration_helpers import migrate_to, migrate_to_latest
 
 BEFORE = [('workers', '0050_worker_software_version')]
@@ -40,7 +41,6 @@ def at_0050(transactional_db):
         _user(apps, 'Ann')
         apps.get_model('auth', 'User').objects.create(username='ghost', password='!unusable')
         _user(apps, 'Worker_Lookalike')
-        _user(apps, 'ann')
         version = _version(apps)
         Project = apps.get_model('workers', 'Project')
         Project.objects.create(name='Alpha', blender_version=version)
@@ -67,10 +67,18 @@ class TestAccountMigrations:
         accounts = dict(apps.get_model('workers', 'Account').objects.values_list('user__username', 'username_key'))
 
         assert owners == {'boss'}
-        assert set(accounts) == {'sleepy', 'boss', 'second', 'Ann', 'ann'}
+        assert set(accounts) == {'sleepy', 'boss', 'second', 'Ann'}
         assert accounts['Ann'] == 'ann'
-        assert accounts['ann'].startswith('ann~')  # the second 'ann' key is made unique
         assert {a.approval for a in apps.get_model('workers', 'Account').objects.all()} == {'approved'}
+
+    @needs_case_distinct_usernames
+    def test_0052_gives_a_name_that_differs_only_by_case_its_own_key(self, at_0050):
+        """UR-AC-4: older users 'Ann' and 'ann' each get a row; the later one's key is made unique with its pk."""
+        apps, _ = at_0050
+        later = _user(apps, 'ann')
+        migrated = migrate_to(FILLED)
+        accounts = dict(migrated.get_model('workers', 'Account').objects.values_list('user__username', 'username_key'))
+        assert (accounts['Ann'], accounts['ann']) == ('ann', f'ann~{later.pk}')
 
     def test_0052_without_an_admin_leaves_the_owner_empty(self, at_0050):
         """With no active admin that is a person, projects stay without an owner (admin-only)."""

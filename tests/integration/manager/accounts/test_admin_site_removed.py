@@ -22,9 +22,13 @@ def test_admin_site_is_gone():
         importlib.import_module('workers.admin')
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True)
 def test_changepassword_runs_through_the_manage_dispatch(mocker):
-    """UR-AC-6: the dispatcher allows ``changepassword``; the password is read with getpass, not argv."""
+    """UR-AC-6: the dispatcher allows ``changepassword``; the password is read with getpass, not argv.
+
+    Without a test transaction: a Django command closes every connection when it ends, which
+    breaks an open test transaction on MySQL, MariaDB and PostgreSQL (SQLite in memory ignores it).
+    """
     user = make_user('boss', staff=True)
     mocker.patch.object(manage_dispatch, 'setup_django_for_management')
     mocker.patch('getpass.getpass', return_value='a-new-passphrase-2026')

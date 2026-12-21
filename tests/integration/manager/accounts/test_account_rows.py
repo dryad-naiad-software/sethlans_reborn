@@ -10,7 +10,7 @@ from sethlans_manager.first_start.accounts import ensure_person_accounts
 from workers.models import Account
 from workers.services import accounts as account_service
 
-from .helpers import make_user, make_worker_user
+from .helpers import make_user, make_worker_user, needs_case_distinct_usernames
 
 pytestmark = pytest.mark.django_db
 User = get_user_model()
@@ -44,6 +44,7 @@ def test_the_key_decides_uniqueness():
         Account.objects.create(user=User.objects.create_user('other'), username_key='ann')
 
 
+@needs_case_distinct_usernames
 def test_two_old_names_that_differ_by_case_still_get_rows():
     """UR-AC-4: older users 'Ann' and 'ann' (case-sensitive in Django) each get a row; the later key is made unique."""
     first = make_user('Ann', account=False)
@@ -92,16 +93,19 @@ def test_users_that_are_not_persons_get_no_row(make):
 
 
 def test_a_lost_race_on_the_key_is_looked_up_by_user_then_retried_with_the_pk_key(mocker):
-    """UR-AC-4: two users whose names differ only by case, signing in at once: the loser is made with the pk key."""
+    """UR-AC-4: two users whose keys clash, signing in at once: the loser is made with the pk key.
+
+    The clash is made by ``_free_key`` (both read "the key is free" before either row exists),
+    so the names differ by more than case and the test runs on every database.
+    """
     first = make_user('Ann', account=False)
-    second = make_user('ann', account=False)
-    # Both read "the key is free" before either row exists.
+    second = make_user('Anna', account=False)
     mocker.patch.object(account_service, '_free_key', side_effect=lambda user: 'ann')
     assert account_service.ensure_account(first).username_key == 'ann'
 
     account = account_service.ensure_account(second)
 
-    assert account.username_key == f'ann~{second.pk}'
+    assert account.username_key == f'anna~{second.pk}'
     assert Account.objects.filter(user=second).count() == 1
 
 

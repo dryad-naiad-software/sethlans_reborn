@@ -4,7 +4,9 @@
 """
 Not a test module. Accounts of every kind and a browser-like client (users and roles).
 """
+import pytest
 from django.contrib.auth import get_user_model
+from django.db import connection
 from django.middleware.csrf import _get_new_csrf_string
 from rest_framework.test import APIClient
 
@@ -12,6 +14,13 @@ from workers.account_names import username_key
 from workers.models import Account, AccountApproval, Project, SupportedBlenderVersion, Worker
 
 PASSWORD = 'correct-horse-battery-9'
+
+# For a test whose premise is two users whose names differ only by case. MySQL and MariaDB
+# compare auth_user.username without case (their default collations are case-insensitive), so
+# such users cannot exist there; SQLite and PostgreSQL compare it with case.
+needs_case_distinct_usernames = pytest.mark.skipif(
+    connection.vendor == 'mysql',
+    reason="MySQL and MariaDB compare usernames without case: 'Ann' and 'ann' cannot both exist there")
 LOGIN_URL = '/api/auth/login/'
 USER_URL = '/api/auth/user/'
 PASSWORD_URL = '/api/auth/password/'
