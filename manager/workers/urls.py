@@ -14,7 +14,11 @@ from .views.blender_builds import BlenderBuildArchiveView, BlenderBuildView
 from .views.client_pairing import client_pairing_view
 from .views.client_pairing_redeem import client_pairing_redeem_view
 from .views.auth_password import own_password_view
+from .views.account_settings import account_settings_view
 from .views.client_tokens import ClientTokenViewSet
+from .views.sign_up import sign_up_view
+from .views.user_actions import approve_user_view, reject_user_view, reset_password_view
+from .views.users import user_detail_view, users_view
 from .views import (
     WorkerHeartbeatViewSet, JobViewSet, AnimationViewSet,
     AssetViewSet, ProjectViewSet, QueueSettingViewSet,
@@ -77,6 +81,14 @@ urlpatterns = [
     path('auth/logout/', logout_view, name='auth-logout'),
     path('auth/user/', user_view, name='auth-user'),
     path('auth/password/', own_password_view, name='auth-password'),
+    path('auth/signup/', sign_up_view, name='auth-signup'),
+    # Managing accounts (admin session only)
+    path('users/', users_view, name='users'),
+    path('users/<int:pk>/', user_detail_view, name='user-detail'),
+    path('users/<int:pk>/approve/', approve_user_view, name='user-approve'),
+    path('users/<int:pk>/reject/', reject_user_view, name='user-reject'),
+    path('users/<int:pk>/reset-password/', reset_password_view, name='user-reset-password'),
+    path('account-settings/', account_settings_view, name='account-settings'),
     path(
         'auth/regenerate_enrollment_key/',
         regenerate_enrollment_key_view,

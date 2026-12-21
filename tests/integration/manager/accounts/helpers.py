@@ -86,3 +86,8 @@ def client_token_client(user, kind):
     client = APIClient()
     client.credentials(HTTP_AUTHORIZATION=f'Bearer {issued.token}')
     return client
+
+
+# For a test that needs real row locks and two connections (PostgreSQL, MySQL, MariaDB).
+needs_row_locks = pytest.mark.skipif(
+    not connection.features.has_select_for_update, reason="needs row locks (not SQLite) and a second connection")

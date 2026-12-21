@@ -17,6 +17,7 @@ future refactors of that module do not break old migrations.
 """
 
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
 from shared.unreal.unc import validate_unc_dir
@@ -84,6 +85,19 @@ class ManagerSettings(models.Model):
             "notice that shows the enrollment key (setup-rebuild FR-WZ-9). "
             "A key rotation does not reset it."
         ),
+    )
+
+    signup_enabled = models.BooleanField(
+        default=False, db_default=False,
+        help_text="People may ask for an account on the sign-up page (UR-MG-6). Off on a new install.",
+    )
+    signup_needs_approval = models.BooleanField(
+        default=True, db_default=True,
+        help_text="A new sign-up waits for an admin; off lets people straight in (UR-MG-6).",
+    )
+    user_scene_limit_gb = models.PositiveIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(1_000_000)],
+        help_text="The total size of scenes a user may have uploaded, in GB; blank for no limit (UR-MG-6).",
     )
 
     class Meta:
