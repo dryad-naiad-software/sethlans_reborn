@@ -11,8 +11,9 @@ The password is stored only as a Django-format PBKDF2 hash
 
 ``check_bearer(environ)`` runs, in this order:
 
-1. **Limit.** 10 failures per client address (``REMOTE_ADDR``, the real
-   client because Waitress trusts Caddy's ``X-Forwarded-For``) in 60 s give
+1. **Limit.** 10 failures per client address (``proxy_secret.client_address``:
+   Caddy's ``X-Forwarded-For`` counts only on a request that carries the per-start proxy secret,
+   else ``REMOTE_ADDR``, issue #561) in 60 s give
    ``LIMITED``; otherwise the attempt is counted as a failure now.
 2. **Cache.** A hit (``auth_guard.ResultCache``) takes the counted attempt
    back and gives ``OK``.
@@ -31,7 +32,7 @@ import logging
 import threading
 
 from sethlans_worker_agent import config_store
-from sethlans_worker_agent.web_ui import password_hash
+from sethlans_worker_agent.web_ui import password_hash, proxy_secret
 from sethlans_worker_agent.web_ui.auth_guard import FailureLimit, ResultCache
 
 logger = logging.getLogger(__name__)
@@ -128,7 +129,7 @@ def check_bearer(environ: dict) -> str:
         return UNREADABLE
     if stored is None:
         return NO_PASSWORD
-    client = environ.get('REMOTE_ADDR') or 'unknown'
+    client = proxy_secret.client_address(environ) or 'unknown'
     stamp = _limit.begin(client)
     if stamp is None:
         return LIMITED

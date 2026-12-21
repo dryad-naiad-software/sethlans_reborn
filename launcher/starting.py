@@ -48,7 +48,7 @@ from typing import Optional
 from launcher import (browser_launch, caddy_wiring, cascade, components, health_probe, login_control, setup_state,
                       supervision, waitress_ready)
 from launcher import loop_decisions as ld
-from launcher.loop_context import LoopContext, end_process, local_health_url, worker_health_port
+from launcher.loop_context import LoopContext, end_process, local_health_url, quit_aware_wait, worker_health_port
 from shared import proxy_trust
 from shared.settings_file_io import SettingsPermissionError
 from shared.topology import has_manager, has_worker
@@ -71,7 +71,10 @@ def _launch_manager(ctx: LoopContext) -> Optional[str]:
         # Caddy starts only once this manager's own Waitress listens (issue #420): a program that
         # took the port first never gets what Caddy forwards. So it is down until then.
         caddy_wiring.stop_caddy()
-        proxy_trust.ensure_secret()  # the manager and Caddy both inherit it
+        # A fresh secret for this manager (issue #561): setup mode's Caddy is stopped just above, so
+        # nothing that held the setup secret can reach the manager. Caddy comes back after the manager
+        # listens and inherits this one; a later manager restart keeps it, and so does Caddy's.
+        proxy_trust.new_secret()
         supervision.stop_broadcaster(ctx.params_dir)  # the new manager writes its params again
         ctx.manager = components.start_manager(ctx.manager_log)
     except SettingsPermissionError as exc:
@@ -88,17 +91,10 @@ def _launch_manager(ctx: LoopContext) -> Optional[str]:
     return None
 
 
-def _quit_aware_wait(seconds: float) -> bool:
-    """Pause; a quit asked for meanwhile raises ``QuitRequested``, as the health wait does."""
-    if supervision.wait_or_quit(seconds):
-        raise health_probe.QuitRequested()
-    return False
-
-
 def _serve_manager(ctx: LoopContext, deadline: float) -> bool:
     """Caddy once the manager itself listens (issue #420); ``False`` when it ended or never did."""
     if not waitress_ready.wait_until_listening(
-            caddy_wiring.loopback_ports()[1], ctx.manager, max(deadline - time.monotonic(), 0.0), _quit_aware_wait):
+            caddy_wiring.loopback_ports()[1], ctx.manager, max(deadline - time.monotonic(), 0.0), quit_aware_wait):
         return False
     caddy_wiring.start_or_retarget(ctx.port)
     return True

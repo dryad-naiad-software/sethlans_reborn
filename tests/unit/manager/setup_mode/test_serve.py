@@ -179,8 +179,8 @@ class TestCreateServer:
         args, kwargs = create.call_args
         assert args == (app,)
         assert kwargs["host"] == "127.0.0.1" and kwargs["port"] == 18090
-        assert (kwargs["trusted_proxy"], kwargs["trusted_proxy_count"]) == ("127.0.0.1", 1)
-        assert kwargs["trusted_proxy_headers"] == {"x-forwarded-for"}
+        assert "trusted_proxy" not in kwargs  # #561: a local program could send any X-Forwarded-For
+        assert kwargs["clear_untrusted_proxy_headers"] is False
         assert kwargs["max_request_body_size"] == 65537
         limit.assert_called_once_with(server, allow_uploads=False)
 
@@ -195,25 +195,6 @@ class TestCreateServer:
             data = data[parser.received(data):]
         assert parser.completed is True
         assert isinstance(parser.error, RequestEntityTooLarge) is refused
-
-    def test_forwarded_for_from_caddy_is_the_client(self, created):
-        create, _limit, _server = created
-        serve.create_server(object(), 18090)
-        given = create.call_args.kwargs
-        kwargs = {key: given[key] for key in ("trusted_proxy", "trusted_proxy_count", "trusted_proxy_headers")}
-        kwargs["clear_untrusted"] = given["clear_untrusted_proxy_headers"]
-        from waitress.proxy_headers import proxy_headers_middleware
-
-        seen = {}
-
-        def app(environ, start_response):
-            seen["remote"] = environ["REMOTE_ADDR"]
-            return []
-
-        wrapped = proxy_headers_middleware(app, log_untrusted=False, **kwargs)
-        wrapped({"REMOTE_ADDR": "127.0.0.1", "HTTP_X_FORWARDED_FOR": "192.168.77.10", "wsgi.url_scheme": "http",
-                 "SERVER_NAME": "x", "SERVER_PORT": "80"}, lambda *a: None)
-        assert seen["remote"] == "192.168.77.10"
 
 
 class TestRun:

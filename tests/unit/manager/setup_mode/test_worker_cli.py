@@ -82,7 +82,8 @@ class TestChildEnv:
             "SETHLANS_SETUP_TOKEN", "sethlans_setup_session", "SETHLANS_ADMIN_PASSWORD", "SETHLANS_ADMIN_USERNAME",
             "SETHLANS_DB_PASSWORD", "SETHLANS_DATABASE_URL", "SETHLANS_SECURITY_SECRET_KEY",
             "SETHLANS_TLS_KEY_FILE", "SETHLANS_WORKER_UI_PASSWORD_FILE", "SOME_TOOL_FILE",
-            "SETHLANS_WORKER_UI_PASSWORD", "SETHLANS_WORKER_ENROLLMENT_KEY", "DJANGO_SETTINGS_MODULE")}
+            "SETHLANS_WORKER_UI_PASSWORD", "SETHLANS_WORKER_ENROLLMENT_KEY", "DJANGO_SETTINGS_MODULE",
+            "SETHLANS_PROXY_SECRET")}  # the last: #561
         assert worker_cli.child_env({**kept, **stripped}, data_root=Path("/other")) == kept
 
     @pytest.mark.parametrize("base", [{}, {"SETHLANS_DATA_ROOT": ""}])

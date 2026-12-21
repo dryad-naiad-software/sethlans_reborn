@@ -115,3 +115,18 @@ def test_unattended_setup_pipes_stdout_for_its_result_line(mocker, tmp_path):
     kwargs = popen.call_args.kwargs
     assert (kwargs["stdout"], kwargs["stdin"]) == (subprocess.PIPE, subprocess.DEVNULL)
     assert Path(kwargs["stderr"].name) == tmp_path / "logs" / "unattended-start.log"
+
+
+def test_setup_mode_gets_the_proxy_secret_and_the_worker_does_not(mocker, tmp_path, monkeypatch):
+    """#561: setup mode believes a forwarded client address only with Caddy's secret, so it is
+    passed to it (as the manager's is, #420); the worker is not given it."""
+    from shared import proxy_trust
+
+    monkeypatch.setenv(proxy_trust.SECRET_ENV, "per-start")
+    start = mocker.patch.object(components, "start_component")
+
+    components.start_setup_mode(8083, tmp_path / "s.log")
+    components.start_worker(tmp_path / "w.log")
+
+    assert start.call_args_list[0].args[2] == {components.SETUP_PORT_ENV: "8083", proxy_trust.SECRET_ENV: "per-start"}
+    assert proxy_trust.SECRET_ENV not in start.call_args_list[1].kwargs["extra_env"]

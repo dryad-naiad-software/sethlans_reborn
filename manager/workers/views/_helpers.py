@@ -22,8 +22,4 @@ def client_ip(request) -> str:
     header itself, is known by ``REMOTE_ADDR`` (issue #420). An empty
     string is returned if neither is present.
     """
-    meta = request.META
-    xff = meta.get("HTTP_X_FORWARDED_FOR")
-    if xff and proxy_trust.is_trusted(meta.get(proxy_trust.SECRET_META_KEY)):
-        return xff.split(",")[-1].strip()
-    return meta.get("REMOTE_ADDR", "")
+    return proxy_trust.client_address(request.META)

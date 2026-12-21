@@ -97,7 +97,7 @@ class CaddyFront:
         self.proc = None
         self._outputs = ()
 
-    def start(self, upstream_port: int) -> "CaddyFront":
+    def start(self, upstream_port: int, secret: str = "") -> "CaddyFront":
         caddyfile = self.folder / "Caddyfile"
         plaintext_port, internal_port = spare_ports(2, {self.port, upstream_port})
         caddyfile.write_text(render_manager_caddyfile(
@@ -107,7 +107,8 @@ class CaddyFront:
         ), encoding="utf-8", newline="\n")
         home = self.folder / "caddy-home"
         home.mkdir(exist_ok=True)
-        env = {**os.environ, "APPDATA": str(home), "XDG_CONFIG_HOME": str(home), "XDG_DATA_HOME": str(home)}
+        env = {**os.environ, "APPDATA": str(home), "XDG_CONFIG_HOME": str(home), "XDG_DATA_HOME": str(home),
+               "SETHLANS_PROXY_SECRET": secret}
         out = open(self.folder / "caddy.stdout.log", "wb")
         err = open(self.folder / "caddy.stderr.log", "wb")
         self._outputs = (out, err)

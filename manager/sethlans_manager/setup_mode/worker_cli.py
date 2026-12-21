@@ -44,6 +44,7 @@ from typing import List, Optional
 import psutil
 from django.views.decorators.debug import sensitive_variables
 
+from shared import proxy_trust
 from shared.frozen_paths import get_worker_dir, is_frozen
 
 from sethlans_manager.setup_mode.clean import clean_text
@@ -72,7 +73,7 @@ FAILED = "worker_failed"
 STRIPPED_PREFIXES = ("SETHLANS_SETUP_", "SETHLANS_ADMIN_", "SETHLANS_DB_", "SETHLANS_DATABASE_",
                      "SETHLANS_SECURITY_")
 STRIPPED_NAMES = frozenset({"SETHLANS_WORKER_UI_PASSWORD", "SETHLANS_WORKER_ENROLLMENT_KEY",
-                            "DJANGO_SETTINGS_MODULE"})
+                            "DJANGO_SETTINGS_MODULE", proxy_trust.SECRET_ENV})  # the proxy secret: #561
 KEPT_FILE_NAMES = frozenset({"SETHLANS_SETTINGS_FILE"})
 DATA_ROOT_ENV = "SETHLANS_DATA_ROOT"
 

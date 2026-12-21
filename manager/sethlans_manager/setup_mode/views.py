@@ -36,6 +36,7 @@ from django.core.exceptions import RequestDataTooBig
 from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 from django.views.decorators.debug import sensitive_variables
 
+from shared import proxy_trust
 from shared.settings_file import SettingsFileError, new_parser, read_settings
 
 from sethlans_manager.setup_mode import auth, failure_summary, state
@@ -117,7 +118,7 @@ def auth_view(request):
     if refused:
         return refused
     token = data.get("token") if isinstance(data, dict) else None
-    client = request.META.get("REMOTE_ADDR") or "unknown"
+    client = proxy_trust.client_address(request.META) or "unknown"
     outcome = auth.current().attempt(token, client)
     if outcome == auth.LIMITED:
         logger.warning("Setup token attempts from %s are over the limit", client)

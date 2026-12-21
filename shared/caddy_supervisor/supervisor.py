@@ -64,6 +64,7 @@ class CaddySupervisor:
         template_kwargs: Mapping[str, object],
         caddyfile_path_env: str,
         env_overlay_mapping: Mapping[str, str],
+        extra_env: Optional[Mapping[str, str]] = None,
     ) -> None:
         """Construct a supervisor. See module docstring for semantics."""
         self._binary_path = Path(binary_path)
@@ -72,6 +73,9 @@ class CaddySupervisor:
         self._template_kwargs: Dict[str, object] = dict(template_kwargs)
         self._caddyfile_path_env = caddyfile_path_env
         self._env_overlay_mapping: Dict[str, str] = dict(env_overlay_mapping)
+        # Always given to Caddy, in both branches (the worker's per-start
+        # proxy secret, issue #561); never written to a file.
+        self._extra_env: Dict[str, str] = dict(extra_env or {})
         self._process: Optional[subprocess.Popen] = None
         self._watchdog_thread: Optional[threading.Thread] = None
         self._shutdown_event = threading.Event()
@@ -98,6 +102,7 @@ class CaddySupervisor:
         ``caddyfile_path``.
         """
         self._validate_binary()
+        self._spawn_env = dict(self._extra_env) or None
         external_path = os.environ.get(self._caddyfile_path_env)
         if external_path:
             self._use_external_caddyfile(Path(external_path))
@@ -194,6 +199,7 @@ class CaddySupervisor:
             if kwarg_name not in self._template_kwargs:
                 continue
             overlay[env_name] = str(self._template_kwargs[kwarg_name])
+        overlay.update(self._extra_env)
         self._spawn_env = overlay
         logger.info(
             "Using external Caddyfile at %s (skipping template)",

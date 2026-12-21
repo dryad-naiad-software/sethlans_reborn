@@ -30,8 +30,18 @@ def parts(mocker):
     m.held = mocker.patch.object(setup_step.caddy_wiring, "running_public_port", return_value=8080)
     m.last_port = 9100
     mocker.patch.object(setup_step.caddy_wiring, "last_public_port", return_value=m.last_port)
-    m.caddy = mocker.patch.object(setup_step.caddy_wiring, "start_or_retarget")
-    m.start = mocker.patch.object(setup_step.components, "start_setup_mode", return_value=proc)
+    m.order = []  # what happened, in order (#561)
+    m.caddy = mocker.patch.object(setup_step.caddy_wiring, "start_or_retarget",
+                                  side_effect=lambda port: m.order.append("caddy start"))
+    m.caddy_stop = mocker.patch.object(setup_step.caddy_wiring, "stop_caddy",
+                                       side_effect=lambda *a: m.order.append("caddy stop"))
+    mocker.patch.object(setup_step.caddy_wiring, "loopback_ports", return_value=(8089, 8090, 8088))
+    m.secret = mocker.patch.object(setup_step.proxy_trust, "new_secret",
+                                   side_effect=lambda *a: m.order.append("secret"))
+    m.listen = mocker.patch.object(setup_step.waitress_ready, "wait_until_listening",
+                                   side_effect=lambda *a: m.order.append("listening") or True)
+    m.start = mocker.patch.object(setup_step.components, "start_setup_mode", return_value=proc,
+                                  side_effect=lambda *a: m.order.append("setup start") or proc)
     m.banner = mocker.patch.object(setup_step.browser_launch, "print_setup_banner")
     m.headless = mocker.patch.object(setup_step.browser_launch, "is_headless", return_value=False)
     m.browser = mocker.patch.object(setup_step.browser_launch, "open_browser")
@@ -84,6 +94,33 @@ def test_after_a_failed_first_start_the_same_token_and_reason(parts, tmp_path):
     parts.state.write_fresh_token.assert_not_called()
     parts.state.write_last_failure.assert_called_once_with("db down")
     assert parts.state.write_launcher_state.call_args == call(ld.SETUP, port=PORT, reason="db down")
+
+
+def test_caddy_starts_only_once_setup_mode_listens_with_a_fresh_secret(parts, tmp_path):
+    """#561: Caddy (which sends the per-start secret) is stopped, a new secret is made, setup mode
+    starts, and only after its own listener is up does Caddy start; the wait is on the Waitress
+    public port of the setup-mode process."""
+    ctx = make_ctx(tmp_path)
+
+    setup_step.enter_setup(ctx, ld.Decision(ld.SETUP, token=ld.TOKEN_FRESH))
+
+    # the last stop: Caddy ends with setup mode
+    assert parts.order == ["caddy stop", "secret", "setup start", "listening", "caddy start", "caddy stop"]
+    assert parts.listen.call_args.args[:2] == (8090, parts.proc)
+
+
+def test_setup_mode_that_never_listens_is_stopped_and_caddy_never_starts(parts, tmp_path):
+    """#561: a setup mode that does not listen (a program took the port) never gets Caddy's traffic."""
+    parts.listen.side_effect = None
+    parts.listen.return_value = False
+    ctx = make_ctx(tmp_path)
+
+    nxt = setup_step.enter_setup(ctx, ld.Decision(ld.SETUP, token=ld.TOKEN_FRESH))
+
+    parts.caddy.assert_not_called()
+    parts.banner.assert_not_called()  # the page is not announced before setup mode listens
+    assert nxt.state == ld.FAILED and "did not listen" in nxt.reason
+    assert parts.proc.terminated and ctx.setup_proc is None
 
 
 @pytest.mark.parametrize("broken", ["choose", "caddy", "start"])
