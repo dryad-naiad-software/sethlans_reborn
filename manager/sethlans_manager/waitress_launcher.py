@@ -160,11 +160,13 @@ def launch(
     # Disabling the untrusted-header scrub keeps Waitress's socket-
     # derived ``SERVER_PORT`` intact AND lets the forwarded proto
     # through for Django to interpret. Safety: Waitress binds
-    # ``127.0.0.1`` only, so the only source of these headers is
-    # Caddy (our sole upstream); no external client can reach the
-    # listener directly. Caddy's ``reverse_proxy`` also strips any
-    # incoming ``X-Forwarded-*`` from external requests before
-    # setting its own trusted values.
+    # ``127.0.0.1`` only, so no external client reaches the listener
+    # directly, but a program on this host can, and it can send any
+    # ``X-Forwarded-*`` header. So the forwarded CLIENT ADDRESS is
+    # trusted only on a request that carries the per-start secret Caddy
+    # sets (``workers.views._helpers.client_ip``, issue #420). Caddy's
+    # ``reverse_proxy`` replaces any incoming ``X-Forwarded-*`` from
+    # external requests (no ``trusted_proxies``).
     proxy_kwargs = {
         "clear_untrusted_proxy_headers": False,
     }

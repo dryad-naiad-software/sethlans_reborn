@@ -14,28 +14,6 @@ from launcher import supervision
 from tests.unit.launcher._loop_fakes import FakeProc, make_ctx
 
 
-class Clock:
-    def __init__(self):
-        self.now = 1000.0
-
-    def __call__(self):
-        return self.now
-
-
-@pytest.fixture
-def parts(mocker):
-    m = mocker.MagicMock()
-    m.clock = Clock()
-    mocker.patch.object(rc.front_door, "step")  # the front door has its own tests
-    m.probe = mocker.patch.object(rc.health_probe, "probe_health_once", return_value=False)
-    m.state = mocker.patch.object(rc, "setup_state")
-    m.start_manager = mocker.patch.object(rc.components, "start_manager", side_effect=lambda log: FakeProc(pid=11))
-    m.start_worker = mocker.patch.object(rc.components, "start_worker", side_effect=lambda log: FakeProc(pid=22))
-    m.stop_broadcaster = mocker.patch.object(rc.supervision, "stop_broadcaster")
-    mocker.patch.object(rc.caddy_wiring, "loopback_ports", return_value=(1, 8090, 8088))
-    return m
-
-
 def _ctx(parts, tmp_path, mode="manager_worker", **fields):
     values = dict(mode=mode, port=8080, manager=FakeProc(pid=1), worker=FakeProc(pid=2), clock=parts.clock)
     values.update(fields)

@@ -90,7 +90,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 \
     CMD ["python", "/app/launcher/container_healthcheck.py"]
 
 # The entrypoint checks /data is writable (exit 3 with the fix if not),
-# starts Caddy (TLS on 8080 by default) in front of the manager's
-# loopback Waitress listeners, runs the manager as a child process, and
-# stops both on SIGTERM. The container exits when the manager does.
+# runs the manager as a child process, starts Caddy (TLS on 8080 by
+# default) in front of the manager's loopback Waitress listeners once the
+# manager itself listens (#420), and stops both on SIGTERM. The container exits when the manager does.
 ENTRYPOINT ["python", "/app/launcher/container_entrypoint.py"]

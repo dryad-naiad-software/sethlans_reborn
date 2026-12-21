@@ -44,3 +44,17 @@ def test_own_loopback_ports_are_never_chosen_and_none_free_is_an_error(settings_
     ini = _ini(settings_dir, None)
     with pytest.raises(setup_port.SetupPortError):
         setup_port.choose_setup_port(ini, reserved=OWN, is_free=lambda p: p >= 8088)
+
+
+@pytest.mark.parametrize("busy, expected", [
+    pytest.param(set(), 9100, id="free-so-setup-returns-to-it"),
+    pytest.param({9100}, 9443, id="taken-so-the-earlier-port"),
+])
+def test_setup_returns_to_the_port_the_last_caddy_served(settings_dir, busy, expected):
+    """#420: Caddy is down while a manager starts; if that start fails, setup comes back on the port
+    the user's open page already uses (when it is free), else as before."""
+    ini = _ini(settings_dir, "9443")
+
+    port = setup_port.choose_setup_port(ini, reserved=OWN, prefer=9100, is_free=lambda p: p not in busy)
+
+    assert port == expected

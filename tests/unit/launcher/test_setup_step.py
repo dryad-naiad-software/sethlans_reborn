@@ -28,6 +28,8 @@ def parts(mocker):
     m.stop_broadcaster = mocker.patch.object(setup_step.supervision, "stop_broadcaster")
     m.choose = mocker.patch.object(setup_step.setup_port, "choose_setup_port", return_value=PORT)
     m.held = mocker.patch.object(setup_step.caddy_wiring, "running_public_port", return_value=8080)
+    m.last_port = 9100
+    mocker.patch.object(setup_step.caddy_wiring, "last_public_port", return_value=m.last_port)
     m.caddy = mocker.patch.object(setup_step.caddy_wiring, "start_or_retarget")
     m.start = mocker.patch.object(setup_step.components, "start_setup_mode", return_value=proc)
     m.banner = mocker.patch.object(setup_step.browser_launch, "print_setup_banner")
@@ -57,7 +59,7 @@ def test_saved_setup_starts_the_mode_and_deletes_the_token_file(parts, tmp_path)
     nxt = setup_step.enter_setup(ctx, ld.Decision(ld.SETUP, token=ld.TOKEN_FRESH))
 
     assert nxt == ld.Decision(ld.STARTING, mode="manager")
-    parts.choose.assert_called_once_with(held_by_us=8080)
+    parts.choose.assert_called_once_with(held_by_us=8080, prefer=parts.last_port)
     parts.caddy.assert_called_once_with(PORT)
     parts.start.assert_called_once_with(PORT, ctx.setup_log)
     parts.banner.assert_called_once_with(PORT, "/setup/", "fresh-token")

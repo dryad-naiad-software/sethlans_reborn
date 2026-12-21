@@ -39,7 +39,7 @@ from typing import Optional
 
 from launcher import supervision
 from launcher.setup_helpers import CADDY_LOOPBACK_PORT
-from shared import frozen_paths, settings_file
+from shared import frozen_paths, proxy_trust, settings_file
 from shared.public_port import manager_public_port
 
 logger = logging.getLogger(__name__)
@@ -48,6 +48,9 @@ CADDY_LOOPBACK_PORT_ENV = "SETHLANS_MANAGER_CADDY_LOOPBACK_PORT"
 
 # The template kwargs Caddy runs with now (None: not started by us).
 _current_kwargs: Optional[dict] = None
+# The public port of the last Caddy we started, kept after it stopped (issue #420: Caddy is
+# down while a manager starts, and setup must come back on the port the open page uses).
+_last_port: Optional[int] = None
 
 
 def _ensure_manager_on_syspath() -> None:
@@ -120,7 +123,13 @@ def running_public_port() -> Optional[int]:
     return _current_kwargs["public_tls_port"]
 
 
+def last_public_port() -> Optional[int]:
+    """The public port of the last Caddy we started, running or not; ``None`` before the first."""
+    return _last_port
+
+
 def _template_kwargs(public_port: int) -> dict:
+    proxy_trust.ensure_secret()  # Caddy and the manager both inherit it (issue #420)
     cert_path, key_path = ensure_manager_tls_cert()
     loopback, waitress_public, waitress_internal = loopback_ports()
     return {
@@ -159,7 +168,7 @@ def start_or_retarget(port: int) -> None:
     Raises when Caddy cannot start: a manager without its public TLS
     listener cannot be reached.
     """
-    global _current_kwargs
+    global _current_kwargs, _last_port
     kwargs = _template_kwargs(port)
     supervisor = supervision.get_caddy_supervisor()
     if supervisor is not None and supervisor.is_running() and kwargs == _current_kwargs:
@@ -172,6 +181,7 @@ def start_or_retarget(port: int) -> None:
         print(f"\n[ERROR] Could not start Caddy on port {port}: {exc}\n", file=sys.stderr)
         raise
     _current_kwargs = kwargs
+    _last_port = int(port)
     logger.info("Caddy serves port %d", port)
 
 
@@ -189,5 +199,6 @@ def stop_caddy(timeout: float = 5.0) -> None:
 
 
 def _reset_for_tests() -> None:
-    global _current_kwargs
+    global _current_kwargs, _last_port
     _current_kwargs = None
+    _last_port = None

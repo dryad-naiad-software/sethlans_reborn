@@ -85,6 +85,13 @@
         transport http {
             versions 1.1
         }
+        # The per-start secret (issue #420): the manager believes
+        # X-Forwarded-For only with it. header_up replaces a copy the
+        # client sent. The entrypoint puts the value in the environment;
+        # the runtime placeholder keeps it out of Caddy's autosave. A
+        # custom Caddyfile without this line fails closed: every client
+        # then counts as the proxy's address.
+        header_up X-Sethlans-Proxy-Secret "{env.SETHLANS_PROXY_SECRET}"
     }
 }
 

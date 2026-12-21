@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Entrypoint for the manager Docker image (issue #296).
 
-On a native install the launcher starts Caddy (TLS on the public port)
-and then runs the manager as a child process. The manager image has no
+On a native install the launcher runs the manager as a child process and
+then starts Caddy (TLS on the public port). The manager image has no
 launcher main loop, so this module does the same job in the container:
 
 0. Check the data folder (``SETHLANS_MANAGER_DATA_DIR``, ``/data`` in
@@ -15,11 +15,17 @@ launcher main loop, so this module does the same job in the container:
    ``SETHLANS_TLS_CERT_FILE`` / ``SETHLANS_TLS_KEY_FILE``, else a
    self-signed pair in ``<data folder>/tls``), so Caddy has them
    before it starts.
-2. Start Caddy through the shared :class:`CaddySupervisor`, built by
+2. Make the per-start proxy secret (``shared.proxy_trust``; Caddy and the
+   manager inherit it) and run ``manager/run_manager.py`` (Waitress on
+   loopback) as a child. Any command-line arguments (for example
+   ``--dev``) are passed on.
+3. Once the manager's own process listens on its public app port
+   (``launcher.waitress_ready``, no time limit; ends when the manager exits
+   or a stop arrives), start Caddy through the shared
+   :class:`CaddySupervisor`, built by
    :func:`launcher.caddy_launcher.build_manager_caddy_supervisor`,
    with the static Caddyfile named by ``SETHLANS_MANAGER_CADDYFILE_PATH``.
-3. Run ``manager/run_manager.py`` (Waitress on loopback) as a child.
-   Any command-line arguments (for example ``--dev``) are passed on.
+   Caddy never starts before the manager listens (issue #420).
 
 Then it waits, and once the manager has published its
 ``broadcaster_params.json`` it starts the discovery announcements (see
@@ -96,6 +102,7 @@ from launcher.caddy_launcher import (  # noqa: E402
 from launcher.container_broadcaster import ContainerBroadcaster  # noqa: E402
 from launcher.container_checks import data_dir_problem  # noqa: E402
 from launcher.setup_helpers import CADDY_LOOPBACK_PORT  # noqa: E402
+from launcher import waitress_ready  # noqa: E402
 from sethlans_manager.tls_setup import (  # noqa: E402
     get_config_file_path,
     setup_certificates,
@@ -105,6 +112,7 @@ from sethlans_manager.waitress_config import (  # noqa: E402
     get_waitress_public_port,
 )
 from shared.cert_utils import CertificateError  # noqa: E402
+from shared import proxy_trust  # noqa: E402
 from shared.public_port import manager_public_port  # noqa: E402
 
 logger = logging.getLogger("sethlans.container")
@@ -148,6 +156,22 @@ def build_supervisor():
         waitress_public_port=get_waitress_public_port(ini_path),
         waitress_internal_port=get_waitress_internal_port(ini_path),
     )
+
+
+def _pause(stop: StopFlag, seconds: float) -> bool:
+    """Sleep ``seconds``; ``True`` once a stop signal arrived."""
+    time.sleep(seconds)
+    return stop.requested
+
+
+def _manager_never_listened(manager: subprocess.Popen, caddy, stop: StopFlag) -> int:
+    """Stop everything; the exit code: 0 after a stop signal, else the manager's own code (12: no
+    admin account) when it ended by itself, else 1."""
+    ended = manager.poll()  # before stop_all: a manager that ended on its own keeps its own code
+    stop_all(manager, caddy)
+    if stop.requested:
+        return 0
+    return 1 if ended is None else exit_code_for(ended)
 
 
 def spawn_manager(args: List[str]) -> subprocess.Popen:
@@ -244,21 +268,27 @@ def main(
     except (CertificateError, ValueError) as exc:
         logger.error("Cannot start: %s", exc)
         return EXIT_CONFIG_ERROR
-    try:
-        caddy.start()
-    except Exception:
-        logger.exception("Could not start Caddy; not starting the manager")
-        return 1
     if stop.requested:
-        stop_all(None, caddy)
         return 0
+    proxy_trust.new_secret()  # fresh every start, never an operator's value; the manager and Caddy inherit it (#420)
     broadcaster = ContainerBroadcaster(broadcaster_params_dir())
     broadcaster.clear_stale_params()
     try:
         manager = spawn_manager(args)
     except OSError:
         logger.exception("Could not start the manager")
-        stop_all(None, caddy)
+        return 1
+    # Caddy starts only once the manager's own Waitress listens, so a program that took the
+    # port first never gets what Caddy forwards (issue #420). No time limit: a slow migration
+    # is waited out; the wait ends when the manager exits or a stop arrives.
+    if not waitress_ready.wait_until_listening(
+            get_waitress_public_port(get_config_file_path()), manager, None, lambda seconds: _pause(stop, seconds)):
+        return _manager_never_listened(manager, caddy, stop)
+    try:
+        caddy.start()
+    except Exception:
+        logger.exception("Could not start Caddy; stopping the manager")
+        stop_all(manager, caddy)
         return 1
     return supervise(manager, caddy, stop, broadcaster)
 

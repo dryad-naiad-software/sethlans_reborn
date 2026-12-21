@@ -28,7 +28,9 @@ from __future__ import annotations
 
 import pytest
 
+from launcher import running_children as rc
 from launcher import supervision
+from tests.unit.launcher._loop_fakes import FakeProc
 
 
 @pytest.fixture(autouse=True)
@@ -64,3 +66,32 @@ def _no_custom_settings_at_launch(monkeypatch):
     ``prepare_launcher_environment`` is put back afterwards."""
     from launcher import child_env
     monkeypatch.setattr(child_env, "_launched_with_custom", False)
+
+
+@pytest.fixture(autouse=True)
+def _no_proxy_secret(monkeypatch):
+    """The per-start proxy secret (issue #420) is set into ``os.environ`` by launcher code; no test inherits it."""
+    monkeypatch.delenv("SETHLANS_PROXY_SECRET", raising=False)
+
+
+class Clock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def __call__(self):
+        return self.now
+
+
+@pytest.fixture
+def parts(mocker):
+    m = mocker.MagicMock()
+    m.clock = Clock()
+    mocker.patch.object(rc.front_door, "step")  # the front door has its own tests
+    m.probe = mocker.patch.object(rc.health_probe, "probe_health_once", return_value=False)
+    m.state = mocker.patch.object(rc, "setup_state")
+    m.start_manager = mocker.patch.object(rc.components, "start_manager", side_effect=lambda log: FakeProc(pid=11))
+    m.start_worker = mocker.patch.object(rc.components, "start_worker", side_effect=lambda log: FakeProc(pid=22))
+    m.stop_broadcaster = mocker.patch.object(rc.supervision, "stop_broadcaster")
+    mocker.patch.object(rc.caddy_wiring, "loopback_ports", return_value=(1, 8090, 8088))
+    m.listening = mocker.patch.object(rc.waitress_ready, "listener_is_ours", return_value=True)
+    return m

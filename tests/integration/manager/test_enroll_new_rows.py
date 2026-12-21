@@ -21,7 +21,7 @@ from workers.services.machine_ids import hash_machine_id
 from .enroll_helpers import ALREADY, Machine, _enroll_env, enroll, first_enrollment, snapshot  # noqa: F401 - the fixture
 
 User = get_user_model()
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('behind_caddy')]
 
 
 class TestRule3NewRow:

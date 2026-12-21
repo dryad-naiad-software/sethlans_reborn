@@ -31,7 +31,7 @@ from .enroll_helpers import enroll_body
 
 User = get_user_model()
 ENROLL_URL = '/api/enroll/'
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('behind_caddy')]
 
 
 @pytest.fixture(autouse=True)

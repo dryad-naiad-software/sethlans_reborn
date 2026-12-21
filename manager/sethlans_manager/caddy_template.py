@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Union
 
 from sethlans_manager.caddy_body_classes import body_limit_directives, setup_body_limit_directives
+from shared import proxy_trust
 
 __all__ = ['body_limit_directives', 'render_manager_caddyfile']
 
@@ -239,6 +240,12 @@ def render_manager_caddyfile(
         "        # builds correct absolute URLs for media/assets.\n"
         "        header_up X-Forwarded-Proto https\n"
         "        header_up X-Forwarded-Host {host}\n"
+        "        # The per-start secret (issue #420): the manager believes\n"
+        "        # X-Forwarded-For only with it. header_up replaces a copy\n"
+        "        # the client sent. The runtime placeholder reads Caddy's\n"
+        "        # environment per request, so the value is never written to\n"
+        "        # this file or to Caddy's autosave.\n"
+        '        header_up ' + proxy_trust.SECRET_HEADER + ' "{env.' + proxy_trust.SECRET_ENV + '}"\n'
         "    }\n"
         "}\n"
         "\n"

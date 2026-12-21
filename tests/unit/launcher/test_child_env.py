@@ -78,3 +78,28 @@ def test_caddy_inherits_the_scrubbed_environment(monkeypatch, mocker, settings_d
     env = popen.call_args.kwargs["env"]
     assert not _secret_names(env)
     assert env["SETHLANS_MANAGER_CADDY_PUBLIC_TLS_PORT"] == "8080"
+
+
+def test_the_proxy_secret_reaches_the_manager_and_caddy_but_no_other_child(monkeypatch, mocker, tmp_path, settings_dir):
+    """#420: Caddy inherits the launcher's environment and the manager gets the secret through its
+    own extra; the worker, the tray and every other child get a scrubbed copy without it."""
+    from launcher import components
+    from shared import proxy_trust
+    from shared.caddy_supervisor import process
+
+    monkeypatch.setenv(proxy_trust.SECRET_ENV, "per-start")
+    assert proxy_trust.SECRET_ENV not in child_env.child_env()
+    assert child_env.child_env({"X": "1"}).get("X") == "1"
+
+    popen = mocker.patch.object(components.subprocess, "Popen")
+    mocker.patch.object(components, "find_component_exe", return_value=tmp_path / "run_x.py")
+    mocker.patch.object(components, "is_frozen", return_value=False)
+    components.start_worker(tmp_path / "w.log")
+    assert proxy_trust.SECRET_ENV not in popen.call_args.kwargs["env"]
+    components.start_manager(tmp_path / "m.log")
+    assert popen.call_args.kwargs["env"][proxy_trust.SECRET_ENV] == "per-start"
+
+    caddy_popen = mocker.patch.object(process.subprocess, "Popen")
+    mocker.patch.object(process, "_attach_to_windows_job")
+    process.spawn(tmp_path / "caddy", tmp_path / "Caddyfile", env={"A": "1"})
+    assert caddy_popen.call_args.kwargs["env"][proxy_trust.SECRET_ENV] == "per-start"

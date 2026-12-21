@@ -260,3 +260,12 @@ class TestPathWithSpaces:
     def test_double_quote_in_path_rejected(self):
         with pytest.raises(ValueError, match='must not contain'):
             _validate_plain_string('cert_path', '/bad"path/cert.pem')
+
+
+def test_public_vhost_sets_the_proxy_secret_header(manager_paths):
+    """#420: Caddy puts the per-start secret on every proxied request (replacing a client's copy);
+    the value is read from Caddy's environment per request, never written to the file or to autosave."""
+    out = render_manager_caddyfile(**_valid_kwargs(manager_paths))
+    assert 'header_up X-Sethlans-Proxy-Secret "{env.SETHLANS_PROXY_SECRET}"' in out
+    assert out.count('X-Sethlans-Proxy-Secret') == 1  # the loopback vhost does not need it
+    assert 'trusted_proxies' not in out  # so Caddy replaces X-Forwarded-For with one entry

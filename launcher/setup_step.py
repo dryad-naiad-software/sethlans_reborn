@@ -68,7 +68,8 @@ def _last_failure(reason) -> None:
 
 def _serve() -> int:
     """Caddy on the setup port; return the port (raises on failure)."""
-    port = setup_port.choose_setup_port(held_by_us=caddy_wiring.running_public_port())
+    port = setup_port.choose_setup_port(held_by_us=caddy_wiring.running_public_port(),
+                                        prefer=caddy_wiring.last_public_port())
     caddy_wiring.start_or_retarget(port)
     return port
 

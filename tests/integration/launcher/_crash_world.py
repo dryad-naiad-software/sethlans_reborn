@@ -6,7 +6,7 @@ The fake outside world for the launcher loop tests (FR-CR-2 to FR-CR-8): :class:
 
 ``machine_loop.run_loop`` runs with the real ``starting``, ``running``, ``running_children`` and ``failed``;
 only what lies outside the launcher is replaced: the two child programs (a :class:`FakeProc` each, spawned
-on request), the health probe, Caddy, the tray's markers and the state file the tray reads. Time is a
+on request; a live manager holds its listener), the health probe, Caddy, the tray's markers and the state file the tray reads. Time is a
 number the loop's own wait advances by half a second per pass, so a run of minutes takes milliseconds
 and nothing sleeps. A script runs at the end of each pass (``World.on_tick``) and plays the part of the
 outside world: a child crashing, a tray click.
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import threading
 
-from launcher import caddy_wiring, components, health_probe, machine_loop, setup_state, supervision
+from launcher import caddy_wiring, components, health_probe, machine_loop, setup_state, supervision, waitress_ready
 from launcher.loop_context import LoopContext
 from launcher import tray_ipc
 from shared import settings_file
@@ -45,6 +45,7 @@ class World:
         self.start_caddy = mocker.patch.object(caddy_wiring, "start_or_retarget", side_effect=self._start_caddy)
         mocker.patch.object(caddy_wiring, "configured_public_port", return_value=8080)
         mocker.patch.object(caddy_wiring, "loopback_ports", return_value=(1, 8090, 8088))
+        mocker.patch.object(waitress_ready, "listener_is_ours", side_effect=self._listening)
         mocker.patch.object(health_probe, "probe_health_once", return_value=True)
         mocker.patch.object(health_probe, "wait_for_health", return_value=True)
         mocker.patch.object(settings_file, "setup_finished", return_value=mode)
@@ -61,6 +62,10 @@ class World:
     def _start_caddy(self, port):
         """Caddy started: a fake supervisor is registered, as the real one is."""
         supervision.set_caddy_supervisor(type("Supervisor", (), {"error_event": threading.Event()})())
+
+    def _listening(self, pid, port):
+        """The manager's own listener (issue #420): a spawned manager that still lives holds it."""
+        return any(proc.pid == pid and proc.poll() is None for proc in self.spawned["manager"])
 
     def _markers(self, ctx):
         if self.tick in self.markers:

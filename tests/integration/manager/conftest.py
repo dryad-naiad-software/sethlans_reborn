@@ -277,3 +277,24 @@ def tls_manager(request, transactional_db, reset_enroll_module_state, monkeypatc
     monkeypatch.setenv('NO_PROXY', '127.0.0.1')
     with serve(tmp_path, monkeypatch, TEST_ENROLLMENT_KEY_CANONICAL, keep_alive=getattr(request, 'param', True)) as served:
         yield served
+
+
+@pytest.fixture
+def behind_caddy(monkeypatch):
+    """Every test-client request carries Caddy's per-start secret (issue #420).
+
+    Tests that send ``X-Forwarded-For`` are about what the manager does with the
+    address; who may set it is tested in ``test_login_rate_limit_forwarded``.
+    """
+    from django.test.client import RequestFactory
+    from shared import proxy_trust
+
+    monkeypatch.setenv(proxy_trust.SECRET_ENV, 'secret-of-this-start')
+    original = RequestFactory._base_environ
+
+    def with_secret(self, **request):
+        environ = original(self, **request)
+        environ[proxy_trust.SECRET_META_KEY] = 'secret-of-this-start'
+        return environ
+
+    monkeypatch.setattr(RequestFactory, '_base_environ', with_secret)
