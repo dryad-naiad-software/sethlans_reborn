@@ -14,6 +14,7 @@ import pytest
 
 from tests._ffmpeg_processes import fresh_ffmpeg_processes  # noqa: F401 - autouse, VO-ENC-9
 from tests._benchmark_gate_open import _open_benchmark_gate  # noqa: F401 - autouse, BM-18
+from tests._blender_cache_platforms import _forget_reported_platforms  # noqa: F401 - autouse, #326
 
 
 @pytest.fixture

@@ -53,9 +53,13 @@ HASH_CHUNK_BYTES = 1024 * 1024
 
 
 def claim_next() -> Optional[BlenderBuild]:
-    """Claim the oldest due row (QUEUED or FAILED-due -> FETCHING); None when nothing was claimed."""
+    """Claim the oldest due row (QUEUED or FAILED-due -> FETCHING); None when nothing was claimed.
+
+    A row of a platform no accepted worker reports now (kept during its grace period, #326) is not claimed.
+    """
     now = timezone.now()
-    for row in BlenderBuild.objects.filter(wanted.due_q(now)).order_by('updated_at', 'pk')[:20]:
+    due = BlenderBuild.objects.filter(wanted.due_q(now), platform__in=wanted.wanted_platforms())
+    for row in due.order_by('updated_at', 'pk')[:20]:
         rows = BlenderBuild.objects.filter(pk=row.pk, status=row.status)
         if row.status == BlenderBuildStatus.FAILED:
             rows = rows.filter(wanted.due_q(now))

@@ -33,6 +33,7 @@ def test_a_lost_requeue_answers_from_the_row_as_it_is_now(mocker, row_now, code,
     objects = mocker.patch.object(BlenderBuild, 'objects')
     objects.filter.return_value.first.return_value = row_now
     mocker.patch.object(runner, 'is_alive', return_value=True)
+    mocker.patch.object(wanted, 'wanted_platforms', return_value={'linux-x64'})
     wake = mocker.patch.object(runner, 'wake')
 
     response = blender_builds._ready_answer(_row(BlenderBuildStatus.READY))
@@ -40,4 +41,18 @@ def test_a_lost_requeue_answers_from_the_row_as_it_is_now(mocker, row_now, code,
     assert (response.status_code, response.data['status']) == (code, state)
     requeue.assert_called_once_with(5, BlenderBuildStatus.READY)
     objects.filter.assert_called_once_with(pk=5)
+    wake.assert_not_called()
+
+
+@pytest.mark.parametrize('status', [BlenderBuildStatus.QUEUED, BlenderBuildStatus.FAILED])
+def test_a_row_of_a_platform_in_its_grace_period_is_not_wanted_and_wakes_nothing(mocker, status):
+    """#326: a QUEUED or FAILED row of a platform no worker reports now answers 404 not_wanted (the runner
+    no longer claims it) and does not wake the runner."""
+    mocker.patch.object(wanted, 'wanted_platforms', return_value={'windows-x64'})
+    mocker.patch.object(runner, 'is_alive', return_value=True)
+    wake = mocker.patch.object(runner, 'wake_if_idle')
+
+    response = blender_builds._pending_answer(_row(status))
+
+    assert (response.status_code, response.data['status']) == (404, 'not_wanted')
     wake.assert_not_called()
