@@ -4,7 +4,11 @@
 """
 Top-level test fixtures shared across all test stages.
 """
+import os
+
 import pytest
+
+from shared.proxy_trust import SECRET_ENV
 
 
 @pytest.fixture(scope='session', autouse=True)
@@ -81,3 +85,14 @@ def isolated_worker_identity(tmp_path, monkeypatch):
     folder = tmp_path / 'worker-identity'
     monkeypatch.setenv('SETHLANS_WORKER_DATA_DIR', str(folder))
     yield folder
+
+
+@pytest.fixture(autouse=True)
+def _no_proxy_secret():
+    """The per-start proxy secret (issue #420) is written into ``os.environ`` by launcher code
+    (``proxy_trust.ensure_secret``); no test inherits one, and none leaves one behind.
+
+    ``monkeypatch.delenv`` on an absent key records nothing, so the pop runs on both sides."""
+    os.environ.pop(SECRET_ENV, None)
+    yield
+    os.environ.pop(SECRET_ENV, None)

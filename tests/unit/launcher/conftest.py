@@ -68,12 +68,6 @@ def _no_custom_settings_at_launch(monkeypatch):
     monkeypatch.setattr(child_env, "_launched_with_custom", False)
 
 
-@pytest.fixture(autouse=True)
-def _no_proxy_secret(monkeypatch):
-    """The per-start proxy secret (issue #420) is set into ``os.environ`` by launcher code; no test inherits it."""
-    monkeypatch.delenv("SETHLANS_PROXY_SECRET", raising=False)
-
-
 class Clock:
     def __init__(self):
         self.now = 1000.0

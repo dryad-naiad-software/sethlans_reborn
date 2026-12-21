@@ -7,14 +7,17 @@
 One Caddy fronts setup mode and then the running manager, on the
 manager's certificate:
 
-* :func:`manager_tls_paths`: the manager's self-signed pair, in the
+* :func:`manager_tls_paths`: the pair the manager serves: its self-signed pair, in the
   folder the manager itself uses, from
   :func:`sethlans_manager.tls_setup.get_tls_dir` (the settings folder's
   ``manager/tls`` when installed; from source ``manager/tls`` or
   ``SETHLANS_MANAGER_DATA_DIR``; ``SETHLANS_TLS_DATA_DIR`` always wins;
   issue #346). The launcher makes the pair when it is missing, before
-  Caddy starts. A bring-your-own certificate (``[tls] cert_file`` /
-  ``key_file``) is not served by this Caddy yet: issue #347.
+  Caddy starts. A bring-your-own certificate (``SETHLANS_TLS_CERT_FILE`` /
+  ``SETHLANS_TLS_KEY_FILE``, else ``[tls] cert_file`` / ``key_file``) is
+  picked by the manager's own reader, ``tls_setup.get_tls_config``, so
+  Caddy serves the certificate whose fingerprint the manager reports
+  (issue #347); one of the two set without the other is an error.
 * :func:`start_or_retarget`: start Caddy on a public port, or restart it
   when the port or anything else in its Caddyfile changed; a no-op when
   it already runs with the same Caddyfile.
@@ -60,27 +63,61 @@ def _ensure_manager_on_syspath() -> None:
         sys.path.insert(0, str(manager_dir))
 
 
-def manager_tls_paths() -> tuple[Path, Path]:
-    """``(cert, key)`` of the manager's self-signed pair, where the manager looks.
+def byo_tls_pair() -> Optional[tuple[Path, Path]]:
+    """The configured bring-your-own ``(cert, key)``, or ``None`` (issue #347).
 
-    Only the self-signed pair: a bring-your-own certificate is issue #347.
+    The manager's own reader (``tls_setup.get_tls_config``, the one
+    ``setup_certificates`` uses), so launcher, container and manager cannot
+    disagree. Only the choice is made here: ``setup_certificates`` also makes the
+    self-signed pair, validates the certificate and changes the key's
+    permissions, which stay the manager's job. Only one of the two set raises
+    ``ValueError`` (there is no fall back to the self-signed pair).
     """
+    _ensure_manager_on_syspath()
+    from sethlans_manager.tls_setup import get_tls_config
+
+    cert_file, key_file = get_tls_config(frozen_paths.get_manager_dir(), strict=True)
+    if cert_file and key_file:
+        return Path(cert_file), Path(key_file)
+    return None
+
+
+def _tls_choice() -> tuple[Path, Path, bool]:
+    """``(cert, key, bring_your_own)``; the configuration is read once, here."""
+    byo = byo_tls_pair()
+    if byo is not None:
+        return byo[0], byo[1], True
     _ensure_manager_on_syspath()
     from sethlans_manager.tls_setup import get_tls_dir
 
     manager_dir = frozen_paths.get_manager_dir()
     tls_dir = get_tls_dir(False, manager_dir, manager_dir.parent)
-    return tls_dir / "cert.pem", tls_dir / "key.pem"
+    return tls_dir / "cert.pem", tls_dir / "key.pem", False
+
+
+def manager_tls_paths() -> tuple[Path, Path]:
+    """``(cert, key)`` the manager serves: the bring-your-own pair, else the self-signed one."""
+    cert_path, key_path, _byo = _tls_choice()
+    return cert_path, key_path
+
+
+def _ensure_tls() -> tuple[Path, Path, bool]:
+    """Like :func:`ensure_manager_tls_cert`, plus whether the pair is bring-your-own."""
+    from shared.cert_utils import generate_self_signed_cert
+
+    cert_path, key_path, byo = _tls_choice()
+    if not byo and not cert_path.exists():
+        generate_self_signed_cert(cert_path, key_path)
+        logger.info("Made the manager TLS certificate at %s", cert_path)
+    return cert_path, key_path, byo
 
 
 def ensure_manager_tls_cert() -> tuple[Path, Path]:
-    """Make the manager's pair when ``cert.pem`` is missing; return ``(cert, key)``."""
-    from shared.cert_utils import generate_self_signed_cert
+    """Make the self-signed pair when ``cert.pem`` is missing; return ``(cert, key)``.
 
-    cert_path, key_path = manager_tls_paths()
-    if not cert_path.exists():
-        generate_self_signed_cert(cert_path, key_path)
-        logger.info("Made the manager TLS certificate at %s", cert_path)
+    A bring-your-own pair is returned as it is, never made or replaced.
+    """
+    cert_path, key_path, _byo = _ensure_tls()
     return cert_path, key_path
 
 
@@ -130,7 +167,7 @@ def last_public_port() -> Optional[int]:
 
 def _template_kwargs(public_port: int) -> dict:
     proxy_trust.ensure_secret()  # Caddy and the manager both inherit it (issue #420)
-    cert_path, key_path = ensure_manager_tls_cert()
+    cert_path, key_path, external = _ensure_tls()
     loopback, waitress_public, waitress_internal = loopback_ports()
     return {
         "public_tls_port": int(public_port),
@@ -139,8 +176,10 @@ def _template_kwargs(public_port: int) -> dict:
         "waitress_internal_port": waitress_internal,
         "cert_path": cert_path,
         "key_path": key_path,
-        # The template checks that cert and key lie inside this folder.
+        # The template checks that a self-signed pair lies inside this folder;
+        # a bring-your-own pair may lie anywhere (issue #347).
         "manager_data_dir": cert_path.parent,
+        "external_tls": external,
     }
 
 

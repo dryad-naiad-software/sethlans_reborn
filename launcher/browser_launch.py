@@ -61,7 +61,10 @@ def compute_cert_fingerprint(cert_path: Optional[Path] = None) -> str | None:
     """
     if cert_path is None:
         from launcher.caddy_wiring import manager_tls_paths
-        cert_path, _key = manager_tls_paths()
+        try:
+            cert_path, _key = manager_tls_paths()
+        except ValueError:  # one of cert_file / key_file set without the other
+            return None
     try:
         der = ssl.PEM_cert_to_DER_cert(cert_path.read_text(encoding="ascii"))
     except (OSError, ValueError):

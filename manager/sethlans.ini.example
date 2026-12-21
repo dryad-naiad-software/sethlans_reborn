@@ -114,10 +114,11 @@ port = 8080
 # waitress_max_request_body_size = 10739515392
 
 [tls]
-# Path to PEM-encoded certificate file.
-# If not set, a self-signed cert is auto-generated at first run.
+# Path to PEM-encoded certificate file. Absolute. Set both cert_file and
+# key_file or neither: one without the other stops the launcher.
+# If neither is set, a self-signed cert is auto-generated at first run.
 # cert_file =
-# Path to PEM-encoded private key file.
+# Path to PEM-encoded private key file (absolute).
 # key_file =
 
 [security]
