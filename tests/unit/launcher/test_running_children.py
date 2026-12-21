@@ -10,6 +10,7 @@ import pytest
 from launcher import component_state as cs
 from launcher import loop_decisions as ld
 from launcher import running_children as rc
+from launcher import running_stopping
 from launcher import supervision
 from tests.unit.launcher._loop_fakes import FakeProc, make_ctx
 
@@ -198,7 +199,7 @@ def test_a_process_that_survives_kill_is_reported_again_each_minute(parts, tmp_p
     parts.clock.now += 31.0
     rc.step(ctx)  # the kill
 
-    with caplog.at_level("ERROR", logger=rc.logger.name):
+    with caplog.at_level("ERROR", logger=running_stopping.logger.name):
         for _ in range(3):
             parts.clock.now += 30.0
             rc.step(ctx)
@@ -228,3 +229,40 @@ def test_restart_all_stops_the_worker_then_the_manager_and_starts_again(parts, m
 
     assert cascade_quit.call_args.args[:3] == (worker, manager, None)
     assert (ctx.worker, ctx.manager) == (None, None)
+
+
+@pytest.mark.parametrize("var", ["SETHLANS_WORKER_CADDY_PUBLIC_TLS_PORT", "SETHLANS_WORKER_UI_PORT"])
+def test_a_bad_worker_port_fails_the_worker_only_when_probed(parts, tmp_path, monkeypatch, var):
+    """#550: a STARTING worker whose port setting is not a port number used to raise out of the
+    probe (and the loop stopped the healthy manager); now it is the worker's failure, with the
+    setting named in its reason, and the manager stays ALIVE."""
+    monkeypatch.setenv(var, "abc")
+    ctx = _ctx(parts, tmp_path)
+    ctx.states.mark_alive("manager")
+    ctx.states.begin_start("worker", parts.clock.now)
+
+    decision = rc.step(ctx)
+
+    worker = ctx.states.get("worker")
+    assert decision is None and ctx.worker.terminated
+    assert worker.state == cs.STOPPING and worker.then.state == cs.PENDING
+    assert var in worker.then.reason and "'abc'" in worker.then.reason
+    assert ctx.states.get("manager").state == cs.ALIVE and not ctx.manager.terminated
+
+
+def test_a_bad_worker_port_is_a_failed_start_not_a_spawn(parts, tmp_path, monkeypatch):
+    """#550: with a bad worker port a due start spawns nothing and the worker waits in its back-off
+    with the setting named; the manager is untouched."""
+    monkeypatch.setenv("SETHLANS_WORKER_UI_PORT", "99999")
+    ctx = _ctx(parts, tmp_path, worker=None)
+    ctx.states.mark_alive("manager")
+    ctx.states.enter("worker", cs.Target(cs.PENDING, due=0.0))
+
+    decision = rc.step(ctx)
+
+    worker = ctx.states.get("worker")
+    parts.start_worker.assert_not_called()
+    assert decision is None and ctx.worker is None
+    assert worker.state == cs.PENDING and len(worker.stop_times) == 1
+    assert "SETHLANS_WORKER_UI_PORT" in worker.reason and "99999" in worker.reason
+    assert ctx.states.get("manager").state == cs.ALIVE
