@@ -211,9 +211,11 @@ def render_exr_hdr_thumbnail(
         stdout_t.start()
         stderr_t.start()
 
-        return_code = wait_or_stop(process, stop_event, job_id)
-        stdout_t.join(timeout=10)
-        stderr_t.join(timeout=10)
+        return_code = wait_or_stop(process, stop_event, job_id, job_data)
+        # A stop the OS refused leaves the pipes open: keep a shutdown inside its limit (#554).
+        join_seconds = 1 if return_code is None and process.poll() is None else 10
+        stdout_t.join(timeout=join_seconds)
+        stderr_t.join(timeout=join_seconds)
         if return_code is None:  # stopped: drop any partial thumbnail
             partial = job_output.frame_path(thumb_output, start_frame)
             if os.path.isfile(partial):
