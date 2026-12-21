@@ -19,6 +19,9 @@ from sethlans_worker_agent import config
 
 logger = logging.getLogger(__name__)
 
+# How long a file kept after a failed upload stays in its job folder before the start-up sweep removes it (#552).
+KEEP_DAYS = 7
+
 _SAFE_ID = re.compile(r'[A-Za-z0-9_-]+')
 _DRIVE = re.compile(r'^[A-Za-z]:')
 _LAST_RUN = re.compile(r'(#+)(?=[^#]*$)')

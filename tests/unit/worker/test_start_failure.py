@@ -90,6 +90,7 @@ def test_caddy_failure_prints_its_reason_and_exits_1(mocker, capsys):
     mocker.patch('sethlans_worker_agent.unreal_bridge.startup')
     mocker.patch('sethlans_worker_agent.scene_cache.startup')
     sweep = mocker.patch('sethlans_worker_agent.blender_install.sweep_staging')  # never the real Blender folder
+    mocker.patch('sethlans_worker_agent.job_output_sweep.sweep_output_dir')  # never the real output folder
     mocker.patch.object(agent, '_graceful_shutdown')
     supervisor = mocker.Mock()
     supervisor.error_event.is_set.return_value = True
