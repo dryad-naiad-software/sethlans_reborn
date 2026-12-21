@@ -80,6 +80,30 @@ def _enforce_key_permissions(key_path: Path) -> None:
         raise
 
 
+def _warn_if_byo_key_exposed(key_path: Path) -> None:
+    """Warn (never raise, never change anything) about a bring-your-own key.
+
+    Issue #578: the key belongs to the operator, who may share it with other
+    services, so its permissions are not ours to change. On POSIX one warning
+    is logged when others can access it or its group can write it (a
+    group-readable key, such as 0640, is common and does not warn). Windows
+    ACLs are not inspected.
+    """
+    if platform.system() == 'Windows':
+        return
+    try:
+        mode = os.stat(str(key_path)).st_mode
+    except OSError:
+        return
+    if mode & 0o027:
+        logger.warning(
+            "TLS key %s: others can access it or its group can write it (mode %o); "
+            "Sethlans does not change a key you supply. "
+            "Consider: chmod 600 %s",
+            key_path, stat.S_IMODE(mode), key_path,
+        )
+
+
 def get_config_file_path() -> Path:
     """Return the settings file path (the file ``config_loader`` reads).
 
@@ -167,11 +191,10 @@ def setup_certificates(dev_mode, manager_dir, project_root):
     Returns (cert_path, key_path, cert).
     Raises ``CertificateError`` on validation failure.
 
-    After the key file is on disk (whether freshly generated or BYO),
-    :func:`_enforce_key_permissions` is called to guarantee owner-only
-    restrictions (POSIX mode 0600 / Windows NTFS ACL). Spec Phase 5
-    audit: Caddy and Waitress both read this key; we must never rely
-    on umask alone.
+    For the self-signed key Sethlans generates, :func:`_enforce_key_permissions`
+    guarantees owner-only restrictions (POSIX mode 0600 / Windows NTFS ACL).
+    A bring-your-own key is never changed (issue #578); on POSIX a warning is
+    logged when others can access it or its group can write it.
     """
     byo_cert_file, byo_key_file = get_tls_config(manager_dir)
 
@@ -179,7 +202,7 @@ def setup_certificates(dev_mode, manager_dir, project_root):
         cert_path = Path(byo_cert_file)
         key_path = Path(byo_key_file)
         cert = load_and_validate_cert(cert_path, key_path)
-        _enforce_key_permissions(key_path)
+        _warn_if_byo_key_exposed(key_path)
         return (cert_path, key_path, cert)
 
     tls_dir = get_tls_dir(dev_mode, manager_dir, project_root)
