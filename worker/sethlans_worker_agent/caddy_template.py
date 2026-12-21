@@ -19,8 +19,10 @@ the manager spec's TLS hardening invariants:
   address is only a Host matcher, not a listen address (issue #309)
 - No setup routes: the worker has none (setup-rebuild FR-WK-7), so the
   former ``/setup*`` 404 rule is gone
-- Caddy's ``reverse_proxy`` sets ``X-Forwarded-For``; the worker's
-  Waitress trusts it from 127.0.0.1 only (FR-SEC-3)
+- Caddy's ``reverse_proxy`` sets ``X-Forwarded-For`` and, with
+  ``header_up``, the per-start secret in ``X-Sethlans-Proxy-Secret``;
+  the worker page believes the forwarded address only with that secret
+  (issue #561)
 
 This module is Phase 1 groundwork: it is imported/invoked nowhere in
 the worker runtime path. The launcher ENTRYPOINT change and the
@@ -36,6 +38,8 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Union
+
+from shared import proxy_trust
 
 # ---------------------------------------------------------------------
 # Validation primitives
@@ -231,6 +235,11 @@ def render_worker_caddyfile(
         "        transport http {\n"
         "            versions 1.1\n"
         "        }\n"
+        "        # The per-start secret (issue #561): the page believes\n"
+        "        # X-Forwarded-For only with it. header_up replaces a copy\n"
+        "        # the client sent; the runtime placeholder reads Caddy's\n"
+        "        # environment, so the value is never written to this file.\n"
+        '        header_up ' + proxy_trust.SECRET_HEADER + ' "{env.' + proxy_trust.SECRET_ENV + '}"\n'
         "    }\n"
         "}\n"
         "\n"

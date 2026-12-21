@@ -273,3 +273,15 @@ def test_a_tray_quit_during_the_listener_wait_is_not_swallowed(parts, tmp_path):
         starting.start_mode(make_ctx(tmp_path), "manager")
 
     parts.caddy.assert_not_called()
+
+
+def test_the_manager_gets_a_fresh_secret_not_the_one_of_setup_mode(parts, tmp_path):
+    """#561: setup mode's Caddy held the setup secret; the manager (and the Caddy that follows it) gets a new one."""
+    from shared import proxy_trust
+
+    seen = {}
+    parts.start_manager.side_effect = lambda log: seen.update(secret=proxy_trust.configured_secret()) or parts.manager
+
+    starting.start_mode(make_ctx(tmp_path), "manager")
+
+    assert seen["secret"] not in ("", "a-secret")

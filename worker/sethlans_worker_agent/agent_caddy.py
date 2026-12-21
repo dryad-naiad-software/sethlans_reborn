@@ -20,6 +20,8 @@ from typing import Optional
 from sethlans_worker_agent import config
 from sethlans_worker_agent.caddy_template import render_worker_caddyfile
 from sethlans_worker_agent.config_store import get_identity_dir
+from sethlans_worker_agent.web_ui import proxy_secret
+from shared import proxy_trust
 from shared.caddy_supervisor import CaddySupervisor
 
 try:  # Source mode: shared/ on sys.path.
@@ -68,8 +70,13 @@ def build_caddy_supervisor(
         "key_path": key_path,
         "worker_data_dir": data_dir,
     }
+    # The page's per-start secret goes to Caddy only, as its own environment
+    # (issue #561); it is empty unless our Waitress has bound the upstream port,
+    # and then Caddy has nothing to send to a listener that is not ours.
+    secret = proxy_secret.current()
     return CaddySupervisor(
         binary_path=binary_path,
+        extra_env={proxy_trust.SECRET_ENV: secret},
         caddyfile_path=caddyfile_path,
         caddyfile_renderer=render_worker_caddyfile,
         template_kwargs=template_kwargs,

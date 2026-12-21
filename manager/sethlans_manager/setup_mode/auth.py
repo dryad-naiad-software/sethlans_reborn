@@ -14,8 +14,9 @@ The setup token, the setup session and the failed-attempt limit (FR-SEC-1..3).
   must match. It expires after 2 hours without an authenticated request.
 * **Limit.** 10 wrong tokens from one client address within 60 s: the
   next attempts answer 429 until the oldest failure is 60 s old. The
-  address is ``REMOTE_ADDR``, which the setup server sets to the real
-  client (Waitress trusts Caddy's ``X-Forwarded-For``, ``serve``).
+  address is ``shared.proxy_trust.client_address``: Caddy's
+  ``X-Forwarded-For`` counts only on a request that carries the per-start
+  proxy secret, else ``REMOTE_ADDR`` (issue #561).
 """
 import secrets
 import threading

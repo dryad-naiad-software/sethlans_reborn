@@ -19,6 +19,7 @@ import waitress
 from waitress import wasyncore
 
 from sethlans_worker_agent import config
+from sethlans_worker_agent.web_ui import proxy_secret
 from sethlans_worker_agent.web_ui.auth import is_password_configured
 
 logger = logging.getLogger(__name__)
@@ -51,12 +52,15 @@ def start_server(cert_path, key_path):
       - connection_limit=1000
       - max_request_body_size=4096 bytes (matches MAX_REQUEST_BODY
         invariant — defense-in-depth against oversized bodies)
-      - trusted_proxy='127.0.0.1', trusted_proxy_count=1,
-        trusted_proxy_headers={'x-forwarded-for'} (setup-rebuild FR-SEC-3):
-        Caddy on loopback sets ``X-Forwarded-For``, so Waitress puts the
-        real client address in ``REMOTE_ADDR`` and the password failure
-        limit (FR-SEC-8) counts per LAN client. Without them Waitress
-        strips the header and every request looks like 127.0.0.1.
+      - no ``trusted_proxy`` and ``clear_untrusted_proxy_headers=False``
+        (issue #561): any program on this host can reach the loopback
+        listener and send its own ``X-Forwarded-For``, so Waitress does
+        not rewrite ``REMOTE_ADDR``. The app takes the forwarded client
+        address (for the password failure limit, FR-SEC-8) only from a
+        request that carries the per-start secret Caddy sets
+        (:mod:`proxy_secret`); the secret exists once this Waitress has
+        bound the upstream port, so Caddy never gets it for a listener
+        that is not ours.
 
     Waitress runs in a daemon thread so the worker agent's main
     thread retains signal ownership. Waitress's
@@ -96,10 +100,9 @@ def start_server(cert_path, key_path):
         channel_timeout=300,
         connection_limit=1000,
         max_request_body_size=4096,
-        trusted_proxy='127.0.0.1',
-        trusted_proxy_count=1,
-        trusted_proxy_headers={'x-forwarded-for'},
+        clear_untrusted_proxy_headers=False,
     )
+    proxy_secret.start_new()  # bound: from now on Caddy may be given it
 
     _server_thread = threading.Thread(
         target=_run_server,
@@ -211,6 +214,7 @@ def stop_server():
                     "5 seconds. Proceeding with shutdown."
                 )
     finally:
+        proxy_secret.clear()
         _shutting_down = False
         _server = None
         _server_thread = None

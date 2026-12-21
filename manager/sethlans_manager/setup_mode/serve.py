@@ -7,9 +7,12 @@ The setup-mode server and the exit after the saving response (FR-SM-4).
 One Waitress server (``waitress.create_server``) on the manager's public
 loopback port, behind the launcher's Caddy, with:
 
-* ``trusted_proxy='127.0.0.1'``, ``trusted_proxy_count=1`` and
-  ``trusted_proxy_headers={'x-forwarded-for'}``, so ``REMOTE_ADDR`` is the
-  real client Caddy saw, not 127.0.0.1 for everyone (FR-SEC-3);
+* no ``trusted_proxy`` and ``clear_untrusted_proxy_headers=False``: any
+  program on this host can reach the loopback listener and send its own
+  ``X-Forwarded-For``, so Waitress leaves ``REMOTE_ADDR`` alone. The views
+  take the forwarded client address (for the setup token limit) only from a
+  request that carries the per-start secret Caddy sets
+  (``shared.proxy_trust.client_address``, issue #561);
 * a ``max_request_body_size`` of the setup limit plus one (Waitress
   refuses a body of that size or more) and ``limit_request_bodies``;
 * none of the running manager's start hooks.
@@ -109,10 +112,7 @@ def create_server(app, port: int):
         threads=4,
         connection_limit=100,
         channel_timeout=60,
-        trusted_proxy="127.0.0.1",
-        trusted_proxy_count=1,
-        trusted_proxy_headers={"x-forwarded-for"},
-        clear_untrusted_proxy_headers=True,
+        clear_untrusted_proxy_headers=False,
         max_request_body_size=SETUP_BODY_LIMIT + 1,
     )
     return limit_request_bodies(server, allow_uploads=False)

@@ -129,6 +129,13 @@ def raise_if_quit() -> None:
         raise QuitRequested()
 
 
+def quit_aware_wait(seconds: float) -> bool:
+    """Pause; a quit asked for meanwhile raises ``QuitRequested``."""
+    if supervision.wait_or_quit(seconds):
+        raise QuitRequested()
+    return False
+
+
 def wait_for_exit(proc: subprocess.Popen, poll: float = EXIT_POLL_SECONDS) -> int:
     """Wait for ``proc`` to end and return its exit code; raise on a quit request."""
     while True:

@@ -5,13 +5,16 @@
 The wrong-token limit of a real setup process keys on the real client.
 
 * Directly on Waitress, a request from 127.0.0.1 carrying
-  ``X-Forwarded-For`` (what Caddy sends) is counted for the forwarded
-  address: a LAN address at its limit does not block loopback.
-* Behind Caddy, a client reaching it on this machine's LAN address is
-  counted for that address, and loopback still gets in.
+  ``X-Forwarded-For`` but not Caddy's per-start secret is counted for its
+  socket address, whatever it forwards (issue #561).
+* Behind Caddy (given the same secret as setup mode), a client reaching it
+  on this machine's LAN address is counted for that address, and loopback
+  still gets in.
 * Behind Caddy, a forged ``X-Forwarded-For`` does not pick the bucket.
 """
 import pytest
+
+from shared import proxy_trust
 
 from .caddy_front import client_context, lan_address
 from .setup_process import Client, request
@@ -20,6 +23,7 @@ MAX_FAILURES = 10
 LAN_CLIENT = "192.0.2.10"
 OTHER_LAN_CLIENT = "192.0.2.11"
 FORGED_CLIENT = "192.0.2.77"
+SECRET = "per-start-secret-for-the-test"
 
 
 def _auth(port, token, *, host="127.0.0.1", ssl_context=None, forwarded=None):
@@ -46,15 +50,16 @@ def _log(proc) -> str:
 
 
 class TestSetupRateLimitIntegration:
-    def test_forwarded_lan_client_at_limit_does_not_block_loopback(self, setup_process):
-        proc = setup_process()
+    def test_a_direct_caller_cannot_pick_its_bucket_with_forwarded_for(self, setup_process):
+        """#561: a local program talking straight to setup mode is limited by its real address."""
+        proc = setup_process(extra_env={proxy_trust.SECRET_ENV: SECRET})
         port = proc.waitress_port
         _use_up_limit(port, forwarded=LAN_CLIENT)
 
-        _assert_limited(_auth(port, proc.token, forwarded=LAN_CLIENT))
-        assert _auth(port, proc.token, forwarded=OTHER_LAN_CLIENT).status == 200
-        assert _auth(port, proc.token).status == 200
-        assert f"Wrong setup token from {LAN_CLIENT}" in _log(proc)
+        _assert_limited(_auth(port, proc.token, forwarded=OTHER_LAN_CLIENT))
+        log = _log(proc)
+        assert "Wrong setup token from 127.0.0.1" in log
+        assert LAN_CLIENT not in log
 
     def test_limit_holds_even_with_the_right_token_and_counts_wrong_tokens_only(self, setup_process):
         proc = setup_process()
@@ -67,12 +72,13 @@ class TestSetupRateLimitIntegration:
         _assert_limited(_auth(port, "wrong", forwarded=LAN_CLIENT))
 
     def test_behind_caddy_lan_client_at_limit_does_not_block_loopback(self, setup_process, caddy_front):
+        """#561: with the shared per-start secret, Caddy's forwarded address is the client."""
         lan = lan_address()
         if lan is None:
             pytest.skip("this machine has no reachable non-loopback IPv4 address")
         front = caddy_front()
-        proc = setup_process(setup_port=front.port)
-        front.start(proc.waitress_port)
+        proc = setup_process(setup_port=front.port, extra_env={proxy_trust.SECRET_ENV: SECRET})
+        front.start(proc.waitress_port, secret=SECRET)
         context = client_context(front.cert)
         _use_up_limit(front.port, host=lan, ssl_context=context)
 
@@ -86,8 +92,8 @@ class TestSetupRateLimitIntegration:
 
     def test_behind_caddy_a_forged_forwarded_for_does_not_pick_the_bucket(self, setup_process, caddy_front):
         front = caddy_front()
-        proc = setup_process(setup_port=front.port)
-        front.start(proc.waitress_port)
+        proc = setup_process(setup_port=front.port, extra_env={proxy_trust.SECRET_ENV: SECRET})
+        front.start(proc.waitress_port, secret=SECRET)
         context = client_context(front.cert)
         _use_up_limit(front.port, ssl_context=context, forwarded=FORGED_CLIENT)
 

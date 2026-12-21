@@ -123,10 +123,16 @@ def start_component(
 
 
 def start_setup_mode(port: int, stderr_path: Optional[Path] = None) -> subprocess.Popen:
-    """``run_manager --setup`` serving people on ``port`` (FR-LN-3)."""
-    return start_component(
-        "manager", ["--setup"], {SETUP_PORT_ENV: str(int(port))}, stderr_path,
-    )
+    """``run_manager --setup`` serving people on ``port`` (FR-LN-3).
+
+    It gets the per-start proxy secret (issue #561), like the manager: it believes a
+    forwarded client address only on a request that carries it.
+    """
+    extra = {SETUP_PORT_ENV: str(int(port))}
+    secret = proxy_trust.configured_secret()
+    if secret:
+        extra[proxy_trust.SECRET_ENV] = secret
+    return start_component("manager", ["--setup"], extra, stderr_path)
 
 
 def start_unattended_setup(answers: Path, setup_env: Mapping[str, str], stderr_path: Path) -> subprocess.Popen:
