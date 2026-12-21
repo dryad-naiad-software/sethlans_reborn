@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import os
 import socket
 
 import pytest
@@ -39,3 +40,31 @@ def test_a_loopback_listener_makes_the_any_address_busy(family, address):
         assert port_is_free("0.0.0.0", port) is False
         assert port_is_free(address, port) is False
     assert port_is_free("0.0.0.0", port) is True
+
+
+@pytest.mark.skipif(os.name == "nt",
+                    reason="TIME_WAIT blocks a bind only on POSIX; Windows uses SO_EXCLUSIVEADDRUSE")
+def test_time_wait_does_not_make_the_port_busy():
+    """Issue #569: a port whose server side just closed a connection (TIME_WAIT)
+    is free, as Caddy (SO_REUSEADDR) could listen there."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        listener.bind(("127.0.0.1", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+        client = socket.create_connection(("127.0.0.1", port))
+        server_side, _ = listener.accept()
+        server_side.close()  # server closes first: TIME_WAIT on the server side
+        client.close()
+        assert port_is_free("0.0.0.0", port) is False  # still listening
+    assert port_is_free("0.0.0.0", port) is True
+    assert port_is_free("127.0.0.1", port) is True
+
+
+def test_a_wildcard_listener_makes_the_port_busy():
+    """Issue #569: SO_REUSEADDR on the probe must not hide a real wildcard listener."""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
+        listener.bind(("0.0.0.0", 0))
+        listener.listen(1)
+        port = listener.getsockname()[1]
+        assert port_is_free("0.0.0.0", port) is False
