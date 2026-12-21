@@ -122,6 +122,9 @@ def main(argv=None):
     # A Blender unpack cut short by a quit leaves a staging folder: removed here, never an installed version (#324).
     from sethlans_worker_agent import blender_install
     blender_install.sweep_staging()
+    # Job folders left in the output folder by a killed worker or a failed upload (#552).
+    from sethlans_worker_agent import job_output_sweep
+    job_output_sweep.sweep_output_dir()
 
     worker_id = None
 

@@ -15,7 +15,8 @@ that 409 (it is already terminal) is still recorded as cancelled.
 A job is reported DONE only when its output was uploaded (#249). A missing
 output file, or an upload that failed after its retries, is reported ERROR
 with a message saying so in the final status report; after a failed upload
-the rendered file is kept on the worker. Multi-frame jobs have no single
+the rendered file is kept on the worker for ``job_output.KEEP_DAYS`` days (the
+start-up sweep removes older ones, #552). Multi-frame jobs have no single
 output path and keep the earlier behaviour (DONE after a successful exit).
 
 The status report's ``last_output`` and ``error_message`` are bounded by
@@ -83,7 +84,7 @@ def _finalize(success, was_canceled, job_id, path, thumbnail_path=None):
         return None, None
     if not uploaded:
         return "ERROR", ("The render finished but uploading its output failed; the file is kept in the "
-                         f"worker's output folder as {_relative_to_output(path)}.")
+                         f"worker's output folder for {job_output.KEEP_DAYS} days as {_relative_to_output(path)}.")
     _remove_local_output(path, thumbnail_path)
     _remove_job_dir(job_id)
     return "DONE", None

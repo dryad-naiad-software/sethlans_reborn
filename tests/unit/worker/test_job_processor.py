@@ -151,7 +151,7 @@ class TestFinalizeAndUpload:
         assert _finalize(True, False, 1, str(out_file)) == (
             "ERROR",
             "The render finished but uploading its output failed; the file is kept in the "
-            "worker's output folder as render.png.",
+            "worker's output folder for 7 days as render.png.",
         )
         assert out_file.exists()
 

@@ -14,7 +14,7 @@ same job id.
 """
 import logging
 
-from sethlans_worker_agent import blender_hand_back, job_processor, job_report
+from sethlans_worker_agent import blender_hand_back, job_output, job_processor, job_report
 from sethlans_worker_agent.api_conflict import NO_LONGER_ASSIGNED
 from sethlans_worker_agent.capacity import CapacityProfile, WorkerCapacity
 from sethlans_worker_agent.capacity.unreal_hold import retained_owner
@@ -51,7 +51,8 @@ class TestDoneOnlyAfterUpload:
         payload = patch.call_args.args[1]
         assert payload['status'] == 'ERROR'
         assert 'uploading its output failed' in payload['error_message']
-        assert payload['error_message'].endswith("worker's output folder as frame_0001.png.")
+        assert payload['error_message'].endswith(
+            f"worker's output folder for {job_output.KEEP_DAYS} days as frame_0001.png.")
         assert str(tmp_path) not in payload['error_message']  # the local folder is not reported
         assert out.exists()
 

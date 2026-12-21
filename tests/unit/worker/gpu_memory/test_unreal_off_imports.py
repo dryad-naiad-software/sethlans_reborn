@@ -61,6 +61,8 @@ def heartbeat(payload):
 agent.configure_logging = lambda level: None
 from sethlans_worker_agent import blender_install
 blender_install.sweep_staging = lambda: None   # never the real Blender folder
+from sethlans_worker_agent import job_output_sweep
+job_output_sweep.sweep_output_dir = lambda *a: 0   # never the real output folder
 agent._run_setup_phase = lambda: True
 agent._graceful_shutdown = lambda: None
 system_monitor.get_system_info = lambda: {}
