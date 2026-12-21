@@ -12,6 +12,7 @@ and database (which is what closes #307). In order:
 1. FR-FS-1, the first admin from ``[first_admin]`` (``admin_from_hash``);
 2. FR-FS-2, the first admin from ``SETHLANS_ADMIN_*`` (``admin_from_env``);
 3. FR-FS-2a, an active superuser must exist, else exit 12;
+3a. an ``Account`` for every person that has none (UR-AC-1; ``createsuperuser`` makes none);
 4. FR-FS-3, local worker trust in ``manager_worker`` mode (``local_worker``).
 
 Each step does nothing when its work is done, so every later start is the
@@ -29,6 +30,7 @@ from django.db import DatabaseError
 from sethlans_manager.error_text import short_error
 from sethlans_manager.first_start.admin_from_env import apply_env_admin
 from sethlans_manager.first_start.admin_from_hash import apply_first_admin
+from sethlans_manager.first_start.accounts import ensure_person_accounts
 from sethlans_manager.first_start.common import FirstStartError, inactive_admin_exists, usable_admin_exists
 from sethlans_manager.first_start.local_worker import ensure_local_worker_trust
 from shared import settings_file
@@ -50,12 +52,13 @@ INACTIVE_ADMIN_REASON = (
 
 
 def run(ini_path: Optional[Path] = None) -> None:
-    """The four steps in order; raises :class:`FirstStartError`."""
+    """The steps in order; raises :class:`FirstStartError`."""
     ini_path = settings_file.settings_path() if ini_path is None else Path(ini_path)
     apply_first_admin(ini_path)
     apply_env_admin()
     if not usable_admin_exists():
         raise FirstStartError(EXIT_NO_ADMIN, INACTIVE_ADMIN_REASON if inactive_admin_exists() else NO_ADMIN_REASON)
+    ensure_person_accounts()
     ensure_local_worker_trust(settings_file.setup_finished(ini_path))
 
 

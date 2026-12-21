@@ -10,10 +10,9 @@ import json
 from io import StringIO
 
 import pytest
-from django.contrib import admin
 from django.core.management import call_command
 from django.db import connection
-from django.test import Client, RequestFactory
+from django.test import Client
 
 from workers.models import Worker
 from workers.serializers import WorkerSerializer
@@ -69,20 +68,6 @@ class TestSerializer:
     def test_fields_are_read_only(self):
         fields = WorkerSerializer().fields
         assert fields['card_status'].read_only and fields['card_alert_dismissals'].read_only
-
-    def test_django_admin_cannot_edit_the_card_fields(self, admin_user):
-        """The admin form would save them without the row lock and unvalidated.
-
-        Read-only fields are excluded from the admin's model form.  The form
-        itself is not built here: Django 5.2 warns about the ``ui_url``
-        URLField's default scheme whenever the Worker admin form is built.
-        """
-        model_admin = admin.site._registry[Worker]
-        request = RequestFactory().get('/admin/')
-        request.user = admin_user
-        worker = Worker.objects.create(hostname='admin-form')
-        assert CARD_COLUMNS <= set(model_admin.get_readonly_fields(request, worker))
-        assert CARD_COLUMNS <= set(model_admin.get_readonly_fields(request))
 
 
 @pytest.mark.django_db

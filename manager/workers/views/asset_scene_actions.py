@@ -21,7 +21,7 @@ from django.http import FileResponse, Http404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers, status
-from rest_framework.authentication import TokenAuthentication
+from ..worker_token_auth import WorkerTokenAuthentication
 from rest_framework.decorators import action
 from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
@@ -105,7 +105,7 @@ class AssetSceneActionsMixin:
         (200, 'application/octet-stream'): OpenApiTypes.BINARY,
         404: OpenApiResponse(description='No RENDERING job of this worker on the asset, or no scene file.'),
     })
-    @action(detail=True, methods=['get'], url_path='scene', authentication_classes=[TokenAuthentication],
+    @action(detail=True, methods=['get'], url_path='scene', authentication_classes=[WorkerTokenAuthentication],
             permission_classes=[IsAcceptedWorker])
     def scene(self, request, pk=None):
         """The scene file, for a worker holding a RENDERING job on the asset (SC-UP-8)."""

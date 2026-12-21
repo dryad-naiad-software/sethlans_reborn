@@ -51,12 +51,16 @@ class InMemoryRateLimiter:
     # ------------------------------------------------------------------
 
     def check_and_record(self, ip):
+        """``check_and_record_window(ip)[0]``: whether the caller is rate-limited."""
+        return self.check_and_record_window(ip)[0]
+
+    def check_and_record_window(self, ip):
         """Atomically check the limit for ``ip`` and record an attempt.
 
         Returns
         -------
-        bool
-            ``True`` if the caller should be treated as rate-limited
+        tuple
+            ``(limited, window_start)``. ``limited`` is ``True`` if the caller should be treated as rate-limited
             (i.e., the attempt count was already at/over the limit
             BEFORE this call); the attempt is still recorded so that
             repeated probes continue to extend the window.  ``False``
@@ -81,7 +85,7 @@ class InMemoryRateLimiter:
                 self._attempts[ip] = (entry[0] + 1, entry[1])
             else:
                 self._attempts[ip] = (1, now)
-            return limited
+            return limited, self._attempts[ip][1]
 
     # ------------------------------------------------------------------
     # Legacy two-call API.
@@ -121,6 +125,32 @@ class InMemoryRateLimiter:
                 self._attempts[ip] = (entry[0] + 1, entry[1])
             else:
                 self._attempts[ip] = (1, now)
+
+    def forget(self, ip):
+        """Drop the entry of ``ip`` (a successful sign in clears its own count)."""
+        with self._lock:
+            self._attempts.pop(ip, None)
+
+    def release(self, ip, started):
+        """Take back one recorded attempt of ``ip`` (a right password); earlier entries stay.
+
+        Only while the entry's window is still the one the attempt was recorded in
+        (``started``, from ``check_and_record_window``): a window that rolled over meanwhile
+        holds other attempts, none of them this one.
+        """
+        with self._lock:
+            entry = self._attempts.get(ip)
+            if entry is None or entry[1] != started:
+                return
+            if entry[0] <= 1:
+                del self._attempts[ip]
+            else:
+                self._attempts[ip] = (entry[0] - 1, entry[1])
+
+    def clear(self):
+        """Drop every entry."""
+        with self._lock:
+            self._attempts.clear()
 
     # ------------------------------------------------------------------
     # Internal helpers — callers already hold ``self._lock``.

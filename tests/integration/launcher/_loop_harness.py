@@ -33,7 +33,7 @@ from launcher import caddy_wiring, machine_loop, supervision
 from launcher.loop_context import LoopContext
 from shared import settings_file
 from tests.integration.launcher._log_redact import redact
-from tests.integration.manager.setup_mode.setup_process import end_tree, free_port, request
+from tests.integration.manager.setup_mode.setup_process import end_tree, free_port, login, request
 
 READY_S = 60.0
 START_S = 240.0
@@ -173,6 +173,11 @@ class LoopRun:
     def https(self, method: str, path: str, port: Optional[int] = None, body=None):
         context = ssl.create_default_context(cafile=str(self.cert()))
         return request(port or self.public_port, method, path, body, ssl_context=context)
+
+    def sign_in(self, username: str, password: str):
+        """Sign in through Caddy as the web app does (CSRF cookie and token, origin)."""
+        context = ssl.create_default_context(cafile=str(self.cert()))
+        return login(self.public_port, username, password, ssl_context=context)
 
     def https_unverified(self, method: str, path: str, port: int):
         """A request to a page with its own self-signed certificate (the worker's)."""

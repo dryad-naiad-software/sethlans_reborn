@@ -4,13 +4,14 @@
 """
 Custom permission classes for the Sethlans manager API.
 
-- IsAdmin: session-authenticated staff users (Angular UI).
+- IsAdmin: admins (``roles.is_admin``; Angular UI).
+- IsPerson: admins and approved users (``roles.is_person``).
 - IsWorker: token-authenticated worker agents.
 - IsAcceptedWorker: a worker token whose worker an admin accepted (WM-GATE-1;
   a disabled worker still passes).
 - NotPendingWorker: anyone authenticated except a worker waiting for approval.
 - IsAdminOrWorkerReadOnly: full access for admins, read-only for accepted workers.
-- IsAdminNotWorker: staff users that are not worker agents (issue #220).
+- IsAdminNotWorker: admins (``roles.is_admin``) that are not worker agents (issue #220).
 - IsAdminSession: IsAdminNotWorker, and only for a caller authenticated by a session (WM-ADM-1).
 - HeartbeatViewSetPermission: viewset-level permission for the heartbeat
   viewset (``list`` admin-only, everything else authenticated).
@@ -25,20 +26,29 @@ from rest_framework.permissions import (
     SAFE_METHODS,
 )
 
+from . import roles
 from .constants_worker import WorkerApproval
 
 
 class IsAdmin(BasePermission):
     """
-    Grants access to authenticated staff users (admin via session auth).
+    Grants access to admins: active staff users that are not worker agents
+    (``roles.is_admin``, UR-AC-2).
     """
 
     def has_permission(self, request, view):
-        return (
+        return bool(
             request.user
             and request.user.is_authenticated
-            and request.user.is_staff
+            and roles.is_admin(request.user)
         )
+
+
+class IsPerson(BasePermission):
+    """An admin or an approved user (``roles.is_person``), never a worker agent."""
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated and roles.is_person(request.user))
 
 
 class IsWorker(BasePermission):
@@ -117,12 +127,13 @@ def is_worker_caller(request):
 
 class IsAdminNotWorker(BasePermission):
     """
-    Staff users only, never a worker agent (issue #220).
+    Admins only, never a worker agent (issue #220).
 
-    ``IsAdmin`` checks ``is_staff`` alone.  Worker-credential operations
-    (token revoke/rotate, the worker listing) also reject any caller
-    linked to a ``Worker`` row, so a worker account that somehow became
-    staff still cannot manage other workers' credentials.
+    ``IsAdmin`` already judges through ``roles.is_admin`` (a worker's service
+    user is never an admin).  Worker-credential operations (token revoke/rotate,
+    the worker listing) also reject any caller linked to a ``Worker`` row, so a
+    worker account that somehow became staff still cannot manage other workers'
+    credentials.
     """
 
     def has_permission(self, request, view):

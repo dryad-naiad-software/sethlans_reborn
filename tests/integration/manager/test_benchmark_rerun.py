@@ -51,8 +51,8 @@ def test_a_worker_token_and_a_staff_token_are_refused(admin_user, fleet):
     staff = APIClient()
     staff.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=admin_user).key}')
 
-    for client in (worker_client, staff):
-        assert client.post(_url(worker)).status_code == 403
+    assert worker_client.post(_url(worker)).status_code == 403
+    assert staff.post(_url(worker)).status_code == 401  # a DRF Token of a person is no credential (UR-SI-3)
 
     worker.refresh_from_db()
     assert worker.benchmark_epoch == 0 and DeviceBenchmark.objects.filter(worker=worker).count() == 2

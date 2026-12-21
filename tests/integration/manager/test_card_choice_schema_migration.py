@@ -8,13 +8,10 @@ AC-35).
 """
 
 import json
-from types import SimpleNamespace
 
 import pytest
-from django.contrib import admin
 from django.db import connection
-from django.test import Client, RequestFactory
-from django.test.utils import CaptureQueriesContext
+from django.test import Client
 
 from workers.models import Worker
 from workers.serializers import WorkerSerializer
@@ -80,49 +77,6 @@ class TestSerializer:
         fields = WorkerSerializer().fields
         assert fields['card_choice_request'].read_only and fields['card_choice_outcome'].read_only
         assert 'card_choice_issued' not in WorkerHeartbeatResponseSerializer().fields
-
-    def test_django_admin_cannot_edit_the_choice_fields(self, admin_user):
-        """Written only under the row lock, so the admin has them read-only (see ``TestAdminSave``)."""
-        model_admin = admin.site._registry[Worker]
-        request = RequestFactory().get('/admin/')
-        request.user = admin_user
-        assert CHOICE_COLUMNS <= set(model_admin.get_readonly_fields(request, Worker.objects.create(hostname='a')))
-
-
-@pytest.mark.django_db
-class TestAdminSave:
-    """The admin writes only the edited fields, never the card fields."""
-
-    def _save(self, admin_user, obj, changed, change=True):
-        request = RequestFactory().post('/admin/')
-        request.user = admin_user
-        admin.site._registry[Worker].save_model(request, obj, SimpleNamespace(changed_data=changed), change)
-
-    def test_edit_keeps_card_fields_written_meanwhile(self, admin_user):
-        stale = Worker.objects.create(hostname='admin-edit', card_choice_request={'id': 'a' * 32},
-                                      card_choice_issued=[{'id': 'a' * 32}], card_alert_dismissals=['b' * 32])
-        Worker.objects.filter(pk=stale.pk).update(
-            card_choice_request={}, card_choice_issued=[{'id': 'a' * 32}, {'id': 'c' * 32}],
-            card_alert_dismissals=[])
-        stale.is_active = False
-        self._save(admin_user, stale, ['is_active'])
-        fresh = Worker.objects.get(pk=stale.pk)
-        assert fresh.is_active is False
-        assert fresh.card_choice_request == {}
-        assert [e['id'] for e in fresh.card_choice_issued] == ['a' * 32, 'c' * 32]
-        assert fresh.card_alert_dismissals == []
-
-    def test_edit_without_changes_writes_nothing(self, admin_user):
-        stale = Worker.objects.create(hostname='admin-none', card_choice_request={'id': 'a' * 32})
-        Worker.objects.filter(pk=stale.pk).update(card_choice_request={})
-        with CaptureQueriesContext(connection) as ctx:
-            self._save(admin_user, stale, [])
-        assert not [q for q in ctx.captured_queries if q['sql'].startswith('UPDATE')]
-        assert Worker.objects.get(pk=stale.pk).card_choice_request == {}
-
-    def test_add_saves_the_whole_row(self, admin_user):
-        self._save(admin_user, Worker(hostname='admin-add'), ['hostname'], change=False)
-        assert Worker.objects.filter(hostname='admin-add').exists()
 
 
 @pytest.mark.django_db

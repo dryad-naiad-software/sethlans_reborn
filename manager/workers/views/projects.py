@@ -20,6 +20,7 @@ from ..permissions import IsAdmin
 from ..renderers import get_strategy
 from ..renderers.unreal_project_measurement import project_annotations
 from ..serializers.unreal_measurement import ProjectDetailSerializer
+from ..services.accounts import lock_active_person
 from ..services.animation_video_writes import Refused
 from ..services.project_delete import delete_project
 from ..services.row_locks import lock_own_rows
@@ -84,13 +85,19 @@ class ProjectViewSet(
     the renderer strategy and run from ``ProjectSerializer.create``.
     """
     permission_classes = [IsAdmin]
-    queryset = Project.objects.select_related('blender_version').order_by('-created_at')
+    queryset = Project.objects.select_related('blender_version', 'owner').order_by('-created_at')
     # Adds ``unreal_measurement``; nested ``project_details`` keep ProjectSerializer.
     serializer_class = ProjectDetailSerializer
 
     def get_queryset(self):
         """The ``unreal_measurement`` summary as subqueries: a list adds no query (FR-PM-7)."""
         return super().get_queryset().annotate(**project_annotations())
+
+    def perform_create(self, serializer):
+        """Lock the caller's user row, check it is still an active person, then insert owned by it (UR-OW-1)."""
+        self.check_client_create(serializer)
+        with transaction.atomic():
+            serializer.save(owner=lock_active_person(self.request.user))
 
     def destroy(self, request, *args, **kwargs):
         """VO-DEL-2: 204, 404 when the project is gone, 409 ``{"error": ...}`` while it is busy."""

@@ -4,6 +4,7 @@
 
 from .blender_versions import SupportedBlenderVersion
 from .blender_builds import BlenderBuild
+from .accounts import Account, AccountApproval
 from .projects import Project, Asset
 from .workers import Worker
 from .notifications import Notification
@@ -23,6 +24,7 @@ from .client_tokens import ClientKind, ClientPairingCode, ClientToken
 __all__ = [
     "SupportedBlenderVersion",
     "BlenderBuild",
+    "Account", "AccountApproval",
     "Project", "Asset",
     "Worker", "Notification",
     "JobStatus", "TiledJobStatus", "TiledJob", "Job", "FailureKind", "JobFailure", "BenchmarkStatus", "DeviceBenchmark",

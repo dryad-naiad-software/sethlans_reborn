@@ -5,6 +5,7 @@
 Serializer for the Project model.
 """
 
+from django.db import IntegrityError, transaction
 from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
@@ -13,6 +14,7 @@ from ..constants_sequence import LEAD_IN_MS_MAX, PIECE_SECONDS_MAX, PIECE_SECOND
 from ..models import Project, SupportedBlenderVersion
 from ..renderers.unreal_validation import validate_sound_offsets
 from .blender_versions import SupportedBlenderVersionSerializer
+from .name_checks import check_name_free, raise_if_name_taken
 from .renderer_checks import check_immutable_and_consistent, resolve_strategy
 
 
@@ -88,6 +90,20 @@ class ProjectSerializer(serializers.ModelSerializer):
             'unreal_sound', 'unreal_sound_offsets', 'is_paused', 'created_at',
         ]
         read_only_fields = ['id', 'is_paused', 'created_at']
+        validators = []  # the name rule is checked by ``validate_name`` (UR-OW-5)
+
+    def _owner_id(self):
+        """The owner the name is checked against: the project's own, or the caller on create."""
+        if self.instance is not None:
+            return self.instance.owner_id
+        user = getattr(self.context.get('request'), 'user', None)
+        return user.pk if user is not None and user.is_authenticated else None
+
+    def validate_name(self, value):
+        """A project name is unique per owner (UR-OW-5); the same 400 text as the old farm-wide rule."""
+        check_name_free(Project, Project.objects.filter(owner_id=self._owner_id(), name=value), self.instance,
+                        field_level=True)
+        return value
 
     def validate(self, attrs):
         """Generic immutability checks, then the renderer strategy (FR-MR-11)."""
@@ -100,7 +116,14 @@ class ProjectSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         strategy = resolve_strategy(validated_data.get('renderer', Renderer.BLENDER))
-        return super().create(strategy.prepare_project_create(validated_data))
+        validated_data = strategy.prepare_project_create(validated_data)
+        try:
+            with transaction.atomic():  # a savepoint: a lost race on the name leaves the caller's transaction usable
+                return super().create(validated_data)
+        except IntegrityError as exc:
+            owner = validated_data.get('owner')
+            raise_if_name_taken(exc, Project, Project.objects.filter(
+                owner=owner, name=validated_data.get('name')))
 
     def update(self, instance, validated_data):
         """Lock first, write only the sent fields, then the hook (FR-PM-10).
@@ -114,8 +137,14 @@ class ProjectSerializer(serializers.ModelSerializer):
             for field, value in validated_data.items():
                 setattr(target, field, value)
             if validated_data:
-                target.save(update_fields=sorted(validated_data))
-            else:
-                target.save()
+                try:
+                    if transaction.get_connection().in_atomic_block:  # a savepoint keeps the caller's transaction usable
+                        with transaction.atomic():
+                            target.save(update_fields=sorted(validated_data))
+                    else:  # autocommit (Blender): no transaction is opened (FR-PM-8)
+                        target.save(update_fields=sorted(validated_data))
+                except IntegrityError as exc:
+                    raise_if_name_taken(exc, Project, Project.objects.filter(
+                        owner_id=target.owner_id, name=target.name).exclude(pk=target.pk))
             strategy.after_project_update(target, set(validated_data))
         return target

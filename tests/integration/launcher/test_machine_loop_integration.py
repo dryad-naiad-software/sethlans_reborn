@@ -48,7 +48,7 @@ def _submit(run, answers) -> None:
 
 
 def _login(run) -> int:
-    return run.https("POST", "/api/auth/login/", body={"username": ADMIN, "password": ADMIN_PASSWORD}).status
+    return run.sign_in(ADMIN, ADMIN_PASSWORD).status
 
 
 def _assert_setup_closed(run) -> None:

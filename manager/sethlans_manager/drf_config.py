@@ -6,7 +6,7 @@
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': [
         'workers.session_auth.BrowserSessionAuthentication',
-        'rest_framework.authentication.TokenAuthentication',
+        'workers.worker_token_auth.WorkerTokenAuthentication',
     ],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
@@ -24,6 +24,10 @@ SPECTACULAR_SETTINGS = {
     ),
     'VERSION': '1.0.0',
     'SERVE_INCLUDE_SCHEMA': False,
+    'POSTPROCESSING_HOOKS': [
+        'drf_spectacular.hooks.postprocess_schema_enums',
+        'workers.schema_hooks.make_optional',
+    ],
     'ENUM_NAME_OVERRIDES': {
         # ``POST /api/jobs/{id}/release/`` body (Unreal foundation FR-RT-11).
         'JobReleaseReasonEnum': 'workers.views.job_release_actions.RELEASE_REASONS',

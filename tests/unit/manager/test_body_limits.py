@@ -64,8 +64,6 @@ class TestUploadPathClassifier:
         '/api/assets/12/',
         '/api/jobs/7/upload_output/',
         '/api/jobs/2147483647/upload_output/',
-        '/admin/workers/asset/add/',
-        '/admin/workers/asset/3/change/',
     ])
     def test_upload_paths(self, path):
         assert is_upload_path(path)
@@ -83,8 +81,7 @@ class TestUploadPathClassifier:
         '/api/assets',
         '/API/ASSETS/',
         '/api/setup/database/',
-        '/admin/login/',
-        '/admin/workers/job/add/',
+        '/admin/workers/asset/add/',
         '/',
         '',
     ])

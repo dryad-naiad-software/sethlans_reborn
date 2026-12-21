@@ -80,6 +80,23 @@ _OPENER = urllib.request.build_opener(
 )
 
 
+def login_call(base_url: str, username: str, password: str) -> tuple[int, bytes]:
+    """Sign in as the web app does; return ``(status, body)``.
+
+    The sign in is CSRF-checked: the cookie comes from ``GET /api/auth/csrf/`` and goes back as the
+    ``X-CSRFToken`` header, with the origin a browser would send. A transport failure gives ``(0, b"")``.
+    """
+    status, headers, _ = http_call(base_url + "/api/auth/csrf/")
+    cookie = next((part.strip() for part in headers.get("set-cookie", "").split(";")
+                   if part.strip().startswith("csrftoken=")), "")
+    if status != 200 or not cookie:
+        return status, b""
+    token = cookie.split("=", 1)[1]
+    status, _, body = http_call(base_url + "/api/auth/login/", "POST", {"username": username, "password": password},
+                                {"Cookie": cookie, "X-CSRFToken": token, "Origin": base_url, "Referer": base_url + "/"})
+    return status, body
+
+
 def http_get_json(url: str) -> tuple[int, dict | None]:
     """GET url with self-signed-cert tolerance; return (status, parsed).
 

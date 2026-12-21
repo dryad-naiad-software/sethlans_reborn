@@ -95,7 +95,7 @@ class TestBlenderBuildEndpointsIntegration:
         finally:
             archive.close()
 
-    @pytest.mark.parametrize('caller, expected', [('anonymous', 401), ('admin_token', 403)])
+    @pytest.mark.parametrize('caller, expected', [('anonymous', 401), ('admin_token', 401)])
     def test_non_worker_callers_are_refused(self, worker_client, cache_root, admin_user, caller, expected):
         """Security (BS-MGR-10, BS-MGR-11): only an enrolled worker's token reads metadata or archives."""
         _ready_row(cache_root)

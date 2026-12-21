@@ -224,6 +224,7 @@ class TestLockIsTheFirstStatement:
             admin_client.patch(f'/api/projects/{project.pk}/', {'name': 'Renamed'}, format='json')
         assert not [q for q in ctx.captured_queries if LOCK_MARK in q['sql']]
 
+    @pytest.mark.django_db(transaction=True)  # autocommit, as the server runs; a test transaction would show a savepoint
     @pytest.mark.parametrize('write', ['asset_create', 'job_create', 'project_update'])
     def test_blender_creates_open_no_transaction(self, admin_client, project, write):
         """FR-PM-8: a .blend upload must not hold the SQLite write lock during the file write."""

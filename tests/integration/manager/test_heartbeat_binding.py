@@ -95,7 +95,7 @@ class TestHostnameIsOnlyInformation:
             format='json',
         )
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401  # a Token of a user with no Worker row is no credential (UR-SI-3)
         assert not Worker.objects.filter(hostname='orphan').exists()
 
 

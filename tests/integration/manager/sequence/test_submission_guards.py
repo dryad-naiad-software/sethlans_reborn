@@ -8,8 +8,6 @@ FR-SS-8, AC-36, FR-SL-5).
 Covers:
 - the key's shot set follows what the pilot measures: the same chosen shots
   with and without sound, or with another lead-in, get different keys;
-- the Django admin keeps a piece's target, status, submission and lead-in
-  read-only;
 - ``frames/`` refuses a job that is not the caller's piece before reading
   the body;
 - an admin gets 403 on ``piece-result/``; the project settings' bounds;
@@ -20,8 +18,6 @@ Covers:
 from unittest import mock
 
 import pytest
-from django.contrib.admin.sites import site
-from django.test import RequestFactory
 
 from workers.models import Job, Project, SequenceFrame
 from workers.services.sequence_frames import NOT_RENDERING_HERE
@@ -84,31 +80,6 @@ class TestKeyFollowsTheMeasuredShots:
         _, second = self._key(admin_client, asset, sound=True)
         assert first == second
         assert len(pilots(asset)) == 1
-
-
-@pytest.mark.django_db
-class TestAdminReadOnly:
-
-    def test_piece_fields_read_only(self, admin_client, admin_user, asset, worker_with_token):
-        worker, client = worker_with_token
-        done_discovery(admin_client, asset, worker, client)
-        submission, _ = submit(admin_client, asset)
-        piece = pieces_of(submission)[0]
-        request = RequestFactory().get('/admin/')
-        request.user = admin_user
-        fields = set(site._registry[Job].get_readonly_fields(request, piece))
-        assert {'render_settings', 'start_frame', 'end_frame', 'status', 'asset',
-                'sequence_submission', 'unreal_lead_in_frames'} <= fields
-
-    def test_standalone_job_status_stays_editable(self, admin_user, asset):
-        job = Job.objects.create(name='Still01', asset=asset, output_file_pattern='//r/s.png',
-                                 render_settings={'unreal.map': '/Game/M.M', 'unreal.sequence': '/Game/S.S',
-                                                  'unreal.preset': '/Game/P.P'})
-        request = RequestFactory().get('/admin/')
-        request.user = admin_user
-        fields = set(site._registry[Job].get_readonly_fields(request, job))
-        assert 'status' not in fields and 'render_settings' not in fields
-        assert {'sequence_submission', 'unreal_lead_in_frames'} <= fields
 
 
 @pytest.mark.django_db

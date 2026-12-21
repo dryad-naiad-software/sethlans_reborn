@@ -14,7 +14,8 @@ console. The in-process cases of the first-start step are in
 """
 from shared import settings_file
 
-from .setup_process import ADMIN_PASSWORD, EXIT_SAVED, Client, child_env, manager_answers, request
+from .setup_process import ADMIN_PASSWORD, EXIT_SAVED, Client, child_env, manager_answers
+from .setup_process import login as signed_in
 
 USERNAME = "farmadmin"
 
@@ -60,8 +61,7 @@ class TestFirstStartProcessIntegration:
 
         env = child_env(setup.tmp_path, setup.settings_dir, {**shared_env, "SETHLANS_SECURITY_DEBUG": "False"})
         manager = manager_process(env)
-        login = request(manager.public_port, "POST", "/api/auth/login/",
-                        {"username": USERNAME, "password": ADMIN_PASSWORD})
+        login = signed_in(manager.public_port, USERNAME, ADMIN_PASSWORD)
 
         assert login.status == 200, login.raw
         assert (login.json()["username"], login.json()["is_staff"]) == (USERNAME, True)

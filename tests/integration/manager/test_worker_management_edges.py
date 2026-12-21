@@ -14,7 +14,6 @@ import json
 from types import SimpleNamespace
 
 import pytest
-from django.contrib.admin.sites import site
 from django.test import Client
 from rest_framework.authtoken.models import Token
 
@@ -169,13 +168,6 @@ class TestWorkerSaveNameFill:
         worker.save(update_fields=['name'])
 
         assert Worker.objects.values_list('name_key', flat=True).get(pk=worker.pk) == 'renamed box'
-
-    def test_the_admin_cannot_add_a_worker(self, rf, admin_user):
-        """WM-NM-4: the Django admin cannot add a worker."""
-        request = rf.get('/')
-        request.user = admin_user
-
-        assert site._registry[Worker].has_add_permission(request) is False
 
 
 class TestRenamedAlertMessage:

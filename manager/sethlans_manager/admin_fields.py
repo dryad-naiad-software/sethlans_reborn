@@ -36,6 +36,7 @@ __all__ = [
 MAX_USERNAME_LENGTH = 150
 MAX_EMAIL_LENGTH = 254  # User.email's max_length
 HASH_PREFIX = "pbkdf2_sha256$"
+WORKER_PREFIX = "worker_"
 HASH_OUTDATED = "the password hash does not match this manager's hasher settings"
 
 
@@ -49,6 +50,8 @@ def username_problems(username: str) -> list:
         UnicodeUsernameValidator()(username)
     except ValidationError as exc:
         return [str(message) for message in exc.messages]
+    if username.lower().startswith(WORKER_PREFIX):
+        return [f"the username cannot start with {WORKER_PREFIX} (that prefix belongs to worker agents)"]
     return []
 
 

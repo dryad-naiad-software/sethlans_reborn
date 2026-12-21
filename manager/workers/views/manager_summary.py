@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 
 from drf_spectacular.utils import extend_schema
-from rest_framework.authentication import TokenAuthentication
+from ..worker_token_auth import WorkerTokenAuthentication
 from rest_framework.decorators import (
     api_view,
     authentication_classes,
@@ -68,8 +68,8 @@ def _build_summary_payload() -> dict:
     responses={200: ManagerSummaryResponse, 401: DetailResponse, 403: DetailResponse},
 )
 @api_view(["GET"])
-# TokenAuthentication stays on purpose: a token caller then gets 403 (IsAdminSession), not 401.
-@authentication_classes([BrowserSessionAuthentication, TokenAuthentication])
+# WorkerTokenAuthentication stays on purpose: a token caller then gets 403 (IsAdminSession), not 401.
+@authentication_classes([BrowserSessionAuthentication, WorkerTokenAuthentication])
 @permission_classes([IsAdminSession])
 def manager_summary_view(request):
     """GET /api/manager/summary/ — admin-only post-setup summary."""

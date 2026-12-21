@@ -26,12 +26,12 @@ The Admin section (FR-WZ-5, FR-WZ-6, FR-WZ-11).
 from typing import Dict, Optional
 
 from django.contrib.auth.hashers import make_password
-from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.views.decorators.debug import sensitive_variables
 
 from sethlans_manager.admin_fields import MAX_USERNAME_LENGTH, clean_username, hash_problems
+from sethlans_manager.password_rules import password_problems
 from sethlans_manager.setup_mode import fields
 from sethlans_manager.setup_mode.db_probe import AdminAccounts
 
@@ -39,14 +39,9 @@ ACCOUNT_EXISTS = "This account exists. Replace its password?"
 ACCOUNT_EXISTS_CODE = "account_exists"
 NO_ACCOUNT_TO_KEEP = "The chosen database has no admin account to keep."
 NO_ACCOUNT_TO_KEEP_CODE = "no_account_to_keep"
-MAX_PASSWORD_LENGTH = 4096
 MAX_HASH_LENGTH = 512
 BOTH_GIVEN = "Give the password or its hash (password_hash), not both."
 HASH_HINT = "Make it with run_manager --hash-password."
-
-
-def _messages(exc: ValidationError):
-    return [str(message) for message in exc.messages]
 
 
 def _username(admin: dict, errors: fields.Errors) -> Optional[str]:
@@ -74,22 +69,11 @@ def _email(admin: dict, errors: fields.Errors) -> str:
 
 @sensitive_variables("admin", "password")
 def check_password(password: object, username: str, email: str, field: str, errors: fields.Errors) -> bool:
-    """Django's configured validators for an unsaved ``User`` (FR-WZ-6)."""
-    from django.contrib.auth.models import User
-
-    if not isinstance(password, str) or not password:
-        errors.add(field, "A password is required.")
-        return False
-    if len(password) > MAX_PASSWORD_LENGTH:
-        errors.add(field, f"The password is longer than {MAX_PASSWORD_LENGTH} characters.")
-        return False
-    try:
-        validate_password(password, user=User(username=username or "", email=email or ""))
-    except ValidationError as exc:
-        for message in _messages(exc):
-            errors.add(field, message)
-        return False
-    return True
+    """The shared password rule (``password_rules.password_problems``, FR-WZ-6, UR-AC-5)."""
+    problems = password_problems(password, username, email)
+    for message in problems:
+        errors.add(field, message)
+    return not problems
 
 
 @sensitive_variables("admin", "password_hash")

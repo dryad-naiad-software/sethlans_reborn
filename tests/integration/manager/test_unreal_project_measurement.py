@@ -163,7 +163,9 @@ class TestQueryCounts:
     def test_blender_lists_are_unchanged(self, admin_user, project):
         """AC-51: Blender job lists and details stay at two queries (the rows and the failure rows, RT-9), projects at one."""
         admin_client = APIClient()  # forced, not a session: a session adds its own lookups
-        admin_client.force_authenticate(user=admin_user)
+        # The user as the session backend loads it: the role checks add no query of their own (UR-AC-2).
+        admin_client.force_authenticate(user=type(admin_user).objects.select_related('account', 'worker_profile').get(
+            pk=admin_user.pk))
         from workers.models import Asset
         blend = Asset.objects.create(name='BlendQ', project=project, blend_file=b'BLENDER-v300')
         job = Job.objects.create(name='BQ1', asset=blend, output_file_pattern='//r/b.png')

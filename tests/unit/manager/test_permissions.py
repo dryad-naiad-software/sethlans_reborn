@@ -7,11 +7,17 @@ Unit tests for manager/workers/permissions.py.
 All request/user objects are mocks — no Django DB or auth backend needed.
 """
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from rest_framework.authtoken.models import Token
 
 from workers.permissions import IsAdmin, IsWorker, IsAdminOrWorkerReadOnly
+
+
+def _staff_user():
+    """A plain object, not a MagicMock: ``roles.is_admin`` refuses any user that has ``worker_profile`` (UR-AC-2)."""
+    return SimpleNamespace(is_authenticated=True, is_active=True, is_staff=True)
 
 
 # ---- IsAdmin ----
@@ -20,8 +26,7 @@ class TestIsAdmin:
     def test_grants_access_to_authenticated_staff(
         self, mock_request, mock_view
     ):
-        mock_request.user.is_authenticated = True
-        mock_request.user.is_staff = True
+        mock_request.user = _staff_user()
         assert IsAdmin().has_permission(mock_request, mock_view) is True
 
     def test_denies_unauthenticated_user(self, mock_request, mock_view):
@@ -81,8 +86,7 @@ class TestIsAdminOrWorkerReadOnly:
     def test_admin_gets_full_access_on_post(
         self, mock_request, mock_view
     ):
-        mock_request.user.is_authenticated = True
-        mock_request.user.is_staff = True
+        mock_request.user = _staff_user()
         mock_request.method = "POST"
         perm = IsAdminOrWorkerReadOnly()
         assert perm.has_permission(mock_request, mock_view) is True

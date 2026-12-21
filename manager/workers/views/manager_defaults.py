@@ -4,14 +4,14 @@
 """
 Manager defaults endpoint (FR-MA1).
 
-``GET /api/manager-defaults/`` — requires ``TokenAuthentication``.
+``GET /api/manager-defaults/`` — requires ``WorkerTokenAuthentication``.
 Returns the default Blender version and render engine for enrolled
 workers to discover which Blender version to pre-download.
 """
 
 import logging
 
-from rest_framework.authentication import TokenAuthentication
+from ..worker_token_auth import WorkerTokenAuthentication
 from rest_framework.decorators import (
     api_view,
     authentication_classes,
@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 
 @api_view(["GET"])
-@authentication_classes([TokenAuthentication])
+@authentication_classes([WorkerTokenAuthentication])
 @permission_classes([IsAuthenticated, NotPendingWorker])
 def manager_defaults_view(request):
     """GET /api/manager-defaults/ (FR-MA1).
