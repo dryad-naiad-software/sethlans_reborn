@@ -20,46 +20,30 @@ Including another URLconf
 """
 # sethlans_manager/urls.py
 
-from django.contrib import admin
 from django.urls import path, include, re_path
-from django.conf import settings
 from django.views.generic import TemplateView
-from django.views.static import serve as static_serve
 
 # --- NEW: Import DRF Spectacular views ---
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
-
-def media_serve(request, *args, **kwargs):
-    """``static_serve`` with ``Cache-Control: private, no-cache``: a browser revalidates (a 304 still works).
-
-    A requeued job's next upload can reuse an earlier file name, so a cached copy must not be shown unasked (#252).
-    """
-    response = static_serve(request, *args, **kwargs)
-    response['Cache-Control'] = 'private, no-cache'
-    return response
+from workers.views.media_files import media_file_view
 
 
 urlpatterns = [
-    path('admin/', admin.site.urls),
     # --- API documentation URLs ---
     path('api/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
     path('api/', include('workers.urls')),
 
-    # Always-on media file serving. This is appropriate because the app is a
-    # locally-installed render farm manager, not a public internet deployment.
-    re_path(
-        r'^media/(?P<path>.*)$',
-        media_serve,
-        {'document_root': settings.MEDIA_ROOT},
-    ),
+    # Rendered files: the project's owner and admins only (UR-OW-6).
+    re_path(r'^media/(?P<path>.*)$', media_file_view, name='media-file'),
 
-    # SPA catch-all — serves the Angular index.html for any route not matched
-    # above. Ordering is load-bearing: API, admin, media, and static prefixes
+    # SPA catch-all - serves the Angular index.html for any route not matched
+    # above. Ordering is load-bearing: API, media, and static prefixes
     # are excluded so Django handles them normally.
     re_path(
-        r'^(?!api/|admin/|media/|static/).*$',
+        r'^(?!api/|media/|static/).*$',
         TemplateView.as_view(template_name='index.html'),
+        name='web-app',
     ),
 ]

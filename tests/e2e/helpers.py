@@ -194,8 +194,9 @@ def admin_login(session, base_url, username, password):
     csrf_token = session.cookies.get("csrftoken")
     assert csrf_token, "CSRF cookie not set after GET /api/auth/csrf/"
 
-    # Step 2: Login with CSRF header.
-    session.headers.update({"X-CSRFToken": csrf_token})
+    # Step 2: Login with the CSRF header, as a browser sends it: the sign in is CSRF-checked
+    # (HTTPS needs a Referer and, with it, the Origin).
+    session.headers.update({"X-CSRFToken": csrf_token, "Origin": base_url, "Referer": f"{base_url}/"})
     login_resp = session.post(
         f"{base_url}/api/auth/login/",
         json={"username": username, "password": password},
@@ -209,11 +210,6 @@ def admin_login(session, base_url, username, password):
     new_csrf = session.cookies.get("csrftoken")
     if new_csrf:
         session.headers.update({"X-CSRFToken": new_csrf})
-    # Django's CSRF middleware rejects HTTPS POST requests without a
-    # Referer header ("Referer checking failed - no Referer").  The
-    # requests library does not send Referer by default.  Setting it
-    # on the session ensures every subsequent POST passes the check.
-    session.headers.update({"Referer": f"{base_url}/"})
 
     logger.info("Admin login successful for user '%s'", username)
     return login_resp.json()

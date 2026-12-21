@@ -151,6 +151,18 @@ def request(port: int, method: str, path: str, body=None, headers=None, *, host=
         conn.close()
 
 
+def login(port: int, username: str, password: str, *, host="127.0.0.1", ssl_context=None) -> Response:
+    """Sign in the way the web app does: the CSRF cookie first, then the JSON body with the token and the origin (UR-SI-1)."""
+    scheme = "https" if ssl_context is not None else "http"
+    origin = f"{scheme}://{host}:{port}"
+    first = request(port, "GET", "/api/auth/csrf/", host=host, ssl_context=ssl_context)
+    cookie = next(part for part in first.headers["set-cookie"].split(";") if part.strip().startswith("csrftoken="))
+    token = cookie.split("=", 1)[1].strip()
+    headers = {"Cookie": f"csrftoken={token}", "X-CSRFToken": token, "Origin": origin, "Referer": origin + "/"}
+    return request(port, "POST", "/api/auth/login/", {"username": username, "password": password}, headers,
+                   host=host, ssl_context=ssl_context)
+
+
 @dataclass
 class SetupProcess:
     """One setup-mode child and where it listens."""

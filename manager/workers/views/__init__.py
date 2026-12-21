@@ -11,13 +11,8 @@ from .jobs import JobViewSet
 from .queue_settings import QueueSettingViewSet
 from .supported_versions import SupportedBlenderVersionViewSet
 from .stats import dashboard_stats
-from .auth import (
-    csrf_view,
-    login_view,
-    logout_view,
-    user_view,
-    regenerate_enrollment_key_view,
-)
+from .auth import regenerate_enrollment_key_view
+from .auth_session import csrf_view, login_view, logout_view, user_view
 from .enroll import enroll_view
 from .health import health_view
 from .shutdown import shutdown_view

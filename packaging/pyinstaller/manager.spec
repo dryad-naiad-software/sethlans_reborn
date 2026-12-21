@@ -172,7 +172,6 @@ datas = []
 # because the packages live under site-packages and PyInstaller's isolated
 # subprocess can import them without pathex tweaks.
 for app in [
-    'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',
     'django.contrib.sessions',
@@ -191,15 +190,13 @@ for _py in _workers_migrations.glob('*.py'):
     datas.append((str(_py), str(Path('workers') / 'migrations')))
 
 # Django and DRF template files
-datas += collect_data_files('django.contrib.admin', subdir='templates')
 datas += collect_data_files('rest_framework', subdir='templates')
 
 # Django i18n: conf/locale .mo files are binary data, not Python, so
 # collect_submodules misses them. Without these, django.setup() crashes with
 # "No translation files found for default language en-us" when USE_I18N=True.
 datas += collect_data_files('django', subdir='conf/locale')
-for app in ['django.contrib.admin', 'django.contrib.auth',
-            'django.contrib.contenttypes', 'django.contrib.sessions']:
+for app in ['django.contrib.auth', 'django.contrib.contenttypes', 'django.contrib.sessions']:
     datas += collect_data_files(app, subdir='locale')
 datas += collect_data_files('rest_framework', subdir='locale')
 

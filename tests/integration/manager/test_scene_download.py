@@ -88,7 +88,7 @@ def test_anonymous_and_admin_session_get_401_an_admin_token_403(held, admin_user
     assert session.get(_url(asset)).status_code == 401
     token = APIClient()
     token.credentials(HTTP_AUTHORIZATION=f'Token {Token.objects.create(user=admin_user).key}')
-    assert token.get(_url(asset)).status_code == 403
+    assert token.get(_url(asset)).status_code == 401
 
 
 def test_no_media_url_serves_the_scene(held, admin_client):

@@ -4,7 +4,7 @@
 """
 ``GET /api/ffmpeg-status/`` — role-aware FFmpeg / video-assembly status.
 
-Authentication: ``TokenAuthentication`` (workers) and
+Authentication: ``WorkerTokenAuthentication`` (workers) and
 ``SessionAuthentication`` (Angular admin via cookie).
 Permission: ``IsAuthenticated``.
 
@@ -23,11 +23,12 @@ once on load.
 from drf_spectacular.utils import (
     OpenApiResponse, PolymorphicProxySerializer, extend_schema,
 )
-from rest_framework.authentication import TokenAuthentication
+from ..worker_token_auth import WorkerTokenAuthentication
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .. import roles
 from ..permissions import NotPendingWorker
 from ..session_auth import BrowserSessionAuthentication
 from ..serializers.ffmpeg_status import (
@@ -39,7 +40,7 @@ from ..services import parts_check
 class FFmpegStatusView(APIView):
     """Role-aware FFmpeg status endpoint."""
 
-    authentication_classes = [TokenAuthentication, BrowserSessionAuthentication]
+    authentication_classes = [WorkerTokenAuthentication, BrowserSessionAuthentication]
     permission_classes = [IsAuthenticated, NotPendingWorker]
 
     @extend_schema(
@@ -72,7 +73,7 @@ class FFmpegStatusView(APIView):
     )
     def get(self, request):
         snapshot = parts_check.get_status("ffmpeg")
-        if request.user.is_staff:
+        if roles.is_admin(request.user):
             serializer = FFmpegStatusAdminSerializer(snapshot)
         else:
             serializer = FFmpegStatusSerializer(snapshot)

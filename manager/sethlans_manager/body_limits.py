@@ -8,8 +8,7 @@ Every request path falls into one class of :data:`BODY_CLASSES`, or into
 none, which is the small class:
 
 * **Upload paths** take a file in the body (``.blend`` assets, worker
-  render output, the Django admin asset form). They keep the large
-  limit, ``UPLOAD_BODY_LIMIT``.
+  render output). They keep the large limit, ``UPLOAD_BODY_LIMIT``.
 * **Every other path** takes JSON or a small form. Its limit is
   ``SMALL_BODY_LIMIT``.
 
@@ -81,14 +80,9 @@ SOUND_FILE_CAP = 4 * GIB
 SOUND_BODY_LIMIT = SOUND_FILE_CAP + UPLOAD_HEADROOM
 RESULT_BODY_LIMIT = 1 * MIB
 
-# Only the Asset admin form is an upload path. The file fields of the
-# Job and Animation admin forms get the small limit, so replacing a file
-# there is refused with 413 (not a supported workflow).
 UPLOAD_PATHS = (
     '/api/assets/*',
     '/api/jobs/*/upload_output/',
-    '/admin/workers/asset/add/',
-    '/admin/workers/asset/*/change/',
 )
 
 # Lower-case letters only: the name becomes the Caddy matcher ``@<name>_body``.

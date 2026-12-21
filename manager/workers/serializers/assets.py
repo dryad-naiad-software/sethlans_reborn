@@ -16,6 +16,7 @@ from ..constants_scene import (
 from ..models import Asset, Project
 from ..services.project_delete import remove_scene_folder
 from ..services.scene_info import upload as scene_upload
+from .name_checks import check_name_free, raise_if_name_taken
 from .projects import ProjectSerializer
 from .renderer_checks import check_immutable_and_consistent, resolve_source_strategy
 
@@ -27,6 +28,7 @@ MAX_BLEND_FILE_SIZE = MAX_SCENE_FILE_SIZE
 _UNTRIMMED = {'trim_whitespace': False}
 
 PROJECT_GONE = "The project no longer exists."
+OTHER_OWNER = "Cannot move an asset to a project of another owner."
 
 # SC-AS-2: every scene column is read-only; ``blend_path`` is written only on create.
 SCENE_READ_FIELDS = (
@@ -66,6 +68,7 @@ class AssetSerializer(serializers.ModelSerializer):
             'overlay_path': _UNTRIMMED,
             'uproject_path': _UNTRIMMED,
         }
+        validators = []  # the name rule is checked in ``validate`` (UR-OW-5)
 
     def _effective_source_type(self):
         """``instance.source_type`` on update, else the request's value."""
@@ -105,6 +108,7 @@ class AssetSerializer(serializers.ModelSerializer):
         if self.instance is not None and 'blend_path' in attrs:
             raise serializers.ValidationError({'blend_path': [BLEND_PATH_ON_UPDATE]})
         check_immutable_and_consistent(self.instance, attrs)
+        self._check_name_and_owner(attrs)
         source_type = (
             self.instance.source_type if self.instance is not None
             else attrs.get('source_type', AssetSourceType.BLEND_FILE)
@@ -118,6 +122,18 @@ class AssetSerializer(serializers.ModelSerializer):
         elif blend_path:
             raise serializers.ValidationError({'blend_path': [NOT_A_CANDIDATE]})
         return attrs
+
+    def _check_name_and_owner(self, attrs):
+        """An asset name is unique per project, and an asset stays with its project's owner (UR-OW-5).
+
+        The taken-name 400 keeps the old farm-wide rule's text, under ``name``.
+        """
+        project = attrs.get('project') or getattr(self.instance, 'project', None)
+        if self.instance is not None and project is not None and project.owner_id != self.instance.project.owner_id:
+            raise serializers.ValidationError({'project': [OTHER_OWNER]})
+        name = attrs.get('name', getattr(self.instance, 'name', None))
+        if project is not None and name is not None and ('name' in attrs or 'project' in attrs):
+            check_name_free(Asset, Asset.objects.filter(project=project, name=name), self.instance)
 
     @staticmethod
     def _scene_choice(uploaded, blend_path):
@@ -147,22 +163,54 @@ class AssetSerializer(serializers.ModelSerializer):
             strategy.after_asset_create(asset)
         return asset
 
+    def update(self, instance, validated_data):
+        """A rename or move that loses a race on the name is the taken-name 400 (UR-OW-5)."""
+        try:
+            if transaction.get_connection().in_atomic_block:  # a savepoint keeps the caller's transaction usable
+                with transaction.atomic():
+                    return super().update(instance, validated_data)
+            return super().update(instance, validated_data)
+        except IntegrityError as exc:
+            raise_if_name_taken(exc, Asset, Asset.objects.filter(
+                project=validated_data.get('project', instance.project),
+                name=validated_data.get('name', instance.name)).exclude(pk=instance.pk))
+
+    def _create_row(self, validated_data):
+        """The row insert, built as ``ModelSerializer.create`` does.
+
+        Inside a caller's transaction it runs in a savepoint, so a failed insert leaves that
+        transaction usable; in autocommit no transaction is opened (FR-PM-8: a scene upload
+        holds no write lock). A failed insert removes the scene file the save already stored.
+        """
+        asset = Asset(**validated_data)
+        try:
+            if transaction.get_connection().in_atomic_block:
+                with transaction.atomic():
+                    asset.save(force_insert=True)
+            else:
+                asset.save(force_insert=True)
+        except IntegrityError:
+            if asset.blend_file:
+                asset.blend_file.delete(save=False)
+            raise
+        return asset
+
     def _insert(self, validated_data):
         """The row insert; a project deleted during the scene read gives 400, its scene folder removed (C23-3).
 
         The file was stored (``FileField.pre_save``) before the insert failed,
-        recreating ``SCENE_ROOT/<project>`` after the delete removed it. No
-        transaction is opened here (FR-PM-8: a scene upload holds no write
-        lock): a Blender upload runs in autocommit, so the foreign key fails
-        on the INSERT itself and the connection stays usable. Inside a
-        caller's transaction the error is raised as it is.
+        recreating ``SCENE_ROOT/<project>`` after the delete removed it. A
+        Blender upload runs in autocommit (FR-PM-8), so the foreign key fails
+        on the INSERT itself and the connection stays usable.
         """
         project = validated_data['project']
         try:
-            return super().create(validated_data)
-        except IntegrityError:
-            if (not validated_data.get('blend_file') or transaction.get_connection().in_atomic_block
-                    or Project.objects.filter(pk=project.pk).exists()):
+            return self._create_row(validated_data)
+        except IntegrityError as exc:
+            if Project.objects.filter(pk=project.pk).exists():
+                # The project is there: a lost race on the name is the taken-name 400 (UR-OW-5).
+                raise_if_name_taken(exc, Asset, Asset.objects.filter(project=project, name=validated_data['name']))
+            if not validated_data.get('blend_file'):
                 raise
         remove_scene_folder(project.pk)
         raise serializers.ValidationError({'project': [PROJECT_GONE]})

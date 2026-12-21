@@ -27,11 +27,13 @@ INI = Path("settings") / "sethlans.ini"
 
 
 def test_run_steps_in_order(mocker):
-    """FR-FS-0: first admin from [first_admin], then from the environment, the admin check, then trust for the mode."""
+    """FR-FS-0: first admin from [first_admin], then from the environment, the admin check, the account rows
+    (UR-AC-1), then trust."""
     steps = mocker.Mock()
     mocker.patch.object(first_start, "apply_first_admin", steps.first_admin)
     mocker.patch.object(first_start, "apply_env_admin", steps.env_admin)
     mocker.patch.object(first_start, "usable_admin_exists", steps.admin_check)
+    mocker.patch.object(first_start, "ensure_person_accounts", steps.accounts)
     mocker.patch.object(first_start, "ensure_local_worker_trust", steps.trust)
     steps.admin_check.return_value = True
     mocker.patch.object(first_start.settings_file, "settings_path", return_value=INI)
@@ -41,7 +43,7 @@ def test_run_steps_in_order(mocker):
     first_start.run()
 
     assert steps.mock_calls == [
-        call.first_admin(INI), call.env_admin(), call.admin_check(),
+        call.first_admin(INI), call.env_admin(), call.admin_check(), call.accounts(),
         call.setup_finished(INI), call.trust("manager_worker"),
     ]
 

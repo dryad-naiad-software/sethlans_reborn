@@ -32,7 +32,7 @@ client tokens see no change at all.
 
 from collections.abc import Mapping
 
-from rest_framework.authentication import TokenAuthentication
+from .worker_token_auth import WorkerTokenAuthentication
 from rest_framework.exceptions import PermissionDenied, ValidationError
 
 from .client_token_auth import ClientTokenAuthentication, bearer_keyword
@@ -101,7 +101,7 @@ _CREATE_CHECKERS = {
 class ClientTokenGateMixin:
     """Client tokens may call only their kind's actions (BA-MGR-6, the gate)."""
 
-    authentication_classes = [BrowserSessionAuthentication, TokenAuthentication, ClientTokenAuthentication]
+    authentication_classes = [BrowserSessionAuthentication, WorkerTokenAuthentication, ClientTokenAuthentication]
 
     def client_scope_key(self, request):
         """``(basename, action)`` on a viewset; an ``APIView`` overrides it.

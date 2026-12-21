@@ -93,7 +93,7 @@ class TestNonWorkerCallersForbidden:
             format='json',
         )
 
-        assert resp.status_code == 403
+        assert resp.status_code == 401  # a person's Token is no credential at all (UR-SI-3)
         assert not Worker.objects.filter(hostname='admin-token-host').exists()
 
     def test_session_admin_cannot_heartbeat(

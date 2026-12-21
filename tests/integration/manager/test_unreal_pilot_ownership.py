@@ -248,18 +248,3 @@ class TestLockedDelete:
         assert admin_client.delete(f'{JOBS}{job.pk}/').status_code == 204
         assert admin_client.delete(f'/api/assets/{first.pk}/').status_code == 204
         assert job_spy.call_count == 0 and asset_spy.call_count == 0
-
-
-@pytest.mark.django_db
-def test_django_admin_cannot_steer_a_pilot(admin_client, asset):
-    from django.contrib import admin as django_admin
-
-    from workers.admin import JobAdmin
-    created_job(admin_client, asset)
-    normal, pilot = Job.objects.get(name='Still01'), pilots()[0]
-    job_admin = JobAdmin(Job, django_admin.site)
-    assert 'unreal_kind' in job_admin.get_readonly_fields(None, normal)
-    assert 'status' not in job_admin.get_readonly_fields(None, normal)
-    pilot_fields = set(job_admin.get_readonly_fields(None, pilot))
-    assert {'unreal_kind', 'status', 'render_settings', 'start_frame', 'end_frame', 'asset',
-            'engine_build'} <= pilot_fields

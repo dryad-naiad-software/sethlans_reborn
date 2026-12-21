@@ -75,7 +75,13 @@ function Assert-Owners([int[]]$Owners, [hashtable]$Rule, [string]$Listener) {
 function Test-Login([string]$Password) {
     $body = @{ username = $AdminUser; password = $Password } | ConvertTo-Json -Compress
     try {
+        # The sign in is CSRF-checked: the cookie from GET /api/auth/csrf/ goes back as the X-CSRFToken header.
+        $session = New-Object Microsoft.PowerShell.Commands.WebRequestSession
+        Invoke-WebRequest -Uri "$Base/api/auth/csrf/" -WebSession $session -SkipCertificateCheck -TimeoutSec 15 `
+            -ErrorAction Stop | Out-Null
+        $token = $session.Cookies.GetCookies([Uri]$Base)['csrftoken'].Value
         $r = Invoke-WebRequest -Uri "$Base/api/auth/login/" -Method Post -ContentType 'application/json' -Body $body `
+            -WebSession $session -Headers @{ 'X-CSRFToken' = $token; 'Origin' = $Base; 'Referer' = "$Base/" } `
             -SkipCertificateCheck -TimeoutSec 15 -ErrorAction Stop
         return @{ Status = [int]$r.StatusCode; Body = $r.Content }
     } catch {

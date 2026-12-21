@@ -23,9 +23,8 @@ USER_URL = '/api/auth/user/'
 @pytest.fixture(autouse=True)
 def _reset_login_rate_limiter():
     """Clear the login rate limiter between tests."""
-    from workers.views.auth import _login_rate_limiter
-    with _login_rate_limiter._lock:
-        _login_rate_limiter._attempts.clear()
+    from workers.services import login_limits
+    login_limits.reset()
 
 
 @pytest.mark.django_db

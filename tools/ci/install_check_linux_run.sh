@@ -86,12 +86,16 @@ wait_for_health() {
 
 login() {
     # login <password>: "<HTTP status> <username in the answer>"; the body goes on stdin, never in argv.
-    local body="${WORK}/login-answer.json" status username
-    rm -f -- "${body}"
+    # The sign in is CSRF-checked: the cookie from GET /api/auth/csrf/ goes back as the X-CSRFToken header.
+    local body="${WORK}/login-answer.json" jar="${WORK}/login-cookies" status username token
+    rm -f -- "${body}" "${jar}"
+    curl -sk -c "${jar}" -o /dev/null --max-time 15 "${BASE_URL}/api/auth/csrf/" || true
+    token="$(awk '$6 == "csrftoken" { print $7 }' "${jar}" 2>/dev/null || true)"
     status="$(printf '%s' "$1" \
         | python -c 'import json, sys; print(json.dumps({"username": sys.argv[1], "password": sys.stdin.read()}))' \
             "${ADMIN_USER}" \
-        | curl -sk -o "${body}" -w '%{http_code}' --max-time 15 -H 'Content-Type: application/json' \
+        | curl -sk -b "${jar}" -o "${body}" -w '%{http_code}' --max-time 15 -H 'Content-Type: application/json' \
+            -H "X-CSRFToken: ${token}" -H "Origin: ${BASE_URL}" -H "Referer: ${BASE_URL}/" \
             --data-binary @- "${BASE_URL}/api/auth/login/" || true)"
     username="$(python -c 'import json, sys; print(json.load(open(sys.argv[1])).get("username", ""))' \
         "${body}" 2>/dev/null || true)"

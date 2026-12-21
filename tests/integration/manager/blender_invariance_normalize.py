@@ -41,6 +41,8 @@ NEW_KEYS_BY_KIND = {
         'unreal_piece_seconds', 'unreal_lead_in_ms', 'unreal_sound', 'unreal_sound_offsets',
         # Job assignment PP-1, PP-6: the project pause flag.
         'is_paused',
+        # Users and roles UR-OW-1: the owner's name (admins only).
+        'owner_username',
     }),
     'asset': frozenset({
         'source_type', 'archive_path', 'uproject_path', 'archive_sha256',

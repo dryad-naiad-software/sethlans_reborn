@@ -96,15 +96,3 @@ class TestStaleThumbnail:
         job.refresh_from_db()
         assert not job.thumbnail
         assert {p for p in tmp_path.rglob('*') if p.is_file()} == before
-
-
-def test_media_answers_private_no_cache(tmp_path):
-    """#252: a reused file name must be revalidated by the browser."""
-    from django.test import RequestFactory
-    from django.urls import resolve
-    from sethlans_manager.urls import media_serve
-    (tmp_path / 'f.txt').write_text('x')
-    resp = media_serve(RequestFactory().get('/media/f.txt'), path='f.txt', document_root=str(tmp_path))
-    assert resp.status_code == 200
-    assert resp['Cache-Control'] == 'private, no-cache'
-    assert resolve('/media/f.txt').func is media_serve

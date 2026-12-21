@@ -54,7 +54,7 @@ def _session_authenticated(monkeypatch):
 def _call(method, caplog):
     request = getattr(APIRequestFactory(), method)("/api/auth/enrollment_key_notice/")
     # A plain object, not a MagicMock: ``IsAdminSession`` refuses any user with ``worker_profile``.
-    force_authenticate(request, user=SimpleNamespace(is_authenticated=True, is_staff=True, username="boss"))
+    force_authenticate(request, user=SimpleNamespace(is_authenticated=True, is_active=True, is_staff=True, username="boss"))
     response = notice.enrollment_key_notice_view(request)
     assert response.status_code == 200
     assert KEY not in caplog.text and DISPLAY not in caplog.text

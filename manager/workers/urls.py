@@ -13,6 +13,7 @@ from .views.blender_addon import blender_addon_view
 from .views.blender_builds import BlenderBuildArchiveView, BlenderBuildView
 from .views.client_pairing import client_pairing_view
 from .views.client_pairing_redeem import client_pairing_redeem_view
+from .views.auth_password import own_password_view
 from .views.client_tokens import ClientTokenViewSet
 from .views import (
     WorkerHeartbeatViewSet, JobViewSet, AnimationViewSet,
@@ -74,6 +75,7 @@ urlpatterns = [
     path('auth/login/', login_view, name='auth-login'),
     path('auth/logout/', logout_view, name='auth-logout'),
     path('auth/user/', user_view, name='auth-user'),
+    path('auth/password/', own_password_view, name='auth-password'),
     path(
         'auth/regenerate_enrollment_key/',
         regenerate_enrollment_key_view,
@@ -86,7 +88,7 @@ urlpatterns = [
     ),
     # Worker enrollment endpoint (HMAC-bootstrapped)
     path('enroll/', enroll_view, name='enroll'),
-    # Manager defaults (FR-MA1) — requires TokenAuthentication
+    # Manager defaults (FR-MA1) — a worker's token (WorkerTokenAuthentication)
     path(
         'manager-defaults/',
         manager_defaults_view,

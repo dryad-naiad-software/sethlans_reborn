@@ -11,6 +11,7 @@ tokens (Blender add-on BA-MGR-5).
   fails before any query.  The lookup is by the token's SHA-256 (indexed);
   the token has 256 random bits, so no constant-time compare is needed.
 - No row, or an inactive user: 401 ``{"detail": "Invalid or revoked token."}``.
+- An account that must change its password (UR-SI-3): 403 ``password_change_required``.
 - Success returns ``(user, client_token)`` and writes ``last_used_at`` and
   ``last_used_ip`` at most once a minute.
 
@@ -34,6 +35,8 @@ from rest_framework import exceptions
 from rest_framework.authentication import BaseAuthentication, get_authorization_header
 
 from .models import ClientToken
+from .refusals import Refusal
+from .password_change_gate import PASSWORD_CHANGE_TEXT
 from .services.client_pairing import TOKEN_MAX_LENGTH, TOKEN_PREFIX, hash_token
 
 logger = logging.getLogger(__name__)
@@ -106,11 +109,15 @@ class ClientTokenAuthentication(BaseAuthentication):
         if not token.startswith(TOKEN_PREFIX) or len(token) > TOKEN_MAX_LENGTH:
             raise exceptions.AuthenticationFailed(INVALID_TOKEN)
         try:
-            client_token = ClientToken.objects.select_related('user').get(key_hash=hash_token(token))
+            client_token = ClientToken.objects.select_related('user', 'user__account').get(key_hash=hash_token(token))
         except ClientToken.DoesNotExist:
             raise exceptions.AuthenticationFailed(INVALID_TOKEN) from None
         if not client_token.user.is_active:
             raise exceptions.AuthenticationFailed(INVALID_TOKEN)
+        account = getattr(client_token.user, 'account', None)
+        if account is not None and account.must_change_password:
+            # UR-SI-3: the forced change stops this account's computers too.
+            raise Refusal(403, 'password_change_required', PASSWORD_CHANGE_TEXT)
         _note_use(client_token, request)
         return client_token.user, client_token
 

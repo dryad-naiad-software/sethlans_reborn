@@ -41,7 +41,7 @@ def _accept(client, worker, body):
 
 
 class TestStaffTokenRefused:
-    """WM-ADM-1: a staff user's own DRF Token is refused on every admin action (no CSRF path)."""
+    """WM-ADM-1, UR-SI-3: a staff user's own DRF Token is refused on every admin action (no CSRF path)."""
 
     @pytest.fixture
     def staff_token_client(self, admin_user):
@@ -53,13 +53,13 @@ class TestStaffTokenRefused:
     def test_post_actions_are_refused(self, pending, staff_token_client, action):
         before = token_key(pending)
         response = staff_token_client.post(f'{HEARTBEAT_URL}{pending.uuid}/{action}/', {'name': 'x'}, format='json')
-        assert response.status_code == 403
+        assert response.status_code == 401
         pending.refresh_from_db()
         assert (pending.approval, pending.name != 'x', token_key(pending)) == ('pending', True, before)
 
     def test_list_and_remove_are_refused(self, pending, staff_token_client):
-        assert staff_token_client.get(HEARTBEAT_URL).status_code == 403
-        assert staff_token_client.delete(f'{HEARTBEAT_URL}{pending.uuid}/').status_code == 403
+        assert staff_token_client.get(HEARTBEAT_URL).status_code == 401
+        assert staff_token_client.delete(f'{HEARTBEAT_URL}{pending.uuid}/').status_code == 401
         assert Worker.objects.filter(pk=pending.pk).exists()
 
 

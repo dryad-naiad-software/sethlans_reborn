@@ -67,7 +67,9 @@ from _install_smoke_run import LauncherRun, stop_all  # noqa: E402
 from _setup_smoke_answers import hash_problems, result_problems, used_problems, write_owner_only  # noqa: E402
 from _setup_smoke_checks import ADMIN_USERNAME, smoke_parent  # noqa: E402
 from _setup_smoke_proc import ChildTracker, SmokeFailure  # noqa: E402
-from _smoke_common import dump_logs, err, http_call, http_get_json, install_wall_clock_watchdog, redact_text  # noqa: E402
+from _smoke_common import (  # noqa: E402
+    dump_logs, err, http_get_json, install_wall_clock_watchdog, login_call, redact_text,
+)
 from setup_smoke import component_cmd  # noqa: E402
 
 WALL_CLOCK_SECONDS = 900
@@ -161,8 +163,7 @@ class InstallSmoke:
         run = self.start(1, skipped=False)
         boot_id = self.wait_running(run)
         _fail_on(health_problems(*http_get_json(self.worker_url + "/api/health/"), mode=None), "worker page health")
-        status, _, body = http_call(self.base_url + "/api/auth/login/", "POST",
-                                    {"username": ADMIN_USERNAME, "password": self.password})
+        status, body = login_call(self.base_url, ADMIN_USERNAME, self.password)
         _fail_on(login_problems(status, body, ADMIN_USERNAME), "admin login")
         text, _size = read_log_from(self.settings / "logs" / LOG_NAME, 0)
         completed_at, problems = finished_problems(self.settings / "sethlans.ini", MODE)

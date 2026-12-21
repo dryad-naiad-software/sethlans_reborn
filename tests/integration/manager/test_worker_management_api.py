@@ -10,7 +10,6 @@ shown-status precedence, the OpenAPI names (WM-ST-5, WM-NM-1, WM-NM-9),
 from datetime import timedelta
 
 import pytest
-from django.contrib import admin
 from django.contrib.auth import get_user_model
 from django.db import connection
 from django.test import Client
@@ -248,36 +247,3 @@ class TestJobWorkerName:
         with CaptureQueriesContext(connection) as many:
             assert admin_client.get('/api/jobs/').status_code == 200
         assert len(many) == len(few)
-
-
-class TestWorkerAdmin:
-    """WM-ST-2, WM-NM-9: the admin edits no state field and offers no delete."""
-
-    @pytest.fixture
-    def model_admin(self):
-        return admin.site._registry[Worker]
-
-    def test_state_and_identity_fields_are_read_only(self, model_admin):
-        expected = {'user', 'uuid', 'name', 'name_key', 'name_request_seq', 'approval', 'accepted_at', 'accepted_by',
-                    'disabled_at', 'disabled_by', 'offline_since', 'machine_id_hash', 'enroll_ip', 'first_ip',
-                    'hold', 'first_seen', 'card_status', 'card_alert_dismissals', 'card_choice_request',
-                    'card_choice_issued', 'card_choice_outcome'}
-        assert expected <= set(model_admin.readonly_fields)
-
-    def test_list_search_and_ordering_use_the_name(self, model_admin):
-        assert model_admin.list_display[0] == 'name'
-        assert 'name' in model_admin.search_fields and 'hostname' in model_admin.search_fields
-        assert model_admin.ordering == ('name_key',)
-
-    def test_no_delete_action(self, model_admin, rf, admin_user):
-        request = rf.get('/admin/workers/worker/')
-        request.user = admin_user
-        assert 'delete_selected' not in model_admin.get_actions(request)
-        assert model_admin.has_delete_permission(request) is False
-        assert model_admin.has_delete_permission(request, _worker('adm')) is False
-
-    def test_no_state_field_is_left_editable(self, model_admin):
-        """Every state, identity and name field is either not editable or read-only in the admin."""
-        editable = {f.name for f in Worker._meta.fields if f.editable} - set(model_admin.readonly_fields)
-        assert not editable & {'approval', 'uuid', 'name', 'name_key', 'machine_id_hash', 'disabled_at', 'hold',
-                               'accepted_at', 'offline_since', 'first_seen', 'first_ip', 'enroll_ip', 'user'}

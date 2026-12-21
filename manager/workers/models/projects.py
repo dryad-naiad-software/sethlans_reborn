@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 import uuid
+from django.conf import settings
 from django.db import models
 from django.core.files.base import ContentFile
 from django.core.validators import MinLengthValidator
@@ -29,8 +30,11 @@ class Project(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(
         max_length=40,
-        unique=True,
         validators=[MinLengthValidator(4)]
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='projects',
+        help_text="The user the project belongs to; no owner means only admins see it (UR-OW-1).",
     )
     renderer = models.CharField(
         max_length=16, choices=Renderer.choices, default=Renderer.BLENDER,
@@ -108,7 +112,10 @@ class Project(models.Model):
 
     class Meta:
         ordering = ['-created_at']
-        constraints = [PROJECT_RENDERER_FIELDS_CONSISTENT]
+        constraints = [
+            PROJECT_RENDERER_FIELDS_CONSISTENT,
+            models.UniqueConstraint(fields=['owner', 'name'], name='project_name_per_owner'),
+        ]
 
 
 class Asset(models.Model):
@@ -129,8 +136,7 @@ class Asset(models.Model):
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='assets')
     name = models.CharField(
         max_length=255,
-        unique=True,
-        help_text="A unique name for the asset file.",
+        help_text="A name for the asset, unique within its project.",
     )
     source_type = models.CharField(
         max_length=32, choices=AssetSourceType.choices, default=AssetSourceType.BLEND_FILE,
@@ -196,7 +202,10 @@ class Asset(models.Model):
 
     class Meta:
         ordering = ['-created_at']
-        constraints = [ASSET_SOURCE_FIELDS_CONSISTENT]
+        constraints = [
+            ASSET_SOURCE_FIELDS_CONSISTENT,
+            models.UniqueConstraint(fields=['project', 'name'], name='asset_name_per_project'),
+        ]
 
     def _ensure_blend_file_is_named_file(self):
         """

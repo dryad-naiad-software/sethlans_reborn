@@ -2,110 +2,23 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Authentication API views: CSRF bootstrap, login, logout, user info,
-and enrollment key regeneration.
+Authentication API view: enrollment key regeneration (the session views are in
+``auth_session`` and ``auth_password``).
 """
 
 import logging
 
-from django.contrib.auth import authenticate, login, logout
-from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import OpenApiResponse, extend_schema
-from rest_framework import status
-from rest_framework.decorators import (
-    api_view,
-    authentication_classes,
-    parser_classes,
-    permission_classes,
-)
+from rest_framework.decorators import api_view, parser_classes, permission_classes
 from rest_framework.parsers import JSONParser
-from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 
 from .. import enrollment_key
-from ..permissions import IsAdmin, IsAdminSession
+from ..permissions import IsAdminSession
 from ..services import worker_admin
-from ..rate_limiter import InMemoryRateLimiter
-from ._helpers import client_ip as _get_client_ip
 from .auth_schema import RegenerateKeyBadRequest, RegenerateKeyRequest, RegenerateKeyResponse
 
 logger = logging.getLogger(__name__)
-
-# Module-level rate limiter: 10 failed attempts per IP in 5 minutes
-_login_rate_limiter = InMemoryRateLimiter(
-    max_attempts=10, window_seconds=300
-)
-
-
-@extend_schema(tags=['Auth'])
-@api_view(['GET'])
-@authentication_classes([])
-@permission_classes([AllowAny])
-@ensure_csrf_cookie
-def csrf_view(request):
-    """
-    Bootstrap the CSRF cookie for the Angular app.
-
-    The @ensure_csrf_cookie decorator forces Django to set the
-    csrftoken cookie even on a GET request with no form.
-    """
-    return Response({"detail": "CSRF cookie set."})
-
-
-@extend_schema(tags=['Auth'])
-@api_view(['POST'])
-@authentication_classes([])
-@permission_classes([AllowAny])
-@ensure_csrf_cookie
-def login_view(request):
-    """
-    Authenticate via username/password and create a session.
-
-    Rate-limited: 10 failed attempts per IP within 5 minutes.
-    """
-    ip = _get_client_ip(request)
-    if _login_rate_limiter.is_rate_limited(ip):
-        return Response(
-            {"detail": "Too many login attempts. Try again later."},
-            status=status.HTTP_429_TOO_MANY_REQUESTS,
-        )
-
-    username = request.data.get('username')
-    password = request.data.get('password')
-
-    user = authenticate(request, username=username, password=password)
-    if user is not None:
-        login(request, user)
-        return Response({
-            "username": user.username,
-            "is_staff": user.is_staff,
-        })
-
-    _login_rate_limiter.record_attempt(ip)
-    return Response(
-        {"detail": "Invalid credentials."},
-        status=status.HTTP_401_UNAUTHORIZED,
-    )
-
-
-@extend_schema(tags=['Auth'])
-@api_view(['POST'])
-@permission_classes([IsAdmin])
-def logout_view(request):
-    """Destroy the current session."""
-    logout(request)
-    return Response({"detail": "Logged out."})
-
-
-@extend_schema(tags=['Auth'])
-@api_view(['GET'])
-@permission_classes([IsAuthenticated])
-def user_view(request):
-    """Return the current authenticated user's info."""
-    return Response({
-        "username": request.user.username,
-        "is_staff": request.user.is_staff,
-    })
 
 
 @extend_schema(

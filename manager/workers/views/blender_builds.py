@@ -23,7 +23,7 @@ update changes nothing, the row is read again and answered as it is now
 ``GET .../archive/`` streams a READY file (``FileResponse``, which Waitress
 sends through ``wsgi.file_wrapper``), else 404 ``{"status": "not_ready"}``.
 Both need a worker token
-(``TokenAuthentication`` + ``IsAcceptedWorker``). The routes' path converters
+(``WorkerTokenAuthentication`` + ``IsAcceptedWorker``). The routes' path converters
 accept only a full version and the six platform ids; the file path is built
 from the row and checked to stay under the cache root.
 """
@@ -34,7 +34,7 @@ from django.http import FileResponse
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, OpenApiTypes, extend_schema, inline_serializer
 from rest_framework import serializers, status
-from rest_framework.authentication import TokenAuthentication
+from ..worker_token_auth import WorkerTokenAuthentication
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -131,7 +131,7 @@ def _pending_answer(row):
 class BlenderBuildView(APIView):
     """Metadata of one cached Blender build, for enrolled workers."""
 
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [WorkerTokenAuthentication]
     permission_classes = [IsAcceptedWorker]
 
     @extend_schema(
@@ -161,7 +161,7 @@ class BlenderBuildView(APIView):
 class BlenderBuildArchiveView(APIView):
     """The archive of one READY cached Blender build, for enrolled workers."""
 
-    authentication_classes = [TokenAuthentication]
+    authentication_classes = [WorkerTokenAuthentication]
     permission_classes = [IsAcceptedWorker]
 
     @extend_schema(

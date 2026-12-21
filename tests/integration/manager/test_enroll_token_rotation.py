@@ -87,7 +87,7 @@ class TestEnrollEndpointRotation:
         # user (WM-NM-2), and the orphaned token no longer belongs to a worker.
         assert new != old
         assert _user_id('gone-host') != old_user
-        assert _register(old, 'gone-host') == 403
+        assert _register(old, 'gone-host') == 401
         assert _register(new, 'gone-host') == 200
 
     def test_first_enrollment_issues_one_working_token(self, enroll_env):
@@ -144,7 +144,7 @@ class TestAutoEnrollRotation:
         new = _local('local-gone')['api_token']
 
         assert new != old
-        assert _register(old, 'local-gone') == 403  # an orphaned user is no worker (WM-NM-2)
+        assert _register(old, 'local-gone') == 401  # an orphaned user is no worker (WM-NM-2)
         assert _register(new, 'local-gone') == 200
 
     def test_existing_worker_auto_enroll_returns_working_token(

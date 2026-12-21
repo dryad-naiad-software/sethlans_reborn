@@ -35,3 +35,36 @@ class ManagerSummaryResponse(serializers.Serializer):
     admin_username = serializers.CharField()
     enrollment_key = serializers.CharField(help_text="The current key in display form (XXXX-XXXX-XXXX-XXXX).")
     cert_fingerprint = serializers.CharField()
+
+
+class LoginRequest(serializers.Serializer):
+    """Body of ``POST /api/auth/login/`` (JSON only)."""
+
+    username = serializers.CharField()
+    password = serializers.CharField()
+
+
+class SessionUserResponse(serializers.Serializer):
+    """The signed-in user, from sign in and ``GET /api/auth/user/`` (UR-SI-1)."""
+
+    username = serializers.CharField()
+    is_staff = serializers.BooleanField(help_text="The Django flag; use ``is_admin`` for the role.")
+    is_admin = serializers.BooleanField(help_text="An active admin that is not a worker agent (UR-AC-2).")
+    may_send_unreal = serializers.BooleanField(help_text="An admin let this user send Unreal work.")
+    must_change_password = serializers.BooleanField(
+        help_text="True until the own-password change; every other route answers 403 password_change_required.",
+    )
+
+
+class CodedRefusal(serializers.Serializer):
+    """The body of a coded refusal (UR-SI-6)."""
+
+    code = serializers.CharField(help_text="For programs, such as waiting_for_approval.")
+    detail = serializers.CharField(help_text="A plain sentence to show.")
+
+
+class OwnPasswordRequest(serializers.Serializer):
+    """Body of ``POST /api/auth/password/`` (UR-SI-4)."""
+
+    current_password = serializers.CharField(trim_whitespace=False, write_only=True)
+    new_password = serializers.CharField(trim_whitespace=False, write_only=True)

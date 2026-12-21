@@ -23,7 +23,7 @@ from django.db.models import Exists, OuterRef
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiTypes, extend_schema, extend_schema_view
 from rest_framework import status, viewsets
-from rest_framework.authentication import TokenAuthentication
+from ..worker_token_auth import WorkerTokenAuthentication
 from rest_framework.authtoken.models import Token
 from rest_framework.response import Response
 
@@ -113,7 +113,7 @@ class WorkerHeartbeatViewSet(
     lookup_field = 'uuid'
     lookup_value_regex = WORKER_UUID_REGEX
 
-    authentication_classes = [TokenAuthentication, BrowserSessionAuthentication]
+    authentication_classes = [WorkerTokenAuthentication, BrowserSessionAuthentication]
     # ``list`` admin-only, other actions IsAuthenticated (issue #220).
     permission_classes = [HeartbeatViewSetPermission]
 

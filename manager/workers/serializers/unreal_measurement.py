@@ -26,6 +26,7 @@ from rest_framework import serializers
 from shared.unreal.builds import BUILD_RE
 from shared.unreal.vram_gate import MAX_PEAK_MB, MIN_PLAUSIBLE_PEAK_MB
 
+from .. import roles
 from ..card_keys import is_pci_card_key
 from ..constants import UNREAL_GAME_OVERRIDES, UNREAL_TEXTURE_STREAMING
 from ..renderers import UnsupportedRendererError, get_strategy
@@ -235,8 +236,20 @@ class ProjectDetailSerializer(ProjectSerializer):
         ),
     )
 
+    owner_username = serializers.CharField(
+        source='owner.username', read_only=True, allow_null=True,
+        help_text="Admins only (the key is left out for anyone else, UR-OW-1): who owns the project; null for none.",
+    )
+
     class Meta(ProjectSerializer.Meta):
-        fields = ProjectSerializer.Meta.fields + ['unreal_measurement']
+        fields = ProjectSerializer.Meta.fields + ['unreal_measurement', 'owner_username']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get('request')
+        if request is None or not roles.is_admin(request.user):
+            data.pop('owner_username', None)
+        return data
 
     @extend_schema_field(MeasurementSummarySerializer(allow_null=True))
     def get_unreal_measurement(self, obj):
