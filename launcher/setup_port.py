@@ -13,7 +13,7 @@ configured ones, ``launcher.caddy_wiring.loopback_ports``) are never
 chosen: setup mode binds them a moment later. No free port is a clear
 error, never a silent fallback.
 
-"Free" is the exclusive probe ``shared.port_probe.port_is_free`` on the
+"Free" is the port probe ``shared.port_probe.port_is_free`` on the
 any-address of both families (issue #350), the same one setup mode
 uses. :func:`earlier_port` reads the public port through
 ``shared.public_port``, the reader Caddy and the manager use too (issue #371).
