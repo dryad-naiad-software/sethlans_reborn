@@ -111,14 +111,26 @@ def test_main_caddy_starts_only_after_the_manager_listens(main_env):
 
 
 def test_main_a_manager_that_never_listens_never_gets_caddy(main_env):
-    """#420: a manager that ended before it listened (its port taken) is stopped; Caddy never starts."""
+    """#420: a manager still alive when the wait gives up is stopped (exit 1); Caddy never starts."""
     caddy, spawn, supervise = main_env
+    spawn.return_value.poll.return_value = None  # still alive when the wait gave up
     ce.waitress_ready.wait_until_listening.return_value = False
 
     assert ce.main([], stop=ce.StopFlag()) == 1
     caddy.start.assert_not_called()
     supervise.assert_not_called()
     caddy.stop.assert_called_once()
+
+
+@pytest.mark.parametrize("code, expected", [(12, 12), (-15, 143)])
+def test_main_a_manager_that_ends_before_it_listens_gives_its_own_exit_code(main_env, code, expected):
+    """#420: the container exits with the manager's code (12: no admin account), as before Caddy waited."""
+    caddy, spawn, _ = main_env
+    spawn.return_value.poll.return_value = code
+    ce.waitress_ready.wait_until_listening.return_value = False
+
+    assert ce.main([], stop=ce.StopFlag()) == expected
+    caddy.start.assert_not_called()
 
 
 def test_main_stop_signal_during_startup_skips_manager(main_env, monkeypatch):

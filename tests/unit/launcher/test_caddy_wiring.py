@@ -170,3 +170,12 @@ def test_caddy_loopback_port(monkeypatch, value, expected):
             caddy_wiring.caddy_loopback_port()
     else:
         assert caddy_wiring.caddy_loopback_port() == expected
+
+
+def test_the_last_public_port_outlives_the_caddy(caddy):
+    """#420: Caddy stops while a manager starts; setup still learns the port its page was on."""
+    assert caddy_wiring.last_public_port() is None
+    caddy_wiring.start_or_retarget(8081)
+    caddy_wiring.stop_caddy()
+
+    assert caddy_wiring.last_public_port() == 8081

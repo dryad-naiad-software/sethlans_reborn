@@ -164,6 +164,16 @@ def _pause(stop: StopFlag, seconds: float) -> bool:
     return stop.requested
 
 
+def _manager_never_listened(manager: subprocess.Popen, caddy, stop: StopFlag) -> int:
+    """Stop everything; the exit code: 0 after a stop signal, else the manager's own code (12: no
+    admin account) when it ended by itself, else 1."""
+    ended = manager.poll()  # before stop_all: a manager that ended on its own keeps its own code
+    stop_all(manager, caddy)
+    if stop.requested:
+        return 0
+    return 1 if ended is None else exit_code_for(ended)
+
+
 def spawn_manager(args: List[str]) -> subprocess.Popen:
     """Start ``run_manager.py`` with the container's stdio and env.
 
@@ -273,8 +283,7 @@ def main(
     # is waited out; the wait ends when the manager exits or a stop arrives.
     if not waitress_ready.wait_until_listening(
             get_waitress_public_port(get_config_file_path()), manager, None, lambda seconds: _pause(stop, seconds)):
-        stop_all(manager, caddy)
-        return 0 if stop.requested else 1
+        return _manager_never_listened(manager, caddy, stop)
     try:
         caddy.start()
     except Exception:
