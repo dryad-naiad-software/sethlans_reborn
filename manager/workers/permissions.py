@@ -11,6 +11,7 @@ Custom permission classes for the Sethlans manager API.
   a disabled worker still passes).
 - NotPendingWorker: anyone authenticated except a worker waiting for approval.
 - IsAdminOrWorkerReadOnly: full access for admins, read-only for accepted workers.
+- IsPersonOrWorkerReadOnly: full access for persons (admins and users), read-only for accepted workers.
 - IsAdminNotWorker: admins (``roles.is_admin``) that are not worker agents (issue #220).
 - IsAdminSession: IsAdminNotWorker, and only for a caller authenticated by a session (WM-ADM-1).
 - HeartbeatViewSetPermission: viewset-level permission for the heartbeat
@@ -102,6 +103,20 @@ class IsAdminOrWorkerReadOnly(BasePermission):
 
     def has_permission(self, request, view):
         if IsAdmin().has_permission(request, view):
+            return True
+        if request.method in SAFE_METHODS:
+            return IsAcceptedWorker().has_permission(request, view)
+        return False
+
+
+class IsPersonOrWorkerReadOnly(BasePermission):
+    """
+    Full access for persons (admins and approved users; the owner scope narrows
+    what a user reaches, UR-OW-2); read-only access for accepted worker agents.
+    """
+
+    def has_permission(self, request, view):
+        if IsPerson().has_permission(request, view):
             return True
         if request.method in SAFE_METHODS:
             return IsAcceptedWorker().has_permission(request, view)

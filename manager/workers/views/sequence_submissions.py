@@ -22,7 +22,7 @@ API: no ``PUT`` or ``PATCH`` (FR-SQ-10).  The actions live in
 
 from django.db.models import Count, IntegerField, OuterRef, Subquery, Value
 from django.db.models.functions import Coalesce
-from django_filters.rest_framework import DjangoFilterBackend
+from ..ownership import OwnedFilterBackend, OwnedQuerysetMixin
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view, inline_serializer
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.pagination import PageNumberPagination
@@ -79,7 +79,7 @@ def submission_counts():
     retrieve=extend_schema(tags=_TAGS),
 )
 class SequenceSubmissionViewSet(
-    ClientTokenScopeMixin, PriorityActionsMixin, SequenceControlMixin, SequenceDownloadsMixin,
+    ClientTokenScopeMixin, OwnedQuerysetMixin, PriorityActionsMixin, SequenceControlMixin, SequenceDownloadsMixin,
     mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet,
 ):
     """Versions of Unreal sequence renders (admin only)."""
@@ -89,7 +89,7 @@ class SequenceSubmissionViewSet(
     permission_classes = [IsAdmin]
     priority_child_field = 'sequence_submission_id'
     priority_locks_project = True
-    filter_backends = [DjangoFilterBackend]
+    filter_backends = [OwnedFilterBackend]
     filterset_fields = ['project', 'asset']
     pagination_class = SubmissionPagination
 
@@ -143,7 +143,7 @@ class SequenceSubmissionViewSet(
         unknown = unknown_keys(request.data, CREATE_KEYS)
         if unknown:
             return Response({'detail': f"Unknown keys: {', '.join(unknown)}."}, status=status.HTTP_400_BAD_REQUEST)
-        body = SequenceSubmissionCreateSerializer(data=request.data)
+        body = SequenceSubmissionCreateSerializer(data=request.data, context=self.get_serializer_context())
         body.is_valid(raise_exception=True)
         submission = create_submission(body.validated_data)
         created = self.get_queryset().prefetch_related('shots').get(pk=submission.pk)

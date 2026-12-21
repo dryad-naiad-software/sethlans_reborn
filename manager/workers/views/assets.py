@@ -6,7 +6,7 @@ import logging
 from functools import partial
 
 from django.db import transaction
-from django_filters.rest_framework import DjangoFilterBackend
+from ..ownership import OwnedFilterBackend, OwnedQuerysetMixin
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
 from rest_framework.parsers import FileUploadParser, MultiPartParser
@@ -16,7 +16,7 @@ from ..models import Asset, Job
 from ..renderers import UnsupportedRendererError, strategy_for_source_type
 from ..services import media_remove
 from ..services.delete_locks import lock_for_delete
-from ..permissions import IsAdminOrWorkerReadOnly
+from ..permissions import IsAdmin, IsPersonOrWorkerReadOnly
 from ..serializers import AssetSerializer
 from .asset_scene_actions import AssetSceneActionsMixin
 
@@ -42,20 +42,26 @@ def remove_deleted_scene(name):
     partial_update=extend_schema(tags=['Management UI']),
     destroy=extend_schema(tags=['Management UI']),
 )
-class AssetViewSet(ClientTokenScopeMixin, AssetSceneActionsMixin, viewsets.ModelViewSet):
+class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsMixin, viewsets.ModelViewSet):
     """
     API endpoint for uploading and managing scene assets (a .blend or a .zip
     holding one, Blender scenes SC-UP) and shared-project assets.
     Scenes are uploaded as multipart/form-data, streamed to disk and hashed
     on the way (#269); see ``AssetSceneActionsMixin`` for the scene actions.
     """
-    permission_classes = [IsAdminOrWorkerReadOnly]
+    permission_classes = [IsPersonOrWorkerReadOnly]
     # #430: the nested project and its Blender version in the same query (no N+1 on the list).
     queryset = Asset.objects.select_related('project__blender_version')
     serializer_class = AssetSerializer
     parser_classes = (MultiPartParser, FileUploadParser)
-    filter_backends = [DjangoFilterBackend]
+    filter_backends = [OwnedFilterBackend]
     filterset_fields = ['project']
+
+    def get_permissions(self):
+        """PUT and PATCH stay admin-only; everything else follows ``permission_classes`` (UR-DO-1)."""
+        if self.action in ('update', 'partial_update'):
+            return [IsAdmin()]
+        return super().get_permissions()
 
     def perform_destroy(self, instance):
         """Take the delete's locks first, in lock order, then delete (FR-PM-10, issue #288).

@@ -28,7 +28,7 @@ from rest_framework.response import Response
 
 from ..constants import AssetSourceType
 from ..models import Job, JobStatus
-from ..permissions import IsAcceptedWorker, IsAdmin
+from ..permissions import IsAcceptedWorker, IsPerson
 from ..serializers import AssetSerializer
 from ..services.scene_info import actions as scene_actions
 from ..upload_hashing import HashingTemporaryFileUploadHandler
@@ -76,7 +76,7 @@ class AssetSceneActionsMixin:
         413: OpenApiResponse(description='The body is larger than 16 KiB.'),
     })
     @action(detail=True, methods=['post'], url_path='choose-blend', parser_classes=[JSONParser],
-            permission_classes=[IsAdmin])
+            permission_classes=[IsPerson])
     def choose_blend(self, request, pk=None):
         """Choose the ``.blend`` of a zip scene and read it (SC-UP-5)."""
         try:
@@ -95,7 +95,7 @@ class AssetSceneActionsMixin:
         200: OpenApiResponse(AssetSerializer, description='The asset with its new read.'),
         409: OpenApiResponse(description='{"scene_status": ["Only a scene whose read failed can be read again."]}'),
     })
-    @action(detail=True, methods=['post'], url_path='read-scene', permission_classes=[IsAdmin])
+    @action(detail=True, methods=['post'], url_path='read-scene', permission_classes=[IsPerson])
     def read_scene(self, request, pk=None):
         """Read a ``failed`` scene again, for example after "busy" (SC-UP-5)."""
         asset = self.get_object()

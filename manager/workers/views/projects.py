@@ -16,7 +16,8 @@ from ..client_token_scope import ClientTokenScopeMixin
 from ..models import Asset, Job, JobStatus, Project
 from ..parent_dispatch import dispatch_parents
 from ..parent_status import take_write_lock
-from ..permissions import IsAdmin
+from ..ownership import OwnedQuerysetMixin, still_visible
+from ..permissions import IsPerson
 from ..renderers import get_strategy
 from ..renderers.unreal_project_measurement import project_annotations
 from ..serializers.unreal_measurement import ProjectDetailSerializer
@@ -31,7 +32,7 @@ from .unreal_measurement import UnrealMeasurementActionsMixin
 logger = logging.getLogger(__name__)
 
 
-def _lock_for_cancel(project):
+def _lock_for_cancel(project, request):
     """Lock the Project row, then the project's Job rows by pk (issue #422); return the Unreal lock or ``None``.
 
     The lock order of a project delete (``project_delete``): Project, then Job rows ascending by pk,
@@ -55,6 +56,8 @@ def _lock_for_cancel(project):
                 raise Project.DoesNotExist
     except Project.DoesNotExist:
         raise NotFound() from None
+    if not still_visible(Project, project.pk, request):  # the owner may have changed since the scoped read
+        raise NotFound()
     list(lock_own_rows(jobs).order_by('pk').values_list('pk', flat=True))
     return locked
 
@@ -74,7 +77,8 @@ def _lock_for_cancel(project):
     cancel_all_jobs=extend_schema(tags=['Management UI']),
 )
 class ProjectViewSet(
-    ClientTokenScopeMixin, ProjectPauseActionsMixin, UnrealMeasurementActionsMixin, viewsets.ModelViewSet,
+    ClientTokenScopeMixin, OwnedQuerysetMixin, ProjectPauseActionsMixin, UnrealMeasurementActionsMixin,
+    viewsets.ModelViewSet,
 ):
     """
     API endpoint for creating, retrieving, and managing rendering projects.
@@ -84,7 +88,7 @@ class ProjectViewSet(
     exist, and the default version is used when none is given) live in
     the renderer strategy and run from ``ProjectSerializer.create``.
     """
-    permission_classes = [IsAdmin]
+    permission_classes = [IsPerson]
     queryset = Project.objects.select_related('blender_version', 'owner').order_by('-created_at')
     # Adds ``unreal_measurement``; nested ``project_details`` keep ProjectSerializer.
     serializer_class = ProjectDetailSerializer
@@ -143,7 +147,7 @@ class ProjectViewSet(
         with transaction.atomic():
             # Lock order: Project -> Job rows (by pk) -> SequenceDiscovery; ``locked`` is
             # the Unreal project lock, ``None`` for Blender.
-            locked = _lock_for_cancel(project)
+            locked = _lock_for_cancel(project, request)
             # Bulk cancel all active jobs (their rows are locked above; on SQLite the
             # write lock was taken first, before anything was read).
             canceled_at = timezone.now()

@@ -7,7 +7,7 @@ import logging
 from django.db import transaction
 from django.db.models import Prefetch
 from django.utils import timezone
-from django_filters.rest_framework import DjangoFilterBackend
+from ..ownership import OwnedFilterBackend, OwnedQuerysetMixin
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
@@ -15,13 +15,14 @@ from rest_framework.response import Response
 
 from ..client_token_scope import ClientTokenScopeMixin
 from ..models import Job, JobFailure, JobStatus, QueueSetting
-from ..permissions import IsAcceptedWorker, IsAdmin, IsWorker
+from ..permissions import IsAcceptedWorker, IsAdmin, IsPerson, IsWorker
 from ..worker_states import is_eligible
 from ..renderers.unreal_machine import piece_target_annotation
 from ..serializers import JobSerializer
 from ..services.job_retry import clear_failures
 from ..services.requeue_files import clear_job_files
 from .job_memory_report import JobMemoryReportMixin
+from .job_person_rules import JobPersonRulesMixin
 from .job_pause_actions import JobPauseActionsMixin
 from .job_pilot_actions import JobPilotActionsMixin, pilot_requeue_refusal
 from .job_release_actions import JobReleaseActionsMixin
@@ -36,6 +37,9 @@ from .job_yield_actions import JobYieldActionsMixin
 from .priority_actions import PriorityActionsMixin
 
 logger = logging.getLogger(__name__)
+
+# UR-DO-1: what a person does with their own jobs; PUT, PATCH and the rest stay admin-only.
+PERSON_ACTIONS = ('create', 'destroy', 'cancel', 'requeue', 'pause', 'unpause')
 
 
 @extend_schema_view(
@@ -55,6 +59,8 @@ logger = logging.getLogger(__name__)
 )
 class JobViewSet(
     ClientTokenScopeMixin,
+    OwnedQuerysetMixin,
+    JobPersonRulesMixin,
     PriorityActionsMixin,
     JobPilotActionsMixin,
     JobMemoryReportMixin,
@@ -75,7 +81,7 @@ class JobViewSet(
     """
     queryset = Job.objects.all()
     serializer_class = JobSerializer
-    filter_backends = [DjangoFilterBackend, filters.SearchFilter, filters.OrderingFilter]
+    filter_backends = [OwnedFilterBackend, filters.SearchFilter, filters.OrderingFilter]
     filterset_fields = [
         'status', 'assigned_worker', 'animation', 'asset__project',
         'tiled_job', 'renderer',
@@ -91,11 +97,11 @@ class JobViewSet(
             # A pending or disabled worker polls too and gets 200 [] (WM-GATE-1).
             return [(IsAdmin | IsWorker)()]
         elif self.action in ('list', 'retrieve'):
-            return [(IsAdmin | IsAcceptedWorker)()]
+            return [(IsPerson | IsAcceptedWorker)()]
         elif self.action == 'partial_update':
             return [(IsAdmin | IsWorker)()]
-        elif self.action in ('pause', 'unpause'):
-            return [IsAdmin()]
+        elif self.action in PERSON_ACTIONS:
+            return [IsPerson()]
         else:
             return [IsAdmin()]
 
@@ -185,8 +191,10 @@ class JobViewSet(
         from workers.serializers import VALID_STATUS_TRANSITIONS
 
         try:
+            pk = self.visible_pk()  # the caller's scope first, then the lock
             with transaction.atomic():
                 job = Job.objects.select_for_update().get(pk=pk)
+                self.recheck_visible(job)
 
                 allowed = VALID_STATUS_TRANSITIONS.get(job.status, [])
                 if JobStatus.CANCELED not in allowed:
@@ -229,8 +237,10 @@ class JobViewSet(
         from workers.serializers import VALID_STATUS_TRANSITIONS
 
         try:
+            pk = self.visible_pk()  # the caller's scope first, then the lock
             with transaction.atomic():
                 job = Job.objects.select_for_update().get(pk=pk)
+                self.recheck_visible(job)
                 refusal = pilot_requeue_refusal(job)
                 if refusal is not None:
                     return Response({"error": refusal}, status=status.HTTP_409_CONFLICT)

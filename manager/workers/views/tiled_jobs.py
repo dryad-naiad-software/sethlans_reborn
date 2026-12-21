@@ -7,7 +7,7 @@ import os
 
 from django.db import transaction
 from django.db.models import Count, Q
-from django_filters.rest_framework import DjangoFilterBackend
+from ..ownership import OwnedFilterBackend, OwnedQuerysetMixin
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import viewsets
 
@@ -15,7 +15,7 @@ from .. import tiling
 from ..constants import CyclesFeatureSet, FORMAT_EXTENSIONS, RenderEngine, RenderSettings
 from ..models import Job, JobStatus, TiledJob
 from ..parent_dispatch import dispatch_tiled_job
-from ..permissions import IsAdmin
+from ..permissions import IsPerson
 from ..serializers import TiledJobSerializer
 from ..serializers.validation_utils import blender_has_cycles_feature_set
 from .cascade_actions import CascadeChildActionsMixin
@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
     unpause=extend_schema(tags=['Management UI']),
     requeue=extend_schema(tags=['Management UI']),
 )
-class TiledJobViewSet(PriorityActionsMixin, CascadeChildActionsMixin, viewsets.ModelViewSet):
+class TiledJobViewSet(OwnedQuerysetMixin, PriorityActionsMixin, CascadeChildActionsMixin, viewsets.ModelViewSet):
     """
     API endpoint for creating and managing Tiled Render jobs.
 
@@ -43,9 +43,10 @@ class TiledJobViewSet(PriorityActionsMixin, CascadeChildActionsMixin, viewsets.M
     automatically spawn a child `Job` for each tile in the specified grid.
     These tile jobs contain the necessary render border overrides.
     """
-    permission_classes = [IsAdmin]
+    permission_classes = [IsPerson]
+    queryset = TiledJob.objects.all()
     serializer_class = TiledJobSerializer
-    filter_backends = [DjangoFilterBackend]
+    filter_backends = [OwnedFilterBackend]
     filterset_fields = ['status', 'project']
     cascade_child_field = 'tiled_job'
     priority_child_field = 'tiled_job_id'
@@ -54,7 +55,7 @@ class TiledJobViewSet(PriorityActionsMixin, CascadeChildActionsMixin, viewsets.M
         dispatch_tiled_job(parent_pk)
 
     def get_queryset(self):
-        return TiledJob.objects.annotate(
+        return super().get_queryset().annotate(
             annotated_completed_tiles=Count(
                 'jobs', filter=Q(jobs__status=JobStatus.DONE)
             ),

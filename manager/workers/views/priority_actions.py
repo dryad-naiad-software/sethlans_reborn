@@ -22,7 +22,6 @@ One mixin for ``jobs/``, ``animations/``, ``tiled-jobs/`` and
 
 import logging
 
-from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers, status
@@ -33,6 +32,7 @@ from rest_framework.response import Response
 
 from ..constants import UnrealKind
 from ..models import Animation, Job, Project, SequenceSubmission, TiledJob
+from ..ownership import still_visible
 from ..parent_status import lock_parent
 from ..serializers.job_assignment_fields import PriorityField
 from ..services.id_slices import id_slices
@@ -93,30 +93,23 @@ class PriorityActionsMixin:
         body = PriorityBodySerializer(data=request.data)
         body.is_valid(raise_exception=True)
         value = body.validated_data['priority']
+        row = self.get_object()  # the caller's scope first (UR-OW-2: a row of someone else is a 404); then lock by pk
         if self.priority_child_field is None:
-            try:
-                pk = Job._meta.pk.to_python(pk)
-            except DjangoValidationError:
-                raise NotFound() from None
-            return self._set_job_priority(pk, value)
-        return self._set_parent_priority(pk, value)
+            return self._set_job_priority(row.pk, value)
+        return self._set_parent_priority(row, value)
 
-    def _set_parent_priority(self, pk, value):
-        model = self.get_queryset().model
-        try:
-            row = model.objects.filter(pk=pk).values('pk', 'project_id').first()
-        except DjangoValidationError:
-            row = None
-        if row is None:
-            raise NotFound()
+    def _set_parent_priority(self, row, value):
+        model, pk = type(row), row.pk
         with transaction.atomic():
             if self.priority_locks_project:
                 try:
-                    lock_project(Project(pk=row['project_id']))
+                    lock_project(Project(pk=row.project_id))
                 except Project.DoesNotExist:
                     raise NotFound() from None
             children = Job.objects.filter(**{self.priority_child_field: pk})
             ids = list(lock_own_rows(children).order_by('pk').values_list('pk', flat=True))
+            if not still_visible(model, pk, self.request):  # the owner may have changed; nothing is written yet
+                raise NotFound()
             count = sum(Job.objects.filter(pk__in=chunk).exclude(priority=value).update(priority=value)
                         for chunk in id_slices(ids))
             if lock_parent(model, pk) is None:
@@ -128,7 +121,7 @@ class PriorityActionsMixin:
     def _set_job_priority(self, pk, value):
         with transaction.atomic():
             job = lock_parent(Job, pk)
-            if job is None:
+            if job is None or not still_visible(Job, pk, self.request):
                 raise NotFound()
             if job.unreal_kind in (UnrealKind.PILOT, UnrealKind.SHOTS):
                 return Response({'detail': ALWAYS_FIRST}, status=status.HTTP_409_CONFLICT)
