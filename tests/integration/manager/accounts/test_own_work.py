@@ -8,6 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from workers.models import Animation, Asset, Job, Project, TiledJob
 from workers.models.animation_videos import AnimationVideo
 
+from tests.integration.manager.scene_helpers import SCENES
 from tests.integration.manager.sequence.submission_helpers import ffmpeg_ready
 
 
@@ -90,7 +91,8 @@ def test_a_person_creates_projects_scenes_tiled_jobs_and_animations(world):
     project = _post(world, '/api/projects/', {'name': 'Fresh'})
     assert project.status_code == 201, project.content
     assert Project.objects.get(pk=project.json()['id']).owner == world.users['ann']
-    blend = SimpleUploadedFile('s.blend', b'BLENDER' + b'\x00' * 57, content_type='application/octet-stream')
+    # a real scene, so the real read runs and finds no outside files (UR-SC-3); a stub would be a failed read
+    blend = SimpleUploadedFile('s.blend', (SCENES / 's45.blend').read_bytes(), content_type='application/octet-stream')
     scene = world.ann.post('/api/assets/', {'name': 'FreshScene', 'project': project.json()['id'],
                                             'blend_file': blend}, format='multipart')
     assert scene.status_code == 201, scene.content

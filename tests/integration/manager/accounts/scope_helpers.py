@@ -17,13 +17,14 @@ from workers.models import (
 from .helpers import make_project, make_user, sign_in
 
 ANN_PROJECT = 'AnnProject'
+CHECKED_INFO = {'outside_files': [], 'outside_unchecked': 0}
 OWNED_MODELS = (Project, Asset, Job, TiledJob, Animation, AnimationFrame, AnimationVideo)
 
 
 def owned_rows(owner, tag):
     """A project of ``owner`` with a scene, a job, a tiled job, an animation and an ERROR video."""
     project = make_project(owner, f'{tag}Project')
-    asset = scene_asset(project, f'{tag}Scene')
+    asset = scene_asset(project, f'{tag}Scene', info=CHECKED_INFO)  # a checked read with no outside files (UR-SC-3)
     animation = make_animation(project, asset)
     return SimpleNamespace(
         project=project, asset=asset, animation=animation,
