@@ -102,6 +102,8 @@ def _ready_answer(row):
             'version': row.version, 'platform': row.platform, 'file_name': row.file_name,
             'sha256': row.sha256, 'size': row.size,
         })
+    if row.platform not in wanted.wanted_platforms():  # in its grace period: kept, not fetched (#326)
+        return _state('not_wanted')
     if wanted.requeue(row.pk, BlenderBuildStatus.READY):
         runner.wake()
         row.status = BlenderBuildStatus.QUEUED
@@ -114,6 +116,8 @@ def _ready_answer(row):
 
 def _pending_answer(row):
     """The answer for a row that is not READY with its file."""
+    if row.status != BlenderBuildStatus.FETCHING and row.platform not in wanted.wanted_platforms():
+        return _state('not_wanted')  # a dropped platform in its grace period: kept, never fetched (#326)
     failed = row.status == BlenderBuildStatus.FAILED
     if failed and row.next_try_at is not None and row.next_try_at > timezone.now():
         return _state('failed')

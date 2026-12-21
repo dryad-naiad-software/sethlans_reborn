@@ -26,16 +26,13 @@ def objects(mocker):
     return mocker.patch.object(BlenderBuild, 'objects')
 
 
-def test_wanted_is_every_supported_version_times_every_reported_platform(mocker):
-    """BS-MGR-4: wanted = resolved versions x non-empty worker platforms; malformed values are left out."""
-    supported = mocker.patch.object(wanted, 'SupportedBlenderVersion')
-    supported.objects.values_list.return_value = ['4.5.8', '4.2.19', '']
+def test_wanted_platforms_are_the_accepted_workers_non_empty_valid_platforms(mocker):
+    """BS-MGR-4: wanted platforms = non-empty platforms of accepted workers; malformed values are left out."""
     workers = mocker.patch.object(wanted, 'Worker')
     workers.objects.filter.return_value.exclude.return_value.values_list.return_value.distinct.return_value = [
         'linux-x64', 'windows-x64', 'bogus']
 
-    assert wanted.wanted_set() == {
-        ('4.5.8', 'linux-x64'), ('4.5.8', 'windows-x64'), ('4.2.19', 'linux-x64'), ('4.2.19', 'windows-x64')}
+    assert wanted.wanted_platforms() == {'linux-x64', 'windows-x64'}
     workers.objects.filter.assert_called_once_with(accepted_q())  # WM-ST-3: accepted workers only
     workers.objects.filter.return_value.exclude.assert_called_once_with(blender_platform='')
 
@@ -44,7 +41,8 @@ def test_reconcile_queues_new_builds_and_deletes_unwanted_rows(mocker, objects):
     """BS-MGR-3a, BS-MGR-5: a new platform (windows-x64) and a new patch (4.5.9) get QUEUED rows through
     ``bulk_create(ignore_conflicts=True)``; the replaced patch's row (4.5.8) is deleted with
     ``filter().delete()``; rows only, the sweep handles the files."""
-    mocker.patch.object(wanted, 'wanted_set', return_value={('4.5.9', 'linux-x64'), ('4.5.9', 'windows-x64')})
+    mocker.patch.object(wanted, 'wanted_platforms', return_value={'linux-x64', 'windows-x64'})
+    mocker.patch.object(wanted, 'wanted_versions', return_value={'4.5.9'})
     objects.values_list.return_value = [('4.5.8', 'linux-x64')]
     objects.filter.return_value.delete.return_value = (1, {})
 

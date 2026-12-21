@@ -24,7 +24,8 @@ waits on ``_wake`` for at most 10 minutes; :func:`reconcile_and_wake` (the
 on-commit hook of supported-version changes, an accepted worker's registration
 with a new platform, Accept of a worker with a platform, and the Remove of an
 accepted worker with a platform) and the metadata view set it. The timeout makes
-the reconcile run every 10 minutes, which covers ``check_blender_updates`` (a queryset
+the reconcile run every 10 minutes (the only one that drops the builds of a platform no worker has
+reported for 24 hours, #326), which covers ``check_blender_updates`` (a queryset
 ``update()`` in another process, no signal). Database connections are closed
 around each fetch and on exit, as in ``video_queue._loop``.
 """
@@ -116,7 +117,7 @@ def _fetch_due(root, stop) -> None:
 def _round(stop) -> None:
     root = paths.cache_root()
     _close_old()
-    _step("reconciling the wanted builds", wanted.reconcile)
+    _step("reconciling the wanted builds", wanted.reconcile, True)  # the only pruning of dropped platforms (#326)
     # A row left FETCHING (both result writes of a fetch failed) is claimable
     # again. Safe: this thread is the only claimer, and no fetch runs here.
     _step("re-queuing interrupted fetches", wanted.requeue_interrupted)

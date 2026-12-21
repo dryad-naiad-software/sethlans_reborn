@@ -29,6 +29,7 @@ BODY_SHA = hashlib.sha256(BODY).hexdigest()
 @pytest.fixture
 def objects(mocker):
     mocker.patch.object(fetcher.timezone, 'now', return_value=NOW)
+    mocker.patch.object(fetcher.wanted, 'wanted_platforms', return_value={'linux-x64'})
     return mocker.patch.object(BlenderBuild, 'objects')
 
 
@@ -52,6 +53,16 @@ def test_only_a_claim_that_changed_the_row_fetches(objects, changed):
         assert (row.pk, row.status) == (5, BlenderBuildStatus.FETCHING)
     else:
         assert row is None
+
+
+def test_a_row_of_a_platform_nobody_reports_is_not_claimed(objects):
+    """#326: during a dropped platform's grace period its due rows are left alone; only the reported
+    platforms are asked for."""
+    objects.filter.return_value.order_by.return_value.__getitem__.return_value = []
+
+    assert fetcher.claim_next() is None
+
+    assert objects.filter.call_args.kwargs == {'platform__in': {'linux-x64'}}
 
 
 @pytest.fixture
