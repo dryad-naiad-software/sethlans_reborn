@@ -116,6 +116,25 @@ def _validate_path_under(
     return resolved
 
 
+def _validate_external_file(name: str, value: Union[str, Path]) -> Path:
+    """Validate a bring-your-own TLS file: absolute, an existing regular file (issue #347).
+
+    Characters that could break the quoted Caddyfile token are refused
+    afterwards by :func:`_validate_plain_string`.
+    """
+    if not isinstance(value, (str, Path)) or not str(value):
+        raise ValueError(f"{name} must be a non-empty filesystem path, got {value!r}")
+    raw = str(value)
+    if '\x00' in raw:
+        raise ValueError(f"{name} must not contain null bytes: {raw!r}")
+    path = Path(raw)
+    if not path.is_absolute():
+        raise ValueError(f"{name} must be an absolute path, got {raw!r}")
+    if not path.is_file():
+        raise ValueError(f"{name} must be an existing file, got {raw!r}")
+    return path
+
+
 def _validate_plain_string(name: str, value: object) -> str:
     """Validate ``value`` is a string free of Caddyfile meta-chars."""
     if not isinstance(value, str):
@@ -145,6 +164,7 @@ def render_manager_caddyfile(
     manager_data_dir: Union[str, Path],
     waitress_public_port: int,
     waitress_internal_port: int,
+    external_tls: bool = False,
 ) -> str:
     """Render a manager Caddyfile as a string.
 
@@ -161,12 +181,14 @@ def render_manager_caddyfile(
         internal-origin Waitress listener serves ``urls_loopback``
         (``/api/status/public/``).
     :param cert_path: TLS certificate file path. MUST resolve inside
-        ``manager_data_dir``.
-    :param key_path: TLS private key file path. MUST resolve inside
-        ``manager_data_dir``.
+        ``manager_data_dir`` unless ``external_tls``.
+    :param key_path: TLS private key file path. Same rule.
     :param manager_data_dir: Manager per-user data directory
         (``%LOCALAPPDATA%\\Sethlans\\manager\\`` on Windows, etc.).
         Used as the containment root for cert/key path validation.
+    :param external_tls: ``True`` for a configured bring-your-own pair
+        (issue #347): it may lie anywhere, so instead of the containment
+        check each path must be absolute and an existing regular file.
     :returns: Caddyfile content as a string.
     :raises ValueError: Any parameter fails validation.
     """
@@ -182,8 +204,12 @@ def render_manager_caddyfile(
     wloop_port = _validate_port(
         'waitress_internal_port', waitress_internal_port,
     )
-    cert = _validate_path_under('cert_path', cert_path, data_dir)
-    key = _validate_path_under('key_path', key_path, data_dir)
+    if external_tls:
+        cert = _validate_external_file('cert_path', cert_path)
+        key = _validate_external_file('key_path', key_path)
+    else:
+        cert = _validate_path_under('cert_path', cert_path, data_dir)
+        key = _validate_path_under('key_path', key_path, data_dir)
 
     cert_str = _validate_plain_string('cert_path', str(cert))
     key_str = _validate_plain_string('key_path', str(key))

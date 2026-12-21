@@ -88,6 +88,7 @@ def build_manager_caddy_supervisor(
     waitress_public_port: int,
     waitress_internal_port: int,
     binary_path: Optional[Path] = None,
+    external_tls: bool = False,
 ) -> CaddySupervisor:
     """Construct a manager-flavoured :class:`CaddySupervisor`.
 
@@ -106,6 +107,7 @@ def build_manager_caddy_supervisor(
         "cert_path": cert_path,
         "key_path": key_path,
         "manager_data_dir": manager_data_dir,
+        "external_tls": external_tls,
     }
     return CaddySupervisor(
         binary_path=resolved_binary,

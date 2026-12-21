@@ -89,12 +89,14 @@ def get_config_file_path() -> Path:
     return settings_path()
 
 
-def get_tls_config(manager_dir: Path):
+def get_tls_config(manager_dir: Path, strict: bool = False):
     """Read BYO cert/key paths from env vars or the settings file [tls].
 
     Returns (cert_file, key_file) -- both None if not configured.
     ``manager_dir`` is unused; it is kept so every TLS helper takes the
-    same arguments.
+    same arguments. With ``strict`` only one of the two being set raises
+    ``ValueError`` (the launcher, issue #347) instead of the warning and the
+    fall back to the self-signed pair.
     """
     cert_file = os.getenv('SETHLANS_TLS_CERT_FILE')
     key_file = os.getenv('SETHLANS_TLS_KEY_FILE')
@@ -116,6 +118,12 @@ def get_tls_config(manager_dir: Path):
     if bool(cert_file) != bool(key_file):
         configured = 'cert_file' if cert_file else 'key_file'
         missing = 'key_file' if cert_file else 'cert_file'
+        if strict:
+            raise ValueError(
+                f"TLS {configured} is set but {missing} is not; both "
+                f"(SETHLANS_TLS_CERT_FILE / SETHLANS_TLS_KEY_FILE or [tls] "
+                f"cert_file / key_file) must be set for a custom certificate"
+            )
         print(
             f"[WARNING] TLS {configured} is set but {missing} is not. "
             f"Both must be provided for a custom certificate. "
