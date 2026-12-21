@@ -11,6 +11,7 @@ import re
 from rest_framework import serializers
 
 from .. import tiling
+from ..job_cap import check_job_cap
 from ..constants import (
     DEFAULT_OUTPUT_FORMAT,
     FORMAT_COLOR_DEPTHS,
@@ -51,6 +52,7 @@ def validate_tiled_render(res_x, res_y, render_settings, tile_counts):
     least one pixel.  Raised from ``validate()``, so the 400 body is
     ``{"non_field_errors": [...]}``.
     """
+    check_job_cap(tile_counts[0] * tile_counts[1])  # UR-DO-5
     if res_x is None or res_y is None:
         raise serializers.ValidationError(tiling.MISSING_TILED_RESOLUTION)
     try:

@@ -4,9 +4,9 @@
 """
 Connected computers (Blender add-on BA-MGR-7, -8).
 
-- ``GET /api/client-tokens/``: session auth, ``IsAdminNotWorker``; every
-  client token, newest first.  No create, update or retrieve.
-- ``DELETE /api/client-tokens/<id>/``: revoke (delete the row), 204.
+- ``GET /api/client-tokens/``: session auth, any person (``IsPerson``); the client tokens of the
+  caller's own computers (an admin: every one), newest first (UR-ED-2).  No create, update or retrieve.
+- ``DELETE /api/client-tokens/<id>/``: revoke (delete the row), 204; another person's token is a 404.
 - ``GET /api/client-tokens/me/`` and ``DELETE .../me/``: the calling client
   token only (``Authorization: Bearer``): check the connection, or revoke
   it (the client's Disconnect).  A session gets 401 there.
@@ -24,7 +24,8 @@ from shared.version import get_version
 
 from ..client_token_auth import ClientTokenAuthentication
 from ..models import ClientKind, ClientToken
-from ..permissions import IsAdminNotWorker
+from ..ownership import OwnedQuerysetMixin
+from ..permissions import IsPerson
 from ..session_auth import BrowserSessionAuthentication
 from ..serializers.client_tokens import ClientTokenMeSerializer, ClientTokenSerializer, DetailSerializer
 
@@ -55,11 +56,11 @@ def _revoke(client_token, user):
     list=extend_schema(tags=_TAGS, responses={200: ClientTokenSerializer(many=True), 403: DetailSerializer}),
     destroy=extend_schema(tags=_TAGS, responses={204: None, 403: DetailSerializer, 404: DetailSerializer}),
 )
-class ClientTokenViewSet(mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+class ClientTokenViewSet(OwnedQuerysetMixin, mixins.ListModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
     """The connected computers, and the calling computer's own token (``me``)."""
 
     authentication_classes = [BrowserSessionAuthentication]
-    permission_classes = [IsAdminNotWorker]
+    permission_classes = [IsPerson]
     serializer_class = ClientTokenSerializer
     queryset = ClientToken.objects.select_related('user').order_by('-created_at')
 

@@ -35,7 +35,7 @@ from workers.services import fits_nowhere, machine_sweep
 from workers.views import stuck_jobs
 
 from .fits_nowhere_helpers import (
-    GPU, GPU_TOTAL, LOWER, dnf_record, error_of, go_offline, statuses, stop_text, sweep_sql,
+    GPU_TOTAL, LOWER, dnf_record, error_of, go_offline, statuses, stop_text, sweep_sql,
 )
 from .machine_test_helpers import heartbeat, pair_record, render_job
 from .machine_verdict_helpers import TOTAL, dnf_body
@@ -71,7 +71,7 @@ class TestSweepStops:
         heartbeat(client, tested, django_capture_on_commit_callbacks)
         assert statuses(rendering, queued) == ['DONE', 'ERROR']
         # The spill's lower bound is the result peak (8102 > the report's job peak 4000).
-        assert error_of(queued) == stop_text('Example GPU', TOTAL, tested.hostname, 8102)
+        assert error_of(queued) == stop_text(TOTAL, 8102)
 
     def test_a_machine_not_tried_blocks_until_it_goes_off(self, asset, worker, make_worker_client,
                                                           django_capture_on_commit_callbacks):
@@ -84,7 +84,7 @@ class TestSweepStops:
         go_offline(untried)
         heartbeat(client, tested, django_capture_on_commit_callbacks)
         assert statuses(job) == ['ERROR']
-        assert error_of(job) == stop_text(GPU, GPU_TOTAL, tested.hostname, LOWER)
+        assert error_of(job) == stop_text(GPU_TOTAL, LOWER)
 
     def test_a_failed_record_of_a_machine_no_longer_eligible_does_not_hide_the_key(
             self, asset, worker, make_worker_client, django_capture_on_commit_callbacks):
@@ -124,7 +124,7 @@ class TestPilotResultTrigger:
         with django_capture_on_commit_callbacks(execute=True):
             assert post_result(client, pilot.pk, dnf_body()).status_code == 200
         assert statuses(pilot, normal) == ['DONE', 'ERROR']
-        assert error_of(normal) == stop_text('NVIDIA GeForce RTX 5090', TOTAL, tested.hostname, 8102)
+        assert error_of(normal) == stop_text(TOTAL, 8102)
 
     def test_not_while_another_machine_is_testing(self, admin_client, asset, worker, make_worker_client,
                                                   django_capture_on_commit_callbacks):

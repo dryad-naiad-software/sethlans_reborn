@@ -31,7 +31,7 @@ from ..models import Project, SequenceSubmission
 from ..serializers.sequence_validation import READ_SHOTS_FIRST, facts_errors
 from .row_locks import lock_own_rows
 from .sequence_create import plan_submission
-from .sequence_discovery_create import find_or_create_discovery
+from .sequence_discovery_create import find_or_create_discovery, lock_discovery_caller
 from .unreal_pilot import lock_project
 from .worker_locks import lock_workers
 
@@ -84,7 +84,7 @@ def _row(project, discovery, data, version):
     )
 
 
-def create_submission(data):
+def create_submission(data, user=None):
     """FR-SQ-4: create a version from a checked request body; plan it when the shots are known.
 
     Raises:
@@ -92,9 +92,10 @@ def create_submission(data):
     """
     asset = data['asset']
     with transaction.atomic():
+        owner = lock_discovery_caller(user)  # a person's user row first; a new shots job is limited (UR-DO-3)
         project = lock_project(asset.project)
         lock_workers()  # Workers before the discovery and the submission; planning creates pilots
-        discovery, _created = find_or_create_discovery(asset, data['map'], data['sequence'], data['preset'])
+        discovery, _created = find_or_create_discovery(asset, data['map'], data['sequence'], data['preset'], owner)
         _refuse_on_facts(data, discovery)
         submission = _row(project, discovery, data, _next_version(project, data['sequence']))
         Project.objects.filter(pk=project.pk).update(unreal_sound=data['sound'])

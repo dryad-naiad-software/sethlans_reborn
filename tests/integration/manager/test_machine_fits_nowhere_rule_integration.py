@@ -31,7 +31,7 @@ from workers.services import fits_nowhere
 from workers.services.worker_locks import lock_workers
 
 from .fits_nowhere_helpers import (
-    GPU, GPU_TOTAL, LOWER, check_key, dnf_record, error_of, go_offline, overrides_of, statuses, stop_text,
+    GPU_TOTAL, LOWER, check_key, dnf_record, error_of, go_offline, overrides_of, statuses, stop_text,
 )
 from .machine_test_helpers import KIND_AMD, kinds_worker, pair_record, pilot_job, render_job
 from .unreal_helpers import caps, unreal_asset
@@ -67,7 +67,7 @@ class TestStops:
         assert check_key(job) == 1
         job.refresh_from_db()
         assert job.status == 'ERROR' and job.completed_at is not None
-        assert job.error_message == stop_text(GPU, GPU_TOTAL, worker.hostname, LOWER)
+        assert job.error_message == stop_text(GPU_TOTAL, LOWER)
 
     def test_every_pair_of_two_machines_does_not_fit(self, job, worker, other):
         kinds_worker(other, KIND, KIND_AMD)
@@ -106,7 +106,7 @@ class TestStops:
         _dnf(job, worker)
         _dnf(job, other, total=49140)  # not an eligible pair: not the largest card tried either
         assert check_key(job) == 1
-        assert error_of(job) == stop_text(GPU, GPU_TOTAL, worker.hostname, LOWER)
+        assert error_of(job) == stop_text(GPU_TOTAL, LOWER)
 
 
 @pytest.mark.django_db

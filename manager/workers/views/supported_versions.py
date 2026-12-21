@@ -14,6 +14,7 @@ from django.db import models, transaction
 from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
+from rest_framework.permissions import SAFE_METHODS
 from rest_framework.response import Response
 
 from ..utils.blender_series_cache import (
@@ -23,7 +24,7 @@ from ..utils.blender_series_cache import (
 from ..models import (
     Animation, Job, Project, SupportedBlenderVersion, TiledJob, JobStatus,
 )
-from ..permissions import IsAdminOrWorkerReadOnly
+from ..permissions import IsAdmin, IsAdminOrWorkerReadOnly, IsPersonOrWorkerReadOnly
 from ..serializers import SupportedBlenderVersionSerializer
 from ..services.blender_cache import runner as blender_cache_runner
 
@@ -48,6 +49,17 @@ class SupportedBlenderVersionViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAdminOrWorkerReadOnly]
     serializer_class = SupportedBlenderVersionSerializer
     queryset = SupportedBlenderVersion.objects.all()
+
+    def get_permissions(self):
+        """UR-DO-2: any person reads the list and a version (a project form needs them); writes stay admin-only.
+
+        ``available_series/`` keeps its own class: admins and workers.
+        """
+        if self.action == 'available_series':
+            return [IsAdminOrWorkerReadOnly()]
+        if self.request.method in SAFE_METHODS:
+            return [IsPersonOrWorkerReadOnly()]
+        return [IsAdmin()]
 
     # BS-MGR-5: after a supported-version change commits, the manager's
     # Blender cache reconciles its rows (and wakes its runner).

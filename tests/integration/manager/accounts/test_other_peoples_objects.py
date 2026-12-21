@@ -17,7 +17,8 @@ pytestmark = pytest.mark.django_db
 # The row each route family reads by the pk in its URL.
 FAMILY_ROW = {'projects': 'project', 'jobs': 'job', 'animations': 'animation', 'animation-videos': 'video',
               'assets': 'asset', 'tiled-jobs': 'tiled'}
-BODIES = {'choose-blend': {'blend_path': 'x.blend'}, 'PATCH': {'name': 'Taken over'}, 'PUT': {'name': 'Taken over'}}
+BODIES = {'choose-blend': {'blend_path': 'x.blend'}, 'priority': {'priority': 1}, 'PATCH': {'name': 'Taken over'},
+          'PUT': {'name': 'Taken over'}}
 PERSON_PK_ROUTES = sorted(
     (route, method) for (route, method), who in ROUTES.items()
     if 'person' in who and '<pk>' in route and route.split('/')[0] in FAMILY_ROW)

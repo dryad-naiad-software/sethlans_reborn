@@ -23,6 +23,7 @@ from ..constants_video import VideoStatus
 from ..models import SequenceShot, SequenceSubmission
 from ..services.sequence_routing import routing_note
 from .job_assignment_fields import PriorityField
+from .machine_facts import ShotMachineFactsMixin, SubmissionMachineFactsMixin
 from .machine_rows import MachineRowSerializer, submission_machines
 from .sequence_discovery import CREATE_KEYS as DISCOVERY_KEYS, SequenceDiscoveryCreateSerializer
 from .sequence_validation import request_errors
@@ -108,7 +109,7 @@ def _downloads(row, frames):
     }
 
 
-class SequenceShotSerializer(serializers.ModelSerializer):
+class SequenceShotSerializer(ShotMachineFactsMixin, serializers.ModelSerializer):
     """One shot of a submission (FR-SS-1); ``end_frame`` is exclusive."""
 
     timings = serializers.JSONField(read_only=True, help_text="R7 timings, newest last (at most 50).")
@@ -169,7 +170,7 @@ class SequenceSubmissionSerializer(serializers.ModelSerializer):
         return _downloads(obj, getattr(obj, 'shots_done', 0))
 
 
-class SequenceSubmissionDetailSerializer(SequenceSubmissionSerializer):
+class SequenceSubmissionDetailSerializer(SubmissionMachineFactsMixin, SequenceSubmissionSerializer):
     """One submission with its shots, its pilot frames, its sound runs and its piece key's machines."""
 
     shots = SequenceShotSerializer(many=True, read_only=True)

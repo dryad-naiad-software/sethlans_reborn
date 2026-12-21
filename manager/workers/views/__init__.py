@@ -11,6 +11,7 @@ from .jobs import JobViewSet
 from .queue_settings import QueueSettingViewSet
 from .supported_versions import SupportedBlenderVersionViewSet
 from .stats import dashboard_stats
+from .farm import farm_summary
 from .auth import regenerate_enrollment_key_view
 from .auth_session import csrf_view, login_view, logout_view, user_view
 from .enroll import enroll_view
@@ -28,6 +29,7 @@ __all__ = [
     "QueueSettingViewSet",
     "SupportedBlenderVersionViewSet",
     "dashboard_stats",
+    "farm_summary",
     "csrf_view",
     "login_view",
     "logout_view",

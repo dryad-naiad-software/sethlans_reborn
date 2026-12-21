@@ -10,7 +10,8 @@ from .projects import ProjectSerializer
 from .workers import WorkerAnswerSerializer, WorkerSerializer
 from .assets import AssetSerializer
 from .animations import AnimationSerializer, AnimationFrameSerializer
-from .jobs import JobSerializer, TiledJobSerializer, VALID_STATUS_TRANSITIONS
+from .jobs import JobSerializer, VALID_STATUS_TRANSITIONS
+from .tiled_jobs import TiledJobSerializer
 from .yield_events import WorkerYieldEventSerializer
 
 __all__ = [

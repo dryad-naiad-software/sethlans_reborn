@@ -5,7 +5,7 @@
 ``POST /api/client-pairing/``: make a pairing code (Blender add-on BA-MGR-3,
 Unreal plugin UP-MGR-1).
 
-Session auth with CSRF; staff that is not a worker (``IsAdminNotWorker``).
+Session auth with CSRF; any person (``IsPerson``); a code for the Unreal plugin needs the Unreal tick.
 The answer carries the code, its expiry and the manager's certificate
 fingerprint, which the user compares with the one the client shows.  At most
 10 codes per user per 10 minutes.  The code is never logged.
@@ -22,11 +22,13 @@ from rest_framework.response import Response
 
 from sethlans_manager import runtime_state
 
-from ..permissions import IsAdminNotWorker
+from ..models import ClientKind
+from ..permissions import IsPerson
 from ..rate_limiter import InMemoryRateLimiter
 from ..session_auth import BrowserSessionAuthentication
 from ..serializers.client_tokens import DetailSerializer, PairingCodeRequestSerializer, PairingCodeSerializer
 from ..services import client_pairing
+from ..unreal_gate import require_unreal
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +57,7 @@ TOO_MANY_CODES = "Too many codes; wait a few minutes."
 )
 @api_view(['POST'])
 @authentication_classes([BrowserSessionAuthentication])
-@permission_classes([IsAdminNotWorker])
+@permission_classes([IsPerson])
 # JSON only: a form or multipart body is 415 before anything is read.
 @parser_classes([JSONParser])
 @sensitive_variables('code', 'answer')
@@ -64,6 +66,8 @@ def client_pairing_view(request):
     body = PairingCodeRequestSerializer(data=request.data if request.data is not None else {})
     if not body.is_valid():
         return Response(body.errors, status=status.HTTP_400_BAD_REQUEST)
+    if body.validated_data['client_kind'] == ClientKind.UNREAL:
+        require_unreal(request)  # UR-ED-1: the page tells a user who must ask an admin first
     fingerprint = runtime_state.cert_fingerprint
     if fingerprint is None:
         return Response({"detail": CERT_NOT_READY}, status=status.HTTP_503_SERVICE_UNAVAILABLE)

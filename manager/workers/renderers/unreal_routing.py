@@ -23,6 +23,7 @@ from shared.unreal.unc import shares_match
 
 from ..constants import Renderer, UnrealKind
 from ..models import JobStatus
+from ..models.accounts import AccountApproval
 from ..models.workers import reported_unreal_builds, reports_share_reachable
 from ..services.sethlans_share import configured_share
 from .unreal_machine import machine_poll_q
@@ -58,6 +59,21 @@ def parse_poll_builds(params):
     return set(builds)
 
 
+def owner_may_send_q():
+    """UR-DO-4: no queued Unreal job of an owner without the tick is offered (a withdrawn tick holds the work).
+
+    This is the poll's SQL copy of the tick rule (``roles.may_send_unreal``), written as SQL because the poll
+    filters rows instead of judging one user.  Deactivating an account does not hold its queued work (an admin
+    pauses or cancels it), so unlike the role function this ignores ``is_active``.  A project with no owner is
+    the admins'; an admin owner needs no tick; a person owner needs the tick and an approved account.
+    """
+    project = 'asset__project__owner'
+    admin = Q(**{f'{project}__is_staff': True})
+    person = Q(**{f'{project}__account__approval': AccountApproval.APPROVED,
+                  f'{project}__account__may_send_unreal': True})
+    return Q(**{f'{project}__isnull': True}) | admin | person
+
+
 def unreal_poll_q(params, worker):
     """The Unreal part of a worker poll (FR-RT-3, FR-MS-5).
 
@@ -82,7 +98,7 @@ def unreal_poll_q(params, worker):
         builds &= reported_unreal_builds(caps)
         if not builds:
             return _no_jobs()
-    return Q(renderer=Renderer.UNREAL, engine_build__in=sorted(builds)) & machine_poll_q(worker)
+    return Q(renderer=Renderer.UNREAL, engine_build__in=sorted(builds)) & machine_poll_q(worker) & owner_may_send_q()
 
 
 def unreal_claim_rejection(worker, job):

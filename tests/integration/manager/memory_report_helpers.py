@@ -34,16 +34,16 @@ BODY_KEYS = ('measurement_id', 'card_kind', 'card_key', 'driver_version', 'spill
              'shared_peak_mb', 'job_peak_mb', 'render_launched')
 
 
-def spill_text(host, job_name, card=CARD_NAME):
-    """FR-MT-S-3's ``self`` spill warning, word for word."""
-    return (f"Machine {host} ran out of graphics card memory on {job_name} ({card}); "
+def spill_text(job_name):
+    """FR-MT-S-3's ``self`` spill warning, word for word; it names no machine or card (UR-OW-7)."""
+    return (f"A machine ran out of graphics card memory on {job_name}; "
             f"the rest of this version goes to cards where it fits.")
 
 
-def contention_text(host, job_name, card=CARD_NAME):
-    """FR-MT-S-3's ``contention`` warning, word for word."""
-    return (f"Machine {host}'s graphics card memory was squeezed by another program during "
-            f"{job_name} ({card}); the render finished.")
+def contention_text(job_name):
+    """FR-MT-S-3's ``contention`` warning, word for word; it names no machine or card (UR-OW-7)."""
+    return (f"A machine's graphics card memory was squeezed by another program during "
+            f"{job_name}; the render finished.")
 
 
 def report_body(record, **overrides):

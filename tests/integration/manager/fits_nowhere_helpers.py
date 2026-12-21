@@ -35,10 +35,10 @@ GPU_TOTAL = 24564
 LOWER = 23100
 
 
-def stop_text(card, total, host, lower, size=PRESET_SIZE):
-    """FR-MT-N-2's message, word for word."""
-    return ("This render does not fit on any graphics card that is on. On the largest card tried, "
-            f"{card} ({total} MB) on {host}, it used at least {lower} MB {size} without fitting. "
+def stop_text(total, lower, size=PRESET_SIZE):
+    """FR-MT-N-2's message, word for word; it names no machine or card (UR-OW-7)."""
+    return ("This render does not fit on any graphics card that is on. On the largest card tried "
+            f"({total} MB), it used at least {lower} MB {size} without fitting. "
             "Options: render at a lower resolution, use draft settings, or add a machine with a larger card "
             "and render again.")
 

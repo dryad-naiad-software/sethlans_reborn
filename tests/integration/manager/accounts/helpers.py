@@ -27,14 +27,14 @@ PASSWORD_URL = '/api/auth/password/'
 
 
 def make_user(username, *, staff=False, active=True, approval=AccountApproval.APPROVED, account=True,
-              password=PASSWORD, must_change=False):
+              password=PASSWORD, must_change=False, may_send_unreal=False):
     """A user with the given flags and (by default) an ``Account`` row."""
     User = get_user_model()
     user = User.objects.create_user(username=username, password=password, is_staff=staff, is_superuser=staff,
                                     is_active=active)
     if account:
         Account.objects.create(user=user, username_key=username_key(username), approval=approval,
-                               must_change_password=must_change)
+                               must_change_password=must_change, may_send_unreal=may_send_unreal)
     return user
 
 

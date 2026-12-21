@@ -111,7 +111,7 @@ class TestOverFullDoesNotFitIsAccepted:
         for callback in callbacks:
             callback()
         assert statuses(job, normal) == ['DONE', 'ERROR']
-        assert error_of(normal) == stop_text(NAME, total, worker.hostname, csv)
+        assert error_of(normal) == stop_text(total, csv)
         assert f"({total} MB)" in error_of(normal) and f"at least {csv} MB" in error_of(normal)
 
     def test_the_machine_row_shows_a_lower_bound_above_the_card_total(

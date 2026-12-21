@@ -39,3 +39,24 @@ def is_person(user) -> bool:
     except (ObjectDoesNotExist, AttributeError):
         return False
     return account.approval == AccountApproval.APPROVED
+
+
+def may_send_unreal(user) -> bool:
+    """Whether ``user`` may send Unreal work (UR-DO-4): an admin, or a person with the ticked account.
+
+    The one place that reads the tick; the views call it through ``unreal_gate``.
+    """
+    if is_admin(user):
+        return True
+    if not is_person(user):
+        return False
+    return bool(user.account.may_send_unreal)
+
+
+def sees_machines(user) -> bool:
+    """Whether ``user`` may be told about machines (UR-OW-7): an admin, or a worker agent.
+
+    Anyone else (a person who is not an admin, an anonymous caller) is never shown a machine's name,
+    hostname or card.
+    """
+    return is_admin(user) or _is_worker_user(user)

@@ -9,8 +9,10 @@ cannot be added without saying who may call it.  Callers:
 
 * ``ANYONE``: nobody has to sign in;
 * ``PERSON``: an admin or an approved user (``roles.is_person``), on the objects the scope shows them;
-* ``UNREAL_PERSON``: a person who may send Unreal work (an admin ticks it per user); no route is
-  limited to it yet, the name is the column for the routes that will be;
+* ``UNREAL_PERSON``: a person who may send Unreal work (an admin ticks it per user; UR-DO-4). A route
+  that is Unreal work whatever the body or the row says lists only this; a route that is Unreal work only
+  for some bodies or rows (a pairing code for the plugin, a job's priority) lists ``PERSON`` and checks the
+  tick where it knows (``test_unreal_tick.py``);
 * ``ADMIN``: admins only;
 * ``WORKER``: an accepted worker agent's token;
 * ``BLENDER`` and ``UNREAL``: the client token of that editor (the plug-in's own scope).
@@ -39,6 +41,7 @@ ROUTES = _table([
     ('schema/', {'get': 'anyone'}),
     ('docs/', {'get': 'anyone'}),
     ('stats/', {'get': 'admin'}),
+    ('farm-summary/', {'get': 'person'}),
     ('health/', {'get': 'anyone'}),
     ('system/shutdown/', {'post': 'admin'}),
     ('ffmpeg-status/', {'get': 'person worker'}),
@@ -52,14 +55,14 @@ ROUTES = _table([
     ('enroll/', {'post': 'anyone'}),
     ('manager-defaults/', {'get': 'worker'}),
     ('manager/summary/', {'get': 'admin'}),
-    ('sethlans-share/', {'get': 'person unreal', 'put': 'admin'}),
+    ('sethlans-share/', {'get': 'unreal_person unreal', 'put': 'admin'}),
     ('blender-builds/<version>/<platform>/', {'get': 'worker'}),
     ('blender-builds/<version>/<platform>/archive/', {'get': 'worker'}),
-    ('client-pairing/', {'post': 'admin'}),
+    ('client-pairing/', {'post': 'person'}),
     ('client-pairing/redeem/', {'post': 'anyone'}),
-    ('blender-addon/', {'get': 'admin'}),
-    ('unreal-plugin/', {'get': 'admin'}),
-    ('unreal-plugin/<series>/<os>/', {'get': 'admin'}),
+    ('blender-addon/', {'get': 'person'}),
+    ('unreal-plugin/', {'get': 'person'}),
+    ('unreal-plugin/<series>/<os>/', {'get': 'unreal_person'}),
     # Projects: a person works with their own (UR-DO-1).
     ('projects/', {'get': 'person blender unreal', 'post': 'person blender unreal'}),
     ('projects/<pk>/', {'get': 'person', 'put': 'person', 'patch': 'person', 'delete': 'person'}),
@@ -74,7 +77,7 @@ ROUTES = _table([
     ('jobs/<pk>/requeue/', {'post': 'person'}),
     ('jobs/<pk>/pause/', {'post': 'person'}),
     ('jobs/<pk>/unpause/', {'post': 'person'}),
-    ('jobs/<pk>/priority/', {'post': 'admin'}),
+    ('jobs/<pk>/priority/', {'post': 'person'}),
     *[(f'jobs/<pk>/{name}/', {'post': 'worker'}) for name in (
         'claim', 'frames', 'memory-report', 'piece-result', 'pilot-result', 'release', 'shots-result',
         'sound-result', 'upload_output', 'yield-requeue')],
@@ -93,7 +96,7 @@ ROUTES = _table([
     ('animations/<pk>/pause/', {'post': 'person'}),
     ('animations/<pk>/requeue/', {'post': 'person'}),
     ('animations/<pk>/unpause/', {'post': 'person'}),
-    ('animations/<pk>/priority/', {'post': 'admin'}),
+    ('animations/<pk>/priority/', {'post': 'person'}),
     ('animation-videos/', {'get': 'person', 'post': 'person'}),
     ('animation-videos/<pk>/', {'get': 'person', 'delete': 'person'}),
     ('animation-videos/<pk>/download/', {'get': 'person'}),
@@ -108,27 +111,28 @@ ROUTES = _table([
     ('tiled-jobs/<pk>/pause/', {'post': 'person'}),
     ('tiled-jobs/<pk>/requeue/', {'post': 'person'}),
     ('tiled-jobs/<pk>/unpause/', {'post': 'person'}),
-    ('tiled-jobs/<pk>/priority/', {'post': 'admin'}),
+    ('tiled-jobs/<pk>/priority/', {'post': 'person'}),
     ('queue-settings/', {'get': 'admin'}),
     ('queue-settings/pause/', {'post': 'admin'}),
     ('queue-settings/resume/', {'post': 'admin'}),
-    ('supported-versions/', {'get': 'admin worker', 'post': 'admin'}),
+    ('supported-versions/', {'get': 'person worker', 'post': 'admin'}),
     ('supported-versions/available_series/', {'get': 'admin worker'}),
-    ('supported-versions/<pk>/', {'get': 'admin worker', 'put': 'admin', 'patch': 'admin', 'delete': 'admin'}),
-    # Unreal sequence work: admins only until the Unreal column is built.
-    ('sequence-discoveries/', {'get': 'admin', 'post': 'admin'}),
-    ('sequence-discoveries/<pk>/', {'get': 'admin'}),
-    ('sequence-submissions/', {'get': 'admin', 'post': 'admin unreal'}),
-    (_SUB, {'get': 'admin', 'delete': 'admin'}),
-    *[(f'{_SUB}{name}/', {'post': 'admin'}) for name in (
-        'cancel', 'merge-sound', 'retry-sound', 'retry-video', 'priority')],
-    *[(f'{_SUB}{name}/', {'get': 'admin'}) for name in ('download-frames', 'download-sound', 'download-video')],
-    *[(f'{_SUB}shots/<index>/{name}/', {'get': 'admin'}) for name in (
+    ('supported-versions/<pk>/', {'get': 'person worker', 'put': 'admin', 'patch': 'admin', 'delete': 'admin'}),
+    # Unreal sequence work: a person reads, cancels and deletes their own; sending and changing it need the tick.
+    ('sequence-discoveries/', {'get': 'person', 'post': 'unreal_person'}),
+    ('sequence-discoveries/<pk>/', {'get': 'person'}),
+    ('sequence-submissions/', {'get': 'person', 'post': 'unreal_person unreal'}),
+    (_SUB, {'get': 'person', 'delete': 'person'}),
+    (f'{_SUB}cancel/', {'post': 'person'}),
+    *[(f'{_SUB}{name}/', {'post': 'unreal_person'}) for name in ('merge-sound', 'retry-sound', 'retry-video', 'priority')],
+    *[(f'{_SUB}{name}/', {'get': 'person'}) for name in ('download-frames', 'download-sound', 'download-video')],
+    *[(f'{_SUB}shots/<index>/{name}/', {'get': 'person'}) for name in (
         'download-frames', 'download-sound', 'download-video')],
-    (f'{_SUB}shots/<index>/rerender/', {'post': 'admin'}),
-    ('client-tokens/', {'get': 'admin'}),
+    (f'{_SUB}shots/<index>/rerender/', {'post': 'unreal_person'}),
+    # Connected computers: a person's own (UR-ED-2).
+    ('client-tokens/', {'get': 'person'}),
     ('client-tokens/me/', {'get': 'blender unreal', 'delete': 'blender unreal'}),
-    ('client-tokens/<pk>/', {'delete': 'admin'}),
+    ('client-tokens/<pk>/', {'delete': 'person'}),
     ('notifications/', {'get': 'admin'}),
     ('notifications/acknowledge-all/', {'post': 'admin'}),
     ('notifications/clear-all/', {'post': 'admin'}),

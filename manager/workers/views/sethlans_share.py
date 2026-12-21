@@ -39,6 +39,7 @@ from ..models import ManagerSettings
 from ..permissions import IsAdminNotWorker, IsAuthenticatedNonWorker
 from ..serializers.sethlans_share import SethlansShareResponseSerializer, SethlansShareSerializer
 from ..services.sethlans_share import configured_share
+from ..unreal_gate import require_unreal
 
 logger = logging.getLogger(__name__)
 
@@ -67,7 +68,8 @@ class SethlansShareView(ClientTokenGateMixin, APIView):
 
     @extend_schema(tags=['Management UI'], responses=SethlansShareResponseSerializer)
     def get(self, request):
-        """Return ``{"sethlans_share": "<canonical root or ''>"}``."""
+        """Return ``{"sethlans_share": "<canonical root or ''>"}``; Unreal work needs the tick (UR-DO-4)."""
+        require_unreal(request)
         return Response({'sethlans_share': configured_share()})
 
     @extend_schema(

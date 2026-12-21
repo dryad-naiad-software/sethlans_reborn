@@ -86,8 +86,8 @@ from .worker_locks import lock_workers, workers_locked
 logger = logging.getLogger(__name__)
 
 MESSAGE = (
-    "This render does not fit on any graphics card that is on. On the largest card tried, "
-    "{card} ({total} MB) on {host}, it used at least {lower} MB {size} without fitting. "
+    "This render does not fit on any graphics card that is on. On the largest card tried "
+    "({total} MB), it used at least {lower} MB {size} without fitting. "
     "Options: render at a lower resolution, use draft settings, or add a machine with a larger card "
     "and render again."
 )
@@ -150,9 +150,8 @@ def largest_tried(asset_id, overrides, target_hash, build, within=None):
 
 
 def _message(largest, size):
-    record, host = largest
-    return MESSAGE.format(card=record.gpu_name or record.card_kind, total=record.gpu_total_mb,
-                          host=host, lower=_lower_bound(record), size=size)
+    record = largest[0]
+    return MESSAGE.format(total=record.gpu_total_mb, lower=_lower_bound(record), size=size)
 
 
 def _piece_size(jobs, asset_id, target_hash):

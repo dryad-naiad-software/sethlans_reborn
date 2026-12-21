@@ -141,19 +141,19 @@ def _apply(job, worker, record, data):
     by_pk = {row.pk: row for row in rows}
     locked = by_pk.get(record.pk)
     if locked is None or not locked.current:  # AC-8: superseded meanwhile, no verdict, peak or driver change
-        add_warning(job, worker, data, record)
+        add_warning(job, data)
         return pair_state(record, worker)
     adopt_driver(locked, driver)  # UP-9: before the driver re-test, so the record is not staled by its own report
     pair = [row for row in rows if _same_pair(row, worker, locked.card_kind)]
     if locked.pk in stale_older_drivers(locked, pair, driver, include_record=True):
         # The driver change wins over any verdict change in the same report; the spill is still told.
-        add_warning(job, worker, data, locked)
+        add_warning(job, data)
         return RETEST_DUE
     covering = _locked_covering(locked, by_pk, worker)
     record_changed, covering_changed = feed_back(locked, covering, data)
     if not record_changed:
         mark_no_spill_check(locked, data)
-    add_warning(job, worker, data, locked)
+    add_warning(job, data)
     # (5) Only for a verdict changed here; anything else is the heartbeat sweep's.
     for changed, row in ((record_changed, locked), (covering_changed, covering)):
         if changed:

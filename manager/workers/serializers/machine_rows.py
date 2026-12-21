@@ -20,6 +20,7 @@ from ..renderers import UnsupportedRendererError, get_strategy
 from ..renderers.unreal_machine import PAIR_STATES
 from ..renderers.unreal_routing import is_worker_request
 from ..services.machine_rows import machine_cache, page_keys
+from .machine_facts import is_person_request
 from .machine_results import key_target, response_rows
 from .pilot_ram import UnrealRamSerializer
 
@@ -64,7 +65,7 @@ def job_machines(serializer, job):
     """``unreal_machines`` of ``job``: the rows of its key on ``GET /api/jobs/{id}/``, else ``None``."""
     context = serializer.context
     view = context.get('view')
-    if getattr(view, 'action', None) != 'retrieve' or not _admin_request(context):
+    if getattr(view, 'action', None) != 'retrieve' or not _admin_request(context) or is_person_request(context):
         return None
     try:
         measured = get_strategy(job.renderer).supports('pilot_measurement')
@@ -78,7 +79,7 @@ def job_machines(serializer, job):
 
 def submission_machines(context, submission):
     """``machines`` of a submission: the rows of its piece key, or ``None`` before it has one."""
-    if not submission.piece_target_sha256 or not _admin_request(context):
+    if not submission.piece_target_sha256 or not _admin_request(context) or is_person_request(context):
         return None
     key = (submission.asset_id, submission.piece_target_sha256)
     return machine_cache(context).rows(key, submission.engine_build)

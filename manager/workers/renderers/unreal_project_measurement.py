@@ -29,6 +29,7 @@ and the jobs of keys without a record (one query, only when there are any).
 from django.db.models import Count, IntegerField, Max, Min, OuterRef, Q, Subquery, Value
 from django.db.models.functions import Coalesce
 
+from .. import roles
 from ..constants import UnrealKind
 from ..models import Job, JobStatus, Project, UnrealMeasurement
 from .unreal_machine import JOB_KEY_REFS
@@ -64,9 +65,9 @@ def _annotated(project):
 
 
 def _wants_keys(context):
-    """Keys for a single-object response to a non-worker caller."""
+    """Keys for a single-object response to a non-worker caller who may see machines (UR-OW-7)."""
     request = context.get('request')
-    if request is not None and is_worker_request(request):
+    if request is not None and (is_worker_request(request) or not roles.sees_machines(request.user)):
         return False
     return getattr(context.get('view'), 'action', None) != 'list'
 

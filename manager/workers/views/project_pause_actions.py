@@ -17,6 +17,7 @@ from rest_framework.response import Response
 
 from ..models import Project
 from ..serializers.unreal_measurement import ProjectDetailSerializer
+from ..unreal_gate import require_unreal_for
 
 _RESPONSES = {
     200: OpenApiResponse(response=ProjectDetailSerializer, description='The project, as the detail view shows it.'),
@@ -31,6 +32,8 @@ class ProjectPauseActionsMixin:
     def _set_paused(self, paused):
         """Flip the flag once; ``Response`` on a 409, else the 200 with the project."""
         project = self.get_object()  # 404 for no such project, and the permission checks
+        if not paused:
+            require_unreal_for(self.request, project.renderer)  # UR-DO-4: unpausing Unreal work needs the tick
         changed = Project.objects.filter(pk=project.pk, is_paused=not paused).update(
             is_paused=paused, pause_changed_at=timezone.now(),
         )

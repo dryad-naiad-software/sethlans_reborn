@@ -24,14 +24,14 @@ import pytest
 
 from workers.models import Job, SequenceSubmission, UnrealMeasurement
 
-from ..machine_test_helpers import DOES_NOT_FIT, kind_card, pair_record, set_cards
+from ..machine_test_helpers import DOES_NOT_FIT, pair_record
 from ..machine_verdict_helpers import NEW_DRIVER
 from ..memory_report_helpers import (
     accepted, contention, contention_text, piece_record, report_body, self_spill, spill_text, state,
     warnings_of,
 )
 from ..unreal_helpers import unreal_asset
-from ..unreal_pilot_helpers import JOBS, KIND, claim, ready_worker
+from ..unreal_pilot_helpers import JOBS, claim, ready_worker
 from .sequence_helpers import poll_ids
 from .sound_helpers import audio_jobs_of, claimed_audio
 from .submission_helpers import claimed_piece, pieces_of
@@ -62,7 +62,7 @@ class TestSelfSpill:
         body = self_spill(record)
         accepted(client, piece, body, result='does_not_fit')
         assert state(record)[:2] == ('does_not_fit', 'spill')
-        assert warnings_of(submission) == [spill_text(worker.hostname, piece.name)]
+        assert warnings_of(submission) == [spill_text(piece.name)]
         accepted(client, piece, body, result='does_not_fit')
         assert len(warnings_of(submission)) == 1
         rest = pieces_of(submission)[1]
@@ -70,14 +70,6 @@ class TestSelfSpill:
         assert rest.pk in poll_ids(other_client)
         assert claim(client, rest, worker).data == {'error': DOES_NOT_FIT}
         assert claim(other_client, rest, other).status_code == 200
-
-    def test_the_card_name_falls_back_to_the_records_gpu(self, two):
-        submission, piece, (worker, client), _other = two
-        record = piece_record(submission, worker)
-        set_cards(worker, [kind_card(KIND, 0, name='')])
-        UnrealMeasurement.objects.filter(pk=record.pk).update(gpu_name='Example GPU')
-        accepted(client, piece, self_spill(record), result='does_not_fit')
-        assert warnings_of(submission) == [spill_text(worker.hostname, piece.name, card='Example GPU')]
 
 
 @pytest.mark.django_db
@@ -88,7 +80,7 @@ class TestContention:
         record = piece_record(submission, worker)
         accepted(client, piece, contention(record))
         assert state(record)[0] == 'fits'
-        assert warnings_of(submission) == [contention_text(worker.hostname, piece.name)]
+        assert warnings_of(submission) == [contention_text(piece.name)]
         assert pieces_of(submission)[1].pk in poll_ids(client)
 
     def test_two_machines_keep_both_warnings(self, two):
@@ -97,8 +89,8 @@ class TestContention:
         assert claim(other_client, rest, other).status_code == 200
         accepted(client, piece, contention(piece_record(submission, worker)))
         accepted(other_client, rest, contention(piece_record(submission, other)))
-        assert warnings_of(submission) == [contention_text(worker.hostname, piece.name),
-                                           contention_text(other.hostname, rest.name)]
+        assert warnings_of(submission) == [contention_text(piece.name),
+                                           contention_text(rest.name)]
 
     def test_a_requeued_piece_squeezed_again_adds_no_copy(self, two):
         submission, piece, (worker, client), _other = two
@@ -108,7 +100,7 @@ class TestContention:
         assert resp.status_code == 200, resp.data
         assert claim(client, piece, worker).status_code == 200
         accepted(client, piece, contention(record, job_peak_mb=4100))
-        assert warnings_of(submission) == [contention_text(worker.hostname, piece.name)]
+        assert warnings_of(submission) == [contention_text(piece.name)]
 
 
 @pytest.mark.django_db
@@ -122,7 +114,7 @@ class TestNoVerdictChangeStillWarns:
         before = (state(record), state(newer))
         accepted(client, piece, self_spill(record))
         assert (state(record), state(newer)) == before
-        assert warnings_of(submission) == [spill_text(worker.hostname, piece.name)]
+        assert warnings_of(submission) == [spill_text(piece.name)]
 
     def test_a_driver_change_warns_and_wins(self, two):
         submission, piece, (worker, client), _other = two
@@ -130,7 +122,7 @@ class TestNoVerdictChangeStillWarns:
         UnrealMeasurement.objects.filter(pk=record.pk).update(driver_version='31.0.15.5222')
         accepted(client, piece, self_spill(record, driver_version=NEW_DRIVER), result='retest_due')
         assert state(record)[:3] == ('fits', 'pilot', 'driver_changed')
-        assert warnings_of(submission) == [spill_text(worker.hostname, piece.name)]
+        assert warnings_of(submission) == [spill_text(piece.name)]
 
     def test_no_spill_adds_no_warning(self, two):
         submission, piece, (worker, client), _other = two
@@ -146,7 +138,7 @@ class TestCap:
         old = [f'earlier warning {n}' for n in range(64)]
         SequenceSubmission.objects.filter(pk=submission.pk).update(warnings=old)
         accepted(client, piece, contention(piece_record(submission, worker)))
-        assert warnings_of(submission) == old[1:] + [contention_text(worker.hostname, piece.name)]
+        assert warnings_of(submission) == old[1:] + [contention_text(piece.name)]
 
 
 @pytest.mark.django_db
@@ -158,7 +150,7 @@ class TestSoundJob:
         record = piece_record(submission, worker)
         accepted(client, job, self_spill(record), result='does_not_fit')
         assert state(record)[:2] == ('does_not_fit', 'spill')
-        assert warnings_of(submission) == [spill_text(worker.hostname, job.name)]
+        assert warnings_of(submission) == [spill_text(job.name)]
         rest = [each for each in audio_jobs_of(submission) if each.pk != job.pk]
         assert rest and not {each.pk for each in rest} & set(poll_ids(client))
         assert Job.objects.get(pk=job.pk).status == 'RENDERING'

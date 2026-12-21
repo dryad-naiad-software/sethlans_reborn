@@ -22,7 +22,7 @@ from rest_framework.response import Response
 
 from ..constants_sequence import OPEN_DISCOVERY_STATUSES
 from ..models import SequenceDiscovery
-from ..permissions import IsAdmin
+from ..permissions import IsPerson
 from ..serializers.sequence_discovery import (
     CREATE_KEYS, SequenceDiscoveryCreateSerializer, SequenceDiscoverySerializer,
     SequenceDiscoverySummarySerializer,
@@ -30,6 +30,7 @@ from ..serializers.sequence_discovery import (
 from ..services.sequence_discovery import settle_discovery, stale_discoveries
 from ..services.sequence_discovery_create import request_discovery
 from ..strict_json import unknown_keys
+from ..unreal_gate import require_unreal
 
 _TAGS = ['Management UI']
 
@@ -60,11 +61,11 @@ def _settle_stale(discoveries):
 class SequenceDiscoveryViewSet(
     OwnedQuerysetMixin, mixins.CreateModelMixin, mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet,
 ):
-    """Shot discovery records of Unreal sequences (admin only)."""
+    """Shot discovery records of Unreal sequences: a person reads their own; starting one needs the Unreal tick (UR-DO-4)."""
 
     queryset = SequenceDiscovery.objects.all()
     serializer_class = SequenceDiscoverySerializer
-    permission_classes = [IsAdmin]
+    permission_classes = [IsPerson]
     filter_backends = [OwnedFilterBackend]
     filterset_fields = ['project', 'asset']
     pagination_class = DiscoveryPagination
@@ -90,13 +91,15 @@ class SequenceDiscoveryViewSet(
     )
     def create(self, request, *args, **kwargs):
         """Start or reuse the reading of a sequence's shots (FR-SD-2)."""
+        require_unreal(request)
         unknown = unknown_keys(request.data, CREATE_KEYS)
         if unknown:
             return Response({'detail': f"Unknown keys: {', '.join(unknown)}."}, status=status.HTTP_400_BAD_REQUEST)
         body = SequenceDiscoveryCreateSerializer(data=request.data, context=self.get_serializer_context())
         body.is_valid(raise_exception=True)
         data = body.validated_data
-        discovery, created = request_discovery(data['asset'], data['map'], data['sequence'], data['preset'])
+        discovery, created = request_discovery(
+            data['asset'], data['map'], data['sequence'], data['preset'], request.user)
         code = status.HTTP_201_CREATED if created else status.HTTP_200_OK
         return Response(self.get_serializer(discovery).data, status=code)
 

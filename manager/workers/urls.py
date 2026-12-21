@@ -19,7 +19,7 @@ from .views import (
     WorkerHeartbeatViewSet, JobViewSet, AnimationViewSet,
     AssetViewSet, ProjectViewSet, QueueSettingViewSet,
     TiledJobViewSet,
-    SupportedBlenderVersionViewSet, dashboard_stats,
+    SupportedBlenderVersionViewSet, dashboard_stats, farm_summary,
     csrf_view, login_view, logout_view, user_view,
     regenerate_enrollment_key_view, enroll_view,
     health_view, shutdown_view,
@@ -61,6 +61,7 @@ router.register(r'notifications', NotificationViewSet, basename='notification')
 
 urlpatterns = [
     path('stats/', dashboard_stats, name='dashboard-stats'),
+    path('farm-summary/', farm_summary, name='farm-summary'),
     # System endpoints
     path('health/', health_view, name='health'),
     path('system/shutdown/', shutdown_view, name='system-shutdown'),

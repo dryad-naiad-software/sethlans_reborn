@@ -29,12 +29,13 @@ from rest_framework import serializers
 
 from . import roles
 from .models import (
-    Animation, AnimationFrame, AnimationVideo, Asset, Job, Project, SequenceDiscovery,
+    Animation, AnimationFrame, AnimationVideo, Asset, ClientToken, Job, Project, SequenceDiscovery,
     SequenceShot, SequenceSubmission, TiledJob, UnrealMeasurement,
 )
 
 OWNER_LOOKUP = {
     Project: 'owner',
+    ClientToken: 'user',
     Asset: 'project__owner',
     Job: 'asset__project__owner',
     TiledJob: 'project__owner',

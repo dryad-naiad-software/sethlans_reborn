@@ -31,6 +31,7 @@ from ..card_keys import is_pci_card_key
 from ..constants import UNREAL_GAME_OVERRIDES, UNREAL_TEXTURE_STREAMING
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..renderers.unreal_machine import DOES_NOT_FIT, FITS
+from .machine_facts import ProjectMachineFactsMixin
 from .machine_report_fields import CardKindField, DriverVersionField
 from .machine_rows import MachineRowSerializer
 from .pilot_ram import UnrealRamSerializer, largest_commit_mb, ram_megabytes
@@ -226,7 +227,7 @@ class MeasurementSummarySerializer(serializers.Serializer):
     )
 
 
-class ProjectDetailSerializer(ProjectSerializer):
+class ProjectDetailSerializer(ProjectMachineFactsMixin, ProjectSerializer):
     """``ProjectSerializer`` plus ``unreal_measurement`` (``ProjectViewSet`` only)."""
 
     unreal_measurement = serializers.SerializerMethodField(
