@@ -27,9 +27,26 @@ def clean_str(value: str, max_chars: int = NAME_CHARS) -> str:
     return ''.join(kept)[:max_chars]
 
 
+class Cleaned(str):
+    """Text from which the rule removed a character; ``+`` keeps the mark (UR-SC-3: such a path is refused)."""
+
+    def __add__(self, other):
+        return Cleaned(str.__add__(self, other))
+
+    def __radd__(self, other):
+        return Cleaned(str.__add__(str(other), str(self)))
+
+
 def text_from_bytes(raw: bytes, max_chars: int = NAME_CHARS) -> str:
-    """The text rule on a fixed-size ``char[]`` field."""
+    """The text rule on a fixed-size ``char[]`` field.
+
+    A result that lost a character (a control, format or separator character, or a byte that
+    was not UTF-8) is a ``Cleaned``, so a path check can see it ran on altered text.
+    """
     end = raw.find(b'\x00')
     if end >= 0:
         raw = raw[:end]
-    return clean_str(raw.decode('utf-8', errors='replace'), max_chars)
+    decoded = raw.decode('utf-8', errors='replace')
+    cleaned = clean_str(decoded, max_chars)
+    altered = '\ufffd' in decoded or len(clean_str(decoded, len(decoded))) != len(decoded)
+    return Cleaned(cleaned) if altered else cleaned

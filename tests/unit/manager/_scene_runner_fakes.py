@@ -18,7 +18,7 @@ GOOD_SCENE = {
     'resolution_percentage': 50, 'fps': 30, 'fps_base': 1.001, 'eevee_samples': 64, 'cycles_samples': 37,
     'cycles_feature_set': 'EXPERIMENTAL', 'camera_name': 'CamMain', 'uses_compositor': False,
     'saved_with': '4.5', 'min_blender': '3.6', 'scene_count': 2, 'scene_names': ['Scene', 'Shot'],
-    'external_files': 0, 'missing_files': [], 'missing_more': 0, 'warnings': [],
+    'external_files': 0, 'missing_files': [], 'missing_more': 0, 'outside_files': [], 'outside_unchecked': 0, 'warnings': [],
 }
 
 

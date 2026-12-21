@@ -68,7 +68,7 @@ def read_source(raw, limits: ReaderLimits, deadline: Deadline, plain_size: Optio
     acc = Accessor(result.dna)
     reader = SceneReader(result, acc, limits.list_steps)
     strips = strip_paths(result, acc, limits, deadline)
-    paths = unique(collect(acc, result.externals) + strips.paths)  # a clip and a strip of one file: once
+    paths = unique(collect(acc, result) + strips.paths)  # a clip and a strip of one file: once
     return SceneRead(values=reader.values(), paths=paths, entries=None,
                      misses=acc.misses, no_camera=reader.no_camera(), partial=reader.partial(),
                      dropped_files=reader.dropped_files(), unchecked=strips.unchecked)

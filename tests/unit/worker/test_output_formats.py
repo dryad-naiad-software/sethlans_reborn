@@ -83,6 +83,7 @@ def _make_job(fmt, pattern, start=1, end=1):
         settings['render.image_settings.file_format'] = fmt
     return {
         'id': 200,
+        'scene_guard': False,
         'name': 'FmtTest',
         'render_device': 'CPU',
         'render_engine': 'CYCLES',

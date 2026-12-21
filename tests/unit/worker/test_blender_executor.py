@@ -119,6 +119,7 @@ class TestCommandConstruction:
 
         job_data = {
             'id': 1,
+            'scene_guard': False,
             'name': 'Test',
             'render_device': 'CPU',
             'render_engine': 'CYCLES',
@@ -217,6 +218,7 @@ class TestCommandConstruction:
 
         job_data = {
             'id': 2,
+            'scene_guard': False,
             'name': 'AnimTest',
             'render_device': 'CPU',
             'render_engine': 'CYCLES',

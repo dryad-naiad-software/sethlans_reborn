@@ -52,7 +52,7 @@ def reservation_for(profile, device_key: str) -> SlotReservation:
 
 def command_for(exe: str, script_path: str, output_pattern: str, reservation, profile) -> List[str]:
     """The Blender command; ``--threads`` for the CPU run only (FR-14, FR-16), from the run's own profile."""
-    command = [exe, '--factory-startup', '-b', str(config.BENCHMARK_BLEND_FILE_PATH)]
+    command = [exe, '--factory-startup', '--disable-autoexec', '-b', str(config.BENCHMARK_BLEND_FILE_PATH)]
     if reservation.device_used == 'CPU':
         command.extend(['--threads', str(cpu_threads_for_blender(profile))])
     command.extend(blender_failure.python_script_args(script_path))

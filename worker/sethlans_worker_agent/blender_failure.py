@@ -34,6 +34,11 @@ from sethlans_worker_agent.gpu_device_script import GPU_CHECK_MARKER
 # 1 or a signal-derived code, never with this one.
 SETTINGS_SCRIPT_EXIT_CODE = 86
 
+# The scene check (scene_guard_script, UR-SC-4) leaves with this code before the scene is evaluated,
+# after one stderr line that starts with the marker and holds the reason.
+SCENE_CHECK_EXIT_CODE = 88
+SCENE_CHECK_MARKER = 'SETHLANS_SCENE_CHECK_FAILED: '
+
 # Longest detail copied into a job's error message, and longest failing
 # source line inside it (so the exception text always fits).
 _MAX_DETAIL_CHARS = 1000
@@ -142,9 +147,21 @@ def settings_script_failure_message(return_code, stderr_text) -> Optional[str]:
     )
 
 
+def scene_check_failure_message(return_code, stderr_text) -> Optional[str]:
+    """Return the job error message for a scene the guard refused (UR-SC-4: exit code and marker line), else None."""
+    if return_code != SCENE_CHECK_EXIT_CODE:
+        return None
+    for line in (stderr_text or '').splitlines():
+        if line.startswith(SCENE_CHECK_MARKER):
+            detail = _printable(line[len(SCENE_CHECK_MARKER):], _MAX_DETAIL_CHARS)
+            return f"The scene was refused before it rendered. {detail}"
+    return None  # without its marker line, a plain failure
+
+
 def describe_blender_failure(return_code, stderr_text) -> str:
     """Return the job error message for a non-zero Blender exit."""
-    message = (gpu_check_failure_message(return_code, stderr_text)
+    message = (scene_check_failure_message(return_code, stderr_text)
+               or gpu_check_failure_message(return_code, stderr_text)
                or settings_script_failure_message(return_code, stderr_text))
     if message:
         return message

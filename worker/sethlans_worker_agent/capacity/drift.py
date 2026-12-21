@@ -171,7 +171,7 @@ def detect_physical_gpus_now() -> Optional[List[Tuple[object, object]]]:
         'utils', 'detect_gpus.py',
     )
     command = [
-        blender_exe, '--background', '--factory-startup',
+        blender_exe, '--background', '--factory-startup', '--disable-autoexec',
         '--python', script_path,
     ]
     try:

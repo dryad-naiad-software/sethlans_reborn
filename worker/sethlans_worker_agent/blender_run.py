@@ -26,7 +26,7 @@ from typing import Any, List
 
 import psutil
 
-from sethlans_worker_agent import blender_failure, blender_stop, env_cleanup, job_output
+from sethlans_worker_agent import blender_failure, blender_stop, env_cleanup, job_output, scene_guard_script
 from sethlans_worker_agent.blender_yield import handle_yield
 from sethlans_worker_agent.format_utils import EXR_HDR_FORMATS
 
@@ -142,6 +142,7 @@ def run_process(command, blend_path, job_data, *, yield_monitor_factory, manual_
             _last_output_lines.pop(job_id, None)
         if temp_script_path and os.path.exists(temp_script_path):
             os.remove(temp_script_path)
+            scene_guard_script.remove_register_script(temp_script_path)
     return outcome
 
 

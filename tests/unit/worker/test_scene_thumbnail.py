@@ -60,7 +60,7 @@ def test_the_thumbnail_pass_appends_the_script_only_without_resolution_keys(mock
         return proc
     mocker.patch('subprocess.Popen', side_effect=popen)
     for settings in ({}, {'render.resolution_x': 1920, 'render.resolution_y': 1080}):
-        job = {'id': 22, 'render_engine': 'BLENDER_EEVEE_NEXT', 'render_settings': settings}
+        job = {'id': 22, 'scene_guard': False, 'render_engine': 'BLENDER_EEVEE_NEXT', 'render_settings': settings}
         blender_thumbnail.render_exr_hdr_thumbnail(job, 'blender', str(tmp_path / 'scene.blend'), 1,
                                                    str(tmp_path / 'out' / 'f_####.exr'), None)
 

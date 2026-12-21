@@ -5,11 +5,13 @@
 Bidi and control characters are stripped from names and paths (Blender
 scenes SC-RD-6 text rule, SC-RD-7, test 5).
 """
+from types import SimpleNamespace
+
 import pytest
 
 from shared.blend_reader import read_blend_file
 from shared.blend_reader.blocks import Block
-from shared.blend_reader.external import external_path
+from shared.blend_reader.external import Pointers, external_path
 from shared.blend_reader.sdna import Accessor
 from shared.blend_reader.text import NAME_CHARS, PATH_CHARS, text_from_bytes
 from tests.unit.shared._blend_builder import BlendFile, struct_bytes
@@ -46,4 +48,5 @@ def test_a_scene_name_and_a_path_are_cleaned(tmp_path):
     assert read_blend_file(blend.write(tmp_path / 'scene.blend')).values['scene_name'] == 'Evilgnp.exe'
     data = struct_bytes(blend.dna, 'Image', {'name': '//tex/‮a\x07.png'.encode()})
     block = Block(b'IM\0\0', blend.dna.index['Image'], 1, len(data), 1, data)
-    assert external_path(Accessor(blend.dna), block).path == '//tex/a.png'
+    known = Pointers(Accessor(blend.dna), SimpleNamespace(externals=[block], packed={}))
+    assert external_path(Accessor(blend.dna), block, known).path == '//tex/a.png'

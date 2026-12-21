@@ -45,12 +45,15 @@ PATH_FIELDS = {
     b'CF\0\0': ('cache', 'filepath'),
     b'VO\0\0': ('volume', 'filepath'),
 }
+LIBRARY = b'LI\0\0'
+PACKED_LIBRARY_NAME = '(packed library)'
+PACKED_LIBRARY_REASON = ("a packed or archived library cannot be checked; unpack it, or link it from a file "
+                         "inside the scene's folder")
 _PACKED = {
     b'IM\0\0': ('packedfiles.first',),
     b'SO\0\0': ('packedfile',),
     b'VO\0\0': ('packedfile',),
     b'VF\0\0': ('packedfile',),
-    b'LI\0\0': ('packedfile', 'archive_parent_library'),
 }
 
 
@@ -60,6 +63,7 @@ class ExternalPath:
     kind: str
     match: str = EXACT  # EXACT, SEQUENCE, TILES, FRAME or ELEMENTS
     elements: Tuple[str, ...] = ()  # ELEMENTS: every path read, each looked up exactly
+    packed: bool = False  # a packed or archived library: Blender opens what it holds at load, so it is never safe
 
 
 def path_key(item: ExternalPath) -> tuple:
@@ -94,17 +98,41 @@ def _match(code: bytes, get, path: str) -> str:
     return EXACT
 
 
-def _skipped(code: bytes, get, path: str) -> bool:
-    if get('id.lib') or not path:
+class Pointers:
+    """Which stored addresses point at a real kept block (Blender reads an unknown address as NULL).
+
+    A pointer counts as packed data only when it resolves to a ``PackedFile``/``ImagePackedFile`` block
+    that follows the same ID, and ``id.lib`` of a non-Library block as a library link only when it
+    resolves to a kept library block; otherwise the path is judged like any other. A Library block's own
+    ``packedfile``, ``archive_parent_library`` and ``id.lib`` are handled in ``external_path``: never safe.
+    """
+
+    def __init__(self, acc: Accessor, result):
+        self._acc, self._result = acc, result
+        self._libraries = {b.old for b in result.externals if b.code == b'LI\0\0'}
+
+    def packed(self, owner: int, address: int) -> bool:
+        """``address`` is a packed-file block that follows the ID at ``owner`` (Blender looks nowhere else)."""
+        sdna = self._result.packed.get((owner, address))
+        return sdna is not None and self._acc.dna.struct_name(sdna) in ('PackedFile', 'ImagePackedFile')
+
+    def library(self, address: int) -> bool:
+        return address in self._libraries
+
+
+def _skipped(code: bytes, get, path: str, known: Pointers, owner: int) -> bool:
+    if not path or (get('id.lib') and known.library(get('id.lib'))):
         return True
-    if any(get(name) for name in _PACKED.get(code, ())):
-        return True
+    for name in _PACKED.get(code, ()):
+        value = get(name)
+        if value and known.packed(owner, value):
+            return True
     if code == b'IM\0\0' and get('source') in (IMA_SRC_GENERATED, IMA_SRC_VIEWER):
         return True
     return code == b'VF\0\0' and path == BUILTIN_FONT
 
 
-def external_path(acc: Accessor, block: Block) -> Optional[ExternalPath]:
+def external_path(acc: Accessor, block: Block, known: Pointers) -> Optional[ExternalPath]:
     """The external path of one kept ``IM``/``LI``/``SO``/``VF``/``MC``/``CF``/``VO`` block, or ``None``."""
     spec = PATH_FIELDS.get(block.code)
     if spec is None:
@@ -117,12 +145,18 @@ def external_path(acc: Accessor, block: Block) -> Optional[ExternalPath]:
 
     raw = get(field_name)
     path = '' if not isinstance(raw, bytes) else text_from_bytes(raw, PATH_CHARS)
-    if _skipped(block.code, get, path):
+    if block.code == LIBRARY and (get('packedfile') or get('archive_parent_library') or get('id.lib')):
+        # packed, archived or (never honest) linked by ``id.lib``, resolved or not: its own libraries are
+        # opened from disk at load, and a dangling data pointer makes Blender open ``path`` instead
+        # (UR-SC-3, UR-SC-4)
+        return ExternalPath(path=path or PACKED_LIBRARY_NAME, kind=kind, packed=True)
+    if _skipped(block.code, get, path, known, block.old):
         return None
     return ExternalPath(path=path, kind=kind, match=_match(block.code, get, path))
 
 
-def collect(acc: Accessor, blocks: List[Block]) -> List[ExternalPath]:
-    """Every external path of ``blocks``, in file order (SC-RD-7)."""
-    found = (external_path(acc, block) for block in blocks)
+def collect(acc: Accessor, result) -> List[ExternalPath]:
+    """Every external path of the kept external blocks of ``result``, in file order (SC-RD-7)."""
+    known = Pointers(acc, result)
+    found = (external_path(acc, block, known) for block in result.externals)
     return [item for item in found if item is not None]

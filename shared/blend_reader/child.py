@@ -40,6 +40,7 @@ from shared.blend_reader.errors import BlendReadError
 from shared.blend_reader.limits import JOB_MEMORY_LIMIT, Deadline, ReaderLimits
 from shared.blend_reader.read import read_blend_file, read_zip_entry
 from shared.blend_reader.reply import build_reply, error_reply
+from shared.blend_reader.outside import outside_files
 from shared.blend_reader.resolve import resolve_external
 from shared.blend_reader.scene_warnings import ReadNotes, scene_warnings
 
@@ -80,11 +81,15 @@ def read_scene(request: dict, limits: ReaderLimits = ReaderLimits(),
     else:
         scene = read_blend_file(request['path'], limits, deadline=deadline)
     external = resolve_external(scene.paths, scene.entries, request['blend_path'], limits, deadline)
+    outside = outside_files(scene.paths, request['blend_path'])
+    # UR-SC-3: every path the read could not look at (files dropped by the budget, strips, tiles); a
+    # ``partial`` read alone (objects dropped) is not a path problem and does not count
+    outside['outside_unchecked'] = scene.dropped_files + scene.unchecked + external['unchecked']
     missing = len(external['missing_files']) + external['missing_more']
     notes = ReadNotes(no_camera=scene.no_camera, partial=scene.partial,
                       unchecked_files=scene.dropped_files + scene.unchecked + external['unchecked'])
     warnings = scene_warnings(scene.values, missing, request.get('project_version'), notes)
-    return build_reply(scene.values, external, warnings)
+    return build_reply(scene.values, {**external, **outside}, warnings)
 
 
 def run(stdin, stdout, limits: ReaderLimits = ReaderLimits(),

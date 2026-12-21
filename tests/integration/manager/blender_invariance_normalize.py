@@ -65,6 +65,8 @@ NEW_KEYS_BY_KIND = {
         'queued_at', 'retry_count', 'failed_on',
         # Job assignment PP-6: whether the job's project is paused.
         'project_paused',
+        # Scene checks UR-SC-4: whether the worker's scene guard applies to the job.
+        'scene_guard',
     }),
     # Video-output VO-VID-3: an animation's videos are their own records.
     'animation': frozenset({'videos', 'priority'}),

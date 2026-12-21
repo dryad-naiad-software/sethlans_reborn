@@ -32,6 +32,7 @@ def test_a_read_prints_exactly_the_reply_keys():
     assert code == child.EXIT_OK
     assert tuple(reply) == REPLY_KEYS
     assert (reply['scene_name'], reply['external_files'], reply['warnings']) == ('Scene', 4, [])
+    assert reply['outside_files'] == []  # UR-SC-3: all four files are inside the zip
 
 
 @pytest.mark.parametrize('request_body', [

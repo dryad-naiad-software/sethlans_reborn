@@ -94,7 +94,7 @@ def blender_job(job_id, render_device):
         'renderer': 'BLENDER', 'blender_version': '4.5.1',
         'asset': {'id': 1, 'blend_file': f'scene-{job_id}.blend'},
         'output_file_pattern': f'job_{job_id}/frame_####.png',
-        'start_frame': 1, 'end_frame': 1, 'render_settings': {},
+        'start_frame': 1, 'end_frame': 1, 'render_settings': {}, 'scene_guard': False,
     }
 
 

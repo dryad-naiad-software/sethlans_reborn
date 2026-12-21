@@ -20,6 +20,7 @@ from ..constants_scene import (
     CHOOSE_FIRST, NEGATIVE_FRAME, UPLOAD_AGAIN, SceneKind, SceneStatus, needs_newer_message,
 )
 from ..renderers import UnsupportedRendererError, get_strategy
+from ..scene_checks import job_needs_scene_guard, scene_check_error, scene_checks_apply
 from ..renderers.unreal_routing import is_worker_request
 from .machine_results import MachineResultSerializer, machine_results
 from .machine_rows import MachineRowSerializer, expect_page_keys, job_machines
@@ -52,7 +53,7 @@ _SCENE_KEYS = frozenset({'asset', 'blender_version'})
 _FRAME_KEYS = ('start_frame', 'end_frame')
 
 
-def _scene_error(asset, attrs, instance):
+def _scene_error(asset, attrs, instance, request=None):
     """The SC-UP-6 refusal for ``asset``'s scene, or ``None``.
 
     A zip with no chosen ``.blend`` is refused whatever its status: one
@@ -68,10 +69,10 @@ def _scene_error(asset, attrs, instance):
     series = getattr(version, 'series', None)
     if needs_newer_blender(info, series):
         return needs_newer_message(info.get('min_blender'), series)
-    return None
+    return scene_check_error(asset) if scene_checks_apply(request) else None  # UR-SC-3
 
 
-def check_blender_scene(asset, attrs, instance=None):
+def check_blender_scene(asset, attrs, instance=None, request=None):
     """Refuse a Blender job, tiled job or animation its scene cannot render (Blender scenes SC-UP-6, SC-UP-7).
 
     Beside ``ensure_feature_supported``, from the ``validate()`` of the
@@ -79,7 +80,8 @@ def check_blender_scene(asset, attrs, instance=None):
     asset is checked; ``asset`` may be ``None`` (nothing to check). The
     scene is checked on create, and on an update that changes the asset or
     the Blender version, so a worker's status PATCH is never refused. A
-    ``failed`` read still allows jobs (SC-AS-2).
+    ``failed`` read still allows jobs (SC-AS-2), except for a person the
+    scene checks apply to (``request``; UR-SC-3).
 
     Raises:
         rest_framework.exceptions.ValidationError: 400, under ``asset_id``
@@ -91,7 +93,7 @@ def check_blender_scene(asset, attrs, instance=None):
     errors = {key: [NEGATIVE_FRAME] for key in _FRAME_KEYS
               if isinstance(attrs.get(key), int) and attrs[key] < 0}
     if instance is None or _SCENE_KEYS & attrs.keys():
-        message = _scene_error(asset, attrs, instance)
+        message = _scene_error(asset, attrs, instance, request)
         if message is not None:
             errors['asset_id'] = [message]
     if errors:
@@ -132,12 +134,19 @@ class JobRendererFieldsMixin(serializers.Serializer):
         ),
     )
 
+    scene_guard = serializers.SerializerMethodField(
+        help_text="Whether the worker checks the scene's file paths before it renders (UR-SC-4).",
+    )
+
     routing_note = serializers.SerializerMethodField(
         help_text=(
             "Why a queued job is not being picked up by any worker, or "
             "null. Always null for worker-authenticated requests."
         ),
     )
+
+    def get_scene_guard(self, obj) -> bool:
+        return job_needs_scene_guard(obj)
 
     def get_routing_note(self, obj) -> str | None:
         """Delegate to the job's renderer strategy (FR-RT-9)."""

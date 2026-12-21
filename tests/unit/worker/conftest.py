@@ -291,4 +291,5 @@ def sample_job_data():
             'blend_file': 'http://127.0.0.1:8080/media/assets/scene.blend'
         },
         'render_settings': {},
+        'scene_guard': False,
     }

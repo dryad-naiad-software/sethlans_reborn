@@ -13,6 +13,7 @@ marks the handle changed on exit, as the real scope does after a failed post-job
 Module name starts with an underscore so pytest does not collect it.
 """
 import contextlib
+import os
 from types import SimpleNamespace
 
 from sethlans_worker_agent.scene_cache import SceneError
@@ -28,7 +29,7 @@ class FakeScene:
     @contextlib.contextmanager
     def acquire(self, asset, job_id, abort):
         self.calls.append((asset, job_id, abort))
-        handle = SimpleNamespace(blend_path=self.blend_path, changed=False)
+        handle = SimpleNamespace(blend_path=self.blend_path, work_root=os.path.dirname(self.blend_path), changed=False)
         try:
             yield handle
         finally:

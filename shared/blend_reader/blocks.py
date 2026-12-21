@@ -42,6 +42,8 @@ from shared.blend_reader.limits import Deadline, ReaderLimits
 from shared.blend_reader.sdna import Dna, parse_dna
 from shared.blend_reader.source import Source
 
+MAX_PACKED = 100_000  # packed-file blocks noted; past it a pointer is unresolved (the safe side)
+PACKED_OWNERS = (b'IM\0\0', b'SO\0\0', b'VO\0\0', b'VF\0\0')  # IDs whose packed files follow them
 EXTERNAL_CODES = (b'IM\0\0', b'LI\0\0', b'SO\0\0', b'MC\0\0', b'VO\0\0', b'VF\0\0', b'CF\0\0')
 SCENE = b'SC\0\0'
 OBJECT = b'OB\0\0'
@@ -79,6 +81,7 @@ class Pass:
     objects: List[Block] = field(default_factory=list)
     externals: List[Block] = field(default_factory=list)
     by_old: Dict[int, Block] = field(default_factory=dict)
+    packed: Dict[tuple, int] = field(default_factory=dict)  # (owning ID's address, DATA address) -> sdna
     dropped: Counter = field(default_factory=Counter)  # block code -> prefixes dropped past a pot
     run_drops: List[bool] = field(default_factory=list)  # a DATA block of that run was dropped
     incomplete: List[bool] = field(default_factory=list)  # dropped before ToolSettings was kept
@@ -111,6 +114,7 @@ class _Walker:
         self.runs_kept = 0   # all runs
         self.run_kept = 0    # the current run
         self.run: Optional[List[Block]] = None
+        self.owner: Optional[int] = None  # address of the IM/SO/VO/VF block the DATA blocks now follow
 
     def _cap(self, code: bytes, result: Pass) -> int:
         """Bytes to keep of a block with ``code``; 0 to skip it."""
@@ -174,6 +178,14 @@ class _Walker:
         result.dna = parse_dna(body, result.header.pointer_size, self.limits, self.deadline)
         self.run = None
 
+    def _note_owner(self, code: bytes, old: int) -> None:
+        if code != DATA:
+            self.owner = old if code in PACKED_OWNERS else None
+
+    def _note_packed(self, code: bytes, old: int, sdna: int, result: Pass) -> None:
+        if code == DATA and self.owner is not None and len(result.packed) < MAX_PACKED:
+            result.packed.setdefault((self.owner, old), sdna)
+
     def block(self, raw: bytes, result: Pass) -> bool:
         """Handle one block; ``False`` at ``ENDB``."""
         code, sdna, old, length, count = result.header.unpack_bhead(raw)
@@ -181,6 +193,7 @@ class _Walker:
             return False
         if length < 0:
             raise BlendReadError("unreadable .blend: negative block length")
+        self._note_owner(code, old)
         if code == SCENE:
             result.scene_count += 1
         if code == DNA1:
@@ -192,6 +205,7 @@ class _Walker:
             if code == DATA:
                 result.run_drops[-1] = True
             keep = 0
+        self._note_packed(code, old, sdna, result)
         data = self._body(length, keep)
         if keep:
             self._store(Block(code, sdna, old, length, count, data), result)

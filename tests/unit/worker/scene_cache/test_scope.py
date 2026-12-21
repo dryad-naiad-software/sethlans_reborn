@@ -50,7 +50,7 @@ def env(mocker, tmp_path):
 
 
 def _job(settings=None, asset_data=None):
-    return {'id': 16, 'name': 'scope', 'render_device': 'CPU', 'render_engine': 'CYCLES',
+    return {'id': 16, 'scene_guard': False, 'name': 'scope', 'render_device': 'CPU', 'render_engine': 'CYCLES',
             'blender_version': '4.5.0', 'start_frame': 1, 'end_frame': 1,
             'output_file_pattern': 'out/frame_####.png', 'render_settings': settings or {},
             'asset': asset_data or {'id': 1}}

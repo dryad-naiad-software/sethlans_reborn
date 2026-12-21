@@ -44,6 +44,8 @@ BAD = [
     ('unknown engine choice', {'engine_choice': 'BLENDER_RENDER'}),
     ('bad version text', {'saved_with': '4.5; rm'}),
     ('too many names', {'scene_names': ['s'] * 51}),
+    ('too many outside files', {'outside_files': [{'path': 'p', 'kind': 'image', 'reason': 'r'}] * 51}),
+    ('outside file with an unknown kind', {'outside_files': [{'path': 'p', 'kind': 'script', 'reason': 'r'}]}),
     ('too many missing files', {'missing_files': [{'path': 'p', 'kind': 'image', 'reason': 'r'}] * 201}),
     ('too many warnings', {'warnings': ['w'] * 21}),
     ('name over 258', {'scene_name': 'n' * 259}),

@@ -262,3 +262,12 @@ class TestDetailText:
         stderr = 'Read blend: scene.blend\nTraceback (most recent call last):\n'
         assert describe_blender_failure(86, stderr) == (
             PREFIX + 'Read blend: scene.blend; Traceback (most recent call last):')
+
+
+def test_the_scene_checks_exit_code_gives_its_own_message():
+    """UR-SC-4: ``SCENE_CHECK_EXIT_CODE`` with the marker line is the scene message; without it, a plain failure."""
+    code = blender_failure.SCENE_CHECK_EXIT_CODE
+    assert code not in (blender_failure.SETTINGS_SCRIPT_EXIT_CODE, GPU_CHECK_EXIT_CODE)
+    text = f"noise\n{blender_failure.SCENE_CHECK_MARKER}Scene check failed: Image 'a' filepath 'C:/x'\n"
+    assert 'Image' in blender_failure.describe_blender_failure(code, text)
+    assert blender_failure.describe_blender_failure(code, 'no marker').startswith(f'Blender exited with code {code}')
