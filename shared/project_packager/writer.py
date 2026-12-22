@@ -88,9 +88,10 @@ def file_info(name: str, size: int, stored: bool) -> zipfile.ZipInfo:
 class _Pass:
     """One write of the archive; tracks progress, cancel and ratios."""
 
-    def __init__(self, zf: zipfile.ZipFile, root: str, total: int, stored: FrozenSet[str],
+    def __init__(self, zf: zipfile.ZipFile, result: ScanResult, stored: FrozenSet[str],
                  progress: Optional[Progress], cancel: Optional[threading.Event]):
-        self.zf, self.root, self.total, self.stored = zf, root, total, stored
+        self.zf, self.root, self.total, self.stored = zf, result.root, result.total_bytes, stored
+        self.root_id = result.root_id
         self.progress, self.cancel = progress, cancel
         self.done = 0
         self.sizes: List[Tuple[str, int, int]] = []  # (name, file_size, compress_size)
@@ -111,7 +112,8 @@ class _Pass:
                 self.done += len(chunk)
                 if self.progress is not None:
                     self.progress(self.done, self.total)
-            source_io.stream_file(self.root, src.relpath, (src.ino, src.dev, src.size, src.mtime_ns), feed)
+            source_io.stream_file(self.root, src.relpath, (src.ino, src.dev, src.size, src.mtime_ns), feed,
+                                  self.root_id)
         self.sizes.append((info.filename, info.file_size, info.compress_size))
         return manifest_mod.ManifestFile(path=member.name, size=src.size, sha256=digest.hexdigest())
 
@@ -151,7 +153,7 @@ def write_archive(handle, result: ScanResult, warnings: Sequence[str], stored: F
     """
     with zipfile.ZipFile(handle, 'w', compression=zipfile.ZIP_DEFLATED, allowZip64=True,
                          compresslevel=COMPRESS_LEVEL) as zf:
-        writer = _Pass(zf, result.root, result.total_bytes, stored, progress, cancel)
+        writer = _Pass(zf, result, stored, progress, cancel)
         files = []
         for member in plan_members(result):
             writer.check_cancel()
