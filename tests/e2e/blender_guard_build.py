@@ -25,7 +25,8 @@ work copy (``outside.png`` and ``lib.blend``, made here first):
 * ``import``: an Import OBJ node holding ``<outside>/x.obj``;
 * ``import_linked``: an Import OBJ node whose path comes from a String node;
 * ``file_output``: a File Output node with an outside folder (redirected);
-* ``file_output_slot``: a File Output node whose slot name climbs (``../../x``).
+* ``file_output_slot``: a File Output node whose slot name climbs (``../../x``);
+* the ``stamp_*`` and ``linked_*`` cases of ``blender_guard_stamp_scenes``.
 """
 
 import sys
@@ -33,31 +34,11 @@ from pathlib import Path
 
 import bpy
 
-ARGS = sys.argv[sys.argv.index("--") + 1:]
-WORK, OUTSIDE = Path(ARGS[0]), Path(ARGS[1])
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # Blender does not add the script's folder
+sys.dont_write_bytecode = True
 
-
-def reset():
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    scene = bpy.context.scene
-    scene.render.engine = "CYCLES"
-    scene.cycles.samples = 1
-    scene.cycles.use_denoising = False
-    scene.render.resolution_x = scene.render.resolution_y = 32
-    scene.render.resolution_percentage = 100
-    scene.frame_current = scene.frame_start = scene.frame_end = 1
-    bpy.ops.mesh.primitive_plane_add()
-    camera = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
-    scene.collection.objects.link(camera)
-    camera.location = (0, 0, 5)
-    scene.camera = camera
-    return scene
-
-
-def save(case):
-    folder = WORK / case
-    folder.mkdir(parents=True, exist_ok=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(folder / "scene.blend"), relative_remap=False)
+from blender_guard_common import OUTSIDE, WORK, file_output, relative_save, reset, save  # noqa: E402
+from blender_guard_stamp_scenes import build_stamp_scenes  # noqa: E402
 
 
 def image(path, name="Img"):
@@ -68,41 +49,12 @@ def image(path, name="Img"):
     return block
 
 
-def compositor(scene):
-    """The scene's compositor node tree (4.x ``node_tree``; 5.x a node group)."""
-    if bpy.app.version >= (5, 0, 0):
-        scene.compositing_node_group = bpy.data.node_groups.new("Comp", "CompositorNodeTree")
-        return scene.compositing_node_group
-    scene.use_nodes = True
-    return scene.node_tree
-
-
-def file_output(scene, folder, slot):
-    tree = compositor(scene)
-    node = tree.nodes.new("CompositorNodeOutputFile")
-    if hasattr(node, "base_path"):  # 4.x
-        node.base_path = folder
-        node.file_slots[0].path = slot
-    else:  # 5.x
-        node.directory = folder
-        node.file_name = slot
-        node.file_output_items.new("RGBA", "Image")
-    tree.links.new(tree.nodes.new("CompositorNodeRLayers").outputs["Image"], node.inputs[0])  # it must receive an image
-    return node
-
-
 def import_node(scene_path):
     tree = bpy.data.node_groups.new("Imp", "GeometryNodeTree")
     tree.use_fake_user = True
     node = tree.nodes.new("GeometryNodeImportOBJ")
     node.inputs["Path"].default_value = scene_path
     return tree, node
-
-
-def relative_save(path):
-    bpy.ops.wm.save_as_mainfile(filepath=str(path), relative_remap=False)
-    bpy.ops.file.make_paths_relative()
-    bpy.ops.wm.save_mainfile()
 
 
 def default_scene():
@@ -217,6 +169,8 @@ def build():
     scene = reset()
     file_output(scene, "//renders/", "../../escape")
     save("file_output_slot")
+
+    build_stamp_scenes()
 
 
 build()
