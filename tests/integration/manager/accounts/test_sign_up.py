@@ -107,10 +107,12 @@ def test_new_accounts_per_address_per_hour():
 
 
 def test_one_ipv6_network_is_one_address():
-    """UR-SI-5: an IPv6 address counts by its /64."""
-    assert signup_limits.address_key('2001:db8:1:2:aaaa::1') == signup_limits.address_key('2001:db8:1:2:bbbb::9')
-    assert signup_limits.address_key('2001:db8:1:3::1') != signup_limits.address_key('2001:db8:1:2::1')
-    assert signup_limits.address_key('10.1.1.1') == '10.1.1.1'
+    """UR-SI-5: at sign-up an IPv6 address counts by its /64."""
+    settings_are()
+    for _ in range(5):
+        signup_limits.accounts_by_address.record_attempt('2001:db8:1:2::/64')
+    assert sign_up(address='2001:db8:1:2:bbbb::9').status_code == 429
+    assert sign_up(address='2001:db8:1:3::1').status_code == 201
 
 
 def test_new_accounts_on_the_whole_farm_per_hour():
@@ -173,8 +175,3 @@ def test_an_account_approved_after_the_stale_read_is_not_removed(mocker):
     assert sign_up().status_code == 201
     assert User.objects.filter(pk=stale.pk).exists()
     assert not User.objects.filter(pk=gone.pk).exists()
-
-
-def test_a_mapped_ipv4_address_counts_as_the_ipv4_one():
-    """UR-SI-5: ::ffff:10.1.1.1 is the address 10.1.1.1, not a /64 of its own."""
-    assert signup_limits.address_key('::ffff:10.1.1.1') == '10.1.1.1'

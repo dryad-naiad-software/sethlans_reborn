@@ -4,12 +4,14 @@
 """
 The failure limit and the result cache of the worker page password check (setup-rebuild FR-SEC-8).
 
-``FailureLimit``: at most ``limit`` failed attempts per client address in a
+``FailureLimit``: at most ``limit`` failed attempts per client key in a
 sliding ``window`` (10 in 60 s). ``begin`` counts an attempt as a failure up
 front, before any hashing, so parallel guesses are all counted; ``forgive``
 takes back one counted attempt when the password turned out right (or when
-no check ran). One lock; stale addresses are dropped as they are met and in
-a sweep when many addresses are held.
+no check ran). One lock. The table is ordered by each key's last counted
+attempt: a call drops the expired entries at the old end only (never a scan of
+the whole table), and at most ``max_keys`` keys are held, the oldest going first
+(issue #336).
 
 ``ResultCache``: one entry ``(hash_str, digest, expires)``: ``hash_str`` is
 the stored ``ui_password_hash`` the entry was made against, ``digest`` a
@@ -27,20 +29,22 @@ import hmac
 import secrets
 import threading
 import time
-from typing import Callable, Deque, Dict, Optional, Tuple
+from typing import Callable, Deque, Optional, Tuple
 
-SWEEP_ABOVE = 1024
+MAX_KEYS = 4096
 
 
 class FailureLimit:
-    """Failed attempts per client address in a sliding window."""
+    """Failed attempts per client key in a sliding window."""
 
-    def __init__(self, limit: int = 10, window: float = 60.0, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, limit: int = 10, window: float = 60.0, clock: Callable[[], float] = time.monotonic,
+                 max_keys: int = MAX_KEYS):
         self._limit = limit
         self._window = window
         self._clock = clock
+        self._max_keys = max_keys
         self._lock = threading.Lock()
-        self._attempts: Dict[str, Deque[float]] = {}
+        self._attempts: "collections.OrderedDict[str, Deque[float]]" = collections.OrderedDict()
 
     def _prune(self, client: str, now: float) -> Deque[float]:
         """The live attempts of ``client``; caller holds ``_lock``."""
@@ -53,20 +57,27 @@ class FailureLimit:
             del self._attempts[client]
         return stamps
 
-    def _sweep(self, now: float) -> None:
-        for client in list(self._attempts):
-            self._prune(client, now)
+    def _drop_expired(self, now: float) -> None:
+        """Drop expired entries from the old end, up to the first live one; caller holds ``_lock``."""
+        while self._attempts:
+            stamps = next(iter(self._attempts.values()))
+            if stamps[-1] > now - self._window:
+                return
+            self._attempts.popitem(last=False)
 
     def begin(self, client: str) -> Optional[float]:
         """Count one attempt as a failure and return its stamp; ``None`` (count nothing) when at the limit."""
         with self._lock:
             now = self._clock()
-            if len(self._attempts) > SWEEP_ABOVE:
-                self._sweep(now)
+            self._drop_expired(now)
             stamps = self._prune(client, now)
             if len(stamps) >= self._limit:
                 return None
-            self._attempts.setdefault(client, stamps).append(now)
+            if client not in self._attempts and len(self._attempts) >= self._max_keys:
+                self._attempts.popitem(last=False)
+            stamps.append(now)
+            self._attempts[client] = stamps
+            self._attempts.move_to_end(client)
             return now
 
     def forgive(self, client: str, stamp: float) -> None:
