@@ -79,3 +79,14 @@ def test_memory_error_exits_3_and_prints_nothing(monkeypatch):
     monkeypatch.setattr(sys, 'stdout', out)
     child.main(exit_now=exits.append)
     assert (exits, out.getvalue()) == ([child.EXIT_OUT_OF_MEMORY], '')
+
+
+@pytest.mark.parametrize('error', [ValueError, RecursionError])
+def test_ur_ow_7_a_stray_error_gives_a_fixed_sentence(monkeypatch, error):
+    """UR-OW-7: a text the reader did not write (it may hold a manager path) never reaches the reply."""
+    def fail(*_args, **_kwargs):
+        raise error(r"C:\Users\made.up.user\scenes\a.blend")
+
+    monkeypatch.setattr(child, 'read_scene', fail)
+    code, reply = _run({'path': 'x', 'kind': 'blend', 'blend_path': 'x'})
+    assert (code, reply) == (child.EXIT_FAILED, {'error': f'unexpected reader error ({error.__name__})'})

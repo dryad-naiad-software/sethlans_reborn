@@ -31,7 +31,7 @@ from .constants_video import (
 )
 # The runner lives in its own module; these names stay importable from here.
 from .video_ffmpeg_run import (  # noqa: F401 -- re-exported
-    STALL_MESSAGE, STALL_SECONDS, STDERR_KEEP, FFmpegStopped, run_ffmpeg, run_ffmpeg_output, stop_all, stopping,
+    STALL_MESSAGE, STALL_SECONDS, FFmpegStopped, failure_text, run_ffmpeg, run_ffmpeg_output, stop_all, stopping,
 )
 
 RATE_NUM_MAX, RATE_DEN_MAX = 1_000_000, 1_001

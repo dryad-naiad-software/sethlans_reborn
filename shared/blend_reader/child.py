@@ -58,17 +58,21 @@ ADDRESS_LIMIT_FAILED = "the reader's memory limit could not be set"
 OOM_FIRST_FAILED = "the reader's out-of-memory priority could not be set"
 
 
+class BadRequest(ValueError):
+    """A request this module refuses; its text is ours and holds no path."""
+
+
 def parse_request(raw: bytes) -> dict:
-    """The checked request; ``ValueError`` names what is wrong."""
+    """The checked request; ``BadRequest`` names what is wrong."""
     if len(raw) > MAX_REQUEST:
-        raise ValueError("bad request: too long")
+        raise BadRequest("bad request: too long")
     request = json.loads(raw)
     if not isinstance(request, dict) or not _REQUIRED <= request.keys() <= _REQUIRED | _OPTIONAL:
-        raise ValueError("bad request: wrong keys")
+        raise BadRequest("bad request: wrong keys")
     if request['kind'] not in KINDS or not all(isinstance(request[key], str) for key in _REQUIRED):
-        raise ValueError("bad request: wrong values")
+        raise BadRequest("bad request: wrong values")
     if not isinstance(request.get('project_version'), (str, type(None))):
-        raise ValueError("bad request: wrong project_version")
+        raise BadRequest("bad request: wrong project_version")
     return request
 
 
@@ -101,9 +105,9 @@ def run(stdin, stdout, limits: ReaderLimits = ReaderLimits(),
         raise
     except OSError as exc:  # its text holds the manager's path; the reason alone is enough
         reply, code = error_reply(exc.strerror or type(exc).__name__), EXIT_FAILED
-    except (BlendReadError, ArchiveError, ValueError, RecursionError) as exc:
+    except (BlendReadError, ArchiveError, BadRequest) as exc:  # texts we wrote
         reply, code = error_reply(str(exc)), EXIT_FAILED
-    except Exception as exc:  # never an exception out of the reader (SC-RD-4)
+    except Exception as exc:  # never an exception out of the reader (SC-RD-4); its text may hold a path (UR-OW-7)
         reply, code = error_reply(f"unexpected reader error ({type(exc).__name__})"), EXIT_FAILED
     stdout.write(json.dumps(reply))
     stdout.flush()
