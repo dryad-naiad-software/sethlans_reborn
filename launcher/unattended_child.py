@@ -22,8 +22,8 @@ Accepted: if the launcher itself is killed hard (no handler runs), the
 child and its worker command are left to end on their own bounds.
 
 The result is the child's last stdout line, checked against its exit
-code (:func:`parsed`); otherwise the reason is the last ``[ERROR]`` line
-of the start log, and the run is exit 2.
+code (:func:`parsed`); otherwise the reason is the child's reason file
+(``components.failure_reason``), and the run is exit 2.
 """
 from __future__ import annotations
 
@@ -152,7 +152,7 @@ def parsed(stdout: bytes, code: Optional[int]) -> Optional[Outcome]:
 
 
 def parse_child(stdout: bytes, code: int, start_log: Path) -> Outcome:
-    """:func:`parsed`, else exit 2 with the start log's reason."""
+    """:func:`parsed`, else exit 2 with the child's failure reason."""
     outcome = parsed(stdout, code)
     if outcome is not None:
         return outcome

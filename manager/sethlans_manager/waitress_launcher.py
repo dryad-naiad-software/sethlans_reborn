@@ -45,6 +45,7 @@ import waitress
 
 from sethlans_manager.waitress_body_limits import limit_request_bodies
 from sethlans_manager.waitress_config import get_waitress_tuning
+from shared.start_failure import report
 
 logger = logging.getLogger(__name__)
 
@@ -68,10 +69,7 @@ def _listener_thread_main(server, label: str) -> None:
     try:
         server.run()
     except Exception as exc:  # pragma: no cover - defensive
-        print(
-            f"[ERROR] Waitress {label} listener crashed: {exc}",
-            file=sys.stderr,
-        )
+        report(f"Waitress {label} listener crashed: {exc}")
         _shutdown_event.set()
 
 

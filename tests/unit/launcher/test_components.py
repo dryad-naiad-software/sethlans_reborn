@@ -5,14 +5,15 @@
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from launcher import components, setup_state
-from shared import owner_only_acl
+from launcher import components
+from shared import owner_only_acl, start_failure
 
 LOG = ("logs", "manager-start.log")
 
@@ -40,7 +41,10 @@ def test_every_child_gets_child_env_with_its_own_extra(mocker, tmp_path, start, 
 
     start(tmp_path)
 
-    env.assert_called_once_with(extra)
+    passed = dict(env.call_args.args[0])
+    passed.pop(start_failure.REASON_FILE_ENV, None)  # #359, tested below
+    env.assert_called_once()
+    assert passed == extra
     assert popen.call_args.kwargs["env"] == {"FROM_CHILD_ENV": "1"}
     assert popen.call_args.args[0] == [sys.executable, str(tmp_path / "run_x.py"), *args]
 
@@ -66,19 +70,41 @@ def test_manager_stderr_is_a_new_owner_only_file_not_a_pipe(mocker, tmp_path):
 
 
 @pytest.mark.parametrize("content, expected", [
-    pytest.param("[ERROR] one\nnoise\n  [ERROR] two  \n", "two", id="last-error-line-wins"),
-    pytest.param("[ERROR] bad\x1b[31m\tcolour\r\n", "bad [31m colour", id="control-chars-become-spaces"),
-    pytest.param("[ERROR] " + "y" * 900 + "\n", "y" * setup_state.MAX_REASON_CHARS, id="capped"),
-    pytest.param("[1] [ERROR] log line\nTraceback\n", "The manager stopped with exit code 11", id="no-error-line"),
-    pytest.param(None, "The manager stopped with exit code 11", id="no-file"),
+    pytest.param({"reason": "database error: x"}, "database error: x", id="reported"),
+    pytest.param({"reason": "bad\x1b[31m\tcolour\n[ERROR] two"}, "bad [31m colour [ERROR] two", id="one-clean-line"),
+    pytest.param({"reason": "   "}, None, id="blank"),
+    pytest.param({"reason": 7}, None, id="not-text"),
+    pytest.param(["reason"], None, id="not-an-object"),
+    pytest.param(b'{"reason": "cut', None, id="garbled"),
+    pytest.param(b'{"reason": "' + b"y" * start_failure.MAX_BYTES + b'"}', None, id="too-big"),
+    pytest.param(None, None, id="no-file"),
 ])
-def test_failure_reason(tmp_path, content, expected):
-    """FR-LN-6: the reason is the last ``[ERROR]`` line, one line, capped (it is
-    shown on the unauthenticated setup health page), else the exit code."""
-    path = tmp_path / "manager-start.log"
+def test_failure_reason_comes_from_the_reason_file_only(tmp_path, content, expected):
+    """#359, FR-LN-6: the reason is what the child wrote in its reason file, as one clean line;
+    anything else is the exit code. An ``[ERROR]`` line in the start log is never the reason."""
+    log = tmp_path / "manager-start.log"
+    log.write_bytes(b"[ERROR] forged by a logged value\n")
     if content is not None:
-        path.write_bytes(content.encode("utf-8"))
-    assert components.failure_reason(path, 11) == expected
+        data = content if isinstance(content, bytes) else json.dumps(content).encode()
+        components.reason_path(log).write_bytes(data)
+
+    assert components.failure_reason(log, 11) == (expected or "The manager stopped with exit code 11")
+
+
+def test_each_start_drops_the_old_reason_and_names_the_file_to_the_child(mocker, tmp_path):
+    """#359: an earlier start's reason never explains a later failure, and the child is told
+    which file to write."""
+    log = tmp_path.joinpath(*LOG)
+    reason = components.reason_path(log)
+    reason.parent.mkdir()
+    reason.write_bytes(b'{"reason": "an earlier start"}')
+    mocker.patch.object(components, "find_component_exe", return_value=tmp_path / "run_manager.py")
+    popen = mocker.patch.object(components.subprocess, "Popen")
+
+    components.start_manager(log)
+
+    assert not reason.exists()
+    assert popen.call_args.kwargs["env"][start_failure.REASON_FILE_ENV] == str(reason)
 
 
 def test_tray_keeps_the_launcher_console_others_discard_output(mocker, tmp_path):

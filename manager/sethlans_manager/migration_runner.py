@@ -40,6 +40,7 @@ import sys
 
 from sethlans_manager.error_text import short_error, short_stderr
 from shared.manager_exit_codes import EXIT_FIRST_START_FAILED
+from shared.start_failure import report
 
 logger = logging.getLogger(__name__)
 
@@ -80,10 +81,7 @@ def run_migrations_subprocess(manage_py: str) -> None:
         _forward_stderr(_run_child([sys.executable, manage_py, "migrate"]))
         print("--- Migrations applied successfully. ---")
     except subprocess.CalledProcessError as e:
-        print(
-            f"\n[ERROR] Database migration failed: {_child_failure_reason(e)}",
-            file=sys.stderr,
-        )
+        report(f"Database migration failed: {_child_failure_reason(e)}")
         sys.exit(EXIT_FIRST_START_FAILED)
 
 
@@ -118,10 +116,7 @@ def run_migrations_inprocess() -> None:
     except Exception as exc:
         reason = short_error(exc)
         logger.error("Database migration failed: %s", reason)
-        print(
-            f"\n[ERROR] Database migration failed: {reason}",
-            file=sys.stderr,
-        )
+        report(f"Database migration failed: {reason}")
         sys.exit(EXIT_FIRST_START_FAILED)
 
 

@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 
 from launcher import child_env
+from shared import start_failure
 
 SECRETS = {
     "SETHLANS_SETUP_ADMIN_PASSWORD": "pw",
@@ -103,3 +104,11 @@ def test_the_proxy_secret_reaches_the_manager_and_caddy_but_no_other_child(monke
     mocker.patch.object(process, "_attach_to_windows_job")
     process.spawn(tmp_path / "caddy", tmp_path / "Caddyfile", env={"A": "1"})
     assert caddy_popen.call_args.kwargs["env"][proxy_trust.SECRET_ENV] == "per-start"
+
+
+def test_an_inherited_start_reason_file_is_scrubbed(monkeypatch, settings_dir):
+    """#359: only the launcher names a child's reason file; one from the launcher's own environment
+    never reaches a child."""
+    monkeypatch.setenv(start_failure.REASON_FILE_ENV, "elsewhere.json")
+
+    assert start_failure.REASON_FILE_ENV not in child_env.child_env()
