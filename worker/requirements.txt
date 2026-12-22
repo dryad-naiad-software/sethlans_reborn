@@ -1,13 +1,13 @@
 beautifulsoup4==4.13.4
-certifi==2025.7.14
+certifi==2026.11.20
 charset-normalizer==3.4.2
 colorama==0.4.6
 cryptography>=44.0.0
 idna==3.10
 psutil==7.0.0
-requests==2.32.4
+requests==2.34.2
 soupsieve==2.7
 tqdm==4.67.1
 typing_extensions==4.14.1
-urllib3==2.5.0
+urllib3==2.8.1
 waitress==3.0.2

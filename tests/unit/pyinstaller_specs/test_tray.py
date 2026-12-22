@@ -15,6 +15,9 @@ Locks in the fixes for:
   ``ERROR: Hidden import 'requests' not found`` and the resulting tray
   bundle ``ModuleNotFoundError``s at first poll.
 
+* Issue #323 — the build venv takes the same ``certifi`` as the manager
+  and worker, so the bundled CA list cannot drift.
+
 * Issue #91 — the tray bundle must not ship PySide6's ``libqtiff``
   image-format plugin. It hard-depends on ``libtiff.so.5`` but
   Ubuntu 22.04+ / Debian 12+ / Fedora 36+ ship ``libtiff.so.6``,
@@ -36,8 +39,9 @@ class TestBuildRequirementsTrayDeps:
     @pytest.mark.parametrize(
         "package, version",
         [
-            ("requests", "2.32.4"),
-            ("urllib3", "2.5.0"),
+            ("certifi", "2026.11.20"),
+            ("requests", "2.34.2"),
+            ("urllib3", "2.8.1"),
             ("psutil", "7.0.0"),
         ],
     )

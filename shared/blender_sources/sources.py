@@ -25,7 +25,7 @@ a byte of its body is read, so the callers' byte caps count the bytes that
 reach memory or disk (a small gzip body can unpack to gigabytes).
 ``get_checked`` follows redirects itself, one request at a time
 (:func:`send_without_redirects`, which the worker's manager step uses too),
-and closes each 3xx unread: requests 2.32.4 reads and decodes the whole body
+and closes each 3xx unread: requests 2.34.2 reads and decodes the whole body
 of every 3xx it sees, even with ``stream=True`` and ``allow_redirects=False``
 (``Session.send`` builds ``Response.next`` through ``resolve_redirects``,
 which reads ``resp.content``), so ``Session.get`` is not used at all.
