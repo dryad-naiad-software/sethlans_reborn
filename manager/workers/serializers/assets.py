@@ -15,8 +15,9 @@ from ..constants_scene import (
 )
 from ..models import Asset, Project
 from ..ownership import OwnedRelatedField
-from ..services.project_delete import remove_scene_folder
+from ..services import scene_limit
 from ..services.scene_info import upload as scene_upload
+from .asset_scene_insert import insert_scene_asset
 from .name_checks import check_name_free, raise_if_name_taken
 from .projects import ProjectSerializer
 from .renderer_checks import check_immutable_and_consistent, resolve_source_strategy
@@ -28,7 +29,6 @@ MAX_BLEND_FILE_SIZE = MAX_SCENE_FILE_SIZE
 # so DRF must hand them the raw value.
 _UNTRIMMED = {'trim_whitespace': False}
 
-PROJECT_GONE = "The project no longer exists."
 OTHER_OWNER = "Cannot move an asset to a project of another owner."
 
 # SC-AS-2: every scene column is read-only; ``blend_path`` is written only on create.
@@ -119,6 +119,7 @@ class AssetSerializer(serializers.ModelSerializer):
         uploaded = attrs.get('blend_file')
         blend_path = attrs.pop('blend_path', '')
         if self.instance is None and uploaded:
+            scene_limit.check_size(self.context['request'].user, uploaded.size)  # UR-DO-6, before the read
             attrs['_scene'] = self._scene_choice(uploaded, blend_path)
         elif blend_path:
             raise serializers.ValidationError({'blend_path': [NOT_A_CANDIDATE]})
@@ -158,7 +159,8 @@ class AssetSerializer(serializers.ModelSerializer):
                     uploaded, uploaded.scene_kind, path, candidates, blend_path, validated_data['project']))
         source_type = validated_data.get('source_type', AssetSourceType.BLEND_FILE)
         strategy = resolve_source_strategy(source_type)
-        # Blender: no transaction, so a scene upload holds no lock (FR-PM-8).
+        if uploaded:  # a scene file: stored first, then one short transaction (UR-DO-6)
+            return insert_scene_asset(self.context['request'].user, validated_data, strategy)
         with strategy.locked_write(validated_data['project']):
             asset = self._insert(validated_data)
             strategy.after_asset_create(asset)
@@ -176,45 +178,21 @@ class AssetSerializer(serializers.ModelSerializer):
                 project=validated_data.get('project', instance.project),
                 name=validated_data.get('name', instance.name)).exclude(pk=instance.pk))
 
-    def _create_row(self, validated_data):
-        """The row insert, built as ``ModelSerializer.create`` does.
+    def _insert(self, validated_data):
+        """The row insert of an asset with no scene file (a shared project); a lost race on the name is 400 (UR-OW-5).
 
-        Inside a caller's transaction it runs in a savepoint, so a failed insert leaves that
-        transaction usable; in autocommit no transaction is opened (FR-PM-8: a scene upload
-        holds no write lock). A failed insert removes the scene file the save already stored.
+        A scene file goes through ``insert_scene_asset`` (UR-DO-6). The save runs in a savepoint, so a
+        failed insert leaves the caller's transaction usable.
         """
         asset = Asset(**validated_data)
         try:
-            if transaction.get_connection().in_atomic_block:
-                with transaction.atomic():
-                    asset.save(force_insert=True)
-            else:
+            with transaction.atomic():
                 asset.save(force_insert=True)
-        except IntegrityError:
-            if asset.blend_file:
-                asset.blend_file.delete(save=False)
+        except IntegrityError as exc:
+            raise_if_name_taken(exc, Asset, Asset.objects.filter(
+                project=validated_data['project'], name=validated_data['name']))
             raise
         return asset
-
-    def _insert(self, validated_data):
-        """The row insert; a project deleted during the scene read gives 400, its scene folder removed (C23-3).
-
-        The file was stored (``FileField.pre_save``) before the insert failed,
-        recreating ``SCENE_ROOT/<project>`` after the delete removed it. A
-        Blender upload runs in autocommit (FR-PM-8), so the foreign key fails
-        on the INSERT itself and the connection stays usable.
-        """
-        project = validated_data['project']
-        try:
-            return self._create_row(validated_data)
-        except IntegrityError as exc:
-            if Project.objects.filter(pk=project.pk).exists():
-                # The project is there: a lost race on the name is the taken-name 400 (UR-OW-5).
-                raise_if_name_taken(exc, Asset, Asset.objects.filter(project=project, name=validated_data['name']))
-            if not validated_data.get('blend_file'):
-                raise
-        remove_scene_folder(project.pk)
-        raise serializers.ValidationError({'project': [PROJECT_GONE]})
 
 
 class JobAssetSerializer(serializers.ModelSerializer):

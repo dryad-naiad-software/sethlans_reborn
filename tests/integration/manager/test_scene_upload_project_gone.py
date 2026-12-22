@@ -13,7 +13,7 @@ import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from workers.models import Asset, Project
-from workers.serializers.assets import PROJECT_GONE
+from workers.services.scene_limit import PROJECT_GONE
 from workers.services.scene_info import runner, upload
 
 from .scene_helpers import ASSETS_URL, STUB_BLEND, files_under

@@ -14,7 +14,6 @@ import threading
 
 import pytest
 from django.db import connection, connections
-from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test.utils import CaptureQueriesContext
 
 from tests.row_lock_sql import captured_sql
@@ -225,15 +224,11 @@ class TestLockIsTheFirstStatement:
         assert not [q for q in ctx.captured_queries if LOCK_MARK in q['sql']]
 
     @pytest.mark.django_db(transaction=True)  # autocommit, as the server runs; a test transaction would show a savepoint
-    @pytest.mark.parametrize('write', ['asset_create', 'job_create', 'project_update'])
+    @pytest.mark.parametrize('write', ['job_create', 'project_update'])
     def test_blender_creates_open_no_transaction(self, admin_client, project, write):
-        """FR-PM-8: a .blend upload must not hold the SQLite write lock during the file write."""
+        """FR-PM-8: a Blender job or project write opens no transaction (a scene upload's one short one is UR-DO-6)."""
         blend = Asset.objects.create(name='BlendTx', project=project, blend_file=b'BLENDER-v300')
         requests = {
-            'asset_create': lambda: admin_client.post('/api/assets/', {
-                'name': 'BlendUpload', 'project': str(project.pk),
-                'blend_file': SimpleUploadedFile('scene.blend', b'BLENDER-v300' + b'0' * 64),
-            }, format='multipart'),
             'job_create': lambda: admin_client.post(JOBS, {'name': 'BlendTxJob', 'asset_id': blend.pk,
                                                            'output_file_pattern': '//r/b.png'}, format='json'),
             'project_update': lambda: admin_client.patch(f'/api/projects/{project.pk}/', {'name': 'TxRenamed'},

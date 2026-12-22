@@ -7,7 +7,7 @@ from functools import partial
 
 from django.db import transaction
 from ..ownership import OwnedFilterBackend, OwnedQuerysetMixin
-from drf_spectacular.utils import extend_schema, extend_schema_view
+from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view
 from rest_framework import viewsets
 from rest_framework.parsers import FileUploadParser, MultiPartParser
 
@@ -39,7 +39,13 @@ def remove_deleted_scene(name):
 @extend_schema_view(
     list=extend_schema(tags=['Management UI']),
     retrieve=extend_schema(tags=['Management UI']),
-    create=extend_schema(tags=['Management UI']),
+    create=extend_schema(tags=['Management UI'], responses={
+        201: AssetSerializer,
+        400: OpenApiResponse(description='A bad body, or {"code": "scene_limit", "detail": ...} when the scenes '
+                                         'of the caller would pass the limit (UR-DO-6; admins are exempt).'),
+        403: OpenApiResponse(description='{"code": "account_inactive"}: the caller is no longer an active person '
+                                         'when the scene is stored (UR-DO-6).'),
+    }),
     update=extend_schema(tags=['Management UI']),
     partial_update=extend_schema(tags=['Management UI']),
     destroy=extend_schema(tags=['Management UI']),

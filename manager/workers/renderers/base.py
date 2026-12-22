@@ -125,8 +125,8 @@ class RendererStrategy(ABC):
 
         Renderers that lock open ``transaction.atomic()`` and run
         ``lock_for_write`` first, yielding the locked row.  The default
-        opens no transaction and yields ``None``, so such a write (Blender:
-        a ``.blend`` upload) takes no new transaction or lock (FR-PM-8).
+        opens no transaction and yields ``None`` (Blender: a ``.blend`` upload's own
+        one short transaction, ``insert_scene_asset``, wraps it; UR-DO-6).
         """
         return nullcontext(None)
 
