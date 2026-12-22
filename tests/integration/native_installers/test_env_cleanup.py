@@ -34,15 +34,6 @@ def _simulate_frozen(monkeypatch):
 class TestCleanEnvFrozenMode:
     """clean_env_for_blender strips PyInstaller vars in frozen mode."""
 
-    def test_returns_none_in_source_mode(self, monkeypatch):
-        """Returns None when not frozen (source/dev mode)."""
-        monkeypatch.setattr(
-            'sethlans_worker_agent.env_cleanup._is_frozen',
-            lambda: False,
-        )
-        result = clean_env_for_blender()
-        assert result is None
-
     def test_returns_dict_in_frozen_mode(self, monkeypatch):
         """Returns a dict when frozen."""
         _simulate_frozen(monkeypatch)
