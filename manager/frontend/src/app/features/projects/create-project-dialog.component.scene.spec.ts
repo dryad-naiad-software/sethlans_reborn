@@ -93,9 +93,12 @@ describe('CreateProjectDialogComponent scene read (SC-FM-1)', () => {
   });
 
   it('says what Pack Resources leaves out (#438)', () => {
-    expect(page()).toContain('Pack Linked Libraries, with their own files packed inside them first');
-    expect(page()).toContain('Movies, image and VDB sequences,');
-    expect(page()).toContain('simulation caches on disk cannot be packed: upload a .zip');
+    expect(page()).toContain('File > External Data > Pack Resources');
+    expect(page()).toContain('Linked libraries, movies, image and VDB sequences,');
+    expect(page()).toContain('cannot be packed: upload a .zip with the .blend and those files');
+    expect(page()).not.toContain('Pack Linked Libraries');
+    expect(page()).toContain('File > External Data > Make Paths Relative');
+    expect(page()).toContain('Letter case in file names must match.');
   });
 
   it('shows "Reading the scene…" once the upload reaches 100 %', () => {

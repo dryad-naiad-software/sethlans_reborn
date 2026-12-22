@@ -24,11 +24,10 @@ import { SceneReadPanelComponent, sceneCallErrorText } from './scene-read-panel.
 
 /** U1: how to pack a scene so the workers find every file. */
 export const PACKING_RULES =
-  'Upload a .blend with its files packed (File > External Data > Pack Resources; linked libraries also need ' +
-  'Pack Linked Libraries, with their own files packed inside them first). Movies, image and VDB sequences, ' +
-  'Alembic and USD caches and simulation caches on disk cannot be packed: upload a .zip with the .blend and ' +
-  'those files in its folder or below it, with relative paths (File > External Data > Make Paths Relative). ' +
-  'Letter case in file names must match.';
+  'Upload a .blend with its files packed (File > External Data > Pack Resources). Linked libraries, movies, ' +
+  'image and VDB sequences, Alembic and USD caches and simulation caches on disk cannot be packed: upload a ' +
+  '.zip with the .blend and those files in its folder or below it, with relative paths ' +
+  '(File > External Data > Make Paths Relative). Letter case in file names must match.';
 
 const SCENE_EXTENSIONS = ['.blend', '.zip'];
 
