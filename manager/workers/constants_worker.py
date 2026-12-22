@@ -51,6 +51,7 @@ class NotificationKind(models.TextChoices):
     WORKER_ONLINE = 'worker_online', 'Worker is back online'
     WORKER_PENDING = 'worker_pending', 'Worker waiting for approval'
     WORKER_RENAMED = 'worker_renamed', 'Worker renamed itself'
+    USER_PENDING = 'user_pending', 'Account waiting for approval'
 
 
 # The take-back messages of Disable and Remove (WM-ADM-3, WM-ADM-4).

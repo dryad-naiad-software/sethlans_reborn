@@ -21,6 +21,7 @@ from .account_projects import move_projects
 from .accounts import ensure_account
 from .row_locks import lock_own_rows
 from .sign_up import TAKEN_TEXT, username_taken
+from .user_alerts import clear_signup_alerts
 
 PENDING_TEXT = "This account is waiting for approval. Approve or reject it first."
 NOT_PENDING_TEXT = "This account is not waiting for approval."
@@ -104,6 +105,7 @@ def approve_user(acting, pk):
                 approval=AccountApproval.APPROVED, approved_at=timezone.now(), approved_by=acting)
             user.is_active = True
             user.save(update_fields=['is_active'])
+            clear_signup_alerts([user.pk])
     return user
 
 
@@ -113,6 +115,7 @@ def reject_user(acting, pk) -> None:
         locked = lock_accounts(acting, pk)
         if _account_of(locked.target).approval != AccountApproval.PENDING:
             raise Refusal(409, 'not_pending', NOT_PENDING_TEXT)
+        clear_signup_alerts([locked.target.pk])
         locked.target.delete()
 
 
@@ -145,6 +148,7 @@ def delete_user(acting, pk) -> int:
         refuse_loss(locked)
         moved = move_projects(locked.target, acting)
         _clear_worker_marks(pk)
+        clear_signup_alerts([pk])
         try:
             locked.target.delete()
         except ProtectedError:

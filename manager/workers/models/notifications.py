@@ -9,6 +9,7 @@ Written by the worker watch, the heartbeat and enrollment; read through
 The caps and the pruning belong to the watch, the single pruning writer.
 """
 
+from django.conf import settings
 from django.db import models
 
 from ..constants_worker import NotificationKind
@@ -23,6 +24,10 @@ class Notification(models.Model):
         help_text="Fixed text with the worker's name; kept for email later.",
     )
     worker_name = models.CharField(max_length=63, blank=True, default='')
+    user_name = models.CharField(
+        max_length=150, blank=True, default='',
+        help_text="The username of a user_pending alert; copied so it survives a delete (UR-WEB-5).",
+    )
     previous_name = models.CharField(
         max_length=63, null=True, blank=True,
         help_text="The old name, for a worker_renamed alert.",
@@ -33,6 +38,9 @@ class Notification(models.Model):
     )
     worker = models.ForeignKey(
         Worker, null=True, blank=True, on_delete=models.SET_NULL, related_name='notifications',
+    )
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='+',
     )
     created_at = models.DateTimeField(auto_now_add=True)
     acknowledged_at = models.DateTimeField(null=True, blank=True, db_index=True)
