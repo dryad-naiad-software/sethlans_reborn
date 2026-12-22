@@ -34,12 +34,19 @@ import pytest
 import waitress
 from waitress import wasyncore
 
+from sethlans_manager import upload_auth
 from sethlans_manager.body_limits import SMALL_BODY_LIMIT
 from sethlans_manager.waitress_body_limits import limit_request_bodies
 
 LARGE = 1024 * 1024  # above the small limit, below the test ceiling
 CEILING = 2 * 1024 * 1024  # the server's max_request_body_size here
 EXPECT = 'Expect: 100-continue\r\n'
+
+
+@pytest.fixture(autouse=True)
+def _any_sender(monkeypatch):
+    """These tests are about sizes: no credential check (``test_upload_auth.py``, #270)."""
+    monkeypatch.setattr(upload_auth, 'check_on_network_thread', lambda path, headers: None)
 
 
 class _Recorder:

@@ -21,6 +21,11 @@ request line and headers are parsed:
   received body passes the path's limit, so it reads at most about
   the small limit.
 
+A body above the small limit (or a chunked one) on a path with a larger
+limit is also read only for a sender with credentials the path takes
+(``upload_auth``, issue #270): everyone else gets 401 or 403 from the
+headers, with no ``100 Continue``.
+
 The server's ``max_request_body_size`` (``waitress_config``) stays the
 ceiling for upload paths. Path classes come from :mod:`body_limits`.
 
@@ -39,7 +44,7 @@ from waitress.parser import HTTPRequestParser
 from waitress.server import BaseWSGIServer
 from waitress.utilities import RequestEntityTooLarge
 
-from sethlans_manager import body_limits
+from sethlans_manager import body_limits, upload_auth
 from sethlans_manager.body_limits import body_limit_for_path, SMALL_BODY_LIMIT
 
 # Fed to the parser at start: a Content-Length above the small limit
@@ -104,6 +109,11 @@ class _PathLimitedParser(HTTPRequestParser):
     """Request parser that applies the path's body limit."""
 
     allow_uploads = True
+    channel = None
+
+    def credential_refusal(self):
+        """The error for a sender who may not send a large body here, or ``None``."""
+        return upload_auth.check_on_network_thread(self.path, self.headers)
 
     def parse_header(self, header_plus):
         super().parse_header(header_plus)
@@ -114,6 +124,29 @@ class _PathLimitedParser(HTTPRequestParser):
             accepted = min(SMALL_BODY_LIMIT, ceiling)
         if accepted < ceiling:
             self.adj = _BodyLimitAdjustments(self.adj, _waitress_limit(accepted))
+        self._gate_large_body(accepted)
+
+    def _gate_large_body(self, accepted: int) -> None:
+        """Refuse a large body from a sender without credentials (issue #270).
+
+        Small bodies and small-limit paths are not looked at. A
+        ``Content-Length`` above *accepted* is left to the 413.
+        """
+        large = self.chunked or SMALL_BODY_LIMIT < self.content_length <= accepted
+        if accepted <= SMALL_BODY_LIMIT or not large:
+            return
+        if self.channel is not None and self.channel.upload_refused:
+            # A pipelined request behind a refused one is never run: no lookup.
+            error = upload_auth.Unauthorized("The connection is closing.")
+        else:
+            error = self.credential_refusal()
+        if error is not None:
+            if self.channel is not None:
+                self.channel.upload_refused = True
+            self.error = error
+            self.completed = True
+            # Else Waitress sends 100 Continue and reads the body after all.
+            self.expect_continue = False
 
 
 class _SmallOnlyParser(_PathLimitedParser):
@@ -124,6 +157,17 @@ class _SmallOnlyParser(_PathLimitedParser):
 
 class PathLimitedChannel(HTTPChannel):
     parser_class = _PathLimitedParser
+    upload_refused = False
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Waitress calls ``self.parser_class(adj)``: each parser knows its connection.
+        self.parser_class = self._new_parser
+
+    def _new_parser(self, adj):
+        parser = type(self).parser_class(adj)
+        parser.channel = self
+        return parser
 
 
 class SmallBodyChannel(HTTPChannel):
@@ -148,6 +192,8 @@ def _check_internals(server) -> None:
 
 def _refused(channel_class, adj, request) -> bool:
     parser = channel_class.parser_class(adj)
+    # The size checks: the probes carry no credentials.
+    parser.credential_refusal = lambda: None
     parser.received(request)
     return bool(parser.completed and isinstance(parser.error, RequestEntityTooLarge))
 
@@ -164,6 +210,7 @@ def _self_test(channel_class, adj) -> None:
             )
     if not channel_class.parser_class.allow_uploads:
         return
+    _self_test_gate(channel_class, adj)
     for request, refuse in _class_checks(ceiling):
         if _refused(channel_class, adj, request) != refuse:
             outcome = "did not refuse a body over" if refuse else "refused a body within"
@@ -171,6 +218,24 @@ def _self_test(channel_class, adj) -> None:
                 f"Waitress parser {outcome} the limit of a body class "
                 f"({request.split(b' ')[1].decode('ascii')}); per-path body limits are not working."
             )
+
+
+def _self_test_gate(channel_class, adj) -> None:
+    """Raise ``RuntimeError`` unless a refused sender's large upload ends at the headers."""
+    ceiling = adj.max_request_body_size
+    if ceiling <= SMALL_BODY_LIMIT + 1:
+        return
+    parser = channel_class.parser_class(adj)
+    refused = upload_auth.Unauthorized("self-test")
+    parser.credential_refusal = lambda: refused
+    path = class_probe_path(body_limits.UPLOAD_CLASS)
+    request = _post(path, SMALL_BODY_LIMIT + 1)
+    parser.received(request.replace(b"\r\n\r\n", b"\r\nExpect: 100-continue\r\n\r\n"))
+    if not (parser.completed and parser.error is refused and not parser.expect_continue):
+        raise RuntimeError(
+            "Waitress parser did not stop an upload without credentials; "
+            "per-path body limits are not working."
+        )
 
 
 def limit_request_bodies(server, *, allow_uploads: bool):
