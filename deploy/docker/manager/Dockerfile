@@ -2,6 +2,17 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 # SPDX-License-Identifier: GPL-2.0-or-later
 
+# The web dashboard (#299). Its output is plain static files, the same
+# for every target, so this stage runs on the build machine's own
+# platform (no emulated Node for arm64). Node stays out of the runtime
+# image. Node major version as in the CI workflows.
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS frontend
+WORKDIR /frontend
+COPY manager/frontend/package.json manager/frontend/package-lock.json manager/frontend/.npmrc ./
+RUN npm ci
+COPY manager/frontend/ ./
+RUN npm run build
+
 FROM python:3.14-slim-bookworm
 
 # TARGETARCH is populated by BuildKit/buildx during multi-arch builds
@@ -48,14 +59,23 @@ COPY unreal_plugin/ /app/unreal_plugin/
 COPY LICENSE /app/LICENSE
 COPY VERSION /app/VERSION
 
+# Where the settings look for the dashboard from source
+# (manager/frontend/dist/browser/browser), and the whole dist folder, as
+# the native installers bundle it (it holds 3rdpartylicenses.txt).
+COPY --from=frontend /frontend/dist/ /app/manager/frontend/dist/
+
 WORKDIR /app/manager
 
 # Volumes for persistent state
 VOLUME ["/data", "/config", "/certs"]
 
-# Env defaults for Docker deployment
+# Env defaults for Docker deployment. PYTHONNOUSERSITE keeps the runtime
+# user's writable home off sys.path (a planted .pth file there would run
+# at every start). DJANGO_LOG_LEVEL=DEBUG turns debug logging back on.
 ENV DJANGO_SETTINGS_MODULE=sethlans_manager.settings \
     PYTHONUNBUFFERED=1 \
+    PYTHONNOUSERSITE=1 \
+    DJANGO_LOG_LEVEL=INFO \
     SETHLANS_DB_NAME=/data/db.sqlite3 \
     SETHLANS_MEDIA_ROOT=/data/media \
     SETHLANS_TLS_CERT_FILE="" \
