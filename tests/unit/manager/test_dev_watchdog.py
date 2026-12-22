@@ -5,9 +5,7 @@
 """Unit tests for the Phase 6 dev hot-reload watchdog wrapper.
 
 Covers:
-* Debounce: a burst of events collapses to exactly one restart.
-* Extended burst: events spanning multiple debounce windows still
-  yield at most one restart per window (per spec FR line 668).
+* Debounce tests live in ``test_dev_watchdog_debounce.py``.
 * Parent/child env wiring: parent sets ``SETHLANS_DEV_MODE`` and
   ``SETHLANS_DEV_IS_PARENT``; child env drops ``IS_PARENT``, keeps
   ``DEV_MODE``.
@@ -19,8 +17,10 @@ Covers:
 from __future__ import annotations
 
 import os
-import time
+import threading
 from pathlib import Path
+
+import pytest
 
 from sethlans_manager import dev_watchdog
 from sethlans_manager import dev_watchdog_handler as dwh
@@ -48,60 +48,6 @@ class TestShouldTriggerRestart:
 
     def test_empty_path_does_not_trigger(self):
         assert dwh._should_trigger_restart("") is False
-
-
-class TestDebouncedRestarter:
-
-    def test_burst_coalesces_to_single_restart(self):
-        """10 events within 100 ms → exactly 1 restart fires after
-        the 500 ms debounce window elapses."""
-        fired: list[int] = []
-        restarter = dwh._DebouncedRestarter(
-            callback=lambda: fired.append(1),
-            debounce_seconds=0.2,
-        )
-        start = time.monotonic()
-        for _ in range(10):
-            restarter.schedule()
-            # 10 ms between events; total ~100 ms
-            time.sleep(0.01)
-        # Wait for debounce window + slack.
-        deadline = start + 1.0
-        while time.monotonic() < deadline and not fired:
-            time.sleep(0.01)
-        assert len(fired) == 1
-
-    def test_long_burst_spanning_multiple_windows(self):
-        """A 5-second-equivalent burst spanning multiple debounce
-        windows fires at most one restart per window. We simulate
-        two windows with a short debounce for test speed."""
-        fired: list[float] = []
-        restarter = dwh._DebouncedRestarter(
-            callback=lambda: fired.append(time.monotonic()),
-            debounce_seconds=0.2,
-        )
-        # Window 1: burst, then idle long enough for the timer to fire.
-        for _ in range(5):
-            restarter.schedule()
-            time.sleep(0.02)
-        time.sleep(0.5)
-        # Window 2: second burst → second fire.
-        for _ in range(5):
-            restarter.schedule()
-            time.sleep(0.02)
-        time.sleep(0.5)
-        assert len(fired) == 2
-
-    def test_cancel_drops_pending_restart(self):
-        fired: list[int] = []
-        restarter = dwh._DebouncedRestarter(
-            callback=lambda: fired.append(1),
-            debounce_seconds=0.2,
-        )
-        restarter.schedule()
-        restarter.cancel()
-        time.sleep(0.4)
-        assert fired == []
 
 
 class TestBuildChildEnv:
@@ -234,52 +180,43 @@ class TestChildSupervisorSpawn:
 
 
 class TestEventHandlerFilter:
+    """Event filter wired to the debouncer (#584: no fixed sleeps)."""
 
-    def _make(self):
-        fired: list[int] = []
+    @pytest.fixture
+    def wired(self):
+        fired_event = threading.Event()
         restarter = dwh._DebouncedRestarter(
-            callback=lambda: fired.append(1),
+            callback=fired_event.set,
             debounce_seconds=0.05,
         )
         handler = dwh._make_event_handler(restarter)
-        return restarter, handler, fired
+        yield restarter, handler, fired_event
+        restarter.cancel()
 
-    def test_py_modification_triggers(self, mocker):
-        _, handler, fired = self._make()
+    @staticmethod
+    def _event(mocker, src_path, is_directory=False):
         evt = mocker.MagicMock()
-        evt.is_directory = False
-        evt.src_path = "/repo/manager/views.py"
+        evt.is_directory = is_directory
+        evt.src_path = src_path
         evt.dest_path = ""
-        handler.on_modified(evt)
-        time.sleep(0.2)
-        assert len(fired) == 1
+        return evt
 
-    def test_txt_modification_ignored(self, mocker):
-        _, handler, fired = self._make()
-        evt = mocker.MagicMock()
-        evt.is_directory = False
-        evt.src_path = "/repo/manager/notes.txt"
-        evt.dest_path = ""
-        handler.on_modified(evt)
-        time.sleep(0.2)
-        assert fired == []
+    def test_py_modification_triggers(self, mocker, wired):
+        _, handler, fired_event = wired
+        handler.on_modified(self._event(mocker, "/repo/manager/views.py"))
+        assert fired_event.wait(5)
 
-    def test_pycache_ignored(self, mocker):
-        _, handler, fired = self._make()
-        evt = mocker.MagicMock()
-        evt.is_directory = False
-        evt.src_path = "/repo/manager/__pycache__/foo.cpython-314.pyc"
-        evt.dest_path = ""
-        handler.on_modified(evt)
-        time.sleep(0.2)
-        assert fired == []
-
-    def test_directory_event_ignored(self, mocker):
-        _, handler, fired = self._make()
-        evt = mocker.MagicMock()
-        evt.is_directory = True
-        evt.src_path = "/repo/manager/newdir"
-        evt.dest_path = ""
-        handler.on_modified(evt)
-        time.sleep(0.2)
-        assert fired == []
+    @pytest.mark.parametrize("path, is_directory", [
+        ("/repo/manager/notes.txt", False),
+        ("/repo/manager/__pycache__/foo.cpython-314.pyc", False),
+        ("/repo/manager/newdir", True),
+    ])
+    def test_ignored_event_never_arms_debouncer(
+        self, mocker, wired, path, is_directory,
+    ):
+        restarter, handler, fired_event = wired
+        schedule = mocker.spy(restarter, "schedule")
+        handler.on_modified(self._event(mocker, path, is_directory))
+        schedule.assert_not_called()
+        assert restarter._timer is None
+        assert not fired_event.is_set()
