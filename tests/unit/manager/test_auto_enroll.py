@@ -105,6 +105,19 @@ class TestRuntimeGuards:
             _auto_enroll(hostname=FAKE_HOSTNAME)
 
 
+# ---- Logging --------------------------------------------------------------
+
+
+@pytest.mark.django_db
+def test_no_part_of_the_token_is_logged(mocker, no_manager_ini):
+    """#222: auto-enroll logs no part of the token."""
+    log = mocker.patch("workers.services.auto_enroll.logger")
+    result = _auto_enroll(hostname=FAKE_HOSTNAME)
+    assert log.method_calls
+    logged = " ".join(str(call) for call in log.method_calls)
+    assert result["api_token"][:4] not in logged
+
+
 # ---- Happy path -----------------------------------------------------------
 
 

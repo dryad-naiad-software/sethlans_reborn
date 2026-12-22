@@ -35,6 +35,10 @@ MAX_OS_LENGTH = 100
 # ignored (stored as ``{}``) rather than written to the database.
 MAX_AVAILABLE_TOOLS_BYTES = 64 * 1024
 
+# The self-reported claim window is a handful of short values.
+SCHEDULE_KEYS = ('enabled', 'days', 'start', 'end', 'timezone', 'overrides_idle_detection')
+MAX_SCHEDULE_BYTES = 4 * 1024
+
 
 def _validate_ip_address(raw_value):
     """Return *raw_value* if it is a valid IPv4/IPv6 address, else None."""
@@ -75,6 +79,30 @@ def _validate_available_tools(raw_value):
         )
         return {}
     return raw_value
+
+
+def _is_scalar(value):
+    return value is None or isinstance(value, (str, int, float))
+
+
+def _validate_schedule(raw_value):
+    """Return ``(cleaned, None)`` for a reported claim window, or ``(None, reason)`` to ignore it (#222).
+
+    Every value is a scalar (``days`` may also be a list of scalars) and the
+    compact JSON is at most ``MAX_SCHEDULE_BYTES``.  Never an error: a
+    refused heartbeat would stop ``last_seen``.
+    """
+    if not isinstance(raw_value, dict):
+        return None, "not a dict"
+    cleaned = {key: value for key, value in raw_value.items() if key in SCHEDULE_KEYS}
+    for key, value in cleaned.items():
+        items = value if key == 'days' and isinstance(value, list) else [value]
+        if not all(_is_scalar(item) for item in items):
+            return None, f"nested value in {key!r}"
+    size = len(json.dumps(cleaned, separators=(',', ':')))
+    if size > MAX_SCHEDULE_BYTES:
+        return None, f"oversized ({size} bytes)"
+    return cleaned, None
 
 
 def _validate_worker_status(raw_status):
