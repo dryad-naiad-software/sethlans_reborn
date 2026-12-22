@@ -13,8 +13,11 @@ The password is stored only as a Django-format PBKDF2 hash
 
 1. **Limit.** 10 failures per client address (``proxy_secret.client_address``:
    Caddy's ``X-Forwarded-For`` counts only on a request that carries the per-start proxy secret,
-   else ``REMOTE_ADDR``, issue #561) in 60 s give
+   else ``REMOTE_ADDR``, issue #561; an IPv6 client counts by its
+   /64, issue #336) in 60 s give
    ``LIMITED``; otherwise the attempt is counted as a failure now.
+   IPv6 clients share one budget per /64 (all link-local clients share
+   fe80::/64), like IPv4 clients behind one NAT address.
 2. **Cache.** A hit (``auth_guard.ResultCache``) takes the counted attempt
    back and gives ``OK``.
 3. **PBKDF2.** At most two run at once; a third gives ``BUSY`` (and takes the
@@ -34,6 +37,7 @@ import threading
 from sethlans_worker_agent import config_store
 from sethlans_worker_agent.web_ui import password_hash, proxy_secret
 from sethlans_worker_agent.web_ui.auth_guard import FailureLimit, ResultCache
+from shared.address_key import address_key
 
 logger = logging.getLogger(__name__)
 
@@ -129,7 +133,7 @@ def check_bearer(environ: dict) -> str:
         return UNREADABLE
     if stored is None:
         return NO_PASSWORD
-    client = proxy_secret.client_address(environ) or 'unknown'
+    client = address_key(proxy_secret.client_address(environ) or 'unknown')
     stamp = _limit.begin(client)
     if stamp is None:
         return LIMITED
