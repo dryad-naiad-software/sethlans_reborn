@@ -21,6 +21,7 @@ from ..models import Account, AccountApproval, ManagerSettings
 from ..refusals import Refusal
 from . import signup_limits as limits
 from .row_locks import lock_own_rows
+from .user_alerts import clear_signup_alerts, raise_signup_pending
 
 PENDING_LIFETIME = timedelta(days=30)
 TAKEN_TEXT = "That username is taken."
@@ -75,6 +76,7 @@ def remove_stale_pending() -> int:
     still = list(lock_own_rows(Account.objects.filter(
         user_id__in=ids, approval=AccountApproval.PENDING, created_at__lt=cutoff).order_by('user_id'),
     ).values_list('user_id', flat=True))
+    clear_signup_alerts(still)
     return User.objects.filter(pk__in=still).delete()[1].get(User._meta.label, 0)
 
 
@@ -105,6 +107,8 @@ def sign_up(address: str, username: str, password_hash: str, email: str) -> str:
                     user=user, username_key=username_key(username),
                     approval=AccountApproval.PENDING if pending else AccountApproval.APPROVED,
                     approved_at=None if pending else timezone.now())
+                if pending:
+                    raise_signup_pending(user)
         except IntegrityError:
             raise ValidationError({'username': [TAKEN_TEXT]}) from None
         limits.accounts_by_address.record_attempt(key)

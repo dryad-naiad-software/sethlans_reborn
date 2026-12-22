@@ -9,6 +9,8 @@ SC-UP-8).
   request before DRF wraps it, so the CSRF check of
   ``SessionAuthentication`` (it reads ``request.POST``) already streams the
   upload to disk and hashes it (#269).
+* ``perform_authentication`` makes the first scene-limit check (UR-DO-6) on ``Content-Length``,
+  before the body is parsed.
 * ``POST <id>/choose-blend/`` (admin, JSON ``{"blend_path": ...}``) and
   ``POST <id>/read-scene/`` (admin, no body) read the scene and write with
   one conditional update (``services.scene_info.actions``).
@@ -26,10 +28,12 @@ from rest_framework.decorators import action
 from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 
+from ..client_token_auth import bearer_keyword
 from ..constants import AssetSourceType
 from ..models import Job, JobStatus
 from ..permissions import IsAcceptedWorker, IsPerson
 from ..serializers import AssetSerializer
+from ..services import scene_limit
 from ..services.scene_info import actions as scene_actions
 from ..upload_hashing import HashingTemporaryFileUploadHandler
 
@@ -62,6 +66,21 @@ class AssetSceneActionsMixin:
         if not hasattr(request, '_files'):
             request.upload_handlers = [HashingTemporaryFileUploadHandler(request)]
         return super().initialize_request(request, *args, **kwargs)
+
+    def perform_authentication(self, request):
+        """The first scene-limit check (UR-DO-6), on ``Content-Length`` before the body is parsed.
+
+        A session is read from the Django request first: DRF's CSRF check parses the body. A client
+        token is authenticated first (that reads no body), so the check follows right after it.
+        """
+        if self.action != 'create' or request.method != 'POST':
+            return super().perform_authentication(request)
+        length = request.META.get('CONTENT_LENGTH')
+        if bearer_keyword(request):
+            super().perform_authentication(request)
+            return scene_limit.check_early(request.user, length)
+        scene_limit.check_early(getattr(request._request, 'user', None), length)
+        return super().perform_authentication(request)
 
     def _answer(self, asset, answer):
         if answer.status != status.HTTP_200_OK:

@@ -169,7 +169,8 @@ class TestNotification:
 
     def test_fields_and_kinds(self):
         assert [kind.value for kind in NotificationKind] == [
-            'worker_offline', 'worker_online', 'worker_pending', 'worker_renamed']
+            'worker_offline', 'worker_online', 'worker_pending', 'worker_renamed',
+            'user_pending']
         worker = Worker.objects.create(hostname='alerted')
         alert = Notification.objects.create(
             kind=NotificationKind.WORKER_PENDING, message='alerted is waiting for approval',

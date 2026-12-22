@@ -4,7 +4,7 @@
 """
 Serializers of ``/api/notifications/`` (worker management WM-AL-1, WM-AL-4).
 
-``worker_name`` and ``previous_name`` are their own fields: the web app
+``worker_name``, ``user_name`` and ``previous_name`` are their own fields: the web app
 builds each alert line from ``kind`` with the names as separate elements and
 never from ``message`` as one string.
 """
@@ -24,7 +24,7 @@ class NotificationSerializer(serializers.ModelSerializer):
     class Meta:
         model = Notification
         fields = [
-            'id', 'kind', 'message', 'worker_name', 'previous_name', 'link', 'worker_uuid',
+            'id', 'kind', 'message', 'worker_name', 'user_name', 'previous_name', 'link', 'worker_uuid',
             'created_at', 'acknowledged_at', 'acknowledged',
         ]
         read_only_fields = fields
