@@ -137,7 +137,7 @@ def test_an_error_inside_the_assembly_callback_fails_the_row(tiled_job):
 
     tiled_job.refresh_from_db()
     assert tiled_job.status == TiledJobStatus.ERROR
-    assert tiled_job.error_message == 'Tile assembly failed: database went away'
+    assert tiled_job.error_message == 'Tile assembly failed: Unexpected error (RuntimeError); see the manager log.'
 
 
 @pytest.mark.django_db
@@ -216,3 +216,52 @@ def test_a_retried_write_inside_a_transaction_is_refused(tiled_job):
 
     with transaction.atomic(), pytest.raises(RuntimeError, match='durable'):
         fail_assembly(TiledJob, tiled_job.pk, 'x')
+
+
+@pytest.mark.django_db
+def test_the_reason_names_no_path_the_log_does_and_the_job_can_be_retried(
+    tiled_job, admin_client, mocker, django_capture_on_commit_callbacks,
+):
+    """UR-OW-7, #225: a failed write stores only the OS reason; the manager's log keeps the path."""
+    from workers import image_assembler
+
+    path = r'\\nas-box\share\Users\jdoe\final.png'
+    failing = mocker.patch.object(image_assembler, '_stitch_tiles',
+                                  side_effect=PermissionError(13, 'Permission denied', path))
+    critical = mocker.spy(image_assembler.logger, 'critical')
+
+    image_assembler.assemble_tiled_job_image(tiled_job.pk)
+
+    tiled_job.refresh_from_db()
+    assert tiled_job.error_message == 'Tile assembly failed: Permission denied'
+    assert 'jdoe' in critical.call_args.args[0] and critical.call_args.kwargs['exc_info'] is True
+
+    mocker.stop(failing)
+    with django_capture_on_commit_callbacks(execute=True):
+        resp = admin_client.post(f'/api/tiled-jobs/{tiled_job.pk}/retry-assembly/')
+
+    assert resp.status_code == 200, resp.data
+    assert TiledJob.objects.get(pk=tiled_job.pk).status == TiledJobStatus.DONE
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize('content, reason', [
+    pytest.param(None, 'The image of tile 0_0 is missing.', id='missing'),
+    pytest.param(b'not an image', 'The image of tile 0_0 could not be read.', id='unreadable'),
+])
+def test_a_bad_tile_file_gives_a_name_free_reason(tiled_job, content, reason):
+    """UR-OW-7: Pillow's and the OS's texts quote the tile's full path; the stored reason does not."""
+    from pathlib import Path
+
+    from workers import image_assembler
+
+    tile = Path(tiled_job.jobs.order_by('name').first().output_file.path)
+    if content is None:
+        tile.unlink()
+    else:
+        tile.write_bytes(content)
+
+    image_assembler.assemble_tiled_job_image(tiled_job.pk)
+
+    tiled_job.refresh_from_db()
+    assert tiled_job.error_message == f'Tile assembly failed: {reason}'

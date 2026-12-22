@@ -234,6 +234,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/animations/{id}/retry-assembly/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Admin only: assemble the tiles again after a failed assembly.
+         *
+         *     Returns:
+         *         200 ``{"retrying": n}``, the number of assemblies run again, once
+         *         the runs have finished (read the object again for the result);
+         *         409 when no assembly failed or a tile is missing.
+         */
+        post: operations["animations_retry_assembly_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/animations/{id}/unpause/": {
         parameters: {
             query?: never;
@@ -2383,6 +2407,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tiled-jobs/{id}/retry-assembly/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Admin only: assemble the tiles again after a failed assembly.
+         *
+         *     Returns:
+         *         200 ``{"retrying": n}``, the number of assemblies run again, once
+         *         the runs have finished (read the object again for the result);
+         *         409 when no assembly failed or a tile is missing.
+         */
+        post: operations["tiled_jobs_retry_assembly_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tiled-jobs/{id}/unpause/": {
         parameters: {
             query?: never;
@@ -3178,6 +3226,8 @@ export interface components {
             readonly thumbnail: string | null;
             /** @description Whether the worker checks the scene's file paths before it renders (UR-SC-4). */
             readonly scene_guard: boolean;
+            /** @description How many times the job has been claimed; a worker's writes must name the current claim. */
+            readonly claim_generation: number;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -3818,6 +3868,8 @@ export interface components {
             readonly thumbnail?: string | null;
             /** @description Whether the worker checks the scene's file paths before it renders (UR-SC-4). */
             readonly scene_guard?: boolean;
+            /** @description How many times the job has been claimed; a worker's writes must name the current claim. */
+            readonly claim_generation?: number;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -4243,6 +4295,12 @@ export interface components {
         /** @description Body of ``POST /api/users/<id>/reset-password/``. */
         ResetPasswordRequest: {
             password: string;
+        };
+        RetryAssemblyRefused: {
+            error: string;
+        };
+        RetryAssemblyResponse: {
+            retrying: number;
         };
         /**
          * @description * `blend` - .blend file
@@ -5927,6 +5985,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Animation"];
+                };
+            };
+        };
+    };
+    animations_retry_assembly_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this animation. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryAssemblyResponse"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryAssemblyRefused"];
                 };
             };
         };
@@ -10279,6 +10367,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TiledJob"];
+                };
+            };
+        };
+    };
+    tiled_jobs_retry_assembly_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this tiled job. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryAssemblyResponse"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryAssemblyRefused"];
                 };
             };
         };
