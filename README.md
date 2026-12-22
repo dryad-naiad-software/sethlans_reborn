@@ -12,7 +12,7 @@
 
 Sethlans Reborn is a distributed rendering system that farms render jobs across a network of machines. It supports two renderers as equals: **Blender**, and **Unreal Engine** cinematic rendering through Movie Render Queue. A central Django manager orchestrates work while standalone Python worker agents handle the rendering. An installable launcher brings it all together on a single workstation with a first-run setup page served by the manager, a tray helper, and opinionated defaults — or you can deploy manager and workers independently across a network via Docker or native installers.
 
-> **Status: alpha.** Nothing has been released yet. The Blender pipeline is implemented and under active testing. Unreal Engine support is in design, with a proof of concept next. See [Project Direction](#project-direction-blender-and-unreal-engine).
+> **Status: alpha.** Nothing has been released yet. The Blender pipeline is implemented and under active testing. Unreal Engine rendering (stills and Level Sequences through Movie Render Queue) is implemented on Windows workers with Unreal Engine 5.8 and is under testing; Unreal workers on Linux and macOS are not implemented yet. See [Project Direction](#project-direction-blender-and-unreal-engine).
 
 ---
 
@@ -25,11 +25,11 @@ Sethlans started as a Blender render farm. It is becoming a farm for **both Blen
 | | Blender | Unreal Engine |
 |---|---|---|
 | **Project delivery** | Upload a `.blend` file, or a `.zip` with the `.blend` and its linked assets (both implemented; see [Scene uploads](#scene-uploads)) | The project is kept as a `.zip` on a shared network path (UNC). Workers copy it locally, extract it, and render from the local copy. Nothing is uploaded to the manager, since Unreal projects run to many gigabytes |
-| **Engine versions** | Workers download and cache any registered Blender version | Unreal Engine 5.8 to start. Workers use a local install that must match the job's **exact** engine build (version and changelist) |
-| **Rendering** | Blender in background mode | `UnrealEditor-Cmd` running Movie Render Queue headless, one process per GPU |
+| **Engine versions** | Workers install the registered Blender versions, from the manager first (see [Blender from the manager](#blender-from-the-manager)) | Unreal Engine 5.8 to start. Workers use a local install that must match the job's **exact** engine build (version and changelist) |
+| **Rendering** | Blender in background mode | `UnrealEditor-Cmd` running Movie Render Queue headless, one process per GPU (Windows workers for now) |
 | **Animations** | One job per frame (optionally tiled) | Whole shots packed into jobs balanced by frame count; long shots are split and short ones grouped |
 | **Audio** | n/a | Rendered once by a separate audio job, then muxed into the assembled video |
-| **Tiled stills** | Tiles spread across workers, assembled with Pillow | Movie Render Queue high-resolution tiling on a single worker |
+| **Tiled stills** | Tiles spread across workers, assembled with Pillow | Not implemented yet (planned: Movie Render Queue high-resolution tiling on a single worker) |
 | **Settings** | JSON overrides for any `bpy` property | The artist's Movie Render Queue preset, plus farm default console variables and per-project overrides |
 
 ### Unreal Engine design points
@@ -38,18 +38,27 @@ Sethlans started as a Blender render farm. It is becoming a farm for **both Blen
 - **The artist's project is never modified.** Sethlans never changes the archive on the share or anything in it. Everything the farm needs (render queue settings, console variables, warm-up, file overlays) is applied to the worker's local copy, and each job's changes stay separate from every other job's.
 - **Automatic warm-up.** The first render of a project on a node runs a warm-up pass so shader and kernel compilation does not happen mid-render.
 - **Validation beyond exit codes.** Workers check render logs for cancelled compilations, memory-budget warnings, and GPU driver errors, and confirm the expected frame count before reporting success.
-- **Any GPU vendor.** Nodes render with whatever GPU they have. AMD is supported, though Unreal's AMD support on Linux is still being tested.
-- **Per-shot timing records.** Render time per shot, node, GPU, and engine build is recorded so later versions can balance jobs by measured cost instead of frame count.
+- **Any GPU vendor.** Nodes render with whatever GPU they have. The cards a machine renders on must all be of one brand.
+- **Memory test before the first render.** Before a project renders on a card, a short test measures its peak graphics memory. The biggest card of each brand tests first; a smaller card of that brand skips its own test when the measured peak is under 60% of its memory. Renders are still watched for memory spills.
+- **Failures sorted by cause.** A worker reports whether a failed Unreal job was the machine's fault or the project's (for example a project that does not turn on Movie Render Queue). Only a machine failure is retried on another machine.
+- **Per-shot timing records.** Render time per shot, node and GPU is recorded so later versions can balance jobs by measured cost instead of frame count.
+- **Who may send Unreal work.** Admins, and users an admin has given the Unreal permission (see [Users and roles](#users-and-roles)).
 
 ### Rollout
 
+Done so far:
+
 1. **Proof of concept on Windows:** a local Unreal install renders a single still from a shared project, end to end through the manager.
 2. **Data model and API:** renderer field, Unreal job settings, shared-project delivery, exact-build routing, farm and per-project console variables.
-3. **Animations:** shot-aware job packing, the audio job and muxing, multiple GPUs per node, and tiled stills.
+3. **Sequences:** shot discovery, shot-aware job packing, the audio job and muxing, and multiple GPUs per node.
+
+Still to come:
+
 4. **Linux and macOS together:** engine and GPU detection on both, plus network-share resolution through the mount table.
-5. **Project archives:** Blender `.zip` project uploads (implemented), and the manager packaging an Unreal project folder into a `.zip` on the right share (planned).
-6. **Dashboard:** renderer picker, Unreal job forms, per-project console variables, worker capability display.
-7. **Documentation and helper scripts:** node setup, share mounting, warm-up.
+5. **Tiled Unreal stills.**
+6. **Project archives:** Blender `.zip` project uploads are implemented; the manager packaging an Unreal project folder into a `.zip` on the right share is planned.
+7. **Dashboard:** sequence submissions, versions, downloads and memory-test status are in the web app; the renderer picker for new projects, the share setting and per-project console variables are not yet.
+8. **Documentation and helper scripts:** node setup, share mounting, warm-up.
 
 Later: Unreal workers in Docker, cost-based job balancing, splitting Unreal tiled stills across workers, Unreal versions other than 5.8, and other ways to deliver Unreal projects (live project directories, source control).
 
@@ -57,22 +66,28 @@ Later: Unreal workers in Docker, cost-based job balancing, splitting Unreal tile
 
 ## Core Features
 
-The features below describe the Blender pipeline as implemented so far (alpha). The shared machinery (distribution, enrollment, scheduling, setup, tray, installers, dashboard) will serve Unreal Engine too.
+The features below describe what is implemented so far (alpha), mostly for Blender. The shared machinery (distribution, enrollment, worker approval, priorities, scheduling, setup, tray, installers, dashboard) serves Unreal Engine too.
 
 - **Distributed Rendering** — Deploy worker agents on any machine (Windows, macOS, Linux) to process render jobs in parallel across your network.
 - **Tiled Rendering** — Split high-resolution frames into a grid of tiles (2x2 up to 5x5) for parallel rendering, with automatic assembly of the final image.
-- **Animation Support** — Render animation sequences frame-by-frame across workers, with optional per-frame tiling and FFmpeg video assembly (MP4 / WebM / MOV).
-- **Automatic Blender Management** — Each worker's version sync installs the Blender versions the manager requires, from the configured Blender sources. A job runs only with its exact installed version; a job whose version is missing goes back to the queue. Supported versions are managed via a database registry, defaulting to the latest LTS.
+- **Animation Support** — Render animation sequences frame-by-frame across workers, with optional per-frame tiling, FFmpeg video assembly and a zip of the finished frames (see [Videos and frames](#videos-and-frames)).
+- **Automatic Blender Management** — Each worker's version sync installs the Blender versions the manager requires, from the manager first and from the configured Blender sources otherwise (see [Blender from the manager](#blender-from-the-manager)). A job runs only with its exact installed version; a job whose version is missing goes back to the queue. Supported versions are managed via a database registry, defaulting to the latest LTS.
+- **Job Priorities and Retries** — Low, Normal, High and Urgent priorities; a failed job is retried on other machines; whole projects can be paused (see [Job assignment](#job-assignment)).
+- **Device Benchmarks** — Each render device of a worker is benchmarked before it takes Blender jobs; the speed is shown on the Workers page and keeps the last frames of a job off much slower devices.
+- **Worker Approval** — A newly enrolled worker waits until an admin accepts it on the Workers page; admins can also disable, rename and remove workers, and get alerts when one goes offline (see [Managing workers](#managing-workers)).
+- **Users and Roles** — Admins and users; users see only their own projects, and sign-up with admin approval is available (see [Users and roles](#users-and-roles)).
+- **Scene Checks** — Scenes of users who are not admins are checked on the manager and the worker before they render (see [Scene checks](#scene-checks)).
 - **GPU-Aware Job Routing** — Jobs requiring GPU rendering are only offered to workers with GPU capabilities. Supports CUDA, OptiX, HIP, Metal, and oneAPI backends.
 - **GPU Split Mode** — Workers can run GPU and CPU renders simultaneously, with thread-safe resource locking and automatic CPU thread scaling.
-- **HTTPS Transport** — All communication is encrypted via TLS. The manager auto-generates a self-signed certificate at first run, with support for bring-your-own certificates.
+- **HTTPS Transport** — All communication is encrypted via TLS. Caddy serves the manager over HTTPS; the manager auto-generates a self-signed certificate at first run, or uses your own (see [TLS certificate](#tls-certificate)).
 - **HMAC Enrollment** — Workers discover the manager via UDP multicast and enroll using an HMAC-signed handshake that exchanges a shared key for an API token and TLS certificate fingerprint.
 - **Idle Detection & Scheduling** — Workers detect when a machine is idle before claiming jobs, yield mid-render when the artist returns, and honor configurable time windows for rendering.
 - **First-Run Setup** — One browser page, served by the manager, sets up a manager, a worker or both: the admin account, the data folder, the worker's cards and page password, and advanced network and database settings. Run it again with Reset setup, which keeps all data. Setup downloads nothing.
-- **Tray Helper** — The tray menu follows the launcher: Open Setup and Copy Setup Token during setup; status, Open Dashboard, View Logs, Reset setup, Restart and Quit while running; the reason, View Logs and Reset setup after an error while setting up, starting or running. Cross-platform (Windows, macOS, Linux) via Qt.
+- **Tray Helper** — The tray menu follows the launcher: Open Setup and Copy Setup Token during setup; status, Open Dashboard, View Logs, Reset setup, Restart and Quit while running; the reason, View Logs, Restart and Reset setup after an error while setting up, starting or running. Cross-platform (Windows, macOS, Linux) via Qt.
+- **Running Unattended** — Sethlans starts when you log in (installed builds; on by default, with a setup checkbox and a tray item), and the launcher restarts a manager, worker or Caddy that stops on its own (see [Running unattended](#running-unattended)).
 - **Native Installers** — PyInstaller-based installers for Windows, macOS, and Linux bundle the launcher, manager, worker, and tray helper into a single app.
 - **Docker Deployment** — Dockerfiles and compose files for containerized manager and worker deployments, with NVIDIA and ROCm GPU support.
-- **Angular Dashboard** — Angular 21 + Material UI frontend with project/job/worker/animation management, live status, and file upload.
+- **Angular Dashboard** — Angular 21 + Material UI frontend with project/job/worker/animation management, live status, and file upload. Single jobs, tiled jobs and animations are created from the project page.
 - **Project Management** — Organize jobs and assets into projects with pause/resume control over all associated work.
 - **RESTful API** — Full API built with Django REST Framework, with interactive Swagger documentation.
 
@@ -98,17 +113,17 @@ The features below describe the Blender pipeline as implemented so far (alpha). 
 
 ### Launcher (`launcher/`)
 
-Starts Sethlans on each machine, together with the tray helper. It reads `sethlans.ini`. If setup is not finished, it starts setup mode with a fresh setup token; once setup is saved, it starts the chosen mode (manager, worker, or both), with Caddy in front of the manager. It allows one instance per settings folder and carries out the tray's Restart, Reset setup and Quit requests through IPC marker files.
+Starts Sethlans on each machine, together with the tray helper. It reads `sethlans.ini`. If setup is not finished, it starts setup mode with a fresh setup token; once setup is saved, it starts the chosen mode (manager, worker, or both), with Caddy in front of the manager; Caddy starts only once the manager is listening. It restarts a manager, worker or Caddy that stops on its own (see [Running unattended](#running-unattended)). It allows one instance per settings folder and carries out the tray's Restart, Reset setup and Quit requests through IPC marker files.
 
 ### Django Manager (`manager/`)
 
-The central hub. Serves the REST API and the Angular dashboard, or, in setup mode, only the setup page; creates the first admin account on its first start; manages projects, assets, jobs, animations, tiled jobs, and worker enrollment; spawns child jobs for animations and tiled renders; assembles final output images from completed tiles; and generates video from animation frames.
+The central hub. Serves the REST API and the Angular dashboard, or, in setup mode, only the setup page; creates the first admin account on its first start; manages accounts, projects, assets, jobs, animations, tiled jobs, and worker enrollment and approval; spawns child jobs for animations and tiled renders; assembles final output images from completed tiles; generates video from animation frames; and keeps a cache of Blender builds for its workers.
 
 **Tech:** Django 5.2, Django REST Framework, django-filter, drf-spectacular, Waitress (WSGI on loopback) behind Caddy (TLS on port 8080), Pillow, SQLite / PostgreSQL / MySQL, Angular 21 + Material UI
 
 ### Worker Agent (`worker/`)
 
-A standalone Python application that runs on each rendering machine. It enrolls with the manager via HMAC handshake, pins the manager's TLS certificate fingerprint, polls for available jobs, manages local Blender installations, executes renders via subprocess, and uploads results. Supports idle detection, artist-return yielding, and scheduled rendering windows. An Unreal Engine executor will sit beside the Blender one; the worker will pick an executor by the job's renderer.
+A standalone Python application that runs on each rendering machine. It enrolls with the manager via HMAC handshake, pins the manager's TLS certificate fingerprint, polls for available jobs once an admin has accepted it, benchmarks its render devices, manages local Blender installations, executes renders via subprocess, and uploads results. Supports idle detection, artist-return yielding, and scheduled rendering windows. An Unreal Engine executor sits beside the Blender one (Windows workers for now); the worker picks an executor by the job's renderer. Its own page (HTTPS on port 8081, behind the worker's own Caddy) shows its state and, with the page password, offers Pause, Resume and Rename.
 
 **Tech:** Python, Requests, psutil, cryptography
 
@@ -118,7 +133,9 @@ System-tray indicator whose menu follows the launcher's state:
 
 - **During setup:** Open Setup, Copy Setup Token and View Logs.
 - **While running:** live status, Reset setup and Quit, plus items for what the machine runs. A manager adds Open Dashboard, Restart Manager and View Manager Logs; a worker adds Open Sethlans Status (the worker page), Restart Worker and View Worker Logs, and on a worker-only machine View Logs.
-- **After an error:** the title "Sethlans stopped on an error", the reason, View Logs and Reset setup. This covers any unexpected error while setting up, starting or running, not only a failed start. Nothing is retried; Reset setup or Quit leaves this state.
+- **After an error:** the title "Sethlans stopped on an error", the reason, View Logs, Restart and Reset setup. This covers any unexpected error while setting up, starting or running, not only a failed start. Restart, Reset setup or Quit leaves this state.
+- **Start Sethlans when I log in:** a check item that turns the login start on or off (installed builds).
+- **Restarts paused:** when a part keeps stopping and its restarts are paused (see [Running unattended](#running-unattended)) while the rest still runs, the menu's top line says so, for example "The worker kept stopping; restarts are paused".
 
 It also shows state-change notifications ("Sethlans is starting", "Sethlans is running", "Sethlans stopped on an error"); there is no splash window. Built on **PySide6** (Qt) for unified cross-platform support; it is the only part of Sethlans that uses Qt.
 
@@ -137,26 +154,89 @@ It also shows state-change notifications ("Sethlans is starting", "Sethlans is r
 No finished setup in `sethlans.ini` → the launcher starts setup mode with a fresh setup token (printed in the terminal, and in the tray under Copy Setup Token) → the setup page asks for the token, then for the mode (manager / worker / both), admin account, data folder and advanced settings → one submit writes `sethlans.ini` → setup mode ends and the launcher starts the chosen mode → the manager creates the admin account on its first start.
 
 **Enrollment:**
-Worker discovers manager via UDP multicast (or manual URL) → HMAC-signed enrollment exchanges shared key for API token + cert fingerprint → worker pins the manager's TLS certificate.
+Worker discovers manager via UDP multicast (or manual URL) → HMAC-signed enrollment exchanges shared key for API token + cert fingerprint → worker pins the manager's TLS certificate → the worker waits for approval until an admin accepts it on the Workers page (the worker on the manager's own machine, set up together with it, is accepted at once) → each render device is benchmarked → the worker takes jobs.
 
 **Job lifecycle:**
-`QUEUED` → worker polls & claims (`RENDERING`) → render → upload output → `DONE` / `ERROR`
+`QUEUED` → worker polls & claims (`RENDERING`) → render → upload output → `DONE` / `ERROR` (a failed job goes back to `QUEUED` for another machine, up to two times; see [Job assignment](#job-assignment))
 
 **Tiled rendering:**
 Parent TiledJob spawns an NxN grid of child Jobs → each tile rendered independently → signal auto-assembles final image → tile cleanup.
 
 **Animations:**
-Spawns one Job per frame (or NxN tile Jobs per frame if tiling is enabled) → tracks per-frame progress → optional FFmpeg video assembly → `DONE` when all frames complete.
+Spawns one Job per frame (or NxN tile Jobs per frame if tiling is enabled) → tracks per-frame progress → `DONE` when all frames complete → optional FFmpeg video assembly, and more videos later, one at a time (see [Videos and frames](#videos-and-frames)).
 
 ### Scene uploads
 
 A Blender scene is uploaded when you create a project: a `.blend` file, or a `.zip` that holds one, up to 10 GiB.
 
-- **Preparing the scene.** Workers render only what the upload holds. File > External Data > Pack Resources packs images, sounds, fonts and volumes into the `.blend`; linked libraries need Pack Linked Libraries (same menu). Movie clips, image sequences, Alembic and USD caches, and simulation caches on disk cannot be packed: upload a `.zip` instead. For a zip, keep paths relative (File > External Data > Make Paths Relative), keep every file in the `.blend`'s folder or below it, and zip that folder. Match the letter case of every file name: on Linux workers `Tex.png` and `tex.png` are different files.
+- **Preparing the scene.** Workers render only what the upload holds. File > External Data > Pack Resources packs images, sounds, fonts and volumes into the `.blend`. Linked libraries, movies, image and VDB sequences, Alembic and USD caches, and simulation caches on disk go in a `.zip` with the `.blend` instead (Pack Resources keeps only one file of a VDB sequence). For a zip, keep paths relative (File > External Data > Make Paths Relative), keep every file in the `.blend`'s folder or below it, and zip that folder. Match the letter case of every file name: on Linux workers `Tex.png` and `tex.png` are different files.
 - **Zip rules.** A zip is refused as a whole, with a message naming the rule, if it holds an absolute path or `..`, a link, an encrypted entry, compression other than stored or deflate, two names that differ only in letter case, a name Windows cannot store or one that looks like a Windows short name (`~` and a digit, as in `tex~1.png`), a file name that is also a folder of another entry, a folder entry holding data, or a zip-bomb compression ratio. It may hold at most 200,000 entries, 64 GiB unpacked, and 100 `.blend` files.
-- **Reading the scene.** The manager reads the scene at upload: engine, samples, resolution, frame range and frame rate. The job forms open with these values, and only the values you change are sent; the rest come from the scene itself. A failed read never fails the upload: the forms then use fixed defaults and send every value, and an admin can read the scene again.
+- **Reading the scene.** The manager reads the scene at upload: engine, samples, resolution, frame range and frame rate. The job forms open with these values, and only the values you change are sent; the rest come from the scene itself. A failed read never fails the upload: the forms then use fixed defaults and send every value, and the project's owner or an admin can read the scene again. For a user who is not an admin, a scene that could not be read cannot be rendered (see [Scene checks](#scene-checks)).
 - **Several `.blend` files.** A zip with more than one `.blend` asks you to choose the scene to render, in the upload dialog or later on the project page. Jobs are refused until one is chosen.
 - **On the worker.** Each worker downloads a scene once into its scene cache, keyed by the scene's SHA-256, and checks the hash. Each render gets its own work copy; the cached files stay read-only. When the scene cache and the Unreal project cache are on the same disk (the default, both under the worker data folder), they share its free space. When space runs short, the cache that needs room evicts its own idle entries first, oldest first; if that is not enough and the other cache's idle entries can cover the rest, the other cache evicts its idle entries too, oldest first. Nothing in use is evicted. Idle scenes also go after a number of days (see the `SETHLANS_SCENES_*` settings under [Running the worker directly](#running-the-worker-directly)).
+
+### Job assignment
+
+- **Priorities.** Every job, animation, tiled job and Unreal sequence has a priority: Low, Normal (the default), High or Urgent. Workers get the highest priority first, then the oldest. Changing the priority of an animation or tiled job changes all its jobs. Admins may use any level; users only Low and Normal.
+- **Retry on another machine.** A failed Blender job goes back to the queue and is retried up to two times, never on a machine that already failed it; it goes to the back of its priority level. When no other machine can take it, or after the second retry, it ends in `ERROR` with the reasons. For Unreal, only failures that were the machine's fault are retried this way. Requeuing a failed job by hand clears its failure history.
+- **Project pause.** Pausing a project keeps its queued jobs, including new and retried ones, from being handed out until it is resumed; jobs already rendering finish. A job paused on its own stays paused when the project resumes.
+- **Benchmarks.** Before a render device (each graphics card, and the CPU when the worker renders on it) takes Blender jobs, the worker times it on the bundled BMW27 scene with the manager's default Blender version. It runs again after a hardware or compute-setting change. The Workers page shows each device's time and how it compares with the fastest online machine, and admins can run it again; the worker's own page lists devices whose benchmark is waiting, with the reason.
+- **The last frames of a job.** Near the end of a Cycles animation or tiled job, a device more than twice as slow as the fastest available device of its kind (CPU or GPU) is not given its remaining frames, so the job is not held up by one slow device.
+- **No waiting between jobs.** A worker asks for its next job at once after a claim or when a job ends.
+
+### Managing workers
+
+Admins manage workers on the **Workers** page.
+
+- **Accept.** A newly enrolled worker shows as "Waiting for approval" with an 8-character verify code and the address it came from. It renders nothing until accepted. The worker's own page shows the same code while it waits: compare the two before you accept. The code changes on every enrollment, and an accept with an old code is refused. The worker set up together with the manager on the same machine is accepted at once. At most 20 workers may wait at a time; one that has sent nothing for 7 days is removed.
+- **Disable and Enable.** A disabled worker stays enrolled but takes no jobs; its running jobs stop and go back to the queue.
+- **Remove.** Deletes the worker's record and token; its jobs go back to the queue. To bring it back, enroll it again; it then waits for approval like a new worker. Revoke token and Force re-enroll make a worker enroll and be accepted again.
+- **Names.** A worker's name defaults to its host name (with a number added when taken) and can be chosen at setup, with `SETHLANS_WORKER_NAME`, on the worker's own page or by an admin's Rename. Names are 1-63 letters, digits, spaces and `. _ ( ) -`, unique regardless of case. A worker that enrolls again is recognised by a machine id it keeps, not by its host name, so two machines with the same host name are two workers.
+- **Status.** Each worker shows Rendering, Idle, Paused, Outside its hours, In use, Offline, Disabled or Waiting for approval, its Sethlans version (marked when it differs from the manager's), and its benchmark times. A worker that has sent nothing for 90 seconds is marked Offline and its jobs go back to the queue.
+- **Add a worker.** The page's "Add a worker" panel shows the manager's address, the enrollment key and the certificate fingerprint, with Copy and Regenerate. After Regenerate, enrolled workers keep working and new ones need the new key; you can also remove the workers still waiting for approval.
+- **Alerts.** The bell in the top bar (admins only) lists workers going offline and coming back, workers waiting for approval, workers that renamed themselves, and people asking for an account.
+- **On the worker.** The worker's own page (`https://<worker>:8081/`) shows its state as the manager sees it (waiting, disabled, not enrolled) and offers Pause, Resume and Rename. Every action there needs the worker page password; with no password set they are refused. A pause is saved and survives a restart.
+
+### Users and roles
+
+There are two roles. **Admins** see and manage everything. **Users** (accounts that are not admins) create and manage their own projects, scenes, jobs, tiled jobs, animations and videos, can pause and resume their own projects, and see nothing of anyone else's: another user's project answers as if it did not exist.
+
+- **What users do not see.** Machine names, host names and graphics cards are left out of every answer to a user. The Workers, Settings and System Status pages are for admins. A user's dashboard shows how many machines are online and busy, how many jobs are ahead of theirs, and whether the queue is paused.
+- **Limits for users.** Priority Low or Normal only. Unreal work needs the Unreal permission an admin gives per user; without it a user cannot create Unreal projects, send sequences or download the Unreal plugin. A user may have one open Unreal shot discovery at a time. Every request, an admin's too, may create at most 100,000 jobs.
+- **Scene limit.** An admin may set a limit, in GB, on the total size of the scenes a user has uploaded (no limit by default; admins are exempt). An upload over the limit is refused.
+- **Managing accounts.** Admins have a **Users** page in the web app. It lists each account with its role, state, number of projects, total scene size, creation date and last sign-in. From there an admin can create an account, approve or reject a sign-up, make a user an admin or an admin a user, give or take the Unreal permission (admins always have it), deactivate or activate an account, reset a password and delete an account (its projects move to the admin who deletes it). You cannot demote, deactivate or delete your own account, and the last admin cannot be removed in any of these ways.
+- **Passwords.** An account created by an admin, or given a new password by one, must change it at the next sign-in. Everyone can change their own password on the Account page; their other sessions then end.
+- **Account settings.** The top of the Users page turns sign-up on or off, sets whether a new account waits for approval, and sets the scene limit per user.
+- **Sign-up.** Off by default. When an admin turns it on, the sign-in page offers **Create an account** (username, password and an optional email). By default the new account then waits for approval, and admins get an alert on the bell. An unapproved account that signs in with the right password is told it is waiting for approval. With approval turned off, anyone who reaches the sign-in page can make an account and send scenes, which are checked, not sandboxed (see [Scene checks](#scene-checks)). Requests are rate limited per address and farm-wide, and pending accounts older than 30 days are removed.
+- **Files.** Rendered output and other files under `/media/` are served only to a signed-in project owner and admins.
+
+### Scene checks
+
+A `.blend` file can name other files on the machine that renders it, so there are extra checks. The manager checks when a user who is not an admin creates a job. The worker checks every job unless the project's owner is an active admin (projects with no owner are checked too). These checks are a filter, not a sandbox.
+
+- **On the manager, when the job is created.** The job is refused if the scene has not been read, could not be checked completely, or names files outside its own folder. The message lists the paths and asks you to pack them into the `.blend` or put them in the zip.
+- **On the worker, before Blender starts.** The `.blend` and its linked libraries are read without Blender. Missing, unreadable or packed libraries, and paths that are not relative or leave the scene's folder, refuse the job.
+- **Inside Blender.** A check that runs as the scene loads looks at every file and folder path again, turns Open Shading Language off and keeps compositor File Output nodes inside the job's output folder. A refused scene ends Blender with exit code 88, and the job's error gives the reason.
+
+Every Blender run, for every job, starts with `--disable-autoexec`, so scripts in a scene never run on their own.
+
+### Editor plugins
+
+The **Plugins** page of the web app offers two editor add-ons that send work to the farm from inside the editor.
+
+- **Blender add-on.** Download the zip and install it in Blender 4.2 or newer (Preferences > Get Extensions > Install from Disk). Its panel is under Output Properties > Sethlans.
+- **Unreal plugin.** For users with the Unreal permission. The page offers a zip per engine version and operating system once a build is pinned for this manager version; until then the row says it is not built (none is pinned yet).
+- **Pairing.** The **Connect Blender** and **Connect Unreal** pages (linked from the Plugins page) give a one-time code, valid for 10 minutes, with the manager's address and certificate fingerprint. Enter the code in the editor and connect only if the fingerprints match.
+- **Connected computers.** The Account page lists your own paired computers; the Connect pages list those of their kind (an admin sees everyone's). **Revoke** ends a connection.
+- **What a connection may do.** A Blender connection can list and create projects, upload `.blend` scenes and create jobs and animations. An Unreal connection can list and create Unreal projects and their assets, send sequence renders and read the Unreal share setting. Everything else is refused.
+
+### Videos and frames
+
+- **Videos.** Choose video settings when you create an animation, and the manager makes a video of its frames with FFmpeg when it is done. Presets: MP4 with H.264, MP4 with H.265, WebM with VP9 and MOV with ProRes, or Custom (quality as CRF 0-51). Frame rates include the exact 23.976, 29.97 and 59.94 (the API takes 1-120 frames per second, or those three exact rates). Frames saved as HDR or EXR do not make a video.
+- **More than one video.** Each video is its own record. Make another video of a finished animation with other settings, retry a failed one, download or delete one. One video is built per animation at a time; a build is stopped only when FFmpeg has made no progress for 10 minutes, not after a fixed time.
+- **Frames.** The finished frames of an animation download as one zip, streamed as it is made, with no limit on the number of frames.
+- **Where.** Open a finished job on the project page; the result dialog holds the videos and the frames download.
+- **FFmpeg.** The manager uses the FFmpeg named in `sethlans.ini` if set, else one on the `PATH` that is new enough, else a pinned build it downloaded before or downloads now, checked by SHA-256 (a failed download is retried).
 
 ---
 
@@ -164,23 +244,39 @@ A Blender scene is uploaded when you create a project: a `.blend` file, or a `.z
 
 All endpoints are under `/api/`. Interactive Swagger documentation is available at `/api/docs/`, OpenAPI schema at `/api/schema/`.
 
+The API answers JSON. Every owned object is scoped: an admin sees everything, a user their own projects and everything in them, and another user's object answers 404.
+
 | Endpoint | Description |
 |---|---|
 | `projects/` | CRUD + pause/unpause actions |
-| `assets/` | Scene upload (multipart): a `.blend`, or a `.zip` holding one, up to 10 GiB; the scene is read at upload. Actions: `choose-blend/` picks the `.blend` of a zip (admin), `read-scene/` reads a failed scene again (admin), `scene/` serves the scene file to a worker rendering a job on it |
-| `jobs/` | Job distribution: poll, claim, cancel, yield-requeue, update status, upload output |
-| `animations/` | Create animations (auto-spawns child Jobs per frame) |
-| `tiled-jobs/` | Create tiled jobs (auto-spawns tile Jobs in NxN grid) |
-| `heartbeat/` | Worker keep-alive + yield event reporting |
+| `assets/` | Scene upload (multipart): a `.blend`, or a `.zip` holding one, up to 10 GiB; the scene is read at upload. Actions: `choose-blend/` picks the `.blend` of a zip, `read-scene/` reads a failed scene again (both for the owner or an admin), `scene/` serves the scene file to a worker rendering a job on it |
+| `jobs/` | Job distribution: poll, claim, cancel, yield-requeue, update status, upload output; `priority/` |
+| `animations/` | Create animations (auto-spawns child Jobs per frame); `download/` streams the finished frames as a zip; `priority/` |
+| `animation-videos/` | The videos of an animation: list, make another, `retry/`, `download/`, delete |
+| `tiled-jobs/` | Create tiled jobs (auto-spawns tile Jobs in NxN grid); `priority/` |
+| `sequence-submissions/`, `sequence-discoveries/` | Unreal Level Sequence renders and their shot discovery |
+| `sethlans-share/` | The share that holds Unreal project archives |
+| `heartbeat/` | Worker keep-alive + yield event reporting; for admins, the worker list and the `accept/`, `disable/`, `enable/`, `rename/`, `revoke_token/`, `force_reenroll/` actions and delete (remove) |
 | `enroll/` | HMAC-bootstrapped worker enrollment (anonymous) |
+| `notifications/` | Admin alerts (the bell): list, unread count, acknowledge, clear |
 | `health/` | Unauthenticated health check for Docker/load balancer probes |
 | `supported-versions/` | Blender version registry |
 | `queue-settings/` | Queue configuration |
-| `auth/` | Session auth (CSRF, login, logout, user info, enrollment key rotation) |
+| `auth/` | Session auth: CSRF, login, logout, user info, own password change (`password/`), sign-up (`signup/`), enrollment key rotation and notice |
+| `users/` | Managing accounts (admin): list, create, change, delete, `approve/`, `reject/`, `reset-password/` |
+| `account-settings/` | Sign-up on or off, approval needed, per-user scene limit (admin) |
+| `manager/summary/` | The manager's address, enrollment key and certificate fingerprint (admin) |
+| `farm-summary/` | Machines online and busy, jobs ahead, queue paused (no machine names) |
+| `ffmpeg-status/` | Whether video assembly is ready |
 | `system/shutdown/` | System control |
-| `stats/` | Dashboard statistics |
+| `stats/` | Dashboard statistics (admin) |
 | `setup/` | Setup mode only: `auth/`, `form/`, `submit/`; 404 otherwise |
+| `client-pairing/`, `client-pairing/redeem/` | Make a one-time pairing code (signed-in person); exchange it for a connection token (anonymous) |
+| `client-tokens/` | Connected computers: list and revoke; `me/` for the connection itself |
+| `blender-addon/` | Download the Blender add-on zip (signed-in person) |
+| `unreal-plugin/` | List and download the Unreal plugin zips (needs the Unreal permission) |
 | `manager-defaults/` | Default Blender version / render engine for enrolled workers |
+| `blender-builds/<version>/<platform>/` | The manager's cached Blender build for enrolled workers; `archive/` serves the file |
 
 ---
 
@@ -320,6 +416,11 @@ sudo ./sethlans-<version>-linux-x64.run -- --setup-file=/abs/path/answers.ini --
 
 Add `--setup-only` to stop after setup, and `--setup-result <file>` for the result. The log is `~/Library/Application Support/Sethlans/logs/unattended-setup.log`.
 
+#### Running unattended
+
+- **Start at login.** An installed Sethlans starts when you log in, with no browser window: a `Run` value for your account on Windows, a LaunchAgent on macOS, an autostart file on Linux. It is on by default; turn it off with the checkbox on the setup page, the tray's "Start Sethlans when I log in" item or `[launcher] start_at_login` in an answers file. It only applies to installed builds: not from source, not in a container, and not when `SETHLANS_SETTINGS_DIR` or `SETHLANS_SETTINGS_FILE` is set. There is no system service that starts before anyone logs in.
+- **Restart after a stop.** When the manager, the worker or Caddy stops on its own, the launcher starts it again after 5, 10, 20, then 40 seconds. After the fifth such stop within 10 minutes it stops trying and the tray says so; the tray's Restart Worker or Restart Manager (which also restarts Caddy) tries again. A stop you asked for is not restarted, nor is one that a restart cannot fix (for example a worker whose enrollment or page password failed); a manager with no admin account goes back to setup.
+
 #### Uninstall
 
 Sethlans's settings and data are kept by default. Removing them is a separate choice, and removes only Sethlans's own files of **one account**: the account it runs as.
@@ -383,9 +484,15 @@ Optional configuration via `sethlans.ini` (from source: `manager/sethlans.ini`; 
 |---|---|---|
 | `SETHLANS_MANAGER_HOST` | Public address, where Caddy serves the manager over HTTPS (Waitress stays on loopback) | `0.0.0.0` |
 | `SETHLANS_MANAGER_PORT` | Public HTTPS port, served by Caddy | `8080` |
-| `SETHLANS_TLS_CERT_FILE` | BYO TLS certificate path | (auto-generated) |
-| `SETHLANS_TLS_KEY_FILE` | BYO TLS key path | (auto-generated) |
+| `SETHLANS_TLS_CERT_FILE` | Your own TLS certificate (`[tls] cert_file`); see [TLS certificate](#tls-certificate) | (auto-generated) |
+| `SETHLANS_TLS_KEY_FILE` | Your own TLS private key (`[tls] key_file`) | (auto-generated) |
 | `SETHLANS_SECURITY_SECRET_KEY` | Django secret key | (generated default) |
+
+#### TLS certificate
+
+Caddy is the manager's front door: it serves HTTPS on the public port and passes requests to the manager's Waitress on loopback. It starts only once the manager is listening, and adds a secret header that changes at every start, so the manager believes a forwarded client address only from its own Caddy. The worker page has its own Caddy on port 8081 with the same rule.
+
+By default the manager makes a self-signed certificate at first run. To use your own, set `cert_file` and `key_file` in the `[tls]` section of `sethlans.ini`, or `SETHLANS_TLS_CERT_FILE` and `SETHLANS_TLS_KEY_FILE` (which win over the file): absolute paths to a PEM certificate and its private key. Set both or neither: with only one set, the launcher stops with an error; the container and the manager alone warn and use the self-signed certificate. Caddy then serves your certificate, and workers pin its fingerprint when they enroll; a worker enrolled before a certificate change refuses the new certificate until it enrolls again. Sethlans never changes the permissions of your key file; on Linux and macOS it warns when other accounts can access it or its group can write it. In Docker, mount the files (the commented `./certs:/certs` line in `docker-compose.yml`) and set the two variables in `.env`.
 
 #### Running the worker directly
 
@@ -393,7 +500,7 @@ Optional configuration via `sethlans.ini` (from source: `manager/sethlans.ini`; 
 python worker/run_worker.py
 ```
 
-A worker that is not enrolled logs `not enrolled; run setup` and checks again every 60 s; it keeps running and its page stays up. Enroll it through the setup page (worker mode): the page finds managers by their broadcast or takes a manual URL, and the worker exchanges the enrollment key for an API token and pins the manager's TLS certificate.
+A worker that is not enrolled logs `not enrolled; run setup` and checks again every 60 s; it keeps running and its page stays up. Enroll it through the setup page (worker mode): the page finds managers by their broadcast or takes a manual URL, and the worker exchanges the enrollment key for an API token and pins the manager's TLS certificate. It then waits until an admin accepts it on the Workers page (see [Managing workers](#managing-workers)).
 
 For unattended / Docker deployments, set environment variables instead. With `SETHLANS_WORKER_ENROLLMENT_KEY` set, the worker enrolls at start with the manager at `SETHLANS_MANAGER_HOST` and `SETHLANS_MANAGER_PORT` (without them, with the one manager it finds by its broadcast):
 
@@ -404,6 +511,7 @@ For unattended / Docker deployments, set environment variables instead. With `SE
 | `SETHLANS_WORKER_ENROLLMENT_KEY` | Shared enrollment key |
 | `SETHLANS_WORKER_NAME` | Name this worker asks for at its first enrollment only (1-63 letters, digits, spaces and `. _ ( ) -`); a later rename is never undone. A value that breaks the rule stops the worker |
 | `SETHLANS_WORKER_UI_PASSWORD_FILE` | File holding the worker page password, on one line. There is no default password: with none set, the page's control actions are refused |
+| `SETHLANS_WORKER_UI_PORT` | The worker page's port (default `8081`); its HTTPS port follows it unless `SETHLANS_WORKER_CADDY_PUBLIC_TLS_PORT` is set. On a machine that runs both, a value that is not a port number stops only the worker, not the manager |
 
 The Blender scene cache (see [Scene uploads](#scene-uploads)) has four settings, section `scenes` of the worker's config, each overridden by `SETHLANS_SCENES_<KEY>`. They are read at start, so a change needs a worker restart; a value out of range or not a whole number falls back to its default with a warning.
 
@@ -483,6 +591,8 @@ python -c "import secrets; print(''.join(secrets.choice('0123456789ABCDEFGHJKMNP
 docker exec <manager container> python manage.py show_enrollment_key
 ```
 
+A worker that enrolls, the bundled one included, then waits until an admin accepts it on the Workers page (see [Managing workers](#managing-workers)). The page's "Add a worker" panel also shows the key.
+
 A GPU worker (NVIDIA or ROCm) starts with no graphics card ticked and renders on the CPU until its card choice is made. Choose GPU (or CPU and GPU) and tick the cards from the manager or the worker page, or set `SETHLANS_COMPUTE_METHOD=gpu` and `SETHLANS_COMPUTE_CARDS` (comma-separated PCI addresses, such as `pci:0000:01:00.0`, as the worker logs them at start under `Graphics cards (operating system list ...)`) in `.env`. Setting any of `SETHLANS_COMPUTE_METHOD`, `SETHLANS_COMPUTE_GPU_MODE` or `SETHLANS_COMPUTE_CARDS` fixes the whole card choice; the manager and the worker pages cannot change it. Leave all three unset to choose from the manager. `.env.example` lists these and `SETHLANS_COMPUTE_ALLOW_MANAGER_CHANGES`.
 
 ### Finding the manager from other machines
@@ -506,19 +616,20 @@ The TLS certificate stays the same when you switch (it is kept in `/data`), so w
 
 ## Supported Render Configuration (Blender)
 
-Unreal Engine settings will be documented here once the renderer lands.
+Unreal Engine settings are not documented here yet.
 
 | Setting | Options |
 |---|---|
 | Render Engine | Cycles, Eevee, Workbench |
 | Device Preference | CPU, GPU, Any |
-| Cycles Feature Set | Supported, Experimental |
+| Cycles Feature Set | The scene's own (default), Supported, Experimental |
 | GPU Backends | OptiX, CUDA, HIP, Metal, oneAPI |
 | Tiling Grids | None, 2x2, 3x3, 4x4, 5x5 |
 | Blender Versions | Managed via database registry (defaults to latest LTS) |
 | Render Settings | JSON overrides for any `bpy` property path (samples, resolution, etc.) |
-| Output Formats | PNG, JPEG, TIFF, EXR, HDR, TGA |
-| Video Assembly | MP4, WebM, MOV (via FFmpeg) |
+| Output Formats | PNG, JPEG, TIFF, BMP, OpenEXR, OpenEXR MultiLayer, HDR, Targa |
+| Video Assembly | MP4 (H.264, H.265), WebM (VP9), MOV (ProRes), via FFmpeg |
+| Priority | Low, Normal (default), High, Urgent; users Low or Normal only |
 
 ### Blender sources
 
@@ -539,6 +650,12 @@ sources = https://mirror.example.lan/blender/release/
 ```
 
 With only your own mirror listed, the checksums also come from that mirror, so trust it as you would the official site.
+
+### Blender from the manager
+
+The manager downloads each Blender build its workers need once and serves it to them over the LAN. It fetches the current release of every supported Blender series for every platform its accepted workers run on, keeps the builds in a `blender/` folder in its data folder, and checks each against the official SHA-256. A build for a platform no worker reports any more is kept for 24 hours; a version no longer supported is removed.
+
+A worker asks the manager first and checks the build's SHA-256. While the manager is still fetching a build, the worker asks again after 5, 10, 20, 40, then 60 seconds, or after the wait the manager names (2-60 seconds) when it gives one, for up to 30 minutes. It downloads from the Blender sources itself when the manager does not have the build, cannot get it, does not answer, or after those 30 minutes.
 
 ---
 
@@ -600,16 +717,20 @@ launcher/                                Bootstrap launcher (setup, start loop, 
   machine_loop.py                        The launcher's loop: setup, starting, running, failed, stopping
   setup_step.py                          The setup state: setup token, setup port, setup mode, setup banner
   reset_setup.py                         Reset setup (keeps all data)
+  restart_policy.py                      When a stopped manager, worker or Caddy is started again
+  login_start/                           Start at login (Windows Run value, macOS LaunchAgent, Linux autostart)
   setup_helpers.py                       Port constants and port finders
 manager/                                 Django manager (server)
   sethlans_manager/                      Django settings package (settings, urls, wsgi)
     setup_mode/                          Setup mode (run_manager --setup): the setup page's API
     first_start/                         First-start step: first admin, local worker trust
   workers/                               Main Django app
-    models/                              Project, Asset, Job, TiledJob, Animation, Worker, etc.
+    models/                              Project, Asset, Job, TiledJob, Animation, AnimationVideo, Worker, Account, etc.
+    roles.py                             Who is an admin and who is a user
+    ownership.py                         One scope rule for every owned object
     views/                               DRF views (one file per resource/domain)
     serializers/                         DRF serializers by domain
-    services/                            Pure-function business logic (enrollment, Blender cache, FFmpeg parts check)
+    services/                            Pure-function business logic (enrollment, retries, Blender cache, FFmpeg parts check)
     signals.py                           Post-save handlers (assembly, thumbnails, manifests)
     constants.py                         Enums: RenderEngine, RenderDevice, TilingConfiguration, etc.
     image_assembler.py                   Tile assembly logic (Pillow)
@@ -621,8 +742,12 @@ worker/                                  Worker agent (client)
     agent.py                             Entry point & main loop
     job_processor.py                     Job polling, claiming, resource locking
     blender_executor.py                  Blender subprocess execution
-    tool_manager.py                      Blender download/version management
+    tool_manager.py                      Installed Blender versions (lookup, scan, removal)
+    blender_install.py                   Blender installs: from the manager first, then online
+    benchmark/                           Render device benchmarks (bundled BMW27 scene)
     scene_cache/                         Blender scene cache: download once per scene hash, a work copy per render
+    unreal_executor/                     Unreal Engine rendering (Movie Render Queue)
+    web_ui/                              The worker page (HTTPS 8081, behind the worker's Caddy)
     system_monitor.py                    GPU/CPU detection, worker registration
     setup_cli/                           One-shot setup commands the setup page runs (--setup-cards, -discover, -apply)
   run_worker.py                          Worker entry point
@@ -654,5 +779,7 @@ requirements-dev.txt                     Test / dev deps (pytest, pytest-qt, fla
 This project is licensed under the [GNU General Public License v2.0 or later](https://www.gnu.org/licenses/old-licenses/gpl-2.0.en.html). See [LICENSE](LICENSE) for the full text.
 
 The tray helper links against Qt (PySide6, LGPLv3); the launcher does not use Qt. The combined binary distribution is licensed as GPL-3.0-or-later under the "or later" clause. Project SPDX tag remains `GPL-2.0-or-later`; Qt attribution is bundled in the installer's `licenses/` directory and surfaced via the tray's "About Sethlans" menu action.
+
+The worker's benchmark uses the BMW27 scene of Blender Benchmark 2.0 by Mike Pan and the Blender Foundation, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and shipped unchanged; its notice is in `packaging/licenses/bmw27-CC-BY-4.0.txt`.
 
 Copyright (c) 2025 Dryad and Naiad Software LLC
