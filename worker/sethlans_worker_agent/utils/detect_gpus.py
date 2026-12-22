@@ -16,6 +16,7 @@ import logging
 # Configure logging to stderr to avoid interfering with stdout JSON output
 logging.basicConfig(level=logging.INFO, stream=sys.stderr, format='[%(asctime)s] [%(levelname)s] [detect_gpus] %(message)s')
 
+
 def get_gpu_devices():
     """
     Detects and returns a list of all available GPU compute devices for Cycles.
@@ -58,6 +59,7 @@ def get_gpu_devices():
         sys.exit(1)
 
     return devices_list
+
 
 if __name__ == "__main__":
     gpu_devices = get_gpu_devices()
