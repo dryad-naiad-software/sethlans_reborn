@@ -24,6 +24,7 @@ from shared.blender_sources import current_platform_id
 from shared.hostnames import clean_hostname
 from shared.lan_address import primary_ipv4
 from shared.version import get_version
+from sethlans_worker_agent import blender_process
 from sethlans_worker_agent.cpu_detection import get_cpu_name  # noqa: F401
 from sethlans_worker_agent.gpu_select_helper import KNOWN_BACKENDS
 from sethlans_worker_agent.tool_manager import tool_manager_instance
@@ -166,7 +167,7 @@ def _fill_gpu_details_cache():
     command = [blender_exe, '--background', '--factory-startup', '--disable-autoexec', '--python', script_path]
     try:
         from sethlans_worker_agent import env_cleanup
-        result = subprocess.run(  # Blender's Python writes UTF-8 whatever the locale
+        result = blender_process.run(  # Blender's Python writes UTF-8 whatever the locale
             command, capture_output=True, text=True, encoding='utf-8', errors='replace', check=True, timeout=90,
             env=env_cleanup.clean_env_for_blender(),
         )

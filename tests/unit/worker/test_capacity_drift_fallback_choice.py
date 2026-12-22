@@ -173,7 +173,7 @@ def test_series_preference_follows_the_adopted_blender(installed, gone, mocker, 
     """4.2.3 gone: 5.0.1 (newest) is adopted; later 5.0.2 is preferred to 5.1.0 and 4.2.9."""
     machine = CardEnv(monkeypatch, count=1)
     monkeypatch.setattr(card_check, 'detect_physical_gpus_now', drift_module.detect_physical_gpus_now)
-    run = mocker.patch('sethlans_worker_agent.capacity.drift.subprocess.run',
+    run = mocker.patch('sethlans_worker_agent.capacity.drift.blender_process.run',
                        return_value=mocker.MagicMock(stdout=json.dumps(machine.blender_records()) + '\n'))
     mocker.patch.object(agent_module, '_shutdown_event', threading.Event())
     cap = WorkerCapacity(CapacityProfile(gpu_slot_count=1, cpu_slot_count=1, cpu_thread_ceiling=15,

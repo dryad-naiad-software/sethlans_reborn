@@ -26,8 +26,8 @@ from typing import Any, List
 
 import psutil
 
-from sethlans_worker_agent import blender_failure, blender_stop, env_cleanup, job_output, scene_guard_script
-from sethlans_worker_agent.blender_yield import handle_yield
+from sethlans_worker_agent import blender_failure, blender_process, blender_stop, env_cleanup, job_output, scene_guard_script
+from sethlans_worker_agent.blender_yield import handle_yield, terminate_process_tree
 from sethlans_worker_agent.format_utils import EXR_HDR_FORMATS
 
 logger = logging.getLogger(__name__)
@@ -97,11 +97,23 @@ def _single_output(job_data, resolved_output_pattern):
     return job_output.frame_path(resolved_output_pattern, start) if start == end else None
 
 
+def _stop_after_error(process, job_id, job_data) -> None:
+    """An error after the start must not leave Blender running (#610); a stop that fails is logged."""
+    if process is None or process.poll() is not None:
+        return
+    try:
+        terminate_process_tree(process.pid, job_id)
+        blender_stop.wait_for_exit(process, job_id, job_data, killed=True)  # still alive: its slot stays held
+    except (OSError, psutil.Error):
+        logger.exception("[Job %s] Could not stop Blender (pid %s).", job_id, process.pid)
+
+
 def run_process(command, blend_path, job_data, *, yield_monitor_factory, manual_stop_event, shutdown_event,
                 resolved_output_pattern, temp_script_path) -> RunOutcome:
     """Run Blender for the job and wait for it; the settings script is deleted afterwards."""
     job_id = job_data.get('id')
     outcome = RunOutcome()
+    process = None
     try:
         popen_kwargs = {
             "stdout": subprocess.PIPE, "stderr": subprocess.PIPE,
@@ -111,7 +123,7 @@ def run_process(command, blend_path, job_data, *, yield_monitor_factory, manual_
         }
         popen_kwargs.update(blender_stop.popen_group_kwargs())  # own process group/session (#247)
         logger.info(f"[Job {job_id}] Blender subprocess starting...")
-        process = subprocess.Popen(command, **popen_kwargs)
+        process = blender_process.popen(command, **popen_kwargs)  # ends with the worker (#610)
         logger.info(f"Blender subprocess launched with PID: {process.pid}")
         if yield_monitor_factory is not None:
             outcome.yield_monitor = yield_monitor_factory(process.pid)
@@ -135,6 +147,7 @@ def run_process(command, blend_path, job_data, *, yield_monitor_factory, manual_
         outcome.error_message = f"Unexpected error during Blender execution: {e}"
         logger.critical(outcome.error_message, exc_info=True)
         outcome.return_code = -1
+        _stop_after_error(process, job_id, job_data)
     finally:
         if outcome.yield_monitor is not None:  # must be in finally
             outcome.yield_monitor.stop()
