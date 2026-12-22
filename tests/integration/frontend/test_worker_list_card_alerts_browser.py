@@ -98,7 +98,7 @@ def _address(key):
 
 
 def test_alert_row_has_red_border_and_chip_others_have_neither(manager, machine, ui_page):
-    """AC-18 / FR-CF-2."""
+    """AC-18 / FR-CF-2. #341."""
     _reporting(machine, manager)
     lb.FakeWorker(manager, 'quiet-host').beat(literal.report(alerts=[]), register=True)
     lb.FakeWorker(manager, 'silent-host').beat(register=True)
@@ -108,12 +108,12 @@ def test_alert_row_has_red_border_and_chip_others_have_neither(manager, machine,
     row = lb.worker_row(ui_page, HOST)
     expect(row).to_have_class(ALERT_ROW)
     expect(row.locator('.card-alert-chip')).to_have_text('Card alert (1)')
-    assert RED in lb.border_shadow(ui_page, HOST)
+    expect(lb.border_cell(ui_page, HOST)).to_have_css('box-shadow', re.compile(re.escape(RED)))
     for host in ('quiet-host', 'silent-host'):
         other = lb.worker_row(ui_page, host)
         expect(other).not_to_have_class(ALERT_ROW)
         expect(other.locator('.card-alert-chip')).to_have_count(0)
-        assert lb.border_shadow(ui_page, host) == 'none'
+        expect(lb.border_cell(ui_page, host)).to_have_css('box-shadow', 'none')
     expect(ui_page.locator('.card-alert-chip')).to_have_count(1)
     assert errors == []
 
@@ -149,7 +149,7 @@ def test_expanded_panel_lists_cards_states_warning_and_alert(manager, machine, u
 
 
 def test_dismiss_reaches_the_worker_and_the_pruned_alert_leaves_the_page(manager, machine, ui_page):
-    """AC-16, AC-17 and FR-CF-4 end to end: page -> manager -> worker -> manager -> page."""
+    """AC-16, AC-17 and FR-CF-4 end to end: page -> manager -> worker -> manager -> page. #341."""
     worker, _report = _reporting(machine, manager)
     errors = lb.watch_page(ui_page)
     lb.open_worker_list(ui_page, manager)
@@ -181,7 +181,7 @@ def test_dismiss_reaches_the_worker_and_the_pruned_alert_leaves_the_page(manager
     row = lb.worker_row(ui_page, HOST)
     expect(row.locator('.card-alert-chip')).to_have_count(0, timeout=lb.POLL_WAIT_MS)
     expect(row).not_to_have_class(ALERT_ROW)
-    assert lb.border_shadow(ui_page, HOST) == 'none'
+    expect(lb.border_cell(ui_page, HOST)).to_have_css('box-shadow', 'none')
     panel = lb.panel(ui_page, HOST)
     expect(panel.locator('li.alert')).to_have_count(0)
     expect(panel.locator('.dismissal-sent')).to_have_count(0)

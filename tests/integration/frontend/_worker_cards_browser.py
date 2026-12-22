@@ -22,6 +22,8 @@ Module name starts with an underscore so pytest does not collect it.
 import contextlib
 import json
 
+from playwright.sync_api import expect
+
 from sethlans_worker_agent import config_compute, config_unreal, unreal_switch
 from sethlans_worker_agent.cards import in_use, os_probe, screens, startup_log
 from sethlans_worker_agent.cards.os_probe import OsCard
@@ -76,14 +78,17 @@ def screen_warning(index, main):
 
 
 def row_marks(page, items_id, mark_class, index):
-    """The screen mark texts shown on card row ``index`` of ``#items_id``."""
-    return page.locator(f'#{items_id} label').nth(index).locator(f'.{mark_class}').all_inner_texts()
+    """The screen marks on card row ``index`` of ``#items_id``."""
+    return page.locator(f'#{items_id} label').nth(index).locator(f'.{mark_class}')
 
 
-def boxes_state(page, items_id):
-    """``(checked, enabled)`` of every card checkbox in ``#items_id``."""
-    return page.eval_on_selector_all(f'#{items_id} input[type=checkbox]',
-                                     'els => els.map(e => [e.checked, !e.disabled])')
+def expect_boxes(page, items_id, states):
+    """Wait until the card checkboxes of ``#items_id`` are ``states``, one ``(checked, enabled)`` each."""
+    boxes = page.locator(f'#{items_id} input[type=checkbox]')
+    expect(boxes).to_have_count(len(states))
+    for index, (checked, enabled) in enumerate(states):
+        expect(boxes.nth(index)).to_be_checked(checked=checked)
+        expect(boxes.nth(index)).to_be_enabled(enabled=enabled)
 
 
 def _os_cards(cards):
