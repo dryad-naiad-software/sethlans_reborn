@@ -131,7 +131,7 @@ class JobSequenceActionsMixin:
             return _not_found()
         # Ownership before the body is read (up to 514 MiB of temp disk); checked again under the lock.
         job = Job.objects.filter(pk=job_pk).only('pk', 'unreal_kind', 'sequence_submission', 'status',
-                                                 'assigned_worker').first()
+                                                 'assigned_worker', 'claim_generation').first()
         if job is None:
             return _not_found()
         try:

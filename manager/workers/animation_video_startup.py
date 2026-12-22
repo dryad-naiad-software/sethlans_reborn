@@ -33,6 +33,9 @@ must never reset: they would mark its running builds failed.  This is
 the same gate as the Blender series fetch (#292) and the parts check
 (#294).
 
+The same hook fails the tiled jobs and animation frames whose image
+assembly was interrupted (#225, ``services/assembly_recovery.py``).
+
 Every build is started by a request (a job update, a video create or
 retry, a requeue or a project cancel), so resetting before the listeners start
 cannot touch a build of this process.  The sequence build queue
@@ -92,6 +95,9 @@ def reset_for_server() -> bool:
             return False
         _done = True
     reset_interrupted_assemblies()
+    # Image assemblies (tiles) left ASSEMBLING the same way (#225).
+    from .services.assembly_recovery import reset_interrupted_image_assemblies
+    reset_interrupted_image_assemblies()
     return True
 
 

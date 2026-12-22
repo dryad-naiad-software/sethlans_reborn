@@ -121,8 +121,9 @@ class TestPieceKeyPilotResult:
         # Another key's pilot of the same machine and kind, still running.
         other = pair_record(asset, 'e3' * 32, worker, pilot='RENDERING')
         other.pilot_job.assigned_worker = worker
+        other.pilot_job.claim_generation = 1  # the number the client's earlier claim left it sending
         other.pilot_job.render_settings = {**other.pilot_job.render_settings, 'unreal.card_kind': KIND}
-        other.pilot_job.save(update_fields=['assigned_worker', 'render_settings'])
+        other.pilot_job.save(update_fields=['assigned_worker', 'claim_generation', 'render_settings'])
         assert post_result(client, other.pilot_job.pk, pilot_body(driver_version='32.0.16.1692')).status_code == 200
         assert UnrealMeasurement.objects.get(pk=piece.pk).stale_reason == 'driver_changed'
         assert not {job.pk for job in jobs} & set(poll_ids(client))

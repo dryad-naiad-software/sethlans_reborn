@@ -30,6 +30,7 @@ from rest_framework.test import APIClient
 
 from workers.models import Job, ManagerSettings, UnrealMeasurement
 
+from .claim_client import CLAIM_META
 from .machine_test_helpers import pair_record
 from .machine_verdict_helpers import NEW_DRIVER, OLD_DRIVER
 from .sqlite_file_db import file_backed_sqlite
@@ -75,6 +76,7 @@ def _report(token, job, driver):
     def call():
         client = APIClient()
         client.credentials(HTTP_AUTHORIZATION=f'Token {token}')
+        client.defaults[CLAIM_META] = '1'
         resp = post_result(client, job.pk, pilot_body(driver_version=driver))
         return resp.status_code, resp.data
     return call
@@ -88,7 +90,7 @@ def test_two_results_of_one_pair_at_once(admin_client, worker_with_token, file_d
     created_job(admin_client, asset, name='RaceOne')
     created_job(admin_client, asset, name='RaceTwo', render_settings=settings(sequence=OTHER_SEQUENCE))
     first, second = pilots(asset)
-    Job.objects.filter(pk__in=[first.pk, second.pk]).update(status='RENDERING', assigned_worker=worker)
+    Job.objects.filter(pk__in=[first.pk, second.pk]).update(status='RENDERING', assigned_worker=worker, claim_generation=1)
     unknown = pair_record(asset, 'b1' * 32, worker, verdict='fits', driver_version='')
     token = Token.objects.get(user=worker.user).key
     answers = _run_together(_report(token, first, OLD_DRIVER), _report(token, second, NEW_DRIVER))

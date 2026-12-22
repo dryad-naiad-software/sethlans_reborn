@@ -15,6 +15,8 @@ import pytest
 from workers.constants import FORMAT_EXTENSIONS, RenderSettings
 from workers.models import Animation, Job, JobStatus, TiledJob
 
+pytestmark = pytest.mark.usefixtures('holds_first_claim')
+
 JOBS_URL = '/api/jobs/'
 TILED_JOBS_URL = '/api/tiled-jobs/'
 ANIMATIONS_URL = '/api/animations/'
@@ -228,7 +230,7 @@ class TestStoredRows:
         job = Job.objects.create(
             name='LegacyDepth', asset=asset, output_file_pattern='render_####.png',
             start_frame=1, end_frame=1, render_settings=dict(stored),
-            status=JobStatus.RENDERING, assigned_worker=worker,
+            status=JobStatus.RENDERING, assigned_worker=worker, claim_generation=1,
         )
         # The fields the worker's final report sends (job_lifecycle.py).
         resp = client.patch(f'{JOBS_URL}{job.pk}/', data={

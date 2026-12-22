@@ -135,6 +135,10 @@ class Job(models.Model):
     end_frame = models.IntegerField(default=1)
     status = models.CharField(max_length=50, choices=JobStatus.choices, default=JobStatus.QUEUED)
     assigned_worker = models.ForeignKey(Worker, on_delete=models.SET_NULL, null=True, blank=True, related_name='jobs')
+    claim_generation = models.PositiveIntegerField(
+        default=0, db_default=0, editable=False,
+        help_text="How many times the job has been claimed; a worker's writes must name the current claim.",
+    )
     target_worker = models.ForeignKey(
         Worker, on_delete=models.SET_NULL, null=True, blank=True, related_name='targeted_jobs',
         help_text="Unreal pilots: the only worker that may claim this memory test.",

@@ -16,7 +16,7 @@ import pytest
 from django.db import OperationalError
 
 from workers.models import Job, JobStatus
-from workers.services import worker_job_writes
+from workers.services import lock_retry, worker_job_writes
 
 from .worker_write_race_helpers import (
     JOBS_URL, cancel_job, create_claimed_job, png_upload, requeue_job,
@@ -184,12 +184,12 @@ class TestUploadLockRetry:
         def _locked_once(*args, **kwargs):
             attempts.append(1)
             if len(attempts) == 1:
-                raise OperationalError('database is locked')
+                raise OperationalError('database table is locked')
             return real_lock(*args, **kwargs)
         mocker.patch.object(
             worker_job_writes, 'lock_own_rows', side_effect=_locked_once,
         )
-        mocker.patch.object(worker_job_writes.time, 'sleep')
+        mocker.patch.object(lock_retry.time, 'sleep')
 
         resp = _upload(worker_client, job_id)
 
@@ -209,7 +209,7 @@ class TestUploadLockRetry:
             worker_job_writes, 'lock_own_rows',
             side_effect=OperationalError('database is locked'),
         )
-        mocker.patch.object(worker_job_writes.time, 'sleep')
+        mocker.patch.object(lock_retry.time, 'sleep')
 
         with pytest.raises(OperationalError):
             _upload(worker_client, job_id)

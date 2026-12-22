@@ -53,7 +53,7 @@ def test_reaper_skips_a_failing_job_and_processes_the_rest(mocker, asset, stale_
 
     def flaky(job, message):
         if job.pk == failing.pk:
-            raise OperationalError('database is locked')
+            raise OperationalError('disk I/O error')
         return real_requeue_or_fail(job, message)
 
     mocker.patch.object(stuck_jobs, 'requeue_or_fail', side_effect=flaky)
@@ -92,3 +92,17 @@ def test_failed_job_is_reaped_on_the_next_pass(mocker, asset, stale_worker):
     job.refresh_from_db()
     assert job.status == JobStatus.QUEUED
     assert job.auto_requeue_count == 1
+
+
+@pytest.mark.django_db
+def test_a_lock_error_ends_the_pass(mocker, asset, stale_worker):
+    """#225: a locked database already waited busy_timeout; the other jobs wait for the next pass."""
+    for n in (1, 2):
+        _stuck_job(asset, stale_worker, f'ReapLock0{n}')
+    attempt = mocker.patch.object(
+        stuck_jobs, 'requeue_or_fail', side_effect=OperationalError('database is locked'),
+    )
+    mocker.patch.object(stuck_jobs.logger, 'warning')
+
+    assert stuck_jobs.requeue_stuck_jobs() == 0
+    assert attempt.call_count == 1

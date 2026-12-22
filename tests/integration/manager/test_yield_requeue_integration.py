@@ -18,6 +18,8 @@ from rest_framework.test import APIClient
 
 from workers.models import Job, JobStatus
 
+pytestmark = pytest.mark.usefixtures('holds_first_claim')
+
 JOBS_URL = '/api/jobs/'
 
 
@@ -33,6 +35,7 @@ def _create_rendering_job(asset, worker):
         output_file_pattern='//render/#.png',
         status=JobStatus.RENDERING,
         assigned_worker=worker,
+        claim_generation=1,
         started_at=timezone.now(),
     )
 

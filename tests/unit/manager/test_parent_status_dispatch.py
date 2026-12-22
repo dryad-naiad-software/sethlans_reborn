@@ -122,6 +122,14 @@ class TestDispatchParents:
         ]
 
 
+@pytest.fixture
+def _row_still_assembling(mocker):
+    """The locked re-read before the result is saved (#225) finds the row ASSEMBLING; no database."""
+    mocker.patch('workers.image_assembler.transaction')
+    mocker.patch('workers.image_assembler.lock_parent', return_value=MagicMock(status='ASSEMBLING'))
+
+
+@pytest.mark.usefixtures('_row_still_assembling')
 class TestAssemblyFailureStoresReason:
 
     @patch('workers.image_assembler.timezone')
@@ -131,7 +139,7 @@ class TestAssemblyFailureStoresReason:
         from workers.image_assembler import assemble_tiled_job_image
 
         tj = MagicMock(
-            render_settings={}, final_resolution_x=10, final_resolution_y=10,
+            status=TiledJobStatus.ASSEMBLING, render_settings={}, final_resolution_x=10, final_resolution_y=10,
             tile_count_x=2, tile_count_y=2,
         )
         tiled_job_model.objects.get.return_value = tj
@@ -149,7 +157,7 @@ class TestAssemblyFailureStoresReason:
     def test_animation_frame_reason(self, frame_model):
         from workers.image_assembler import assemble_animation_frame_image
 
-        frame = MagicMock()
+        frame = MagicMock(status=AnimationFrameStatus.ASSEMBLING)
         frame.tile_jobs.filter.return_value.order_by.return_value.first.return_value = None
         frame_model.objects.select_related.return_value.get.return_value = frame
 

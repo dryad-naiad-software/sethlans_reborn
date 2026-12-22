@@ -16,7 +16,9 @@ writes that led to it are committed.  Under autocommit (no outer
 transaction) the callback runs immediately.  The callbacks are
 ``robust``: an assembly error is logged by Django instead of escaping
 into a caller whose write has already committed, and it does not drop
-the callbacks queued after it (the video thread start too, #225).
+the callbacks queued after it (the video thread start too, #225).  A
+parent whose assembly raises is failed rather than left ASSEMBLING
+(``services/assembly_recovery.py``).
 """
 
 import logging
@@ -25,7 +27,7 @@ from django.db import transaction
 
 from .constants import TilingConfiguration, UnrealKind
 from .constants_video import VideoStatus
-from .models import Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, JobStatus
+from .models import Animation, AnimationFrame, AnimationFrameStatus, AnimationVideo, JobStatus, TiledJob
 from .parent_status import (
     lock_parent,
     refresh_animation_frame,
@@ -73,11 +75,12 @@ def _trigger_video_assembly(animation_id):
 def dispatch_tiled_job(tiled_job_id):
     """Refresh a TiledJob; schedule assembly when it was claimed."""
     from .image_assembler import assemble_tiled_job_image
+    from .services.assembly_recovery import run_assembly
 
     if refresh_tiled_job(tiled_job_id):
         logger.info(f"All tiles for TiledJob {tiled_job_id} are complete. Scheduling assembly.")
         transaction.on_commit(
-            lambda pk=tiled_job_id: assemble_tiled_job_image(pk), robust=True,
+            lambda pk=tiled_job_id: run_assembly(assemble_tiled_job_image, TiledJob, pk), robust=True,
         )
 
 
@@ -101,12 +104,13 @@ def dispatch_frame_only(frame_id):
     ``frame.save()`` calls then update the animation).
     """
     from .image_assembler import assemble_animation_frame_image
+    from .services.assembly_recovery import run_assembly
 
     if not refresh_animation_frame(frame_id):
         return False
     logger.info(f"All tiles for AnimationFrame {frame_id} are complete. Scheduling assembly.")
     transaction.on_commit(
-        lambda pk=frame_id: assemble_animation_frame_image(pk), robust=True,
+        lambda pk=frame_id: run_assembly(assemble_animation_frame_image, AnimationFrame, pk), robust=True,
     )
     return True
 

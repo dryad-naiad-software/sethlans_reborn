@@ -37,6 +37,7 @@ from ..constants_sequence import FRAME_EXTENSIONS, OUTPUT_SIZE_KEY, PIECE_SHOTS_
 from ..models import Job, JobStatus, SequenceFrame, SequenceShot
 from ..models.upload_paths_sequence import checked_path, frame_name
 from ..renderers.unreal_settings import OUTPUT_FORMAT
+from .claim_generation import holds_claim
 from .job_kind_rules import is_piece
 from .row_locks import lock_own_rows
 from .worker_job_writes import run_with_lock_retry
@@ -62,7 +63,7 @@ def owned_piece(job, worker):
     """Raise :class:`FrameRefused` (409) unless ``job`` is a piece RENDERING on ``worker``."""
     if not is_piece(job):
         raise FrameRefused(409, NOT_A_PIECE)
-    if job.status != JobStatus.RENDERING or job.assigned_worker_id != worker.pk:
+    if job.status != JobStatus.RENDERING or not holds_claim(job, worker):
         raise FrameRefused(409, NOT_RENDERING_HERE)
 
 
@@ -162,7 +163,7 @@ def _attach(job_pk, worker, shot_pk, frame, stored, storage):
     Returns ``'stored'``, ``'replaced'`` or ``'kept_newer'`` (the frame from a
     job that started later is kept and this upload is dropped).
     """
-    with transaction.atomic():
+    with transaction.atomic(durable=True):
         locked = lock_own_rows(Job.objects).filter(pk=job_pk).first()
         if locked is None:
             raise Job.DoesNotExist

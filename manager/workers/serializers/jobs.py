@@ -137,6 +137,7 @@ class JobSerializer(JobMachineFactsMixin, JobRendererFieldsMixin, JobAssignmentF
             'output_file',
             'thumbnail',
             'scene_guard',
+            'claim_generation',
         ] + list(JobAssignmentFieldsMixin.FIELD_NAMES)
         read_only_fields = [
             'submitted_at',
@@ -153,6 +154,7 @@ class JobSerializer(JobMachineFactsMixin, JobRendererFieldsMixin, JobAssignmentF
             'effective_blender_version',
             'renderer',
             'routing_note',
+            'claim_generation',
         ]
         extra_kwargs = {
             'status': {'required': False},

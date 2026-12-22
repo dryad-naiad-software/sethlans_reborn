@@ -13,7 +13,7 @@ import os
 
 import requests
 
-from sethlans_worker_agent import config
+from sethlans_worker_agent import claim_generation, config
 from sethlans_worker_agent.api_conflict import (
     JobNoLongerAssigned, is_job_conflict,
 )
@@ -59,7 +59,7 @@ def upload_render_output(job_id: int, output_file_path: str,
         files = _build_upload_files(output_file_path, thumbnail_path)
         response = _retry_request(
             'post', upload_url,
-            files=files, headers=get_auth_headers(), timeout=60
+            files=files, headers={**get_auth_headers(), **claim_generation.header(job_id)}, timeout=60
         )
         return _accept_upload_response(response, job_id, output_file_path)
     except requests.exceptions.RequestException as e:

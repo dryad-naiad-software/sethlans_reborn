@@ -34,6 +34,8 @@ from .machine_test_helpers import (
 from .unreal_helpers import unreal_asset, unreal_project
 from .unreal_pilot_helpers import JOBS, KIND, POLL, claim, created_job, pilots, ready_worker, record_of
 
+pytestmark = pytest.mark.usefixtures('holds_first_claim')
+
 REPORT = {'job_peak_mb': 9000}
 
 
@@ -210,7 +212,7 @@ class TestMachineResults:
 def _rendering_with_report(asset, worker):
     job = render_job(asset)
     pair_record(asset, job.unreal_target_sha256, worker, verdict='fits')
-    Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker,
+    Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker, claim_generation=1,
                                          unreal_memory_report=dict(REPORT))
     return job
 

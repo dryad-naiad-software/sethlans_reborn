@@ -36,6 +36,7 @@ def mock_worker():
     worker = MagicMock()
     worker.pk = 3
     worker.hostname = "render-box-03"
+    worker.sent_claim_generation = 1
     return worker
 
 
@@ -48,6 +49,7 @@ def mock_job(mock_worker):
     job.status = JobStatus.RENDERING
     job.assigned_worker = mock_worker
     job.assigned_worker_id = mock_worker.pk  # the view compares ids (#247)
+    job.claim_generation = mock_worker.sent_claim_generation
     job.yield_requeue_count = 0
     job.auto_requeue_count = 0
     job.started_at = "2025-01-01T00:00:00Z"

@@ -38,6 +38,7 @@ from rest_framework.response import Response
 
 from ..constants import YieldReason
 from ..models import Job, JobStatus, Worker
+from ..services.claim_generation import holds_claim
 from ..services.worker_job_writes import NOT_ASSIGNED_MESSAGE
 from .heartbeat_unreal import _validate_boot_id
 from .stuck_jobs import requeue_or_fail, requeue_uncounted
@@ -83,7 +84,7 @@ def _conflict(job, worker, boot_id):
             return {"error": NOT_ASSIGNED_MESSAGE}
     if job.status != JobStatus.RENDERING:
         return {"error": f"Cannot yield-requeue a job in '{job.status}' status."}
-    if job.assigned_worker_id != worker.pk:
+    if not holds_claim(job, worker):
         return {"error": "Only the assigned worker can yield-requeue a job."}
     return None
 
