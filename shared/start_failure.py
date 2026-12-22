@@ -55,7 +55,10 @@ def _write(one_line: str) -> None:
     try:
         atomic_replace(path, data)
     except OSError as exc:  # the exit goes on; the launcher then names the exit code
-        logger.warning("Could not write the failure reason: %s", exc)
+        try:
+            logger.warning("Could not write the failure reason: %s", exc)
+        except ValueError:
+            pass  # logging's own error report goes to stderr, which may be closed
 
 
 def read(path) -> Optional[str]:

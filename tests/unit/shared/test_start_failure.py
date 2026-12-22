@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Unit tests for :mod:`shared.start_failure` (#359): the reason file a failing child writes."""
 import io
+import logging
 import os
 import sys
 
@@ -51,6 +52,18 @@ def test_a_broken_stderr_neither_raises_nor_loses_the_reason(tmp_path, monkeypat
     start_failure.report("why")
 
     assert start_failure.read(path) == "why"
+
+
+def test_an_unwritable_file_and_a_closed_stderr_never_raise(tmp_path, monkeypatch):
+    """#359: the warning about the unwritable file fails inside logging on a closed stderr; the
+    caller's exit still goes on."""
+    closed = io.StringIO()
+    closed.close()
+    monkeypatch.setenv(start_failure.REASON_FILE_ENV, str(tmp_path / "missing" / "r.json"))
+    monkeypatch.setattr(start_failure.logger, "handlers", [logging.StreamHandler(closed)])
+    monkeypatch.setattr(sys, "stderr", closed)
+
+    start_failure.report("why")
 
 
 @pytest.mark.skipif(os.name == "nt", reason="making a symbolic link needs a special right on Windows")
