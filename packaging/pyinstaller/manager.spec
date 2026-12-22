@@ -115,6 +115,7 @@ hiddenimports += [
     'sethlans_manager.settings_base',
     'sethlans_manager.settings_setup',
     'sethlans_manager.mysql_driver',
+    'sethlans_manager.db_secrets',
     'sethlans_manager.db_tls',
     'sethlans_manager.setup_mode',
     'sethlans_manager.setup_mode.entry',
