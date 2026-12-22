@@ -6,14 +6,15 @@
 
 Order on ``target="all"``:
 
-1. Worker SIGTERM + wait up to 30s.
+1. Worker: ask to stop + wait up to 30s.
 2. Manager SIGTERM + wait 3s.
 3. Tray SIGTERM + wait 2s.
-4. Any survivors escalated to SIGKILL.
+4. Any survivors killed.
 5. Launcher returns.
 
 A second quit click arriving during cascade escalates immediately to
-SIGKILL-all.
+killing all. How each child is asked and killed (the worker with its
+process tree) is ``launcher.child_stop``.
 """
 
 from __future__ import annotations
@@ -22,6 +23,8 @@ import logging
 import subprocess
 import time
 from typing import Callable, Iterable, Optional
+
+from launcher import child_stop
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +68,7 @@ def _wait_within_grace(
 
 def _force_kill(proc: subprocess.Popen, label: str) -> None:
     try:
-        proc.kill()
+        child_stop.kill(proc)
     except OSError as exc:
         logger.warning("kill() on %s failed: %s", label, exc)
     try:
@@ -78,7 +81,7 @@ def _terminate_with_grace(
     proc: Optional[subprocess.Popen], label: str, grace: float,
     second_quit_check: Optional[Callable[[], bool]] = None,
 ) -> None:
-    """Send SIGTERM then poll until exit or grace expiry.
+    """Ask the process to stop, then poll until exit or grace expiry.
 
     FR-21: while waiting, periodically invoke ``second_quit_check``.
     If it returns True, raise ``_SecondQuitRequested`` so the caller
@@ -87,11 +90,11 @@ def _terminate_with_grace(
     """
     if proc is None or proc.poll() is not None:
         return
-    logger.info("Sending SIGTERM to %s (pid=%s)", label, proc.pid)
+    logger.info("Asking %s (pid=%s) to stop", label, proc.pid)
     try:
-        proc.terminate()
+        child_stop.request_stop(proc)
     except OSError as exc:
-        logger.warning("terminate() on %s failed: %s", label, exc)
+        logger.warning("The stop request to %s failed: %s", label, exc)
     if _wait_within_grace(proc, grace, second_quit_check):
         return
     logger.warning(
@@ -106,7 +109,7 @@ def _hard_kill(procs: Iterable[Optional[subprocess.Popen]]) -> None:
         if proc is None or proc.poll() is not None:
             continue
         try:
-            proc.kill()
+            child_stop.kill(proc)
         except OSError as exc:
             logger.warning("kill() failed on pid=%s: %s",
                            proc.pid, exc)

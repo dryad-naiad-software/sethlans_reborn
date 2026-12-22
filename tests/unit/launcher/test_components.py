@@ -35,6 +35,7 @@ def test_every_child_gets_child_env_with_its_own_extra(mocker, tmp_path, start, 
     the IPC secret for the tray alone, the setup values for unattended setup alone."""
     mocker.patch.object(components, "find_component_exe", return_value=tmp_path / "run_x.py")
     mocker.patch.object(components, "is_frozen", return_value=False)
+    mocker.patch.object(components.child_stop, "USE_STOP_FILE", False)  # the stop file: test_child_stop
     env = mocker.patch.object(components, "child_env", return_value={"FROM_CHILD_ENV": "1"})
     popen = mocker.patch.object(components.subprocess, "Popen")
 

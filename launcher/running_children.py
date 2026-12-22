@@ -38,7 +38,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from launcher import (caddy_wiring, cascade, components, front_door, health_probe, running_stopping, setup_state,
+from launcher import (caddy_wiring, cascade, child_stop, components, front_door, health_probe, running_stopping, setup_state,
                       supervision, waitress_ready)
 from launcher import component_state as cs
 from launcher import loop_decisions as ld
@@ -84,9 +84,9 @@ def _begin_stop(ctx: LoopContext, name: str, now: float, then: cs.Target) -> Non
         return
     if proc.poll() is None:
         try:
-            proc.terminate()
+            child_stop.request_stop(proc)
         except OSError as exc:
-            logger.warning("terminate() on the %s failed: %s", name, exc)
+            logger.warning("The stop request to the %s failed: %s", name, exc)
     ctx.states.begin_stop(name, now, then)
 
 

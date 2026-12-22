@@ -22,5 +22,10 @@ MARKER_QUIT = ".quit_requested"
 MARKER_RESET = ".reset_requested"
 MARKER_LOGIN_START = ".login_start_requested"  # the Start at login item: target "on" or "off"
 
+# How the launcher asks the worker to stop where terminate() would be a hard kill (issue #250):
+# the worker is given the file's path in this variable and shuts down once the file exists.
+WORKER_STOP_FILE_ENV = "SETHLANS_WORKER_STOP_FILE"
+WORKER_STOP_FILE_NAME = "worker.stop"
+
 # <settings>/setup/launcher_state.json: the loop state the launcher writes for the tray.
 LAUNCHER_STATE_NAME = "launcher_state.json"

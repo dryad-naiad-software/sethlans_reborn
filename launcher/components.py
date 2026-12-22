@@ -46,11 +46,13 @@ import sys
 from pathlib import Path
 from typing import BinaryIO, Mapping, Optional, Sequence
 
+from launcher import child_stop
 from launcher.child_env import TRAY_SECRET_ENV, child_env
 from launcher.component_paths import find_component_exe, popen_kwargs_for_component
 from launcher.setup_state import clean_reason
 from shared import owner_only_acl, proxy_trust
 from shared.frozen_paths import is_frozen
+from shared.launcher_names import WORKER_STOP_FILE_ENV, WORKER_STOP_FILE_NAME
 from shared.settings_file_io import SettingsPermissionError, ensure_owner_only_dir
 
 MANAGER_START_LOG = "manager-start.log"
@@ -152,8 +154,19 @@ def start_manager(stderr_path: Path) -> subprocess.Popen:
 
 
 def start_worker(stderr_path: Path) -> subprocess.Popen:
-    """``run_worker`` with the embedded web UI on (FR-10), its stderr in ``stderr_path`` (#489)."""
-    return start_component("worker", extra_env={WORKER_UI_ENV: "true"}, stderr_path=stderr_path)
+    """``run_worker`` with the embedded web UI on (FR-10), its stderr in ``stderr_path`` (#489).
+
+    On Windows it also gets the path of its stop file, beside the log (#250, ``launcher.child_stop``).
+    """
+    extra = {WORKER_UI_ENV: "true"}
+    stop_file = None
+    if child_stop.USE_STOP_FILE:
+        stop_file = Path(stderr_path).with_name(WORKER_STOP_FILE_NAME)
+        stop_file.unlink(missing_ok=True)  # the request an earlier worker was given
+        extra[WORKER_STOP_FILE_ENV] = str(stop_file)
+    proc = start_component("worker", extra_env=extra, stderr_path=stderr_path)
+    child_stop.mark_worker(proc, stop_file)
+    return proc
 
 
 def _tail(path: Path) -> str:
