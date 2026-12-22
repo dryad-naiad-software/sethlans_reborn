@@ -6,7 +6,8 @@ The fake outside world for the launcher loop tests (FR-CR-2 to FR-CR-8): :class:
 
 ``machine_loop.run_loop`` runs with the real ``starting``, ``running``, ``running_children`` and ``failed``;
 only what lies outside the launcher is replaced: the two child programs (a :class:`FakeProc` each, spawned
-on request; a live manager holds its listener), the health probe, Caddy, the tray's markers and the state file the tray reads. Time is a
+on request; a live manager holds its listener), the health probe, Caddy, the tray's markers and the state file the tray reads.
+Time is a
 number the loop's own wait advances by half a second per pass, so a run of minutes takes milliseconds
 and nothing sleeps. A script runs at the end of each pass (``World.on_tick``) and plays the part of the
 outside world: a child crashing, a tray click.

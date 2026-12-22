@@ -167,6 +167,7 @@ class WorkerStopHarness:
         cls.start_worker_process()
         cls.seeded_worker_id = accept_seeded_worker(
             cls.session, cls.base_url, worker_data_dir, cls.worker_env, cls.db_path,
+            worker_proc=cls.worker_proc,
         )["id"]
 
         resp = cls.session.post(
