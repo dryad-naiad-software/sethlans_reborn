@@ -53,8 +53,8 @@ class RendererStrategy(ABC):
         """Validate asset ``attrs`` (``instance`` on update); return attrs."""
 
     @abstractmethod
-    def validate_job(self, attrs, asset, instance):
-        """Validate job ``attrs`` for ``asset`` (``instance`` on update)."""
+    def validate_job(self, attrs, asset, instance, by_worker=False):
+        """Validate job ``attrs`` for ``asset`` (``instance`` on update; ``by_worker``: a worker's own request)."""
 
     @abstractmethod
     def prepare_job_create(self, validated, asset):

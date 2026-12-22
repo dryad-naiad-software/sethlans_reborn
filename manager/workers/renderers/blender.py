@@ -21,6 +21,7 @@ from rest_framework.exceptions import ValidationError
 
 from ..constants import AssetSourceType, CyclesFeatureSet, RenderEngine, RenderSettings, Renderer
 from .. import roles
+from ..constants_scene import FRAME_RANGE
 from ..models import JobStatus, SupportedBlenderVersion
 from .base import RendererStrategy
 from .blender_tail import tail_exclusion_q
@@ -63,6 +64,19 @@ def feature_set_settings(attrs, instance):
     elif value('render_engine', RenderEngine.CYCLES) == RenderEngine.CYCLES and feature_set != CyclesFeatureSet.SCENE:
         settings[_KEY] = feature_set
     return settings
+
+
+def _check_single_frame(attrs, instance):
+    """Refuse a frame range on a standalone Blender job (#551); an update that sets no frame is left alone.
+
+    A negative frame is left to ``check_blender_scene`` (SC-UP-7).
+    """
+    if instance is not None and not {'start_frame', 'end_frame'} & attrs.keys():
+        return
+    start = attrs.get('start_frame', getattr(instance, 'start_frame', 1))
+    end = attrs.get('end_frame', getattr(instance, 'end_frame', 1))
+    if start != end and min(start, end) >= 0:
+        raise ValidationError({'end_frame': [FRAME_RANGE]})
 
 
 class BlenderStrategy(RendererStrategy):
@@ -120,7 +134,7 @@ class BlenderStrategy(RendererStrategy):
             raise ValidationError(errors)
         return attrs
 
-    def validate_job(self, attrs, asset, instance):
+    def validate_job(self, attrs, asset, instance, by_worker=False):
         # Imported here: importing the serializers package from this
         # registry would be circular (the serializers import the registry).
         # Resolved through ``serializers.jobs`` at call time, where the
@@ -130,6 +144,8 @@ class BlenderStrategy(RendererStrategy):
         from ..serializers.validation_utils import validate_cycles_feature_set
         if attrs.get('engine_build'):
             raise ValidationError({'engine_build': ["Not applicable to Blender jobs."]})
+        if not by_worker:  # a worker's admin-field refusal keeps its own shape
+            _check_single_frame(attrs, instance)  # #551
         validate_output_pattern_location(attrs)  # UR-SC-1, also on an update
         job_serializers.validate_output_pattern_extension(attrs)
         # #244: no experimental feature set on Blender 5.0 and later.

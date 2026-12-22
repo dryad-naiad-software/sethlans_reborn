@@ -62,7 +62,7 @@ class UnrealStrategy(RendererStrategy):
     def validate_asset(self, attrs, instance):
         return validate_unreal_asset(attrs, instance)
 
-    def validate_job(self, attrs, asset, instance):
+    def validate_job(self, attrs, asset, instance, by_worker=False):
         return validate_unreal_job(attrs, instance)
 
     def prepare_job_create(self, validated, asset):
