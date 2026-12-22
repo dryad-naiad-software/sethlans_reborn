@@ -183,9 +183,9 @@ def expand(page, hostname):
     panel(page, hostname).wait_for(state='visible')
 
 
-def border_shadow(page, hostname):
-    """The computed ``box-shadow`` of the row's first cell (the red border)."""
-    return worker_row(page, hostname).locator('td').first.evaluate('td => getComputedStyle(td).boxShadow')
+def border_cell(page, hostname):
+    """The row's first cell, whose ``box-shadow`` is the red border."""
+    return worker_row(page, hostname).locator('td').first
 
 
 def wait_for_list_poll(page, action=None):

@@ -13,6 +13,7 @@ running value (``config_unreal.ENABLED``) is off unless a test says otherwise;
 """
 
 import pytest
+from playwright.sync_api import expect
 
 from sethlans_worker_agent import config_unreal, unreal_switch
 
@@ -55,30 +56,36 @@ def _wait_unreal_result(page, start):
 
 
 def test_switch_on_and_save_writes_config_json(page, worker_ui):
+    """Saving the switch on writes it (#341)."""
     base_url, data_dir = worker_ui
     errors = _open_settings(page, base_url)
     posts = ui.record_posts(page, UNREAL_PATH)
-    assert page.inner_text('#gc-help') == ui.SETTINGS_HELP_TEXT
-    assert not page.is_checked('#gc-unreal-on') and page.is_enabled('#gc-unreal-on')
-    assert page.is_disabled('#gc-unreal-save')  # nothing changed yet
-    assert not page.locator('#gc-unreal-restart').is_visible() and not page.locator('#gc-unreal-env').is_visible()
+    expect(page.locator('#gc-help')).to_have_text(ui.SETTINGS_HELP_TEXT)
+    expect(page.locator('#gc-unreal-on')).not_to_be_checked()
+    expect(page.locator('#gc-unreal-on')).to_be_enabled()
+    expect(page.locator('#gc-unreal-save')).to_be_disabled()  # nothing changed yet
+    expect(page.locator('#gc-unreal-restart')).to_be_hidden()
+    expect(page.locator('#gc-unreal-env')).to_be_hidden()
     _flip(page)
-    assert page.is_checked('#gc-unreal-on') and page.is_enabled('#gc-unreal-save')
+    expect(page.locator('#gc-unreal-on')).to_be_checked()
+    expect(page.locator('#gc-unreal-save')).to_be_enabled()
     page.click('#gc-unreal-save')
     _wait_unreal_result(page, 'Saved')
-    assert page.inner_text('#gc-unreal-result') == SAVED_TEXT
+    expect(page.locator('#gc-unreal-result')).to_have_text(SAVED_TEXT)
     assert posts == [({'enabled': True}, f'Bearer {ui.PASSWORD}')]
     assert _saved_switch(data_dir) is True
     # Saved on, still off in the running worker: the restart line shows and the save is done.
-    assert page.inner_text('#gc-unreal-restart') == RESTART_TEXT
-    assert page.is_checked('#gc-unreal-on') and page.is_disabled('#gc-unreal-save')
+    expect(page.locator('#gc-unreal-restart')).to_be_visible()
+    expect(page.locator('#gc-unreal-restart')).to_have_text(RESTART_TEXT)
+    expect(page.locator('#gc-unreal-on')).to_be_checked()
+    expect(page.locator('#gc-unreal-save')).to_be_disabled()
     # The card choice is separate: the switch save leaves it alone and its result line empty.
     assert 'compute' not in ui.pages.config_json(data_dir) and page.inner_text('#gc-result') == ''
     assert errors == []
 
 
 def test_switch_save_does_not_send_the_card_choice(page, worker_ui):
-    """The card Save and the switch Save are separate: ticking a card is not sent by the switch save."""
+    """The card Save and the switch Save are separate: ticking a card is not sent by the switch save. #341."""
     base_url, data_dir = worker_ui
     errors = _open_settings(page, base_url)
     card_posts = ui.record_posts(page, '/api/control/cards')
@@ -92,54 +99,63 @@ def test_switch_save_does_not_send_the_card_choice(page, worker_ui):
 
 
 def test_switch_set_by_environment_is_read_only(page, worker_ui, monkeypatch):
+    """A variable makes the switch read-only (#341)."""
     base_url, data_dir = worker_ui
     monkeypatch.setenv(unreal_switch.ENV_VAR, 'true')
     errors = _open_settings(page, base_url)
-    assert page.is_checked('#gc-unreal-on') and page.is_disabled('#gc-unreal-on')
-    assert page.inner_text('#gc-unreal-env') == ENV_TEXT
-    assert not page.locator('#gc-unreal-save').is_visible()
-    assert page.inner_text('#gc-unreal-restart') == RESTART_TEXT  # on from the variable, off while running
+    expect(page.locator('#gc-unreal-on')).to_be_checked()
+    expect(page.locator('#gc-unreal-on')).to_be_disabled()
+    expect(page.locator('#gc-unreal-env')).to_be_visible()
+    expect(page.locator('#gc-unreal-env')).to_have_text(ENV_TEXT)
+    expect(page.locator('#gc-unreal-save')).to_be_hidden()
+    expect(page.locator('#gc-unreal-restart')).to_be_visible()
+    expect(page.locator('#gc-unreal-restart')).to_have_text(RESTART_TEXT)  # on from the variable, off while running
     assert _saved_switch(data_dir) is None
     assert errors == []
 
 
 def test_switch_refused_when_environment_set_after_load(page, worker_ui, monkeypatch):
-    """A 409 shows the server's sentence and the page then shows the switch read-only."""
+    """A 409 shows the server's sentence and the page then shows the switch read-only. #341."""
     base_url, data_dir = worker_ui
     errors = _open_settings(page, base_url)
     _flip(page)
     monkeypatch.setenv(unreal_switch.ENV_VAR, 'false')
     page.click('#gc-unreal-save')
     _wait_unreal_result(page, 'This switch')
-    assert page.inner_text('#gc-unreal-result') == ENV_TEXT
+    expect(page.locator('#gc-unreal-result')).to_have_text(ENV_TEXT)
     page.wait_for_selector('#gc-unreal-env', state='visible')
-    assert page.is_disabled('#gc-unreal-on') and not page.is_checked('#gc-unreal-on')
+    expect(page.locator('#gc-unreal-on')).to_be_disabled()
+    expect(page.locator('#gc-unreal-on')).not_to_be_checked()
     assert _saved_switch(data_dir) is None
     assert errors == []
 
 
 def test_restart_line_when_saved_value_differs_from_running(page, worker_ui, monkeypatch):
+    """The restart line shows (#341)."""
     base_url, _data_dir = worker_ui
     monkeypatch.setattr(config_unreal, 'ENABLED', True)  # running on, nothing saved: the next start is off
     errors = _open_settings(page, base_url)
-    assert not page.is_checked('#gc-unreal-on')
-    assert page.locator('#gc-unreal-restart').is_visible()
-    assert page.inner_text('#gc-unreal-restart') == RESTART_TEXT
+    expect(page.locator('#gc-unreal-on')).not_to_be_checked()
+    expect(page.locator('#gc-unreal-restart')).to_be_visible()
+    expect(page.locator('#gc-unreal-restart')).to_have_text(RESTART_TEXT)
     # The switch works from the keyboard.
     page.focus('#gc-unreal-on')
     page.keyboard.press('Space')
-    assert page.is_checked('#gc-unreal-on') and page.is_enabled('#gc-unreal-save')
+    expect(page.locator('#gc-unreal-on')).to_be_checked()
+    expect(page.locator('#gc-unreal-save')).to_be_enabled()
     assert errors == []
 
 
 def test_slow_poll_refreshes_restart_line_but_keeps_unsaved_switch(page, worker_ui, monkeypatch):
+    """The slow poll keeps a flip (#341)."""
     base_url, _data_dir = worker_ui
     page.clock.install()
     errors = _open_settings(page, base_url)
-    assert not page.locator('#gc-unreal-restart').is_visible()
+    expect(page.locator('#gc-unreal-restart')).to_be_hidden()
     _flip(page)  # not saved
     monkeypatch.setattr(config_unreal, 'ENABLED', True)  # the saved value (off) now differs from the running one
     page.clock.fast_forward(16_000)
     page.wait_for_selector('#gc-unreal-restart', state='visible')
+    # One-shot on purpose: the unsaved flip must be untouched now, not eventually.
     assert page.is_checked('#gc-unreal-on') and page.is_enabled('#gc-unreal-save')
     assert errors == []

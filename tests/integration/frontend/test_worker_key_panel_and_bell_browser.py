@@ -68,11 +68,13 @@ def test_key_panel_shows_the_key_of_the_summary(manager, ui_page):
 
 def test_regenerate_can_remove_the_workers_waiting_for_approval(manager, ui_page):
     """WM-KEY-1: Regenerate with the checkbox rotates the key and drops the pending row; an accepted
-    worker stays."""
+    worker stays. #341."""
     lb.FakeWorker(manager, PENDING_HOST, approval='pending')
     lb.FakeWorker(manager, 'accepted-host', approval='accepted')
     lb.open_worker_list(ui_page, manager)
-    old = ui_page.locator('#add-worker code.key').inner_text()
+    key = ui_page.locator('#add-worker code.key')
+    expect(key).to_have_text(re.compile(r'^(\w{4}-){3}\w{4}$'))  # loaded, so ``old`` is the real key
+    old = key.inner_text()
 
     ui_page.locator('#add-worker button.regenerate-btn').click()
     ui_page.locator('mat-dialog-container mat-checkbox.remove-pending input').check()
