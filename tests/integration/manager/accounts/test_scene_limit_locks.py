@@ -51,7 +51,8 @@ def test_two_uploads_at_once_only_one_fits(monkeypatch, scene_roots):
         assert locked.wait(10)
         waiter.start()
         if lock_waiters() is not None:  # where the database shows lock waits, prove the second upload waits
-            assert wait_until(lambda: lock_waiters() >= 1), "the second upload never waited for the first's lock"
+            # step 0.25: the InnoDB information_schema cache refreshes only after 100 ms without reads
+            assert wait_until(lambda: lock_waiters() >= 1, step=0.25), "the second upload never waited for the first's lock"
     finally:
         release.set()
         holder.join(20)
