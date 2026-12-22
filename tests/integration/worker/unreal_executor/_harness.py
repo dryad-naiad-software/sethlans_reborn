@@ -9,7 +9,7 @@ shots-result, frames, piece-result, sound-result). ``sampler = None`` runs a job
 """
 import functools
 import json
-import socket
+import random
 import threading
 import time
 from dataclasses import dataclass, field
@@ -25,6 +25,7 @@ from sethlans_worker_agent.unreal_executor import (
     vram_gate_check)
 from sethlans_worker_agent.unreal_executor.delivery import DeliveryDeps
 from sethlans_worker_agent.unreal_executor.vram import GpuMem, GpuMemoryReading
+from shared.port_probe import port_is_free
 from tests.integration.worker.project_archive._helpers import (
     SHARE_ROOT, AlwaysReachable, limits, local_resolver, make_cache, make_zip)
 from tests.integration.worker.unreal_executor._fake_ue import FAKE_UE_SCRIPT, make_fake_engine
@@ -37,10 +38,25 @@ ADAPTER_INDEX = 1  # not 0, so a launch that ignored the choice would show
 OVERRIDES = {'Constraints.NewEvaluation': '1', 'r.Streaming.PoolSize': '9000'}
 
 
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        return sock.getsockname()[1]
+# Below the dynamic ranges of Windows (49152 and up) and Linux (32768 and up): the system never
+# hands these to another program's outgoing connection.
+PORT_RANGE = range(20000, 32000)
+SLOT_PORTS = 2  # slot n uses the harness's port + n; no test here runs more than two slots
+
+
+def free_port(count: int = SLOT_PORTS, start=None) -> int:
+    """The first of ``count`` consecutive free ports in ``PORT_RANGE`` (#622).
+
+    The search starts at ``start``, else at a random place, so two test processes rarely pick the same ports.
+    """
+    blocks = len(PORT_RANGE) // count
+    first = random.SystemRandom().randrange(blocks) if start is None else (start - PORT_RANGE.start) // count
+    for step in range(blocks):
+        port = PORT_RANGE.start + (first + step) % blocks * count
+        # The any-address: the worker's port check counts a listener on any address.
+        if all(port_is_free('0.0.0.0', p) for p in range(port, port + count)):
+            return port
+    raise RuntimeError(f'No {count} consecutive free ports in {PORT_RANGE.start}-{PORT_RANGE.stop - 1}')
 
 
 class FakeSampler:
