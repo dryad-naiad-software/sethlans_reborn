@@ -215,9 +215,8 @@ class ProcessRunner:
             except JobObjectError as exc:
                 logger.error("TerminateJobObject failed: %s", exc)
         else:
-            snapshot = process_tree.snapshot_tree(self.proc.pid, self._factory) or self._snapshot
-            self._snapshot = snapshot
-            process_tree.kill_tree_fallback(snapshot, self.spec.excluded_images)
+            self._snapshot = process_tree.merged_snapshot(self.proc, self._factory, self._snapshot)
+            process_tree.kill_tree_fallback(self._snapshot, self.spec.excluded_images)
 
     def _outcome(self, state: MonitorState, reason: str) -> RunOutcome:
         baseline = self.spec.vram_baseline
@@ -238,7 +237,7 @@ class ProcessRunner:
             return process_tree.confirm_job_exit(self.job, timeout_s=self._exit_wait_s, process_factory=self._factory)
         if self._windows:  # never confined (the launch was refused): the process was killed
             return () if self.proc.poll() is not None else ((int(self.proc.pid), 'unconfined process'),)
-        snapshot = process_tree.snapshot_tree(self.proc.pid, self._factory) or self._snapshot
+        snapshot = process_tree.merged_snapshot(self.proc, self._factory, self._snapshot)
         return process_tree.confirm_fallback_exit(snapshot, self.spec.excluded_images, timeout_s=self._exit_wait_s,
                                                   process_iter=self._process_iter)
 

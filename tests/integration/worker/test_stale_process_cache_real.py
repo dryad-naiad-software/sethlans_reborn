@@ -71,7 +71,7 @@ def test_the_runner_default_scan_finds_a_late_child_behind_a_stale_entry(tree, m
     spec = SimpleNamespace(spill=None, ram_target=None, phase='render', first_output_dir=None,
                            on_first_output=None, excluded_images=frozenset())
     runner = process_runner.ProcessRunner(spec, windows=False, process_factory=_Survives, exit_wait_s=0.5)
-    runner.proc = SimpleNamespace(pid=parent.pid)
+    runner.proc = SimpleNamespace(pid=parent.pid, poll=parent.poll)
     survivors = runner._confirm()
     child.wait(timeout=10)
     assert [pid for pid, _exe in survivors] == [parent.pid]  # the stand-in root only
