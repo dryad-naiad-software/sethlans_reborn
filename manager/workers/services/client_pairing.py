@@ -187,7 +187,7 @@ def redeem_code(*, code, client_kind, computer_name, client_version, host_versio
 
     Raises:
         InvalidCode: no live code of this kind matches, its user is
-            inactive, or another redeem used it first.
+            inactive (read again after the user lock), or another redeem used it first.
         TooManyComputers: the user has ``MAX_TOKENS_PER_USER`` tokens; the
             code stays unused.
     """
@@ -200,6 +200,8 @@ def redeem_code(*, code, client_kind, computer_name, client_version, host_versio
         raise TooManyComputers()
     with transaction.atomic():
         _lock_user(row.user_id)
+        if not get_user_model().objects.filter(pk=row.user_id, is_active=True).exists():
+            raise InvalidCode()  # deactivated while this redeem waited for the lock (UR-MG-3)
         used_at = timezone.now()
         won = ClientPairingCode.objects.filter(
             pk=row.pk, used_at__isnull=True, expires_at__gt=used_at,
