@@ -16,6 +16,7 @@ import sys
 from sethlans_worker_agent import runtime_state  # noqa: F401  # bind boot_id at agent-module import time (FR-RT-5)
 from sethlans_worker_agent.agent_logging import configure_logging
 from sethlans_worker_agent import start_failure
+from sethlans_worker_agent import stop_watch
 from sethlans_worker_agent.web_ui import start_server
 
 # Logger creation is import-safe; configure_logging runs inside main().
@@ -98,6 +99,8 @@ def main(argv=None):
     # ignored (nohup, or a supervisor that asks for it): keep running then (#254).
     if hasattr(signal, 'SIGHUP') and signal.getsignal(signal.SIGHUP) is not signal.SIG_IGN:
         signal.signal(signal.SIGHUP, _shutdown_handler)
+    # Before anything that can block or start Blender: the launcher's stop file (Windows, #250).
+    stop_watch.start(agent_shutdown.request_shutdown, _shutdown_event)
 
     logger.info("Sethlans Reborn Worker Agent Starting...")
 

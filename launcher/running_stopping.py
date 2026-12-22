@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 
-from launcher import supervision
+from launcher import child_stop, supervision
 from launcher import restart_policy as rp
 from launcher.loop_context import LoopContext
 
@@ -27,7 +27,7 @@ def _kill(ctx: LoopContext, name: str, proc, now: float) -> None:
     comp.killed, comp.warned_at = True, now
     logger.warning("The %s did not stop in time; killing it", name)
     try:
-        proc.kill()
+        child_stop.kill(proc)
     except OSError as exc:
         logger.warning("kill() on the %s failed: %s", name, exc)
 

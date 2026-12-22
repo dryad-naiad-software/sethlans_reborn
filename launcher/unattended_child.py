@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 from launcher import components
+from launcher.child_stop import kill_tree
 from launcher import loop_decisions as ld
 
 logger = logging.getLogger(__name__)
@@ -108,25 +109,6 @@ class StopRequests:
     def __exit__(self, *exc_info) -> None:
         for sig, old in self._old.items():
             signal.signal(sig, old)
-
-
-def kill_tree(proc: subprocess.Popen) -> None:
-    """Kill ``proc`` and every process under it, by PID (listed before anything is killed)."""
-    import psutil
-
-    try:
-        below = psutil.Process(proc.pid).children(recursive=True)
-    except psutil.Error:
-        below = []
-    try:
-        proc.kill()  # first, so it starts nothing more
-    except OSError as exc:
-        logger.warning("Could not kill unattended setup (pid %s): %s", proc.pid, exc)
-    for child in below:
-        try:
-            child.kill()
-        except psutil.Error:
-            pass
 
 
 def _valid(result) -> bool:
