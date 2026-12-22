@@ -66,6 +66,7 @@ def isolate_ffmpeg(tmp_path, mocker):
         ffmpeg_part, "_read_manager_ini_override", return_value=None,
     )
     cleanup = mocker.patch.object(ffmpeg_part, "cleanup_stale_partials")
+    mocker.patch.object(ffmpeg_part, "matches_pinned_archive", return_value=True)
     return {
         "data_dir": data_dir,
         "override_reader": override_reader,
@@ -294,7 +295,5 @@ def test_check_ffmpeg_calls_cleanup_stale_partials_first(
     isolate_ffmpeg["cleanup_stale_partials"].assert_called_once()
 
 
-# Re-entrancy and closed-vocabulary error tests live in
-# tests/unit/manager/test_parts_check_ffmpeg_errors.py.
-# Placeholder-SHA hard-fail tests live in
-# tests/unit/manager/test_parts_check_atomic_extract.py.
+# Re-entrancy and closed-vocabulary error tests: test_parts_check_ffmpeg_errors.py.
+# Placeholder-SHA hard-fail tests: test_parts_check_atomic_extract.py.

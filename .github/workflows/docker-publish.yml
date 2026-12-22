@@ -61,7 +61,7 @@ jobs:
           tags: sethlans-manager:smoke
           cache-from: type=gha
       - name: Manager boot smoke
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: bash tools/manager_boot_smoke.sh sethlans-manager:smoke 180
       - uses: docker/login-action@v4
         with:

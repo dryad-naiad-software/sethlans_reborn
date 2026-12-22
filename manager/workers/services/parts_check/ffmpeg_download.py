@@ -12,6 +12,7 @@ Layout:
     verify       — verify_runs subprocess + version parsing
     install      — orchestrator (download + verify + extract + promote)
     checksum_backoff — 24 h back-off marker after a checksum failure
+    pinned_archive — installed binary vs. the kept, pinned archive
 
 This file is the public interface: re-exports the orchestrator and the
 helper accessors callers (``ffmpeg.py``) actually need.
@@ -40,6 +41,7 @@ from .ffmpeg_download_pkg.verify import (
 )
 from .ffmpeg_download_pkg.cleanup import cleanup_stale_partials, cleanup_paths
 from .ffmpeg_download_pkg.locate import get_ffmpeg_binary, get_ffmpeg_dir
+from .ffmpeg_download_pkg.pinned_archive import matches_pinned_archive
 
 __all__ = [
     "FFMPEG_VERSION",
@@ -58,4 +60,5 @@ __all__ = [
     "cleanup_paths",
     "get_ffmpeg_binary",
     "get_ffmpeg_dir",
+    "matches_pinned_archive",
 ]

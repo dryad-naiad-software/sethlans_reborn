@@ -11,8 +11,8 @@ Detection priority (per spec FR §34-39):
        by ``verify_runs`` and major version >= 8).
     2. ``shutil.which("ffmpeg")`` PATH lookup gated by major version
        >= 8.
-    3. ``<data_dir>/bin/ffmpeg/8.1/`` re-boot fast path (presence
-       check + verify_runs).
+    3. ``<data_dir>/bin/ffmpeg/8.1/`` re-boot fast path (the binary
+       matches the pinned archive kept there, then verify_runs).
     4. Atomic download + verify + extract pipeline.
 
 This module registers the ``"ffmpeg"`` part on import.
@@ -37,6 +37,7 @@ from .ffmpeg_download import (
     download_and_install_bundled,
     get_ffmpeg_binary,
     get_ffmpeg_dir,
+    matches_pinned_archive,
     parse_major_version,
     verify_runs,
 )
@@ -161,7 +162,10 @@ def _check_path_lookup() -> Optional[registry.Status]:
 def _check_bundled_present(data_dir: Path) -> Optional[registry.Status]:
     """Re-boot fast path: bundled binary already present at <data_dir>.
 
-    Returns a ready Status when the binary exists and verify_runs
+    The data folder is writable, so the binary is run only after it
+    matches the pinned archive (issue #611).
+
+    Returns a ready Status when it matches and verify_runs
     passes; ``None`` otherwise (caller proceeds to the download path).
     A verification that only timed out (issue #411) returns
     ``failed("verify_runs_timed_out")`` instead: the binary is not shown
@@ -170,6 +174,9 @@ def _check_bundled_present(data_dir: Path) -> Optional[registry.Status]:
     bundled_dir = get_ffmpeg_dir(data_dir)
     binary = get_ffmpeg_binary(bundled_dir)
     if binary is None:
+        return None
+    if not matches_pinned_archive(bundled_dir, binary):
+        logger.warning("Bundled ffmpeg at %s is not the pinned build; will redownload.", binary)
         return None
     try:
         runs = verify_runs(binary)

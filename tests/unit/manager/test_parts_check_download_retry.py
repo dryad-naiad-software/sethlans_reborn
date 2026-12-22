@@ -35,10 +35,22 @@ def _status(code):
     return resp
 
 
+def _fail_once(stubs, error):
+    """The first download raises ``error``; the next one writes the archive."""
+    good = stubs["download"].side_effect
+    pending = [error]
+
+    def download(url, dest):
+        if pending:
+            raise pending.pop()
+        good(url, dest)
+
+    stubs["download"].side_effect = download
+
+
 def test_transient_failure_then_success_installs(install_dir, pipeline, sleeps):  # noqa: F811
     """#513: one transient failure is retried after a wait and installs."""
-    good = pipeline["download"].side_effect
-    pipeline["download"].side_effect = [DownloadFailedError("flaky"), good]
+    _fail_once(pipeline, DownloadFailedError("flaky"))
     status = install_mod.download_and_install_bundled(install_dir)
     assert status.status == "ready"
     assert pipeline["download"].call_count == 2
@@ -109,8 +121,7 @@ def test_retry_after_only_lengthens_the_wait(
     mocker.patch.object(download_mod.requests, "get").return_value.__enter__.return_value = _throttled(code, header)
     with pytest.raises(DownloadFailedError) as info:
         download_mod.stream_download("https://example.invalid/x", tmp_path / "x")
-    good = pipeline["download"].side_effect
-    pipeline["download"].side_effect = [info.value, good]
+    _fail_once(pipeline, info.value)
     status = install_mod.download_and_install_bundled(install_dir)
     assert status.status == "ready"
     assert [c.args[0] for c in sleeps.call_args_list] == [expected_wait]
