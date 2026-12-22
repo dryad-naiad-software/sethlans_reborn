@@ -84,6 +84,14 @@ export const routes: Routes = [
             .then(m => m.ConnectPageComponent),
       },
       {
+        // Accounts and sign-up settings (UR-WEB-5).
+        path: 'users',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/users/users-page.component')
+            .then(m => m.UsersPageComponent),
+      },
+      {
         path: 'settings',
         canActivate: [adminGuard],
         loadComponent: () =>
@@ -104,6 +112,13 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/login/login.component')
         .then(m => m.LoginComponent),
+  },
+  {
+    // Open to anyone; the page answers when sign-up is off (UR-WEB-3).
+    path: 'signup',
+    loadComponent: () =>
+      import('./features/signup/signup.component')
+        .then(m => m.SignupComponent),
   },
   { path: '**', redirectTo: '' },
 ];

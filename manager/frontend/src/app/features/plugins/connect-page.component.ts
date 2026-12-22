@@ -9,12 +9,13 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '../../core/services/auth.service';
+import { refusalDetail } from '../../core/services/refusal-text.util';
 import {
   BlenderClientService, ClientKind, ClientToken, PairingCode,
 } from '../../core/services/blender-client.service';
 import { ConnectedComputersComponent } from './connected-computers.component';
 import {
-  CLIENT_KIND_TEXT, PAIRING_CODE_LIFETIME_MS, detailText, fingerprintLines,
+  CLIENT_KIND_TEXT, PAIRING_CODE_LIFETIME_MS, fingerprintLines,
   formatCountdown, isClientKind, tokensNewerThan,
 } from './plugins-text.util';
 
@@ -127,7 +128,7 @@ export class ConnectPageComponent implements OnDestroy {
       },
       error: (err: unknown) => {
         this.requesting = false;
-        this.snackBar.open(detailText(err, 'Failed to make a code'), 'Dismiss', { duration: 5000 });
+        this.snackBar.open(refusalDetail(err) ?? 'Failed to make a code', 'Dismiss', { duration: 5000 });
       },
     });
   }

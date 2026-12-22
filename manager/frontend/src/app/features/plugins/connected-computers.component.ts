@@ -14,8 +14,9 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { AuthService } from '../../core/services/auth.service';
 import { BlenderClientService, ClientKind, ClientToken } from '../../core/services/blender-client.service';
+import { refusalDetail } from '../../core/services/refusal-text.util';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
-import { CLIENT_KIND_TEXT, LIVE_RELOAD_MS, detailText } from './plugins-text.util';
+import { CLIENT_KIND_TEXT, LIVE_RELOAD_MS } from './plugins-text.util';
 
 /**
  * The computers connected with one client kind, with Revoke behind a
@@ -136,7 +137,7 @@ export class ConnectedComputersComponent implements OnChanges, OnDestroy {
       },
       error: (err: unknown) => {
         this.revokingId = null;
-        this.snackBar.open(detailText(err, 'Failed to revoke'), 'Dismiss', { duration: 5000 });
+        this.snackBar.open(refusalDetail(err) ?? 'Failed to revoke', 'Dismiss', { duration: 5000 });
       },
     });
   }

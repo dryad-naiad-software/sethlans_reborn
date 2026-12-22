@@ -51,6 +51,7 @@ describe('LayoutComponent menu (UR-WEB-1)', () => {
     expect(items().some(t => t.includes('Dashboard'))).toBe(true);
     expect(items().some(t => t.includes('Workers'))).toBe(false);
     expect(items().some(t => t.includes('Settings'))).toBe(false);
+    expect(items().some(t => t.includes('Users'))).toBe(false);
     expect(notifications.start).not.toHaveBeenCalled();
   });
 
@@ -61,6 +62,7 @@ describe('LayoutComponent menu (UR-WEB-1)', () => {
     fixture.detectChanges();
     expect(items().some(t => t.includes('Workers'))).toBe(true);
     expect(items().some(t => t.includes('Settings'))).toBe(true);
+    expect(items().some(t => t.includes('Users'))).toBe(true);
     expect(notifications.start).toHaveBeenCalled();
   });
 
