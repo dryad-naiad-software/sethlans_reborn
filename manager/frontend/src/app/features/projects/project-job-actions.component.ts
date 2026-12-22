@@ -8,6 +8,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { Observable, filter, switchMap } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService, animationVideoErrorText } from '../../core/services/animation.service';
@@ -31,7 +32,7 @@ import { PriorityButtonComponent } from './priority-button.component';
           <mat-icon>pause</mat-icon>
         </button>
       }
-      @if (row.status === 'PAUSED') {
+      @if (row.status === 'PAUSED' && mayAct) {
         <button mat-icon-button (click)="onUnpause()" aria-label="Resume job">
           <mat-icon>play_arrow</mat-icon>
         </button>
@@ -41,7 +42,7 @@ import { PriorityButtonComponent } from './priority-button.component';
           <mat-icon>cancel</mat-icon>
         </button>
       }
-      @if (row.status === 'ERROR' || row.status === 'CANCELED') {
+      @if ((row.status === 'ERROR' || row.status === 'CANCELED') && mayAct) {
         <button mat-icon-button (click)="onRequeue()" aria-label="Requeue job">
           <mat-icon>replay</mat-icon>
         </button>
@@ -66,7 +67,7 @@ import { PriorityButtonComponent } from './priority-button.component';
     }
     @if (row.standalone && (row.status === 'QUEUED' || row.status === 'RENDERING' || row.status === 'PAUSED' || row.status === 'ASSEMBLING')) {
       <app-priority-button [kind]="row.type === 'single' ? 'job' : row.type" [id]="row.id"
-        [name]="row.name" [current]="row.priority" (changed)="priorityChanged.emit()" />
+        [name]="row.name" [current]="row.priority" [unreal]="row.unreal === true" (changed)="priorityChanged.emit()" />
     }
     <button mat-icon-button (click)="onDelete()" aria-label="Delete job">
       <mat-icon>delete</mat-icon>
@@ -88,12 +89,15 @@ export class ProjectJobActionsComponent {
   @Output() priorityChanged = new EventEmitter<void>();
   @Output() viewResult = new EventEmitter<JobTableRow>();
 
+  private readonly auth = inject(AuthService);
   private readonly jobService = inject(JobService);
   private readonly tiledJobService = inject(TiledJobService);
   private readonly animationService = inject(AnimationService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
 
+  /** Resume and Requeue of an Unreal job are refused without the Unreal tick (UR-WEB-6). */
+  get mayAct(): boolean { return !this.row.unreal || this.auth.canSendUnreal; }
   onPause(): void {
     this.jobService.pause(this.row.id as number).subscribe({
       next: () => {

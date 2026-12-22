@@ -12,6 +12,8 @@ import {
 } from './job-result-dialog.component';
 import { JobService, Job } from '../../core/services/job.service';
 import { AnimationService, Animation, AnimationFrame } from '../../core/services/animation.service';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 function makeJob(overrides: Partial<Job> = {}): Job {
   return {
@@ -79,6 +81,7 @@ function createComponent(
   TestBed.configureTestingModule({
     imports: [JobResultDialogComponent, NoopAnimationsModule],
     providers: [
+        { provide: AuthService, useValue: new AuthStub() },
       { provide: MAT_DIALOG_DATA, useValue: dialogData },
       { provide: MatDialogRef, useValue: mockDialogRef },
       { provide: JobService, useValue: jobServiceSpy },

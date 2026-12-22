@@ -15,6 +15,8 @@ import { TiledJob, TiledJobService } from '../../core/services/tiled-job.service
 import { Animation, AnimationService } from '../../core/services/animation.service';
 import { SceneInfo } from '../../core/services/scene-info.types';
 import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 /**
  * Blender scenes SC-FM-5: only the frame fields the render type shows are
@@ -41,6 +43,7 @@ describe('JobCreateFormComponent frame fields and samples validators', () => {
     await TestBed.configureTestingModule({
       imports: [JobCreateFormComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         provideHttpClient(), provideHttpClientTesting(),
         { provide: JobService, useValue: jobs },
         { provide: TiledJobService, useValue: tiled },

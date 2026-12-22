@@ -15,6 +15,8 @@ import { AnimationService } from '../../core/services/animation.service';
 import { SequenceService } from '../../core/services/sequence.service';
 import { mapJobToRow } from './project-jobs-table.util';
 import { makeAnimation, makeJob, makeTiledJob } from './project-jobs-table.fixtures';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 describe('ProjectJobsTableComponent priority (PR-7)', () => {
   let fixture: ComponentFixture<ProjectJobsTableComponent>;
@@ -30,6 +32,7 @@ describe('ProjectJobsTableComponent priority (PR-7)', () => {
     await TestBed.configureTestingModule({
       imports: [ProjectJobsTableComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         { provide: JobService, useValue: jobs }, { provide: TiledJobService, useValue: tiled },
         { provide: AnimationService, useValue: animations }, { provide: SequenceService, useValue: {} },
       ],

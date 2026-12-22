@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { AuthService } from '../../core/services/auth.service';
 import { BlenderAddonSectionComponent } from './blender-addon-section.component';
 import { UnrealPluginSectionComponent } from './unreal-plugin-section.component';
 
@@ -14,7 +15,14 @@ import { UnrealPluginSectionComponent } from './unreal-plugin-section.component'
   template: `
     <h1>Plugins</h1>
     <app-blender-addon-section />
-    <app-unreal-plugin-section />
+    @if (auth.canSendUnreal) {
+      <app-unreal-plugin-section />
+    } @else {
+      <p class="unreal-off">Unreal is not turned on for your account; ask an administrator.</p>
+    }
   `,
 })
-export class PluginsPageComponent {}
+export class PluginsPageComponent {
+  /** Read live: the Unreal section asks `unreal-plugin/` only with the Unreal tick (UR-WEB-6). */
+  protected readonly auth = inject(AuthService);
+}

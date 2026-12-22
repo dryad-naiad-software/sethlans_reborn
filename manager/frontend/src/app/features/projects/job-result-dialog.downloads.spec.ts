@@ -12,6 +12,8 @@ import { JobResultDialogComponent } from './job-result-dialog.component';
 import { AnimationFramesSectionComponent } from './animation-frames-section.component';
 import { JobService } from '../../core/services/job.service';
 import { Animation, AnimationVideo } from '../../core/services/animation.service';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 function makeAnimation(overrides: Partial<Animation> = {}): Animation {
   return {
@@ -52,6 +54,7 @@ describe('Animation downloads as plain links', () => {
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         provideHttpClient(), provideHttpClientTesting(),
         { provide: MAT_DIALOG_DATA, useValue: { type: 'animation', animation: anim } },
         { provide: MatDialogRef, useValue: jasmine.createSpyObj('MatDialogRef', ['close']) },

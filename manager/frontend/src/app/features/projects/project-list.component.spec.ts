@@ -11,6 +11,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, throwError, Subject } from 'rxjs';
 import { ProjectListComponent } from './project-list.component';
 import { ProjectService, Project } from '../../core/services/project.service';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub, PERSON_USER } from '../../core/services/auth.fixtures';
 
 const MOCK_VERSION = {
   id: 1, major: 4, minor: 2, series: '4.2',
@@ -47,6 +49,7 @@ describe('ProjectListComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ProjectListComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub(PERSON_USER) },
         { provide: ProjectService, useValue: mockProjectService },
         { provide: Router, useValue: mockRouter },
       ],

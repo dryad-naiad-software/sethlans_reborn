@@ -9,6 +9,7 @@ import { ActivatedRoute } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '../../core/services/auth.service';
+import { ADMIN_USER, AuthStub, PERSON_USER } from '../../core/services/auth.fixtures';
 import { ClientKind, ClientToken } from '../../core/services/blender-client.service';
 import { ConnectPageComponent } from './connect-page.component';
 import { PAIRING_URL, TOKENS_URL, clientTokenFixture } from './client-token.fixtures';
@@ -31,7 +32,7 @@ describe('ConnectPageComponent (BA-WEB-3)', () => {
       providers: [
         provideHttpClient(), provideHttpClientTesting(),
         { provide: ActivatedRoute, useValue: { snapshot: { data: { clientKind } } } },
-        { provide: AuthService, useValue: { user: { username: 'ana', is_admin: true } } },
+        { provide: AuthService, useValue: new AuthStub({ ...ADMIN_USER, username: 'ana' }) },
         { provide: MatSnackBar, useValue: snackBar },
         { provide: MatDialog, useValue: jasmine.createSpyObj<MatDialog>('MatDialog', ['open']) },
       ],
@@ -175,5 +176,25 @@ describe('ConnectPageComponent (BA-WEB-3)', () => {
   it('throws for an unknown client kind in the route data', () => {
     configure('maya');
     expect(() => TestBed.createComponent(ConnectPageComponent)).toThrowError(/unknown client kind "maya"/);
+  });
+
+  it('UR-WEB-6: Connect Unreal without the Unreal tick asks for no code and lists nothing', () => {
+    configure('unreal');
+    (TestBed.inject(AuthService) as unknown as AuthStub).user = PERSON_USER;
+    fixture = TestBed.createComponent(ConnectPageComponent);
+    fixture.detectChanges();
+    http.expectNone(TOKENS_URL);
+    http.expectNone(PAIRING_URL);
+    expect(text('.unreal-off')).toBe('Unreal is not turned on for your account; ask an administrator.');
+    expect(button()).toBeNull();
+  });
+
+  it('UR-WEB-6: Connect Blender needs no Unreal tick', () => {
+    configure('blender');
+    (TestBed.inject(AuthService) as unknown as AuthStub).user = PERSON_USER;
+    fixture = TestBed.createComponent(ConnectPageComponent);
+    fixture.detectChanges();
+    http.expectOne(TOKENS_URL).flush([]);
+    expect(button()).not.toBeNull();
   });
 });

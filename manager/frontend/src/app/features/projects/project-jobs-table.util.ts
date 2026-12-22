@@ -16,6 +16,8 @@ export interface JobTableRow {
   priority: JobPriority;
   /** A parent or a standalone job: only these take a priority of their own. */
   standalone: boolean;
+  /** An Unreal job: the priority action, Requeue and Resume need the Unreal tick. */
+  unreal?: boolean;
   is_paused: boolean;
   completed: number | null;
   total: number | null;
@@ -113,7 +115,7 @@ export function mapJobToRow(j: Job): JobTableRow {
   const displayStatus = (j.status === 'QUEUED' && j.is_paused) ? 'PAUSED' : j.status;
   return {
     id: j.id, name: j.name, type: 'single', status: displayStatus, priority: j.priority,
-    standalone: isStandaloneJob(j),
+    standalone: isStandaloneJob(j), unreal: j.renderer === 'UNREAL',
     statusText: projectPausedText(j),
     is_paused: j.is_paused,
     completed: null, total: null, progressUnit: null,

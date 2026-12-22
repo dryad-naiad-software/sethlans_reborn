@@ -12,7 +12,8 @@ import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService, animationVideoErrorText } from '../../core/services/animation.service';
 import { SequenceService } from '../../core/services/sequence.service';
-import { JobPriority, PriorityChanged } from '../../core/services/priority.util';
+import { AuthService } from '../../core/services/auth.service';
+import { JobPriority, PriorityChanged, mayChangePriority } from '../../core/services/priority.util';
 import { PriorityDialogComponent, PriorityDialogData } from '../../shared/priority-dialog.component';
 
 export type PriorityTarget = 'job' | 'tiled' | 'animation' | 'sequence';
@@ -27,9 +28,11 @@ export type PriorityTarget = 'job' | 'tiled' | 'animation' | 'sequence';
   standalone: true,
   imports: [MatButtonModule, MatIconModule],
   template: `
-    <button mat-icon-button class="priority-button" (click)="open()" aria-label="Change priority">
-      <mat-icon>low_priority</mat-icon>
-    </button>
+    @if (allowed) {
+      <button mat-icon-button class="priority-button" (click)="open()" aria-label="Change priority">
+        <mat-icon>low_priority</mat-icon>
+      </button>
+    }
   `,
   styles: [`button { opacity: 0.7; } button:hover { opacity: 1; }`],
 })
@@ -38,15 +41,24 @@ export class PriorityButtonComponent {
   @Input({ required: true }) id!: number | string;
   @Input() name = '';
   @Input() current: JobPriority = 1;
+  /** The work is Unreal: the action needs the Unreal tick (sequence versions always are). */
+  @Input() unreal = false;
   /** The priority was set; reload the row. */
   @Output() changed = new EventEmitter<void>();
 
+  private readonly auth = inject(AuthService);
   private readonly jobs = inject(JobService);
   private readonly tiled = inject(TiledJobService);
   private readonly animations = inject(AnimationService);
   private readonly sequences = inject(SequenceService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+
+  /** A person has no priority action on work at High or Urgent, nor on Unreal work without the tick (UR-WEB-6); read live. */
+  get allowed(): boolean {
+    const unreal = this.unreal || this.kind === 'sequence';
+    return mayChangePriority(this.auth.isAdmin, this.current) && (!unreal || this.auth.canSendUnreal);
+  }
 
   open(): void {
     const data: PriorityDialogData = { name: this.name, current: this.current };

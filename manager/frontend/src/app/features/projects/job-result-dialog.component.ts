@@ -4,6 +4,7 @@
 
 import { Component, inject } from '@angular/core';
 import { MAT_DIALOG_DATA, MatDialogRef, MatDialogModule } from '@angular/material/dialog';
+import { AuthService } from '../../core/services/auth.service';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -51,7 +52,7 @@ export interface JobResultDialogData {
             <div class="detail-grid">
               <span>Engine: {{ job.render_engine }}</span><span>Device: {{ job.render_device }}</span>
               <span>Time: {{ formatTime(job.render_time_seconds) }}</span><span>Resolution: {{ parsed.resolutionX }}x{{ parsed.resolutionY }}</span>
-              <span>Samples: {{ parsed.samples }}</span><span>Worker: {{ job.assigned_worker_name || job.assigned_worker_hostname || '--' }}</span>
+              <span>Samples: {{ parsed.samples }}</span>@if (auth.isAdmin) { <span>Worker: {{ job.assigned_worker_name || job.assigned_worker_hostname || '--' }}</span> }
               <span>Frame: {{ job.start_frame }}</span>
             </div></div>
         }}
@@ -93,9 +94,11 @@ export interface JobResultDialogData {
       }
     </mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-stroked-button (click)="onRerender()">
-        <mat-icon>replay</mat-icon> Re-render
-      </button>
+      @if (canRerender) {
+        <button mat-stroked-button (click)="onRerender()">
+          <mat-icon>replay</mat-icon> Re-render
+        </button>
+      }
       @if (data.type === 'animation') { @if (data.animation; as anim) {
         <a mat-stroked-button class="download-frames" [href]="animationService.downloadUrl(anim.id)" download>
           <mat-icon>archive</mat-icon> Download All (ZIP)
@@ -128,6 +131,7 @@ export class JobResultDialogComponent {
   readonly data: JobResultDialogData = inject(MAT_DIALOG_DATA);
   private readonly dialogRef = inject(MatDialogRef<JobResultDialogComponent>);
   readonly animationService = inject(AnimationService);
+  protected readonly auth = inject(AuthService);
   private readonly jobService = inject(JobService);
   private readonly snackBar = inject(MatSnackBar);
 
@@ -178,6 +182,9 @@ export class JobResultDialogComponent {
   }
 
   onFrameSelect(frame: FilmstripFrame): void { this.selectedFilmstripFrame = frame; }
+
+  /** A person's job create on an Unreal scene is always refused, so no Re-render there (UR-WEB-6). */
+  get canRerender(): boolean { return this.auth.isAdmin || this.data.job?.renderer !== 'UNREAL'; }
 
   onRerender(): void {
     const prefill = this.buildPrefill();

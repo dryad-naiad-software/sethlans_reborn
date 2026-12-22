@@ -14,6 +14,7 @@ import { JobCreateFormComponent } from './job-create-form.component';
 import { ProjectDetail, ProjectService } from '../../core/services/project.service';
 import { Asset, AssetService } from '../../core/services/asset.service';
 import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
@@ -58,7 +59,7 @@ describe('ProjectDetailComponent scene section', () => {
       providers: [
         { provide: ProjectService, useValue: projectService },
         { provide: AssetService, useValue: assetService },
-        { provide: AuthService, useValue: { user: { is_admin: true } } },
+        { provide: AuthService, useValue: new AuthStub() },
         { provide: Router, useValue: jasmine.createSpyObj<Router>('Router', ['navigate']) },
         { provide: ActivatedRoute, useValue: { paramMap: new BehaviorSubject(convertToParamMap({ id: PROJECT.id })) } },
         { provide: JobService, useValue: jobs },

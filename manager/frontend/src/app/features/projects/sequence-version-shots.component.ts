@@ -6,6 +6,7 @@ import { Component, EventEmitter, Input, OnDestroy, OnInit, Output, inject } fro
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subscription, takeWhile } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
 import { SequenceService, sequenceErrorText } from '../../core/services/sequence.service';
 import { SequenceShot, SequenceSubmission } from '../../core/services/sequence.types';
 import { SequenceDownloadsComponent } from './sequence-downloads.component';
@@ -44,10 +45,12 @@ import { MachineRowsComponent } from '../../shared/machine-rows.component';
                   [downloads]="shot.downloads" />
               </td>
               <td>
-                @if (shot.status === 'ERROR' || shot.status === 'CANCELED') {
-                  <button mat-button class="rerender" (click)="rerender(shot)" [disabled]="busy">Render again</button>
+                @if (auth.canSendUnreal) {
+                  @if (shot.status === 'ERROR' || shot.status === 'CANCELED') {
+                    <button mat-button class="rerender" (click)="rerender(shot)" [disabled]="busy">Render again</button>
+                  }
+                  <button mat-button class="new-version" (click)="newVersion.emit(shot.name)">New version of this shot</button>
                 }
-                <button mat-button class="new-version" (click)="newVersion.emit(shot.name)">New version of this shot</button>
               </td>
             </tr>
           }
@@ -60,6 +63,7 @@ import { MachineRowsComponent } from '../../shared/machine-rows.component';
     .shot-error { color: #b00020; font-size: 12px; }`],
 })
 export class SequenceVersionShotsComponent implements OnInit, OnDestroy {
+  protected readonly auth = inject(AuthService);
   private readonly sequences = inject(SequenceService);
   private readonly snackBar = inject(MatSnackBar);
   private sub?: Subscription;

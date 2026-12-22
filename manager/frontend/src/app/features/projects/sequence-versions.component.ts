@@ -7,6 +7,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Observable, Subscription, filter, takeWhile } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
 import { SequenceService, sequenceErrorText } from '../../core/services/sequence.service';
 import { SEQUENCE_STATUS_LABELS, SequenceSubmission } from '../../core/services/sequence.types';
 import { canMergeSound, canRetrySound, canRetryVideo, isActive, needsShots } from './sequence-actions.util';
@@ -58,13 +59,13 @@ export interface SequenceShotRequest {
             <app-priority-button kind="sequence" [id]="v.id" [name]="v.name" [current]="v.priority" (changed)="refresh()" />
             <button mat-button class="cancel" (click)="cancel(v)">Cancel</button>
           }
-          @if (canRetrySound(v, details.get(v.id)?.shots)) {
+          @if (auth.canSendUnreal && canRetrySound(v, details.get(v.id)?.shots)) {
             <button mat-button class="retry-sound" (click)="act(sequences.retrySound(v.id), 'Sound queued again')">Retry sound</button>
           }
-          @if (canRetryVideo(v, details.get(v.id)?.shots)) {
+          @if (auth.canSendUnreal && canRetryVideo(v, details.get(v.id)?.shots)) {
             <button mat-button class="retry-video" (click)="act(sequences.retryVideo(v.id), 'Video build queued again')">Retry video</button>
           }
-          @if (canMergeSound(v)) {
+          @if (auth.canSendUnreal && canMergeSound(v)) {
             <button mat-button class="merge-sound" (click)="act(sequences.mergeSound(v.id), 'Merging sound')">Merge sound</button>
           }
           <button mat-button color="warn" class="delete" (click)="remove(v)">Delete</button>
@@ -82,6 +83,7 @@ export interface SequenceShotRequest {
 })
 export class SequenceVersionsComponent implements OnInit, OnDestroy {
   readonly sequences = inject(SequenceService);
+  protected readonly auth = inject(AuthService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
   private sub?: Subscription;

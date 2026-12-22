@@ -119,6 +119,12 @@ describe('SequenceService', () => {
 });
 
 describe('sequenceErrorText', () => {
+  it('UR-WEB-6: shows the detail of a discovery_busy and an unreal_not_allowed refusal', () => {
+    const busy = { error: { code: 'discovery_busy', detail: 'Another shot reading of yours is still open.' } };
+    expect(sequenceErrorText(busy, 'x')).toBe('Another shot reading of yours is still open.');
+    expect(sequenceErrorText({ error: { code: 'unreal_not_allowed', detail: 'No Unreal.' } }, 'x')).toBe('No Unreal.');
+  });
+
   it('reads error, detail and field errors, else the fallback', () => {
     expect(sequenceErrorText({ error: { error: 'Running.' } }, 'x')).toBe('Running.');
     expect(sequenceErrorText({ error: { detail: 'Unknown keys: a.' } }, 'x')).toBe('Unknown keys: a.');

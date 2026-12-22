@@ -11,6 +11,8 @@ import { SequenceService } from '../../core/services/sequence.service';
 import { SequenceVersionShotsComponent } from './sequence-version-shots.component';
 import { HOSTILE, NO_DOWNLOADS, shot, text, version } from './sequence.fixtures';
 import { machineRow } from '../../shared/machine-row.fixtures';
+import { AuthService } from '../../core/services/auth.service';
+import { PERSON_USER, AuthStub } from '../../core/services/auth.fixtures';
 
 describe('SequenceVersionShotsComponent', () => {
   let fixture: ComponentFixture<SequenceVersionShotsComponent>;
@@ -27,6 +29,7 @@ describe('SequenceVersionShotsComponent', () => {
     await TestBed.configureTestingModule({
       imports: [SequenceVersionShotsComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         { provide: SequenceService, useValue: sequences },
         { provide: MatSnackBar, useValue: snackBar },
       ],
@@ -125,5 +128,18 @@ describe('SequenceVersionShotsComponent', () => {
     fixture.componentInstance.newVersion.subscribe(name => asked.push(name));
     (rows()[1].querySelector('button.new-version') as HTMLButtonElement).click();
     expect(asked).toEqual(['sh020']);
+  });
+
+  it('UR-WEB-6: without the Unreal tick a person has no "Render again" or "New version of this shot"', async () => {
+    await setup();
+    const auth = TestBed.inject(AuthService) as unknown as AuthStub;
+    auth.user = PERSON_USER;
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('button.rerender')).toBeNull();
+    expect(fixture.nativeElement.querySelector('button.new-version')).toBeNull();
+    auth.user = { ...PERSON_USER, may_send_unreal: true };
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('button.rerender')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('button.new-version')).not.toBeNull();
   });
 });

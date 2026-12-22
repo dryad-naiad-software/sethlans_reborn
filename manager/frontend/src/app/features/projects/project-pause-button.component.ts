@@ -20,15 +20,19 @@ import { ProjectDetail, ProjectService } from '../../core/services/project.servi
   standalone: true,
   imports: [MatButtonModule, MatIconModule],
   template: `
-    <button mat-stroked-button class="pause-toggle" (click)="toggle()" [disabled]="busy">
-      <mat-icon>{{ paused ? 'play_arrow' : 'pause' }}</mat-icon>
-      {{ paused ? 'Resume' : 'Pause' }}
-    </button>
+    @if (!paused || resumeAllowed) {
+      <button mat-stroked-button class="pause-toggle" (click)="toggle()" [disabled]="busy">
+        <mat-icon>{{ paused ? 'play_arrow' : 'pause' }}</mat-icon>
+        {{ paused ? 'Resume' : 'Pause' }}
+      </button>
+    }
   `,
 })
 export class ProjectPauseButtonComponent {
   @Input({ required: true }) projectId!: string;
   @Input() paused = false;
+  /** False hides Resume (an Unreal project needs the Unreal tick to be resumed); Pause is always offered. */
+  @Input() resumeAllowed = true;
   /** The server's project after a successful pause or resume. */
   @Output() projectChange = new EventEmitter<ProjectDetail>();
   /** Someone else changed the project (409); reload it. */

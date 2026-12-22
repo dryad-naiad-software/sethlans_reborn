@@ -13,6 +13,8 @@ import { JobCreateFormComponent } from './job-create-form.component';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 describe('JobCreateFormComponent — resolution preset coverage', () => {
   describe('resolution preset submission', () => {
@@ -30,6 +32,7 @@ describe('JobCreateFormComponent — resolution preset coverage', () => {
       await TestBed.configureTestingModule({
         imports: [JobCreateFormComponent, NoopAnimationsModule],
         providers: [
+        { provide: AuthService, useValue: new AuthStub() },
           provideHttpClient(),
           provideHttpClientTesting(),
           { provide: JobService, useValue: mockJobService },
@@ -93,6 +96,7 @@ describe('JobCreateFormComponent — resolution preset coverage', () => {
       await TestBed.configureTestingModule({
         imports: [JobCreateFormComponent, NoopAnimationsModule],
         providers: [
+        { provide: AuthService, useValue: new AuthStub() },
           provideHttpClient(),
           provideHttpClientTesting(),
           { provide: JobService, useValue: localJobService },

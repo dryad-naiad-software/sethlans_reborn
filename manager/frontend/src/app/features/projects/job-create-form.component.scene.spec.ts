@@ -16,6 +16,8 @@ import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
 import { CyclesFeatureSet, SceneInfo } from '../../core/services/scene-info.types';
 import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 /**
  * Blender scenes SC-FM-2..5: how the create form shows the scene's values.
@@ -32,6 +34,7 @@ describe('JobCreateFormComponent with scene values', () => {
     await TestBed.configureTestingModule({
       imports: [JobCreateFormComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         provideHttpClient(), provideHttpClientTesting(),
         { provide: JobService, useValue: jobService },
         { provide: TiledJobService, useValue: jasmine.createSpyObj('TiledJobService', ['create']) },

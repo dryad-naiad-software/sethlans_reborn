@@ -17,6 +17,8 @@ import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
 import { FFmpegStatusResponse } from '../../core/services/ffmpeg-status.service';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 const FFMPEG_URL = '/api/ffmpeg-status/';
 
@@ -38,6 +40,7 @@ describe('JobCreateFormComponent', () => {
     await TestBed.configureTestingModule({
       imports: [JobCreateFormComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: JobService, useValue: mockJobService },
