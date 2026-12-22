@@ -29,7 +29,7 @@ Any other zenserver is never swept, and the name rule is not widened to
 images; the ledger covers the job's own). ``AccessDenied`` and
 ``NoSuchProcess`` are tolerated (a target that is gone, or whose PID now
 belongs to another process, is no survivor). Processes are enumerated afresh
-each time (``fresh_processes``, issue #405). UE editor roots are killed first (so they
+each time (``utils.process_scan.fresh_processes``, issue #405). UE editor roots are killed first (so they
 cannot relaunch workers), then the rest; the processes are re-enumerated
 once afterwards. ``SweepResult.survivors`` lists what did not die.
 
@@ -53,13 +53,14 @@ import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, Iterable, Iterator, List, Optional, Pattern, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Pattern, Tuple
 
 import psutil
 
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor import winpath, zen_private
 from sethlans_worker_agent.unreal_executor.runner_monitor import SHADER_WORKER_IMAGE
+from sethlans_worker_agent.utils.process_scan import fresh_processes
 
 logger = logging.getLogger(__name__)
 
@@ -162,20 +163,6 @@ def _ledger_match(entry: dict, process_factory: Callable, trusted_roots: List[st
         return proc if zen_private.owned_by_worker(proc, worker_sid) else None
     except (psutil.Error, OSError, KeyError, TypeError, ValueError):
         return None
-
-
-def fresh_processes() -> Iterator:
-    """A new ``psutil.Process`` for every running PID (issue #405).
-
-    Not ``psutil.process_iter()``: it caches one instance per PID for the life of the worker. When a PID is
-    reused between two of its calls, the cached instance still carries the earlier process's image path and
-    name (a ``conhost.exe``, say) and ``kill()`` refuses it, so an orphan is missed.
-    """
-    for pid in psutil.pids():
-        try:
-            yield psutil.Process(pid)
-        except (psutil.Error, OSError):
-            continue
 
 
 class _Sweep:

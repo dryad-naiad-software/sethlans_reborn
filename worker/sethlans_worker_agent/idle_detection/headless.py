@@ -13,6 +13,10 @@ import os
 import sys
 from pathlib import Path
 
+import psutil
+
+from sethlans_worker_agent.utils.process_scan import fresh_processes
+
 logger = logging.getLogger(__name__)
 
 
@@ -39,6 +43,17 @@ def _is_headless_linux() -> bool:
     return not has_display and not has_wayland and has_dri
 
 
+def _is_running(matches) -> bool:
+    """True when a running process's name satisfies ``matches`` (read afresh, issue #606)."""
+    for proc in fresh_processes():
+        try:
+            if matches(proc.name() or ""):
+                return True
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+    return False
+
+
 def _is_headless_windows() -> bool:
     """Windows: headless when no explorer.exe is running.
 
@@ -46,14 +61,7 @@ def _is_headless_windows() -> bool:
     explorer.exe is absent.
     """
     try:
-        import psutil
-        for proc in psutil.process_iter(["name"]):
-            try:
-                if proc.info["name"] and proc.info["name"].lower() == "explorer.exe":
-                    return False
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                continue
-        return True
+        return not _is_running(lambda name: name.lower() == "explorer.exe")
     except Exception:
         return False
 
@@ -61,14 +69,7 @@ def _is_headless_windows() -> bool:
 def _is_headless_macos() -> bool:
     """macOS: headless when WindowServer is not running."""
     try:
-        import psutil
-        for proc in psutil.process_iter(["name"]):
-            try:
-                if proc.info["name"] == "WindowServer":
-                    return False
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                continue
-        return True
+        return not _is_running(lambda name: name == "WindowServer")
     except Exception:
         return False
 

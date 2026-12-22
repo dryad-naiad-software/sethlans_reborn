@@ -96,9 +96,9 @@ class TestHeadlessWindows:
     def test_no_explorer_is_headless(self, mocker):
         """No explorer.exe running -> headless (Windows Server)."""
         mock_proc = MagicMock()
-        mock_proc.info = {'name': 'svchost.exe'}
+        mock_proc.name.return_value = 'svchost.exe'
         mocker.patch(
-            'psutil.process_iter',
+            f'{MODULE}.fresh_processes',
             return_value=[mock_proc],
         )
         from sethlans_worker_agent.idle_detection.headless import (
@@ -109,9 +109,9 @@ class TestHeadlessWindows:
     def test_explorer_running_is_not_headless(self, mocker):
         """explorer.exe present -> interactive desktop."""
         mock_proc = MagicMock()
-        mock_proc.info = {'name': 'explorer.exe'}
+        mock_proc.name.return_value = 'explorer.exe'
         mocker.patch(
-            'psutil.process_iter',
+            f'{MODULE}.fresh_processes',
             return_value=[mock_proc],
         )
         from sethlans_worker_agent.idle_detection.headless import (
@@ -122,9 +122,9 @@ class TestHeadlessWindows:
     def test_explorer_case_insensitive(self, mocker):
         """explorer.exe detection is case-insensitive."""
         mock_proc = MagicMock()
-        mock_proc.info = {'name': 'Explorer.EXE'}
+        mock_proc.name.return_value = 'Explorer.EXE'
         mocker.patch(
-            'psutil.process_iter',
+            f'{MODULE}.fresh_processes',
             return_value=[mock_proc],
         )
         from sethlans_worker_agent.idle_detection.headless import (
@@ -138,9 +138,9 @@ class TestHeadlessMacOS:
 
     def test_no_windowserver_is_headless(self, mocker):
         mock_proc = MagicMock()
-        mock_proc.info = {'name': 'launchd'}
+        mock_proc.name.return_value = 'launchd'
         mocker.patch(
-            'psutil.process_iter',
+            f'{MODULE}.fresh_processes',
             return_value=[mock_proc],
         )
         from sethlans_worker_agent.idle_detection.headless import (
@@ -150,9 +150,9 @@ class TestHeadlessMacOS:
 
     def test_windowserver_running_is_not_headless(self, mocker):
         mock_proc = MagicMock()
-        mock_proc.info = {'name': 'WindowServer'}
+        mock_proc.name.return_value = 'WindowServer'
         mocker.patch(
-            'psutil.process_iter',
+            f'{MODULE}.fresh_processes',
             return_value=[mock_proc],
         )
         from sethlans_worker_agent.idle_detection.headless import (
