@@ -19,6 +19,7 @@ tests cover the TLS-based replacement:
 * One thread's guard does NOT affect another thread's view of the flag.
 """
 
+import io
 import threading
 
 import pytest
@@ -149,3 +150,39 @@ class TestUnderflowClamp:
         # After clamp:
         assert signal_helpers._tls.depth == 0
         assert _skip_thumbnails() is False
+
+
+class _FailingTell(io.BytesIO):
+    def tell(self):
+        raise OSError("no position")
+
+
+class _FailingSeekBack(io.BytesIO):
+    def seek(self, pos, whence=0):
+        if pos:
+            raise OSError("cannot seek back")
+        return super().seek(pos, whence)
+
+
+class TestFilelikeToBytes:
+    """#604: the helper was split to meet the complexity limit; same results."""
+
+    @pytest.mark.parametrize("value, expected", [
+        (None, None), (b"abc", b"abc"), (bytearray(b"abc"), b"abc"), (42, None),
+    ])
+    def test_non_filelike(self, value, expected):
+        """#604: bytes-like values are copied to bytes, anything else is None."""
+        assert signal_helpers._filelike_to_bytes(value) == expected
+
+    @pytest.mark.parametrize("cls, expected, end_pos", [
+        (io.BytesIO, b"abcdef", 3),        # read whole, position restored
+        (_FailingTell, b"def", None),      # position unknown: read from here
+        (_FailingSeekBack, b"abcdef", 6),  # restore failure is ignored
+    ])
+    def test_filelike(self, cls, expected, end_pos):
+        """#604: read from the start and put the position back, ignoring errors."""
+        stream = cls(b"abcdef")
+        stream.read(3)
+        assert signal_helpers._filelike_to_bytes(stream) == expected
+        if end_pos is not None:
+            assert stream.tell() == end_pos

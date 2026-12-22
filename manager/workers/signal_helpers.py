@@ -93,31 +93,38 @@ def _skip_thumbnails() -> bool:
     return getattr(_tls, "depth", 0) > 0
 
 
+def _rewind(f):
+    """Seek ``f`` to its start; return the old position, or None if unknown."""
+    try:
+        pos = f.tell() if hasattr(f, "tell") else None
+        if hasattr(f, "seek"):
+            f.seek(0)
+    except Exception:
+        return None
+    return pos
+
+
+def _restore_position(f, pos):
+    """Put ``f`` back at ``pos``; a failure is ignored."""
+    try:
+        if pos is not None and hasattr(f, "seek"):
+            f.seek(pos)
+    except Exception:
+        pass
+
+
 def _filelike_to_bytes(f):
     """
     Safely convert a file-like or raw bytes to bytes for saving into a FileField.
     """
-    if f is None:
-        return None
     if isinstance(f, (bytes, bytearray)):
         return bytes(f)
-    if hasattr(f, "read"):
-        pos = None
-        try:
-            if hasattr(f, "tell"):
-                pos = f.tell()
-            if hasattr(f, "seek"):
-                f.seek(0)
-        except Exception:
-            pos = None
-        data = f.read()
-        try:
-            if pos is not None and hasattr(f, "seek"):
-                f.seek(pos)
-        except Exception:
-            pass
-        return data
-    return None
+    if not hasattr(f, "read"):
+        return None
+    pos = _rewind(f)
+    data = f.read()
+    _restore_position(f, pos)
+    return data
 
 
 def _delete_existing_filefield(inst, field_name: str):
