@@ -9,6 +9,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
+import { refusalDetail } from '../services/refusal-text.util';
 import { accountUrlTree } from '../services/account-redirect.util';
 import { currentAppUrl, loginUrlTree } from '../services/login-redirect.util';
 
@@ -27,11 +28,6 @@ const PASSWORD_CHANGE_CODE = 'password_change_required';
 /** Sign-in refusals (wrong password, `waiting_for_approval`) show their text on the login page. */
 function isSignInRequest(url: string): boolean {
   return url.includes('/auth/login');
-}
-
-function refusalDetail(error: HttpErrorResponse): string | null {
-  const detail = error.error?.detail;
-  return typeof detail === 'string' && detail ? detail : null;
 }
 
 /**

@@ -6,6 +6,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, finalize, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { components } from '../api-types';
 
 export interface UserInfo {
   username: string;
@@ -22,6 +23,10 @@ export interface PasswordError {
   current_password?: string[];
   new_password?: string[];
 }
+
+export type SignUpState = components['schemas']['SignUpStateResponse'];
+export type SignUpRequest = components['schemas']['SignUpRequest'];
+export type SignUpResult = components['schemas']['SignUpResultResponse'];
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -102,6 +107,16 @@ export class AuthService {
       current_password: currentPassword,
       new_password: newPassword,
     });
+  }
+
+  /** Whether the sign-up page is on, and whether a new account waits for an admin (anyone may ask). */
+  signUpState(): Observable<SignUpState> {
+    return this.http.get<SignUpState>(`${this.authUrl}/signup/`);
+  }
+
+  /** Ask for an account: 201 `{state: 'pending' | 'active'}`; it does not sign anyone in. */
+  signUp(body: SignUpRequest): Observable<SignUpResult> {
+    return this.http.post<SignUpResult>(`${this.authUrl}/signup/`, body);
   }
 
   setUnauthenticated(): void {
