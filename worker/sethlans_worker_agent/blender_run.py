@@ -99,13 +99,24 @@ def _single_output(job_data, resolved_output_pattern):
 
 def _stop_after_error(process, job_id, job_data) -> None:
     """An error after the start must not leave Blender running (#610); a stop that fails is logged."""
-    if process is None or process.poll() is not None:
+    if process is None:
         return
     try:
+        if process.poll() is not None:
+            return
+    except OSError:  # unknown, so treat it as still running
+        logger.exception("[Job %s] Could not check Blender (pid %s).", job_id, process.pid)
+    try:
         terminate_process_tree(process.pid, job_id)
-        blender_stop.wait_for_exit(process, job_id, job_data, killed=True)  # still alive: its slot stays held
     except (OSError, psutil.Error):
         logger.exception("[Job %s] Could not stop Blender (pid %s).", job_id, process.pid)
+    try:
+        blender_stop.wait_for_exit(process, job_id, job_data, killed=True)  # still alive: its slot stays held
+    except OSError:  # the wait itself failed: Blender may still live, so the slot stays held
+        logger.exception("[Job %s] Could not wait for Blender (pid %s).", job_id, process.pid)
+        reservation = job_data.get('_renderer_reservation')
+        if reservation is not None:
+            reservation.retain_until_restart()
 
 
 def run_process(command, blend_path, job_data, *, yield_monitor_factory, manual_stop_event, shutdown_event,
