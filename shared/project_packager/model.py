@@ -68,6 +68,7 @@ class ScanResult:
     dirs: List[str] = field(default_factory=list)
     sources: Tuple[SourceFile, ...] = field(default=(), repr=False, compare=False)
     root: str = field(default='', repr=False, compare=False)  # resolved root the sources are under
+    root_id: Tuple[int, int] = field(default=(0, 0), repr=False, compare=False)  # its (st_dev, st_ino) at the scan
 
     @property
     def file_count(self) -> int:

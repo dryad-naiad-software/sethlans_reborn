@@ -51,14 +51,14 @@ def _find_uproject(names: List[str]) -> str:
     return found[0]
 
 
-def _read_uproject(root_fs: str, name: str, st: os.stat_result) -> bool:
+def _read_uproject(root_fs: str, root_id: Tuple[int, int], name: str, st: os.stat_result) -> bool:
     """Parse the ``.uproject`` (read only, contained); True when it lists C++ ``Modules``."""
     if not stat.S_ISREG(st.st_mode):
         raise PackagerError(f"{name!r} is not a regular file", (name,))
     if st.st_size > rules.UPROJECT_MAX_BYTES:
         raise PackagerError(f"{name!r} is larger than {rules.UPROJECT_MAX_BYTES} bytes", (name,))
     parts: List[bytes] = []
-    source_io.stream_file(root_fs, name, source_io.identity(st), parts.append)
+    source_io.stream_file(root_fs, name, source_io.identity(st), parts.append, root_id)
     try:
         doc = json.loads(b''.join(parts).decode('utf-8-sig'))
     except (UnicodeDecodeError, ValueError) as exc:
@@ -71,13 +71,13 @@ def _read_uproject(root_fs: str, name: str, st: os.stat_result) -> bool:
     return bool(modules)
 
 
-def _has_content(root_fs: str, top: source_io.DirView, name: str) -> bool:
+def _has_content(root_fs: str, root_id: Tuple[int, int], top: source_io.DirView, name: str) -> bool:
     """True when a ``Source``/``Plugins`` root entry is a non-empty directory, or anything else (fail closed)."""
     st = top.raw_lstat(name)
     if not stat.S_ISDIR(st.st_mode) or getattr(st, 'st_file_attributes', 0) & source_io.FILE_ATTRIBUTE_REPARSE_POINT:
         return True
     try:
-        with source_io.opened_dir(root_fs, name) as view:
+        with source_io.opened_dir(root_fs, name, root_id) as view:
             return bool(view.names)
     except PackagerError:
         return True
@@ -86,8 +86,8 @@ def _has_content(root_fs: str, top: source_io.DirView, name: str) -> bool:
 class _Walk:
     """Accumulates the files and directories of the included subtrees."""
 
-    def __init__(self, root_fs: str, max_total_bytes: int):
-        self.root_fs = root_fs
+    def __init__(self, root_fs: str, root_id: Tuple[int, int], max_total_bytes: int):
+        self.root_fs, self.root_id = root_fs, root_id
         self.files: List[SourceFile] = []
         self.dirs: List[str] = []
         self.total = 0
@@ -110,7 +110,7 @@ class _Walk:
             if depth > rules.MAX_DEPTH:
                 raise PackagerError(f"{rel!r} is nested deeper than {rules.MAX_DEPTH} directories", (rel,))
             self.dirs.append(rel)
-            with source_io.opened_dir(self.root_fs, rel) as view:
+            with source_io.opened_dir(self.root_fs, rel, self.root_id) as view:
                 for name in view.names:
                     if rules.is_skipped_child(name):
                         continue
@@ -148,9 +148,9 @@ class _Root(NamedTuple):
     unsupported_present: Dict[str, bool]
 
 
-def _inspect_root(root_fs: str, extras: Tuple[str, ...]) -> _Root:
+def _inspect_root(root_fs: str, root_id: Tuple[int, int], extras: Tuple[str, ...]) -> _Root:
     """Everything the scan needs from the root listing, read through one verified view."""
-    with source_io.opened_dir(root_fs, '') as top:
+    with source_io.opened_dir(root_fs, '', root_id) as top:
         uproject = _find_uproject(top.names)
         rules.validate_project_name(uproject)
         uproject_st = top.lstat(uproject, uproject)
@@ -158,7 +158,7 @@ def _inspect_root(root_fs: str, extras: Tuple[str, ...]) -> _Root:
         for name, _usual in included:
             if not stat.S_ISDIR(top.lstat(name, name).st_mode):
                 raise PackagerError(f"{name!r} at the project root is not a directory", (name,))
-        found = {kind: any(_has_content(root_fs, top, name) for name in names) for kind, names in present.items()}
+        found = {kind: any(_has_content(root_fs, root_id, top, name) for name in names) for kind, names in present.items()}
     return _Root(uproject, uproject_st, included, excluded, found)
 
 
@@ -224,10 +224,11 @@ def scan(project_dir, options: PackagerOptions = DEFAULT_OPTIONS) -> ScanResult:
     """
     extras = rules.accepted_extensions(options.extra_top_level)
     root_fs = source_io.fs_path(project_root(project_dir))
-    top = _inspect_root(root_fs, extras)
+    root_id = source_io.root_identity(root_fs)
+    top = _inspect_root(root_fs, root_id, extras)
     project_name = rules.validate_project_name(top.uproject)
-    cpp_modules = _read_uproject(root_fs, top.uproject, top.uproject_st)
-    walk = _Walk(root_fs, options.max_total_bytes)
+    cpp_modules = _read_uproject(root_fs, root_id, top.uproject, top.uproject_st)
+    walk = _Walk(root_fs, root_id, options.max_total_bytes)
     walk.add_file(top.uproject, top.uproject_st)
     warnings = _walk_included(top.included, walk)
     _check_names(walk.dirs, walk.files[1:], top.uproject)
@@ -238,7 +239,7 @@ def scan(project_dir, options: PackagerOptions = DEFAULT_OPTIONS) -> ScanResult:
         project_name=project_name, files=[(item.relpath, item.size) for item in ordered],
         total_bytes=walk.total, excluded_top_level=sorted(top.excluded), detected_features=features,
         warnings=warnings + _feature_warnings(features, top.uproject), dirs=sorted(walk.dirs),
-        sources=tuple(ordered), root=root_fs,
+        sources=tuple(ordered), root=root_fs, root_id=root_id,
     )
     result.warnings.extend(_limit_warnings(result))
     return result

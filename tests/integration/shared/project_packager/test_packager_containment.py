@@ -95,8 +95,8 @@ def test_the_project_root_swapped_for_a_link_before_the_uproject_read_is_refused
     project, _profile, _out = setup
     real = scanner._inspect_root
 
-    def inspect_then_swap(root_fs, extras):
-        top = real(root_fs, extras)
+    def inspect_then_swap(root_fs, root_id, extras):
+        top = real(root_fs, root_id, extras)
         os.rename(project, tmp_path / 'moved')
         _link_dir(tmp_path / 'moved', project)
         return top
@@ -104,6 +104,24 @@ def test_the_project_root_swapped_for_a_link_before_the_uproject_read_is_refused
     with pytest.raises(SourceChangedError) as info:
         scan(project)
     assert info.value.relpath == f'{h.NAME}.uproject'
+
+
+@pytest.mark.skipif(WINDOWS, reason="the identity check is the POSIX descriptor walk's; Windows checks final paths")
+def test_an_ancestor_of_the_root_swapped_for_a_link_during_the_scan_is_refused(tmp_path, setup, monkeypatch):
+    """#229: ``O_NOFOLLOW`` does not cover ancestors, so the reopened root is checked by identity."""
+    project, _profile, _out = setup
+    decoy = h.make_project(tmp_path / 'decoy', extra={'Content/secret.uasset': SECRET}).parent
+    real = scanner._read_uproject
+
+    def read_then_swap(*args):
+        result = real(*args)
+        os.rename(project.parent, tmp_path / 'src-away')
+        _link_dir(decoy, project.parent)
+        return result
+    monkeypatch.setattr(scanner, '_read_uproject', read_then_swap)
+    with pytest.raises(SourceChangedError) as info:
+        scan(project)
+    assert info.value.relpath == '.'
 
 
 def test_an_unswapped_project_still_packages_through_the_checks(setup):

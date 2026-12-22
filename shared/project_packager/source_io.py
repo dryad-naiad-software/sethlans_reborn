@@ -14,7 +14,11 @@ relpath, and containment is checked on the object that is actually read:
   directory and its ancestors cannot be renamed, so listing it and
   ``lstat``-ing its children by path cannot be redirected. On POSIX the
   directory is reached by a descriptor walk with ``O_NOFOLLOW``
-  (``source_posix``) and listed and ``lstat``-ed through ``dir_fd``.
+  (``source_posix``) and listed and ``lstat``-ed through ``dir_fd``; the
+  root's descriptor must be the directory the scan started with, so a
+  swapped ancestor cannot redirect the walk. ``root_id``
+  (``root_identity``) is compared on POSIX only; Windows ignores it and
+  relies on final paths.
 * **Reading** (``stream_file``) opens first, then requires the open file
   to be inside the project (Windows: its final path; POSIX: the
   ``O_NOFOLLOW`` walk) and ``os.fstat`` to match the scan's ``lstat``
@@ -25,6 +29,20 @@ relpath, and containment is checked on the object that is actually read:
   any other reparse point, offline or recall-on-access files and special
   files.
 
+Hard links are not detected. A hard link is a regular file with a real
+name inside the project, so it passes every check and its content is
+packaged like any other file's, even when another of its names is outside
+the project. The link count only says that other names exist, not where
+they are. Making such a link takes access to the target and to the
+project folder, so this is an accepted limit: do not rely on these checks
+to keep a hard-linked outside file out of the archive.
+
+A real directory moved or created at a path inside the project (the root
+included) between two listings is listed as the project's own. Doing that
+needs write access to the project folder, plus rename rights over that
+directory, so it is the same accepted limit as hard links. Links and
+junctions on the way are still refused.
+
 Nothing here writes, renames or deletes under the project directory.
 Files are opened with full sharing on Windows, so an editor that is saving
 is not blocked (the change is detected instead).
@@ -33,7 +51,7 @@ import errno
 import os
 import stat
 from contextlib import contextmanager
-from typing import Callable, Iterator, List, Optional
+from typing import Callable, Iterator, List, Optional, Tuple
 
 from .errors import PackagerError, SourceChangedError
 
@@ -66,6 +84,12 @@ def fs_path(path: str) -> str:
 
 def join(root_fs: str, relpath: str) -> str:
     return os.path.join(root_fs, *relpath.split('/')) if relpath else root_fs
+
+
+def root_identity(root_fs: str) -> Tuple[int, int]:
+    """``(st_dev, st_ino)`` of the resolved project root, to hold later opens of its path to."""
+    st = os.stat(root_fs)
+    return st.st_dev, st.st_ino
 
 
 def _parts(relpath: str) -> List[str]:
@@ -145,7 +169,7 @@ def _check_win_dir(handle: int, path: str, label: str) -> None:
 
 
 @contextmanager
-def opened_dir(root_fs: str, relpath: str) -> Iterator[DirView]:
+def opened_dir(root_fs: str, relpath: str, root_id: Tuple[int, int]) -> Iterator[DirView]:
     """List ``root_fs/relpath`` after verifying it is the real directory inside the project."""
     label, path = relpath or '.', join(root_fs, relpath)
     if os.name == 'nt':
@@ -162,7 +186,7 @@ def opened_dir(root_fs: str, relpath: str) -> Iterator[DirView]:
             _win.close(handle)
         return
     try:
-        fd = _posix.open_dir(root_fs, _parts(relpath))
+        fd = _posix.open_dir(root_fs, root_id, _parts(relpath))
     except OSError as exc:
         raise _replaced(path, label, exc, want_dir=True) from exc
     try:
@@ -171,10 +195,10 @@ def opened_dir(root_fs: str, relpath: str) -> Iterator[DirView]:
         os.close(fd)
 
 
-def _open(root_fs: str, relpath: str) -> int:
+def _open(root_fs: str, relpath: str, root_id: Tuple[int, int]) -> int:
     if os.name == 'nt':
         return _win.open_file(join(root_fs, relpath))
-    return _posix.open_file(root_fs, _parts(relpath))
+    return _posix.open_file(root_fs, root_id, _parts(relpath))
 
 
 def _check_opened(fd: int, root_fs: str, relpath: str, expected: tuple) -> None:
@@ -192,20 +216,22 @@ def _check_opened(fd: int, root_fs: str, relpath: str, expected: tuple) -> None:
         raise SourceChangedError(relpath, "it is not the file that was scanned")
 
 
-def stream_file(root_fs: str, relpath: str, expected: tuple, on_chunk: Callable[[bytes], None]) -> int:
+def stream_file(root_fs: str, relpath: str, expected: tuple, on_chunk: Callable[[bytes], None],
+                root_id: Tuple[int, int]) -> int:
     """Feed the verified file ``root_fs/relpath`` to ``on_chunk``; return its size.
 
     Args:
         expected: ``identity()`` of the scan's ``lstat``.
+        root_id: ``root_identity()`` taken when the scan started.
 
     Raises:
-        SourceChangedError: the file is outside the project, was swapped
+        SourceChangedError: the file is outside the project, it or the root was swapped
             before the open, or changed size or modification time during
             the read.
         PackagerError: it cannot be opened although it is unchanged.
     """
     try:
-        fd = _open(root_fs, relpath)
+        fd = _open(root_fs, relpath, root_id)
     except OSError as exc:
         raise _replaced(join(root_fs, relpath), relpath, exc, want_dir=False, expected=expected) from exc
     count = 0
