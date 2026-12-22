@@ -125,7 +125,10 @@ def test_new_accounts_on_the_whole_farm_per_hour():
 def test_pending_accounts_are_capped_and_old_ones_removed():
     """UR-SI-5: 100 pending at once, then 429; one older than 30 days is removed first, so a place is free."""
     settings_are()
-    users = User.objects.bulk_create([User(username=f'wait{n:03d}', is_active=False) for n in range(100)])
+    User.objects.bulk_create([User(username=f'wait{n:03d}', is_active=False) for n in range(100)])
+    # MySQL does not set primary keys on bulk_create: read the rows back
+    users = list(User.objects.filter(username__startswith='wait').order_by('username'))
+    assert len(users) == 100
     Account.objects.bulk_create([Account(user=u, username_key=u.username, approval=AccountApproval.PENDING)
                                  for u in users])
     response = sign_up()

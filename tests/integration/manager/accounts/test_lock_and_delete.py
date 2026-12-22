@@ -75,17 +75,18 @@ def test_an_acting_admin_demoted_meanwhile_is_403_and_nothing_moves():
 
 def lock_waiters():
     """How many sessions wait for a row lock now; ``None`` where the database cannot tell."""
-    queries = {'postgresql': ["SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'"],
-               'mysql': ['SELECT count(*) FROM performance_schema.data_lock_waits',
-                         'SELECT count(*) FROM information_schema.INNODB_LOCK_WAITS']}.get(connection.vendor, [])
-    for query in queries:
-        try:
-            with connection.cursor() as cursor:
-                cursor.execute(query)
-                return cursor.fetchone()[0]
-        except DatabaseError:
-            continue
-    return None
+    # information_schema.INNODB_TRX exists on MySQL 8 and on MariaDB (which has no performance_schema.data_lock_waits)
+    query = {'postgresql': "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
+             'mysql': "SELECT count(*) FROM information_schema.INNODB_TRX WHERE trx_state = 'LOCK WAIT'"
+             }.get(connection.vendor)
+    if query is None:
+        return None
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute(query)
+            return cursor.fetchone()[0]
+    except DatabaseError:
+        return None
 
 
 def wait_until(condition, seconds=10):
@@ -105,7 +106,7 @@ def in_thread(call, outcome, key):
         try:
             outcome[key] = call()
         except Refusal as refusal:
-            outcome[key] = (refusal.status_code, refusal.detail['code'])
+            outcome[key] = (refusal.status_code, str(refusal.detail['code']))  # plain str, not ErrorDetail
         finally:
             connection.close()
     thread = threading.Thread(target=run)
