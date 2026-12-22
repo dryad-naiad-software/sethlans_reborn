@@ -25,6 +25,8 @@ export interface Project {
   created_at: string;
   /** While true none of the project's QUEUED jobs is offered to a worker (PP-1). */
   is_paused?: boolean;
+  /** Admins only: the owner's username; the key is absent for anyone else. */
+  owner_username?: string | null;
 }
 
 /**

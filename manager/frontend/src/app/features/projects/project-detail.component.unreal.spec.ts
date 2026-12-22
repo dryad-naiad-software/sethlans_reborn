@@ -22,6 +22,8 @@ import { SequenceSubmitDialogComponent } from './sequence-submit-dialog.componen
 import { SequenceVersionsComponent } from './sequence-versions.component';
 import { UnrealMeasurementKeysComponent } from './unreal-measurement-keys.component';
 import { MACHINE_RAM, measurementKey } from '../../shared/machine-row.fixtures';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 /**
  * Unreal foundation spec FR-FE-1 / FR-FE-3 / FR-FE-4 (AC-25, AC-39).
@@ -98,6 +100,7 @@ describe('ProjectDetailComponent renderer handling', () => {
     await TestBed.configureTestingModule({
       imports: [ProjectDetailComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         { provide: ProjectService, useValue: projectService },
         { provide: AssetService, useValue: assetService },
         { provide: Router, useValue: jasmine.createSpyObj<Router>('Router', ['navigate']) },

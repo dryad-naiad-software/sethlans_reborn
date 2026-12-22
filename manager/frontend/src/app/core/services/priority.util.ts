@@ -21,6 +21,19 @@ export const PRIORITY_OPTIONS: ReadonlyArray<{ value: JobPriority; label: string
 /** The answer of `POST .../priority/`: no resource body. */
 export type PriorityChanged = components['schemas']['PriorityChanged'];
 
+/** The highest priority a person (not an admin) may set: Normal. */
+export const PERSON_MAX_PRIORITY: JobPriority = 1;
+
+/** The choices a role may send: an admin all four, a person Low and Normal. */
+export function priorityOptionsFor(isAdmin: boolean): ReadonlyArray<{ value: JobPriority; label: string }> {
+  return isAdmin ? PRIORITY_OPTIONS : PRIORITY_OPTIONS.filter(o => o.value <= PERSON_MAX_PRIORITY);
+}
+
+/** Whether the priority action is offered: a person has none on work at High or Urgent. */
+export function mayChangePriority(isAdmin: boolean, current: number | null | undefined): boolean {
+  return isAdmin || (current ?? DEFAULT_PRIORITY) <= PERSON_MAX_PRIORITY;
+}
+
 /** The word shown for a priority; a missing value reads as Normal. */
 export function priorityLabel(priority: number | null | undefined): string {
   return PRIORITY_OPTIONS.find(o => o.value === priority)?.label ?? 'Normal';

@@ -29,38 +29,42 @@ import {
   imports: [MatButtonModule, MatIconModule, ConnectedComputersComponent],
   template: `
     <h1>Connect {{ label }}</h1>
-    <p>Get a code, then enter it with this manager's address in {{ label }}.</p>
+    @if (!allowed) {
+      <p class="unreal-off">Unreal is not turned on for your account; ask an administrator.</p>
+    } @else {
+      <p>Get a code, then enter it with this manager's address in {{ label }}.</p>
 
-    <button mat-raised-button color="primary" class="get-code"
-            [disabled]="requesting" (click)="getCode()">
-      <mat-icon>key</mat-icon>
-      {{ code || expired ? 'Get a new code' : 'Get a code' }}
-    </button>
+      <button mat-raised-button color="primary" class="get-code"
+              [disabled]="requesting" (click)="getCode()">
+        <mat-icon>key</mat-icon>
+        {{ code || expired ? 'Get a new code' : 'Get a code' }}
+      </button>
 
-    @if (code) {
-      <div class="pairing">
-        <div class="code">{{ code.code }}</div>
-        <p class="countdown">Expires in {{ countdown }}</p>
-        <p>Manager address: <code class="origin">{{ origin }}</code></p>
-        <p>Certificate fingerprint:</p>
-        <div class="fingerprint">
-          @for (line of fingerprint; track $index) {
-            <div>{{ line }}</div>
-          }
+      @if (code) {
+        <div class="pairing">
+          <div class="code">{{ code.code }}</div>
+          <p class="countdown">Expires in {{ countdown }}</p>
+          <p>Manager address: <code class="origin">{{ origin }}</code></p>
+          <p>Certificate fingerprint:</p>
+          <div class="fingerprint">
+            @for (line of fingerprint; track $index) {
+              <div>{{ line }}</div>
+            }
+          </div>
+          <p>{{ label }} shows this fingerprint too. Connect only if they match.</p>
         </div>
-        <p>{{ label }} shows this fingerprint too. Connect only if they match.</p>
-      </div>
-    } @else if (expired) {
-      <p class="expired">The code expired.</p>
-    }
+      } @else if (expired) {
+        <p class="expired">The code expired.</p>
+      }
 
-    @for (name of connectedNames; track $index) {
-      <p class="connected">Connected: {{ name }}</p>
-    }
+      @for (name of connectedNames; track $index) {
+        <p class="connected">Connected: {{ name }}</p>
+      }
 
-    <h2>Connected computers</h2>
-    <app-connected-computers [clientKind]="clientKind" [live]="code !== null"
-                             (rowsChange)="onRows($event)" />
+      <h2>Connected computers</h2>
+      <app-connected-computers [clientKind]="clientKind" [live]="code !== null"
+                               (rowsChange)="onRows($event)" />
+    }
   `,
   styles: [`
     .get-code { margin: 8px 0 16px; }
@@ -75,6 +79,9 @@ export class ConnectPageComponent implements OnDestroy {
   private readonly service = inject(BlenderClientService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly auth = inject(AuthService);
+
+  /** An Unreal code needs the Unreal tick (UR-WEB-6); read live. */
+  get allowed(): boolean { return this.clientKind !== 'unreal' || this.auth.canSendUnreal; }
 
   readonly clientKind: ClientKind;
   readonly label: string;

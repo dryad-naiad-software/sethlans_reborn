@@ -9,12 +9,14 @@ import { MachineRowsComponent } from '../../shared/machine-rows.component';
 import { machineRow, measurementKey } from '../../shared/machine-row.fixtures';
 import { UnrealMeasurementKeysComponent } from './unreal-measurement-keys.component';
 import { HOSTILE, text } from './sequence.fixtures';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 /** Per-machine memory test FR-MT-U-4: the project page's machine rows per measurement key. */
 
 describe('UnrealMeasurementKeysComponent', () => {
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [UnrealMeasurementKeysComponent] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [UnrealMeasurementKeysComponent], providers: [{ provide: AuthService, useValue: new AuthStub() }] }).compileComponents();
   });
 
   function render(keys: UnrealMeasurementKey[] | null | undefined) {

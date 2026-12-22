@@ -11,6 +11,7 @@ import { BehaviorSubject } from 'rxjs';
 import { routes } from '../../app.routes';
 import { authGuard } from '../../core/guards/auth.guard';
 import { AuthService } from '../../core/services/auth.service';
+import { ADMIN_USER, AuthStub, PERSON_USER } from '../../core/services/auth.fixtures';
 import { UNREAL_PLUGIN_URL } from '../../core/services/unreal-plugin.service';
 import { ADDON_URL, TOKENS_URL } from './client-token.fixtures';
 
@@ -22,7 +23,7 @@ describe('Plugins routes and nav (BA-WEB-1, BA-WEB-5, UP-WEB-1, UP-WEB-2)', () =
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes), provideHttpClient(), provideHttpClientTesting(),
-        { provide: AuthService, useValue: { isAuthenticated$: new BehaviorSubject(true), user: { username: 'ana', is_admin: true, may_send_unreal: false, must_change_password: false } } },
+        { provide: AuthService, useValue: Object.assign(new AuthStub(ADMIN_USER), { isAuthenticated$: new BehaviorSubject(true) }) },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -75,4 +76,15 @@ describe('Plugins routes and nav (BA-WEB-1, BA-WEB-5, UP-WEB-1, UP-WEB-2)', () =
       expect(el.querySelector('a.download')).toBeNull();
     });
   }
+
+  it('UR-WEB-6: without the Unreal tick the Plugins page says so and does not ask unreal-plugin/', async () => {
+    (TestBed.inject(AuthService) as unknown as AuthStub).user = PERSON_USER;
+    const harness = await RouterTestingHarness.create('/plugins');
+    http.expectOne(ADDON_URL).flush('');
+    http.expectNone(UNREAL_PLUGIN_URL);
+    harness.detectChanges();
+    const el = harness.fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-unreal-plugin-section')).toBeNull();
+    expect(el.querySelector('.unreal-off')?.textContent).toContain('Unreal is not turned on for your account');
+  });
 });

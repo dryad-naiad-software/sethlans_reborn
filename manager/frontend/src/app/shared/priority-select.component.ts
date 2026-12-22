@@ -2,13 +2,14 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, Input } from '@angular/core';
+import { Component, Input, inject } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
-import { JobPriority, PRIORITY_OPTIONS } from '../core/services/priority.util';
+import { AuthService } from '../core/services/auth.service';
+import { JobPriority, priorityOptionsFor } from '../core/services/priority.util';
 
-/** One select for a job priority: Low, Normal, High, Urgent; Normal unless the control says otherwise. */
+/** One select for a job priority: Low, Normal, High, Urgent (a person: Low, Normal); Normal unless the control says otherwise. */
 @Component({
   selector: 'app-priority-select',
   standalone: true,
@@ -27,5 +28,8 @@ import { JobPriority, PRIORITY_OPTIONS } from '../core/services/priority.util';
 })
 export class PrioritySelectComponent {
   @Input({ required: true }) control!: FormControl<JobPriority>;
-  readonly options = PRIORITY_OPTIONS;
+  private readonly auth = inject(AuthService);
+
+  /** Read live: an admin sees four choices, a person Low and Normal (UR-WEB-6). */
+  get options() { return priorityOptionsFor(this.auth.isAdmin); }
 }

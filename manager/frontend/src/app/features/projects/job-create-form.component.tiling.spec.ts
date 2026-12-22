@@ -14,6 +14,8 @@ import { JobService } from '../../core/services/job.service';
 import { TiledJob, TiledJobService } from '../../core/services/tiled-job.service';
 import { Animation, AnimationService } from '../../core/services/animation.service';
 import { EEVEE_TILING_WARNING, COMPOSITOR_TILING_WARNING } from './tiling-warning.component';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 /** VO-TILE-5 in the create form: the warning follows the grid and never blocks submit. */
 describe('JobCreateFormComponent — tiling warning', () => {
@@ -28,6 +30,7 @@ describe('JobCreateFormComponent — tiling warning', () => {
     await TestBed.configureTestingModule({
       imports: [JobCreateFormComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         provideHttpClient(), provideHttpClientTesting(),
         { provide: JobService, useValue: jasmine.createSpyObj('JobService', ['create']) },
         { provide: TiledJobService, useValue: tiled },

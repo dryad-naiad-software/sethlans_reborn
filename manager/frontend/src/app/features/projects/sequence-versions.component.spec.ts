@@ -14,6 +14,8 @@ import { SequenceService } from '../../core/services/sequence.service';
 import { SequenceShot, SequenceSubmission } from '../../core/services/sequence.types';
 import { SequenceVersionsComponent } from './sequence-versions.component';
 import { ALL_DOWNLOADS, HOSTILE, NO_DOWNLOADS, shot, text, version } from './sequence.fixtures';
+import { AuthService } from '../../core/services/auth.service';
+import { PERSON_USER, AuthStub } from '../../core/services/auth.fixtures';
 
 describe('SequenceVersionsComponent', () => {
   let fixture: ComponentFixture<SequenceVersionsComponent>;
@@ -44,6 +46,7 @@ describe('SequenceVersionsComponent', () => {
     await TestBed.configureTestingModule({
       imports: [SequenceVersionsComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         { provide: SequenceService, useValue: sequences },
         { provide: JobService, useValue: {} },
         { provide: TiledJobService, useValue: {} },
@@ -209,5 +212,21 @@ describe('SequenceVersionsComponent', () => {
     expect(sequences.pollDetail).toHaveBeenCalledWith(7, jasmine.any(Function));
     button(el, 'new-version')!.click();
     expect(asked).toEqual(['7:sh010']);
+  });
+
+  it('UR-WEB-6: without the Unreal tick a person has no priority, retry or merge action, but keeps cancel and delete', () => {
+    const auth = TestBed.inject(AuthService) as unknown as AuthStub;
+    auth.user = PERSON_USER;
+    const el = show([version({ status: 'RENDERING', video_status: 'ERROR', sound_status: 'ERROR', sound_error: 'The sound render x' })]);
+    for (const cls of ['priority-button', 'retry-sound', 'retry-video', 'merge-sound']) {
+      expect(button(el, cls)).withContext(cls).toBeNull();
+    }
+    expect(button(el, 'cancel')).not.toBeNull();
+    expect(button(el, 'delete')).not.toBeNull();
+    auth.user = { ...PERSON_USER, may_send_unreal: true };
+    const ticked = show([version({ status: 'RENDERING', video_status: 'ERROR', sound_status: 'ERROR', sound_error: 'The sound render x' })]);
+    for (const cls of ['priority-button', 'retry-sound', 'retry-video', 'merge-sound']) {
+      expect(button(ticked, cls)).withContext(cls).not.toBeNull();
+    }
   });
 });

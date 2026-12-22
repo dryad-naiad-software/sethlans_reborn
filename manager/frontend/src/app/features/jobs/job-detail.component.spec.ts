@@ -13,6 +13,8 @@ import { Project } from '../../core/services/project.service';
 import { Asset } from '../../core/services/asset.service';
 import { blenderAssetFixture } from '../../core/services/asset.fixtures';
 import { machineRow } from '../../shared/machine-row.fixtures';
+import { AuthService } from '../../core/services/auth.service';
+import { PERSON_USER, AuthStub } from '../../core/services/auth.fixtures';
 
 /**
  * Issue #244: the "Cycles Feature Set" row only appears for Cycles jobs whose
@@ -67,6 +69,7 @@ describe('JobDetailComponent', () => {
     await TestBed.configureTestingModule({
       imports: [JobDetailComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         { provide: JobService, useValue: jobService },
         {
           provide: ActivatedRoute,
@@ -223,6 +226,19 @@ describe('JobDetailComponent', () => {
       expect(updates.observed).toBeTrue();
       fixture.destroy();
       expect(updates.observed).toBeFalse();
+    });
+  });
+
+  describe('machine fields (UR-WEB-6)', () => {
+    it('UR-WEB-6: an admin sees the worker line', () => {
+      expect(render(makeJob('CYCLES', 'GPU', V4))).toContain('Worker:');
+    });
+
+    it('UR-WEB-6: a person sees no worker line, only the null machine fields hidden', () => {
+      (TestBed.inject(AuthService) as unknown as AuthStub).user = PERSON_USER;
+      const page = render(makeJob('CYCLES', 'GPU', V4));
+      expect(page).not.toContain('Worker:');
+      expect(page).toContain('Status:');
     });
   });
 });

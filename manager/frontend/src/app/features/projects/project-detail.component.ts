@@ -20,9 +20,11 @@ import { serverErrorText } from '../../core/services/server-error-text.util';
 import { JobCreateFormComponent } from './job-create-form.component';
 import { JobCreateDialogData, JobPrefillData } from './job-create-form.types';
 import { ProjectJobsTableComponent } from './project-jobs-table.component';
+import { deleteProjectMessage } from '../../shared/owner-text.util';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 import { SequenceSubmitDialogComponent, SequenceSubmitDialogData } from './sequence-submit-dialog.component';
 import { SequenceShotRequest, SequenceVersionsComponent } from './sequence-versions.component';
+import { AuthService } from '../../core/services/auth.service';
 import { UnrealMeasurementKeysComponent } from './unreal-measurement-keys.component';
 import { ProjectPauseButtonComponent } from './project-pause-button.component';
 import { ProjectSceneSectionComponent } from './project-scene-section.component';
@@ -55,23 +57,13 @@ import { ProjectSceneSectionComponent } from './project-scene-section.component'
         </div>
         <div class="header-actions">
           <app-project-pause-button [projectId]="project.id" [paused]="project.is_paused === true"
+            [resumeAllowed]="project.renderer !== 'UNREAL' || auth.canSendUnreal"
             (projectChange)="setProject($event)" (reload)="reloadProject()" />
-          <button mat-raised-button color="warn" (click)="showDeleteConfirm = true"
-                  [disabled]="showDeleteConfirm">
+          <button mat-raised-button color="warn" (click)="confirmDelete()" [disabled]="deleting">
             <mat-icon>delete</mat-icon> Delete
           </button>
         </div>
       </div>
-      @if (showDeleteConfirm) {
-        <div class="delete-confirm">
-          <mat-icon color="warn">warning</mat-icon>
-          <span>Are you sure? This will delete the project, all assets, and all jobs permanently.</span>
-          <button mat-button (click)="showDeleteConfirm = false">Cancel</button>
-          <button mat-flat-button color="warn" (click)="deleteProject()" [disabled]="deleting">
-            @if (deleting) { Deleting... } @else { Confirm Delete }
-          </button>
-        </div>
-      }
       <app-unreal-measurement-keys [keys]="project.unreal_measurement?.keys ?? null" />
       @if (asset && asset.scene_status) {
         <app-project-scene-section [asset]="asset" (assetChange)="setAsset($event)" (stale)="fetchAsset(project.id)"
@@ -85,7 +77,7 @@ import { ProjectSceneSectionComponent } from './project-scene-section.component'
                   [disabled]="activeJobCount === 0">
             <mat-icon>cancel</mat-icon> Cancel All
           </button>
-          @if (project.renderer === 'UNREAL') {
+          @if (project.renderer === 'UNREAL' && auth.canSendUnreal) {
             <button mat-raised-button color="primary" class="render-sequence" (click)="openSequenceSubmit()"
                     [disabled]="!asset">
               <mat-icon>movie</mat-icon> Render sequence
@@ -114,10 +106,6 @@ import { ProjectSceneSectionComponent } from './project-scene-section.component'
     h1 { margin-bottom: 4px; }
     .subtitle { color: rgba(0,0,0,0.6); margin: 0 0 4px; }
     .header-actions { display: flex; gap: 8px; align-items: center; }
-    .delete-confirm {
-      display: flex; align-items: center; gap: 8px; padding: 12px;
-      background: #fff3e0; border-radius: 4px; margin: 12px 0;
-    }
     mat-divider { margin: 16px 0; }
     .jobs-header {
       display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
@@ -136,6 +124,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   private readonly assetService = inject(AssetService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly dialog = inject(MatDialog);
+  protected readonly auth = inject(AuthService);
   private projectSub?: Subscription;
   private assetSub?: Subscription;
 
@@ -143,7 +132,6 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   asset: Asset | null = null;
   assets: Asset[] = [];
   loading = true;
-  showDeleteConfirm = false;
   deleting = false;
   activeJobCount = 0;
 
@@ -173,6 +161,18 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
 
   reloadProject(): void {
     if (this.project) this.projectService.get(this.project.id).subscribe({ next: p => this.setProject(p), error: () => undefined /* the next poll retries */ });
+  }
+
+  /** The delete dialog; an admin sees the owner named (UR-WEB-6). */
+  confirmDelete(): void {
+    if (!this.project) return;
+    const data: ConfirmDialogData = {
+      title: 'Delete Project', confirmText: 'Delete',
+      message: deleteProjectMessage(this.project.name, this.auth.isAdmin, this.project.owner_username),
+    };
+    this.dialog.open(ConfirmDialogComponent, { data }).afterClosed().pipe(
+      filter((confirmed: boolean) => confirmed === true),
+    ).subscribe(() => this.deleteProject());
   }
 
   deleteProject(): void {
@@ -222,7 +222,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
 
   /** FR-SU-1: the sequence submit dialog; from a shot row, only that shot ticked. */
   openSequenceSubmit(request?: SequenceShotRequest): void {
-    if (!this.project || !this.asset || this.project.renderer !== 'UNREAL') return;
+    if (!this.project || !this.asset || this.project.renderer !== 'UNREAL' || !this.auth.canSendUnreal) return;
     const data: SequenceSubmitDialogData = { project: this.project, assets: this.assets };
     if (request) {
       const v = request.version;

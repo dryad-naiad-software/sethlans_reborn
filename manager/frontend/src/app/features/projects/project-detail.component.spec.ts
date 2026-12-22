@@ -15,6 +15,8 @@ import { blenderAssetFixture } from '../../core/services/asset.fixtures';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 const MOCK_VERSION = {
   id: 1, major: 4, minor: 2, series: '4.2',
@@ -63,6 +65,7 @@ describe('ProjectDetailComponent', () => {
     await TestBed.configureTestingModule({
       imports: [ProjectDetailComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         { provide: ProjectService, useValue: mockProjectService },
         { provide: AssetService, useValue: mockAssetService },
         { provide: Router, useValue: mockRouter },

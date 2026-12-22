@@ -14,6 +14,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Subscription, Subject, switchMap, startWith } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
 import { JobService, Job, JobFilter } from '../../core/services/job.service';
 import { QueueSettingService, QueueStatus } from '../../core/services/queue-setting.service';
 
@@ -108,6 +109,7 @@ import { QueueSettingService, QueueStatus } from '../../core/services/queue-sett
   `],
 })
 export class JobListComponent implements OnInit, OnDestroy {
+  private readonly auth = inject(AuthService);
   private readonly jobService = inject(JobService);
   private readonly queueSettingService = inject(QueueSettingService);
   private readonly snackBar = inject(MatSnackBar);
@@ -119,7 +121,11 @@ export class JobListComponent implements OnInit, OnDestroy {
   loading = true;
   statusFilter = '';
   queuePaused = false;
-  displayedColumns = ['id', 'status', 'render_engine', 'worker', 'submitted_at'];
+  /** The worker column is for admins: a person's rows carry no machine (UR-WEB-6). */
+  get displayedColumns(): string[] {
+    return this.auth.isAdmin ? ['id', 'status', 'render_engine', 'worker', 'submitted_at']
+      : ['id', 'status', 'render_engine', 'submitted_at'];
+  }
 
   ngOnInit(): void {
     this.sub = this.filterChange$.pipe(

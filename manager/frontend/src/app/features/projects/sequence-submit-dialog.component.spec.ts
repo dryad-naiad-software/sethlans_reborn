@@ -13,6 +13,8 @@ import { Asset } from '../../core/services/asset.service';
 import { unrealAssetFixture } from '../../core/services/asset.fixtures';
 import { SequenceSubmitDialogComponent, SequenceSubmitDialogData } from './sequence-submit-dialog.component';
 import { HOSTILE, discovery, text, version } from './sequence.fixtures';
+import { AuthService } from '../../core/services/auth.service';
+import { AuthStub } from '../../core/services/auth.fixtures';
 
 const PROJECT: Project = {
   id: 'unreal-uuid', name: 'U', renderer: 'UNREAL', blender_version: null, blender_version_details: null,
@@ -40,6 +42,7 @@ describe('SequenceSubmitDialogComponent', () => {
     await TestBed.configureTestingModule({
       imports: [SequenceSubmitDialogComponent, NoopAnimationsModule],
       providers: [
+        { provide: AuthService, useValue: new AuthStub() },
         { provide: MAT_DIALOG_DATA, useValue: { project: PROJECT, assets: [ASSET], ...data } },
         { provide: MatDialogRef, useValue: dialogRef },
         { provide: SequenceService, useValue: sequences },

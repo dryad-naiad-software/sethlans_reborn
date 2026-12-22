@@ -41,6 +41,8 @@ export interface Job {
   animation_frame: number | null;
   /** Unreal pieces and audio jobs: their sequence version; null otherwise. */
   sequence_submission?: number | null;
+  /** Which renderer runs the job; Blender jobs carry unreal_kind 'render' too. */
+  renderer?: 'BLENDER' | 'UNREAL';
   /** Unreal job kind; pilots and shots jobs always run first and take no priority of their own. */
   unreal_kind?: 'render' | 'pilot' | 'audio' | 'shots';
   submitted_at: string;

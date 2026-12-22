@@ -12,9 +12,11 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { Subscription, filter, switchMap } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
 import { ProjectService, Project } from '../../core/services/project.service';
 import { serverErrorText } from '../../core/services/server-error-text.util';
 import { CreateProjectDialogComponent } from './create-project-dialog.component';
+import { deleteProjectMessage } from '../../shared/owner-text.util';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 
 @Component({
@@ -53,6 +55,10 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-
             } @else { Unreal {{ p.engine_build }} }
           </td>
         </ng-container>
+        <ng-container matColumnDef="owner">
+          <th mat-header-cell *matHeaderCellDef>Owner</th>
+          <td mat-cell *matCellDef="let p" class="owner">{{ p.owner_username || '--' }}</td>
+        </ng-container>
         <ng-container matColumnDef="created_at">
           <th mat-header-cell *matHeaderCellDef>Created</th>
           <td mat-cell *matCellDef="let p">{{ p.created_at | date:'mediumDate' }}</td>
@@ -82,11 +88,16 @@ export class ProjectListComponent implements OnInit, OnDestroy {
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly auth = inject(AuthService);
   private sub?: Subscription;
 
   projects: Project[] = [];
   loading = true;
-  displayedColumns = ['name', 'blender_version', 'created_at', 'actions'];
+  /** The owner column is for admins (UR-WEB-6); read live. */
+  get displayedColumns(): string[] {
+    return this.auth.isAdmin ? ['name', 'blender_version', 'owner', 'created_at', 'actions']
+      : ['name', 'blender_version', 'created_at', 'actions'];
+  }
 
   ngOnInit(): void {
     const failed = (): void => {
@@ -116,7 +127,7 @@ export class ProjectListComponent implements OnInit, OnDestroy {
   confirmDelete(project: Project): void {
     const data: ConfirmDialogData = {
       title: 'Delete Project',
-      message: `Are you sure you want to delete "${project.name}"? This will permanently remove the project, all assets, and all jobs.`,
+      message: deleteProjectMessage(project.name, this.auth.isAdmin, project.owner_username),
       confirmText: 'Delete',
     };
     this.dialog.open(ConfirmDialogComponent, { data }).afterClosed().pipe(

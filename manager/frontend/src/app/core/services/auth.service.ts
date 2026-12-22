@@ -41,6 +41,17 @@ export class AuthService {
     return this.currentUser();
   }
 
+  /** The role: an admin sees machines, owners and every priority. Follows later changes. */
+  get isAdmin(): boolean {
+    return this.currentUser()?.is_admin ?? false;
+  }
+
+  /** An admin always may send Unreal work; a person only with the tick. */
+  get canSendUnreal(): boolean {
+    const user = this.currentUser();
+    return !!user && (user.is_admin || user.may_send_unreal);
+  }
+
   fetchCsrfToken(): Observable<unknown> {
     return this.http.get(`${this.authUrl}/csrf/`);
   }

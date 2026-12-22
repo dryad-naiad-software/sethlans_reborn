@@ -6,6 +6,8 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MachineRow } from '../core/services/unreal-measurement.model';
 import { MachineRowsComponent } from './machine-rows.component';
 import { MACHINE_RAM, machineRow } from './machine-row.fixtures';
+import { AuthService } from '../core/services/auth.service';
+import { PERSON_USER, AuthStub } from '../core/services/auth.fixtures';
 
 /** Per-machine memory test FR-MT-U-4: the machine list as plain rows. */
 
@@ -20,7 +22,7 @@ describe('MachineRowsComponent', () => {
   let fixture: ComponentFixture<MachineRowsComponent>;
 
   beforeEach(async () => {
-    await TestBed.configureTestingModule({ imports: [MachineRowsComponent] }).compileComponents();
+    await TestBed.configureTestingModule({ imports: [MachineRowsComponent], providers: [{ provide: AuthService, useValue: new AuthStub() }] }).compileComponents();
   });
 
   function render(machines: MachineRow[] | null | undefined): HTMLElement {
@@ -118,5 +120,10 @@ describe('MachineRowsComponent', () => {
     expect(text(rows(el)[0].querySelector('.machine-text'))).toBe(`${HOSTILE}, ${HOSTILE}: test failed: ${HOSTILE}`);
     expect(el.querySelector('img, b')).toBeNull();
     expect((window as unknown as { __xss?: number }).__xss).toBeUndefined();
+  });
+
+  it('UR-WEB-6: a person sees no machine list, even an empty one', () => {
+    (TestBed.inject(AuthService) as unknown as AuthStub).user = PERSON_USER;
+    expect(render([]).querySelector('.machines')).toBeNull();
   });
 });

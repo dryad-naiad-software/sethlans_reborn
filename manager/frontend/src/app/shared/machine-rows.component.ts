@@ -2,7 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, Input } from '@angular/core';
+import { Component, Input, inject } from '@angular/core';
+import { AuthService } from '../core/services/auth.service';
 import { MachineRow } from '../core/services/unreal-measurement.model';
 import { machineRowText } from './machine-row-text';
 import { UnrealRamComponent } from './unreal-ram.component';
@@ -18,7 +19,7 @@ import { UnrealRamComponent } from './unreal-ram.component';
   standalone: true,
   imports: [UnrealRamComponent],
   template: `
-    @if (machines) {
+    @if (machines && auth.isAdmin) {
       <div class="machines">
         <div class="machines-title">Machines</div>
         @for (row of machines; track $index) {
@@ -37,6 +38,7 @@ import { UnrealRamComponent } from './unreal-ram.component';
     .machine-covered, .machines-none { color: rgba(0,0,0,0.6); }`],
 })
 export class MachineRowsComponent {
+  protected readonly auth = inject(AuthService);
   @Input() machines: MachineRow[] | null | undefined = null;
 
   readonly text = machineRowText;

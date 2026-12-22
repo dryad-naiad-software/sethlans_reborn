@@ -8,6 +8,7 @@ import { ActivatedRoute } from '@angular/router';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subscription, switchMap } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
 import { JobService, Job } from '../../core/services/job.service';
 import { showsCyclesFeatureSet } from '../../core/services/blender-version.util';
 import { attemptNote } from '../../core/services/job-attempt.util';
@@ -33,7 +34,9 @@ import { MachineRowsComponent } from '../../shared/machine-rows.component';
               <div><strong>Cycles Feature Set:</strong> {{ job.cycles_feature_set }}</div>
             }
             <div><strong>Frames:</strong> {{ job.start_frame }} - {{ job.end_frame }}</div>
-            <div><strong>Worker:</strong> {{ job.assigned_worker_name || job.assigned_worker_hostname || 'Unassigned' }}</div>
+            @if (auth.isAdmin) {
+              <div><strong>Worker:</strong> {{ job.assigned_worker_name || job.assigned_worker_hostname || 'Unassigned' }}</div>
+            }
             <div><strong>Submitted:</strong> {{ job.submitted_at | date:'medium' }}</div>
             @if (job.queued_at) {
               <div><strong>Queued:</strong> {{ job.queued_at | date:'medium' }}</div>
@@ -75,6 +78,7 @@ import { MachineRowsComponent } from '../../shared/machine-rows.component';
 })
 export class JobDetailComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
+  protected readonly auth = inject(AuthService);
   private readonly jobService = inject(JobService);
   private sub?: Subscription;
 

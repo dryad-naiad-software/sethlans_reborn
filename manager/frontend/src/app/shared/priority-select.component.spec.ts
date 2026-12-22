@@ -7,13 +7,16 @@ import { FormControl } from '@angular/forms';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { JobPriority } from '../core/services/priority.util';
 import { PrioritySelectComponent } from './priority-select.component';
+import { AuthService } from '../core/services/auth.service';
+import { AuthStub, PERSON_USER } from '../core/services/auth.fixtures';
 
 describe('PrioritySelectComponent (PR-7)', () => {
   let fixture: ComponentFixture<PrioritySelectComponent>;
   let control: FormControl<JobPriority>;
+  let auth: AuthStub;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [PrioritySelectComponent, NoopAnimationsModule] });
+    TestBed.configureTestingModule({ imports: [PrioritySelectComponent, NoopAnimationsModule], providers: [{ provide: AuthService, useValue: (auth = new AuthStub()) }] });
     fixture = TestBed.createComponent(PrioritySelectComponent);
     control = new FormControl<JobPriority>(1, { nonNullable: true });
     fixture.componentInstance.control = control;
@@ -25,5 +28,17 @@ describe('PrioritySelectComponent (PR-7)', () => {
     fixture.detectChanges();
     (document.querySelectorAll('mat-option')[3] as HTMLElement).click();
     expect(control.value).toBe(3);
+  });
+
+  function optionLabels(): string[] {
+    fixture.nativeElement.querySelector('.mat-mdc-select-trigger').click();
+    fixture.detectChanges();
+    return Array.from(document.querySelectorAll('mat-option'), o => o.textContent!.trim());
+  }
+
+  it('UR-WEB-6: a person is offered only Low and Normal', () => {
+    auth.user = PERSON_USER;
+    fixture.detectChanges();
+    expect(optionLabels()).toEqual(['Low', 'Normal']);
   });
 });
