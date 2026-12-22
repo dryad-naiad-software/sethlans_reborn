@@ -25,7 +25,7 @@ describe('NotificationBellComponent', () => {
   let fixture: ComponentFixture<NotificationBellComponent>;
   let snack: jasmine.SpyObj<MatSnackBar>;
 
-  async function render(items: AdminNotification[], isStaff = true): Promise<void> {
+  async function render(items: AdminNotification[], isAdmin = true): Promise<void> {
     service = jasmine.createSpyObj('NotificationService',
       ['start', 'stop', 'latest', 'refresh', 'acknowledge', 'acknowledgeAll', 'clearAll']) as never;
     (service as { unread: unknown }).unread = signal(2);
@@ -40,7 +40,7 @@ describe('NotificationBellComponent', () => {
         provideRouter([]),
         { provide: MatSnackBar, useValue: snack },
         { provide: NotificationService, useValue: service },
-        { provide: AuthService, useValue: { user: { username: 'admin', is_staff: isStaff } } },
+        { provide: AuthService, useValue: { user: { username: 'admin', is_admin: isAdmin } } },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(NotificationBellComponent);

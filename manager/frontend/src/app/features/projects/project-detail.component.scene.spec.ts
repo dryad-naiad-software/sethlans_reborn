@@ -58,7 +58,7 @@ describe('ProjectDetailComponent scene section', () => {
       providers: [
         { provide: ProjectService, useValue: projectService },
         { provide: AssetService, useValue: assetService },
-        { provide: AuthService, useValue: { user: { is_staff: true } } },
+        { provide: AuthService, useValue: { user: { is_admin: true } } },
         { provide: Router, useValue: jasmine.createSpyObj<Router>('Router', ['navigate']) },
         { provide: ActivatedRoute, useValue: { paramMap: new BehaviorSubject(convertToParamMap({ id: PROJECT.id })) } },
         { provide: JobService, useValue: jobs },

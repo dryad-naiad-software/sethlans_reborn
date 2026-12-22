@@ -32,7 +32,7 @@ describe('WorkerListComponent', () => {
         { provide: WorkerService, useValue: service },
         { provide: ManagerVersionService, useValue: { version: () => of('0.2.0') } },
         { provide: ManagerSummaryService, useValue: { get: () => NEVER } },
-        { provide: AuthService, useValue: { user: { username: 'admin', is_staff: true } } },
+        { provide: AuthService, useValue: { user: { username: 'admin', is_admin: true } } },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(WorkerListComponent);

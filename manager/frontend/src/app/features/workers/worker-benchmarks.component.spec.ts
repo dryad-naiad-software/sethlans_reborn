@@ -24,7 +24,7 @@ describe('WorkerBenchmarksComponent', () => {
   let snack: jasmine.SpyObj<MatSnackBar>;
   let reloads: number;
 
-  async function setup(display: WorkerBenchmarkItem[] | null, isStaff = true): Promise<ComponentFixture<WorkerBenchmarksComponent>> {
+  async function setup(display: WorkerBenchmarkItem[] | null, isAdmin = true): Promise<ComponentFixture<WorkerBenchmarksComponent>> {
     service = jasmine.createSpyObj('WorkerService', ['rerunBenchmarks']);
     snack = jasmine.createSpyObj('MatSnackBar', ['open']);
     await TestBed.configureTestingModule({
@@ -32,7 +32,7 @@ describe('WorkerBenchmarksComponent', () => {
       providers: [
         { provide: WorkerService, useValue: service },
         { provide: MatSnackBar, useValue: snack },
-        { provide: AuthService, useValue: { user: { username: 'admin', is_staff: isStaff } } },
+        { provide: AuthService, useValue: { user: { username: 'admin', is_admin: isAdmin } } },
       ],
     }).compileComponents();
     const f = TestBed.createComponent(WorkerBenchmarksComponent);

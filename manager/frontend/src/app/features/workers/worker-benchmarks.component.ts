@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, Output, computed, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -24,7 +24,7 @@ import { benchmarkLine } from './worker-benchmarks.util';
       <ul class="benchmark-lines">
         @for (line of lines; track $index) { <li>{{ line }}</li> }
       </ul>
-      @if (isAdmin) {
+      @if (isAdmin()) {
         <button mat-stroked-button type="button" class="rerun-btn" [disabled]="busy"
                 [attr.aria-label]="'Run the benchmarks of ' + worker.name + ' again'"
                 (click)="rerun()">Run again</button>
@@ -39,7 +39,8 @@ export class WorkerBenchmarksComponent {
   private readonly service = inject(WorkerService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
-  readonly isAdmin = inject(AuthService).user?.is_staff ?? false;
+  private readonly auth = inject(AuthService);
+  readonly isAdmin = computed(() => this.auth.user?.is_admin ?? false);
 
   @Input({ required: true }) worker!: Worker;
   /** The list must load again after Run again. */

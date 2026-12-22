@@ -20,7 +20,7 @@ describe('WorkerActionsComponent', () => {
   let removed: string[];
   let reloads: number;
 
-  async function setup(worker: Worker, isStaff = true): Promise<ComponentFixture<WorkerActionsComponent>> {
+  async function setup(worker: Worker, isAdmin = true): Promise<ComponentFixture<WorkerActionsComponent>> {
     service = jasmine.createSpyObj('WorkerService', ['accept', 'disable', 'enable', 'remove', 'revokeToken', 'forceReenroll']);
     snack = jasmine.createSpyObj('MatSnackBar', ['open']);
     await TestBed.configureTestingModule({
@@ -28,7 +28,7 @@ describe('WorkerActionsComponent', () => {
       providers: [
         { provide: WorkerService, useValue: service },
         { provide: MatSnackBar, useValue: snack },
-        { provide: AuthService, useValue: { user: { username: 'admin', is_staff: isStaff } } },
+        { provide: AuthService, useValue: { user: { username: 'admin', is_admin: isAdmin } } },
       ],
     }).compileComponents();
     const fixture = TestBed.createComponent(WorkerActionsComponent);

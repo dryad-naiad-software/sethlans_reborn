@@ -23,7 +23,7 @@ describe('adminGuard', () => {
    * Stub for AuthService that exposes the same surface (`user` getter,
    * `getCurrentUser()`, `isAuthenticated$`) the real service does.
    * The `user` getter is backed by a settable `_user` field so each test
-   * can seed staff / non-staff / null state without poking internals.
+   * can seed admin / non-admin / null state without poking internals.
    */
   class AuthServiceStub {
     _user: UserInfo | null = null;
@@ -75,16 +75,16 @@ describe('adminGuard', () => {
   }
 
   describe('user already loaded', () => {
-    it('should allow navigation when user is staff', () => {
-      authStub._user = { username: 'admin', is_staff: true };
+    it('should allow navigation when user is an admin', () => {
+      authStub._user = { username: 'admin', is_admin: true, may_send_unreal: true, must_change_password: false };
       const result = runGuard();
       expect(result).toBeTrue();
       expect(navigateSpy).not.toHaveBeenCalled();
       expect(authStub.getCurrentUser).not.toHaveBeenCalled();
     });
 
-    it('should redirect to / and return false for non-staff user', () => {
-      authStub._user = { username: 'alice', is_staff: false };
+    it('should redirect to / and return false for non-admin user', () => {
+      authStub._user = { username: 'alice', is_admin: false, may_send_unreal: false, must_change_password: false };
       const result = runGuard();
       expect(result).toBeFalse();
       expect(navigateSpy).toHaveBeenCalledOnceWith(['/']);
@@ -92,9 +92,9 @@ describe('adminGuard', () => {
   });
 
   describe('user not yet loaded — fetch via getCurrentUser()', () => {
-    it('should allow navigation when fetch resolves to staff user', async () => {
+    it('should allow navigation when fetch resolves to an admin user', async () => {
       authStub.getCurrentUser.and.returnValue(
-        of({ username: 'admin', is_staff: true } as UserInfo),
+        of({ username: 'admin', is_admin: true } as UserInfo),
       );
       const result = await runGuardAsync();
       expect(result).toBeTrue();
@@ -102,9 +102,9 @@ describe('adminGuard', () => {
       expect(navigateSpy).not.toHaveBeenCalled();
     });
 
-    it('should redirect to / when fetch resolves to non-staff user', async () => {
+    it('should redirect to / when fetch resolves to non-admin user', async () => {
       authStub.getCurrentUser.and.returnValue(
-        of({ username: 'bob', is_staff: false } as UserInfo),
+        of({ username: 'bob', is_admin: false } as UserInfo),
       );
       const result = await runGuardAsync();
       expect(result).toBeFalse();

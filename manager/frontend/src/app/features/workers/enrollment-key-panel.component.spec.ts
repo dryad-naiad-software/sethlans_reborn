@@ -25,7 +25,7 @@ describe('EnrollmentKeyPanelComponent', () => {
   let fixture: ComponentFixture<EnrollmentKeyPanelComponent>;
   let removed: number;
 
-  async function render(isStaff = true, fragment: string | null = null): Promise<void> {
+  async function render(isAdmin = true, fragment: string | null = null): Promise<void> {
     service = jasmine.createSpyObj('ManagerSummaryService', ['get', 'regenerateKey']);
     service.get.and.returnValue(of(SUMMARY));
     clipboard = jasmine.createSpyObj('Clipboard', ['copy']);
@@ -37,7 +37,7 @@ describe('EnrollmentKeyPanelComponent', () => {
         { provide: Clipboard, useValue: clipboard },
         { provide: ActivatedRoute, useValue: { snapshot: { fragment } } },
         { provide: MatSnackBar, useValue: snack },
-        { provide: AuthService, useValue: { user: { username: 'admin', is_staff: isStaff } } },
+        { provide: AuthService, useValue: { user: { username: 'admin', is_admin: isAdmin } } },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(EnrollmentKeyPanelComponent);

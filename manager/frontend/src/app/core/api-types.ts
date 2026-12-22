@@ -401,11 +401,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * @description Authenticate via username/password and create a session.
-         *
-         *     Rate-limited: 10 failed attempts per IP within 5 minutes.
-         */
+        /** @description Sign in with a username and password (JSON, CSRF token required). 401 for a wrong password, an unknown or a deactivated account; 403 waiting_for_approval for an account an admin has not approved, with the right password only; 429 too_many_attempts after 10 attempts in 5 minutes per address, 10 per username and address, or 100 per username. */
         post: operations["auth_login_create"];
         delete?: never;
         options?: never;
@@ -422,8 +418,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** @description Destroy the current session. */
+        /** @description Destroy the current session; any signed-in session may do it (UR-SI-2). */
         post: operations["auth_logout_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Session only (JSON, CSRF token required). 10 tries in 5 minutes per account, then 429. */
+        post: operations["auth_password_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -612,6 +625,23 @@ export interface paths {
         put?: never;
         /** @description HMAC-bootstrapped worker enrollment with a key proof (proof v2): the worker sends {hostname, nonce, proof, machine_id, name, issued_at} (and name_request_seq, token_proof when it has them), never the key (FR-WK-8). */
         post: operations["enroll_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/farm-summary/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description How busy the farm is, in three numbers that name no machine and no one. */
+        get: operations["farm_summary_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -907,12 +937,7 @@ export interface paths {
          */
         get: operations["jobs_list"];
         put?: never;
-        /**
-         * @description API endpoint that allows render jobs to be viewed or created.
-         *
-         *     Workers use this endpoint to poll for new jobs, claim them for rendering,
-         *     and update their status and final output.
-         */
+        /** @description A person (not an admin) sends only ``PERSON_JOB_KEYS``: any other key is 400 (UR-DO-1). */
         post: operations["jobs_create"];
         delete?: never;
         options?: never;
@@ -1771,7 +1796,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Versions of Unreal sequence renders (admin only). */
+        /** @description Versions of Unreal sequence renders: a person reads their own; sending and changing need the Unreal tick (UR-DO-4). */
         get: operations["sequence_submissions_list"];
         put?: never;
         /**
@@ -1796,7 +1821,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Versions of Unreal sequence renders (admin only). */
+        /** @description Versions of Unreal sequence renders: a person reads their own; sending and changing need the Unreal tick (UR-DO-4). */
         get: operations["sequence_submissions_retrieve"];
         put?: never;
         post?: never;
@@ -2051,7 +2076,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Return ``{"sethlans_share": "<canonical root or ''>"}``. */
+        /** @description Return ``{"sethlans_share": "<canonical root or ''>"}``; Unreal work needs the tick (UR-DO-4). */
         get: operations["sethlans_share_retrieve"];
         /** @description Store the share root in canonical form; ``""`` clears it. */
         put: operations["sethlans_share_update"];
@@ -2517,7 +2542,7 @@ export interface components {
          */
         Asset: {
             readonly id: number;
-            /** @description A unique name for the asset file. */
+            /** @description A name for the asset, unique within its project. */
             name: string;
             /**
              * @description How the scene data reaches the workers. Cannot change after creation.
@@ -2696,6 +2721,13 @@ export interface components {
             name: string;
             username: string;
             addon_version: string;
+        };
+        /** @description The body of a coded refusal (UR-SI-6). */
+        CodedRefusal: {
+            /** @description For programs, such as waiting_for_approval. */
+            code: string;
+            /** @description A plain sentence to show. */
+            detail: string;
         };
         /**
          * @description * `SUPPORTED` - Supported
@@ -2878,6 +2910,13 @@ export interface components {
             ffmpeg: components["schemas"]["FFmpegDetails"];
         };
         FFmpegStatusResponse: components["schemas"]["FFmpegStatus"] | components["schemas"]["FFmpegStatusAdmin"];
+        FarmSummary: {
+            machines_online: number;
+            machines_busy: number;
+            /** @description Queued jobs before the caller's first one; 1001 means more than 1000; null when the caller has none. */
+            jobs_ahead: number | null;
+            queue_paused: boolean;
+        };
         /** @description ``POST /api/jobs/{id}/frames/`` (multipart; schema only). */
         FrameUploadRequest: {
             /** @description The edit frame number (a kept frame of the piece). */
@@ -2991,6 +3030,8 @@ export interface components {
              * @description A preview thumbnail of the final render.
              */
             readonly thumbnail: string | null;
+            /** @description Whether the worker checks the scene's file paths before it renders (UR-SC-4). */
+            readonly scene_guard: boolean;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -3027,7 +3068,7 @@ export interface components {
          */
         JobAsset: {
             readonly id: number;
-            /** @description A unique name for the asset file. */
+            /** @description A name for the asset, unique within its project. */
             readonly name: string;
             /**
              * @description 'blend' or 'zip', from the file's extension and first bytes.
@@ -3095,6 +3136,11 @@ export interface components {
          * @enum {string}
          */
         JobReleaseResponseStatusEnum: "QUEUED" | "ERROR";
+        /** @description Body of ``POST /api/auth/login/`` (JSON only). */
+        LoginRequest: {
+            username: string;
+            password: string;
+        };
         /** @description One ``unreal_machine_results`` entry (OpenAPI schema only). */
         MachineResult: {
             measurement_id: number;
@@ -3283,6 +3329,11 @@ export interface components {
         };
         /** @enum {unknown} */
         NullEnum: null;
+        /** @description Body of ``POST /api/auth/password/`` (UR-SI-4). */
+        OwnPasswordRequest: {
+            current_password: string;
+            new_password: string;
+        };
         PaginatedNotificationList: {
             /** @example 123 */
             count: number;
@@ -3453,7 +3504,7 @@ export interface components {
          */
         PatchedAsset: {
             readonly id?: number;
-            /** @description A unique name for the asset file. */
+            /** @description A name for the asset, unique within its project. */
             name?: string;
             /**
              * @description How the scene data reaches the workers. Cannot change after creation.
@@ -3605,6 +3656,8 @@ export interface components {
              * @description A preview thumbnail of the final render.
              */
             readonly thumbnail?: string | null;
+            /** @description Whether the worker checks the scene's file paths before it renders (UR-SC-4). */
+            readonly scene_guard?: boolean;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -3663,6 +3716,8 @@ export interface components {
             readonly created_at?: string;
             /** @description Unreal projects: QUEUED normal jobs held by measurement state and each measurement key's machines under the current CVars. Null for Blender projects. */
             readonly unreal_measurement?: components["schemas"]["MeasurementSummary"] | null;
+            /** @description Admins only (the key is left out for anyone else, UR-OW-1): who owns the project; null for none. */
+            readonly owner_username?: string | null;
         };
         /**
          * @description Serializer for ``SupportedBlenderVersion`` CRUD operations.
@@ -3976,6 +4031,8 @@ export interface components {
             readonly created_at: string;
             /** @description Unreal projects: QUEUED normal jobs held by measurement state and each measurement key's machines under the current CVars. Null for Blender projects. */
             readonly unreal_measurement: components["schemas"]["MeasurementSummary"] | null;
+            /** @description Admins only (the key is left out for anyone else, UR-OW-1): who owns the project; null for none. */
+            readonly owner_username?: string | null;
         };
         /** @description The 400 of the rotation: field errors, and the key was not rotated. */
         RegenerateKeyBadRequest: {
@@ -4359,6 +4416,18 @@ export interface components {
          * @enum {string}
          */
         SequenceSubmissionStatusEnum: "DISCOVERING" | "QUEUED" | "RENDERING" | "ASSEMBLING" | "DONE" | "PARTLY_DONE" | "ERROR" | "CANCELED";
+        /** @description The signed-in user, from sign in and ``GET /api/auth/user/`` (UR-SI-1). */
+        SessionUserResponse: {
+            username: string;
+            /** @description The Django flag; use ``is_admin`` for the role. */
+            is_staff: boolean;
+            /** @description An active admin that is not a worker agent (UR-AC-2). */
+            is_admin: boolean;
+            /** @description An admin let this user send Unreal work. */
+            may_send_unreal: boolean;
+            /** @description True until the own-password change; every other route answers 403 password_change_required. */
+            must_change_password: boolean;
+        };
         /**
          * @description The manager's Sethlans share root, in canonical UNC form or ``''``.
          *
@@ -5573,7 +5642,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not an admin. */
+            /** @description High or Urgent work of a user who is not an admin, or no Unreal tick. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -5992,14 +6061,43 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SessionUserResponse"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
             };
         };
     };
@@ -6012,12 +6110,57 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
+            /** @description Signed out. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    auth_password_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Changed; this session stays, every other session ends. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description wrong_password (coded), or the new password's field errors. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
             };
         };
     };
@@ -6075,12 +6218,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SessionUserResponse"];
+                };
             };
         };
     };
@@ -6489,6 +6633,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EnrollmentDetail"];
+                };
+            };
+        };
+    };
+    farm_summary_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FarmSummary"];
                 };
             };
         };
@@ -7707,7 +7870,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not an admin. */
+            /** @description High or Urgent work of a user who is not an admin, or no Unreal tick. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9041,7 +9204,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not an admin. */
+            /** @description High or Urgent work of a user who is not an admin, or no Unreal tick. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -9744,7 +9907,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Not an admin. */
+            /** @description High or Urgent work of a user who is not an admin, or no Unreal tick. */
             403: {
                 headers: {
                     [name: string]: unknown;

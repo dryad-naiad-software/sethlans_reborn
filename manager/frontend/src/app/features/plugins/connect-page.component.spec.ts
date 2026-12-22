@@ -31,7 +31,7 @@ describe('ConnectPageComponent (BA-WEB-3)', () => {
       providers: [
         provideHttpClient(), provideHttpClientTesting(),
         { provide: ActivatedRoute, useValue: { snapshot: { data: { clientKind } } } },
-        { provide: AuthService, useValue: { user: { username: 'ana', is_staff: true } } },
+        { provide: AuthService, useValue: { user: { username: 'ana', is_admin: true } } },
         { provide: MatSnackBar, useValue: snackBar },
         { provide: MatDialog, useValue: jasmine.createSpyObj<MatDialog>('MatDialog', ['open']) },
       ],

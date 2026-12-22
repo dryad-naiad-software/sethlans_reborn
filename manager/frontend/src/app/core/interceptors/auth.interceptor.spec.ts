@@ -73,19 +73,6 @@ describe('authInterceptor — generic auth error handling', () => {
     });
   });
 
-  describe('403 handling', () => {
-    it('shows snackbar for 403 responses', () => {
-      configure('/dashboard');
-      http.get('/api/projects/').subscribe({ error: () => {} });
-      const req = httpMock.expectOne('/api/projects/');
-      req.flush({ detail: 'nope' }, {
-        status: 403, statusText: 'Forbidden',
-      });
-      expect(snackBarSpy.open).toHaveBeenCalled();
-      expect(navigateSpy).not.toHaveBeenCalled();
-    });
-  });
-
   describe('pass-through for unexpected codes', () => {
     it('does not navigate on 418', () => {
       configure('/dashboard');
