@@ -6,7 +6,7 @@
 Unit tests for ``worker/sethlans_worker_agent/env_cleanup.py``.
 
 Covers the ``clean_env_for_blender`` function and its helpers:
-returning None in dev mode, stripping PyInstaller-injected variables,
+dropping SETHLANS_* in dev mode (#335), stripping PyInstaller-injected variables,
 removing Python-related keys, cleaning library paths, and preserving
 normal environment variables.
 """
@@ -97,15 +97,20 @@ class TestStripInternalPaths:
 # ---- clean_env_for_blender() — dev mode ------------------------------------
 
 class TestCleanEnvDevMode:
-    """In development mode, clean_env_for_blender returns None."""
+    """From source (#335): only the SETHLANS_* variables go."""
 
-    def test_returns_none_when_not_frozen(self):
+    def test_drops_sethlans_and_keeps_the_rest(self, monkeypatch):
+        """#335: secrets go; what Blender needs, PyInstaller-handled names included, stays."""
+        for key in ('SETHLANS_WORKER_ENROLLMENT_KEY', 'SETHLANS_WORKER_UI_PASSWORD_FILE', 'SETHLANS_API_TOKEN'):
+            monkeypatch.setenv(key, 'secret')
+        kept = {'PYTHONPATH': 'mine', 'BLENDER_USER_RESOURCES': 'res', 'CUDA_VISIBLE_DEVICES': '1',
+                'PATH': os.pathsep.join(['a', 'x_internal'])}
+        for key, value in kept.items():
+            monkeypatch.setenv(key, value)
         result = clean_env_for_blender()
-        assert result is None
-
-    def test_returns_none_with_blend_file_path(self):
-        result = clean_env_for_blender(blend_file_path="/some/scene.blend")
-        assert result is None
+        assert not [k for k in result if k.upper().startswith('SETHLANS_')]
+        assert {key: result[key] for key in kept} == kept
+        assert os.environ['SETHLANS_API_TOKEN'] == 'secret'  # a copy; the worker's own stays
 
 
 # ---- clean_env_for_blender() — frozen mode ---------------------------------
