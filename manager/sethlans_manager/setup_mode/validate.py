@@ -44,6 +44,7 @@ from shared.public_port import env_port
 from shared.settings_file import SETUP_MODES
 
 from sethlans_manager.admin_fields import clean_username
+from sethlans_manager.db_secrets import DatabaseSecretError
 from sethlans_manager.db_tls import DatabaseTLSError
 from sethlans_manager.setup_mode import db_probe, fields, net, validate_worker
 from sethlans_manager.setup_mode.plan import Plan, database_entry
@@ -128,6 +129,9 @@ def _check_database(database, root: Path, username: str, errors: fields.Errors):
         entry = database_entry(database, root)
     except DatabaseTLSError as exc:
         errors.add("database.tls", str(exc))
+        return None
+    except DatabaseSecretError as exc:
+        errors.add("database", str(exc))
         return None
     try:
         return db_probe.check_database(entry, username)

@@ -22,8 +22,9 @@ Env vars:
     ``SETHLANS_DB_PORT``, ``SETHLANS_DB_USER``, ``SETHLANS_DB_PASSWORD``,
     ``SETHLANS_MANAGER_DB_CONN_MAX_AGE``
 
-Docker secrets (reads file contents):
-    ``SETHLANS_DB_PASSWORD_FILE``
+Docker secrets (reads file contents, see ``db_secrets``):
+    ``SETHLANS_DB_PASSWORD_FILE`` -- when set, a path that cannot be read
+    stops startup; it never falls back.
 
 Phase 4 (Waitress migration) additions
 --------------------------------------
@@ -43,8 +44,8 @@ Phase 4 (Waitress migration) additions
 import configparser
 import logging
 import os
-from pathlib import Path
 
+from sethlans_manager.db_secrets import read_secret_file, warn_if_url_overrides_secrets
 from sethlans_manager.db_tls import tls_options, warn_if_url_overrides_tls
 from shared.frozen_paths import get_data_dir
 
@@ -83,14 +84,6 @@ _SQLITE_TRANSACTION_MODE = "IMMEDIATE"
 # recycle interval).  60 s is Django's recommended starting point for
 # threaded servers and is safe against most firewall idle-kill rules.
 _DEFAULT_CONN_MAX_AGE = 60
-
-
-def _read_secret_file(env_var: str) -> str | None:
-    """Read a Docker secret from a ``_FILE``-suffixed env var."""
-    file_path = os.getenv(env_var)
-    if file_path and os.path.isfile(file_path):
-        return Path(file_path).read_text().strip()
-    return None
 
 
 def _resolve_engine(raw: str) -> str:
@@ -146,6 +139,7 @@ def build_database_config(config: configparser.RawConfigParser) -> dict:
     database_url = os.getenv("SETHLANS_DATABASE_URL")
     if database_url:
         warn_if_url_overrides_tls(config)
+        warn_if_url_overrides_secrets()
         return _parse_database_url(database_url, conn_max_age)
 
     # Read individual env vars, falling back to the settings file [database].
@@ -159,10 +153,12 @@ def build_database_config(config: configparser.RawConfigParser) -> dict:
     engine_raw = _get("engine", "sqlite")
     engine = _resolve_engine(engine_raw)
 
-    # Password: env var > _FILE secret > ini
+    # Password: env var > _FILE secret > ini. A set _FILE is checked even
+    # when the env var wins, so a broken secret path is never silent (#383).
+    secret = read_secret_file("SETHLANS_DB_PASSWORD_FILE")
     password = os.getenv("SETHLANS_DB_PASSWORD")
     if password is None:
-        password = _read_secret_file("SETHLANS_DB_PASSWORD_FILE")
+        password = secret
     if password is None:
         password = config.get("database", "password", fallback="")
 
