@@ -241,3 +241,26 @@ def test_remove_data_takes_no_launcher_lock_and_starts_nothing(boot, mocker):
     remove.assert_called_once_with("r.json")
     boot.lock.assert_not_called()
     boot.popen.assert_not_called()
+
+
+def test_a_distrusted_lock_file_stops_the_launcher_with_its_message(boot, capsys, tmp_path):
+    """#360: a lock file that is refused ends the start with the reason and exit 1, no traceback."""
+    error = run_launcher.LockFileError(tmp_path / ".launcher.lock", "belongs to another account")
+    boot.lock.side_effect = error
+    assert run_launcher.main(["--no-browser"]) == 1
+    assert str(error) in capsys.readouterr().err
+    boot.loop.assert_not_called()
+    boot.popen.assert_not_called()
+
+
+def test_a_refused_settings_folder_stops_the_launcher_with_its_message(boot, capsys, mocker, settings_dir):
+    """#360: an existing folder on a drive without file owners ends the start with the NTFS
+    message and exit 1, no traceback and nothing started."""
+    settings_dir.mkdir(parents=True, exist_ok=True)
+    mocker.patch("shared.owner_only_acl.is_owned_by_current_user", return_value=False)
+    mocker.patch("shared.owner_only_acl.is_owned_by_everyone", return_value=True)
+    assert run_launcher.main(["--no-browser"]) == 1
+    assert "must be on an NTFS drive" in capsys.readouterr().err
+    boot.lock.assert_not_called()
+    boot.popen.assert_not_called()
+    boot.loop.assert_not_called()
