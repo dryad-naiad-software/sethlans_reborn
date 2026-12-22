@@ -52,12 +52,16 @@
 # reuse A's database, where the account exists already. The login
 # checks send the password on curl's stdin, never in an argv.
 #
-# FFmpeg: before the first start a stand-in `ffmpeg` (a shell script
-# that answers `-version`) is put where the image says the bundled copy
-# lives. This keeps the smoke offline and fast (no ~150 MB download, no
-# dependency on the upstream build), and makes "found the copy in /data"
-# checkable: the file's inode must not change, and nothing may appear
-# under the runtime user's home.
+# FFmpeg (#611): the manager runs a copy in /data only when it matches
+# the pinned archive kept next to it. Before the first start a stand-in
+# `ffmpeg` (a shell script) is put where the bundled copy lives: A
+# requires that it is refused and replaced by ONE real download of the
+# pinned build (~150 MB, so this needs the upstream release), the only
+# end-to-end check against a real pinned archive. B requires that the
+# verified copy is reused after a recreate (same inode, no download),
+# and that nothing appears under the runtime user's home. F gets a
+# stand-in on PATH instead (the admin's own FFmpeg, not checked), so it
+# downloads nothing.
 #
 # Containers, volumes, the network and the temporary host folder are
 # always removed; logs are printed on failure. Needs docker, curl,
@@ -87,6 +91,7 @@ FAST_HEALTH=(--health-interval 5s --health-start-period 60s)
 HTTPS_WAIT_S=90
 EXIT_WAIT_S=30
 LOG_WAIT_S=90
+FFMPEG_DOWNLOAD_WAIT_S=300  # step A: the real FFmpeg download
 HOME_STATE=/home/sethlans/.local/share/sethlans
 CUR=""        # container the helpers below act on
 CPORT=8080    # container port Caddy serves on for CUR
@@ -224,21 +229,22 @@ wait_for_exit() {
     fail "$1"
 }
 
-# Wait for this container's FFmpeg parts-check result and require that
-# it used the bundled copy (the stand-in in /data), not a download.
+# Wait up to $1 seconds (default LOG_WAIT_S) for this container's FFmpeg
+# parts-check result and require the bundled copy in /data.
 check_ffmpeg_from_data() {
-    local end=$((SECONDS + LOG_WAIT_S)) line=""
+    local wait_s="${1:-${LOG_WAIT_S}}"
+    local end=$((SECONDS + wait_s)) line=""
     while [ "${SECONDS}" -lt "${end}" ]; do
         line=$(docker logs "${CUR}" 2>&1 | grep -m 1 "parts_check: ffmpeg -> status=" || true)
         [ -n "${line}" ] && break
         sleep 2
     done
-    [ -n "${line}" ] || fail "no FFmpeg parts-check result in the logs within ${LOG_WAIT_S}s"
+    [ -n "${line}" ] || fail "no FFmpeg parts-check result in the logs within ${wait_s}s"
     grep -q "status=ready source=bundled" <<< "${line}" \
         || fail "FFmpeg parts check did not use the copy in /data: ${line}"
     docker exec "${CUR}" test ! -e "${HOME_STATE}" \
         || fail "manager state was written under ${HOME_STATE} instead of /data"
-    echo "OK: FFmpeg found in /data; nothing under the home folder"
+    echo "OK: FFmpeg ready from /data; nothing under the home folder"
 }
 
 # The Blender build cache runner must start like on a native manager,
@@ -268,6 +274,25 @@ check_broadcasting() {
     done
     [ -n "${line}" ] || fail "the container sent no discovery announcements (#416) within ${LOG_WAIT_S}s"
     echo "OK: discovery broadcaster started: ${line}"
+}
+
+# #611: the stand-in was refused, and the binary now in /data is another
+# file, installed with its archive. Sets FFMPEG_PATH to it.
+check_stand_in_replaced() {
+    local logs found
+    logs=$(docker logs "${CUR}" 2>&1 || true)
+    grep -q "is not the pinned build; will redownload" <<< "${logs}" \
+        || fail "the FFmpeg stand-in in /data was not refused"
+    found=$(docker exec "${CUR}" find "${FFMPEG_DIR}" -type f -name ffmpeg 2>/dev/null || true)
+    [ -n "${found}" ] && [ "$(wc -l <<< "${found}")" = "1" ] \
+        || fail "expected one ffmpeg under ${FFMPEG_DIR}, found: ${found}"
+    if docker exec "${CUR}" grep -q "smoke-stand-in" "${found}"; then
+        fail "the FFmpeg stand-in was not replaced"
+    fi
+    docker exec "${CUR}" test -s "${FFMPEG_DIR}/source-archive.tar.xz" \
+        || fail "the pinned archive was not kept in ${FFMPEG_DIR}"
+    FFMPEG_PATH="${found}"
+    echo "OK: stand-in refused and replaced by the pinned build: ${FFMPEG_PATH}"
 }
 
 ffmpeg_inode() {
@@ -430,6 +455,11 @@ case "${FFMPEG_PATH}" in
     /data/*) echo "FFmpeg stand-in: ${FFMPEG_PATH}" ;;
     *) fail "image resolves the bundled FFmpeg outside /data: ${FFMPEG_PATH}" ;;
 esac
+FFMPEG_DIR=$(dirname "${FFMPEG_PATH}")
+
+# Step F's FFmpeg on PATH: any version >= 8 is taken as the admin's own.
+(printf '#!/bin/sh\necho ffmpeg version 8.0-smoke-stand-in\n' > "${SECRET_DIR}/path_ffmpeg")
+chmod 0755 "${SECRET_DIR}/path_ffmpeg"
 
 # Step F's MariaDB, started now so its pull and first-run initialisation
 # overlap A-E. Same image and health check as the manager-external-db
@@ -463,7 +493,8 @@ if grep -qF -- "${ADMIN_PASSWORD}" <<< "${logs}"; then
     fail "the admin password appears in the logs"
 fi
 echo "OK: admin '${ADMIN_USER}' created from the password file; password not logged"
-check_ffmpeg_from_data
+check_ffmpeg_from_data "${FFMPEG_DOWNLOAD_WAIT_S}"
+check_stand_in_replaced
 inode=$(ffmpeg_inode)
 mode=$(docker exec "${CUR}" stat -c %a /data 2>/dev/null || echo "?")
 [ "${mode}" = "700" ] || fail "/data has mode ${mode}, expected 700"
@@ -571,8 +602,8 @@ CUR="${DB_CTR}"
 wait_healthy
 EXTRA_LOG_CTR="${DB_CTR}"
 docker volume create "${F_DATA_VOLUME}" >/dev/null
-# A new /data has no FFmpeg: the stand-in keeps the start offline (no download).
-place_ffmpeg_stand_in "${F_DATA_VOLUME}" >/dev/null || fail "could not place the FFmpeg stand-in"
+# A new /data has no FFmpeg: the stand-in on PATH keeps the start from
+# downloading a second copy.
 # The image's SETHLANS_DB_NAME default is the SQLite path, so the name
 # is always given. TLS off, said outright: the running manager's
 # [database] tls default is already false (db_tls.py), and this MariaDB
@@ -581,7 +612,8 @@ place_ffmpeg_stand_in "${F_DATA_VOLUME}" >/dev/null || fail "could not place the
 DB_ARGS=(-e SETHLANS_DB_ENGINE=mysql -e SETHLANS_DB_HOST="${DB_HOST}" -e SETHLANS_DB_PORT=3306
          -e SETHLANS_DB_NAME="${DB_NAME}" -e SETHLANS_DB_USER="${DB_USER}"
          -e SETHLANS_DB_PASSWORD_FILE="${DB_SECRET_IN}" -e SETHLANS_DB_TLS=false
-         -v "${SECRET_DIR}/db_password:${DB_SECRET_IN}:ro")
+         -v "${SECRET_DIR}/db_password:${DB_SECRET_IN}:ro"
+         -v "${SECRET_DIR}/path_ffmpeg:/usr/local/bin/ffmpeg:ro")
 VOLUME_ARGS=(-v "${F_DATA_VOLUME}:/data")
 start_container f 8080 --network "${NETWORK}" "${DB_ARGS[@]}" "${FAST_HEALTH[@]}"
 wait_healthy

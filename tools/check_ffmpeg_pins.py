@@ -8,7 +8,9 @@ The manager downloads FFmpeg from ``FFMPEG_URLS`` and verifies it against
 ``FFMPEG_SHA256`` (both in
 ``manager/workers/services/parts_check/ffmpeg_download_pkg/constants.py``).
 The unit tests mock the download, so a pin that has gone stale upstream is
-only caught by actually downloading it.  This script does that.
+only caught by actually downloading it.  This script does that.  After a
+digest matches it also checks that the archive holds the FFmpeg binary as a
+regular file (``ffmpeg_pin_archive``; nothing is extracted).
 
 The constants module is loaded by file path, so neither Django nor the
 ``workers`` package is imported.  Only the standard library is used.
@@ -18,8 +20,8 @@ Usage:
     python tools/check_ffmpeg_pins.py --only linux-x64
 
 Exit codes:
-    0 = every checked URL matched its pinned digest
-    1 = any mismatch, download error, or invalid pin table
+    0 = every checked URL matched its pinned digest and holds the binary
+    1 = any mismatch, download error, bad archive, or invalid pin table
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ import http.client
 import importlib.util
 import re
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.parse
@@ -37,6 +40,11 @@ import urllib.request
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+if str(REPO_ROOT) not in sys.path:  # run as a script
+    sys.path.insert(0, str(REPO_ROOT))
+
+from tools.ffmpeg_pin_archive import ArchiveError, regular_binary_member  # noqa: E402
+
 CONSTANTS_PATH = (
     REPO_ROOT / "manager" / "workers" / "services" / "parts_check"
     / "ffmpeg_download_pkg" / "constants.py"
@@ -139,13 +147,14 @@ def _open(url: str):
     return response
 
 
-def sha256_of_url(url: str) -> tuple[str, int]:
-    """Stream ``url`` into SHA-256; return (hex digest, byte count)."""
+def sha256_of_url(url: str, sink=None) -> tuple[str, int]:
+    """Stream ``url`` into SHA-256 (and ``sink``); return (hex digest, byte count)."""
     if urllib.parse.urlsplit(url).scheme.lower() != "https":
         raise CheckError("refused non-HTTPS URL")
     deadline = time.monotonic() + DOWNLOAD_DEADLINE_S
     hasher = hashlib.sha256()
     total = 0
+    keep = len if sink is None else sink.write  # len: nothing is kept
     with _open(url) as response:
         length = response.headers.get("Content-Length")
         if length and length.isdigit() and int(length) > MAX_BYTES:
@@ -163,9 +172,24 @@ def sha256_of_url(url: str) -> tuple[str, int]:
             if time.monotonic() > deadline:
                 raise CheckError(f"download exceeded {DOWNLOAD_DEADLINE_S} s")
             hasher.update(chunk)
+            keep(chunk)
         if length and length.isdigit() and total != int(length):
             raise CheckError(f"short read: got {total} of {length} bytes")
     return hasher.hexdigest(), total
+
+
+def check_contents(archive, url: str, pids: list[str]) -> bool:
+    """Print one line per platform about the binary inside ``archive``."""
+    ok = True
+    for pid in pids:
+        try:
+            member = regular_binary_member(archive, url, pid)
+        except ArchiveError as exc:
+            print(f"BADFILE  [{pid}] {url}: {exc}")
+            ok = False
+        else:
+            print(f"OK       [{pid}] regular file {member}")
+    return ok
 
 
 def check_url(url: str, pids: list[str], digests: dict) -> bool:
@@ -178,14 +202,15 @@ def check_url(url: str, pids: list[str], digests: dict) -> bool:
               f"different digests: {sorted(expected)}")
         return False
     want = expected.pop()
-    try:
-        actual, size = sha256_of_url(url)
-    except CheckError as exc:
-        print(f"ERROR    [{label}] {url}: {exc}")
-        return False
-    if actual == want:
-        print(f"OK       [{label}] {url} ({size} bytes, sha256={actual})")
-        return True
+    with tempfile.TemporaryFile() as archive:
+        try:
+            actual, size = sha256_of_url(url, archive)
+        except (CheckError, OSError) as exc:
+            print(f"ERROR    [{label}] {url}: {exc}")
+            return False
+        if actual == want:
+            print(f"OK       [{label}] {url} ({size} bytes, sha256={actual})")
+            return check_contents(archive, url, pids)
     print(f"MISMATCH [{label}] {url} ({size} bytes)\n"
           f"         expected={want}\n"
           f"         actual=  {actual}")

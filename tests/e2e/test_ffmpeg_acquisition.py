@@ -3,20 +3,18 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-E2E tests for the manager's FFmpeg acquisition paths.
+E2E test for the manager's FFmpeg PATH acquisition path.
 
-Covers spec ``wizard-ffmpeg-rewrite.md`` AC §489 / §449-450 / FR §27-44:
-PATH happy path (system FFmpeg >= 8 -> source=system, status=ready) and
-bundled-fallback path (pre-staged binary at <data_dir>/bin/ffmpeg/8.1/
--> source=bundled, version=8.1, status=ready, no network call).
+Covers spec ``wizard-ffmpeg-rewrite.md`` FR 27-44: system FFmpeg >= 8 ->
+source=system, status=ready, against a real Django manager subprocess
+(Waitress + Caddy via ``start_manager``); no worker or Blender.
 
-Both tests run against a real Django manager subprocess (Waitress +
-Caddy via ``start_manager``); neither needs a worker or Blender.
+The bundled path is not covered here: the manager runs a bundled binary
+only when it matches the pinned archive (issue #611), so nothing can be
+pre-staged, and e2e does not download. See the unit tests.
 """
 
 import logging
-import os
-import platform
 import re
 import shutil
 import subprocess
@@ -41,7 +39,7 @@ from tests.e2e.process_manager import (
 
 logger = logging.getLogger(__name__)
 
-# Both parts-check branches finish in <1s on a healthy host; 30s is
+# The PATH check finishes in <1s on a healthy host; 30s is
 # a generous regression ceiling.
 STATUS_POLL_TIMEOUT = 30
 STATUS_POLL_INTERVAL = 0.5
@@ -111,8 +109,8 @@ def _poll_admin_status(session, base_url, timeout=STATUS_POLL_TIMEOUT):
     )
 
 
-def _make_manager_env(temp_dir, port, *, hide_path_ffmpeg=False):
-    """Build manager env. ``hide_path_ffmpeg`` empties PATH."""
+def _make_manager_env(temp_dir, port):
+    """Build manager env."""
     secrets = generate_secrets()
     db_path = temp_dir / "test_e2e_db.sqlite3"
     media_root = temp_dir / "media"
@@ -121,58 +119,7 @@ def _make_manager_env(temp_dir, port, *, hide_path_ffmpeg=False):
         db_path, media_root,
         secrets["enrollment_key"], secrets["secret_key"], port,
     )
-    if hide_path_ffmpeg:
-        empty_path = temp_dir / "empty_path"
-        empty_path.mkdir(parents=True, exist_ok=True)
-        env["PATH"] = str(empty_path)
     return env, secrets
-
-
-def _copy_and_verify(source, dest):
-    """Copy + smoke-test ``-version``. Catches non-self-contained shims."""
-    shutil.copy2(source, dest)
-    if platform.system() != "Windows":
-        os.chmod(dest, 0o755)
-    try:
-        result = subprocess.run(
-            [str(dest), "-version"],
-            capture_output=True, timeout=10, shell=False,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return False
-    return result.returncode == 0
-
-
-def _stage_bundled_ffmpeg(manager_data_dir):
-    """Pre-stage a working FFmpeg at ``<data_dir>/bin/ffmpeg/8.1/``.
-
-    Tries ``which("ffmpeg")`` then well-known Windows install paths
-    (chocolatey/scoop ship a shim under PATH and the real binary
-    elsewhere). Returns the staged path or ``None``. Reported version
-    is hard-coded in the impl to ``FFMPEG_VERSION = "8.1"`` so any
-    binary that passes ``verify_runs`` suffices.
-    """
-    binary_name = (
-        "ffmpeg.exe" if platform.system() == "Windows" else "ffmpeg"
-    )
-    install_dir = manager_data_dir / "bin" / "ffmpeg" / "8.1"
-    install_dir.mkdir(parents=True, exist_ok=True)
-    dest = install_dir / binary_name
-
-    candidates = []
-    primary = shutil.which("ffmpeg")
-    if primary:
-        candidates.append(primary)
-    if platform.system() == "Windows":
-        candidates.extend([
-            r"C:\ProgramData\chocolatey\lib\ffmpeg\tools\ffmpeg\bin\ffmpeg.exe",
-            r"C:\Program Files\ffmpeg\bin\ffmpeg.exe",
-            r"C:\ffmpeg\bin\ffmpeg.exe",
-        ])
-    for src in candidates:
-        if src and os.path.isfile(src) and _copy_and_verify(src, dest):
-            return dest
-    return None
 
 
 @pytest.fixture
@@ -182,7 +129,7 @@ def temp_dir_fixture(tmp_path_factory):
 
 
 class TestFFmpegAcquisition:
-    """E2E coverage for the two FFmpeg acquisition paths."""
+    """E2E coverage for FFmpeg acquisition."""
 
     def _boot_manager(self, env, port):
         """Spawn manager + Caddy and return ``(proc, session, base_url)``."""
@@ -223,59 +170,6 @@ class TestFFmpegAcquisition:
             assert ffmpeg["source"] == "system", ffmpeg
             assert ffmpeg["error"] is None, ffmpeg
             assert isinstance(ffmpeg["path"], str) and ffmpeg["path"], ffmpeg
-            assert "ready" in observed, observed
-        finally:
-            kill_process_tree(proc)
-
-    def test_bundled_presence_reports_bundled_source(
-        self, temp_dir_fixture,
-    ):
-        """Bundled-fallback path with no real network call.
-
-        Mock boundary: **B** (file-system pre-stage). The manager is a
-        subprocess in E2E so in-process monkeypatching is unavailable;
-        boundary C (local HTTP fixture) needs a URL-override hook the
-        implementation does not expose. Pre-staging at
-        ``<data_dir>/bin/ffmpeg/8.1/`` triggers the bundled-presence
-        fast path -- the same end-state code path a successful download
-        lands on after ``os.replace``. PATH is wiped on the subprocess
-        so the parts-check falls past PATH into the bundled-presence
-        branch; the download branch is never entered.
-        """
-        port = find_free_port()
-        env, _ = _make_manager_env(
-            temp_dir_fixture, port, hide_path_ffmpeg=True,
-        )
-        # parts_check reads <data_dir>/bin/ffmpeg/8.1/ via
-        # shared.frozen_paths.get_data_dir("manager"); the env override
-        # SETHLANS_MANAGER_DATA_DIR is set by build_manager_env.
-        manager_data_dir = Path(env["SETHLANS_MANAGER_DATA_DIR"])
-        staged = _stage_bundled_ffmpeg(manager_data_dir)
-        if staged is None:
-            pytest.skip(
-                "no self-contained ffmpeg on the host; test requires a "
-                "working ffmpeg binary that can be copied into the "
-                "bundled install location",
-            )
-        logger.info("Pre-staged bundled FFmpeg at %s", staged)
-
-        proc, session, base_url = self._boot_manager(env, port)
-        try:
-            payload, observed = _poll_admin_status(session, base_url)
-            ffmpeg = payload.get("ffmpeg")
-            assert payload["video_assembly_ready"] is True, payload
-            assert ffmpeg is not None, payload
-            assert ffmpeg["status"] == "ready", ffmpeg
-            assert ffmpeg["source"] == "bundled", ffmpeg
-            assert ffmpeg["version"] == "8.1", ffmpeg
-            assert ffmpeg["error"] is None, ffmpeg
-            # ffmpeg.path must resolve inside the staged install dir,
-            # not the host's PATH binary.
-            staged_resolved = str(staged.resolve())
-            ffmpeg_path_resolved = str(Path(ffmpeg["path"]).resolve())
-            assert ffmpeg_path_resolved == staged_resolved, (
-                f"expected {staged_resolved}; got {ffmpeg_path_resolved}"
-            )
             assert "ready" in observed, observed
         finally:
             kill_process_tree(proc)

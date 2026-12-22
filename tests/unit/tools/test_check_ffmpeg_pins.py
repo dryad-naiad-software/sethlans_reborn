@@ -11,6 +11,7 @@ in ``test_check_ffmpeg_pins_download.py``.
 from __future__ import annotations
 
 import re
+from unittest.mock import ANY
 
 import pytest
 
@@ -45,13 +46,15 @@ def downloads(tool, mocker):
     """Patch the download; map URL -> digest, or URL -> CheckError."""
     results = {URL_X: A, URL_Y: B}
 
-    def fake(url):
+    def fake(url, sink):
         result = results[url]
         if isinstance(result, Exception):
             raise result
         return result, 123
 
     spy = mocker.patch.object(tool, "sha256_of_url", side_effect=fake)
+    # The fake download writes nothing; archive contents: test_ffmpeg_pin_archive.py.
+    mocker.patch.object(tool, "regular_binary_member", return_value="bin/ffmpeg")
     return {"results": results, "spy": spy}
 
 
@@ -177,7 +180,7 @@ class TestCheckUrl:
 
     def test_shared_url_digests_differing_only_in_case_are_one_pin(self, tool, downloads):
         assert tool.check_url(URL_X, ["m1", "m2"], {"m1": A, "m2": A.upper()}) is True
-        downloads["spy"].assert_called_once_with(URL_X)
+        downloads["spy"].assert_called_once_with(URL_X, ANY)
 
 
 class TestMain:
@@ -205,7 +208,7 @@ class TestMain:
         assert tool.main([]) == 1
         out = capsys.readouterr().out
         assert "ERROR    p1: digest is empty or the placeholder" in out
-        downloads["spy"].assert_called_once_with(URL_Y)
+        downloads["spy"].assert_called_once_with(URL_Y, ANY)
 
     def test_none_url_is_reported_and_not_downloaded(
         self, tool, fake_pins, downloads, capsys,
@@ -213,11 +216,11 @@ class TestMain:
         fake_pins["urls"]["p1"] = None
         assert tool.main([]) == 1
         assert "ERROR    p1: URL is not HTTPS: None" in capsys.readouterr().out
-        downloads["spy"].assert_called_once_with(URL_Y)
+        downloads["spy"].assert_called_once_with(URL_Y, ANY)
 
     def test_only_checks_one_platform(self, tool, fake_pins, downloads):
         assert tool.main(["--only", "p2"]) == 0
-        downloads["spy"].assert_called_once_with(URL_Y)
+        downloads["spy"].assert_called_once_with(URL_Y, ANY)
 
     def test_unknown_only_exits_1_without_download(
         self, tool, fake_pins, downloads, capsys,
@@ -241,7 +244,8 @@ class TestMain:
         urls, digests = tool.load_pins()
         by_url = {urls[pid]: digests[pid] for pid in urls}
         spy = mocker.patch.object(
-            tool, "sha256_of_url", side_effect=lambda url: (by_url[url], 1),
+            tool, "sha256_of_url", side_effect=lambda url, sink: (by_url[url], 1),
         )
+        mocker.patch.object(tool, "regular_binary_member", return_value="bin/ffmpeg")
         assert tool.main([]) == 0
         assert spy.call_count == len(set(urls.values()))
