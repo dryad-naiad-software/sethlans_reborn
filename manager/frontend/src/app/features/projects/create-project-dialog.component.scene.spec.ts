@@ -92,6 +92,12 @@ describe('CreateProjectDialogComponent scene read (SC-FM-1)', () => {
     expect(page()).toContain(PACKING_RULES);
   });
 
+  it('says what Pack Resources leaves out (#438)', () => {
+    expect(page()).toContain('Pack Linked Libraries, with their own files packed inside them first');
+    expect(page()).toContain('Movies, image and VDB sequences,');
+    expect(page()).toContain('simulation caches on disk cannot be packed: upload a .zip');
+  });
+
   it('shows "Reading the scene…" once the upload reaches 100 %', () => {
     component.form.controls.name.setValue('New Project');
     component.selectedFile = new File(['zip'], 'shots.zip');
