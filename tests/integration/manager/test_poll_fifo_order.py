@@ -17,6 +17,7 @@ import pytest
 
 from workers.models import Asset, Job, JobStatus, Project, TiledJob
 
+from .claim_client import note_claim
 from .unreal_helpers import BUILD, SHARE, caps, set_share
 from .unreal_pilot_helpers import live_card, measure_key
 
@@ -128,7 +129,8 @@ class TestOldestFirst:
         _job(asset, 'FifoYieldOld', 1)
         _job(asset, 'FifoYieldNew', 2)
         old = Job.objects.get(name='FifoYieldOld')
-        assert client.post(f'{JOBS_URL}{old.pk}/claim/', {'worker_id': worker.pk}, format='json').status_code == 200
+        claimed = client.post(f'{JOBS_URL}{old.pk}/claim/', {'worker_id': worker.pk}, format='json')
+        assert note_claim(client, claimed).status_code == 200
         assert _names(_poll(client)) == ['FifoYieldNew']
 
         resp = client.post(

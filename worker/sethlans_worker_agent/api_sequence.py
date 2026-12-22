@@ -33,7 +33,7 @@ from typing import Callable
 
 import requests
 
-from sethlans_worker_agent import api_extras
+from sethlans_worker_agent import api_extras, claim_generation
 from shared.unreal.sound_result import MAX_SECONDS, SUMMARY_MAX_BYTES, offset_text
 
 logger = logging.getLogger(__name__)
@@ -81,7 +81,8 @@ def upload_frame(job_id: int, frame: int, handle, filename: str,
         try:
             response = api_extras.get_session().request(
                 'post', api_extras._url(f"jobs/{int(job_id)}/{FRAMES}/"), data={'frame': str(int(frame))},
-                files=files, headers=api_extras.get_auth_headers(), timeout=FRAME_TIMEOUT_SECONDS)
+                files=files, headers={**api_extras.get_auth_headers(), **claim_generation.header(job_id)},
+                timeout=FRAME_TIMEOUT_SECONDS)
             report = api_extras._classify(response)
             if report is not None:
                 return report
@@ -148,7 +149,7 @@ def _send(job_id: int, body: _Multipart):
     """One attempt: ``(report, retry)``; ``retry`` only for a 5xx or a failure before the manager had the body."""
     try:
         body.rewind()
-        headers = dict(api_extras.get_auth_headers(), **{'Content-Type': body.content_type})
+        headers = {**api_extras.get_auth_headers(), **claim_generation.header(job_id), 'Content-Type': body.content_type}
         response = api_extras.get_session().request('post', api_extras._url(f"jobs/{int(job_id)}/{SOUND_RESULT}/"),
                                                     data=body, headers=headers, timeout=SOUND_TIMEOUT_SECONDS)
     except UploadStopped:

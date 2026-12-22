@@ -21,12 +21,12 @@ from workers.services.worker_job_writes import (
     ensure_worker_can_write,
 )
 
-WORKER = SimpleNamespace(pk=7)
+WORKER = SimpleNamespace(pk=7, sent_claim_generation=1)
 
 
 def _job(status=JobStatus.RENDERING, worker_id=7, is_paused=False):
     return SimpleNamespace(
-        status=status, assigned_worker_id=worker_id, is_paused=is_paused,
+        status=status, assigned_worker_id=worker_id, is_paused=is_paused, claim_generation=1,
     )
 
 

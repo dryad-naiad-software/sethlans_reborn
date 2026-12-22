@@ -15,6 +15,8 @@ from PIL import Image
 
 from workers.models import Job, JobStatus
 
+from .claim_client import note_claim
+
 JOBS_URL = '/api/jobs/'
 
 
@@ -141,11 +143,11 @@ class TestJobOutputUpload:
         job_id = create_resp.data['id']
 
         # Claim the job first
-        worker_client.post(
+        note_claim(worker_client, worker_client.post(
             f'{JOBS_URL}{job_id}/claim/',
             data={'worker_id': worker.pk},
             format='json',
-        )
+        ))
 
         # Upload output
         img_file = _make_test_image()

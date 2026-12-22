@@ -20,7 +20,7 @@ from typing import Optional, Dict, Any, List
 
 import requests
 
-from sethlans_worker_agent import config
+from sethlans_worker_agent import claim_generation, config
 from sethlans_worker_agent.tls_adapter import get_session
 from sethlans_worker_agent.api_conflict import NO_LONGER_ASSIGNED, conflict_reason, is_job_conflict
 from sethlans_worker_agent.api_auth import (
@@ -153,6 +153,7 @@ def claim_job(job_id: int, worker_id: int) -> bool:
         if handle_auth_response(resp):
             return False
         if resp.status_code == 200:
+            claim_generation.record(job_id, resp)
             return True
         elif resp.status_code == 409:  # the manager's own reason, not a guess (#400)
             logger.warning("Manager refused the claim of job %s: %s", job_id,
@@ -174,7 +175,8 @@ def update_job_status(job_id: int, payload: Dict[str, Any]):
     """PATCH a job's status: True if applied, NO_LONGER_ASSIGNED on 409 (#217), else False."""
     update_url = f"{config.MANAGER_API_URL}jobs/{job_id}/"
     try:
-        response = _retry_request('patch', update_url, json=payload, headers=get_auth_headers(), timeout=5)
+        response = _retry_request('patch', update_url, json=payload,
+                                  headers={**get_auth_headers(), **claim_generation.header(job_id)}, timeout=5)
         if handle_auth_response(response):
             return False
         if is_job_conflict(response, job_id, "status update"):  # requeued/reassigned/canceled: INFO only
@@ -273,7 +275,7 @@ def post_yield_requeue(job_id: int, reason: str) -> bool:
         response = _retry_request(
             'post', url,
             json={"reason": reason},
-            headers=get_auth_headers(), timeout=10,
+            headers={**get_auth_headers(), **claim_generation.header(job_id)}, timeout=10,
         )
         if handle_auth_response(response):
             return False

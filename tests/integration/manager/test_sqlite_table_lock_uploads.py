@@ -30,6 +30,7 @@ from PIL import Image
 
 from workers.models import Job
 
+from .claim_client import note_claim
 from .sqlite_file_db import job_row_write_lock, sqlite_file_database  # noqa: F401
 
 JOBS_URL = '/api/jobs/'
@@ -51,6 +52,7 @@ def _claimed_job(admin_client, asset, worker, worker_client):
     job_id = resp.data['id']
     resp = worker_client.post(f'{JOBS_URL}{job_id}/claim/', {'worker_id': worker.pk}, format='json')
     assert resp.status_code == 200, resp.data
+    note_claim(worker_client, resp)
     return job_id
 
 

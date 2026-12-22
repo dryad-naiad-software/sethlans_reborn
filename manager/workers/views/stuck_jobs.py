@@ -14,11 +14,12 @@ import threading
 import time
 from datetime import timedelta
 
-from django.db import DatabaseError, transaction
+from django.db import DatabaseError, OperationalError, transaction
 from django.utils import timezone
 
 from ..constants import WORKER_STALENESS_SECONDS
 from ..models import Job, JobStatus
+from ..services.lock_retry import is_lock_error
 from ..services.requeue_files import clear_job_files
 from ..services.row_locks import lock_own_rows
 from ..services.worker_watch_state import watch_started_at
@@ -175,10 +176,17 @@ def reap_stale_jobs(stale_threshold):
                 count += 1
         except Job.DoesNotExist:
             continue
-        except DatabaseError:
-            # Issue #225: a database error (a lock error, a failing row) on one job must not
-            # abort the rest of the loop, nor fail the heartbeat or the watch tick that called
-            # it.  The job stays RENDERING and is retried on the next pass.
+        except DatabaseError as exc:
+            # Issue #225: a database error on one job must not fail the heartbeat or the watch
+            # tick that called it.  A lock error ends the pass (every further job could wait
+            # the whole busy_timeout too); any other error skips only this job.  Either way
+            # the job stays RENDERING and is retried on the next pass.
+            if isinstance(exc, OperationalError) and is_lock_error(exc):
+                logger.warning(
+                    "Stuck-job reaper: database locked on job %s; "
+                    "ending this pass.", job_pk, exc_info=True,
+                )
+                break
             logger.warning(
                 "Stuck-job reaper: database error on job %s; "
                 "skipping it until the next pass.",

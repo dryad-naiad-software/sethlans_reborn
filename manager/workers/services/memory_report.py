@@ -56,6 +56,7 @@ from ..constants import Renderer, UnrealKind
 from ..models import Job, JobStatus, SequenceSubmission, UnrealMeasurement, Worker
 from ..parent_status import take_write_lock
 from ..renderers.unreal_machine import RETEST_DUE, stored_card_kind
+from .claim_generation import holds_claim
 from .fits_nowhere import check_on_commit
 from .memory_report_effects import add_warning, adopt_driver, feed_back, mark_no_spill_check, pair_state
 from .pair_locks import lock_pair, stale_older_drivers
@@ -73,7 +74,7 @@ _KEYED_KINDS = (UnrealKind.RENDER, UnrealKind.AUDIO)
 
 def _job_refusal(job, worker):
     """The 409 checks on the job, else ``None``."""
-    if job.status != JobStatus.RENDERING or job.assigned_worker_id != worker.pk:
+    if job.status != JobStatus.RENDERING or not holds_claim(job, worker):
         return 409, {'error': NOT_RENDERING_HERE}
     if job.renderer != Renderer.UNREAL or job.unreal_kind not in _KEYED_KINDS:
         return 409, {'error': NOT_A_KEYED_JOB}

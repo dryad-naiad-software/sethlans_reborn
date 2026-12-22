@@ -57,6 +57,7 @@ from ..models import Job, JobStatus, UnrealMeasurement, Worker
 from ..parent_status import take_write_lock
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..renderers.unreal_machine import FITS, reading_measures_card, stored_card_kind
+from .claim_generation import holds_claim
 from .fits_nowhere import check_on_commit
 from .pair_locks import lock_pair, stale_older_drivers
 from .row_locks import lock_own_rows
@@ -163,7 +164,7 @@ def job_dependent_errors(job, worker, data):
 
 def _gate_refusal(job, worker):
     """Steps 3-5: ``(status, body)`` of a 409, or ``None``."""
-    if job.status != JobStatus.RENDERING or job.assigned_worker_id != worker.pk:
+    if job.status != JobStatus.RENDERING or not holds_claim(job, worker):
         return 409, {'error': NOT_RENDERING_HERE}
     try:
         supported = get_strategy(job.renderer).supports('pilot_measurement')

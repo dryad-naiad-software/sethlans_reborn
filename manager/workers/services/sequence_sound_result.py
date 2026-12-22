@@ -42,6 +42,7 @@ from ..constants_sequence import MAX_SUBMISSION_WARNINGS
 from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
 from ..models.upload_paths_sequence import checked_path, run_sound_name
 from ..parent_status import lock_parent
+from .claim_generation import holds_claim
 from .row_locks import lock_own_rows
 from .sequence_frames import FrameRefused
 from .sequence_status import refresh_submission
@@ -64,7 +65,7 @@ def owned_audio(job, worker):
     """Raise :class:`FrameRefused` (409) unless ``job`` is an audio job RENDERING on ``worker``."""
     if job.unreal_kind != UnrealKind.AUDIO or job.sequence_submission_id is None:
         raise FrameRefused(409, NOT_AN_AUDIO_JOB)
-    if job.status != JobStatus.RENDERING or job.assigned_worker_id != worker.pk:
+    if job.status != JobStatus.RENDERING or not holds_claim(job, worker):
         raise FrameRefused(409, NOT_RENDERING_HERE)
 
 
@@ -183,7 +184,7 @@ def _run_entry(job, submission, body, wav):
 
 def _record(job_pk, worker, stored, wav, body):
     """Under the job, then the submission lock: the run, the warnings, the job DONE; returns the entry."""
-    with transaction.atomic():
+    with transaction.atomic(durable=True):
         job = lock_own_rows(Job.objects).filter(pk=job_pk).first()
         if job is None:
             raise Job.DoesNotExist

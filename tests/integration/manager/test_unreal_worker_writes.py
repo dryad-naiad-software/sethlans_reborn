@@ -13,6 +13,8 @@ from workers.models import Job, JobStatus
 
 from .unreal_helpers import RENDER_SETTINGS, unreal_asset
 
+pytestmark = pytest.mark.usefixtures('holds_first_claim')
+
 URL = '/api/jobs/'
 # A worker acting on a job not assigned to it gets 409 since #247.
 NOT_ASSIGNED = {'error': "Job is no longer assigned to this worker; the update was not applied."}
@@ -21,7 +23,7 @@ NOT_ASSIGNED = {'error': "Job is no longer assigned to this worker; the update w
 def _rendering(asset, worker, name='WriteJob'):
     job = Job.objects.create(name=name, asset=asset, output_file_pattern='//r/f.png',
                              render_settings=dict(RENDER_SETTINGS), render_device='GPU')
-    Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker)
+    Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker, claim_generation=1)
     return job
 
 

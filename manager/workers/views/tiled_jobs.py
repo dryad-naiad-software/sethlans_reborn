@@ -18,6 +18,7 @@ from ..parent_dispatch import dispatch_tiled_job
 from ..permissions import IsPerson
 from ..serializers import TiledJobSerializer
 from ..serializers.validation_utils import blender_has_cycles_feature_set
+from ..services.assembly_recovery import retry_tiled_job
 from .cascade_actions import CascadeChildActionsMixin
 from .priority_actions import PriorityActionsMixin
 
@@ -53,6 +54,9 @@ class TiledJobViewSet(OwnedQuerysetMixin, PriorityActionsMixin, CascadeChildActi
 
     def cascade_dispatch(self, parent_pk):
         dispatch_tiled_job(parent_pk)
+
+    def retry_assembly_of(self, parent_pk):
+        return retry_tiled_job(parent_pk)
 
     def get_queryset(self):
         return super().get_queryset().annotate(

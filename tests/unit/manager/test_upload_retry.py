@@ -17,13 +17,10 @@ from unittest.mock import patch
 import pytest
 from django.db import OperationalError
 
-from workers.services.worker_job_writes import (
-    _SAVE_RETRY_ATTEMPTS,
-    JobWriteConflict,
-    run_with_lock_retry,
-)
+from workers.services.lock_retry import _BUSY_ATTEMPTS, _SAVE_RETRY_ATTEMPTS
+from workers.services.worker_job_writes import JobWriteConflict, run_with_lock_retry
 
-SLEEP = "workers.services.worker_job_writes.time.sleep"
+SLEEP = "workers.services.lock_retry.time.sleep"
 
 
 class _FakeOperation:
@@ -68,7 +65,7 @@ class TestRunWithLockRetrySuccess:
     def test_backoff_is_exponential(self):
         """Each failed attempt doubles the sleep delay."""
         op = _FakeOperation(
-            raises=OperationalError("database is locked"),
+            raises=OperationalError("database table is locked"),
             fail_times=2,
         )
         with patch(SLEEP) as m_sleep:
@@ -88,6 +85,14 @@ class TestRunWithLockRetryFailure:
             with pytest.raises(OperationalError, match="locked"):
                 run_with_lock_retry(op, 42)
         assert op.calls == _SAVE_RETRY_ATTEMPTS
+
+    def test_busy_database_is_tried_only_twice(self):
+        """#225: ``database is locked`` already waited ``busy_timeout``: no retry."""
+        op = _FakeOperation(raises=OperationalError("database is locked"))
+        with patch(SLEEP):
+            with pytest.raises(OperationalError, match="database is locked"):
+                run_with_lock_retry(op, 42)
+        assert op.calls == _BUSY_ATTEMPTS == 1
 
     def test_non_lock_operational_error_is_not_retried(self):
         """A non-lock OperationalError surfaces immediately."""

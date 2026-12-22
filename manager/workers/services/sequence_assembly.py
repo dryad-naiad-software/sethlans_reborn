@@ -44,7 +44,8 @@ STILL_DISCOVERING = "The shots of this version are still being read."
 
 def advance(submission_id):
     """FR-SV-7: mark and queue the possible items, then refresh; returns the submission's status."""
-    return refresh_submission(submission_id, [])
+    with transaction.atomic(durable=True):  # retried on lock errors, so never nested
+        return refresh_submission(submission_id, [])
 
 
 def _locked(submission_id):

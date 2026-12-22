@@ -35,6 +35,7 @@ from workers.signal_helpers import (
     _tls,
 )
 
+from .claim_client import note_claim
 from .sqlite_file_db import sqlite_file_database  # noqa: F401
 
 User = get_user_model()
@@ -112,7 +113,7 @@ def _create_and_claim_job(admin_client, worker, worker_client, asset):
         data={"worker_id": worker.pk},
         format="json",
     )
-    assert resp.status_code == 200, resp.data
+    assert note_claim(worker_client, resp).status_code == 200, resp.data
     return job_id
 
 

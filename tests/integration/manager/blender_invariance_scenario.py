@@ -21,6 +21,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from workers.constants import RenderSettings
 from workers.models import Job, SupportedBlenderVersion
 
+from .claim_client import note_claim
 from .blender_invariance_normalize import (
     build_labels, keyed_by_name, new_key_paths, normalize, strip_new_keys,
 )
@@ -237,8 +238,8 @@ def capture_claims(rec, admin, worker_client, worker_pk):
     body = {'worker_id': worker_pk}
     rec.capture('claim_version_mismatch', worker_client.post(
         job_url('JobGamma', 'claim/'), body, format='json'))
-    rec.capture('claim_success', worker_client.post(
-        job_url('JobAlpha', 'claim/'), body, format='json'), 'job')
+    rec.capture('claim_success', note_claim(worker_client, worker_client.post(
+        job_url('JobAlpha', 'claim/'), body, format='json')), 'job')
     rec.capture('worker_status_patch', worker_client.patch(job_url('JobAlpha'), {
         'status': 'DONE', 'render_time_seconds': 42,
         'last_output': 'Fra:1 Saved frame_0001.png',

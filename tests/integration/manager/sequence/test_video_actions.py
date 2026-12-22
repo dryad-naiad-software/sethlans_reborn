@@ -216,12 +216,12 @@ class TestClaim:
         def flaky(*args):
             calls.append(args)
             if len(calls) == 1:
-                raise OperationalError('database is locked')
+                raise OperationalError('database table is locked')
             return real(*args)
 
         with manual_queue(), mock.patch(RUN_FFMPEG, FakeFfmpeg(code=1)), \
                 mock.patch('workers.video_sequence.fail_if_ours', side_effect=flaky), \
-                mock.patch('workers.services.worker_job_writes.time.sleep'):
+                mock.patch('workers.services.lock_retry.time.sleep'):
             assert run_task(key, BOOT) is False
         assert len(calls) == 2
         shot = SequenceShot.objects.get(submission=submission, index=1)

@@ -146,6 +146,7 @@ class TestAssemblerSurvivesParentRefreshError:
             Job.objects.filter(pk=tile.pk).update(
                 status=JobStatus.DONE, output_file=tile.output_file.name,
             )
+        type(frame).objects.filter(pk=frame.pk).update(status=AnimationFrameStatus.ASSEMBLING)
 
         locked = OperationalError('database is locked')
         with patch('workers.parent_dispatch.refresh_tiled_animation', side_effect=locked) as refresh, \

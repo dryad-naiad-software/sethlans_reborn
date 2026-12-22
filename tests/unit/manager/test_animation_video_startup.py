@@ -27,6 +27,7 @@ def _fresh_reset_state(monkeypatch):
 
 @pytest.fixture
 def reset(mocker):
+    mocker.patch('workers.services.assembly_recovery.reset_interrupted_image_assemblies', return_value=0)
     return mocker.patch.object(video_startup, 'reset_interrupted_assemblies', return_value=0)
 
 

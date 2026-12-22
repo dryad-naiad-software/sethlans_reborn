@@ -29,6 +29,7 @@ from rest_framework.response import Response
 from ..models import Job, JobStatus
 from ..parent_status import take_write_lock
 from ..renderers import UnsupportedRendererError, get_strategy
+from ..services.claim_generation import holds_claim
 from ..services.row_locks import lock_own_rows
 from .job_pilot_actions import refuse_pilot_done
 from .stuck_jobs import requeue_or_fail
@@ -77,7 +78,7 @@ def _release_locked(pk, worker, reason):
         take_write_lock(Job.objects.filter(pk=pk))
         job = lock_own_rows(Job.objects).get(pk=pk)
         # Ownership first: a non-owner never learns the job's renderer.
-        if job.status != JobStatus.RENDERING or job.assigned_worker_id != worker.pk:
+        if job.status != JobStatus.RENDERING or not holds_claim(job, worker):
             return None, NOT_RENDERING_HERE
         strategy = _strategy_or_none(job.renderer)
         if strategy is None or not strategy.supports_release():

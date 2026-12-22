@@ -21,13 +21,14 @@ import re
 import io
 from django.utils import timezone
 from django.core.files.base import ContentFile
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from django.db.models import Sum
 from PIL import Image
 from .models import Job, TiledJob, TiledJobStatus, JobStatus, AnimationFrame, AnimationFrameStatus
 from .constants import FORMAT_EXTENSIONS, PILLOW_FORMAT_NAMES, RenderSettings
 from . import tiling
 from .image_utils import generate_thumbnail
+from .parent_status import lock_parent
 from .parent_status_rules import assembly_failure_reason
 
 logger = logging.getLogger(__name__)
@@ -130,6 +131,23 @@ def _save_status(obj, update_fields=None):
         )
 
 
+def _finish(obj, assembling, update_fields):
+    """Save the assembly outcome only if the row is still ``ASSEMBLING``; True when saved (#225).
+
+    A row failed or claimed anew while the tiles were stitched keeps its
+    state, and the image just written is removed again.
+    """
+    with transaction.atomic():
+        current = lock_parent(type(obj), obj.pk)
+        if current is not None and current.status == assembling:
+            _save_status(obj, update_fields)
+            return True
+    logger.warning("%s is no longer assembling; the assembly result was discarded.", obj)
+    if 'output_file' in update_fields:
+        obj.output_file.delete(save=False)
+    return False
+
+
 def _thumbnail_and_cleanup(obj, completed_jobs, label):
     """Generate the thumbnail and delete tile files; failures only logged."""
     try:
@@ -179,9 +197,10 @@ def assemble_animation_frame_image(animation_frame_id):
         logger.error(f"Cannot assemble image: AnimationFrame with ID {animation_frame_id} not found.")
         return
 
+    if frame.status != AnimationFrameStatus.ASSEMBLING:
+        logger.info(f"{frame} is not claimed for assembly; nothing to do.")
+        return
     logger.info(f"Starting image assembly for {frame}.")
-    frame.status = AnimationFrameStatus.ASSEMBLING
-    _save_status(frame, ['status'])
 
     completed_jobs = frame.tile_jobs.filter(status=JobStatus.DONE).order_by('name')
     animation = frame.animation
@@ -199,7 +218,7 @@ def assemble_animation_frame_image(animation_frame_id):
         frame.error_message = assembly_failure_reason('Frame', e)
         # save() (not update()) so handle_animation_frame_completion runs
         # and the parent Animation can move to ERROR (issue #219).
-        _save_status(frame, ['status', 'error_message'])
+        _finish(frame, AnimationFrameStatus.ASSEMBLING, ['status', 'error_message'])
         return
 
     frame.status = AnimationFrameStatus.DONE
@@ -207,8 +226,8 @@ def assemble_animation_frame_image(animation_frame_id):
     frame.render_time_seconds = completed_jobs.aggregate(total=Sum('render_time_seconds'))['total'] or 0
     # Explicit fields (#225): *frame* was read before the stitching, so a
     # full-row save would overwrite edits made in the meantime.
-    _save_status(frame, ['status', 'error_message', 'render_time_seconds', 'output_file'])
-    _thumbnail_and_cleanup(frame, completed_jobs, str(frame))
+    if _finish(frame, AnimationFrameStatus.ASSEMBLING, ['status', 'error_message', 'render_time_seconds', 'output_file']):
+        _thumbnail_and_cleanup(frame, completed_jobs, str(frame))
 
 
 def assemble_tiled_job_image(tiled_job_id):
@@ -225,9 +244,10 @@ def assemble_tiled_job_image(tiled_job_id):
         logger.error(f"Cannot assemble image: TiledJob with ID {tiled_job_id} not found.")
         return
 
+    if tiled_job.status != TiledJobStatus.ASSEMBLING:
+        logger.info(f"TiledJob {tiled_job.id} is not claimed for assembly; nothing to do.")
+        return
     logger.info(f"Starting image assembly for TiledJob '{tiled_job.name}' (ID: {tiled_job.id}).")
-    tiled_job.status = TiledJobStatus.ASSEMBLING
-    _save_status(tiled_job, ['status'])
 
     completed_jobs = tiled_job.jobs.filter(status=JobStatus.DONE).order_by('name')
 
@@ -250,12 +270,12 @@ def assemble_tiled_job_image(tiled_job_id):
         tiled_job.status = TiledJobStatus.ERROR
         tiled_job.error_message = assembly_failure_reason('Tile', e)
         tiled_job.completed_at = timezone.now()
-        _save_status(tiled_job, ['status', 'error_message', 'completed_at'])
+        _finish(tiled_job, TiledJobStatus.ASSEMBLING, ['status', 'error_message', 'completed_at'])
         return
 
     tiled_job.status = TiledJobStatus.DONE
     tiled_job.error_message = ''
     tiled_job.completed_at = timezone.now()
     # Explicit fields (#225): see assemble_animation_frame_image.
-    _save_status(tiled_job, ['status', 'error_message', 'completed_at', 'output_file'])
-    _thumbnail_and_cleanup(tiled_job, completed_jobs, f"TiledJob {tiled_job.id}")
+    if _finish(tiled_job, TiledJobStatus.ASSEMBLING, ['status', 'error_message', 'completed_at', 'output_file']):
+        _thumbnail_and_cleanup(tiled_job, completed_jobs, f"TiledJob {tiled_job.id}")

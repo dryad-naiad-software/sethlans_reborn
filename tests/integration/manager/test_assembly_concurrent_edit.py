@@ -58,6 +58,7 @@ def test_admin_edit_to_tiled_job_during_assembly_survives(
     assert resp.status_code == 201, resp.data
     tiled_job = TiledJob.objects.get(name='AsmEdit001')
     Job.objects.filter(tiled_job=tiled_job).update(status=JobStatus.DONE)
+    TiledJob.objects.filter(pk=tiled_job.pk).update(status=TiledJobStatus.ASSEMBLING)
     _stitch_after(mocker, lambda: TiledJob.objects.filter(pk=tiled_job.pk).update(
         name='AsmEdited1', total_render_time_seconds=42,
     ))
@@ -89,6 +90,7 @@ def test_concurrent_frame_change_during_assembly_survives(
     Job.objects.filter(animation_frame=frame).update(
         status=JobStatus.DONE, render_time_seconds=3,
     )
+    AnimationFrame.objects.filter(pk=frame.pk).update(status=AnimationFrameStatus.ASSEMBLING)
     _stitch_after(mocker, lambda: AnimationFrame.objects.filter(pk=frame.pk).update(
         frame_number=7,
     ))

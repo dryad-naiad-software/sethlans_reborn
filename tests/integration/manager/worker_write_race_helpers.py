@@ -18,6 +18,8 @@ from PIL import Image
 
 from workers.models import Job, JobStatus
 
+from .claim_client import note_claim
+
 JOBS_URL = '/api/jobs/'
 
 
@@ -53,7 +55,7 @@ def claim(worker, worker_client, job_id):
         format='json',
     )
     assert resp.status_code == 200, resp.data
-    return resp
+    return note_claim(worker_client, resp)
 
 
 def create_claimed_job(admin_client, worker, worker_client, asset, name):

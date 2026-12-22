@@ -13,7 +13,8 @@ Every such write now runs inside ``transaction.atomic()`` and:
 
 1. locks the job row only (:func:`lock_own_rows`, safe on PostgreSQL);
 2. re-checks the locked row: a worker write needs the job still RENDERING
-   and still assigned to that worker; a requested status change must be
+   and still assigned to that worker, under the same
+   claim (``claim_generation.py``, #224); a requested status change must be
    valid from the job's *current* status (``VALID_STATUS_TRANSITIONS``);
 3. saves with ``update_fields`` limited to the fields the request sent.
 
@@ -23,7 +24,7 @@ saved row, inside the transaction and after the job lock, which keeps the
 Job -> parent lock order documented in ``parent_status.py``.
 
 The whole transaction is retried on SQLite lock errors (issue #118, see
-:func:`run_with_lock_retry`), but never once it has committed: ``on_commit``
+``lock_retry.py``), but never once it has committed: ``on_commit``
 callbacks (thumbnail generation, assembly) run inside ``Atomic.__exit__``,
 so their errors would otherwise look like a failed write.  See
 :func:`_locked_write`.  Files are written to storage once, before the
@@ -31,16 +32,17 @@ transaction.
 """
 
 import logging
-import time
 
-from django.db import OperationalError, transaction
+from django.db import transaction
 
 from ..models import Job, JobStatus
 from ..serializers.jobs import VALID_STATUS_TRANSITIONS
+from .claim_generation import holds_claim
 from .job_kind_rules import (  # noqa: F401  (the message helpers are re-exported)
     done_only_by_result, never_requeued, pilot_done_message, pilot_requeue_message,
 )
 from .job_retry import fresh_start, record_failure
+from .lock_retry import run_with_lock_retry  # noqa: F401  (re-exported: other writers import it from here)
 from .row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
@@ -62,15 +64,6 @@ WORKER_REPORT_ONLY_FIELDS = frozenset({'failure_kind'})
 
 # The 409 text for a worker write on a job not assigned to it.
 NOT_ASSIGNED_MESSAGE = "Job is no longer assigned to this worker; the update was not applied."
-
-# Issue #118: brief retry on SQLite lock errors that ``busy_timeout``
-# cannot wait on (``SQLITE_LOCKED`` in shared-cache mode, and the
-# ``SQLITE_BUSY_SNAPSHOT`` a deferred transaction hits when it upgrades a
-# stale read to a write).  Each retry doubles the back-off starting at
-# 50 ms; with 6 attempts the worst case is ~3.1 s, well inside the 30 s
-# HTTP window.
-_SAVE_RETRY_ATTEMPTS = 6
-_SAVE_RETRY_BASE_DELAY_S = 0.05
 
 
 class JobWriteConflict(Exception):
@@ -101,48 +94,14 @@ def refuse_pilot_status(job, changes):
         raise JobWriteConflict(pilot_requeue_message(job))
 
 
-def run_with_lock_retry(operation, job_pk):
-    """Run ``operation()`` and retry it on SQLite lock errors.
-
-    ``operation`` must be safe to repeat: it runs a whole
-    ``transaction.atomic()`` block, and a lock error rolls that block back
-    before it is retried.  PostgreSQL and MySQL never raise these errors,
-    so for them this is a single call.
-
-    Returns:
-        Whatever ``operation`` returns.
-
-    Raises:
-        OperationalError: a non-lock error at once, or the last lock error
-            once the retries are used up (DRF maps it to a 500).
-    """
-    delay = _SAVE_RETRY_BASE_DELAY_S
-    last_exc = None
-    for attempt in range(_SAVE_RETRY_ATTEMPTS):
-        try:
-            return operation()
-        except OperationalError as exc:
-            if "locked" not in str(exc).lower():
-                raise
-            last_exc = exc
-            logger.warning(
-                "Job write for job %s hit a SQLite lock on attempt "
-                "%d/%d: %s. Retrying in %.3fs.",
-                job_pk, attempt + 1, _SAVE_RETRY_ATTEMPTS, exc, delay,
-            )
-            time.sleep(delay)
-            delay *= 2
-    raise last_exc
-
-
 def ensure_worker_can_write(job, worker):
-    """Raise :class:`JobWriteConflict` unless ``worker`` still owns ``job``.
+    """Raise :class:`JobWriteConflict` unless ``worker`` still holds this claim of ``job``.
 
     Call on the locked row.  A canceled, requeued, yielded or stuck-job
     reaped job fails here: it is no longer RENDERING, or no longer
     assigned to this worker.
     """
-    if job.assigned_worker_id != worker.pk:
+    if not holds_claim(job, worker):
         raise JobWriteConflict(NOT_ASSIGNED_MESSAGE)
     if job.status != JobStatus.RENDERING:
         raise JobWriteConflict(
@@ -184,7 +143,7 @@ def _locked_write(job_pk, apply, before=None):
         committed = []
         result = []
         try:
-            with transaction.atomic():
+            with transaction.atomic(durable=True):
                 transaction.on_commit(lambda: committed.append(True))
                 if before is not None:
                     before()

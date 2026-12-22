@@ -20,6 +20,8 @@ from .unreal_pilot_helpers import (
     JOBS, claimed_pilot, created_job, pilot_body, pilots, post_result, ready_worker, record_of,
 )
 
+pytestmark = pytest.mark.usefixtures('holds_first_claim')
+
 
 @pytest.fixture
 def asset(db):
@@ -106,7 +108,7 @@ class TestCheckOrder:
         ready_worker(worker)
         created_job(admin_client, asset)
         normal = Job.objects.get(name='Still01')
-        Job.objects.filter(pk=normal.pk).update(status='RENDERING', assigned_worker=worker)
+        Job.objects.filter(pk=normal.pk).update(status='RENDERING', assigned_worker=worker, claim_generation=1)
         resp = post_result(client, normal.pk, pilot_body())
         assert (resp.status_code, resp.data) == (409, {'error': 'Job is not a pilot job.'})
 
@@ -127,7 +129,7 @@ def asset_factory_blender(asset):
         project = Project.objects.create(name='BlendProj', blender_version=version)
         blend = Asset.objects.create(name='BlendAsset', project=project, blend_file=b'BLENDER-v300')
         return Job.objects.create(name='BlendJob', asset=blend, output_file_pattern='//r/b.png',
-                                  status='RENDERING', assigned_worker=worker)
+                                  status='RENDERING', assigned_worker=worker, claim_generation=1)
     return _make
 
 
