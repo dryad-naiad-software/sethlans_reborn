@@ -95,7 +95,7 @@ describe('CreateProjectDialogComponent scene read (SC-FM-1)', () => {
   it('says what Pack Resources leaves out (#438)', () => {
     expect(page()).toContain('File > External Data > Pack Resources');
     expect(page()).toContain('Linked libraries, movies, image and VDB sequences,');
-    expect(page()).toContain('cannot be packed: upload a .zip with the .blend and those files');
+    expect(page()).toContain('go in a .zip with the .blend instead');
     expect(page()).not.toContain('Pack Linked Libraries');
     expect(page()).toContain('File > External Data > Make Paths Relative');
     expect(page()).toContain('Letter case in file names must match.');
