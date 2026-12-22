@@ -65,13 +65,17 @@ class _DebouncedRestarter:
         self._debounce = debounce_seconds
         self._lock = threading.Lock()
         self._timer: Optional[threading.Timer] = None
+        self._generation = 0
 
     def schedule(self) -> None:
         """Note a filesystem event and (re)start the debounce timer."""
         with self._lock:
             if self._timer is not None:
                 self._timer.cancel()
-            self._timer = threading.Timer(self._debounce, self._fire)
+            self._generation += 1
+            self._timer = threading.Timer(
+                self._debounce, self._fire, args=(self._generation,),
+            )
             self._timer.daemon = True
             self._timer.start()
 
@@ -82,8 +86,19 @@ class _DebouncedRestarter:
                 self._timer.cancel()
                 self._timer = None
 
-    def _fire(self) -> None:
+    def _fire(self, generation: int) -> None:
+        """Run the callback unless a newer ``schedule()`` superseded us.
+
+        #585: ``Timer.cancel()`` cannot stop a timer that has already
+        started firing. If ``schedule()`` replaced it meanwhile, the slot
+        holds the newer timer; clearing it here would orphan that timer
+        (an extra restart that ``cancel()`` cannot reach). So a superseded
+        fire returns without touching the slot or calling back; the newer
+        timer will fire.
+        """
         with self._lock:
+            if generation != self._generation or self._timer is None:
+                return
             self._timer = None
         try:
             self._callback()

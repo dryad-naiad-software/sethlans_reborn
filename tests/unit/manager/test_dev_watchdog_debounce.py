@@ -27,9 +27,11 @@ class _FakeTimer:
 
     made: list = []  # replaced per test by the ``fake_timers`` fixture
 
-    def __init__(self, interval, function):
+    def __init__(self, interval, function, args=()):
         self.interval = interval
-        self.function = function
+        # Bind the args so tests can call ``timer.function()`` as the
+        # real Timer would on expiry.
+        self.function = lambda: function(*args)
         self.started = False
         self.cancelled = False
         self.daemon = False
@@ -120,3 +122,60 @@ class TestDebouncedRestarter:
             assert fired == []
         finally:
             restarter.cancel()
+
+
+class TestSupersededFire:
+
+    def _two_timers(self, fake_timers):
+        fired: list[int] = []
+        restarter = dwh._DebouncedRestarter(
+            callback=lambda: fired.append(1), debounce_seconds=DEBOUNCE,
+        )
+        restarter.schedule()
+        restarter.schedule()
+        a, b = fake_timers
+        assert a.cancelled and not b.cancelled
+        return restarter, fired, a, b
+
+    def test_late_fire_of_superseded_timer_keeps_newer_one(self, fake_timers):
+        """#585: a timer already firing when schedule() replaced it must
+        not call back or clear the newer pending timer."""
+        restarter, fired, a, b = self._two_timers(fake_timers)
+
+        a.function()
+
+        assert fired == []
+        assert restarter._generation == 2 and restarter._timer is not None
+
+        b.function()
+
+        assert fired == [1]
+        assert restarter._timer is None
+
+    def test_cancel_still_reaches_newer_timer_after_superseded_fire(
+            self, fake_timers):
+        """#585: after a superseded fire, cancel() still cancels the
+        newer timer (it was not orphaned)."""
+        restarter, fired, a, b = self._two_timers(fake_timers)
+
+        a.function()
+        restarter.cancel()
+
+        assert b.cancelled
+        assert restarter._timer is None
+        assert fired == []
+
+    def test_fire_after_cancel_does_nothing(self, fake_timers):
+        """#585: a fire landing after cancel() (empty slot) returns
+        without calling back."""
+        fired: list[int] = []
+        restarter = dwh._DebouncedRestarter(
+            callback=lambda: fired.append(1), debounce_seconds=DEBOUNCE,
+        )
+        restarter.schedule()
+        restarter.cancel()
+
+        fake_timers[0].function()
+
+        assert fired == []
+        assert restarter._timer is None
