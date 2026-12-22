@@ -12,12 +12,14 @@ import itertools
 import threading
 
 import pytest
+import requests
 
 from sethlans_worker_agent.project_archive.abort import Abort
 from sethlans_worker_agent.project_archive.errors import AbortedError
 from sethlans_worker_agent.scene_cache import fetch
 from sethlans_worker_agent.scene_cache.acquire import acquire
 from sethlans_worker_agent.scene_cache.errors import SceneError
+from tests._fake_http import redirect
 
 from ._world import BLEND, asset, make_scene_cache
 
@@ -25,6 +27,7 @@ from ._world import BLEND, asset, make_scene_cache
 class _Response:
     def __init__(self, status, body, block=None, on_block=None):
         self.status_code, self._body, self._block, self._on_block = status, body, block, on_block
+        self.headers = {}
 
     def iter_content(self, size):
         yield self._body[:1024]
@@ -41,12 +44,19 @@ class _Response:
         return False
 
 
-class _Session:
+class _Session(requests.Session):
+    """A real session whose transport records the request and returns ``response``."""
+
     def __init__(self, response):
+        super().__init__()
+        self.trust_env = False
         self.response, self.requests, self.closed = response, [], threading.Event()
 
-    def get(self, url, **kwargs):
-        self.requests.append((url, kwargs))
+    def get_adapter(self, url):
+        return self
+
+    def send(self, request, **kwargs):
+        self.requests.append((request.url, kwargs))
         return self.response
 
     def close(self):
@@ -87,8 +97,18 @@ def test_failures_give_their_message_and_leave_nothing(tmp_path, status, body, m
 
     assert str(error) == message
     url, kwargs = session.requests[0]
-    assert url.endswith('/api/assets/7/scene/') and kwargs['allow_redirects'] is False
+    assert url.endswith('/api/assets/7/scene/')
     assert kwargs['stream'] is True and kwargs['timeout'] == (fetch.CONNECT_TIMEOUT, 5.0)
+    _settled(sc, session)
+
+
+def test_a_redirect_is_refused_with_its_body_unread(tmp_path):
+    """#590: no redirect is followed and the 3xx body is never read."""
+    response = redirect('https://manager.invalid/scene', 'https://elsewhere.invalid/x')
+    sc, session, error = _run(tmp_path, response)
+
+    assert str(error) == "Scene download failed: HTTP 302"
+    assert response.raw.reads == 0 and len(session.requests) == 1
     _settled(sc, session)
 
 
