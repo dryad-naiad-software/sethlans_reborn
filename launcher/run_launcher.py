@@ -57,8 +57,8 @@ from launcher import loop_decisions as ld  # noqa: E402
 from launcher.launcher_args import parse_args  # noqa: E402
 from launcher.loop_context import LoopContext  # noqa: E402
 from launcher.paths import get_data_dir  # noqa: E402
-from launcher.single_instance import acquire_single_instance_lock, release_lock  # noqa: E402
-from shared.settings_file_io import ensure_owner_only_dir  # noqa: E402
+from launcher.single_instance import LockFileError, acquire_single_instance_lock, release_lock  # noqa: E402
+from shared.settings_file_io import SettingsPermissionError, ensure_owner_only_dir  # noqa: E402
 from shared.version import get_version  # noqa: E402
 
 __version__ = get_version()
@@ -209,7 +209,11 @@ def _dispatch(args, setup_env) -> int:
         return remove_data.run(args.remove_data_result)
     if args.setup_file is not None:
         return _unattended(args, setup_env)
-    data_dir = _take_lock()
+    try:
+        data_dir = _take_lock()
+    except (LockFileError, SettingsPermissionError) as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 1
     if data_dir is None:
         return _already_running(args)
     if args.reset_setup:

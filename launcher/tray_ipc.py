@@ -27,8 +27,6 @@ FR-20f / FR-20g:
 * ``not_before``: the loop drops reset and restart requests made before
   it entered the state that reads them (a Reset clicked during SETUP or
   STARTING does not fire later).
-* Optional Windows ACL tightening when ``pywin32`` is available
-  (re-exported from ``shared.file_acls`` for backward compat).
 
 Stdlib only.
 """
@@ -44,9 +42,6 @@ import secrets
 from pathlib import Path
 from typing import Optional
 
-# Re-exported for backward compatibility with code that imported the
-# helper from this module before it moved to ``shared.file_acls``.
-from shared.file_acls import tighten_acls_windows  # noqa: F401
 from shared.launcher_names import (MARKER_LOGIN_START, MARKER_QUIT, MARKER_RESET, MARKER_RESTART,
                                    MARKER_RESTART_WORKER)
 from shared.settings_file_io import read_limited
