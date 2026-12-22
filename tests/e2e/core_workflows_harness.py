@@ -128,6 +128,7 @@ class CoreWorkflowsHarness:
         if cls.seed_worker:
             cls.worker_data = accept_seeded_worker(
                 cls.session, cls.base_url, cls.worker_data_dir, cls.worker_env, cls.db_path,
+                worker_proc=cls.worker_proc,
             )
             cls.seeded_worker_id = cls.worker_data["id"]
 

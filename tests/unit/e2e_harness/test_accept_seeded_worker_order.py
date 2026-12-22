@@ -47,15 +47,18 @@ class _Session:
         return _Answer(dict(ROW, approval="accepted", disabled=action == "disable"))
 
 
-def _run(monkeypatch, wait_blender):
+def _run(monkeypatch, wait_blender, worker_proc=None, readers=None):
     calls = []
+    readers = [] if readers is None else readers
     monkeypatch.setattr(enrollment_helpers, "resolve_worker_config_path", lambda d: d)
     monkeypatch.setattr(enrollment_helpers, "wait_for_worker_config", lambda p, timeout: {"worker_uuid": "u-1"})
-    monkeypatch.setattr(benchmark_seed, "wait_for_reported_blender", lambda s, url, uuid: calls.append("wait_blender"))
+    monkeypatch.setattr(benchmark_seed, "wait_for_reported_blender",
+                        lambda s, url, uuid, read_output: calls.append("wait_blender") or readers.append(read_output))
     monkeypatch.setattr(benchmark_seed, "live_devices", lambda env: calls.append("live_devices") or [])
     monkeypatch.setattr(benchmark_seed, "wait_for_worker_signature", lambda db, wid, devs: calls.append("wait_sig"))
     monkeypatch.setattr(benchmark_seed, "seed_benchmarks", lambda db, wid, devices: calls.append("seed"))
-    row = worker_process.accept_seeded_worker(_Session(calls), "https://m", "dir", {}, "db", wait_blender=wait_blender)
+    row = worker_process.accept_seeded_worker(_Session(calls), "https://m", "dir", {}, "db", wait_blender=wait_blender,
+                                              worker_proc=worker_proc)
     return calls, row
 
 
@@ -95,3 +98,15 @@ def test_signature_wait_returns_when_the_worker_stores_the_child_signature(tmp_p
 def test_without_blender_wait_the_seed_comes_before_accept(monkeypatch):
     calls, _row = _run(monkeypatch, wait_blender=False)
     assert calls == ["live_devices", "seed", "accept"]
+
+
+@pytest.mark.parametrize("worker_proc", [object(), None], ids=["with_process", "without"])
+def test_the_blender_wait_reads_the_given_workers_log(monkeypatch, worker_proc):
+    """#227: with a worker process the wait gets its log reader; without one, none."""
+    monkeypatch.setattr(worker_process, "peek_log_files", lambda proc: ("out", "err") if proc is worker_proc else None)
+    readers = []
+    _run(monkeypatch, wait_blender=True, worker_proc=worker_proc, readers=readers)
+    if worker_proc is None:
+        assert readers == [None]
+    else:
+        assert readers[0]() == "out\nerr"
