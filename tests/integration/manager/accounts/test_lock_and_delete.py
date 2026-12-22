@@ -75,10 +75,12 @@ def test_an_acting_admin_demoted_meanwhile_is_403_and_nothing_moves():
 
 def lock_waiters():
     """How many sessions wait for a row lock now; ``None`` where the database cannot tell."""
-    # information_schema.INNODB_TRX exists on MySQL 8 and on MariaDB (which has no performance_schema.data_lock_waits)
+    # MySQL: performance_schema.data_lock_waits is not cached. MariaDB has none, and its INNODB_TRX is a cache
+    # that refreshes only after 100 ms without reads (see the ``step`` of wait_until).
+    mysql = ("SELECT count(*) FROM performance_schema.data_lock_waits" if not getattr(connection, 'mysql_is_mariadb', False)
+             else "SELECT count(*) FROM information_schema.INNODB_TRX WHERE trx_state = 'LOCK WAIT'")
     query = {'postgresql': "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock'",
-             'mysql': "SELECT count(*) FROM information_schema.INNODB_TRX WHERE trx_state = 'LOCK WAIT'"
-             }.get(connection.vendor)
+             'mysql': mysql}.get(connection.vendor)
     if query is None:
         return None
     try:
@@ -89,14 +91,14 @@ def lock_waiters():
         return None
 
 
-def wait_until(condition, seconds=10):
-    """Poll to a deadline (no fixed sleep)."""
+def wait_until(condition, seconds=10, step=0.02):
+    """Poll every ``step`` seconds to a deadline (no fixed sleep)."""
     deadline = time.monotonic() + seconds
     pause = threading.Event()
     while not condition():
         if time.monotonic() > deadline:
             return False
-        pause.wait(0.02)
+        pause.wait(step)
     return True
 
 
@@ -139,7 +141,8 @@ def test_a_delete_waits_for_a_demotion_and_then_is_403():
         assert locked.wait(10)
         second.start()
         if lock_waiters() is not None:  # where the database shows lock waits, prove the delete waits on them
-            assert wait_until(lambda: lock_waiters() >= 1), "the delete never waited for the demotion's locks"
+            # step 0.25: the InnoDB information_schema cache refreshes only after 100 ms without reads
+            assert wait_until(lambda: lock_waiters() >= 1, step=0.25), "the delete never waited for the demotion's locks"
     finally:
         release.set()
         first.join(20)
