@@ -16,6 +16,7 @@ one place:
 outside the scene's own folder; ``scene_check_error(asset)`` is the
 refusal text for a job on ``asset``, or ``None``.
 """
+from . import roles
 from .constants_scene import SceneStatus
 
 MAX_SHOWN = 3
@@ -27,21 +28,24 @@ _PATH_SHOWN = 120
 def scene_checks_apply(request) -> bool:
     """Whether the scene of this request's job is checked (UR-SC-3).
 
-    ``False`` for an admin (``is_staff``; a worker is never staff, so a
-    worker's request is checked) and for a call with no request (code, not
-    a person); ``True`` for everyone else.
+    ``False`` for an admin (``roles.is_admin``) and for a call with no
+    request (code, not a person); ``True`` for everyone else, a worker's
+    request included (a worker is never an admin).
     """
     user = getattr(request, 'user', None)
-    return user is not None and not getattr(user, 'is_staff', False)
+    return user is not None and not roles.is_admin(user)
 
 
 def job_needs_scene_guard(job) -> bool:
     """Whether the worker runs its scene guard for ``job`` (UR-SC-4).
 
-    ``False`` for now: a job has no owner yet. The accounts work makes this
-    ``True`` for a job whose project owner is not an admin.
+    ``True`` unless the owner of the job's project is an admin
+    (``roles.is_admin``); a project with no owner is guarded too. Every job
+    kind (plain, animation frame, tile, Unreal) is a ``Job``, so the owner is
+    ``job.asset.project.owner``; the poll's queryset selects it.
     """
-    return False
+    owner = job.asset.project.owner
+    return not (owner is not None and roles.is_admin(owner))
 
 
 def scene_outside_paths(asset) -> list | None:

@@ -2,12 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Jobs from people the scene checks apply to (UR-SC-3).
+Jobs from people the scene checks apply to (UR-SC-3, UR-SC-4).
 
-No role exists on this branch, so the tests turn ``scene_checks_apply`` on for the admin client and check
-what a Job, TiledJob and Animation then refuse. The real rule (admins are not checked) is in
-``tests/unit/manager/test_scene_checks.py``; here an unchecked admin still creates every job, and a poll
-answer carries ``scene_guard`` (false: nothing owns a project yet).
+People cannot create jobs yet (job creation is admin-only), so the tests turn ``scene_checks_apply`` on for
+the admin client and check what a Job, TiledJob and Animation then refuse. The real rule (``roles.is_admin``)
+is in ``tests/unit/manager/test_scene_checks.py``; here an unchecked admin still creates every job, and a
+poll answer's ``scene_guard`` is in ``test_scene_guard_poll.py``.
 """
 import pytest
 
@@ -74,9 +74,3 @@ def test_a_ready_scene_with_no_outside_file_is_accepted(admin_client, project, c
 def test_an_unchecked_admin_is_not_refused(admin_client, project, kind):
     """UR-SC-3: with the real rule an admin's job is made whatever the scene names."""
     assert post(admin_client, kind, scene_asset(project, info=_info('C:\\art\\tex.png'))).status_code == 201
-
-
-def test_a_job_carries_scene_guard_false(admin_client, project):
-    """UR-SC-4: the job's answer (the poll and claim payload) says the worker's guard is off for now."""
-    resp = post(admin_client, 'job', scene_asset(project, info=_info()))
-    assert resp.status_code == 201 and resp.data['scene_guard'] is False
