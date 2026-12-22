@@ -27,7 +27,9 @@ deletion. It kills:
 Any other zenserver is never swept, and the name rule is not widened to
 ``crashpad_handler``/``UnrealTraceServer`` (other applications use those
 images; the ledger covers the job's own). ``AccessDenied`` and
-``NoSuchProcess`` are tolerated. UE editor roots are killed first (so they
+``NoSuchProcess`` are tolerated (a target that is gone, or whose PID now
+belongs to another process, is no survivor). Processes are enumerated afresh
+each time (``fresh_processes``, issue #405). UE editor roots are killed first (so they
 cannot relaunch workers), then the rest; the processes are re-enumerated
 once afterwards. ``SweepResult.survivors`` lists what did not die.
 
@@ -51,7 +53,7 @@ import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, Optional, Pattern, Tuple
+from typing import Callable, Dict, Iterable, Iterator, List, Optional, Pattern, Tuple
 
 import psutil
 
@@ -162,6 +164,20 @@ def _ledger_match(entry: dict, process_factory: Callable, trusted_roots: List[st
         return None
 
 
+def fresh_processes() -> Iterator:
+    """A new ``psutil.Process`` for every running PID (issue #405).
+
+    Not ``psutil.process_iter()``: it caches one instance per PID for the life of the worker. When a PID is
+    reused between two of its calls, the cached instance still carries the earlier process's image path and
+    name (a ``conhost.exe``, say) and ``kill()`` refuses it, so an orphan is missed.
+    """
+    for pid in psutil.pids():
+        try:
+            yield psutil.Process(pid)
+        except (psutil.Error, OSError):
+            continue
+
+
 class _Sweep:
 
     def __init__(self, cache_dir, engine_roots, worker_sid: Optional[str]):
@@ -199,17 +215,18 @@ class _Sweep:
 
     def kill(self, targets: Dict[int, object]) -> Tuple[List[Tuple[int, str]], List]:
         procs = sorted(targets.values(), key=lambda p: (0 if _name(p) in UE_ROOT_IMAGES else 1, p.pid))
-        killed = []
+        killed, waiting = [], []
         for proc in procs:
             try:
                 exe = proc.exe() or proc.name()
                 proc.kill()
                 killed.append((proc.pid, exe))
             except psutil.NoSuchProcess:
-                continue
+                continue  # gone or PID reused: waiting on the PID would wait on another process
             except (psutil.Error, OSError):
                 self.errors += 1
-        _gone, alive = psutil.wait_procs(procs, timeout=KILL_WAIT_SECONDS) if procs else ([], [])
+            waiting.append(proc)
+        _gone, alive = psutil.wait_procs(waiting, timeout=KILL_WAIT_SECONDS) if waiting else ([], [])
         return killed, list(alive)
 
 
@@ -232,7 +249,7 @@ def _describe(procs: Iterable) -> Survivors:
 
 
 def sweep(cache_dir, engine_roots: Iterable, worker_sid: Optional[str] = None,
-          process_iter: Callable = psutil.process_iter, process_factory: Callable = psutil.Process) -> SweepResult:
+          process_iter: Callable = fresh_processes, process_factory: Callable = psutil.Process) -> SweepResult:
     """FR-UE-23: kill orphaned farm UE processes. Never raises."""
     state = _Sweep(cache_dir, list(engine_roots), worker_sid)
     for entry in read_ledgers(cache_dir):
@@ -244,7 +261,7 @@ def sweep(cache_dir, engine_roots: Iterable, worker_sid: Optional[str] = None,
     first, state.targets = state.targets, {}
     killed, alive = state.kill(first)
     for proc in _running(process_iter, state):  # one re-enumeration: anything relaunched meanwhile
-        if proc.pid not in first:
+        if proc.pid not in first or proc != first[proc.pid]:  # != : another process on a freed PID (#405)
             state.consider_running(proc)
     if state.targets:
         late_killed, late_alive = state.kill(state.targets)
