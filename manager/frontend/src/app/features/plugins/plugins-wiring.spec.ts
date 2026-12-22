@@ -22,7 +22,7 @@ describe('Plugins routes and nav (BA-WEB-1, BA-WEB-5, UP-WEB-1, UP-WEB-2)', () =
     TestBed.configureTestingModule({
       providers: [
         provideRouter(routes), provideHttpClient(), provideHttpClientTesting(),
-        { provide: AuthService, useValue: { isAuthenticated$: new BehaviorSubject(true), user: null } },
+        { provide: AuthService, useValue: { isAuthenticated$: new BehaviorSubject(true), user: { username: 'ana', is_admin: true, may_send_unreal: false, must_change_password: false } } },
       ],
     });
     http = TestBed.inject(HttpTestingController);

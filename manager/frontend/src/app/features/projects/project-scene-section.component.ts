@@ -8,7 +8,6 @@ import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { Observable } from 'rxjs';
 import { Asset, AssetService } from '../../core/services/asset.service';
-import { AuthService } from '../../core/services/auth.service';
 import { SceneReadPanelComponent, sceneCallErrorText } from './scene-read-panel.component';
 
 const STATUS_TEXT: Record<string, string> = {
@@ -32,7 +31,7 @@ const STATUS_TEXT: Record<string, string> = {
         <mat-panel-title>Scene: {{ asset().file_name || asset().name }}</mat-panel-title>
         <mat-panel-description>{{ statusText() }}</mat-panel-description>
       </mat-expansion-panel-header>
-      <app-scene-read-panel [asset]="asset()" [busy]="busy()" [canAct]="canAct"
+      <app-scene-read-panel [asset]="asset()" [busy]="busy()"
         [blenderSeries]="blenderSeries()"
         (chooseBlend)="chooseBlend($event)" (readAgain)="readAgain()" />
       @if (busy()) {
@@ -58,8 +57,6 @@ export class ProjectSceneSectionComponent {
   readonly stale = output<void>();
 
   readonly busy = signal(false);
-  /** choose-blend and read-scene are admin-only (`IsAdmin`). */
-  readonly canAct = inject(AuthService).user?.is_staff ?? false;
 
   statusText(): string {
     return STATUS_TEXT[this.asset().scene_status] ?? '';

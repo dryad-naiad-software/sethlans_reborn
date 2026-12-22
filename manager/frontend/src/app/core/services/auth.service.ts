@@ -2,14 +2,25 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Injectable, inject } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { BehaviorSubject, Observable, tap, map } from 'rxjs';
+import { BehaviorSubject, Observable, finalize, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 export interface UserInfo {
   username: string;
-  is_staff: boolean;
+  /** The role: an active admin that is not a worker agent. */
+  is_admin: boolean;
+  may_send_unreal: boolean;
+  /** True until the own-password change; every other API route is refused meanwhile. */
+  must_change_password: boolean;
+}
+
+/** The 400 field errors of `POST auth/password/`, or a coded refusal's `detail`. */
+export interface PasswordError {
+  detail?: string;
+  current_password?: string[];
+  new_password?: string[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -19,10 +30,15 @@ export class AuthService {
 
   readonly isAuthenticated$ = new BehaviorSubject<boolean>(false);
 
-  private currentUser: UserInfo | null = null;
+  private reloading = false;
+  private readonly currentUser = signal<UserInfo | null>(null);
 
+  /**
+   * The signed-in user. Reading it inside a template, `computed` or `effect`
+   * follows later changes (a reload of `auth/user/` after a refusal).
+   */
   get user(): UserInfo | null {
-    return this.currentUser;
+    return this.currentUser();
   }
 
   fetchCsrfToken(): Observable<unknown> {
@@ -34,7 +50,7 @@ export class AuthService {
       .post<UserInfo>(`${this.authUrl}/login/`, { username, password })
       .pipe(
         tap((user) => {
-          this.currentUser = user;
+          this.currentUser.set(user);
           this.isAuthenticated$.next(true);
         })
       );
@@ -43,7 +59,7 @@ export class AuthService {
   logout(): Observable<void> {
     return this.http.post<void>(`${this.authUrl}/logout/`, {}).pipe(
       tap(() => {
-        this.currentUser = null;
+        this.currentUser.set(null);
         this.isAuthenticated$.next(false);
       })
     );
@@ -52,14 +68,33 @@ export class AuthService {
   getCurrentUser(): Observable<UserInfo> {
     return this.http.get<UserInfo>(`${this.authUrl}/user/`).pipe(
       tap((user) => {
-        this.currentUser = user;
+        this.currentUser.set(user);
         this.isAuthenticated$.next(true);
       })
     );
   }
 
+  /** Reload `auth/user/` in the background; calls made while one runs share it. */
+  reloadUser(): void {
+    if (this.reloading) {
+      return;
+    }
+    this.reloading = true;
+    this.getCurrentUser()
+      .pipe(finalize(() => { this.reloading = false; }))
+      .subscribe({ error: () => undefined });
+  }
+
+  /** Change the own password (204; the session stays). Reload the user afterwards. */
+  changePassword(currentPassword: string, newPassword: string): Observable<void> {
+    return this.http.post<void>(`${this.authUrl}/password/`, {
+      current_password: currentPassword,
+      new_password: newPassword,
+    });
+  }
+
   setUnauthenticated(): void {
-    this.currentUser = null;
+    this.currentUser.set(null);
     this.isAuthenticated$.next(false);
   }
 }

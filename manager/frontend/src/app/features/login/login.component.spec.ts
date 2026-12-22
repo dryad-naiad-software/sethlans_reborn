@@ -10,7 +10,8 @@ import {
   convertToParamMap,
   provideRouter,
 } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { LoginComponent } from './login.component';
 import { AuthService } from '../../core/services/auth.service';
 
@@ -30,7 +31,7 @@ describe('LoginComponent: where a successful login goes (#450)', () => {
         },
         {
           provide: AuthService,
-          useValue: { login: () => of({ username: 'admin', is_staff: true }) },
+          useValue: { login: () => of({ username: 'admin', is_admin: true }) },
         },
       ],
     });
@@ -71,4 +72,31 @@ describe('LoginComponent: where a successful login goes (#450)', () => {
       expect(loginWith({ returnUrl })).toBe('/');
     });
   }
+});
+
+describe('LoginComponent: a refused sign-in (UR-WEB-3, UR-WEB-7)', () => {
+  it('UR-WEB-7: shows the detail of waiting_for_approval as a plain message', () => {
+    TestBed.configureTestingModule({
+      imports: [LoginComponent],
+      providers: [
+        provideRouter([]),
+        { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+        {
+          provide: AuthService,
+          useValue: {
+            login: () => throwError(() => new HttpErrorResponse({
+              status: 403,
+              error: { code: 'waiting_for_approval', detail: 'Your account is waiting for an administrator to approve it.' },
+            })),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(LoginComponent);
+    fixture.componentInstance.form.setValue({ username: 'new', password: 'secret' });
+    fixture.componentInstance.onLogin();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.error-message').textContent)
+      .toContain('waiting for an administrator to approve it');
+  });
 });

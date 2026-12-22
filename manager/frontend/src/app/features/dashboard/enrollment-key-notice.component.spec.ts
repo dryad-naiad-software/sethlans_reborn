@@ -14,7 +14,7 @@ import {
 import { EnrollmentKeyNoticeComponent } from './enrollment-key-notice.component';
 
 const KEY = 'ABCD-EFGH-JKMN-PQRS';
-const ADMIN: UserInfo = { username: 'admin', is_staff: true };
+const ADMIN: UserInfo = { username: 'admin', is_admin: true, may_send_unreal: true, must_change_password: false };
 
 describe('EnrollmentKeyNoticeComponent', () => {
   let fixture: ComponentFixture<EnrollmentKeyNoticeComponent>;
@@ -57,7 +57,7 @@ describe('EnrollmentKeyNoticeComponent', () => {
 
   /** FR-WZ-9: only admins ask (the endpoint is admin only). */
   const users: [string, UserInfo | null, number][] = [
-    ['no user', null, 0], ['a non-admin', { username: 'u', is_staff: false }, 0], ['an admin', ADMIN, 1],
+    ['no user', null, 0], ['a non-admin', { username: 'u', is_admin: false, may_send_unreal: false, must_change_password: false }, 0], ['an admin', ADMIN, 1],
   ];
   for (const [why, user, calls] of users) {
     it(`asks for the notice ${calls} time(s) for ${why}`, () => {

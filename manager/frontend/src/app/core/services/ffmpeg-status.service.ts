@@ -22,7 +22,7 @@ export interface FFmpegDetails {
 /**
  * Discriminated-union DTO for `GET /api/ffmpeg-status/`.
  *
- * The `ffmpeg` block is present on the admin payload (when `request.user.is_staff`)
+ * The `ffmpeg` block is present on the admin payload (for an admin)
  * and absent on the regular payload. Components branch via `if (status.ffmpeg)`.
  */
 export interface FFmpegStatusResponse {

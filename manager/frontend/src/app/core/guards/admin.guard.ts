@@ -9,11 +9,11 @@ import { AuthService } from '../services/auth.service';
 import { loginUrlTree } from '../services/login-redirect.util';
 
 /**
- * Admin guard — allows route access only to authenticated users with `is_staff === true`.
+ * Admin guard — allows route access only to authenticated users with `is_admin === true`.
  *
  * Behavior:
- *   - If `authService.user?.is_staff` is true, allow.
- *   - If a user is loaded but not staff, redirect to `/`.
+ *   - If `authService.user?.is_admin` is true, allow.
+ *   - If a user is loaded but not an admin, redirect to `/`.
  *   - If no user is loaded yet, attempt `getCurrentUser()` and recheck.
  *   - On auth failure (401), redirect to `/login` with the requested page as
  *     `?returnUrl=` (mirroring `authGuard`, #450).
@@ -24,7 +24,7 @@ export const adminGuard: CanActivateFn = (_route, state) => {
 
   const currentUser = authService.user;
   if (currentUser) {
-    if (currentUser.is_staff) {
+    if (currentUser.is_admin) {
       return true;
     }
     router.navigate(['/']);
@@ -33,7 +33,7 @@ export const adminGuard: CanActivateFn = (_route, state) => {
 
   return authService.getCurrentUser().pipe(
     map(user => {
-      if (user.is_staff) {
+      if (user.is_admin) {
         return true;
       }
       router.navigate(['/']);

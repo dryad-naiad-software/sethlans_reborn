@@ -4,7 +4,7 @@
 
 import { Routes } from '@angular/router';
 import { adminGuard } from './core/guards/admin.guard';
-import { authGuard } from './core/guards/auth.guard';
+import { authChildGuard, authGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
   {
@@ -19,6 +19,7 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./layout/layout.component').then(m => m.LayoutComponent),
     canActivate: [authGuard],
+    canActivateChild: [authChildGuard],
     children: [
       {
         path: '',
@@ -40,6 +41,7 @@ export const routes: Routes = [
       },
       {
         path: 'workers',
+        canActivate: [adminGuard],
         loadComponent: () =>
           import('./features/workers/worker-list.component')
             .then(m => m.WorkerListComponent),
@@ -47,9 +49,17 @@ export const routes: Routes = [
       {
         // An alert's link names the worker; the page lists all workers.
         path: 'workers/:uuid',
+        canActivate: [adminGuard],
         loadComponent: () =>
           import('./features/workers/worker-list.component')
             .then(m => m.WorkerListComponent),
+      },
+      {
+        // Own password and own connected computers (UR-WEB-4).
+        path: 'account',
+        loadComponent: () =>
+          import('./features/account/account-page.component')
+            .then(m => m.AccountPageComponent),
       },
       {
         path: 'plugins',
@@ -75,6 +85,7 @@ export const routes: Routes = [
       },
       {
         path: 'settings',
+        canActivate: [adminGuard],
         loadComponent: () =>
           import('./features/settings/settings.component')
             .then(m => m.SettingsComponent),

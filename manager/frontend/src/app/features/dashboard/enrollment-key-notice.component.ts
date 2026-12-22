@@ -60,7 +60,7 @@ export class EnrollmentKeyNoticeComponent implements OnInit, OnDestroy {
   dismissing = false;
 
   ngOnInit(): void {
-    if (!this.auth.user?.is_staff) {
+    if (!this.auth.user?.is_admin) {
       return;
     }
     this.subscription = this.notices.get().subscribe({

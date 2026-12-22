@@ -9,9 +9,7 @@ import { MatExpansionPanel } from '@angular/material/expansion';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Subject, throwError } from 'rxjs';
 import { ProjectSceneSectionComponent } from './project-scene-section.component';
-import { ADMIN_ONLY_NOTE } from './scene-read-panel.component';
 import { Asset, AssetService } from '../../core/services/asset.service';
-import { AuthService } from '../../core/services/auth.service';
 import { Project } from '../../core/services/project.service';
 import { blenderAssetFixture } from '../../core/services/asset.fixtures';
 import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
@@ -23,7 +21,7 @@ const READY = blenderAssetFixture(PROJECT, { id: 4, scene_status: 'ready', scene
 
 /**
  * Blender scenes SC-FM-1 on the project page:
- * choose, read again and the summary at any time; buttons for admins only.
+ * choose, read again and the summary at any time, for any person.
  */
 describe('ProjectSceneSectionComponent', () => {
   let fixture: ComponentFixture<ProjectSceneSectionComponent>;
@@ -32,13 +30,12 @@ describe('ProjectSceneSectionComponent', () => {
   let changed: jasmine.Spy;
   let stale: jasmine.Spy;
 
-  async function setup(asset: Asset, user: { is_staff: boolean } | null = { is_staff: true }): Promise<void> {
+  async function setup(asset: Asset): Promise<void> {
     assetService = jasmine.createSpyObj<AssetService>('AssetService', ['chooseBlend', 'readScene']);
     await TestBed.configureTestingModule({
       imports: [ProjectSceneSectionComponent, NoopAnimationsModule],
       providers: [
         { provide: AssetService, useValue: assetService },
-        { provide: AuthService, useValue: { user } },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(ProjectSceneSectionComponent);
@@ -67,16 +64,10 @@ describe('ProjectSceneSectionComponent', () => {
     });
   }
 
-  const users: [string, { is_staff: boolean } | null, boolean][] = [
-    ['an admin', { is_staff: true }, true], ['a non-admin', { is_staff: false }, false], ['no user', null, false],
-  ];
-  for (const [label, user, canAct] of users) {
-    it(`${canAct ? 'gives' : 'does not give'} ${label} the buttons`, async () => {
-      await setup(FAILED, user);
-      expect(page().includes('Read again')).toBe(canAct);
-      expect(page().includes(ADMIN_ONLY_NOTE)).toBe(!canAct);
-    });
-  }
+  it('UR-WEB-1: shows the Read again button with no role check', async () => {
+    await setup(FAILED);
+    expect(page()).toContain('Read again');
+  });
 
   it('sends choose-blend and passes the refreshed asset on', async () => {
     await setup(CHOOSE);

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, OnDestroy, computed, effect, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -23,7 +23,7 @@ export function safeLink(link: string): string {
   standalone: true,
   imports: [DatePipe, RouterLink, MatButtonModule, MatIconModule, MatMenuModule],
   template: `
-    @if (isAdmin) {
+    @if (isAdmin()) {
       <button mat-icon-button type="button" class="bell-btn" [matMenuTriggerFor]="menu"
               (menuOpened)="load()" [attr.aria-label]="'Notifications, ' + notifications.unread() + ' unread'">
         <mat-icon>notifications</mat-icon>
@@ -68,9 +68,11 @@ export function safeLink(link: string): string {
     .no-alerts { display: block; padding: 8px 16px; }
   `],
 })
-export class NotificationBellComponent implements OnInit, OnDestroy {
+export class NotificationBellComponent implements OnDestroy {
   readonly notifications = inject(NotificationService);
-  readonly isAdmin = inject(AuthService).user?.is_staff ?? false;
+  private readonly auth = inject(AuthService);
+  /** Follows the user live: a role change shows or hides the bell. */
+  readonly isAdmin = computed(() => this.auth.user?.is_admin ?? false);
   private readonly snackBar = inject(MatSnackBar);
   items: AdminNotification[] = [];
 
@@ -78,8 +80,11 @@ export class NotificationBellComponent implements OnInit, OnDestroy {
     this.snackBar.open(`Could not ${what}; try again.`, 'Dismiss', { duration: 5000 });
   }
 
-  ngOnInit(): void {
-    if (this.isAdmin) this.notifications.start();
+  constructor() {
+    effect(() => {
+      if (this.isAdmin()) this.notifications.start();
+      else this.notifications.stop();
+    });
   }
 
   ngOnDestroy(): void { this.notifications.stop(); }

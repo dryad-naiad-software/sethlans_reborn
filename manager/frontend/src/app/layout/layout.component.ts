@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, inject } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { AsyncPipe } from '@angular/common';
 import { RouterOutlet, RouterLink, RouterLinkActive, Router } from '@angular/router';
 import { MatToolbarModule } from '@angular/material/toolbar';
@@ -36,7 +36,10 @@ import { AuthService } from '../core/services/auth.service';
       <span>Sethlans Manager</span>
       <span class="toolbar-spacer"></span>
       @if (authService.isAuthenticated$ | async) {
-        <app-notification-bell />
+        @if (!mustChange()) {
+          <app-notification-bell />
+        }
+        <a mat-button routerLink="/account" class="account-link">{{ authService.user?.username }}</a>
         <button mat-icon-button (click)="onLogout()" aria-label="Logout">
           <mat-icon>logout</mat-icon>
         </button>
@@ -46,27 +49,33 @@ import { AuthService } from '../core/services/auth.service';
     <mat-sidenav-container class="sidenav-container">
       <mat-sidenav #sidenav mode="side" opened class="sidenav">
         <mat-nav-list>
-          <a mat-list-item routerLink="/" routerLinkActive="active"
-             [routerLinkActiveOptions]="{exact: true}">
-            <mat-icon matListItemIcon>dashboard</mat-icon>
-            <span matListItemTitle>Dashboard</span>
-          </a>
-          <a mat-list-item routerLink="/projects" routerLinkActive="active">
-            <mat-icon matListItemIcon>folder</mat-icon>
-            <span matListItemTitle>Projects</span>
-          </a>
-          <a mat-list-item routerLink="/workers" routerLinkActive="active">
-            <mat-icon matListItemIcon>computer</mat-icon>
-            <span matListItemTitle>Workers</span>
-          </a>
-          <a mat-list-item routerLink="/plugins" routerLinkActive="active">
-            <mat-icon matListItemIcon>extension</mat-icon>
-            <span matListItemTitle>Plugins</span>
-          </a>
-          <a mat-list-item routerLink="/settings" routerLinkActive="active">
-            <mat-icon matListItemIcon>settings</mat-icon>
-            <span matListItemTitle>Settings</span>
-          </a>
+          @if (!mustChange()) {
+            <a mat-list-item routerLink="/" routerLinkActive="active"
+               [routerLinkActiveOptions]="{exact: true}">
+              <mat-icon matListItemIcon>dashboard</mat-icon>
+              <span matListItemTitle>Dashboard</span>
+            </a>
+            <a mat-list-item routerLink="/projects" routerLinkActive="active">
+              <mat-icon matListItemIcon>folder</mat-icon>
+              <span matListItemTitle>Projects</span>
+            </a>
+            @if (isAdmin()) {
+              <a mat-list-item routerLink="/workers" routerLinkActive="active">
+                <mat-icon matListItemIcon>computer</mat-icon>
+                <span matListItemTitle>Workers</span>
+              </a>
+            }
+            <a mat-list-item routerLink="/plugins" routerLinkActive="active">
+              <mat-icon matListItemIcon>extension</mat-icon>
+              <span matListItemTitle>Plugins</span>
+            </a>
+            @if (isAdmin()) {
+              <a mat-list-item routerLink="/settings" routerLinkActive="active">
+                <mat-icon matListItemIcon>settings</mat-icon>
+                <span matListItemTitle>Settings</span>
+              </a>
+            }
+          }
         </mat-nav-list>
       </mat-sidenav>
 
@@ -96,6 +105,10 @@ import { AuthService } from '../core/services/auth.service';
 export class LayoutComponent {
   readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+
+  /** Both follow the user live (a reload of `auth/user/` after a refusal). */
+  readonly isAdmin = computed(() => this.authService.user?.is_admin ?? false);
+  readonly mustChange = computed(() => this.authService.user?.must_change_password ?? false);
 
   onLogout(): void {
     this.authService.logout().subscribe({

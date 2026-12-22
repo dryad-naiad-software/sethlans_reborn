@@ -12,6 +12,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
+import { AuthService } from '../../core/services/auth.service';
 import { BlenderClientService, ClientKind, ClientToken } from '../../core/services/blender-client.service';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 import { CLIENT_KIND_TEXT, LIVE_RELOAD_MS, detailText } from './plugins-text.util';
@@ -78,10 +79,13 @@ export class ConnectedComputersComponent implements OnChanges, OnDestroy {
   private readonly service = inject(BlenderClientService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+  private readonly auth = inject(AuthService);
 
   @Input({ required: true }) clientKind!: ClientKind;
   /** True while a code is shown: reload every 5 s. */
   @Input() live = false;
+  /** Show only the signed-in user's own rows (the list answers an admin every user's). */
+  @Input() ownOnly = false;
   /** Every loaded list of this kind's rows. */
   @Output() rowsChange = new EventEmitter<ClientToken[]>();
 
@@ -148,7 +152,8 @@ export class ConnectedComputersComponent implements OnChanges, OnDestroy {
     });
   }
 
-  private show(rows: ClientToken[]): void {
+  private show(all: ClientToken[]): void {
+    const rows = this.ownOnly ? all.filter(r => r.username === this.auth.user?.username) : all;
     this.rows = rows;
     this.loading = false;
     this.rowsChange.emit(rows);

@@ -19,9 +19,6 @@ export function sceneCallErrorText(err: { error?: Record<string, unknown> } | nu
   return typeof body['detail'] === 'string' ? body['detail'] : fallback;
 }
 
-/** Shown instead of the buttons to a user who is not an admin (the scene calls are admin-only). */
-export const ADMIN_ONLY_NOTE = 'Only an admin can choose the .blend or read the scene again.';
-
 /**
  * Where the scene read of a new asset stands (Blender scenes SC-FM-1):
  * `choose` lists the .blend files of the zip and asks for one, `failed`
@@ -42,20 +39,16 @@ export const ADMIN_ONLY_NOTE = 'Only an admin can choose the .blend or read the 
             <mat-radio-button [value]="c">{{ c }}</mat-radio-button>
           }
         </mat-radio-group>
-        @if (canAct()) {
-          <button mat-flat-button color="primary" class="use-blend" [disabled]="!chosen() || busy()"
-                  (click)="chooseBlend.emit(chosen()!)">
-            Use this .blend
-          </button>
-        } @else { <p class="admin-note">{{ adminOnlyNote }}</p> }
+        <button mat-flat-button color="primary" class="use-blend" [disabled]="!chosen() || busy()"
+                (click)="chooseBlend.emit(chosen()!)">
+          Use this .blend
+        </button>
       }
       @case ('failed') {
         <p class="scene-error" role="alert"><mat-icon>error</mat-icon> {{ asset().scene_error }}</p>
-        @if (canAct()) {
-          <button mat-stroked-button class="read-again" [disabled]="busy()" (click)="readAgain.emit()">
-            Read again
-          </button>
-        } @else { <p class="admin-note">{{ adminOnlyNote }}</p> }
+        <button mat-stroked-button class="read-again" [disabled]="busy()" (click)="readAgain.emit()">
+          Read again
+        </button>
       }
       @case ('ready') {
         @if (asset().scene_info; as info) {
@@ -67,7 +60,6 @@ export const ADMIN_ONLY_NOTE = 'Only an admin can choose the .blend or read the 
   styles: [`
     .candidates { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; overflow-wrap: anywhere; }
     .scene-error { display: flex; gap: 6px; align-items: flex-start; color: #b00020; }
-    .admin-note { font-size: 13px; margin: 0; }
   `],
 })
 export class SceneReadPanelComponent {
@@ -76,9 +68,6 @@ export class SceneReadPanelComponent {
   readonly blenderSeries = input<string | null>(null);
   /** A choose-blend or read-scene call is running. */
   readonly busy = input(false);
-  /** The user may make the calls (choose-blend and read-scene are admin-only). */
-  readonly canAct = input(true);
-  readonly adminOnlyNote = ADMIN_ONLY_NOTE;
 
   readonly chooseBlend = output<string>();
   readonly readAgain = output<void>();

@@ -65,7 +65,7 @@ export class EnrollmentKeyPanelComponent implements OnInit {
   busy = false;
 
   ngOnInit(): void {
-    if (!this.auth.user?.is_staff) return;
+    if (!this.auth.user?.is_admin) return;
     // Optional panel: a failure leaves the page as it is.
     this.service.get().subscribe({ next: s => { this.summary = s; this.scrollToPanel(); }, error: () => { this.summary = null; } });
   }

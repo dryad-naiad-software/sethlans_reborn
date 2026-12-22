@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { Component, EventEmitter, Input, Output, computed, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -38,7 +38,7 @@ export function reenrollMessage(w: Worker): string {
   standalone: true,
   imports: [MatButtonModule],
   template: `
-    @if (isAdmin) {
+    @if (isAdmin()) {
       @if (worker.approval === 'pending') {
         <button mat-stroked-button type="button" class="accept-btn" [disabled]="busy" [attr.aria-label]="'Accept ' + worker.name" (click)="accept()">Accept</button>
       }
@@ -61,7 +61,8 @@ export class WorkerActionsComponent {
   private readonly service = inject(WorkerService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
-  readonly isAdmin = inject(AuthService).user?.is_staff ?? false;
+  private readonly auth = inject(AuthService);
+  readonly isAdmin = computed(() => this.auth.user?.is_admin ?? false);
 
   @Input({ required: true }) worker!: Worker;
   /** The action's answer: the worker row to show. */
