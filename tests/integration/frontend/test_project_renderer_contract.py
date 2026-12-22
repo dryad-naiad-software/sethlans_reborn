@@ -10,7 +10,7 @@ frontend contract (``api-types.ts`` is not imported by any code). This
 test checks them against real API responses for a Blender row and an
 Unreal row, so the fixtures in ``*.component.unreal.spec.ts`` stay honest:
 
-* every field of the TS ``Project`` interface is present in both
+* every non-optional field of the TS ``Project`` interface is present in both
   ``GET /api/projects/`` objects and in ``Asset.project_details``;
 * an Unreal row returns ``null`` exactly where the TS type admits
   ``| null`` (``blender_version``, ``blender_version_details``,
@@ -52,7 +52,9 @@ def _union_literals(ts_type: str) -> set[str]:
 
 
 def _assert_project_shape(row: dict, ts: dict[str, str]) -> None:
-    missing = set(ts) - set(row)
+    source = PROJECT_TS.read_text(encoding="utf-8")
+    required = {field for field in ts if not is_optional_field(source, "Project", field)}
+    missing = required - set(row)
     assert not missing, f"TS Project fields missing from the API row: {sorted(missing)}"
     assert row["renderer"] in _union_literals(ts["renderer"])
 
