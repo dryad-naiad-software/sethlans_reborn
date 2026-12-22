@@ -60,7 +60,8 @@ logger = logging.getLogger(__name__)
 
 # Rate limiter dedicated to the enrollment endpoint.  Only key-proof
 # failures count against the limit — shape errors and replayed nonces
-# do NOT increment it (FR-10, FR-13).
+# do NOT increment it (FR-10, FR-13).  Keyed by the whole address, not the IPv6 /64: a LAN
+# shares one, so one misconfigured worker would lock out all; the 80-bit key cannot be guessed.
 _rate_limiter = InMemoryRateLimiter(max_attempts=5, window_seconds=300)
 
 # ``issued_at`` window (WM-ID-2): at most 300 s old, at most 60 s ahead.

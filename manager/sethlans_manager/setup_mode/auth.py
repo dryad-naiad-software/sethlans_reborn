@@ -12,7 +12,8 @@ The setup token, the setup session and the failed-attempt limit (FR-SEC-1..3).
   ``sethlans_setup_session`` cookie (``HttpOnly; Secure; SameSite=Strict;
   Path=/``) and, on every API call, in the ``X-Setup-Session`` header; both
   must match. It expires after 2 hours without an authenticated request.
-* **Limit.** 10 wrong tokens from one client address within 60 s: the
+* **Limit.** 10 wrong tokens from one client address (IPv6: one /64,
+  ``shared.address_key``) within 60 s: the
   next attempts answer 429 until the oldest failure is 60 s old. The
   address is ``shared.proxy_trust.client_address``: Caddy's
   ``X-Forwarded-For`` counts only on a request that carries the per-start
@@ -26,6 +27,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from shared import owner_only_acl
+from shared.address_key import address_key
 from shared.settings_file import SETUP_SUBDIR, get_settings_dir
 from shared.settings_file import SETUP_TOKEN_NAME as TOKEN_FILE_NAME
 from shared.settings_file_io import read_limited
@@ -186,11 +188,12 @@ class SetupAuth:
 
     def attempt(self, provided: object, client: str) -> str:
         """:data:`OK`, :data:`BAD` (counted) or :data:`LIMITED` (not checked)."""
-        if self.limiter.blocked(client):
+        key = address_key(client)
+        if self.limiter.blocked(key):
             return LIMITED
         if isinstance(provided, str) and secrets.compare_digest(provided.encode("utf-8", "replace"), self._token):
             return OK
-        self.limiter.record_failure(client)
+        self.limiter.record_failure(key)
         return BAD
 
     def session_ok(self, request) -> bool:

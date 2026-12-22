@@ -114,6 +114,14 @@ class TestFloodLimits:
         assert refused.json() == {'detail': 'Too many new workers from this address. Try again later.'}
         assert elsewhere.status_code == 200
 
+    def test_failed_proofs_do_not_block_another_address_of_the_same_ipv6_64(self):
+        """#591: the failed-proof limit counts the whole address, so one bad worker does not lock out its LAN."""
+        def wrong(address):
+            return enroll('six-bad', key='00000000000000PP', http={'HTTP_X_FORWARDED_FOR': address}).status_code
+
+        assert [wrong('2001:db8:0:1::1') for _ in range(6)] == [403] * 5 + [429]
+        assert wrong('2001:db8:0:1::2') == 403
+
     def test_a_re_enrollment_at_the_address_limit_is_not_a_new_row(self):
         """WM-ENR-4: a re-enrollment from the address at its limit succeeds and leaves ``first_seen`` and ``first_ip``."""
         http = {'HTTP_X_FORWARDED_FOR': '203.0.113.70'}

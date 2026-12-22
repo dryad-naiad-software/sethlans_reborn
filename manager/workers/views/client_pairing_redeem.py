@@ -8,7 +8,7 @@
 Anonymous (no authentication class, so no session and no CSRF).  The order
 follows ``views/enroll.py``:
 
-1. per-IP limiter: 10 failures per IP in 300 s, then 429;
+1. per-address limiter (IPv6 by /64): 10 failures in 300 s, then 429;
 2. shape errors: 400, not counted as a failure;
 3. no live code of this kind, or its user is inactive: a failure, 403
    (one message for wrong, expired and used codes);
@@ -31,6 +31,7 @@ from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
+from shared.address_key import address_key
 from shared.version import get_version
 
 from ..models import ClientKind
@@ -77,7 +78,8 @@ TOO_MANY_COMPUTERS = (
 def client_pairing_redeem_view(request):
     """Redeem a code (BA-MGR-4)."""
     ip = client_ip(request)
-    if _redeem_rate_limiter.is_rate_limited(ip):
+    limit_key = address_key(ip)
+    if _redeem_rate_limiter.is_rate_limited(limit_key):
         return Response({"detail": TOO_MANY_ATTEMPTS}, status=status.HTTP_429_TOO_MANY_REQUESTS)
 
     body = PairingRedeemRequestSerializer(data=request.data)
@@ -94,7 +96,7 @@ def client_pairing_redeem_view(request):
             host_version=data['host_version'],
         )
     except client_pairing.InvalidCode:
-        _redeem_rate_limiter.record_attempt(ip)
+        _redeem_rate_limiter.record_attempt(limit_key)
         return Response({"detail": INVALID_CODE}, status=status.HTTP_403_FORBIDDEN)
     except client_pairing.TooManyComputers:
         return Response({"detail": TOO_MANY_COMPUTERS}, status=status.HTTP_409_CONFLICT)

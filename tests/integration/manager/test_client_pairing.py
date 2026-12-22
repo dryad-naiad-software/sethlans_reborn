@@ -154,6 +154,15 @@ def test_ten_wrong_codes_from_one_ip_then_429_for_300_seconds(csrf_client, pairi
     assert _redeem(code).status_code == 201
 
 
+def test_one_ipv6_64_shares_the_redeem_budget(csrf_client, pairing_clock):
+    """#591: ten wrong codes from one /64 refuse the next address there, not another /64."""
+    code = _make_code(csrf_client)
+    for n in range(10):
+        assert _redeem(WRONG_CODE, ip=f'2001:db8:0:1::{n:x}').status_code == 403
+    assert _redeem(code, ip='2001:db8:0:1::ff').status_code == 429
+    assert _redeem(code, ip='2001:db8:0:2::1').status_code == 201
+
+
 def test_the_eleventh_code_in_ten_minutes_is_429(csrf_client, pairing_clock):
     """BA-MGR-3: 10 codes per user per 10 minutes, then 429."""
     for _ in range(10):

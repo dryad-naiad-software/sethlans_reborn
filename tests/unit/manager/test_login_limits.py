@@ -39,6 +39,17 @@ def test_a_username_pair_is_blocked_on_its_own_after_ten():
     assert limiter.check_and_record('ann\n10.0.0.1')
 
 
+@pytest.mark.parametrize('address_count_cleared', [False, True], ids=['per address', 'per username and address'])
+def test_one_ipv6_64_shares_the_sign_in_budget(address_count_cleared):
+    """#591: ten attempts from addresses of one /64 block the next one there, not another /64."""
+    assert not any(blocked(f'2001:db8:0:1::{n:x}', 'ann') for n in range(10))
+    if address_count_cleared:  # leaves only the username-and-address count able to block
+        login_limits.by_address.clear()
+
+    assert blocked('2001:db8:0:1::ff', 'ann')
+    assert not blocked('2001:db8:0:2::1', 'ann')
+
+
 def test_a_username_is_capped_across_the_farm_case_insensitively():
     """UR-SI-1: 100 attempts at one name from 100 addresses are free; the 101st is blocked (Ann is ann)."""
     assert not any(blocked(f'10.1.0.{n}', 'Ann' if n % 2 else 'ann') for n in range(100))
