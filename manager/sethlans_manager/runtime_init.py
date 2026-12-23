@@ -21,6 +21,7 @@ from typing import Optional
 
 from shared.lan_address import primary_ipv4
 from shared.settings_file import read_settings
+from shared.start_failure import report
 
 logger = logging.getLogger(__name__)
 
@@ -98,10 +99,7 @@ def apply_enrollment_key_env_override() -> None:
     try:
         normalized = ek.normalize(env_key)
     except ValueError as exc:
-        print(
-            f"\n[ERROR] SETHLANS_SECURITY_ENROLLMENT_KEY invalid: "
-            f"{exc}", file=sys.stderr,
-        )
+        report(f"SETHLANS_SECURITY_ENROLLMENT_KEY invalid: {exc}")
         sys.exit(1)
 
     row, _ = ManagerSettings.objects.get_or_create(pk=1)
@@ -134,10 +132,7 @@ def initialize_runtime_state(cert, enrollment_cfg, bind_host, bind_port):
     try:
         settings_row = ManagerSettings.objects.get(pk=1)
     except ManagerSettings.DoesNotExist:
-        print(
-            "\n[ERROR] ManagerSettings row missing — migrations may "
-            "not have run.", file=sys.stderr,
-        )
+        report("ManagerSettings row missing — migrations may not have run.")
         sys.exit(1)
 
     runtime_state.manager_id = settings_row.manager_id

@@ -5,9 +5,9 @@
 """Log locations and the OS viewer, for the tray's View Logs items.
 
 * View Logs (every menu, FR-LN-4) opens the launcher's log folder,
-  ``<settings>/logs``: ``launcher.log``, ``tray.log`` and the start logs
-  the failure reasons come from (``manager-start.log``,
-  ``worker-start.log``, ``setup-start.log``).
+  ``<settings>/logs``: ``launcher.log``, ``tray.log``, the start logs
+  (``manager-start.log``, ``worker-start.log``, ``setup-start.log``) and
+  the reason files beside them.
 * View Worker Logs (the worker section) opens the worker's own log folder
   (``frozen_paths.get_data_dir("worker")/logs``).
 * View Manager Logs (the manager section) opens the manager's own

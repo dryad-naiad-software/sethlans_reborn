@@ -15,7 +15,7 @@ nothing but fixed text and a number. Anything else gets
 
 Every worker reason starts with ``The worker``, whether the launcher
 writes it ("could not start", "did not answer") or the worker prints it
-as its last ``[ERROR]`` line in ``worker-start.log`` (#489: fixed texts
+in its reason file (``shared.start_failure``; #489: fixed texts
 such as "The worker's TLS certificate could not be set up."), so the
 ``The worker`` prefix maps them all to "The worker did not start." and
 only the manager's own reasons can reach :data:`OTHER_PHRASE`; that is
@@ -39,7 +39,7 @@ PREFIX_PHRASES = (
     ("TLS certificate error", COULD_NOT_START),
     # Worker mode: "did not answer within N s", "could not start: <error>",
     # "stopped with exit code N" with more text after it, and the worker's own
-    # fixed [ERROR] texts (#489), all starting "The worker".
+    # fixed texts (#489), all starting "The worker".
     ("The worker", "The worker did not start."),
 )
 # The programs whose start the launcher records in last_failure: the manager,

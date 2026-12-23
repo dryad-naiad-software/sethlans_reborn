@@ -35,6 +35,7 @@ from sethlans_manager.first_start.common import FirstStartError, inactive_admin_
 from sethlans_manager.first_start.local_worker import ensure_local_worker_trust
 from shared import settings_file
 from shared.manager_exit_codes import EXIT_FIRST_START_FAILED, EXIT_NO_ADMIN
+from shared.start_failure import report
 
 __all__ = ["FirstStartError", "INACTIVE_ADMIN_REASON", "NO_ADMIN_REASON", "require_first_start", "run"]
 
@@ -73,5 +74,5 @@ def require_first_start(ini_path: Optional[Path] = None) -> None:
     else:
         return
     logger.error("First start failed (exit %s): %s", code, reason)
-    print(f"\n[ERROR] First start failed: {reason}", file=sys.stderr)
+    report(f"First start failed: {reason}")
     sys.exit(code)

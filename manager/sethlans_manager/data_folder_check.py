@@ -20,6 +20,7 @@ import sys
 
 from shared.data_folder import DataFolderError, ensure_configured_data_root
 from shared.manager_exit_codes import EXIT_DATA_FOLDER
+from shared.start_failure import report
 
 
 def require_usable_data_folder() -> None:
@@ -28,6 +29,5 @@ def require_usable_data_folder() -> None:
         ensure_configured_data_root("manager")
     except (DataFolderError, ValueError) as exc:
         reason = str(exc).rstrip(".")
-        print(f"[ERROR] The data folder cannot be used: {reason}. Run Reset setup to choose another.",
-              file=sys.stderr)
+        report(f"The data folder cannot be used: {reason}. Run Reset setup to choose another.")
         sys.exit(EXIT_DATA_FOLDER)
