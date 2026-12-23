@@ -18,6 +18,7 @@ import psutil
 
 import editor_runs as runs
 from editor_loopback import Listener
+from tests._moved_file import try_read
 from tools.unreal_plugin_builder import load_test, procs
 
 LISTEN_SECONDS = 240
@@ -40,12 +41,12 @@ def read_status(work) -> dict:
         return {}
 
 
-def _child_info(report_path) -> tuple:
+def _child_info(report_text) -> tuple:
     """``(pid, work folder)`` from the script's report, or a why."""
     try:
-        child = json.loads(Path(report_path).read_text(encoding="utf-8"))["evidence"]["child"]
+        child = json.loads(report_text)["evidence"]["child"]
         return int(child["pid"]), str(child["work"]), ""
-    except (OSError, ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError):
         return 0, "", "the editor wrote no report naming the child"
 
 
@@ -105,9 +106,16 @@ def _watch(editor, listener, tree, report, timeout) -> tuple:
     runs.wait_for(request_or_exit, timeout, interval=0.5)
     if not listener.got_request.is_set():
         return False, f"no request reached the listener (the editor exit code is {editor.poll()})"
-    if not runs.wait_for(lambda: Path(report).is_file(), REPORT_SECONDS):
-        return False, "the editor wrote no report after the child started"
-    pid, work, why = _child_info(report)
+    read = (None, "")
+
+    def report_read():  # #680: the report is moved into place, so wait until it can be read
+        nonlocal read
+        read = try_read(report)
+        return read[0] is not None
+
+    if not runs.wait_for(report_read, REPORT_SECONDS):
+        return False, f"the editor wrote no report after the child started (the report {read[1]})"
+    pid, work, why = _child_info(read[0])
     if why:
         return False, why
     tree.note(editor.pid)

@@ -9,7 +9,6 @@ starts a grandchild in its own process group, as the worker starts Blender.
 The launcher's real ``start_worker`` and quit cascade stop it.
 """
 
-import subprocess
 import textwrap
 from pathlib import Path
 
@@ -17,6 +16,7 @@ import psutil
 import pytest
 
 from launcher import cascade, components
+from tests._moved_file import wait_for_text
 
 REPO = Path(__file__).resolve().parents[3]
 TIMEOUT = 30  # only stops a broken run hanging
@@ -45,18 +45,6 @@ if stopping.wait(120):
 """
 
 
-def _wait_for(path: Path, proc) -> None:
-    for _ in range(TIMEOUT * 20):
-        if path.exists():
-            return
-        try:
-            proc.wait(timeout=0.05)
-        except subprocess.TimeoutExpired:  # still running
-            continue
-        break
-    pytest.fail(f"the stand-in worker did not write {path.name}")
-
-
 @pytest.mark.parametrize("obeys, grace", [(True, TIMEOUT), (False, 0.2)], ids=["graceful", "after-grace"])
 def test_quit_stops_the_worker_and_the_process_under_it(mocker, tmp_path, obeys, grace):
     """#250: the worker runs its own shutdown when asked; one that does not is killed with its tree."""
@@ -72,9 +60,9 @@ def test_quit_stops_the_worker_and_the_process_under_it(mocker, tmp_path, obeys,
     worker = components.start_worker(tmp_path / "logs" / "worker-start.log")
     started = []
     try:
-        _wait_for(pid_file, worker)
+        blender_pid = int(wait_for_text(pid_file, worker, TIMEOUT))  # #680
         started = [psutil.Process(worker.pid)]
-        blender = psutil.Process(int(pid_file.read_text()))
+        blender = psutil.Process(blender_pid)
         started.append(blender)
 
         cascade.cascade_quit(worker, None, None)
