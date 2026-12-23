@@ -145,8 +145,16 @@ class TestNonObjectBody:
         resp = client_a.post(HEARTBEAT_URL, data=body, format='json')
 
         assert resp.status_code == 400
-        assert resp.data['detail'] == 'Expected a JSON object.'
+        assert resp.data == {'non_field_errors': [f'Invalid data. Expected a dictionary, but got {type(body).__name__}.']}
         assert snapshot(worker_a) == before
+
+    def test_worker_null_body_is_400(self, two_workers):
+        """#666: ``null`` passes the parser as ``None``; the view refuses it."""
+        (_, _, client_a), _ = two_workers
+
+        resp = client_a.post(HEARTBEAT_URL, 'null', content_type='application/json')
+
+        assert (resp.status_code, resp.data) == (400, {'detail': 'Expected a JSON object.'})
 
     def test_non_worker_non_object_body_is_still_403(self, admin_client):
         resp = admin_client.post(HEARTBEAT_URL, data=['x'], format='json')

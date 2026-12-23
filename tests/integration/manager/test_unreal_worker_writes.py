@@ -65,7 +65,8 @@ class TestAllowlist:
         worker, client = worker_with_token
         job = _rendering(unreal_asset(), worker)
         resp = client.patch(f'{URL}{job.pk}/', body, format='json')
-        assert (resp.status_code, resp.data) == (400, {'detail': "Expected an object."})
+        text = f'Invalid data. Expected a dictionary, but got {type(body).__name__}.'
+        assert (resp.status_code, resp.data) == (400, {'non_field_errors': [text]})
         assert Job.objects.get(pk=job.pk).status == JobStatus.RENDERING
 
     def test_allowed_status_patch(self, worker_with_token):
