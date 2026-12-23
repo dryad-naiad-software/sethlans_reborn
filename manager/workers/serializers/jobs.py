@@ -10,6 +10,7 @@ from ..models import Job, JobStatus, Asset, SupportedBlenderVersion
 from ..ownership import OwnedRelatedField
 from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
+from .fixed_after_creation import FixedValuesMixin
 from .job_assignment_fields import JobAssignmentFieldsMixin
 from .job_renderer import JobRendererFieldsMixin, check_blender_scene
 from .machine_facts import JobMachineFactsMixin
@@ -31,7 +32,9 @@ VALID_STATUS_TRANSITIONS = {
 }
 
 
-class JobSerializer(JobMachineFactsMixin, JobRendererFieldsMixin, JobAssignmentFieldsMixin, serializers.ModelSerializer):
+class JobSerializer(
+    FixedValuesMixin, JobMachineFactsMixin, JobRendererFieldsMixin, JobAssignmentFieldsMixin, serializers.ModelSerializer,
+):
     """
     Serializer for the `Job` model.
 
@@ -106,6 +109,16 @@ class JobSerializer(JobMachineFactsMixin, JobRendererFieldsMixin, JobAssignmentF
         data = super().validate(self.validate_for_renderer(data))
         check_blender_scene(None, data, self.instance, self.context.get('request'))
         return data
+
+    #: #655: what a frame or tile job copied from its animation or tiled job.
+    fixed_after_creation = (
+        'asset_id', 'start_frame', 'end_frame', 'output_file_pattern', 'render_settings',
+        'blender_version', 'render_engine', 'render_device', 'cycles_feature_set',
+    )
+    fixed_message = 'This job belongs to an animation or tiled job; its values cannot be changed.'
+
+    def values_are_fixed(self):
+        return bool(self.instance.animation_id or self.instance.tiled_job_id)
 
     class Meta:
         model = Job
