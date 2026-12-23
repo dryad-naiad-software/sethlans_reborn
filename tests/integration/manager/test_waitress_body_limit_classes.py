@@ -42,7 +42,7 @@ FILE_PATHS = ['/api/jobs/7/frames/', '/api/jobs/7/sound-result/']
 @pytest.fixture(autouse=True)
 def _any_sender(monkeypatch):
     """These tests are about sizes: no credential check (``test_upload_auth.py``, #270)."""
-    monkeypatch.setattr(upload_auth, 'check_on_network_thread', lambda path, headers: None)
+    monkeypatch.setattr(upload_auth, 'judge_headers', lambda path, headers: (None, None))
 
 
 @pytest.fixture

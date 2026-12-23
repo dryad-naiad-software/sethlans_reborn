@@ -19,7 +19,7 @@ through a body. Covers:
   app.
 - A body of exactly the small limit is accepted.
 - The internal-origin listener gives every path the small limit.
-- ``Expect: 100-continue``: ``100 Continue`` then 413 on a small path,
+- ``Expect: 100-continue``: ``100 Continue`` then 413 on a small path only,
   ``100`` then 200 on an upload path.
 - Path variants (case, doubled slash, ``..``) get the small limit.
 """
@@ -46,7 +46,7 @@ EXPECT = 'Expect: 100-continue\r\n'
 @pytest.fixture(autouse=True)
 def _any_sender(monkeypatch):
     """These tests are about sizes: no credential check (``test_upload_auth.py``, #270)."""
-    monkeypatch.setattr(upload_auth, 'check_on_network_thread', lambda path, headers: None)
+    monkeypatch.setattr(upload_auth, 'judge_headers', lambda path, headers: (None, None))
 
 
 class _Recorder:
@@ -258,9 +258,9 @@ class TestInternalListener:
 
 
 class TestExpectContinue:
-    """With ``Expect: 100-continue`` Waitress sends ``100 Continue`` even
-    for an oversized ``Content-Length``, then reads the body only up to
-    the path's limit and answers 413."""
+    """With ``Expect: 100-continue`` on a small path Waitress sends ``100 Continue``
+    even for an oversized ``Content-Length``, then reads the body only up to the
+    small limit and answers 413. (Larger classes: ``test_upload_auth.py``, #592.)"""
 
     @pytest.mark.parametrize('chunked', [False, True])
     def test_over_limit_gets_100_then_413(self, serve, chunked):

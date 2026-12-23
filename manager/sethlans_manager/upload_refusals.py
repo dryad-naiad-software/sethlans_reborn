@@ -6,10 +6,10 @@ What the upload gate of ``upload_auth`` answers, and the time it may spend
 looking credentials up (issue #270).
 
 The errors are Waitress errors with the manager's JSON shape
-(``{"code", "detail"}``). :class:`LookupBudget` caps the database time on
-Waitress's one network thread, which serves every connection: within
-one window of a second, lookups that have used 50 ms are followed by no
-more until the window ends.
+(``{"code", "detail"}``). :class:`LookupBudget` caps the database time a
+flood of made-up credentials can cost: within one window of a second,
+lookups that have used 50 ms are followed by no more until the window
+ends. Credentials accepted a moment ago need no lookup (``upload_accepted``).
 """
 
 from __future__ import annotations
@@ -57,6 +57,12 @@ class ServiceUnavailable(GateError):
     error_code = 'upload_auth_unavailable'
 
 
+def too_busy():
+    """The answer when a credential cannot be looked up now: the time is used up,
+    too many checks wait, or this one waited too long (issue #592)."""
+    return ServiceUnavailable("Too many uploads to check just now. Try again.", [('Retry-After', '1')])
+
+
 class OverBudget(Exception):
     """The window's lookup time is used up."""
 
@@ -64,7 +70,7 @@ class OverBudget(Exception):
 class LookupBudget:
     """At most ``seconds`` of lookups per ``window``, by ``clock`` (monotonic).
 
-    Used by one thread only (the listener's network thread). A lookup that
+    Used by one thread only (the listener's gate thread). A lookup that
     uses up the budget starts the window again at its end, so even a very
     slow one is followed by a full window without lookups.
     """

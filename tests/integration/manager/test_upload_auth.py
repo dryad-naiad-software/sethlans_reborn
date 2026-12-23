@@ -4,20 +4,23 @@
 """
 A large body is read only for a sender with credentials (issue #270).
 
-``upload_auth.refusal`` against real accounts, tokens and sessions, then
+The check of ``upload_auth`` against real accounts, tokens and sessions, then
 the same gate inside a real Waitress listener.
 """
 
 import json
 import socket
+from unittest import mock
 
 import pytest
 from django.conf import settings as django_settings
 from django.contrib.sessions.models import Session
+from django.db import connection
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
 from sethlans_manager import body_limits, upload_auth
+from sethlans_manager.upload_accepted import AcceptedCredentials
 from sethlans_manager.upload_refusals import LookupBudget
 from workers.models import Account, ClientKind, ClientToken, Worker
 from workers.services import client_pairing
@@ -25,7 +28,7 @@ from workers.services import client_pairing
 from .accounts.helpers import make_user
 from .client_token_helpers import paired_token
 from .test_waitress_body_limits import (  # noqa: F401 - ``serve`` is a fixture
-    LARGE, _head, _post_streamed, _post_with_length, _read_all, _statuses, serve,
+    CEILING, EXPECT, LARGE, _head, _post_streamed, _post_with_length, _read_all, _statuses, serve,
 )
 
 ASSETS = '/api/assets/'
@@ -37,6 +40,7 @@ SUBMISSIONS = '/api/sequence-submissions/'
 def _ample_budget(monkeypatch):
     """A slow first query must not use up the lookup time (``test_upload_refusals.py``, #270)."""
     monkeypatch.setattr(upload_auth, 'budget', LookupBudget(seconds=60))
+    monkeypatch.setattr(upload_auth, 'accepted', AcceptedCredentials())
 
 
 def _unreal_token(user):
@@ -57,7 +61,14 @@ def _session_headers(user, csrf=True):
 
 
 def _status(path, headers):
-    error = upload_auth.refusal(path, headers)
+    error, lookup = upload_auth.judge_headers(path, headers)
+    if lookup is not None:
+        from django.db import close_old_connections as close
+
+        # Django's close would end this thread's connection inside the test's transaction
+        # (any database but in-memory SQLite). Imported here to keep a test's own patch of it.
+        with mock.patch('django.db.close_old_connections', lambda: connection.in_atomic_block or close()):
+            error = upload_auth.run_lookup(lookup)
     return None if error is None else error.code
 
 
@@ -103,7 +114,7 @@ class TestSession:
         sessions = Session.objects.filter(session_key=headers['COOKIE'].split('=')[1])
         existed = sessions.count()
         assert _status(ASSETS, headers) == 401
-        # The gate runs on the network thread: it reads only, never flushes (#270).
+        # The gate reads only, it never flushes (#270).
         assert sessions.count() == existed
 
     @pytest.mark.django_db
@@ -145,6 +156,11 @@ class TestTokens:
         token = _unreal_token(make_user('ann', may_send_unreal=True))
         assert _status(path, {'AUTHORIZATION': f'Bearer {token}'}) == expected
 
+    def test_an_accepted_client_token_is_accepted_for_its_scope_only(self):
+        """#592: remembered for scenes, the token still earns a 403 for sequences."""
+        headers = {'AUTHORIZATION': f"Bearer {paired_token(make_user('ann'))[0]}"}
+        assert [_status(path, headers) for path in (ASSETS, SUBMISSIONS)] == [None, 403]
+
     def test_revoked_client_token(self):
         token, row = paired_token(make_user('ann'))
         ClientToken.objects.filter(pk=row.pk).delete()
@@ -166,14 +182,16 @@ def test_every_large_class_has_a_rule():
     assert [p for p in paths if not p.startswith(tuple(prefix for prefix, _ in upload_auth._PATH_SCOPES))] == []
 
 
-@pytest.mark.parametrize('broken', ['_judge', 'close'])
-def test_database_error_fails_closed(mocker, broken):
-    """#270: the gate never lets an upload through, or ends the network loop, on an error."""
+@pytest.mark.parametrize('broken', ['_judge', 'close', 'find'])
+def test_an_error_fails_closed(mocker, broken):
+    """#270: the gate never lets an upload through, or ends a thread, on an error."""
     if broken == 'close':
         mocker.patch('django.db.close_old_connections', side_effect=RuntimeError('database down'))
+    elif broken == 'find':
+        mocker.patch('rest_framework.authtoken.models.Token.objects.filter', side_effect=RuntimeError('database down'))
     else:
         mocker.patch.object(upload_auth, '_judge', side_effect=RuntimeError('database down'))
-    assert upload_auth.check_on_network_thread(ASSETS, {}).code == 503
+    assert _status(OUTPUT, {'AUTHORIZATION': 'Token abc'}) == 503
 
 
 class TestListener:
@@ -195,6 +213,15 @@ class TestListener:
             assert _statuses(_read_all(sock)) == [401]
         assert app.calls == []
 
+    @pytest.mark.parametrize('length', [CEILING, CEILING + 1])
+    def test_no_100_continue_over_the_ceiling(self, serve, length):  # noqa: F811
+        """#592: a body Waitress refuses for its size is a 413 from the headers, never asked for."""
+        port, app = serve()
+        with socket.create_connection(('127.0.0.1', port), timeout=10) as sock:
+            sock.sendall(_head(port, ASSETS, f'Content-Length: {length}\r\n{EXPECT}'))
+            assert _statuses(_read_all(sock)) == [413]
+        assert app.calls == []
+
     @pytest.mark.parametrize('authorization, challenge', [('Token abc', False), ('Bearer nope', True)])
     def test_refusal_is_json(self, serve, authorization, challenge):  # noqa: F811
         """#270: the manager's error shape; a ``Bearer`` 401 challenges as Django's does."""
@@ -208,8 +235,8 @@ class TestListener:
         assert (b'www-authenticate: bearer' in headers.lower()) is challenge
 
     def test_one_lookup_for_a_pipelined_chunk(self, serve, mocker):  # noqa: F811
-        """#270: requests pipelined behind a refused one cost the network thread no query."""
-        gate = mocker.patch.object(upload_auth, 'refusal', return_value=upload_auth.Unauthorized('no'))
+        """#270: requests pipelined behind a refused one cost no query."""
+        gate = mocker.patch.object(upload_auth, 'run_lookup', return_value=upload_auth.Unauthorized('no'))
         port, app = serve()
         request = _head(port, OUTPUT, f'Content-Length: {LARGE}\r\nAuthorization: Token abc\r\n')
         with socket.create_connection(('127.0.0.1', port), timeout=10) as sock:
@@ -220,7 +247,7 @@ class TestListener:
 
     def test_small_anonymous_body_reaches_the_app(self, serve, mocker):  # noqa: F811
         """#270: small bodies are Django's to judge, as before."""
-        gate = mocker.spy(upload_auth, 'refusal')
+        gate = mocker.spy(upload_auth, 'judge_headers')
         port, app = serve()
         assert _post_with_length(port, ASSETS, 100, 100) == 200
         assert app.calls == [(ASSETS, 100)]
@@ -228,7 +255,7 @@ class TestListener:
 
     @pytest.mark.django_db(transaction=True)
     def test_worker_token_streams_and_a_wrong_one_does_not(self, serve):  # noqa: F811
-        """#270: the lookup works on Waitress's network thread."""
+        """#270, #592: the lookup works on the gate thread."""
         authorization = _worker_headers()['AUTHORIZATION']
         port, app = serve()
         good = _post_streamed(port, OUTPUT, LARGE, chunked=False, extra=f'Authorization: {authorization}\r\n')
