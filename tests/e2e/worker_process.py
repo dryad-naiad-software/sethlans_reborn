@@ -19,6 +19,7 @@ import time
 from tests.e2e import benchmark_seed
 from tests.e2e.env_config import WORKER_ENTRY
 from tests.e2e.log_capture import open_log_files, peek_log_files
+from tests.e2e.worker_diagnosis import explained, fail_if_exited
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,8 @@ def start_worker(env):
     """
     cmd = [sys.executable, "-u", WORKER_ENTRY, "--loglevel", "DEBUG"]
     stdout_f, stderr_f = open_log_files("worker")
-    unbuffered_env = dict(env, PYTHONUNBUFFERED="1")
+    # PYTHONFAULTHANDLER: a silent worker can be made to write its thread stacks (#669).
+    unbuffered_env = dict(env, PYTHONUNBUFFERED="1", PYTHONFAULTHANDLER="1")
     popen_kwargs = {
         "env": unbuffered_env,
         "stdin": subprocess.PIPE,
@@ -151,42 +153,67 @@ def accept_seeded_worker(session, base_url, worker_data_dir, worker_env, db_path
     gets no Blender). No answer that lets the worker claim comes before the
     seed committed, so no device is ever due.
 
-    With ``worker_proc``, a Blender download failure in that worker's log ends the Blender wait at once (#227).
+    With ``worker_proc``, a Blender download failure in that worker's log ends the Blender wait at once (#227),
+    an exit of the worker ends every wait at once, and any failure carries the worker's output and thread
+    stacks (#669; a worker still running is ended to get them).
 
     Returns:
         dict: The accepted worker row (the Enable answer, or the Accept answer without ``wait_blender``).
     """
-    # Imported here: ``enrollment_helpers`` imports ``process_manager``, which imports this module.
-    from tests.e2e.enrollment_helpers import resolve_worker_config_path, wait_for_worker_config
-    config = wait_for_worker_config(resolve_worker_config_path(worker_data_dir), timeout=timeout)
-    worker_uuid = config.get("worker_uuid") or (config.get("worker") or {}).get("worker_uuid")
-    assert worker_uuid, f"the worker's config.json holds no worker_uuid: {sorted(config)}"
-    deadline = time.monotonic() + timeout
-    row = None
-    while row is None and time.monotonic() < deadline:
-        resp = session.get(f"{base_url}/api/heartbeat/", timeout=10)
-        resp.raise_for_status()
-        row = next((w for w in resp.json() if w["uuid"] == worker_uuid), None)
-        if row is None:
-            time.sleep(1)
-    assert row is not None, f"no worker row with uuid {worker_uuid} within {timeout}s"
-    assert row["approval"] == "pending", f"worker {worker_uuid} is {row['approval']}, not pending"
-    if not wait_blender:
-        benchmark_seed.seed_benchmarks(db_path, row["id"], benchmark_seed.live_devices(worker_env))
-        return _accept(session, base_url, row)
-    # The manager fetches Blender only for an accepted worker (#497), so the worker must be accepted
-    # before its Blender can arrive. Disabled first: a disabled worker polls nothing and starts no
-    # benchmark (the benchmark pump runs after the polling gate), so the seed is in before it could.
-    _post_action(session, base_url, worker_uuid, "disable")
-    _accept(session, base_url, row)
-    read_output = None if worker_proc is None else lambda: "\n".join(peek_log_files(worker_proc))
-    benchmark_seed.wait_for_reported_blender(session, base_url, worker_uuid, read_output=read_output)
-    devices = benchmark_seed.live_devices(worker_env)
-    benchmark_seed.wait_for_worker_signature(db_path, row["id"], devices)
-    benchmark_seed.seed_benchmarks(db_path, row["id"], devices)
-    enabled = _post_action(session, base_url, worker_uuid, "enable")
-    assert enabled["approval"] == "accepted" and not enabled["disabled"], enabled
-    return enabled
+    with explained(worker_proc):
+        # Imported here: ``enrollment_helpers`` imports ``process_manager``, which imports this module.
+        from tests.e2e.enrollment_helpers import resolve_worker_config_path, wait_for_worker_config
+        config = wait_for_worker_config(
+            resolve_worker_config_path(worker_data_dir), timeout=timeout, worker_proc=worker_proc)
+        worker_uuid = config.get("worker_uuid") or (config.get("worker") or {}).get("worker_uuid")
+        assert worker_uuid, f"the worker's config.json holds no worker_uuid: {sorted(config)}"
+        deadline = time.monotonic() + timeout
+        row = None
+        while row is None and time.monotonic() < deadline:
+            resp = session.get(f"{base_url}/api/heartbeat/", timeout=10)
+            resp.raise_for_status()
+            row = next((w for w in resp.json() if w["uuid"] == worker_uuid), None)
+            if row is None:
+                fail_if_exited(worker_proc, "its row on the manager")
+                time.sleep(1)
+        assert row is not None, f"no worker row with uuid {worker_uuid} within {timeout}s"
+        assert row["approval"] == "pending", f"worker {worker_uuid} is {row['approval']}, not pending"
+        if not wait_blender:
+            benchmark_seed.seed_benchmarks(db_path, row["id"], benchmark_seed.live_devices(worker_env))
+            return _accept(session, base_url, row)
+        # The manager fetches Blender only for an accepted worker (#497), so the worker must be accepted
+        # before its Blender can arrive. Disabled first: a disabled worker polls nothing and starts no
+        # benchmark (the benchmark pump runs after the polling gate), so the seed is in before it could.
+        _post_action(session, base_url, worker_uuid, "disable")
+        _accept(session, base_url, row)
+        benchmark_seed.wait_for_reported_blender(
+            session, base_url, worker_uuid, read_output=_blender_wait_reader(worker_proc))
+        devices = benchmark_seed.live_devices(worker_env)
+        benchmark_seed.wait_for_worker_signature(
+            db_path, row["id"], devices, sleep=_sleep_while_running(worker_proc))
+        benchmark_seed.seed_benchmarks(db_path, row["id"], devices)
+        enabled = _post_action(session, base_url, worker_uuid, "enable")
+        assert enabled["approval"] == "accepted" and not enabled["disabled"], enabled
+        return enabled
+
+
+def _blender_wait_reader(worker_proc):
+    """The log reader of the Blender wait, which also ends it when the worker has exited; None without one."""
+    if worker_proc is None:
+        return None
+
+    def read_output():
+        fail_if_exited(worker_proc, "its Blender to be installed")
+        return "\n".join(peek_log_files(worker_proc))
+    return read_output
+
+
+def _sleep_while_running(worker_proc):
+    """The ``sleep`` of the signature wait: it ends the wait when the worker has exited."""
+    def sleep(seconds):
+        fail_if_exited(worker_proc, "its stored settings signature")
+        time.sleep(seconds)
+    return sleep
 
 
 def _post_action(session, base_url, worker_uuid, action):
