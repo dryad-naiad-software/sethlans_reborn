@@ -10,6 +10,7 @@ from django.core.exceptions import ValidationError
 from shared.unreal.validation import target_sha256
 
 from ..constants import RenderEngine, CyclesFeatureSet, RenderDevice, Renderer, UnrealKind, JobPriority
+from ..constants_names import JOB_NAME_COLUMN_LENGTH, JOB_NAME_TYPED_LENGTH
 from ..constants_sequence import DRAFT_KEY, RESOLUTION_KEY, SHOT_SET_KEY
 from .upload_paths import job_output_upload_path, tiled_job_output_upload_path, thumbnail_upload_path
 from .projects import Asset
@@ -40,7 +41,7 @@ class TiledJob(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey('workers.Project', on_delete=models.CASCADE, related_name='tiled_jobs')
     name = models.CharField(
-        max_length=40,
+        max_length=JOB_NAME_TYPED_LENGTH,
         validators=[MinLengthValidator(4)]
     )
     asset = models.ForeignKey(Asset, on_delete=models.CASCADE, related_name='tiled_jobs')
@@ -109,7 +110,7 @@ class Job(models.Model):
     Represents a single, discrete render job.
     """
     name = models.CharField(
-        max_length=40,
+        max_length=JOB_NAME_COLUMN_LENGTH,
         help_text="A unique name for the render job within its asset.",
         validators=[MinLengthValidator(4)]
     )

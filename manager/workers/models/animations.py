@@ -10,6 +10,7 @@ from ..constants import (
     TilingConfiguration, RenderEngine, CyclesFeatureSet,
     RenderDevice, JobPriority,
 )
+from ..constants_names import JOB_NAME_TYPED_LENGTH
 from .upload_paths import (
     animation_frame_output_upload_path, thumbnail_upload_path,
 )
@@ -33,7 +34,7 @@ class Animation(models.Model):
         Project, on_delete=models.CASCADE, related_name='animations',
     )
     name = models.CharField(
-        max_length=40,
+        max_length=JOB_NAME_TYPED_LENGTH,
         validators=[MinLengthValidator(4)]
     )
     asset = models.ForeignKey(
