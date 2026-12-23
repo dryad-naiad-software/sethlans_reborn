@@ -4,15 +4,19 @@
 """
 Overlay staging and pin (Unreal foundation FR-PA-12, FR-T-6 "Overlay").
 """
+import functools
 import io
 import os
 import sys
+import threading
 
 import pytest
 
-from sethlans_worker_agent.project_archive import eviction, overlay
+from sethlans_worker_agent.project_archive import eviction, overlay, stream_worker
 from sethlans_worker_agent.project_archive.abort import Abort
-from sethlans_worker_agent.project_archive.errors import OverlayPinMismatchError, UnsafeOverlayError
+from sethlans_worker_agent.project_archive.errors import (
+    AbortedError, OverlayPinMismatchError, ShareStallError, UnsafeOverlayError,
+)
 
 from . import _helpers as h
 
@@ -129,62 +133,71 @@ def test_overlay_root_link_rejected(tmp_path):
 
 
 class _Blocking(io.RawIOBase):
-    def __init__(self, release):
-        self._release = release
+    """An overlay file on the share whose read blocks until ``release`` is set."""
+
+    def __init__(self, on_enter=lambda: None):
+        self.entered, self.release, self.returned = threading.Event(), threading.Event(), threading.Event()
+        self._on_enter = on_enter
 
     def readable(self):
         return True
 
     def read(self, size=-1):
-        self._release.wait(10)
+        self.entered.set()
+        self._on_enter()
+        self.release.wait(30)
+        self.returned.set()
         return b''
 
 
-def _wait_gone(path, timeout=5.0):
-    import time
-    deadline = time.monotonic() + timeout
-    while time.monotonic() < deadline and path.exists():
-        time.sleep(0.02)
-    return not path.exists()
+def _block_share_reads(monkeypatch, src, reader):
+    real_open = open
+    monkeypatch.setattr(overlay, 'open', lambda path, mode='r', *a, **k: reader
+                        if str(path).startswith(str(src)) else real_open(path, mode, *a, **k), raising=False)
+
+
+def _release_and_join(reader):
+    reader.release.set()
+    for thread in [t for t in threading.enumerate() if t.name.startswith('unreal-share-')]:
+        thread.join(30)
+        assert not thread.is_alive()
 
 
 def test_blocked_share_read_stalls_out_without_holding_the_job_thread(tmp_path, monkeypatch):
-    """Conc C2: overlay copies run on an abandonable worker (COPY_STALL_SECONDS)."""
-    import threading
-    import time
-    from sethlans_worker_agent.project_archive.errors import ShareStallError
+    """Conc C2: overlay copies run on an abandonable worker (COPY_STALL_SECONDS).
+
+    #648: the clock is past the stall limit only once the copy's read has been entered, so the walk before it
+    never stalls and the stall is raised while the read is blocked, however slow the machine is.
+    """
     src = _overlay_source(tmp_path)
     cache = h.make_cache(tmp_path)
-    release = threading.Event()
-    real_open = open
-    monkeypatch.setattr(overlay, 'open', lambda path, mode='r', *a, **k: _Blocking(release)
-                        if str(path).startswith(str(src)) else real_open(path, mode, *a, **k), raising=False)
-    started = time.monotonic()
+    reader = _Blocking()
+    _block_share_reads(monkeypatch, src, reader)
+    monkeypatch.setattr(stream_worker, 'run', functools.partial(
+        stream_worker.run, clock=lambda: 100.0 if reader.entered.is_set() else 0.0))
     try:
         with pytest.raises(ShareStallError):
-            _stage(cache, src, h.spec_digest(src), stall_seconds=0.3, poll_seconds=0.02)
-        assert time.monotonic() - started < 3.0
+            _stage(cache, src, h.spec_digest(src), stall_seconds=5.0, poll_seconds=0.02)
+        assert reader.entered.is_set() and not reader.returned.is_set()  # raised with the read still blocked
         assert cache.ledger.in_flight_reserved == 0
     finally:
-        release.set()
-    assert _wait_gone(cache.layout.overlay_dir(42, 'abcdef01'))
+        _release_and_join(reader)
+    assert not cache.layout.overlay_dir(42, 'abcdef01').exists()
 
 
 def test_cancel_during_overlay_copy(tmp_path, monkeypatch):
-    import threading
-    from sethlans_worker_agent.project_archive.errors import AbortedError
+    """#648: the cancel is set by the copy's own read, so it never ends the walk before it."""
     src = _overlay_source(tmp_path)
     cache = h.make_cache(tmp_path)
-    release, cancel = threading.Event(), threading.Event()
-    real_open = open
-    monkeypatch.setattr(overlay, 'open', lambda path, mode='r', *a, **k: _Blocking(release)
-                        if str(path).startswith(str(src)) else real_open(path, mode, *a, **k), raising=False)
-    cancel.set()
+    cancel = threading.Event()
+    reader = _Blocking(on_enter=cancel.set)
+    _block_share_reads(monkeypatch, src, reader)
     try:
         with pytest.raises(AbortedError):
             overlay.stage_overlay(str(src), cache.layout.overlay_dir(42, 'abcdef01'), h.spec_digest(src),
                                   Abort(cancel=cancel), reserve=lambda n: eviction.reserve(cache, n),
                                   share_validator=lambda p: str(p), digest_fn=h.spec_digest, poll_seconds=0.02)
+        assert reader.entered.is_set() and not reader.returned.is_set()
     finally:
-        release.set()
-    assert _wait_gone(cache.layout.overlay_dir(42, 'abcdef01'))
+        _release_and_join(reader)
+    assert not cache.layout.overlay_dir(42, 'abcdef01').exists()
