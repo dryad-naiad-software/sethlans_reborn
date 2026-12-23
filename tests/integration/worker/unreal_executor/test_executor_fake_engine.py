@@ -84,18 +84,31 @@ def test_wrong_zen_data_path_fails_with_zen_failed(tmp_path, monkeypatch):
     assert summary(result)['zen'] == 'FAILED'
 
 
+def _once_the_render_starts(h, action, done):
+    """Run ``action`` when the render's log exists: an order, not a delay, so a slow machine changes nothing."""
+    while not done.wait(0.05):
+        if any(h.cache.layout.j.glob('*/logs/render.1.log')):
+            action()
+            return
+
+
 def test_shutdown_mid_render_terminates_and_releases(tmp_path, monkeypatch):
     h = Harness(tmp_path, monkeypatch, opts={'render_sleep': 60})
-    shutdown = threading.Event()
-    timer = threading.Timer(4.0, shutdown.set)
-    timer.start()
-    started = time.monotonic()
+    shutdown, done, stopped_at = threading.Event(), threading.Event(), []
+
+    def stop():
+        stopped_at.append(time.monotonic())
+        shutdown.set()
+
+    stopper = threading.Thread(target=_once_the_render_starts, daemon=True, args=(h, stop, done))
+    stopper.start()
     try:
         result = h.execute(h.job(13), shutdown=shutdown)
     finally:
-        timer.cancel()
+        done.set()
+        stopper.join(10)
     assert result.released and h.manager.releases == [(13, 'shutdown')]
-    assert time.monotonic() - started < 30 and not h.manager.uploads
+    assert time.monotonic() - stopped_at[0] < 30 and not h.manager.uploads  # not the render's 60 s (#648)
     assert not any((p.info.get('exe') or '').lower() == str(h.exe).lower()
                    for p in psutil.process_iter(['exe']))
 
@@ -142,18 +155,23 @@ def test_another_adapter_stops_the_launch_alerts_and_refuses_the_project(tmp_pat
 
 
 def test_card_stop_mid_render_releases_and_keeps_the_cache_entry(tmp_path, monkeypatch):
-    """C-24 m: the job's own stop ends the render like a shutdown, but finish() runs and the shutdown is not set."""
+    """C-24 m: the job's own stop ends the render like a shutdown, but finish() runs and the shutdown is not set.
+
+    #648: the stop is requested once the render has started, never before the job has its workspace.
+    """
     from sethlans_worker_agent import blender_stop
     h = Harness(tmp_path, monkeypatch, opts={'render_sleep': 60})
     job = h.job(25)
     blender_stop.register_card_stop(job)
-    shutdown = threading.Event()
-    timer = threading.Timer(4.0, blender_stop.request_card_stop, (25,))
-    timer.start()
+    shutdown, done = threading.Event(), threading.Event()
+    stopper = threading.Thread(target=_once_the_render_starts, daemon=True,
+                               args=(h, lambda: blender_stop.request_card_stop(25), done))
+    stopper.start()
     try:
         result = h.execute(job, shutdown=shutdown)
     finally:
-        timer.cancel()
+        done.set()
+        stopper.join(10)
     assert result.released and h.manager.releases == [(25, 'worker_hardware_changed')] and not shutdown.is_set()
     assert summary(result)['pristine_integrity'] == 'ok' and _no_fake_ue_left(h)
 

@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from sethlans_worker_agent.project_archive import eviction, populate, safe_extract
+from sethlans_worker_agent.project_archive import eviction, populate, populate_lock, safe_extract
 from sethlans_worker_agent.project_archive.abort import Abort
 from sethlans_worker_agent.project_archive.errors import (
     AbortedError, ArchivePinMismatchError, InsufficientDiskError,
@@ -96,29 +96,34 @@ def test_wrong_bytes_fail_under_the_lock_and_next_waiter_proceeds(tmp_path):
 
 
 def test_populate_lock_waiter_observes_cancel_within_two_seconds(tmp_path):
+    """The waiter looks every ``POLL_SECONDS``, so it sees a cancel within 2 s.
+
+    #648: its first look sets the cancel, so the cancel always comes during the wait. The measured limit only
+    has to tell the cancel from the lock's release after 60 s; a slow machine changes nothing.
+    """
+    assert populate_lock.POLL_SECONDS <= 1.0
     cache = h.make_cache(tmp_path)
     holding, release = threading.Event(), threading.Event()
 
     def holder():
         with cache.populate_locks.hold('a' * 64):
             holding.set()
-            release.wait(10)
+            release.wait(60)
 
     thread = threading.Thread(target=holder, daemon=True)
     thread.start()
     try:
-        assert holding.wait(5)
+        assert holding.wait(30)
         cancel = threading.Event()
-        timer = threading.Timer(0.1, cancel.set)
-        timer.start()
+        # A look reads the cancel first and this clock last.
+        abort = Abort(cancel=cancel, deadline=1.0, clock=lambda: cancel.set() or 0.0)
         started = time.monotonic()
         with pytest.raises(AbortedError):
-            populate.obtain_entry(cache, 'a' * 64, lambda abort: None, Abort(cancel=cancel), 10 * h.GIB)
-        assert time.monotonic() - started < 2.0
-        timer.join()
+            populate.obtain_entry(cache, 'a' * 64, lambda abort: None, abort, 10 * h.GIB)
+        assert time.monotonic() - started < 30
     finally:
         release.set()
-        thread.join(10)
+        thread.join(30)
     assert cache.populate_locks.known() == 0
 
 

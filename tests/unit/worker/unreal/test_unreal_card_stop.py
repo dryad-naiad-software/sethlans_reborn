@@ -121,17 +121,18 @@ class TestCheckDuringTheHold:
 class TestJobStopWait:
     """The Unreal runner sleeps on the joined event (``RunSpec.shutdown_event``)."""
 
-    def test_wakes_for_the_jobs_own_stop(self):
-        own = threading.Event()
-        threading.Timer(0.05, own.set).start()
-        started = time.monotonic()
-        assert JobStop(threading.Event(), own).wait(5) is True
-        assert time.monotonic() - started < 2
+    @pytest.mark.parametrize('which', ['own', 'shutdown'])
+    def test_wakes_for_either_stop(self, which):
+        """#648: measured from the stop, so a late timer is neither a timeout nor a slow wake."""
+        own, shutdown, set_at = threading.Event(), threading.Event(), []
 
-    def test_wakes_for_the_worker_shutdown(self):
-        shutdown = threading.Event()
-        threading.Timer(0.05, shutdown.set).start()
-        assert JobStop(shutdown, threading.Event()).wait(5) is True
+        def stop():
+            set_at.append(time.monotonic())
+            (own if which == 'own' else shutdown).set()
+
+        threading.Timer(0.05, stop).start()
+        assert JobStop(shutdown, own).wait(60) is True
+        assert time.monotonic() - set_at[0] < 30
 
     def test_times_out(self):
         assert JobStop(None, threading.Event()).wait(0.05) is False

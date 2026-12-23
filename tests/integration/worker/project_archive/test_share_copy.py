@@ -37,12 +37,20 @@ def _wait_for(predicate, timeout=5.0):
     return predicate()
 
 
+def _join_copy_threads():
+    for thread in [t for t in threading.enumerate() if t.name.startswith('unreal-share-')]:
+        thread.join(30)
+        assert not thread.is_alive()
+
+
 class BlockingReader(io.RawIOBase):
     """A share file whose first read blocks until ``release`` is set."""
 
-    def __init__(self, data: bytes):
+    def __init__(self, data: bytes, on_enter=lambda: None):
         self.release = threading.Event()
         self.entered = threading.Event()
+        self.returned = threading.Event()
+        self._on_enter = on_enter
         self._data = io.BytesIO(data)
 
     def readable(self):
@@ -50,7 +58,9 @@ class BlockingReader(io.RawIOBase):
 
     def read(self, size=-1):
         self.entered.set()
-        self.release.wait(10)
+        self._on_enter()
+        self.release.wait(30)
+        self.returned.set()
         return self._data.read(size)
 
 
@@ -123,57 +133,62 @@ def test_source_changed_during_copy(tmp_path):
 
 
 def test_stall_returns_promptly_and_part_removed_later(tmp_path):
-    """The stall returns at once; the blocked read's thread removes its own part later (#570).
+    """The stall does not wait for the blocked read; that read's thread removes its own part later (#570, #648).
 
-    The stall clock starts before the copy thread does, so on a slow machine the stall can be raised before
-    the thread has created its part. The part exists once the blocked read has been entered, so the test waits
-    for that, not for a moment relative to the stall.
+    The clock is past the stall limit only once the read has been entered, so the stall is raised while the
+    read is blocked however late the copy thread starts.
     """
     source = tmp_path / 'a.zip'
     source.write_bytes(b'q' * 64)
     cache = h.make_cache(tmp_path)
     reader = BlockingReader(b'q' * 64)
-    started = time.monotonic()
     with pytest.raises(ShareStallError):
-        _copy(cache, source, '0' * 64, stall_seconds=0.3, opener=lambda p: reader)
-    assert time.monotonic() - started < 3.0
+        _copy(cache, source, '0' * 64, opener=lambda p: reader,
+              clock=lambda: 100.0 if reader.entered.is_set() else 0.0)
+    assert reader.entered.is_set() and not reader.returned.is_set()  # raised with the read still blocked
     assert cache.ledger.in_flight_reserved == 0
-    assert reader.entered.wait(10)  # the copy thread created its part, then blocked reading
     assert len(list(cache.layout.downloads.iterdir())) == 1  # the blocked read still owns it
     reader.release.set()
-    assert _wait_for(lambda: list(cache.layout.downloads.iterdir()) == [])
+    _join_copy_threads()
+    assert list(cache.layout.downloads.iterdir()) == []
+
+
+def test_abandoned_before_the_first_read_never_reads_and_leaves_no_part(tmp_path):
+    """#648: a copy abandoned before its thread reaches the first read reads nothing and keeps no part."""
+    source = tmp_path / 'a.zip'
+    source.write_bytes(b'q' * 64)
+    cache = h.make_cache(tmp_path)
+    reader = BlockingReader(b'q' * 64)
+    reader.release.set()
+    abandoned, shutdown = threading.Event(), threading.Event()
+    shutdown.set()
+
+    def late_open(path):
+        abandoned.wait(30)
+        return reader
+
+    with pytest.raises(AbortedError) as caught:
+        _copy(cache, source, '0' * 64, Abort(shutdown=shutdown), opener=late_open)
+    assert caught.value.cause == 'shutdown'
+    abandoned.set()
+    _join_copy_threads()
+    assert not reader.entered.is_set()
+    assert list(cache.layout.downloads.iterdir()) == []
 
 
 def test_cancel_while_blocked_cleans_up(tmp_path):
+    """FR-PA-4, #648: the cancel is set by the read itself, so it always arrives while the read is blocked."""
     source = tmp_path / 'a.zip'
     source.write_bytes(b'q' * 64)
     cache = h.make_cache(tmp_path)
-    reader = BlockingReader(b'q' * 64)
     cancel = threading.Event()
-    timer = threading.Timer(0.2, cancel.set)
-    timer.start()
-    try:
-        with pytest.raises(AbortedError) as caught:
-            _copy(cache, source, '0' * 64, Abort(cancel=cancel), opener=lambda p: reader)
-    finally:
-        timer.join()
-    assert caught.value.cause == 'canceled'
-    reader.release.set()
-    assert _wait_for(lambda: list(cache.layout.downloads.iterdir()) == [])
-
-
-def test_shutdown_is_checked_directly(tmp_path):
-    source = tmp_path / 'a.zip'
-    source.write_bytes(b'q' * 64)
-    cache = h.make_cache(tmp_path)
-    reader = BlockingReader(b'q' * 64)
-    shutdown = threading.Event()
-    shutdown.set()
+    reader = BlockingReader(b'q' * 64, on_enter=cancel.set)
     with pytest.raises(AbortedError) as caught:
-        _copy(cache, source, '0' * 64, Abort(shutdown=shutdown), opener=lambda p: reader)
-    assert caught.value.cause == 'shutdown'
+        _copy(cache, source, '0' * 64, Abort(cancel=cancel), stall_seconds=60, opener=lambda p: reader)
+    assert caught.value.cause == 'canceled' and not reader.returned.is_set()
     reader.release.set()
-    assert _wait_for(lambda: list(cache.layout.downloads.iterdir()) == [])
+    _join_copy_threads()
+    assert list(cache.layout.downloads.iterdir()) == []
 
 
 def test_default_share_validator_refuses_local_paths(tmp_path):
