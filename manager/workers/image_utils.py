@@ -15,6 +15,8 @@ from pathlib import Path
 from PIL import Image, UnidentifiedImageError
 from django.core.files.base import ContentFile
 
+from .constants import PILLOW_OPEN_FORMATS
+
 logger = logging.getLogger(__name__)
 
 THUMBNAIL_WIDTH = 256
@@ -42,7 +44,7 @@ def generate_thumbnail(source_file_field):
     try:
         # Open the source image using a context manager
         with source_file_field.open(mode='rb') as f:
-            img = Image.open(f)
+            img = Image.open(f, formats=PILLOW_OPEN_FORMATS)
 
             # Calculate the new height to maintain aspect ratio
             width, height = img.size

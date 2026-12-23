@@ -164,6 +164,8 @@ hiddenimports += [
     'PIL.JpegImagePlugin',
     'PIL.PngImagePlugin',
     'PIL.TiffImagePlugin',
+    'PIL.BmpImagePlugin',
+    'PIL.TgaImagePlugin',
     'PIL.ExifTags',
 ]
 

@@ -12,7 +12,7 @@ import re
 
 from PIL import Image
 
-from .constants import RenderSettings
+from .constants import PILLOW_OPEN_FORMATS, RenderSettings
 from .parent_status_rules import AssemblyError
 
 TILE_COORD_REGEX = re.compile(r"_Tile_(\d+)_(\d+)$")
@@ -66,7 +66,7 @@ def read_tile(path, position, edges):
 
 
 def _load(path, expected, label):
-    image = Image.open(path)
+    image = Image.open(path, formats=PILLOW_OPEN_FORMATS)
     try:
         if image.size != expected:
             raise AssemblyError(

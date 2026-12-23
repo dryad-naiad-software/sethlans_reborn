@@ -87,9 +87,7 @@ def shot_index_for(job, frame):
 def _check_png(file_obj, output_size):
     try:
         file_obj.seek(0)
-        with Image.open(file_obj) as image:
-            if image.format != 'PNG':
-                raise ValueError(image.format)
+        with Image.open(file_obj, formats=('PNG',)) as image:  # PNG's reader only (#660)
             size = list(image.size)
             image.verify()
     except Exception:

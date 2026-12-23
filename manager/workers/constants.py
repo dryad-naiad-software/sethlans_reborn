@@ -176,6 +176,10 @@ PILLOW_FORMAT_NAMES = {
     'TARGA': 'TGA',
 }
 
+# The only readers ``Image.open`` may try on a render (#660); no other format's reader
+# runs. TGA has no magic number (guessed from the header), so it stays last.
+PILLOW_OPEN_FORMATS = tuple(PILLOW_FORMAT_NAMES.values())
+
 
 class RenderSettings:
     """

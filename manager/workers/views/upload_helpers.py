@@ -11,7 +11,7 @@ import re
 
 from PIL import Image
 
-from ..constants import FORMAT_EXTENSIONS
+from ..constants import FORMAT_EXTENSIONS, PILLOW_OPEN_FORMATS
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +102,7 @@ def validate_upload(file_obj):
     # Verify the file is a valid image using Pillow
     try:
         file_obj.seek(0)
-        with Image.open(file_obj) as img:
+        with Image.open(file_obj, formats=PILLOW_OPEN_FORMATS) as img:
             img.verify()
         file_obj.seek(0)
     except Exception:
