@@ -34,7 +34,9 @@ Subprocess hardening:
 * POSIX: ``preexec_fn=os.setsid`` puts Caddy in its own process group
   so ``os.killpg`` can deliver a group-wide SIGTERM at shutdown. On
   Linux, ``PR_SET_PDEATHSIG(SIGTERM)`` is additionally set via
-  ``ctypes.prctl`` so Caddy is killed if the parent is SIGKILLed.
+  ``ctypes.prctl`` so Caddy is killed if the parent is SIGKILLed. macOS
+  has no such signal: there the worker's guard process (its
+  ``child_guard``, told through ``on_spawn``) kills the worker's Caddy.
 * Windows: ``CREATE_NEW_PROCESS_GROUP`` lets ``CTRL_BREAK_EVENT`` go to
   Caddy alone, sent on the console Caddy is on (``win_console``, issue
   #358). A Job Object (``shared.win_job``) kills Caddy when its parent

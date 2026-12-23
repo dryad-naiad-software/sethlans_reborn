@@ -46,6 +46,18 @@ def _run_setup_command_if_requested(argv) -> None:
         sys.exit(setup_cli.main(list(argv[1:])))
 
 
+# Reserved first argument (#640, macOS): the worker runs a guard as a child of
+# itself that ends the worker's children once the worker is gone
+# (child_guard). Standard library, psutil and two shared modules only.
+CHILD_GUARD_ARG = '--child-guard'
+
+
+def _run_child_guard_if_requested(argv) -> None:
+    if len(argv) > 1 and argv[1] == CHILD_GUARD_ARG:
+        from sethlans_worker_agent import child_guard_main
+        sys.exit(child_guard_main.main())
+
+
 # In frozen mode PyInstaller handles sys.path; only add the worker
 # directory and project root when running from source.
 if not getattr(sys, 'frozen', False):
@@ -58,6 +70,7 @@ if not getattr(sys, 'frozen', False):
         sys.path.insert(0, project_root)
 
 if __name__ == "__main__":
+    _run_child_guard_if_requested(sys.argv)  # #640: before anything else the worker does at its start
     # The probe and --list-unreal-editors first: the elevated installer runs the latter to write
     # into the install folder, which must stay owned by Administrators (#381 security review).
     _run_known_folder_probe_if_requested(sys.argv)
