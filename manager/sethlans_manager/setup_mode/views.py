@@ -26,7 +26,6 @@ error body has an ``error`` key (most also a ``message``).
   left.
 * ``GET /setup/``: the setup page from the built front end.
 """
-import json
 import logging
 import uuid
 from pathlib import Path
@@ -36,7 +35,7 @@ from django.core.exceptions import RequestDataTooBig
 from django.http import HttpResponse, JsonResponse, StreamingHttpResponse
 from django.views.decorators.debug import sensitive_variables
 
-from shared import proxy_trust
+from shared import finite_json, proxy_trust
 from shared.settings_file import SettingsFileError, new_parser, read_settings
 
 from sethlans_manager.setup_mode import auth, failure_summary, state
@@ -76,7 +75,7 @@ def _json_body(request):
     if request.content_type != "application/json":
         return None, _error(400, "bad_request", "Send the body as application/json.")
     try:
-        return json.loads(request.body.decode("utf-8")), None
+        return finite_json.loads(request.body.decode("utf-8")), None
     except RequestDataTooBig:
         return None, _error(413, "too_large", "The request body is too large.")
     except (UnicodeDecodeError, ValueError):

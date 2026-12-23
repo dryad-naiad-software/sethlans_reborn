@@ -10,8 +10,9 @@ import logging
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.decorators import api_view, parser_classes, permission_classes
-from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
+
+from sethlans_manager.parsers import FiniteJSONParser
 
 from .. import enrollment_key
 from ..permissions import IsAdminSession
@@ -38,7 +39,7 @@ logger = logging.getLogger(__name__)
     ),
 )
 @api_view(['POST'])
-@parser_classes([JSONParser])
+@parser_classes([FiniteJSONParser])
 @permission_classes([IsAdminSession])
 def regenerate_enrollment_key_view(request):
     """Rotate the shared enrollment key and return the new display form.

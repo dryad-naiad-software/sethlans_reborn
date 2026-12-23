@@ -5,9 +5,10 @@
 from django.contrib.auth.hashers import make_password
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
-from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
+
+from sethlans_manager.parsers import FiniteJSONParser
 
 from ..csrf_check import enforce_csrf
 from ..refusals import Refusal
@@ -35,7 +36,7 @@ from ._helpers import client_ip
 @api_view(['GET', 'POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
-@parser_classes([JSONParser])
+@parser_classes([FiniteJSONParser])
 def sign_up_view(request):
     """The state of sign-up, or one sign-up: limit, validate, hash, then the one transaction (UR-SI-5)."""
     row = service.settings_row()

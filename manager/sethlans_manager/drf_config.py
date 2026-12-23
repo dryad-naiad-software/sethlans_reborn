@@ -10,6 +10,9 @@ REST_FRAMEWORK = {
     ],
     # UR-OW-3: JSON only.  The browsable pages listed every project and worker name in a filter form.
     'DEFAULT_RENDERER_CLASSES': ['rest_framework.renderers.JSONRenderer'],
+    # #650: every body is JSON, read by the one parser with its limits.  A route that
+    # takes an upload names MultiPartParser itself; a form body elsewhere is 415.
+    'DEFAULT_PARSER_CLASSES': ['sethlans_manager.parsers.FiniteJSONParser'],
     'DEFAULT_PERMISSION_CLASSES': [
         'rest_framework.permissions.IsAuthenticated',
     ],

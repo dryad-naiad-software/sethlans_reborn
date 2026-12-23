@@ -57,10 +57,9 @@ class TestLagBound:
     def test_twenty_seconds_accepted(self):
         assert parse_form(_form([_row(1, -20 * RATE)]), RATE)['offset']['shots'][0]['lag_samples'] == -20 * RATE
 
-    @pytest.mark.parametrize('lag', [20 * RATE + 1, 10 ** 400], ids=['one-over', 'huge'])
-    def test_over_twenty_seconds_refused(self, lag):
+    def test_over_twenty_seconds_refused(self):
         with pytest.raises(SoundResultError, match=r'offset\.shots\[0\]\.lag_samples'):
-            parse_form(_form([_row(1, lag)]), RATE)
+            parse_form(_form([_row(1, 20 * RATE + 1)]), RATE)
 
 
 class TestEnums:

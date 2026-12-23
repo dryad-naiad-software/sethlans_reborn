@@ -71,14 +71,10 @@ def check_length(meta):
 
 
 def _body(request):
-    """The parsed JSON body; a parse error is 400 (a form body raises 415 from the parser).
-
-    Deep nesting fits in 8 KiB (about 8000 ``[``) and makes the JSON parser
-    raise ``RecursionError``: that is a bad body too, never a 500.
-    """
+    """The parsed JSON body; a parse error is 400 (a form body raises 415 from the parser)."""
     try:
         return request.data
-    except (ParseError, RecursionError):
+    except ParseError:
         raise Refused(400, BAD_JSON) from None
 
 

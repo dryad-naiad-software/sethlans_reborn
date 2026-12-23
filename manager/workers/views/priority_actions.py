@@ -31,8 +31,9 @@ from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_seriali
 from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
-from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
+
+from sethlans_manager.parsers import FiniteJSONParser
 
 from .. import roles
 from ..constants import JobPriority, UnrealKind
@@ -102,7 +103,7 @@ class PriorityActionsMixin:
     priority_requires_unreal = False
 
     @extend_schema(request=PriorityBodySerializer, responses=_RESPONSES)
-    @action(detail=True, methods=['post'], url_path='priority', parser_classes=[JSONParser])
+    @action(detail=True, methods=['post'], url_path='priority', parser_classes=[FiniteJSONParser])
     def set_priority(self, request, pk=None):
         """Set the priority (0 Low, 1 Normal, 2 High, 3 Urgent); a parent sets all its jobs."""
         if self.priority_requires_unreal:

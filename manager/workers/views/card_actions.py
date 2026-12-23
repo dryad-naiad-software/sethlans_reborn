@@ -28,8 +28,9 @@ from django.db import transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
-from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
+
+from sethlans_manager.parsers import FiniteJSONParser
 
 from ..models import Worker
 from ..serializers.worker_card_schemas import (
@@ -128,7 +129,7 @@ class WorkerCardActionsMixin:
     )
     @action(
         detail=True, methods=['post', 'delete'], url_path='card-choice',
-        permission_classes=ADMIN_ONLY, parser_classes=[JSONParser],
+        permission_classes=ADMIN_ONLY, parser_classes=[FiniteJSONParser],
     )
     def card_choice(self, request, uuid=None):
         """Send (POST) or withdraw (DELETE) a graphics card change; the worker answers in a heartbeat."""

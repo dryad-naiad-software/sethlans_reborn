@@ -5535,8 +5535,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["AnimationVideoCreate"];
-                "application/x-www-form-urlencoded": components["schemas"]["AnimationVideoCreate"];
-                "multipart/form-data": components["schemas"]["AnimationVideoCreate"];
             };
         };
         responses: {
@@ -5742,8 +5740,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Animation"];
-                "application/x-www-form-urlencoded": components["schemas"]["Animation"];
-                "multipart/form-data": components["schemas"]["Animation"];
             };
         };
         responses: {
@@ -5792,8 +5788,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Animation"];
-                "application/x-www-form-urlencoded": components["schemas"]["Animation"];
-                "multipart/form-data": components["schemas"]["Animation"];
             };
         };
         responses: {
@@ -5848,8 +5842,6 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["PatchedAnimation"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedAnimation"];
-                "multipart/form-data": components["schemas"]["PatchedAnimation"];
             };
         };
         responses: {
@@ -5920,8 +5912,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Animation"];
-                "application/x-www-form-urlencoded": components["schemas"]["Animation"];
-                "multipart/form-data": components["schemas"]["Animation"];
             };
         };
         responses: {
@@ -6062,8 +6052,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Animation"];
-                "application/x-www-form-urlencoded": components["schemas"]["Animation"];
-                "multipart/form-data": components["schemas"]["Animation"];
             };
         };
         responses: {
@@ -7010,8 +6998,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["EnrollmentRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["EnrollmentRequest"];
-                "multipart/form-data": components["schemas"]["EnrollmentRequest"];
             };
         };
         responses: {
@@ -7499,8 +7485,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DismissCardAlertRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["DismissCardAlertRequest"];
-                "multipart/form-data": components["schemas"]["DismissCardAlertRequest"];
             };
         };
         responses: {
@@ -7867,8 +7851,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Job"];
-                "application/x-www-form-urlencoded": components["schemas"]["Job"];
-                "multipart/form-data": components["schemas"]["Job"];
             };
         };
         responses: {
@@ -7917,8 +7899,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Job"];
-                "application/x-www-form-urlencoded": components["schemas"]["Job"];
-                "multipart/form-data": components["schemas"]["Job"];
             };
         };
         responses: {
@@ -7966,8 +7946,6 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["PatchedJob"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedJob"];
-                "multipart/form-data": components["schemas"]["PatchedJob"];
             };
         };
         responses: {
@@ -7994,8 +7972,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Job"];
-                "application/x-www-form-urlencoded": components["schemas"]["Job"];
-                "multipart/form-data": components["schemas"]["Job"];
             };
         };
         responses: {
@@ -8022,8 +7998,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Job"];
-                "application/x-www-form-urlencoded": components["schemas"]["Job"];
-                "multipart/form-data": components["schemas"]["Job"];
             };
         };
         responses: {
@@ -8108,8 +8082,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["MemoryReportRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["MemoryReportRequest"];
-                "multipart/form-data": components["schemas"]["MemoryReportRequest"];
             };
         };
         responses: {
@@ -8161,8 +8133,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Job"];
-                "application/x-www-form-urlencoded": components["schemas"]["Job"];
-                "multipart/form-data": components["schemas"]["Job"];
             };
         };
         responses: {
@@ -8189,8 +8159,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PieceResultRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PieceResultRequest"];
-                "multipart/form-data": components["schemas"]["PieceResultRequest"];
             };
         };
         responses: {
@@ -8242,8 +8210,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PilotResultRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["PilotResultRequest"];
-                "multipart/form-data": components["schemas"]["PilotResultRequest"];
             };
         };
         responses: {
@@ -8349,8 +8315,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["JobReleaseRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["JobReleaseRequest"];
-                "multipart/form-data": components["schemas"]["JobReleaseRequest"];
             };
         };
         responses: {
@@ -8393,8 +8357,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Job"];
-                "application/x-www-form-urlencoded": components["schemas"]["Job"];
-                "multipart/form-data": components["schemas"]["Job"];
             };
         };
         responses: {
@@ -8421,8 +8383,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ShotsResultRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["ShotsResultRequest"];
-                "multipart/form-data": components["schemas"]["ShotsResultRequest"];
             };
         };
         responses: {
@@ -8532,8 +8492,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Job"];
-                "application/x-www-form-urlencoded": components["schemas"]["Job"];
-                "multipart/form-data": components["schemas"]["Job"];
             };
         };
         responses: {
@@ -8586,8 +8544,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Job"];
-                "application/x-www-form-urlencoded": components["schemas"]["Job"];
-                "multipart/form-data": components["schemas"]["Job"];
             };
         };
         responses: {
@@ -8869,8 +8825,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProjectDetail"];
-                "application/x-www-form-urlencoded": components["schemas"]["ProjectDetail"];
-                "multipart/form-data": components["schemas"]["ProjectDetail"];
             };
         };
         responses: {
@@ -8919,8 +8873,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProjectDetail"];
-                "application/x-www-form-urlencoded": components["schemas"]["ProjectDetail"];
-                "multipart/form-data": components["schemas"]["ProjectDetail"];
             };
         };
         responses: {
@@ -8982,8 +8934,6 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["PatchedProjectDetail"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedProjectDetail"];
-                "multipart/form-data": components["schemas"]["PatchedProjectDetail"];
             };
         };
         responses: {
@@ -9010,8 +8960,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ProjectDetail"];
-                "application/x-www-form-urlencoded": components["schemas"]["ProjectDetail"];
-                "multipart/form-data": components["schemas"]["ProjectDetail"];
             };
         };
         responses: {
@@ -9112,8 +9060,6 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["MeasurementRetryRequest"];
-                "application/x-www-form-urlencoded": components["schemas"]["MeasurementRetryRequest"];
-                "multipart/form-data": components["schemas"]["MeasurementRetryRequest"];
             };
         };
         responses: {
@@ -9250,8 +9196,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SequenceDiscoveryCreate"];
-                "application/x-www-form-urlencoded": components["schemas"]["SequenceDiscoveryCreate"];
-                "multipart/form-data": components["schemas"]["SequenceDiscoveryCreate"];
             };
         };
         responses: {
@@ -9342,8 +9286,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SequenceSubmissionCreate"];
-                "application/x-www-form-urlencoded": components["schemas"]["SequenceSubmissionCreate"];
-                "multipart/form-data": components["schemas"]["SequenceSubmissionCreate"];
             };
         };
         responses: {
@@ -9924,8 +9866,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SethlansShare"];
-                "application/x-www-form-urlencoded": components["schemas"]["SethlansShare"];
-                "multipart/form-data": components["schemas"]["SethlansShare"];
             };
         };
         responses: {
@@ -9987,8 +9927,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SupportedBlenderVersion"];
-                "application/x-www-form-urlencoded": components["schemas"]["SupportedBlenderVersion"];
-                "multipart/form-data": components["schemas"]["SupportedBlenderVersion"];
             };
         };
         responses: {
@@ -10037,8 +9975,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SupportedBlenderVersion"];
-                "application/x-www-form-urlencoded": components["schemas"]["SupportedBlenderVersion"];
-                "multipart/form-data": components["schemas"]["SupportedBlenderVersion"];
             };
         };
         responses: {
@@ -10086,8 +10022,6 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["PatchedSupportedBlenderVersion"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedSupportedBlenderVersion"];
-                "multipart/form-data": components["schemas"]["PatchedSupportedBlenderVersion"];
             };
         };
         responses: {
@@ -10177,8 +10111,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TiledJob"];
-                "application/x-www-form-urlencoded": components["schemas"]["TiledJob"];
-                "multipart/form-data": components["schemas"]["TiledJob"];
             };
         };
         responses: {
@@ -10227,8 +10159,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TiledJob"];
-                "application/x-www-form-urlencoded": components["schemas"]["TiledJob"];
-                "multipart/form-data": components["schemas"]["TiledJob"];
             };
         };
         responses: {
@@ -10276,8 +10206,6 @@ export interface operations {
         requestBody?: {
             content: {
                 "application/json": components["schemas"]["PatchedTiledJob"];
-                "application/x-www-form-urlencoded": components["schemas"]["PatchedTiledJob"];
-                "multipart/form-data": components["schemas"]["PatchedTiledJob"];
             };
         };
         responses: {
@@ -10304,8 +10232,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TiledJob"];
-                "application/x-www-form-urlencoded": components["schemas"]["TiledJob"];
-                "multipart/form-data": components["schemas"]["TiledJob"];
             };
         };
         responses: {
@@ -10446,8 +10372,6 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["TiledJob"];
-                "application/x-www-form-urlencoded": components["schemas"]["TiledJob"];
-                "multipart/form-data": components["schemas"]["TiledJob"];
             };
         };
         responses: {

@@ -127,7 +127,7 @@ def _refused_for(who):
 def _takes_json(callback):
     """Whether the view (or its action) reads JSON; a multipart-only route is sent multipart, so its permission is tested."""
     parsers = callback.initkwargs.get('parser_classes') or callback.cls.parser_classes
-    return JSONParser in parsers
+    return any(issubclass(parser, JSONParser) for parser in parsers)  # the manager parser is a subclass (#650)
 
 
 def _call(client, method, route, callback):
