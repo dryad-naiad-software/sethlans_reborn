@@ -10,6 +10,8 @@ stands (SC-AS-1). The texts are the API's messages.
 """
 from django.db import models
 
+from shared.blend_reader.scene import MAXFRAME as MAX_BLENDER_FRAME  # #645: the highest frame Blender has
+
 GIB = 1024 ** 3
 
 # SC-UP-1: the largest scene file (the old ``MAX_BLEND_FILE_SIZE``).
@@ -56,6 +58,7 @@ NOT_FAILED = "Only a scene whose read failed can be read again."
 CHOOSE_FIRST = "Choose the .blend inside the zip first."
 UPLOAD_AGAIN = "Upload the scene again."
 NEGATIVE_FRAME = "Blender frames below 0 are not supported."
+FRAME_TOO_HIGH = f"Blender frames above {MAX_BLENDER_FRAME} are not supported."
 # #551: a standalone Blender job renders one frame.
 FRAME_RANGE = (
     "A Blender job renders a single frame: end_frame must equal start_frame. "

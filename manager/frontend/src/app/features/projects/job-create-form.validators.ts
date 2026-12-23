@@ -9,7 +9,7 @@
  * render in an error on the worker.
  */
 import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
-import { MAX_PERCENTAGE } from './scene-prefill.util';
+import { MAX_BLENDER_FRAME, MAX_PERCENTAGE } from './scene-prefill.util';
 
 /** Blender's smallest and largest `resolution_x` / `resolution_y`. */
 export const MIN_RESOLUTION = 4;
@@ -32,6 +32,9 @@ export const RESOLUTION_VALIDATORS = [
 export const PERCENTAGE_VALIDATORS = [
   Validators.required, integerValidator, Validators.min(1), Validators.max(MAX_PERCENTAGE),
 ];
+
+/** The frame / start frame / end frame validators (SC-UP-7, #645). */
+export const FRAME_VALIDATORS = [Validators.required, Validators.min(0), Validators.max(MAX_BLENDER_FRAME)];
 
 /** The samples validators for `engine`; `required` only when every value is sent (no scene values). */
 export function samplesValidators(engine: string | null | undefined, required: boolean): ValidatorFn[] {

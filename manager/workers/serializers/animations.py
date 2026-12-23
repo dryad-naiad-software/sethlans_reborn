@@ -12,7 +12,7 @@ from ..models import (
     SupportedBlenderVersion,
 )
 from ..constants import PILLOW_COMPATIBLE_FORMATS, RenderSettings, TilingConfiguration
-from ..job_cap import animation_job_count, check_job_cap
+from ..job_cap import animation_job_count, check_job_cap, frame_count
 from ..ownership import OwnedRelatedField
 from .projects import ProjectSerializer
 from .assets import JobAssetSerializer
@@ -124,6 +124,12 @@ class AnimationSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
         """Validate render_settings field values."""
         return validate_render_settings(value)
 
+    def validate_frame_step(self, value):
+        """#645: on an update too, where ``Animation.clean`` does not run."""
+        if value <= 0:
+            raise serializers.ValidationError('frame_step must be a positive integer.')
+        return value
+
     def validate(self, data):
         """
         Custom validation to ensure the selected `Asset` belongs to the `Project`,
@@ -194,9 +200,7 @@ class AnimationSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
         Calculates the total number of frames in the animation,
         accounting for frame_step.
         """
-        if obj.frame_step <= 0:
-            return 0
-        return len(range(obj.start_frame, obj.end_frame + 1, obj.frame_step))
+        return frame_count(obj.start_frame, obj.end_frame, obj.frame_step)
 
     def get_completed_frames(self, obj):
         """

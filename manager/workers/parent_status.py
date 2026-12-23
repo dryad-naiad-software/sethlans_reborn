@@ -34,6 +34,7 @@ from django.db import transaction
 from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
+from .job_cap import frame_count
 from .models import (
     Animation, AnimationFrame, AnimationFrameStatus,
     JobStatus, TiledJob, TiledJobStatus,
@@ -272,9 +273,7 @@ def refresh_tiled_animation(animation_id):
         parent = lock_parent(Animation, animation_id)
         if parent is None:
             return False
-        expected = len(range(
-            parent.start_frame, parent.end_frame + 1, parent.frame_step,
-        ))
+        expected = frame_count(parent.start_frame, parent.end_frame, parent.frame_step)
         summary = _summarize_frames(parent)
         state = next_parent_state(summary, expected, parent.status)
         if state == COMPLETE:

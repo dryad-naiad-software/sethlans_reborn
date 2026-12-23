@@ -17,7 +17,8 @@ from shared.blend_reader.scene_warnings import needs_newer_blender
 
 from ..constants import AssetSourceType, UnrealKind
 from ..constants_scene import (
-    CHOOSE_FIRST, NEGATIVE_FRAME, UPLOAD_AGAIN, SceneKind, SceneStatus, needs_newer_message,
+    CHOOSE_FIRST, FRAME_TOO_HIGH, MAX_BLENDER_FRAME, NEGATIVE_FRAME, UPLOAD_AGAIN, SceneKind, SceneStatus,
+    needs_newer_message,
 )
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..scene_checks import job_needs_scene_guard, scene_check_error, scene_checks_apply
@@ -72,6 +73,16 @@ def _scene_error(asset, attrs, instance, request=None):
     return scene_check_error(asset) if scene_checks_apply(request) else None  # UR-SC-3
 
 
+def _frame_limit_errors(attrs):
+    """SC-UP-7, #645: the sent frames below 0 or past Blender's last, each under its key."""
+    errors = {}
+    for key in _FRAME_KEYS:
+        frame = attrs.get(key)
+        if isinstance(frame, int) and not 0 <= frame <= MAX_BLENDER_FRAME:
+            errors[key] = [NEGATIVE_FRAME if frame < 0 else FRAME_TOO_HIGH]
+    return errors
+
+
 def check_blender_scene(asset, attrs, instance=None, request=None):
     """Refuse a Blender job, tiled job or animation its scene cannot render (Blender scenes SC-UP-6, SC-UP-7).
 
@@ -90,8 +101,7 @@ def check_blender_scene(asset, attrs, instance=None, request=None):
     asset = attrs.get('asset') or asset or getattr(instance, 'asset', None)
     if getattr(asset, 'source_type', None) != AssetSourceType.BLEND_FILE:
         return
-    errors = {key: [NEGATIVE_FRAME] for key in _FRAME_KEYS
-              if isinstance(attrs.get(key), int) and attrs[key] < 0}
+    errors = _frame_limit_errors(attrs)
     if instance is None or _SCENE_KEYS & attrs.keys():
         message = _scene_error(asset, attrs, instance, request)
         if message is not None:

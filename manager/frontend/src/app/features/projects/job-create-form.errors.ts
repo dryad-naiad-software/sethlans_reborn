@@ -11,7 +11,7 @@
  *  - ``name`` / ``detail`` / ``non_field_errors`` — generic DRF fields.
  *  - ``asset_id`` — the scene refusals (Blender scenes SC-UP-6: the scene
  *    needs a newer Blender, a zip's .blend is not chosen, the scene must
- *    be uploaded again), then the frame keys (frames below 0, SC-UP-7).
+ *    be uploaded again), then the frame keys (frames below 0 or above Blender's last, SC-UP-7, #645).
  *  - ``video_settings`` with the closed-vocabulary code
  *    ``video_assembly_unavailable`` (spec FR §131).  The contract is the
  *    code, not the prose — matching is on the literal string in the

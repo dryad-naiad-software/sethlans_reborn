@@ -22,9 +22,9 @@ import { RENDER_ENGINES, RENDER_DEVICES, TILING_OPTIONS, ANIMATION_TILING_OPTION
   OUTPUT_FORMATS, TILED_OUTPUT_FORMATS, HDR_FORMATS } from './render-payload.util';
 import { buildSingleJobPayload, buildTiledJobPayload, buildAnimationPayload,
   SceneContext } from './job-create-payload.util';
-import { NEGATIVE_FRAME_ERROR, NO_SCENE_NOTICE, SCENE_DEFAULT_HINT,
+import { FRAME_TOO_HIGH_ERROR, NEGATIVE_FRAME_ERROR, NO_SCENE_NOTICE, SCENE_DEFAULT_HINT,
   sceneSamples, scenePrefill, sceneVideoFramerate, unknownEngineNote } from './scene-prefill.util';
-import { PERCENTAGE_VALIDATORS, RESOLUTION_VALIDATORS, frameRangeValidator, numberErrorText,
+import { FRAME_VALIDATORS, PERCENTAGE_VALIDATORS, RESOLUTION_VALIDATORS, frameRangeValidator, numberErrorText,
   samplesValidators } from './job-create-form.validators';
 import { JobPriority, DEFAULT_PRIORITY } from '../../core/services/priority.util';
 import { PrioritySelectComponent } from '../../shared/priority-select.component';
@@ -81,6 +81,7 @@ export class JobCreateFormComponent {
   readonly featureSets = FEATURE_SETS;
   readonly noSceneNotice = NO_SCENE_NOTICE;
   readonly negativeFrameError = NEGATIVE_FRAME_ERROR;
+  readonly frameTooHighError = FRAME_TOO_HIGH_ERROR;
   readonly sceneDefaultHint = SCENE_DEFAULT_HINT;
   readonly numberErrorText = numberErrorText;
   /** The scene's own settings; `null` when there are none (SC-FM-4). */
@@ -141,10 +142,10 @@ export class JobCreateFormComponent {
     outputFormat: new FormControl('PNG', Validators.required),
     jpegQuality: new FormControl(90, [Validators.required, Validators.min(1), Validators.max(100)]),
     colorDepth: new FormControl('16', Validators.required),
-    frame: new FormControl<number | null>(this.initial.frame, [Validators.required, Validators.min(0)]),
+    frame: new FormControl<number | null>(this.initial.frame, FRAME_VALIDATORS),
     tilingConfig: new FormControl(this.data.prefill?.tilingConfig ?? '4x4', Validators.required),
-    startFrame: new FormControl<number | null>(this.initial.startFrame, [Validators.required, Validators.min(0)]),
-    endFrame: new FormControl<number | null>(this.initial.endFrame, [Validators.required, Validators.min(0)]),
+    startFrame: new FormControl<number | null>(this.initial.startFrame, FRAME_VALIDATORS),
+    endFrame: new FormControl<number | null>(this.initial.endFrame, FRAME_VALIDATORS),
     frameStep: new FormControl<number | null>(this.initial.frameStep, [Validators.required, Validators.min(1)]),
     animTilingConfig: new FormControl(this.data.prefill?.animTilingConfig ?? 'NONE', Validators.required),
     generateVideo: new FormControl(false),
@@ -179,8 +180,10 @@ export class JobCreateFormComponent {
       if (on) ctrl.enable({ emitEvent: false }); else ctrl.disable({ emitEvent: false });
     }
     this.form.updateValueAndValidity({ emitEvent: false });
-    // SC-FM-5: a negative prefilled frame shows its error at once.
-    if (c.frame.enabled && c.frame.invalid) c.frame.markAsTouched();
+    // SC-FM-5, #645: a prefilled frame outside Blender's range shows its error at once.
+    for (const ctrl of [c.frame, c.startFrame, c.endFrame]) {
+      if (ctrl.enabled && ctrl.invalid) ctrl.markAsTouched();
+    }
   }
 
   /** The engine changed: show the scene's samples for it (SC-FM-2); Workbench has none. */

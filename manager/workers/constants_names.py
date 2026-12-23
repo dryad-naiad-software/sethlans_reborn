@@ -7,6 +7,6 @@
 JOB_NAME_TYPED_LENGTH = 40
 
 # The ``Job.name`` column, which also holds the names the manager builds for child jobs. The longest is a
-# tiled animation's: 40 (the animation) + 7 ("_Frame_") + 19 (a 64-bit frame number) + 9 ("_Tile_4_4") = 75.
-# A tiled job's needs less: 40 + 13 ("_Tile_y_x" with at most 100,000 tiles).
+# tiled animation's: 40 (the animation) + 7 ("_Frame_") + 7 (a Blender frame, at most 1048574) + 9 ("_Tile_4_4")
+# = 63. A tiled job's needs less: 40 + 13 ("_Tile_y_x" with at most 100,000 tiles). Animations are Blender only.
 JOB_NAME_COLUMN_LENGTH = 100
