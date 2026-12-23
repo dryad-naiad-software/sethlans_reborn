@@ -57,3 +57,9 @@ def _reset_api_auth_state():
     yield
     api_auth._auth_failed.clear()
     api_auth._refused_token = None
+
+
+@pytest.fixture(autouse=True)
+def free_page_port(mocker):
+    """#610: the worker's start binds no real port to see whether its page's is free."""
+    mocker.patch('shared.port_wait.is_free_on_loopback', return_value=True)

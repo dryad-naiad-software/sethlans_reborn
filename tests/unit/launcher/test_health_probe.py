@@ -257,3 +257,13 @@ class TestWaitForHealthKeyboardInterrupt:
         )
         result = wait_for_health(URL)
         assert result is False
+
+
+def test_an_answer_counts_only_while_the_child_is_ready(mocker):
+    """#610: nothing is asked until the child itself listens, so another program cannot answer for it."""
+    ask = mocker.patch.object(health_probe, "probe_health_once", return_value=True)
+    mocker.patch.object(supervision, "wait_or_quit", return_value=False)
+    ready = mocker.Mock(side_effect=[False, False, True])
+
+    assert wait_for_health(URL, ready=ready) is True
+    assert (ready.call_count, ask.call_count) == (3, 1)
