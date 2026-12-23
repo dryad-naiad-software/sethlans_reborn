@@ -26,10 +26,11 @@ Module name starts with an underscore so pytest does not collect it.
 """
 import json
 import os
-import socket
 import subprocess
 import sys
 from pathlib import Path
+
+from tests._free_port import port_free_everywhere
 
 RUN_WORKER = Path(__file__).resolve().parents[2] / 'worker' / 'run_worker.py'
 TIMEOUT = 60  # setup mode gives --setup-apply 30 s; this only stops a hung child failing the run forever
@@ -50,13 +51,13 @@ def _one_object(stdout: str):
 
 
 def free_ports(count: int):
-    """``count`` distinct loopback ports that were free a moment ago."""
+    """``count`` distinct ports that were free on every address a moment ago (Caddy's public port is one)."""
     ports = set()
-    while len(ports) < count:
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-            sock.bind(('127.0.0.1', 0))
-            ports.add(sock.getsockname()[1])
-    return sorted(ports)
+    for _ in range(10 * count):
+        ports.add(port_free_everywhere())
+        if len(ports) == count:
+            return sorted(ports)
+    raise RuntimeError(f'the system chose fewer than {count} distinct ports')
 
 
 class WorkerCli:

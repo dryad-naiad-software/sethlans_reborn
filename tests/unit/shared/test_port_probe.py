@@ -11,6 +11,7 @@ import socket
 import pytest
 
 from shared.port_probe import port_is_free
+from tests._free_port import port_free_everywhere
 from tests.unit.shared._port_report import port_report
 
 
@@ -34,10 +35,10 @@ def test_a_loopback_listener_makes_the_any_address_busy(family, address):
     for Caddy's any-address listener; when it closes, the port is free again."""
     if family == socket.AF_INET6 and not _ipv6_loopback_available():
         pytest.skip("no IPv6 loopback on this host")
+    port = port_free_everywhere(family, address)
     with socket.socket(family, socket.SOCK_STREAM) as listener:
-        listener.bind((address, 0))
+        listener.bind((address, port))
         listener.listen(1)
-        port = listener.getsockname()[1]
         assert port_is_free("0.0.0.0", port) is False
         assert port_is_free(address, port) is False
     assert port_is_free("0.0.0.0", port) is True, port_report(port)
@@ -48,11 +49,11 @@ def test_a_loopback_listener_makes_the_any_address_busy(family, address):
 def test_time_wait_does_not_make_the_port_busy():
     """Issue #569: a port whose server side just closed a connection (TIME_WAIT)
     is free, as Caddy (SO_REUSEADDR) could listen there."""
+    port = port_free_everywhere(socket.AF_INET, "127.0.0.1")
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as listener:
         listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        listener.bind(("127.0.0.1", 0))
+        listener.bind(("127.0.0.1", port))
         listener.listen(1)
-        port = listener.getsockname()[1]
         client = socket.create_connection(("127.0.0.1", port))
         server_side, _ = listener.accept()
         server_side.close()  # server closes first: TIME_WAIT on the server side

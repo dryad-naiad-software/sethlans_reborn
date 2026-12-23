@@ -45,6 +45,7 @@ def make_server():
 
     yield _make
     for server in servers:
+        server.task_dispatcher.shutdown()  # close() of a single-socket server leaves its task threads
         server.close()
 
 

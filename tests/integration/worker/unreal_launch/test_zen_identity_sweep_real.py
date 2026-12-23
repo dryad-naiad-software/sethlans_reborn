@@ -8,7 +8,6 @@ and nothing outside ``tmp_path`` is touched.
 """
 import json
 import os
-import socket
 import subprocess
 import sys
 
@@ -17,6 +16,7 @@ import pytest
 
 from sethlans_worker_agent.unreal_executor import orphans, win32_proc, zen_port, zen_private
 from shared import owner_only_acl
+from tests._free_port import port_free_everywhere
 
 from ._children import SLEEP, alive, fake_zenserver, kill_quietly, python_args, start_zenserver, wait_until
 
@@ -71,19 +71,13 @@ def test_a_python_process_with_the_right_data_dir_is_not_a_zenserver(cache):
         kill_quietly(impostor)
 
 
-def _free_port():
-    with socket.socket() as sock:
-        sock.bind(('127.0.0.1', 0))
-        return sock.getsockname()[1]
-
-
 def _listen_code(port):
     return (f"import socket, time; s = socket.socket(); s.bind(('127.0.0.1', {port})); s.listen(); "
             "time.sleep(60)")
 
 
 def test_port_check_against_real_listeners(cache, zen_exe):
-    port = _free_port()
+    port = port_free_everywhere()  # check_port looks at listeners on every address (#636)
     assert zen_port.check_port(port, cache).ok  # nothing listens
     farm = start_zenserver(zen_exe, zen_private.zen_data_dir(cache), code=_listen_code(port))
     try:
