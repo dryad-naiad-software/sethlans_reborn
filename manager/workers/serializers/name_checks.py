@@ -2,6 +2,11 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
+Name rules: how long a typed job name may be, and taken names.
+
+A job name a person or client types stays within 40 characters; the column
+is wider for the child jobs' built names (:class:`TypedJobNameLength`).
+
 Taken names (UR-OW-5): a project name is unique per owner, an asset name per project.
 
 The serializers check the name themselves and DRF's generated validators
@@ -11,6 +16,21 @@ The database constraint still decides a race: its ``IntegrityError`` becomes
 the same 400 (:func:`raise_if_name_taken`).
 """
 from rest_framework import serializers
+
+from ..constants_names import JOB_NAME_TYPED_LENGTH
+
+
+class TypedJobNameLength:
+    """Refuse a name over 40 characters, unless an update sends the job's own name back (#643)."""
+
+    requires_context = True
+
+    def __call__(self, value, field):
+        instance = field.parent.instance
+        if len(value) <= JOB_NAME_TYPED_LENGTH or (instance is not None and value == instance.name):
+            return
+        message = serializers.CharField.default_error_messages['max_length']
+        raise serializers.ValidationError(message.format(max_length=JOB_NAME_TYPED_LENGTH), code='max_length')
 
 
 def taken_text(model) -> str:

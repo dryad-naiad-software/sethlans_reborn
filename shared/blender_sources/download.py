@@ -81,7 +81,7 @@ def write_verified_body(response, part: Path, sha256: str, max_bytes: int, stop,
     ``total`` is the declared ``Content-Length``, or None.
     """
     declared = response.headers.get("Content-Length")
-    total = int(declared) if declared is not None and declared.isdigit() else None
+    total = int(declared) if declared is not None and declared.isdecimal() else None
     if total is not None and total > max_bytes:
         raise SourceFailure("too large")
     deadline = time.monotonic() + STALL_BUDGET_SECONDS

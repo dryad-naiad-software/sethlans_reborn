@@ -14,7 +14,6 @@ import json
 import logging
 import os
 import pathlib
-import requests
 import shutil
 import platform
 import subprocess
@@ -22,6 +21,8 @@ import tarfile
 import time
 import zipfile
 from tqdm import tqdm
+
+from shared.http_redirects import open_download
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +72,9 @@ def download_file(url, dest_folder, session=None):
         session (requests.Session, optional): A requests session to use for
             the download. When downloading from the manager (self-signed TLS),
             pass the pinning session from ``tls_adapter.get_session()``.
-            When None, uses bare ``requests.get`` (fine for public URLs).
+            When None, uses a session of its own (fine for public URLs).
+            Redirects are followed without reading their bodies, and a
+            compressed answer is refused (``shared.http_redirects``).
 
     Returns:
         str: The full local path to the downloaded file.
@@ -80,13 +83,9 @@ def download_file(url, dest_folder, session=None):
     download_path = os.path.join(dest_folder, local_filename)
 
     logger.info(f"Downloading {url} to {download_path}...")
-    getter = session or requests
     deadline = time.monotonic() + STALL_BUDGET_SECONDS
     try:
-        with getter.get(
-            url, stream=True, timeout=HTTP_TIMEOUT,
-        ) as r:
-            r.raise_for_status()
+        with open_download(url, HTTP_TIMEOUT, session) as r:
             total_size = int(r.headers.get('content-length', 0))
             with open(download_path, 'wb') as f, tqdm(
                     total=total_size, unit='iB', unit_scale=True, desc=local_filename

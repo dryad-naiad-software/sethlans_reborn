@@ -40,7 +40,7 @@ from .models import (
 )
 from .parent_status_rules import (
     COMPLETE, FAILED, ChildSummary, failure_reason, is_assembly_failure,
-    next_parent_state,
+    next_parent_state, nothing_left_to_render,
 )
 
 logger = logging.getLogger(__name__)
@@ -159,6 +159,8 @@ def refresh_tiled_job(tiled_job_id):
         tiles = parent.jobs.all()
         summary = summarize_jobs(tiles)
         expected = parent.tile_count_x * parent.tile_count_y
+        if nothing_left_to_render(summary, expected, parent.status):
+            return False
         state = next_parent_state(summary, expected, parent.status)
         if state == COMPLETE:
             return _claim_assembly(
@@ -215,6 +217,8 @@ def refresh_animation_frame(frame_id):
         tiles = frame.tile_jobs.all()
         summary = summarize_jobs(tiles)
         tile_x, tile_y = frame.animation.get_tile_counts()  # lazy, unlocked
+        if nothing_left_to_render(summary, tile_x * tile_y, frame.status):
+            return False
         state = next_parent_state(summary, tile_x * tile_y, frame.status)
         if state == COMPLETE:
             return _claim_assembly(frame, AnimationFrameStatus.ASSEMBLING)

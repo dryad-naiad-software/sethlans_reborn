@@ -13,6 +13,7 @@ from .blender_versions import EffectiveBlenderVersionSerializer
 from .job_assignment_fields import JobAssignmentFieldsMixin
 from .job_renderer import JobRendererFieldsMixin, check_blender_scene
 from .machine_facts import JobMachineFactsMixin
+from .name_checks import TypedJobNameLength
 # ``validate_output_pattern_extension`` is looked up here by the Blender
 # strategy at call time: tests patch it on this module (#217 races).
 from .validation_utils import (  # noqa: F401
@@ -40,6 +41,11 @@ class JobSerializer(JobMachineFactsMixin, JobRendererFieldsMixin, JobAssignmentF
     `started_at`, `completed_at`, `last_output`, `error_message`) are now
     writable to allow status updates via PATCH requests.
     """
+    # #643: no ``max_length`` here; the column also holds the longer names of child jobs.
+    name = serializers.CharField(
+        min_length=4, validators=[TypedJobNameLength()],
+        help_text=Job._meta.get_field('name').help_text,
+    )
     assigned_worker_hostname = serializers.CharField(
         source='assigned_worker.hostname', read_only=True,
         help_text="The hostname of the worker assigned to this job."

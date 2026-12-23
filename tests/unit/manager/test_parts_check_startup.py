@@ -13,7 +13,7 @@ Waitress serving process starts it from ``waitress_launcher.launch``
 it: builds stay PENDING while it runs and are queued again when it ends
 (an end-to-end case is in ``tests/integration/manager/sequence/
 test_video_parts_check_wait.py``).  No test here
-touches the network: the FFmpeg download's ``requests.get`` is replaced
+touches the network: the FFmpeg download's ``open_download`` is replaced
 by a stand-in that fails the test if it is ever called.
 """
 
@@ -47,7 +47,7 @@ def _clean_registry(mocker, monkeypatch):
     """Fresh kickoff state, no real check thread, no network."""
     registry._reset_for_tests()
     monkeypatch.delenv('RUN_MAIN', raising=False)
-    mocker.patch.object(download.requests, 'get', side_effect=AssertionError('network call'))
+    mocker.patch.object(download, 'open_download', side_effect=AssertionError('network call'))
     yield
     registry._reset_for_tests()
 

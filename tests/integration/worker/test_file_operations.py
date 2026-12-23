@@ -35,16 +35,12 @@ def test_download_file_writes_content(tmp_path, mocker):
     url = "http://example.com/releases/blender-4.1.1.zip"
 
     mock_response = mocker.MagicMock()
+    mock_response.status_code = 200
     mock_response.headers = {'content-length': str(len(fake_content))}
     mock_response.iter_content.return_value = [fake_content]
-    mock_response.__enter__ = mocker.MagicMock(
-        return_value=mock_response
-    )
-    mock_response.__exit__ = mocker.MagicMock(return_value=False)
-    mock_response.raise_for_status = mocker.MagicMock()
 
     mocker.patch(
-        'sethlans_worker_agent.utils.file_operations.requests.get',
+        'requests.adapters.HTTPAdapter.send',
         return_value=mock_response,
     )
 

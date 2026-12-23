@@ -24,22 +24,29 @@ for ``Accept-Encoding: identity``; a compressed answer fails the source before
 a byte of its body is read, so the callers' byte caps count the bytes that
 reach memory or disk (a small gzip body can unpack to gigabytes).
 ``get_checked`` follows redirects itself, one request at a time
-(:func:`send_without_redirects`, which the worker's manager step uses too),
-and closes each 3xx unread: requests 2.34.2 reads and decodes the whole body
-of every 3xx it sees, even with ``stream=True`` and ``allow_redirects=False``
-(``Session.send`` builds ``Response.next`` through ``resolve_redirects``,
-which reads ``resp.content``), so ``Session.get`` is not used at all.
+and closes each 3xx unread, through ``shared.http_redirects`` (which says why
+``Session.get`` is not used); ``send_without_redirects``, which the worker's
+manager step uses too, is re-exported here.
 """
 import os
 import threading
 from typing import List, Optional
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlsplit
 
 import requests
 
 from shared.blender_sources.errors import (
     BlenderSourcesConfigError, BlenderSourcesError, SourceFailure, request_failure_reason,
 )
+from shared.http_redirects import (
+    MAX_REDIRECTS, RedirectRefused, follow_redirects, is_identity_encoded, send_without_redirects,
+)
+
+__all__ = [
+    "DEFAULT_SOURCES", "SOURCES_ENV", "check_identity_encoding", "check_session", "configured_sources",
+    "download_order", "get_checked", "last_worked", "parse_source_list", "send_without_redirects",
+    "set_last_worked",
+]
 
 DEFAULT_SOURCES = (
     "https://download.blender.org/release/",
@@ -50,9 +57,6 @@ DEFAULT_SOURCES = (
 SOURCES_ENV = "SETHLANS_BLENDER_SOURCES"
 SETTINGS_SECTION = "blender"
 SETTINGS_KEY = "sources"
-IDENTITY_HEADERS = {"Accept-Encoding": "identity"}  # no compressed bodies (see get_checked)
-REDIRECT_STATUSES = frozenset((301, 302, 303, 307, 308))
-MAX_REDIRECTS = 10
 
 _last_lock = threading.Lock()  # leaf lock; guards _last_worked
 _last_worked: Optional[str] = None
@@ -150,68 +154,35 @@ def check_session(session) -> None:
 
 def check_identity_encoding(response) -> None:
     """Fail the source when the body is compressed (its size would not be capped in memory)."""
-    encoding = response.headers.get("Content-Encoding", "identity").strip().lower()
-    if encoding not in ("", "identity"):
+    if not is_identity_encoded(response):
         raise SourceFailure("compressed response")
-
-
-def send_without_redirects(session, url: str, timeout, headers=None):
-    """One streamed GET of ``url`` through the session's transport adapter; no redirect is followed.
-
-    The same steps as ``Session.request`` (session headers, environment proxies
-    and CA bundle, mounted adapter) without ``Session.send``, whose redirect
-    handling reads a 3xx body in full (see the module docstring). ``headers``
-    are sent on top of the session's; ``Accept-Encoding: identity`` always
-    wins. A 3xx is returned unread; requests exceptions propagate. The body is
-    not read yet; the response is the caller's to close.
-    """
-    request = requests.Request("GET", url, headers={**(headers or {}), **IDENTITY_HEADERS})
-    prepared = session.prepare_request(request)
-    settings = session.merge_environment_settings(prepared.url, {}, True, None, None)  # stream=True
-    return session.get_adapter(prepared.url).send(prepared, timeout=timeout, **settings)
-
-
-def _redirect_target(current: str, location: str) -> str:
-    """The HTTPS URL ``location`` points to from ``current`` (BS-SRC-4)."""
-    try:
-        target = urljoin(current, location)
-        scheme = urlsplit(target).scheme
-    except ValueError:  # e.g. a bad IPv6 host
-        raise SourceFailure("bad redirect") from None
-    if scheme != "https":
-        raise SourceFailure("redirected to non-HTTPS")
-    return target
 
 
 def get_checked(session, url: str, timeout):
     """GET ``url`` (streamed, uncompressed); return it only for HTTP 200 over HTTPS all the way.
 
-    Redirects (301, 302, 303, 307, 308 with ``Location``) are followed here,
-    at most ``MAX_REDIRECTS`` of them; every URL is checked before anything is
-    sent to it, and each 3xx is closed without reading its body. Raises
-    ``SourceFailure`` with the BS-LOG-1 reason for every source-side failure.
-    The returned body is not read yet; the response is the caller's to close.
+    Redirects (301, 302, 303, 307, 308 with ``Location``) are followed by
+    :func:`shared.http_redirects.follow_redirects`, at most ``MAX_REDIRECTS``
+    of them; every URL is checked before anything is sent to it, and no 3xx
+    body is read. Raises ``SourceFailure`` with the BS-LOG-1 reason for every
+    source-side failure. The returned body is not read yet; the response is
+    the caller's to close.
     """
     if urlsplit(url).scheme != "https":
         raise SourceFailure("redirected to non-HTTPS")
-    current, followed = url, 0
-    while True:
-        try:
-            response = send_without_redirects(session, current, timeout)
-        except requests.exceptions.RequestException as exc:
-            raise SourceFailure(request_failure_reason(exc, timeout)) from None
-        try:
-            location = response.headers.get("Location") if response.status_code in REDIRECT_STATUSES else None
-            if not location:
-                if response.status_code != 200:
-                    raise SourceFailure(f"HTTP {response.status_code}")
-                check_identity_encoding(response)
-                return response
-            if followed == MAX_REDIRECTS:
-                raise SourceFailure("too many redirects")
-            current = _redirect_target(current, location)
-        except BaseException:
-            response.close()
-            raise
-        response.close()  # a 3xx followed: its body is never read
-        followed += 1
+    try:
+        response = follow_redirects(session, url, timeout, MAX_REDIRECTS)
+    except RedirectRefused as exc:
+        raise SourceFailure(exc.reason) from None
+    except requests.exceptions.TooManyRedirects:
+        raise SourceFailure("too many redirects") from None
+    except requests.exceptions.RequestException as exc:
+        raise SourceFailure(request_failure_reason(exc, timeout)) from None
+    try:
+        if response.status_code != 200:
+            raise SourceFailure(f"HTTP {response.status_code}")
+        check_identity_encoding(response)
+    except BaseException:
+        response.close()
+        raise
+    return response

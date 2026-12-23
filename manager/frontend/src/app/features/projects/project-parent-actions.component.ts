@@ -10,6 +10,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { AuthService } from '../../core/services/auth.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
+import { serverErrorText } from '../../core/services/server-error-text.util';
 import { JobTableRow } from './project-jobs-table.util';
 
 /** The actions on a tiled job or animation row that reach its child jobs or assemblies. */
@@ -91,7 +92,7 @@ export class ProjectParentActionsComponent {
         this.notify(`Requeued ${res.requeued} jobs`);
         this.requeued.emit();
       },
-      error: () => this.notify('Failed to requeue jobs', 5000),
+      error: (err: HttpErrorResponse) => this.notifyRefusal(err, 'Failed to requeue jobs'),
     });
   }
 
@@ -109,11 +110,15 @@ export class ProjectParentActionsComponent {
       },
       error: (err: HttpErrorResponse) => {
         this.retrying = false;
-        const refusal = err.status === 409 ? (err.error as { error?: string } | null)?.error : undefined;
-        this.notify(refusal ?? 'Failed to run the assembly again', 5000);
+        this.notifyRefusal(err, 'Failed to run the assembly again');
         this.requeued.emit();
       },
     });
+  }
+
+  /** A 409 carries a sentence for the person; any other failure gets the general text. */
+  private notifyRefusal(err: HttpErrorResponse, fallback: string): void {
+    this.notify(err.status === 409 ? serverErrorText(err, fallback) : fallback, 5000);
   }
 
   private notify(message: string, duration = 3000): void {

@@ -14,7 +14,8 @@ from unittest.mock import MagicMock, patch
 import pytest
 from PIL import Image
 
-from workers.image_assembler import TILE_COORD_REGEX, _stitch_tiles
+from workers.image_assembler import _stitch_tiles
+from workers.tile_images import TILE_COORD_REGEX
 
 
 def _tile_job(name, size, color):
