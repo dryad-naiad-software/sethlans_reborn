@@ -25,11 +25,11 @@ layers cannot disagree on a path's class:
   A body above the small limit is also read only for a sender with
   credentials (``upload_auth``, issue #270); Caddy streams bodies to
   Waitress and applies the sizes only.
-* Django's ``DATA_UPLOAD_MAX_MEMORY_SIZE``, the last line. Django
-  checks it only for ``request.body`` and form fields (multipart file
-  parts excluded). It does **not** cap DRF JSON: DRF's ``JSONParser``
-  reads the request stream, not ``request.body``. JSON bodies are
-  therefore capped by Caddy and Waitress only.
+* the JSON parser (``parsers.FiniteJSONParser``), which reads no more
+  than ``json_limit_for_path``;
+* Django's ``DATA_UPLOAD_MAX_MEMORY_SIZE``, the small limit, the last
+  line for ``request.body`` and form fields (multipart file parts
+  excluded).
 
 ``SMALL_BODY_LIMIT`` is sized for the largest JSON the manager accepts.
 A real heartbeat is about 1.4 KB (about 2.7 KB with the planned
@@ -195,3 +195,8 @@ def body_limit_for_path(path: str, upload_limit: int = UPLOAD_BODY_LIMIT) -> int
         return upload_limit
     limit = SMALL_BODY_LIMIT if body_class is None else body_class.limit
     return min(limit, upload_limit)
+
+
+def json_limit_for_path(path: str) -> int:
+    """Return the longest JSON body in bytes on *path*: the file classes take files that long, never JSON."""
+    return RESULT_BODY_LIMIT if RESULT_CLASS.matches(path) else SMALL_BODY_LIMIT

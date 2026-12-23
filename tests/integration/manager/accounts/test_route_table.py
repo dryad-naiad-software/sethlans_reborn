@@ -8,9 +8,9 @@ import uuid
 import pytest
 from django.urls import get_resolver
 from django.urls.resolvers import URLResolver
-from rest_framework.parsers import JSONParser
 from rest_framework.test import APIClient
 
+from sethlans_manager.parsers import FiniteJSONParser
 from shared.blender_sources import PLATFORM_EXTENSIONS
 from workers.models import Asset, Job
 from workers.ownership import OWNER_LOOKUP, OwnedQuerysetMixin
@@ -127,7 +127,7 @@ def _refused_for(who):
 def _takes_json(callback):
     """Whether the view (or its action) reads JSON; a multipart-only route is sent multipart, so its permission is tested."""
     parsers = callback.initkwargs.get('parser_classes') or callback.cls.parser_classes
-    return any(issubclass(parser, JSONParser) for parser in parsers)  # the manager parser is a subclass (#650)
+    return any(issubclass(parser, FiniteJSONParser) for parser in parsers)
 
 
 def _call(client, method, route, callback):

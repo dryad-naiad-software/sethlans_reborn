@@ -266,8 +266,7 @@ WORKERS_DELETE_OLD_THUMBNAILS = True
 # Django runs (``sethlans_manager.body_limits``). This is the last line:
 # Django counts only non-file data against it (``request.body``, form
 # fields; multipart file parts are excluded), so uploads are unaffected.
-# It does NOT cap DRF JSON: DRF's JSONParser reads the request stream,
-# not ``request.body``, so JSON bodies are capped by Caddy and Waitress.
+# JSON bodies have their path's own limit, in ``parsers.FiniteJSONParser``.
 from .body_limits import SMALL_BODY_LIMIT  # noqa: E402
 DATA_UPLOAD_MAX_MEMORY_SIZE = SMALL_BODY_LIMIT  # 128 KiB
 # Size above which an uploaded file is streamed to a temporary file
