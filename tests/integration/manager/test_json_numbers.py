@@ -145,7 +145,7 @@ def test_only_the_upload_routes_read_anything_but_the_managers_json(urlconf):
         seen += 1
         # A router passes an @action's own parser_classes as an initkwarg.
         parsers = getattr(callback, 'initkwargs', {}).get('parser_classes', view.parser_classes)
-        assert not [p for p in parsers if issubclass(p, JSONParser) and not issubclass(p, FiniteJSONParser)], route
+        assert not [p for p in parsers if issubclass(p, JSONParser)], route
         if any(not issubclass(p, FiniteJSONParser) for p in parsers) and '(?P<format>' not in route:  # not the suffix twins
             others.add(route)
 
