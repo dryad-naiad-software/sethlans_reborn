@@ -13,9 +13,10 @@ FR-UE-11 "Termination", "Exit confirmation").
 * Fallback (non-Windows): snapshot the tree, kill the **root first** (so
   UE cannot relaunch crashed ShaderCompileWorkers), then the descendants;
   a zenserver is spared **by exact image path**, never by a name prefix.
-  ``confirm_fallback_exit`` waits with ``psutil.wait_procs`` (not on a
-  target that is gone or whose PID was reused) and re-enumerates once,
-  afresh (issue #606).
+  ``confirm_fallback_exit`` also takes the members of the root's session
+  (``process_session``), waits with ``process_wait`` (not on a target that
+  is gone or whose PID was reused; a finished zombie is gone, issue #627)
+  and re-enumerates once, afresh (issue #606).
 * Both paths end with ``reap``: the launched ``Popen`` is waited at most
   ``REAP_WAIT_SECONDS``; not reaped means a survivor (issue #459).
 
@@ -25,12 +26,14 @@ This module does not import ``blender_yield.terminate_process_tree``
 import logging
 import subprocess
 import time
-from typing import Callable, Iterable, List, Tuple
+from typing import Callable, Iterable, List, Optional, Tuple
 
 import psutil
 
 from sethlans_worker_agent.unreal_executor import winpath
 from sethlans_worker_agent.unreal_executor.job_object import JobObjectError
+from sethlans_worker_agent.unreal_executor.process_session import RootSession, with_members
+from sethlans_worker_agent.unreal_executor.process_wait import wait_gone
 from sethlans_worker_agent.unreal_executor.runner_types import EXIT_WAIT_SECONDS
 from sethlans_worker_agent.utils.process_scan import fresh_processes
 
@@ -100,25 +103,34 @@ def kill_tree_fallback(snapshot: List, excluded_images: frozenset) -> List:
     return waiting
 
 
-def confirm_fallback_exit(snapshot: List, excluded_images: frozenset, timeout_s: float = EXIT_WAIT_SECONDS,
-                          process_iter: Callable = fresh_processes) -> Tuple[Survivor, ...]:
-    """Kill, wait for the snapshot, re-enumerate once; return the survivors."""
-    targets = kill_tree_fallback(snapshot, excluded_images)
-    _gone, alive = psutil.wait_procs(targets, timeout=timeout_s)
+def _children_of(snapshot: List, procs: Iterable) -> List:
+    """Those of ``procs`` whose parent is still a process of the snapshot."""
     parents = {proc.pid: proc for proc in reversed(snapshot)}
-    late = []
-    for proc in process_iter():
+    children = []
+    for proc in procs:
         try:
             parent = parents.get(proc.ppid())
-            if parent is None or not parent.is_running():  # its PID may be another process's now (issue #606)
-                continue
-            if proc not in snapshot and not _excluded(proc, excluded_images):
-                late.append(proc)
+            if parent is not None and parent.is_running():  # its PID may be another process's now (issue #606)
+                children.append(proc)
         except (psutil.Error, OSError):
             continue
+    return children
+
+
+def confirm_fallback_exit(snapshot: List, excluded_images: frozenset, timeout_s: float = EXIT_WAIT_SECONDS,
+                          process_iter: Callable = fresh_processes, session: Optional[RootSession] = None,
+                          root_pid: Optional[int] = None) -> Tuple[Survivor, ...]:
+    """Kill, wait for the snapshot and the session, re-enumerate once; return the survivors.
+
+    ``root_pid`` is the launched process: it is left for its ``Popen`` to reap.
+    """
+    snapshot = with_members(snapshot, session, process_iter)
+    alive = wait_gone(kill_tree_fallback(snapshot, excluded_images), timeout_s, root_pid)
+    procs = list(process_iter())
+    late = with_members(_children_of(snapshot, procs), session, lambda: procs)
+    late = [proc for proc in late if proc not in snapshot and not _excluded(proc, excluded_images)]
     late = kill_tree_fallback(late, excluded_images)
-    _gone, late_alive = psutil.wait_procs(late, timeout=min(timeout_s, 5.0)) if late else ([], [])
-    return describe(list(alive) + list(late_alive))
+    return describe(alive + wait_gone(late, min(timeout_s, 5.0), root_pid))
 
 
 def _terminate(job, log: bool = True) -> bool:

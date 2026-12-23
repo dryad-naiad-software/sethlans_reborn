@@ -74,6 +74,15 @@ class FakePs:
     def is_running(self):
         return self.alive
 
+    def ppid(self):
+        return 1
+
+    def status(self):
+        return psutil.STATUS_RUNNING if self.alive else psutil.STATUS_ZOMBIE
+
+    def num_threads(self):
+        return 1
+
     def kill(self):
         self.killed = True
         self.alive = False

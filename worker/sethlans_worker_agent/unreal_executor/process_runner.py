@@ -61,7 +61,7 @@ from typing import Callable, List, Optional, Tuple
 
 import psutil
 
-from sethlans_worker_agent.unreal_executor import process_tree, user_state
+from sethlans_worker_agent.unreal_executor import process_session, process_tree, user_state
 from sethlans_worker_agent.unreal_executor.job_object import JobObject, JobObjectError
 from sethlans_worker_agent.unreal_executor.output_watch import FirstOutput
 from sethlans_worker_agent.unreal_executor.runner_monitor import LogTail, Members
@@ -76,7 +76,6 @@ from sethlans_worker_agent.utils.process_scan import fresh_processes
 logger = logging.getLogger(__name__)
 
 CREATE_SUSPENDED = 0x00000004
-FINAL_DRAIN_SECONDS = 2.0  # bounded drain of the tail after exit; validation re-reads the whole log anyway
 __all__ = ['ProcessRunner', 'RunnerRegistry', 'UNKNOWN_SURVIVOR', 'phase_vram_sample', 'run']
 
 
@@ -101,6 +100,7 @@ class ProcessRunner:
         self.proc = None
         self.job: Optional[JobObject] = None
         self._snapshot: List = []
+        self._session: Optional[process_session.RootSession] = None  # POSIX only (issue #627)
         self._confirmed: Optional[Tuple[Tuple[int, str], ...]] = None
         self._lock = threading.Lock()  # leaf lock: confirm_exit may run from execute()'s finally
         self.vram = VramTrace(spill=spec.spill)  # a render launch watches spill-over (spill.SpillWatch)
@@ -130,6 +130,8 @@ class ProcessRunner:
             self.proc = self._popen(list(spec.launch.args), **kwargs)
         if self._windows:
             self._confine()
+        else:
+            self._session = process_session.RootSession.note(self.proc.pid, self._factory)
 
     def _confine(self) -> None:
         try:
@@ -179,21 +181,12 @@ class ProcessRunner:
             if reason != 'exited':
                 self._terminate()
             if reason not in ('shutdown', 'fatal'):
-                self._drain(tail, state)
+                tail.drain(state.lines, self._clock)
         finally:
             tail.close()
         outcome = self._outcome(state, reason)
         outcome.shader_workers = members.shader_workers
         return outcome
-
-    def _drain(self, tail: LogTail, state: MonitorState) -> None:
-        """Read what the tail has not seen yet, for at most ``FINAL_DRAIN_SECONDS`` (Conc L6)."""
-        deadline = self._clock() + FINAL_DRAIN_SECONDS
-        while self._clock() < deadline:
-            lines = tail.read_new()
-            if not lines:
-                break
-            state.lines(lines, self._clock())
 
     def _tick(self, state: MonitorState, members: Members, now: float) -> Optional[str]:
         procs = members.current()
@@ -215,7 +208,8 @@ class ProcessRunner:
             except JobObjectError as exc:
                 logger.error("TerminateJobObject failed: %s", exc)
         else:
-            self._snapshot = process_tree.merged_snapshot(self.proc, self._factory, self._snapshot)
+            tree = process_tree.merged_snapshot(self.proc, self._factory, self._snapshot)
+            self._snapshot = process_session.with_members(tree, self._session, self._process_iter)
             process_tree.kill_tree_fallback(self._snapshot, self.spec.excluded_images)
 
     def _outcome(self, state: MonitorState, reason: str) -> RunOutcome:
@@ -239,7 +233,8 @@ class ProcessRunner:
             return () if self.proc.poll() is not None else ((int(self.proc.pid), 'unconfined process'),)
         snapshot = process_tree.merged_snapshot(self.proc, self._factory, self._snapshot)
         return process_tree.confirm_fallback_exit(snapshot, self.spec.excluded_images, timeout_s=self._exit_wait_s,
-                                                  process_iter=self._process_iter)
+                                                  process_iter=self._process_iter, session=self._session,
+                                                  root_pid=self.proc.pid)
 
     def confirm_exit(self) -> Tuple[Tuple[int, str], ...]:
         """Terminate and confirm exit; idempotent; returns the survivors."""
