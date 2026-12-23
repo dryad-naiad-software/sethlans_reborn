@@ -71,6 +71,7 @@ class Component:
     reason: Optional[str] = None
     changed: int = 0  # the order of the last change that set a reason
     stop_times: List[float] = field(default_factory=list)
+    port_busy_since: Dict[int, float] = field(default_factory=dict)  # a start held back by a busy port (#610)
 
 
 def target_for(decision: rp.Decision, now: float, why: str, component: str) -> Target:
@@ -130,6 +131,7 @@ class Components:
         item = self._items[name]
         item.state, item.reason, item.due = target.state, target.reason, target.due
         item.then = None
+        item.port_busy_since = {}
         self._changed(item, target.reason)
 
     def _changed(self, item: Component, reason: Optional[str]) -> None:
@@ -137,6 +139,15 @@ class Components:
             self._counter += 1
             item.changed = self._counter
             self.last_reason = reason
+
+    def note_reason(self, name: str, reason: str) -> bool:
+        """Give a component a new reason without changing its state; False when it has it already."""
+        item = self._items[name]
+        if item.reason == reason:
+            return False
+        item.reason = reason
+        self._changed(item, reason)
+        return True
 
     def begin_start(self, name: str, now: float, timeout: float = START_TIMEOUT_SECONDS) -> None:
         """A process was spawned (its handle is already in the context)."""

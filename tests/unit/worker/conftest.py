@@ -13,6 +13,7 @@ from tests._worker_benchmark_state import (  # noqa: F401 (autouse, BM-10)
 )
 from tests.unit.worker._loop_isolation import (  # noqa: F401 (autouse)
     no_unreported_blender_installs, quiet_hold_and_manager_state, _reset_api_auth_state, reset_poll_wake,
+    free_page_port,
 )
 
 

@@ -39,7 +39,7 @@ def parts(mocker):
     m.start_worker = mocker.patch.object(starting.components, "start_worker",
                                          side_effect=lambda log: m.order.append("worker") or m.worker)
     m.health = mocker.patch.object(starting.health_probe, "wait_for_health",
-                                   side_effect=lambda url, proc, timeout: m.order.append(f"health:{proc.pid}") or True)
+                                   side_effect=lambda url, proc, timeout, **_: m.order.append(f"health:{proc.pid}") or True)
     mocker.patch.object(starting, "worker_health_port", return_value=8081)
     m.browser = mocker.patch.object(starting.browser_launch, "open_browser")
     mocker.patch.object(starting.browser_launch, "is_headless", return_value=False)
@@ -86,7 +86,7 @@ def test_worker_mode_stops_caddy_and_starts_only_the_worker(parts, tmp_path):
 def test_a_manager_that_ends_is_decided_with_its_reason(parts, mocker, tmp_path, setup_kind, expected):
     """FR-LN-6: the manager's end goes to decide_after_manager_exit with its
     exit code and the reason from manager-start.log."""
-    parts.health.side_effect = lambda url, proc, timeout: proc.end(11) or False
+    parts.health.side_effect = lambda url, proc, timeout, **_: proc.end(11) or False
     reason = mocker.patch.object(starting.components, "failure_reason", return_value="db")
     ctx = make_ctx(tmp_path, setup_kind=setup_kind)
 
@@ -99,7 +99,7 @@ def test_a_manager_that_ends_is_decided_with_its_reason(parts, mocker, tmp_path,
 
 def test_a_manager_that_never_answers_is_stopped(parts, tmp_path):
     """FR-LN-1: health waits 180 s while the manager lives; then it is stopped and fails."""
-    parts.health.side_effect = lambda url, proc, timeout: False
+    parts.health.side_effect = lambda url, proc, timeout, **_: False
 
     nxt = starting.start_mode(make_ctx(tmp_path), "manager")
 
@@ -127,7 +127,7 @@ def test_a_held_start_log_is_a_clear_failure(parts, tmp_path):
 def test_a_worker_that_ends(parts, tmp_path, mode, expected):
     """FR-LN-1: in worker mode the worker's end fails the start; in manager_worker the
     manager runs on and the worker's end is reported."""
-    def health(url, proc, timeout):
+    def health(url, proc, timeout, **_):
         if proc is parts.worker:
             proc.end(4)
             return False
@@ -183,7 +183,7 @@ def test_a_worker_that_ends_gives_its_own_reason(parts, tmp_path):
     starting.components.reason_path(ctx.worker_log).write_text(
         '{"reason": "The worker\'s TLS certificate could not be set up."}', encoding="utf-8")
 
-    def health(url, proc, timeout):
+    def health(url, proc, timeout, **_):
         if proc is parts.worker:
             proc.end(1)
             return False

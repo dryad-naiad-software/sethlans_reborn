@@ -13,6 +13,9 @@ The ``STARTING`` state and the entry into ``RUNNING`` (FR-LN-1, -2, -6).
   Caddy is waited for up to :data:`HEALTH_TIMEOUT` while it lives. In
   ``manager_worker`` the worker starts only once the manager answers (it
   needs the local worker's token the manager writes, FR-FS-3).
+* No manager starts while another program uses one of its loopback ports
+  (``launcher.manager_ports``, #610). A worker counts as started only when its
+  page answers and its own process tree listens on loopback.
 * ``worker``: Caddy stops and only the worker starts.
 
 A manager that ends, or does not answer in time (it is then stopped), is
@@ -45,11 +48,11 @@ import logging
 import time
 from typing import Optional
 
-from launcher import (browser_launch, caddy_wiring, cascade, components, health_probe, login_control, setup_state,
-                      supervision, waitress_ready)
+from launcher import (browser_launch, caddy_wiring, cascade, components, health_probe, login_control, manager_ports,
+                      setup_state, supervision, waitress_ready)
 from launcher import loop_decisions as ld
 from launcher.loop_context import LoopContext, end_process, local_health_url, quit_aware_wait, worker_health_port
-from shared import proxy_trust
+from shared import port_wait, proxy_trust
 from shared.settings_file_io import SettingsPermissionError
 from shared.topology import has_manager, has_worker
 
@@ -76,7 +79,13 @@ def _launch_manager(ctx: LoopContext) -> Optional[str]:
         # listens and inherits this one; a later manager restart keeps it, and so does Caddy's.
         proxy_trust.new_secret()
         supervision.stop_broadcaster(ctx.params_dir)  # the new manager writes its params again
+        # No manager while another program has one of its ports (#610); Quit works during the wait.
+        taken = port_wait.wait_until_free(manager_ports.ports(), ctx.clock, quit_aware_wait)
+        if taken is not None:
+            return manager_ports.taken_reason(taken)
         ctx.manager = components.start_manager(ctx.manager_log)
+    except health_probe.QuitRequested:
+        raise
     except SettingsPermissionError as exc:
         logger.error("Could not make %s private: %s", ctx.manager_log, exc)
         return "The manager could not start: its start log could not be made private."
@@ -144,7 +153,10 @@ def _start_worker(ctx: LoopContext) -> Optional[str]:
         logger.exception("The worker could not start")
         return f"The worker could not start: {exc}"
     logger.info("Worker started (pid %s)", ctx.worker.pid)
-    if health_probe.wait_for_health(url, ctx.worker, timeout=HEALTH_TIMEOUT):
+    # The page must answer and the worker itself must listen: another program's page is not it (#610).
+    pid = ctx.worker.pid
+    if health_probe.wait_for_health(url, ctx.worker, timeout=HEALTH_TIMEOUT,
+                                    ready=lambda: waitress_ready.listener_is_ours(pid)):
         return None
     exited = ctx.worker.poll() is not None
     code = end_process(ctx.worker, cascade.WORKER_GRACE_SECONDS)

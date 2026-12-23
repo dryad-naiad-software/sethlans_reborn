@@ -19,7 +19,7 @@ import threading
 from launcher import caddy_wiring, components, health_probe, machine_loop, setup_state, supervision, waitress_ready
 from launcher.loop_context import LoopContext
 from launcher import tray_ipc
-from shared import settings_file
+from shared import port_wait, settings_file
 from tests.unit.launcher._loop_fakes import FakeProc, make_ctx
 
 START = 1000.0
@@ -47,6 +47,7 @@ class World:
         mocker.patch.object(caddy_wiring, "configured_public_port", return_value=8080)
         mocker.patch.object(caddy_wiring, "loopback_ports", return_value=(1, 8090, 8088))
         mocker.patch.object(waitress_ready, "listener_is_ours", side_effect=self._listening)
+        mocker.patch.object(port_wait, "is_free_on_loopback", return_value=True)
         mocker.patch.object(health_probe, "probe_health_once", return_value=True)
         mocker.patch.object(health_probe, "wait_for_health", return_value=True)
         mocker.patch.object(settings_file, "setup_finished", return_value=mode)
@@ -64,9 +65,10 @@ class World:
         """Caddy started: a fake supervisor is registered, as the real one is."""
         supervision.set_caddy_supervisor(type("Supervisor", (), {"error_event": threading.Event()})())
 
-    def _listening(self, pid, port):
-        """The manager's own listener (issue #420): a spawned manager that still lives holds it."""
-        return any(proc.pid == pid and proc.poll() is None for proc in self.spawned["manager"])
+    def _listening(self, pid, port=None):
+        """A child's own listener (#420, #610): a spawned manager or worker that still lives holds it."""
+        procs = self.spawned["manager"] + self.spawned["worker"]
+        return any(proc.pid == pid and proc.poll() is None for proc in procs)
 
     def _markers(self, ctx):
         if self.tick in self.markers:

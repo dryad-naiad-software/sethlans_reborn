@@ -73,6 +73,16 @@ def test_a_socket_that_is_not_the_listener_is_not_ready(tree, conn):
     assert not waitress_ready.listener_is_ours(1, PORT)
 
 
+@pytest.mark.parametrize(("conn", "ours"), [
+    pytest.param(_conn(port=9999), True, id="any-port"),
+    pytest.param(_conn(ip="0.0.0.0"), False, id="other-address"),  # noqa: S104
+])
+def test_without_a_port_any_loopback_listener_of_the_tree_counts(tree, conn, ours):
+    """#610: the worker's test of having bound something on 127.0.0.1."""
+    tree([], [conn])
+    assert waitress_ready.listener_is_ours(1) is ours
+
+
 def test_a_process_that_cannot_be_read_is_not_ready(tree, mocker):
     """#420: AccessDenied and NoSuchProcess mean not ready, never ready."""
     root, child = tree([_conn()])
@@ -81,6 +91,15 @@ def test_a_process_that_cannot_be_read_is_not_ready(tree, mocker):
     assert not waitress_ready.listener_is_ours(1, PORT)
     waitress_ready.psutil.Process.side_effect = psutil.NoSuchProcess(1)
     assert not waitress_ready.listener_is_ours(1, PORT)
+
+
+@pytest.mark.parametrize("call", ["children", "net_connections"])
+def test_a_raw_os_error_from_psutil_is_not_ready(tree, call):
+    """#610: an error psutil does not wrap, while listing the tree or reading sockets, is "not ready"."""
+    root, _child = tree([_conn()])
+    getattr(root, call).side_effect = OSError("unreadable")
+
+    assert not waitress_ready.listener_is_ours(1)
 
 
 def test_the_wait_ends_when_the_manager_ended(mocker):
