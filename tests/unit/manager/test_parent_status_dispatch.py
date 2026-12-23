@@ -135,7 +135,8 @@ class TestAssemblyFailureStoresReason:
     @patch('workers.image_assembler.timezone')
     @patch('workers.image_assembler.Image')
     @patch('workers.image_assembler.TiledJob')
-    def test_tiled_job_reason(self, tiled_job_model, pil, _tz):
+    @patch('workers.image_assembler.tile_positions')
+    def test_tiled_job_reason(self, places, tiled_job_model, pil, _tz):
         from workers.image_assembler import assemble_tiled_job_image
 
         tj = MagicMock(
@@ -144,6 +145,7 @@ class TestAssemblyFailureStoresReason:
         )
         tiled_job_model.objects.get.return_value = tj
         pil.new.side_effect = RuntimeError('image too large')
+        places.return_value = []  # the grid check (#644) is not what is tested here
 
         assemble_tiled_job_image('tj')
 

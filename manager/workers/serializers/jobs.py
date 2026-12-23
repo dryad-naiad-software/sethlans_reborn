@@ -72,6 +72,13 @@ class JobSerializer(JobMachineFactsMixin, JobRendererFieldsMixin, JobAssignmentF
         """Validate render_settings field values."""
         return validate_render_settings(value)
 
+    def validate_name(self, value):
+        """A tile job keeps its name: assembly takes the tile's place from it (#644)."""
+        job = self.instance
+        if job is not None and value != job.name and (job.tiled_job_id or job.animation_frame_id):
+            raise serializers.ValidationError("The name of a tile job cannot be changed.")
+        return value
+
     def validate_status(self, value):
         """
         Enforce valid job status transitions.
