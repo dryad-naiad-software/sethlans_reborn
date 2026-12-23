@@ -6,7 +6,7 @@ Serializers for the Job and TiledJob models, including status transition validat
 """
 
 from rest_framework import serializers
-from ..models import Animation, Job, JobStatus, Asset, SupportedBlenderVersion
+from ..models import Job, JobStatus, Asset, SupportedBlenderVersion
 from ..ownership import OwnedRelatedField
 from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
@@ -60,7 +60,6 @@ class JobSerializer(JobMachineFactsMixin, JobRendererFieldsMixin, JobAssignmentF
     )
     asset = JobAssetSerializer(read_only=True)
     asset_id = OwnedRelatedField(queryset=Asset.objects.select_related('project'), source='asset', write_only=True)
-    animation = OwnedRelatedField(queryset=Animation.objects.all(), required=False, allow_null=True)
     blender_version = serializers.PrimaryKeyRelatedField(
         queryset=SupportedBlenderVersion.objects.all(),
         required=False, allow_null=True,
@@ -161,6 +160,7 @@ class JobSerializer(JobMachineFactsMixin, JobRendererFieldsMixin, JobAssignmentF
             'asset',
             'output_file',
             'thumbnail',
+            'animation',
             'tiled_job',
             'animation_frame',
             'assigned_worker',
@@ -171,7 +171,6 @@ class JobSerializer(JobMachineFactsMixin, JobRendererFieldsMixin, JobAssignmentF
         ]
         extra_kwargs = {
             'status': {'required': False},
-            'animation': {'required': False},
             'render_time_seconds': {'required': False},
             'render_settings': {'required': False},
             'started_at': {'required': False},

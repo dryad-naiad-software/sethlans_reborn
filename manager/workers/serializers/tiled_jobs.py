@@ -13,18 +13,24 @@ from ..models import Asset, JobStatus, Project, SupportedBlenderVersion, TiledJo
 from ..ownership import OwnedRelatedField
 from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
+from .fixed_after_creation import FixedAfterCreationMixin
 from .job_assignment_fields import PriorityFieldsMixin
 from .job_renderer import check_blender_scene, ensure_feature_supported
 from .projects import ProjectSerializer
 from .validation_utils import validate_cycles_feature_set, validate_render_settings, validate_tiled_render
 
 
-class TiledJobSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
+class TiledJobSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, serializers.ModelSerializer):
     """
     Serializer for the `TiledJob` model.
 
     Includes calculated fields for progress and tile counts.
     """
+    fixed_after_creation = (
+        'project', 'asset_id', 'final_resolution_x', 'final_resolution_y', 'tile_count_x', 'tile_count_y',
+        'blender_version', 'render_engine', 'render_device', 'cycles_feature_set', 'render_settings',
+    )
+    fixed_message = 'This cannot be changed after the jobs were made; create a new tiled job.'
     progress = serializers.SerializerMethodField(
         help_text="Human-readable progress string (e.g., '3 of 10 tiles complete')."
     )
@@ -83,12 +89,14 @@ class TiledJobSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
         ensure_feature_supported(
             asset or getattr(self.instance, 'asset', None), 'tiled_job',
         )
+        if self.instance is not None:
+            return data  # everything checked below is fixed by now (#646)
         if project and asset and asset.project != project:
             raise serializers.ValidationError(
                 "The selected Asset does not belong to the selected Project."
             )
-        check_blender_scene(asset, data, self.instance, self.context.get('request'))
-        validate_cycles_feature_set(data, self.instance)
+        check_blender_scene(asset, data, request=self.context.get('request'))
+        validate_cycles_feature_set(data)
 
         # Validate format is Pillow-compatible for tiled rendering
         render_settings = data.get('render_settings') or {}
@@ -108,12 +116,11 @@ class TiledJobSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
             instance.clean()
         except DjangoValidationError as e:
             raise serializers.ValidationError(e.message_dict)
-        if self.instance is None:
-            # #392: tiles are spawned only on create.
-            validate_tiled_render(
-                instance.final_resolution_x, instance.final_resolution_y, instance.render_settings,
-                (instance.tile_count_x, instance.tile_count_y),
-            )
+        # #392: the tiles must be placeable.
+        validate_tiled_render(
+            instance.final_resolution_x, instance.final_resolution_y, instance.render_settings,
+            (instance.tile_count_x, instance.tile_count_y),
+        )
 
         return data
 

@@ -122,9 +122,8 @@ def _not_applicable_errors(attrs, errors):
     for field, default in _BLENDER_DEFAULTS:
         if field in attrs and attrs[field] != default:
             errors[field] = [f"{field} is not applicable to Unreal jobs."]
-    for field in ('blender_version', 'animation'):
-        if attrs.get(field) is not None:
-            errors[field] = ["Not applicable to Unreal jobs."]
+    if attrs.get('blender_version') is not None:
+        errors['blender_version'] = ["Not applicable to Unreal jobs."]
 
 
 def _output_pattern_errors(attrs, instance, errors):

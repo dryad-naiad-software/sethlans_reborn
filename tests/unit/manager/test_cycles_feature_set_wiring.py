@@ -139,24 +139,6 @@ class TestParentSerializers:
         messages = _feature_set_errors(serializer_class().validate, data)
         assert 'this job uses Blender 5.2' in messages[0]
 
-    @pytest.mark.parametrize('serializer_class', [TiledJobSerializer, AnimationSerializer])
-    def test_update_uses_instance(self, serializer_class):
-        instance = SimpleNamespace(cycles_feature_set=SUP, blender_version=None, asset=_blender_asset('5.0'))
-        _feature_set_errors(serializer_class(instance=instance).validate, {'cycles_feature_set': EXP})
-
-    @pytest.mark.parametrize('module,serializer_class', [
-        ('workers.serializers.tiled_jobs', TiledJobSerializer),
-        ('workers.serializers.animations', AnimationSerializer),
-    ])
-    def test_validator_gets_data_and_instance(self, mocker, module, serializer_class):
-        stop = ValidationError('stop')
-        spy = mocker.patch(f'{module}.validate_cycles_feature_set', side_effect=stop)
-        instance = SimpleNamespace(asset=_blender_asset('4.5'))
-        data = {'cycles_feature_set': SUP}
-        with pytest.raises(ValidationError):
-            serializer_class(instance=instance).validate(data)
-        spy.assert_called_once_with(data, instance)
-
 
 def _parent(series, engine=RenderEngine.CYCLES, feature_set=SUP, settings=None, override=None):
     """A saved TiledJob/Animation stand-in with the fields perform_create reads."""

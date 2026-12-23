@@ -17,6 +17,7 @@ from ..ownership import OwnedRelatedField
 from .projects import ProjectSerializer
 from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
+from .fixed_after_creation import FixedAfterCreationMixin
 from .job_assignment_fields import PriorityFieldsMixin
 from .output_pattern import validate_output_pattern_location
 from .job_renderer import check_blender_scene, ensure_feature_supported
@@ -56,13 +57,19 @@ class AnimationFrameSerializer(serializers.ModelSerializer):
         ]
 
 
-class AnimationSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
+class AnimationSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, serializers.ModelSerializer):
     """
     Serializer for the `Animation` model.
 
     This serializer includes custom fields to report progress and links to the
     child `AnimationFrame` objects for tiled animations.
     """
+    fixed_after_creation = (
+        'project', 'asset_id', 'output_file_pattern', 'start_frame', 'end_frame', 'frame_step',
+        'blender_version', 'render_engine', 'render_device', 'cycles_feature_set',
+        'render_settings', 'tiling_config',
+    )
+    fixed_message = 'This cannot be changed after the jobs were made; create a new animation.'
     progress = serializers.SerializerMethodField(
         help_text="Human-readable progress string (e.g., '3 of 10 frames complete')."
     )
@@ -124,12 +131,6 @@ class AnimationSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
         """Validate render_settings field values."""
         return validate_render_settings(value)
 
-    def validate_frame_step(self, value):
-        """#645: on an update too, where ``Animation.clean`` does not run."""
-        if value <= 0:
-            raise serializers.ValidationError('frame_step must be a positive integer.')
-        return value
-
     def validate(self, data):
         """
         Custom validation to ensure the selected `Asset` belongs to the `Project`,
@@ -143,12 +144,18 @@ class AnimationSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
         ensure_feature_supported(
             asset or getattr(self.instance, 'asset', None), 'animation',
         )
+        if self.instance is not None:
+            # Everything checked below is fixed by now (#646). VO-VID-3: an update never carries video
+            # settings (a PATCH writes no video row); POST /api/animation-videos/ makes another video.
+            if 'video_settings' in data:
+                raise_video_settings_immutable()
+            return data
         if project and asset and asset.project != project:
             raise serializers.ValidationError(
                 "The selected Asset does not belong to the selected Project."
             )
-        check_blender_scene(asset, data, self.instance, self.context.get('request'))
-        validate_cycles_feature_set(data, self.instance)
+        check_blender_scene(asset, data, request=self.context.get('request'))
+        validate_cycles_feature_set(data)
 
         validate_output_pattern_location(data)  # UR-SC-1
         # Validate output_file_pattern extension matches format
@@ -168,30 +175,18 @@ class AnimationSerializer(PriorityFieldsMixin, serializers.ModelSerializer):
                     f"tiled rendering. Tiled jobs support: {allowed}."
                 )
 
-        # VO-VID-3: an update never carries video settings (a PATCH writes
-        # no video row); another video is made with POST /api/animation-videos/.
-        if self.instance is not None and 'video_settings' in data:
-            raise_video_settings_immutable()
-        # On create: FFmpeg ready, the format, the settings and the rate
-        # (VO-RATE-1), expanded as stored on the AnimationVideo row.
-        if self.instance is None and data.get('video_settings') is not None:
+        # FFmpeg ready, the format, the settings and the rate (VO-RATE-1),
+        # expanded as stored on the AnimationVideo row.
+        if data.get('video_settings') is not None:
             data['video_settings'] = validated_video_settings(data['video_settings'], file_format)
 
-        # Run model-level clean() validation only on CREATE.  On
-        # update, ``data`` is partial (PATCH) and ``Animation(**data)``
-        # would have ``None`` for unsupplied fields, which is unsafe to
-        # pass through ``clean()`` (e.g. ``end_frame < start_frame``
-        # would compare two ``None`` values).  The existing instance
-        # is already valid; the partial fields are validated by the
-        # field-level validators above.
-        if self.instance is None:
-            instance = Animation(**{key: value for key, value in data.items() if key != 'video_settings'})
-            try:
-                instance.clean()
-            except DjangoValidationError as e:
-                raise serializers.ValidationError(e.message_dict)
-            _validate_tiled_animation(instance)
-            check_job_cap(animation_job_count(instance))  # UR-DO-5
+        instance = Animation(**{key: value for key, value in data.items() if key != 'video_settings'})
+        try:
+            instance.clean()
+        except DjangoValidationError as e:
+            raise serializers.ValidationError(e.message_dict)
+        _validate_tiled_animation(instance)
+        check_job_cap(animation_job_count(instance))  # UR-DO-5
 
         return data
 

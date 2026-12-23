@@ -104,14 +104,6 @@ class TestChildrenCopyTheParent:
         assert set(children.values_list('priority', flat=True)) == {0}
         assert TiledJob.objects.get(pk=resp.data['id']).priority == 0
 
-    def test_job_of_an_animation_copies_it_and_ignores_a_sent_value(self, admin_client, project, asset):
-        """PR-3: a job created with ``animation`` takes the animation's priority, not the one sent."""
-        anim = admin_client.post(ANIMATIONS, animation_body(project, asset, priority=2), format='json')
-        assert anim.status_code == 201, anim.data
-        resp = admin_client.post(JOBS, job_payload(asset, animation=anim.data['id'], priority=0), format='json')
-        assert resp.status_code == 201, resp.data
-        assert (resp.data['priority'], Job.objects.get(pk=resp.data['id']).priority) == (2, 2)
-
 
 @pytest.mark.django_db
 class TestPollOrder:
