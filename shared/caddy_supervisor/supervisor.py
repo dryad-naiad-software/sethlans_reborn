@@ -100,7 +100,12 @@ class CaddySupervisor:
         pre-baked Caddyfile at that path (Docker). Otherwise render via
         ``caddyfile_renderer`` and atomically write to
         ``caddyfile_path``.
+
+        A :meth:`stop` that comes in before Caddy is spawned wins:
+        nothing is spawned and no watchdog starts.
         """
+        # One stop event per start: an older watchdog keeps its own, set, one.
+        stop_requested = self._shutdown_event = threading.Event()
         self._validate_binary()
         self._spawn_env = dict(self._extra_env) or None
         external_path = os.environ.get(self._caddyfile_path_env)
@@ -110,17 +115,25 @@ class CaddySupervisor:
             content = self._caddyfile_renderer(**self._template_kwargs)
             atomic_write_text(self._caddyfile_path, content)
             logger.info("Caddyfile written to %s", self._caddyfile_path)
-        self._spawn_locked()
+        if not self._spawn_locked(stop_requested):
+            logger.info("Stop requested; Caddy not started")
+            return
 
-        self._watchdog_thread = threading.Thread(
+        watchdog = threading.Thread(
             target=self._watchdog_loop,
+            args=(stop_requested,),
             name="caddy-supervisor-watchdog",
             daemon=True,
         )
-        self._watchdog_thread.start()
+        watchdog.start()
+        self._watchdog_thread = watchdog
 
     def stop(self, timeout: float = SHUTDOWN_DRAIN_DEFAULT_SECONDS) -> None:
-        """Stop Caddy gracefully; escalate to kill on timeout."""
+        """Stop Caddy gracefully; escalate to kill on timeout.
+
+        Waits for a spawn in progress and stops what it started; none
+        follows, even if the watchdog join times out.
+        """
         self._shutdown_event.set()
         with self._process_lock:
             proc = self._process
@@ -160,7 +173,6 @@ class CaddySupervisor:
     def restart(self, timeout: float = SHUTDOWN_DRAIN_DEFAULT_SECONDS) -> None:
         """Stop Caddy and restart with a freshly rendered Caddyfile."""
         self.stop(timeout=timeout)
-        self._shutdown_event.clear()
         self.error_event.clear()
         self.start()
 
@@ -206,20 +218,22 @@ class CaddySupervisor:
             external,
         )
 
-    def _spawn_locked(self) -> None:
-        """Spawn Caddy under the process lock."""
-        proc = _proc.spawn(
-            self._binary_path, self._caddyfile_path, env=self._spawn_env,
-        )
+    def _spawn_locked(self, stop_requested: threading.Event) -> bool:
+        """Spawn Caddy unless a stop has begun (same lock as stop()'s read)."""
         with self._process_lock:
-            self._process = proc
+            if stop_requested.is_set():
+                return False
+            self._process = _proc.spawn(
+                self._binary_path, self._caddyfile_path, env=self._spawn_env,
+            )
+        return True
 
-    def _watchdog_loop(self) -> None:
+    def _watchdog_loop(self, stop_requested: threading.Event) -> None:
         """Poll Caddy and restart on crash within the retry budget."""
         last_spawn_monotonic = time.monotonic()
         restart_attempts = 0
-        while not self._shutdown_event.is_set():
-            if self._shutdown_event.wait(WATCHDOG_POLL_SECONDS):
+        while not stop_requested.is_set():
+            if stop_requested.wait(WATCHDOG_POLL_SECONDS):
                 return
             with self._process_lock:
                 proc = self._process
@@ -231,10 +245,10 @@ class CaddySupervisor:
                     restart_attempts, last_spawn_monotonic,
                 )
                 continue
-            if self._shutdown_event.is_set():
+            if stop_requested.is_set():
                 return
             last_spawn_monotonic, restart_attempts, stop = (
-                self._handle_crash(exit_code, restart_attempts)
+                self._handle_crash(exit_code, restart_attempts, stop_requested)
             )
             if stop:
                 return
@@ -255,6 +269,7 @@ class CaddySupervisor:
 
     def _handle_crash(
         self, exit_code: int, restart_attempts: int,
+        stop_requested: threading.Event,
     ) -> tuple[float, int, bool]:
         """Process a detected Caddy exit; return (last_spawn_ts, attempts, stop)."""
         logger.warning(
@@ -270,10 +285,11 @@ class CaddySupervisor:
             )
             self.error_event.set()
             return (time.monotonic(), restart_attempts, True)
-        if self._shutdown_event.wait(RESTART_BACKOFF_SECONDS):
+        if stop_requested.wait(RESTART_BACKOFF_SECONDS):
             return (time.monotonic(), restart_attempts, True)
         try:
-            self._spawn_locked()
+            if not self._spawn_locked(stop_requested):
+                return (time.monotonic(), restart_attempts, True)
         except Exception as exc:  # pragma: no cover - defensive
             logger.exception("Failed to restart Caddy: %s", exc)
             self.error_event.set()
