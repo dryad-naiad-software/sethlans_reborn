@@ -59,6 +59,7 @@ import psutil
 
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor import winpath, zen_private
+from sethlans_worker_agent.unreal_executor.process_wait import wait_gone
 from sethlans_worker_agent.unreal_executor.runner_monitor import SHADER_WORKER_IMAGE
 from sethlans_worker_agent.utils.process_scan import fresh_processes
 
@@ -213,8 +214,7 @@ class _Sweep:
             except (psutil.Error, OSError):
                 self.errors += 1
             waiting.append(proc)
-        _gone, alive = psutil.wait_procs(waiting, timeout=KILL_WAIT_SECONDS) if waiting else ([], [])
-        return killed, list(alive)
+        return killed, wait_gone(waiting, KILL_WAIT_SECONDS)  # a zombie nobody reaps is gone (issue #627)
 
 
 def _running(process_iter: Callable, state: _Sweep) -> List:

@@ -19,12 +19,13 @@ can both use it.
 """
 import os
 from pathlib import Path
-from typing import Iterator, List
+from typing import Callable, Iterator, List
 
 MB = 1024 * 1024
 MAX_LINE_BYTES = 64 * 1024
 MAX_READ_BYTES = 8 * MB
 _BOM = b'\xef\xbb\xbf'
+FINAL_DRAIN_SECONDS = 2.0  # bounded drain of the tail after exit; validation re-reads the whole log anyway
 
 
 class LogTail:
@@ -61,6 +62,15 @@ class LogTail:
         """The unterminated last line, if any (EOF)."""
         partial, self._partial = self._partial, b''
         return self._decode([partial]) if partial else []
+
+    def drain(self, consume: Callable[[List[str], float], object], clock: Callable[[], float]) -> None:
+        """Hand ``consume`` what was not read yet, for at most ``FINAL_DRAIN_SECONDS`` (Conc L6)."""
+        deadline = clock() + FINAL_DRAIN_SECONDS
+        while clock() < deadline:
+            lines = self.read_new()
+            if not lines:
+                break
+            consume(lines, clock())
 
     def close(self) -> None:
         handle, self._handle = self._handle, None

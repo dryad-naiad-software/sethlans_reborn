@@ -71,8 +71,8 @@ def world(tmp_path, monkeypatch):
                         lambda proc, cache, worker_sid=None: getattr(proc, 'farm', False))
     monkeypatch.setattr(orphans.zen_private, 'owned_by_worker',
                         lambda proc, worker_sid=None: owners.get(proc.pid, True))
-    monkeypatch.setattr(orphans.psutil, 'wait_procs',
-                        lambda targets, timeout=None: ([], [p for p in targets if p.pid in alive_after_kill]))
+    monkeypatch.setattr(orphans, 'wait_gone',
+                        lambda targets, timeout_s: [p for p in targets if p.pid in alive_after_kill])
 
     def factory(pid):
         if pid not in procs:
