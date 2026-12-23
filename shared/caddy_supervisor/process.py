@@ -19,6 +19,7 @@ import sys
 from pathlib import Path
 
 from shared import win_job
+from shared.caddy_supervisor import win_console
 
 logger = logging.getLogger(__name__)
 
@@ -103,9 +104,10 @@ def spawn(
     List-form argv; ``shell=True`` is never used. On POSIX a new
     session is created via ``preexec_fn`` so the group can be signalled
     as a unit at shutdown. On Windows ``CREATE_NEW_PROCESS_GROUP``
-    enables delivery of ``CTRL_BREAK_EVENT`` and the child is attached
-    to a launcher-owned Job Object so the kernel kills it if the
-    launcher dies abnormally (issue #108).
+    lets ``CTRL_BREAK_EVENT`` be sent to Caddy alone, ``win_console``
+    picks its console (issue #358), and the child is attached to a
+    launcher-owned Job Object so the kernel kills it if the launcher
+    dies abnormally (issue #108).
 
     :param env: optional environment mapping passed to the child. When
         ``None`` the child inherits the parent environment. When a dict
@@ -128,34 +130,38 @@ def spawn(
         merged = dict(os.environ)
         merged.update(env)
         kwargs["env"] = merged
-    if platform.system() == "Windows":
-        # CREATE_NEW_PROCESS_GROUP keeps the CTRL_BREAK_EVENT seam used by
-        # signal_graceful_stop. CREATE_NO_WINDOW suppresses the console
-        # window Windows would otherwise allocate — the launcher is a
-        # windowed (no-console) app, so without this flag the OS spawns
-        # a fresh console for caddy.exe and pops it on the desktop.
-        flags = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-        flags |= getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        kwargs["creationflags"] = flags
-    else:
-        kwargs["preexec_fn"] = posix_preexec
     logger.info("Spawning Caddy: %s", " ".join(argv))
-    proc = subprocess.Popen(argv, **kwargs)  # nosec B603 - list-form
     if platform.system() == "Windows":
+        # The launcher is a windowed (no-console) app: there Caddy gets
+        # CREATE_NO_WINDOW, or a console window pops up on the desktop.
+        group = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        with win_console.spawn_flags() as console:
+            proc = subprocess.Popen(argv, creationflags=group | console, **kwargs)  # nosec B603 - list-form
         # Post-spawn attach. Safe for Caddy because it does not fork
         # grandchildren under normal operation; the race window
         # between Popen return and Job assignment is negligible.
         _attach_to_windows_job(proc)
-    return proc
+        return proc
+    return subprocess.Popen(argv, preexec_fn=posix_preexec, **kwargs)  # nosec B603 - list-form
+
+
+def _send_ctrl_break(proc: subprocess.Popen) -> None:
+    """Interrupt Caddy, and only Caddy, on Windows (``win_console``, issue #358)."""
+    try:
+        with win_console.on_console_of(proc.pid):
+            proc.send_signal(signal.CTRL_BREAK_EVENT)
+    except OSError as exc:
+        if proc.poll() is None:
+            logger.warning("The stop request did not reach Caddy: %s", exc)
 
 
 def signal_graceful_stop(proc: subprocess.Popen) -> None:
     """Send the platform-appropriate graceful-stop signal."""
+    if platform.system() == "Windows":
+        _send_ctrl_break(proc)
+        return
     try:
-        if platform.system() == "Windows":
-            proc.send_signal(signal.CTRL_BREAK_EVENT)
-        else:
-            os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
+        os.killpg(os.getpgid(proc.pid), signal.SIGTERM)
     except (ProcessLookupError, OSError) as exc:
         logger.debug("Caddy already exited before signal: %s", exc)
 
