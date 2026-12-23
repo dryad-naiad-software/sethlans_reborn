@@ -19,14 +19,16 @@ from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from ..constants import UnrealKind
+from ..constants import TilingConfiguration
 from ..models import Job, JobStatus
 from ..permissions import IsAdmin
 from ..services.assembly_recovery import RetryRefused
+from ..services.cascade_requeue import RequeueRefused, lock_jobs_to_requeue
 from ..services.job_retry import clear_failures
 from ..services.id_slices import id_slices
 from ..services.requeue_files import clear_files_of
 from ..services.row_locks import lock_own_rows
+from ..services.tile_check import StorageAway, find_unusable_tiles
 
 logger = logging.getLogger(__name__)
 
@@ -63,12 +65,13 @@ class CascadeChildActionsMixin:
         Returns:
             200 ``{"retrying": n}``, the number of assemblies run again, once
             the runs have finished (read the object again for the result);
-            409 when no assembly failed or a tile is missing.
+            409 when no assembly failed, a tile's image or row is missing, or
+            the media folder cannot be reached.
         """
         parent = self.get_object()
         try:
             count = self.retry_assembly_of(parent.pk)
-        except RetryRefused as exc:
+        except (RetryRefused, StorageAway) as exc:
             return Response({"error": str(exc)}, status=status.HTTP_409_CONFLICT)
         self._log_cascade('retried the assembly of', count, parent)
         return Response({"retrying": count})
@@ -111,23 +114,45 @@ class CascadeChildActionsMixin:
         self._log_cascade('unpaused', count, parent)
         return Response({"unpaused": count})
 
+    @extend_schema(
+        request=None,
+        responses={200: inline_serializer('CascadeRequeueResponse', {'requeued': serializers.IntegerField()}),
+                   409: inline_serializer('CascadeRequeueRefused', {'error': serializers.CharField()})},
+    )
     @action(detail=True, methods=['post'])
     def requeue(self, request, pk=None):
         """Cascade requeue: requeue all ERROR/CANCELED child jobs.
 
-        Always refreshes the parent afterwards, even when nothing was
-        requeued, so a parent left out of date (e.g. RENDERING with every
-        child DONE) catches up: it can be assembled or completed here.
+        After a failed image assembly, the DONE tiles whose image is missing,
+        unreadable or the wrong size are requeued too; good tiles are kept.
+
+        Unless it is refused, always refreshes the parent afterwards, even
+        when nothing was requeued, so a parent left out of date (e.g.
+        RENDERING with every child DONE) catches up: it can be assembled or
+        completed here.
+
+        Returns:
+            200 ``{"requeued": n}``; 409 when a tile of an unfinished tiled
+            job was deleted, or when tiles of an animation were deleted and
+            its other frames have nothing to requeue (create it again), or
+            when the media folder cannot be reached.
         """
         parent = self.get_object()
+        unusable = {}
+        try:
+            if self.cascade_child_field == 'tiled_job' or parent.tiling_config != TilingConfiguration.NONE:
+                unusable = find_unusable_tiles(parent)  # reads files: before anything is locked
+            count = self._requeue_children(parent, unusable)
+        except (RequeueRefused, StorageAway) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_409_CONFLICT)
+        self._log_cascade('requeued', count, parent)
+        return Response({"requeued": count})
+
+    def _requeue_children(self, parent, unusable):
         with transaction.atomic():
-            # Pilots are never requeued: the measurement retry replaces them (FR-PM-9).
             # RT-7: lock the children first (ascending id), then re-queue and clear the failure rows
             # of that same id list.
-            failed = self._children(parent).filter(
-                status__in=[JobStatus.ERROR, JobStatus.CANCELED],
-            ).exclude(unreal_kind=UnrealKind.PILOT)
-            ids = self._lock_ids(failed)
+            ids = lock_jobs_to_requeue(parent, self._children(parent), unusable)
             # #252: read the file names before the update erases them; the files go on commit.
             count = 0
             for chunk in id_slices(ids):  # SQLite's parameter limit (#413)
@@ -145,5 +170,4 @@ class CascadeChildActionsMixin:
                 )
                 clear_failures(chunk)
             self.cascade_dispatch(parent.pk)
-        self._log_cascade('requeued', count, parent)
-        return Response({"requeued": count})
+        return count
