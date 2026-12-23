@@ -68,6 +68,18 @@ def snapshot_tree(root_pid: int, process_factory: Callable = psutil.Process) -> 
         return []
 
 
+def merged_snapshot(root, process_factory: Callable, earlier: List) -> List:
+    """The tree as it is now, then what only the ``earlier`` snapshot holds (issue #625).
+
+    A dead root that is not reaped (a zombie) still answers ``snapshot_tree`` while its former children
+    have another parent, so the new snapshot alone would lose them. Duplicates are told by psutil's
+    equality, (pid, create_time).
+    """
+    # Once reaped, the root's PID may be another process's: only the earlier snapshot is ours then.
+    current = snapshot_tree(root.pid, process_factory) if root.poll() is None else []
+    return current + [proc for proc in earlier if proc not in current]
+
+
 def kill_tree_fallback(snapshot: List, excluded_images: frozenset) -> List:
     """Kill the root first, then the descendants; zenserver by exact image path is spared.
 
@@ -93,7 +105,7 @@ def confirm_fallback_exit(snapshot: List, excluded_images: frozenset, timeout_s:
     """Kill, wait for the snapshot, re-enumerate once; return the survivors."""
     targets = kill_tree_fallback(snapshot, excluded_images)
     _gone, alive = psutil.wait_procs(targets, timeout=timeout_s)
-    parents = {proc.pid: proc for proc in snapshot}
+    parents = {proc.pid: proc for proc in reversed(snapshot)}
     late = []
     for proc in process_iter():
         try:
