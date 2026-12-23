@@ -185,3 +185,10 @@ def test_no_checksum_is_refused_before_any_request(three_sources, tmp_path, sha2
         download_build(entry(sha256=sha256), tmp_path, session=session)
 
     assert session.calls == []
+
+
+def test_a_content_length_that_is_not_a_number_is_ignored(three_sources, tmp_path):
+    """#590: superscript digits in Content-Length do not crash the cap check."""
+    answer = FakeResponse(body=BODY, headers={"Content-Length": "\u00b9\u00b2\u00b3"})
+    path = download_build(entry(), tmp_path, session=FakeSession({build_url(A): answer}))
+    assert path.read_bytes() == BODY

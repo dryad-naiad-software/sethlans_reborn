@@ -13,6 +13,10 @@ then computes the SHA-256 in a second pass.  Two-pass is intentional:
 even if the writer hashes incrementally we still re-read for paranoia
 since the constants live in ``constants.py`` and we want bit-perfect
 matching against the on-disk archive that will be extracted.
+
+Redirects are followed by ``shared.http_redirects``: no 3xx body is read,
+HTTPS may not be left, the answer must be uncompressed, and the archive may
+not pass ``MAX_BYTES`` (#590).
 """
 
 from __future__ import annotations
@@ -25,6 +29,8 @@ from typing import Optional, Union
 
 import requests
 
+from shared.http_redirects import open_download
+
 logger = logging.getLogger(__name__)
 
 # (connect, read) timeouts.  Read timeout is generous because CDNs
@@ -35,6 +41,9 @@ logger = logging.getLogger(__name__)
 HTTP_TIMEOUT = (10, 120)
 
 CHUNK_SIZE = 65_536
+
+# Cap on the archive on disk; the largest pinned one is about 195 MB (#590).
+MAX_BYTES = 1024 ** 3
 
 
 class DownloadFailedError(Exception):
@@ -86,28 +95,44 @@ class ChecksumMismatchError(Exception):
         self.actual = actual
 
 
+def _too_large(dest_path: Path) -> DownloadFailedError:
+    try:
+        dest_path.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning("Could not remove the partial download %s: %s", dest_path, exc)
+    return DownloadFailedError(f"download larger than {MAX_BYTES} bytes", retryable=False)
+
+
+def _write_capped(resp: requests.Response, dest_path: Path) -> None:
+    """Write the body to ``dest_path``, refusing more than ``MAX_BYTES``."""
+    declared = resp.headers.get("Content-Length", "")
+    if declared.isdecimal() and int(declared) > MAX_BYTES:
+        raise _too_large(dest_path)
+    written = 0
+    with open(dest_path, "wb") as fh:
+        for chunk in resp.iter_content(chunk_size=CHUNK_SIZE):
+            written += len(chunk)
+            if written > MAX_BYTES:
+                break
+            fh.write(chunk)
+    if written > MAX_BYTES:  # outside the block: the file is closed (Windows)
+        raise _too_large(dest_path)
+
+
 def stream_download(
     url: str, dest_file: Union[str, Path],
 ) -> None:
     """HTTPS GET ``url`` into ``dest_file``.
 
     Raises ``DownloadFailedError`` on any transport / TLS / HTTP-status
-    failure; the caller logs the exception and maps to
+    failure, or for more than ``MAX_BYTES`` (not retryable; the partial
+    file is removed); the caller logs the exception and maps to
     ``error="download_failed"``.
     """
     dest_path = Path(dest_file)
     try:
-        with requests.get(
-            url,
-            stream=True,
-            verify=True,
-            timeout=HTTP_TIMEOUT,
-        ) as resp:
-            resp.raise_for_status()
-            with open(dest_path, "wb") as fh:
-                for chunk in resp.iter_content(chunk_size=CHUNK_SIZE):
-                    if chunk:
-                        fh.write(chunk)
+        with open_download(url, HTTP_TIMEOUT) as resp:
+            _write_capped(resp, dest_path)
     except requests.RequestException as exc:
         status = getattr(getattr(exc, "response", None), "status_code", None)
         raise DownloadFailedError(

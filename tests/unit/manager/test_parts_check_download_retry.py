@@ -87,7 +87,7 @@ def test_checksum_mismatch_is_not_retried(install_dir, pipeline, sleeps):  # noq
 @pytest.mark.parametrize("code, retryable", [(404, False), (429, True), (503, True)])
 def test_stream_download_maps_http_status(mocker, tmp_path, code, retryable):
     """#513: a 4xx is not retryable, except the temporary 408/429; a 5xx is."""
-    mocker.patch.object(download_mod.requests, "get").return_value.__enter__.return_value = _status(code)
+    mocker.patch.object(requests.adapters.HTTPAdapter, "send").return_value = _status(code)
     with pytest.raises(DownloadFailedError) as info:
         download_mod.stream_download("https://example.invalid/x", tmp_path / "x")
     assert info.value.retryable is retryable
@@ -96,7 +96,7 @@ def test_stream_download_maps_http_status(mocker, tmp_path, code, retryable):
 @pytest.mark.parametrize("exc", [requests.ConnectionError, requests.Timeout, requests.exceptions.SSLError])
 def test_stream_download_connection_errors_are_retryable(mocker, tmp_path, exc):
     """#513: connection, timeout and TLS errors are retryable."""
-    mocker.patch.object(download_mod.requests, "get", side_effect=exc("boom"))
+    mocker.patch.object(requests.adapters.HTTPAdapter, "send", side_effect=exc("boom"))
     with pytest.raises(DownloadFailedError) as info:
         download_mod.stream_download("https://example.invalid/x", tmp_path / "x")
     assert info.value.retryable is True
@@ -118,7 +118,7 @@ def _throttled(code, retry_after):
 def test_retry_after_only_lengthens_the_wait(
         install_dir, pipeline, sleeps, mocker, tmp_path, code, header, expected_wait):  # noqa: F811
     """#525: a 429 is retried to ready; Retry-After may lengthen the 10 s wait (capped), never shorten it."""
-    mocker.patch.object(download_mod.requests, "get").return_value.__enter__.return_value = _throttled(code, header)
+    mocker.patch.object(requests.adapters.HTTPAdapter, "send").return_value = _throttled(code, header)
     with pytest.raises(DownloadFailedError) as info:
         download_mod.stream_download("https://example.invalid/x", tmp_path / "x")
     _fail_once(pipeline, info.value)
@@ -129,7 +129,7 @@ def test_retry_after_only_lengthens_the_wait(
 
 def test_404_is_final_even_with_retry_after(mocker, tmp_path):
     """#525: only 429/503 carry a Retry-After hint; a 404 stays final."""
-    mocker.patch.object(download_mod.requests, "get").return_value.__enter__.return_value = _throttled(404, "5")
+    mocker.patch.object(requests.adapters.HTTPAdapter, "send").return_value = _throttled(404, "5")
     with pytest.raises(DownloadFailedError) as info:
         download_mod.stream_download("https://example.invalid/x", tmp_path / "x")
     assert info.value.retryable is False

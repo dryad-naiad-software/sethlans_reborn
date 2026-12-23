@@ -18,23 +18,22 @@ import pytest
 import requests
 
 from sethlans_worker_agent.utils import file_operations
+from tests._fake_http import FakeAdapter, redirect, response
 
 
 # ---- Helpers ----------------------------------------------------------------
 
 
-def _make_response(chunks: list[bytes], content_length: int | None = None):
-    """Build a context-manager-shaped mock that mimics ``requests.Response``.
+@pytest.fixture
+def send(mocker):
+    """The transport of the download's own session."""
+    return mocker.patch.object(requests.adapters.HTTPAdapter, "send")
 
-    The real return value of ``requests.get(stream=True)`` is a Response
-    that is also a context manager (``__enter__`` returns itself,
-    ``__exit__`` is a no-op). The download code path consumes
-    ``raise_for_status()``, ``headers.get("content-length", 0)``, and
-    ``iter_content(chunk_size=...)``.
-    """
+
+def _make_response(chunks: list[bytes], content_length: int | None = None):
+    """A mock ``requests.Response`` as the transport adapter returns it."""
     resp = MagicMock(spec=requests.Response)
-    resp.__enter__.return_value = resp
-    resp.__exit__.return_value = False
+    resp.status_code = 200
     resp.headers = {
         "content-length": str(
             content_length if content_length is not None
@@ -53,34 +52,35 @@ class TestRequestsGetTimeoutKwarg:
     """``download_file`` must always pass ``timeout=HTTP_TIMEOUT``."""
 
     def test_bare_requests_path_passes_timeout(
-        self, mocker, tmp_path,
+        self, send, tmp_path,
     ) -> None:
-        fake_get = mocker.patch.object(file_operations.requests, "get")
-        fake_get.return_value = _make_response([b"hello"])
+        send.return_value = _make_response([b"hello"])
 
         file_operations.download_file(
             "https://example.com/file.txt", str(tmp_path),
         )
 
-        kwargs = fake_get.call_args.kwargs
+        kwargs = send.call_args.kwargs
         assert kwargs.get("timeout") == file_operations.HTTP_TIMEOUT, (
             "download_file must pass timeout=HTTP_TIMEOUT to "
-            "requests.get to bound connect/read stalls (#115)."
+            "the transport to bound connect/read stalls (#115)."
         )
 
-    def test_session_path_passes_timeout(self, mocker, tmp_path) -> None:
+    def test_session_path_passes_timeout(self, tmp_path) -> None:
         """When a session is provided, the same timeout kwarg flows through."""
-        session = MagicMock()
-        session.get.return_value = _make_response([b"hello"])
+        session = requests.Session()
+        adapter = MagicMock()
+        adapter.send.return_value = _make_response([b"hello"])
+        session.mount("https://", adapter)
 
         file_operations.download_file(
             "https://example.com/file.txt", str(tmp_path), session=session,
         )
 
-        kwargs = session.get.call_args.kwargs
+        kwargs = adapter.send.call_args.kwargs
         assert kwargs.get("timeout") == file_operations.HTTP_TIMEOUT, (
             "download_file must pass timeout=HTTP_TIMEOUT to "
-            "session.get too (#115). The pinning manager session is "
+            "the session's adapter too (#115). The pinning manager session is "
             "the highest-traffic call site."
         )
 
@@ -106,7 +106,7 @@ class TestWallClockBudget:
     """A download exceeding ``STALL_BUDGET_SECONDS`` aborts mid-stream."""
 
     def test_budget_exceeded_raises_timeout_error(
-        self, mocker, tmp_path,
+        self, mocker, send, tmp_path,
     ) -> None:
         # Negative budget → deadline is in the past at first iteration,
         # so the wall-clock check fires immediately. Deterministic, no
@@ -114,8 +114,7 @@ class TestWallClockBudget:
         mocker.patch.object(
             file_operations, "STALL_BUDGET_SECONDS", -1,
         )
-        fake_get = mocker.patch.object(file_operations.requests, "get")
-        fake_get.return_value = _make_response(
+        send.return_value = _make_response(
             [b"chunk1", b"chunk2", b"chunk3"],
         )
 
@@ -125,13 +124,12 @@ class TestWallClockBudget:
             )
 
     def test_budget_exceeded_removes_partial_file(
-        self, mocker, tmp_path,
+        self, mocker, send, tmp_path,
     ) -> None:
         mocker.patch.object(
             file_operations, "STALL_BUDGET_SECONDS", -1,
         )
-        fake_get = mocker.patch.object(file_operations.requests, "get")
-        fake_get.return_value = _make_response(
+        send.return_value = _make_response(
             [b"chunk1", b"chunk2"],
         )
 
@@ -154,10 +152,8 @@ class TestPartialFileCleanupOnStreamError:
     """Streaming exceptions trigger partial-file cleanup."""
 
     def test_connection_dropped_mid_stream_removes_partial(
-        self, mocker, tmp_path,
+        self, send, tmp_path,
     ) -> None:
-        fake_get = mocker.patch.object(file_operations.requests, "get")
-
         def iter_then_die():
             yield b"first chunk"
             raise requests.exceptions.ChunkedEncodingError(
@@ -165,12 +161,10 @@ class TestPartialFileCleanupOnStreamError:
             )
 
         resp = MagicMock(spec=requests.Response)
-        resp.__enter__.return_value = resp
-        resp.__exit__.return_value = False
+        resp.status_code = 200
         resp.headers = {"content-length": "100"}
-        resp.raise_for_status.return_value = None
         resp.iter_content.return_value = iter_then_die()
-        fake_get.return_value = resp
+        send.return_value = resp
 
         with pytest.raises(requests.exceptions.ChunkedEncodingError):
             file_operations.download_file(
@@ -183,18 +177,16 @@ class TestPartialFileCleanupOnStreamError:
         )
 
     def test_http_error_does_not_leave_empty_file(
-        self, mocker, tmp_path,
+        self, send, tmp_path,
     ) -> None:
         """``raise_for_status`` failure must not leave a 0-byte stub."""
-        fake_get = mocker.patch.object(file_operations.requests, "get")
         resp = MagicMock(spec=requests.Response)
-        resp.__enter__.return_value = resp
-        resp.__exit__.return_value = False
+        resp.status_code = 404
         resp.headers = {"content-length": "0"}
         resp.raise_for_status.side_effect = (
             requests.exceptions.HTTPError("404")
         )
-        fake_get.return_value = resp
+        send.return_value = resp
 
         with pytest.raises(requests.exceptions.HTTPError):
             file_operations.download_file(
@@ -213,10 +205,9 @@ class TestPartialFileCleanupOnStreamError:
 class TestSuccessfulDownload:
     """Sanity baseline: a normal download still works end-to-end."""
 
-    def test_writes_bytes_and_returns_path(self, mocker, tmp_path) -> None:
+    def test_writes_bytes_and_returns_path(self, send, tmp_path) -> None:
         chunks = [b"hello ", b"world"]
-        fake_get = mocker.patch.object(file_operations.requests, "get")
-        fake_get.return_value = _make_response(chunks)
+        send.return_value = _make_response(chunks)
 
         result = file_operations.download_file(
             "https://example.com/greeting.txt", str(tmp_path),
@@ -225,3 +216,18 @@ class TestSuccessfulDownload:
         expected = tmp_path / "greeting.txt"
         assert result == str(expected)
         assert expected.read_bytes() == b"hello world"
+
+
+# ---- Redirects (#590) --------------------------------------------------------
+
+
+def test_a_redirect_is_followed_and_its_body_not_read(tmp_path) -> None:
+    """#590: the file behind a redirect is saved; the compressed 3xx body stays unread."""
+    first, final = "https://a.invalid/greeting.txt", "https://b.invalid/x"
+    adapter = FakeAdapter({first: lambda u: redirect(u, final), final: lambda u: response(u, body=b"hello")})
+
+    result = file_operations.download_file(first, str(tmp_path), session=adapter.session())
+
+    assert result == str(tmp_path / "greeting.txt")
+    assert (tmp_path / "greeting.txt").read_bytes() == b"hello"
+    assert adapter.answers[0].raw.reads == 0

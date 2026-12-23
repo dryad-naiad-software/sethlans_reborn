@@ -12,8 +12,8 @@ SC-UP-8).
 * A daemon copy thread (``stream_worker``) builds its **own** pinned
   session (``tls_adapter.pinned_session``, never the per-thread cached one)
   and closes it when done. It sends ``GET /api/assets/<id>/scene/`` with
-  the worker's token, ``allow_redirects=False`` and
-  ``timeout=(10, STALL_SECONDS)``, and streams the body in 8 MiB chunks
+  the worker's token, following no redirect (``send_without_redirects``: a
+  3xx body is never read) and ``timeout=(10, STALL_SECONDS)``, and streams the body in 8 MiB chunks
   into ``downloads/<uuid>.part``, hashing on the way; each written chunk is
   consumed from the reservation.
 * Failures (``SceneDownloadError`` unless noted): more bytes than
@@ -36,6 +36,7 @@ from typing import Callable, Optional, Tuple
 
 import requests
 
+from shared.http_redirects import send_without_redirects
 from sethlans_worker_agent import api_handler, config, tls_adapter
 from sethlans_worker_agent.project_archive import eviction, fs_safe, stream_worker
 from sethlans_worker_agent.project_archive.abort import Abort
@@ -91,8 +92,8 @@ def _target(payload: ScenePayload, part: Path, reservation, stall_seconds: float
         except requests.RequestException as exc:
             raise SceneDownloadError(f"the request failed ({type(exc).__name__})") from exc
         try:
-            response = session.get(scene_url(payload.asset_id), headers=api_handler.get_auth_headers(),
-                                   stream=True, allow_redirects=False, timeout=(CONNECT_TIMEOUT, stall_seconds))
+            response = send_without_redirects(session, scene_url(payload.asset_id), (CONNECT_TIMEOUT, stall_seconds),
+                                              api_handler.get_auth_headers())
             with response:
                 if response.status_code != 200:
                     raise SceneDownloadError(f"HTTP {response.status_code}")
