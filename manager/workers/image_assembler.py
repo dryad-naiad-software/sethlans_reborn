@@ -21,14 +21,15 @@ import re
 import io
 from django.utils import timezone
 from django.core.files.base import ContentFile
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction
 from django.db.models import Sum
 from PIL import Image
 from .models import Job, TiledJob, TiledJobStatus, JobStatus, AnimationFrame, AnimationFrameStatus
 from .constants import FORMAT_EXTENSIONS, PILLOW_FORMAT_NAMES, RenderSettings
 from . import tiling
 from .image_utils import generate_thumbnail
-from .parent_status_rules import assembly_failure_reason
+from .parent_status import lock_parent
+from .parent_status_rules import AssemblyError, assembly_failure_reason
 
 logger = logging.getLogger(__name__)
 TILE_COORD_REGEX = re.compile(r"_Tile_(\d+)_(\d+)$")
@@ -60,7 +61,7 @@ def _stitch_tiles(jobs, size, tile_counts, render_settings):
 
     Tiles are placed on the same whole-pixel edges the spawners used
     (``tiling.tile_edges``, #392), and each tile must be exactly its edge
-    span, otherwise ``ValueError`` (VO-TILE-3).
+    span, otherwise ``AssemblyError`` (VO-TILE-3).
 
     Args:
         jobs: DONE tile jobs (names end in ``_Tile_<y>_<x>``).
@@ -98,17 +99,25 @@ def _paste_tile(final_image, job, tile_xy, edges, image_mode):
     edges_x, edges_y = edges
     label = f"{tile_y}_{tile_x}"
     if tile_x >= len(edges_x) - 1 or tile_y >= len(edges_y) - 1:
-        raise ValueError(f"Tile {label} is outside the {len(edges_x) - 1}x{len(edges_y) - 1} grid.")
+        raise AssemblyError(f"Tile {label} is outside the {len(edges_x) - 1}x{len(edges_y) - 1} grid.")
     expected = (edges_x[tile_x + 1] - edges_x[tile_x], edges_y[tile_y + 1] - edges_y[tile_y])
-    with Image.open(job.output_file.path) as tile_image:
-        if tile_image.size != expected:
-            raise ValueError(
-                f"Tile {label} is {tile_image.size[0]}x{tile_image.size[1]} px, "
-                f"expected {expected[0]}x{expected[1]}."
-            )
-        if image_mode == 'RGB':
-            tile_image = tile_image.convert('RGB')
-        final_image.paste(tile_image, (edges_x[tile_x], edges_y[-1] - edges_y[tile_y + 1]))
+    try:
+        with Image.open(job.output_file.path) as tile_image:
+            if tile_image.size != expected:
+                raise AssemblyError(
+                    f"Tile {label} is {tile_image.size[0]}x{tile_image.size[1]} px, "
+                    f"expected {expected[0]}x{expected[1]}."
+                )
+            if image_mode == 'RGB':
+                tile_image = tile_image.convert('RGB')
+            final_image.paste(tile_image, (edges_x[tile_x], edges_y[-1] - edges_y[tile_y + 1]))
+    except FileNotFoundError as exc:
+        raise AssemblyError(f"The image of tile {label} is missing.") from exc
+    except OSError as exc:
+        # Pillow's own errors (not an image, truncated) carry no strerror.
+        if exc.strerror is None:
+            raise AssemblyError(f"The image of tile {label} could not be read.") from exc
+        raise
 
 
 def _save_status(obj, update_fields=None):
@@ -128,6 +137,23 @@ def _save_status(obj, update_fields=None):
         logger.exception(
             "%s saved as %s, but the post_save parent refresh failed.", obj, obj.status,
         )
+
+
+def _finish(obj, assembling, update_fields):
+    """Save the assembly outcome only if the row is still ``ASSEMBLING``; True when saved (#225).
+
+    A row failed or claimed anew while the tiles were stitched keeps its
+    state, and the image just written is removed again.
+    """
+    with transaction.atomic():
+        current = lock_parent(type(obj), obj.pk)
+        if current is not None and current.status == assembling:
+            _save_status(obj, update_fields)
+            return True
+    logger.warning("%s is no longer assembling; the assembly result was discarded.", obj)
+    if 'output_file' in update_fields:
+        obj.output_file.delete(save=False)
+    return False
 
 
 def _thumbnail_and_cleanup(obj, completed_jobs, label):
@@ -157,11 +183,11 @@ def _frame_resolution(completed_jobs):
     """Final frame resolution, read from a child tile job's settings."""
     first_job = completed_jobs.first()
     if not first_job or not first_job.render_settings:
-        raise ValueError("Cannot determine final resolution; first tile job has no render settings.")
+        raise AssemblyError("Cannot determine final resolution; first tile job has no render settings.")
     resolution_x = first_job.render_settings.get(RenderSettings.RESOLUTION_X)
     resolution_y = first_job.render_settings.get(RenderSettings.RESOLUTION_Y)
     if not resolution_x or not resolution_y:
-        raise ValueError("Child job render settings are missing resolution data.")
+        raise AssemblyError("Child job render settings are missing resolution data.")
     return resolution_x, resolution_y
 
 
@@ -179,9 +205,10 @@ def assemble_animation_frame_image(animation_frame_id):
         logger.error(f"Cannot assemble image: AnimationFrame with ID {animation_frame_id} not found.")
         return
 
+    if frame.status != AnimationFrameStatus.ASSEMBLING:
+        logger.info(f"{frame} is not claimed for assembly; nothing to do.")
+        return
     logger.info(f"Starting image assembly for {frame}.")
-    frame.status = AnimationFrameStatus.ASSEMBLING
-    _save_status(frame, ['status'])
 
     completed_jobs = frame.tile_jobs.filter(status=JobStatus.DONE).order_by('name')
     animation = frame.animation
@@ -199,7 +226,7 @@ def assemble_animation_frame_image(animation_frame_id):
         frame.error_message = assembly_failure_reason('Frame', e)
         # save() (not update()) so handle_animation_frame_completion runs
         # and the parent Animation can move to ERROR (issue #219).
-        _save_status(frame, ['status', 'error_message'])
+        _finish(frame, AnimationFrameStatus.ASSEMBLING, ['status', 'error_message'])
         return
 
     frame.status = AnimationFrameStatus.DONE
@@ -207,8 +234,8 @@ def assemble_animation_frame_image(animation_frame_id):
     frame.render_time_seconds = completed_jobs.aggregate(total=Sum('render_time_seconds'))['total'] or 0
     # Explicit fields (#225): *frame* was read before the stitching, so a
     # full-row save would overwrite edits made in the meantime.
-    _save_status(frame, ['status', 'error_message', 'render_time_seconds', 'output_file'])
-    _thumbnail_and_cleanup(frame, completed_jobs, str(frame))
+    if _finish(frame, AnimationFrameStatus.ASSEMBLING, ['status', 'error_message', 'render_time_seconds', 'output_file']):
+        _thumbnail_and_cleanup(frame, completed_jobs, str(frame))
 
 
 def assemble_tiled_job_image(tiled_job_id):
@@ -225,18 +252,22 @@ def assemble_tiled_job_image(tiled_job_id):
         logger.error(f"Cannot assemble image: TiledJob with ID {tiled_job_id} not found.")
         return
 
+    if tiled_job.status != TiledJobStatus.ASSEMBLING:
+        logger.info(f"TiledJob {tiled_job.id} is not claimed for assembly; nothing to do.")
+        return
     logger.info(f"Starting image assembly for TiledJob '{tiled_job.name}' (ID: {tiled_job.id}).")
-    tiled_job.status = TiledJobStatus.ASSEMBLING
-    _save_status(tiled_job, ['status'])
 
     completed_jobs = tiled_job.jobs.filter(status=JobStatus.DONE).order_by('name')
 
     try:
         # The effective size (VO-TILE-6): the size every tile was rendered at.
-        size = tiling.tiled_render_size(
-            tiled_job.final_resolution_x, tiled_job.final_resolution_y,
-            tiled_job.render_settings,
-        )
+        try:
+            size = tiling.tiled_render_size(
+                tiled_job.final_resolution_x, tiled_job.final_resolution_y,
+                tiled_job.render_settings,
+            )
+        except ValueError as exc:  # our own text, about the job's settings
+            raise AssemblyError(str(exc)) from exc
         image_bytes, file_ext = _stitch_tiles(
             completed_jobs, size,
             (tiled_job.tile_count_x, tiled_job.tile_count_y),
@@ -250,12 +281,12 @@ def assemble_tiled_job_image(tiled_job_id):
         tiled_job.status = TiledJobStatus.ERROR
         tiled_job.error_message = assembly_failure_reason('Tile', e)
         tiled_job.completed_at = timezone.now()
-        _save_status(tiled_job, ['status', 'error_message', 'completed_at'])
+        _finish(tiled_job, TiledJobStatus.ASSEMBLING, ['status', 'error_message', 'completed_at'])
         return
 
     tiled_job.status = TiledJobStatus.DONE
     tiled_job.error_message = ''
     tiled_job.completed_at = timezone.now()
     # Explicit fields (#225): see assemble_animation_frame_image.
-    _save_status(tiled_job, ['status', 'error_message', 'completed_at', 'output_file'])
-    _thumbnail_and_cleanup(tiled_job, completed_jobs, f"TiledJob {tiled_job.id}")
+    if _finish(tiled_job, TiledJobStatus.ASSEMBLING, ['status', 'error_message', 'completed_at', 'output_file']):
+        _thumbnail_and_cleanup(tiled_job, completed_jobs, f"TiledJob {tiled_job.id}")

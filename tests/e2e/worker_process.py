@@ -18,7 +18,7 @@ import time
 
 from tests.e2e import benchmark_seed
 from tests.e2e.env_config import WORKER_ENTRY
-from tests.e2e.log_capture import open_log_files
+from tests.e2e.log_capture import open_log_files, peek_log_files
 
 logger = logging.getLogger(__name__)
 
@@ -128,7 +128,8 @@ def wait_for_worker(session, base_url, timeout=180, accept=True):
     )
 
 
-def accept_seeded_worker(session, base_url, worker_data_dir, worker_env, db_path, timeout=180, wait_blender=True):
+def accept_seeded_worker(session, base_url, worker_data_dir, worker_env, db_path, timeout=180, wait_blender=True,
+                         worker_proc=None):
     """
     Seed the worker's benchmark rows before it can claim, then leave it accepted and enabled (BM-20).
 
@@ -149,6 +150,8 @@ def accept_seeded_worker(session, base_url, worker_data_dir, worker_env, db_path
     (the card list needs it; ``wait_blender=False`` for a harness whose worker
     gets no Blender). No answer that lets the worker claim comes before the
     seed committed, so no device is ever due.
+
+    With ``worker_proc``, a Blender download failure in that worker's log ends the Blender wait at once (#227).
 
     Returns:
         dict: The accepted worker row (the Enable answer, or the Accept answer without ``wait_blender``).
@@ -176,7 +179,8 @@ def accept_seeded_worker(session, base_url, worker_data_dir, worker_env, db_path
     # benchmark (the benchmark pump runs after the polling gate), so the seed is in before it could.
     _post_action(session, base_url, worker_uuid, "disable")
     _accept(session, base_url, row)
-    benchmark_seed.wait_for_reported_blender(session, base_url, worker_uuid)
+    read_output = None if worker_proc is None else lambda: "\n".join(peek_log_files(worker_proc))
+    benchmark_seed.wait_for_reported_blender(session, base_url, worker_uuid, read_output=read_output)
     devices = benchmark_seed.live_devices(worker_env)
     benchmark_seed.wait_for_worker_signature(db_path, row["id"], devices)
     benchmark_seed.seed_benchmarks(db_path, row["id"], devices)

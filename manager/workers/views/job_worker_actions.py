@@ -168,6 +168,7 @@ class JobWorkerActionsMixin:
                 if outcome is None:
                     job.status = JobStatus.RENDERING
                     job.assigned_worker = worker
+                    job.claim_generation += 1  # #224: a new claim, a new number
                     job.started_at = timezone.now()
                     job.save()
                 elif outcome is not _RECLAIM:

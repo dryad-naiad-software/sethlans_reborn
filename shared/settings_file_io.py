@@ -60,6 +60,9 @@ def ensure_owner_only_dir(folder) -> Path:
     folder = Path(folder)
     if folder.is_dir():
         if not owner_only_acl.is_owned_by_current_user(folder):
+            if owner_only_acl.is_owned_by_everyone(folder):
+                raise SettingsPermissionError(f"Settings folder {folder} {owner_only_acl.NO_OWNERS_WHY}. "
+                                              f"{owner_only_acl.NO_OWNERS_REMEDY}")
             raise SettingsPermissionError(f"Settings folder {folder} is not owned by the current user")
         if not owner_only_acl.verify_owner_only(folder):
             _warn_loose_dir_once(folder)

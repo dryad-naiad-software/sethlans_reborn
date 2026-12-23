@@ -35,11 +35,6 @@ def test_scrub_without_params_sets_no_sethlans_key():
     assert not any(key.upper().startswith('SETHLANS_') for key in env)
 
 
-def test_blender_cleanup_is_unchanged_when_not_frozen(monkeypatch):
-    monkeypatch.setattr(env_cleanup.sys, 'frozen', False, raising=False)
-    assert env_cleanup.clean_env_for_blender() is None
-
-
 def _load(**values):
     lowered = {key.lower(): value for key, value in values.items()}
     return config_unreal.load(lambda section, key, default: lowered.get(key, default))

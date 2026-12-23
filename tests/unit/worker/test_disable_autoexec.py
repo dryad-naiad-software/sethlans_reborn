@@ -44,7 +44,7 @@ def test_the_thumbnail_command_has_both_flags(mocker, tmp_path):
 def test_the_drift_detection_command_has_both_flags(mocker, monkeypatch):
     """UR-SC-2: the drift check's fresh GPU detection."""
     monkeypatch.setattr(drift, '_detection_executable', lambda: 'blender')
-    run = mocker.patch('sethlans_worker_agent.capacity.drift.subprocess.run',
+    run = mocker.patch('sethlans_worker_agent.capacity.drift.blender_process.run',
                        return_value=mocker.MagicMock(stdout=json.dumps(RAW)))
     drift.detect_physical_gpus_now()
     assert _both_flags(run.call_args.args[0])
@@ -55,7 +55,7 @@ def test_the_gpu_list_command_has_both_flags(mocker, monkeypatch):
     monkeypatch.setattr(hardware_detection, '_gpu_details_cache', None)
     monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', None)
     mocker.patch('sethlans_worker_agent.hardware_detection._find_any_blender_executable', return_value='blender')
-    run = mocker.patch('sethlans_worker_agent.hardware_detection.subprocess.run',
+    run = mocker.patch('sethlans_worker_agent.hardware_detection.blender_process.run',
                        return_value=mocker.MagicMock(stdout=json.dumps(RAW)))
     hardware_detection.get_gpu_device_details()
     assert _both_flags(run.call_args.args[0])

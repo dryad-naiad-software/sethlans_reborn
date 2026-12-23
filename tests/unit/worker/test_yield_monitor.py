@@ -21,6 +21,10 @@ import pytest
 MODULE = 'sethlans_worker_agent.idle_detection.yield_monitor'
 
 
+def _proc(pid, name):
+    return MagicMock(pid=pid, **{'name.return_value': name})
+
+
 @pytest.fixture
 def mock_dependencies(mocker):
     """Patch all external dependencies for YieldMonitor."""
@@ -33,10 +37,8 @@ def mock_dependencies(mocker):
         'sethlans_worker_agent.config.IDLE_CREATIVE_APP_NAMES',
         ['blender', 'maya'],
     )
-    mocker.patch(
-        'sethlans_worker_agent.config.IDLE_SLOW_PATH_THRESHOLD_SECONDS', 90,
-    )
-    mocker.patch(f'{MODULE}.psutil.process_iter', return_value=[])
+    mocker.patch('sethlans_worker_agent.config.IDLE_SLOW_PATH_THRESHOLD_SECONDS', 90)
+    mocker.patch(f'{MODULE}.fresh_processes', return_value=[])
 
 
 @pytest.fixture
@@ -86,9 +88,8 @@ class TestCreativeAppTrigger:
 
     def test_creative_app_detected_fires_yield(self, mocker, mock_dependencies):
         """Matching process name triggers yield."""
-        mock_proc = MagicMock()
-        mock_proc.info = {'pid': 5678, 'name': 'Maya.exe'}
-        mocker.patch(f'{MODULE}.psutil.process_iter', return_value=[mock_proc])
+        mock_proc = _proc(5678, 'Maya.exe')
+        mocker.patch(f'{MODULE}.fresh_processes', return_value=[mock_proc])
         mocker.patch(f'{MODULE}.blender_executor.get_last_output_line', return_value=None)
         from sethlans_worker_agent.idle_detection.yield_monitor import (
             YieldMonitor,
@@ -106,9 +107,8 @@ class TestCreativeAppTrigger:
 
     def test_own_blender_pid_excluded(self, mocker, mock_dependencies):
         """Process matching own Blender PID is not detected."""
-        mock_proc = MagicMock()
-        mock_proc.info = {'pid': 1234, 'name': 'blender'}
-        mocker.patch(f'{MODULE}.psutil.process_iter', return_value=[mock_proc])
+        mock_proc = _proc(1234, 'blender')
+        mocker.patch(f'{MODULE}.fresh_processes', return_value=[mock_proc])
         mocker.patch(f'{MODULE}.blender_executor.get_last_output_line', return_value=None)
         from sethlans_worker_agent.idle_detection.yield_monitor import (
             YieldMonitor,
@@ -125,9 +125,8 @@ class TestCreativeAppTrigger:
 
     def test_case_insensitive_substring_match(self, mocker, mock_dependencies):
         """Case-insensitive substring matching."""
-        mock_proc = MagicMock()
-        mock_proc.info = {'pid': 9999, 'name': 'Blender-3.6'}
-        mocker.patch(f'{MODULE}.psutil.process_iter', return_value=[mock_proc])
+        mock_proc = _proc(9999, 'Blender-3.6')
+        mocker.patch(f'{MODULE}.fresh_processes', return_value=[mock_proc])
         mocker.patch(f'{MODULE}.blender_executor.get_last_output_line', return_value=None)
         from sethlans_worker_agent.idle_detection.yield_monitor import (
             YieldMonitor,

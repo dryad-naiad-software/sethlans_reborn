@@ -169,6 +169,7 @@ def isolate(tmp_path, mocker):
     data_dir.mkdir()
     mocker.patch.object(ffmpeg_part, "get_data_dir", return_value=data_dir)
     mocker.patch.object(ffmpeg_part, "cleanup_stale_partials")
+    mocker.patch.object(ffmpeg_part, "matches_pinned_archive", return_value=True)
     reader = mocker.patch.object(ffmpeg_part, "_read_manager_ini_override", return_value=None)
     which = mocker.patch("workers.services.parts_check.ffmpeg.shutil.which", return_value=None)
     download = mocker.patch.object(ffmpeg_part, "download_and_install_bundled")

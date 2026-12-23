@@ -40,6 +40,7 @@ export function safeLink(link: string): string {
                 @case ('worker_offline') { <strong class="alert-name">{{ n.worker_name }}</strong> went offline }
                 @case ('worker_online') { <strong class="alert-name">{{ n.worker_name }}</strong> is back online }
                 @case ('worker_pending') { <strong class="alert-name">{{ n.worker_name }}</strong> is waiting for approval }
+                @case ('user_pending') { <strong class="alert-name">{{ n.user_name }}</strong> asks for an account }
                 @case ('worker_renamed') {
                   @if (n.previous_name) { <strong class="alert-old-name">{{ n.previous_name }}</strong> is now }
                   <strong class="alert-name">{{ n.worker_name }}</strong>

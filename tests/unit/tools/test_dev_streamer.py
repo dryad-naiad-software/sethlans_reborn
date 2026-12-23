@@ -200,12 +200,15 @@ class TestStreamSubprocessLive:
 
     def _spawn_long_lived_python(self) -> list[str]:
         """A child that ignores SIGTERM but honours SIGINT (via the
-        default Python KeyboardInterrupt handler)."""
+        default Python KeyboardInterrupt handler).
+
+        It prints ``child ready`` inside the ``try``, so a SIGINT sent as
+        soon as that line is read is always caught (#620)."""
         snippet = (
             "import time, signal, sys\n"
             "signal.signal(signal.SIGTERM, signal.SIG_IGN)\n"
-            "print('child ready', flush=True)\n"
             "try:\n"
+            "    print('child ready', flush=True)\n"
             "    time.sleep(60)\n"
             "except KeyboardInterrupt:\n"
             "    print('child caught sigint', flush=True)\n"

@@ -28,6 +28,7 @@ from datetime import datetime, timezone
 
 import requests
 
+from tests.e2e import blender_cache
 from tests.e2e.env_config import REPO_ROOT
 
 SEED_BACKEND = "SEED"
@@ -96,13 +97,16 @@ def assert_seed_untouched(db_path, worker_id):
         f"identity or settings signature differs from the seeded one")
 
 
-def wait_for_reported_blender(session, base_url, worker_uuid, timeout=BLENDER_INSTALL_WAIT_S):
+def wait_for_reported_blender(session, base_url, worker_uuid, timeout=BLENDER_INSTALL_WAIT_S, read_output=None):
     """Wait until the manager's row of the worker lists an installed Blender; the card list needs it (BM-2).
 
     The executable file appears while the archive is still being extracted into the final folder, so the
     file is no sign of a finished install. The worker's scan leaves out a version still installing
     (``tool_manager.scan_for_local_blenders``) and its heartbeat reports only the scanned versions, so a
     non-empty ``available_tools["blender"]`` on the manager means the extraction is done.
+
+    ``read_output``, when given, returns the worker's log output so far: a logged download failure ends
+    the wait at once (#227).
     """
     deadline = time.monotonic() + timeout
     row = None
@@ -122,6 +126,8 @@ def wait_for_reported_blender(session, base_url, worker_uuid, timeout=BLENDER_IN
             raise
         except (requests.RequestException, ValueError) as exc:
             last_error = repr(exc)
+        if read_output is not None:
+            blender_cache.fail_if_install_failed(read_output())
         time.sleep(3)
     raise AssertionError(
         f"worker {worker_uuid} reported no installed Blender to the manager within {timeout} s: {row} "

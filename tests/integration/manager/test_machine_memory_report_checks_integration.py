@@ -86,7 +86,7 @@ class TestJobChecks:
         blend = Asset.objects.create(project=project, name='MtBlend',
                                      blend_file=ContentFile(b'BLENDER' + b'\x00' * 57, name='b.blend'))
         job = Job.objects.create(name='MtBlenderJob', asset=blend, output_file_pattern='//r/f.png',
-                                 status='RENDERING', assigned_worker=worker)
+                                 status='RENDERING', assigned_worker=worker, claim_generation=1)
         assert job.renderer == 'BLENDER'
         _refused(client, job, report_body(record), 409, {'error': NOT_KEYED})
 
@@ -94,7 +94,7 @@ class TestJobChecks:
     def test_a_pilot_or_shots_job_is_409(self, rendering, asset, kind):
         _job, record, worker, client = rendering
         job = pilot_job(asset, worker, status='RENDERING')
-        Job.objects.filter(pk=job.pk).update(unreal_kind=kind, assigned_worker=worker)
+        Job.objects.filter(pk=job.pk).update(unreal_kind=kind, assigned_worker=worker, claim_generation=1)
         _refused(client, job, report_body(record), 409, {'error': NOT_KEYED})
 
 

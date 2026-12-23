@@ -13,8 +13,9 @@ FR-UE-11 "Termination", "Exit confirmation").
 * Fallback (non-Windows): snapshot the tree, kill the **root first** (so
   UE cannot relaunch crashed ShaderCompileWorkers), then the descendants;
   a zenserver is spared **by exact image path**, never by a name prefix.
-  ``confirm_fallback_exit`` waits with ``psutil.wait_procs`` and
-  re-enumerates once.
+  ``confirm_fallback_exit`` waits with ``psutil.wait_procs`` (not on a
+  target that is gone or whose PID was reused) and re-enumerates once,
+  afresh (issue #606).
 * Both paths end with ``reap``: the launched ``Popen`` is waited at most
   ``REAP_WAIT_SECONDS``; not reaped means a survivor (issue #459).
 
@@ -31,6 +32,7 @@ import psutil
 from sethlans_worker_agent.unreal_executor import winpath
 from sethlans_worker_agent.unreal_executor.job_object import JobObjectError
 from sethlans_worker_agent.unreal_executor.runner_types import EXIT_WAIT_SECONDS
+from sethlans_worker_agent.utils.process_scan import fresh_processes
 
 logger = logging.getLogger(__name__)
 
@@ -66,32 +68,43 @@ def snapshot_tree(root_pid: int, process_factory: Callable = psutil.Process) -> 
         return []
 
 
-def kill_tree_fallback(snapshot: List, excluded_images: frozenset) -> None:
-    """Kill the root first, then the descendants; zenserver by exact image path is spared."""
+def kill_tree_fallback(snapshot: List, excluded_images: frozenset) -> List:
+    """Kill the root first, then the descendants; zenserver by exact image path is spared.
+
+    Returns the processes to wait on: not the spared ones, and not those that are gone or whose PID now
+    belongs to another process (waiting on the bare PID would wait on that one, issue #606).
+    """
+    waiting = []
     for proc in snapshot:
         if _excluded(proc, excluded_images):
             continue
         try:
             proc.kill()
-        except (psutil.Error, OSError):
+        except psutil.NoSuchProcess:
             continue
+        except (psutil.Error, OSError):
+            pass  # refused: it is still there
+        waiting.append(proc)
+    return waiting
 
 
 def confirm_fallback_exit(snapshot: List, excluded_images: frozenset, timeout_s: float = EXIT_WAIT_SECONDS,
-                          process_iter: Callable = psutil.process_iter) -> Tuple[Survivor, ...]:
+                          process_iter: Callable = fresh_processes) -> Tuple[Survivor, ...]:
     """Kill, wait for the snapshot, re-enumerate once; return the survivors."""
-    targets = [proc for proc in snapshot if not _excluded(proc, excluded_images)]
-    kill_tree_fallback(targets, excluded_images)
+    targets = kill_tree_fallback(snapshot, excluded_images)
     _gone, alive = psutil.wait_procs(targets, timeout=timeout_s)
-    known = {proc.pid for proc in snapshot}
+    parents = {proc.pid: proc for proc in snapshot}
     late = []
     for proc in process_iter():
         try:
-            if proc.ppid() in known and proc.pid not in known and not _excluded(proc, excluded_images):
+            parent = parents.get(proc.ppid())
+            if parent is None or not parent.is_running():  # its PID may be another process's now (issue #606)
+                continue
+            if proc not in snapshot and not _excluded(proc, excluded_images):
                 late.append(proc)
         except (psutil.Error, OSError):
             continue
-    kill_tree_fallback(late, excluded_images)
+    late = kill_tree_fallback(late, excluded_images)
     _gone, late_alive = psutil.wait_procs(late, timeout=min(timeout_s, 5.0)) if late else ([], [])
     return describe(list(alive) + list(late_alive))
 

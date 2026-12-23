@@ -4,13 +4,15 @@
 """
 The sign-in limits (UR-SI-1): per address 10 attempts in 5 minutes, per username and
 address 10, per username across the farm 100, so one address cannot lock an account
-out for the others.
+out for the others. An IPv6 address counts by its /64 (``shared.address_key``).
 
 Held in memory, so they restart with the manager (accepted). Every attempt counts
 before any password is hashed; a right password takes back that one attempt, so the
 counts hold failures only (several people can share one address). An address over its
 limit records nothing more.
 """
+from shared.address_key import address_key
+
 from ..account_names import username_key
 from ..rate_limiter import InMemoryRateLimiter
 
@@ -47,6 +49,7 @@ class Attempt:
 
 def record_and_check(address: str, username) -> Attempt:
     """Count one attempt. A blocked address stops before the pair and name counts."""
+    address = address_key(address)
     blocked, started = by_address.check_and_record_window(address)
     marks = [(by_address, address, started)]
     if blocked:

@@ -11,8 +11,6 @@ Blender archives.
 """
 
 import hashlib
-import datetime
-import os
 
 import logging
 logger = logging.getLogger(__name__)

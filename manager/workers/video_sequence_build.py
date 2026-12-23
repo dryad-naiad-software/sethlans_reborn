@@ -48,7 +48,7 @@ from .video_assembler import _assembly_semaphore
 from .video_build_files import StoreError, move_into_media
 from .video_ffmpeg import (
     build_concat_command, build_mux_command, build_probe_command,
-    build_sequence_video_command, concat_list_text, run_ffmpeg_output,
+    build_sequence_video_command, concat_list_text, failure_text, run_ffmpeg_output,
 )
 from .video_probe import FrameProbe, problem
 from .video_sequence_frames import FrameError, frame_paths, frame_pattern
@@ -127,8 +127,7 @@ def _ffmpeg(ctx, cmd, on_line=None):
     if code is None:
         raise BuildError(stderr)
     if code != 0:
-        logger.error("FFmpeg failed for %s (exit %d): %s", ctx.subject, code, stderr[-2000:])
-        raise BuildError(f"FFmpeg failed (exit {code}); see the manager log.")
+        raise BuildError(failure_text(ctx.subject, code, stderr))
 
 
 def probe(ctx, path):

@@ -10,33 +10,31 @@ the settings location exported, plus its own ``extra``.
 * :func:`start_setup_mode`: ``run_manager --setup`` with
   ``SETHLANS_SETUP_PORT`` (added after the scrub).
 * :func:`start_manager`: ``run_manager``; stderr goes to a file
-  (``logs/manager-start.log``) so :func:`failure_reason` can read why a
-  start failed. A file, never a pipe: nothing drains a pipe, and a full
-  one blocks the child's logging (issue #204). The file is new on each
+  (``logs/manager-start.log``). A file, never a pipe: nothing drains a
+  pipe, and a full one blocks the child's logging (issue #204). The file is new on each
   start and owner-only from birth, in an owner-only folder (it can name
   database hosts and users). ``SETHLANS_CONSOLE_LOG_LEVEL=WARNING`` keeps
   the manager's console log (its stderr) to warnings and errors, so the
   file stays small while the manager runs; the start-failure lines are
-  ``print()`` and not affected. ``manager.log`` keeps the full log.
+  not logging and are not affected. ``manager.log`` keeps the full log.
 * :func:`start_worker`: ``run_worker`` with the web UI forced on; stderr
-  goes to a file (``logs/worker-start.log``) the same way, so
-  :func:`failure_reason` can read the worker's own reason (#489). The
-  worker's Caddy inherits that stderr, so Caddy's own JSON log lines land
-  in the file too; :func:`failure_reason` only takes ``[ERROR]`` lines,
-  read from the last 64 KiB.
+  goes to a file (``logs/worker-start.log``) the same way. The worker's
+  Caddy inherits that stderr, so Caddy's own JSON log lines land in the
+  file too.
 * :func:`start_unattended_setup`: ``run_manager --setup --answers
   <file>`` (FR-UA-5), the one child given the ``SETHLANS_SETUP_*``
   values (FR-LN-7), with stdout piped for its one JSON result line
   (``launcher.unattended`` reads it to the end, so the pipe never fills)
   and no stdin.
 
-:func:`failure_reason` is the last line that starts with ``[ERROR]``
-(how ``run_manager`` prints a start failure), cleaned by
-``launcher.setup_state.clean_reason``; or a plain "stopped with exit
-code N" when there is none. It ends up in
-``setup/last_failure``, which setup mode shows on its unauthenticated
-``/api/health/``, so it is kept short and never holds more than that
-one line.
+A child with a start log also gets a reason file beside it
+(:func:`reason_path`, named in ``SETHLANS_START_REASON_FILE``), removed
+before each start. :func:`failure_reason` is what the child wrote there
+(``shared.start_failure``, #359), cleaned by
+``launcher.setup_state.clean_reason``; or a plain "stopped with exit code
+N" when the file is missing or unusable. stderr is never read for it. The
+reason ends up in ``setup/last_failure``, which setup mode summarizes on
+its unauthenticated ``/api/health/``, so it is kept to one short line.
 """
 from __future__ import annotations
 
@@ -46,11 +44,13 @@ import sys
 from pathlib import Path
 from typing import BinaryIO, Mapping, Optional, Sequence
 
+from launcher import child_stop
 from launcher.child_env import TRAY_SECRET_ENV, child_env
 from launcher.component_paths import find_component_exe, popen_kwargs_for_component
 from launcher.setup_state import clean_reason
-from shared import owner_only_acl, proxy_trust
+from shared import owner_only_acl, proxy_trust, start_failure
 from shared.frozen_paths import is_frozen
+from shared.launcher_names import WORKER_STOP_FILE_ENV, WORKER_STOP_FILE_NAME
 from shared.settings_file_io import SettingsPermissionError, ensure_owner_only_dir
 
 MANAGER_START_LOG = "manager-start.log"
@@ -60,8 +60,6 @@ SETUP_PORT_ENV = "SETHLANS_SETUP_PORT"
 WORKER_UI_ENV = "SETHLANS_WORKER_UI_ENABLED"
 CONSOLE_LOG_LEVEL_ENV = "SETHLANS_CONSOLE_LOG_LEVEL"
 MANAGER_CONSOLE_LOG_LEVEL = "WARNING"
-ERROR_PREFIX = "[ERROR]"
-TAIL_BYTES = 64 * 1024
 
 
 def open_owner_only_log(path: Path) -> BinaryIO:
@@ -70,7 +68,7 @@ def open_owner_only_log(path: Path) -> BinaryIO:
     The folder is made owner-only when missing. An old file is removed
     first, so nothing of an earlier start survives. The file is created
     owner-only, checked, then opened again normally, so it can be read
-    (View Logs, :func:`failure_reason`) while the child writes to it.
+    (View Logs) while the child writes to it.
     """
     path = Path(path)
     ensure_owner_only_dir(path.parent)
@@ -84,6 +82,11 @@ def open_owner_only_log(path: Path) -> BinaryIO:
     return open(path, "r+b")
 
 
+def reason_path(stderr_path: Path) -> Path:
+    """The reason file of the child whose stderr goes to ``stderr_path``."""
+    return Path(stderr_path).with_suffix(".reason.json")
+
+
 def start_component(
     component: str,
     args: Sequence[str] = (),
@@ -95,7 +98,8 @@ def start_component(
 
     stdout and stderr go to ``DEVNULL`` (the tray inherits the
     launcher's), except stderr when ``stderr_path`` is given: a new
-    owner-only file (:func:`open_owner_only_log`) receives it. With
+    owner-only file (:func:`open_owner_only_log`) receives it, and the
+    child is told its reason file (:func:`reason_path`). With
     ``pipe_stdout`` stdout is a pipe the caller must read to the end, and
     stdin is ``DEVNULL``.
     """
@@ -113,6 +117,10 @@ def start_component(
         stderr_file = open_owner_only_log(stderr_path)
         stderr = stderr_file
     try:
+        if stderr_path is not None:
+            reason_file = reason_path(stderr_path)
+            reason_file.unlink(missing_ok=True)  # nothing of an earlier start survives
+            extra_env = {**(extra_env or {}), start_failure.REASON_FILE_ENV: str(reason_file)}
         return subprocess.Popen(
             cmd, stdin=stdin, stdout=stdout, stderr=stderr, env=child_env(extra_env),
             **popen_kwargs_for_component(),
@@ -143,7 +151,7 @@ def start_unattended_setup(answers: Path, setup_env: Mapping[str, str], stderr_p
 
 
 def start_manager(stderr_path: Path) -> subprocess.Popen:
-    """``run_manager``, its stderr in ``stderr_path`` for :func:`failure_reason`."""
+    """``run_manager``, its stderr in ``stderr_path``."""
     extra = {CONSOLE_LOG_LEVEL_ENV: MANAGER_CONSOLE_LOG_LEVEL}
     secret = proxy_trust.configured_secret()
     if secret:  # only the manager and Caddy get it (issue #420)
@@ -152,30 +160,27 @@ def start_manager(stderr_path: Path) -> subprocess.Popen:
 
 
 def start_worker(stderr_path: Path) -> subprocess.Popen:
-    """``run_worker`` with the embedded web UI on (FR-10), its stderr in ``stderr_path`` (#489)."""
-    return start_component("worker", extra_env={WORKER_UI_ENV: "true"}, stderr_path=stderr_path)
+    """``run_worker`` with the embedded web UI on (FR-10), its stderr in ``stderr_path`` (#489).
 
-
-def _tail(path: Path) -> str:
-    try:
-        with open(path, "rb") as handle:
-            handle.seek(0, 2)
-            size = handle.tell()
-            handle.seek(max(0, size - TAIL_BYTES))
-            return handle.read(TAIL_BYTES).decode("utf-8", "replace")
-    except OSError:
-        return ""
+    On Windows it also gets the path of its stop file, beside the log (#250, ``launcher.child_stop``).
+    """
+    extra = {WORKER_UI_ENV: "true"}
+    stop_file = None
+    if child_stop.USE_STOP_FILE:
+        stop_file = Path(stderr_path).with_name(WORKER_STOP_FILE_NAME)
+        stop_file.unlink(missing_ok=True)  # the request an earlier worker was given
+        extra[WORKER_STOP_FILE_ENV] = str(stop_file)
+    proc = start_component("worker", extra_env=extra, stderr_path=stderr_path)
+    child_stop.mark_worker(proc, stop_file)
+    return proc
 
 
 def failure_reason(stderr_path: Optional[Path], exit_code: int, program: str = "The manager") -> str:
-    """Why a child stopped: its last ``[ERROR]`` line, else the exit code (see the module doc)."""
+    """Why a child stopped: what it wrote in its reason file, else the exit code (see the module doc)."""
     if stderr_path is not None:
-        for line in reversed(_tail(Path(stderr_path)).splitlines()):
-            stripped = line.strip()
-            if stripped.startswith(ERROR_PREFIX):
-                reason = clean_reason(stripped[len(ERROR_PREFIX):])
-                if reason:
-                    return reason
+        reason = clean_reason(start_failure.read(reason_path(stderr_path)) or "")
+        if reason:
+            return reason
     return f"{program} stopped with exit code {exit_code}"
 
 

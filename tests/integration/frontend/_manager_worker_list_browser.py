@@ -38,7 +38,7 @@ from playwright.sync_api import sync_playwright
 from rest_framework.authtoken.models import Token
 from waitress import wasyncore
 
-from workers.models import Worker
+from workers.models import ManagerSettings, Worker
 
 from tests.integration.manager.sqlite_file_db import file_backed_sqlite
 
@@ -100,16 +100,21 @@ def _stop(server, thread):
 
 @contextlib.contextmanager
 def served_manager(settings, tmp_path):
-    """Serve the manager on a loopback port over a WAL file database; yields the base URL.
+    """Serve the manager on a loopback port over a WAL file database.
 
-    The caller holds ``transactional_db``. The session and CSRF cookies are
-    ``Secure`` in production (Caddy terminates TLS); the listener here is
-    plain HTTP, so the test turns that flag off.
+    Yields the base URL.
+
+    The caller holds ``transactional_db``. The admin user and the settings
+    row exist. The session and CSRF cookies are ``Secure`` in production
+    (Caddy terminates TLS); the listener here is plain HTTP, so the test
+    turns that flag off.
     """
     settings.SESSION_COOKIE_SECURE = False
     settings.CSRF_COOKIE_SECURE = False
     with file_backed_sqlite(tmp_path):
         User.objects.create_user(username=ADMIN_NAME, password=ADMIN_PASSWORD, is_staff=True, is_superuser=True)
+        # Migration 0017 seeds this row and a real start refuses to run without it; the transactional_db flush deletes it.
+        ManagerSettings.objects.get_or_create(pk=1)
         server = waitress.create_server(WSGIHandler(), host='127.0.0.1', port=0, threads=8,
                                         ident='worker-list-browser')
         thread = threading.Thread(target=server.run, name='worker-list-waitress', daemon=True)
@@ -178,9 +183,9 @@ def expand(page, hostname):
     panel(page, hostname).wait_for(state='visible')
 
 
-def border_shadow(page, hostname):
-    """The computed ``box-shadow`` of the row's first cell (the red border)."""
-    return worker_row(page, hostname).locator('td').first.evaluate('td => getComputedStyle(td).boxShadow')
+def border_cell(page, hostname):
+    """The row's first cell, whose ``box-shadow`` is the red border."""
+    return worker_row(page, hostname).locator('td').first
 
 
 def wait_for_list_poll(page, action=None):

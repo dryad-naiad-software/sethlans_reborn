@@ -84,6 +84,7 @@ describe('LoginComponent: a refused sign-in (UR-WEB-3, UR-WEB-7)', () => {
         {
           provide: AuthService,
           useValue: {
+            signUpState: () => of({ enabled: false, needs_approval: true }),
             login: () => throwError(() => new HttpErrorResponse({
               status: 403,
               error: { code: 'waiting_for_approval', detail: 'Your account is waiting for an administrator to approve it.' },

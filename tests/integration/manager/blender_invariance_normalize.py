@@ -53,6 +53,8 @@ NEW_KEYS_BY_KIND = {
     }),
     'job': frozenset({
         'renderer', 'engine_build', 'routing_note', 'unreal_kind',
+        # Worker write check (#224): the claim count.
+        'claim_generation',
         # Per-machine memory test FR-MT-T-3: the caller's own results (replace the farm-wide peak and RAM).
         'unreal_machine_results',
         # Per-machine memory test FR-MT-U-1: the key's machine list (job detail only).

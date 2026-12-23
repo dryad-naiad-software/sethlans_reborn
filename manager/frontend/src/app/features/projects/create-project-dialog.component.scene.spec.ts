@@ -92,6 +92,15 @@ describe('CreateProjectDialogComponent scene read (SC-FM-1)', () => {
     expect(page()).toContain(PACKING_RULES);
   });
 
+  it('says what Pack Resources leaves out (#438)', () => {
+    expect(page()).toContain('File > External Data > Pack Resources');
+    expect(page()).toContain('Linked libraries, movies, image and VDB sequences,');
+    expect(page()).toContain('go in a .zip with the .blend instead');
+    expect(page()).not.toContain('Pack Linked Libraries');
+    expect(page()).toContain('File > External Data > Make Paths Relative');
+    expect(page()).toContain('Letter case in file names must match.');
+  });
+
   it('shows "Reading the scene…" once the upload reaches 100 %', () => {
     component.form.controls.name.setValue('New Project');
     component.selectedFile = new File(['zip'], 'shots.zip');

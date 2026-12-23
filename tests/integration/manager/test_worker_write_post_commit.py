@@ -19,7 +19,7 @@ from django.db import OperationalError, transaction
 from django.db.models.signals import post_save
 
 from workers.models import Job, JobStatus
-from workers.services import worker_job_writes
+from workers.services import lock_retry, worker_job_writes
 from workers.signal_helpers import _save_thumbnails_for_instances
 
 from .worker_write_race_helpers import (
@@ -80,7 +80,7 @@ class TestCallbackErrorAfterCommit:
         )
         locked_after_commit()
         lock_spy = mocker.spy(worker_job_writes, 'lock_own_rows')
-        sleep = mocker.patch.object(worker_job_writes.time, 'sleep')
+        sleep = mocker.patch.object(lock_retry.time, 'sleep')
 
         resp = worker_client.patch(
             f'{JOBS_URL}{job_id}/', data={'status': 'DONE'}, format='json',
@@ -102,7 +102,7 @@ class TestCallbackErrorAfterCommit:
         )
         locked_after_commit()
         lock_spy = mocker.spy(worker_job_writes, 'lock_own_rows')
-        mocker.patch.object(worker_job_writes.time, 'sleep')
+        mocker.patch.object(lock_retry.time, 'sleep')
         save_spy = mocker.spy(Job, 'save')
 
         resp = worker_client.post(

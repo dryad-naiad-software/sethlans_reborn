@@ -20,6 +20,8 @@ from rest_framework.test import APIClient
 from workers.constants import LIVE_RECONCILE_GRACE_SECONDS
 from workers.models import Animation, Job, JobStatus, TiledJob, Worker
 
+from .claim_client import note_claim
+
 BOOT_A = 'a' * 32
 BOOT_B = 'b' * 32
 JOBS_URL = '/api/jobs/'
@@ -39,6 +41,7 @@ def _queued_job(asset, name='BlendRec01'):
 def _claim(client, worker, job):
     resp = client.post(f'{JOBS_URL}{job.pk}/claim/', {'worker_id': worker.pk}, format='json')
     assert resp.status_code == 200, resp.data
+    note_claim(client, resp)
 
 
 def _age(job, delta=OLD):

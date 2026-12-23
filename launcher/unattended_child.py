@@ -22,8 +22,8 @@ Accepted: if the launcher itself is killed hard (no handler runs), the
 child and its worker command are left to end on their own bounds.
 
 The result is the child's last stdout line, checked against its exit
-code (:func:`parsed`); otherwise the reason is the last ``[ERROR]`` line
-of the start log, and the run is exit 2.
+code (:func:`parsed`); otherwise the reason is the child's reason file
+(``components.failure_reason``), and the run is exit 2.
 """
 from __future__ import annotations
 
@@ -38,6 +38,7 @@ from pathlib import Path
 from typing import Mapping, Optional
 
 from launcher import components
+from launcher.child_stop import kill_tree
 from launcher import loop_decisions as ld
 
 logger = logging.getLogger(__name__)
@@ -110,25 +111,6 @@ class StopRequests:
             signal.signal(sig, old)
 
 
-def kill_tree(proc: subprocess.Popen) -> None:
-    """Kill ``proc`` and every process under it, by PID (listed before anything is killed)."""
-    import psutil
-
-    try:
-        below = psutil.Process(proc.pid).children(recursive=True)
-    except psutil.Error:
-        below = []
-    try:
-        proc.kill()  # first, so it starts nothing more
-    except OSError as exc:
-        logger.warning("Could not kill unattended setup (pid %s): %s", proc.pid, exc)
-    for child in below:
-        try:
-            child.kill()
-        except psutil.Error:
-            pass
-
-
 def _valid(result) -> bool:
     return (isinstance(result, dict) and isinstance(result.get("ok"), bool)
             and (result.get("mode") is None or isinstance(result.get("mode"), str))
@@ -152,7 +134,7 @@ def parsed(stdout: bytes, code: Optional[int]) -> Optional[Outcome]:
 
 
 def parse_child(stdout: bytes, code: int, start_log: Path) -> Outcome:
-    """:func:`parsed`, else exit 2 with the start log's reason."""
+    """:func:`parsed`, else exit 2 with the child's failure reason."""
     outcome = parsed(stdout, code)
     if outcome is not None:
         return outcome

@@ -8,7 +8,9 @@ Blender-side source of the scene guard (UR-SC-4); see ``scene_guard_script`` for
 registers the ``load_post`` handler. It runs inside Blender, so it uses
 nothing but ``os``, ``sys``, ``warnings``, ``bpy`` and the path rule of
 ``shared.scene_path_rules`` (pasted first, ``sg_lexical_parts``).
+``scene_guard_stamps.STAMPS_SOURCE`` (``_sg_stamps_off``) is pasted in too.
 """
+from sethlans_worker_agent import scene_guard_stamps
 from shared import scene_path_rules
 
 _HELPER_BODY = r"""
@@ -221,6 +223,7 @@ def _sethlans_scene_guard(work_root, output_dir):
         warnings.simplefilter('ignore')  # reading every property touches the deprecated ones
         for scene in bpy.data.scenes:
             scene.cycles.shading_system = False  # Open Shading Language off
+        _sg_stamps_off()  # no machine name or path in the image metadata, the whole file at once (UR-OW-7)
         seen = set()
         for prop in bpy.data.bl_rna.properties:
             if prop.type != 'COLLECTION' or prop.identifier in _SG_SKIP_COLLECTIONS:
@@ -246,4 +249,4 @@ def _sethlans_register_scene_guard(work_root, output_dir, marker, exit_code):
 """
 
 
-GUARD_HELPER = scene_path_rules.SOURCE + _HELPER_BODY
+GUARD_HELPER = scene_path_rules.SOURCE + scene_guard_stamps.STAMPS_SOURCE + _HELPER_BODY

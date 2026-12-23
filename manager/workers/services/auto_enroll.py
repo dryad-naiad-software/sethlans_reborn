@@ -146,11 +146,7 @@ def auto_enroll_local_worker(
     _host, port = get_manager_bind()
     manager_url = f"https://127.0.0.1:{port}"
 
-    logger.info(
-        "Auto-enrolled local worker '%s' (token=%s...)",
-        hostname,
-        token.key[:8],
-    )
+    logger.info("Auto-enrolled local worker '%s'", hostname)
 
     return {
         "api_token": token.key,

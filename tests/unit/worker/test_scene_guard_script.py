@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""How the scene guard reaches Blender (UR-SC-4); the guard itself runs in real Blender in
+"""How the scene guard reaches Blender (UR-SC-4, UR-OW-7); the guard itself runs in real Blender in
 ``tests/e2e/test_blender_scene_guard.py``."""
 from pathlib import Path
 
@@ -27,6 +27,18 @@ def test_the_guard_comes_last_and_the_script_compiles():
     script = _script(scene_guard=('C:\\work\\copy', 'C:\\out\\5'))
     assert script.index('scene.render.resolution_x') < script.index('def _sethlans_scene_guard')
     assert script.rstrip().endswith("_sethlans_scene_guard('C:\\\\work\\\\copy', 'C:\\\\out\\\\5')")
+    compile(script, 'settings.py', 'exec')
+
+
+STAMP_OFF = ("scene.render.use_stamp_hostname = False", "scene.render.use_stamp_filename = False")
+
+
+def test_the_guarded_script_turns_off_the_hostname_and_file_name_stamps():
+    """UR-OW-7: the compiled guarded script holds the two lines that set the stamp flags False."""
+    settings = dict(SETTINGS, **{'render.use_stamp_hostname': True, 'render.use_stamp_filename': True})
+    script = generate_render_config_script(5, 'CYCLES', 'CPU', settings, scene_guard=('C:\\w', 'C:\\o'))
+    for line in STAMP_OFF:
+        assert line in script
     compile(script, 'settings.py', 'exec')
 
 

@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import subprocess
 
+import pytest
+
 from launcher import cascade
 from launcher.cascade import (
     cascade_quit,
@@ -26,6 +28,36 @@ def _mock_proc(mocker, alive=True, raise_on_wait=False, wait_side=None):
     else:
         proc.wait.return_value = 0
     proc.pid = 100
+    return proc
+
+
+@pytest.fixture
+def clock(mocker):
+    """Fake ``cascade``'s monotonic clock; only a hung process advances it."""
+    now = [0.0]
+    mocker.patch.object(cascade, "time", spec=["monotonic"]).monotonic.side_effect = lambda: now[0]
+    return now
+
+
+def _hung_proc(mocker, clock, pid):
+    """A process that ignores SIGTERM and dies only under SIGKILL."""
+    proc = mocker.MagicMock(spec=subprocess.Popen)
+    proc.pid = pid
+    proc.poll.return_value = None
+    proc.killed_at = None
+
+    def _kill():
+        proc.killed_at = clock[0]
+        proc.poll.return_value = -9
+
+    def _wait(timeout=None):
+        if proc.killed_at is not None:
+            return -9
+        clock[0] += timeout
+        raise subprocess.TimeoutExpired(cmd="x", timeout=timeout)
+
+    proc.kill.side_effect = _kill
+    proc.wait.side_effect = _wait
     return proc
 
 
@@ -63,26 +95,9 @@ class TestCascadeQuitAll:
         # Should not raise.
         cascade._terminate_with_grace(None, "nobody", 1.0)
 
-    def test_timeout_escalates_to_sigkill(self, mocker):
-        # Every grace-period wait times out; the post-kill wait
-        # returns.  (The grace loop may iterate multiple times given
-        # the small grace value and coarse monotonic clock, so use a
-        # TimeoutExpired-returning function rather than a fixed list.)
-        proc = mocker.MagicMock(spec=subprocess.Popen)
-        proc.poll.return_value = None
-        proc.pid = 1
-        calls = {"n": 0}
-
-        def _wait(timeout=None):
-            calls["n"] += 1
-            # After kill(), return 0 immediately.  The 5s post-kill
-            # wait uses timeout=5.0; everything in-grace uses <= 1s.
-            if proc.kill.called:
-                return 0
-            raise subprocess.TimeoutExpired(cmd="x", timeout=timeout)
-
-        proc.wait.side_effect = _wait
-        cascade._terminate_with_grace(proc, "manager", 0.01)
+    def test_timeout_escalates_to_sigkill(self, mocker, clock):
+        proc = _hung_proc(mocker, clock, pid=1)
+        cascade._terminate_with_grace(proc, "manager", 3.0)
         proc.kill.assert_called_once()
 
 
@@ -153,21 +168,12 @@ class TestSecondQuitDuringCascade:
         manager.kill.assert_not_called()
         tray.kill.assert_not_called()
 
-    def test_grace_expiry_still_sigkills(self, mocker):
+    def test_grace_expiry_still_sigkills(self, mocker, clock):
         # No second quit; wait always times out -> normal SIGKILL
         # escalation path (pre-Fix-C behavior).
-        proc = mocker.MagicMock(spec=subprocess.Popen)
-        proc.poll.return_value = None
-        proc.pid = 7
-
-        def _wait(timeout=None):
-            if proc.kill.called:
-                return 0
-            raise subprocess.TimeoutExpired(cmd="x", timeout=timeout)
-
-        proc.wait.side_effect = _wait
+        proc = _hung_proc(mocker, clock, pid=7)
         cascade._terminate_with_grace(
-            proc, "x", 0.05,
+            proc, "x", 3.0,
             second_quit_check=lambda: False,
         )
         proc.kill.assert_called_once()
@@ -198,59 +204,26 @@ class TestSecondQuitDuringCascade:
         manager.terminate.assert_not_called()
         tray.terminate.assert_not_called()
 
-    def test_second_quit_after_grace_expiry_kills_survivors(self, mocker):
-        # Worker hangs past grace, then dies under SIGKILL.  No
-        # second_quit marker appears during the worker grace (check
-        # returns False).  Once we transition to the manager grace,
-        # the second-quit marker arrives, so emergency_kill escalates
-        # survivors immediately.
-        worker = mocker.MagicMock(spec=subprocess.Popen)
-        worker.poll.return_value = None
-        worker.pid = 1
-
-        def _worker_wait(timeout=None):
-            if worker.kill.called:
-                return 0
-            raise subprocess.TimeoutExpired(cmd="w", timeout=timeout)
-
-        worker.wait.side_effect = _worker_wait
-
-        manager = mocker.MagicMock(spec=subprocess.Popen)
-        manager.poll.return_value = None
-        manager.pid = 2
-
-        def _manager_wait(timeout=None):
-            raise subprocess.TimeoutExpired(cmd="m", timeout=timeout)
-
-        manager.wait.side_effect = _manager_wait
+    def test_second_quit_after_grace_expiry_kills_survivors(
+        self, mocker, clock,
+    ):
+        """FR-21 / #79, #369: the worker is SIGKILLed when its grace
+        expires; a second quit that arrives afterwards (in the manager
+        grace) SIGKILLs the survivors at once."""
+        worker = _hung_proc(mocker, clock, pid=1)
+        manager = _hung_proc(mocker, clock, pid=2)
         tray = _mock_proc(mocker)
 
-        phase = {"which": "worker"}
-
-        def _check():
-            # During worker grace: no 2nd quit.
-            # During manager grace: 2nd quit arrives.
-            return phase["which"] == "manager"
-
-        orig_kill = worker.kill.side_effect
-
-        def _flip(*a, **kw):
-            phase["which"] = "manager"
-            if orig_kill is not None:
-                return orig_kill(*a, **kw)
-            return None
-
-        worker.kill.side_effect = _flip
-
         cascade.cascade_quit(
-            worker, manager, tray, second_quit_check=_check,
+            worker, manager, tray,
+            second_quit_check=lambda: worker.killed_at is not None,
         )
-        # Worker was SIGKILLed via normal grace-expiry path; the
-        # subsequent _hard_kill sweep may call kill() again on
-        # survivors (poll() still returns None in this mock), which
-        # is harmless in production since the process is already
-        # dead.
-        assert worker.kill.call_count >= 1
-        # Manager + tray SIGKILLed via emergency path (second quit).
+
+        worker.kill.assert_called_once()
+        assert worker.killed_at == pytest.approx(cascade.WORKER_GRACE_SECONDS)
+        # Survivors die on the first poll of the manager grace, not at
+        # its end, and the tray is never asked to stop gracefully.
         manager.kill.assert_called_once()
+        assert manager.killed_at - worker.killed_at < cascade.MANAGER_GRACE_SECONDS
         tray.kill.assert_called_once()
+        tray.terminate.assert_not_called()

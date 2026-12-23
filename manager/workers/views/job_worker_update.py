@@ -20,6 +20,9 @@ ERROR) gets the same 409 before the serializer runs.  The serializer
 would otherwise reject e.g. CANCELED -> CANCELED with a 400, which the
 worker logs at ERROR; it logs the 409 at INFO.
 
+Issue #224: "assigned to it" means the current claim: a write from an
+earlier claim of the same job (``claim_generation``) is refused too.
+
 Issue #247: a worker acting on a job that is not assigned to it (the old
 run of a requeued or reassigned job) also gets 409, before validation and
 again under the lock, instead of the former 403.
@@ -30,6 +33,7 @@ from rest_framework.exceptions import APIException, ValidationError
 
 from ..models import JobStatus
 from ..renderers import get_strategy
+from ..services.claim_generation import bind_claim, holds_claim
 from ..services.job_retry import failure_kind_of
 from ..services.worker_job_writes import (
     NOT_ASSIGNED_MESSAGE, WORKER_PATCH_FIELDS, JobWriteConflict, PilotDoneRefused,
@@ -54,6 +58,11 @@ class JobConflict(APIException):
 class JobWorkerUpdateMixin:
     """Mixin providing worker ownership checks and ``perform_update``."""
 
+    def initial(self, request, *args, **kwargs):
+        """Note which claim a worker's request speaks for (#224), after authentication."""
+        super().initial(request, *args, **kwargs)
+        bind_claim(request)
+
     def _check_worker_owns_job(self, request, job):
         """Raise :class:`JobConflict` (409) if a worker caller does not own ``job``.
 
@@ -64,7 +73,7 @@ class JobWorkerUpdateMixin:
         decide (a non-admin user still gets 403 from them).
         """
         worker = getattr(request.user, 'worker_profile', None)
-        if worker is not None and job.assigned_worker_id != worker.pk:
+        if worker is not None and not holds_claim(job, worker):
             raise JobConflict({'error': NOT_ASSIGNED_MESSAGE})
 
     def _reject_report_on_terminal_job(self, request, job):
@@ -76,7 +85,7 @@ class JobWorkerUpdateMixin:
         ``_check_worker_owns_job`` (409), which runs first.
         """
         worker = getattr(request.user, 'worker_profile', None)
-        if worker is None or job.assigned_worker_id != worker.pk:
+        if worker is None or not holds_claim(job, worker):
             return
         if job.status in _ALREADY_TERMINAL:
             raise JobConflict({'error': (

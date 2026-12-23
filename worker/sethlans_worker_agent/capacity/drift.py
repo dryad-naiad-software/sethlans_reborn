@@ -24,6 +24,8 @@ import subprocess
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from sethlans_worker_agent import blender_process
+
 logger = logging.getLogger(__name__)
 
 # What ``WorkerCapacity.assert_gpu_list_unchanged`` returns when the OS probe
@@ -176,7 +178,7 @@ def detect_physical_gpus_now() -> Optional[List[Tuple[object, object]]]:
     ]
     try:
         from sethlans_worker_agent import env_cleanup
-        result = subprocess.run(  # Blender's Python writes UTF-8 whatever the locale
+        result = blender_process.run(  # Blender's Python writes UTF-8 whatever the locale
             command, capture_output=True, text=True, encoding='utf-8', errors='replace', check=True, timeout=90,
             env=env_cleanup.clean_env_for_blender(),
         )

@@ -65,7 +65,7 @@ def env(mocker, monkeypatch, tmp_path, machine):
         'sethlans_worker_agent.capacity.drift._choose_fallback_blender', return_value=str(other),
     )
     run = mocker.patch(
-        'sethlans_worker_agent.capacity.drift.subprocess.run',
+        'sethlans_worker_agent.capacity.drift.blender_process.run',
         return_value=mocker.MagicMock(stdout=json.dumps([HIP]) + '\n'),
     )
     return SimpleNamespace(gone=str(gone), other=str(other), find=find, run=run, machine=machine, cap=_capacity())
@@ -172,7 +172,7 @@ def remembered(mocker, monkeypatch, tmp_path, machine):
     exe = tmp_path / 'blender.exe'
     exe.write_text('')
     monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', str(exe))
-    return SimpleNamespace(run=mocker.patch('sethlans_worker_agent.capacity.drift.subprocess.run'),
+    return SimpleNamespace(run=mocker.patch('sethlans_worker_agent.capacity.drift.blender_process.run'),
                            machine=machine)
 
 

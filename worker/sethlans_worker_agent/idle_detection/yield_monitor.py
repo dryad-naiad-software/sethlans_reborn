@@ -42,6 +42,7 @@ from sethlans_worker_agent.idle_detection.progress_parser import (
     parse_blender_progress,
 )
 from sethlans_worker_agent import blender_executor
+from sethlans_worker_agent.utils.process_scan import fresh_processes
 
 logger = logging.getLogger(__name__)
 
@@ -205,21 +206,23 @@ class YieldMonitor:
         if not self._creative_apps:
             return
         try:
-            for proc in psutil.process_iter(["pid", "name"]):
-                try:
-                    pid = proc.info["pid"]
-                    name = proc.info["name"]
-                    if pid == self._blender_pid or not name:
-                        continue
-                    name_lower = name.lower()
-                    for app in self._creative_apps:
-                        if app in name_lower:
-                            self._fire_trigger("artist_return_app_launch")
-                            return
-                except (psutil.NoSuchProcess, psutil.AccessDenied):
-                    continue
+            if self._creative_app_running():
+                self._fire_trigger("artist_return_app_launch")
         except Exception as exc:
             logger.debug("Creative app check error: %s", exc)
+
+    def _creative_app_running(self) -> bool:
+        """True when a process other than our render has a creative app's name (read afresh, issue #606)."""
+        for proc in fresh_processes():
+            if proc.pid == self._blender_pid:
+                continue
+            try:
+                name_lower = (proc.name() or "").lower()
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+            if any(app in name_lower for app in self._creative_apps):
+                return True
+        return False
 
     def _check_session_unlock(self) -> None:
         """Fast-path: session unlock (FR-4c)."""

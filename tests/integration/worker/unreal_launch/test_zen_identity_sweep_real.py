@@ -137,6 +137,26 @@ def test_sweep_kills_ledger_entries_and_the_farm_zenserver_only(cache, zen_exe):
         kill_quietly(farm, other_zen, listed, reused, outside)
 
 
+@pytest.mark.parametrize('cached_name', [None, 'conhost.exe'])
+def test_sweep_kills_a_zenserver_on_a_pid_psutil_still_caches_as_another_process(cache, zen_exe, monkeypatch,
+                                                                                 cached_name):
+    """#405: a long-lived ``psutil.process_iter()`` cache keeps the earlier owner of a reused PID."""
+    farm = start_zenserver(zen_exe, zen_private.zen_data_dir(cache))
+    try:
+        _ready(farm)
+        stale = psutil.Process(farm.pid)  # planted as the console host that had this PID before
+        stale._ident = (farm.pid, stale.create_time() - 100)
+        stale._exe, stale._name = 'C:\\Windows\\System32\\conhost.exe', cached_name
+        list(psutil.process_iter())
+        monkeypatch.setattr(psutil, '_pmap', {**psutil._pmap, farm.pid: stale})
+        # The plant took (fails loudly if psutil's internals change); is_running() here would replace the entry.
+        assert psutil._pmap[farm.pid] is stale and stale != psutil.Process(farm.pid)
+        result = orphans.sweep(cache, engine_roots=[])
+        assert [pid for pid, _exe in result.killed] == [farm.pid] and result.survivors == ()
+    finally:
+        kill_quietly(farm)
+
+
 def test_sweep_name_rule_needs_engine_root_and_cache_reference(cache, tmp_path):
     engine = tmp_path / 'UE_5.8'
     binaries = engine / 'Engine' / 'Binaries' / 'Win64'

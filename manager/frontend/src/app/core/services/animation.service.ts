@@ -20,6 +20,7 @@ export interface AnimationFrame {
   output_file: string | null;
   thumbnail: string | null;
   render_time_seconds: number | null;
+  error_message?: string;
 }
 
 /** A whole fps, or an NTSC rate as its exact pair, e.g. [24000, 1001] (VO-RATE-1). */
@@ -133,6 +134,11 @@ export class AnimationService {
 
   requeue(id: number): Observable<{ requeued: number }> {
     return this.http.post<{ requeued: number }>(`${this.baseUrl}/${id}/requeue/`, {});
+  }
+
+  /** Admin only; answers once the assemblies have run again (409 {error} when none failed). */
+  retryAssembly(id: number): Observable<{ retrying: number }> {
+    return this.http.post<{ retrying: number }>(`${this.baseUrl}/${id}/retry-assembly/`, {});
   }
 
   delete(id: number): Observable<void> {

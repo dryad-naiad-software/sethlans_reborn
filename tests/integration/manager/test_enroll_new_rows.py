@@ -6,12 +6,15 @@ Enrollment of a new machine (WM-ID-3 rule 3, WM-ENR-4, WM-NM-4): a new pending r
 the flood limits and the race on ``machine_id_hash``.
 """
 
+import uuid
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest import mock
 
 import pytest
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from rest_framework.authtoken.models import Token
 
 from tests.unit.manager._enroll_body import machine_id_for
 from workers.models import Worker
@@ -111,6 +114,14 @@ class TestFloodLimits:
         assert refused.json() == {'detail': 'Too many new workers from this address. Try again later.'}
         assert elsewhere.status_code == 200
 
+    def test_failed_proofs_do_not_block_another_address_of_the_same_ipv6_64(self):
+        """#591: the failed-proof limit counts the whole address, so one bad worker does not lock out its LAN."""
+        def wrong(address):
+            return enroll('six-bad', key='00000000000000PP', http={'HTTP_X_FORWARDED_FOR': address}).status_code
+
+        assert [wrong('2001:db8:0:1::1') for _ in range(6)] == [403] * 5 + [429]
+        assert wrong('2001:db8:0:1::2') == 403
+
     def test_a_re_enrollment_at_the_address_limit_is_not_a_new_row(self):
         """WM-ENR-4: a re-enrollment from the address at its limit succeeds and leaves ``first_seen`` and ``first_ip``."""
         http = {'HTTP_X_FORWARDED_FOR': '203.0.113.70'}
@@ -199,3 +210,21 @@ def test_the_machine_id_is_never_stored_or_returned_in_clear():
     stored = Worker.objects.get().machine_id_hash
     assert stored == hash_machine_id(machine_id_for('secret-host'))
     assert machine.machine_id not in response.content.decode() and stored not in response.content.decode()
+
+
+def test_no_usable_worker_user_fails_without_rows_or_token():
+    """#222: all ten candidate user names privileged: 500, no token, no Worker."""
+    fixed = uuid.uuid4()
+    base = f'worker_{fixed.hex}'
+    for name in [base] + [f'{base}_{n}' for n in range(1, 10)]:
+        User.objects.create_user(name, is_staff=True)
+
+    # caplog does not see ``workers.*`` records, so the module logger is patched.
+    with mock.patch('workers.services.worker_rows.uuid', SimpleNamespace(uuid4=lambda: fixed)), \
+            mock.patch('workers.services.worker_users.logger') as log:
+        response = Machine('taken-host').enroll()
+
+    assert response.status_code == 500
+    assert 'after 10 attempts' in log.error.call_args.args[0]
+    assert not Worker.objects.exists()
+    assert not Token.objects.exists()

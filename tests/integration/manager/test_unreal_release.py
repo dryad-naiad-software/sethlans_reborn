@@ -16,10 +16,12 @@ from workers.views.job_release_actions import RELEASE_REASONS
 
 from .unreal_helpers import unreal_asset
 
+pytestmark = pytest.mark.usefixtures('holds_first_claim')
+
 
 def _rendering(asset, worker, name='ReleaseJob'):
     job = Job.objects.create(name=name, asset=asset, output_file_pattern='//r/f.png')
-    Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker)
+    Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker, claim_generation=1)
     return job
 
 
@@ -48,7 +50,7 @@ class TestRelease:
         job = _rendering(unreal_asset(), worker)
         for count in (1, 2, 3):
             assert _release(client, job.pk).data == {'status': 'QUEUED', 'auto_requeue_count': count}
-            Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker)
+            Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker, claim_generation=1)
         resp = _release(client, job.pk)
         assert resp.data == {'status': 'ERROR', 'auto_requeue_count': 4}
         job.refresh_from_db()
@@ -61,7 +63,7 @@ class TestRelease:
         for count in (1, 2, 3):
             resp = _release(client, job.pk, 'worker_hardware_changed')
             assert resp.data == {'status': 'QUEUED', 'auto_requeue_count': count}
-            Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker)
+            Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker, claim_generation=1)
         resp = _release(client, job.pk, 'worker_hardware_changed')
         assert resp.data == {'status': 'ERROR', 'auto_requeue_count': 4}
         job.refresh_from_db()

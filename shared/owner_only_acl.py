@@ -35,8 +35,6 @@ The ctypes calls live in ``shared.owner_only_acl_win``, which loads
 import cleanly on every platform. Callers fail closed: any
 ``OSError`` from ``apply_owner_only`` means "not applied", and
 ``verify_owner_only`` returns False on any error.
-
-Not related to ``shared/file_acls.py`` (owned by #214, untouched).
 """
 import os
 import stat
@@ -46,6 +44,9 @@ from shared import owner_only_acl_win as _win
 
 SYSTEM_SID = 'S-1-5-18'
 ADMINISTRATORS_SID = 'S-1-5-32-544'  # BUILTIN\Administrators
+EVERYONE_SID = 'S-1-1-0'  # the owner reported on a file system that keeps none (FAT, exFAT)
+NO_OWNERS_WHY = 'is on a drive whose file system cannot hold file owners'
+NO_OWNERS_REMEDY = 'The settings folder must be on an NTFS drive'
 # NT SERVICE\TrustedInstaller: the owner of C:\ and C:\Windows on Windows 11.
 TRUSTED_INSTALLER_SID = 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
 SYSTEM_OWNER_SIDS = frozenset({SYSTEM_SID, ADMINISTRATORS_SID, TRUSTED_INSTALLER_SID})
@@ -191,6 +192,14 @@ def is_owned_by_token_user(path) -> bool:
         if _is_windows():
             return _win_read_security(os.fspath(path))[1] == current_user_sid()
         return os.lstat(path).st_uid == os.geteuid()
+    except (OSError, ValueError):
+        return False
+
+
+def is_owned_by_everyone(path) -> bool:
+    """True when Windows reports Everyone as the owner: the drive keeps no file owners."""
+    try:
+        return _is_windows() and _win_read_security(os.fspath(path))[1] == EVERYONE_SID
     except (OSError, ValueError):
         return False
 

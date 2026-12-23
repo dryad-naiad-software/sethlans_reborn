@@ -58,14 +58,6 @@ export function tokensNewerThan(rows: ClientToken[], sinceMs: number): ClientTok
   return rows.filter(row => Date.parse(row.created_at) >= sinceMs);
 }
 
-/** The server's `detail` text of a refused request, else `fallback`. */
-export function detailText(err: unknown, fallback: string): string {
-  const body = (err as { error?: unknown } | null)?.error;
-  if (body === null || typeof body !== 'object') return fallback;
-  const text = (body as { detail?: unknown }).detail;
-  return typeof text === 'string' && text.trim() !== '' ? text : fallback;
-}
-
 /** A zip's size: `N B`, `N.N KiB` or `N.N MiB`. */
 export function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;

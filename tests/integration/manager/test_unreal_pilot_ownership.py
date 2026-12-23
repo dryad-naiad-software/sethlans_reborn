@@ -13,7 +13,7 @@ from workers.models import Job, JobStatus
 from workers.services.worker_job_writes import PilotDoneRefused, apply_admin_patch, apply_worker_patch
 
 from .unreal_helpers import unreal_asset, unreal_project
-from .unreal_pilot_helpers import JOBS, claimed_pilot, created_job, pilots, ready_worker, record_of, settings
+from .unreal_pilot_helpers import JOBS, claim, claimed_pilot, created_job, pilots, ready_worker, record_of, settings
 
 
 @pytest.fixture
@@ -69,6 +69,7 @@ class TestDoneOnlyThroughPilotResult:
     def test_services_refuse_done_directly(self, admin_client, asset, worker_with_token):
         worker, client = worker_with_token
         pilot = claimed_pilot(admin_client, asset, worker, client)
+        worker.sent_claim_generation = 1  # the claim the service call speaks for (#224)
         with pytest.raises(PilotDoneRefused):
             apply_admin_patch(pilot.pk, {'status': JobStatus.DONE})
         with pytest.raises(PilotDoneRefused):
@@ -175,8 +176,7 @@ class TestRelease:
         pilot = claimed_pilot(admin_client, asset, worker, client)
         for attempt in range(4):
             if attempt:
-                assert client.post(f'{JOBS}{pilot.pk}/claim/', {'worker_id': worker.pk},
-                                   format='json').status_code == 200
+                assert claim(client, pilot, worker).status_code == 200
             resp = client.post(f'{JOBS}{pilot.pk}/release/', {'reason': 'shutdown'}, format='json')
             assert resp.status_code == 200, resp.data
         assert resp.data['status'] == 'ERROR'
@@ -210,6 +210,7 @@ class TestNoRevival:
         from workers.services.worker_job_writes import JobWriteConflict
         worker, client = worker_with_token
         pilot = claimed_pilot(admin_client, asset, worker, client)
+        worker.sent_claim_generation = 1  # the claim the service call speaks for (#224)
         with pytest.raises(JobWriteConflict, match='unreal-measurement/retry'):
             apply_worker_patch(pilot.pk, worker, {'status': JobStatus.QUEUED})
 

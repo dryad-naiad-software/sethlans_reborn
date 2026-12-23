@@ -28,7 +28,11 @@ build's official SHA-256. It holds only verified downloads:
   build file in the root (BS-MGR-8). For each version the manager will
   want (its supported versions' ``resolved_version``, read from its
   database) it then hashes the cached build against its entry (a mismatch is removed from the cache, never used) and
-  copies it into ``<manager data>/blender/<version>/``. When the worker
+  copies it into ``<manager data>/blender/<version>/``. A wanted build the cache lacks is not seeded: the
+  manager downloads it through its own code and :func:`save` keeps it. Only the release list is asked
+  first, without any cache (#227): when no source answers, the whole session ends at once with each
+  source's reason (such as ``HTTP 403``) instead of every test waiting for jobs no worker can start.
+  When the worker
   registers, the runner checks the placed file against the entry and marks
   it ready without a download ("is already in place; not downloaded
   again"); the worker fetches it from the manager over its pinned session
@@ -52,7 +56,11 @@ import tempfile
 import time
 from pathlib import Path
 
-from shared.blender_sources import build_file_name, current_platform_id, is_version, release_cache
+import pytest
+
+from shared.blender_sources import (
+    BlenderSourcesError, build_file_name, current_platform_id, find_build, is_version, release_cache,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +76,8 @@ SWEEP_MARKER = "e2e-first-sweep-pending"
 SWEEP_TIMEOUT = 60
 # The worker asks again 60 s after a "fetching" answer (BS-WK-10); a cold manager downloads first.
 INSTALL_LINE_TIMEOUT = 600
+# The worker's line when neither the manager nor the online sources gave it a build (``blender_install``).
+INSTALL_FAILED_LINE = re.compile(r"Could not install Blender [^\r\n]*")
 
 
 def manager_cache_root(manager_env):
@@ -139,11 +149,35 @@ def _wanted_versions(manager_env):
     return sorted({value for (value,) in rows if value and is_version(value)})
 
 
+def _cached_entry(cache_dir, version, platform_id):
+    """The release entry of the cached, verified build; None when there is none (a mismatch is removed)."""
+    path = cache_dir / version / build_file_name(version, platform_id)
+    if not path.is_file():
+        return None
+    entry = release_cache.lookup(cache_dir / RELEASE_CACHE_NAME, version, platform_id)
+    if entry is None or _sha256(path) != entry.sha256:
+        logger.warning("Blender cache: removing %s, it does not match its release entry.", path)
+        path.unlink()
+        return None
+    return entry
+
+
+def _preflight(version, platform_id):
+    """Ask the release list, with no cache, for a build the manager is to download; end the session when
+    it gives no answer (#227)."""
+    try:
+        find_build(version, platform_id, cache_file=None)
+    except BlenderSourcesError as exc:
+        pytest.exit(f"E2E stopped: cannot get Blender {version} for {platform_id}, "
+                    f"so no render job could ever start. {exc}", returncode=1)
+
+
 def seed(manager_env, cache_dir=CACHE_DIR, timeout=SWEEP_TIMEOUT):
     """After :func:`prepare` and the manager's start, before the worker's: hand over the wanted verified builds.
 
     Returns True when at least one build was seeded (the manager will not
-    download it).
+    download it). For a wanted build missing from the cache the release list
+    must answer, else the pytest session ends (#227).
     """
     root = manager_cache_root(manager_env)
     _wait_for_first_sweep(root, timeout)
@@ -153,14 +187,11 @@ def seed(manager_env, cache_dir=CACHE_DIR, timeout=SWEEP_TIMEOUT):
     cache_dir = Path(cache_dir)
     seeded = False
     for version in _wanted_versions(manager_env):
-        path = cache_dir / version / build_file_name(version, platform_id)
-        if not path.is_file():
+        entry = _cached_entry(cache_dir, version, platform_id)
+        if entry is None:
+            _preflight(version, platform_id)
             continue
-        entry = release_cache.lookup(cache_dir / RELEASE_CACHE_NAME, version, platform_id)
-        if entry is None or _sha256(path) != entry.sha256:
-            logger.warning("Blender cache: removing %s, it does not match its release entry.", path)
-            path.unlink()
-            continue
+        path = cache_dir / version / entry.file
         (root / version).mkdir(parents=True, exist_ok=True)
         shutil.copyfile(path, root / version / path.name)
         release_cache.merge(root / RELEASE_CACHE_NAME, version, {platform_id: entry})
@@ -207,6 +238,13 @@ def wait_for_worker_fetch(read_output, timeout=INSTALL_LINE_TIMEOUT):
         if time.monotonic() >= deadline:
             raise AssertionError(f"the worker logged no Blender download within {timeout} s")
         time.sleep(2)
+
+
+def fail_if_install_failed(worker_output):
+    """Raise at once when the worker logged that it could not get Blender (#227)."""
+    found = INSTALL_FAILED_LINE.search(worker_output)
+    if found:
+        raise AssertionError(f"the worker cannot get Blender, so it will take no job: {found.group(0)}")
 
 
 def manager_log(manager_env):

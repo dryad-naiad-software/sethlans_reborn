@@ -15,7 +15,7 @@ import { NotificationBellComponent, safeLink } from './notification-bell.compone
 function alert(over: Partial<AdminNotification> = {}): AdminNotification {
   return {
     id: 1, kind: 'worker_offline', message: 'x', worker_name: 'studio', previous_name: null,
-    link: '/workers/abc', worker_uuid: null, created_at: '2026-12-13T10:00:00Z',
+    link: '/workers/abc', worker_uuid: null, user_name: '', created_at: '2026-12-13T10:00:00Z',
     acknowledged_at: null, acknowledged: false, ...over,
   };
 }
@@ -85,6 +85,15 @@ describe('NotificationBellComponent', () => {
     open();
     expect(overlay().querySelector('strong.alert-old-name')!.textContent).toBe('old');
     expect(overlay().querySelector('strong.alert-name')!.textContent).toBe('new');
+  });
+
+  it('UR-WEB-5: a sign-up shows "<name> asks for an account" with the name in bold and links to /users', async () => {
+    await render([alert({ kind: 'user_pending', user_name: 'newbie', link: '/users' })]);
+    open();
+    const item = overlay().querySelector('a.alert-item') as HTMLElement;
+    expect(item.querySelector('strong.alert-name')!.textContent).toBe('newbie');
+    expect(item.textContent).toContain('asks for an account');
+    expect(item.getAttribute('href')).toBe('/users');
   });
 
   it('WM-AL-5: Mark all read and Clear all call the API', async () => {

@@ -14,7 +14,7 @@ from rest_framework import serializers
 
 from ..models import Asset, Project
 from ..services import scene_limit
-from ..services.project_delete import remove_scene_folder
+from ..services.scene_folder_delete import remove_scene_folder
 from .name_checks import raise_if_name_taken
 
 

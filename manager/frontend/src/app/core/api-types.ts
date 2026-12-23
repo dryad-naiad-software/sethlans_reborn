@@ -4,6 +4,24 @@
  */
 
 export interface paths {
+    "/api/account-settings/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Read or store the account settings; only these fields are saved (``update_fields``). */
+        get: operations["account_settings_retrieve"];
+        /** @description All three settings at once; user_scene_limit_gb null means no limit. Admin session only. */
+        put: operations["account_settings_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/animation-videos/": {
         parameters: {
             query?: never;
@@ -210,6 +228,30 @@ export interface paths {
          *     child DONE) catches up: it can be assembled or completed here.
          */
         post: operations["animations_requeue_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/animations/{id}/retry-assembly/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Admin only: assemble the tiles again after a failed assembly.
+         *
+         *     Returns:
+         *         200 ``{"retrying": n}``, the number of assemblies run again, once
+         *         the runs have finished (read the object again for the result);
+         *         409 when no assembly failed or a tile is missing.
+         */
+        post: operations["animations_retry_assembly_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -454,6 +496,24 @@ export interface paths {
         put?: never;
         /** @description Rotate the shared worker enrollment key.  Writes the new key to the ManagerSettings singleton row and returns the hyphenated display form.  With remove_pending true it then removes the workers still waiting for approval.  Admin session only. */
         post: operations["auth_regenerate_enrollment_key_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/signup/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Whether the sign-up page is on, and whether a new account waits for an admin. Anyone may ask. */
+        get: operations["auth_signup_retrieve"];
+        put?: never;
+        /** @description Ask for an account (JSON, CSRF token required). 201 state pending (waits for an admin) or active. 429 per address (30 attempts and 5 new accounts an hour), farm wide (50 an hour) and at 100 pending. */
+        post: operations["auth_signup_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2347,6 +2407,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/tiled-jobs/{id}/retry-assembly/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Admin only: assemble the tiles again after a failed assembly.
+         *
+         *     Returns:
+         *         200 ``{"retrying": n}``, the number of assemblies run again, once
+         *         the runs have finished (read the object again for the result);
+         *         409 when no assembly failed or a tile is missing.
+         */
+        post: operations["tiled_jobs_retry_assembly_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tiled-jobs/{id}/unpause/": {
         parameters: {
             query?: never;
@@ -2398,10 +2482,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description List every account that is not a worker's, or make one. */
+        get: operations["users_list"];
+        put?: never;
+        /** @description Makes an approved account that must change its password at its first sign in. */
+        post: operations["users_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** @description Deletes the account; its projects move to the deleting admin (a taken name gets the username). */
+        delete: operations["users_destroy"];
+        options?: never;
+        head?: never;
+        /** @description Email, role, active flag or Unreal tick. 409: pending, last admin, or your own account. */
+        patch: operations["users_partial_update"];
+        trace?: never;
+    };
+    "/api/users/{id}/approve/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Lets a pending account in. Nothing changes for one that is approved already. */
+        post: operations["users_approve_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/reject/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Deletes an account that is still pending; 409 for any other. */
+        post: operations["users_reject_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{id}/reset-password/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Sets a new password the person must change at the next sign in, and disconnects their computers (client tokens and unused pairing codes). */
+        post: operations["users_reset_password_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description Body of ``PUT /api/account-settings/``: all three settings. */
+        AccountSettingsBody: {
+            signup_enabled: boolean;
+            signup_needs_approval: boolean;
+            user_scene_limit_gb: number | null;
+        };
+        /** @description Answer of ``GET`` and ``PUT /api/account-settings/``. */
+        AccountSettingsResponse: {
+            signup_enabled: boolean;
+            signup_needs_approval: boolean;
+            /** @description GB in all; null for no limit. */
+            user_scene_limit_gb: number | null;
+        };
         /**
          * @description Serializer for the `Animation` model.
          *
@@ -2729,6 +2913,16 @@ export interface components {
             /** @description A plain sentence to show. */
             detail: string;
         };
+        /** @description Body of ``POST /api/users/``. */
+        CreateUserRequest: {
+            username: string;
+            password: string;
+            email?: string;
+            /** @default false */
+            is_admin: boolean;
+            /** @default false */
+            may_send_unreal: boolean;
+        };
         /**
          * @description * `SUPPORTED` - Supported
          *     * `EXPERIMENTAL` - Experimental
@@ -3032,6 +3226,8 @@ export interface components {
             readonly thumbnail: string | null;
             /** @description Whether the worker checks the scene's file paths before it renders (UR-SC-4). */
             readonly scene_guard: boolean;
+            /** @description How many times the job has been claimed; a worker's writes must name the current claim. */
+            readonly claim_generation: number;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -3291,6 +3487,10 @@ export interface components {
         MemoryReportValidationError: {
             detail?: string;
         };
+        /** @description Answer of ``DELETE /api/users/<id>/`` (UR-MG-5). */
+        MovedProjectsResponse: {
+            moved_projects: number;
+        };
         /** @description One alert; the worker is named by its uuid when it still exists. */
         Notification: {
             readonly id: number;
@@ -3298,6 +3498,8 @@ export interface components {
             /** @description Fixed text with the worker's name; kept for email later. */
             readonly message: string;
             readonly worker_name: string;
+            /** @description The username of a user_pending alert; copied so it survives a delete (UR-WEB-5). */
+            readonly user_name: string;
             /** @description The old name, for a worker_renamed alert. */
             readonly previous_name: string | null;
             /** @description A server-built web-app path starting with one '/'. */
@@ -3321,9 +3523,10 @@ export interface components {
          *     * `worker_online` - Worker is back online
          *     * `worker_pending` - Worker waiting for approval
          *     * `worker_renamed` - Worker renamed itself
+         *     * `user_pending` - Account waiting for approval
          * @enum {string}
          */
-        NotificationKindEnum: "worker_offline" | "worker_online" | "worker_pending" | "worker_renamed";
+        NotificationKindEnum: "worker_offline" | "worker_online" | "worker_pending" | "worker_renamed" | "user_pending";
         NotificationUnreadCount: {
             count: number;
         };
@@ -3563,6 +3766,13 @@ export interface components {
             project?: string;
             readonly project_details?: components["schemas"]["Project"];
         };
+        /** @description Body of ``PATCH /api/users/<id>/``; any of the keys. */
+        PatchedChangeUserRequest: {
+            email?: string;
+            is_admin?: boolean;
+            is_active?: boolean;
+            may_send_unreal?: boolean;
+        };
         /**
          * @description Serializer for the `Job` model.
          *
@@ -3658,6 +3868,8 @@ export interface components {
             readonly thumbnail?: string | null;
             /** @description Whether the worker checks the scene's file paths before it renders (UR-SC-4). */
             readonly scene_guard?: boolean;
+            /** @description How many times the job has been claimed; a worker's writes must name the current claim. */
+            readonly claim_generation?: number;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -4080,6 +4292,16 @@ export interface components {
             /** @description Resolved patch version, e.g. '4.2.3'. */
             version: string;
         };
+        /** @description Body of ``POST /api/users/<id>/reset-password/``. */
+        ResetPasswordRequest: {
+            password: string;
+        };
+        RetryAssemblyRefused: {
+            error: string;
+        };
+        RetryAssemblyResponse: {
+            retrying: number;
+        };
         /**
          * @description * `blend` - .blend file
          *     * `zip` - .zip with a .blend inside
@@ -4492,6 +4714,21 @@ export interface components {
             /** @description How many shots were stored. */
             shots: number;
         };
+        /** @description Body of ``POST /api/auth/signup/``. */
+        SignUpRequest: {
+            username: string;
+            password: string;
+            email?: string;
+        };
+        /** @description Answer of ``POST /api/auth/signup/``: ``pending`` (waits for an admin) or ``active``. */
+        SignUpResultResponse: {
+            state: string;
+        };
+        /** @description Answer of ``GET /api/auth/signup/``. */
+        SignUpStateResponse: {
+            enabled: boolean;
+            needs_approval: boolean;
+        };
         /**
          * @description * `measured` - measured
          *     * `override` - override
@@ -4721,6 +4958,23 @@ export interface components {
          * @enum {string}
          */
         UnrealTextureStreamingEnum: "fully_load" | "off" | "unchanged" | "unknown";
+        /** @description One account of ``GET /api/users/`` (UR-MG-1). */
+        UserRow: {
+            id: number;
+            username: string;
+            email: string;
+            /** @description admin or user. */
+            role: string;
+            /** @description active, pending or deactivated. */
+            state: string;
+            may_send_unreal: boolean;
+            /** Format: date-time */
+            created_at: string | null;
+            /** Format: date-time */
+            last_login: string | null;
+            project_count: number;
+            scene_bytes: number;
+        };
         /**
          * @description * `same` - same
          *     * `different` - different
@@ -5180,6 +5434,48 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    account_settings_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSettingsResponse"];
+                };
+            };
+        };
+    };
+    account_settings_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountSettingsBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSettingsResponse"];
+                };
+            };
+        };
+    };
     animation_videos_list: {
         parameters: {
             query?: {
@@ -5693,6 +5989,36 @@ export interface operations {
             };
         };
     };
+    animations_retry_assembly_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this animation. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryAssemblyResponse"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryAssemblyRefused"];
+                };
+            };
+        };
+    };
     animations_unpause_create: {
         parameters: {
             query?: never;
@@ -5763,6 +6089,20 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Asset"];
                 };
+            };
+            /** @description A bad body, or {"code": "scene_limit", "detail": ...} when the scenes of the caller would pass the limit (UR-DO-6; admins are exempt). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description {"code": "account_inactive"}: the caller is no longer an active person when the scene is stored (UR-DO-6). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -6206,6 +6546,79 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    auth_signup_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignUpStateResponse"];
+                };
+            };
+        };
+    };
+    auth_signup_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignUpRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignUpResultResponse"];
+                };
+            };
+            /** @description Field errors, or an unknown key. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
             };
         };
     };
@@ -9958,6 +10371,36 @@ export interface operations {
             };
         };
     };
+    tiled_jobs_retry_assembly_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this tiled job. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryAssemblyResponse"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryAssemblyRefused"];
+                };
+            };
+        };
+    };
     tiled_jobs_unpause_create: {
         parameters: {
             query?: never;
@@ -10049,6 +10492,325 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    users_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRow"][];
+                };
+            };
+        };
+    };
+    users_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUserRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRow"];
+                };
+            };
+            /** @description Field errors, or an unknown key. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    users_destroy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MovedProjectsResponse"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    users_partial_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PatchedChangeUserRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRow"];
+                };
+            };
+            /** @description Field errors, or an unknown key. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    users_approve_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRow"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    users_reject_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rejected and deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+        };
+    };
+    users_reset_password_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserRow"];
+                };
+            };
+            /** @description Password errors. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
                 };
             };
         };

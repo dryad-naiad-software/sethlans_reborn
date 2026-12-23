@@ -22,6 +22,7 @@ from ..permissions import IsPerson
 from ..serializers import AnimationSerializer
 from ..serializers.validation_utils import blender_has_cycles_feature_set
 from ..services.animation_delete import delete_animation
+from ..services.assembly_recovery import retry_animation
 from .animation_downloads import AnimationDownloadsMixin
 from .cascade_actions import CascadeChildActionsMixin
 from .priority_actions import PriorityActionsMixin
@@ -69,6 +70,9 @@ class AnimationViewSet(
 
     def cascade_dispatch(self, parent_pk):
         dispatch_animation(parent_pk)
+
+    def retry_assembly_of(self, parent_pk):
+        return retry_animation(parent_pk)
 
     def get_queryset(self):
         # #399: one correlated count subquery per relation.  Two Count()s

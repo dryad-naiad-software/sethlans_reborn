@@ -22,6 +22,8 @@ from .cycles_feature_set_helpers import (
 )
 from .unreal_helpers import RENDER_SETTINGS, unreal_asset
 
+pytestmark = pytest.mark.usefixtures('holds_first_claim')
+
 ALL_KINDS = list(KINDS)
 
 
@@ -117,7 +119,7 @@ def stored_job(worker_with_token, asset52):
     job = Job.objects.create(
         name='LegacyExperimental', asset=asset52, output_file_pattern='render_####.png',
         start_frame=1, end_frame=1, cycles_feature_set='EXPERIMENTAL',
-        status=JobStatus.RENDERING, assigned_worker=worker,
+        status=JobStatus.RENDERING, assigned_worker=worker, claim_generation=1,
     )
     return job, client
 

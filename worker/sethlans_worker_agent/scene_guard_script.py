@@ -15,7 +15,12 @@ It runs in two places, with the same helper text (``GUARD_HELPER``):
   settings, so the effects below are in force for the render and what the
   settings changed is checked again.
 
-The guard turns Open Shading Language off in every scene; redirects every
+The guard turns Open Shading Language off in every scene; turns off the
+hostname and the ``.blend`` file name in the image metadata stamp of every
+scene (``use_stamp_hostname``, ``use_stamp_filename``) after removing every
+driver and keyframe in the file, on any ID, that names them
+(muting NLA strip curves; ``scene_guard_stamps``; linked ones refuse the job), so a person
+never learns the machine's name or the work copy's path (UR-OW-7); redirects every
 compositor File Output node into ``<job output>/file_output/`` and refuses a
 slot name that is absolute, holds ``:`` or climbs with ``..``; refuses an
 Import node whose path comes from a link; and walks every file and folder
@@ -34,6 +39,9 @@ from the real ``bpy`` (4.5, 5.0, 5.3): ``bpy.types``, ``bl_rna.properties``,
 ``Property.type/subtype/fixed_type``, ``bpy_struct.as_pointer``,
 ``ID.is_embedded_data``, ``bpy.app.handlers.load_post``/``persistent``,
 ``CompositorNodeOutputFile.base_path`` (4.x) or ``.directory`` (5.x).
+``RenderSettings.use_stamp_hostname`` and ``.use_stamp_filename`` were verified on real bpy 4.5.8 and
+5.2.2 and read from Blender's RNA source (``rna_scene.cc``) for 4.1, 4.2 and main; the animation names
+used to remove their channels are listed, with where each was verified, in ``scene_guard_stamps``.
 """
 from pathlib import Path
 

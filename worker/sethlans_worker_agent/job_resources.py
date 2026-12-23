@@ -29,7 +29,7 @@ after the other, never nested, in the documented order.
 import logging
 from typing import Any, Dict, Optional
 
-from sethlans_worker_agent import poll_wake
+from sethlans_worker_agent import claim_generation, poll_wake
 
 logger = logging.getLogger(__name__)
 
@@ -109,6 +109,8 @@ def release_after_job(job_data: Dict[str, Any]) -> None:
     except Exception:  # noqa: BLE001 - safety net must not raise
         logger.exception("Safety-net release failed for job %s", job_id)
     finally:
+        # Before forget_job: from then on the poll thread may claim the id again.
+        claim_generation.forget(job_id, claim_generation.current(job_id))
         forget_job(job_data, unfinished=True)
         blender_stop.forget_card_stop(job_data)
 
@@ -126,10 +128,12 @@ def release_after_dispatch_failure(job_data: Dict[str, Any],
     job_id = job_data.get('id')
     release_reservations(job_id, job_data.get('_renderer_reservation'), capacity)
     job_data[RESOURCES_RELEASED] = True
+    claim = claim_generation.current(job_id)
     forget_job(job_data, unfinished=True)
     blender_stop.forget_card_stop(job_data)
     if executors.supports_release(job_data.get('renderer')):
         _release_on_manager(job_id, 'dispatch_failed')
+    claim_generation.forget(job_id, claim)  # after the release, which sends it
 
 
 def _release_on_manager(job_id, reason: str) -> None:

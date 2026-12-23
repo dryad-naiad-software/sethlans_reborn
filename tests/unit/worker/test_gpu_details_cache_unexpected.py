@@ -31,7 +31,7 @@ def empty_cache(monkeypatch):
 def run(mocker):
     mocker.patch('sethlans_worker_agent.hardware_detection._find_any_blender_executable',
                  return_value='blender-a')
-    return mocker.patch('sethlans_worker_agent.hardware_detection.subprocess.run',
+    return mocker.patch('sethlans_worker_agent.hardware_detection.blender_process.run',
                         return_value=mocker.MagicMock(stdout=json.dumps(RAW) + '\n'))
 
 

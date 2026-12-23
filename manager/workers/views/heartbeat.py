@@ -65,6 +65,7 @@ from .heartbeat_validators import (  # noqa: F401
     _validate_available_tools,
     _validate_blender_platform,
     _validate_ip_address,
+    _validate_schedule,
     _validate_ui_cert_fingerprint,
     _validate_ui_url,
     _validate_worker_status,
@@ -256,23 +257,12 @@ class WorkerHeartbeatViewSet(
 
         schedule_data = request.data.get('schedule')
         if schedule_data is not None:
-            if isinstance(schedule_data, dict):
-                recognized_keys = {
-                    'enabled', 'days', 'start', 'end',
-                    'timezone', 'overrides_idle_detection',
-                }
-                cleaned = {
-                    k: v for k, v in schedule_data.items()
-                    if k in recognized_keys
-                }
+            cleaned, reason = _validate_schedule(schedule_data)
+            if reason is None:
                 worker.schedule_config = cleaned
                 update_fields.append('schedule_config')
             else:
-                logger.warning(
-                    "Ignoring non-dict schedule payload from "
-                    "worker %s",
-                    worker.name,
-                )
+                logger.warning("Ignoring schedule from worker pk=%s: %s", worker.pk, reason)
 
         update_fields.extend(apply_unreal_heartbeat(worker, request.data))
         update_fields.extend(apply_card_report(worker, request.data))

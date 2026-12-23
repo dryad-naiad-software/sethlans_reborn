@@ -19,7 +19,7 @@ through a body. Covers:
   app.
 - A body of exactly the small limit is accepted.
 - The internal-origin listener gives every path the small limit.
-- ``Expect: 100-continue``: ``100 Continue`` then 413 on a small path,
+- ``Expect: 100-continue``: ``100 Continue`` then 413 on a small path only,
   ``100`` then 200 on an upload path.
 - Path variants (case, doubled slash, ``..``) get the small limit.
 """
@@ -34,12 +34,19 @@ import pytest
 import waitress
 from waitress import wasyncore
 
+from sethlans_manager import upload_auth
 from sethlans_manager.body_limits import SMALL_BODY_LIMIT
 from sethlans_manager.waitress_body_limits import limit_request_bodies
 
 LARGE = 1024 * 1024  # above the small limit, below the test ceiling
 CEILING = 2 * 1024 * 1024  # the server's max_request_body_size here
 EXPECT = 'Expect: 100-continue\r\n'
+
+
+@pytest.fixture(autouse=True)
+def _any_sender(monkeypatch):
+    """These tests are about sizes: no credential check (``test_upload_auth.py``, #270)."""
+    monkeypatch.setattr(upload_auth, 'judge_headers', lambda path, headers: (None, None))
 
 
 class _Recorder:
@@ -251,9 +258,9 @@ class TestInternalListener:
 
 
 class TestExpectContinue:
-    """With ``Expect: 100-continue`` Waitress sends ``100 Continue`` even
-    for an oversized ``Content-Length``, then reads the body only up to
-    the path's limit and answers 413."""
+    """With ``Expect: 100-continue`` on a small path Waitress sends ``100 Continue``
+    even for an oversized ``Content-Length``, then reads the body only up to the
+    small limit and answers 413. (Larger classes: ``test_upload_auth.py``, #592.)"""
 
     @pytest.mark.parametrize('chunked', [False, True])
     def test_over_limit_gets_100_then_413(self, serve, chunked):

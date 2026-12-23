@@ -218,7 +218,8 @@ def _docker_caddyfile_text(root):
     path = _docker_caddyfile(root)
     if path is None:
         pytest.skip(NO_DEPLOY_REASON)
-    return path.read_text(encoding='utf-8').replace('\r\n', '\n')
+    text = path.read_text(encoding='utf-8').replace('\r\n', '\n')
+    return text.expandtabs(4)  # caddy fmt indents with tabs; the checks here use spaces (#300)
 
 
 @pytest.fixture

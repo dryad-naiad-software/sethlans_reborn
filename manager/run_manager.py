@@ -56,6 +56,7 @@ from shared.frozen_paths import (  # noqa: E402
     get_manager_dir,
     is_frozen,
 )
+from shared.start_failure import report as report_failure  # noqa: E402
 
 if is_frozen():
     MANAGER_DIR = get_manager_dir()
@@ -143,9 +144,7 @@ def _prepare_runtime(cert, host, port):
             import django
             django.setup()
         except Exception as exc:  # pragma: no cover
-            print(
-                f"\n[ERROR] Django setup failed: {exc}", file=sys.stderr,
-            )
+            report_failure(f"Django setup failed: {exc}")
             sys.exit(1)
         from sethlans_manager.logging_config import configure as _cfg
         _cfg()
@@ -212,10 +211,9 @@ def _dispatch_dev_mode() -> None:
     try:
         from sethlans_manager.dev_watchdog import run_dev_watchdog
     except ImportError:
-        print(
-            "[ERROR] watchdog is a dev-only dependency; install via "
-            "`pip install -r requirements-dev.txt` before using --dev",
-            file=sys.stderr,
+        report_failure(
+            "watchdog is a dev-only dependency; install via "
+            "`pip install -r requirements-dev.txt` before using --dev"
         )
         sys.exit(2)
     # The child is run_manager.py itself, not manage.py: a bare
@@ -242,7 +240,7 @@ def main():
     try:  # a bad SETHLANS_MANAGER_PORT or [server] port stops here, before the migrations (#371)
         host, port = get_manager_bind()
     except ValueError as e:
-        print(f"\n[ERROR] {e}", file=sys.stderr)
+        report_failure(str(e))
         sys.exit(1)
 
     try:
@@ -252,7 +250,7 @@ def main():
             project_root=PROJECT_ROOT,
         )
     except CertificateError as e:
-        print(f"\n[ERROR] TLS certificate error: {e}", file=sys.stderr)
+        report_failure(f"TLS certificate error: {e}")
         sys.exit(1)
 
     check_cert_expiry_warning(cert)

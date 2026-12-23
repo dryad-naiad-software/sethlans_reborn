@@ -147,6 +147,8 @@ def _check_flood_limits(ip_text, now):
     if Worker.objects.filter(approval=WorkerApproval.PENDING).count() >= MAX_PENDING:
         raise EnrollRefused(429, TOO_MANY_PENDING_DETAIL)
     recent = Worker.objects.filter(first_seen__gte=now - NEW_ROW_WINDOW)
+    # The whole address, not the IPv6 /64: a LAN shares one, so a farm of over 10 machines could not
+    # enroll within an hour. A new row needs the 80-bit key and MAX_PENDING caps them farm-wide.
     recent = recent.filter(first_ip=ip_text) if ip_text else recent.filter(first_ip__isnull=True)
     if recent.count() >= MAX_NEW_PER_ADDRESS:
         raise EnrollRefused(429, TOO_MANY_NEW_DETAIL)

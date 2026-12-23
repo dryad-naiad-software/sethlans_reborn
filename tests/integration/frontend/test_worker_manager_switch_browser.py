@@ -11,7 +11,10 @@ are the real handlers, and a save lands in the real ``config.json``
 ``SETHLANS_COMPUTE_ALLOW_MANAGER_CHANGES`` is unset unless a test sets it.
 """
 
+import re
+
 import pytest
+from playwright.sync_api import expect
 
 from sethlans_worker_agent import config_compute
 
@@ -61,21 +64,25 @@ def _local(page, iso):
 
 
 def test_switch_off_and_save_writes_config_json(page, settings_ui):
+    """Saving the switch off writes it (#341)."""
     base_url, data_dir = settings_ui
     errors = _open_settings(page, base_url)
     posts = ui.record_posts(page, SWITCH_PATH)
-    assert page.inner_text('#gc-mgr-help') == HELP_TEXT
-    assert page.is_checked('#gc-mgr-on') and page.is_enabled('#gc-mgr-on')  # default on
-    assert page.is_disabled('#gc-mgr-save')
-    assert not page.locator('#gc-mgr-env').is_visible() and not page.locator('#gc-mgr-last').is_visible()
+    expect(page.locator('#gc-mgr-help')).to_have_text(HELP_TEXT)
+    expect(page.locator('#gc-mgr-on')).to_be_checked()
+    expect(page.locator('#gc-mgr-on')).to_be_enabled()  # default on
+    expect(page.locator('#gc-mgr-save')).to_be_disabled()
+    expect(page.locator('#gc-mgr-env')).to_be_hidden()
+    expect(page.locator('#gc-mgr-last')).to_be_hidden()
     _flip(page)
-    assert page.is_enabled('#gc-mgr-save')
+    expect(page.locator('#gc-mgr-save')).to_be_enabled()
     page.click('#gc-mgr-save')
     page.wait_for_function("document.getElementById('gc-mgr-result').textContent.indexOf('Saved') === 0")
-    assert page.inner_text('#gc-mgr-result') == SAVED_TEXT
+    expect(page.locator('#gc-mgr-result')).to_have_text(SAVED_TEXT)
     assert posts == [({'allow': False}, f'Bearer {ui.PASSWORD}')]
     assert _saved_switch(data_dir) is False
-    assert not page.is_checked('#gc-mgr-on') and page.is_disabled('#gc-mgr-save')
+    expect(page.locator('#gc-mgr-on')).not_to_be_checked()
+    expect(page.locator('#gc-mgr-save')).to_be_disabled()
     # Separate from the card choice and the Unreal switch.
     assert page.inner_text('#gc-result') == '' and page.inner_text('#gc-unreal-result') == ''
     assert ui.compute_section(data_dir).get('revision', 0) == 0
@@ -83,52 +90,59 @@ def test_switch_off_and_save_writes_config_json(page, settings_ui):
 
 
 def test_switch_set_by_environment_is_read_only(page, settings_ui, monkeypatch):
+    """A variable makes the switch read-only (#341)."""
     base_url, data_dir = settings_ui
     monkeypatch.setenv(config_compute.ENV_ALLOW, 'false')
     errors = _open_settings(page, base_url)
-    assert not page.is_checked('#gc-mgr-on') and page.is_disabled('#gc-mgr-on')
-    assert page.inner_text('#gc-mgr-env') == ENV_TEXT
-    assert not page.locator('#gc-mgr-save').is_visible()
+    expect(page.locator('#gc-mgr-on')).not_to_be_checked()
+    expect(page.locator('#gc-mgr-on')).to_be_disabled()
+    expect(page.locator('#gc-mgr-env')).to_be_visible()
+    expect(page.locator('#gc-mgr-env')).to_have_text(ENV_TEXT)
+    expect(page.locator('#gc-mgr-save')).to_be_hidden()
     assert _saved_switch(data_dir) is None
     assert errors == []
 
 
 def test_switch_refused_when_environment_set_after_load(page, settings_ui, monkeypatch):
+    """A late variable refuses the save (#341)."""
     base_url, data_dir = settings_ui
     errors = _open_settings(page, base_url)
     _flip(page)
     monkeypatch.setenv(config_compute.ENV_ALLOW, 'true')
     page.click('#gc-mgr-save')
     page.wait_for_function("document.getElementById('gc-mgr-result').textContent.indexOf('This switch') === 0")
-    assert page.inner_text('#gc-mgr-result') == ENV_TEXT
+    expect(page.locator('#gc-mgr-result')).to_have_text(ENV_TEXT)
     page.wait_for_selector('#gc-mgr-env', state='visible')
-    assert page.is_disabled('#gc-mgr-on') and page.is_checked('#gc-mgr-on')
+    expect(page.locator('#gc-mgr-on')).to_be_disabled()
+    expect(page.locator('#gc-mgr-on')).to_be_checked()
     assert _saved_switch(data_dir) is None
     assert errors == []
 
 
 def test_last_change_line_applied(page, settings_ui):
+    """The applied request is shown (#341)."""
     base_url, data_dir = settings_ui
     ui.pages.seed(data_dir, {'last_request': _record('applied')})
     errors = _open_settings(page, base_url)
     expected = f'Last change from the manager: applied, requested by user id=7 at {_local(page, REQUESTED_AT)}'
-    assert page.inner_text('#gc-mgr-last') == expected
+    expect(page.locator('#gc-mgr-last')).to_have_text(expected)
     assert errors == []
 
 
 def test_last_change_line_refused_shows_reason_as_text(page, settings_ui):
-    """The reason is put in with textContent; no requested_by means no "requested by" part."""
+    """The reason is put in with textContent; no requested_by means no "requested by" part. #341."""
     base_url, data_dir = settings_ui
     ui.pages.seed(data_dir, {'last_request': _record('refused', reason=XSS_REASON, requested_by=None)})
     errors = _open_settings(page, base_url)
     expected = f'Last change from the manager: refused: {XSS_REASON} at {_local(page, REQUESTED_AT)}'
-    assert page.inner_text('#gc-mgr-last') == expected
+    expect(page.locator('#gc-mgr-last')).to_have_text(expected)
     assert page.locator('#gc-mgr img').count() == 0
     assert page.evaluate('window.__xss') is None
     assert errors == []
 
 
 def test_slow_poll_refreshes_line_and_read_only_state_but_keeps_unsaved_flip(page, settings_ui, monkeypatch):
+    """The slow poll keeps a flip (#341)."""
     base_url, data_dir = settings_ui
     page.clock.install()
     errors = _open_settings(page, base_url)
@@ -136,12 +150,14 @@ def test_slow_poll_refreshes_line_and_read_only_state_but_keeps_unsaved_flip(pag
     ui.pages.seed(data_dir, {'last_request': _record('refused', reason='The switch is off.')})
     page.clock.fast_forward(16_000)
     page.wait_for_selector('#gc-mgr-last', state='visible')
-    assert page.inner_text('#gc-mgr-last').startswith('Last change from the manager: refused: The switch is off, '
-                                                      'requested by user id=7 at ')
+    refused = 'Last change from the manager: refused: The switch is off, requested by user id=7 at '
+    expect(page.locator('#gc-mgr-last')).to_have_text(re.compile(f'^{re.escape(refused)}'))
+    # One-shot on purpose: the unsaved flip must be untouched now, not eventually.
     assert not page.is_checked('#gc-mgr-on') and page.is_enabled('#gc-mgr-save')  # the flip stays
     monkeypatch.setenv(config_compute.ENV_ALLOW, 'true')
     page.clock.fast_forward(16_000)
     page.wait_for_selector('#gc-mgr-env', state='visible')
-    assert page.is_checked('#gc-mgr-on') and page.is_disabled('#gc-mgr-on')  # the variable wins
-    assert not page.locator('#gc-mgr-save').is_visible()
+    expect(page.locator('#gc-mgr-on')).to_be_checked()
+    expect(page.locator('#gc-mgr-on')).to_be_disabled()  # the variable wins
+    expect(page.locator('#gc-mgr-save')).to_be_hidden()
     assert errors == []

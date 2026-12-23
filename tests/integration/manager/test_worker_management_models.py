@@ -247,6 +247,12 @@ class TestWorkerUserReuse:
         assert created.username == 'worker_twin_1'
         assert get_or_create_worker_user(User, 'worker_twin', owner.pk).username == 'worker_twin'
 
+    def test_two_privileged_names_are_both_skipped(self):
+        """#222: staff ``worker_X`` and ``worker_X_1`` give ``worker_X_2``."""
+        for name in ('worker_box', 'worker_box_1'):
+            User.objects.create_user(name, is_staff=True)
+        assert get_or_create_worker_user(User, 'worker_box', None).username == 'worker_box_2'
+
 
 class TestHold:
 

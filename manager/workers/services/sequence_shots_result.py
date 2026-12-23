@@ -21,6 +21,7 @@ from ..constants import UnrealKind
 from ..constants_sequence import OPEN_DISCOVERY_STATUSES, DiscoveryStatus
 from ..models import Job, JobStatus, Project, SequenceDiscovery
 from . import sequence_discovery
+from .claim_generation import holds_claim
 from .row_locks import lock_own_rows
 from .unreal_pilot import lock_project
 from .worker_locks import lock_workers
@@ -65,7 +66,7 @@ def record_shots_result(job_pk, worker, result):
         job = lock_own_rows(Job.objects).filter(pk=job_pk).first()
         if job is None:
             raise Job.DoesNotExist
-        if job.status != JobStatus.RENDERING or job.assigned_worker_id != worker.pk:
+        if job.status != JobStatus.RENDERING or not holds_claim(job, worker):
             return 409, {'error': NOT_RENDERING_HERE}
         if job.unreal_kind != UnrealKind.SHOTS:
             return 409, {'error': NOT_A_SHOTS_JOB}

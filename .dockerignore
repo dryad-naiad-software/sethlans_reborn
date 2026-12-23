@@ -12,6 +12,9 @@ development/
 venv/
 .venv/
 **/node_modules/
+# The manager image builds the dashboard itself; a local build stays out.
+manager/frontend/dist/
+manager/frontend/.angular/
 *.md
 !LICENSE
 

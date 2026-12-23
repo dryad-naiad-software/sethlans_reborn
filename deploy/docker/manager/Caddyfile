@@ -24,13 +24,12 @@
 #     body_limits.BODY_CLASSES (issue #260; kept equal to
 #     caddy_body_classes.body_limit_directives() by a unit test)
 #   - no /api/setup/* limit here: the container never runs setup mode (issue #319)
-
 {
-    admin off
-    auto_https off
-    servers {
-        protocols h1
-    }
+	admin off
+	auto_https off
+	servers {
+		protocols h1
+	}
 }
 
 # Public TLS vhost (LAN-reachable). Workers connect here.
@@ -39,60 +38,60 @@
 # set SETHLANS_MANAGER_WAITRESS_PUBLIC_PORT (the caddy_supervisor env
 # overlay writes it when the launcher spawns Caddy).
 :{$SETHLANS_MANAGER_CADDY_PUBLIC_TLS_PORT} {
-    tls {$SETHLANS_MANAGER_CERT_PATH} {$SETHLANS_MANAGER_KEY_PATH} {
-        protocols tls1.2 tls1.3
-    }
+	tls {$SETHLANS_MANAGER_CERT_PATH} {$SETHLANS_MANAGER_KEY_PATH} {
+		protocols tls1.2 tls1.3
+	}
 
-    @loopback_only {
-        path /api/status/public /api/status/public/*
-    }
-    respond @loopback_only 404
+	@loopback_only {
+		path /api/status/public /api/status/public/*
+	}
+	respond @loopback_only 404
 
-    # Request body limits (issue #260): each path class has its
-    # own limit, every other path gets the small one.
-    @upload_body {
-        path /api/assets/* /api/jobs/*/upload_output/
-    }
-    @frame_body {
-        path /api/jobs/*/frames/
-    }
-    @sound_body {
-        path /api/jobs/*/sound-result/
-    }
-    @result_body {
-        path /api/jobs/*/shots-result/ /api/jobs/*/piece-result/ /api/sequence-submissions/
-    }
-    @small_body {
-        not path /api/assets/* /api/jobs/*/upload_output/ /api/jobs/*/frames/ /api/jobs/*/sound-result/ /api/jobs/*/shots-result/ /api/jobs/*/piece-result/ /api/sequence-submissions/
-    }
-    request_body @upload_body {
-        max_size 10739515392
-    }
-    request_body @frame_body {
-        max_size 538968064
-    }
-    request_body @sound_body {
-        max_size 4297064448
-    }
-    request_body @result_body {
-        max_size 1048576
-    }
-    request_body @small_body {
-        max_size 131072
-    }
+	# Request body limits (issue #260): each path class has its
+	# own limit, every other path gets the small one.
+	@upload_body {
+		path /api/assets/* /api/jobs/*/upload_output/
+	}
+	@frame_body {
+		path /api/jobs/*/frames/
+	}
+	@sound_body {
+		path /api/jobs/*/sound-result/
+	}
+	@result_body {
+		path /api/jobs/*/shots-result/ /api/jobs/*/piece-result/ /api/sequence-submissions/
+	}
+	@small_body {
+		not path /api/assets/* /api/jobs/*/upload_output/ /api/jobs/*/frames/ /api/jobs/*/sound-result/ /api/jobs/*/shots-result/ /api/jobs/*/piece-result/ /api/sequence-submissions/
+	}
+	request_body @upload_body {
+		max_size 10739515392
+	}
+	request_body @frame_body {
+		max_size 538968064
+	}
+	request_body @sound_body {
+		max_size 4297064448
+	}
+	request_body @result_body {
+		max_size 1048576
+	}
+	request_body @small_body {
+		max_size 131072
+	}
 
-    reverse_proxy 127.0.0.1:{$SETHLANS_MANAGER_WAITRESS_PUBLIC_PORT} {
-        transport http {
-            versions 1.1
-        }
-        # The per-start secret (issue #420): the manager believes
-        # X-Forwarded-For only with it. header_up replaces a copy the
-        # client sent. The entrypoint puts the value in the environment;
-        # the runtime placeholder keeps it out of Caddy's autosave. A
-        # custom Caddyfile without this line fails closed: every client
-        # then counts as the proxy's address.
-        header_up X-Sethlans-Proxy-Secret "{env.SETHLANS_PROXY_SECRET}"
-    }
+	reverse_proxy 127.0.0.1:{$SETHLANS_MANAGER_WAITRESS_PUBLIC_PORT} {
+		transport http {
+			versions 1.1
+		}
+		# The per-start secret (issue #420): the manager believes
+		# X-Forwarded-For only with it. header_up replaces a copy the
+		# client sent. The entrypoint puts the value in the environment;
+		# the runtime placeholder keeps it out of Caddy's autosave. A
+		# custom Caddyfile without this line fails closed: every client
+		# then counts as the proxy's address.
+		header_up X-Sethlans-Proxy-Secret "{env.SETHLANS_PROXY_SECRET}"
+	}
 }
 
 # Loopback plaintext vhost. Tray helper origin for
@@ -101,14 +100,14 @@
 # only a Host matcher; `bind` keeps the listener on the container's
 # loopback (issue #309). Nothing outside the container uses this port.
 http://127.0.0.1:{$SETHLANS_MANAGER_CADDY_LOOPBACK_PORT} {
-    bind 127.0.0.1
+	bind 127.0.0.1
 
-    request_body {
-        max_size 131072
-    }
-    reverse_proxy 127.0.0.1:{$SETHLANS_MANAGER_WAITRESS_LOOPBACK_PORT} {
-        transport http {
-            versions 1.1
-        }
-    }
+	request_body {
+		max_size 131072
+	}
+	reverse_proxy 127.0.0.1:{$SETHLANS_MANAGER_WAITRESS_LOOPBACK_PORT} {
+		transport http {
+			versions 1.1
+		}
+	}
 }

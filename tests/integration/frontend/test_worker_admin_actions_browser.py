@@ -125,9 +125,10 @@ def test_accept_disable_enable_and_remove_round_trip(pending, manager, ui_page):
 
 def test_accept_names_the_verify_code_and_a_changed_code_is_refused(pending, manager, ui_page):
     """WM-ID-5, WM-ADM-1: the confirm names the code shown on the row and sends it; when the worker
-    enrolled again meanwhile the 409 text shows, nothing is accepted and the list shows the new code."""
+    enrolled again meanwhile the 409 text shows, nothing is accepted and the list shows the new code. #341."""
     lb.open_worker_list(ui_page, manager)
     row = lb.worker_row(ui_page, HOST)
+    expect(row.locator('.verify-code')).not_to_have_text('')
     code = row.locator('.verify-code').inner_text()
     sent = []
     ui_page.on('request', lambda r: r.method == 'POST' and r.url.endswith('/accept/') and sent.append(r.post_data_json))

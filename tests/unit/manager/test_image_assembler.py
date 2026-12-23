@@ -110,6 +110,14 @@ class TestTileCoordRegex:
         assert m.group(2) == "9"
 
 
+@pytest.fixture
+def _row_still_assembling(mocker):
+    """The locked re-read before the result is saved (#225) finds the row ASSEMBLING; no database."""
+    mocker.patch('workers.image_assembler.transaction')
+    mocker.patch('workers.image_assembler.lock_parent', return_value=MagicMock(status='ASSEMBLING'))
+
+
+@pytest.mark.usefixtures('_row_still_assembling')
 class TestAssembleTiledJobImage:
     """Test the assemble_tiled_job_image function's orchestration."""
 
@@ -127,49 +135,20 @@ class TestAssembleTiledJobImage:
             id="nonexistent-id"
         )
 
+    @pytest.mark.parametrize("status", ["QUEUED", "ERROR", "DONE"])
+    @patch("workers.image_assembler._stitch_tiles")
     @patch("workers.image_assembler.TiledJob")
-    @patch("workers.image_assembler.Job")
-    @patch("workers.image_assembler.Image")
-    @patch("workers.image_assembler.generate_thumbnail")
-    @patch("workers.image_assembler.ContentFile")
-    @patch("workers.image_assembler.timezone")
-    def test_sets_status_to_assembling(
-        self, mock_tz, mock_cf, mock_thumb, mock_pil,
-        MockJob, MockTiledJob
-    ):
+    def test_a_row_not_assembling_is_left_alone(self, MockTiledJob, stitch, status):
+        """#225: only a claimed (ASSEMBLING) row is assembled; nothing is saved or stitched."""
         from workers.image_assembler import assemble_tiled_job_image
 
-        tj = MagicMock()
-        tj.id = "abc"
-        tj.name = "Test TJ"
-        tj.final_resolution_x = 100
-        tj.final_resolution_y = 100
-        tj.tile_count_x = 2
-        tj.tile_count_y = 2
-        tj.output_file = MagicMock()
-        tj.output_file.__bool__ = MagicMock(return_value=True)
-        tj.thumbnail = None
+        tj = MagicMock(status=status)
         MockTiledJob.objects.get.return_value = tj
-
-        # Simulate no completed jobs to simplify
-        mock_qs = MagicMock()
-        mock_qs.__iter__ = MagicMock(return_value=iter([]))
-        mock_qs.count.return_value = 0
-        tj.jobs.filter.return_value.order_by.return_value = mock_qs
-
-        mock_pil.new.return_value = MagicMock()
-        mock_cf.return_value = MagicMock()
-        mock_thumb.return_value = MagicMock()
 
         assemble_tiled_job_image("abc")
 
-        # First save should set ASSEMBLING
-        first_save_call = tj.save.call_args_list[0]
-        assert first_save_call == (
-            ((), {"update_fields": ["status"]})
-            if first_save_call.kwargs
-            else first_save_call
-        )
+        stitch.assert_not_called()
+        tj.save.assert_not_called()
 
 
 class TestAssembleAnimationFrameImage:

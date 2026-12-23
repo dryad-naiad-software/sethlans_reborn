@@ -28,12 +28,18 @@ export interface JobTableRow {
   outputFile: string | null;
   /** Failure reason to show under the status; null when there is nothing to show. */
   errorMessage: string | null;
+  /** A parent in ERROR because putting its tiles together failed: it can be run again. */
+  assemblyFailed?: boolean;
   /** Text shown instead of the status (PP-6: "paused (project)"); null or missing shows the status. */
   statusText?: string | null;
   /** Plain text about failed attempts (RT-9); null when there are none. */
   attemptNote?: string | null;
   thumbError?: boolean;
 }
+
+/** How the server starts the stored reason of a failed image assembly. */
+const TILE_ASSEMBLY_FAILED = 'Tile assembly failed: ';
+const FRAME_ASSEMBLY_FAILED = 'Frame assembly failed: ';
 
 export const PROJECT_PAUSED_TEXT = 'paused (project)';
 
@@ -91,9 +97,9 @@ export function groupFailedChildren(jobs: Job[]): FailedChildren {
 
 /**
  * Summarises failed child jobs of a parent row, e.g. "2 tiles failed." or
- * "1 frame failed. Walk_Frame_0003: Missing texture". Parent records have no
- * error_message of their own, so the reason comes from the first failed child
- * that has one; the count is shown even when none of them do. Frames are
+ * "1 frame failed. Walk_Frame_0003: Missing texture". The reason comes from the
+ * first failed child that has one; the parent's own reason is used only for a failed
+ * assembly (rowFailure). The count is shown even when no child has one. Frames are
  * counted by frame number, so failed tiles of one frame in a tiled animation
  * count as one failed frame.
  */
@@ -127,13 +133,33 @@ export function mapJobToRow(j: Job): JobTableRow {
   };
 }
 
+/**
+ * A parent's row message and whether its assembly can be run again, from the
+ * one stored reason (null: no assembly failed). A failed child's reason comes first.
+ */
+function rowFailure(childMessage: string | null, assemblyReason: string | null) {
+  return { errorMessage: childMessage ?? assemblyReason, assemblyFailed: assemblyReason !== null };
+}
+
+function tiledAssemblyReason(t: TiledJob): string | null {
+  return t.error_message?.startsWith(TILE_ASSEMBLY_FAILED) ? nonBlank(t.error_message) : null;
+}
+
+/** The animation's own reason does not say it; its failed frames do. */
+function frameAssemblyReason(a: Animation): string | null {
+  const failed = a.frames.filter(f => f.status === 'ERROR' && f.error_message?.startsWith(FRAME_ASSEMBLY_FAILED));
+  if (failed.length === 0) return null;
+  const summary = `${failed.length} frame${failed.length === 1 ? '' : 's'} failed.`;
+  return `${summary} Frame ${failed[0].frame_number}: ${nonBlank(failed[0].error_message)}`;
+}
+
 export function mapTiledJobToRow(t: TiledJob, failedTiles: Job[] = []): JobTableRow {
   return {
     id: t.id, name: t.name, type: 'tiled', status: t.status, priority: t.priority, standalone: true, is_paused: false,
     completed: t.completed_tiles, total: t.total_tiles, progressUnit: 'tiles',
     time: formatTime(t.total_render_time_seconds), createdAt: t.submitted_at,
     thumbnail: t.thumbnail, outputFile: t.output_file,
-    errorMessage: childErrorMessage(failedTiles, 'tile'),
+    ...rowFailure(childErrorMessage(failedTiles, 'tile'), tiledAssemblyReason(t)),
   };
 }
 
@@ -143,7 +169,7 @@ export function mapAnimationToRow(a: Animation, failedJobs: Job[] = []): JobTabl
     completed: a.completed_frames, total: a.total_frames, progressUnit: 'frames',
     time: formatTime(a.total_render_time_seconds), createdAt: a.submitted_at,
     thumbnail: a.thumbnail, outputFile: null,
-    errorMessage: childErrorMessage(failedJobs, 'frame'),
+    ...rowFailure(childErrorMessage(failedJobs, 'frame'), frameAssemblyReason(a)),
   };
 }
 

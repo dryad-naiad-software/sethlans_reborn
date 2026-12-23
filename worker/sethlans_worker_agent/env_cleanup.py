@@ -3,16 +3,17 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-Environment cleanup for spawning Blender from a frozen PyInstaller bundle.
+Environment cleanup for spawning Blender and Unreal.
 
-PyInstaller injects environment variables (LD_LIBRARY_PATH, DYLD_LIBRARY_PATH,
+``clean_env_for_blender`` always drops every ``SETHLANS_*`` variable, from
+source (as in the Docker worker images) as well as frozen (#335): they can
+hold worker secrets, and nothing in the child reads them.
+
+In a frozen bundle, PyInstaller injects environment variables (LD_LIBRARY_PATH, DYLD_LIBRARY_PATH,
 DYLD_FALLBACK_LIBRARY_PATH, PYTHONPATH, PYTHONHOME, TCL_LIBRARY, TK_LIBRARY,
 etc.) that interfere with Blender's own libraries and embedded Python. This
-module strips those variables so Blender runs with a clean environment.
-
-When NOT running in frozen mode (i.e., development), ``clean_env_for_blender``
-returns ``None`` so callers can pass ``env=None`` to ``Popen``, inheriting the
-parent environment as-is.
+module strips those variables too, in frozen mode only; from source they are
+the user's own and stay.
 
 ``clean_env_for_unreal`` (Unreal foundation FR-UE-18) always scrubs, frozen
 or not; see its docstring.
@@ -94,21 +95,8 @@ def _remove_keys_by_prefix(env: dict, prefix: str) -> None:
         logger.debug("Removed env var: %s", k)
 
 
-def clean_env_for_blender(blend_file_path: str = None) -> dict | None:
-    """Return a cleaned ``os.environ`` copy for spawning Blender.
-
-    Strips PyInstaller-injected variables so Blender can locate its own
-    libraries and embedded Python correctly.
-
-    Returns:
-        A dict suitable for ``subprocess.Popen(env=...)``, or ``None``
-        when running in development mode (not frozen).
-    """
-    if not _is_frozen():
-        return None
-
-    env = dict(os.environ)
-
+def _strip_pyinstaller(env: dict) -> None:
+    """Remove what a PyInstaller bundle injected, so Blender finds its own libraries and Python."""
     # 1. Remove keys containing PyInstaller markers.
     for k in [k for k in env if _should_remove_key(k)]:
         del env[k]
@@ -121,13 +109,24 @@ def clean_env_for_blender(blend_file_path: str = None) -> dict | None:
     # 3. Strip _internal paths from library search variables.
     _strip_lib_path_vars(env)
 
-    # 4. Remove Sethlans secrets that Blender does not need.
-    _remove_keys_by_prefix(env, _SETHLANS_PREFIX)
-
-    # 5. Strip _internal paths from PATH.
+    # 4. Strip _internal paths from PATH.
     if 'PATH' in env:
         env['PATH'] = _strip_internal_paths(env['PATH'])
 
+
+def clean_env_for_blender(blend_file_path: str = None) -> dict:
+    """Return a cleaned ``os.environ`` copy for spawning Blender.
+
+    Always removes the ``SETHLANS_*`` variables (#335); in a frozen bundle it
+    also strips what PyInstaller injected.
+
+    Returns:
+        A dict suitable for ``subprocess.Popen(env=...)``.
+    """
+    env = dict(os.environ)
+    if _is_frozen():
+        _strip_pyinstaller(env)
+    _remove_keys_by_prefix(env, _SETHLANS_PREFIX)
     return env
 
 

@@ -17,6 +17,7 @@ from workers.parent_status_rules import (
     QUEUED,
     REASON_MAX,
     RENDERING,
+    AssemblyError,
     ChildSummary,
     assembly_failure_reason,
     failure_reason,
@@ -119,13 +120,19 @@ class TestFailureReason:
 
 class TestAssemblyFailureReason:
 
-    def test_includes_exception_text(self):
-        reason = assembly_failure_reason('Tile', ValueError('no file'))
-        assert reason == 'Tile assembly failed: no file'
-
-    def test_falls_back_to_exception_type(self):
-        reason = assembly_failure_reason('Frame', KeyError())
-        assert reason == 'Frame assembly failed: KeyError'
+    @pytest.mark.parametrize('error, text', [
+        pytest.param(AssemblyError('Tile 0_1 is missing.'), 'Tile 0_1 is missing.', id='our-exception'),
+        pytest.param('Interrupted.', 'Interrupted.', id='our-text'),
+        pytest.param(OSError(28, 'No space left on device', r'\\nas-box\share\Users\jdoe\final.png'),
+                     'No space left on device', id='os-error-strerror-only'),
+        pytest.param(RuntimeError(r'cannot open C:\Users\jdoe\x.png'),
+                     'Unexpected error (RuntimeError); see the manager log.', id='unknown'),
+        pytest.param(OSError(r'cannot identify \\nas-box\share\x.png'),
+                     'Unexpected error (OSError); see the manager log.', id='os-error-without-strerror'),
+    ])
+    def test_reason_holds_no_path_or_name(self, error, text):
+        """UR-OW-7: the owner reads the reason, so it names no path, host or user."""
+        assert assembly_failure_reason('Tile', error) == f'Tile assembly failed: {text}'
 
     @pytest.mark.parametrize('what', ['Tile', 'Frame'])
     def test_assembly_reasons_are_recognised(self, what):

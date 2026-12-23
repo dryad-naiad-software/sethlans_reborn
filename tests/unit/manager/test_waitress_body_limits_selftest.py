@@ -21,6 +21,7 @@ from waitress import channel as waitress_channel
 from waitress import parser as waitress_parser
 from waitress.channel import HTTPChannel
 
+from sethlans_manager import upload_channel, upload_selftest
 from sethlans_manager import waitress_body_limits as wbl
 from sethlans_manager.body_limits import RESULT_BODY_LIMIT, SMALL_BODY_LIMIT, UPLOAD_BODY_LIMIT
 from tests._body_limit_classes import FRAME_CLASS, RESULT_CLASS, SOUND_CLASS, use_body_limit_classes
@@ -191,3 +192,27 @@ class TestBodyClassSelfTest:
         )
         with pytest.raises(RuntimeError, match='did not refuse a body over the limit of a body class'):
             wbl.limit_request_bodies(server, allow_uploads=True)
+
+
+def test_parser_that_ignores_the_credential_gate_refused(make_server, monkeypatch):
+    """#270: a start where an upload without credentials is not stopped fails."""
+    monkeypatch.setattr(wbl._PathLimitedParser, '_gate_large_body', lambda self, accepted: None)
+    server = make_server()
+    with pytest.raises(RuntimeError, match='without credentials'):
+        wbl.limit_request_bodies(server, allow_uploads=True)
+
+
+@pytest.mark.parametrize('owner, name, changed, step', [
+    (waitress_channel.HTTPChannel, 'readable', lambda self: False, 'accepted'),
+    (waitress_channel.HTTPChannel, 'del_channel', lambda self, map=None: None, 'stopped'),
+    (upload_channel.GatedChannel, 'writable', lambda self: False, 'refused'),
+    (upload_channel.GatedParser, '_keep', lambda self, data: len(data), 'refused'),
+])
+def test_a_waiting_upload_that_does_not_go_on_refused(make_server, monkeypatch, owner, name, changed, step):
+    """#592: a start where Waitress no longer holds or resumes a connection as the upload check needs fails."""
+    monkeypatch.setattr(owner, name, changed)
+    monkeypatch.setattr(upload_selftest, '_SECONDS', 0)
+    server = make_server()
+    with pytest.raises(RuntimeError, match=rf'\({step}\)'):
+        wbl.limit_request_bodies(server, allow_uploads=True)
+    assert server.channel_class is HTTPChannel

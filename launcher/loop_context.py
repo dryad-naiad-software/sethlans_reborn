@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Optional
 
-from launcher import supervision, tray_ipc
+from launcher import child_stop, supervision, tray_ipc
 from launcher.component_state import Components
 from launcher.components import MANAGER_START_LOG, SETUP_START_LOG, WORKER_START_LOG
 from launcher.health_probe import QuitRequested
@@ -146,16 +146,21 @@ def wait_for_exit(proc: subprocess.Popen, poll: float = EXIT_POLL_SECONDS) -> in
 
 
 def end_process(proc: Optional[subprocess.Popen], grace: float) -> Optional[int]:
-    """Stop ``proc`` if it still runs (terminate, then kill); its exit code, or
+    """Stop ``proc`` if it still runs (ask, then kill: ``child_stop``); its exit code, or
     ``None`` when it would not end."""
     if proc is None:
         return None
     if proc.poll() is None:
         try:
-            proc.terminate()
-            proc.wait(timeout=grace)
+            try:
+                child_stop.request_stop(proc)
+                patience = grace
+            except OSError as exc:  # it was never asked: no grace to wait out
+                logger.warning("The stop request to pid %s failed, killing it: %s", proc.pid, exc)
+                patience = 0
+            proc.wait(timeout=patience)
         except subprocess.TimeoutExpired:
-            proc.kill()
+            child_stop.kill(proc)
             try:
                 proc.wait(timeout=grace)
             except subprocess.TimeoutExpired:

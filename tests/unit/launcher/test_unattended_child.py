@@ -77,8 +77,8 @@ def test_the_result_line_and_the_code(stdout, code, expected_code, result):
 
 
 def test_no_result_line_names_the_start_log_reason(tmp_path):
-    """FR-UA-5: a child with no result line is reported by its last [ERROR] line."""
-    (tmp_path / uc.START_LOG).write_bytes(b"[ERROR] settings folder is not owned\n")
+    """FR-UA-5, #359: a child with no result line is reported by its reason file."""
+    uc.components.reason_path(tmp_path / uc.START_LOG).write_bytes(b'{"reason": "settings folder is not owned"}')
 
     outcome = uc.parse_child(b"", 2, tmp_path / uc.START_LOG)
 

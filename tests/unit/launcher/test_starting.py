@@ -176,12 +176,12 @@ def test_enter_running_resets_every_component_state(parts, tmp_path):
 
 
 def test_a_worker_that_ends_gives_its_own_reason(parts, tmp_path):
-    """#489, FR-LN-6: the reason of a worker that ends while starting is the last ``[ERROR]``
-    line of ``ctx.worker_log``."""
+    """#489, #359, FR-LN-6: the reason of a worker that ends while starting is the one in the
+    reason file of ``ctx.worker_log``."""
     ctx = make_ctx(tmp_path)
     ctx.worker_log.parent.mkdir(parents=True)
-    ctx.worker_log.write_text("noise" + chr(10) + "[ERROR] The worker's TLS certificate could not be set up."
-                              + chr(10), encoding="utf-8")
+    starting.components.reason_path(ctx.worker_log).write_text(
+        '{"reason": "The worker\'s TLS certificate could not be set up."}', encoding="utf-8")
 
     def health(url, proc, timeout):
         if proc is parts.worker:

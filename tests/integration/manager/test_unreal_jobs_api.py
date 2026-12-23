@@ -13,6 +13,8 @@ from workers.models import Asset, Job, JobStatus, Project
 
 from .unreal_helpers import BUILD, RENDER_SETTINGS, unreal_asset
 
+pytestmark = pytest.mark.usefixtures('holds_first_claim')
+
 URL = '/api/jobs/'
 
 
@@ -140,7 +142,7 @@ class TestPatch:
     def test_worker_status_patch_is_tolerated(self, worker_with_token, asset):
         worker, client = worker_with_token
         job = _job(asset)
-        Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker)
+        Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker, claim_generation=1)
         resp = client.patch(f'{URL}{job.pk}/', {
             'status': 'DONE', 'last_output': 'ok', 'render_time_seconds': 12,
             'completed_at': '2026-11-14T00:00:00Z', 'error_message': '',

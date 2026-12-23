@@ -32,8 +32,9 @@ PySide6-Essentials==6.11.0
 # Versions are kept in lockstep with worker/requirements.txt and
 # manager/requirements.txt so the bundled HTTP stack matches the rest of
 # the project.
-requests==2.32.4
-urllib3==2.5.0
+certifi==2026.11.20
+requests==2.34.2
+urllib3==2.8.1
 psutil==7.0.0
 
 # Waitress WSGI server — bundled into the worker PyInstaller output (and

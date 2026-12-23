@@ -18,6 +18,7 @@ from tests.unit.manager.card_report_helpers import card, stored
 
 from workers.models import Job, UnrealMeasurement, Worker
 
+from .claim_client import note_claim
 from .unreal_helpers import BUILD, RENDER_SETTINGS, SHARE, caps, card_key_of, gpu_memory, set_share
 
 JOBS = '/api/jobs/'
@@ -85,7 +86,7 @@ def live_card(worker, total_mb=32607, source='nvidia-smi'):
 
 
 def claim(client, job, worker):
-    return client.post(f'{JOBS}{job.pk}/claim/', {'worker_id': worker.pk}, format='json')
+    return note_claim(client, client.post(f'{JOBS}{job.pk}/claim/', {'worker_id': worker.pk}, format='json'))
 
 
 def measure(record, peak_mb=8102, worker=None, game_overrides='preset', texture_streaming='fully_load',

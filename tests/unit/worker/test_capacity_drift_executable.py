@@ -61,7 +61,7 @@ class TestRememberedExecutable:
         monkeypatch.setattr(hardware_detection, '_gpu_details_cache', None)
         monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', None)
         mocker.patch(
-            'sethlans_worker_agent.hardware_detection.subprocess.run',
+            'sethlans_worker_agent.hardware_detection.blender_process.run',
             return_value=_detection_output(mocker),
         )
 
@@ -72,7 +72,7 @@ class TestRememberedExecutable:
         monkeypatch.setattr(hardware_detection, '_gpu_details_cache', None)
         monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', None)
         mocker.patch(
-            'sethlans_worker_agent.hardware_detection.subprocess.run',
+            'sethlans_worker_agent.hardware_detection.blender_process.run',
             return_value=mocker.MagicMock(stdout='no json'),
         )
 
@@ -83,7 +83,7 @@ class TestRememberedExecutable:
         startup, newer = blenders
         monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', str(startup))
         run = mocker.patch(
-            'sethlans_worker_agent.capacity.drift.subprocess.run',
+            'sethlans_worker_agent.capacity.drift.blender_process.run',
             return_value=_detection_output(mocker),
         )
 
@@ -104,7 +104,7 @@ class TestRememberedExecutableMissing:
         machine = CardEnv(monkeypatch, count=1)
         monkeypatch.setattr(card_check, 'detect_physical_gpus_now', drift_module.detect_physical_gpus_now)
         monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', str(tmp_path / 'gone.exe'))
-        run = mocker.patch('sethlans_worker_agent.capacity.drift.subprocess.run')
+        run = mocker.patch('sethlans_worker_agent.capacity.drift.blender_process.run')
         event = threading.Event()
         mocker.patch.object(agent_module, '_shutdown_event', event)
         cap = WorkerCapacity(CapacityProfile(

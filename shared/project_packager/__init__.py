@@ -21,6 +21,10 @@ it directly::
     result = package(project_dir, out_path)
     result.archive_sha256   # the asset's archive pin
 
+Links and reparse points are refused. Hard links cannot be told from
+ordinary files: one inside the project is packaged with its content, even
+if another of its names is outside (see ``source_io``).
+
 Modules: ``rules`` (allowlist and worker rules), ``scanner``, ``writer``,
 ``manifest``, ``source_io`` (read-only, link-refusing, contained file
 access, with ``source_win``/``source_posix`` for the per-platform

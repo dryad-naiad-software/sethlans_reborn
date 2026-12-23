@@ -129,7 +129,9 @@ def test_start_platform_flags_posix(worker_tree):
     reason="Windows-specific: exercises CREATE_NEW_PROCESS_GROUP / "
     "CREATE_NO_WINDOW creationflags which only exist on Windows.",
 )
-def test_start_platform_flags_windows(worker_tree):
+def test_start_platform_flags_windows(worker_tree, monkeypatch):
+    # A supervisor without a console (the windowed launcher).
+    monkeypatch.setattr(sup_mod._proc.win_console, '_has_console', lambda kernel32: False)
     sv = make_supervisor(worker_tree)
     captured: dict = {}
 

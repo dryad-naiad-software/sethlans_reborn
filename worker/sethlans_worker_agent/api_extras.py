@@ -31,7 +31,7 @@ from typing import Callable, Optional, Tuple
 
 import requests
 
-from sethlans_worker_agent import config
+from sethlans_worker_agent import claim_generation, config
 from sethlans_worker_agent.api_auth import get_auth_headers, handle_auth_response, is_auth_failed
 from sethlans_worker_agent.api_conflict import JobNoLongerAssigned, is_job_conflict
 from sethlans_worker_agent.tls_adapter import get_session
@@ -81,7 +81,8 @@ def release_job(job_id: int, reason: str) -> bool:
     """FR-RT-11 ``release/``: one attempt, 5 s, no retry. Never raises."""
     try:
         response = get_session().request('post', _url(f"jobs/{int(job_id)}/release/"), json={'reason': reason},
-                                         headers=get_auth_headers(), timeout=RELEASE_TIMEOUT_SECONDS)
+                                         headers={**get_auth_headers(), **claim_generation.header(job_id)},
+                                         timeout=RELEASE_TIMEOUT_SECONDS)
     except requests.exceptions.RequestException as exc:
         logger.warning("Could not release job %s (%s): %s", job_id, reason, exc)
         return False
@@ -109,7 +110,7 @@ def upload_output_handle(job_id: int, handle, filename: str) -> bool:
     try:
         response = _retry_request('post', _url(f"jobs/{int(job_id)}/upload_output/"),
                                   files={'output_file': (filename, data, 'application/octet-stream')},
-                                  headers=get_auth_headers(), timeout=60)
+                                  headers={**get_auth_headers(), **claim_generation.header(job_id)}, timeout=60)
     except requests.exceptions.RequestException as exc:
         logger.error("Failed to upload the output of job %s: %s", job_id, exc)
         return False
@@ -166,7 +167,8 @@ def post_result(job_id: int, endpoint: str, body: dict, sleep: Callable[[float],
     for attempt in range(attempts):
         try:
             response = get_session().request('post', _url(f"jobs/{int(job_id)}/{endpoint}/"), json=body,
-                                             headers=get_auth_headers(), timeout=PILOT_TIMEOUT_SECONDS)
+                                             headers={**get_auth_headers(), **claim_generation.header(job_id)},
+                                             timeout=PILOT_TIMEOUT_SECONDS)
             result = _classify(response)
             if result is not None:
                 return result

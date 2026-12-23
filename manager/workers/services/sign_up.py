@@ -16,6 +16,8 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 
+from shared.address_key import address_key
+
 from ..account_names import username_key
 from ..models import Account, AccountApproval, ManagerSettings
 from ..refusals import Refusal
@@ -46,12 +48,12 @@ def username_taken(username: str) -> bool:
 
 def count_attempt(address: str) -> None:
     """Count one sign-up attempt of this address; 429 over 30 an hour."""
-    if limits.attempts_by_address.check_and_record(limits.address_key(address)):
+    if limits.attempts_by_address.check_and_record(address_key(address)):
         raise Refusal(429, 'too_many_attempts', ADDRESS_ATTEMPTS_TEXT)
 
 
-def _check_caps(address_key: str, pending: bool) -> None:
-    if limits.accounts_by_address.is_rate_limited(address_key):
+def _check_caps(key: str, pending: bool) -> None:
+    if limits.accounts_by_address.is_rate_limited(key):
         raise Refusal(429, 'too_many_accounts_from_address', ADDRESS_ACCOUNTS_TEXT)
     if limits.accounts_on_farm.is_rate_limited(limits.FARM_KEY):
         raise Refusal(429, 'too_many_accounts', FARM_TEXT)
@@ -88,7 +90,7 @@ def sign_up(address: str, username: str, password_hash: str, email: str) -> str:
         Refusal: 429, a cap is reached.
         ValidationError: the name is taken.
     """
-    key = limits.address_key(address)
+    key = address_key(address)
     User = get_user_model()
     with transaction.atomic():
         row = lock_own_rows(ManagerSettings.objects.filter(pk=1)).get()

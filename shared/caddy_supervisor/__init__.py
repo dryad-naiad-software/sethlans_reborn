@@ -35,10 +35,10 @@ Subprocess hardening:
   so ``os.killpg`` can deliver a group-wide SIGTERM at shutdown. On
   Linux, ``PR_SET_PDEATHSIG(SIGTERM)`` is additionally set via
   ``ctypes.prctl`` so Caddy is killed if the parent is SIGKILLed.
-* Windows: ``CREATE_NEW_PROCESS_GROUP`` allows ``CTRL_BREAK_EVENT`` to
-  be delivered to Caddy. A Windows Job Object would additionally
-  guarantee orphan-kill on parent death but requires ``pywin32``,
-  not part of this package's dependency surface.
+* Windows: ``CREATE_NEW_PROCESS_GROUP`` lets ``CTRL_BREAK_EVENT`` go to
+  Caddy alone, sent on the console Caddy is on (``win_console``, issue
+  #358). A Job Object (``shared.win_job``) kills Caddy when its parent
+  dies.
 """
 
 from shared.caddy_supervisor.supervisor import (

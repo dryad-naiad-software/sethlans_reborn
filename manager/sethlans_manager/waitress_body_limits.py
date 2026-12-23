@@ -12,21 +12,31 @@ request line and headers are parsed:
 
 * ``Content-Length`` above the path's limit: Waitress answers 413 from
   the headers and never reads the body.
-* ``Expect: 100-continue`` with such a ``Content-Length``: Waitress
-  sends ``100 Continue`` as soon as the headers are complete (doing so
-  re-opens the refused request), so the client starts sending; Waitress
-  then reads the body only up to the path's limit and answers 413.
-  Bounded, but the body is read up to the limit.
+* ``Expect: 100-continue`` with such a ``Content-Length``: on a path with
+  the small limit, Waitress sends ``100 Continue`` as soon as the headers
+  are complete (doing so re-opens the refused request), so the client
+  starts sending; Waitress then reads the body only up to the limit and
+  answers 413. Bounded, but the body is read up to the limit. On a path
+  with a larger limit no ``100 Continue`` is sent (issue #592): 413 from
+  the headers.
 * ``Transfer-Encoding: chunked``: Waitress stops with 413 once the
   received body passes the path's limit, so it reads at most about
   the small limit.
+
+A body above the small limit (or a chunked one) on a path with a larger
+limit is also read only for a sender with credentials the path takes
+(``upload_auth``, issue #270): everyone else gets 401 or 403 from the
+headers, with no ``100 Continue``. While the credentials are looked up,
+the connection waits (``upload_channel``) and the network thread goes on
+with the others (``upload_gate``, issue #592).
 
 The server's ``max_request_body_size`` (``waitress_config``) stays the
 ceiling for upload paths. Path classes come from :mod:`body_limits`.
 
 This relies on Waitress internals of the pinned 3.0.x
 (``HTTPChannel.parser_class``, ``HTTPRequestParser.parse_header`` and
-``.adj.max_request_body_size``, ``server.channel_class``).
+``.adj.max_request_body_size``, ``server.channel_class``)
+and on those listed in ``upload_channel``.
 :func:`limit_request_bodies` checks them at start and raises
 ``RuntimeError`` when they changed, so a Waitress upgrade cannot
 silently drop the limits.
@@ -41,6 +51,9 @@ from waitress.utilities import RequestEntityTooLarge
 
 from sethlans_manager import body_limits
 from sethlans_manager.body_limits import body_limit_for_path, SMALL_BODY_LIMIT
+from sethlans_manager.upload_channel import GatedChannel, GatedParser
+from sethlans_manager.upload_gate import UploadGate
+from sethlans_manager.upload_selftest import self_test_gate
 
 # Fed to the parser at start: a Content-Length above the small limit
 # (and below the default upload ceiling) on a small path must end in 413.
@@ -100,7 +113,7 @@ def _waitress_limit(accepted: int) -> int:
     return accepted + 1
 
 
-class _PathLimitedParser(HTTPRequestParser):
+class _PathLimitedParser(GatedParser):
     """Request parser that applies the path's body limit."""
 
     allow_uploads = True
@@ -114,6 +127,21 @@ class _PathLimitedParser(HTTPRequestParser):
             accepted = min(SMALL_BODY_LIMIT, ceiling)
         if accepted < ceiling:
             self.adj = _BodyLimitAdjustments(self.adj, _waitress_limit(accepted))
+        self._gate_large_body(accepted)
+
+    def _gate_large_body(self, accepted: int) -> None:
+        """Ask for the credential check of a large body (issue #270).
+
+        Small bodies and small-limit paths are not looked at. A
+        ``Content-Length`` that Waitress refuses is left to its 413, from the
+        headers alone.
+        """
+        if accepted > SMALL_BODY_LIMIT and self.content_length >= self.adj.max_request_body_size:
+            # Waitress answers 413; else it would send 100 Continue and read the body first.
+            self.expect_continue = False
+            return
+        large = self.chunked or SMALL_BODY_LIMIT < self.content_length <= accepted
+        self.needs_check = large and accepted > SMALL_BODY_LIMIT
 
 
 class _SmallOnlyParser(_PathLimitedParser):
@@ -122,7 +150,7 @@ class _SmallOnlyParser(_PathLimitedParser):
     allow_uploads = False
 
 
-class PathLimitedChannel(HTTPChannel):
+class PathLimitedChannel(GatedChannel):
     parser_class = _PathLimitedParser
 
 
@@ -144,10 +172,14 @@ def _check_internals(server) -> None:
             "Waitress channel or parser classes changed; per-path body "
             "limits cannot be installed."
         )
+    if not callable(getattr(server, 'pull_trigger', None)):
+        raise RuntimeError("Waitress has no pull_trigger any more; the upload check cannot be installed.")
 
 
 def _refused(channel_class, adj, request) -> bool:
     parser = channel_class.parser_class(adj)
+    # The size checks: the probes carry no credentials.
+    parser.begin_check = lambda: (None, None)
     parser.received(request)
     return bool(parser.completed and isinstance(parser.error, RequestEntityTooLarge))
 
@@ -164,6 +196,9 @@ def _self_test(channel_class, adj) -> None:
             )
     if not channel_class.parser_class.allow_uploads:
         return
+    if ceiling > SMALL_BODY_LIMIT + 1:
+        path = class_probe_path(body_limits.UPLOAD_CLASS)
+        self_test_gate(channel_class, adj, path, SMALL_BODY_LIMIT + 1)
     for request, refuse in _class_checks(ceiling):
         if _refused(channel_class, adj, request) != refuse:
             outcome = "did not refuse a body over" if refuse else "refused a body within"
@@ -171,6 +206,19 @@ def _self_test(channel_class, adj) -> None:
                 f"Waitress parser {outcome} the limit of a body class "
                 f"({request.split(b' ')[1].decode('ascii')}); per-path body limits are not working."
             )
+
+
+def _install_gate(server) -> None:
+    """Give *server* its upload gate; closing the server stops the gate first."""
+    gate = UploadGate(server.pull_trigger)
+    close = server.close
+
+    def close_with_gate():
+        gate.stop()
+        return close()
+
+    server.upload_gate = gate
+    server.close = close_with_gate
 
 
 def limit_request_bodies(server, *, allow_uploads: bool):
@@ -181,10 +229,13 @@ def limit_request_bodies(server, *, allow_uploads: bool):
     Must be called before the server starts accepting connections.
     Fails closed: raises ``RuntimeError`` when the Waitress internals
     this relies on changed, the parser does not refuse an oversized
-    body, or (with ``allow_uploads``) a body class's limit does not apply.
+    body, or (with ``allow_uploads``) a body class's limit does not apply
+    or a connection does not wait for the credential check.
     """
     _check_internals(server)
     channel_class = PathLimitedChannel if allow_uploads else SmallBodyChannel
     _self_test(channel_class, server.adj)
+    if allow_uploads:
+        _install_gate(server)
     server.channel_class = channel_class
     return server

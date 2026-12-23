@@ -19,7 +19,7 @@ import tempfile
 import threading
 
 from sethlans_worker_agent import config
-from sethlans_worker_agent import env_cleanup, job_output
+from sethlans_worker_agent import blender_process, env_cleanup, job_output
 from sethlans_worker_agent.blender_stop import job_stop, popen_group_kwargs, wait_or_stop
 from sethlans_worker_agent.blender_failure import (
     describe_blender_failure, python_script_args, request_recheck_if_check_failed,
@@ -193,7 +193,7 @@ def render_exr_hdr_thumbnail(
         }
         popen_kwargs.update(popen_group_kwargs())  # own process group/session (#247)
 
-        process = subprocess.Popen(command, **popen_kwargs)
+        process = blender_process.popen(command, **popen_kwargs)  # ends with the worker (#610)
 
         # Read output without manager polling (short render); a worker
         # shutdown still stops it (#247).

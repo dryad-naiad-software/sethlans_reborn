@@ -20,8 +20,11 @@ layers cannot disagree on a path's class:
   class, plus a small matcher that excludes every class's paths;
 * the Waitress listeners (``waitress_body_limits``): 413 from the
   request headers when ``Content-Length`` is too large (with
-  ``Expect: 100-continue``, after reading up to the limit), and a bound
-  on chunked bodies, before the Django app runs;
+  ``Expect: 100-continue`` on a small path, after reading up to the
+  limit), and a bound on chunked bodies, before the Django app runs;
+  A body above the small limit is also read only for a sender with
+  credentials (``upload_auth``, issue #270); Caddy streams bodies to
+  Waitress and applies the sizes only.
 * Django's ``DATA_UPLOAD_MAX_MEMORY_SIZE``, the last line. Django
   checks it only for ``request.body`` and form fields (multipart file
   parts excluded). It does **not** cap DRF JSON: DRF's ``JSONParser``

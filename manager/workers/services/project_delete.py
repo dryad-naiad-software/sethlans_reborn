@@ -53,6 +53,7 @@ from . import media_remove
 from .animation_video_writes import Refused
 from .delete_locks import lock_for_delete
 from .row_locks import lock_own_rows
+from .scene_folder_delete import remove_scene_folder
 from .sequence_delete import items_assembling
 
 logger = logging.getLogger(__name__)
@@ -142,22 +143,6 @@ def remove_project_folders(project_pk):
         else:
             logger.warning("Could not remove %s/%s of deleted project %s; the next start sweep removes it.",
                            root_name, name, name)
-    return gone
-
-
-def remove_scene_folder(project_pk):
-    """SC-UP-10: remove ``SCENE_ROOT/<uuid>`` of a deleted Blender project; returns whether it is gone."""
-    name = str(uuid.UUID(str(project_pk)))
-    try:
-        gone = media_remove.remove_scene_folder(name)
-    except ValueError as exc:
-        logger.warning("Not removing the scene folder %s of deleted project: %s", name, exc)
-        return False
-    if gone:
-        logger.info("Removed the scene folder of deleted project %s.", name)
-    else:
-        logger.warning("Could not remove the scene folder of deleted project %s; the next start sweep removes it.",
-                       name)
     return gone
 
 

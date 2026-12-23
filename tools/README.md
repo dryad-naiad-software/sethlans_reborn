@@ -32,7 +32,8 @@ overrides.
   `--dry-run` lists targets only.
 
 All four share helpers in `_dev_common.py` (free-port picker, .env
-loader, banner printer, subprocess streamer, dev cert generator).
+loader, banner printer, dev cert generator) and `_dev_streamer.py`
+(the subprocess streamer and its Ctrl+C handling).
 
 ### `.env` overrides
 
@@ -85,6 +86,41 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
 - `_dev_bootstrap.py` — Django + Caddyfile bootstrap helpers used by
   `sethlans.sh` / `sethlans.ps1`.
 - `_dev_common.py` — shared helpers for the four dev harness scripts.
+- `sethlans.sh` / `sethlans.ps1` — one command for running the manager
+  and worker from source with the production layout minus the launcher
+  and tray: Caddy on 8080 in front of the manager's two loopback
+  Waitress listeners (8090 and 8088), and the worker connecting to
+  `https://127.0.0.1:8080`.
+- `docker-dev.sh` / `docker-dev.ps1` — start (`up`) and stop (`down`,
+  `down -v` to remove the volumes) the Docker development stack.
+- `dev_setup.py` — fetches the Caddy binary pinned in `caddy.lock` into
+  `.venv-build/caddy/` for local frozen builds (through `caddy_fetch/`);
+  skips the download when the binary there already matches the pin.
+- `bump_version.sh` — bumps the `VERSION` file (patch, minor or major),
+  which all three installer build scripts read.
+- `build_unreal_plugin_zip.py` — assembles the Unreal plugin zip for one
+  engine series and platform, with the same readiness check and
+  assembly the manager uses for its plugin download; needs a fetched,
+  pinned build zip under `unreal_plugin/prebuilt/`. Exit 0 written, 1
+  not ready or failed.
+- `fetch_unreal_plugin_builds.py` — downloads the pinned Unreal plugin
+  build zips (`unreal_plugin/prebuilt-pins.json`) from their GitHub
+  Actions runs into `unreal_plugin/prebuilt/`, after provenance, hash
+  and entry checks; `--pin <run_id>` prints the pin entries of one run.
+- `unreal_plugin_builder/`, `unreal_plugin_fetch/` — the pieces of
+  `build_unreal_plugin.py` and `fetch_unreal_plugin_builds.py`.
+- `ue_api/` — checks the Unreal Python names the worker uses:
+  `check_source` against the engine's source (`python -m
+  tools.ue_api.check_source`), `verify_in_unreal.py` inside a real
+  Unreal Editor as a PythonScript commandlet (no render, nothing
+  saved).
+- `manager_boot_smoke.sh`, `worker_boot_smoke.sh` — boot smokes of the
+  manager and worker Docker images (health, the first admin, the setup
+  routes answering 404 on the manager; the worker waiting for setup
+  when not enrolled).
+- `run-manual-test.sh`, `run-manual-stress-test.{sh,ps1}` — scripts that
+  submit a project and a set of jobs to a running manager for testing
+  by hand.
 - `build_blender_addon.py` — writes the Blender add-on zip
   (`blender_addon/sethlans`, the repo `LICENSE`, version from `VERSION`)
   with the build the manager serves: `python tools/build_blender_addon.py
@@ -150,6 +186,10 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   its whole process tree on stop (also from the watchdog), picks free
   loopback ports, and points every per-user and temp folder of a child
   into the scratch folder.
+- `_setup_smoke_answers.py` — the unattended step of `setup_smoke.py`:
+  `run_manager --hash-password`, an owner-only answers file, then
+  `run_manager --setup --answers <file>`, which must answer one JSON
+  line and leave a finished `sethlans.ini`.
 - `_setup_smoke_checks.py` — the checks of `setup_smoke.py` that need
   no running process (health, page, `sethlans.ini`, the
   `--setup-cards` answer, the leak scan). Each returns a list of

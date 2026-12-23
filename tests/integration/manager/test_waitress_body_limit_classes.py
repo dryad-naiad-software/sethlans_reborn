@@ -26,6 +26,7 @@ import threading
 import pytest
 import waitress
 
+from sethlans_manager import upload_auth
 from sethlans_manager.body_limits import RESULT_BODY_LIMIT
 from sethlans_manager.waitress_body_limits import limit_request_bodies
 from tests._body_limit_classes import use_body_limit_classes
@@ -36,6 +37,12 @@ CEILING = base.CEILING  # 2 MiB
 
 RESULT_PATHS = ['/api/jobs/7/shots-result/', '/api/jobs/7/piece-result/', '/api/sequence-submissions/']
 FILE_PATHS = ['/api/jobs/7/frames/', '/api/jobs/7/sound-result/']
+
+
+@pytest.fixture(autouse=True)
+def _any_sender(monkeypatch):
+    """These tests are about sizes: no credential check (``test_upload_auth.py``, #270)."""
+    monkeypatch.setattr(upload_auth, 'judge_headers', lambda path, headers: (None, None))
 
 
 @pytest.fixture

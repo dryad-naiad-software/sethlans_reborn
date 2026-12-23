@@ -32,7 +32,7 @@ is rendered again.
 """
 import logging
 
-from sethlans_worker_agent import config
+from sethlans_worker_agent import claim_generation, config
 from sethlans_worker_agent.blender_stop import (
     BLENDER_VERSION_MISSING, SCENE_CHANGED, WORKER_HARDWARE_CHANGED, WORKER_SHUTDOWN,
 )
@@ -66,7 +66,7 @@ def hand_back(job_id, reason) -> bool:
     try:
         response = api_handler._retry_request(
             'post', url, json={'reason': reason, 'worker_boot_id': boot_id.BOOT_ID},
-            headers=api_handler.get_auth_headers(), timeout=HAND_BACK_TIMEOUT,
+            headers={**api_handler.get_auth_headers(), **claim_generation.header(job_id)}, timeout=HAND_BACK_TIMEOUT,
         )
     except Exception as exc:  # noqa: BLE001 - the reconciliation is the backstop
         logger.warning("Could not hand job %s back (%s): %s; the manager will requeue it.", job_id, reason, exc)

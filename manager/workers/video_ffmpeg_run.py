@@ -44,7 +44,6 @@ STALL_SECONDS = 600
 STALL_MESSAGE = "FFmpeg made no progress for 10 minutes."
 # How often the watchdog looks at the clock.
 POLL_SECONDS = 5.0
-STDERR_KEEP = 2000
 # At most this much of ffmpeg's stderr is kept (the end of it); the rest is discarded.
 STDERR_TAIL_BYTES = 64 * 1024
 
@@ -221,6 +220,15 @@ def run_ffmpeg_output(cmd, subject, on_line=None, clock=time.monotonic, popen=su
         return code, _tail(err)
 
 
+def failure_text(subject, code, stderr):
+    """Log a failed run's stderr; return the text for the record.
+
+    stderr quotes the manager's paths, so it goes to the log only (UR-OW-7).
+    """
+    logger.error("FFmpeg failed for %s (exit %d): %s", subject, code, stderr)
+    return f"FFmpeg failed (exit {code}); see the manager log."
+
+
 def run_ffmpeg(cmd, subject):
     """
     Run ffmpeg and return (success, error_message) tuple.
@@ -233,6 +241,5 @@ def run_ffmpeg(cmd, subject):
     if code is None:
         return False, stderr
     if code != 0:
-        logger.error("FFmpeg failed for %s (exit %d): %s", subject, code, stderr)
-        return False, (stderr or 'Unknown ffmpeg error')[:STDERR_KEEP]
+        return False, failure_text(subject, code, stderr)
     return True, None

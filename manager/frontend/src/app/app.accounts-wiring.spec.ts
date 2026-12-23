@@ -10,7 +10,7 @@ describe('App routes and roles (UR-WEB-1, UR-WEB-4)', () => {
   const layout = routes.find(route => route.path === '' && route.children)!;
   const child = (path: string) => layout.children!.find(route => route.path === path)!;
 
-  for (const path of ['workers', 'workers/:uuid', 'settings']) {
+  for (const path of ['workers', 'workers/:uuid', 'settings', 'users']) {
     it(`UR-WEB-1: ${path} is behind adminGuard`, () => {
       expect(child(path).canActivate).toEqual([adminGuard]);
     });
@@ -21,6 +21,13 @@ describe('App routes and roles (UR-WEB-1, UR-WEB-4)', () => {
       expect(child(path).canActivate).toBeUndefined();
     });
   }
+
+  it('UR-WEB-3: the sign-up page is a top-level route outside the signed-in layout and its guards', () => {
+    const signup = routes.find(route => route.path === 'signup')!;
+    expect(signup.loadComponent).toBeDefined();
+    expect(signup.canActivate).toBeUndefined();
+    expect(layout.children!.some(route => route.path === 'signup')).toBe(false);
+  });
 
   it('UR-WEB-4: the layout runs the auth guard as canActivate and canActivateChild', () => {
     expect(layout.canActivate).toEqual([authGuard]);

@@ -151,12 +151,12 @@ def test_a_file_swapped_for_a_symlink_between_scan_and_open_is_refused(tmp_path,
 def test_a_source_changed_mid_read_is_refused(project, out, monkeypatch):
     real = source_io.stream_file
 
-    def touching(root_fs, relpath, expected, on_chunk):
+    def touching(root_fs, relpath, expected, on_chunk, root_id):
         def feed(chunk):
             on_chunk(chunk)
             if relpath == MAP:
                 os.utime(source_io.join(root_fs, relpath), ns=(expected[3] + 10**9, expected[3] + 10**9))
-        return real(root_fs, relpath, expected, feed)
+        return real(root_fs, relpath, expected, feed, root_id)
     monkeypatch.setattr(source_io, 'stream_file', touching)
     with pytest.raises(SourceChangedError, match='modification time'):
         package(project, out)
@@ -167,13 +167,13 @@ def test_a_source_growing_mid_read_is_refused(project, out, monkeypatch):
     real = source_io.stream_file
     monkeypatch.setattr(source_io, 'CHUNK', 64 * 1024)
 
-    def growing(root_fs, relpath, expected, on_chunk):
+    def growing(root_fs, relpath, expected, on_chunk, root_id):
         def feed(chunk):
             on_chunk(chunk)
             if relpath == MAP:
                 with open(source_io.join(root_fs, relpath), 'ab') as handle:
                     handle.write(b'more')
-        return real(root_fs, relpath, expected, feed)
+        return real(root_fs, relpath, expected, feed, root_id)
     monkeypatch.setattr(source_io, 'stream_file', growing)
     with pytest.raises(SourceChangedError):
         package(project, out)

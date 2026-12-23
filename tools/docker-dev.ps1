@@ -74,24 +74,24 @@ function Protect-DevAdminDir {
 }
 
 # Write a random 24-character password to $file unless it already holds one.
-function Ensure-DevPasswordFile([string]$file) {
+function Initialize-DevPasswordFile([string]$file) {
     if ((Test-Path $file) -and (Get-Item $file).Length -gt 0) { return }
     $bytes = [Security.Cryptography.RandomNumberGenerator]::GetBytes(18)
     [IO.File]::WriteAllText($file, [Convert]::ToBase64String($bytes))
 }
 
-function Ensure-DevPasswords {
+function Initialize-DevPassword {
     New-Item -ItemType Directory -Force -Path $DevAdminDir | Out-Null
     Protect-DevAdminDir
-    Ensure-DevPasswordFile $env:SETHLANS_DEV_ADMIN_PASSWORD_FILE
-    Ensure-DevPasswordFile $env:SETHLANS_DEV_WORKER_UI_PASSWORD_FILE
+    Initialize-DevPasswordFile $env:SETHLANS_DEV_ADMIN_PASSWORD_FILE
+    Initialize-DevPasswordFile $env:SETHLANS_DEV_WORKER_UI_PASSWORD_FILE
 }
 
 # The manager and worker images COPY a pre-fetched Caddy binary from
 # .tmp/caddy/linux-<arch>/ in the build context (same as CI).
 $CaddyDir = Join-Path $ProjectRoot ".tmp" "caddy"
 
-function Ensure-CaddyBinaries {
+function Initialize-CaddyBinaries {
     $amd64 = Join-Path $CaddyDir "linux-amd64" "caddy"
     $arm64 = Join-Path $CaddyDir "linux-arm64" "caddy"
     if ((Test-Path $amd64) -and (Test-Path $arm64)) { return }
@@ -122,8 +122,8 @@ $composeFlags = @("-f", $ComposeBase, "-f", $ComposeDev, "--project-directory", 
 
 switch ($Command) {
     "up" {
-        Ensure-CaddyBinaries
-        Ensure-DevPasswords
+        Initialize-CaddyBinaries
+        Initialize-DevPassword
         Write-Host "--- Dev admin: $env:SETHLANS_ADMIN_USERNAME, password in $env:SETHLANS_DEV_ADMIN_PASSWORD_FILE ---"
         Write-Host "--- Dev worker page password in $env:SETHLANS_DEV_WORKER_UI_PASSWORD_FILE ---"
         docker compose @composeFlags up --build @ExtraArgs

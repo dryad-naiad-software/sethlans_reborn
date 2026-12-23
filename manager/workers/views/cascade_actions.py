@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Cascade pause / unpause / requeue actions for parent viewsets.
+Cascade pause / unpause / requeue / retry-assembly actions for parent viewsets.
 
 Shared by ``TiledJobViewSet`` and ``AnimationViewSet``: each action
 applies to every child ``Job`` of the parent.  The viewset names the
@@ -14,12 +14,15 @@ bypasses ``post_save``, so the parent must be refreshed explicitly).
 import logging
 
 from django.db import transaction
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ..constants import UnrealKind
 from ..models import Job, JobStatus
 from ..permissions import IsAdmin
+from ..services.assembly_recovery import RetryRefused
 from ..services.job_retry import clear_failures
 from ..services.id_slices import id_slices
 from ..services.requeue_files import clear_files_of
@@ -36,13 +39,39 @@ class CascadeChildActionsMixin:
 
     def get_permissions(self):
         """Edits stay admin-only (UR-DO-1); the rest, the priority action too (UR-DO-3), follows ``permission_classes``."""
-        if self.action in ('update', 'partial_update'):
+        if self.action in ('update', 'partial_update', 'retry_assembly'):
             return [IsAdmin()]
         return super().get_permissions()
 
     def cascade_dispatch(self, parent_pk):
         """Refresh the parent after a cascade requeue (override)."""
         raise NotImplementedError
+
+    def retry_assembly_of(self, parent_pk):
+        """Run the parent's failed assembly again; returns how many (override)."""
+        raise NotImplementedError
+
+    @extend_schema(
+        tags=['Management UI'], request=None,
+        responses={200: inline_serializer('RetryAssemblyResponse', {'retrying': serializers.IntegerField()}),
+                   409: inline_serializer('RetryAssemblyRefused', {'error': serializers.CharField()})},
+    )
+    @action(detail=True, methods=['post'], url_path='retry-assembly')
+    def retry_assembly(self, request, pk=None):
+        """Admin only: assemble the tiles again after a failed assembly.
+
+        Returns:
+            200 ``{"retrying": n}``, the number of assemblies run again, once
+            the runs have finished (read the object again for the result);
+            409 when no assembly failed or a tile is missing.
+        """
+        parent = self.get_object()
+        try:
+            count = self.retry_assembly_of(parent.pk)
+        except RetryRefused as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_409_CONFLICT)
+        self._log_cascade('retried the assembly of', count, parent)
+        return Response({"retrying": count})
 
     def _children(self, parent):
         return Job.objects.filter(**{self.cascade_child_field: parent})

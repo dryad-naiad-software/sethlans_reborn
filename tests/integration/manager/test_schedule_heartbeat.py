@@ -208,6 +208,33 @@ class TestScheduleNonDictRejection:
 
 
 @pytest.mark.django_db
+class TestScheduleValueBounds:
+    """#222: oversized or nested values are not stored; the heartbeat still answers."""
+
+    @pytest.mark.parametrize('schedule', [
+        {'days': ['mon'] * 1000},
+        {'timezone': 'x' * 5000},
+        {'days': [['mon']]},
+        {'start': {'hour': 18}},
+        {'enabled': [True]},
+    ], ids=['long-days', 'long-string', 'nested-days', 'dict-value', 'list-value'])
+    def test_unbounded_value_ignored(self, worker_with_token, schedule):
+        worker, client = worker_with_token
+        worker.schedule_config = {'enabled': True}
+        worker.save(update_fields=['schedule_config'])
+
+        resp = client.post(
+            HEARTBEAT_URL,
+            data=_heartbeat_payload(worker.hostname, schedule=schedule),
+            format='json',
+        )
+
+        assert resp.status_code == 200
+        worker.refresh_from_db()
+        assert worker.schedule_config == {'enabled': True}
+
+
+@pytest.mark.django_db
 class TestScheduleInSerializerOutput:
     """Worker serializer output includes schedule_config."""
 

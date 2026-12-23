@@ -93,7 +93,7 @@ def _discard(name, identity=None):
 def record(key, boot, stored, identity=None):
     """Step 3; returns whether the item became DONE.  ``identity``: the moved file's ``(st_ino, st_dev)``."""
     submission_id, index, item = key
-    with transaction.atomic():
+    with transaction.atomic(durable=True):
         if lock_parent(SequenceSubmission, submission_id) is None:
             transaction.on_commit(lambda: _discard(stored, identity), robust=True)
             return False
@@ -110,7 +110,7 @@ def record(key, boot, stored, identity=None):
 def fail_if_ours(key, boot, message):
     """Step 4: ASSEMBLING under ``boot`` -> ERROR with ``message``; returns whether it changed."""
     submission_id, index, item = key
-    with transaction.atomic():
+    with transaction.atomic(durable=True):
         if lock_parent(SequenceSubmission, submission_id) is None:
             return False
         return bool(_rows(submission_id, index).filter(

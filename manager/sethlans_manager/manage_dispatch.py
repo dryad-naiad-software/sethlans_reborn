@@ -32,6 +32,8 @@ from __future__ import annotations
 import sys
 from typing import Iterable
 
+from shared.start_failure import report
+
 # Subcommands ``--manage`` may run against the frozen manager binary.
 # ``changepassword`` reads the new password with getpass, never from argv.
 # Never add one that takes a password, token or API key on argv: argv
@@ -58,9 +60,7 @@ def setup_django_for_management() -> None:
         try:
             django.setup()
         except Exception as exc:
-            print(
-                f"\n[ERROR] Django setup failed: {exc}", file=sys.stderr,
-            )
+            report(f"Django setup failed: {exc}")
             sys.exit(1)
 
         # _cfg() reads from Django settings and registers handlers tied to

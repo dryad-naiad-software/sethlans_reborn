@@ -30,8 +30,9 @@ Orchestrates the per-spec Tech §220-230 sequence:
        ->  failed("verify_runs_failed") on subprocess error
        ->  failed("verify_runs_timed_out") when every attempt only
            timed out (issue #411)
-    7. os.replace('<final_dir>.partial', '<final_dir>')
-    8. Delete '<final_dir>.tmp'
+    7. Move '<final_dir>.tmp' into the .partial dir (kept for the
+       check at each start, see ``pinned_archive``; issue #611)
+    8. os.replace('<final_dir>.partial', '<final_dir>')
     9. Remove any back-off marker; return ready(source="bundled", ...)
 
 On every failure path, both ``<final_dir>.tmp`` and
@@ -62,6 +63,7 @@ from .extract import (
     ExtractionFailedError, ExtractionUnsafeError, extract_archive,
 )
 from .locate import get_ffmpeg_binary
+from .pinned_archive import archive_name
 from .verify import VERIFY_TIMED_OUT_ERROR, VerifyTimedOutError, verify_runs
 
 logger = logging.getLogger(__name__)
@@ -226,10 +228,11 @@ def _extract_and_verify(
 
 
 def _promote_atomic(
-    tmp_archive: Path, partial_dir: Path, final_dir: Path,
+    tmp_archive: Path, partial_dir: Path, final_dir: Path, url: str,
 ) -> Optional[str]:
     """Atomic promote .partial -> final.  Returns failure code or None."""
     try:
+        os.replace(str(tmp_archive), str(partial_dir / archive_name(url)))
         if final_dir.exists():
             cleanup_paths(final_dir)
         os.replace(str(partial_dir), str(final_dir))
@@ -240,7 +243,6 @@ def _promote_atomic(
         )
         cleanup_paths(tmp_archive, partial_dir)
         return "extraction_failed"
-    cleanup_paths(tmp_archive)
     return None
 
 
@@ -281,7 +283,7 @@ def download_and_install_bundled(install_dir: Path) -> Status:
     if err:
         return _failed(err)
 
-    err = _promote_atomic(tmp_archive, partial_dir, final_dir)
+    err = _promote_atomic(tmp_archive, partial_dir, final_dir, url)
     if err:
         return _failed(err)
 

@@ -31,6 +31,7 @@ from rest_framework.test import APIClient
 
 from workers.models import Job, ManagerSettings, UnrealMeasurement
 
+from .claim_client import CLAIM_META
 from .machine_test_helpers import render_job
 from .machine_verdict_helpers import NEW_DRIVER
 from .memory_report_helpers import keyed_record, post_report, report_body, stored_report
@@ -77,6 +78,7 @@ def _as(token, post, job, body):
     def call():
         client = APIClient()
         client.credentials(HTTP_AUTHORIZATION=f'Token {token}')
+        client.defaults[CLAIM_META] = '1'
         resp = post(client, job.pk, body)
         return resp.status_code, resp.data
     return call
@@ -91,7 +93,7 @@ def test_pilot_result_and_memory_report_of_one_pair_at_once(admin_client, worker
     [pilot] = pilots(asset)
     job = render_job(asset, name='RaceRender', render_settings=settings(sequence=OTHER_SEQUENCE))
     record = keyed_record(asset, job.unreal_target_sha256, worker)
-    Job.objects.filter(pk__in=[pilot.pk, job.pk]).update(status='RENDERING', assigned_worker=worker)
+    Job.objects.filter(pk__in=[pilot.pk, job.pk]).update(status='RENDERING', assigned_worker=worker, claim_generation=1)
     token = Token.objects.get(user=worker.user).key
     answers = _run_together(
         _as(token, post_result, pilot, pilot_body(driver_version=NEW_DRIVER)),

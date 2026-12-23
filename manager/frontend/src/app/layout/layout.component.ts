@@ -64,6 +64,10 @@ import { AuthService } from '../core/services/auth.service';
                 <mat-icon matListItemIcon>computer</mat-icon>
                 <span matListItemTitle>Workers</span>
               </a>
+              <a mat-list-item routerLink="/users" routerLinkActive="active">
+                <mat-icon matListItemIcon>group</mat-icon>
+                <span matListItemTitle>Users</span>
+              </a>
             }
             <a mat-list-item routerLink="/plugins" routerLinkActive="active">
               <mat-icon matListItemIcon>extension</mat-icon>

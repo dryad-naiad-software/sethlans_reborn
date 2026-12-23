@@ -112,6 +112,7 @@ class TestRobustness:
         cls.worker_proc = start_worker(cls.worker_env)
         cls.seeded_worker_id = accept_seeded_worker(
             cls.session, cls.base_url, cls.worker_data_dir, cls.worker_env, cls.db_path,
+            worker_proc=cls.worker_proc,
         )["id"]
 
         # Create project and upload asset.

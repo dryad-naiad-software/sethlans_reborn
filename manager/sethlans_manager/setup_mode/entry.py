@@ -27,6 +27,7 @@ from typing import Optional
 from django.views.decorators.debug import sensitive_variables
 
 from shared.frozen_paths import is_frozen
+from shared.start_failure import report
 
 from sethlans_manager.setup_mode import result_line
 
@@ -43,7 +44,7 @@ DEFAULT_SETUP_PORT = 8080
 
 
 def _fail(message: str) -> int:
-    print(f"[ERROR] {message}", file=sys.stderr)
+    report(message)
     return EXIT_USAGE
 
 

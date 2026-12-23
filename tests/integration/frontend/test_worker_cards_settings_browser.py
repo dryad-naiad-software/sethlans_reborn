@@ -12,6 +12,8 @@ choices and alerts are written there the way ``cards.store`` saves them. Only
 the OS card probe and the cached Blender list are fake.
 """
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -29,6 +31,7 @@ NONE_USABLE_TEXT = ("None of the ticked graphics cards can be used (missing, cha
                     "check them). This worker takes no GPU jobs until one can.")
 STALE_TEXT = "The card choice was changed meanwhile (on this page or from the manager). Reload the page."
 HELD_LABEL = 'held until its alert is dismissed'
+BAD_CLASS = re.compile(r'(^|\s)gc-bad(\s|$)')
 XSS_DETAIL = '<img src=x onerror="window.__xss=2">'
 LOST_RECORD = {'key': 'pci:0000:51:00.0', 'vendor_id': 0x1002, 'device_id': 0x73bf, 'revision_id': None,
                'name': 'AMD Radeon RX 6800'}
@@ -59,8 +62,8 @@ def _tick(page, *indexes):
         ui.card_box(page, 'gc-items', index).check()
 
 
-def _row_text(page, index):
-    return page.locator('#gc-items label').nth(index).inner_text()
+def _row(page, index):
+    return page.locator('#gc-items label').nth(index)
 
 
 def _wait_result(page, start):
@@ -68,42 +71,45 @@ def _wait_result(page, start):
 
 
 def test_settings_save_with_bearer_password_writes_config_json(page, worker_ui):
+    """A save with the page password writes the choice (#341)."""
     base_url, data_dir = worker_ui
     errors = _open_settings(page, base_url, ui.PASSWORD)
     posts = ui.record_posts(page, CONTROL_CARDS)
     # Nothing saved yet, so every card is new (FR-CK-4); the notices go away with the save.
     notices = page.locator('#gc-notice-list li')
-    assert notices.count() == len(ui.CARDS)
-    assert notices.first.inner_text() == f'New card found: {ui.CARDS[HIP_1][1]}'
+    expect(notices).to_have_count(len(ui.CARDS))
+    expect(notices.first).to_have_text(f'New card found: {ui.CARDS[HIP_1][1]}')
     page.select_option('#gc-method', 'gpu')
-    assert page.is_disabled('#gc-save')
+    expect(page.locator('#gc-save')).to_be_disabled()
     _tick(page, HIP_1, HIP_2)
-    assert page.locator('#gc-combine-row').is_visible()
+    expect(page.locator('#gc-combine-row')).to_be_visible()
     page.check('#gc-combine')
     page.click('#gc-save')
     _wait_result(page, 'Saved')
-    assert page.inner_text('#gc-result') == SAVED_TEXT
+    expect(page.locator('#gc-result')).to_have_text(SAVED_TEXT)
     assert posts[0][1] == f'Bearer {ui.PASSWORD}'
     compute = ui.compute_section(data_dir)
     assert (compute['method'], compute['gpu_mode'], compute['revision']) == ('gpu', 'combined', 1)
     assert ui.ticked_keys(compute) == [ui.key_of(HIP_1), ui.key_of(HIP_2)]
     # The page reloads the saved choice; a second save goes on from the new revision.
     page.wait_for_function("document.getElementById('gc-save').disabled === false")
-    assert ui.card_box(page, 'gc-items', HIP_1).is_checked() and page.is_checked('#gc-combine')
+    expect(ui.card_box(page, 'gc-items', HIP_1)).to_be_checked()
+    expect(page.locator('#gc-combine')).to_be_checked()
     # #498: the page is still reloading the saved choice, so wait for the notices to hide.
     expect(page.locator('#gc-notices')).to_be_hidden()
     assert errors == []
 
 
 def test_settings_cpu_shows_cards_and_saves_the_ticks(page, worker_ui):
-    """C-23 on the settings page."""
+    """C-23 on the settings page. #341."""
     base_url, data_dir = worker_ui
     errors = _open_settings(page, base_url, ui.PASSWORD)
-    assert page.input_value('#gc-method') == 'cpu'
-    assert page.locator('#gc-list').is_visible() and page.inner_text('#gc-help') == ui.SETTINGS_HELP_TEXT
-    assert page.is_enabled('#gc-save')
+    expect(page.locator('#gc-method')).to_have_value('cpu')
+    expect(page.locator('#gc-list')).to_be_visible()
+    expect(page.locator('#gc-help')).to_have_text(ui.SETTINGS_HELP_TEXT)
+    expect(page.locator('#gc-save')).to_be_enabled()
     _tick(page, NO_FAMILY, XSS_CARD)
-    assert not page.locator('#gc-combine-row').is_visible()
+    expect(page.locator('#gc-combine-row')).to_be_hidden()
     page.click('#gc-save')
     _wait_result(page, 'Saved')
     compute = ui.compute_section(data_dir)
@@ -124,19 +130,22 @@ def test_settings_wrong_password_saves_nothing(page, worker_ui):
 
 
 def test_settings_card_and_alert_texts_with_markup_are_shown_as_text(page, worker_ui):
+    """Markup in card and alert texts stays text (#341)."""
     base_url, data_dir = worker_ui
     ui.seed_choice(data_dir, alerts=[ui.alert_record(ui.key_of(XSS_CARD), ui.XSS_NAME, detail=XSS_DETAIL)],
                    method='cpu')
     errors = _open_settings(page, base_url, ui.PASSWORD)
-    assert ui.XSS_NAME in _row_text(page, XSS_CARD)
-    alert_text = page.locator('#gc-alert-list li').first.inner_text()
-    assert ui.XSS_NAME in alert_text and XSS_DETAIL in alert_text
+    expect(_row(page, XSS_CARD)).to_contain_text(ui.XSS_NAME)
+    alert_row = page.locator('#gc-alert-list li').first
+    expect(alert_row).to_contain_text(ui.XSS_NAME)
+    expect(alert_row).to_contain_text(XSS_DETAIL)
     assert page.locator('#gc-items img').count() == 0 and page.locator('#gc-alerts img').count() == 0
     assert page.evaluate('window.__xss') is None
     assert errors == []
 
 
 def test_settings_open_alert_is_shown_and_dismiss_removes_it(page, worker_ui):
+    """An open alert shows until dismissed (#341)."""
     base_url, data_dir = worker_ui
     name = ui.CARDS[HIP_1][1]
     alert = ui.alert_record(ui.key_of(HIP_1), name, kind='card_changed', detail='was RX 7900 XT, now RX 7800 XT')
@@ -145,38 +154,41 @@ def test_settings_open_alert_is_shown_and_dismiss_removes_it(page, worker_ui):
     errors = _open_settings(page, base_url, ui.PASSWORD)
     posts = ui.record_posts(page, DISMISS)
     rows = page.locator('#gc-alert-list li')
-    assert rows.count() == 1
+    expect(rows).to_have_count(1)
     raised = page.evaluate(f"new Date({alert['raised_at']!r}).toLocaleString()")
-    text = rows.first.inner_text()
-    assert name in text and alert['detail'] in text and f'raised {raised}' in text
+    for part in (name, alert['detail'], f'raised {raised}'):
+        expect(rows.first).to_contain_text(part)
     # The held card stays ticked and is marked; no ticked card can be used, so the problem line shows.
-    assert ui.card_box(page, 'gc-items', HIP_1).is_checked() and HELD_LABEL in _row_text(page, HIP_1)
-    assert page.locator('#gc-items label').nth(HIP_1).evaluate("el => el.classList.contains('gc-bad')")
-    assert page.inner_text('#gc-problem') == NONE_USABLE_TEXT
+    expect(ui.card_box(page, 'gc-items', HIP_1)).to_be_checked()
+    expect(_row(page, HIP_1)).to_contain_text(HELD_LABEL)
+    expect(_row(page, HIP_1)).to_have_class(BAD_CLASS)
+    expect(page.locator('#gc-problem')).to_have_text(NONE_USABLE_TEXT)
     page.click('#gc-alert-list button')
     _wait_result(page, 'Dismissed')
-    assert page.inner_text('#gc-result') == DISMISSED_TEXT
+    expect(page.locator('#gc-result')).to_have_text(DISMISSED_TEXT)
     page.wait_for_selector('#gc-alerts', state='hidden')
     assert page.evaluate('window.__disabledAtPost') is True
     assert posts == [({'alert_id': alert['id']}, f'Bearer {ui.PASSWORD}')]
     assert ui.compute_section(data_dir)['alerts'] == []
-    assert HELD_LABEL not in _row_text(page, HIP_1) and not page.locator('#gc-problem').is_visible()
-    assert ui.card_box(page, 'gc-items', HIP_1).is_checked()
+    expect(_row(page, HIP_1)).not_to_contain_text(HELD_LABEL)
+    expect(page.locator('#gc-problem')).to_be_hidden()
+    expect(ui.card_box(page, 'gc-items', HIP_1)).to_be_checked()
     assert errors == []
 
 
 def test_settings_lost_ticked_card_is_listed_but_never_sent(page, worker_ui):
+    """A lost ticked card is listed and never sent (#341)."""
     base_url, data_dir = worker_ui
     ui.seed_choice(data_dir, [LOST_RECORD, ui.record_of(CUDA_1)])
     errors = _open_settings(page, base_url, ui.PASSWORD)
     posts = ui.record_posts(page, CONTROL_CARDS)
     missing = page.locator('#gc-missing .gc-opt')
-    assert missing.count() == 1
-    text = missing.first.inner_text()
-    assert 'Ticked' in text and f"{LOST_RECORD['name']} (PCI 51:00.0)" in text and 'missing' in text
+    expect(missing).to_have_count(1)
+    for part in ('Ticked', f"{LOST_RECORD['name']} (PCI 51:00.0)", 'missing'):
+        expect(missing.first).to_contain_text(part)
     assert page.locator('#gc-missing input').count() == 0
-    assert missing.first.evaluate("el => el.classList.contains('gc-bad')")
-    assert ui.card_box(page, 'gc-items', CUDA_1).is_checked()
+    expect(missing.first).to_have_class(BAD_CLASS)
+    expect(ui.card_box(page, 'gc-items', CUDA_1)).to_be_checked()
     page.click('#gc-save')
     _wait_result(page, 'Saved')
     sent = posts[0][0]
@@ -187,37 +199,42 @@ def test_settings_lost_ticked_card_is_listed_but_never_sent(page, worker_ui):
 
 
 def test_settings_shows_screen_marks_and_one_warning_per_ticked_screen_card(page, worker_ui, monkeypatch):
-    """FR-CS-4 / FR-CS-3: marks next to each card; the ticked-card warning is listed once; no tick changes."""
+    """FR-CS-4 / FR-CS-3: marks next to each card; the ticked-card warning is listed once; no tick changes.
+    #341."""
     base_url, data_dir = worker_ui
     ui.set_screen_marks(monkeypatch)
     ui.seed_choice(data_dir, [ui.record_of(HIP_1), ui.record_of(HIP_2)])
     errors = _open_settings(page, base_url, ui.PASSWORD)
     for index, shown in ui.SHOWN_MARKS.items():
-        assert ui.row_marks(page, 'gc-items', 'gc-screen', index) == shown
-    warnings = page.locator('#gc-warnings li').all_inner_texts()
+        expect(ui.row_marks(page, 'gc-items', 'gc-screen', index)).to_have_text(shown)
+    warnings = page.locator('#gc-warnings li')
     for index, main in ((HIP_1, True), (HIP_2, False)):
         text = ui.screen_warning(index, main)
-        assert warnings.count(text) == 1
-        assert text not in page.inner_text('#gc-items')
+        expect(warnings.filter(has_text=re.compile(f'^{re.escape(text)}$'))).to_have_count(1)
+        expect(page.locator('#gc-items')).not_to_contain_text(text)
     # The AMD cards are ticked; the other brands' boxes are disabled (FR-PC-BR-4).
     ticked = [i in (HIP_1, HIP_2) for i in range(len(ui.CARDS))]
-    assert ui.boxes_state(page, 'gc-items') == [[t, t] for t in ticked]
+    ui.expect_boxes(page, 'gc-items', [(t, t) for t in ticked])
     assert errors == []
 
 
 def test_settings_says_when_the_new_card_list_waits(page, worker_ui, monkeypatch):
+    """A waiting card list rebuild is said on the page (#341)."""
     base_url, _data_dir = worker_ui
     monkeypatch.setattr(rebuild, 'rebuild_waiting', lambda: True)
     errors = _open_settings(page, base_url, ui.PASSWORD)
-    assert page.locator('#gc-rebuild').is_visible() and page.inner_text('#gc-rebuild') == REBUILD_TEXT
+    expect(page.locator('#gc-rebuild')).to_be_visible()
+    expect(page.locator('#gc-rebuild')).to_have_text(REBUILD_TEXT)
     assert errors == []
 
 
 def test_settings_slow_poll_refreshes_alerts_but_keeps_unsaved_choices(page, worker_ui, monkeypatch):
+    """The slow poll keeps unsaved choices (#341)."""
     base_url, data_dir = worker_ui
     page.clock.install()
     errors = _open_settings(page, base_url, ui.PASSWORD)
-    assert not page.locator('#gc-alerts').is_visible() and not page.locator('#gc-rebuild').is_visible()
+    expect(page.locator('#gc-alerts')).to_be_hidden()
+    expect(page.locator('#gc-rebuild')).to_be_hidden()
     page.select_option('#gc-method', 'gpu')
     _tick(page, HIP_1)
     # Meanwhile the saved choice moves on (as from the manager), an alert opens and a rebuild waits.
@@ -226,7 +243,8 @@ def test_settings_slow_poll_refreshes_alerts_but_keeps_unsaved_choices(page, wor
     monkeypatch.setattr(rebuild, 'rebuild_waiting', lambda: True)
     page.clock.fast_forward(16_000)
     page.wait_for_selector('#gc-alerts', state='visible')
-    assert page.locator('#gc-rebuild').is_visible()
+    expect(page.locator('#gc-rebuild')).to_be_visible()
+    # One-shot on purpose: the unsaved choices must be untouched now, not eventually.
     assert page.input_value('#gc-method') == 'gpu'
     assert ui.card_box(page, 'gc-items', HIP_1).is_checked()
     assert not ui.card_box(page, 'gc-items', CUDA_1).is_checked()
@@ -234,6 +252,7 @@ def test_settings_slow_poll_refreshes_alerts_but_keeps_unsaved_choices(page, wor
     posts = ui.record_posts(page, CONTROL_CARDS)
     page.click('#gc-save')
     _wait_result(page, 'The card choice')
-    assert page.inner_text('#gc-result') == STALE_TEXT and posts[0][0]['revision'] == 0
+    expect(page.locator('#gc-result')).to_have_text(STALE_TEXT)
+    assert posts[0][0]['revision'] == 0
     assert ui.compute_section(data_dir)['revision'] == 4
     assert errors == []
