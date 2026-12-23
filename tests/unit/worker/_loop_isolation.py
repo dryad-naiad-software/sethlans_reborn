@@ -63,3 +63,10 @@ def _reset_api_auth_state():
 def free_page_port(mocker):
     """#610: the worker's start binds no real port to see whether its page's is free."""
     mocker.patch('shared.port_wait.is_free_on_loopback', return_value=True)
+
+
+@pytest.fixture(autouse=True)
+def no_child_guard(monkeypatch):
+    """#640: on a Mac, no test starts a real guard process; the guard's own tests turn it on."""
+    from sethlans_worker_agent import child_guard
+    monkeypatch.setattr(child_guard, 'PLATFORM', 'no-guard')
