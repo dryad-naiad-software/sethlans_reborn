@@ -13,7 +13,7 @@ the fake OS card list is joined with the cached Blender list by
 ``compute_capacity_profile`` builds the slots. Only the OS probe, the
 Blender detection cache, the saved file and the CPU count are faked.
 
-``FakeBlender`` replaces ``subprocess.Popen`` inside ``blender_run``.
+``FakeBlender`` replaces ``subprocess.Popen`` inside ``blender_process``.
 It runs the generated render script against the fake ``bpy`` of
 ``tests/unit/worker/_fake_bpy.py`` and records which device entries the
 script switched on, then writes the output file and exits 0.
@@ -28,7 +28,7 @@ import sys
 import threading
 from types import ModuleType, SimpleNamespace
 
-from sethlans_worker_agent import api_handler, blender_run, config
+from sethlans_worker_agent import api_handler, blender_process, config
 from sethlans_worker_agent import config_compute, job_processor
 from sethlans_worker_agent.cards import inventory, os_probe, startup_log
 from sethlans_worker_agent.cards.os_probe import OsCard
@@ -113,7 +113,7 @@ class _FakeProcess:
 
 
 class FakeBlender:
-    """Stands in for ``subprocess.Popen`` in ``blender_run``.
+    """Stands in for ``subprocess.Popen`` in ``blender_process``.
 
     ``runs`` maps job id to ``{'command', 'enabled', 'device', 'compute_type'}``
     where ``enabled`` lists the ``(type, id)`` entries left switched on.
@@ -177,9 +177,9 @@ def install_render_path(mocker, monkeypatch, tmp_path, overlap=0):
     mocker.patch.object(tool_manager_instance, 'release_version')
     blender = FakeBlender(monkeypatch, overlap=overlap)
     popen = mocker.Mock(side_effect=blender.popen)
-    # Only blender_run's view of subprocess changes; other code keeps the real Popen.
+    # Only blender_process's view of subprocess changes; other code keeps the real Popen.
     fake_subprocess = SimpleNamespace(Popen=popen, PIPE=subprocess.PIPE, TimeoutExpired=subprocess.TimeoutExpired)
-    mocker.patch.object(blender_run, 'subprocess', fake_subprocess)
+    mocker.patch.object(blender_process, 'subprocess', fake_subprocess)
     api = {
         'poll': mocker.patch.object(api_handler, 'poll_for_available_jobs', return_value=[]),
         'claim': mocker.patch.object(api_handler, 'claim_job', return_value=True),

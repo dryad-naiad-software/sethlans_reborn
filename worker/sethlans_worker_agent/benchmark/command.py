@@ -19,7 +19,7 @@ from typing import List, Optional, Tuple
 
 import psutil
 
-from sethlans_worker_agent import blender_failure, blender_stop, config, env_cleanup
+from sethlans_worker_agent import blender_failure, blender_process, blender_stop, config, env_cleanup
 from sethlans_worker_agent.benchmark import BENCHMARK_TIMEOUT_SECONDS, CPU_KEY, CPU_SAMPLES, GPU_SAMPLES
 from sethlans_worker_agent.blender_run import _stream_reader
 from sethlans_worker_agent.blender_yield import terminate_process_tree
@@ -79,7 +79,7 @@ def _wait(process, stop: threading.Event) -> Tuple[int, Optional[str]]:
 
 def run_blender(command: List[str], cwd: str, stop: threading.Event) -> Tuple[int, str, str, Optional[str]]:
     """Run Blender in its own process group; returns (exit code, stdout, stderr, stop reason)."""
-    process = subprocess.Popen(
+    process = blender_process.popen(
         command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding='utf-8', errors='surrogateescape',
         cwd=cwd, env=env_cleanup.clean_env_for_blender(str(config.BENCHMARK_BLEND_FILE_PATH)),
         **blender_stop.popen_group_kwargs())

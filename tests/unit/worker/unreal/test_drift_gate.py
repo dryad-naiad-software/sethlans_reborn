@@ -22,7 +22,7 @@ def _drift_spawn_spy(mocker, monkeypatch, tmp_path):
     exe.write_text('')
     monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', str(exe))
     return mocker.patch(
-        'sethlans_worker_agent.capacity.drift.subprocess.run',
+        'sethlans_worker_agent.capacity.drift.blender_process.run',
         side_effect=AssertionError('drift subprocess must not run'),
     )
 

@@ -37,7 +37,7 @@ def find(mocker):
 
 @pytest.fixture
 def run(mocker):
-    return mocker.patch('sethlans_worker_agent.hardware_detection.subprocess.run')
+    return mocker.patch('sethlans_worker_agent.hardware_detection.blender_process.run')
 
 
 def _output(mocker, devices=RAW):

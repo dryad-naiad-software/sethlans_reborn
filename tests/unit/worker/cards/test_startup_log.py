@@ -29,7 +29,7 @@ def no_blender_start(mocker):
     return [
         mocker.patch.object(hardware_detection, 'get_gpu_device_details'),
         mocker.patch.object(hardware_detection, '_fill_gpu_details_cache'),
-        mocker.patch.object(hardware_detection.subprocess, 'run'),
+        mocker.patch.object(hardware_detection.blender_process, 'run'),
     ]
 
 
