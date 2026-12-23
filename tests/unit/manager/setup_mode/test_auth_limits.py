@@ -185,6 +185,13 @@ class TestSetupAuthAttempt:
         assert guard.attempt(TOKEN, LAN_ADDRESS) == auth.LIMITED
         assert guard.attempt(TOKEN, "127.0.0.1") == auth.OK
 
+    def test_one_ipv6_64_shares_the_budget(self, guard):
+        """#591: ten wrong tokens from one /64 limit the whole /64, not another one."""
+        for index in range(10):
+            guard.attempt("wrong", f"2001:db8:0:1::{index:x}")
+        assert guard.attempt(TOKEN, "2001:db8:0:1::ff") == auth.LIMITED
+        assert guard.attempt(TOKEN, "2001:db8:0:2::1") == auth.OK
+
     def test_non_ascii_attempt_does_not_raise(self, guard):
         assert guard.attempt("tøken\udcff", "c") == auth.BAD
 
