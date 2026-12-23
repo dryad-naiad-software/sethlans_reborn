@@ -11,6 +11,7 @@ import socket
 import pytest
 
 from shared.port_probe import port_is_free
+from tests.unit.shared._port_report import port_report
 
 
 def _ipv6_loopback_available() -> bool:
@@ -39,7 +40,7 @@ def test_a_loopback_listener_makes_the_any_address_busy(family, address):
         port = listener.getsockname()[1]
         assert port_is_free("0.0.0.0", port) is False
         assert port_is_free(address, port) is False
-    assert port_is_free("0.0.0.0", port) is True
+    assert port_is_free("0.0.0.0", port) is True, port_report(port)
 
 
 @pytest.mark.skipif(os.name == "nt",
@@ -57,7 +58,7 @@ def test_time_wait_does_not_make_the_port_busy():
         server_side.close()  # server closes first: TIME_WAIT on the server side
         client.close()
         assert port_is_free("0.0.0.0", port) is False  # still listening
-    assert port_is_free("0.0.0.0", port) is True
+    assert port_is_free("0.0.0.0", port) is True, port_report(port)
     assert port_is_free("127.0.0.1", port) is True
 
 
