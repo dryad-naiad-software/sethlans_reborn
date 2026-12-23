@@ -47,6 +47,7 @@ import math
 import re
 import statistics
 
+from .. import finite_json
 from .shots_result import MAX_SHOTS as MAX_SHOT_INDEX
 
 RUN_SHOTS_KEY = 'unreal.piece_shots'
@@ -173,16 +174,12 @@ def check_offset(data, rate):
     return data
 
 
-def _no_constant(name):
-    raise ValueError(name)
-
-
 def parse_offset_text(text, rate):
-    """The ``offset`` form field (JSON text, at most 16 KiB, no NaN or Infinity) checked by :func:`check_offset`."""
+    """The ``offset`` form field (JSON text, at most 16 KiB, read by ``finite_json``) checked by :func:`check_offset`."""
     if not isinstance(text, str) or len(text.encode('utf-8', 'surrogatepass')) > OFFSET_MAX_BYTES:
         raise SoundResultError('offset', "offset must be JSON text of at most 16 KiB.")
     try:
-        data = json.loads(text, parse_constant=_no_constant)
+        data = finite_json.loads(text)
     except ValueError:
         raise SoundResultError('offset', "offset is not valid JSON.") from None
     return check_offset(data, rate)

@@ -18,8 +18,9 @@ from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.decorators import action
-from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
+
+from sethlans_manager.parsers import FiniteJSONParser
 
 from ..models import BenchmarkStatus
 from ..permissions import IsWorker
@@ -90,7 +91,7 @@ class WorkerBenchmarkActionsMixin:
     )
     @action(
         detail=False, methods=['post'], url_path='benchmark',
-        permission_classes=[IsWorker], parser_classes=[JSONParser],
+        permission_classes=[IsWorker], parser_classes=[FiniteJSONParser],
     )
     def benchmark(self, request):
         """Store the caller's benchmark result of one device (BM-9)."""

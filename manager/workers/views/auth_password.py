@@ -8,10 +8,10 @@ from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
 from rest_framework.exceptions import ValidationError
-from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
 
 from sethlans_manager.password_rules import password_problems
+from sethlans_manager.parsers import FiniteJSONParser
 
 from ..permissions import IsPerson
 from ..refusals import Refusal
@@ -36,7 +36,7 @@ SAME_TEXT = "The new password must differ from the current one."
 @api_view(['POST'])
 @authentication_classes([BrowserSessionAuthentication])
 @permission_classes([IsPerson])
-@parser_classes([JSONParser])
+@parser_classes([FiniteJSONParser])
 def own_password_view(request):
     """Check the new password, count the attempt, verify and hash outside the lock, then write (UR-SI-4)."""
     body = OwnPasswordRequest(data=request.data)

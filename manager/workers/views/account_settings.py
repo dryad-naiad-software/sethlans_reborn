@@ -7,8 +7,9 @@ import logging
 from django.db import transaction
 from drf_spectacular.utils import extend_schema
 from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
-from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
+
+from sethlans_manager.parsers import FiniteJSONParser
 
 from ..models import ManagerSettings
 from ..permissions import IsAdminSession
@@ -32,7 +33,7 @@ def _payload(row) -> dict:
 @api_view(['GET', 'PUT'])
 @authentication_classes([BrowserSessionAuthentication])
 @permission_classes([IsAdminSession])
-@parser_classes([JSONParser])
+@parser_classes([FiniteJSONParser])
 def account_settings_view(request):
     """Read or store the account settings; only these fields are saved (``update_fields``)."""
     if request.method == 'GET':

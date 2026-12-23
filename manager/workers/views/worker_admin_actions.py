@@ -19,8 +19,9 @@ from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers, status
 from rest_framework.decorators import action
-from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
+
+from sethlans_manager.parsers import FiniteJSONParser
 
 from ..serializers import WorkerSerializer
 from ..serializers.worker_card_schemas import DetailResponse
@@ -69,7 +70,7 @@ class WorkerAdminActionsMixin:
         tags=['Management UI'], request=WorkerAcceptRequest,
         responses={200: WorkerSerializer, 400: DetailResponse, 409: DetailResponse, **_ERRORS},
     )
-    @action(detail=True, methods=['post'], permission_classes=ADMIN_ONLY, parser_classes=[JSONParser])
+    @action(detail=True, methods=['post'], permission_classes=ADMIN_ONLY, parser_classes=[FiniteJSONParser])
     def accept(self, request, uuid=None):
         """Accept a worker waiting for approval, given the verify code the admin saw.
 
@@ -115,7 +116,7 @@ class WorkerAdminActionsMixin:
         responses={200: WorkerSerializer, 400: DetailResponse, 401: DetailResponse, 403: DetailResponse,
                    404: DetailResponse, 409: DetailResponse},
     )
-    @action(detail=True, methods=['post'], permission_classes=ADMIN_ONLY, parser_classes=[JSONParser])
+    @action(detail=True, methods=['post'], permission_classes=ADMIN_ONLY, parser_classes=[FiniteJSONParser])
     def rename(self, request, uuid=None):
         """Rename a worker (the name rule, unique case-insensitively; no automatic suffix)."""
         data = request.data

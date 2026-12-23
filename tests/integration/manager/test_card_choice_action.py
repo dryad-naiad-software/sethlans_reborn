@@ -180,18 +180,13 @@ class TestLengthAndMediaType:
         _refused(resp, 400, card_choice.BAD_JSON)
         assert info.call_count == 1
 
-    @pytest.mark.parametrize('text', ['[' * 8000, '[' * 4000 + ']' * 4000])
-    def test_deeply_nested_json_is_400_not_500(self, admin_client, worker, text, mocker):
-        """Whether the parser recurses too far depends on the thread's stack, so it is forced here."""
-        mocker.patch('rest_framework.parsers.JSONParser.parse', side_effect=RecursionError)
+    def test_deeply_nested_json_is_400_not_500(self, admin_client, worker):
+        """It fits the size limit; the manager's JSON reader refuses the depth (#650)."""
+        text = '[' * 4000 + ']' * 4000
         assert len(text) <= card_choice.MAX_BODY_BYTES
         resp = admin_client.generic('POST', url(worker.uuid), text, content_type='application/json')
         _refused(resp, 400, card_choice.BAD_JSON)
         assert _nothing_stored(worker)
-
-    def test_deeply_nested_json_without_a_forced_error_is_400(self, admin_client, worker):
-        resp = admin_client.generic('POST', url(worker.uuid), '[' * 4000 + ']' * 4000, content_type='application/json')
-        _refused(resp, 400)
 
     def test_unknown_worker_is_404(self, admin_client, worker):
         """WM-NM-1: a uuid no worker holds is 404 with the JSON detail."""

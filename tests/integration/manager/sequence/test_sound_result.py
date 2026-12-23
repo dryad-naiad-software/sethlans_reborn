@@ -225,11 +225,12 @@ class TestRefused:
         resp = post_sound(client, job, file_obj=wav_file(longer), skipped='true')
         assert resp.status_code == 200, resp.data
 
-    def test_huge_lag_is_400_not_500(self, audio, worker_with_token):
+    def test_a_number_no_float_holds_is_400_not_500(self, audio, worker_with_token):
+        """#650: the offset text is read with the limits of every JSON body; ``isfinite`` cannot take this peak."""
         _worker, client = worker_with_token
         _submission, job = audio
-        resp = post_sound(client, job, offset_value=offset(shots=[shot_row(1, 10 ** 400)]))
-        assert resp.status_code == 400 and 'offset.shots[0].lag_samples' in resp.data['error']
+        resp = post_sound(client, job, offset_value=offset(shots=[shot_row(1, 0, peak=10 ** 400)]))
+        assert resp.status_code == 400 and 'offset is not valid JSON' in resp.data['error']
         job.refresh_from_db()
         assert job.status == 'RENDERING'
 

@@ -45,7 +45,9 @@ def lock_accounts(acting, target_pk=None) -> LockedAccounts:
         Refusal: 403 ``not_admin`` (the acting user is no longer an admin); 404 ``not_found`` (the target is gone,
             or is a worker's service user).
     """
-    wanted = {acting.pk} | ({target_pk} if target_pk is not None else set())
+    wanted = {acting.pk}
+    if target_pk is not None and target_pk < 2 ** 63:  # a larger pk from the URL is no row, not a database error (#650)
+        wanted.add(target_pk)
     rows = lock_own_rows(
         get_user_model().objects.filter(Q(is_staff=True, is_active=True) | Q(pk__in=wanted))
         .filter(~Exists(Worker.objects.filter(user_id=OuterRef('pk')))).order_by('pk'))

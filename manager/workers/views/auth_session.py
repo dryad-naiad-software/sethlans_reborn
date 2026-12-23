@@ -11,9 +11,10 @@ from django.contrib.auth import login, logout
 from django.views.decorators.csrf import ensure_csrf_cookie
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
-from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+
+from sethlans_manager.parsers import FiniteJSONParser
 
 from .. import roles
 from ..csrf_check import enforce_csrf
@@ -79,7 +80,7 @@ def csrf_view(request):
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
-@parser_classes([JSONParser])
+@parser_classes([FiniteJSONParser])
 @ensure_csrf_cookie
 def login_view(request):
     """Check the CSRF token, count the attempt, hash once, then sign in (UR-SI-1)."""

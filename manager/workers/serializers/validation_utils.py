@@ -87,7 +87,9 @@ def validate_render_settings(render_settings):
 
     Returns the validated render_settings dict, or raises ValidationError.
     """
-    if not render_settings or not isinstance(render_settings, dict):
+    if render_settings is not None and not isinstance(render_settings, dict):
+        raise serializers.ValidationError("The render settings must be an object.")
+    if not render_settings:
         return render_settings
 
     _reject_null_image_keys(render_settings)

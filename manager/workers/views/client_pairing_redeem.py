@@ -27,12 +27,12 @@ from django.views.decorators.debug import sensitive_variables
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.decorators import api_view, authentication_classes, parser_classes, permission_classes
-from rest_framework.parsers import JSONParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from shared.address_key import address_key
 from shared.version import get_version
+from sethlans_manager.parsers import FiniteJSONParser
 
 from ..models import ClientKind
 from ..rate_limiter import InMemoryRateLimiter
@@ -73,7 +73,7 @@ TOO_MANY_COMPUTERS = (
 @authentication_classes([])
 @permission_classes([AllowAny])
 # JSON only: a form or multipart body is 415 before anything is read.
-@parser_classes([JSONParser])
+@parser_classes([FiniteJSONParser])
 @sensitive_variables('body', 'data', 'issued', 'answer')
 def client_pairing_redeem_view(request):
     """Redeem a code (BA-MGR-4)."""

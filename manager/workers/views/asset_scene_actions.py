@@ -25,8 +25,9 @@ from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_seriali
 from rest_framework import serializers, status
 from ..worker_token_auth import WorkerTokenAuthentication
 from rest_framework.decorators import action
-from rest_framework.parsers import JSONParser
 from rest_framework.response import Response
+
+from sethlans_manager.parsers import FiniteJSONParser
 
 from ..client_token_auth import bearer_keyword
 from ..constants import AssetSourceType
@@ -94,7 +95,7 @@ class AssetSceneActionsMixin:
         409: OpenApiResponse(description='{"blend_path": ["The .blend was already chosen."]}'),
         413: OpenApiResponse(description='The body is larger than 16 KiB.'),
     })
-    @action(detail=True, methods=['post'], url_path='choose-blend', parser_classes=[JSONParser],
+    @action(detail=True, methods=['post'], url_path='choose-blend', parser_classes=[FiniteJSONParser],
             permission_classes=[IsPerson])
     def choose_blend(self, request, pk=None):
         """Choose the ``.blend`` of a zip scene and read it (SC-UP-5)."""
