@@ -71,6 +71,7 @@ from sethlans_worker_agent.unreal_executor.runner_state import MonitorState
 from sethlans_worker_agent.unreal_executor.runner_types import (
     EXIT_WAIT_SECONDS, TICK_SECONDS, UNCONFINED_MESSAGE, VRAM_SAMPLE_TIMEOUT_S, VRAM_TICK_SECONDS, RunOutcome,
     RunSpec, UnconfinedLaunchError, VramTrace)
+from sethlans_worker_agent.utils.process_scan import fresh_processes
 
 logger = logging.getLogger(__name__)
 
@@ -87,7 +88,7 @@ class ProcessRunner:
 
     def __init__(self, spec: RunSpec, job_api=None, popen: Callable = subprocess.Popen,
                  clock: Callable[[], float] = time.monotonic, windows: Optional[bool] = None,
-                 process_factory: Callable = psutil.Process, process_iter: Callable = psutil.process_iter,
+                 process_factory: Callable = psutil.Process, process_iter: Callable = fresh_processes,
                  exit_wait_s: float = EXIT_WAIT_SECONDS, ram_reader: Optional[Callable] = None):
         self.spec = spec
         self._exit_wait_s = exit_wait_s

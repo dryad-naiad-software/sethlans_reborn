@@ -1,0 +1,115 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Issue #606: process scans with real processes and a planted stale ``psutil.process_iter()`` cache entry."""
+import subprocess
+import sys
+import threading
+from types import SimpleNamespace
+
+import psutil
+import pytest
+
+from sethlans_worker_agent.idle_detection import headless, yield_monitor
+from sethlans_worker_agent.unreal_executor import process_runner, process_tree
+
+# Not the venv redirector, which would put a second process between a test and its interpreter.
+PYTHON = getattr(sys, '_base_executable', None) or sys.executable
+IDLE = 'import sys; sys.stdin.read()'
+PARENT = ('import subprocess, sys\n'
+          f'child = subprocess.Popen([sys.executable, "-c", "{IDLE}"], stdin=subprocess.PIPE)\n'
+          'print(child.pid, flush=True)\n'
+          'child.wait()\n'  # reaped at once, so a killed child is gone on POSIX too
+          'sys.stdin.read()\n')
+
+
+class _Survives(psutil.Process):
+    """The launched root, kept alive so its child still names it as parent (POSIX reparents orphans)."""
+
+    def kill(self):
+        pass
+
+    def children(self, recursive=False):
+        return []
+
+
+@pytest.fixture()
+def tree():
+    """(parent Popen, child psutil.Process), both ours; both gone afterwards."""
+    parent = subprocess.Popen([PYTHON, '-c', PARENT], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    child = None
+    try:
+        child = psutil.Process(int(parent.stdout.readline()))
+        yield parent, child
+    finally:
+        if child is not None and child.is_running():
+            child.kill()
+        parent.kill()
+        parent.communicate(timeout=30)
+
+
+def _stale(pid, name=None):
+    """A ``Process`` as cached for an earlier owner of ``pid``."""
+    proc = psutil.Process(pid)
+    proc._ident = (pid, proc.create_time() - 100)
+    proc._name = name
+    return proc
+
+
+def _plant(monkeypatch, pid, name=None):
+    """Put a stale entry in psutil's cache and let every scan see only ``pid``."""
+    stale = _stale(pid, name)
+    monkeypatch.setattr(psutil, '_pmap', {pid: stale})
+    monkeypatch.setattr(psutil, 'pids', lambda: [pid])
+    assert psutil._pmap[pid] is stale and stale != psutil.Process(pid)  # fails loudly if psutil changes
+
+
+def test_the_runner_default_scan_finds_a_late_child_behind_a_stale_entry(tree, monkeypatch):
+    """#606: the stale entry's ``ppid()`` raised, so the late child was neither killed nor reported."""
+    parent, child = tree
+    _plant(monkeypatch, child.pid)
+    spec = SimpleNamespace(spill=None, ram_target=None, phase='render', first_output_dir=None,
+                           on_first_output=None, excluded_images=frozenset())
+    runner = process_runner.ProcessRunner(spec, windows=False, process_factory=_Survives, exit_wait_s=0.5)
+    runner.proc = SimpleNamespace(pid=parent.pid)
+    survivors = runner._confirm()
+    child.wait(timeout=10)
+    assert [pid for pid, _exe in survivors] == [parent.pid]  # the stand-in root only
+
+
+def test_a_late_child_on_a_reused_target_pid_is_killed_and_the_target_not_waited_on(tree, monkeypatch):
+    """#606: a gone target is no survivor, and the new process on its PID is compared by (pid, create_time)."""
+    parent, child = tree
+    monkeypatch.setattr(psutil, 'pids', lambda: [child.pid])
+    snapshot = [_Survives(parent.pid), _stale(child.pid)]
+    survivors = process_tree.confirm_fallback_exit(snapshot, frozenset(), timeout_s=0.5)
+    child.wait(timeout=10)
+    assert [pid for pid, _exe in survivors] == [parent.pid]
+
+
+def test_a_child_of_a_stranger_on_a_reused_parent_pid_is_left_alone(tree, monkeypatch):
+    """#606: a parent PID alone does not make a process ours; the parent must still be our target."""
+    parent, child = tree
+    monkeypatch.setattr(psutil, 'pids', lambda: [child.pid])
+    assert process_tree.confirm_fallback_exit([_stale(parent.pid)], frozenset(), timeout_s=0.5) == ()
+    assert child.is_running()
+
+
+def test_the_yield_monitor_ignores_a_creative_app_name_cached_for_a_reused_pid(tree, monkeypatch):
+    """#606: the cached name kept the monitor reporting an application that had closed."""
+    _parent, child = tree
+    monkeypatch.setattr('sethlans_worker_agent.config.IDLE_CREATIVE_APP_NAMES', ['sethlans606app'])
+    monitor = yield_monitor.YieldMonitor(blender_pid=0, job_id=606, render_engine='CYCLES',
+                                         manual_stop_event=threading.Event(), shutdown_event=threading.Event())
+    _plant(monkeypatch, child.pid, 'sethlans606app.exe')
+    monitor._check_creative_app_launch()
+    assert not monitor.yield_event.is_set()
+
+
+@pytest.mark.parametrize('check, cached', [(headless._is_headless_windows, 'explorer.exe'),
+                                           (headless._is_headless_macos, 'WindowServer')])
+def test_headless_detection_ignores_a_desktop_name_cached_for_a_reused_pid(tree, monkeypatch, check, cached):
+    """#606: a cached desktop process name gave the wrong headless answer."""
+    _parent, child = tree
+    _plant(monkeypatch, child.pid, cached)
+    assert check() is True
