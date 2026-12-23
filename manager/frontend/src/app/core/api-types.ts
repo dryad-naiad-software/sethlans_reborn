@@ -3218,7 +3218,7 @@ export interface components {
             readonly assigned_worker_hostname: string;
             /** @description The name of the worker assigned to this job. */
             readonly assigned_worker_name: string;
-            animation?: number | null;
+            readonly animation: number | null;
             /** Format: uuid */
             readonly tiled_job: string | null;
             readonly animation_frame: number | null;
@@ -3860,7 +3860,7 @@ export interface components {
             readonly assigned_worker_hostname?: string;
             /** @description The name of the worker assigned to this job. */
             readonly assigned_worker_name?: string;
-            animation?: number | null;
+            readonly animation?: number | null;
             /** Format: uuid */
             readonly tiled_job?: string | null;
             readonly animation_frame?: number | null;

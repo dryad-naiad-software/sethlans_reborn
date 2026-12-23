@@ -12,9 +12,8 @@ Fields of a job's assignment, kept out of ``serializers/jobs.py`` (size limit).
   (even an invalid value), so a PATCH of ``priority`` changes nothing; it
   changes only through the ``priority/`` action (PR-6).  Used by the
   animation and tiled job serializers.
-* :class:`JobAssignmentFieldsMixin`: the same for ``JobSerializer``, whose
-  new job copies its animation's priority (PR-3), plus the read-only
-  ``queued_at``, ``retry_count`` and ``failed_on`` (RT-9, RT-11) and ``project_paused`` (PP-6);
+* :class:`JobAssignmentFieldsMixin`: the same for ``JobSerializer``, plus
+  the read-only ``queued_at``, ``retry_count`` and ``failed_on`` (RT-9, RT-11) and ``project_paused`` (PP-6);
   ``FIELD_NAMES`` is what ``JobSerializer.Meta.fields`` adds.
 """
 
@@ -107,10 +106,3 @@ class JobAssignmentFieldsMixin(PriorityFieldsMixin):
             return None
         rows = sorted(obj.failures.all(), key=lambda row: (row.failed_at, row.pk))
         return [row.worker_name for row in rows]
-
-    def validate(self, attrs):
-        attrs = super().validate(attrs)
-        animation = attrs.get('animation')
-        if self.instance is None and animation is not None:
-            attrs['priority'] = animation.priority  # children match their parent (PR-3)
-        return attrs

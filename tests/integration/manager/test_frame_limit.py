@@ -56,11 +56,10 @@ def test_a_huge_range_is_refused(admin_client, asset45):
     assert list(resp.data) == ['end_frame']
 
 
-@pytest.mark.parametrize('kind', ['job', 'animation'])
-def test_an_update_to_a_frame_past_the_last_is_refused(admin_client, asset45, kind):
-    """#645: create and update are checked alike."""
-    pk = post(admin_client, kind, asset45, start_frame=1, end_frame=1).data['id']
-    resp = patch(admin_client, kind, pk, {'end_frame': LAST + 1})
+def test_an_update_to_a_frame_past_the_last_is_refused(admin_client, asset45):
+    """#645: create and update are checked alike (an animation's frames are fixed, #646)."""
+    pk = post(admin_client, 'job', asset45, start_frame=1, end_frame=1).data['id']
+    resp = patch(admin_client, 'job', pk, {'end_frame': LAST + 1})
     assert (resp.status_code, resp.data) == (400, {'end_frame': [FRAME_TOO_HIGH]})
 
 
@@ -92,12 +91,14 @@ def test_an_old_row_with_a_huge_range_can_still_be_listed(admin_client, asset45)
     assert resp.data[0]['total_frames'] == HUGE + 1
 
 
-@pytest.mark.parametrize('step', [0, -1])
-def test_an_update_to_a_frame_step_below_1_is_refused(admin_client, asset45, step):
-    """#645: the model's rule ran on create only; with a stored 0 no frame is counted."""
-    pk = post(admin_client, 'animation', asset45).data['id']
-    resp = patch(admin_client, 'animation', pk, {'frame_step': step})
-    assert (resp.status_code, resp.data) == (400, {'frame_step': ['frame_step must be a positive integer.']})
+@pytest.mark.parametrize('frames, errors', [
+    ({'frame_step': 0}, {'frame_step': ['frame_step must be a positive integer.']}),
+    ({'start_frame': 2, 'end_frame': 1}, {'end_frame': ['end_frame must be greater than or equal to start_frame.']}),
+], ids=['step 0', 'end before start'])
+def test_an_animation_without_frames_is_refused(admin_client, asset45, frames, errors):
+    """#645, #646: only the create can set these, and with either no frame would be counted."""
+    resp = post(admin_client, 'animation', asset45, **frames)
+    assert (resp.status_code, resp.data) == (400, errors)
 
 
 @holds_huge
