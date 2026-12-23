@@ -38,6 +38,7 @@ export interface TiledJob {
   total_render_time_seconds: number;
   output_file: string | null;
   thumbnail: string | null;
+  error_message?: string;
 }
 
 export interface CreateTiledJobRequest {
@@ -81,6 +82,11 @@ export class TiledJobService {
 
   requeue(id: string): Observable<{ requeued: number }> {
     return this.http.post<{ requeued: number }>(`${this.baseUrl}/${id}/requeue/`, {});
+  }
+
+  /** Admin only; answers once the assemblies have run again (409 {error} when none failed). */
+  retryAssembly(id: string): Observable<{ retrying: number }> {
+    return this.http.post<{ retrying: number }>(`${this.baseUrl}/${id}/retry-assembly/`, {});
   }
 
   delete(id: string): Observable<void> {

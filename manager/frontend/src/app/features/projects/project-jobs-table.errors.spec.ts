@@ -7,7 +7,9 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { SimpleChange } from '@angular/core';
 import { of } from 'rxjs';
 import { ProjectJobsTableComponent } from './project-jobs-table.component';
-import { childErrorMessage, groupFailedChildren } from './project-jobs-table.util';
+import {
+  childErrorMessage, groupFailedChildren, mapAnimationToRow, mapTiledJobToRow,
+} from './project-jobs-table.util';
 import { JobService, Job } from '../../core/services/job.service';
 import { TiledJobService, TiledJob } from '../../core/services/tiled-job.service';
 import { AnimationService, Animation } from '../../core/services/animation.service';
@@ -205,6 +207,24 @@ describe('ProjectJobsTableComponent error messages (#218)', () => {
     expect(cell.classList).toContain('status-ERROR');
     expect(rows[0].querySelector('.progress-text').textContent.trim()).toBe('3 / 4 tiles');
     expect(errorText(cell)).toBe('1 tile failed. Tiled Job_Tile_1_1: GPU lost');
+  });
+
+  it('#225: a tiled row shows its assembly reason, after a failed tile\'s own', () => {
+    const tiledJob = makeTiledJob({ status: 'ERROR', error_message: 'Tile assembly failed: disk full' });
+    expect(mapTiledJobToRow(tiledJob).errorMessage).toBe('Tile assembly failed: disk full');
+    const tile = makeJob({ name: 'T', status: 'ERROR', error_message: 'GPU lost' });
+    expect(mapTiledJobToRow(tiledJob, [tile]).errorMessage).toBe('1 tile failed. T: GPU lost');
+  });
+
+  it('#225: an animation row shows the first failed frame assembly with its number', () => {
+    const frame = (id: number, error_message: string) => ({
+      id, frame_number: id, status: 'ERROR', error_message,
+      output_file: null, thumbnail: null, render_time_seconds: null,
+    });
+    const row = mapAnimationToRow(makeAnimation({
+      status: 'ERROR', frames: [frame(2, 'other'), frame(3, 'Frame assembly failed: disk full')],
+    }));
+    expect(row.errorMessage).toBe('1 frame failed. Frame 3: Frame assembly failed: disk full');
   });
 
   it('childErrorMessage ignores children that are not in ERROR', () => {

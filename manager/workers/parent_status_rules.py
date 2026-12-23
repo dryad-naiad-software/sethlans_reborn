@@ -123,10 +123,28 @@ def failure_reason(summary, noun, first_failure=None):
 ASSEMBLY_FAILURE_PREFIXES = ('Tile assembly failed: ', 'Frame assembly failed: ')
 
 
-def assembly_failure_reason(what, exc):
-    """Reason stored when image assembly raises (``what``: Tile or Frame)."""
-    message = _truncate(str(exc), CHILD_DETAIL_MAX) or type(exc).__name__
-    return f"{what} assembly failed: {message}"
+class AssemblyError(ValueError):
+    """An assembly failure whose text we write ourselves: no path, host or user name in it."""
+
+
+def assembly_failure_reason(what, error):
+    """Reason stored when image assembly raises (``what``: Tile or Frame).
+
+    The project's owner reads it (UR-OW-7), so it never quotes an exception
+    we did not write: an OSError or Pillow text can hold the manager's paths,
+    and with them a user or server name. The caller logs the full error.
+
+    Args:
+        what: ``'Tile'`` or ``'Frame'``.
+        error: the exception, or a fixed text of our own.
+    """
+    if isinstance(error, (str, AssemblyError)):
+        message = str(error)
+    elif isinstance(error, OSError) and error.strerror:
+        message = error.strerror
+    else:
+        message = f"Unexpected error ({type(error).__name__}); see the manager log."
+    return f"{what} assembly failed: {_truncate(message, CHILD_DETAIL_MAX)}"
 
 
 def is_assembly_failure(error_message):

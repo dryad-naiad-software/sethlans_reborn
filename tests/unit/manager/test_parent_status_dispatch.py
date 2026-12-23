@@ -148,7 +148,7 @@ class TestAssemblyFailureStoresReason:
         assemble_tiled_job_image('tj')
 
         assert tj.status == TiledJobStatus.ERROR
-        assert tj.error_message == 'Tile assembly failed: image too large'
+        assert tj.error_message == 'Tile assembly failed: Unexpected error (RuntimeError); see the manager log.'
         tj.save.assert_called_with(
             update_fields=['status', 'error_message', 'completed_at'],
         )

@@ -15,11 +15,12 @@ import { AnimationService, animationVideoErrorText } from '../../core/services/a
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 import { JobTableRow } from './project-jobs-table.util';
 import { PriorityButtonComponent } from './priority-button.component';
+import { ProjectParentActionsComponent } from './project-parent-actions.component';
 
 @Component({
   selector: 'app-project-job-actions',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule, MatSnackBarModule, MatDialogModule, PriorityButtonComponent],
+  imports: [MatButtonModule, MatIconModule, MatSnackBarModule, MatDialogModule, PriorityButtonComponent, ProjectParentActionsComponent],
   template: `
     @if (row.status === 'DONE' && (row.outputFile || row.type === 'animation')) {
       <button mat-icon-button (click)="viewResult.emit(row)" aria-label="View result">
@@ -49,21 +50,8 @@ import { PriorityButtonComponent } from './priority-button.component';
       }
     }
     @if (row.type === 'tiled' || row.type === 'animation') {
-      @if (row.status === 'QUEUED' || row.status === 'RENDERING') {
-        <button mat-icon-button (click)="onCascadePause()" aria-label="Pause all child jobs">
-          <mat-icon>pause</mat-icon>
-        </button>
-      }
-      @if (row.status === 'QUEUED' || row.status === 'RENDERING') {
-        <button mat-icon-button (click)="onCascadeUnpause()" aria-label="Resume all child jobs">
-          <mat-icon>play_arrow</mat-icon>
-        </button>
-      }
-      @if (row.status === 'ERROR' || row.status === 'CANCELED') {
-        <button mat-icon-button (click)="onCascadeRequeue()" aria-label="Requeue failed child jobs">
-          <mat-icon>replay</mat-icon>
-        </button>
-      }
+      <app-project-parent-actions [row]="row" (paused)="paused.emit()"
+        (unpaused)="unpaused.emit()" (requeued)="requeued.emit()" />
     }
     @if (row.standalone && (row.status === 'QUEUED' || row.status === 'RENDERING' || row.status === 'PAUSED' || row.status === 'ASSEMBLING')) {
       <app-priority-button [kind]="row.type === 'single' ? 'job' : row.type" [id]="row.id"
@@ -98,6 +86,7 @@ export class ProjectJobActionsComponent {
 
   /** Resume and Requeue of an Unreal job are refused without the Unreal tick (UR-WEB-6). */
   get mayAct(): boolean { return !this.row.unreal || this.auth.canSendUnreal; }
+
   onPause(): void {
     this.jobService.pause(this.row.id as number).subscribe({
       next: () => {
@@ -116,66 +105,6 @@ export class ProjectJobActionsComponent {
       },
       error: () => this.snackBar.open('Failed to resume job', 'Dismiss', { duration: 5000 }),
     });
-  }
-
-  onCascadePause(): void {
-    if (this.row.type === 'tiled') {
-      this.tiledJobService.pause(this.row.id as string).subscribe({
-        next: (res) => {
-          this.snackBar.open(`Paused ${res.paused} jobs`, 'Dismiss', { duration: 3000 });
-          this.paused.emit();
-        },
-        error: () => this.snackBar.open('Failed to pause jobs', 'Dismiss', { duration: 5000 }),
-      });
-    } else {
-      this.animationService.pause(this.row.id as number).subscribe({
-        next: (res) => {
-          this.snackBar.open(`Paused ${res.paused} jobs`, 'Dismiss', { duration: 3000 });
-          this.paused.emit();
-        },
-        error: () => this.snackBar.open('Failed to pause jobs', 'Dismiss', { duration: 5000 }),
-      });
-    }
-  }
-
-  onCascadeUnpause(): void {
-    if (this.row.type === 'tiled') {
-      this.tiledJobService.unpause(this.row.id as string).subscribe({
-        next: (res) => {
-          this.snackBar.open(`Resumed ${res.unpaused} jobs`, 'Dismiss', { duration: 3000 });
-          this.unpaused.emit();
-        },
-        error: () => this.snackBar.open('Failed to resume jobs', 'Dismiss', { duration: 5000 }),
-      });
-    } else {
-      this.animationService.unpause(this.row.id as number).subscribe({
-        next: (res) => {
-          this.snackBar.open(`Resumed ${res.unpaused} jobs`, 'Dismiss', { duration: 3000 });
-          this.unpaused.emit();
-        },
-        error: () => this.snackBar.open('Failed to resume jobs', 'Dismiss', { duration: 5000 }),
-      });
-    }
-  }
-
-  onCascadeRequeue(): void {
-    if (this.row.type === 'tiled') {
-      this.tiledJobService.requeue(this.row.id as string).subscribe({
-        next: (res) => {
-          this.snackBar.open(`Requeued ${res.requeued} jobs`, 'Dismiss', { duration: 3000 });
-          this.requeued.emit();
-        },
-        error: () => this.snackBar.open('Failed to requeue jobs', 'Dismiss', { duration: 5000 }),
-      });
-    } else {
-      this.animationService.requeue(this.row.id as number).subscribe({
-        next: (res) => {
-          this.snackBar.open(`Requeued ${res.requeued} jobs`, 'Dismiss', { duration: 3000 });
-          this.requeued.emit();
-        },
-        error: () => this.snackBar.open('Failed to requeue jobs', 'Dismiss', { duration: 5000 }),
-      });
-    }
   }
 
   onCancel(): void {
