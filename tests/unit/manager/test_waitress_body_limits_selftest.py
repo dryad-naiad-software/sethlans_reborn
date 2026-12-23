@@ -191,3 +191,11 @@ class TestBodyClassSelfTest:
         )
         with pytest.raises(RuntimeError, match='did not refuse a body over the limit of a body class'):
             wbl.limit_request_bodies(server, allow_uploads=True)
+
+
+def test_parser_that_ignores_the_credential_gate_refused(make_server, monkeypatch):
+    """#270: a start where an upload without credentials is not stopped fails."""
+    monkeypatch.setattr(wbl._PathLimitedParser, '_gate_large_body', lambda self, accepted: None)
+    server = make_server()
+    with pytest.raises(RuntimeError, match='without credentials'):
+        wbl.limit_request_bodies(server, allow_uploads=True)
