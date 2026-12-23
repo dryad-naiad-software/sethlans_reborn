@@ -9,8 +9,7 @@ ARG DEBIAN_FRONTEND=noninteractive
 # TARGETARCH is populated by BuildKit/buildx during multi-arch builds
 # (values: amd64, arm64). Used to select the correct pre-fetched Caddy
 # binary from the build context's .tmp/caddy/linux-<arch>/ directory.
-# Caddy is present-but-unused in the image until worker spec Phase 5
-# wires launcher supervision.
+# The worker agent runs it in front of the worker page (HTTPS on 8081).
 ARG TARGETARCH
 
 RUN apt-get update && \
@@ -39,7 +38,7 @@ COPY worker/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Pre-fetched by CI (tools/fetch_caddy.py --multi-arch linux-amd64,linux-arm64).
-# TARGETARCH is BuildKit-provided; falls back to amd64 for classic docker build.
+# TARGETARCH is BuildKit-provided (no default: build with BuildKit).
 COPY --chmod=0755 .tmp/caddy/linux-${TARGETARCH}/caddy /app/.venv-build/caddy/caddy
 
 # Static worker Caddyfile. caddy_supervisor reads SETHLANS_WORKER_CADDYFILE_PATH
@@ -61,7 +60,9 @@ COPY VERSION /app/VERSION
 
 VOLUME ["/data", "/config"]
 
+# PYTHONNOUSERSITE: nothing in the runtime user's writable home joins sys.path.
 ENV SETHLANS_WORKER_DATA_DIR=/data \
+    PYTHONNOUSERSITE=1 \
     SETHLANS_IDLE_DETECTION_ENABLED=false \
     SETHLANS_WORKER_UI_ENABLED=true \
     NVIDIA_VISIBLE_DEVICES=all \

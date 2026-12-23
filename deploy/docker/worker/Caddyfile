@@ -19,33 +19,32 @@
 #   - no setup routes (the worker has none, setup-rebuild FR-WK-7)
 #   - reverse_proxy transport pinned to HTTP/1.1
 #   - loopback vhost binds 127.0.0.1 only (issue #309)
-
 {
-    admin off
-    auto_https off
-    servers {
-        protocols h1
-    }
+	admin off
+	auto_https off
+	servers {
+		protocols h1
+	}
 }
 
 # Public TLS vhost (LAN-reachable). Clients connect here.
 :{$SETHLANS_WORKER_CADDY_PUBLIC_TLS_PORT} {
-    tls {$SETHLANS_WORKER_CERT_PATH} {$SETHLANS_WORKER_KEY_PATH} {
-        protocols tls1.2 tls1.3
-    }
+	tls {$SETHLANS_WORKER_CERT_PATH} {$SETHLANS_WORKER_KEY_PATH} {
+		protocols tls1.2 tls1.3
+	}
 
-    reverse_proxy 127.0.0.1:{$SETHLANS_WORKER_WAITRESS_UPSTREAM_PORT} {
-        transport http {
-            versions 1.1
-        }
-        # The per-start secret (issue #561): the worker page believes
-        # X-Forwarded-For only with it. header_up replaces a copy the
-        # client sent. The worker agent gives Caddy the value in its
-        # environment when it spawns it; the runtime placeholder keeps it
-        # out of Caddy's autosave. A custom Caddyfile without this line
-        # fails closed: every client then counts as the proxy's address.
-        header_up X-Sethlans-Proxy-Secret "{env.SETHLANS_PROXY_SECRET}"
-    }
+	reverse_proxy 127.0.0.1:{$SETHLANS_WORKER_WAITRESS_UPSTREAM_PORT} {
+		transport http {
+			versions 1.1
+		}
+		# The per-start secret (issue #561): the worker page believes
+		# X-Forwarded-For only with it. header_up replaces a copy the
+		# client sent. The worker agent gives Caddy the value in its
+		# environment when it spawns it; the runtime placeholder keeps it
+		# out of Caddy's autosave. A custom Caddyfile without this line
+		# fails closed: every client then counts as the proxy's address.
+		header_up X-Sethlans-Proxy-Secret "{env.SETHLANS_PROXY_SECRET}"
+	}
 }
 
 # Loopback plaintext vhost.
@@ -53,11 +52,11 @@
 # the listener on the container's loopback (issue #309). Nothing
 # outside the container uses this port.
 http://127.0.0.1:{$SETHLANS_WORKER_CADDY_LOOPBACK_PORT} {
-    bind 127.0.0.1
+	bind 127.0.0.1
 
-    reverse_proxy 127.0.0.1:{$SETHLANS_WORKER_WAITRESS_UPSTREAM_PORT} {
-        transport http {
-            versions 1.1
-        }
-    }
+	reverse_proxy 127.0.0.1:{$SETHLANS_WORKER_WAITRESS_UPSTREAM_PORT} {
+		transport http {
+			versions 1.1
+		}
+	}
 }

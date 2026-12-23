@@ -80,6 +80,8 @@ services:
       - SETHLANS_ADMIN_USERNAME=${SETHLANS_ADMIN_USERNAME:-}
       - SETHLANS_ADMIN_PASSWORD_FILE=${SETHLANS_ADMIN_USERNAME:+/run/secrets/sethlans_admin_password}
       - SETHLANS_ADMIN_EMAIL=${SETHLANS_ADMIN_EMAIL:-}
+      # Optional: DEBUG turns on debug logging
+      - DJANGO_LOG_LEVEL=${DJANGO_LOG_LEVEL:-INFO}
     secrets:
       - sethlans_admin_password
     restart: unless-stopped

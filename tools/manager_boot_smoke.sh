@@ -10,7 +10,9 @@
 #
 #   A. First container, with the image's own HEALTHCHECK settings:
 #      Docker reports "healthy"; https://127.0.0.1:<mapped>/api/health/
-#      answers from the runner; Caddy serves /data/tls/cert.pem; the
+#      answers from the runner; `/` serves the web dashboard's index
+#      page and its script bundle (#299); nothing is logged at DEBUG
+#      (#300); Caddy serves /data/tls/cert.pem; the
 #      FFmpeg parts check uses the copy in /data and nothing lands in the
 #      runtime user's home; /data is mode 700; the loopback-only status
 #      endpoint answers 200 with a JSON object; the Blender build cache
@@ -218,6 +220,22 @@ check_https() {
     body=$(curl -fsSk --max-time 10 "$(https_url)") || fail "GET $(https_url) failed from the runner"
     grep -q '"boot_id"' <<< "${body}" || fail "unexpected /api/health/ body: ${body}"
     echo "OK: $(https_url) -> ${body}"
+}
+
+# The web dashboard is in the image (#299): `/` answers the app's index
+# page and the script it names is served as JavaScript (a missing file
+# would fall through to the index page, as text/html).
+check_dashboard() {
+    local base page script kind
+    base="https://127.0.0.1:$(host_port)"
+    page=$(curl -fsSk --max-time 10 "${base}/") || fail "GET ${base}/ failed: no web dashboard"
+    grep -q "<app-root" <<< "${page}" || fail "GET / is not the dashboard's index page: ${page:0:500}"
+    script=$(grep -oE 'main-[A-Za-z0-9_-]+\.js' <<< "${page}" | head -n 1 || true)
+    [ -n "${script}" ] || fail "the index page names no main-*.js bundle"
+    kind=$(curl -fsSk --max-time 10 -o /dev/null -w '%{content_type}' "${base}/${script}") \
+        || fail "GET ${base}/${script} failed"
+    grep -qi "javascript" <<< "${kind}" || fail "/${script} answered '${kind}', expected JavaScript"
+    echo "OK: / serves the web dashboard and /${script}"
 }
 
 wait_for_exit() {
@@ -479,6 +497,7 @@ echo "== A: first start of ${IMAGE}"
 start_container a 8080
 wait_healthy
 check_https
+check_dashboard
 fingerprint=$(served_fingerprint)
 [ -n "${fingerprint}" ] || fail "could not read the certificate served on port 8080"
 [ "${fingerprint}" = "$(stored_fingerprint)" ] || fail "served cert (${fingerprint}) is not /data/tls/cert.pem"
@@ -493,6 +512,9 @@ if grep -qF -- "${ADMIN_PASSWORD}" <<< "${logs}"; then
     fail "the admin password appears in the logs"
 fi
 echo "OK: admin '${ADMIN_USER}' created from the password file; password not logged"
+if grep -qF "] [DEBUG] [" <<< "${logs}"; then
+    fail "DEBUG log lines in the production image: $(grep -m 3 -F "] [DEBUG] [" <<< "${logs}")"
+fi
 check_ffmpeg_from_data "${FFMPEG_DOWNLOAD_WAIT_S}"
 check_stand_in_replaced
 inode=$(ffmpeg_inode)

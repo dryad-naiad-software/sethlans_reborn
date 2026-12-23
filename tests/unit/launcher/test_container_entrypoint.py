@@ -11,6 +11,8 @@ covered by ``tools/manager_boot_smoke.sh`` in CI.
 
 from __future__ import annotations
 
+import os
+import signal
 import subprocess
 import sys
 import threading
@@ -44,6 +46,14 @@ def clean_env(monkeypatch, tmp_path):
     return ini
 
 
+@pytest.fixture
+def builder(monkeypatch):
+    """Record what ``build_supervisor`` hands the Caddy supervisor builder."""
+    spy = MagicMock()
+    monkeypatch.setattr(ce, "build_manager_caddy_supervisor", spy)
+    return spy
+
+
 def _fake_caddy():
     caddy = MagicMock()
     caddy.error_event = threading.Event()
@@ -73,20 +83,19 @@ def test_build_supervisor_requires_static_caddyfile_env(clean_env):
 
 
 def test_build_supervisor_generates_cert_in_tls_data_dir(
-    clean_env, monkeypatch, tmp_path,
+    clean_env, builder, monkeypatch, tmp_path,
 ):
     tls_dir = tmp_path / "data" / "tls"
     caddyfile = tmp_path / "Caddyfile"
     monkeypatch.setenv("SETHLANS_TLS_DATA_DIR", str(tls_dir))
     monkeypatch.setenv("SETHLANS_MANAGER_CADDYFILE_PATH", str(caddyfile))
 
-    sv = ce.build_supervisor()
+    assert ce.build_supervisor() is builder.return_value
 
     assert (tls_dir / "cert.pem").is_file()
     assert (tls_dir / "key.pem").is_file()
-    assert sv._caddyfile_path == caddyfile
-    assert sv._caddyfile_path_env == "SETHLANS_MANAGER_CADDYFILE_PATH"
-    kwargs = sv._template_kwargs
+    kwargs = builder.call_args.kwargs
+    assert kwargs["caddyfile_path"] == caddyfile
     assert kwargs["cert_path"] == tls_dir / "cert.pem"
     assert kwargs["key_path"] == tls_dir / "key.pem"
     assert kwargs["public_tls_port"] == 8080
@@ -95,7 +104,7 @@ def test_build_supervisor_generates_cert_in_tls_data_dir(
     assert kwargs["waitress_internal_port"] == 18088
 
 
-def test_build_supervisor_uses_byo_cert(clean_env, monkeypatch, tmp_path):
+def test_build_supervisor_uses_byo_cert(clean_env, builder, monkeypatch, tmp_path):
     cert = tmp_path / "byo" / "server.crt"
     key = tmp_path / "byo" / "server.key"
     generate_self_signed_cert(cert, key)
@@ -104,7 +113,8 @@ def test_build_supervisor_uses_byo_cert(clean_env, monkeypatch, tmp_path):
     monkeypatch.setenv("SETHLANS_TLS_DATA_DIR", str(tmp_path / "unused"))
     monkeypatch.setenv("SETHLANS_MANAGER_CADDYFILE_PATH", str(tmp_path / "C"))
 
-    kwargs = ce.build_supervisor()._template_kwargs
+    ce.build_supervisor()
+    kwargs = builder.call_args.kwargs
 
     assert kwargs["cert_path"] == cert
     assert kwargs["key_path"] == key
@@ -211,6 +221,21 @@ def test_stop_all_kills_manager_that_ignores_sigterm():
     manager.terminate.assert_called_once_with()
     manager.kill.assert_called_once_with()
     assert manager.wait.call_count == 2
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX signal delivery")
+def test_stop_all_terminates_then_kills_a_real_child(monkeypatch):
+    """#300: a real child that ignores SIGTERM is killed after the stop timeout."""
+    monkeypatch.setattr(ce, "MANAGER_STOP_TIMEOUT", 0.1)
+    code = ("import signal; signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+            "print(flush=True); signal.pause()")
+    with subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE) as child:
+        try:
+            child.stdout.readline()  # SIGTERM is ignored from here on
+            ce.stop_all(child, _fake_caddy())
+            assert child.returncode == -signal.SIGKILL
+        finally:
+            child.kill()
 
 
 def test_stop_all_without_manager_only_stops_caddy():

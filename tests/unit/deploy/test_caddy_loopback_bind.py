@@ -44,7 +44,7 @@ def site_blocks(caddyfile: str) -> dict[str, list[str]]:
     current = None
     for line in caddyfile.splitlines():
         if current is None:
-            if line.endswith("{") and line[:1] not in ("", " ", "#", "{"):
+            if line.endswith("{") and line[:1] not in ("", " ", "\t", "#", "{"):
                 current = line[:-1].strip()
                 blocks[current] = []
             continue
