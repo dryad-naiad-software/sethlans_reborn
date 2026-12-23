@@ -60,6 +60,7 @@ hiddenimports = [
     # The launcher watch (#610) and what it imports.
     'shared.launcher_watch',
     'shared.process_mark',
+    'shared.processes_below',
     'shared.tray',
     'shared.tray.about',
     'shared.tray.app',

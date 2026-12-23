@@ -33,7 +33,7 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from launcher import front_door, login_control, reset_setup, running_children, supervision
+from launcher import children_record, front_door, login_control, reset_setup, running_children, supervision
 from launcher import component_state as cs
 from launcher import loop_decisions as ld
 from launcher import restart_policy as rp
@@ -121,6 +121,7 @@ def run(ctx: LoopContext) -> ld.Decision:
     """Watch until a reset or a full restart (the next decision) or a quit (raises)."""
     while True:
         running_children.reap(ctx)  # first: a worker that just crashed is about to restart, so it remains
+        children_record.prune()  # #610: what was seen to end leaves the record
         _handle_quit(ctx)
         login_control.handle_tray_request(ctx)  # FR-AL-6: after the quit check, outside the restart handling
         nxt = _handle_requests(ctx, ctx.consume_markers())

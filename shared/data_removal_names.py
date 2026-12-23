@@ -18,8 +18,8 @@ from typing import Tuple
 
 from shared.data_folder import COMPONENTS, MARKER_NAME
 from shared.data_folder_rules import is_link
-from shared.launcher_names import (LAUNCHER_LOCK_NAME, LAUNCHER_STATE_NAME, MARKER_LOGIN_START, MARKER_QUIT,
-                                   MARKER_RESET, MARKER_RESTART, MARKER_RESTART_WORKER)
+from shared.launcher_names import (LAUNCHER_CHILDREN_NAME, LAUNCHER_LOCK_NAME, LAUNCHER_STATE_NAME, MARKER_LOGIN_START,
+                                   MARKER_QUIT, MARKER_RESET, MARKER_RESTART, MARKER_RESTART_WORKER)
 from shared.settings_file import SETTINGS_FILENAME, SETUP_SUBDIR, SETUP_TOKEN_NAME, lock_path
 from shared.setup_leftovers import settings_leftover_names
 
@@ -57,9 +57,11 @@ def has_settings_sign(root: Path) -> bool:
     """True when ``root`` shows it is a Sethlans settings folder.
 
     ``sethlans.ini`` or the ``.sethlans-data`` marker as a plain file, or a
-    plain ``setup/`` folder holding the setup token or the launcher state.
+    plain ``setup/`` folder holding the setup token, the launcher state or
+    the launcher's record of its children (#610).
     """
     if plain_file(root / SETTINGS_FILENAME) or plain_file(root / MARKER_NAME):
         return True
     setup = root / SETUP_SUBDIR
-    return _plain_dir(setup) and (plain_file(setup / SETUP_TOKEN_NAME) or plain_file(setup / LAUNCHER_STATE_NAME))
+    names = (SETUP_TOKEN_NAME, LAUNCHER_STATE_NAME, LAUNCHER_CHILDREN_NAME)
+    return _plain_dir(setup) and any(plain_file(setup / name) for name in names)

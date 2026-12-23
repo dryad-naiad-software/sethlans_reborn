@@ -260,3 +260,13 @@ def test_the_login_click_is_handled_each_pass_before_the_requests(parts, tmp_pat
         running.run(ctx)
 
     assert order == ["login", "markers"]
+
+
+def test_each_pass_takes_ended_children_off_the_record(parts, mocker, tmp_path):
+    """#610: a child seen to end leaves the launcher's record while Sethlans runs."""
+    prune = mocker.patch.object(running.children_record, "prune")
+
+    with pytest.raises(QuitRequested):
+        running.run(_ctx(tmp_path))
+
+    prune.assert_called()

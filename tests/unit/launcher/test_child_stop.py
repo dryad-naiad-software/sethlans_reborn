@@ -19,8 +19,11 @@ def fake_tree(mocker):
     """psutil as seen for the worker's pid: one Blender under it. Returns the event list."""
     events = []
     blender = mocker.Mock(pid=2)
+    blender.create_time.return_value = 2.0
+    blender.children.return_value = []
     blender.kill.side_effect = lambda: events.append("kill blender")
     parent = mocker.patch("psutil.Process").return_value
+    parent.create_time.return_value = 1.0
     parent.children.return_value = [blender]
     parent.suspend.side_effect = lambda: events.append("suspend")
     return events
@@ -104,7 +107,7 @@ def test_the_worker_is_suspended_before_its_children_are_listed(mocker, fake_tre
     """#250: suspended first, so no Blender starts between the listing and the kill."""
     parent = mocker.patch("psutil.Process").return_value
     parent.suspend.side_effect = lambda: fake_tree.append("suspend")
-    parent.children.side_effect = lambda recursive: fake_tree.append("list") or []
+    parent.children.side_effect = lambda: fake_tree.append("list") or []
     proc = mocker.MagicMock(spec=subprocess.Popen)
     proc.pid = 1
 

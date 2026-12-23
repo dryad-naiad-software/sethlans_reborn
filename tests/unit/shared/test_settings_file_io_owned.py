@@ -65,3 +65,28 @@ def test_posix_owner_is_checked_on_the_opened_file_not_the_path(tmp_path, mocker
     mocker.patch.object(settings_file_io.os, "geteuid", create=True, return_value=os.stat(path).st_uid + 1)
     with pytest.raises(OSError, match="not owned"):
         settings_file_io.read_owned_file(path, 1024)
+
+
+def test_owner_only_refuses_a_file_others_may_read(tmp_path):
+    """#610: the launcher's record counts only as ``atomic_replace`` leaves it, owner-only."""
+    path = tmp_path / "record.json"
+    path.write_bytes(b"x")
+    path.chmod(0o644)  # on Windows the inherited access list is what is refused
+    with pytest.raises(OSError, match="not owner-only"):
+        settings_file_io.read_owned_file(path, 10, owner_only=True)
+
+    settings_file_io.atomic_replace(path, b"y")
+
+    assert settings_file_io.read_owned_file(path, 10, owner_only=True) == b"y"
+
+
+@pytest.mark.skipif(os.name != "nt", reason="POSIX checks the opened file itself, not the path")
+def test_a_file_swapped_after_the_open_is_refused(tmp_path, mocker):
+    """#610: on Windows the owner is read by path, so the path must still name the opened file."""
+    path, other = tmp_path / "record.json", tmp_path / "other.json"
+    path.write_bytes(b"x")
+    other.write_bytes(b"y")
+    mocker.patch.object(settings_file_io.os, "lstat", side_effect=[os.lstat(path), os.lstat(other)])
+
+    with pytest.raises(OSError, match="was replaced"):
+        settings_file_io.read_owned_file(path, 10)

@@ -150,14 +150,18 @@ def test_the_watch_ends_after_it_found_the_launcher_gone(mocker):
 
 def test_kill_below_lists_all_first_and_goes_past_a_failure(mocker):
     """#610: listed before the first kill; one that cannot be killed does not spare the rest."""
-    first, second = mocker.Mock(), mocker.Mock()
+    first, second = mocker.Mock(pid=2), mocker.Mock(pid=3)
+    for child in (first, second):
+        child.create_time.return_value = 2.0
+        child.children.return_value = []
     first.kill.side_effect = psutil.AccessDenied()
     process = mocker.patch.object(psutil, "Process")
+    process.return_value.create_time.return_value = 1.0
     process.return_value.children.return_value = [first, second]
 
     launcher_watch.kill_below()
 
-    process.return_value.children.assert_called_once_with(recursive=True)
+    process.return_value.children.assert_called_once_with()
     second.kill.assert_called_once_with()
 
 

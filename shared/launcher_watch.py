@@ -27,6 +27,7 @@ import time
 from typing import Callable, MutableMapping, Optional
 
 from shared import process_mark
+from shared.processes_below import processes_below
 from shared.launcher_names import LAUNCHER_PID_ENV
 
 logger = logging.getLogger(__name__)
@@ -88,7 +89,7 @@ def kill_below() -> None:
     try:
         import psutil
 
-        below = psutil.Process().children(recursive=True)
+        below = processes_below(psutil.Process())
     except Exception:  # noqa: BLE001 - nothing can be listed; the process ends all the same
         return
     for child in below:

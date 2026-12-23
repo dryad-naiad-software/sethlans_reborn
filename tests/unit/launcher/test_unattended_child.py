@@ -116,13 +116,17 @@ def test_no_end_within_the_limit_is_stopped(start, mocker, tmp_path):
 
 def test_kill_tree_kills_the_child_and_every_process_under_it(mocker):
     """8c review item 3: the worker command the child started is killed too, by PID."""
-    below = [mocker.Mock(), mocker.Mock()]
+    below = [mocker.Mock(pid=pid) for pid in (2, 3)]
+    for child in below:
+        child.create_time.return_value = 2.0
+        child.children.return_value = []
     process = mocker.patch("psutil.Process")
+    process.return_value.create_time.return_value = 1.0
     process.return_value.children.return_value = below
     proc = _Child()
 
     uc.kill_tree(proc)
 
     process.assert_called_once_with(proc.pid)
-    process.return_value.children.assert_called_once_with(recursive=True)
+    process.return_value.children.assert_called_once_with()
     assert proc.killed and all(child.kill.called for child in below)

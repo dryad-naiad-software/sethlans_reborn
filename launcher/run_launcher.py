@@ -21,7 +21,13 @@ alone. Then, by the arguments:
 * otherwise: the single-instance lock of the settings folder, then
   ``--reset-setup`` (``launcher.reset_setup``).
 
-It then starts the tray and the IPC poll thread, and runs
+Right after the lock, and before any child starts, the record of an
+earlier launcher's children is read (``launcher.leftovers``, #610). While
+that launcher still runs, this start is refused like a held lock.
+``--reset-setup`` and ``--setup-file`` end what it left before they change
+anything; a normal start does so in the loop, with its tray up.
+
+The launcher then starts the tray and the IPC poll thread, and runs
 ``launcher.machine_loop`` on the main thread. On Linux with no display
 there is no tray: one log line says so, a stop signal is
 Quit, and Reset is ``--reset-setup`` while stopped. Windows and macOS
@@ -50,8 +56,8 @@ if not getattr(sys, "frozen", False):
         sys.path.insert(0, project_root)
 
 from launcher import (  # noqa: E402
-    browser_launch, cascade, child_env, components, diagnostics, login_control, machine_loop, remove_data, reset_setup,
-    setup_state, supervision, tray_ipc, unattended,
+    browser_launch, cascade, child_env, children_record, components, diagnostics, leftovers, login_control,
+    machine_loop, remove_data, reset_setup, setup_state, supervision, tray_ipc, unattended,
 )
 from launcher import loop_decisions as ld  # noqa: E402
 from launcher.launcher_args import parse_args  # noqa: E402
@@ -177,7 +183,8 @@ def _already_running(args) -> int:
 
 def _take_lock() -> Optional[Path]:
     """The settings folder made owner-only and its lock taken (held to the end), then its logs and
-    logging; ``None`` when another launcher holds the lock (no ``logs/`` is made then)."""
+    logging, and the record of children opened (#610); ``None`` when another launcher holds the lock
+    (no ``logs/`` is made then) or the recorded one still runs."""
     global _INSTANCE_LOCK
     data_dir = get_data_dir()
     ensure_owner_only_dir(data_dir)
@@ -185,13 +192,31 @@ def _take_lock() -> Optional[Path]:
     if _INSTANCE_LOCK is None:
         return None
     _prepare_logs(data_dir)
+    record = leftovers.take_over(data_dir)
+    if record is None:
+        return None
+    children_record.bind(record)
     return data_dir
+
+
+def _take_clear_lock() -> Optional[Path]:
+    """:func:`_take_lock` for a command that changes settings: nothing an earlier launcher left may
+    still run (``leftovers.StillRunning``)."""
+    data_dir = _take_lock()
+    if data_dir is not None:
+        leftovers.require_closed(children_record.current())
+    return data_dir
+
+
+def _release(lock) -> None:
+    children_record.close()  # #610: this launcher leaves the record before the lock is free
+    release_lock(lock)
 
 
 def _unattended(args, setup_env) -> int:
     """``--setup-file``: setup under the lock, then exit or go on into the loop (FR-UA-5, -8)."""
     try:
-        outcome = unattended.run(args.setup_file, args.setup_result, setup_env, _take_lock)
+        outcome = unattended.run(args.setup_file, args.setup_result, setup_env, _take_clear_lock)
     finally:
         setup_env.clear()  # FR-LN-7: the values were for that one child; nothing else gets them
     if outcome.code == unattended.EXIT_SAVED and args.setup_only:
@@ -209,8 +234,8 @@ def _dispatch(args, setup_env) -> int:
     if args.setup_file is not None:
         return _unattended(args, setup_env)
     try:
-        data_dir = _take_lock()
-    except (LockFileError, SettingsPermissionError) as exc:
+        data_dir = _take_clear_lock() if args.reset_setup else _take_lock()
+    except (LockFileError, SettingsPermissionError, leftovers.StillRunning) as exc:
         print(f"[ERROR] {exc}", file=sys.stderr)
         return 1
     if data_dir is None:
@@ -236,7 +261,7 @@ def _main(argv, setup_env=None) -> int:
         diagnostics.finalize_main(
             rc=rc, started_at=started_at,
             shutdown_supervisors=_shutdown_supervisors_for_finally,
-            release_lock=release_lock, instance_lock=_INSTANCE_LOCK,
+            release_lock=_release, instance_lock=_INSTANCE_LOCK,
         )
         _INSTANCE_LOCK = None
 
