@@ -22,6 +22,17 @@ logger = logging.getLogger(__name__)
 THUMBNAIL_WIDTH = 256
 
 
+def eight_bit_grey(image):
+    """A 16-bit grey image as 8-bit grey (its high byte); any other image as it is (#662).
+
+    Pillow clips instead of scaling when it narrows 16-bit grey, and its
+    resize garbles the big-endian mode (``I;16B``).
+    """
+    if not image.mode.startswith('I;16'):
+        return image
+    return image.convert('I').point([value >> 8 for value in range(65536)], 'L')
+
+
 def generate_thumbnail(source_file_field):
     """
     Generates a thumbnail with a fixed width, preserving the aspect ratio.
@@ -44,7 +55,7 @@ def generate_thumbnail(source_file_field):
     try:
         # Open the source image using a context manager
         with source_file_field.open(mode='rb') as f:
-            img = Image.open(f, formats=PILLOW_OPEN_FORMATS)
+            img = eight_bit_grey(Image.open(f, formats=PILLOW_OPEN_FORMATS))
 
             # Calculate the new height to maintain aspect ratio
             width, height = img.size
