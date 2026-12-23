@@ -45,7 +45,8 @@ OWN_WORK = [
     ('delete a job', 'delete', '/api/jobs/{job}/', None, 204),
     ('pause a tiled job', 'post', '/api/tiled-jobs/{tiled}/pause/', None, 200),
     ('unpause a tiled job', 'post', '/api/tiled-jobs/{tiled}/unpause/', None, 200),
-    ('requeue a tiled job', 'post', '/api/tiled-jobs/{tiled}/requeue/', None, 200),
+    # This fixture's tiled job has no tile rows, which a requeue cannot repair (#642): 409 shows she reached it.
+    ('requeue a tiled job', 'post', '/api/tiled-jobs/{tiled}/requeue/', None, 409),
     ('delete a tiled job', 'delete', '/api/tiled-jobs/{tiled}/', None, 204),
     ('pause an animation', 'post', '/api/animations/{animation}/pause/', None, 200),
     ('unpause an animation', 'post', '/api/animations/{animation}/unpause/', None, 200),

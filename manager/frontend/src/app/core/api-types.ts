@@ -223,9 +223,19 @@ export interface paths {
         /**
          * @description Cascade requeue: requeue all ERROR/CANCELED child jobs.
          *
-         *     Always refreshes the parent afterwards, even when nothing was
-         *     requeued, so a parent left out of date (e.g. RENDERING with every
-         *     child DONE) catches up: it can be assembled or completed here.
+         *     After a failed image assembly, the DONE tiles whose image is missing,
+         *     unreadable or the wrong size are requeued too; good tiles are kept.
+         *
+         *     Unless it is refused, always refreshes the parent afterwards, even
+         *     when nothing was requeued, so a parent left out of date (e.g.
+         *     RENDERING with every child DONE) catches up: it can be assembled or
+         *     completed here.
+         *
+         *     Returns:
+         *         200 ``{"requeued": n}``; 409 when a tile of an unfinished tiled
+         *         job was deleted, or when tiles of an animation were deleted and
+         *         its other frames have nothing to requeue (create it again), or
+         *         when the media folder cannot be reached.
          */
         post: operations["animations_requeue_create"];
         delete?: never;
@@ -249,7 +259,8 @@ export interface paths {
          *     Returns:
          *         200 ``{"retrying": n}``, the number of assemblies run again, once
          *         the runs have finished (read the object again for the result);
-         *         409 when no assembly failed or a tile is missing.
+         *         409 when no assembly failed, a tile's image or row is missing, or
+         *         the media folder cannot be reached.
          */
         post: operations["animations_retry_assembly_create"];
         delete?: never;
@@ -2396,9 +2407,19 @@ export interface paths {
         /**
          * @description Cascade requeue: requeue all ERROR/CANCELED child jobs.
          *
-         *     Always refreshes the parent afterwards, even when nothing was
-         *     requeued, so a parent left out of date (e.g. RENDERING with every
-         *     child DONE) catches up: it can be assembled or completed here.
+         *     After a failed image assembly, the DONE tiles whose image is missing,
+         *     unreadable or the wrong size are requeued too; good tiles are kept.
+         *
+         *     Unless it is refused, always refreshes the parent afterwards, even
+         *     when nothing was requeued, so a parent left out of date (e.g.
+         *     RENDERING with every child DONE) catches up: it can be assembled or
+         *     completed here.
+         *
+         *     Returns:
+         *         200 ``{"requeued": n}``; 409 when a tile of an unfinished tiled
+         *         job was deleted, or when tiles of an animation were deleted and
+         *         its other frames have nothing to requeue (create it again), or
+         *         when the media folder cannot be reached.
          */
         post: operations["tiled_jobs_requeue_create"];
         delete?: never;
@@ -2422,7 +2443,8 @@ export interface paths {
          *     Returns:
          *         200 ``{"retrying": n}``, the number of assemblies run again, once
          *         the runs have finished (read the object again for the result);
-         *         409 when no assembly failed or a tile is missing.
+         *         409 when no assembly failed, a tile's image or row is missing, or
+         *         the media folder cannot be reached.
          */
         post: operations["tiled_jobs_retry_assembly_create"];
         delete?: never;
@@ -2870,6 +2892,12 @@ export interface components {
             requested_by: string;
             /** Format: date-time */
             requested_at: string;
+        };
+        CascadeRequeueRefused: {
+            error: string;
+        };
+        CascadeRequeueResponse: {
+            requeued: number;
         };
         ChooseBlendRequest: {
             /** @description One of the asset's blend_candidates. */
@@ -5971,20 +5999,22 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["Animation"];
-                "application/x-www-form-urlencoded": components["schemas"]["Animation"];
-                "multipart/form-data": components["schemas"]["Animation"];
-            };
-        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Animation"];
+                    "application/json": components["schemas"]["CascadeRequeueResponse"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CascadeRequeueRefused"];
                 };
             };
         };
@@ -10353,20 +10383,22 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["TiledJob"];
-                "application/x-www-form-urlencoded": components["schemas"]["TiledJob"];
-                "multipart/form-data": components["schemas"]["TiledJob"];
-            };
-        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["TiledJob"];
+                    "application/json": components["schemas"]["CascadeRequeueResponse"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CascadeRequeueRefused"];
                 };
             };
         };

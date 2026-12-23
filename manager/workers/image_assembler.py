@@ -17,7 +17,6 @@ assembly ERROR.
 """
 
 import logging
-import re
 import io
 from django.utils import timezone
 from django.core.files.base import ContentFile
@@ -30,9 +29,9 @@ from . import tiling
 from .image_utils import generate_thumbnail
 from .parent_status import lock_parent
 from .parent_status_rules import AssemblyError, assembly_failure_reason
+from .tile_images import frame_resolution, read_tile, tile_position
 
 logger = logging.getLogger(__name__)
-TILE_COORD_REGEX = re.compile(r"_Tile_(\d+)_(\d+)$")
 
 
 def _get_format_config(render_settings):
@@ -77,47 +76,29 @@ def _stitch_tiles(jobs, size, tile_counts, render_settings):
     edges = (tiling.tile_edges(size[0], tile_counts[0]), tiling.tile_edges(size[1], tile_counts[1]))
 
     for job in jobs:
-        match = TILE_COORD_REGEX.search(job.name)
-        if not match:
+        position = tile_position(job.name)
+        if position is None:
             logger.warning(f"Could not parse tile coordinates from job name '{job.name}'. Skipping.")
             continue
-        tile_y, tile_x = map(int, match.groups())
-        _paste_tile(final_image, job, (tile_x, tile_y), edges, image_mode)
+        _paste_tile(final_image, job, position, edges, image_mode)
 
     buffer = io.BytesIO()
     final_image.save(buffer, format=pillow_format, **save_kwargs)
     return buffer.getvalue(), file_ext
 
 
-def _paste_tile(final_image, job, tile_xy, edges, image_mode):
-    """Check tile ``(x, y)``'s size and paste it at its edges.
+def _paste_tile(final_image, job, position, edges, image_mode):
+    """Check tile ``(x, y)`` (``read_tile``) and paste it at its edges.
 
     Blender's border y grows upward, so tile row ``y`` sits
     ``height - edge_y[y + 1]`` pixels from the top of the image.
     """
-    tile_x, tile_y = tile_xy
+    tile_x, tile_y = position
     edges_x, edges_y = edges
-    label = f"{tile_y}_{tile_x}"
-    if tile_x >= len(edges_x) - 1 or tile_y >= len(edges_y) - 1:
-        raise AssemblyError(f"Tile {label} is outside the {len(edges_x) - 1}x{len(edges_y) - 1} grid.")
-    expected = (edges_x[tile_x + 1] - edges_x[tile_x], edges_y[tile_y + 1] - edges_y[tile_y])
-    try:
-        with Image.open(job.output_file.path) as tile_image:
-            if tile_image.size != expected:
-                raise AssemblyError(
-                    f"Tile {label} is {tile_image.size[0]}x{tile_image.size[1]} px, "
-                    f"expected {expected[0]}x{expected[1]}."
-                )
-            if image_mode == 'RGB':
-                tile_image = tile_image.convert('RGB')
-            final_image.paste(tile_image, (edges_x[tile_x], edges_y[-1] - edges_y[tile_y + 1]))
-    except FileNotFoundError as exc:
-        raise AssemblyError(f"The image of tile {label} is missing.") from exc
-    except OSError as exc:
-        # Pillow's own errors (not an image, truncated) carry no strerror.
-        if exc.strerror is None:
-            raise AssemblyError(f"The image of tile {label} could not be read.") from exc
-        raise
+    with read_tile(job.output_file.path, position, edges) as tile_image:
+        if image_mode == 'RGB':
+            tile_image = tile_image.convert('RGB')
+        final_image.paste(tile_image, (edges_x[tile_x], edges_y[-1] - edges_y[tile_y + 1]))
 
 
 def _save_status(obj, update_fields=None):
@@ -179,18 +160,6 @@ def _thumbnail_and_cleanup(obj, completed_jobs, label):
         logger.exception(f"Thumbnail or tile cleanup failed for {label}; status unchanged.")
 
 
-def _frame_resolution(completed_jobs):
-    """Final frame resolution, read from a child tile job's settings."""
-    first_job = completed_jobs.first()
-    if not first_job or not first_job.render_settings:
-        raise AssemblyError("Cannot determine final resolution; first tile job has no render settings.")
-    resolution_x = first_job.render_settings.get(RenderSettings.RESOLUTION_X)
-    resolution_y = first_job.render_settings.get(RenderSettings.RESOLUTION_Y)
-    if not resolution_x or not resolution_y:
-        raise AssemblyError("Child job render settings are missing resolution data.")
-    return resolution_x, resolution_y
-
-
 def assemble_animation_frame_image(animation_frame_id):
     """
     Assembles completed tiles for a single animation frame and cleans up the tile files.
@@ -215,7 +184,7 @@ def assemble_animation_frame_image(animation_frame_id):
 
     try:
         image_bytes, file_ext = _stitch_tiles(
-            completed_jobs, _frame_resolution(completed_jobs),
+            completed_jobs, frame_resolution(completed_jobs),
             animation.get_tile_counts(), animation.render_settings,
         )
         file_name = f"anim_{animation.id}_frame_{frame.frame_number:04d}{file_ext}"

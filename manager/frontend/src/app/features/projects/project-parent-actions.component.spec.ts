@@ -108,6 +108,30 @@ describe('ProjectParentActionsComponent retry assembly (#225)', () => {
     expect(open).toHaveBeenCalledWith('Failed to run the assembly again', 'Dismiss', jasmine.any(Object));
   });
 
+  it('#642: a refused requeue shows the server text, any other failure a plain one', () => {
+    for (const [row, url] of [
+      [tiled(), `${api}/tiled-jobs/abc/requeue/`],
+      [animation('Frame assembly failed: x'), `${api}/animations/7/requeue/`],
+    ] as const) {
+      button(row);
+      const requeue: HTMLButtonElement =
+        fixture.nativeElement.querySelector('button[aria-label="Requeue failed child jobs"]');
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const snackBar = (fixture.componentInstance as any).snackBar;
+      const open: jasmine.Spy = jasmine.isSpy(snackBar.open) ? snackBar.open : spyOn(snackBar, 'open');
+      open.calls.reset();
+      const refusal = 'A tile of this job was deleted; create the job again.';
+
+      requeue.click();
+      http.expectOne(url).flush({ error: refusal }, { status: 409, statusText: 'Conflict' });
+      expect(open).withContext(url).toHaveBeenCalledWith(refusal, 'Dismiss', jasmine.any(Object));
+
+      requeue.click();
+      http.expectOne(url).flush({ error: 'internal' }, { status: 500, statusText: 'Server Error' });
+      expect(open).withContext(url).toHaveBeenCalledWith('Failed to requeue jobs', 'Dismiss', jasmine.any(Object));
+    }
+  });
+
   it('#225: the moved pause, resume and requeue buttons still post and reach the job actions outputs', () => {
     for (const [type, id, path] of [['tiled', 'abc', 'tiled-jobs/abc'], ['animation', 7, 'animations/7']] as const) {
       for (const [status, label, action, output] of [

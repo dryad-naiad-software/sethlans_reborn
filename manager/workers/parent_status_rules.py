@@ -26,6 +26,8 @@ Rules
   QUEUED (or the parent was already RENDERING), else ``QUEUED``.  A parent
   in ERROR returns to an active state as soon as a failed child is
   requeued, so the retry can still complete it.
+  Exception: a tile parent in ERROR with a deleted tile row and every other
+  tile DONE stays in ERROR (``nothing_left_to_render``, issue #642).
 """
 
 from dataclasses import dataclass
@@ -82,6 +84,16 @@ def next_parent_state(summary, expected, current_status):
     if current_status == RENDERING or summary.started > 0:
         return RENDERING
     return QUEUED
+
+
+def nothing_left_to_render(summary, expected, current_status):
+    """True for a tile parent in ERROR that no child can bring to DONE (issue #642).
+
+    Every child row is DONE but there are fewer than ``expected``: a tile row
+    was deleted.  A refresh must leave such a parent in ERROR with its reason.
+    """
+    return (current_status == 'ERROR' and summary.active == 0 and summary.failed == 0
+            and summary.done < expected)
 
 
 def _truncate(text, limit):

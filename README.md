@@ -165,6 +165,9 @@ Parent TiledJob spawns an NxN grid of child Jobs → each tile rendered independ
 **Animations:**
 Spawns one Job per frame (or NxN tile Jobs per frame if tiling is enabled) → tracks per-frame progress → `DONE` when all frames complete → optional FFmpeg video assembly, and more videos later, one at a time (see [Videos and frames](#videos-and-frames)).
 
+**Failed assembly:**
+When the tiles of a tiled job or an animation frame cannot be put together, the job or frame ends in `ERROR` with the reason. If the manager stops during an assembly, this happens at its next start. The rendered tiles are kept, so once the cause is gone (a full disk, for example) they can be put together without rendering again: an admin uses the wrench button on the row of the failed tiled job or animation on the project page, or the API (`retry-assembly/`). If a tile image is missing or damaged, requeue the tiled job or animation: only the tiles that cannot be used are rendered again. If a tile's job was deleted, create the tiled job or animation again.
+
 ### Scene uploads
 
 A Blender scene is uploaded when you create a project: a `.blend` file, or a `.zip` that holds one, up to 10 GiB.
@@ -251,9 +254,9 @@ The API answers JSON. Every owned object is scoped: an admin sees everything, a 
 | `projects/` | CRUD + pause/unpause actions |
 | `assets/` | Scene upload (multipart): a `.blend`, or a `.zip` holding one, up to 10 GiB; the scene is read at upload. Actions: `choose-blend/` picks the `.blend` of a zip, `read-scene/` reads a failed scene again (both for the owner or an admin), `scene/` serves the scene file to a worker rendering a job on it |
 | `jobs/` | Job distribution: poll, claim, cancel, yield-requeue, update status, upload output; `priority/` |
-| `animations/` | Create animations (auto-spawns child Jobs per frame); `download/` streams the finished frames as a zip; `priority/` |
+| `animations/` | Create animations (auto-spawns child Jobs per frame); `download/` streams the finished frames as a zip; `retry-assembly/` (POST, admins) runs failed frame assemblies again; `priority/` |
 | `animation-videos/` | The videos of an animation: list, make another, `retry/`, `download/`, delete |
-| `tiled-jobs/` | Create tiled jobs (auto-spawns tile Jobs in NxN grid); `priority/` |
+| `tiled-jobs/` | Create tiled jobs (auto-spawns tile Jobs in NxN grid); `retry-assembly/` (POST, admins) runs a failed assembly again; `priority/` |
 | `sequence-submissions/`, `sequence-discoveries/` | Unreal Level Sequence renders and their shot discovery |
 | `sethlans-share/` | The share that holds Unreal project archives |
 | `heartbeat/` | Worker keep-alive + yield event reporting; for admins, the worker list and the `accept/`, `disable/`, `enable/`, `rename/`, `revoke_token/`, `force_reenroll/` actions and delete (remove) |

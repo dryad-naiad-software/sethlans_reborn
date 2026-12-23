@@ -14,8 +14,9 @@ before it finishes, nothing else would ever move the row:
 * :func:`reset_interrupted_image_assemblies` does the same at server start
   for every row still ``ASSEMBLING``;
 * :func:`retry_tiled_job` and :func:`retry_animation` claim such a failed
-  row again (the ``retry-assembly/`` actions).  The tile files are only
-  removed after a successful assembly, so they are still there.
+  row again (the ``retry-assembly/`` actions).  Only a successful assembly
+  removes the tile files, so they are normally still there; when one is
+  not, the retry is refused and a requeue renders it again (issue #642).
 
 The stored reason starts with the assembly-failure prefix, so a later child
 refresh does not claim the row by itself.
@@ -34,6 +35,9 @@ from ..parent_status import lock_parent, take_write_lock
 from ..parent_status_rules import assembly_failure_reason, is_assembly_failure
 from .lock_retry import run_with_lock_retry
 from .row_locks import lock_own_rows
+from .tile_check import (
+    TILE_DELETED_ANIMATION, TILE_DELETED_JOB, find_gone_tiles, frames_lacking_tiles, lacks_tiles,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +47,10 @@ INTERRUPTED = 'Interrupted by a server restart.'
 
 
 class RetryRefused(Exception):
-    """There is no failed assembly to run again (HTTP 409)."""
+    """No assembly failed, or a tile's image or row is missing (HTTP 409).
+
+    An unreachable media folder answers 409 too, as ``tile_check.StorageAway``.
+    """
 
 
 def fail_assembly(model, pk, error):
@@ -103,10 +110,14 @@ def reset_interrupted_image_assemblies():
     return count
 
 
-def _tiles_ready(tiles, expected):
-    """Whether all ``expected`` tiles are DONE and still have their output file."""
-    return tiles.filter(status=JobStatus.DONE).exclude(output_file='').exclude(
-        output_file__isnull=True).count() >= expected
+def _tiles_ready(tiles, expected, gone):
+    """Whether all ``expected`` tiles are DONE and still have their output file.
+
+    ``gone`` (``find_gone_tiles``) are those whose file is not in the storage (issue #642).
+    """
+    there = tiles.filter(status=JobStatus.DONE).exclude(output_file='').exclude(
+        output_file__isnull=True).values_list('pk', 'output_file')
+    return sum(row not in gone for row in there) >= expected
 
 
 def _claim_again(model, pk, assemble):
@@ -125,15 +136,19 @@ def retry_tiled_job(pk):
 
     Raises:
         RetryRefused: its assembly did not fail, or a tile is gone.
+        StorageAway: a tile file looks gone and the media folder is not there.
     """
     from ..image_assembler import assemble_tiled_job_image
 
+    gone = find_gone_tiles(TiledJob, pk)  # the files are looked at before anything is locked
     with transaction.atomic():
         parent = lock_parent(TiledJob, pk)
         if parent is None or parent.status != TiledJobStatus.ERROR or not is_assembly_failure(parent.error_message):
             raise RetryRefused("The assembly of this tiled job has not failed.")
-        if not _tiles_ready(parent.jobs.all(), parent.tile_count_x * parent.tile_count_y):
-            raise RetryRefused("Not every tile is rendered; requeue the job instead.")
+        if lacks_tiles(parent):
+            raise RetryRefused(TILE_DELETED_JOB)
+        if not _tiles_ready(parent.jobs.all(), parent.tile_count_x * parent.tile_count_y, gone):
+            raise RetryRefused("A tile image is missing; requeue the job to render it again.")
         _claim_again(TiledJob, pk, assemble_tiled_job_image)
     return 1
 
@@ -145,9 +160,11 @@ def retry_animation(animation_id):
 
     Raises:
         RetryRefused: no frame has a failed assembly whose tiles are all there.
+        StorageAway: a tile file looks gone and the media folder is not there.
     """
     from ..image_assembler import assemble_animation_frame_image
 
+    gone = find_gone_tiles(Animation, animation_id)  # the files are looked at before anything is locked
     with transaction.atomic():
         frames = AnimationFrame.objects.filter(animation_id=animation_id)
         take_write_lock(frames)
@@ -157,13 +174,15 @@ def retry_animation(animation_id):
         ]
         if not failed:
             raise RetryRefused("No frame assembly of this animation has failed.")
-        ready = []
-        tile_x, tile_y = Animation.objects.get(pk=animation_id).get_tile_counts()
-        for frame in failed:
-            if _tiles_ready(frame.tile_jobs.all(), tile_x * tile_y):
-                ready.append(frame.pk)
+        animation = Animation.objects.get(pk=animation_id)
+        tile_x, tile_y = animation.get_tile_counts()
+        broken = frames_lacking_tiles(animation)
+        whole = [frame for frame in failed if frame.pk not in broken]
+        if not whole:
+            raise RetryRefused(TILE_DELETED_ANIMATION)
+        ready = [frame.pk for frame in whole if _tiles_ready(frame.tile_jobs.all(), tile_x * tile_y, gone)]
         if not ready:
-            raise RetryRefused("Not every tile is rendered; requeue the animation instead.")
+            raise RetryRefused("A tile image is missing; requeue the animation to render it again.")
         for frame_pk in ready:
             _claim_again(AnimationFrame, frame_pk, assemble_animation_frame_image)
         dispatch_tiled_animation(animation_id)  # out of ERROR while its frames assemble
