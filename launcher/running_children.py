@@ -13,7 +13,7 @@ The running loop's children, one pass at a time (FR-CR-3, FR-CR-4, FR-CR-5, FR-C
   (its params deleted);
 * a ``STARTING`` child is probed once (the manager on its Waitress public
   port over loopback, not through the front door; the worker on its page);
-  up means ``ALIVE`` (the manager: once its own process holds the listener, #420);
+  up means ``ALIVE``, only once the child's own process tree holds the listener (#420, #610);
   at the deadline it is stopped and counts as an unexpected stop;
 * a ``STOPPING`` child that is gone takes its next state; one that is
   still there is killed once ``kill_at`` passed;
@@ -21,7 +21,8 @@ The running loop's children, one pass at a time (FR-CR-3, FR-CR-4, FR-CR-5, FR-C
 * a ``PENDING`` start that is due spawns the process, unless a quit is
   pending (the quit target is read again just before the spawn) or no
   start may happen (the manager ended with 12, see below). A spawn error
-  counts as an unexpected stop;
+  counts as an unexpected stop; a manager start stays pending, uncounted, while
+  one of its ports is taken (``manager_ports``, #610);
 * the manager ending with exit code 12 (no usable admin) stops the other
   children without waiting and returns ``SETUP`` only once no process is
   tracked, so a live worker is never overwritten by a later start;
@@ -38,8 +39,8 @@ from __future__ import annotations
 import logging
 from typing import Optional
 
-from launcher import (caddy_wiring, cascade, child_stop, components, front_door, health_probe, running_stopping, setup_state,
-                      supervision, waitress_ready)
+from launcher import (caddy_wiring, cascade, child_stop, components, front_door, health_probe, manager_ports,
+                      running_stopping, setup_state, supervision, waitress_ready)
 from launcher import component_state as cs
 from launcher import loop_decisions as ld
 from launcher import restart_policy as rp
@@ -116,12 +117,12 @@ def _ended(ctx: LoopContext, name: str, code: Optional[int], now: float) -> None
 
 
 def _listening(ctx: LoopContext, name: str) -> bool:
-    """One non-blocking check that the manager's own listener is on its public port (issue #420);
-    the worker has none."""
-    if name != rp.MANAGER:
-        return True
+    """One non-blocking check that the child's own listener is there: the manager's on its public
+    port (issue #420), the worker's on any loopback port, so another program's page cannot answer
+    for it (#610)."""
     proc = _proc(ctx, name)
-    return proc is not None and waitress_ready.listener_is_ours(proc.pid, caddy_wiring.loopback_ports()[1])
+    port = caddy_wiring.loopback_ports()[1] if name == rp.MANAGER else None
+    return proc is not None and waitress_ready.listener_is_ours(proc.pid, port)
 
 
 def _bad_worker_port(ctx: LoopContext, name: str, now: float, exc: ValueError) -> None:
@@ -187,6 +188,8 @@ def _spawn(ctx: LoopContext, name: str, now: float) -> None:
         return
     try:
         if name == rp.MANAGER:
+            if manager_ports.holds_back(ctx.states, now):  # a taken port: no manager, no wait (#610)
+                return
             supervision.stop_broadcaster(ctx.params_dir)  # the new manager writes its params again
             ctx.manager = components.start_manager(ctx.manager_log)
         else:

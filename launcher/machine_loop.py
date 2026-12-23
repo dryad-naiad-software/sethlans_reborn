@@ -38,6 +38,11 @@ failure.
 
 ``setup/launcher_state.json`` is written on each state entry for the
 tray (6c).
+
+Before the first state, what an earlier launcher left running is waited
+for and ended (``launcher.leftovers``, #610); the tray shows that, and
+Quit works meanwhile. What cannot be ended makes this start ``FAILED``,
+and a Restart or Reset from there tries to end it again first.
 """
 from __future__ import annotations
 
@@ -46,12 +51,12 @@ import sys
 from typing import Callable, Optional
 
 from launcher import (
-    caddy_wiring, cascade, login_control, reset_setup, running, running_children, setup_state, setup_step, starting,
-    supervision,
+    caddy_wiring, cascade, children_record, leftovers, login_control, reset_setup, running, running_children,
+    setup_state, setup_step, starting, supervision,
 )
 from launcher import loop_decisions as ld
 from launcher.health_probe import QuitRequested
-from launcher.loop_context import LoopContext, raise_if_quit
+from launcher.loop_context import LoopContext, quit_aware_wait, raise_if_quit
 from shared import settings_file
 
 logger = logging.getLogger(__name__)
@@ -75,6 +80,38 @@ def initial_decision() -> ld.Decision:
         return ld.Decision(ld.SETUP, token=ld.TOKEN_FRESH)
     setup_state.delete_token()
     return ld.Decision(ld.STARTING, mode=mode)
+
+
+def _show_closing() -> None:
+    logger.info(leftovers.WAITING)
+    try:
+        setup_state.write_launcher_state(ld.STARTING, reason=leftovers.WAITING)
+    except OSError as exc:
+        logger.warning("Could not write the launcher state: %s", exc)
+
+
+def close_leftovers() -> Optional[str]:
+    """End what an earlier launcher left running (#610); why this start cannot go on, else ``None``."""
+    left = leftovers.close_earlier(children_record.current(), wait=quit_aware_wait, on_waiting=_show_closing)
+    return leftovers.blocked_reason(left) if left else None
+
+
+def _first_decision(ctx: LoopContext) -> ld.Decision:
+    supervision.stop_broadcaster(ctx.params_dir)
+    reason = close_leftovers()
+    return initial_decision() if reason is None else ld.Decision(ld.FAILED, reason=reason)
+
+
+def _retry_leftovers(restart: bool) -> Optional[ld.Decision]:
+    """In ``FAILED`` with something still running: try again before anything else (#610).
+    ``None`` when nothing of an earlier launcher is in the way, or a Reset may now go on."""
+    record = children_record.current()
+    if record is None or not record.blocked:
+        return None
+    reason = close_leftovers()
+    if reason is not None:
+        return ld.Decision(ld.FAILED, reason=reason)
+    return initial_decision() if restart else None
 
 
 def _close_setup(ctx: LoopContext) -> None:
@@ -108,6 +145,10 @@ def failed(ctx: LoopContext, reason: str) -> ld.Decision:
         action = ld.ipc_precedence(*ctx.consume_markers())
         if action is not None and action[0] == ld.IPC_QUIT:
             raise QuitRequested()
+        if action is not None:
+            retried = _retry_leftovers(restart=action[0] != ld.IPC_RESET)
+            if retried is not None:
+                return retried
         if action is not None and action[0] == ld.IPC_RESET:
             reset_setup.reset_running(ctx)
             return ld.Decision(ld.SETUP, token=ld.TOKEN_FRESH)
@@ -165,7 +206,7 @@ def run_loop(ctx: LoopContext, setup: SetupStep = setup_step.enter_setup) -> int
     are raised after ``STOPPING`` (module doc)."""
     setup_state.bind_login_source(lambda: login_control.state_fields(ctx))  # FR-AL-6: every state write
     try:
-        decision = initial_decision()
+        decision = _first_decision(ctx)
         while True:
             raise_if_quit()
             try:

@@ -139,7 +139,7 @@ def start(mocker, settings, tmp_path):
     mocker.patch.object(logging_setup, "build_logging", return_value={})
     mocker.patch.object(logging_setup, "configure")
     mocker.patch.object(leftovers, "remove_pending_setup", side_effect=lambda: calls.append("leftovers"))
-    mocker.patch.object(serve, "run", side_effect=lambda port: calls.append(("serve", port)) or 10)
+    mocker.patch.object(serve, "run", side_effect=lambda port, stop: calls.append(("serve", port)) or 10)
     configure = mocker.patch.object(views, "configure")
     return calls, configure
 
@@ -213,3 +213,23 @@ class TestServeSetup:
         assert entry.serve_setup() == entry.EXIT_USAGE
         assert "Cannot open the setup log" in capsys.readouterr().err
         assert calls == []
+
+
+def test_setup_mode_watches_the_launcher_and_waits_for_a_write(mocker, start, settings_dir):
+    """#610: the watch is given setup's stop event, its write lock and the limit; the end calls finish."""
+    from sethlans_manager.setup_mode import serve, state
+
+    watch = mocker.patch.object(entry.launcher_watch, "start")
+    finish = mocker.patch.object(entry.launcher_watch, "finish")
+    stops = []
+    mocker.patch.object(serve, "run", side_effect=lambda port, stop: stops.append(stop) or 0)
+    _write_token(settings_dir)
+
+    entry.serve_setup()
+
+    on_gone, limit = watch.call_args.args
+    assert (limit, watch.call_args.kwargs) == (10.0, {"hold": state.WRITE_LOCK})
+    assert not stops[0].is_set()
+    on_gone()
+    assert stops[0].is_set()
+    finish.assert_called_once_with()

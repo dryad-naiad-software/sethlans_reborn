@@ -17,7 +17,10 @@ Used by the uninstallers. :func:`run`:
    ``sethlans.ini`` names, is touched) or that shows no sign of being
    Sethlans's (so no lock file is left in someone else's folder);
 5. takes the launcher's single-instance lock of that folder, so nothing
-   is removed while Sethlans runs (refused, exit 2);
+   is removed while Sethlans runs (refused, exit 2). What a crashed
+   launcher left running is then waited for and ended
+   (``launcher.leftovers``, #610); while anything of it still runs,
+   nothing is removed (exit 2);
 6. under the lock, reads ``[paths] data_dir`` from ``sethlans.ini``
    (``shared.settings_file.settings_path``; a file that cannot be read,
    or a relative value, removes nothing, so a later run still finds the
@@ -45,11 +48,12 @@ Nothing is written to ``logs/`` (it is being removed).
 """
 from __future__ import annotations
 
+import logging
 import os
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from launcher import child_env, login_start
+from launcher import child_env, leftovers, login_start
 from launcher.account_check import system_refusal
 from launcher.login_start import result as login_result
 from launcher.result_file import ResultFile
@@ -70,6 +74,9 @@ UNFORESEEN = "Data removal stopped on an unexpected error."
 # The reasons ``remove_data`` gives for what it keeps on purpose; any other reason is a failure or a refusal.
 NOT_FAILURES = frozenset({data_removal.FOREIGN, data_removal.HOLDS_ROOT, data_removal.MARKER_KEPT, data_removal.KEPT})
 WINDOWS = os.name == "nt"
+# This command sets up no logging, so Python would print the warnings of ``leftovers``, which name PIDs, to the
+# terminal. What a person needs to know is printed here.
+logging.getLogger(leftovers.__name__).addHandler(logging.NullHandler())
 
 
 def _key(path) -> str:
@@ -118,6 +125,15 @@ def _remove_locked(settings: Path) -> data_removal.Removal:
     return data_removal.remove_data(settings, data, keep_settings_names=(LAUNCHER_LOCK_NAME,))
 
 
+def _close_leftovers(settings: Path) -> bool:
+    """Step 5's second half; False while the recorded launcher runs (``leftovers.StillRunning``
+    when something it left cannot be ended). Nothing is written to the record: it is removed."""
+    record = leftovers.take_over(settings, report=print, persist=False)
+    if record is not None:
+        leftovers.require_closed(record)
+    return record is not None
+
+
 def remove(settings: Path) -> Optional[data_removal.Removal]:
     """Steps 4 to 7 for ``settings`` (absolute); ``None`` when Sethlans runs."""
     refusal = LINKED if is_link(settings) else (None if has_settings_sign(settings) else NO_SIGN)
@@ -128,6 +144,8 @@ def remove(settings: Path) -> Optional[data_removal.Removal]:
         return None
     lock_file = settings / LAUNCHER_LOCK_NAME
     try:
+        if not _close_leftovers(settings):
+            return None
         result = _remove_locked(settings)
         if not WINDOWS:  # POSIX: the name goes while the lock is held, so no launcher takes a new one meanwhile
             _take_back(result, lock_file, os.unlink)
@@ -204,6 +222,8 @@ def _run() -> Tuple[int, dict]:
         if not is_link(settings) and not os.path.isdir(settings):
             return _refused(f"The settings folder {settings} is not a folder. Nothing was removed.", entry=True)
         result = remove(settings)
+    except leftovers.StillRunning as exc:
+        return _refused(str(exc))
     except (OSError, ValueError) as exc:
         return _refused(f"Data removal could not run: {exc}", entry=True)
     if result is None:

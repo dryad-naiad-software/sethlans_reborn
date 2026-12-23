@@ -56,3 +56,6 @@ class SubmitState:
 
 
 STATE = SubmitState()
+
+# Held while ``sethlans.ini`` is written, so that a stop for a gone launcher ends after the write (#610).
+WRITE_LOCK = threading.Lock()

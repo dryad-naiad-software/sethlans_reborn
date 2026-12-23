@@ -36,6 +36,8 @@ from typing import Dict, List, Optional, Sequence
 
 import psutil
 
+from shared.launcher_names import LAUNCHER_PID_ENV
+
 logger = logging.getLogger(__name__)
 
 # Signals that stop the parent (and, through it, the child tree).
@@ -64,11 +66,13 @@ def build_child_env(parent_env: Optional[dict] = None) -> dict:
 
     Copies the parent env, preserves ``SETHLANS_DEV_MODE=1``, and
     strips ``SETHLANS_DEV_IS_PARENT`` so the child takes the
-    production branch in ``run_manager.main()``.
+    production branch in ``run_manager.main()``. The launcher's PID goes
+    too: a dev child watches no launcher (#610).
     """
     src = dict(os.environ if parent_env is None else parent_env)
     src["SETHLANS_DEV_MODE"] = "1"
     src.pop("SETHLANS_DEV_IS_PARENT", None)
+    src.pop(LAUNCHER_PID_ENV, None)
     return src
 
 

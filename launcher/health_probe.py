@@ -35,7 +35,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Optional
+from typing import Callable, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -183,11 +183,13 @@ def wait_for_health(
     proc: Optional[subprocess.Popen] = None,
     timeout: float = HEALTH_TIMEOUT,
     poll_interval: float = HEALTH_POLL_INTERVAL,
+    ready: Optional[Callable[[], bool]] = None,
 ) -> bool:
     """Block until ``url`` returns 200 + FR-W14 envelope, or fail.
 
     Returns ``True`` on first 200 with both ``boot_id`` and ``version``
-    in the JSON body.
+    in the JSON body. With ``ready``, an answer counts only while
+    ``ready()`` is true too (nothing is asked before it).
 
     Returns ``False`` on:
       * wall-clock timeout (``timeout`` seconds elapse),
@@ -222,7 +224,7 @@ def wait_for_health(
                     proc.returncode, url,
                 )
                 return False
-            if probe_health_once(url):
+            if (ready is None or ready()) and probe_health_once(url):
                 return True
             if time.monotonic() >= deadline:
                 logger.warning(

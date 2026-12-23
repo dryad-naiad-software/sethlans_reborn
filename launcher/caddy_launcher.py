@@ -26,6 +26,7 @@ import logging
 from pathlib import Path
 from typing import Optional
 
+from launcher import children_record
 from shared.caddy_supervisor import CaddySupervisor
 
 try:  # Source mode.
@@ -116,4 +117,5 @@ def build_manager_caddy_supervisor(
         template_kwargs=template_kwargs,
         caddyfile_path_env=CADDYFILE_PATH_ENV,
         env_overlay_mapping=_MANAGER_ENV_OVERLAY,
+        on_spawn=lambda proc: children_record.note(children_record.CADDY, proc),  # #610
     )

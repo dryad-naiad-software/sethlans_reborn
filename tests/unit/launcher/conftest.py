@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import pytest
 
+from launcher import children_record
 from launcher import running_children as rc
 from launcher import supervision
 from tests.unit.launcher._loop_fakes import FakeProc
@@ -46,6 +47,20 @@ def _reset_supervision_state():
     yield
     supervision._reset_quit_requested_for_tests()
     supervision.get_shutdown_event().clear()
+
+
+@pytest.fixture(autouse=True)
+def _free_manager_ports(mocker):
+    """#610: no start looks at this machine's real ports."""
+    return mocker.patch('shared.port_wait.is_free_on_loopback', return_value=True)
+
+
+@pytest.fixture(autouse=True)
+def _no_children_record():
+    """#610: no test leaves its record of children bound for the next one."""
+    children_record._record = None
+    yield
+    children_record._record = None
 
 
 @pytest.fixture

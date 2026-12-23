@@ -19,7 +19,10 @@ Windows is a launcher stub that starts the real interpreter).
   user it needs no root (only the machine-wide ``psutil.net_connections``
   does, which is not used).
 
-The check is scoped to the manager's own process tree and ``127.0.0.1:<port>``, which is why the
+The worker is asked about in the same way but without a port (issue #610): only the worker knows its
+port, so any listener of its own process tree on ``127.0.0.1`` counts.
+
+The check is scoped to that one child's process tree and to ``127.0.0.1``, which is why the
 Windows status ``NONE`` (a listener with no peer) is accepted. Limits: Waitress sets ``SO_REUSEADDR``,
 so on Windows a program of the same OS user could co-listen; such a program can already read the
 secret, which is outside the threat model. Caddy may also forward for up to one loop pass after the
@@ -50,25 +53,28 @@ _LISTENING = (psutil.CONN_LISTEN, psutil.CONN_NONE)
 LOOPBACK = "127.0.0.1"
 
 
-def _listens(proc: psutil.Process, port: int) -> bool:
-    """True when ``proc`` itself has a listening socket on ``127.0.0.1:port``."""
+def _listens(proc: psutil.Process, port: Optional[int]) -> bool:
+    """True when ``proc`` itself has a listening socket on ``127.0.0.1:port`` (``None``: any port)."""
     try:
         sockets = proc.net_connections(kind="inet")
-    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+    except (psutil.Error, OSError, RuntimeError):  # not readable now: not ready, asked again
         return False
     return any(
         conn.type == socket.SOCK_STREAM and not conn.raddr and conn.status in _LISTENING
-        and conn.laddr and conn.laddr.port == port and conn.laddr.ip == LOOPBACK
+        and conn.laddr and port in (None, conn.laddr.port) and conn.laddr.ip == LOOPBACK
         for conn in sockets
     )
 
 
-def listener_is_ours(pid: int, port: int) -> bool:
-    """True when ``127.0.0.1:port`` is listened on by process ``pid`` or one of its descendants."""
+def listener_is_ours(pid: int, port: Optional[int] = None) -> bool:
+    """True when ``127.0.0.1:port`` is listened on by process ``pid`` or one of its descendants.
+
+    Without ``port``: they listen on some port of ``127.0.0.1`` (the worker, #610).
+    """
     try:
         root = psutil.Process(pid)
         family = [root, *root.children(recursive=True)]
-    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+    except (psutil.Error, OSError, RuntimeError):  # not readable now: not ready, asked again
         return False
     return any(_listens(proc, port) for proc in family)
 

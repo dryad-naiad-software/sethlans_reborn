@@ -90,7 +90,7 @@ def test_an_unexpected_step_error_goes_to_failed_with_a_fixed_reason(parts, mock
         assert machine_loop.run_loop(ctx, setup=step) == 0  # the quit from FAILED
 
     step.assert_called_once()
-    assert order[:2] == ["broadcaster", "cascade"]
+    assert order[1:3] == ["broadcaster", "cascade"]  # order[0]: the start's own stop of an old broadcaster (#610)
     assert parts.cascade.cascade_quit.call_args_list[0].args == (worker, manager, None)
     reason = f"An unexpected error stopped Sethlans {when}. Open View Logs for details."
     assert call(ld.FAILED, reason=reason) in parts.state.write_launcher_state.call_args_list
@@ -206,3 +206,18 @@ def test_the_loop_binds_the_login_fields_and_lets_go_at_the_end(parts, mocker, t
 
     sources = [c.args[0] for c in parts.state.bind_login_source.call_args_list]
     assert sources[0] is not None and sources[-1] is None
+
+
+@pytest.mark.parametrize("markers", [(None, "all", None), (None, None, "all")], ids=["reset", "restart"])
+def test_failed_resets_and_restarts_nothing_beside_what_cannot_be_ended(parts, mocker, tmp_path, markers):
+    """#610: something of an earlier launcher still runs, so FAILED stays and names it."""
+    mocker.patch.object(machine_loop.children_record, "current", return_value=mocker.Mock(blocked=True))
+    mocker.patch.object(machine_loop.leftovers, "close_earlier", return_value=["worker"])
+    restart_all = mocker.patch.object(machine_loop.running_children, "restart_all")
+    parts.markers.return_value = markers
+
+    nxt = machine_loop.failed(make_ctx(tmp_path), "db down")
+
+    assert nxt.state == ld.FAILED and "the worker" in nxt.reason
+    parts.reset.assert_not_called()
+    restart_all.assert_not_called()

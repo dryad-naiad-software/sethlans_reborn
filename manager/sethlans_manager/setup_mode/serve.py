@@ -28,6 +28,7 @@ import logging
 import signal
 import threading
 import time
+from typing import Optional
 
 import waitress
 from django.conf import settings
@@ -172,16 +173,17 @@ def _wait(wrapper: ExitAfterSaved, stop: threading.Event, thread: threading.Thre
     return EXIT_SAVED
 
 
-def run(port: int) -> int:
-    """Serve until setup is saved (10) or a signal stops it (0); 2 when it cannot
-    start, or when the server loop ends before setup was saved."""
+def run(port: int, stop: Optional[threading.Event] = None) -> int:
+    """Serve until setup is saved (10), or a signal or ``stop`` set by the caller
+    stops it (0); 2 when it cannot start, or when the server loop ends before
+    setup was saved."""
     wrapper = build_app()
     try:
         server = create_server(wrapper, port)
     except (OSError, RuntimeError) as exc:
         logger.error("Setup mode cannot listen on 127.0.0.1:%s: %s", port, exc)
         return EXIT_FAILED
-    stop = threading.Event()
+    stop = stop or threading.Event()
     _install_signal_handlers(stop)
     thread = threading.Thread(target=_serve_forever, args=(server,), name="setup-waitress", daemon=True)
     thread.start()

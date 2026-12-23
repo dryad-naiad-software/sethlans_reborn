@@ -38,7 +38,7 @@ from django.views.decorators.debug import sensitive_variables
 
 from shared import data_folder
 
-from sethlans_manager.setup_mode import leftovers, worker_cli, worker_outcome
+from sethlans_manager.setup_mode import leftovers, state, worker_cli, worker_outcome
 from sethlans_manager.setup_mode.plan import Plan, write_settings
 from sethlans_manager.setup_mode.validate import DATA_FOLDER_FIELD, Context, validate
 from sethlans_manager.setup_mode.validate_worker import WorkerCliFailure
@@ -126,7 +126,8 @@ def apply_answers(answers: object, ctx: Context, request_host: str) -> Outcome:
         if failed is not None:
             return failed
     body = json.dumps(finish_info(plan, request_host, ctx.setup_port, manager_url)).encode("utf-8")
-    result = write_settings(plan)
+    with state.WRITE_LOCK:
+        result = write_settings(plan)
     if not result.replaced:
         logger.error("Could not write the settings file %s: %s", result.path, result.error)
         return settings_unwritable(f"Could not write the settings file {result.path}: {result.error}")

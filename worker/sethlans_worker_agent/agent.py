@@ -17,7 +17,9 @@ from sethlans_worker_agent import runtime_state  # noqa: F401  # bind boot_id at
 from sethlans_worker_agent.agent_logging import configure_logging
 from sethlans_worker_agent import start_failure
 from sethlans_worker_agent import stop_watch
-from sethlans_worker_agent.web_ui import start_server
+from sethlans_worker_agent.web_ui import port_check, start_server
+from shared import launcher_watch
+from shared.stop_limits import ORPHAN_WORKER_LIMIT_SECONDS
 
 # Logger creation is import-safe; configure_logging runs inside main().
 logger = logging.getLogger(__name__)
@@ -42,7 +44,12 @@ def _run_setup_phase():
     proceed, or ``False`` if shutdown was requested first. Exits 4 when
     enrollment with ``SETHLANS_WORKER_ENROLLMENT_KEY`` failed every try.
     Without a token or a key the worker waits for setup (FR-WK-7).
+    Exits 1 when another program uses the page's loopback port.
     """
+    # Before anything of the page: a port another program holds is a start failure (#610).
+    if not port_check.check_or_exit(_shutdown_event):
+        return False
+
     # TLS setup — once, before the web server.
     from sethlans_worker_agent import tls_setup
     from shared.cert_utils import CertificateError
@@ -101,6 +108,8 @@ def main(argv=None):
         signal.signal(signal.SIGHUP, _shutdown_handler)
     # Before anything that can block or start Blender: the launcher's stop file (Windows, #250).
     stop_watch.start(agent_shutdown.request_shutdown, _shutdown_event)
+    # Likewise before enrollment: a launcher that ends without stopping the worker (#610).
+    launcher_watch.start(agent_shutdown.launcher_gone, ORPHAN_WORKER_LIMIT_SECONDS)
 
     logger.info("Sethlans Reborn Worker Agent Starting...")
 

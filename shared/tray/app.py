@@ -50,7 +50,8 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from shared.loopback_port import internal_port
 from shared.settings_file import get_settings_dir, settings_path
-from shared.tray import app_phase, clipboard, launcher_watch, notifications
+from shared import launcher_watch
+from shared.tray import app_phase, clipboard, notifications
 from shared.tray import launcher_state as ls
 from shared.tray.notifications import NotificationEvent
 from shared.tray.phase import Phase, read_phase
