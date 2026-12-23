@@ -8,7 +8,8 @@
  * (Blender scenes spec, SC-RD-6 table): a value outside them ends the
  * render in an error on the worker.
  */
-import { AbstractControl, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
+import { AbstractControl, FormGroupDirective, NgForm, ValidationErrors, ValidatorFn, Validators } from '@angular/forms';
+import { ErrorStateMatcher } from '@angular/material/core';
 import { MAX_BLENDER_FRAME, MAX_PERCENTAGE } from './scene-prefill.util';
 
 /** Blender's smallest and largest `resolution_x` / `resolution_y`. */
@@ -49,6 +50,19 @@ export function frameRangeValidator(g: AbstractControl): ValidationErrors | null
   if (!start || !end || start.disabled || end.disabled) return null;
   const s = start.value, e = end.value;
   return s != null && e != null && e < s ? { endFrameBeforeStart: true } : null;
+}
+
+/**
+ * For the End Frame input: the range error sits on the group, so Material
+ * would not show it (#649). It counts once either frame field was touched
+ * and the start frame has no error of its own to show first.
+ */
+export class EndFrameErrorStateMatcher extends ErrorStateMatcher {
+  override isErrorState(control: AbstractControl | null, form: FormGroupDirective | NgForm | null): boolean {
+    if (super.isErrorState(control, form)) return true;
+    const group = control?.parent, start = group?.get('startFrame');
+    return !!group?.hasError('endFrameBeforeStart') && !!start?.valid && (start.touched || !!control?.touched);
+  }
 }
 
 /** The first error of a number field as text, or '' when it has none. */

@@ -70,7 +70,7 @@
           @if (form.controls.startFrame.hasError('max')) { <mat-error>{{ frameTooHighError }}</mat-error> }
         </mat-form-field>
         <mat-form-field><mat-label>End Frame</mat-label>
-          <input matInput type="number" formControlName="endFrame" />
+          <input matInput type="number" formControlName="endFrame" [errorStateMatcher]="endFrameMatcher" />
           @if (form.controls.endFrame.hasError('min')) {
             <mat-error>{{ negativeFrameError }}</mat-error>
           } @else if (form.controls.endFrame.hasError('max')) {

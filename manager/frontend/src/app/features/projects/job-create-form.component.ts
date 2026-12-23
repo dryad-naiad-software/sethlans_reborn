@@ -24,8 +24,8 @@ import { buildSingleJobPayload, buildTiledJobPayload, buildAnimationPayload,
   SceneContext } from './job-create-payload.util';
 import { FRAME_TOO_HIGH_ERROR, NEGATIVE_FRAME_ERROR, NO_SCENE_NOTICE, SCENE_DEFAULT_HINT,
   sceneSamples, scenePrefill, sceneVideoFramerate, unknownEngineNote } from './scene-prefill.util';
-import { FRAME_VALIDATORS, PERCENTAGE_VALIDATORS, RESOLUTION_VALIDATORS, frameRangeValidator, numberErrorText,
-  samplesValidators } from './job-create-form.validators';
+import { EndFrameErrorStateMatcher, FRAME_VALIDATORS, PERCENTAGE_VALIDATORS, RESOLUTION_VALIDATORS,
+  frameRangeValidator, numberErrorText, samplesValidators } from './job-create-form.validators';
 import { JobPriority, DEFAULT_PRIORITY } from '../../core/services/priority.util';
 import { PrioritySelectComponent } from '../../shared/priority-select.component';
 import { RenderType, JobCreateDialogData } from './job-create-form.types';
@@ -84,6 +84,7 @@ export class JobCreateFormComponent {
   readonly frameTooHighError = FRAME_TOO_HIGH_ERROR;
   readonly sceneDefaultHint = SCENE_DEFAULT_HINT;
   readonly numberErrorText = numberErrorText;
+  readonly endFrameMatcher = new EndFrameErrorStateMatcher();
   /** The scene's own settings; `null` when there are none (SC-FM-4). */
   readonly scene: SceneInfo | null = this.data.sceneInfo ?? null;
   readonly engineNote = unknownEngineNote(this.scene);
@@ -180,10 +181,11 @@ export class JobCreateFormComponent {
       if (on) ctrl.enable({ emitEvent: false }); else ctrl.disable({ emitEvent: false });
     }
     this.form.updateValueAndValidity({ emitEvent: false });
-    // SC-FM-5, #645: a prefilled frame outside Blender's range shows its error at once.
+    // SC-FM-5, #645, #649: a prefilled frame or frame range that is wrong shows its error at once.
     for (const ctrl of [c.frame, c.startFrame, c.endFrame]) {
       if (ctrl.enabled && ctrl.invalid) ctrl.markAsTouched();
     }
+    if (this.form.hasError('endFrameBeforeStart')) c.endFrame.markAsTouched();
   }
 
   /** The engine changed: show the scene's samples for it (SC-FM-2); Workbench has none. */
