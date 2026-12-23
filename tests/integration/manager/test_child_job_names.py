@@ -16,8 +16,8 @@ JOBS_URL = '/api/jobs/'
 ANIMATIONS_URL = '/api/animations/'
 TILED_URL = '/api/tiled-jobs/'
 PARENT = 'P' * 40
-# The highest frame number every supported database holds in an integer column.
-LAST_FRAME = 2_147_483_647
+# Blender's highest frame (#645), the longest number in a child job's name.
+LAST_FRAME = 1_048_574
 TOO_LONG = {'name': ['Ensure this field has no more than 40 characters.']}
 RESOLUTION = {RenderSettings.RESOLUTION_X: 100, RenderSettings.RESOLUTION_Y: 100}
 GRID_2X2 = [f'_Tile_{y}_{x}' for y in range(2) for x in range(2)]

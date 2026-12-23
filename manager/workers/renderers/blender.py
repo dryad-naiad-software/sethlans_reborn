@@ -21,7 +21,7 @@ from rest_framework.exceptions import ValidationError
 
 from ..constants import AssetSourceType, CyclesFeatureSet, RenderEngine, RenderSettings, Renderer
 from .. import roles
-from ..constants_scene import FRAME_RANGE
+from ..constants_scene import FRAME_RANGE, MAX_BLENDER_FRAME
 from ..models import JobStatus, SupportedBlenderVersion
 from .base import RendererStrategy
 from .blender_tail import tail_exclusion_q
@@ -69,13 +69,14 @@ def feature_set_settings(attrs, instance):
 def _check_single_frame(attrs, instance):
     """Refuse a frame range on a standalone Blender job (#551); an update that sets no frame is left alone.
 
-    A negative frame is left to ``check_blender_scene`` (SC-UP-7).
+    A frame below 0 or past Blender's last is left to ``check_blender_scene`` (SC-UP-7, #645).
     """
     if instance is not None and not {'start_frame', 'end_frame'} & attrs.keys():
         return
     start = attrs.get('start_frame', getattr(instance, 'start_frame', 1))
     end = attrs.get('end_frame', getattr(instance, 'end_frame', 1))
-    if start != end and min(start, end) >= 0:
+    sent = (attrs[key] for key in ('start_frame', 'end_frame') if key in attrs)
+    if start != end and all(0 <= frame <= MAX_BLENDER_FRAME for frame in sent):
         raise ValidationError({'end_frame': [FRAME_RANGE]})
 
 

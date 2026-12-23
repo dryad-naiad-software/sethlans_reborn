@@ -21,9 +21,17 @@ def check_job_cap(count):
         raise serializers.ValidationError(TOO_MANY_JOBS.format(count=count))
 
 
+def frame_count(start, end, step):
+    """The frames from ``start`` to ``end`` in steps of ``step``; 0 for an empty range or a step below 1.
+
+    Not ``len(range())``, which raises ``OverflowError`` for a very large range (#645).
+    """
+    return max(0, (end - start) // step + 1) if step > 0 else 0
+
+
 def animation_job_count(animation):
     """The jobs an unsaved ``animation`` would create: one per frame, times its tiles when it is tiled."""
-    frames = len(range(animation.start_frame, animation.end_frame + 1, animation.frame_step))
+    frames = frame_count(animation.start_frame, animation.end_frame, animation.frame_step)
     if animation.tiling_config == TilingConfiguration.NONE:
         return frames
     tile_x, tile_y = animation.get_tile_counts()

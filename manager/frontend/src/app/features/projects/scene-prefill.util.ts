@@ -25,6 +25,9 @@ const PERCENTAGE_KEY = 'render.resolution_percentage';
 
 export const NO_SCENE_NOTICE = 'Scene settings could not be read; every value below is sent.';
 export const NEGATIVE_FRAME_ERROR = 'Blender frames below 0 are not supported';
+/** Blender's highest frame (`Scene.frame_end`'s hard maximum, #645). */
+export const MAX_BLENDER_FRAME = 1_048_574;
+export const FRAME_TOO_HIGH_ERROR = `Blender frames above ${MAX_BLENDER_FRAME} are not supported`;
 export const SCENE_DEFAULT_HINT = 'Scene default';
 /** Blender's largest `resolution_percentage`. */
 export const MAX_PERCENTAGE = 32767;

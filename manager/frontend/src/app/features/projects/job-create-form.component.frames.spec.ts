@@ -17,6 +17,7 @@ import { SceneInfo } from '../../core/services/scene-info.types';
 import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
 import { AuthService } from '../../core/services/auth.service';
 import { AuthStub } from '../../core/services/auth.fixtures';
+import { FRAME_TOO_HIGH_ERROR } from './scene-prefill.util';
 
 /**
  * Blender scenes SC-FM-5: only the frame fields the render type shows are
@@ -96,6 +97,27 @@ describe('JobCreateFormComponent frame fields and samples validators', () => {
     expect(component.form.valid).withContext('tiled').toBeTrue();
     switchTo('animation');
     expect(component.form.controls.startFrame.hasError('min')).toBeTrue();
+  });
+
+  for (const [type, field] of [['single', 'frame'], ['animation', 'startFrame'], ['animation', 'endFrame']] as const) {
+    it(`takes ${field} up to Blender's last frame and no higher (#645)`, async () => {
+      await setup(s45SceneInfo({ frame_current: 1 }));
+      switchTo(type);
+      const control = component.form.controls[field];
+      control.setValue(1_048_574);
+      expect(control.valid).toBeTrue();
+      control.setValue(1_048_575);
+      control.markAsTouched();
+      fixture.detectChanges();
+      expect(control.hasError('max')).toBeTrue();
+      expect(fixture.nativeElement.textContent).toContain(FRAME_TOO_HIGH_ERROR);
+    });
+  }
+
+  it('shows a prefilled end frame above the limit at once (#645)', async () => {
+    await setup(s45SceneInfo({ frame_end: 1_048_575 }));
+    switchTo('animation');
+    expect(fixture.nativeElement.textContent).toContain(FRAME_TOO_HIGH_ERROR);
   });
 
   it('makes samples required without scene values and moves the range with the engine', async () => {
