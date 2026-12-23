@@ -10,10 +10,12 @@ the same gate inside a real Waitress listener.
 
 import json
 import socket
+from unittest import mock
 
 import pytest
 from django.conf import settings as django_settings
 from django.contrib.sessions.models import Session
+from django.db import connection
 from rest_framework.authtoken.models import Token
 from rest_framework.test import APIClient
 
@@ -61,7 +63,12 @@ def _session_headers(user, csrf=True):
 def _status(path, headers):
     error, lookup = upload_auth.judge_headers(path, headers)
     if lookup is not None:
-        error = upload_auth.run_lookup(lookup)
+        from django.db import close_old_connections as close
+
+        # Django's close would end this thread's connection inside the test's transaction
+        # (any database but in-memory SQLite). Imported here to keep a test's own patch of it.
+        with mock.patch('django.db.close_old_connections', lambda: connection.in_atomic_block or close()):
+            error = upload_auth.run_lookup(lookup)
     return None if error is None else error.code
 
 
