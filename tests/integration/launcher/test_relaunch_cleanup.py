@@ -20,6 +20,10 @@ import pytest
 from launcher import (children_record, components, leftovers, machine_loop, record_file, record_identity, remove_data,
                       run_launcher, setup_state, supervision)
 from launcher.health_probe import QuitRequested
+from tests.unit._off_system_tmp import off_system_tmp_path_fixture
+
+# macOS temp folders are under /private/var, a system folder that data removal refuses.
+tmp_path = off_system_tmp_path_fixture()
 
 TIMEOUT = 30  # only stops a broken run hanging
 WAITS = "import threading; threading.Event().wait(120)"
