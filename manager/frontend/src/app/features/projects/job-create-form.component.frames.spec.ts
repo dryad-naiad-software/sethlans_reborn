@@ -120,6 +120,51 @@ describe('JobCreateFormComponent frame fields and samples validators', () => {
     expect(fixture.nativeElement.textContent).toContain(FRAME_TOO_HIGH_ERROR);
   });
 
+  const RANGE_ERROR = 'End frame must be >= start frame';
+
+  /** Types into the rendered field and leaves it, as a person does. */
+  function type(field: 'startFrame' | 'endFrame', value: number): void {
+    const input: HTMLInputElement = fixture.nativeElement.querySelector(`input[formControlName="${field}"]`);
+    input.value = String(value);
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+  }
+
+  const page = (): string => fixture.nativeElement.textContent;
+
+  it('shows the range message for a raised start and a lowered end, and removes it (#649)', async () => {
+    await setup(s45SceneInfo());
+    switchTo('animation');
+    component.form.controls.startFrame.setValue(60);
+    fixture.detectChanges();
+    expect(page()).withContext('untouched').not.toContain(RANGE_ERROR);
+    type('startFrame', 60);
+    expect(page()).withContext('start raised').toContain(RANGE_ERROR);
+    type('startFrame', 10);
+    expect(page()).withContext('start put right').not.toContain(RANGE_ERROR);
+    type('endFrame', 5);
+    expect(page()).withContext('end lowered').toContain(RANGE_ERROR);
+    type('endFrame', 48);
+    expect(page()).withContext('end put right').not.toContain(RANGE_ERROR);
+    const end: HTMLInputElement = fixture.nativeElement.querySelector('input[formControlName="endFrame"]');
+    expect(end.getAttribute('aria-invalid')).withContext('end no longer marked wrong').toBe('false');
+  });
+
+  it('shows a prefilled wrong range at once (#649)', async () => {
+    await setup(s45SceneInfo({ frame_start: 10, frame_end: 5 }));
+    switchTo('animation');
+    expect(page()).toContain(RANGE_ERROR);
+  });
+
+  it('adds no range message to a start frame above the limit (#649)', async () => {
+    await setup(s45SceneInfo());
+    switchTo('animation');
+    type('startFrame', 1_048_575);
+    expect(page()).toContain(FRAME_TOO_HIGH_ERROR);
+    expect(page()).not.toContain(RANGE_ERROR);
+  });
+
   it('makes samples required without scene values and moves the range with the engine', async () => {
     await setup(null);
     const samples = component.form.controls.samples;
