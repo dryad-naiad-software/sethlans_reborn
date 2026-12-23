@@ -17,6 +17,7 @@ import logging
 
 from PIL import Image
 
+from ..constants import PILLOW_OPEN_FORMATS
 from ..models import Job
 from ..services.worker_job_writes import (
     attach_worker_output, ensure_worker_can_write,
@@ -50,7 +51,7 @@ def store_worker_thumbnail(job, thumb_file):
 
         thumb_file.seek(0)
         try:
-            with Image.open(thumb_file) as img:
+            with Image.open(thumb_file, formats=PILLOW_OPEN_FORMATS) as img:
                 img.verify()
         except Exception:
             logger.warning(

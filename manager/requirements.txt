@@ -6,10 +6,10 @@ Django==5.2.20
 django-filter==25.1
 djangorestframework==3.18.3
 drf-spectacular==0.30.0
-idna==3.10
+idna==3.22
 iniconfig==2.1.0
 packaging==25.0
-Pillow==11.3.0
+Pillow==13.0.0
 pluggy==1.6.0
 psutil==7.0.0
 Pygments==2.19.2

@@ -3,7 +3,7 @@ certifi==2026.11.20
 charset-normalizer==3.4.2
 colorama==0.4.6
 cryptography>=44.0.0
-idna==3.10
+idna==3.22
 psutil==7.0.0
 requests==2.34.2
 soupsieve==2.7
