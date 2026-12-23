@@ -49,6 +49,12 @@ class SweepProc(FakePs):
         super().__init__(pid, exe=exe, ctime=ctime)
         self._cwd, self._cmdline = cwd, list(cmdline)
 
+    def __eq__(self, other):  # as psutil.Process: (pid, create_time)
+        return isinstance(other, SweepProc) and (self.pid, self._ctime) == (other.pid, other._ctime)
+
+    def __hash__(self):
+        return hash((self.pid, self._ctime))
+
     def cwd(self):
         return self._cwd
 
@@ -164,6 +170,47 @@ def test_editor_roots_die_first_and_survivors_are_reported(tmp_path, world):
     result = sweep()
     assert order[0] == 52
     assert [pid for pid, _exe in result.survivors] == [51]
+
+
+def test_a_target_whose_pid_was_reused_before_the_kill_is_no_survivor(tmp_path, world):
+    """#405: ``kill()`` refuses a reused PID; waiting on that PID would report the new process."""
+    procs, sweep, state = world
+
+    def reused():
+        raise psutil.NoSuchProcess(71)
+    procs[71] = _proc_with_cmdline(71, str(tmp_path))
+    procs[71].kill = reused
+    state['stubborn'].add(71)  # the PID still has a live process: the new owner
+    result = sweep()
+    assert result.killed == () and result.survivors == () and result.errors == 0
+
+
+def test_a_farm_process_relaunched_on_a_freed_target_pid_is_swept(tmp_path, world):
+    """#405: the second enumeration compares the process, not only the PID."""
+    procs, sweep, _state = world
+    relaunched = _proc_with_cmdline(72, str(tmp_path))
+    relaunched._ctime = 60.0
+
+    def gone_and_reused():
+        procs[72] = relaunched
+        raise psutil.NoSuchProcess(72)
+    procs[72] = _proc_with_cmdline(72, str(tmp_path))
+    procs[72].kill = gone_and_reused
+    result = sweep()
+    assert [pid for pid, _exe in result.killed] == [72] and relaunched.killed
+
+
+def test_fresh_processes_builds_a_new_process_per_pid_and_skips_vanished_ones(monkeypatch):
+    """#405: no per-PID instance is kept from one enumeration to the next."""
+    def build(pid):
+        if pid == 2:
+            raise psutil.NoSuchProcess(pid)
+        return FakePs(pid)
+    monkeypatch.setattr(orphans.psutil, 'pids', lambda: [1, 2, 3])
+    monkeypatch.setattr(orphans.psutil, 'Process', build)
+    first, second = list(orphans.fresh_processes()), list(orphans.fresh_processes())
+    assert [p.pid for p in first] == [1, 3]
+    assert not any(a is b for a, b in zip(first, second))
 
 
 def test_access_denied_is_tolerated(tmp_path, world):
