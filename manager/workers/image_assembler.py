@@ -29,7 +29,7 @@ from . import tiling
 from .image_utils import generate_thumbnail
 from .parent_status import lock_parent
 from .parent_status_rules import AssemblyError, assembly_failure_reason
-from .tile_images import frame_resolution, read_tile, tile_position
+from .tile_images import frame_resolution, read_tile, tile_positions
 
 logger = logging.getLogger(__name__)
 
@@ -58,9 +58,10 @@ def _get_format_config(render_settings):
 def _stitch_tiles(jobs, size, tile_counts, render_settings):
     """Paste each tile job's output into one image.
 
-    Tiles are placed on the same whole-pixel edges the spawners used
-    (``tiling.tile_edges``, #392), and each tile must be exactly its edge
-    span, otherwise ``AssemblyError`` (VO-TILE-3).
+    The jobs must fill every place of the grid exactly once, checked before
+    any image is read (#644).  Tiles are placed on the same whole-pixel
+    edges the spawners used (``tiling.tile_edges``, #392), and each tile must
+    be exactly its edge span, otherwise ``AssemblyError`` (VO-TILE-3).
 
     Args:
         jobs: DONE tile jobs (names end in ``_Tile_<y>_<x>``).
@@ -71,15 +72,13 @@ def _stitch_tiles(jobs, size, tile_counts, render_settings):
     Returns:
         ``(image_bytes, file_ext)``.
     """
+    jobs = list(jobs)
+    positions = tile_positions([job.name for job in jobs], tile_counts)
     pillow_format, file_ext, image_mode, save_kwargs = _get_format_config(render_settings)
     final_image = Image.new(image_mode, size)
     edges = (tiling.tile_edges(size[0], tile_counts[0]), tiling.tile_edges(size[1], tile_counts[1]))
 
-    for job in jobs:
-        position = tile_position(job.name)
-        if position is None:
-            logger.warning(f"Could not parse tile coordinates from job name '{job.name}'. Skipping.")
-            continue
+    for job, position in zip(jobs, positions):
         _paste_tile(final_image, job, position, edges, image_mode)
 
     buffer = io.BytesIO()

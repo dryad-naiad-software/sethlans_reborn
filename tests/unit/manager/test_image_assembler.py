@@ -15,7 +15,7 @@ import pytest
 from PIL import Image
 
 from workers.image_assembler import _stitch_tiles
-from workers.tile_images import TILE_COORD_REGEX
+from workers.tile_images import MISPLACED_TILES, TILE_COORD_REGEX
 
 
 def _tile_job(name, size, color):
@@ -27,6 +27,14 @@ def _tile_job(name, size, color):
     job.name = name
     job.output_file.path = buffer
     return job
+
+
+def _grid(count_x, count_y, size, *skip):
+    """One DONE tile job of *size* for every place of the grid not in *skip* (``(y, x)``)."""
+    return [
+        _tile_job(f"P_Tile_{y}_{x}", size, (0, 0, 0, 255))
+        for y in range(count_y) for x in range(count_x) if (y, x) not in skip
+    ]
 
 
 class TestStitchTiles:
@@ -55,18 +63,31 @@ class TestStitchTiles:
             ]
 
     def test_tile_one_pixel_narrow_fails_with_size_message(self):
-        """#392, VO-TILE-3: a 639 px tile where the 3x3 split of 1920x1080 expects 640 fails the stitch."""
-        job = _tile_job("P_Tile_0_1", (639, 360), (0, 0, 0, 255))
+        """#392, VO-TILE-3: a 639 px tile where 1920 px in 3 columns expects 640; #644: 3x2 tiles fill a 3x2 grid."""
+        jobs = [_tile_job("P_Tile_0_2", (639, 540), (0, 0, 0, 255)), *_grid(3, 2, (640, 540), (0, 2))]
 
-        with pytest.raises(ValueError, match=r"^Tile 0_1 is 639x360 px, expected 640x360\.$"):
-            _stitch_tiles([job], (1920, 1080), (3, 3), {})
+        with pytest.raises(ValueError, match=r"^Tile 0_2 is 639x540 px, expected 640x540\.$"):
+            _stitch_tiles(jobs, (1920, 1080), (3, 2), {})
 
-    def test_tile_outside_the_grid_fails(self):
-        """VO-TILE-4: a tile name past the grid has no edges and fails the stitch."""
-        job = _tile_job("P_Tile_0_2", (2, 2), (0, 0, 0, 255))
+    @pytest.mark.parametrize('names', [
+        ['P_Tile_0_0', 'Renamed'],
+        ['P_Tile_0_0', 'P_Tile_0_0'],
+        ['P_Tile_0_0', 'P_Tile_0_2'],
+        ['P_Tile_0_0', 'P_Tile_0_1', 'P_Tile_0_1'],
+        ['P_Tile_0_0'],
+    ], ids=['no-place', 'place-twice', 'outside', 'one-too-many', 'one-missing'])
+    def test_tiles_that_do_not_fill_the_grid_once_fail_before_any_image_is_read(self, names, mocker):
+        """#644: VO-TILE-4; no image is opened or made, and the reason names no job."""
+        jobs = [_tile_job(name, (2, 4), (0, 0, 0, 255)) for name in names]
+        opened = mocker.patch('workers.tile_images.Image.open')
+        made = mocker.patch('workers.image_assembler.Image.new')
 
-        with pytest.raises(ValueError, match=r"^Tile 0_2 is outside the 2x2 grid\.$"):
-            _stitch_tiles([job], (4, 4), (2, 2), {})
+        with pytest.raises(ValueError) as failure:
+            _stitch_tiles(jobs, (4, 4), (2, 1), {})
+
+        assert str(failure.value) == MISPLACED_TILES
+        opened.assert_not_called()
+        made.assert_not_called()
 
 
 class TestTileCoordRegex:

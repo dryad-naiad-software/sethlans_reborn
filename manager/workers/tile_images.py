@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-What makes a tile image usable.
+What makes a tile image usable, and where it goes in the image.
 
 The image assembler and the requeue of a failed assembly (issue #642) both
 judge a tile with :func:`read_tile`, so they cannot disagree.
@@ -16,6 +16,9 @@ from .constants import RenderSettings
 from .parent_status_rules import AssemblyError
 
 TILE_COORD_REGEX = re.compile(r"_Tile_(\d+)_(\d+)$")
+MISPLACED_TILES = (
+    "The finished tiles do not fill every place of the image exactly once; create the job or animation again."
+)
 
 
 def tile_position(name):
@@ -27,28 +30,40 @@ def tile_position(name):
     return tile_x, tile_y
 
 
+def tile_positions(names, tile_counts):
+    """The ``(x, y)`` of each tile name, in order (issue #644).
+
+    Raises:
+        AssemblyError: the names do not fill every place of the
+            ``(tile_count_x, tile_count_y)`` grid exactly once.
+    """
+    positions = [tile_position(name) for name in names]
+    grid = {(x, y) for x in range(tile_counts[0]) for y in range(tile_counts[1])}
+    if len(positions) != len(grid) or set(positions) != grid:
+        raise AssemblyError(MISPLACED_TILES)
+    return positions
+
+
 def read_tile(path, position, edges):
     """Open tile ``(x, y)``, check its size and read all its pixels.
 
     Args:
         path: the tile's image file.
-        position: ``(x, y)`` in the grid.
+        position: ``(x, y)``, a place inside the grid (the callers check it).
         edges: ``(x edges, y edges)`` in pixels (``tiling.tile_edges``).
 
     Returns:
         The loaded image; the caller closes it.
 
     Raises:
-        AssemblyError: the image cannot be used (outside the grid, missing,
-            not readable as an image, or the wrong size).
+        AssemblyError: the image cannot be used (missing, not readable as an
+            image, or the wrong size).
         OSError: the file could not be reached (disk or permission trouble);
             this says nothing about the image.
     """
     tile_x, tile_y = position
     edges_x, edges_y = edges
     label = f"{tile_y}_{tile_x}"
-    if tile_x >= len(edges_x) - 1 or tile_y >= len(edges_y) - 1:
-        raise AssemblyError(f"Tile {label} is outside the {len(edges_x) - 1}x{len(edges_y) - 1} grid.")
     expected = (edges_x[tile_x + 1] - edges_x[tile_x], edges_y[tile_y + 1] - edges_y[tile_y])
     try:
         return _load(path, expected, label)

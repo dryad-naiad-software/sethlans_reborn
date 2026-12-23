@@ -92,7 +92,7 @@ def test_a_tiled_job_deleted_while_its_images_are_read_requeues_nothing(tiled, a
 
 @pytest.mark.django_db
 def test_a_renamed_tile_is_not_a_deleted_one(tiled, anim, admin_client):
-    """#642: an admin may rename a tile job; a failed tile beside it is still requeued."""
+    """#642: a tile renamed outside the API (which refuses it, #644): the failed tile beside it is still requeued."""
     frame = anim.frames.order_by('frame_number').first()
     for tiles in (tiles_of(tiled), tiles_of(frame)):
         Job.objects.filter(pk=tiles[0].pk).update(name=f'Renamed{tiles[0].pk}')
