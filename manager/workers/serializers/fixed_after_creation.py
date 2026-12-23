@@ -6,10 +6,16 @@ Values that are fixed once the child jobs were made (#646).
 
 The jobs of an animation or a tiled job copy the parent's values on create and
 are not made again, and the assembly reads the parent's values together with
-them. An update may send such a value back unchanged, never another one.
+them. An update may send such a value back unchanged, never another one, and
+writes only what is left, on the locked row (#652).
 """
 
+from django.db import IntegrityError, transaction
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
+
+from ..parent_status import lock_parent
+from .name_checks import raise_if_name_taken
 
 
 class FixedAfterCreationMixin(serializers.Serializer):
@@ -37,3 +43,23 @@ class FixedAfterCreationMixin(serializers.Serializer):
         if errors:
             raise serializers.ValidationError(errors)
         return values
+
+    def update(self, instance, validated_data):
+        """Write only the sent values, on the locked row, and return that row (#652).
+
+        Tile results and the assembly write the row while a request runs;
+        saving the copy read at its start would undo them.
+        """
+        model = type(instance)
+        try:
+            with transaction.atomic():
+                row = lock_parent(model, instance.pk)
+                if row is None:
+                    raise NotFound()
+                for field, value in validated_data.items():
+                    setattr(row, field, value)
+                row.save(update_fields=sorted(validated_data))  # nothing sent: nothing is written
+        except IntegrityError as exc:  # the name was taken after the unique check
+            raise_if_name_taken(exc, model, model.objects.filter(
+                project_id=instance.project_id, name=validated_data.get('name')).exclude(pk=instance.pk))
+        return row
