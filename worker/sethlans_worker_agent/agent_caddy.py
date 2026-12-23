@@ -17,7 +17,7 @@ import logging
 from pathlib import Path
 from typing import Optional
 
-from sethlans_worker_agent import config
+from sethlans_worker_agent import child_guard, config
 from sethlans_worker_agent.caddy_template import render_worker_caddyfile
 from sethlans_worker_agent.config_store import get_identity_dir
 from sethlans_worker_agent.web_ui import proxy_secret
@@ -82,6 +82,7 @@ def build_caddy_supervisor(
         template_kwargs=template_kwargs,
         caddyfile_path_env=CADDYFILE_PATH_ENV,
         env_overlay_mapping=_WORKER_ENV_OVERLAY,
+        on_spawn=child_guard.add,  # macOS: Caddy ends with the worker (#640), restarts too
     )
 
 

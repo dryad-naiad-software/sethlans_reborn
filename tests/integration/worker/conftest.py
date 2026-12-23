@@ -40,6 +40,13 @@ def _reset_worker_page_state(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_child_guard(monkeypatch):
+    """#640: on a Mac, no in-process test starts a real guard; the guard's test uses its own processes."""
+    from sethlans_worker_agent import child_guard
+    monkeypatch.setattr(child_guard, 'PLATFORM', 'no-guard')
+
+
+@pytest.fixture(autouse=True)
 def _reset_poll_wake():
     """RP-1 to RP-8: the wake event, floor, burst counter and heartbeat clock start fresh."""
     from sethlans_worker_agent import poll_wake

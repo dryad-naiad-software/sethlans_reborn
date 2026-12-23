@@ -60,10 +60,13 @@ def _gone(process, seconds: float) -> bool:
     return False
 
 
-@pytest.mark.skipif(sys.platform not in ('win32', 'linux'), reason="no kill-on-parent-death mechanism")
+@pytest.mark.skipif(sys.platform not in ('win32', 'linux'),
+                    reason="macOS has no kernel mechanism; its guard has its own test (#640)")
 def test_killing_the_worker_ends_its_blender():
     """#610: on a hard kill of the parent, the kernel ends the child."""
-    env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(ROOT / 'worker'), str(ROOT)]))
+    # psutil's folder too: the base Python is not the venv's, and blender_process needs it (#640).
+    paths = [ROOT / 'worker', ROOT, Path(psutil.__file__).parents[1]]
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(map(str, paths)))
     parent = subprocess.Popen([PYTHON, '-c', PARENT], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               env=env, text=True)
     child = None

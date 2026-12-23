@@ -16,7 +16,8 @@ that added; process groups and sessions stay the caller's choice.
   *thread* that started the process ends, so **the calling thread must wait
   for Blender**: every caller does (job, benchmark and detection threads).
   It covers Blender itself, not processes Blender starts.
-* **macOS:** nothing; it has neither mechanism.
+* **macOS:** it has neither mechanism. A guard process (``child_guard``)
+  kills Blender and what is below it once the worker is gone.
 
 Best effort: if the confinement cannot be set up, Blender still runs and the
 log says it will not be ended with the worker.
@@ -28,6 +29,7 @@ import subprocess
 import sys
 import threading
 
+from sethlans_worker_agent import child_guard
 from shared import win_job
 
 logger = logging.getLogger(__name__)
@@ -91,6 +93,7 @@ def popen(command, **kwargs) -> subprocess.Popen:
     process = subprocess.Popen(command, **kwargs)
     if PLATFORM == 'win32':
         _confine_windows(process)
+    child_guard.add(process)  # macOS only
     return process
 
 
