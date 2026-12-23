@@ -51,11 +51,11 @@ def _run(monkeypatch, wait_blender, worker_proc=None, readers=None):
     calls = []
     readers = [] if readers is None else readers
     monkeypatch.setattr(enrollment_helpers, "resolve_worker_config_path", lambda d: d)
-    monkeypatch.setattr(enrollment_helpers, "wait_for_worker_config", lambda p, timeout: {"worker_uuid": "u-1"})
+    monkeypatch.setattr(enrollment_helpers, "wait_for_worker_config", lambda p, **kwargs: {"worker_uuid": "u-1"})
     monkeypatch.setattr(benchmark_seed, "wait_for_reported_blender",
                         lambda s, url, uuid, read_output: calls.append("wait_blender") or readers.append(read_output))
     monkeypatch.setattr(benchmark_seed, "live_devices", lambda env: calls.append("live_devices") or [])
-    monkeypatch.setattr(benchmark_seed, "wait_for_worker_signature", lambda db, wid, devs: calls.append("wait_sig"))
+    monkeypatch.setattr(benchmark_seed, "wait_for_worker_signature", lambda db, wid, devs, sleep: calls.append("wait_sig"))
     monkeypatch.setattr(benchmark_seed, "seed_benchmarks", lambda db, wid, devices: calls.append("seed"))
     row = worker_process.accept_seeded_worker(_Session(calls), "https://m", "dir", {}, "db", wait_blender=wait_blender,
                                               worker_proc=worker_proc)
@@ -100,7 +100,12 @@ def test_without_blender_wait_the_seed_comes_before_accept(monkeypatch):
     assert calls == ["live_devices", "seed", "accept"]
 
 
-@pytest.mark.parametrize("worker_proc", [object(), None], ids=["with_process", "without"])
+class _Running:
+    def poll(self):
+        return None
+
+
+@pytest.mark.parametrize("worker_proc", [_Running(), None], ids=["with_process", "without"])
 def test_the_blender_wait_reads_the_given_workers_log(monkeypatch, worker_proc):
     """#227: with a worker process the wait gets its log reader; without one, none."""
     monkeypatch.setattr(worker_process, "peek_log_files", lambda proc: ("out", "err") if proc is worker_proc else None)

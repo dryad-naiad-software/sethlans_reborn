@@ -253,7 +253,8 @@ class UnrealWorkflowHarness(CoreWorkflowsHarness):
         })
         cls.worker_proc = start_worker(worker_env)
         cls.seeded_worker_id = accept_seeded_worker(cls.session, cls.base_url, cls.temp_dir / "worker_data",
-                                                    worker_env, cls.db_path, wait_blender=False)["id"]
+                                                    worker_env, cls.db_path, wait_blender=False,
+                                                    worker_proc=cls.worker_proc)["id"]
         cls.worker_data = wait_for_unreal_worker(
             cls.session, cls.base_url, cls.share,
         )

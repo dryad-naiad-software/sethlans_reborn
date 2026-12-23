@@ -41,6 +41,7 @@ from tests.e2e.process_manager import (
     wait_for_manager,
 )
 from tests.e2e.tree_cleanup import remove_tree
+from tests.e2e.worker_diagnosis import fail_if_exited
 
 logger = logging.getLogger(__name__)
 
@@ -96,7 +97,7 @@ def fetch_live_cert_fingerprint(host: str, port: int) -> str:
     return hashlib.sha256(der).hexdigest()
 
 
-def wait_for_worker_config(config_path: Path, timeout: float = 60) -> dict:
+def wait_for_worker_config(config_path: Path, timeout: float = 60, worker_proc=None) -> dict:
     """Poll ``config_path`` until the worker's enrollment is saved.
 
     We keep polling until
@@ -117,6 +118,7 @@ def wait_for_worker_config(config_path: Path, timeout: float = 60) -> dict:
                 and manager_section.get("cert_fingerprint")
             ):
                 return last_data
+        fail_if_exited(worker_proc, "its enrollment (config.json)")  # #669
         time.sleep(1)
     raise TimeoutError(
         f"Worker config at {config_path} did not populate "
