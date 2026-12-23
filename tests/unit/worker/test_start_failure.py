@@ -127,6 +127,22 @@ def test_an_unexpected_exception_prints_its_type_last_and_exits_1(run_entry, cap
     assert 'Traceback' in lines[0]
 
 
+@pytest.mark.parametrize('side_effect, code', [(None, None), (SystemExit(6), 6), (ValueError('x'), 1)],
+                         ids=['normal-end', 'exit', 'crash'])
+def test_every_end_of_the_worker_clears_what_is_below(run_entry, mocker, side_effect, code):
+    """#610: ``launcher_watch.finish`` runs once however ``main()`` ends."""
+    finish = mocker.patch('shared.launcher_watch.finish')
+
+    if code is None:
+        run_entry(side_effect)
+    else:
+        with pytest.raises(SystemExit) as caught:
+            run_entry(side_effect)
+        assert caught.value.code == code
+
+    finish.assert_called_once_with()
+
+
 def test_an_import_failure_is_a_reported_start_failure(run_entry, monkeypatch, capsys):
     """#489: the agent module failing to import (a frozen build missing a module) is reported too."""
     monkeypatch.setitem(sys.modules, 'sethlans_worker_agent.agent', None)

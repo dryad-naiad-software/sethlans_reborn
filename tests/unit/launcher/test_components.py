@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -14,17 +15,20 @@ import pytest
 
 from launcher import components
 from shared import owner_only_acl, start_failure
+from shared.launcher_names import LAUNCHER_PID_ENV
 
 LOG = ("logs", "manager-start.log")
+WATCH = {LAUNCHER_PID_ENV: str(os.getpid())}  # #610
 
 
 @pytest.mark.parametrize("start, args, extra", [
     pytest.param(lambda tmp: components.start_setup_mode(8081), ["--setup"],
-                 {"SETHLANS_SETUP_PORT": "8081"}, id="setup-mode"),
+                 {"SETHLANS_SETUP_PORT": "8081", **WATCH}, id="setup-mode"),
     pytest.param(lambda tmp: components.start_manager(tmp.joinpath(*LOG)), [],
-                 {"SETHLANS_CONSOLE_LOG_LEVEL": "WARNING"}, id="manager"),
-    pytest.param(lambda tmp: components.start_worker(tmp / "w.log"), [], {"SETHLANS_WORKER_UI_ENABLED": "true"}, id="worker"),
-    pytest.param(lambda tmp: components.start_tray("s"), [], {"SETHLANS_TRAY_IPC_SECRET": "s"}, id="tray"),
+                 {"SETHLANS_CONSOLE_LOG_LEVEL": "WARNING", **WATCH}, id="manager"),
+    pytest.param(lambda tmp: components.start_worker(tmp / "w.log"), [], {"SETHLANS_WORKER_UI_ENABLED": "true", **WATCH},
+                 id="worker"),
+    pytest.param(lambda tmp: components.start_tray("s"), [], {"SETHLANS_TRAY_IPC_SECRET": "s", **WATCH}, id="tray"),
     pytest.param(lambda tmp: components.start_unattended_setup(Path("/a.ini"), {"SETHLANS_SETUP_X": "1"},
                                                                tmp / "u.log"),
                  ["--setup", "--answers", str(Path("/a.ini"))], {"SETHLANS_SETUP_X": "1"}, id="unattended-setup"),
@@ -33,7 +37,8 @@ def test_every_child_gets_child_env_with_its_own_extra(mocker, tmp_path, start, 
     """FR-LN-7: each child's environment is ``child_env`` (the scrub, tested in
     ``test_child_env``) plus only its own extra: the setup port for setup mode,
     the console log level for the manager (F5), the UI flag for the worker,
-    the IPC secret for the tray alone, the setup values for unattended setup alone."""
+    the IPC secret for the tray alone, the setup values for unattended setup alone.
+    #610: the launcher's PID goes to the four children that watch it, not to unattended setup."""
     mocker.patch.object(components, "find_component_exe", return_value=tmp_path / "run_x.py")
     mocker.patch.object(components, "is_frozen", return_value=False)
     mocker.patch.object(components.child_stop, "USE_STOP_FILE", False)  # the stop file: test_child_stop
@@ -155,5 +160,6 @@ def test_setup_mode_gets_the_proxy_secret_and_the_worker_does_not(mocker, tmp_pa
     components.start_setup_mode(8083, tmp_path / "s.log")
     components.start_worker(tmp_path / "w.log")
 
-    assert start.call_args_list[0].args[2] == {components.SETUP_PORT_ENV: "8083", proxy_trust.SECRET_ENV: "per-start"}
+    assert start.call_args_list[0].args[2] == {
+        components.SETUP_PORT_ENV: "8083", proxy_trust.SECRET_ENV: "per-start", **WATCH}
     assert proxy_trust.SECRET_ENV not in start.call_args_list[1].kwargs["extra_env"]

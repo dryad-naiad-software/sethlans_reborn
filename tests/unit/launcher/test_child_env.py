@@ -112,3 +112,13 @@ def test_an_inherited_start_reason_file_is_scrubbed(monkeypatch, settings_dir):
     monkeypatch.setenv(start_failure.REASON_FILE_ENV, "elsewhere.json")
 
     assert start_failure.REASON_FILE_ENV not in child_env.child_env()
+
+
+def test_an_inherited_launcher_pid_is_scrubbed(monkeypatch, settings_dir):
+    """#610: only the launcher names itself to a child; a PID it inherited reaches none, Caddy included."""
+    monkeypatch.setenv("SETHLANS_LAUNCHER_PID", "4242")
+
+    child_env.prepare_launcher_environment()
+
+    assert "SETHLANS_LAUNCHER_PID" not in os.environ
+    assert "SETHLANS_LAUNCHER_PID" not in child_env.child_env()

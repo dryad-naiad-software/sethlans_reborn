@@ -25,12 +25,9 @@ import time
 from typing import Callable, Iterable, Optional
 
 from launcher import child_stop
+from shared.stop_limits import MANAGER_GRACE_SECONDS, TRAY_GRACE_SECONDS, WORKER_GRACE_SECONDS
 
 logger = logging.getLogger(__name__)
-
-WORKER_GRACE_SECONDS = 30.0
-MANAGER_GRACE_SECONDS = 3.0
-TRAY_GRACE_SECONDS = 2.0
 
 # Polling cadence inside _terminate_with_grace.  Small enough that a
 # second quit click is honored within ~1s, short enough that we do

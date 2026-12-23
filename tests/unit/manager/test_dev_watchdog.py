@@ -220,3 +220,10 @@ class TestEventHandlerFilter:
         schedule.assert_not_called()
         assert restarter._timer is None
         assert not fired_event.is_set()
+
+
+def test_a_dev_child_inherits_no_launcher_pid():
+    """#610: dev mode watches no launcher."""
+    env = dev_watchdog._build_child_env(parent_env={"SETHLANS_LAUNCHER_PID": "42"})
+
+    assert "SETHLANS_LAUNCHER_PID" not in env

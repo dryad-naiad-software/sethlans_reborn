@@ -7,8 +7,8 @@
 Spawns the tray helper subprocess (``shared/run_tray.py``) with
 ``SETHLANS_LAUNCHER_PID`` pointing at a real parent stub process,
 then kills the parent and asserts the tray detects the orphaned
-state via :mod:`shared.tray.launcher_watch` (psutil parent-pid +
-``create_time`` snapshot) and self-exits within the documented
+state via :mod:`shared.launcher_watch` (the launcher's PID and
+start mark) and self-exits within the documented
 window.
 
 This is the FIRST end-to-end exercise of the parent-pid watchdog.
