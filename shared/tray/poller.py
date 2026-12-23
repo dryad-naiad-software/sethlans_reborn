@@ -45,7 +45,7 @@ from typing import Optional
 
 from PySide6.QtCore import QObject, Signal
 
-from shared.tray import launcher_watch
+from shared import launcher_watch
 
 logger = logging.getLogger(__name__)
 

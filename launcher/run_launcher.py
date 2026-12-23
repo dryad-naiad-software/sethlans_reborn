@@ -65,7 +65,6 @@ __version__ = get_version()
 
 _INSTANCE_LOCK = None  # type: ignore[var-annotated]
 TRAY_START_CHECK_SECONDS = 3.0
-LAUNCHER_PID_ENV = "SETHLANS_LAUNCHER_PID"
 NO_TRAY = ("No display: Sethlans runs without a tray. Stop it with a stop signal (SIGTERM, or Ctrl+C in its "
            "terminal); reset setup with --reset-setup while it is stopped. The setup and worker pages stay "
            "on the LAN.")
@@ -77,7 +76,7 @@ logger = logging.getLogger(__name__)
 def _spawn_tray(secret: str) -> subprocess.Popen:
     """Spawn the tray (the only child given the IPC secret); fail hard if it does not come up."""
     try:
-        proc = components.start_tray(secret, {LAUNCHER_PID_ENV: str(os.getpid())})
+        proc = components.start_tray(secret)
     except Exception as exc:
         print(f"\n[ERROR] Failed to spawn tray helper: {exc}\n"
               "The Sethlans tray is required for the launcher UX.\n"

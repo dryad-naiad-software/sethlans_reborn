@@ -5,7 +5,9 @@
 Starting the launcher's children, and why one stopped (FR-LN-1, -6, -7).
 
 Every child gets :func:`launcher.child_env.child_env`: no setup secrets,
-the settings location exported, plus its own ``extra``.
+the settings location exported, plus its own ``extra``. The manager, setup
+mode, the worker and the tray also get the launcher's PID, which they watch
+(``shared.launcher_watch``, #610); the unattended setup child does not.
 
 * :func:`start_setup_mode`: ``run_manager --setup`` with
   ``SETHLANS_SETUP_PORT`` (added after the scrub).
@@ -39,6 +41,7 @@ its unauthenticated ``/api/health/``, so it is kept to one short line.
 from __future__ import annotations
 
 import contextlib
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -50,7 +53,7 @@ from launcher.component_paths import find_component_exe, popen_kwargs_for_compon
 from launcher.setup_state import clean_reason
 from shared import owner_only_acl, proxy_trust, start_failure
 from shared.frozen_paths import is_frozen
-from shared.launcher_names import WORKER_STOP_FILE_ENV, WORKER_STOP_FILE_NAME
+from shared.launcher_names import LAUNCHER_PID_ENV, WORKER_STOP_FILE_ENV, WORKER_STOP_FILE_NAME
 from shared.settings_file_io import SettingsPermissionError, ensure_owner_only_dir
 
 MANAGER_START_LOG = "manager-start.log"
@@ -130,13 +133,18 @@ def start_component(
             stderr_file.close()  # the child holds its own copy
 
 
+def _watched_env() -> dict:
+    """What names this launcher to a child that watches it (#610)."""
+    return {LAUNCHER_PID_ENV: str(os.getpid())}
+
+
 def start_setup_mode(port: int, stderr_path: Optional[Path] = None) -> subprocess.Popen:
     """``run_manager --setup`` serving people on ``port`` (FR-LN-3).
 
     It gets the per-start proxy secret (issue #561), like the manager: it believes a
     forwarded client address only on a request that carries it.
     """
-    extra = {SETUP_PORT_ENV: str(int(port))}
+    extra = {SETUP_PORT_ENV: str(int(port)), **_watched_env()}
     secret = proxy_trust.configured_secret()
     if secret:
         extra[proxy_trust.SECRET_ENV] = secret
@@ -152,7 +160,7 @@ def start_unattended_setup(answers: Path, setup_env: Mapping[str, str], stderr_p
 
 def start_manager(stderr_path: Path) -> subprocess.Popen:
     """``run_manager``, its stderr in ``stderr_path``."""
-    extra = {CONSOLE_LOG_LEVEL_ENV: MANAGER_CONSOLE_LOG_LEVEL}
+    extra = {CONSOLE_LOG_LEVEL_ENV: MANAGER_CONSOLE_LOG_LEVEL, **_watched_env()}
     secret = proxy_trust.configured_secret()
     if secret:  # only the manager and Caddy get it (issue #420)
         extra[proxy_trust.SECRET_ENV] = secret
@@ -164,7 +172,7 @@ def start_worker(stderr_path: Path) -> subprocess.Popen:
 
     On Windows it also gets the path of its stop file, beside the log (#250, ``launcher.child_stop``).
     """
-    extra = {WORKER_UI_ENV: "true"}
+    extra = {WORKER_UI_ENV: "true", **_watched_env()}
     stop_file = None
     if child_stop.USE_STOP_FILE:
         stop_file = Path(stderr_path).with_name(WORKER_STOP_FILE_NAME)
@@ -184,8 +192,8 @@ def failure_reason(stderr_path: Optional[Path], exit_code: int, program: str = "
     return f"{program} stopped with exit code {exit_code}"
 
 
-def start_tray(ipc_secret: str, extra_env: Optional[Mapping[str, str]] = None) -> subprocess.Popen:
+def start_tray(ipc_secret: str) -> subprocess.Popen:
     """The tray helper; the only child that gets the tray IPC secret (FR-LN-7)."""
-    env = dict(extra_env or {})
+    env = _watched_env()
     env[TRAY_SECRET_ENV] = ipc_secret
     return start_component("tray", extra_env=env)

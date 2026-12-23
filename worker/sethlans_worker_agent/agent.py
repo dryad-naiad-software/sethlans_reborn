@@ -18,6 +18,8 @@ from sethlans_worker_agent.agent_logging import configure_logging
 from sethlans_worker_agent import start_failure
 from sethlans_worker_agent import stop_watch
 from sethlans_worker_agent.web_ui import start_server
+from shared import launcher_watch
+from shared.stop_limits import ORPHAN_WORKER_LIMIT_SECONDS
 
 # Logger creation is import-safe; configure_logging runs inside main().
 logger = logging.getLogger(__name__)
@@ -101,6 +103,8 @@ def main(argv=None):
         signal.signal(signal.SIGHUP, _shutdown_handler)
     # Before anything that can block or start Blender: the launcher's stop file (Windows, #250).
     stop_watch.start(agent_shutdown.request_shutdown, _shutdown_event)
+    # Likewise before enrollment: a launcher that ends without stopping the worker (#610).
+    launcher_watch.start(agent_shutdown.launcher_gone, ORPHAN_WORKER_LIMIT_SECONDS)
 
     logger.info("Sethlans Reborn Worker Agent Starting...")
 

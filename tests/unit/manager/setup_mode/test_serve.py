@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """``setup_mode.serve``: the exit-after-saved wrapper, drain, the wait loop and the Waitress settings."""
+import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
@@ -224,6 +225,14 @@ class TestRun:
         assert serve.run(18090) == serve.EXIT_STOPPED
         drain.assert_not_called()
         server.close.assert_called_once()
+
+    def test_the_callers_stop_event_stops_it(self, mocker, monkeypatch):
+        """#610: the event a gone launcher sets is the one the server waits on."""
+        monkeypatch.setattr(serve, "POLL_SECONDS", 0.001)
+        mocker.patch.object(serve, "create_server", return_value=MagicMock(active_channels={}))
+        stop = threading.Event()
+        stop.set()
+        assert serve.run(18090, stop) == serve.EXIT_STOPPED
 
     def test_signal_after_save_drains_and_exits_10(self, mocker):
         server = MagicMock(active_channels={})

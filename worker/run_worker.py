@@ -66,6 +66,7 @@ if __name__ == "__main__":
     use_token_user_as_default_owner()  # #381: before the worker creates anything or starts a program
     _run_setup_command_if_requested(sys.argv)
     from sethlans_worker_agent import start_failure
+    from shared import launcher_watch
     try:
         from sethlans_worker_agent.agent import main
         main()
@@ -74,3 +75,5 @@ if __name__ == "__main__":
         traceback.print_exc()
         start_failure.report(f"The worker stopped: {type(exc).__name__}.")
         sys.exit(1)
+    finally:
+        launcher_watch.finish()  # #610: with the launcher gone, nothing stays running below

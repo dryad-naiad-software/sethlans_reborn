@@ -79,6 +79,9 @@ from sethlans_manager.cert_utils import (  # noqa: E402
     CertificateError,
     check_cert_expiry_warning,
 )
+from sethlans_manager.frozen_boot import (  # noqa: E402
+    frozen_boot_sequence as _frozen_boot_sequence,
+)
 from sethlans_manager.runtime_init import (  # noqa: E402
     get_enrollment_config,
     initialize_runtime_state,
@@ -93,8 +96,11 @@ from sethlans_manager.waitress_config import (  # noqa: E402
 )
 from sethlans_manager.waitress_launcher import (  # noqa: E402
     launch as _launch_waitress,
+    launcher_gone,
     stop_waitress_listeners,
 )
+from shared import launcher_watch  # noqa: E402
+from shared.stop_limits import ORPHAN_MANAGER_LIMIT_SECONDS  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -158,33 +164,6 @@ def _run_first_start():
     require_first_start(get_config_file_path())
 
 
-def _frozen_boot_sequence(dev_mode):
-    """Frozen-mode boot: django.setup() before in-process migrations.
-
-    In frozen mode, subprocess-based migrations fail because
-    ``sys.executable`` is the frozen binary, not a Python interpreter.
-    Boot order: django.setup() -> migrate -> collectstatic.
-
-    Delegates the ``django.setup()`` + logging-configure prologue to
-    :func:`sethlans_manager.manage_dispatch.setup_django_for_management`
-    so the runtime path and the ``--manage`` dispatch path share a
-    single Django-init implementation (#191).
-    """
-    from sethlans_manager.manage_dispatch import (
-        setup_django_for_management,
-    )
-    from sethlans_manager.migration_runner import (
-        run_collectstatic_inprocess,
-        run_migrations_inprocess,
-    )
-
-    setup_django_for_management()
-
-    run_migrations_inprocess()
-    if not dev_mode:
-        run_collectstatic_inprocess()
-
-
 def _dispatch_dev_mode() -> None:
     """Handle ``--dev``: parent→watchdog wrapper, child→fall through.
 
@@ -233,6 +212,9 @@ def main():
 
     if '--dev' in sys.argv:
         _dispatch_dev_mode()
+
+    # Before anything that can block (migrations): a launcher that ends without stopping the manager (#610).
+    launcher_watch.start(launcher_gone, ORPHAN_MANAGER_LIMIT_SECONDS)
 
     from sethlans_manager.data_folder_check import require_usable_data_folder
     require_usable_data_folder()  # exit 13 with one line, before the settings load
@@ -289,4 +271,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        launcher_watch.finish()  # #610

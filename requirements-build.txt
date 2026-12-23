@@ -21,7 +21,7 @@ pyinstaller==6.19.0
 PySide6-Essentials==6.11.0
 
 # HTTP stack used by shared/tray/poller.py to call the manager API, and
-# psutil used by shared/tray/launcher_watch.py for parent-pid liveness.
+# psutil used by shared/process_mark.py for the launcher watch.
 # These MUST be installed in the build venv: tray_helper.spec declares
 # them as `hiddenimports`, but PyInstaller's hidden-import resolver still
 # needs the modules importable in the build venv to walk their submodule

@@ -99,6 +99,12 @@ def _install_signal_handlers() -> None:
             pass
 
 
+def launcher_gone() -> None:
+    """``shared.launcher_watch``'s stop request: the same event a stop signal sets (#610)."""
+    logger.warning("The launcher is gone; stopping the manager.")
+    _shutdown_event.set()
+
+
 def stop_waitress_listeners(join_timeout: float = 10.0) -> None:
     """Close both Waitress listeners and join their threads.
 

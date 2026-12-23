@@ -52,6 +52,12 @@ def request_shutdown():
     poll_wake.wake()
 
 
+def launcher_gone():
+    """``shared.launcher_watch``'s stop request: the launcher ended without stopping the worker (#610)."""
+    logger.warning("The launcher is gone. Initiating graceful shutdown...")
+    request_shutdown()
+
+
 def _shutdown_handler(signum, frame):
     """Signal handler for SIGINT, SIGTERM and SIGHUP (unless ignored, e.g. nohup). Sets shutdown event."""
     sig_name = signal.Signals(signum).name

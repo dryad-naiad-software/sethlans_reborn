@@ -21,13 +21,16 @@ on stdout (``result_line``).
 """
 import os
 import sys
+import threading
 from typing import Optional
 
 # Importable before django.setup(): it reads no setting at import.
 from django.views.decorators.debug import sensitive_variables
 
+from shared import launcher_watch
 from shared.frozen_paths import is_frozen
 from shared.start_failure import report
+from shared.stop_limits import ORPHAN_MANAGER_LIMIT_SECONDS
 
 from sethlans_manager.setup_mode import result_line
 
@@ -166,7 +169,7 @@ def serve_setup() -> int:
 
     from shared.settings_file import settings_path
 
-    from sethlans_manager.setup_mode import auth, leftovers, logging_setup, serve, views
+    from sethlans_manager.setup_mode import auth, leftovers, logging_setup, serve, state, views
     from sethlans_manager.waitress_config import get_waitress_internal_port, get_waitress_public_port
 
     try:
@@ -174,6 +177,13 @@ def serve_setup() -> int:
     except (OSError, ValueError) as exc:  # dictConfig wraps a handler's OSError in ValueError
         return _fail(f"Cannot open the setup log: {exc}")
     logger = logging.getLogger(__name__)
+    stop = threading.Event()
+
+    def launcher_gone() -> None:
+        logger.warning("The launcher is gone; stopping setup mode.")
+        stop.set()
+
+    launcher_watch.start(launcher_gone, ORPHAN_MANAGER_LIMIT_SECONDS, hold=state.WRITE_LOCK)
     if is_frozen() and not (settings.SETUP_FRONTEND_DIR / "index.html").is_file():
         logger.error("The setup page is missing from this install (%s)", settings.SETUP_FRONTEND_DIR)
         return EXIT_USAGE
@@ -186,7 +196,10 @@ def serve_setup() -> int:
     ini_path = settings_path()
     public_port = get_waitress_public_port(ini_path)
     views.configure(setup_port(ini_path), {public_port, get_waitress_internal_port(ini_path)})
-    return serve.run(public_port)
+    try:
+        return serve.run(public_port, stop)
+    finally:
+        launcher_watch.finish()
 
 
 def _refuse(argv, problem: str) -> int:

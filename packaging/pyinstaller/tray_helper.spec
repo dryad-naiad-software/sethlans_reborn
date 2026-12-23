@@ -57,6 +57,9 @@ hiddenimports = [
     'psutil',
     # Tray helper package surface.
     'shared',
+    # The launcher watch (#610) and what it imports.
+    'shared.launcher_watch',
+    'shared.process_mark',
     'shared.tray',
     'shared.tray.about',
     'shared.tray.app',
@@ -65,7 +68,6 @@ hiddenimports = [
     'shared.tray.icons',
     'shared.tray.ipc',
     'shared.tray.launcher_state',
-    'shared.tray.launcher_watch',
     'shared.tray.menu_manager',
     'shared.tray.menu_manager_helpers',
     'shared.tray.menu_setup',
