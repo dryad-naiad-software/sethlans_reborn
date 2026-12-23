@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import logging
 import os
-import platform
 import subprocess
 import threading
 import time
@@ -24,6 +23,9 @@ from pathlib import Path
 from typing import Callable, Dict, Mapping, Optional, Union
 
 from shared.caddy_supervisor import process as _proc
+from shared.caddy_supervisor.checks import (  # noqa: F401 - the errors are re-exported
+    CaddyBinaryNotFoundError, CaddyfileNotFoundError, check_external_caddyfile, env_overlay, validate_binary,
+)
 from shared.caddy_supervisor.io import atomic_write_text
 
 logger = logging.getLogger(__name__)
@@ -34,14 +36,6 @@ RESTART_BACKOFF_SECONDS = 1.0
 STABLE_UPTIME_RESET_SECONDS = 60.0
 WATCHDOG_POLL_SECONDS = 0.5
 SHUTDOWN_DRAIN_DEFAULT_SECONDS = 10.0
-
-
-class CaddyBinaryNotFoundError(RuntimeError):
-    """Raised when the Caddy binary is missing or not executable."""
-
-
-class CaddyfileNotFoundError(RuntimeError):
-    """Raised when the external-Caddyfile env var points to a missing/unreadable path."""
 
 
 class CaddySupervisor:
@@ -65,8 +59,14 @@ class CaddySupervisor:
         caddyfile_path_env: str,
         env_overlay_mapping: Mapping[str, str],
         extra_env: Optional[Mapping[str, str]] = None,
+        on_spawn: Optional[Callable[[subprocess.Popen], None]] = None,
     ) -> None:
-        """Construct a supervisor. See module docstring for semantics."""
+        """Construct a supervisor. See module docstring for semantics.
+
+        ``on_spawn`` is told each Caddy process just started, also a restart
+        by the watchdog, on the spawning thread and with no lock held.
+        """
+        self._on_spawn = on_spawn
         self._binary_path = Path(binary_path)
         self._caddyfile_path = Path(caddyfile_path)
         self._caddyfile_renderer = caddyfile_renderer
@@ -106,11 +106,15 @@ class CaddySupervisor:
         """
         # One stop event per start: an older watchdog keeps its own, set, one.
         stop_requested = self._shutdown_event = threading.Event()
-        self._validate_binary()
+        validate_binary(self._binary_path)
         self._spawn_env = dict(self._extra_env) or None
         external_path = os.environ.get(self._caddyfile_path_env)
         if external_path:
-            self._use_external_caddyfile(Path(external_path))
+            external = Path(external_path)
+            check_external_caddyfile(external, self._caddyfile_path_env)
+            self._caddyfile_path = external
+            self._spawn_env = env_overlay(self._env_overlay_mapping, self._template_kwargs, self._extra_env)
+            logger.info("Using external Caddyfile at %s (skipping template)", external)
         else:
             content = self._caddyfile_renderer(**self._template_kwargs)
             atomic_write_text(self._caddyfile_path, content)
@@ -180,53 +184,25 @@ class CaddySupervisor:
     # Internals
     # ------------------------------------------------------------------
 
-    def _validate_binary(self) -> None:
-        """Assert the Caddy binary exists and is executable."""
-        if not self._binary_path.is_file():
-            raise CaddyBinaryNotFoundError(
-                f"Caddy binary not found at {self._binary_path}"
-            )
-        if platform.system() != "Windows" and not os.access(
-            self._binary_path, os.X_OK
-        ):
-            raise CaddyBinaryNotFoundError(
-                f"Caddy binary at {self._binary_path} is not executable"
-            )
-
-    def _use_external_caddyfile(self, external: Path) -> None:
-        """Switch to an operator-supplied Caddyfile (Docker case)."""
-        if not external.is_file():
-            raise CaddyfileNotFoundError(
-                f"{self._caddyfile_path_env} points to a non-existent "
-                f"file: {external}"
-            )
-        if not os.access(external, os.R_OK):
-            raise CaddyfileNotFoundError(
-                f"{self._caddyfile_path_env} target is not readable: "
-                f"{external}"
-            )
-        self._caddyfile_path = external
-        overlay: Dict[str, str] = {}
-        for kwarg_name, env_name in self._env_overlay_mapping.items():
-            if kwarg_name not in self._template_kwargs:
-                continue
-            overlay[env_name] = str(self._template_kwargs[kwarg_name])
-        overlay.update(self._extra_env)
-        self._spawn_env = overlay
-        logger.info(
-            "Using external Caddyfile at %s (skipping template)",
-            external,
-        )
-
     def _spawn_locked(self, stop_requested: threading.Event) -> bool:
         """Spawn Caddy unless a stop has begun (same lock as stop()'s read)."""
         with self._process_lock:
             if stop_requested.is_set():
                 return False
-            self._process = _proc.spawn(
+            proc = self._process = _proc.spawn(
                 self._binary_path, self._caddyfile_path, env=self._spawn_env,
             )
+        self._notify_spawn(proc)
         return True
+
+    def _notify_spawn(self, proc: subprocess.Popen) -> None:
+        """Tell ``on_spawn``; its failure never touches the supervision."""
+        if self._on_spawn is None:
+            return
+        try:
+            self._on_spawn(proc)
+        except Exception:  # noqa: BLE001
+            logger.exception("The Caddy spawn callback failed")
 
     def _watchdog_loop(self, stop_requested: threading.Event) -> None:
         """Poll Caddy and restart on crash within the retry budget."""

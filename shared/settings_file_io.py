@@ -186,7 +186,14 @@ def read_capped(fd: int, limit: int) -> bytes:
     return b"".join(chunks)
 
 
-def read_owned_file(path, limit: int) -> bytes:
+def _is_private(st: os.stat_result, path: Path) -> bool:
+    """Owner-only, as :func:`atomic_replace` leaves a file (POSIX: the opened file's own mode)."""
+    if _IS_WINDOWS:
+        return owner_only_acl.verify_owner_only(path)
+    return stat.S_IMODE(st.st_mode) & 0o077 == 0
+
+
+def read_owned_file(path, limit: int, *, owner_only: bool = False) -> bytes:
     """Read at most ``limit + 1`` bytes of a regular file this user owns.
 
     For small files other programs must not be able to plant (the tray's
@@ -195,9 +202,11 @@ def read_owned_file(path, limit: int) -> bytes:
     opened file must be a regular file (``fstat``) owned by this user: on
     POSIX the opened file's own uid (``fstat``, so a file swapped in at the
     path after the open is not what is checked), on Windows
-    ``owner_only_acl.is_owned_by_current_user``. Any of these failing
-    raises ``OSError``; ``FileNotFoundError`` is raised as it is. Windows
-    retries a writer's replace like :func:`read_limited`.
+    ``owner_only_acl.is_owned_by_current_user``. With ``owner_only`` it must
+    also be owner-only (no access for others), checked while it is still
+    open. Any of these failing raises ``OSError``; ``FileNotFoundError`` is
+    raised as it is. Windows retries a writer's replace like
+    :func:`read_limited`.
     """
     path = Path(path)
     fd = _open_no_follow(path)
@@ -209,6 +218,10 @@ def read_owned_file(path, limit: int) -> bytes:
                  else st.st_uid == os.geteuid())
         if not owned:
             raise OSError(f"{path.name} is not owned by the current user")
+        if owner_only and not _is_private(st, path):
+            raise OSError(f"{path.name} is not owner-only")
+        if _IS_WINDOWS and not os.path.samestat(st, os.lstat(path)):  # the checks above went by path
+            raise OSError(f"{path.name} was replaced while it was read")
         return read_capped(fd, limit)
     finally:
         os.close(fd)

@@ -47,7 +47,7 @@ import sys
 from pathlib import Path
 from typing import BinaryIO, Mapping, Optional, Sequence
 
-from launcher import child_stop
+from launcher import child_stop, children_record
 from launcher.child_env import TRAY_SECRET_ENV, child_env
 from launcher.component_paths import find_component_exe, popen_kwargs_for_component
 from launcher.setup_state import clean_reason
@@ -96,6 +96,7 @@ def start_component(
     extra_env: Optional[Mapping[str, str]] = None,
     stderr_path: Optional[Path] = None,
     pipe_stdout: bool = False,
+    role: Optional[str] = None,
 ) -> subprocess.Popen:
     """Start ``component`` (``manager``, ``worker`` or ``tray``) with a scrubbed env.
 
@@ -104,7 +105,8 @@ def start_component(
     owner-only file (:func:`open_owner_only_log`) receives it, and the
     child is told its reason file (:func:`reason_path`). With
     ``pipe_stdout`` stdout is a pipe the caller must read to the end, and
-    stdin is ``DEVNULL``.
+    stdin is ``DEVNULL``. The process is written into the launcher's record
+    of its children as ``role`` (``component`` when not given, #610).
     """
     exe = find_component_exe(component)
     cmd = [str(exe)] if is_frozen() else [sys.executable, str(exe)]
@@ -124,13 +126,15 @@ def start_component(
             reason_file = reason_path(stderr_path)
             reason_file.unlink(missing_ok=True)  # nothing of an earlier start survives
             extra_env = {**(extra_env or {}), start_failure.REASON_FILE_ENV: str(reason_file)}
-        return subprocess.Popen(
+        proc = subprocess.Popen(
             cmd, stdin=stdin, stdout=stdout, stderr=stderr, env=child_env(extra_env),
             **popen_kwargs_for_component(),
         )
     finally:
         if stderr_file is not None:
             stderr_file.close()  # the child holds its own copy
+    children_record.note(role or component, proc)
+    return proc
 
 
 def _watched_env() -> dict:
@@ -148,13 +152,14 @@ def start_setup_mode(port: int, stderr_path: Optional[Path] = None) -> subproces
     secret = proxy_trust.configured_secret()
     if secret:
         extra[proxy_trust.SECRET_ENV] = secret
-    return start_component("manager", ["--setup"], extra, stderr_path)
+    return start_component("manager", ["--setup"], extra, stderr_path, role=children_record.SETUP)
 
 
 def start_unattended_setup(answers: Path, setup_env: Mapping[str, str], stderr_path: Path) -> subprocess.Popen:
     """``run_manager --setup --answers <answers>`` with ``setup_env`` and stdout piped (FR-UA-5, FR-LN-7)."""
     return start_component(
         "manager", ["--setup", "--answers", str(answers)], setup_env, stderr_path, pipe_stdout=True,
+        role=children_record.UNATTENDED_SETUP,
     )
 
 

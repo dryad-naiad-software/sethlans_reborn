@@ -12,3 +12,7 @@ TRAY_GRACE_SECONDS = 2.0
 # the manager's also covers setup mode.
 ORPHAN_WORKER_LIMIT_SECONDS = 30.0
 ORPHAN_MANAGER_LIMIT_SECONDS = 10.0
+
+# How long a new start waits for what an earlier launcher left running to end by itself, before it
+# kills it: longer than the longest limit above.
+LEFTOVER_WAIT_SECONDS = 35.0

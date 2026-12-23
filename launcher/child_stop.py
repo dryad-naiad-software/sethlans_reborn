@@ -26,6 +26,8 @@ import sys
 from pathlib import Path
 from typing import NamedTuple, Optional
 
+from shared.processes_below import processes_below
+
 logger = logging.getLogger(__name__)
 
 USE_STOP_FILE = sys.platform == "win32"
@@ -75,7 +77,7 @@ def kill_tree(proc: subprocess.Popen) -> None:
         parent = psutil.Process(proc.pid)
         with contextlib.suppress(psutil.NoSuchProcess, psutil.AccessDenied):
             parent.suspend()
-        below = parent.children(recursive=True)
+        below = processes_below(parent)
     except psutil.Error:
         pass
     try:

@@ -129,9 +129,11 @@ def test_refused_folder_is_not_touched(tmp_path, mocker, checks_pass, refusal):
     assert (root / "logs" / "launcher.log").exists()
 
 
-def test_setup_state_alone_marks_a_settings_folder(tmp_path):
-    """FR-IN-5: a settings folder whose setup never finished (only setup/setup_token) is still Sethlans's."""
-    root = _tree(tmp_path / "Sethlans", "setup/setup_token", "logs/setup-start.log")
+@pytest.mark.parametrize("name", ["setup_token", "launcher_children.json"])
+def test_setup_state_alone_marks_a_settings_folder(tmp_path, name):
+    """FR-IN-5, #610: a settings folder whose setup never finished is still Sethlans's: only the setup token
+    is there, or, after a failed unattended setup, only the launcher's record of its children."""
+    root = _tree(tmp_path / "Sethlans", f"setup/{name}", "logs/setup-start.log")
     assert remove_data(root).left == [] and not root.exists()
 
 

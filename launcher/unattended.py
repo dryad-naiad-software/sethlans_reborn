@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Callable, Mapping, Optional
 
 from launcher.account_check import system_refusal
+from launcher.leftovers import StillRunning
 from launcher.result_file import ResultFile
 from launcher.unattended_child import EXIT_FAILED, EXIT_SAVED, Outcome, failed, failed_result, run_child
 
@@ -65,6 +66,8 @@ def _locked_run(answers: Path, setup_env: Mapping[str, str], take_lock: Callable
         return failed(refusal)
     try:
         settings_dir = take_lock()
+    except StillRunning as exc:  # #610: what an earlier launcher left could not be ended
+        return failed(str(exc))
     except Exception as exc:  # noqa: BLE001 - the settings folder could not be made or locked
         logger.exception("The settings folder could not be prepared")
         return failed(f"The settings folder could not be prepared: {exc}. Nothing was changed.")

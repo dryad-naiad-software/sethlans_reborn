@@ -11,6 +11,7 @@ Sethlans runs is the integration test ``test_unattended_integration``.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 
@@ -225,3 +226,25 @@ def test_a_refused_settings_folder_still_loses_the_login_entry(removal, mocker, 
     assert remove_data.run() == code
 
     assert "Removed: the entry" in capsys.readouterr().out
+
+
+def test_nothing_is_removed_while_the_recorded_launcher_runs(removal, mocker, settings_dir, capsys):
+    """#610: the lock was free, but the launcher on record still runs: refused like a held lock."""
+    take_over = mocker.patch.object(remove_data.leftovers, "take_over", return_value=None)
+
+    assert remove_data.run() == 2
+
+    assert remove_data.RUNNING in capsys.readouterr().out
+    removal.remove.assert_not_called()
+    take_over.assert_called_once_with(settings_dir, report=print, persist=False)
+
+
+def test_the_clean_up_log_never_reaches_the_terminal(monkeypatch, capsys):
+    """#610: this command sets up no logging, and Python then prints warnings bare on stderr; the ones
+    of the clean-up name PIDs, and the uninstaller shows them."""
+    log = logging.getLogger(remove_data.leftovers.__name__)
+    monkeypatch.setattr(log, "propagate", False)  # pytest's own handlers sit above it
+
+    log.warning("Ending the manager (pid %s)", 4321)
+
+    assert capsys.readouterr().err == ""
