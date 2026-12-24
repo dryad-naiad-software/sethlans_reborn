@@ -6,7 +6,7 @@ Blender subprocess yield and termination helpers (FR-6, FR-7).
 
 Extracted from blender_executor.py to keep both modules under 300 lines.
 Provides the SIGTERM->SIGKILL process tree kill, the abort-condition
-checker, and the grace-period yield handler.
+checker, the pause between two polls, and the grace-period yield handler.
 """
 import logging
 import os
@@ -17,6 +17,20 @@ import psutil
 from sethlans_worker_agent import api_handler
 
 logger = logging.getLogger(__name__)
+
+POLL_SECONDS = 2  # between two looks at the manager while Blender runs
+
+
+def wait_for_next_poll(stop_event, otherwise=None) -> None:
+    """One poll pause, ended at once by ``stop_event`` (#690: a stop must not wait for the next look).
+
+    Without a stop event the pause waits on the event ``otherwise``, or just sleeps.
+    """
+    event = stop_event if stop_event is not None else otherwise
+    if event is None:
+        time.sleep(POLL_SECONDS)
+    else:
+        event.wait(POLL_SECONDS)
 
 
 def _safe_terminate(proc):
@@ -143,10 +157,7 @@ def handle_yield(process, job_id, render_engine, yield_monitor,
         while process.poll() is None and time.monotonic() < deadline:
             if should_abort(manual_stop_event, job_id, shutdown_event):
                 break
-            if manual_stop_event is not None:
-                manual_stop_event.wait(2)
-            else:
-                time.sleep(2)
+            wait_for_next_poll(shutdown_event, manual_stop_event)
         if process.poll() is None:
             p = progress or 0.0
             if p >= 0.95:

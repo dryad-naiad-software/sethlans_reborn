@@ -56,8 +56,8 @@ if not getattr(sys, "frozen", False):
         sys.path.insert(0, project_root)
 
 from launcher import (  # noqa: E402
-    browser_launch, cascade, child_env, children_record, components, diagnostics, leftovers, login_control,
-    machine_loop, remove_data, reset_setup, setup_state, supervision, tray_ipc, unattended,
+    browser_launch, cascade, child_env, child_stop, children_record, components, diagnostics, leftovers, login_control,
+    machine_loop, quit_state, remove_data, reset_setup, session_end, setup_state, supervision, tray_ipc, unattended,
 )
 from launcher import loop_decisions as ld  # noqa: E402
 from launcher.launcher_args import parse_args  # noqa: E402
@@ -99,12 +99,14 @@ def _spawn_tray(secret: str) -> subprocess.Popen:
 
 
 def _teardown_tray(tray: Optional[subprocess.Popen]) -> None:
-    if tray is None or tray.poll() is not None:
+    if tray is None or tray.poll() is not None or quit_state.left_to_windows():
         return
     try:
         tray.terminate()
-        tray.wait(timeout=cascade.TRAY_GRACE_SECONDS)
-    except (subprocess.TimeoutExpired, OSError):
+        ended = child_stop.ended_within(tray, cascade.TRAY_GRACE_SECONDS)
+    except OSError:
+        ended = False
+    if not ended:
         try:
             tray.kill()
         except OSError:
@@ -122,7 +124,8 @@ def _prepare_logs(data_dir: Path) -> None:
 
 
 def _pre_orchestration_setup(data_dir: Path):
-    """Signals, stale markers, the tray and the IPC poll thread; return ``(tray, secret)``.
+    """Signals, the watch for the end of the Windows session (#690), stale markers, the tray and the
+    IPC poll thread; return ``(tray, secret)``.
 
     The tray's state file is set to ``STARTING`` before the tray starts, so it never
     shows the last run's state (``STOPPING``, or ``RUNNING`` after a crash). With no
@@ -130,6 +133,7 @@ def _pre_orchestration_setup(data_dir: Path):
     cascade and the teardown all take; the poll thread still runs the broadcaster.
     """
     supervision.install_signal_handlers()
+    session_end.start()
     tray_ipc.sweep_stale_markers(data_dir)
     setup_state.write_launcher_state(ld.STARTING)
     secret = tray_ipc.generate_secret()

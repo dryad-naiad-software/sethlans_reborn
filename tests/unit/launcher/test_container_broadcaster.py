@@ -87,8 +87,9 @@ def test_starts_only_once_params_are_published_with_their_values(fake_cls, tmp_p
     assert started.calls == ["start"]
 
 
-def test_stop_stops_and_joins_within_the_budget(fake_cls, tmp_path):
+def test_stop_stops_and_joins_within_the_budget(fake_cls, tmp_path, mocker):
     """#416: docker stop ends the announcements without waiting long."""
+    ended = mocker.spy(broadcaster_supervisor.polled_wait, "thread_ended")
     _publish(tmp_path)
     broadcaster = ContainerBroadcaster(tmp_path)
     broadcaster.stop()  # nothing started yet: no-op
@@ -97,7 +98,9 @@ def test_stop_stops_and_joins_within_the_budget(fake_cls, tmp_path):
     broadcaster.stop()
     broadcaster.stop()
 
-    assert fake_cls.instances[0].calls == ["start", "stop", ("join", BROADCASTER_STOP_TIMEOUT)]
+    calls = fake_cls.instances[0].calls
+    assert [call if isinstance(call, str) else call[0] for call in calls] == ["start", "stop", "join"]
+    assert [call.args[1] for call in ended.call_args_list] == [BROADCASTER_STOP_TIMEOUT]
     assert BROADCASTER_STOP_TIMEOUT <= 1.0
 
 

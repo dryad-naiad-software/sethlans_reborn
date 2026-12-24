@@ -12,6 +12,11 @@ Order on ``target="all"``:
 4. Any survivors killed.
 5. Launcher returns.
 
+While Windows ends the session (issue #690) every wait also ends at the
+session's deadline (``quit_state.not_after``), read again at each poll.
+A worker that still runs then is not killed, and neither is anything
+else: the rest is left to Windows.
+
 A second quit click arriving during cascade escalates immediately to
 killing all. How each child is asked and killed (the worker with its
 process tree) is ``launcher.child_stop``.
@@ -24,15 +29,12 @@ import subprocess
 import time
 from typing import Callable, Iterable, Optional
 
-from launcher import child_stop
+from launcher import child_stop, quit_state
 from shared.stop_limits import MANAGER_GRACE_SECONDS, TRAY_GRACE_SECONDS, WORKER_GRACE_SECONDS
 
 logger = logging.getLogger(__name__)
 
-# Polling cadence inside _terminate_with_grace.  Small enough that a
-# second quit click is honored within ~1s, short enough that we do
-# not burn CPU.
-_POLL_INTERVAL_SECONDS = 1.0
+KILL_WAIT_SECONDS = 5.0
 
 
 class _SecondQuitRequested(Exception):
@@ -49,18 +51,11 @@ def _wait_within_grace(
     Raises ``_SecondQuitRequested`` if ``second_quit_check`` reports a
     second quit marker during the wait.
     """
-    deadline = time.monotonic() + grace
-    while time.monotonic() < deadline:
-        remaining = deadline - time.monotonic()
-        step = min(_POLL_INTERVAL_SECONDS, max(0.0, remaining))
-        try:
-            proc.wait(timeout=step)
-            return True
-        except subprocess.TimeoutExpired:
-            pass
+    def check() -> None:
         if second_quit_check is not None and second_quit_check():
             raise _SecondQuitRequested()
-    return False
+
+    return child_stop.ended_within(proc, grace, after_poll=check)
 
 
 def _force_kill(proc: subprocess.Popen, label: str) -> None:
@@ -68,17 +63,26 @@ def _force_kill(proc: subprocess.Popen, label: str) -> None:
         child_stop.kill(proc)
     except OSError as exc:
         logger.warning("kill() on %s failed: %s", label, exc)
-    try:
-        proc.wait(timeout=5.0)
-    except subprocess.TimeoutExpired:
+    if not child_stop.ended_within(proc, KILL_WAIT_SECONDS):
         logger.error("%s failed to die after SIGKILL", label)
+
+
+def ask(proc: Optional[subprocess.Popen], label: str) -> None:
+    """Ask a running ``proc`` to stop, without waiting."""
+    if proc is None or proc.poll() is not None:
+        return
+    logger.info("Asking %s (pid=%s) to stop", label, proc.pid)
+    try:
+        child_stop.request_stop(proc)
+    except OSError as exc:
+        logger.warning("The stop request to %s failed: %s", label, exc)
 
 
 def _terminate_with_grace(
     proc: Optional[subprocess.Popen], label: str, grace: float,
-    second_quit_check: Optional[Callable[[], bool]] = None,
+    second_quit_check: Optional[Callable[[], bool]] = None, asked: bool = False,
 ) -> None:
-    """Ask the process to stop, then poll until exit or grace expiry.
+    """Ask the process to stop (unless already ``asked``), then poll until exit or grace expiry.
 
     FR-21: while waiting, periodically invoke ``second_quit_check``.
     If it returns True, raise ``_SecondQuitRequested`` so the caller
@@ -87,16 +91,14 @@ def _terminate_with_grace(
     """
     if proc is None or proc.poll() is not None:
         return
-    logger.info("Asking %s (pid=%s) to stop", label, proc.pid)
-    try:
-        child_stop.request_stop(proc)
-    except OSError as exc:
-        logger.warning("The stop request to %s failed: %s", label, exc)
-    if _wait_within_grace(proc, grace, second_quit_check):
+    if not asked:
+        ask(proc, label)
+    started = time.monotonic()
+    if _wait_within_grace(proc, grace, second_quit_check) or child_stop.leave_running(proc):
         return
     logger.warning(
         "%s did not exit within %.1fs; escalating to SIGKILL",
-        label, grace,
+        label, time.monotonic() - started,
     )
     _force_kill(proc, label)
 
@@ -117,22 +119,24 @@ def cascade_quit(
     manager: Optional[subprocess.Popen],
     tray: Optional[subprocess.Popen],
     second_quit_check: Optional[Callable[[], bool]] = None,
+    worker_asked: bool = False,
 ) -> None:
     """Run the FR-21 cascade in order.
 
+    ``worker_asked``: the worker was already asked to stop (:func:`ask`).
     If ``second_quit_check`` is provided and returns True mid-cascade,
     the remaining survivors are SIGKILLed immediately.
     """
+    steps = (
+        (worker, "worker", WORKER_GRACE_SECONDS, worker_asked),
+        (manager, "manager", MANAGER_GRACE_SECONDS, False),
+        (tray, "tray", TRAY_GRACE_SECONDS, False),
+    )
     try:
-        _terminate_with_grace(
-            worker, "worker", WORKER_GRACE_SECONDS, second_quit_check,
-        )
-        _terminate_with_grace(
-            manager, "manager", MANAGER_GRACE_SECONDS, second_quit_check,
-        )
-        _terminate_with_grace(
-            tray, "tray", TRAY_GRACE_SECONDS, second_quit_check,
-        )
+        for proc, label, grace, asked in steps:
+            if quit_state.left_to_windows():
+                return
+            _terminate_with_grace(proc, label, grace, second_quit_check, asked)
     except _SecondQuitRequested:
         logger.warning(
             "Second quit received during cascade; SIGKILLing survivors",

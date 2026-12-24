@@ -50,6 +50,12 @@ def _reset_supervision_state():
 
 
 @pytest.fixture(autouse=True)
+def _no_session_end_window(mocker):
+    """#690: no test makes the real window or changes the shutdown level of the pytest process."""
+    return mocker.patch("launcher.session_end.start")
+
+
+@pytest.fixture(autouse=True)
 def _free_manager_ports(mocker):
     """#610: no start looks at this machine's real ports."""
     return mocker.patch('shared.port_wait.is_free_on_loopback', return_value=True)

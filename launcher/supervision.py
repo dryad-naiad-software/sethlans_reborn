@@ -115,15 +115,18 @@ def shutdown_supervisors() -> None:
     """Stop the broadcaster and Caddy supervisors; idempotent.
 
     The shutdown event is set first, so the poll thread starts no
-    broadcaster afterwards.
+    broadcaster afterwards. Caddy keeps running once the rest is left to
+    Windows at the end of its session (#690).
     """
     global _caddy_supervisor
     _shutdown_event.set()
     _stop(_take_broadcaster(None), 5.0)
+    if quit_state.left_to_windows():
+        return
     caddy, _caddy_supervisor = _caddy_supervisor, None
     if caddy is not None:
         try:
-            caddy.stop(timeout=5.0)
+            caddy.stop(timeout=5.0, not_after=quit_state.not_after)
         except Exception:
             logger.exception("Error stopping Caddy supervisor")
 

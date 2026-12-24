@@ -118,6 +118,11 @@ def materialize_tree(layout: CacheLayout, tree: Path, *, sha256: str, job_id: in
     return WorkTree(root=root, mode=used, files=len(sources), seconds=time.monotonic() - started)
 
 
+def set_aside(work: WorkTree, layout: CacheLayout) -> bool:
+    """Only rename the work copy into ``trash/``, which recovery empties at the next start (issue #690)."""
+    return fs_safe.move_aside(work.root, layout.trash) is not None
+
+
 def remove_tree_copy(work: WorkTree, layout: CacheLayout) -> bool:
     """Rename the work copy into ``trash/`` and delete it; links go without touching their attribute."""
     return wc.remove_root(work.root, layout)

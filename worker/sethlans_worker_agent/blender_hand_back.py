@@ -24,11 +24,12 @@ Time: one request through ``api_handler._retry_request`` (3 attempts with
 so at most 3 x 8 s + 3 s = 27 s. The whole stop path can take longer than
 the agent's 30 s shutdown log deadline: up to ~5 s for the tree stop, 10 s
 bounded wait, up to 2 x 10 s output-reader joins when the process will not
-die, then the hand-back, about 62 s at worst. Nothing is lost by that: job
-threads are not daemon threads, so the interpreter waits for them before
-the process exits, and the main loop has already stopped heartbeating and
-claiming. Whether the manager or the reconciliation requeues the job, it
-is rendered again.
+die, then the hand-back, about 62 s at worst. Job threads are not daemon
+threads, so the interpreter waits for them before the process exits, and the
+main loop has already stopped heartbeating and claiming. A worker that is
+ended first hands nothing back (the launcher kills it after 30 s; at the end
+of a Windows session only about 4 s are left, #690): the reconciliation then
+requeues the job and counts it as a failed try.
 """
 import logging
 

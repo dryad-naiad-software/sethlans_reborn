@@ -20,6 +20,12 @@ from ._crash_world import World
 from ._loop_harness import LoopRun
 
 
+@pytest.fixture(autouse=True)
+def _no_session_end_window(mocker):
+    """#690: the real window and shutdown level only in a child process (``test_session_end``)."""
+    return mocker.patch("launcher.session_end.start")
+
+
 @pytest.fixture
 def loop_run(tmp_path, monkeypatch):
     caddy_binary_or_skip()

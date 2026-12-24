@@ -22,6 +22,7 @@ import time
 from pathlib import Path
 from typing import Callable, Dict, Mapping, Optional, Union
 
+from shared import polled_wait
 from shared.caddy_supervisor import process as _proc
 from shared.caddy_supervisor.checks import (  # noqa: F401 - the errors are re-exported
     CaddyBinaryNotFoundError, CaddyfileNotFoundError, check_external_caddyfile, env_overlay, validate_binary,
@@ -132,37 +133,42 @@ class CaddySupervisor:
         watchdog.start()
         self._watchdog_thread = watchdog
 
-    def stop(self, timeout: float = SHUTDOWN_DRAIN_DEFAULT_SECONDS) -> None:
+    def stop(self, timeout: float = SHUTDOWN_DRAIN_DEFAULT_SECONDS,
+             not_after: Optional[polled_wait.NotAfter] = None) -> None:
         """Stop Caddy gracefully; escalate to kill on timeout.
 
         Waits for a spawn in progress and stops what it started; none
-        follows, even if the watchdog join times out.
+        follows, even if the watchdog join times out. ``not_after`` can
+        cut every wait short while it runs (``shared.polled_wait``).
         """
         self._shutdown_event.set()
         with self._process_lock:
             proc = self._process
         if proc is not None and proc.poll() is None:
-            _proc.signal_graceful_stop(proc)
-            try:
-                proc.wait(timeout=timeout)
-            except subprocess.TimeoutExpired:
-                logger.warning(
-                    "Caddy did not exit within %.1fs; escalating to kill",
-                    timeout,
-                )
-                _proc.force_kill(proc)
-                try:
-                    proc.wait(timeout=5.0)
-                except subprocess.TimeoutExpired:
-                    logger.error(
-                        "Caddy did not exit after kill escalation"
-                    )
+            self._stop_process(proc, timeout, not_after)
         if self._watchdog_thread is not None:
-            self._watchdog_thread.join(timeout=5.0)
-            if self._watchdog_thread.is_alive():
+            started = time.monotonic()
+            if not polled_wait.thread_ended(self._watchdog_thread, 5.0, not_after):
                 logger.warning(
-                    "Caddy watchdog thread did not terminate within 5s"
+                    "Caddy watchdog thread did not terminate within %.1fs",
+                    time.monotonic() - started,
                 )
+
+    @staticmethod
+    def _stop_process(proc: subprocess.Popen, timeout: float,
+                      not_after: Optional[polled_wait.NotAfter]) -> None:
+        """Ask a running Caddy to stop, and kill it when it does not in time."""
+        _proc.signal_graceful_stop(proc)
+        started = time.monotonic()
+        if polled_wait.process_ended(proc, timeout, not_after):
+            return
+        logger.warning(
+            "Caddy did not exit within %.1fs; escalating to kill",
+            time.monotonic() - started,
+        )
+        _proc.force_kill(proc)
+        if not polled_wait.process_ended(proc, 5.0, not_after):
+            logger.error("Caddy did not exit after kill escalation")
 
     def is_running(self) -> bool:
         """Return True if Caddy's process appears to be live."""

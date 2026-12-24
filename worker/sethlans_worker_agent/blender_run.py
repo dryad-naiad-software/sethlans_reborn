@@ -7,8 +7,8 @@ The Blender subprocess of one job: launch, watch, stop, and read its result
 
 ``run_process`` starts Blender in its own process group with the job's
 work copy as ``cwd`` and environment (SC-WK-9), streams its output, and
-polls every 2 s for a worker shutdown or the job's own stop, the manager
-(cancel, or no longer ours) and the yield event. ``collect_result`` turns
+polls every 2 s for the manager (cancel, or no longer ours) and the yield
+event; a worker shutdown or the job's own stop ends the pause at once. ``collect_result`` turns
 the outcome into the executor's 10-tuple, running the EXR/HDR thumbnail
 pass inside the caller's scene scope.
 
@@ -20,14 +20,13 @@ import logging
 import os
 import subprocess
 import threading
-import time
 from dataclasses import dataclass, field
 from typing import Any, List
 
 import psutil
 
 from sethlans_worker_agent import blender_failure, blender_process, blender_stop, env_cleanup, job_output, scene_guard_script
-from sethlans_worker_agent.blender_yield import handle_yield, terminate_process_tree
+from sethlans_worker_agent.blender_yield import handle_yield, terminate_process_tree, wait_for_next_poll
 from sethlans_worker_agent.format_utils import EXR_HDR_FORMATS
 
 logger = logging.getLogger(__name__)
@@ -88,7 +87,7 @@ def _watch(process, job_id, job_data, render_engine, yield_event, outcome: RunOu
                     and not job_data.get(blender_stop.STOPPED_KEY)):
                 job_data[blender_stop.STOPPED_KEY] = blender_stop.stop_reason(shutdown_event)  # #268: keep the reason
             return
-        time.sleep(2)
+        wait_for_next_poll(shutdown_event)
 
 
 def _single_output(job_data, resolved_output_pattern):
@@ -161,7 +160,9 @@ def run_process(command, blend_path, job_data, *, yield_monitor_factory, manual_
         _stop_after_error(process, job_id, job_data)
     finally:
         if outcome.yield_monitor is not None:  # must be in finally
-            outcome.yield_monitor.stop()
+            # A stopped render is not held up by the monitor's last look at the machine (#690); its reason is
+            # read only after a yield.
+            outcome.yield_monitor.stop(wait=not job_data.get(blender_stop.STOPPED_KEY))
         with _output_lock:
             _last_output_lines.pop(job_id, None)
         if temp_script_path and os.path.exists(temp_script_path):

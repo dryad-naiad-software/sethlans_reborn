@@ -40,6 +40,7 @@ def boot(mocker, monkeypatch, settings_dir):
     """main() with the lock, logging and the loop mocked; the real scrub and tray start."""
     for name, value in SECRETS.items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setattr(run_launcher.cascade, "TRAY_GRACE_SECONDS", 0)  # the stand-in tray never ends by itself
     m = mocker.MagicMock()
     m.lock = mocker.patch.object(run_launcher, "acquire_single_instance_lock", return_value=object())
     mocker.patch.object(run_launcher, "release_lock")
@@ -105,6 +106,15 @@ def test_already_running_starts_nothing(boot, capsys):
     assert run_launcher.main(["--no-browser"]) == 0
     assert "already running" in capsys.readouterr().err
     boot.popen.assert_not_called()
+
+
+def test_the_end_of_the_session_is_watched_before_the_tray_starts(boot, _no_session_end_window):
+    """#690: so it is noticed in every state of the loop."""
+    boot.popen.side_effect = lambda *_a, **_k: _no_session_end_window.assert_called_once_with() or _LiveTray()
+
+    assert run_launcher.main([]) == 0
+
+    boot.popen.assert_called_once()
 
 
 def test_tray_starts_with_a_fresh_starting_state(boot, settings_dir):

@@ -29,6 +29,11 @@ exception), in order:
    ignore-read-only delete that never clears the shared attribute;
 3. the refcount is released.
 
+When the worker shuts down and the job's output is thrown away
+(``scene.abandoned``, issue #690) there is no time for that: step 1 is
+skipped and step 2 only renames. The next start empties ``trash/`` and
+``w/``, and every use of an entry checks it first (``populate.try_hit``).
+
 A failure before the scope is entered raises ``SceneError`` whose text is
 the job's ERROR message; a stop raises ``AbortedError`` (the stop path).
 Error texts carry no local path (SC-WK-5): a cache failure gives a fixed
@@ -66,11 +71,16 @@ SCENE_CHANGED_IN_COPY = "Scene download failed: the scene changed while it was c
 
 @dataclass
 class SceneHandle:
-    """What the job renders from; ``changed`` is set on exit when the entry changed during the job."""
+    """What the job renders from.
+
+    ``changed`` is set on exit when the entry changed during the job. The job sets ``abandoned`` when
+    the worker shuts down and the output is thrown away.
+    """
     blend_path: str
     work_root: Path
     sha256: str
     changed: bool = False
+    abandoned: bool = False
 
 
 def _own_text(exc: BaseException) -> Optional[str]:
@@ -147,18 +157,20 @@ def _blend_path(entry, work: working_tree.WorkTree, scene: scene_payload.ScenePa
 
 def _finish(scene_cache, entry, work: Optional[working_tree.WorkTree], handle: Optional[SceneHandle],
             job_id) -> None:
-    """Check the entry, remove the work copy, release the refcount (SC-WK-4)."""
+    """Check the entry, remove the work copy, release the refcount (SC-WK-4; quickly when abandoned)."""
     archive = scene_cache.archive
+    abandoned = handle is not None and handle.abandoned
+    remove = working_tree.set_aside if abandoned else working_tree.remove_tree_copy
     try:
-        if handle is not None:
+        if handle is not None and not abandoned:
             bad = stat_mismatches(entry.entry_dir, entry.record)
             if bad:
                 logger.warning("Scene %s changed during job %s: %d files differ; the job is handed back.",
                                key16(entry.sha256), job_id, len(bad))
                 archive.quarantine(entry.sha256, f"post-job stat walk found {len(bad)} mismatching files")
                 handle.changed = True
-        if work is not None and not working_tree.remove_tree_copy(work, archive.layout):
-            logger.warning("Scene work copy %s could not be deleted; recovery removes it at the next start.",
+        if work is not None and not remove(work, archive.layout):
+            logger.warning("Scene work copy %s could not be removed; recovery removes it at the next start.",
                            work.root.name)
     finally:
         archive.release(entry.sha256)

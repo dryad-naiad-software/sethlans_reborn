@@ -147,7 +147,7 @@ def wait_for_exit(proc: subprocess.Popen, poll: float = EXIT_POLL_SECONDS) -> in
 
 def end_process(proc: Optional[subprocess.Popen], grace: float) -> Optional[int]:
     """Stop ``proc`` if it still runs (ask, then kill: ``child_stop``); its exit code, or
-    ``None`` when it would not end."""
+    ``None`` when it would not end. The waits are shorter while Windows ends the session (#690)."""
     if proc is None:
         return None
     if proc.poll() is None:
@@ -158,13 +158,10 @@ def end_process(proc: Optional[subprocess.Popen], grace: float) -> Optional[int]
             except OSError as exc:  # it was never asked: no grace to wait out
                 logger.warning("The stop request to pid %s failed, killing it: %s", proc.pid, exc)
                 patience = 0
-            proc.wait(timeout=patience)
-        except subprocess.TimeoutExpired:
-            child_stop.kill(proc)
-            try:
-                proc.wait(timeout=grace)
-            except subprocess.TimeoutExpired:
-                logger.error("pid %s did not end after kill", proc.pid)
+            if not child_stop.ended_within(proc, patience) and not child_stop.leave_running(proc):
+                child_stop.kill(proc)
+                if not child_stop.ended_within(proc, grace):
+                    logger.error("pid %s did not end after kill", proc.pid)
         except OSError as exc:
             logger.warning("Could not stop pid %s: %s", proc.pid, exc)
     return proc.poll()

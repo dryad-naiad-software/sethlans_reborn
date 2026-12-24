@@ -23,7 +23,9 @@ finished mode. Each state returns the next ``loop_decisions.Decision``:
 A quit request (tray or signal) at any point raises ``QuitRequested``;
 the loop then stops everything in ``STOPPING``: the worker, the manager
 or setup mode, and the tray, in that order (FR-21; a second Quit kills
-at once), then Caddy, and deletes the token file.
+at once), then Caddy, and deletes the token file. At the end of the
+Windows session (``launcher.session_end``, #690) the worker is asked to
+stop before anything else, and all of it keeps to the session's time.
 
 An unexpected error raised from ``SETUP``, ``STARTING`` or ``RUNNING``
 (:data:`GUARDED_STATES`) is logged with its traceback in
@@ -51,7 +53,7 @@ import sys
 from typing import Callable, Optional
 
 from launcher import (
-    caddy_wiring, cascade, children_record, leftovers, login_control, reset_setup, running, running_children,
+    caddy_wiring, cascade, children_record, leftovers, login_control, quit_state, reset_setup, running, running_children,
     setup_state, setup_step, starting, supervision,
 )
 from launcher import loop_decisions as ld
@@ -186,12 +188,17 @@ def _unexpected(ctx: LoopContext, state: str) -> ld.Decision:
 
 def stop_all(ctx: LoopContext) -> None:
     """``STOPPING`` (module doc); every step is attempted."""
+    session_ending = quit_state.session_ending()
+    if session_ending:  # #690: before the state, whose write can take a second
+        cascade.ask(ctx.worker, "worker")
     try:
         setup_state.write_launcher_state(ld.STOPPING)
     except OSError as exc:
         logger.warning("Could not write the launcher state: %s", exc)
+    # #690: a tray Quit the loop had not read yet when the session ended is no second Quit, which kills at once
+    second_quit_check = None if session_ending else ctx.second_quit_check
     cascade.cascade_quit(ctx.worker, ctx.manager or ctx.setup_proc, ctx.tray,
-                         second_quit_check=ctx.second_quit_check)
+                         second_quit_check=second_quit_check, worker_asked=session_ending)
     ctx.worker = ctx.manager = ctx.setup_proc = None
     caddy_wiring.stop_caddy()
     supervision.stop_broadcaster(ctx.params_dir)
@@ -218,7 +225,9 @@ def run_loop(ctx: LoopContext, setup: SetupStep = setup_step.enter_setup) -> int
                     raise
                 decision = _unexpected(ctx, decision.state)
     except QuitRequested:
-        if supervision.was_signalled():
+        if quit_state.session_ending():
+            logger.info("Windows is ending the session; stopping")
+        elif supervision.was_signalled():
             logger.info("Signal received; stopping")
         else:
             logger.info("Quit requested; stopping")

@@ -45,7 +45,7 @@ def _get_idle_seconds_windows() -> Optional[float]:
         import ctypes
 
         # Typed private DLL bindings (issue #234).
-        from sethlans_worker_agent.idle_detection import win32_api as api
+        from shared import win32_api as api
 
         lii = api.LASTINPUTINFO()
         lii.cbSize = ctypes.sizeof(api.LASTINPUTINFO)

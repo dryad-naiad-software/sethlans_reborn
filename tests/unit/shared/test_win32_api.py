@@ -3,13 +3,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 """
-Unit tests for ``idle_detection.win32_api`` (issue #234).
+Unit tests for ``shared.win32_api`` (issues #234, #690).
 
 Regression: ``session_win32`` called ``CreateWindowExW`` with no
 ``argtypes``, so ctypes converted the 64-bit ``hInstance`` as a C int and
 raised ``OverflowError: int too long to convert``. Every Win32 function
-the idle-detection package calls must now carry explicit, pointer-sized
-declarations, made once on private ``WinDLL`` instances.
+the worker's idle detection, the hidden windows and the launcher call must
+carry explicit, pointer-sized declarations, made once on private ``WinDLL``
+instances.
 """
 import ast
 import ctypes
@@ -20,14 +21,16 @@ from pathlib import Path
 
 import pytest
 
-PKG = 'sethlans_worker_agent.idle_detection'
-PKG_DIR = Path(__file__).resolve().parents[3] / 'worker' / 'sethlans_worker_agent' / 'idle_detection'
+REPO = Path(__file__).resolve().parents[3]
+IDLE = 'worker/sethlans_worker_agent/idle_detection'
+CALLERS = [f'{IDLE}/session_win32.py', f'{IDLE}/input_monitor.py', 'shared/hidden_window.py',
+           'launcher/session_end.py']
 
 windows_only = pytest.mark.skipif(sys.platform != 'win32', reason='Windows-only Win32 bindings')
 
-# Every Win32 function the idle-detection package calls.
+# Every Win32 function those modules call.
 EXPECTED_FUNCTIONS = {
-    'kernel32': {'GetModuleHandleW', 'GetTickCount64'},
+    'kernel32': {'GetModuleHandleW', 'GetTickCount64', 'SetProcessShutdownParameters'},
     'user32': {
         'RegisterClassExW', 'UnregisterClassW', 'CreateWindowExW', 'DestroyWindow',
         'IsWindow', 'DefWindowProcW', 'PostMessageW', 'PostQuitMessage', 'GetMessageW',
@@ -41,13 +44,13 @@ PTR = ctypes.sizeof(ctypes.c_void_p)
 
 @pytest.fixture()
 def api():
-    from sethlans_worker_agent.idle_detection import win32_api
+    from shared import win32_api
     return win32_api
 
 
 def _called_win32_names(module_file: str) -> set[str]:
     """Names of ``api.<dll>.<Function>`` attribute calls in a module."""
-    tree = ast.parse((PKG_DIR / module_file).read_text(encoding='utf-8'))
+    tree = ast.parse((REPO / module_file).read_text(encoding='utf-8'))
     names = set()
     for node in ast.walk(tree):
         if (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
@@ -60,23 +63,24 @@ def _called_win32_names(module_file: str) -> set[str]:
 class TestCallersUseTypedBindings:
     """Cross-platform source checks on the calling modules."""
 
-    @pytest.mark.parametrize('module_file', ['session_win32.py', 'input_monitor.py'])
+    @pytest.mark.parametrize('module_file', CALLERS)
     def test_no_shared_windll_access(self, module_file):
         """Callers must not touch (or mutate) the process-wide ``ctypes.windll``."""
-        src = (PKG_DIR / module_file).read_text(encoding='utf-8')
+        src = (REPO / module_file).read_text(encoding='utf-8')
         assert 'windll' not in src
 
     def test_every_called_function_is_declared(self):
-        """Each user32/kernel32/wtsapi32 call in the package has a declaration."""
+        """Each user32/kernel32/wtsapi32 call of the callers has a declaration."""
         declared = set().union(*EXPECTED_FUNCTIONS.values())
-        called = _called_win32_names('session_win32.py') | _called_win32_names('input_monitor.py')
-        assert called, 'AST scan found no Win32 calls; the scan is broken'
+        found = [_called_win32_names(module_file) for module_file in CALLERS]
+        assert all(found), 'AST scan found no Win32 calls; the scan is broken'
+        called = set().union(*found)
         assert called <= declared, f'undeclared Win32 calls: {called - declared}'
 
     @pytest.mark.skipif(sys.platform == 'win32', reason='non-Windows import guard')
     def test_import_fails_cleanly_off_windows(self):
         with pytest.raises(ImportError):
-            __import__(f'{PKG}.win32_api')
+            __import__('shared.win32_api')
 
 
 @windows_only

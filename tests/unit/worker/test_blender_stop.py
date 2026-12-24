@@ -38,7 +38,7 @@ def loop(mocker, executor_env):
                              side_effect=lambda pid, job_id: setattr(proc.poll, 'return_value', 1))
     assignment = mocker.patch('sethlans_worker_agent.api_extras.get_job_assignment',
                               return_value=('RENDERING', OWN_ID))
-    mocker.patch('sethlans_worker_agent.blender_run.time.sleep')
+    mocker.patch('sethlans_worker_agent.blender_yield.POLL_SECONDS', 0)
     mocker.patch.object(system_monitor, 'WORKER_ID', OWN_ID)
     # Let Blender start even though the tests set the shutdown event up front.
     mocker.patch('sethlans_worker_agent.blender_stop.stopped_before_start', return_value=False)

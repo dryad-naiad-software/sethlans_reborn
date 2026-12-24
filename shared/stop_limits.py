@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """How long a child gets to stop, stdlib only (FR-21, #610)."""
 
-# The launcher's own graces on Quit, before it kills (``launcher.cascade``).
+# The launcher's own graces on Quit, before it kills (``launcher.cascade``); shorter while Windows
+# ends the session (``launcher.quit_state.not_after``).
 WORKER_GRACE_SECONDS = 30.0
 MANAGER_GRACE_SECONDS = 3.0
 TRAY_GRACE_SECONDS = 2.0

@@ -14,6 +14,9 @@ over, :func:`kill`.
   (``sethlans_worker_agent.stop_watch``). Elsewhere ``terminate()`` (SIGTERM)
   is the request. A kill of the worker takes its whole process tree, because
   Blender runs in its own process group and would survive its parent.
+* When Windows ends the session and its time is up, a worker that still runs is
+  left alone (:func:`leave_running`, issue #690): it may be handing its job
+  back at that moment.
 * Every other child: ``terminate()``, then ``kill()``. Their trees are left
   alone (the tray may have opened the user's own programs).
 """
@@ -24,8 +27,10 @@ import logging
 import subprocess
 import sys
 from pathlib import Path
-from typing import NamedTuple, Optional
+from typing import Callable, NamedTuple, Optional
 
+from launcher import quit_state
+from shared import polled_wait
 from shared.processes_below import processes_below
 
 logger = logging.getLogger(__name__)
@@ -55,6 +60,21 @@ def request_stop(proc: subprocess.Popen) -> None:
         mark.stop_file.touch()
     else:
         proc.terminate()
+
+
+def ended_within(proc: subprocess.Popen, seconds: float, after_poll: Optional[Callable[[], None]] = None) -> bool:
+    """Whether ``proc`` ends within ``seconds``, or within what a session that is ending leaves (#690)."""
+    return polled_wait.process_ended(proc, seconds, quit_state.not_after, after_poll)
+
+
+def leave_running(proc: subprocess.Popen) -> bool:
+    """True, with one log line, when ``proc`` is the worker, still running with the session's time up (#690)."""
+    if _worker(proc) is None or not quit_state.session_time_up() or proc.poll() is not None:
+        return False
+    quit_state.leave_to_windows()
+    logger.warning("The worker (pid %s) has not stopped yet and Windows is ending the session; it is not killed",
+                   proc.pid)
+    return True
 
 
 def kill(proc: subprocess.Popen) -> None:

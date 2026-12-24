@@ -2,10 +2,11 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Typed Win32 bindings for the idle-detection package (issue #234).
+Typed Win32 bindings for the hidden windows of the launcher and the worker,
+and for the worker's idle detection (issues #234, #690).
 
-Every user32 / kernel32 / wtsapi32 function the package calls is declared
-here, once, at import time, with explicit ``argtypes`` and ``restype``.
+Every user32 / kernel32 / wtsapi32 function they call is declared here,
+once, at import time, with explicit ``argtypes`` and ``restype``.
 Without them ctypes passes each Python int as a C ``int`` and returns a C
 ``int``, so a 64-bit handle (``HINSTANCE``, ``HWND``) overflows or is
 truncated on 64-bit Windows.
@@ -73,6 +74,7 @@ _PMSG = ctypes.POINTER(MSG)
 SIGNATURES = (
     (kernel32, "GetModuleHandleW", [wintypes.LPCWSTR], wintypes.HMODULE),
     (kernel32, "GetTickCount64", [], ctypes.c_uint64),
+    (kernel32, "SetProcessShutdownParameters", [wintypes.DWORD, wintypes.DWORD], wintypes.BOOL),
     (user32, "RegisterClassExW", [ctypes.POINTER(WNDCLASSEXW)], wintypes.ATOM),
     (user32, "UnregisterClassW", [wintypes.LPCWSTR, wintypes.HINSTANCE], wintypes.BOOL),
     (user32, "CreateWindowExW", [

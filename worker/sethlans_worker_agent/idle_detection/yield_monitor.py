@@ -112,10 +112,13 @@ class YieldMonitor:
         )
         self._thread.start()
 
-    def stop(self) -> None:
-        """Stop the monitor. MUST be called in the job thread's finally block."""
+    def stop(self, wait: bool = True) -> None:
+        """Stop the monitor. MUST be called in the job thread's finally block.
+
+        ``wait=False`` only tells its thread, a daemon, to end (issue #690).
+        """
         self._stop_event.set()
-        if self._thread is not None and self._thread.is_alive():
+        if wait and self._thread is not None and self._thread.is_alive():
             self._thread.join(timeout=5)
 
     def get_reason(self) -> Optional[YieldReason]:

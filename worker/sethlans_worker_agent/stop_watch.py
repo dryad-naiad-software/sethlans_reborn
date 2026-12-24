@@ -18,7 +18,7 @@ from shared.launcher_names import WORKER_STOP_FILE_ENV
 
 logger = logging.getLogger(__name__)
 
-POLL_SECONDS = 0.5
+POLL_SECONDS = 0.2
 
 
 def _watch(path: str, request_shutdown: Callable[[], None], shutdown_event: threading.Event) -> None:
