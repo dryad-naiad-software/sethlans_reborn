@@ -27,8 +27,7 @@ Locks in the fixes for:
   at runtime. Without the spec datas wiring, the launcher reports a
   stale hardcoded version.
 
-The launcher's no-Qt rules (AC-21) are in ``tests/unit/test_launcher_spec_no_qt.py``,
-which needs no PyInstaller.
+The launcher's no-Qt rules (AC-21) are in ``tests/unit/test_launcher_spec_no_qt.py``.
 """
 
 from __future__ import annotations

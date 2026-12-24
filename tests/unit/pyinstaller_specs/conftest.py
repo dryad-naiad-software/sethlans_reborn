@@ -8,7 +8,7 @@ The split across ``test_tray.py``, ``test_windows_resources.py``, and
 ``test_launcher_and_version_file.py`` keeps each module under the
 project's 300-line file-size cap (the predecessor monolithic
 ``test_pyinstaller_specs.py`` was 580 lines). Constants and
-fixture definitions live here so the three test modules don't drift. These
+fixture definitions live here so the test modules don't drift. These
 tests read files as text and do not need PyInstaller installed.
 """
 
