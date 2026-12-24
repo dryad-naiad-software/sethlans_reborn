@@ -119,3 +119,15 @@ def test_target_for_maps_a_decision_to_a_state(kind, state):
     assert target.state == state
     if kind == rp.RESTART:
         assert (target.due, target.reason) == (120.0, "The worker stopped; restarting in 20 s")
+
+
+def test_a_pause_after_a_requested_stop_is_logged_when_the_state_is_taken(caplog):
+    """#684: a pause that waits behind STOPPING is not logged at the stop request, once when PAUSED is taken."""
+    states = _states()
+    reason = rp.paused_reason(rp.WORKER)
+    states.begin_stop("worker", 0.0, cs.Target(cs.PAUSED, reason=reason))
+    assert reason not in caplog.messages
+
+    states.finish_stop("worker")
+
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == [("WARNING", reason)]
