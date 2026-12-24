@@ -29,11 +29,11 @@ from pathlib import Path
 import pytest
 
 # version_info lazy-imports PyInstaller.utils.win32.versioninfo at call
-# time; without PyInstaller installed every test below errors on the
-# make_version_info call. PyInstaller lives in requirements-build.txt
-# (not in the test-env install set), so skip the whole module when the
-# build tool is absent rather than adding a build dep to the test env.
+# time, which needs PyInstaller and pefile. requirements-dev.txt installs
+# both on Windows only (the one OS whose build calls the helper), so these
+# tests skip elsewhere (#446).
 pytest.importorskip("PyInstaller")
+pytest.importorskip("pefile")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SPEC_DIR = REPO_ROOT / "packaging" / "pyinstaller"

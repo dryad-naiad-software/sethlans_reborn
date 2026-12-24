@@ -26,5 +26,7 @@ def test_worker_spec_bundles_version_and_fails_when_missing():
 @pytest.mark.parametrize("flavour", ["cpu", "nvidia", "rocm"])
 def test_worker_dockerfile_copies_version(flavour):
     """#539: each worker image copies VERSION to /app/VERSION, beside run_worker.py."""
+    if not DOCKER_DIR.is_dir():
+        pytest.skip("deploy/ is not in the Docker test image (#446)")
     text = (DOCKER_DIR / f"worker-{flavour}" / "Dockerfile").read_text(encoding="utf-8")
     assert "COPY VERSION /app/VERSION" in text

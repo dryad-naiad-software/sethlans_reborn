@@ -19,3 +19,7 @@ watchdog==6.0.0
 # Install browsers with: python -m playwright install chromium
 playwright==1.65.1
 pytest-playwright==0.10.0
+# The VERSIONINFO helper tests (tests/unit/test_version_info_helper.py) build
+# PyInstaller's Windows resource types. Windows only; keep the version in step
+# with requirements-build.txt.
+pyinstaller==6.19.0; sys_platform == "win32"
