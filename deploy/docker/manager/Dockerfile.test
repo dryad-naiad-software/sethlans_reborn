@@ -69,6 +69,8 @@ COPY packaging/ /app/packaging/
 COPY pytest.ini /app/pytest.ini
 COPY conftest.py /app/conftest.py
 COPY VERSION /app/VERSION
+# Read as text by tests/unit/pyinstaller_specs/.
+COPY requirements-build.txt /app/requirements-build.txt
 COPY LICENSE /app/LICENSE
 
 ENV DJANGO_SETTINGS_MODULE=sethlans_manager.settings \
