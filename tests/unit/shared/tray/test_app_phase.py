@@ -76,16 +76,18 @@ def test_tick_rebuilds_on_a_launcher_state_change(qapp, ctx, settings_dir):
     assert [n.message for n in ctx.notices] == ["Sethlans is running."]
 
 
-def test_starting_notice_is_shown_once(qapp, ctx, settings_dir):
-    """The tray's first phase STARTING gives "Sethlans is starting" once; the
-    state polls that follow, while STARTING stays, show nothing more."""
+def test_a_start_gives_only_the_running_notice(qapp, ctx, settings_dir):
+    """#689: no notice for a first phase STARTING; its reason is in the menu; reaching
+    RUNNING gives "Sethlans is running." once."""
     tray = QSystemTrayIcon()
-    write_launcher_state(settings_dir, "STARTING")
-    app_phase.install(ctx, tray, Phase("STARTING"))
+    app_phase.install(ctx, tray, Phase("STARTING", reason="Closing"))
     app_phase.first_notice(ctx)
+    assert texts(ctx.menu)[:2] == ["Sethlans is starting...", "Closing"]
+    write_launcher_state(settings_dir, "RUNNING")
+    write_finished_setup(settings_dir, "worker")
     app_phase.tick(ctx, tray)
     app_phase.tick(ctx, tray)
-    assert [n.message for n in ctx.notices] == ["Sethlans is starting."]
+    assert [n.message for n in ctx.notices] == ["Sethlans is running."]
 
 
 def test_tick_never_raises(qapp, ctx, mocker):

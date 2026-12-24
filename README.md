@@ -137,7 +137,7 @@ System-tray indicator whose menu follows the launcher's state:
 - **Start Sethlans when I log in:** a check item that turns the login start on or off (installed builds).
 - **Restarts paused:** when a part keeps stopping and its restarts are paused (see [Running unattended](#running-unattended)) while the rest still runs, the menu's top line says so, for example "The worker kept stopping; restarts are paused".
 
-It also shows state-change notifications ("Sethlans is starting", "Sethlans is running", "Sethlans stopped on an error"); there is no splash window. Built on **PySide6** (Qt) for unified cross-platform support; it is the only part of Sethlans that uses Qt.
+It also shows state-change notifications ("Sethlans is running", "Sethlans stopped on an error"); a start gives none, only the menu says "Sethlans is starting...". There is no splash window. Built on **PySide6** (Qt) for unified cross-platform support; it is the only part of Sethlans that uses Qt.
 
 #### Platform notes
 
