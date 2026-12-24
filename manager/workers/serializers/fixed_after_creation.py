@@ -6,8 +6,9 @@ Values that are fixed once the child jobs were made (#646).
 
 The jobs of an animation or a tiled job copy the parent's values on create and
 are not made again, and the assembly reads the parent's values together with
-them. An update may send such a value back unchanged, never another one, and
-writes only what is left, on the locked row (#652).
+them. An update may send such a value back unchanged, never another one; the
+same holds for a child job's copies (#655). A parent's update writes only what
+is left, on the locked row (#652).
 """
 
 from django.db import IntegrityError, transaction
@@ -18,22 +19,25 @@ from ..parent_status import lock_parent
 from .name_checks import raise_if_name_taken
 
 
-class FixedAfterCreationMixin(serializers.Serializer):
+class FixedValuesMixin(serializers.Serializer):
     """Refuse another value for the fields in ``fixed_after_creation`` on an update.
 
     Values are compared after the field's own conversion (related rows by id,
     dictionaries by content). An unchanged value is dropped, never written
-    back: ``100.0`` equals a stored ``100``, but the assembly takes only an
-    int. ``validate()`` must not run the create rules on an update.
+    back: ``100.0`` equals a stored ``100``, but the assembly takes only an int.
     """
 
     #: Names of serializer fields.
     fixed_after_creation: tuple = ()
     fixed_message: str = ''
 
+    def values_are_fixed(self) -> bool:
+        """Whether the updated row ``self.instance`` keeps the listed values."""
+        return True
+
     def to_internal_value(self, data):
         values = super().to_internal_value(data)
-        if self.instance is None:
+        if self.instance is None or not self.values_are_fixed():
             return values
         errors = {}
         for name in self.fixed_after_creation:
@@ -43,6 +47,13 @@ class FixedAfterCreationMixin(serializers.Serializer):
         if errors:
             raise serializers.ValidationError(errors)
         return values
+
+
+class FixedAfterCreationMixin(FixedValuesMixin):
+    """An animation or tiled job: fixed values, and an update of the locked row.
+
+    ``validate()`` must not run the create rules on an update.
+    """
 
     def update(self, instance, validated_data):
         """Write only the sent values, on the locked row, and return that row (#652).
