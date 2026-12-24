@@ -17,7 +17,8 @@ import textwrap
 from pathlib import Path
 
 import psutil
-import pytest
+
+from tests._moved_file import wait_for_text
 
 REPO = Path(__file__).resolve().parents[3]
 TIMEOUT = 30  # only stops a broken run hanging
@@ -53,18 +54,6 @@ threading.Event().wait(120)
 """
 
 
-def _wait_for(path: Path, proc) -> str:
-    for _ in range(TIMEOUT * 20):
-        if path.exists():
-            return path.read_text(encoding="utf-8")
-        try:
-            proc.wait(timeout=0.05)
-        except subprocess.TimeoutExpired:  # still running
-            continue
-        break
-    pytest.fail(f"the stand-in did not write {path.name}")
-
-
 def test_children_end_when_the_launcher_is_killed(tmp_path):
     """#610: one stops the normal way, one is ended at its limit; nothing is left below either."""
     (tmp_path / "child.py").write_text(textwrap.dedent(CHILD).format(repo=str(REPO)), encoding="utf-8")
@@ -72,10 +61,10 @@ def test_children_end_when_the_launcher_is_killed(tmp_path):
     stand_in = subprocess.Popen([sys.executable, "launcher.py"], cwd=tmp_path)
     started = []
     try:
-        launcher = psutil.Process(int(_wait_for(tmp_path / "launcher.pid", stand_in)))
+        launcher = psutil.Process(int(wait_for_text(tmp_path / "launcher.pid", stand_in, TIMEOUT)))
         started.append(launcher)
         for role in ("obeys", "ignores"):
-            info = json.loads(_wait_for(tmp_path / f"{role}.json", stand_in))
+            info = json.loads(wait_for_text(tmp_path / f"{role}.json", stand_in, TIMEOUT))
             child = psutil.Process(info["pid"])
             below = child.children(recursive=True)
             assert info["inherited"] is False and below
