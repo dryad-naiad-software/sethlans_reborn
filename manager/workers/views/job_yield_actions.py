@@ -131,8 +131,9 @@ class JobYieldActionsMixin:
                 {"error": "No worker profile for this user."},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        reason = _reason(request.data.get('reason', 'unknown'))
-        boot_id = _validate_boot_id(request.data.get('worker_boot_id'))
+        body = request.data or {}
+        reason = _reason(body.get('reason', 'unknown'))
+        boot_id = _validate_boot_id(body.get('worker_boot_id'))
 
         try:
             with transaction.atomic():

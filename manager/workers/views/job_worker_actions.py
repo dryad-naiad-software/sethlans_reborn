@@ -95,7 +95,7 @@ def _claiming_worker(request):
 
     The authenticated worker must match ``worker_id`` (no spoofing).
     """
-    worker_id = request.data.get('worker_id')
+    worker_id = (request.data or {}).get('worker_id')
     if not worker_id:
         return None, Response(
             {"error": "Missing 'worker_id' in request body."},

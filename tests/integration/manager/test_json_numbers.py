@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Numbers no finite float can hold and bodies nested too deeply are refused with
-a 400, never a 500 (#650): every body is read by the manager's one parser, and
-only the upload routes take multipart.
+a 400, never a 500 (#650), and so is a body that is no object (#666): every body
+is read by the manager's one parser, and only the upload routes take multipart.
 """
 import pytest
 from django.urls import URLPattern, get_resolver
@@ -116,6 +116,26 @@ def test_the_body_is_utf8_whatever_charset_the_request_names(client):
 
     assert response.status_code == 400, response.content
     assert response.json()['detail'].startswith('JSON parse error - ')
+
+
+@pytest.mark.parametrize('body', ['[]', '"text"', '5'])
+@pytest.mark.parametrize('action', ['claim', 'yield-requeue'])
+def test_a_worker_body_that_is_no_object_is_refused(worker_with_token, job, action, body):
+    """#666: these views read keys straight from the body and ended in a 500."""
+    response = worker_with_token[1].post(f'/api/jobs/{job.pk}/{action}/', body, content_type='application/json')
+
+    assert response.status_code == 400, response.content
+    assert response.json()['non_field_errors'][0].startswith('Invalid data. Expected a dictionary, but got ')
+
+
+@pytest.mark.parametrize('action, status', [('claim', 400), ('yield-requeue', 409)])
+def test_a_null_worker_body_answers_like_no_body(worker_with_token, job, action, status):
+    """#666: ``null`` reaches the views as ``None`` and ended in a 500 too; the queued job stays as it is."""
+    url, client = f'/api/jobs/{job.pk}/{action}/', worker_with_token[1]
+
+    response = client.post(url, 'null', content_type='application/json')
+
+    assert (response.status_code, response.json()) == (status, client.post(url).json())
 
 
 def _views(patterns, prefix=''):

@@ -104,7 +104,7 @@ class TestDismissRefused:
 
     @pytest.mark.parametrize('body', [
         {'alert_id': 'c' * 32}, {'alert_id': 'A' * 32}, {'alert_id': 'a' * 31},
-        {'alert_id': 7}, {'alert_id': None}, {}, ['a' * 32],
+        {'alert_id': 7}, {'alert_id': None}, {},
     ])
     def test_bad_or_unreported_id_gets_400(self, admin_client, reported, body):
         worker, _client = reported

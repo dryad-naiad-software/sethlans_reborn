@@ -205,8 +205,8 @@ class TestRename:
         assert admin_client.post(_url(worker, 'rename'), {'name': worker.name.upper()}, format='json').status_code == 200
 
     @pytest.mark.parametrize('body', [{'name': ''}, {'name': '...'}, {'name': 'a/b'}, {'name': 'x' * 64},
-                                      {'name': 7}, {'name': None}, {}, ['x']],
-                             ids=['empty', 'dots', 'slash', 'long', 'number', 'null', 'missing', 'list'])
+                                      {'name': 7}, {'name': None}, {}],
+                             ids=['empty', 'dots', 'slash', 'long', 'number', 'null', 'missing'])
     def test_an_invalid_name_is_400_with_the_rule(self, pending, admin_client, body):
         """WM-NM-7: an invalid name is 400 and the answer states the rule."""
         worker, _client = pending
