@@ -57,7 +57,9 @@ def main(mode: str) -> None:
         report.update(second=second.pid, old_guard=report['guard'], guard=child_guard._guard.pid)
         try:
             old.resume()  # "continued": a guard still alive would now read what is in its pipe
-        except psutil.NoSuchProcess:
+        # #687: on Windows a guard that has ended can still be listed, and the resume is then refused with
+        # AccessDenied. Nothing is hidden: the test checks that the old guard has ended, and a suspended one has not.
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
             pass
     elif mode == 'normal':  # the children end first, as at a normal stop
         for child in (parent, first):

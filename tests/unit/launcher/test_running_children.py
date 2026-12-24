@@ -266,3 +266,23 @@ def test_a_bad_worker_port_is_a_failed_start_not_a_spawn(parts, tmp_path, monkey
     assert worker.state == cs.PENDING and len(worker.stop_times) == 1
     assert "SETHLANS_WORKER_UI_PORT" in worker.reason and "99999" in worker.reason
     assert ctx.states.get("manager").state == cs.ALIVE
+
+
+def _pauses(caplog):
+    return [(r.levelname, r.getMessage()) for r in caplog.records if "restarts are paused" in r.getMessage()]
+
+
+PAUSE_WARNING = ("WARNING", "The worker kept stopping; restarts are paused")
+
+
+def test_the_fifth_unexpected_stop_logs_the_pause_once(parts, tmp_path, caplog):
+    """#684: the four stops before the pause do not say it; the fifth does, in one warning."""
+    ctx = _ctx(parts, tmp_path)
+    for stop in range(1, 6):
+        ctx.worker.end(1)
+        rc.step(ctx)
+        assert _pauses(caplog) == ([PAUSE_WARNING] if stop == 5 else [])
+        parts.clock.now += 60.0
+        rc.step(ctx)  # the next start, or nothing once paused
+
+    assert _pauses(caplog) == [PAUSE_WARNING]
