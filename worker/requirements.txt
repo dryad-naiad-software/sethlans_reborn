@@ -6,7 +6,7 @@ cryptography>=44.0.0
 idna==3.22
 psutil==7.0.0
 requests==2.34.2
-soupsieve==2.7
+soupsieve==4.1.6
 tqdm==4.67.1
 typing_extensions==4.14.1
 urllib3==2.8.1
