@@ -14,11 +14,11 @@ too. The mode is kept only in ``RUNNING``: no other menu depends on it.
 * :class:`Phase`: what the menu is built from. A change of any field
   rebuilds the menu.
 * :func:`edge_notice`: the notification for a change of phase, if any:
-  entering ``STARTING`` ("Sethlans is starting", in place of the old
-  splash window), reaching ``RUNNING``, a new ``RUNNING`` reason
-  (a child that ended), and ``FAILED``. The tray's first phase counts as
-  a change from :data:`NO_PHASE`. A notice comes once per entry, never
-  again while the state stays.
+  reaching ``RUNNING``, a new ``RUNNING`` reason (a child that ended),
+  and ``FAILED``. A start gives none: the menu shows ``STARTING`` and its
+  reason. The tray's first phase counts as a change from
+  :data:`NO_PHASE`. A notice comes once per entry, never again while the
+  state stays.
 
 The Start at login item (FR-AL-6) is offered in ``RUNNING`` and ``FAILED`` only, the states where
 the launcher reads the tray's markers (:func:`offers_login_item`).
@@ -43,7 +43,6 @@ NOTICE_TITLE = "Sethlans"
 # FAILED comes from a start that failed or from an unexpected error while
 # running, so its title names neither; the reason says which.
 FAILED_TITLE = "Sethlans stopped on an error"
-STARTING_MESSAGE = "Sethlans is starting."
 
 
 @dataclass(frozen=True)
@@ -95,8 +94,6 @@ def edge_notice(prev: Phase, nxt: Phase) -> Optional[NotificationEvent]:
     """The notification for the change ``prev`` -> ``nxt``, or ``None``."""
     if nxt.state == ls.FAILED and prev.state != ls.FAILED:
         return NotificationEvent(FAILED_TITLE, nxt.reason or "Open View Logs for details.")
-    if nxt.state == ls.STARTING:
-        return NotificationEvent(NOTICE_TITLE, STARTING_MESSAGE) if prev.state != ls.STARTING else None
     if nxt.state != ls.RUNNING:
         return None
     if prev.state != ls.RUNNING:

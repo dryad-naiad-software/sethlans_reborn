@@ -60,14 +60,14 @@ def test_reset_offered_only_where_the_launcher_acts_on_it(state):
     pytest.param(Phase("RUNNING", reason="x", mode="worker"), Phase("RUNNING", mode="worker"), None,
                  id="reason-cleared"),
     pytest.param(Phase("STARTING"), Phase("SETUP", 8080), None, id="setup"),
-    pytest.param(phase.NO_PHASE, Phase("STARTING"), ("Sethlans", "Sethlans is starting."), id="first-starting"),
-    pytest.param(Phase("RUNNING", mode="manager"), Phase("STARTING"), ("Sethlans", "Sethlans is starting."),
-                 id="restart-starting"),
-    pytest.param(Phase("STARTING"), Phase("STARTING", 8080), None, id="still-starting"),
+    pytest.param(phase.NO_PHASE, Phase("STARTING"), None, id="first-starting"),
+    pytest.param(Phase("SETUP", 8080), Phase("STARTING"), None, id="setup-to-starting"),
+    pytest.param(Phase("RUNNING", mode="manager"), Phase("STARTING"), None, id="restart-starting"),
+    pytest.param(Phase("STARTING"), Phase("STARTING", reason="Closing"), None, id="starting-with-reason"),
 ])
 def test_edge_notice(prev, nxt, expected):
     """The launcher's state edges give the tray's notifications (FR-LN-6 reason, FR-LN-1 child
-    ended; "Sethlans is starting" once per entry into STARTING, in place of the splash;
+    ended; #689: no notice for a start, whatever leads into STARTING and with or without a reason;
     one FAILED title for a failed start and for an unexpected error while running)."""
     notice = phase.edge_notice(prev, nxt)
     assert (notice if notice is None else (notice.title, notice.message)) == expected

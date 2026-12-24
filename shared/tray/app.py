@@ -16,9 +16,9 @@ worker-only tray also exits with its launcher. Its own notifications
 are not shown: the launcher's state and reason give them
 (``phase.edge_notice``).
 
-The first phase's notification ("Sethlans is starting" on a normal
-start, ``app_phase.first_notice``) is shown once the event loop runs,
-after the tray icon is shown.
+The first phase's notification, if it has one (none for ``STARTING``,
+``app_phase.first_notice``), is shown once the event loop runs, after
+the tray icon is shown.
 
 A stop signal (``handle_stop_signal``, installed by ``shared.run_tray``
 for SIGINT and SIGTERM) only sets a flag; the stop timer

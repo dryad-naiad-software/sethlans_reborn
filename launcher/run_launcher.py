@@ -32,8 +32,8 @@ The launcher then starts the tray and the IPC poll thread, and runs
 there is no tray: one log line says so, a stop signal is
 Quit, and Reset is ``--reset-setup`` while stopped. Windows and macOS
 always start the tray. There is no splash window:
-the tray says "Sethlans is starting", and the launcher imports
-no Qt.
+the tray's menu says "Sethlans is starting...", and the launcher
+imports no Qt.
 """
 
 import logging

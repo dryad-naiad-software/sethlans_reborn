@@ -11,7 +11,7 @@ notification and installs a freshly built menu (leaving ``SETUP`` also
 clears a copied setup token from the clipboard); then it refreshes the
 sections in place (in-flight greying, the manager counts).
 :func:`first_notice` gives the first phase's notification once the tray
-is shown ("Sethlans is starting" on a normal start).
+is shown (none on a normal start, whose first phase is ``STARTING``).
 
 Sections per phase:
 
