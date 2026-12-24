@@ -32,8 +32,12 @@ import logging
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Optional
+
+from launcher import quit_state
+from shared import polled_wait
 
 logger = logging.getLogger(__name__)
 
@@ -149,7 +153,8 @@ class BroadcasterSupervisor:
         thread doesn't exit in time, we log and return — the launcher
         proceeds with Caddy / child teardown and the daemon thread
         is reaped on process exit (bounded by the launcher's total
-        ~20 s shutdown budget).
+        ~20 s shutdown budget). The wait is shorter while Windows ends
+        the session (#690).
         """
         with self._lock:
             broadcaster = self._broadcaster
@@ -163,8 +168,9 @@ class BroadcasterSupervisor:
                 "MulticastBroadcaster.stop() raised; continuing "
                 "shutdown"
             )
+        started = time.monotonic()
         try:
-            broadcaster.join(timeout=join_timeout)
+            polled_wait.thread_ended(broadcaster, join_timeout, quit_state.not_after)
         except Exception:
             logger.exception(
                 "MulticastBroadcaster.join() raised; continuing "
@@ -174,7 +180,7 @@ class BroadcasterSupervisor:
             logger.warning(
                 "MulticastBroadcaster did not exit within %.1fs; "
                 "leaking (daemon thread, OS-reaped on process exit)",
-                join_timeout,
+                time.monotonic() - started,
             )
 
     def is_running(self) -> bool:

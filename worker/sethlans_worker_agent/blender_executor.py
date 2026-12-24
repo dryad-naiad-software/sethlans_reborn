@@ -157,6 +157,15 @@ def _scene_changed(job_data, result):
     return _STOPPED_RESULT
 
 
+def _abandoned(job_data, shutdown_event) -> bool:
+    """#690: the worker shuts down and this job was stopped, so its output goes and the scope must end quickly.
+
+    A render that finished first is still reported, and a job that only lost its card is not in a hurry:
+    both keep the full scene check.
+    """
+    return bool(job_data.get(blender_stop.STOPPED_KEY)) and blender_stop.worker_is_stopping(shutdown_event)
+
+
 def _run_in_scene(job_data, blender_to_use, reservation, yield_monitor_factory, manual_stop_event,
                   shutdown_event):
     """The scene scope around the render (SC-WK-3, SC-WK-4); returns the 10-tuple."""
@@ -164,9 +173,11 @@ def _run_in_scene(job_data, blender_to_use, reservation, yield_monitor_factory, 
     try:
         with scene_cache.acquire(job_data.get('asset'), job_id, Abort(shutdown=shutdown_event)) as scene:
             if blender_stop.stopped_before_start(shutdown_event, job_id, job_data):  # #247: no new render
+                scene.abandoned = _abandoned(job_data, shutdown_event)
                 return _STOPPED_RESULT
             result = _render(job_data, blender_to_use, scene.blend_path, reservation, yield_monitor_factory,
                              manual_stop_event, shutdown_event, work_root=scene.work_root)
+            scene.abandoned = _abandoned(job_data, shutdown_event)
     except scene_cache.SceneEntryBusy:  # C23-4: hand back; counted by the manager, so repeats can still ERROR
         job_data[blender_stop.STOPPED_KEY] = blender_stop.SCENE_CHANGED
         return _STOPPED_RESULT

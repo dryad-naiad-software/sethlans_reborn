@@ -98,6 +98,7 @@ class TestHandleYieldCyclesProgress:
         mock_process.poll.side_effect = [None, None, 0, 0, 0]
 
         mocker.patch(f'{MODULE}.should_abort', return_value=False)
+        mocker.patch(f'{MODULE}.POLL_SECONDS', 0)
         mocker.patch(
             f'{MODULE}.time.monotonic',
             side_effect=[100.0, 101.0, 101.5],
@@ -172,6 +173,7 @@ class TestHandleYieldNonCyclesEngines:
         mock_process.pid = 9999
 
         mocker.patch(f'{MODULE}.should_abort', return_value=False)
+        mocker.patch(f'{MODULE}.POLL_SECONDS', 0)
         mocker.patch(
             f'{MODULE}.time.monotonic',
             side_effect=[100.0, 101.0, 101.5],
@@ -216,7 +218,7 @@ class TestGracePeriodCap:
         # deadline already passed
         mocker.patch(f'{MODULE}.time.monotonic', return_value=200.0)
         mocker.patch(f'{MODULE}.should_abort', return_value=False)
-        mocker.patch(f'{MODULE}.time.sleep')
+        mocker.patch(f'{MODULE}.POLL_SECONDS', 0)
 
         mock_logger = mocker.patch(f'{MODULE}.logger')
 

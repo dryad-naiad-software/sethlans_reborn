@@ -41,18 +41,24 @@ def _run_in_thread(target):
     return not thread.is_alive(), errors
 
 
+def _create(hidden_window, api, callback):
+    from sethlans_worker_agent.idle_detection import session_win32
+    return hidden_window.create(api, session_win32.CLASS_NAME, callback, parent=hidden_window.HWND_MESSAGE)
+
+
 def test_create_and_destroy_message_window():
     """The message-only window is created and destroyed without raising."""
-    from sethlans_worker_agent.idle_detection import session_win32, win32_api as api
+    from sethlans_worker_agent.idle_detection import session_win32
+    from shared import hidden_window, win32_api as api
 
     seen = {}
 
     def work():
         callback = session_win32._make_wnd_proc(api)
-        hwnd, hinstance = session_win32._create_message_window(api, callback)
+        hwnd, hinstance = _create(hidden_window, api, callback)
         seen['hwnd'], seen['hinstance'] = hwnd, hinstance
         seen['alive_before'] = bool(api.user32.IsWindow(hwnd))
-        session_win32._destroy_message_window(api, hwnd, hinstance)
+        hidden_window.destroy(api, session_win32.CLASS_NAME, hwnd, hinstance)
         seen['alive_after'] = bool(api.user32.IsWindow(hwnd))
 
     finished, errors = _run_in_thread(work)
@@ -72,7 +78,8 @@ def test_create_and_destroy_twice():
 
 def test_message_pump_runs_and_stops_cleanly(caplog):
     """The full pump starts, registers, and exits when its window closes."""
-    from sethlans_worker_agent.idle_detection import session_win32, win32_api as api
+    from sethlans_worker_agent.idle_detection import session_win32
+    from shared import hidden_window, win32_api as api
 
     ready = threading.Event()
     box = {}
@@ -94,7 +101,7 @@ def test_message_pump_runs_and_stops_cleanly(caplog):
     thread.start()
     try:
         assert ready.wait(TIMEOUT), 'session monitor window never became ready'
-        assert api.user32.PostMessageW(box['hwnd'], session_win32.WM_CLOSE, 0, 0)
+        assert api.user32.PostMessageW(box['hwnd'], hidden_window.WM_CLOSE, 0, 0)
     finally:
         thread.join(TIMEOUT)
 
@@ -108,14 +115,15 @@ def test_message_pump_runs_and_stops_cleanly(caplog):
 
 def test_window_procedure_sets_unlock_event():
     """A WM_WTSSESSION_CHANGE / unlock dispatched to the window sets the event."""
-    from sethlans_worker_agent.idle_detection import session_win32, win32_api as api
+    from sethlans_worker_agent.idle_detection import session_win32
+    from shared import hidden_window, win32_api as api
 
     session_win32.session_unlock_event.clear()
     seen = {}
 
     def work():
         callback = session_win32._make_wnd_proc(api)
-        hwnd, hinstance = session_win32._create_message_window(api, callback)
+        hwnd, hinstance = _create(hidden_window, api, callback)
         try:
             # Large LPARAM exercises the pointer-sized parameter path too.
             seen['result'] = callback(
@@ -123,7 +131,7 @@ def test_window_procedure_sets_unlock_event():
                 session_win32.WTS_SESSION_UNLOCK, 0x7FFF_FFFF_FFFF,
             )
         finally:
-            session_win32._destroy_message_window(api, hwnd, hinstance)
+            hidden_window.destroy(api, session_win32.CLASS_NAME, hwnd, hinstance)
 
     try:
         finished, errors = _run_in_thread(work)

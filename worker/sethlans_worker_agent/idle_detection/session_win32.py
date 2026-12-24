@@ -9,9 +9,10 @@ receives session change notifications from Windows. When a session
 unlock event fires, it sets a threading.Event for the YieldMonitor
 to consume.
 
-All Win32 calls go through ``idle_detection.win32_api``, which declares
+All Win32 calls go through ``shared.win32_api``, which declares
 ``argtypes``/``restype`` for every function (issue #234: an undeclared
-``CreateWindowExW`` overflowed on the 64-bit ``hInstance``).
+``CreateWindowExW`` overflowed on the 64-bit ``hInstance``); the window
+itself is made and run by ``shared.hidden_window``.
 
 On non-Windows platforms this module is a no-op -- all public
 functions return harmless defaults.
@@ -20,6 +21,8 @@ import ctypes
 import logging
 import sys
 import threading
+
+from shared import hidden_window
 
 logger = logging.getLogger(__name__)
 
@@ -33,13 +36,9 @@ _start_lock = threading.Lock()
 
 CLASS_NAME = "SethlansSessionMonitor"
 
-WM_DESTROY = 0x0002
-WM_CLOSE = 0x0010
 WM_WTSSESSION_CHANGE = 0x02B1
 WTS_SESSION_UNLOCK = 0x8
 NOTIFY_FOR_THIS_SESSION = 0
-WS_EX_NOACTIVATE = 0x08000000
-_HWND_MESSAGE = -3  # parent value that makes a message-only window
 
 
 def start_session_monitor() -> None:
@@ -77,7 +76,7 @@ def _make_wnd_proc(api):
             if msg == WM_WTSSESSION_CHANGE and wparam == WTS_SESSION_UNLOCK:
                 logger.info("Session unlock detected.")
                 session_unlock_event.set()
-            elif msg == WM_DESTROY:
+            elif msg == hidden_window.WM_DESTROY:
                 # Unregister before the window is gone, then end the pump.
                 api.wtsapi32.WTSUnRegisterSessionNotification(hwnd)
                 api.user32.PostQuitMessage(0)
@@ -89,69 +88,17 @@ def _make_wnd_proc(api):
     return api.WNDPROC(wnd_proc)
 
 
-def _create_message_window(api, callback):
-    """Register the window class and create the message-only window.
-
-    Returns ``(hwnd, hinstance)``. Raises ``OSError`` when either call
-    fails; the class is unregistered again if window creation fails.
-    """
-    hinstance = api.kernel32.GetModuleHandleW(None)
-
-    wc = api.WNDCLASSEXW()
-    wc.cbSize = ctypes.sizeof(api.WNDCLASSEXW)
-    wc.lpfnWndProc = callback
-    wc.hInstance = hinstance
-    wc.lpszClassName = CLASS_NAME
-    if not api.user32.RegisterClassExW(ctypes.byref(wc)):
-        raise ctypes.WinError(ctypes.get_last_error())
-
-    hwnd = api.user32.CreateWindowExW(
-        WS_EX_NOACTIVATE,
-        CLASS_NAME,
-        CLASS_NAME,
-        0,  # style
-        0, 0, 0, 0,  # x, y, w, h
-        _HWND_MESSAGE,  # message-only window
-        None, hinstance, None,
-    )
-    if not hwnd:
-        error = ctypes.get_last_error()
-        api.user32.UnregisterClassW(CLASS_NAME, hinstance)
-        raise ctypes.WinError(error)
-    return hwnd, hinstance
-
-
-def _destroy_message_window(api, hwnd, hinstance) -> None:
-    """Destroy the window (if it still exists) and unregister its class.
-
-    Must run on the thread that created the window.
-    """
-    if hwnd and api.user32.IsWindow(hwnd):
-        api.user32.DestroyWindow(hwnd)
-    api.user32.UnregisterClassW(CLASS_NAME, hinstance)
-
-
-def _pump_messages(api) -> None:
-    """Run GetMessage/DispatchMessage until WM_QUIT or an error."""
-    msg = api.MSG()
-    while api.user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-        api.user32.TranslateMessage(ctypes.byref(msg))
-        api.user32.DispatchMessageW(ctypes.byref(msg))
-
-
 def _win32_message_pump(on_ready=None) -> None:
-    """Win32 hidden window + GetMessage/DispatchMessage pump.
+    """The message-only window and its GetMessage/DispatchMessage loop.
 
     Runs on its daemon thread until the window is destroyed (which posts
     WM_QUIT). ``on_ready``, if given, is called with the HWND once the
     window exists and is registered for session notifications.
     """
     try:
-        from sethlans_worker_agent.idle_detection import win32_api as api
+        from shared import win32_api as api
 
-        callback = _make_wnd_proc(api)
-        hwnd, hinstance = _create_message_window(api, callback)
-        try:
+        def register(hwnd):
             if not api.wtsapi32.WTSRegisterSessionNotification(
                 hwnd, NOTIFY_FOR_THIS_SESSION,
             ):
@@ -162,9 +109,13 @@ def _win32_message_pump(on_ready=None) -> None:
             logger.debug("Session monitor message pump running.")
             if on_ready is not None:
                 on_ready(hwnd)
-            _pump_messages(api)
-        finally:
-            _destroy_message_window(api, hwnd, hinstance)
+
+        callback = _make_wnd_proc(api)  # this frame keeps it alive while the window exists
+        hidden_window.run(
+            api, CLASS_NAME, callback,
+            parent=hidden_window.HWND_MESSAGE,  # message-only window
+            on_created=register,
+        )
         logger.info("Windows session monitor stopped.")
     except Exception:
         logger.exception("Session monitor thread failed.")

@@ -157,3 +157,33 @@ def test_removing_the_work_copy_keeps_the_entry_read_only_and_intact(mocker, env
     st = os.stat(cached)
     assert cached.read_bytes() == BLEND and is_read_only(st) and st.st_nlink == 1
     assert list(sc.archive.layout.w.iterdir()) == [] and sc.archive.refcount(sha256(BLEND)) == 0
+
+
+@pytest.mark.parametrize('card_lost, in_trash, checked', [(False, 1, False), (True, 0, True)],
+                         ids=['worker-shuts-down', 'card-lost'])
+def test_only_a_shutdown_skips_the_scene_check_and_the_delete(mocker, env, card_lost, in_trash, checked):
+    """#690: the next start empties ``trash/`` and the next use checks the entry; a lost card is in no hurry."""
+    sc, shutdown = _cached_blend(env.tmp), threading.Event()
+    job = _job(asset_data=asset(BLEND, 'blend'))
+    blender_stop.register_card_stop(job)
+
+    def render(command, **kwargs):
+        cached = sc.archive.entry_dir(sha256(BLEND)) / 'tree' / 'scene.blend'
+        os.utime(cached, ns=(0, os.stat(cached).st_mtime_ns + 10 ** 9))  # what the check would find
+        if card_lost:
+            assert blender_stop.request_card_stop(job['id'])
+        else:
+            shutdown.set()
+        return _process(mocker, code=1)
+    env.popen.side_effect = render
+
+    try:
+        result = blender_executor.execute_blender_job(job, shutdown_event=shutdown)
+    finally:
+        blender_stop.reset_for_tests()
+
+    assert result[0] is False and job[blender_stop.STOPPED_KEY]
+    layout = sc.archive.layout
+    assert list(layout.w.iterdir()) == [] and len(list(layout.trash.iterdir())) == in_trash
+    assert (sc.archive.state(sha256(BLEND)) is None) is checked  # quarantined by the check
+    assert sc.archive.refcount(sha256(BLEND)) == 0

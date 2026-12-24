@@ -40,7 +40,7 @@ import sys
 from pathlib import Path
 from typing import Optional
 
-from launcher import supervision
+from launcher import quit_state, supervision
 from launcher.setup_helpers import CADDY_LOOPBACK_PORT
 from shared import frozen_paths, proxy_trust, settings_file
 from shared.public_port import manager_public_port
@@ -225,14 +225,20 @@ def start_or_retarget(port: int) -> None:
 
 
 def stop_caddy(timeout: float = 5.0) -> None:
-    """Stop the manager's Caddy if we run one; idempotent."""
+    """Stop the manager's Caddy if we run one; idempotent.
+
+    While Windows ends the session its waits are shorter, and once the rest is left to Windows Caddy
+    keeps running: a worker may still be handing its job back through it (#690).
+    """
     global _current_kwargs
+    if quit_state.left_to_windows():
+        return
     _current_kwargs = None
     supervisor = supervision.take_caddy_supervisor()
     if supervisor is None:
         return
     try:
-        supervisor.stop(timeout=timeout)
+        supervisor.stop(timeout=timeout, not_after=quit_state.not_after)
     except Exception:
         logger.exception("Error stopping Caddy")
 

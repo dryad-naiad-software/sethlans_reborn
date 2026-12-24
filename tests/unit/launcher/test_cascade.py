@@ -15,6 +15,7 @@ from launcher.cascade import (
     cascade_quit,
     emergency_kill_all,
 )
+from shared import polled_wait
 
 
 def _mock_proc(mocker, alive=True, raise_on_wait=False, wait_side=None):
@@ -33,9 +34,10 @@ def _mock_proc(mocker, alive=True, raise_on_wait=False, wait_side=None):
 
 @pytest.fixture
 def clock(mocker):
-    """Fake ``cascade``'s monotonic clock; only a hung process advances it."""
+    """Fake the monotonic clock of ``cascade`` and its waits; only a hung process advances it."""
     now = [0.0]
-    mocker.patch.object(cascade, "time", spec=["monotonic"]).monotonic.side_effect = lambda: now[0]
+    for module in (cascade, polled_wait):
+        mocker.patch.object(module, "time", spec=["monotonic"]).monotonic.side_effect = lambda: now[0]
     return now
 
 

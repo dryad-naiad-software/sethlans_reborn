@@ -51,7 +51,7 @@ from typing import Optional
 from sethlans_worker_agent import job_output
 from sethlans_worker_agent.blender_job_stop import (  # noqa: F401 - re-exported (FR-CL-5)
     CARD_STOP_KEY, WORKER_HARDWARE_CHANGED, WORKER_SHUTDOWN, JobStop, forget_card_stop, job_stop,
-    register_card_stop, request_card_stop, reset_for_tests, stop_reason,
+    register_card_stop, request_card_stop, reset_for_tests, stop_reason, worker_is_stopping,
 )
 from sethlans_worker_agent.blender_yield import terminate_process_tree
 from sethlans_worker_agent.job_output import resolve_output_pattern  # noqa: F401 - re-exported
@@ -191,7 +191,7 @@ def remove_partial_output(job_data) -> None:
     job_output.remove_job_output_dir(job_data.get('id'))
 
 
-def wait_or_stop(process, stop_event, job_id, job_data, poll_seconds: float = 1.0) -> Optional[int]:
+def wait_or_stop(process, stop_event, job_id, job_data, poll_seconds: float = 0.25) -> Optional[int]:
     """Wait for ``process``; stop its tree if ``stop_event`` is set first.
 
     Returns the exit code, or None when the process was stopped. After a stop the wait is

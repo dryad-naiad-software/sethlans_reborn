@@ -52,7 +52,8 @@ class JobStop:
         return WORKER_HARDWARE_CHANGED if self.own.is_set() else WORKER_SHUTDOWN
 
     def wait(self, timeout: Optional[float] = None) -> bool:
-        """Wait until either event is set, at most ``timeout`` s (the Unreal runner's tick sleep)."""
+        """Wait until either event is set, at most ``timeout`` s (the Unreal runner's tick sleep, and the
+        pause between two manager polls while Blender runs)."""
         deadline = None if timeout is None else time.monotonic() + timeout
         while not self.is_set():
             remaining = WAIT_SLICE_SECONDS if deadline is None else min(WAIT_SLICE_SECONDS, deadline - time.monotonic())
@@ -73,6 +74,12 @@ def job_stop(shutdown_event, job_data):
 def stop_reason(stop_event) -> str:
     """The hand-back reason of a stop seen on ``stop_event`` (a shutdown event or a ``JobStop``)."""
     return stop_event.reason if isinstance(stop_event, JobStop) else WORKER_SHUTDOWN
+
+
+def worker_is_stopping(stop_event) -> bool:
+    """Whether the worker itself shuts down, not only this job's card was lost (a shutdown event or a ``JobStop``)."""
+    worker = stop_event.shutdown_event if isinstance(stop_event, JobStop) else stop_event
+    return worker is not None and worker.is_set()
 
 
 def register_card_stop(job_data) -> None:
