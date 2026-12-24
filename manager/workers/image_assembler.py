@@ -26,10 +26,13 @@ from PIL import Image
 from .models import Job, TiledJob, TiledJobStatus, JobStatus, AnimationFrame, AnimationFrameStatus
 from .constants import FORMAT_EXTENSIONS, PILLOW_FORMAT_NAMES, RenderSettings
 from . import tiling
-from .image_utils import eight_bit_grey, generate_thumbnail
+from .colour_tags import add_png_tags, icc_for, png_tags
+from .deep_join import join_deep
+from .image_utils import generate_thumbnail
 from .parent_status import lock_parent
 from .parent_status_rules import AssemblyError, assembly_failure_reason
-from .tile_images import frame_resolution, read_tile, tile_positions
+from .tile_images import frame_resolution, probe_tile, read_tile, tile_positions
+from .tile_kind import tile_kind
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +64,9 @@ def _stitch_tiles(jobs, size, tile_counts, render_settings):
     The jobs must fill every place of the grid exactly once, checked before
     any image is read (#644).  Tiles are placed on the same whole-pixel
     edges the spawners used (``tiling.tile_edges``, #392), and each tile must
-    be exactly its edge span, otherwise ``AssemblyError`` (VO-TILE-3).
+    be exactly its edge span, otherwise ``AssemblyError`` (VO-TILE-3).  16-bit
+    tiles are joined in 16 bits (``deep_join``, #663), and the picture takes
+    the first tile's colour tags (#678).
 
     Args:
         jobs: DONE tile jobs (names end in ``_Tile_<y>_<x>``).
@@ -75,18 +80,33 @@ def _stitch_tiles(jobs, size, tile_counts, render_settings):
     jobs = list(jobs)
     positions = tile_positions([job.name for job in jobs], tile_counts)
     pillow_format, file_ext, image_mode, save_kwargs = _get_format_config(render_settings)
-    final_image = Image.new(image_mode, size)
     edges = (tiling.tile_edges(size[0], tile_counts[0]), tiling.tile_edges(size[1], tile_counts[1]))
 
-    for job, position in zip(jobs, positions):
-        _paste_tile(final_image, job, position, edges, image_mode)
+    placed = [(job.output_file.path, position) for job, position in zip(jobs, positions)]
 
+    kinds = [probe_tile(path, position, edges, tile_kind) for path, position in placed]
+    if any(kind.deep for kind in kinds):
+        return join_deep(placed, kinds, edges, size, pillow_format), file_ext
+
+    final_image = Image.new(image_mode, size)
+    for path, position in placed:
+        _paste_tile(final_image, path, position, edges, image_mode)
+    return _encode(final_image, pillow_format, save_kwargs, kinds[0]), file_ext
+
+
+def _encode(final_image, pillow_format, save_kwargs, first):
+    """The 8-bit picture's file bytes, with the colour tags of the ``first`` tile."""
+    icc = icc_for(first, grey=False)
+    if icc and pillow_format in ('TIFF', 'JPEG'):
+        save_kwargs = {**save_kwargs, 'icc_profile': icc}
     buffer = io.BytesIO()
     final_image.save(buffer, format=pillow_format, **save_kwargs)
-    return buffer.getvalue(), file_ext
+    if pillow_format == 'PNG':
+        return add_png_tags(buffer.getvalue(), png_tags(first, {'RGB': 2, 'RGBA': 6}[final_image.mode]))
+    return buffer.getvalue()
 
 
-def _paste_tile(final_image, job, position, edges, image_mode):
+def _paste_tile(final_image, path, position, edges, image_mode):
     """Check tile ``(x, y)`` (``read_tile``) and paste it at its edges.
 
     Blender's border y grows upward, so tile row ``y`` sits
@@ -94,8 +114,7 @@ def _paste_tile(final_image, job, position, edges, image_mode):
     """
     tile_x, tile_y = position
     edges_x, edges_y = edges
-    with read_tile(job.output_file.path, position, edges) as tile_image:
-        tile_image = eight_bit_grey(tile_image)
+    with read_tile(path, position, edges) as tile_image:
         if image_mode == 'RGB':
             tile_image = tile_image.convert('RGB')
         final_image.paste(tile_image, (edges_x[tile_x], edges_y[-1] - edges_y[tile_y + 1]))

@@ -15,7 +15,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from PIL import Image
 
 from workers.constants_sequence import FrameFormat
-from workers.image_assembler import _paste_tile
+from workers.image_assembler import _stitch_tiles
 from workers.image_utils import generate_thumbnail
 from workers.parent_status_rules import AssemblyError
 from workers.services.sequence_frames import FrameRefused, check_frame_file
@@ -45,10 +45,9 @@ def _server_thumbnail(data, _tmp_path):
 def _tile(data, tmp_path):
     path = tmp_path / "tile.png"
     path.write_bytes(data)
-    job = SimpleNamespace(output_file=SimpleNamespace(path=str(path)))
-    edges = ([0, SIZE[0]], [0, SIZE[1]])
+    job = SimpleNamespace(name="j_Tile_0_0", output_file=SimpleNamespace(path=str(path)))
     with pytest.raises(AssemblyError, match="could not be read"):
-        _paste_tile(Image.new("RGBA", SIZE), job, (0, 0), edges, "RGBA")
+        _stitch_tiles([job], SIZE, (1, 1), {})
 
 
 def _sequence_frame(data, _tmp_path):
