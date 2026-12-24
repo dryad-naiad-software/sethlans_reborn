@@ -26,7 +26,7 @@ from PIL import Image
 from .models import Job, TiledJob, TiledJobStatus, JobStatus, AnimationFrame, AnimationFrameStatus
 from .constants import FORMAT_EXTENSIONS, PILLOW_FORMAT_NAMES, RenderSettings
 from . import tiling
-from .image_utils import generate_thumbnail
+from .image_utils import eight_bit_grey, generate_thumbnail
 from .parent_status import lock_parent
 from .parent_status_rules import AssemblyError, assembly_failure_reason
 from .tile_images import frame_resolution, read_tile, tile_positions
@@ -95,6 +95,7 @@ def _paste_tile(final_image, job, position, edges, image_mode):
     tile_x, tile_y = position
     edges_x, edges_y = edges
     with read_tile(job.output_file.path, position, edges) as tile_image:
+        tile_image = eight_bit_grey(tile_image)
         if image_mode == 'RGB':
             tile_image = tile_image.convert('RGB')
         final_image.paste(tile_image, (edges_x[tile_x], edges_y[-1] - edges_y[tile_y + 1]))
