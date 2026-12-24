@@ -73,6 +73,18 @@ def test_the_fifth_stop_pauses_the_front_door_and_the_tray_reason_shows_it(caddy
     assert ctx.states.current_reason() == "The front door kept stopping; restarts are paused"
 
 
+def test_the_front_door_pause_is_logged_once(caddy, tmp_path, caplog):
+    """#684: the pause of the front door is one warning in the log, on the fifth stop."""
+    ctx = _ctx(tmp_path)
+    caddy.supervisor.error_event.set()
+    caddy.start_error = OSError("no")
+    for stop in range(6):
+        front_door.step(ctx, NOW + 60.0 * stop)
+
+    paused = [r.levelname for r in caplog.records if "restarts are paused" in r.getMessage()]
+    assert _door(ctx).state == cs.PAUSED and paused == ["WARNING"]
+
+
 NOT_ALIVE = [cs.STARTING, cs.PENDING, cs.STOPPING, cs.PAUSED, cs.NOT_RESTARTABLE, cs.STOPPED]
 
 

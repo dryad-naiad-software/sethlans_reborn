@@ -26,11 +26,14 @@ The loop thread is the only reader and writer.
 """
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
 
 from launcher import restart_policy as rp
 from shared.topology import has_manager, has_worker
+
+logger = logging.getLogger(__name__)
 
 ALIVE = "ALIVE"
 STARTING = "STARTING"
@@ -132,6 +135,8 @@ class Components:
         item.state, item.reason, item.due = target.state, target.reason, target.due
         item.then = None
         item.port_busy_since = {}
+        if target.state == PAUSED:
+            logger.warning("%s", target.reason)
         self._changed(item, target.reason)
 
     def _changed(self, item: Component, reason: Optional[str]) -> None:
