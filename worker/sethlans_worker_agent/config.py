@@ -17,6 +17,7 @@ from pathlib import Path
 
 from sethlans_worker_agent import config_store
 from shared.blender_sources.platforms import current_platform_id
+from shared.worker_config_read import stored_value
 
 logger = logging.getLogger(__name__)
 
@@ -66,21 +67,8 @@ def get_config_value(section, key, default, is_int=False):
         value = os.getenv(env_var_name)
         if value is not None:
             return int(value) if is_int else value
-    json_section = _json_config.get(section)
-    if isinstance(json_section, dict) and key in json_section:
-        value = json_section[key]
-        if is_int:
-            try:
-                return int(value)
-            except (TypeError, ValueError):
-                pass
-        else:
-            return value
-    if config_parser.has_option(section, key):
-        if is_int:
-            return config_parser.getint(section, key)
-        return config_parser.get(section, key)
-    return int(default) if is_int else default
+    # The launcher and the tray look the page's port up with the same function (#697).
+    return stored_value(_json_config, config_parser, section, key, default, is_int)
 
 
 def _validate_int(name, value, default, min_val=None, max_val=None):

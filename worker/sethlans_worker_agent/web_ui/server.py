@@ -91,7 +91,7 @@ def start_server(cert_path, key_path):
     # The upstream must not be externally reachable — only Caddy
     # speaks to it. Operators who override ``UI_BIND_ADDRESS`` still
     # have their preference respected for the advertised (public)
-    # URL computed in ``system_monitor`` via ``UI_PORT``.
+    # URL ``system_monitor`` builds with ``CADDY_PUBLIC_TLS_PORT``.
     _server = waitress.create_server(
         wsgi_app,
         host='127.0.0.1',

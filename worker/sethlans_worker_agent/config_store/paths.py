@@ -20,12 +20,11 @@ Both folders are the same by default (``<settings>/worker``) and when
 ``SETHLANS_WORKER_DATA_DIR`` is set (Docker: ``/data``).
 """
 
-import platform
 from pathlib import Path
-from typing import Optional
 
 from shared import frozen_paths
 from shared.config_lock import lock_path_for
+from shared.worker_config_read import SYSTEM_CONFIG_PATH  # noqa: F401 - re-exported
 
 WORKER_COMPONENT = "worker"
 
@@ -38,15 +37,6 @@ def get_data_dir() -> Path:
 def get_identity_dir() -> Path:
     """Return the worker's identity folder (``SETHLANS_WORKER_DATA_DIR`` or ``<settings>/worker``)."""
     return frozen_paths.get_identity_dir(WORKER_COMPONENT)
-
-
-def _system_config_path() -> Optional[Path]:
-    if platform.system() == "Linux":
-        return Path("/etc/sethlans/worker.json")
-    return None
-
-
-SYSTEM_CONFIG_PATH: Optional[Path] = _system_config_path()
 
 
 def user_config_path() -> Path:

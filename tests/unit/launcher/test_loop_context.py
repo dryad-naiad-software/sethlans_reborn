@@ -5,9 +5,11 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
-from launcher import loop_context, supervision
+from launcher import loop_context, running_children, supervision
 from launcher.broadcaster_supervisor import broadcaster_params_dir
 from launcher.health_probe import QuitRequested
 from launcher.tray_ipc import MARKER_QUIT
@@ -22,6 +24,17 @@ def test_worker_health_port_is_the_shared_reader(monkeypatch):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("SETHLANS_WORKER_UI_PORT", "9081")
     assert loop_context.worker_health_port() == 9081
+
+
+def test_the_worker_is_probed_on_the_port_of_its_config_file(monkeypatch, isolated_worker_identity):
+    """#697: with ``ui_port`` in the worker's config.json the launcher asked 8081 and stopped the worker
+    after 180 s. Read at each probe: a change is followed without restarting the launcher."""
+    for name in loopback_port.WORKER_PORT_ENVS:
+        monkeypatch.delenv(name, raising=False)
+    isolated_worker_identity.mkdir()
+    for port in (9001, 9002):
+        (isolated_worker_identity / "config.json").write_text(json.dumps({"worker": {"ui_port": port}}))
+        assert running_children.health_url("worker") == f"https://127.0.0.1:{port}/api/health/"
 
 
 def test_wait_for_exit_returns_the_code_or_raises_on_quit():

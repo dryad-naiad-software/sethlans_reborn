@@ -85,6 +85,7 @@ hiddenimports = [
     'shared.frozen_paths',
     # The tray's manager poll port and worker page port.
     'shared.loopback_port',
+    'shared.worker_config_read',
     # The settings file (sethlans.ini) reader and its helpers.
     'shared.settings_file',
     'shared.settings_file_io',
