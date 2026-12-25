@@ -22,8 +22,9 @@ import urllib.request
 
 import pytest
 
-from sethlans_worker_agent import config, job_processor
+from sethlans_worker_agent import config, job_processor, manager_state
 from sethlans_worker_agent.web_ui import auth, server
+from shared.tray import worker_state
 
 logger = logging.getLogger(__name__)
 
@@ -165,6 +166,23 @@ def test_status_no_auth_required(web_ui):
     url = f"{web_ui['base_url']}/api/status"
     status, _body = _get(url)
     assert status == 200
+
+
+def test_the_tray_reads_the_real_status(web_ui, mocker):
+    """#708: the tray's reader takes the page's real answer, and the boot id it tells a new worker by
+    is the health endpoint's."""
+    def tray_text():
+        return worker_state.TEXTS[worker_state.state_from(_get(url)[1])]
+
+    url = f"{web_ui['base_url']}/api/status"
+    manager_state.set_state(manager_state.ACCEPTED)
+    assert tray_text() == 'Idle'
+    manager_state.set_state(manager_state.PENDING)
+    assert tray_text() == 'Waiting for approval'
+    mocker.patch.dict(job_processor._active_jobs, {7: {'job_id': 7, 'name': 'Shot'}})
+    assert tray_text() == 'Rendering'
+    _status, health = _get(f"{web_ui['base_url']}/api/health/")
+    assert _get(url)[1]['worker']['boot_id'] == health['boot_id'] != ''
 
 
 # -- Pause/Resume endpoints --

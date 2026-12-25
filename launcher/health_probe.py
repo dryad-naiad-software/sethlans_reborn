@@ -25,7 +25,6 @@ which is the single-source-of-truth for the FR-W14 envelope check.
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import logging
 import socket
@@ -33,9 +32,9 @@ import ssl
 import subprocess
 import time
 import urllib.error
-import urllib.parse
-import urllib.request
 from typing import Callable, Optional
+
+from shared.loopback_https import is_loopback_url, open_loopback
 
 logger = logging.getLogger(__name__)
 
@@ -53,12 +52,6 @@ HEALTH_MAX_BYTES = 64 * 1024
 # FR-5 / FR-W14 envelope intersection. Worker also returns
 # ``worker_id``; manager doesn't. Both always return these two.
 _HEALTH_REQUIRED_KEYS = ("boot_id", "version")
-
-# NFR-6 — only loopback hosts may reach the helper. The literal string
-# ``localhost`` is accepted alongside numeric IPs because some callers
-# build URLs from human-readable hostnames; everything else MUST be
-# rejected before we issue a request with verification disabled.
-_LOOPBACK_LITERAL = "localhost"
 
 
 class NonLoopbackHealthURL(ValueError):
@@ -88,56 +81,15 @@ def _validate_loopback_url(url: str) -> None:
     Accepts ``127.0.0.1``, ``::1``, and the literal hostname
     ``localhost``. Anything else raises :class:`NonLoopbackHealthURL`.
     """
-    parsed = urllib.parse.urlsplit(url)
-    host = parsed.hostname
-    if host is None:
+    if not is_loopback_url(url):
         raise NonLoopbackHealthURL(
             f"wait_for_health requires a loopback URL; got {url!r}",
         )
-    if host == _LOOPBACK_LITERAL:
-        return
-    try:
-        addr = ipaddress.ip_address(host)
-    except ValueError as exc:
-        raise NonLoopbackHealthURL(
-            f"wait_for_health requires a loopback URL; got host {host!r}",
-        ) from exc
-    if not addr.is_loopback:
-        raise NonLoopbackHealthURL(
-            f"wait_for_health requires a loopback URL; got host {host!r}",
-        )
-
-
-def _make_ssl_context() -> ssl.SSLContext:
-    """Build a fresh single-use unverified SSLContext.
-
-    The manager's self-signed cert cannot be verified until enrollment
-    pins it. The context MUST NOT be cached — fresh per call so
-    internal state does not leak across probes.
-    """
-    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
-    ctx.check_hostname = False
-    ctx.verify_mode = ssl.CERT_NONE
-    return ctx
-
-
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    """Refuse every redirect: a health answer is a 200 from the URL asked."""
-
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def _make_opener(ctx: ssl.SSLContext) -> urllib.request.OpenerDirector:
-    """No proxy (loopback only), no redirects, the given TLS context."""
-    return urllib.request.build_opener(
-        urllib.request.ProxyHandler({}), urllib.request.HTTPSHandler(context=ctx), _NoRedirect(),
-    )
 
 
 def _open(url: str, timeout: float):
-    """One GET through :func:`_make_opener` with a fresh unverified context."""
-    return _make_opener(_make_ssl_context()).open(url, timeout=timeout)  # noqa: S310 — self-signed by design
+    """One GET with no certificate check, proxy or redirect, on this computer only (``shared.loopback_https``)."""
+    return open_loopback(url, timeout)
 
 
 def probe_health_once(

@@ -25,7 +25,8 @@ from shared.tray.poller import ManagerSnapshot  # noqa: E402
 
 def _menu_item(settings_dir, phase):
     ctx = SimpleNamespace(settings_dir=settings_dir, quit_flag=threading.Event(), notify=lambda event: None,
-                          current_snapshot=ManagerSnapshot)
+                          current_snapshot=ManagerSnapshot, current_worker_state=lambda: "idle",
+                          worker_poller=SimpleNamespace(restart_asked=lambda: None))
     menu = app_phase.build_root_menu(app_phase.build_sections(ctx, phase), phase, settings_dir)
     item = next((a for a in menu.actions() if a.text().startswith(LOGIN_LABEL)), None)
     return menu, item

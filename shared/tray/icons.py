@@ -7,8 +7,8 @@
 Two icons live under ``shared/tray/assets/``:
 
 * ``sethlans_idle.png``   — black anvil disc (system idle / not rendering)
-* ``sethlans_active.png`` — green anvil disc (manager running OR worker
-                            actively rendering / yielding)
+* ``sethlans_active.png`` — green anvil disc (manager running, or the
+                            worker rendering)
 
 ``get_icon`` returns the appropriate ``QPixmap`` for a given
 ``(manager_state, worker_state)`` pair. Either argument may be ``None``
@@ -28,6 +28,8 @@ from typing import Optional
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPixmap
 
+from shared.tray.worker_state import RENDERING_STATES
+
 logger = logging.getLogger(__name__)
 
 _ASSETS_DIR = Path(__file__).resolve().parent / "assets"
@@ -41,7 +43,7 @@ _CACHE: dict[str, QPixmap] = {}
 # else — including ``None``, "" or unknown values — falls through to
 # the idle icon.
 _ACTIVE_MANAGER_STATES = frozenset({"running"})
-_ACTIVE_WORKER_STATES = frozenset({"rendering", "yielding"})
+_ACTIVE_WORKER_STATES = RENDERING_STATES
 
 
 def _blank_pixmap() -> QPixmap:
@@ -86,7 +88,7 @@ def get_icon(
     """Return the Sethlans tray icon for the given state pair.
 
     Returns the green "active" anvil iff the manager is running or the
-    worker is rendering / yielding. Otherwise returns the black "idle"
+    worker is rendering. Otherwise returns the black "idle"
     anvil. Either argument may be ``None``; unknown values fall
     through to idle without raising.
     """

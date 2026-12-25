@@ -6,10 +6,10 @@ import json
 
 import pytest
 
-from sethlans_worker_agent import config_store, manager_state
+from sethlans_worker_agent import config_store, hardware_detection, manager_state
 from sethlans_worker_agent.identity import heartbeat as identity_heartbeat
 from sethlans_worker_agent.identity import verify_code
-from sethlans_worker_agent.web_ui import worker_view
+from sethlans_worker_agent.web_ui import status, worker_view
 from sethlans_worker_agent.web_ui import wsgi_app as wsgi_app_module
 from shared.worker_names import NAME_RULE_MESSAGE
 from tests.unit.worker._wsgi_helpers import StartResponseRecorder, drain, make_environ
@@ -79,3 +79,14 @@ def test_status_shows_name_result_and_the_verify_code_only_while_pending():
 
     manager_state.set_state('accepted')
     assert worker_view.fields()['verify_code'] is None
+
+
+@pytest.mark.parametrize(('cached', 'known'), [(None, False), ([], True)])
+def test_status_says_whether_the_gpus_are_known(monkeypatch, mocker, cached, known):
+    """#708: an empty list alone does not tell "none found" from "no detection finished yet"."""
+    monkeypatch.setattr(hardware_detection, '_gpu_details_cache', cached)
+    mocker.patch.object(hardware_detection, '_find_any_blender_executable', return_value=None)
+
+    hardware = status.get_status_snapshot()['hardware']
+
+    assert (hardware['gpus'], hardware['gpus_known']) == ([], known)

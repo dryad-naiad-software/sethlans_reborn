@@ -313,7 +313,7 @@
     clearChildren(gpuDiv);
     var gpus = hw.gpus || [];
     if (gpus.length === 0) {
-      gpuDiv.appendChild(createEl('p', 'No GPUs detected', 'empty'));
+      gpuDiv.appendChild(createEl('p', hw.gpus_known ? 'No GPUs detected' : 'Not known yet', 'empty'));
     } else {
       var rows = gpus.map(function(g) {
         return [g.name, g.type];

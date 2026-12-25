@@ -22,6 +22,9 @@ Sections per phase:
   with no readable mode):
   :class:`~shared.tray.menu_setup.StatusSection`.
 
+The worker poller asks only while the phase has a worker (:func:`install`
+tells it); a restart of the worker or of everything starts its state over.
+
 No QAction is reused across a rebuild. ``ctx`` is duck-typed (see
 ``app._TrayContext``) so tests can pass a simple stand-in.
 """
@@ -57,7 +60,9 @@ def build_sections(ctx, phase: Phase) -> list:
     if phase.manager:
         sections.append(ManagerSection(ctx.settings_dir, phase.port, get_snapshot=ctx.current_snapshot, **common))
     if phase.worker:
-        sections.append(WorkerSection(ctx.settings_dir, worker_only=not phase.manager, **common))
+        sections.append(WorkerSection(ctx.settings_dir, worker_only=not phase.manager,
+                                      get_worker_state=ctx.current_worker_state,
+                                      on_restart=ctx.worker_poller.restart_asked, **common))
     return sections
 
 
@@ -83,6 +88,7 @@ def build_root_menu(sections: list, phase: Phase, data_dir) -> QMenu:
 
 def install(ctx, tray: QSystemTrayIcon, phase: Phase) -> None:
     """Build the sections and menu for ``phase`` and give the menu to the tray."""
+    ctx.worker_poller.follow(phase.worker)  # first, so the new menu starts from its fresh state
     sections = build_sections(ctx, phase)
     menu = build_root_menu(sections, phase, ctx.settings_dir)
     tray.setContextMenu(menu)
@@ -97,9 +103,10 @@ def install(ctx, tray: QSystemTrayIcon, phase: Phase) -> None:
 
 
 def refresh_icon(ctx, tray: QSystemTrayIcon) -> None:
+    """With a manager the icon follows the manager alone; on a worker-only machine, the worker."""
     try:
         manager = ctx.current_snapshot().state if ctx.phase.manager else None
-        worker = "idle" if ctx.phase.worker else None
+        worker = ctx.current_worker_state() if ctx.phase.worker and not ctx.phase.manager else None
         tray.setIcon(QIcon(icons.get_icon(manager, worker)))
     except Exception:  # noqa: BLE001
         logger.exception("Failed to refresh tray icon")

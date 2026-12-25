@@ -26,8 +26,9 @@ creator.  This lets ``Qt.AutoConnection`` resolve to
 Callers start the poller via ``QTimer.singleShot(0, poller.start)``
 on the first iteration of the event loop.  Graceful shutdown after
 ``app.exec()`` returns: ``stop_event.set()`` →
-``poller.join(timeout=3.0)`` → ``QObject.disconnect(poller)``
-(static form — the zero-arg instance form raises in PySide6).
+``poller.join(timeout=...)``, within ``app.JOIN_SECONDS`` for both
+pollers together → ``QObject.disconnect(poller)`` (static form —
+the zero-arg instance form raises in PySide6).
 
 Signal delivery is ordered and non-coalescing: each state change
 produces exactly one ``QMetaCallEvent`` per signal emit.

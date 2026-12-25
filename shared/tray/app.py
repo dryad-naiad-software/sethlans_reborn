@@ -20,6 +20,10 @@ The first phase's notification, if it has one (none for ``STARTING``,
 ``app_phase.first_notice``), is shown once the event loop runs, after
 the tray icon is shown.
 
+The :class:`WorkerPoller` thread asks the worker page's status for the worker
+section's line and, on a worker-only machine, the icon (#708); it asks only
+while the phase has a worker (``app_phase.install``).
+
 A stop signal (``handle_stop_signal``, installed by ``shared.run_tray``
 for SIGINT and SIGTERM) only sets a flag; the stop timer
 (:data:`STOP_POLL_MS`, GUI thread) sees it and calls ``app.quit()``, so
@@ -31,9 +35,9 @@ which no code in the tray can see, so nothing runs there.
 
 Shutdown after ``app.exec()``: the two timers stop, a setup token this tray
 copied leaves the clipboard (``clipboard.clear_copied_token``), then
-``stop_event.set()`` -> ``poller.join(timeout=3.0)`` ->
-``QObject.disconnect(poller)`` (the static form; the zero-arg instance
-form raises ``TypeError`` in PySide6).
+both pollers are told to stop and joined, together at most
+:data:`JOIN_SECONDS`, then ``QObject.disconnect(poller)`` for each (the
+static form; the zero-arg instance form raises ``TypeError`` in PySide6).
 """
 
 from __future__ import annotations
@@ -42,6 +46,7 @@ import logging
 import os
 import sys
 import threading
+import time
 from pathlib import Path
 from typing import Optional
 
@@ -51,17 +56,21 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 from shared.loopback_port import internal_port
 from shared.settings_file import get_settings_dir, settings_path
 from shared import launcher_watch
-from shared.tray import app_phase, clipboard, notifications
+from shared.tray import app_phase, clipboard, notifications, worker_state
 from shared.tray import launcher_state as ls
 from shared.tray.notifications import NotificationEvent
 from shared.tray.phase import Phase, read_phase
 from shared.tray.poller import ManagerSnapshot, QtStatePoller
+from shared.tray.worker_poller import WorkerPoller
 
 logger = logging.getLogger(__name__)
 
 STATE_POLL_MS = 1000
 # Well inside the launcher's grace for the tray (cascade.TRAY_GRACE_SECONDS, 2 s).
 STOP_POLL_MS = 200
+# For both pollers together, inside the same grace. A request under way can take longer: its timeout is
+# for each step (connect, handshake, each read). Both are daemon threads, so it does not keep the tray alive.
+JOIN_SECONDS = 1.5
 _TOOLTIP = "Sethlans"
 _stop_requested = False  # set only by handle_stop_signal; read on the GUI thread
 
@@ -98,7 +107,7 @@ def _configure_logging() -> None:
 
 
 class _TrayContext:
-    """The tray's state: the phase, its sections and menu, the poller."""
+    """The tray's state: the phase, its sections and menu, the pollers."""
 
     def __init__(self) -> None:
         self.settings_dir = get_settings_dir()
@@ -106,6 +115,7 @@ class _TrayContext:
         self.quit_flag = threading.Event()
         self.tray: Optional[QSystemTrayIcon] = None
         self.poller: Optional[QtStatePoller] = None
+        self.worker_poller: Optional[WorkerPoller] = None
         self.phase = Phase(ls.DEFAULT_STATE.state)
         self.sections: list = []
         self.menu = None
@@ -116,19 +126,22 @@ class _TrayContext:
             return ManagerSnapshot()
         return self.poller.snapshot
 
+    def current_worker_state(self) -> str:
+        return worker_state.STARTING if self.worker_poller is None else self.worker_poller.state
+
     def notify(self, event: NotificationEvent) -> None:
         notifications.dispatch(self.tray, event)
 
 
 def _connect_poller(ctx: _TrayContext, tray: QSystemTrayIcon, app: QApplication) -> None:
-    """Snapshots refresh the icon and sections; ``launcher_gone`` quits."""
+    """Snapshots and the worker's state refresh the icon and sections; ``launcher_gone`` quits."""
 
-    def on_snapshot(snapshot: ManagerSnapshot) -> None:
-        del snapshot  # the sections read ctx.current_snapshot()
+    def on_change(*_snapshot) -> None:  # the sections read the current values from ctx
         app_phase.refresh_icon(ctx, tray)
         app_phase.refresh_sections(ctx)
 
-    ctx.poller.snapshot_changed.connect(on_snapshot, type=Qt.QueuedConnection)
+    ctx.poller.snapshot_changed.connect(on_change, type=Qt.QueuedConnection)
+    ctx.worker_poller.state_changed.connect(on_change, type=Qt.QueuedConnection)
     ctx.poller.launcher_gone.connect(app.quit, type=Qt.QueuedConnection)
 
 
@@ -140,16 +153,19 @@ def _guarded(what: str, step, *args, **kwargs) -> None:
 
 
 def _shutdown(ctx: _TrayContext, timer: Optional[QTimer] = None, stop_timer: Optional[QTimer] = None) -> None:
-    """Stop the timers, clear a copied token, stop the poller; each step guarded; never raises."""
+    """Stop the timers, clear a copied token, stop the pollers; each step guarded; never raises."""
     for name, each in (("timer", timer), ("stop_timer", stop_timer)):
         if each is not None:
             _guarded(f"{name}.stop()", each.stop)
     _guarded("clear_copied_token()", clipboard.clear_copied_token)  # a quit during SETUP
     _guarded("stop_event.set()", ctx.stop_event.set)
-    poller = ctx.poller
-    if poller is not None:
-        _guarded("poller.join()", poller.join, timeout=3.0)
-        _guarded("QObject.disconnect(poller)", QObject.disconnect, poller)  # static form only
+    if ctx.worker_poller is not None:
+        _guarded("worker_poller.stop()", ctx.worker_poller.stop)
+    deadline = time.monotonic() + JOIN_SECONDS
+    for poller in (ctx.poller, ctx.worker_poller):
+        if poller is not None:
+            _guarded("poller.join()", poller.join, timeout=max(0.0, deadline - time.monotonic()))
+            _guarded("QObject.disconnect(poller)", QObject.disconnect, poller)  # static form only
 
 
 def main() -> None:
@@ -174,6 +190,7 @@ def main() -> None:
         stop_event=ctx.stop_event,
         quit_requested_flag=ctx.quit_flag,
     )
+    ctx.worker_poller = WorkerPoller()
     # The first menu already matches the launcher's state.
     app_phase.install(ctx, tray, read_phase(ctx.settings_dir))
     logger.info("Tray phase: %s", ctx.phase.state)
@@ -185,6 +202,7 @@ def main() -> None:
     # Start inside the event loop's first iteration (the poller's
     # cross-thread signals need the loop running).
     QTimer.singleShot(0, ctx.poller.start)
+    QTimer.singleShot(0, ctx.worker_poller.start)
     QTimer.singleShot(0, timer.start)
     QTimer.singleShot(0, lambda: app_phase.first_notice(ctx))  # after tray.show()
     stop_timer = QTimer()

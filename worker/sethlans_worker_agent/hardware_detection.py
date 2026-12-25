@@ -56,6 +56,7 @@ _gpu_details_cache = None
 _gpu_details_blender_exe = None  # Blender that filled _gpu_details_cache (#239 drift check)
 _gpu_details_lock = threading.Lock()  # first fill of the two above, and later executable changes (#253)
 _cpu_thread_count_cache = None
+_no_blender_logged = False  # guarded by _gpu_details_lock
 
 
 def _filter_preferred_gpus(devices):
@@ -133,7 +134,7 @@ def _find_any_blender_executable():
     return tool_manager_instance.get_blender_executable_path(version)
 
 
-def get_gpu_device_details():
+def get_gpu_device_details(wait=True):
     """Run detect_gpus.py once and return the physical GPUs (cached; [] on failure).
 
     Each record has the card's ``name``, preferred backend ``type``, Blender
@@ -143,24 +144,32 @@ def get_gpu_device_details():
     instead of starting its own, so the list and the Blender that produced
     it always come from one detection and a filled cache is never replaced.
     Without an installed Blender nothing is cached and the next call retries.
+    With ``wait=False`` a call while a detection runs answers ``[]`` at once (#708).
     The lock is held only here and in ``capacity.drift`` when it adopts a new
     detection executable, never with a worker lock held; while it is held only
     ``tool_manager._download_lock`` (a leaf, in ``scan_for_local_blenders``) is taken.
     """
     if _gpu_details_cache is not None:
         return _gpu_details_cache
-    with _gpu_details_lock:
+    if not _gpu_details_lock.acquire(blocking=wait):
+        return []
+    try:
         if _gpu_details_cache is None:
             _fill_gpu_details_cache()
         return _gpu_details_cache if _gpu_details_cache is not None else []
+    finally:
+        _gpu_details_lock.release()
 
 
 def _fill_gpu_details_cache():
     """Detect the GPUs and cache the list with its Blender; caller holds the lock."""
-    global _gpu_details_cache, _gpu_details_blender_exe
+    global _gpu_details_cache, _gpu_details_blender_exe, _no_blender_logged
     blender_exe = _find_any_blender_executable()
     if not blender_exe:
-        logger.info("Cannot detect GPUs yet: no Blender executable available.")
+        # Said once: the worker page and the tray ask every 5 s (#708).
+        logger.log(logging.DEBUG if _no_blender_logged else logging.INFO,
+                   "Cannot detect GPUs yet: no Blender executable available.")
+        _no_blender_logged = True
         return  # Don't cache: retry after Blender is downloaded
 
     script_path = os.path.join(os.path.dirname(__file__), 'utils', 'detect_gpus.py')

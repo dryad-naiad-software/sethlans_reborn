@@ -6,9 +6,9 @@
 
 The icon scheme is binary: ``sethlans_idle.png`` (black anvil disc)
 when the system is dormant, ``sethlans_active.png`` (green anvil
-disc) when the manager is running OR a worker is actively
-rendering / yielding. Everything else, including ``None``, empty
-strings, and unknown values, falls through to idle.
+disc) when the manager is running OR a worker is rendering.
+Everything else, including ``None``, empty strings, and unknown
+values, falls through to idle.
 """
 
 from __future__ import annotations
@@ -53,8 +53,8 @@ class TestActiveSelection:
         pm = icons.get_icon("running", None)
         assert _is_active(pm)
 
-    @pytest.mark.parametrize("worker_state", ["rendering", "yielding"])
-    def test_worker_rendering_or_yielding_returns_active(self, worker_state):
+    @pytest.mark.parametrize("worker_state", ["rendering", "rendering_paused"])
+    def test_worker_rendering_returns_active(self, worker_state):
         pm = icons.get_icon(None, worker_state)
         assert _is_active(pm)
 
@@ -78,7 +78,7 @@ class TestIdleSelection:
         pm = icons.get_icon(manager_state, None)
         assert not _is_active(pm)
 
-    @pytest.mark.parametrize("worker_state", ["idle", "yielded"])
+    @pytest.mark.parametrize("worker_state", ["idle", "paused"])
     def test_inactive_worker_states_return_idle(self, worker_state):
         pm = icons.get_icon(None, worker_state)
         assert not _is_active(pm)
@@ -147,7 +147,7 @@ class TestCaching:
 
     def test_distinct_idle_inputs_share_one_idle_pixmap(self):
         a = icons.get_icon("stopped", None)
-        b = icons.get_icon("error", "yielded")
+        b = icons.get_icon("error", "paused")
         c = icons.get_icon(None, None)
         assert a is b is c
 
@@ -191,7 +191,7 @@ class TestNeverRaises:
         [
             ("running", "idle"),
             ("running", "rendering"),
-            ("error", "yielded"),
+            ("error", "paused"),
             (None, None),
             ("bogus", "bogus"),
             ("", ""),
