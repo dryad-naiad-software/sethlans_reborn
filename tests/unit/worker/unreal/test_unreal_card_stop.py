@@ -207,9 +207,12 @@ class TestExecutorHandBack:
         assert result.released and ('release', blender_stop.WORKER_HARDWARE_CHANGED) in w.calls
         assert ('finish', False) in w.calls and 'quarantine' not in w.names() and not shutdown.is_set()
 
-    def test_a_worker_shutdown_still_wins(self, tmp_path, monkeypatch):
+    def test_a_shutdown_with_a_lost_card_quarantines_but_the_release_names_the_card(self, tmp_path, monkeypatch):
+        """#695: ``shutdown`` is not counted by the manager, so a lost card must not hide behind it."""
         w, result, _shutdown = self._run(tmp_path, monkeypatch, shutdown_set=True)
-        assert ('release', 'shutdown') in w.calls and 'quarantine' in w.names()
+        assert result.released and [call for call in w.calls if call[0] == 'release'] == [
+            ('release', blender_stop.WORKER_HARDWARE_CHANGED)]
+        assert 'quarantine' in w.names() and 'finish' not in w.names()
 
     def test_a_shutdown_after_the_card_stop_skips_the_re_hash(self, tmp_path, monkeypatch):
         """Concurrency review: the shutdown budget wins even when the card stop came first."""

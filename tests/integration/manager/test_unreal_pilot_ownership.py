@@ -177,7 +177,7 @@ class TestRelease:
         for attempt in range(4):
             if attempt:
                 assert claim(client, pilot, worker).status_code == 200
-            resp = client.post(f'{JOBS}{pilot.pk}/release/', {'reason': 'shutdown'}, format='json')
+            resp = client.post(f'{JOBS}{pilot.pk}/release/', {'reason': 'local_conflict'}, format='json')
             assert resp.status_code == 200, resp.data
         assert resp.data['status'] == 'ERROR'
         assert _failed_status(admin_client, asset.project_id) == (

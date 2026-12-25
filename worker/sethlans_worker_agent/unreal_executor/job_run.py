@@ -30,6 +30,8 @@ touched; FR-PA-18 removes it and the working copy on the next start.
 The job's own card stop (``ctx.shutdown_event`` is then a ``JobStop``;
 cause ``worker_hardware_changed``, C-24 m) ends the phases as a shutdown
 does, but ``finish`` runs as usual and the job is released (``delivery``).
+With both stops set the run ends as a shutdown (no re-hash, no more uploads),
+but the release still names the card (``card_stopped``, #695).
 
 The reservation's slot (``reservation.slot``, render per card FR-PC-SLOT)
 decides the work copy (``ArchiveRequest.slot``), the farm profile, the Zen
@@ -119,6 +121,11 @@ class JobRun:
         if self.cancel.cause:
             return self.cancel.cause
         return WORKER_HARDWARE_CHANGED if stop is not None and stop.is_set() else ''
+
+    def card_stopped(self) -> bool:
+        """The job's own card stop is set, whether or not the worker is stopping too (#695)."""
+        stop = self.ctx.shutdown_event
+        return isinstance(stop, JobStop) and stop.own.is_set()
 
     # -- body -----------------------------------------------------------
     def _workspace(self, cache, att8: str):
@@ -260,7 +267,8 @@ class JobRun:
                 logger.debug("Unreal job %s: the token is refused; the memory report is not posted.", self.params.job_id)
             else:
                 memory_report.send(self)  # FR-MT-S-4: before the completion call, on every end path
-            delivery = Delivery(self.params, self.deps.delivery, self.summary, self._after_report(), cause=self.cause)
+            delivery = Delivery(self.params, self.deps.delivery, self.summary, self._after_report(), cause=self.cause,
+                                card_stopped=self.card_stopped)
             return delivery.deliver(outcome, integrity_ok)
         finally:
             watcher.stop()

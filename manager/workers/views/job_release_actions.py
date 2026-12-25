@@ -10,10 +10,18 @@ its worker shuts down cleanly, cannot dispatch it, loses the Sethlans
 share before the render starts, meets a local conflict, or stops it
 because its graphics card was lost or changed (``worker_hardware_changed``,
 the same reason and counting as the Blender hand-back through
-yield-requeue).  Every reason goes through ``requeue_or_fail``, shared
-with the stuck-job reaper, so the 4th requeue ends in ERROR with the
-reaper's message.  Only renderers whose strategy supports release
-(Unreal) accept it.
+yield-requeue).  Only renderers whose strategy supports release (Unreal)
+accept it.
+
+Counting (#695): ``shutdown`` (the worker stops in the normal way and hands
+its job back) is no failed try.  It raises ``yield_requeue_count`` only, as
+Blender's ``worker_shutdown`` does, so stopping a machine often never fails
+a healthy job.  A launcher that crashed counts as such a stop too: its
+worker still stops in order and hands the job back.  Every other reason
+goes through ``requeue_or_fail``, shared with the stuck-job reaper, so the
+4th requeue ends in ERROR with the reaper's message.  A worker that ends
+without handing its job back is counted by the restart reconciliation or
+the reaper.
 """
 
 import logging
@@ -26,20 +34,24 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
+from ..constants import YieldReason
 from ..models import Job, JobStatus
 from ..parent_status import take_write_lock
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..services.claim_generation import holds_claim
 from ..services.row_locks import lock_own_rows
 from .job_pilot_actions import refuse_pilot_done
-from .stuck_jobs import requeue_or_fail
+from .stuck_jobs import requeue_or_fail, requeue_uncounted
 
 logger = logging.getLogger(__name__)
 
+SHUTDOWN = 'shutdown'
 RELEASE_REASONS = (
-    'shutdown', 'dispatch_failed', 'share_unavailable', 'local_conflict',
+    SHUTDOWN, 'dispatch_failed', 'share_unavailable', 'local_conflict',
     'worker_hardware_changed',
 )
+# The text a Blender job gets for the same stop (``YieldReason.WORKER_SHUTDOWN``).
+SHUTDOWN_MESSAGE = f"Interrupted: {YieldReason.WORKER_SHUTDOWN.value}"
 NOT_RENDERING_HERE = "Job is not rendering on this worker."
 RELEASE_UNSUPPORTED = "Release is not supported for this renderer."
 
@@ -64,6 +76,15 @@ def _strategy_or_none(renderer):
         return None
 
 
+def _put_back(job, reason, label):
+    """Return the locked ``job`` to the queue; return its new status (counting: module doc)."""
+    if reason != SHUTDOWN:
+        return requeue_or_fail(job, f"Auto-requeued: worker released {label} job ({reason})")
+    job.yield_requeue_count += 1
+    job.completed_at = None
+    return requeue_uncounted(job, SHUTDOWN_MESSAGE, extra_fields=('yield_requeue_count', 'completed_at'))
+
+
 def _release_locked(pk, worker, reason):
     """Release job ``pk`` for ``worker`` under the row lock.
 
@@ -83,8 +104,7 @@ def _release_locked(pk, worker, reason):
         strategy = _strategy_or_none(job.renderer)
         if strategy is None or not strategy.supports_release():
             return None, RELEASE_UNSUPPORTED
-        message = f"Auto-requeued: worker released {strategy.label} job ({reason})"
-        return job, requeue_or_fail(job, message)
+        return job, _put_back(job, reason, strategy.label)
 
 
 class JobReleaseActionsMixin:
@@ -129,6 +149,10 @@ class JobReleaseActionsMixin:
     def release(self, request, pk=None):
         """Return the caller's RENDERING job to the queue.
 
+        ``shutdown`` (a normal stop of the worker) does not count as a
+        failed try: the job is QUEUED again and ``auto_requeue_count``
+        stays.  Every other reason raises ``auto_requeue_count``.
+
         Returns:
             200 ``{"status": "QUEUED" | "ERROR", "auto_requeue_count": n}``;
                 ERROR means the auto-requeue limit was exceeded.
@@ -155,9 +179,9 @@ class JobReleaseActionsMixin:
             return Response({"error": outcome}, status=status.HTTP_409_CONFLICT)
         logger.info(
             "Job '%s' (ID: %s) released by worker '%s' (%s): now %s, "
-            "auto_requeue_count %d.",
+            "yield_requeue_count %d, auto_requeue_count %d.",
             job.name, job.pk, worker.name, reason, outcome,
-            job.auto_requeue_count,
+            job.yield_requeue_count, job.auto_requeue_count,
         )
         return Response(
             {"status": outcome, "auto_requeue_count": job.auto_requeue_count},

@@ -1278,6 +1278,10 @@ export interface paths {
         /**
          * @description Return the caller's RENDERING job to the queue.
          *
+         *     ``shutdown`` (a normal stop of the worker) does not count as a
+         *     failed try: the job is QUEUED again and ``auto_requeue_count``
+         *     stays.  Every other reason raises ``auto_requeue_count``.
+         *
          *     Returns:
          *         200 ``{"status": "QUEUED" | "ERROR", "auto_requeue_count": n}``;
          *             ERROR means the auto-requeue limit was exceeded.
