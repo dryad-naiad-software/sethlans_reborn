@@ -3,7 +3,7 @@
 
 services:
   worker:
-    image: ghcr.io/dryad-naiad-software/sethlans-worker-nvidia:latest
+    image: ghcr.io/dryad-naiad-software/sethlans-worker-nvidia:${SETHLANS_IMAGE_TAG:-edge}
     build:
       context: ../../
       dockerfile: deploy/docker/worker-nvidia/Dockerfile

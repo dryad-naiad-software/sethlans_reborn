@@ -33,10 +33,12 @@ COPY manager/requirements.txt /tmp/manager-requirements.txt
 RUN pip install --no-cache-dir -r /tmp/manager-requirements.txt && \
     python -c "import pymysql, psycopg"
 
-# Pre-fetched by CI (tools/fetch_caddy.py --multi-arch linux-amd64,linux-arm64).
+# Caddy is fetched before the build, in CI too.
 # TARGETARCH is BuildKit-provided. Placed where
 # shared.frozen_paths.get_caddy_path() resolves in source mode
 # (<app root>/.venv-build/caddy/caddy), as in the worker images.
+# Not found? From the repository root, run: python3 tools/fetch_caddy.py
+#   --target-dir .tmp/caddy --multi-arch linux-amd64,linux-arm64
 COPY --chmod=0755 .tmp/caddy/linux-${TARGETARCH}/caddy /app/.venv-build/caddy/caddy
 
 # Static Caddyfile for container operation. The Caddy supervisor sees

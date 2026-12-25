@@ -19,7 +19,7 @@
 
 services:
   manager:
-    image: ghcr.io/dryad-naiad-software/sethlans-manager:latest
+    image: ghcr.io/dryad-naiad-software/sethlans-manager:${SETHLANS_IMAGE_TAG:-edge}
     build:
       context: ../../
       dockerfile: deploy/docker/manager/Dockerfile
@@ -87,7 +87,7 @@ services:
     restart: unless-stopped
 
   worker:
-    image: ghcr.io/dryad-naiad-software/sethlans-worker-cpu:latest
+    image: ghcr.io/dryad-naiad-software/sethlans-worker-cpu:${SETHLANS_IMAGE_TAG:-edge}
     build:
       context: ../../
       dockerfile: deploy/docker/worker-cpu/Dockerfile

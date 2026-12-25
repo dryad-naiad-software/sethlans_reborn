@@ -39,8 +39,10 @@ ENV PATH="/opt/venv/bin:$PATH"
 COPY worker/requirements.txt /app/requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Pre-fetched by CI (tools/fetch_caddy.py --multi-arch linux-amd64,linux-arm64).
+# Caddy is fetched before the build, in CI too.
 # TARGETARCH is BuildKit-provided (no default: build with BuildKit).
+# Not found? From the repository root, run: python3 tools/fetch_caddy.py
+#   --target-dir .tmp/caddy --multi-arch linux-amd64,linux-arm64
 COPY --chmod=0755 .tmp/caddy/linux-${TARGETARCH}/caddy /app/.venv-build/caddy/caddy
 
 # Static worker Caddyfile. caddy_supervisor reads SETHLANS_WORKER_CADDYFILE_PATH
