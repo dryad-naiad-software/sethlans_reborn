@@ -131,9 +131,9 @@ def test_compose_documents_the_bind_mount_chown():
     text = _text(DOCKER_DIR / "docker-compose.yml")
     assert "- ./data/manager:/data" in text
     assert HOST_FIX in text
-    assert "mkdir -p ./data/manager ./config/manager &&" in text
+    assert "mkdir -p ./data/manager ./data/worker ./config/manager ./config/worker &&" in text
     readme = _text(REPO_ROOT / "README.md")
-    assert f"mkdir -p ./data/manager ./config/manager && {HOST_FIX}" in readme
+    assert f"mkdir -p ./data/manager ./data/worker ./config/manager ./config/worker && {HOST_FIX}" in readme
     assert "full access" in readme
     # #304: no setup-marker step, so no "counts as set up" or exit 4.
     assert "counts as set up" not in readme

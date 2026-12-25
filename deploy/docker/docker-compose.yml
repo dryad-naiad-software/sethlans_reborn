@@ -50,7 +50,7 @@ services:
     # creates a missing ./data/manager owned by root, and the manager
     # then exits with code 3 and a message. Fix it once on the host,
     # before or after the first start:
-    #   mkdir -p ./data/manager ./config/manager &&
+    #   mkdir -p ./data/manager ./data/worker ./config/manager ./config/worker &&
     #     sudo chown -R 1000:1000 ./data ./config && sudo chmod 700 ./data/manager
     # Host user uid 1000 then has full access to the manager state
     # (database, TLS private key).
