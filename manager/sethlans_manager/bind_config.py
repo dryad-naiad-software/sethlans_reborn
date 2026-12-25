@@ -10,15 +10,13 @@ auto-enrollment URL and the admin summary (issue #313). Django-free.
 
 from __future__ import annotations
 
-import os
 import sys
 from pathlib import Path
 from typing import Optional, Tuple
 
+from shared.public_host import configured_host
 from shared.public_port import DEFAULT_PUBLIC_PORT, manager_public_port
-from shared.settings_file import read_settings
 
-HOST_ENV = "SETHLANS_MANAGER_HOST"
 DEFAULT_HOST = "0.0.0.0"
 DEFAULT_PORT = str(DEFAULT_PUBLIC_PORT)
 
@@ -32,18 +30,21 @@ def get_manager_bind(ini_path: Optional[Path] = None) -> Tuple[str, str]:
        default :func:`shared.settings_file.settings_path`);
     3. ``0.0.0.0`` / ``8080``.
 
+    The host is the text as set (:func:`shared.public_host.configured_host`):
+    the launcher's Caddy checks it and listens there (issue #706); Waitress
+    stays on loopback whatever it says.
+
     The port comes from :func:`shared.public_port.manager_public_port`, the
     reader the launcher's Caddy uses too; a value that is not a port number
     raises ``ValueError`` (issue #371). An unreadable settings file prints a
     warning and falls through to the defaults, as the start always did.
     """
-    host = os.getenv(HOST_ENV)
-    if not host:
-        try:
-            host = read_settings(ini_path).get("server", "host", fallback=None)
-        except Exception as exc:  # noqa: BLE001 - never block the start on a bad file
-            print(
-                f"[WARNING] Could not read the settings file: {exc}",
-                file=sys.stderr,
-            )
+    host = None
+    try:
+        host = configured_host(ini_path)
+    except Exception as exc:  # noqa: BLE001 - never block the start on a bad file
+        print(
+            f"[WARNING] Could not read the settings file: {exc}",
+            file=sys.stderr,
+        )
     return (host or DEFAULT_HOST, str(manager_public_port(ini_path)))

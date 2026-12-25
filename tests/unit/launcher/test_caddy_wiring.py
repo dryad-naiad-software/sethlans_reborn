@@ -115,6 +115,37 @@ def test_retarget_restarts_with_the_new_caddyfile(caddy, second_port, running):
     fake.restart.assert_called_once()
 
 
+def _set_host(host):
+    caddy_wiring.settings_file.set_values("server", {"host": host})
+
+
+def test_the_managers_site_is_bound_to_server_host_and_setups_is_not(caddy, mocker):
+    """#706: ``[server] host`` limits the manager's Caddy; setup mode's stays on every address."""
+    _fake, build = caddy
+    mocker.patch.object(caddy_wiring.public_host, "_is_here", return_value=True)
+    _set_host("192.0.2.5")
+
+    caddy_wiring.start_or_retarget(8081)
+    assert build.call_args.kwargs["public_bind"] == "bind 192.0.2.5 127.0.0.1"
+
+    caddy_wiring.stop_caddy()
+    caddy_wiring.start_or_retarget(8081, every_address=True)
+    assert build.call_args.kwargs["public_bind"] == ""
+
+
+def test_an_unusable_server_host_stops_the_managers_caddy_but_not_setups(caddy):
+    """#706: a bad value never widens the manager's site to every address, and never keeps the owner out of setup."""
+    fake, _build = caddy
+    _set_host("manager.example")
+
+    with pytest.raises(caddy_wiring.public_host.PublicHostError, match=r"\[server\] host"):
+        caddy_wiring.start_or_retarget(8081)
+    fake.start.assert_not_called()
+
+    caddy_wiring.start_or_retarget(8081, every_address=True)
+    fake.start.assert_called_once()
+
+
 def test_failed_start_raises_and_the_next_call_tries_again(caddy):
     """A manager without its TLS listener is unreachable, so a failed
     start is raised, and is not remembered as running."""

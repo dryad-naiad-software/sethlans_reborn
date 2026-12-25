@@ -61,7 +61,7 @@ class World:
         mocker.patch.object(LoopContext, "consume_markers", lambda ctx: self._markers(ctx))
         self.ctx = make_ctx(tmp_path, clock=lambda: self.now, no_browser=True)
 
-    def _start_caddy(self, port):
+    def _start_caddy(self, port, **_kwargs):
         """Caddy started: a fake supervisor is registered, as the real one is."""
         supervision.set_caddy_supervisor(type("Supervisor", (), {"error_event": threading.Event()})())
 

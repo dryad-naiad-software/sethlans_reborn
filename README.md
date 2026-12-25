@@ -370,8 +370,8 @@ Every section and key:
 |---|---|---|
 | `[setup] mode` | all | `manager`, `manager_worker` or `worker`. Required. |
 | `[paths] data_dir` | all | The data folder, an absolute path, with the same rules as on the setup page. Required. |
-| `[server] host` | manager modes | Bind address: `0.0.0.0`, `127.0.0.1` or an address of this machine. Required. |
-| `[server] port` | manager modes | The manager's HTTPS port, 1024-65535, free on that address. Required. |
+| `[server] host` | manager modes | The address the manager's HTTPS port listens on: `0.0.0.0` (every address), `127.0.0.1` (this machine only) or an address of this machine (that address and `127.0.0.1`). Required. |
+| `[server] port` | manager modes | The manager's HTTPS port, 1024-65535, free on those addresses. Required. |
 | `[database] engine` | manager modes | `sqlite` (default), `postgresql` or `mysql` (MySQL and MariaDB). |
 | `[database] name` | manager modes | SQLite: an absolute database file path (optional; default in the data folder). PostgreSQL and MySQL: the database name (required). |
 | `[database] host`, `port`, `user` | manager modes | The database server, for PostgreSQL and MySQL. `port` defaults to 5432 or 3306. |
@@ -555,11 +555,21 @@ Optional configuration via `sethlans.ini` (from source: `manager/sethlans.ini`; 
 
 | Env Var | Description | Default |
 |---|---|---|
-| `SETHLANS_MANAGER_HOST` | Public address, where Caddy serves the manager over HTTPS (Waitress stays on loopback) | `0.0.0.0` |
+| `SETHLANS_MANAGER_HOST` | The address Caddy serves the manager on over HTTPS (`[server] host`); see below | `0.0.0.0` |
 | `SETHLANS_MANAGER_PORT` | Public HTTPS port, served by Caddy | `8080` |
 | `SETHLANS_TLS_CERT_FILE` | Your own TLS certificate (`[tls] cert_file`); see [TLS certificate](#tls-certificate) | (auto-generated) |
 | `SETHLANS_TLS_KEY_FILE` | Your own TLS private key (`[tls] key_file`) | (auto-generated) |
 | `SETHLANS_SECURITY_SECRET_KEY` | Django secret key | (random, made at the first start and kept) |
+
+`[server] host` is the address the public HTTPS port listens on. It must be an IP address, not a host name:
+
+- `0.0.0.0` (the default): every address of the machine.
+- `127.0.0.1`: only programs on the same machine reach the manager, and it is not announced to workers.
+- An address of the machine: that address, plus `127.0.0.1` for the launcher and a worker on the same machine. An IPv4 address is announced to workers, an IPv6 address is not.
+
+To announce another address, set `advertised_ip` in `[enrollment]`. If the machine no longer has the address (for example, DHCP gave it another one), the launcher waits up to 30 seconds for it, then the manager does not start; the tray and `launcher.log` name the setting. While setup is open the limit does not apply, so Reset setup can correct it: anyone who can reach the port can open the setup page, but needs the setup token. Setup also opens by itself when the settings file cannot be read or no admin account exists. `run_manager.py` run directly has no Caddy and listens on `127.0.0.1` only.
+
+In Docker, leave the setting unset unless the container uses host networking: the addresses are the container's own. Set it in the manager's own `environment:` or in `/data/sethlans.ini`; the value in `.env` goes to the worker only.
 
 #### TLS certificate
 

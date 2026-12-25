@@ -23,11 +23,13 @@ Runtime flow:
 from __future__ import annotations
 
 import logging
+import os
 from pathlib import Path
 from typing import Optional
 
 from launcher import children_record
 from shared.caddy_supervisor import CaddySupervisor
+from shared.public_host import SETTING, PublicHostError
 
 try:  # Source mode.
     from shared.frozen_paths import get_caddy_path
@@ -39,6 +41,9 @@ logger = logging.getLogger(__name__)
 # Env var whose presence switches the supervisor from templating a
 # Caddyfile to using a pre-baked one (Docker images).
 CADDYFILE_PATH_ENV = "SETHLANS_MANAGER_CADDYFILE_PATH"
+
+# The placeholder of the public site's ``bind`` line in such a Caddyfile (#706).
+PUBLIC_BIND_ENV = "SETHLANS_MANAGER_CADDY_PUBLIC_BIND"
 
 # Mapping from manager ``render_manager_caddyfile`` kwarg names to the
 # ``{$VAR}`` env-var names in the Docker manager Caddyfile. Used by
@@ -54,6 +59,8 @@ _MANAGER_ENV_OVERLAY = {
         "SETHLANS_MANAGER_WAITRESS_LOOPBACK_PORT",
     "cert_path": "SETHLANS_MANAGER_CERT_PATH",
     "key_path": "SETHLANS_MANAGER_KEY_PATH",
+    # A whole ``bind`` line, or empty for every address (#706).
+    "public_bind": PUBLIC_BIND_ENV,
 }
 
 
@@ -78,6 +85,21 @@ def _load_manager_renderer():
     return render_manager_caddyfile
 
 
+def _require_bind_placeholder(public_bind: str) -> None:
+    """Refuse a pre-baked Caddyfile that would ignore the limit and listen on every address (#706)."""
+    path = os.environ.get(CADDYFILE_PATH_ENV)
+    if not (public_bind and path):
+        return
+    try:
+        lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as exc:
+        raise PublicHostError(f"{SETTING} is set, but the Caddyfile {path} could not be read: {exc}") from exc
+    if not any(f"{{${PUBLIC_BIND_ENV}" in line.partition("#")[0] for line in lines):
+        raise PublicHostError(
+            f"{SETTING} limits the manager's address, but the Caddyfile {path} does not use it. Put the line "
+            f"{{${PUBLIC_BIND_ENV}}} first in its public site, or unset {SETTING}.")
+
+
 def build_manager_caddy_supervisor(
     *,
     caddyfile_path: Path,
@@ -90,6 +112,7 @@ def build_manager_caddy_supervisor(
     waitress_internal_port: int,
     binary_path: Optional[Path] = None,
     external_tls: bool = False,
+    public_bind: str = "",
 ) -> CaddySupervisor:
     """Construct a manager-flavoured :class:`CaddySupervisor`.
 
@@ -97,6 +120,7 @@ def build_manager_caddy_supervisor(
     ``restart`` / ``error_event`` polling). This helper assembles
     the constructor args from launcher-side configuration.
     """
+    _require_bind_placeholder(public_bind)
     resolved_binary = Path(binary_path) if binary_path else Path(
         get_caddy_path(),
     )
@@ -109,6 +133,7 @@ def build_manager_caddy_supervisor(
         "key_path": key_path,
         "manager_data_dir": manager_data_dir,
         "external_tls": external_tls,
+        "public_bind": public_bind,
     }
     return CaddySupervisor(
         binary_path=resolved_binary,

@@ -26,6 +26,7 @@ from rest_framework.response import Response
 
 from sethlans_manager import runtime_state
 from sethlans_manager.bind_config import get_manager_bind
+from shared.public_host import parse_address
 
 from .. import enrollment_key
 from ..permissions import IsAdminSession
@@ -36,12 +37,21 @@ from .auth_schema import ManagerSummaryResponse
 logger = logging.getLogger(__name__)
 
 
+def _url_host(host: str) -> str:
+    """The host of the manager's URL: ``localhost`` for every address, IPv6 in brackets (#706)."""
+    try:
+        address = parse_address(host)
+    except ValueError:  # a host name
+        return host
+    if address.is_unspecified:
+        return "localhost"
+    return f"[{address}]" if address.version == 6 else str(address)
+
+
 def _build_summary_payload() -> dict:
     """Build the summary; host and port resolve as at the start (#313)."""
     host, port = get_manager_bind()
-    if host == "0.0.0.0":
-        host = "localhost"
-    manager_url = f"https://{host}:{port}"
+    manager_url = f"https://{_url_host(host)}:{port}"
 
     from django.contrib.auth import get_user_model
     User = get_user_model()

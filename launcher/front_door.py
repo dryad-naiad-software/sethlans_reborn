@@ -37,6 +37,7 @@ from launcher import caddy_wiring, supervision
 from launcher import component_state as cs
 from launcher import restart_policy as rp
 from launcher.loop_context import LoopContext
+from shared.public_host import PublicHostError
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,10 @@ def _start(ctx: LoopContext, now: float) -> None:
     caddy_wiring.stop_caddy(timeout=RESTART_STOP_SECONDS)
     try:
         caddy_wiring.start_or_retarget(_port(ctx))
+    except PublicHostError as exc:  # names [server] host (#706)
+        logger.warning("Could not start the front door: %s", exc)
+        _enter_unexpected(ctx, now, f"The front door could not start: {exc}")
+        return
     except Exception:  # noqa: BLE001 - a start error is an unexpected stop (FR-CR-6)
         logger.exception("Could not start the front door")
         _enter_unexpected(ctx, now, "The front door could not start; see launcher.log")

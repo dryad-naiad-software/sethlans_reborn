@@ -93,7 +93,7 @@ def _serve(ctx: LoopContext, port: int, deadline: float) -> bool:
             caddy_wiring.loopback_ports()[1], ctx.setup_proc, max(deadline - time.monotonic(), 0.0),
             quit_aware_wait):
         return False
-    caddy_wiring.start_or_retarget(port)
+    caddy_wiring.start_or_retarget(port, every_address=True)  # never locked out by [server] host (#706)
     return True
 
 

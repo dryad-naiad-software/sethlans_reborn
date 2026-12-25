@@ -383,11 +383,7 @@ function Start-Caddy {
         Write-Host "        Run: .\tools\sethlans.ps1 dev (or python tools\fetch_caddy.py --target-dir $CaddyDir)"
         exit 1
     }
-    if (-not (Test-Path $Caddyfile)) {
-        Write-Host "[ERROR] Caddyfile not found at $Caddyfile"
-        Write-Host "        Run: .\tools\sethlans.ps1 dev"
-        exit 1
-    }
+    Render-Caddyfile  # on every start, so a changed [server] host counts
     Ensure-Dirs
     $outLog = Join-Path $PidDir "caddy.out.log"
     $errLog = Join-Path $PidDir "caddy.err.log"

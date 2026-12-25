@@ -141,7 +141,15 @@ class TestServer:
 
     def test_port_checked_on_the_chosen_address(self, check, tmp_path, fake_net):
         check(answers(tmp_path, server={"host": LAN_ADDRESS, "port": 9000}))
-        assert fake_net == [(LAN_ADDRESS, 9000)]
+        assert fake_net == [(LAN_ADDRESS, 9000), ("127.0.0.1", 9000)]
+
+    def test_a_port_taken_on_loopback_is_refused_for_one_address(self, check, tmp_path, monkeypatch, fake_net):
+        """#706: a manager on one address listens on 127.0.0.1 too, so the port must be free there."""
+        from sethlans_manager.setup_mode import net
+
+        monkeypatch.setattr(net, "port_is_free", lambda host, port: host != "127.0.0.1")
+        errors, _plan = check(answers(tmp_path, server={"host": LAN_ADDRESS, "port": 9000}))
+        assert errors == {"server.port": ["Port 9000 is in use on 127.0.0.1."]}
 
     def test_setup_port_is_exempt_from_the_in_use_check(self, check, tmp_path, monkeypatch, fake_net):
         from sethlans_manager.setup_mode import net

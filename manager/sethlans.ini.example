@@ -42,9 +42,16 @@
 # data_dir = D:\SethlansData
 
 [server]
-# Bind address for the manager server.
-# Default: 0.0.0.0 (all interfaces — accessible from network)
-# Set to 127.0.0.1 to restrict to localhost only.
+# The address the manager's public HTTPS port (Caddy) listens on.
+# Default: 0.0.0.0 (every address of this computer; reachable from the
+# network). 127.0.0.1: this computer only, and the manager is not
+# announced to workers. An address of this computer: that address and
+# 127.0.0.1, which the local worker and the launcher use. Only an IP
+# address is accepted, no host name. When this computer no longer has
+# the address, the manager does not start and says so. The setup page
+# always listens on every address. Override with SETHLANS_MANAGER_HOST.
+# Without the launcher (run_manager.py alone) there is no Caddy: the
+# manager then listens on 127.0.0.1 only, whatever is set here.
 host = 0.0.0.0
 # The port the manager server will run on.
 port = 8080

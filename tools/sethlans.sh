@@ -526,11 +526,7 @@ start_caddy() {
         echo "        Run: bash tools/sethlans.sh dev (or python tools/fetch_caddy.py --target-dir $CADDY_DIR)"
         exit 1
     fi
-    if [ ! -f "$CADDYFILE" ]; then
-        echo "[ERROR] Caddyfile not found at $CADDYFILE"
-        echo "        Run: bash tools/sethlans.sh dev"
-        exit 1
-    fi
+    render_caddyfile  # on every start, so a changed [server] host counts
     ensure_dirs
     nohup "$CADDY_BIN" run --config "$CADDYFILE" --adapter caddyfile \
         > "$PID_DIR/caddy.out.log" 2>&1 &

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Optional
 
 from shared.lan_address import primary_ipv4
+from shared.public_host import parse_address
 from shared.settings_file import read_settings
 from shared.start_failure import report
 
@@ -66,11 +67,19 @@ def detect_primary_ipv4() -> typing.Optional[str]:
     return primary_ipv4()
 
 
-def _advertised_ip(enrollment_cfg: dict, bind_host: str) -> str:
-    """The announced address: the ``advertised_ip`` setting, else the LAN address, else *bind_host*."""
+def _advertised_ip(enrollment_cfg: dict, bind_host: str) -> Optional[str]:
+    """The announced address: the ``advertised_ip`` setting, else the one IPv4 address *bind_host*
+    limits the manager to, else the LAN address, else *bind_host*. ``None``: limited to loopback or
+    to an IPv6 address, so no announced address would answer (issue #706)."""
     override = enrollment_cfg.get("advertised_ip")
     if override:
         return override
+    try:
+        limit = parse_address(bind_host)
+    except ValueError:  # only a manager run without Caddy gets here with one
+        limit = None
+    if limit is not None and not limit.is_unspecified:
+        return str(limit) if limit.version == 4 and not limit.is_loopback else None
     detected = detect_primary_ipv4()
     if detected:
         logger.info("Announcing this machine's LAN address %s", detected)
@@ -149,6 +158,9 @@ def initialize_runtime_state(cert, enrollment_cfg, bind_host, bind_port):
     runtime_state.broadcaster_port = int(bind_port)
     runtime_state.broadcaster_version = manager_version
 
+    if runtime_state.broadcaster_ip is None:
+        logger.info("Not announcing this manager: [server] host limits it to %s", bind_host)
+        return
     _publish_broadcaster_params()
 
 

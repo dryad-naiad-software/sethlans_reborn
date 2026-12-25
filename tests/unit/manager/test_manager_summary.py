@@ -119,6 +119,13 @@ class TestManagerSummaryPayload:
         payload = admin_client.get("/api/manager/summary/").json()
         assert payload["manager_url"] == "https://10.0.0.7:8443"
 
+    @pytest.mark.parametrize("host, url_host", [("::", "localhost"), ("2001:db8::5", "[2001:db8::5]")])
+    def test_an_ipv6_host_gives_a_usable_url(self, admin_client, monkeypatch, host, url_host):
+        """#706: ``[server] host`` may be an IPv6 address; the summary's URL must still open."""
+        monkeypatch.setenv("SETHLANS_MANAGER_HOST", host)
+        payload = admin_client.get("/api/manager/summary/").json()
+        assert payload["manager_url"] == f"https://{url_host}:8080"
+
     def test_env_port_with_file_host(self, admin_client, _summary_settings_file, monkeypatch):
         _summary_settings_file.write_text(
             "[server]\nhost = 10.0.0.5\nport = 9443\n", encoding="utf-8",

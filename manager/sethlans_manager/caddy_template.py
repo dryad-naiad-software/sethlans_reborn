@@ -15,7 +15,8 @@ spec, "Caddy TLS hardening invariants"):
 * Explicit cert/key paths — no automatic issuance
 * ``reverse_proxy`` transport pinned to HTTP/1.1
 * The loopback vhost carries ``bind 127.0.0.1``: the host in a site
-  address is only a Host matcher, not a listen address (issue #309)
+  address is only a Host matcher, not a listen address (issue #309);
+  the public vhost carries one only when ``[server] host`` limits it (issue #706)
 * ``/api/status/public/`` routes return 404 on the **public** vhost
   (defense-in-depth against URLconf-origin middleware); the loopback
   vhost passes them through
@@ -37,7 +38,6 @@ listeners running in the same Django process — the public vhost to
 the public-origin Waitress listener, and the loopback vhost to the
 internal-origin Waitress listener. The caller passes the two upstream
 ports via ``waitress_public_port`` and ``waitress_internal_port``.
-Phase 7 removed the legacy alias kwargs.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ from pathlib import Path
 from typing import Union
 
 from sethlans_manager.caddy_body_classes import body_limit_directives, setup_body_limit_directives
-from shared import proxy_trust
+from shared import proxy_trust, public_host
 
 __all__ = ['body_limit_directives', 'render_manager_caddyfile']
 
@@ -165,6 +165,7 @@ def render_manager_caddyfile(
     waitress_public_port: int,
     waitress_internal_port: int,
     external_tls: bool = False,
+    public_bind: str = "",
 ) -> str:
     """Render a manager Caddyfile as a string.
 
@@ -189,6 +190,8 @@ def render_manager_caddyfile(
     :param external_tls: ``True`` for a configured bring-your-own pair
         (issue #347): it may lie anywhere, so instead of the containment
         check each path must be absolute and an existing regular file.
+    :param public_bind: The public vhost's ``bind`` line, as
+        :func:`shared.public_host.bind_line` writes it; empty: every address.
     :returns: Caddyfile content as a string.
     :raises ValueError: Any parameter fails validation.
     """
@@ -211,6 +214,7 @@ def render_manager_caddyfile(
         cert = _validate_path_under('cert_path', cert_path, data_dir)
         key = _validate_path_under('key_path', key_path, data_dir)
 
+    bind_line = public_host.checked_bind_line(public_bind)
     cert_str = _validate_plain_string('cert_path', str(cert))
     key_str = _validate_plain_string('key_path', str(key))
 
@@ -239,13 +243,14 @@ def render_manager_caddyfile(
         "# only tray helper endpoint. The URLconf-origin Django\n"
         "# middleware is the second line of defence.\n"
         f":{pub_port} {{\n"
+        + (f"    {bind_line}\n\n" if bind_line else "")
         # Paths are double-quoted so directories that contain spaces
         # (e.g. macOS's ~/Library/Application Support/Sethlans/...)
         # are parsed as a single Caddyfile token rather than split on
         # whitespace. The _FORBIDDEN_STRING_CHARS validator rejects
         # embedded double-quotes so the enclosing quotes are always
         # balanced.
-        '    tls "' + cert_str + '" "' + key_str + '" {\n'
+        + '    tls "' + cert_str + '" "' + key_str + '" {\n'
         "        protocols tls1.2 tls1.3\n"
         "    }\n"
         "\n"

@@ -112,7 +112,7 @@ from sethlans_manager.waitress_config import (  # noqa: E402
     get_waitress_public_port,
 )
 from shared.cert_utils import CertificateError  # noqa: E402
-from shared import proxy_trust  # noqa: E402
+from shared import proxy_trust, public_host  # noqa: E402
 from shared.public_port import manager_public_port  # noqa: E402
 
 logger = logging.getLogger("sethlans.container")
@@ -155,6 +155,7 @@ def build_supervisor():
         manager_data_dir=MANAGER_DIR,
         waitress_public_port=get_waitress_public_port(ini_path),
         waitress_internal_port=get_waitress_internal_port(ini_path),
+        public_bind=public_host.bind_line(public_host.bind_addresses(ini_path)),  # #706
     )
 
 
