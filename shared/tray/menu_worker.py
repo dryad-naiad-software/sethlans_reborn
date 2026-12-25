@@ -4,7 +4,7 @@
 
 """The worker section of the ``RUNNING`` tray menu (FR-LN-4)::
 
-    [Worker] Idle
+    [Worker] Idle        (worker_state.TEXTS, followed by worker_poller)
     ---
     Open Sethlans Status / Restart Worker / View Worker Logs
     View Logs / Reset setup... / About Sethlans     (worker-only mode)
@@ -30,20 +30,13 @@ from PySide6.QtGui import QAction
 from PySide6.QtWidgets import QMenu, QWidget
 
 from shared.loopback_port import worker_page_port
-from shared.tray import ipc, reset_confirm
+from shared.tray import ipc, reset_confirm, worker_state
 from shared.tray.about import show_about_dialog
 from shared.tray.menu_manager_helpers import open_launcher_logs, open_worker_logs
 from shared.tray.menu_universal import RESET_LABEL, VIEW_LOGS_LABEL, add_action, add_label, set_enabled
 from shared.tray.notifications import NotificationEvent
 
 logger = logging.getLogger(__name__)
-
-WORKER_STATE_TEXT = {
-    "rendering": "Rendering",
-    "yielding": "Yielding (finishing current frame)",
-    "yielded": "Yielded (waiting for idle)",
-    "idle": "Idle",
-}
 
 
 class WorkerSection:
@@ -58,14 +51,16 @@ class WorkerSection:
         worker_port: Optional[int] = None,
         get_worker_state: Optional[Callable[[], str]] = None,
         notify: Optional[Callable[[NotificationEvent], None]] = None,
+        on_restart: Optional[Callable[[], None]] = None,
     ) -> None:
         self.data_dir = Path(data_dir)
         self.quit_flag = quit_requested_flag
         self.worker_only = worker_only
         self.host = worker_host
         self.port = worker_port
-        self._get_state = get_worker_state or (lambda: "idle")
+        self._get_state = get_worker_state or (lambda: worker_state.STARTING)
         self._notify = notify
+        self._on_restart = on_restart
 
         # QAction references held so refresh() can mutate them.
         self._menu: Optional[QMenu] = None
@@ -75,8 +70,7 @@ class WorkerSection:
         self._act_quit: Optional[QAction] = None
 
     def header_text(self) -> str:
-        state = self._get_state()
-        return f"[Worker] {WORKER_STATE_TEXT.get(state, state)}"
+        return f"[Worker] {worker_state.TEXTS[self._get_state()]}"
 
     # ---- click callbacks (no-arg; QAction.triggered signal) ----
     def on_open_worker_status(self) -> None:
@@ -95,6 +89,9 @@ class WorkerSection:
             ipc.request_restart_worker(self.data_dir)
         except Exception as exc:  # noqa: BLE001
             logger.warning("request_restart_worker failed: %s", exc)
+            return
+        if self._on_restart is not None:
+            self._on_restart()
 
     def on_view_logs(self) -> None:
         open_launcher_logs(self.data_dir)

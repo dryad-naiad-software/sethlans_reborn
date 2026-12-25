@@ -133,7 +133,7 @@ A standalone Python application that runs on each rendering machine. It enrolls 
 System-tray indicator whose menu follows the launcher's state:
 
 - **During setup:** Open Setup, Copy Setup Token and View Logs.
-- **While running:** Reset setup and Quit, plus items for what the machine runs. A manager adds its live status (workers online, jobs queued and rendering), Open Dashboard, Restart Manager and View Manager Logs; a worker adds Open Sethlans Status (the worker page), Restart Worker and View Worker Logs, and on a worker-only machine View Logs. The worker's line in the menu always reads "Idle" for now; the manager's Workers page shows its real state.
+- **While running:** Reset setup and Quit, plus items for what the machine runs. A manager adds its live status (workers online, jobs queued and rendering), Open Dashboard, Restart Manager and View Manager Logs; a worker adds Open Sethlans Status (the worker page), Restart Worker and View Worker Logs, and on a worker-only machine View Logs. The worker's line says whether it is idle, rendering, paused, not enrolled, waiting for approval, disabled on the manager or not answering.
 - **After an error:** the title "Sethlans stopped on an error", the reason, View Logs, Restart and Reset setup. This covers any unexpected error while setting up, starting or running, not only a failed start. Restart, Reset setup or Quit leaves this state.
 - **Start Sethlans when I log in:** a check item that turns the login start on or off (installed builds).
 - **Restarts paused:** when a part keeps stopping and its restarts are paused (see [Running unattended](#running-unattended)) while the rest still runs, the menu's top line says so, for example "The worker kept stopping; restarts are paused".

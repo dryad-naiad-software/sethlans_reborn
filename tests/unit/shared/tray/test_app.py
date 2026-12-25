@@ -26,6 +26,7 @@ def main_deps(mocker, settings_dir):
         "qapp": mocker.patch.object(app, "QApplication"),
         "tray": mocker.patch.object(app, "QSystemTrayIcon"),
         "poller": mocker.patch.object(app, "QtStatePoller"),
+        "worker_poller": mocker.patch.object(app, "WorkerPoller"),
         "timer": mocker.patch.object(app, "QTimer"),
         "install": mocker.patch.object(app.app_phase, "install"),
         "first_notice": mocker.patch.object(app.app_phase, "first_notice"),
@@ -40,9 +41,9 @@ def test_main_starts_the_poller_and_state_timer_in_every_mode(main_deps, setting
     The first phase's notice is queued last, so it comes once the tray is shown."""
     app.main()
     started = [c.args[1] for c in main_deps["timer"].singleShot.call_args_list]
-    assert started[:2] == [main_deps["poller"].return_value.start, main_deps["timer"].return_value.start]
-    assert len(started) == 3 and not main_deps["first_notice"].called
-    started[2]()
+    assert started[:3] == [main_deps[name].return_value.start for name in ("poller", "worker_poller", "timer")]
+    assert len(started) == 4 and not main_deps["first_notice"].called
+    started[3]()
     main_deps["first_notice"].assert_called_once()
     main_deps["timer"].return_value.setInterval.assert_called_once_with(app.STATE_POLL_MS)
     main_deps["install"].assert_called_once()
@@ -69,7 +70,7 @@ def test_a_stop_signal_during_exec_still_runs_the_shutdown(qapp, mocker, monkeyp
     shutdown runs and a copied setup token leaves the clipboard. (sys.exit in the
     handler ended the process from inside a Qt slot and skipped the shutdown, and pytest
     with it, silently; ``sys.exit`` is replaced here so such a handler fails the test.)"""
-    for name in ("_configure_logging", "QSystemTrayIcon", "QtStatePoller", "QObject"):
+    for name in ("_configure_logging", "QSystemTrayIcon", "QtStatePoller", "WorkerPoller", "QObject"):
         mocker.patch.object(app, name)
     mocker.patch.object(app.launcher_watch, "init")
     mocker.patch.object(app, "QApplication", return_value=qapp)
@@ -104,16 +105,19 @@ def test_poller_signals_are_queued_to_the_gui_thread(mocker):
     ctx, tray, qt_app = mocker.Mock(), mocker.Mock(), mocker.Mock()
     app._connect_poller(ctx, tray, qt_app)
     ((snapshot_slot,), snapshot_kw) = ctx.poller.snapshot_changed.connect.call_args
+    ((worker_slot,), worker_kw) = ctx.worker_poller.state_changed.connect.call_args
     ((gone_slot,), gone_kw) = ctx.poller.launcher_gone.connect.call_args
-    assert snapshot_kw == gone_kw == {"type": app.Qt.QueuedConnection}
+    assert worker_slot is snapshot_slot
+    assert snapshot_kw == worker_kw == gone_kw == {"type": app.Qt.QueuedConnection}
     assert gone_slot is qt_app.quit
     assert callable(snapshot_slot)
 
 
 def test_shutdown_order_and_static_disconnect(mocker):
     """Shutdown: both timers stop, a copied setup token cleared (6c security low: a quit during
-    SETUP), stop_event, join, then the static QObject.disconnect (the instance form raises
-    in PySide6); every step runs even if one fails."""
+    SETUP), both pollers told to stop, then each joined within one time limit (#708) and
+    disconnected with the static QObject.disconnect (the instance form raises in PySide6);
+    every step runs even if one fails."""
     calls = []
     ctx = mocker.Mock()
     timer = mocker.Mock()
@@ -126,12 +130,16 @@ def test_shutdown_order_and_static_disconnect(mocker):
     stop_timer = mocker.Mock()
     stop_timer.stop.side_effect = lambda: calls.append("stop_timer")
     ctx.stop_event.set.side_effect = lambda: calls.append("stop")
+    ctx.worker_poller.stop.side_effect = lambda: calls.append("stop worker")
+    mocker.patch.object(app, "time", mocker.Mock(monotonic=mocker.Mock(side_effect=[10.0, 10.0, 11.0])))
     ctx.poller.join.side_effect = lambda timeout: calls.append(("join", timeout))
+    ctx.worker_poller.join.side_effect = lambda timeout: calls.append(("join worker", timeout))
     disconnect = mocker.patch.object(app.QObject, "disconnect", side_effect=lambda p: calls.append("disconnect"))
     mocker.patch.object(app.clipboard, "clear_copied_token", side_effect=lambda: calls.append("clipboard"))
     app._shutdown(ctx, timer, stop_timer)
-    assert calls == ["timer", "stop_timer", "clipboard", "stop", ("join", 3.0), "disconnect"]
-    disconnect.assert_called_once_with(ctx.poller)
+    assert calls == ["timer", "stop_timer", "clipboard", "stop", "stop worker",
+                     ("join", 1.5), "disconnect", ("join worker", 0.5), "disconnect"]
+    assert [c.args for c in disconnect.call_args_list] == [(ctx.poller,), (ctx.worker_poller,)]
 
 
 def test_loopback_port(tmp_path):

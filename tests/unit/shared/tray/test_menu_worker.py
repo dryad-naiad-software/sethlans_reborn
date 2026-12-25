@@ -20,9 +20,9 @@ from tests.unit.shared.tray.conftest import action, texts  # noqa: E402
 
 
 @pytest.mark.parametrize(("worker_only", "expected"), [
-    (True, ["[Worker] Idle", "---", "Open Sethlans Status", "Restart Worker", "View Worker Logs", "View Logs",
+    (True, ["[Worker] Starting...", "---", "Open Sethlans Status", "Restart Worker", "View Worker Logs", "View Logs",
             "Reset setup...", "About Sethlans", "Quit Sethlans"]),
-    (False, ["[Worker] Idle", "---", "Open Sethlans Status", "Restart Worker", "View Worker Logs", "Quit Sethlans"]),
+    (False, ["[Worker] Starting...", "---", "Open Sethlans Status", "Restart Worker", "View Worker Logs", "Quit Sethlans"]),
 ])
 def test_worker_menu_items(qapp, settings_dir, worker_only, expected):
     """FR-LN-4, FR-CR-8: both menus get Restart Worker; the worker-only menu gets View Logs and Reset setup...; next to the

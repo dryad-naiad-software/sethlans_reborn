@@ -51,14 +51,12 @@ class _WatchedLock:
         self._lock = lock
         self.arrivals = threading.Semaphore(0)
 
-    def __enter__(self):
+    def acquire(self, blocking=True):
         self.arrivals.release()
-        self._lock.acquire()
-        return self
+        return self._lock.acquire(blocking)
 
-    def __exit__(self, *exc_info):
+    def release(self):
         self._lock.release()
-        return False
 
 
 class TestFirstFillFromTwoThreads:
@@ -103,6 +101,28 @@ class TestFirstFillFromTwoThreads:
         assert results[0] is results[1]
         assert results[0] == [dict(RAW[0], id='HIP_1')]
         assert hardware_detection._gpu_details_blender_exe == 'blender-a'
+
+
+def test_a_caller_that_does_not_wait_answers_while_another_detects(find, run):
+    """#708: the worker page asked every 5 s during a detection of up to 90 s could use up its threads."""
+    answers = []
+    caller = threading.Thread(target=lambda: answers.append(hardware_detection.get_gpu_device_details(wait=False)),
+                              daemon=True)
+    with hardware_detection._gpu_details_lock:  # as a detection holds it
+        caller.start()
+        caller.join(TIMEOUT)
+        assert answers == [[]]
+    run.assert_not_called()
+
+
+def test_the_missing_blender_is_said_once(monkeypatch, caplog, find):
+    """#708: the tray asks every 5 s; each ask wrote this line until a Blender was installed."""
+    monkeypatch.setattr(hardware_detection, '_no_blender_logged', False)
+    find.return_value = None
+    with caplog.at_level(logging.INFO, logger=hardware_detection.logger.name):
+        for _ in range(3):
+            assert hardware_detection.get_gpu_device_details(wait=False) == []
+    assert len(caplog.records) == 1 and find.call_count == 3
 
 
 class TestFilledCache:

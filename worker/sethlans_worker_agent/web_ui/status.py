@@ -14,7 +14,7 @@ convention documented in job_processor.py:
 
 import logging
 
-from sethlans_worker_agent import config, job_processor, blender_executor
+from sethlans_worker_agent import config, hardware_detection, job_processor, blender_executor, runtime_state
 from sethlans_worker_agent.benchmark import due as benchmark_due
 from sethlans_worker_agent.capacity.bench_hold import BENCH_OWNER
 from sethlans_worker_agent.web_ui import worker_view
@@ -50,13 +50,16 @@ def get_status_snapshot():
     Acquires each lock independently to avoid deadlocks. No nested locking.
 
     DEPRECATED: kept for the legacy dashboard at
-    ``web_ui/static/index.html`` (the in-page polling loop).  New probe
-    consumers (Docker HEALTHCHECK, the launcher's health probe,
-    monitoring) MUST use ``GET /api/health/`` instead --
+    ``web_ui/static/index.html`` (the in-page polling loop) and the
+    tray of the same computer (``shared.tray.worker_poller``, #708),
+    which needs what the worker is doing: ``active_jobs``, and ``paused``,
+    ``manager_state`` and ``boot_id`` of ``worker``.  Both ask every 5 s.
+    Probes that only ask whether the worker is up (Docker HEALTHCHECK, the
+    launcher's health probe, monitoring) MUST use ``GET /api/health/`` instead --
     that endpoint returns a tiny envelope (``boot_id``, ``worker_id``,
     ``version``) with the same shape as the manager's ``/api/health/``.
     Full removal of this snapshot waits for the worker dashboard
-    rewrite.  Function body and return shape are unchanged.
+    rewrite, and the tray then needs another source.
 
     Spec 4 should additionally consider auth-gating this response --
     see the security review (SEC-MED-1) for the
@@ -94,8 +97,9 @@ def get_status_snapshot():
         )
         active_jobs.append(entry)
 
-    # --- Hardware info (cached; before the first fill this can wait for the GPU detection) ---
-    gpu_details = get_gpu_device_details()
+    # --- Hardware info (cached). The first request may run the GPU detection; while one runs the others
+    # do not wait for it, so repeated asks cannot take up all of the page's threads (#708).
+    gpu_details = get_gpu_device_details(wait=False)
     gpu_list = []
     for gpu in gpu_details:
         gpu_list.append({
@@ -121,6 +125,7 @@ def get_status_snapshot():
             'ip_address': current_ip_address(),
             'os': OS_INFO,
             'worker_id': worker_id,
+            'boot_id': runtime_state.worker_boot_id,  # as /api/health/: another one after a restart
             'registration_status': registration_status,
             'manager_url': config.MANAGER_API_URL,
             'paused': paused,
@@ -129,6 +134,8 @@ def get_status_snapshot():
         },
         'hardware': {
             'gpus': gpu_list,
+            # True once a detection finished: the list above is then the cached one, also when it is empty.
+            'gpus_known': gpu_details is hardware_detection._gpu_details_cache,
             'cpu_threads': cpu_threads,
         },
         'config': {

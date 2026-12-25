@@ -22,15 +22,17 @@ from shared.tray.menu_setup import SetupSection, StatusSection  # noqa: E402
 from shared.tray.menu_worker import WorkerSection  # noqa: E402
 from shared.tray.phase import Phase  # noqa: E402
 from shared.tray.poller import ManagerSnapshot  # noqa: E402
+from shared.tray.worker_poller import WorkerPoller  # noqa: E402
 from tests.unit.shared.tray.conftest import texts, write_finished_setup, write_launcher_state  # noqa: E402
 
 
 @pytest.fixture
-def ctx(settings_dir):
+def ctx(qapp, settings_dir):
     notices = []
     return SimpleNamespace(
         settings_dir=settings_dir, quit_flag=threading.Event(), notify=notices.append, notices=notices,
-        current_snapshot=ManagerSnapshot, phase=Phase("STARTING"), sections=[], menu=None,
+        current_snapshot=ManagerSnapshot, worker_poller=WorkerPoller(),  # never started here: nothing is asked
+        current_worker_state=lambda: "idle", phase=Phase("STARTING"), sections=[], menu=None,
     )
 
 
