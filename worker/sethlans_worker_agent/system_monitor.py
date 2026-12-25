@@ -71,7 +71,9 @@ def _get_ui_url():
     Build the UI URL for heartbeat payloads.
 
     Returns None only if UI is disabled. Uses the worker's IP address
-    so the manager UI can link to the worker dashboard.
+    so the manager UI can link to the worker dashboard, and the port of
+    the page's HTTPS front end, which is ``UI_PORT`` unless
+    ``caddy_public_tls_port`` names another.
     """
     if not config.UI_ENABLED:
         return None
@@ -79,7 +81,7 @@ def _get_ui_url():
         ui_host = current_ip_address()
     else:
         ui_host = config.UI_BIND_ADDRESS
-    return f"https://{ui_host}:{config.UI_PORT}"
+    return f"https://{ui_host}:{config.CADDY_PUBLIC_TLS_PORT}"
 
 
 def _add_unreal_payload(payload):
