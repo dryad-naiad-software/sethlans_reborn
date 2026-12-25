@@ -7,22 +7,20 @@ GPU and CPU contention checks (FR-2).
 Used by the idle detection claim gate to prevent claiming when
 the machine is under external load even if keyboard/mouse is idle.
 
-IMPORTANT: The ``_cpu_samples`` deque is used ONLY by idle detection
-polling (10s interval). The YieldMonitor has its own separate sample
-buffer. These must not be shared.
+Only the claim gate, on the main loop's thread, uses the processor samples;
+the YieldMonitor does not look at the load.
 """
 import collections
 import logging
 import subprocess
 import sys
-from typing import Optional
+from typing import List, Optional
 
 import psutil
 
 logger = logging.getLogger(__name__)
 
 # Rolling 3-sample CPU average for idle detection (30s at 10s intervals).
-# NOT shared with YieldMonitor -- it has its own buffer.
 _cpu_samples: collections.deque = collections.deque(maxlen=3)
 
 
@@ -120,45 +118,31 @@ def check_cpu_contention(threshold_pct: int = 70) -> bool:
     return avg > threshold_pct
 
 
-def check_gpu_contention_per_process(
-    exclude_pid: Optional[int] = None,
-) -> bool:
-    """Check if any non-Sethlans GPU process is active (NVIDIA only).
+def forget_cpu_samples() -> None:
+    """Drop the samples and begin a new interval: what was measured is the worker's own load (#705)."""
+    _cpu_samples.clear()
+    psutil.cpu_percent(interval=None)
 
-    Uses nvidia-smi --query-compute-apps for per-process GPU data.
-    Returns False on non-NVIDIA or if nvidia-smi is not available.
+
+def nvidia_compute_pids() -> Optional[List[int]]:
+    """PIDs of the programs computing (CUDA/OptiX) on an NVIDIA card; None when that cannot be told.
+
+    Linux only: on Windows the list holds every desktop program and no use
+    per process, so it says nothing about a person (#705).
     """
-    if sys.platform == "darwin":
-        return False
-    pids = _get_nvidia_compute_pids()
-    for pid in pids:
-        if exclude_pid is not None and pid == exclude_pid:
-            continue
-        return True
-    return False
-
-
-def _get_nvidia_compute_pids():
-    """Return a list of PIDs using NVIDIA compute (CUDA/OptiX)."""
+    if not sys.platform.startswith("linux"):
+        return None
     try:
         result = subprocess.run(
             [
                 "nvidia-smi",
-                "--query-compute-apps=pid,used_memory",
+                "--query-compute-apps=pid",
                 "--format=csv,noheader,nounits",
             ],
             capture_output=True, text=True, timeout=5,
         )
-        if result.returncode != 0:
-            return []
-        pids = []
-        for line in result.stdout.strip().splitlines():
-            parts = line.strip().split(",")
-            if parts:
-                try:
-                    pids.append(int(parts[0].strip()))
-                except ValueError:
-                    pass
-        return pids
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-        return []
+        return None
+    if result.returncode != 0:
+        return None
+    return [int(line) for line in result.stdout.split() if line.isdigit()]

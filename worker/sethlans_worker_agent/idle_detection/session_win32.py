@@ -5,9 +5,9 @@
 Windows session unlock detection via WM_WTSSESSION_CHANGE (FR-4c).
 
 Creates a hidden message window on a dedicated daemon thread that
-receives session change notifications from Windows. When a session
-unlock event fires, it sets a threading.Event for the YieldMonitor
-to consume.
+receives session change notifications from Windows. Each unlock is
+counted; a YieldMonitor compares the count with the one at its render's
+start.
 
 All Win32 calls go through ``shared.win32_api``, which declares
 ``argtypes``/``restype`` for every function (issue #234: an undeclared
@@ -26,9 +26,8 @@ from shared import hidden_window
 
 logger = logging.getLogger(__name__)
 
-# Public event: set when a session unlock is detected.
-# The YieldMonitor checks and clears this each poll cycle.
-session_unlock_event = threading.Event()
+# Written by the pump thread only.
+_unlock_count = 0
 
 _pump_thread: threading.Thread = None
 _started = False
@@ -39,6 +38,21 @@ CLASS_NAME = "SethlansSessionMonitor"
 WM_WTSSESSION_CHANGE = 0x02B1
 WTS_SESSION_UNLOCK = 0x8
 NOTIFY_FOR_THIS_SESSION = 0
+
+
+def unlock_count() -> int:
+    """How often the session was unlocked since the worker started.
+
+    A count and not an event (#705): an unlock before a render does not stop
+    it, and one during two renders is seen by both.
+    """
+    return _unlock_count
+
+
+def _note_unlock() -> None:
+    global _unlock_count
+    logger.info("Session unlock detected.")
+    _unlock_count += 1
 
 
 def start_session_monitor() -> None:
@@ -74,8 +88,7 @@ def _make_wnd_proc(api):
     def wnd_proc(hwnd, msg, wparam, lparam):
         try:
             if msg == WM_WTSSESSION_CHANGE and wparam == WTS_SESSION_UNLOCK:
-                logger.info("Session unlock detected.")
-                session_unlock_event.set()
+                _note_unlock()
             elif msg == hidden_window.WM_DESTROY:
                 # Unregister before the window is gone, then end the pump.
                 api.wtsapi32.WTSUnRegisterSessionNotification(hwnd)

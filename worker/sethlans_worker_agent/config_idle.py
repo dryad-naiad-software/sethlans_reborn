@@ -16,7 +16,8 @@ _APP_NAME_PATTERN = re.compile(r'^[a-zA-Z0-9._-]+$')
 
 _DEFAULT_CREATIVE_APPS = [
     "blender", "maya", "houdini", "nuke", "premiere",
-    "afterfx", "resolve", "cinema4d", "modo",
+    "afterfx", "aftereffects",  # Windows, macOS
+    "resolve", "cinema4d", "modo",
 ]
 
 
@@ -35,7 +36,7 @@ def load_idle_config(get_config_value, _validate_int):
         'idle_detection', 'idle_threshold_seconds', 900, is_int=True,
     )
     threshold = _validate_int(
-        'idle_detection.idle_threshold_seconds', threshold, 900, 1, 86400,
+        'idle_detection.idle_threshold_seconds', threshold, 900, 10, 86400,  # 10: the yield monitor's input gap
     )
 
     gpu_threshold = get_config_value(

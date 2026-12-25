@@ -10,6 +10,10 @@ cooldown mechanism: when a yield trigger fires, ``is_idle()`` returns
 False for at least one full idle polling interval (10 seconds) to
 prevent the race where the worker immediately re-claims after yield.
 
+The worker's own renders and benchmarks never make the machine "not idle":
+while one runs, the card and processor load says nothing about a person, so
+only the input check counts (#705).
+
 Initializes the appropriate platform backend at first call.
 """
 import logging
@@ -17,6 +21,7 @@ import threading
 import time
 from typing import Optional
 
+from sethlans_worker_agent import own_load
 from sethlans_worker_agent.idle_detection.headless import is_headless
 from sethlans_worker_agent.idle_detection.input_monitor import (
     get_seconds_since_last_input,
@@ -24,6 +29,7 @@ from sethlans_worker_agent.idle_detection.input_monitor import (
 from sethlans_worker_agent.idle_detection.contention import (
     check_gpu_contention,
     check_cpu_contention,
+    forget_cpu_samples,
 )
 from sethlans_worker_agent.idle_detection.schedule import (  # noqa: F401
     is_inside_claim_window,
@@ -72,8 +78,8 @@ def _is_in_cooldown() -> bool:
         return time.monotonic() < _cooldown_until
 
 
-def _get_headless() -> bool:
-    """Lazy-evaluate and cache headless detection."""
+def machine_is_headless() -> bool:
+    """Whether this machine has no desktop (evaluated at the first call)."""
     global _headless_result
     with _headless_lock:
         if _headless_result is None:
@@ -88,8 +94,8 @@ def is_idle() -> bool:
     1. Not in post-yield cooldown
     2. Idle detection is enabled (not headless, not disabled by config)
     3. Input idle time exceeds threshold
-    4. No GPU contention
-    5. No CPU contention
+    4. No GPU contention (skipped while the worker's own renders load the machine)
+    5. No CPU contention (likewise)
 
     Returns True immediately on headless hosts or when idle detection
     is explicitly disabled.
@@ -99,7 +105,7 @@ def is_idle() -> bool:
     from sethlans_worker_agent import config
 
     # Headless hosts: always idle (FR-3b)
-    if _get_headless():
+    if machine_is_headless():
         return True
 
     # Config disabled: always idle (FR-3d)
@@ -122,6 +128,11 @@ def is_idle() -> bool:
     if idle_seconds < threshold:
         _log_transition(False, f"input {idle_seconds:.0f}s < threshold {threshold}s")
         return False
+
+    if own_load.is_present():
+        forget_cpu_samples()  # or the render's load would count against the machine once it ends
+        _log_transition(True, "no input; the load is the worker's own")
+        return True
 
     # GPU contention check
     if check_gpu_contention(config.IDLE_GPU_UTILIZATION_THRESHOLD):
@@ -155,7 +166,7 @@ def get_worker_runtime_state() -> str:
     """
     from sethlans_worker_agent import config
 
-    if _get_headless():
+    if machine_is_headless():
         return "headless"
     if not config.IDLE_DETECTION_ENABLED:
         return "disabled"
@@ -169,6 +180,8 @@ def get_worker_runtime_state() -> str:
     if idle_seconds < config.IDLE_THRESHOLD_SECONDS:
         return "active"
 
+    if own_load.is_present():
+        return "idle_available"
     if check_gpu_contention(config.IDLE_GPU_UTILIZATION_THRESHOLD):
         return "contention"
     if check_cpu_contention(config.IDLE_CPU_UTILIZATION_THRESHOLD):

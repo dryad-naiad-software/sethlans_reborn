@@ -14,6 +14,10 @@ Covers:
 """
 from unittest.mock import MagicMock
 
+import pytest
+
+from sethlans_worker_agent import config, config_idle
+
 YIELD_MODULE = 'sethlans_worker_agent.idle_detection.yield_monitor'
 CONFIG_MODULE = 'sethlans_worker_agent.config_idle'
 
@@ -108,6 +112,14 @@ class TestConfigIdleAppNameValidation:
         )
         result = _load_creative_app_names(mock_gcv)
         assert result == ["blender", "nuke"]
+
+
+@pytest.mark.parametrize('seconds, used', [(9, 900), (10, 10)])
+def test_the_idle_limit_is_not_below_the_input_gap(monkeypatch, seconds, used):
+    """#705: below the yield monitor's 10 s gap a render could be claimed and stopped in turn."""
+    monkeypatch.setenv('SETHLANS_IDLE_DETECTION_IDLE_THRESHOLD_SECONDS', str(seconds))
+    settings = config_idle.load_idle_config(config.get_config_value, config._validate_int)
+    assert settings['IDLE_THRESHOLD_SECONDS'] == used
 
 
 class TestAppNameRegexPattern:

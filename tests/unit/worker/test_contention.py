@@ -198,46 +198,19 @@ class TestCpuContention:
         assert _cpu_samples.maxlen == 3
 
 
-class TestGpuContentionPerProcess:
-    """FR-4a: Per-process GPU contention (NVIDIA only)."""
+class TestNvidiaComputePids:
+    """FR-4a: the programs on an NVIDIA card; None (not an empty list) when that cannot be told."""
 
-    def test_excludes_own_pid(self, mocker):
-        """Own Blender PID is excluded from detection."""
-        mock_result = MagicMock()
-        mock_result.returncode = 0
-        mock_result.stdout = "1234, 500\n"
-        mocker.patch(f'{MODULE}.subprocess.run', return_value=mock_result)
+    @pytest.mark.parametrize('answer', [FileNotFoundError, [MagicMock(returncode=9, stdout='')]])
+    def test_no_answer_is_none(self, mocker, answer):
+        mocker.patch(f'{MODULE}.subprocess.run', side_effect=answer)
         mocker.patch(f'{MODULE}.sys.platform', 'linux')
-        from sethlans_worker_agent.idle_detection.contention import (
-            check_gpu_contention_per_process,
-        )
-        assert check_gpu_contention_per_process(exclude_pid=1234) is False
+        from sethlans_worker_agent.idle_detection.contention import nvidia_compute_pids
+        assert nvidia_compute_pids() is None
 
-    def test_detects_other_process(self, mocker):
-        """Non-excluded PID detected -> True."""
-        mock_result = MagicMock()
-        mock_result.returncode = 0
-        mock_result.stdout = "5678, 500\n"
-        mocker.patch(f'{MODULE}.subprocess.run', return_value=mock_result)
-        mocker.patch(f'{MODULE}.sys.platform', 'linux')
-        from sethlans_worker_agent.idle_detection.contention import (
-            check_gpu_contention_per_process,
-        )
-        assert check_gpu_contention_per_process(exclude_pid=1234) is True
-
-    def test_nvidia_unavailable_returns_false(self, mocker):
-        mocker.patch(
-            f'{MODULE}.subprocess.run', side_effect=FileNotFoundError,
-        )
-        mocker.patch(f'{MODULE}.sys.platform', 'linux')
-        from sethlans_worker_agent.idle_detection.contention import (
-            check_gpu_contention_per_process,
-        )
-        assert check_gpu_contention_per_process() is False
-
-    def test_macos_returns_false(self, mocker):
+    def test_macos_does_not_ask(self, mocker):
+        run = mocker.patch(f'{MODULE}.subprocess.run')
         mocker.patch(f'{MODULE}.sys.platform', 'darwin')
-        from sethlans_worker_agent.idle_detection.contention import (
-            check_gpu_contention_per_process,
-        )
-        assert check_gpu_contention_per_process() is False
+        from sethlans_worker_agent.idle_detection.contention import nvidia_compute_pids
+        assert nvidia_compute_pids() is None
+        run.assert_not_called()

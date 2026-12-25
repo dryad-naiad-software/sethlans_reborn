@@ -42,6 +42,6 @@ def _verdict() -> Optional[str]:
     window_cfg = config.get_schedule_config()
     if not schedule.is_inside_claim_window(window_cfg):
         return OUTSIDE_HOURS
-    if window_cfg.get('overrides_idle_detection', False):  # inside the window and it overrides the idle gate
+    if schedule.overrides_idle_detection(window_cfg):  # inside the window and it overrides the idle gate
         return None
     return None if is_idle() else IN_USE

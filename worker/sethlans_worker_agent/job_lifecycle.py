@@ -19,7 +19,7 @@ import logging
 import threading
 from typing import Any, Dict
 
-from sethlans_worker_agent import api_handler, config, executors, job_resources, scene_cache
+from sethlans_worker_agent import api_handler, config, executors, job_resources, own_load, scene_cache
 from sethlans_worker_agent.job_report import report_result as _report_result
 from sethlans_worker_agent.executors import ExecutionContext, UnsupportedRendererError
 
@@ -27,7 +27,10 @@ logger = logging.getLogger(__name__)
 
 
 def _make_yield_monitor_factory(job_data, manual_stop, shutdown_event):
-    """Return a factory callable(blender_pid) -> YieldMonitor or None."""
+    """Return a factory callable(blender_pid) -> YieldMonitor or None.
+
+    On a machine with no desktop the monitor only watches the working hours (#705).
+    """
     if not config.IDLE_DETECTION_ENABLED:
         return None
 
@@ -35,13 +38,14 @@ def _make_yield_monitor_factory(job_data, manual_stop, shutdown_event):
     job_id = job_data.get('id')
 
     def factory(blender_pid):
-        from sethlans_worker_agent.idle_detection import YieldMonitor
+        from sethlans_worker_agent.idle_detection import YieldMonitor, machine_is_headless
         monitor = YieldMonitor(
             blender_pid=blender_pid,
             job_id=job_id,
             render_engine=render_engine,
             manual_stop_event=manual_stop,
             shutdown_event=shutdown_event,
+            watch_person=not machine_is_headless(),
         )
         monitor.start()
         return monitor
@@ -49,6 +53,7 @@ def _make_yield_monitor_factory(job_data, manual_stop, shutdown_event):
     return factory
 
 
+@own_load.rendering()
 def process_claimed_job(job_data: Dict[str, Any]):
     """Render, upload, report status, and release the capacity slot.
 
