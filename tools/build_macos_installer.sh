@@ -33,7 +33,7 @@
 #         * All of worker/requirements.txt
 #         * requirements-build.txt  (pyinstaller, pyinstaller-hooks-contrib,
 #                                    PySide6-Essentials)
-#     - Node.js 20+ with npm on PATH (for Angular build)
+#     - Node.js 24+ with npm on PATH (for Angular build)
 #     - Xcode Command Line Tools (provides hdiutil, codesign, sed, cp)
 #     - ~1 GB free disk for PyInstaller work dir + dist/ output
 #
@@ -115,7 +115,7 @@ if [ ! -f "$DMG_SCRIPT" ]; then
   exit 1
 fi
 if ! command -v npm >/dev/null 2>&1; then
-  echo "ERROR: npm not on PATH (Node.js 20+ required)"
+  echo "ERROR: npm not on PATH (Node.js 24+ required)"
   exit 1
 fi
 if ! command -v hdiutil >/dev/null 2>&1; then

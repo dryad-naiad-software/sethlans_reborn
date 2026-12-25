@@ -39,14 +39,14 @@
 #         * All of manager/requirements.txt
 #         * All of worker/requirements.txt
 #         * requirements-build.txt  (pyinstaller, pyinstaller-hooks-contrib)
-#     - Node.js 20+ with npm on PATH (for Angular build)
+#     - Node.js 24+ with npm on PATH (for Angular build)
 #     - NSIS 3.11+ at "C:/Program Files (x86)/NSIS/Bin/makensis.exe"
 #     - Bash (Git Bash 2.x+ or MSYS2)
 #     - ~1 GB free disk for PyInstaller work dir + dist/ output
 #     - Repo checked out at absolute path (no spaces, Git Bash path)
 #
 # BOOTSTRAP (one-time)
-#     py -3.12 -m venv .venv-build
+#     py -3.14 -m venv .venv-build
 #     .venv-build/Scripts/pip install -r manager/requirements.txt \
 #       -r worker/requirements.txt -r requirements-build.txt
 #     choco install nsis -y   # or install NSIS manually
@@ -127,7 +127,7 @@ if [ ! -x "$NSIS" ]; then
   exit 1
 fi
 if ! command -v npm >/dev/null 2>&1; then
-  echo "ERROR: npm not on PATH (Node.js 20+ required)"
+  echo "ERROR: npm not on PATH (Node.js 24+ required)"
   exit 1
 fi
 

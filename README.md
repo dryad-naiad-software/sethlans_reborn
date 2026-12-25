@@ -28,7 +28,7 @@ Sethlans started as a Blender render farm. It is becoming a farm for **both Blen
 | **Engine versions** | Workers install the registered Blender versions, from the manager first (see [Blender from the manager](#blender-from-the-manager)) | Unreal Engine 5.8 to start. Workers use a local install that must match the job's **exact** engine build (version and changelist) |
 | **Rendering** | Blender in background mode | `UnrealEditor-Cmd` running Movie Render Queue headless, one process per GPU (Windows workers for now) |
 | **Animations** | One job per frame (optionally tiled) | Whole shots packed into jobs balanced by frame count; long shots are split and short ones grouped |
-| **Audio** | n/a | Rendered once by a separate audio job, then muxed into the assembled video |
+| **Audio** | n/a | Rendered by a separate audio job for each unbroken run of shots, then muxed into the assembled video |
 | **Tiled stills** | Tiles spread across workers, assembled with Pillow | Not implemented yet (planned: Movie Render Queue high-resolution tiling on a single worker) |
 | **Settings** | JSON overrides for any `bpy` property | The artist's Movie Render Queue preset, plus farm default console variables and per-project overrides |
 
@@ -36,13 +36,14 @@ Sethlans started as a Blender render farm. It is becoming a farm for **both Blen
 
 - **Local project cache.** Workers copy the project archive from the share, extract it to fast local storage, and reuse that copy until the archive changes. Rendering directly from the share is not supported, because it is too slow on networks below about 10 Gbit. A worker that cannot reach a project's share does not claim its jobs.
 - **The artist's project is never modified.** Sethlans never changes the archive on the share or anything in it. Everything the farm needs (render queue settings, console variables, warm-up, file overlays) is applied to the worker's local copy, and each job's changes stay separate from every other job's.
-- **Automatic warm-up.** The first render of a project on a node runs a warm-up pass so shader and kernel compilation does not happen mid-render.
+- **Automatic warm-up.** The first render of each sequence on a node runs a warm-up pass, and so does the first one after its console variables change, so shader and kernel compilation does not happen mid-render.
 - **Validation beyond exit codes.** Workers check render logs for cancelled compilations, memory-budget warnings, and GPU driver errors, and confirm the expected frame count before reporting success.
 - **Any GPU vendor.** Nodes render with whatever GPU they have. The cards a machine renders on must all be of one brand.
 - **Memory test before the first render.** Before a project renders on a card, a short test measures its peak graphics memory. The biggest card of each brand tests first; a smaller card of that brand skips its own test when the measured peak is under 60% of its memory. Renders are still watched for memory spills.
 - **Failures sorted by cause.** A worker reports whether a failed Unreal job was the machine's fault or the project's (for example a project that does not turn on Movie Render Queue). Only a machine failure is retried on another machine.
 - **Per-shot timing records.** Render time per shot, node and GPU is recorded so later versions can balance jobs by measured cost instead of frame count.
 - **Who may send Unreal work.** Admins, and users an admin has given the Unreal permission (see [Users and roles](#users-and-roles)).
+- **What it needs for now.** The worker needs Windows and its own Unreal Engine 5.8 install. Unreal rendering is off on a new worker: turn it on at setup or on the worker's page, tick a graphics card, and restart the worker. Set the share twice, to the same path: on the manager through the API (`PUT /api/sethlans-share/`), and on each worker with `SETHLANS_UNREAL_SHARE`. Unreal projects are created through the API; the web app cannot create them yet.
 
 ### Rollout
 
@@ -71,7 +72,7 @@ The features below describe what is implemented so far (alpha), mostly for Blend
 - **Distributed Rendering** — Deploy worker agents on any machine (Windows, macOS, Linux) to process render jobs in parallel across your network.
 - **Tiled Rendering** — Split high-resolution frames into a grid of tiles (2x2 up to 5x5) for parallel rendering, with automatic assembly of the final image.
 - **Animation Support** — Render animation sequences frame-by-frame across workers, with optional per-frame tiling, FFmpeg video assembly and a zip of the finished frames (see [Videos and frames](#videos-and-frames)).
-- **Automatic Blender Management** — Each worker's version sync installs the Blender versions the manager requires, from the manager first and from the configured Blender sources otherwise (see [Blender from the manager](#blender-from-the-manager)). A job runs only with its exact installed version; a job whose version is missing goes back to the queue. Supported versions are managed via a database registry, defaulting to the latest LTS.
+- **Automatic Blender Management** — Each worker's version sync installs the Blender versions the manager requires, from the manager first and from the configured Blender sources otherwise (see [Blender from the manager](#blender-from-the-manager)). A job runs only with its exact installed version; a job whose version is missing goes back to the queue. Admins choose the supported Blender versions and the default one on the Settings page; a new manager starts with Blender 4.5 LTS.
 - **Job Priorities and Retries** — Low, Normal, High and Urgent priorities; a failed job is retried on other machines; whole projects can be paused (see [Job assignment](#job-assignment)).
 - **Device Benchmarks** — Each render device of a worker is benchmarked before it takes Blender jobs; the speed is shown on the Workers page and keeps the last frames of a job off much slower devices.
 - **Worker Approval** — A newly enrolled worker waits until an admin accepts it on the Workers page; admins can also disable, rename and remove workers, and get alerts when one goes offline (see [Managing workers](#managing-workers)).
@@ -87,7 +88,7 @@ The features below describe what is implemented so far (alpha), mostly for Blend
 - **Running Unattended** — Sethlans starts when you log in (installed builds; on by default, with a setup checkbox and a tray item), and the launcher restarts a manager, worker or Caddy that stops on its own (see [Running unattended](#running-unattended)).
 - **Native Installers** — PyInstaller-based installers for Windows, macOS, and Linux bundle the launcher, manager, worker, and tray helper into a single app.
 - **Docker Deployment** — Dockerfiles and compose files for containerized manager and worker deployments, with NVIDIA and ROCm GPU support.
-- **Angular Dashboard** — Angular 21 + Material UI frontend with project/job/worker/animation management, live status, and file upload. Single jobs, tiled jobs and animations are created from the project page.
+- **Angular Dashboard** — Angular 21 + Angular Material frontend with project/job/worker/animation management, live status, and file upload. Single jobs, tiled jobs and animations are created from the project page.
 - **Project Management** — Organize jobs and assets into projects with pause/resume control over all associated work.
 - **RESTful API** — Full API built with Django REST Framework, with interactive Swagger documentation.
 
@@ -113,17 +114,17 @@ The features below describe what is implemented so far (alpha), mostly for Blend
 
 ### Launcher (`launcher/`)
 
-Starts Sethlans on each machine, together with the tray helper. It reads `sethlans.ini`. If setup is not finished, it starts setup mode with a fresh setup token; once setup is saved, it starts the chosen mode (manager, worker, or both), with Caddy in front of the manager; Caddy starts only once the manager is listening. It restarts a manager, worker or Caddy that stops on its own (see [Running unattended](#running-unattended)). It allows one instance per settings folder and carries out the tray's Restart, Reset setup and Quit requests through IPC marker files.
+Starts Sethlans on each machine, together with the tray helper. If setup is not finished, it opens setup mode with a new setup token. Once setup is saved in `sethlans.ini`, it starts what you chose: manager, worker or both. Caddy starts in front of the manager only once the manager is listening. If one of these parts stops on its own, the launcher starts it again (see [Running unattended](#running-unattended)). Only one launcher can run per settings folder. The tray's Restart, Reset setup and Quit reach the launcher through small marker files.
 
 ### Django Manager (`manager/`)
 
 The central hub. Serves the REST API and the Angular dashboard, or, in setup mode, only the setup page; creates the first admin account on its first start; manages accounts, projects, assets, jobs, animations, tiled jobs, and worker enrollment and approval; spawns child jobs for animations and tiled renders; assembles final output images from completed tiles; generates video from animation frames; and keeps a cache of Blender builds for its workers.
 
-**Tech:** Django 5.2, Django REST Framework, django-filter, drf-spectacular, Waitress (WSGI on loopback) behind Caddy (TLS on port 8080), Pillow, SQLite / PostgreSQL / MySQL, Angular 21 + Material UI
+**Tech:** Django 5.2, Django REST Framework, django-filter, drf-spectacular, Waitress (WSGI on loopback) behind Caddy (TLS on port 8080), Pillow, SQLite / PostgreSQL / MySQL, Angular 21 + Angular Material
 
 ### Worker Agent (`worker/`)
 
-A standalone Python application that runs on each rendering machine. It enrolls with the manager via HMAC handshake, pins the manager's TLS certificate fingerprint, polls for available jobs once an admin has accepted it, benchmarks its render devices, manages local Blender installations, executes renders via subprocess, and uploads results. Supports idle detection, artist-return yielding, and scheduled rendering windows. An Unreal Engine executor sits beside the Blender one (Windows workers for now); the worker picks an executor by the job's renderer. Its own page (HTTPS on port 8081, behind the worker's own Caddy) shows its state and, with the page password, offers Pause, Resume and Rename.
+A standalone Python application that runs on each rendering machine. It enrolls with the manager via HMAC handshake, pins the manager's TLS certificate fingerprint, polls for available jobs once an admin has accepted it, benchmarks its render devices, manages local Blender installations, executes renders via subprocess, and uploads results. Supports idle detection, artist-return yielding, and scheduled rendering windows. An Unreal Engine executor sits beside the Blender one (Windows workers for now); the worker picks an executor by the job's renderer. Its own page (HTTPS on port 8081, behind the worker's own Caddy) shows its state and, with the page password, lets you control the worker (see [Managing workers](#managing-workers)).
 
 **Tech:** Python, Requests, psutil, cryptography
 
@@ -132,7 +133,7 @@ A standalone Python application that runs on each rendering machine. It enrolls 
 System-tray indicator whose menu follows the launcher's state:
 
 - **During setup:** Open Setup, Copy Setup Token and View Logs.
-- **While running:** live status, Reset setup and Quit, plus items for what the machine runs. A manager adds Open Dashboard, Restart Manager and View Manager Logs; a worker adds Open Sethlans Status (the worker page), Restart Worker and View Worker Logs, and on a worker-only machine View Logs.
+- **While running:** Reset setup and Quit, plus items for what the machine runs. A manager adds its live status (workers online, jobs queued and rendering), Open Dashboard, Restart Manager and View Manager Logs; a worker adds Open Sethlans Status (the worker page), Restart Worker and View Worker Logs, and on a worker-only machine View Logs. The worker's line in the menu always reads "Idle" for now; the manager's Workers page shows its real state.
 - **After an error:** the title "Sethlans stopped on an error", the reason, View Logs, Restart and Reset setup. This covers any unexpected error while setting up, starting or running, not only a failed start. Restart, Reset setup or Quit leaves this state.
 - **Start Sethlans when I log in:** a check item that turns the login start on or off (installed builds).
 - **Restarts paused:** when a part keeps stopping and its restarts are paused (see [Running unattended](#running-unattended)) while the rest still runs, the menu's top line says so, for example "The worker kept stopping; restarts are paused".
@@ -143,7 +144,7 @@ It also shows state-change notifications ("Sethlans is running", "Sethlans stopp
 
 - **Linux (GNOME):** GNOME 46+ on Wayland does not render tray icons natively. Install the [**AppIndicator and KStatusNotifierItem Support**](https://extensions.gnome.org/extension/615/appindicator-support/) GNOME Shell extension and enable it; the Sethlans tray icon will then appear in the top-right panel. KDE Plasma works out of the box — no extension required. X11 sessions (including XRDP) also work out of the box.
 - **Windows 11:** by default, tray icons are hidden in the overflow flyout (the caret/chevron to the left of the clock). To keep Sethlans always visible, drag the icon from the flyout onto the taskbar tray, or toggle it on under **Settings → Personalization → Taskbar → Other system tray icons**.
-- **macOS:** both the launcher app (`Sethlans.app`) and the tray helper run menu-bar-only (`LSUIElement=true` in their `Info.plist`). Sethlans appears in the right side of the menu bar and intentionally has no Dock icon, no App Switcher entry, and no window on launch.
+- **macOS:** the launcher app (`Sethlans.app`) runs in the menu bar only (`LSUIElement=true` in its `Info.plist`): no Dock icon, no App Switcher entry and no window on launch. The tray helper is meant to behave the same, but it may show a Dock icon of its own; this has not been checked yet ([#368](https://github.com/dryad-naiad-software/sethlans_reborn/issues/368)).
 - **Headless Linux:** with no display (neither `DISPLAY` nor `WAYLAND_DISPLAY` set) there is no tray; the launcher logs one line saying so and carries on. Stop Sethlans with a stop signal (SIGTERM, or Ctrl+C / SIGINT in its terminal). To reset setup, stop it first, then run `sethlans --reset-setup`. The setup page and the worker page stay reachable on the LAN.
 
 ---
@@ -162,29 +163,41 @@ Worker discovers manager via UDP multicast (or manual URL) → HMAC-signed enrol
 **Tiled rendering:**
 Parent TiledJob spawns an NxN grid of child Jobs → each tile rendered independently → signal auto-assembles final image → tile cleanup.
 
+Tiled renders can be saved as PNG, JPEG, TIFF, BMP or Targa, not as EXR or HDR; 16-bit PNG and TIFF tiles are joined in full 16 bits. Each tile is rendered on its own, so effects that look at nearby pixels (many Eevee effects, denoising, compositor glare or blur) can show seams.
+
 **Animations:**
 Spawns one Job per frame (or NxN tile Jobs per frame if tiling is enabled) → tracks per-frame progress → `DONE` when all frames complete → optional FFmpeg video assembly, and more videos later, one at a time (see [Videos and frames](#videos-and-frames)).
 
 **Failed assembly:**
-When the tiles of a tiled job or an animation frame cannot be put together, the job or frame ends in `ERROR` with the reason. If the manager stops during an assembly, this happens at its next start. The rendered tiles are kept, so once the cause is gone (a full disk, for example) they can be put together without rendering again: an admin uses the wrench button on the row of the failed tiled job or animation on the project page, or the API (`retry-assembly/`). If a tile image is missing or damaged, requeue the tiled job or animation: only the tiles that cannot be used are rendered again. If a tile's job was deleted, create the tiled job or animation again.
+If the tiles of a tiled job or an animation frame cannot be joined, it ends in `ERROR` with the reason. If the manager stops while joining them, this happens at its next start. The rendered tiles are kept.
+
+- **The cause is gone** (a full disk, for example): an admin clicks the wrench button (Retry image assembly) on its row on the project page, or calls `retry-assembly/`. Nothing is rendered again.
+- **A tile image is missing or damaged:** requeue the tiled job or animation. Only the tiles that cannot be used are rendered again.
+- **A tile's job was deleted:** create the tiled job or animation again.
 
 ### Scene uploads
 
 A Blender scene is uploaded when you create a project: a `.blend` file, or a `.zip` that holds one, up to 10 GiB.
 
 - **Preparing the scene.** Workers render only what the upload holds. File > External Data > Pack Resources packs images, sounds, fonts and volumes into the `.blend`. Linked libraries, movies, image and VDB sequences, Alembic and USD caches, and simulation caches on disk go in a `.zip` with the `.blend` instead (Pack Resources keeps only one file of a VDB sequence). For a zip, keep paths relative (File > External Data > Make Paths Relative), keep every file in the `.blend`'s folder or below it, and zip that folder. Match the letter case of every file name: on Linux workers `Tex.png` and `tex.png` are different files.
-- **Zip rules.** A zip is refused as a whole, with a message naming the rule, if it holds an absolute path or `..`, a link, an encrypted entry, compression other than stored or deflate, two names that differ only in letter case, a name Windows cannot store or one that looks like a Windows short name (`~` and a digit, as in `tex~1.png`), a file name that is also a folder of another entry, a folder entry holding data, or a zip-bomb compression ratio. It may hold at most 200,000 entries, 64 GiB unpacked, and 100 `.blend` files.
-- **Reading the scene.** The manager reads the scene at upload: engine, samples, resolution, frame range and frame rate. The job forms open with these values, and only the values you change are sent; the rest come from the scene itself. A failed read never fails the upload: the forms then use fixed defaults and send every value, and the project's owner or an admin can read the scene again. For a user who is not an admin, a scene that could not be read cannot be rendered (see [Scene checks](#scene-checks)).
+- **Zip rules.** If one entry breaks a rule, the whole zip is refused and the message names the rule. Not allowed:
+  - absolute paths, `..`, links and encrypted entries;
+  - compression other than stored or deflate, or a zip-bomb compression ratio;
+  - two names that differ only in letter case, one name used as both a file and a folder, or a folder entry that holds data;
+  - names Windows cannot store, or that look like a Windows short name (`~` and a digit, as in `tex~1.png`);
+  - more than 200,000 entries, 64 GiB unpacked or 100 `.blend` files.
+- **Reading the scene.** The manager reads the scene at upload: engine, samples, resolution, frame range and frame rate. The job forms open with these values. Samples, resolution and similar settings are sent only when you change them; the rest come from the scene itself. A failed read never fails the upload: the forms then use fixed defaults and send every value, and the project's owner or an admin can read the scene again. For a user who is not an admin, a scene that could not be read cannot be rendered (see [Scene checks](#scene-checks)).
 - **Several `.blend` files.** A zip with more than one `.blend` asks you to choose the scene to render, in the upload dialog or later on the project page. Jobs are refused until one is chosen.
-- **On the worker.** Each worker downloads a scene once into its scene cache, keyed by the scene's SHA-256, and checks the hash. Each render gets its own work copy; the cached files stay read-only. When the scene cache and the Unreal project cache are on the same disk (the default, both under the worker data folder), they share its free space. When space runs short, the cache that needs room evicts its own idle entries first, oldest first; if that is not enough and the other cache's idle entries can cover the rest, the other cache evicts its idle entries too, oldest first. Nothing in use is evicted. Idle scenes also go after a number of days (see the `SETHLANS_SCENES_*` settings under [Running the worker directly](#running-the-worker-directly)).
+- **On the worker.** A worker downloads each scene once, checks its SHA-256 and keeps it in a scene cache. Each render works on its own copy; the cached files stay read-only. By default the scene cache and the Unreal project cache share one disk. When space runs short, the cache that needs room first removes its own unused entries, oldest first. If that is not enough, and removing unused entries of the other cache would cover the rest, those go too. Nothing in use is removed. Scenes unused for a number of days are also removed (see the `SETHLANS_SCENES_*` settings under [Running the worker directly](#running-the-worker-directly)).
 
 ### Job assignment
 
 - **Priorities.** Every job, animation, tiled job and Unreal sequence has a priority: Low, Normal (the default), High or Urgent. Workers get the highest priority first, then the oldest. Changing the priority of an animation or tiled job changes all its jobs. Admins may use any level; users only Low and Normal.
 - **Retry on another machine.** A failed Blender job goes back to the queue and is retried up to two times, never on a machine that already failed it; it goes to the back of its priority level. When no other machine can take it, or after the second retry, it ends in `ERROR` with the reasons. For Unreal, only failures that were the machine's fault are retried this way. Requeuing a failed job by hand clears its failure history.
 - **Project pause.** Pausing a project keeps its queued jobs, including new and retried ones, from being handed out until it is resumed; jobs already rendering finish. A job paused on its own stays paused when the project resumes.
+- **Queue pause.** An admin can pause the whole queue on the Settings page. No worker gets a new job until it is resumed; jobs already rendering finish.
 - **Benchmarks.** Before a render device (each graphics card, and the CPU when the worker renders on it) takes Blender jobs, the worker times it on the bundled BMW27 scene with the manager's default Blender version. It runs again after a hardware or compute-setting change. The Workers page shows each device's time and how it compares with the fastest online machine, and admins can run it again; the worker's own page lists devices whose benchmark is waiting, with the reason.
-- **The last frames of a job.** Near the end of a Cycles animation or tiled job, a device more than twice as slow as the fastest available device of its kind (CPU or GPU) is not given its remaining frames, so the job is not held up by one slow device.
+- **The last frames of a job.** One slow device can hold up a whole job. So near the end of a Cycles animation or tiled job, a device more than twice as slow as the fastest available one of its kind (CPU or GPU) gets no more of its frames.
 - **No waiting between jobs.** A worker asks for its next job at once after a claim or when a job ends.
 
 ### Managing workers
@@ -195,16 +208,17 @@ Admins manage workers on the **Workers** page.
 - **Disable and Enable.** A disabled worker stays enrolled but takes no jobs; its running jobs stop and go back to the queue.
 - **Remove.** Deletes the worker's record and token; its jobs go back to the queue. To bring it back, enroll it again; it then waits for approval like a new worker. Revoke token and Force re-enroll make a worker enroll and be accepted again.
 - **Names.** A worker's name defaults to its host name (with a number added when taken) and can be chosen at setup, with `SETHLANS_WORKER_NAME`, on the worker's own page or by an admin's Rename. Names are 1-63 letters, digits, spaces and `. _ ( ) -`, unique regardless of case. A worker that enrolls again is recognised by a machine id it keeps, not by its host name, so two machines with the same host name are two workers.
-- **Status.** Each worker shows Rendering, Idle, Paused, Outside its hours, In use, Offline, Disabled or Waiting for approval, its Sethlans version (marked when it differs from the manager's), and its benchmark times. A worker that has sent nothing for 90 seconds is marked Offline and its jobs go back to the queue.
+- **CPU and graphics cards.** A worker renders on the CPU, on graphics cards, or on both. A new worker uses only the CPU until someone picks GPU and ticks the cards: on the setup page, on the worker's own page, or by an admin on the Workers page (unless the worker is set to refuse changes from the manager). By default each ticked card renders its own job; Combine GPUs makes one Blender render use all of them.
+- **Status.** Each worker shows Rendering, Idle, Paused, Outside its hours, In use, Offline, Disabled or Waiting for approval, its Sethlans version (marked when it differs from the manager's), and its benchmark times. A worker that has sent nothing for 90 seconds is marked Offline and its jobs go back to the queue. A job sent back this way more than three times ends in `ERROR`.
 - **Add a worker.** The page's "Add a worker" panel shows the manager's address, the enrollment key and the certificate fingerprint, with Copy and Regenerate. After Regenerate, enrolled workers keep working and new ones need the new key; you can also remove the workers still waiting for approval.
 - **Alerts.** The bell in the top bar (admins only) lists workers going offline and coming back, workers waiting for approval, workers that renamed themselves, and people asking for an account.
-- **On the worker.** The worker's own page (`https://<worker>:8081/`) shows its state as the manager sees it (waiting, disabled, not enrolled) and offers Pause, Resume and Rename. Every action there needs the worker page password; with no password set they are refused. A pause is saved and survives a restart.
+- **On the worker.** The worker's own page (`https://<worker>:8081/`) shows its state as the manager sees it (waiting, disabled, not enrolled). There you can pause, resume, rename or shut down the worker, choose its graphics cards, turn Unreal rendering on or off, and change the page password. Every action needs the worker page password; with no password set they are refused. A pause is saved and survives a restart.
 
 ### Users and roles
 
 There are two roles. **Admins** see and manage everything. **Users** (accounts that are not admins) create and manage their own projects, scenes, jobs, tiled jobs, animations and videos, can pause and resume their own projects, and see nothing of anyone else's: another user's project answers as if it did not exist.
 
-- **What users do not see.** Machine names, host names and graphics cards are left out of every answer to a user. The Workers, Settings and System Status pages are for admins. A user's dashboard shows how many machines are online and busy, how many jobs are ahead of theirs, and whether the queue is paused.
+- **What users do not see.** Machine names, host names and graphics cards are left out of every answer to a user. The Workers, Users, Settings and System Status pages are for admins (System Status has no menu entry yet; open `/admin/system-status`). A user's dashboard shows how many machines are online and busy, how many jobs are ahead of theirs, and whether the queue is paused.
 - **Limits for users.** Priority Low or Normal only. Unreal work needs the Unreal permission an admin gives per user; without it a user cannot create Unreal projects, send sequences or download the Unreal plugin. A user may have one open Unreal shot discovery at a time. Every request, an admin's too, may create at most 100,000 jobs.
 - **Scene limit.** An admin may set a limit, in GB, on the total size of the scenes a user has uploaded (no limit by default; admins are exempt). An upload over the limit is refused.
 - **Managing accounts.** Admins have a **Users** page in the web app. It lists each account with its role, state, number of projects, total scene size, creation date and last sign-in. From there an admin can create an account, approve or reject a sign-up, make a user an admin or an admin a user, give or take the Unreal permission (admins always have it), deactivate or activate an account, reset a password and delete an account (its projects move to the admin who deletes it). You cannot demote, deactivate or delete your own account, and the last admin cannot be removed in any of these ways.
@@ -221,17 +235,17 @@ A `.blend` file can name other files on the machine that renders it, so there ar
 - **On the worker, before Blender starts.** The `.blend` and its linked libraries are read without Blender. Missing, unreadable or packed libraries, and paths that are not relative or leave the scene's folder, refuse the job.
 - **Inside Blender.** A check that runs as the scene loads looks at every file and folder path again, turns Open Shading Language off and keeps compositor File Output nodes inside the job's output folder. A refused scene ends Blender with exit code 88, and the job's error gives the reason.
 
-Every Blender run, for every job, starts with `--disable-autoexec`, so scripts in a scene never run on their own.
+Every Blender run, for every job, starts with `--factory-startup` and `--disable-autoexec`. Scripts in a scene never run on their own, so drivers that need Python scripts do not work, and add-ons or preferences installed on the worker's machine are not used.
 
 ### Editor plugins
 
-The **Plugins** page of the web app offers two editor add-ons that send work to the farm from inside the editor.
+The **Plugins** page of the web app is where editor add-ons are downloaded. The Blender add-on sends work to the farm from inside Blender. The Unreal plugin is not usable yet.
 
 - **Blender add-on.** Download the zip and install it in Blender 4.2 or newer (Preferences > Get Extensions > Install from Disk). Its panel is under Output Properties > Sethlans.
-- **Unreal plugin.** For users with the Unreal permission. The page offers a zip per engine version and operating system once a build is pinned for this manager version; until then the row says it is not built (none is pinned yet).
+- **Unreal plugin.** Not usable yet: it has no window or menu in the editor, and no build can be downloaded. For users with the Unreal permission, the page lists a row per engine version and operating system that says it is not built.
 - **Pairing.** The **Connect Blender** and **Connect Unreal** pages (linked from the Plugins page) give a one-time code, valid for 10 minutes, with the manager's address and certificate fingerprint. Enter the code in the editor and connect only if the fingerprints match.
 - **Connected computers.** The Account page lists your own paired computers; the Connect pages list those of their kind (an admin sees everyone's). **Revoke** ends a connection.
-- **What a connection may do.** A Blender connection can list and create projects, upload `.blend` scenes and create jobs and animations. An Unreal connection can list and create Unreal projects and their assets, send sequence renders and read the Unreal share setting. Everything else is refused.
+- **What a connection may do.** A Blender connection can list and create projects, upload scenes (`.blend` or `.zip`) and create jobs and animations. An Unreal connection can list and create Unreal projects and their assets, send sequence renders and read the Unreal share setting. Everything else is refused.
 
 ### Videos and frames
 
@@ -239,7 +253,7 @@ The **Plugins** page of the web app offers two editor add-ons that send work to 
 - **More than one video.** Each video is its own record. Make another video of a finished animation with other settings, retry a failed one, download or delete one. One video is built per animation at a time; a build is stopped only when FFmpeg has made no progress for 10 minutes, not after a fixed time.
 - **Frames.** The finished frames of an animation download as one zip, streamed as it is made, with no limit on the number of frames.
 - **Where.** Open a finished job on the project page; the result dialog holds the videos and the frames download.
-- **FFmpeg.** The manager uses the FFmpeg named in `sethlans.ini` if set, else one on the `PATH` that is new enough, else a pinned build it downloaded before or downloads now, checked by SHA-256 (a failed download is retried).
+- **FFmpeg.** The manager needs FFmpeg 8 or newer. If `sethlans.ini` names one, only that one is used, and videos are unavailable when it does not work. Otherwise the manager uses the one on the `PATH` if it is new enough, else a pinned build that it downloads once and checks by SHA-256 (a failed download is retried).
 
 ---
 
@@ -253,25 +267,25 @@ The API answers JSON. Every owned object is scoped: an admin sees everything, a 
 |---|---|
 | `projects/` | CRUD + pause/unpause actions |
 | `assets/` | Scene upload (multipart): a `.blend`, or a `.zip` holding one, up to 10 GiB; the scene is read at upload. Actions: `choose-blend/` picks the `.blend` of a zip, `read-scene/` reads a failed scene again (both for the owner or an admin), `scene/` serves the scene file to a worker rendering a job on it |
-| `jobs/` | Job distribution: poll, claim, cancel, yield-requeue, update status, upload output; `priority/` |
-| `animations/` | Create animations (auto-spawns child Jobs per frame); `download/` streams the finished frames as a zip; `retry-assembly/` (POST, admins) runs failed frame assemblies again; `priority/` |
+| `jobs/` | Job distribution: poll, claim, update status, upload output; `cancel/`, `pause/`, `unpause/`, `requeue/`, `yield-requeue/`, `priority/` |
+| `animations/` | Create animations (auto-spawns child Jobs per frame); `download/` streams the finished frames as a zip; `retry-assembly/` (POST, admins) runs failed frame assemblies again; `pause/`, `unpause/`, `requeue/`, `priority/` |
 | `animation-videos/` | The videos of an animation: list, make another, `retry/`, `download/`, delete |
-| `tiled-jobs/` | Create tiled jobs (auto-spawns tile Jobs in NxN grid); `retry-assembly/` (POST, admins) runs a failed assembly again; `priority/` |
+| `tiled-jobs/` | Create tiled jobs (auto-spawns tile Jobs in NxN grid); `retry-assembly/` (POST, admins) runs a failed assembly again; `pause/`, `unpause/`, `requeue/`, `priority/` |
 | `sequence-submissions/`, `sequence-discoveries/` | Unreal Level Sequence renders and their shot discovery |
 | `sethlans-share/` | The share that holds Unreal project archives |
-| `heartbeat/` | Worker keep-alive + yield event reporting; for admins, the worker list and the `accept/`, `disable/`, `enable/`, `rename/`, `revoke_token/`, `force_reenroll/` actions and delete (remove) |
+| `heartbeat/` | Worker keep-alive + yield event reporting; for admins, the worker list and the `accept/`, `disable/`, `enable/`, `rename/`, `revoke_token/`, `force_reenroll/`, `card-choice/`, `rerun-benchmarks/` actions and delete (remove) |
 | `enroll/` | HMAC-bootstrapped worker enrollment (anonymous) |
 | `notifications/` | Admin alerts (the bell): list, unread count, acknowledge, clear |
 | `health/` | Unauthenticated health check for Docker/load balancer probes |
 | `supported-versions/` | Blender version registry |
-| `queue-settings/` | Queue configuration |
+| `queue-settings/` | Pause and resume the whole queue (admin) |
 | `auth/` | Session auth: CSRF, login, logout, user info, own password change (`password/`), sign-up (`signup/`), enrollment key rotation and notice |
 | `users/` | Managing accounts (admin): list, create, change, delete, `approve/`, `reject/`, `reset-password/` |
 | `account-settings/` | Sign-up on or off, approval needed, per-user scene limit (admin) |
 | `manager/summary/` | The manager's address, enrollment key and certificate fingerprint (admin) |
 | `farm-summary/` | Machines online and busy, jobs ahead, queue paused (no machine names) |
 | `ffmpeg-status/` | Whether video assembly is ready |
-| `system/shutdown/` | System control |
+| `system/shutdown/` | Shut down the manager (admin) |
 | `stats/` | Dashboard statistics (admin) |
 | `setup/` | Setup mode only: `auth/`, `form/`, `submit/`; 404 otherwise |
 | `client-pairing/`, `client-pairing/redeem/` | Make a one-time pairing code (signed-in person); exchange it for a connection token (anonymous) |
@@ -287,9 +301,13 @@ The API answers JSON. Every owned object is scoped: an admin sees everything, a 
 
 ### Option A: Native Installer
 
-No installers have been released yet while the project is in alpha; build one yourself (see [Building Native Installers](#building-native-installers)). Releases will appear on the [Releases](https://github.com/dryad-naiad-software/sethlans_reborn/releases) page. The installer bundles the launcher, manager, worker, and tray helper into a single app. On first run, Sethlans opens the setup page in your browser, where you choose manager, worker or both, create the admin account and pick the data folder. To set up with no page, see [Unattended install](#unattended-install).
+No installers have been released yet while the project is in alpha; build one yourself (see [Building Native Installers](#building-native-installers)). Releases will appear on the [Releases](https://github.com/dryad-naiad-software/sethlans_reborn/releases) page. The installer bundles the launcher, manager, worker, and tray helper into a single app.
 
-The installers build as `sethlans-<version>-windows-x64.exe`, `sethlans-<version>-linux-x64.run` and `sethlans-<version>-macos-arm64.dmg`.
+- **Windows:** run `sethlans-<version>-windows-x64.exe`, then start Sethlans from the Start Menu.
+- **Linux:** run `sudo ./sethlans-<version>-linux-x64.run`, then start Sethlans with `sethlans`.
+- **macOS:** open `sethlans-<version>-macos-arm64.dmg` and drag Sethlans to Applications. The app is not notarized, so macOS blocks the first start until you allow it.
+
+On first run, Sethlans opens the setup page in your browser. Your browser warns about the certificate because Sethlans makes its own; accept it to go on. The page first asks for a setup token: choose Copy Setup Token in the tray menu, or copy it from the terminal if you started Sethlans there. Then choose manager, worker or both, create the admin account and pick the data folder. To set up with no page, see [Unattended install](#unattended-install).
 
 #### Unattended install
 
@@ -389,13 +407,15 @@ sethlans-<version>-windows-x64.exe /S /SETUP_FILE=C:\Users\<you>\SethlansSetup\a
   ```
 
   `start /wait` is needed because the launcher has no console. Leave out `--setup-only` to start Sethlans right after setup.
-- **Firewall.** The installer adds three inbound rules: "Sethlans Manager (Caddy)", "Sethlans Discovery (UDP 8082)" and "Sethlans Worker Page (Caddy)". They cover networks Windows classes as Private or Domain, not Public. If the network is trusted, set it to Private in Windows. Otherwise, if you must allow a Public network, change each rule by hand from an elevated prompt and limit it to your local subnet, for example:
+- **Firewall.** The installer adds three inbound rules: "Sethlans Manager (Caddy)", "Sethlans Discovery (UDP 8082)" and "Sethlans Worker Page (Caddy)". They cover networks Windows classes as Private or Domain, not Public. It also adds one rule for each supported Unreal editor it finds; those cover Public networks too. An editor installed later gets its rule when you run the installer again.
+
+  If the manager or worker cannot be reached and the network is trusted, set it to Private in Windows. Otherwise, if you must allow a Public network, change each of the three rules by hand from an elevated prompt and limit it to your local subnet, for example:
 
   ```
   netsh advfirewall firewall set rule name="Sethlans Manager (Caddy)" new profile=private,domain,public remoteip=localsubnet
   ```
 
-  Public is off by default because Windows treats those networks as untrusted. Each install deletes and re-adds the rules, so the change is lost on the next install.
+  Public is off by default for them because Windows treats those networks as untrusted. Each install deletes and re-adds the rules, so the change is lost on the next install.
 
 ##### Linux
 
@@ -408,8 +428,13 @@ sudo ./sethlans-<version>-linux-x64.run -- --setup-file=/abs/path/answers.ini --
 - **Setup runs as that account through `runuser -l`,** in its own login environment, so its `XDG_DATA_HOME` decides where the settings go. `SETHLANS_SETUP_*` variables do not get through; put every answer in the file or in `*_file` secrets.
 - **An account with a no-login shell** (such as `/usr/sbin/nologin`) cannot be set up, or have its data removed, this way.
 - **A failed setup fails the install** with the launcher's exit code. The program stays installed; the log is `~<name>/.local/share/sethlans/logs/unattended-setup.log`. Once set up, the account starts Sethlans with `sethlans`.
-- **Install folder:** `--prefix=<path>` (default `/opt/sethlans`). The folder and every parent up to `/` must be owned by root and not group- or other-writable. On a standard system the default qualifies. Where `/opt` (or any other parent) is group- or other-writable, the installer refuses it; pass an absolute `--prefix=<path>` (after `--`) to a folder whose whole chain is root-owned and not group- or other-writable.
-- **Firewall:** open 8080/tcp on a manager (or your `[server] port`) and 8081/tcp (the worker page) on a worker. A worker needs 8082/udp only while it looks for managers by their broadcast: when the setup page lists managers, or when it enrolls at start from `SETHLANS_WORKER_ENROLLMENT_KEY` without `SETHLANS_MANAGER_HOST` and `SETHLANS_MANAGER_PORT`. A worker set up unattended with `manager_url` does not. Open them to your LAN only, not to everyone. With ufw: `sudo ufw allow from <LAN subnet> to any port 8080 proto tcp` (the same for `8081 proto tcp` and `8082 proto udp`). With firewalld, add the ports to a zone that holds only your LAN, not the default zone: `sudo firewall-cmd --permanent --zone=<LAN zone> --add-port=8080/tcp`, then `sudo firewall-cmd --reload`.
+- **Install folder:** `/opt/sethlans`, or `--prefix=<path>` (an absolute path, after `--`). For safety, the folder and every folder above it must belong to root and must not be writable by group or others. A standard system passes. If the installer refuses `/opt`, choose a folder that meets this rule.
+- **Firewall.** Open these to your LAN only, not to everyone:
+  - Manager: 8080/tcp, or your `[server] port`.
+  - Worker: 8081/tcp, the worker page.
+  - Worker that looks for managers by their broadcast: also 8082/udp. That is when the setup page lists managers, or when it enrolls at start from `SETHLANS_WORKER_ENROLLMENT_KEY` while `SETHLANS_MANAGER_HOST` or `SETHLANS_MANAGER_PORT` is not set. A worker set up unattended with `manager_url` does not need it.
+
+  With ufw: `sudo ufw allow from <LAN subnet> to any port 8080 proto tcp` (the same for `8081 proto tcp` and `8082 proto udp`). With firewalld, add the ports to a zone that holds only your LAN, not the default zone: `sudo firewall-cmd --permanent --zone=<LAN zone> --add-port=8080/tcp`, then `sudo firewall-cmd --reload`.
 
 ##### macOS
 
@@ -428,12 +453,18 @@ Add `--setup-only` to stop after setup, and `--setup-result <file>` for the resu
 
 Sethlans's settings and data are kept by default. Removing them is a separate choice, and removes only Sethlans's own files of **one account**: the account it runs as.
 
-- **Windows:** in the uninstaller, tick "Also remove the Sethlans settings and data of `<account>`" (unticked by default). Silent: `"C:\Program Files\Sethlans\uninstall.exe" /S /REMOVE_DATA=1`. The uninstaller also removes the start-at-login `Run` value of the account and of every other loaded user, when it points into the install folder; an upgrade keeps it. Run like that, the uninstaller copies itself to `%TEMP%` and returns at once, so a script can neither wait for it nor read its exit code. To wait, copy `uninstall.exe` out of the install folder to a folder only you can write, such as your own `%TEMP%` (the copy runs elevated), and run the copy with `/S /REMOVE_DATA=1 _?=C:\Program Files\Sethlans` (`_?=` last and unquoted).
+- **Windows:** in the uninstaller, tick "Also remove the Sethlans settings and data of `<account>`" (unticked by default). Silent: `"C:\Program Files\Sethlans\uninstall.exe" /S /REMOVE_DATA=1`. The uninstaller also removes the start-at-login `Run` value of the account and of every other loaded user, when it points into the install folder; an upgrade keeps it. Run like that, the uninstaller returns at once, so a script cannot wait for it or read its exit code. To wait, first copy `uninstall.exe` to a folder only you can write, such as your own `%TEMP%` (the copy runs elevated). Then run the copy with `/S /REMOVE_DATA=1 _?=C:\Program Files\Sethlans`; `_?=` must come last, without quotes.
 - **Linux:** `sudo /opt/sethlans/uninstall.sh --remove-data`, for the account that ran `sudo` or `--user=<name>`. Without `--remove-data` only the program files and the account's start-at-login entry go; `--user=<name>` works without `--remove-data` too.
 - **macOS:** there is no uninstaller. Quit Sethlans from the menu bar, run `/Applications/Sethlans.app/Contents/MacOS/sethlans --remove-data` to remove your data, then delete `/Applications/Sethlans.app`. By hand instead, delete `~/Library/LaunchAgents/com.dryadandnaiad.sethlans.plist` (the start-at-login entry), `~/Library/Application Support/Sethlans` and, if you chose another data folder, its `manager/`, `worker/` and `.sethlans-data`.
 - **Any account, any OS:** the launcher's own command, run as that account with Sethlans stopped: `sethlans --remove-data` (Windows: `start /wait "" "C:\Program Files\Sethlans\bin\launcher\run_launcher.exe" --remove-data --remove-data-result <new file>`). Use it to remove another account's data before uninstalling. It is refused while Sethlans runs and as the Windows SYSTEM account.
 
-What goes: the account's start-at-login entry (the Windows `Run` value, the macOS LaunchAgent or the Linux autostart file); in the data folder, `manager/`, `worker/` and the `.sethlans-data` marker; in the settings folder, `sethlans.ini`, the locks, `setup/`, `logs/`, `manager/`, `worker/`, the tray's marker files and an earlier setup's leftovers. Each folder is then removed only if it is empty. Anything else stays, and the command lists what it removed and what it left, with the reason. A folder that is a link, is owned or changeable by another account, or shows no sign of being Sethlans's is not touched.
+What goes:
+
+- the account's start-at-login entry (the Windows `Run` value, the macOS LaunchAgent or the Linux autostart file);
+- in the data folder: `manager/`, `worker/` and the `.sethlans-data` marker;
+- in the settings folder: `sethlans.ini`, the locks, `setup/`, `logs/`, `manager/`, `worker/`, the tray's marker files and an earlier setup's leftovers.
+
+Each folder is then removed only if it is empty. Anything else stays, and the command lists what it removed and what it left, with the reason. A folder that is a link, is owned or changeable by another account, or shows no sign of being Sethlans's is not touched.
 
 `--remove-data` exits 0 when done (files that are not Sethlans's may stay), 1 when something could not be removed or was refused, and 2 when the whole run was refused. It uses `SETHLANS_SETTINGS_DIR` when set; the uninstallers clear it, so they always use the account's own settings folder. A `sethlans.ini` that `SETHLANS_SETTINGS_FILE` puts outside the settings folder is not removed.
 
@@ -446,7 +477,7 @@ See [Docker Deployment](#docker-deployment) below.
 #### Prerequisites
 
 - Python 3.14+
-- Node.js 20+ (for the Angular frontend)
+- Node.js 24+ (for the Angular frontend)
 - Git
 
 #### Setup
@@ -455,11 +486,22 @@ See [Docker Deployment](#docker-deployment) below.
 git clone https://github.com/dryad-naiad-software/sethlans_reborn.git
 cd sethlans_reborn
 
-python -m venv .venv
+python3.14 -m venv .venv   # Windows: py -3.14 -m venv .venv
 source .venv/bin/activate  # Windows: .venv\Scripts\activate
 
 pip install -r manager/requirements.txt -r worker/requirements.txt -r requirements-dev.txt
+
+# Caddy, the HTTPS front end (a pinned version, into .venv-build/caddy)
+python tools/dev_setup.py
+
+# The web app, setup page included
+cd manager/frontend
+npm ci
+npm run build
+cd ../..
 ```
+
+Both are needed: without Caddy the launcher serves no pages and a worker started directly stops; without the web app build there is no setup page and no dashboard.
 
 #### Running via the launcher (includes tray + setup page)
 
@@ -489,7 +531,7 @@ Optional configuration via `sethlans.ini` (from source: `manager/sethlans.ini`; 
 | `SETHLANS_MANAGER_PORT` | Public HTTPS port, served by Caddy | `8080` |
 | `SETHLANS_TLS_CERT_FILE` | Your own TLS certificate (`[tls] cert_file`); see [TLS certificate](#tls-certificate) | (auto-generated) |
 | `SETHLANS_TLS_KEY_FILE` | Your own TLS private key (`[tls] key_file`) | (auto-generated) |
-| `SETHLANS_SECURITY_SECRET_KEY` | Django secret key | (generated default) |
+| `SETHLANS_SECURITY_SECRET_KEY` | Django secret key | (random, made at the first start and kept) |
 
 #### TLS certificate
 
@@ -505,7 +547,7 @@ python worker/run_worker.py
 
 A worker that is not enrolled logs `not enrolled; run setup` and checks again every 60 s; it keeps running and its page stays up. Enroll it through the setup page (worker mode): the page finds managers by their broadcast or takes a manual URL, and the worker exchanges the enrollment key for an API token and pins the manager's TLS certificate. It then waits until an admin accepts it on the Workers page (see [Managing workers](#managing-workers)).
 
-For unattended / Docker deployments, set environment variables instead. With `SETHLANS_WORKER_ENROLLMENT_KEY` set, the worker enrolls at start with the manager at `SETHLANS_MANAGER_HOST` and `SETHLANS_MANAGER_PORT` (without them, with the one manager it finds by its broadcast):
+For unattended / Docker deployments, set environment variables instead. With `SETHLANS_WORKER_ENROLLMENT_KEY` set, the worker enrolls at start with the manager at `SETHLANS_MANAGER_HOST` and `SETHLANS_MANAGER_PORT` (set both; if either is missing, it uses the one manager it finds by its broadcast):
 
 | Env Var | Description |
 |---|---|
@@ -525,13 +567,13 @@ The Blender scene cache (see [Scene uploads](#scene-uploads)) has four settings,
 | `SETHLANS_SCENES_MAX_AGE_DAYS` | Days an unused scene stays cached; `0` turns this off (0 to 3,650) | `14` |
 | `SETHLANS_SCENES_STALL_SECONDS` | Seconds with no data before a scene download from the manager fails (10 to 3,600) | `120` |
 
-Worker configuration is stored in a JSON config file at the OS-appropriate per-user data directory.
+Worker settings are kept in `config.json`, in the `worker` folder of the settings folder (`%LOCALAPPDATA%\Sethlans\worker`, `~/Library/Application Support/Sethlans/worker` or `~/.local/share/sethlans/worker`; `/data` in a container). Environment variables named `SETHLANS_<SECTION>_<KEY>` override most of them. `worker/config.ini.example` describes most settings, idle detection included.
 
 ---
 
 ## Docker Deployment
 
-Docker images are available for containerized deployments (alpha builds).
+Docker images are built from the `master` branch for containerized deployments (alpha builds).
 
 ```bash
 cd deploy/docker
@@ -539,9 +581,14 @@ cp .env.example .env
 # Edit .env — set SETHLANS_SECURITY_SECRET_KEY (required) and SETHLANS_ADMIN_USERNAME
 # Put the first admin's password on one line in ./secrets/admin_password (see below),
 # and the worker page password on one line in ./secrets/worker_ui_password
+# To enroll the bundled worker, set SETHLANS_SECURITY_ENROLLMENT_KEY and
+# SETHLANS_WORKER_ENROLLMENT_KEY to the same key (see below)
 
 # Manager + CPU worker
 docker compose up -d
+
+# Manager + CPU worker with PostgreSQL (set SETHLANS_DB_PASSWORD in .env)
+docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
 
 # Manager + NVIDIA GPU worker
 docker compose -f docker-compose.yml -f docker-compose.gpu-nvidia.yml up -d
@@ -553,6 +600,15 @@ docker compose -f docker-compose.yml -f docker-compose.gpu-rocm.yml up -d
 docker compose up -d manager
 ```
 
+If the images cannot be pulled (the registry may refuse unless you sign in), build them from the checkout before you start the containers. With Python 3.12 or newer (on Windows, `python` instead of `python3`), once `.env` is filled in, from the repository root:
+
+```bash
+python3 tools/fetch_caddy.py --target-dir .tmp/caddy --multi-arch linux-amd64,linux-arm64
+cd deploy/docker && docker compose build
+```
+
+For a GPU worker, build with the same files you start it with, for example `docker compose -f docker-compose.yml -f docker-compose.gpu-nvidia.yml build`.
+
 Images are published to GitHub Container Registry:
 - `ghcr.io/dryad-naiad-software/sethlans-manager`
 - `ghcr.io/dryad-naiad-software/sethlans-worker-cpu`
@@ -561,27 +617,27 @@ Images are published to GitHub Container Registry:
 
 All containers run as non-root (uid 1000). Manager and CPU worker images support `linux/amd64` and `linux/arm64`.
 
-The compose file bind-mounts `deploy/docker/data/` and `deploy/docker/config/`. On a Linux host Docker creates missing host folders owned by root, which uid 1000 cannot write; the manager then exits with code 3 and says so. Give the folders to uid 1000 once, from `deploy/docker`:
+The compose file bind-mounts `deploy/docker/data/` and `deploy/docker/config/`. On a Linux host Docker creates missing host folders owned by root, which uid 1000 cannot write; the manager then exits with code 3 and says so. Give the folders to uid 1000 once, best before the first start, from `deploy/docker`:
 
 ```bash
-mkdir -p ./data/manager ./config/manager && sudo chown -R 1000:1000 ./data ./config && sudo chmod 700 ./data/manager
+mkdir -p ./data/manager ./data/worker ./config/manager ./config/worker && sudo chown -R 1000:1000 ./data ./config && sudo chmod 700 ./data/manager
 ```
 
 Whichever host user has uid 1000 then has full access to the manager's state, including its database and TLS private key.
 
-The manager keeps its state (database, media, the optional `sethlans.ini`, TLS certificate, downloaded FFmpeg, logs) in its `/data` volume, so recreating the container (for example on an image upgrade) keeps it, including the certificate fingerprint workers have pinned. If you set `SETHLANS_MANAGER_PORT`, the manager serves and health-checks on that port inside the container; publish the same port.
+The manager keeps its state (database, media, the optional `sethlans.ini`, TLS certificate, downloaded FFmpeg, logs) in its `/data` volume, so recreating the container (for example on an image upgrade) keeps it, including the certificate fingerprint workers have pinned. For another port, add `SETHLANS_MANAGER_PORT=<port>` to the manager's `environment:` in `docker-compose.yml`, publish the same port under `ports:`, and set `SETHLANS_MANAGER_PORT=<port>` in `.env` for the bundled worker. The manager then serves and health-checks on that port inside the container.
 
 The containers never enter setup mode. They are normally configured by their environment; the manager's `/data/sethlans.ini` is optional.
 
-The manager needs an admin account. With none, it exits with code 12 and logs `there is no admin account`. On the first start it makes one from `SETHLANS_ADMIN_USERNAME` (optional `SETHLANS_ADMIN_EMAIL`) and the password in the file named by `SETHLANS_ADMIN_PASSWORD_FILE`. The compose file passes that file as the Docker secret `sethlans_admin_password`, from `deploy/docker/secrets/admin_password`. The password must pass the manager's password rules (at least 8 characters, not common, not all digits, not like the username); if it does not, the manager exits with code 11 and says why. The manager runs as uid 1000 and must be able to read the file:
+The manager needs an admin account. With none, it exits with code 12 and logs `there is no admin account`. On the first start it makes one from `SETHLANS_ADMIN_USERNAME` (optional `SETHLANS_ADMIN_EMAIL`) and the password in the file named by `SETHLANS_ADMIN_PASSWORD_FILE`. The compose file passes that file as the Docker secret `sethlans_admin_password`, from `deploy/docker/secrets/admin_password`. The password must pass the manager's password rules (at least 8 characters, not common, not all digits, not like the username); if it does not, the manager exits with code 11 and says why. The worker page password has the same rules, checked against the worker's host name; the worker stops with exit code 5 if it cannot use it. Both containers run as uid 1000 and must be able to read their file:
 
 ```bash
 mkdir -p ./secrets && chmod 700 ./secrets
-# write the password on one line into ./secrets/admin_password, then:
-chmod 600 ./secrets/admin_password && sudo chown -R 1000:1000 ./secrets
+# write each password on one line into ./secrets/admin_password and ./secrets/worker_ui_password, then:
+chmod 600 ./secrets/admin_password ./secrets/worker_ui_password && sudo chown -R 1000:1000 ./secrets
 ```
 
-Once an admin exists, these values are ignored. You can then empty the file, but it must still exist. Instead of the variables, you can create the admin after the manager has exited with code 12:
+Once an admin exists, the admin values are ignored. You can then empty the admin password file, but it must still exist. Instead of the variables, you can create the admin after the manager has exited with code 12:
 
 ```bash
 docker compose run --rm --entrypoint "" manager python manage.py createsuperuser
@@ -628,7 +684,7 @@ Unreal Engine settings are not documented here yet.
 | Cycles Feature Set | The scene's own (default), Supported, Experimental |
 | GPU Backends | OptiX, CUDA, HIP, Metal, oneAPI |
 | Tiling Grids | None, 2x2, 3x3, 4x4, 5x5 |
-| Blender Versions | Managed via database registry (defaults to latest LTS) |
+| Blender Versions | Chosen by an admin on the Settings page (a new manager starts with 4.5 LTS) |
 | Render Settings | JSON overrides for any `bpy` property path (samples, resolution, etc.) |
 | Output Formats | PNG, JPEG, TIFF, BMP, OpenEXR, OpenEXR MultiLayer, HDR, Targa |
 | Video Assembly | MP4 (H.264, H.265), WebM (VP9), MOV (ProRes), via FFmpeg |
@@ -664,11 +720,7 @@ A worker asks the manager first and checks the build's SHA-256. While the manage
 
 ## Development & Testing
 
-### Install Dev Dependencies
-
-```bash
-pip install -r manager/requirements.txt -r worker/requirements.txt -r requirements-dev.txt
-```
+Set up the checkout as in [From Source](#option-c-from-source-development). `tools/README.md` describes the development scripts.
 
 ### Running Tests
 
@@ -683,7 +735,9 @@ pytest tests/integration
 pytest tests/e2e
 ```
 
-Frontend tests (Angular / Karma):
+The browser tests under `tests/integration/frontend/` need the built web app and Chromium (`python -m playwright install chromium`).
+
+Frontend tests (Angular / Karma, in Chrome):
 
 ```bash
 cd manager/frontend
@@ -696,18 +750,26 @@ Self-hosted CI (the self-hosted Linux GPU runner and the self-hosted Apple Silic
 ### Linting
 
 ```bash
-flake8 --max-line-length 127 --max-complexity 10
+flake8 . --max-line-length 127 --max-complexity 10 --exclude=.venv,.venv-build,node_modules,migrations,temp,.tmp,build,dist
 ```
 
 ### Building Native Installers
 
-PyInstaller specs and per-platform packaging scripts live under `packaging/`:
+PyInstaller specs and per-platform packaging files live under `packaging/`. Build each installer on its own system, with Python 3.14, Node.js 24+ and Git. You also need NSIS 3.11+ on Windows, the Xcode Command Line Tools on macOS, or `makeself` on Linux; each script lists its requirements at the top. Once, from the repository root (on Windows, in Git Bash, with `.venv-build/Scripts/` instead of `.venv-build/bin/`):
 
 ```bash
-# Windows
-bash tools/build_windows_installer.sh
+python3.14 -m venv .venv-build   # Windows: py -3.14 -m venv .venv-build
+.venv-build/bin/pip install -r manager/requirements.txt -r worker/requirements.txt -r requirements-build.txt
+.venv-build/bin/python tools/dev_setup.py   # Caddy
+(cd manager/frontend && npm ci)
+```
 
-# macOS / Linux: see packaging/macos/ and packaging/linux/
+Then run the script for your system:
+
+```bash
+bash tools/build_windows_installer.sh   # packaging/windows/sethlans-<version>-windows-x64.exe
+bash tools/build_macos_installer.sh     # dist/sethlans-<version>-macos-arm64.dmg
+bash tools/build_linux_installer.sh     # dist/sethlans-<version>-linux-x64.run
 ```
 
 ---
@@ -737,7 +799,7 @@ manager/                                 Django manager (server)
     signals.py                           Post-save handlers (assembly, thumbnails, manifests)
     constants.py                         Enums: RenderEngine, RenderDevice, TilingConfiguration, etc.
     image_assembler.py                   Tile assembly logic (Pillow)
-  frontend/                              Angular 21 SPA (Material UI)
+  frontend/                              Angular 21 SPA (Angular Material)
   run_manager.py                         Manager entry point (Waitress, fronted by Caddy)
   requirements.txt                       Manager runtime deps
 worker/                                  Worker agent (client)
@@ -764,6 +826,8 @@ shared/                                  Shared modules across launcher/manager/
 packaging/                               Native installer specs + per-platform scripts
   pyinstaller/                           PyInstaller .spec files (launcher, manager, worker, tray helper)
   windows/, macos/, linux/               Per-platform build / installer helpers
+blender_addon/                           The Blender add-on's source
+unreal_plugin/                           The Unreal editor plugin's source and the list of its pinned builds
 deploy/                                  Docker deployment
   docker/                                Dockerfiles, compose files, .env.example
 tests/                                   All tests (three-tier pipeline)

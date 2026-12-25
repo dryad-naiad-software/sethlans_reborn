@@ -53,7 +53,7 @@
 #         * All of worker/requirements.txt
 #         * requirements-build.txt  (pyinstaller, pyinstaller-hooks-contrib,
 #                                    PySide6-Essentials)
-#     - Node.js 20+ with npm on PATH (for Angular build)
+#     - Node.js 24+ with npm on PATH (for Angular build)
 #     - System libs needed by PySide6 at runtime:
 #         libxkbcommon0, libegl1, libopengl0, libfontconfig1,
 #         plus xcb platform plugin deps
@@ -62,7 +62,8 @@
 #
 # BOOTSTRAP (one-time, Debian/Ubuntu example)
 #     sudo apt update
-#     sudo apt install -y python3.14 python3.14-venv nodejs npm \
+#     # Node.js 24+: from nodejs.org or NodeSource (the distribution's package can be older)
+#     sudo apt install -y python3.14 python3.14-venv \
 #         libxkbcommon0 libegl1 libopengl0 libfontconfig1 makeself
 #     python3.14 -m venv .venv-build
 #     .venv-build/bin/pip install -r manager/requirements.txt \
@@ -142,7 +143,7 @@ if [ ! -f "$RUN_SCRIPT" ]; then
   exit 1
 fi
 if ! command -v npm >/dev/null 2>&1; then
-  echo "ERROR: npm not on PATH (Node.js 20+ required)"
+  echo "ERROR: npm not on PATH (Node.js 24+ required)"
   exit 1
 fi
 if ! command -v makeself >/dev/null 2>&1; then
