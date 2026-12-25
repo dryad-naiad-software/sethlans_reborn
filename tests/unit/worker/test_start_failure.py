@@ -92,6 +92,7 @@ def test_caddy_failure_prints_its_reason_and_exits_1(mocker, capsys):
     sweep = mocker.patch('sethlans_worker_agent.blender_install.sweep_staging')  # never the real Blender folder
     mocker.patch('sethlans_worker_agent.job_output_sweep.sweep_output_dir')  # never the real output folder
     mocker.patch.object(agent, '_graceful_shutdown')
+    mocker.patch.object(agent_shutdown, 'request_shutdown')  # never the event the other tests share
     supervisor = mocker.Mock()
     supervisor.error_event.is_set.return_value = True
     mocker.patch.object(agent_shutdown, '_caddy_supervisor', supervisor)

@@ -43,10 +43,17 @@ def _front_end_failed():
 
 
 def _exit_for_front_end():
-    """End the worker because its front end failed: reason, orderly shutdown, exit 1 (a launcher restarts it)."""
+    """End the worker because its front end failed: reason, orderly shutdown, exit 1 (a launcher restarts it).
+
+    The shutdown is requested first, so running jobs stop and hand themselves back as in any other stop (#700).
+    """
     logger.critical("Caddy supervision failed — worker exiting")
     start_failure.report("The worker's HTTPS front end (Caddy) stopped.")
-    _graceful_shutdown()
+    agent_shutdown.request_shutdown()
+    try:
+        _graceful_shutdown()
+    except Exception:  # noqa: BLE001 - the main loop would take it, see the shutdown and end with 0 ("asked to stop")
+        logger.exception("The shutdown after the front end's failure was not complete.")
     sys.exit(1)
 
 

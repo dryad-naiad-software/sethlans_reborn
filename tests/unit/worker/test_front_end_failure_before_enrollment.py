@@ -14,6 +14,7 @@ import pytest
 
 from sethlans_worker_agent import agent, agent_caddy, agent_shutdown, config_store, enrollment_start, tls_setup
 from sethlans_worker_agent import ui_password_env, worker_pause
+from sethlans_worker_agent.config_store import get as read_store
 from sethlans_worker_agent.setup_cli import enroll
 from shared import polled_wait
 
@@ -53,6 +54,7 @@ def world(mocker, monkeypatch):
     w = World()
     monkeypatch.setattr(polled_wait, 'time', SimpleNamespace(monotonic=lambda: w.now))
     monkeypatch.setattr(agent, '_shutdown_event', w)
+    monkeypatch.setattr(agent_shutdown, '_shutdown_event', w)
     monkeypatch.setattr(agent_shutdown, '_caddy_supervisor', None)
     monkeypatch.setattr(enrollment_start, '_key', None)
     monkeypatch.delenv(enrollment_start.ENV_NAME, raising=False)
@@ -90,6 +92,23 @@ def test_a_front_end_that_fails_during_the_wait_ends_the_worker(world, second):
     world.supervisor.stop.assert_called_once_with()
     world.stop_server.assert_called_once_with()
     assert world.now - second <= 2.0
+
+
+def test_a_token_saved_in_the_same_moment_is_left_in_place(world):
+    """#698: the worker still ends with exit 1; the token stays saved, so the restarted worker is enrolled."""
+    world.token.side_effect = read_store
+
+    def fail_and_save():
+        world.error_event.set()
+        config_store.set_many([('manager.api_token', 'token')])
+    world.plan.append((10.0, fail_and_save))
+
+    with pytest.raises(SystemExit) as caught:
+        agent.main([])
+
+    assert caught.value.code == 1
+    world.report.assert_called_once_with(REASON)
+    assert read_store('manager.api_token') == 'token'
 
 
 @pytest.mark.parametrize('caddy_ends_too', [False, True], ids=['quit', 'quit-that-ends-caddy'])
