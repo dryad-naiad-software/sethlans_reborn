@@ -28,7 +28,10 @@ Runs **after** exit confirmation and the FR-PA-16 integrity check:
 * local conflict -> ``release/`` with its reason; share failure ->
   ``release/`` with ``share_unavailable`` and ``mark_unreachable``;
 * ``canceled`` -> ``CANCELED``; ``shutdown`` -> ``release/`` with
-  ``shutdown``; ``reassigned`` -> nothing reported;
+  ``shutdown``, which the manager does not count as a failed try (#695),
+  unless the job's own card stop is set too: then with
+  ``worker_hardware_changed``, which counts, so a job that breaks its card
+  is not handed back for ever; ``reassigned`` -> nothing reported;
 * ``worker_hardware_changed`` (the card the job renders on was lost,
   changed or held, C-24 m) -> ``release/`` with ``worker_hardware_changed``
   (accepted by the manager from the same change on).
@@ -90,9 +93,10 @@ def result(*, success=False, canceled=False, stdout='', error='', released=False
 class Delivery:
 
     def __init__(self, params, deps: DeliveryDeps, summary, after_report: Optional[Callable[[], None]],
-                 cause: Optional[Callable[[], str]] = None):
+                 cause: Optional[Callable[[], str]] = None, card_stopped: Optional[Callable[[], bool]] = None):
         self.params, self.deps, self.summary, self.after = params, deps, summary, after_report
         self.cause = cause or (lambda: '')  # JobRun.cause: a piece's uploads stop on shutdown or cancel
+        self.card_stopped = card_stopped or (lambda: False)  # JobRun.card_stopped: read when a shutdown is reported
 
     def _text(self) -> str:
         return self.summary.text()
@@ -121,9 +125,9 @@ class Delivery:
         if kind == 'cancel':
             if outcome.reason == 'canceled':
                 return result(canceled=True, stdout=self._text(), after_report=self.after)
-            if outcome.reason == 'shutdown':
+            if outcome.reason == 'shutdown' and not self.card_stopped():
                 return self.released('shutdown')
-            if outcome.reason == WORKER_HARDWARE_CHANGED:
+            if outcome.reason in ('shutdown', WORKER_HARDWARE_CHANGED):
                 return self.released(WORKER_HARDWARE_CHANGED, HARDWARE_MESSAGE)
             logger.warning("Unreal job %s was reassigned; nothing is reported.", self.params.job_id)
             return result(released=True, stdout=self._text(), after_report=self.after)

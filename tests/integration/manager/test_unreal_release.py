@@ -3,18 +3,21 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: ``POST /api/jobs/{id}/release/`` (Unreal foundation
-FR-RT-11, FR-RT-13, FR-T-3, AC-22).
+FR-RT-11, FR-RT-13, FR-T-3, AC-22; ``shutdown`` is uncounted, #695).
 """
 
 import json
 
 import pytest
 from django.test import Client
+from django.utils import timezone
 
 from workers.models import Job, JobStatus
 from workers.views.job_release_actions import RELEASE_REASONS
 
 from .unreal_helpers import unreal_asset
+
+COUNTED_REASONS = ('dispatch_failed', 'share_unavailable', 'local_conflict', 'worker_hardware_changed')
 
 pytestmark = pytest.mark.usefixtures('holds_first_claim')
 
@@ -25,6 +28,10 @@ def _rendering(asset, worker, name='ReleaseJob'):
     return job
 
 
+def _claim_again(job, worker):
+    Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker, claim_generation=1)
+
+
 def _release(client, job_pk, reason='shutdown'):
     return client.post(f'/api/jobs/{job_pk}/release/', {'reason': reason}, format='json')
 
@@ -32,10 +39,11 @@ def _release(client, job_pk, reason='shutdown'):
 @pytest.mark.django_db
 class TestRelease:
 
-    @pytest.mark.parametrize('reason', [
-        'shutdown', 'dispatch_failed', 'share_unavailable', 'local_conflict',
-        'worker_hardware_changed',
-    ])
+    def test_every_reason_is_covered_here(self):
+        """#695: a new release reason must be sorted into counted or uncounted."""
+        assert sorted(RELEASE_REASONS) == sorted(('shutdown', *COUNTED_REASONS))
+
+    @pytest.mark.parametrize('reason', COUNTED_REASONS)
     def test_assigned_worker_requeues(self, worker_with_token, reason):
         worker, client = worker_with_token
         job = _rendering(unreal_asset(), worker)
@@ -45,29 +53,47 @@ class TestRelease:
         assert (job.status, job.assigned_worker_id, job.started_at) == (JobStatus.QUEUED, None, None)
         assert job.error_message == f"Auto-requeued: worker released Unreal job ({reason})"
 
-    def test_fourth_release_is_error(self, worker_with_token):
+    @pytest.mark.parametrize('reason', COUNTED_REASONS)
+    def test_fourth_counted_release_is_error(self, worker_with_token, reason):
+        """Only a normal stop is uncounted (#695); a lost card counts as in the Blender hand-back (#247)."""
         worker, client = worker_with_token
         job = _rendering(unreal_asset(), worker)
         for count in (1, 2, 3):
-            assert _release(client, job.pk).data == {'status': 'QUEUED', 'auto_requeue_count': count}
-            Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker, claim_generation=1)
-        resp = _release(client, job.pk)
+            assert _release(client, job.pk, reason).data == {'status': 'QUEUED', 'auto_requeue_count': count}
+            _claim_again(job, worker)
+        resp = _release(client, job.pk, reason)
         assert resp.data == {'status': 'ERROR', 'auto_requeue_count': 4}
         job.refresh_from_db()
-        assert (job.status, job.error_message) == (JobStatus.ERROR, "Max auto-requeue attempts exceeded (3)")
+        assert (job.status, job.error_message, job.yield_requeue_count) == (
+            JobStatus.ERROR, "Max auto-requeue attempts exceeded (3)", 0)
 
-    def test_hardware_changed_counts_toward_the_limit(self, worker_with_token):
-        """A lost or changed card is counted like the yield-requeue hand-back (#247)."""
+    @pytest.mark.parametrize('failed_tries', [0, 3], ids=['fresh', 'at the limit'])
+    def test_normal_stops_never_fail_the_job(self, worker_with_token, failed_tries):
+        """#695: the worker was quit, signed out or restarted; no number of these is a failed try."""
         worker, client = worker_with_token
         job = _rendering(unreal_asset(), worker)
-        for count in (1, 2, 3):
-            resp = _release(client, job.pk, 'worker_hardware_changed')
-            assert resp.data == {'status': 'QUEUED', 'auto_requeue_count': count}
-            Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker, claim_generation=1)
-        resp = _release(client, job.pk, 'worker_hardware_changed')
-        assert resp.data == {'status': 'ERROR', 'auto_requeue_count': 4}
+        Job.objects.filter(pk=job.pk).update(auto_requeue_count=failed_tries)
+        for stops in range(1, 6):
+            Job.objects.filter(pk=job.pk).update(started_at=timezone.now())
+            resp = _release(client, job.pk)
+            assert (resp.status_code, resp.data) == (200, {'status': 'QUEUED', 'auto_requeue_count': failed_tries})
+            job.refresh_from_db()
+            assert (job.status, job.assigned_worker_id, job.started_at) == (JobStatus.QUEUED, None, None)
+            assert (job.auto_requeue_count, job.yield_requeue_count) == (failed_tries, stops)
+            assert job.error_message == 'Interrupted: worker_shutdown'
+            _claim_again(job, worker)
+
+    def test_a_normal_stop_clears_completed_at(self, worker_with_token):
+        """#695: a queued job has no end time, also when the worker had set one."""
+        worker, client = worker_with_token
+        job = _rendering(unreal_asset(), worker)
+        resp = client.patch(f'/api/jobs/{job.pk}/', {'completed_at': timezone.now().isoformat()}, format='json')
+        assert resp.status_code == 200, resp.data
         job.refresh_from_db()
-        assert (job.status, job.yield_requeue_count) == (JobStatus.ERROR, 0)
+        assert job.completed_at is not None
+        assert _release(client, job.pk).status_code == 200
+        job.refresh_from_db()
+        assert (job.status, job.completed_at) == (JobStatus.QUEUED, None)
 
     def test_repeat_after_success_is_409(self, worker_with_token):
         worker, client = worker_with_token

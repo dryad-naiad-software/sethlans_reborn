@@ -100,10 +100,11 @@ def requeue_uncounted(job, message, extra_fields=()):
 
     The caller holds the row lock inside its own ``transaction.atomic()``
     and has re-checked the job.  Neither ``auto_requeue_count`` nor
-    ``yield_requeue_count`` is raised here: the yield path raises its own
-    counter before calling and names it in *extra_fields*; a Disable or
-    Remove (worker management WM-ADM-3) raises none.  ``last_output`` is kept; the
-    output file and thumbnail are cleared and deleted on commit (#252).
+    ``yield_requeue_count`` is raised here: the yield path and a release for
+    a worker's normal stop (#695) raise the second one before calling and
+    name it in *extra_fields*; a Disable or Remove (worker management
+    WM-ADM-3) raises none.  ``last_output`` is kept; the output file and
+    thumbnail are cleared and deleted on commit (#252).
 
     Returns:
         ``JobStatus.QUEUED``.
