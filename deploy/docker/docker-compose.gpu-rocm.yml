@@ -3,7 +3,7 @@
 
 services:
   worker:
-    image: ghcr.io/dryad-naiad-software/sethlans-worker-rocm:latest
+    image: ghcr.io/dryad-naiad-software/sethlans-worker-rocm:${SETHLANS_IMAGE_TAG:-edge}
     build:
       context: ../../
       dockerfile: deploy/docker/worker-rocm/Dockerfile

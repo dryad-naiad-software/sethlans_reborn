@@ -615,6 +615,8 @@ Images are published to GitHub Container Registry:
 - `ghcr.io/dryad-naiad-software/sethlans-worker-nvidia`
 - `ghcr.io/dryad-naiad-software/sethlans-worker-rocm`
 
+The compose files use the tag `edge`, the newest build of the master branch. To update, run `docker compose pull` and then the `up -d` command again, both with the same `-f` files you started with. To stay on one build, set `SETHLANS_IMAGE_TAG` in `.env` to its tag, for example `sha-1a2b3c4` (`sha-` and the first seven characters of the commit on master).
+
 All containers run as non-root (uid 1000). Manager and CPU worker images support `linux/amd64` and `linux/arm64`.
 
 The compose file bind-mounts `deploy/docker/data/` and `deploy/docker/config/`. On a Linux host Docker creates missing host folders owned by root, which uid 1000 cannot write; the manager then exits with code 3 and says so. Give the folders to uid 1000 once, best before the first start, from `deploy/docker`:
