@@ -15,7 +15,7 @@ import sys
 
 from sethlans_worker_agent import runtime_state  # noqa: F401  # bind boot_id at agent-module import time (FR-RT-5)
 from sethlans_worker_agent.agent_logging import configure_logging
-from sethlans_worker_agent import start_failure
+from sethlans_worker_agent import agent_caddy, config, start_failure
 from sethlans_worker_agent import stop_watch
 from sethlans_worker_agent.web_ui import port_check, start_server
 from shared import launcher_watch
@@ -37,6 +37,19 @@ def _parse_args(argv=None):
     return parser.parse_args(argv)
 
 
+def _front_end_failed():
+    """Whether the page's HTTPS front end (Caddy) has failed for good."""
+    return agent_caddy.check_caddy_error(agent_shutdown._caddy_supervisor)
+
+
+def _exit_for_front_end():
+    """End the worker because its front end failed: reason, orderly shutdown, exit 1 (a launcher restarts it)."""
+    logger.critical("Caddy supervision failed — worker exiting")
+    start_failure.report("The worker's HTTPS front end (Caddy) stopped.")
+    _graceful_shutdown()
+    sys.exit(1)
+
+
 def _run_setup_phase():
     """Handle TLS, web server and Caddy start, then enrollment.
 
@@ -44,7 +57,8 @@ def _run_setup_phase():
     proceed, or ``False`` if shutdown was requested first. Exits 4 when
     enrollment with ``SETHLANS_WORKER_ENROLLMENT_KEY`` failed every try.
     Without a token or a key the worker waits for setup (FR-WK-7).
-    Exits 1 when another program uses the page's loopback port.
+    Exits 1 when another program uses the page's loopback port, or when
+    the page's front end fails for good during that wait (#698).
     """
     # Before anything of the page: a port another program holds is a start failure (#610).
     if not port_check.check_or_exit(_shutdown_event):
@@ -64,17 +78,19 @@ def _run_setup_phase():
     # in front. Caddy crash-loops harmlessly if Waitress is not yet
     # accepting, but starting Waitress first removes the race.
     start_server(cert_path, key_path)
-    from sethlans_worker_agent.agent_caddy import build_caddy_supervisor
-    supervisor = build_caddy_supervisor(cert_path, key_path)
+    supervisor = agent_caddy.build_caddy_supervisor(cert_path, key_path)
     supervisor.start()
     agent_shutdown.set_caddy_supervisor(supervisor)
 
     # Enrollment (setup-rebuild FR-WK-6, FR-WK-7): a saved token, the
     # SETHLANS_WORKER_ENROLLMENT_KEY path (taken in main), or wait for setup.
     from sethlans_worker_agent import enrollment_start
-    code = enrollment_start.wait_until_enrolled(_shutdown_event)
+    # With the page disabled its front end does not matter to the wait; the main loop looks at it as ever.
+    code = enrollment_start.wait_until_enrolled(_shutdown_event, _front_end_failed if config.UI_ENABLED else None)
     if code == enrollment_start.SHUTDOWN:
         return False
+    if code == enrollment_start.FRONT_END_FAILED:
+        _exit_for_front_end()
     if code != enrollment_start.ENROLLED:
         start_failure.report("The worker could not enroll with the manager.")
         sys.exit(code)
@@ -142,15 +158,8 @@ def main(argv=None):
 
     while not _shutdown_event.is_set():
         try:
-            if agent_shutdown._caddy_supervisor is not None and (
-                agent_shutdown._caddy_supervisor.error_event.is_set()
-            ):
-                logger.critical(
-                    "Caddy supervision failed — worker exiting"
-                )
-                start_failure.report("The worker's HTTPS front end (Caddy) stopped.")
-                _graceful_shutdown()
-                sys.exit(1)
+            if _front_end_failed():
+                _exit_for_front_end()
             _prune_finished_threads()
             if not worker_id:
                 worker_id = _try_register_worker()

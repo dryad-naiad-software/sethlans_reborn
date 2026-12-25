@@ -10,8 +10,8 @@ from the environment, before any thread or child process starts: it removes
 module (empty or blank counts as unset), so Caddy, Blender and Unreal never
 inherit it. Nothing reads the variable after that.
 
-``wait_until_enrolled(shutdown_event)`` runs on the main thread after the
-worker page is up and before the main loop:
+``wait_until_enrolled(shutdown_event, front_end_failed)`` runs on the main
+thread after the worker page is up and before the main loop:
 
 - A saved API token: ``config`` is reloaded so the saved values are live;
   the worker is enrolled once ``config.API_TOKEN`` holds the token. When the
@@ -34,6 +34,12 @@ worker page is up and before the main loop:
   retried: the admin has to use Force re-enroll or Remove first.
 - No token and no key: log "not enrolled; run setup" and look again every
   60 s; the worker keeps running (its page stays reachable) instead of exiting.
+- When the page's HTTPS front end has failed for good (``front_end_failed``),
+  a 60 s wait ends within a moment with ``FRONT_END_FAILED``: the page cannot
+  be reached, so the worker ends with a reason instead of waiting on without
+  one (#698). The tries with a key do not look at it: they need no page and
+  end by themselves, and stopping between an answer and its save would lose
+  the issued token. The main loop looks right after.
 
 Enrollment sends its request through its own unpinned session; the first
 ``tls_adapter.get_session()`` after it pins to the saved fingerprint (#306).
@@ -41,10 +47,12 @@ The key and the token are never logged.
 """
 import importlib
 import logging
+import math
 import os
 import socket
-from typing import MutableMapping, Optional, Tuple
+from typing import Callable, MutableMapping, Optional, Tuple
 
+from shared import polled_wait
 from shared.hostnames import clean_hostname
 from shared.worker_identity import request_from
 from sethlans_worker_agent import api_auth, config, config_store, enrollment_client, manager_state
@@ -63,6 +71,7 @@ BACKOFF_SECONDS = (0, 1, 3, 9, 27)
 ENROLLED = 0
 ENROLL_FAILED = 4  # worker exit codes: 5 is ui_password_env.UI_PASSWORD_FAILED
 SHUTDOWN = -1
+FRONT_END_FAILED = -2  # no exit code: agent.main ends the worker as its main loop does
 
 _key: Optional[str] = None  # taken from the environment by take_key; used on the main thread only
 
@@ -224,8 +233,18 @@ def _enroll_from_env(key: str, shutdown_event) -> int:
     return ENROLL_FAILED
 
 
-def wait_until_enrolled(shutdown_event) -> int:
-    """``ENROLLED``, ``ENROLL_FAILED`` (key given, every try failed) or ``SHUTDOWN``."""
+def _wait_for_next_look(shutdown_event, front_end_failed: Optional[Callable[[], bool]]) -> None:
+    """Wait ``RETRY_SECONDS``; a shutdown ends it at once, a failed front end at the next poll (#698)."""
+    def not_after(deadline: float) -> float:
+        return -math.inf if front_end_failed() else deadline
+    polled_wait.wait_polled(shutdown_event.wait, RETRY_SECONDS, not_after if front_end_failed else None)
+
+
+def wait_until_enrolled(shutdown_event, front_end_failed: Optional[Callable[[], bool]] = None) -> int:
+    """``ENROLLED``, ``ENROLL_FAILED`` (key given, every try failed), ``SHUTDOWN`` or ``FRONT_END_FAILED``.
+
+    ``front_end_failed`` says whether the page's front end has failed for good; ``None`` when there is no page.
+    """
     global _key
     if not _env_name_ok():
         return ENROLL_FAILED
@@ -248,5 +267,8 @@ def wait_until_enrolled(shutdown_event) -> int:
             manager_state.set_state(manager_state.NOT_ENROLLED)  # WM-PA-4
             logger.warning("Worker %s: no manager token is saved and %s is not set. Checking again in %d s.",
                            NOT_ENROLLED_TEXT, ENV_KEY, RETRY_SECONDS)
-        shutdown_event.wait(RETRY_SECONDS)
+        _wait_for_next_look(shutdown_event, front_end_failed)
+        # A shutdown goes first: Caddy may end because the worker is being stopped.
+        if front_end_failed and front_end_failed() and not shutdown_event.is_set():
+            return FRONT_END_FAILED
     return SHUTDOWN
