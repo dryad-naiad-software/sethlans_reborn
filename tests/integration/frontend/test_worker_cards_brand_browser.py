@@ -36,14 +36,14 @@ def _note(brand):
 
 
 @pytest.fixture
-def settings_ui(monkeypatch, mocker, tmp_path):
-    with ui.served_worker_ui(monkeypatch, mocker, tmp_path) as served:
+def settings_ui(page, monkeypatch, mocker, tmp_path):
+    with ui.served_worker_ui(page, monkeypatch, mocker, tmp_path) as served:
         yield served
 
 
 @pytest.fixture
-def settings_ui_unknown(monkeypatch, mocker, tmp_path):
-    with ui.served_worker_ui(monkeypatch, mocker, tmp_path, cards=CARDS_WITH_UNKNOWN) as served:
+def settings_ui_unknown(page, monkeypatch, mocker, tmp_path):
+    with ui.served_worker_ui(page, monkeypatch, mocker, tmp_path, cards=CARDS_WITH_UNKNOWN) as served:
         yield served
 
 

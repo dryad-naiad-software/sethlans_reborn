@@ -123,9 +123,29 @@ def _reset():
     pages.unbind_shutdown_event()
 
 
+def _end_page(page):
+    """End ``page``: first its route handlers, then its whole browser context.
+
+    An error a route handler raised during the test is reported here, on that test, and the context
+    is closed all the same. After ``unroute_all`` Playwright drops the errors of handlers still at
+    work; it does not wait for them, because a request a test holds on purpose never ends. Closing
+    the context (not only the page) lets pytest-playwright take its trace and screenshot first.
+    """
+    try:
+        page.unroute_all(behavior='ignoreErrors')
+    finally:
+        page.context.close()
+
+
 @contextlib.contextmanager
-def served_worker_ui(monkeypatch, mocker, tmp_path, cards=CARDS):
-    """Serve the real worker web UI on a loopback port; yields ``(base_url, data_dir)``."""
+def served_worker_ui(page, monkeypatch, mocker, tmp_path, cards=CARDS):
+    """Serve the real worker web UI on a loopback port; yields ``(base_url, data_dir)``.
+
+    ``page`` is the page that will open it, ended here before the server stops (issue #714): the
+    worker page asks for its status every few seconds, and a route handler that passes a request on
+    to a stopped server raises. Playwright reports that at the next call, which can be the one that
+    closes the context; the page then stays open and fails the tests after it.
+    """
     _isolate(monkeypatch)
     data_dir = pages.install(monkeypatch, tmp_path)
     os_cards = _os_cards(cards)
@@ -140,7 +160,10 @@ def served_worker_ui(monkeypatch, mocker, tmp_path, cards=CARDS):
             _wait_for_bind(port, '/api/health/', expect_status_in={200})
             yield f'http://127.0.0.1:{port}', data_dir
         finally:
-            server.stop_server()
+            try:
+                _end_page(page)
+            finally:
+                server.stop_server()
     finally:
         _reset()
 

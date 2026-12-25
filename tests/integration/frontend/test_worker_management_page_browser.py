@@ -22,8 +22,8 @@ NAME_RULE = "A worker name has 1 to 63 characters"
 
 
 @pytest.fixture
-def worker_ui(monkeypatch, mocker, tmp_path):
-    with ui.served_worker_ui(monkeypatch, mocker, tmp_path) as served:
+def worker_ui(page, monkeypatch, mocker, tmp_path):
+    with ui.served_worker_ui(page, monkeypatch, mocker, tmp_path) as served:
         yield served
 
 
