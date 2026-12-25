@@ -94,6 +94,7 @@ def test_a_spawn_error_counts_as_an_unexpected_stop(parts, tmp_path):
     back-off, no process, and the reason does not carry the error's text."""
     parts.start_worker.side_effect = PermissionError("C:/Users/someone/worker-start.log")
     ctx = _ctx(parts, tmp_path, worker=None)
+    ctx.states.clear_history("worker")  # _ctx counts the missing worker as a failed first start
     ctx.states.enter("worker", cs.Target(cs.PENDING, due=0.0))
 
     rc.step(ctx)
@@ -238,7 +239,7 @@ def test_a_bad_worker_port_fails_the_worker_only_when_probed(parts, tmp_path, mo
     setting named in its reason, and the manager stays ALIVE."""
     monkeypatch.setenv(var, "abc")
     ctx = _ctx(parts, tmp_path)
-    ctx.states.mark_alive("manager")
+    ctx.states.mark_alive("manager", parts.clock.now)
     ctx.states.begin_start("worker", parts.clock.now)
 
     decision = rc.step(ctx)
@@ -255,7 +256,8 @@ def test_a_bad_worker_port_is_a_failed_start_not_a_spawn(parts, tmp_path, monkey
     with the setting named; the manager is untouched."""
     monkeypatch.setenv("SETHLANS_WORKER_UI_PORT", "99999")
     ctx = _ctx(parts, tmp_path, worker=None)
-    ctx.states.mark_alive("manager")
+    ctx.states.clear_history("worker")  # _ctx counts the missing worker as a failed first start
+    ctx.states.mark_alive("manager", parts.clock.now)
     ctx.states.enter("worker", cs.Target(cs.PENDING, due=0.0))
 
     decision = rc.step(ctx)

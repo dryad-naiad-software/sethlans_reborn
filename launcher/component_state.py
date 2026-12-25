@@ -12,7 +12,7 @@ The components are ``manager``, ``front_door`` (the manager's Caddy) and
 * ``STOPPING``: asked to stop, not yet gone (``kill_at``); ``then`` is the
   :class:`Target` it takes once the process is gone;
 * ``PENDING``: a start is due at ``due``;
-* ``PAUSED``: the crash-loop limit was reached;
+* ``PAUSED``: the restart limit was reached (it kept stopping, or never came up);
 * ``STOPPED``: stopped by request (Quit Manager, a worker that exited 0);
 * ``NOT_RESTARTABLE``: a restart cannot help (``reason`` says why).
 
@@ -74,6 +74,7 @@ class Component:
     reason: Optional[str] = None
     changed: int = 0  # the order of the last change that set a reason
     stop_times: List[float] = field(default_factory=list)
+    up_at: Optional[float] = None  # when a start last came up; stops after it do not age out (#696)
     port_busy_since: Dict[int, float] = field(default_factory=dict)  # a start held back by a busy port (#610)
 
 
@@ -107,8 +108,8 @@ class Components:
 
         The front door counts as running once Caddy started. A worker that did not start
         (``note`` says why, ``worker_exit`` is its exit code or ``None``) is classified like
-        any other stop (``restart_policy``): an unattended node retries it after the back-off,
-        a code that cannot be helped by a restart stays ``NOT_RESTARTABLE``."""
+        any other stop (``restart_policy``): an unattended node retries it after the back-off
+        (up to the restart limit), a code that cannot be helped by a restart stays ``NOT_RESTARTABLE``."""
         self._items.clear()
         self._counter = 0
         self.setup_reason = self.last_reason = None
@@ -120,8 +121,7 @@ class Components:
         if has_worker(mode):
             self._items[rp.WORKER] = Component(rp.WORKER)
             if not worker_up:
-                decision = rp.decide(rp.WORKER, worker_exit, (), now)
-                self._items[rp.WORKER].stop_times = list(decision.stop_times)
+                decision = self.classify_stop(rp.WORKER, worker_exit, now)
                 self.enter(rp.WORKER, target_for(decision, now, note or "The worker did not start", rp.WORKER))
         self.written = note  # what ``enter_running`` writes for the tray
 
@@ -159,9 +159,10 @@ class Components:
         item = self._items[name]
         item.state, item.deadline, item.reason, item.then = STARTING, now + timeout, None, None
 
-    def mark_alive(self, name: str) -> None:
+    def mark_alive(self, name: str, now: float) -> None:
+        """The start came up; stops before ``now`` may age out of the restart limit (#696)."""
         item = self._items[name]
-        item.state, item.reason, item.then = ALIVE, None, None
+        item.state, item.reason, item.then, item.up_at = ALIVE, None, None, now
 
     def begin_stop(self, name: str, now: float, then: Target) -> None:
         """The process was asked to stop; it takes ``then`` once it is gone."""
@@ -186,6 +187,13 @@ class Components:
 
     def record_stops(self, name: str, times: tuple) -> None:
         self._items[name].stop_times = list(times)
+
+    def classify_stop(self, name: str, exit_code: Optional[int], now: float) -> rp.Decision:
+        """The policy's decision for a component that stopped unasked; the stops that count are kept."""
+        item = self._items[name]
+        decision = rp.decide(name, exit_code, item.stop_times, now, item.up_at)
+        self.record_stops(name, decision.stop_times)
+        return decision
 
     # --- questions ----------------------------------------------------------------------
 

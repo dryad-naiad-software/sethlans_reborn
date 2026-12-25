@@ -91,7 +91,7 @@ def test_the_reason_is_written_once_per_change():
 
     first, second = states.take_note(), states.take_note()
     states.begin_start("worker", 5.0)
-    states.mark_alive("worker")
+    states.mark_alive("worker", 6.0)
 
     assert (first, second) == (("stopped; restarting in 5 s",), None)
     assert states.take_note() == (None,)
