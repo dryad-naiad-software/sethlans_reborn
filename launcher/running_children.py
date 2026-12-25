@@ -7,7 +7,7 @@ The running loop's children, one pass at a time (FR-CR-3, FR-CR-4, FR-CR-5, FR-C
 :func:`step` is called once per pass of ``running.run`` and never waits:
 
 * a child that ended on its own (still ``ALIVE`` or ``STARTING``) is
-  classified by ``restart_policy.decide`` and its component takes the
+  classified by ``restart_policy`` and its component takes the
   state the decision names (``PENDING``, ``PAUSED``, ``STOPPED``,
   ``NOT_RESTARTABLE``); a manager that ended also stops the broadcaster
   (its params deleted);
@@ -93,8 +93,7 @@ def _begin_stop(ctx: LoopContext, name: str, now: float, then: cs.Target) -> Non
 
 def _unexpected_target(ctx: LoopContext, name: str, now: float, why: str) -> cs.Target:
     """Record an unexpected stop (no exit code) and the state it leads to."""
-    decision = rp.decide(name, None, ctx.states.get(name).stop_times, now)
-    ctx.states.record_stops(name, decision.stop_times)
+    decision = ctx.states.classify_stop(name, None, now)
     return cs.target_for(decision, now, why, name)
 
 
@@ -105,8 +104,7 @@ def _ended(ctx: LoopContext, name: str, code: Optional[int], now: float) -> None
         supervision.stop_broadcaster(ctx.params_dir)
     program = rp.LABELS[name]
     why = components.failure_reason(_log_path(ctx, name), code, program)
-    decision = rp.decide(name, code, ctx.states.get(name).stop_times, now)
-    ctx.states.record_stops(name, decision.stop_times)
+    decision = ctx.states.classify_stop(name, code, now)
     logger.warning("The %s ended (exit code %s): %s", name, code, why)
     if decision.kind == rp.NO_ADMIN:
         ctx.states.setup_reason = why
@@ -147,7 +145,7 @@ def _probe(ctx: LoopContext, name: str, now: float) -> None:
         _bad_worker_port(ctx, name, now, exc)
         return
     if _listening(ctx, name) and health_probe.probe_health_once(url):
-        ctx.states.mark_alive(name)
+        ctx.states.mark_alive(name, now)
         logger.info("The %s is up", name)
     elif now >= ctx.states.get(name).deadline:
         why = f"{rp.LABELS[name]} did not answer within {cs.START_TIMEOUT_SECONDS:.0f} s"

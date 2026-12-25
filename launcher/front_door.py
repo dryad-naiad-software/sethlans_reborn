@@ -9,8 +9,9 @@ The manager's front door (its Caddy) while ``RUNNING`` (FR-CR-6, FR-CR-8, #540).
 * ``ALIVE`` and Caddy's supervisor has given up (its ``error_event`` is set, read fresh from
   ``supervision`` each pass; ``is_running()`` is not a signal): an unexpected stop, handled by the
   restart policy like any other component (a back-off, then ``PAUSED`` after the fifth within 10
-  minutes). One front-door stop is about four Caddy starts, because the supervisor already made
-  its first start and 3 internal retries before it gave up; the log says so.
+  minutes, or the fifth with only start errors in between, over any time). One front-door stop is
+  about four Caddy starts, because the supervisor already made its first start and 3 internal
+  retries before it gave up; the log says so.
 * ``ALIVE`` with no supervisor registered: the same stop, logged as an error.
 * ``PENDING`` and due: the restart is ``stop_caddy()`` (takes and stops the old supervisor) and
   ``start_or_retarget`` (builds a fresh one; the old Caddy has given up, so this does not wait, and
@@ -55,8 +56,7 @@ def _problem() -> Optional[str]:
 
 def _enter_unexpected(ctx: LoopContext, now: float, why: str) -> None:
     """Record an unexpected stop and take the state the restart policy names."""
-    decision = rp.decide(rp.FRONT_DOOR, None, ctx.states.get(rp.FRONT_DOOR).stop_times, now)
-    ctx.states.record_stops(rp.FRONT_DOOR, decision.stop_times)
+    decision = ctx.states.classify_stop(rp.FRONT_DOOR, None, now)
     ctx.states.enter(rp.FRONT_DOOR, cs.target_for(decision, now, why, rp.FRONT_DOOR))
 
 
@@ -73,7 +73,7 @@ def _start(ctx: LoopContext, now: float) -> None:
         logger.exception("Could not start the front door")
         _enter_unexpected(ctx, now, "The front door could not start; see launcher.log")
         return
-    ctx.states.mark_alive(rp.FRONT_DOOR)
+    ctx.states.mark_alive(rp.FRONT_DOOR, now)
     logger.info("The front door started again")
 
 

@@ -85,6 +85,18 @@ def test_the_front_door_pause_is_logged_once(caddy, tmp_path, caplog):
     assert _door(ctx).state == cs.PAUSED and paused == ["WARNING"]
 
 
+def test_a_front_door_that_starts_and_gives_up_now_and_then_is_not_paused(caddy, tmp_path):
+    """#696, FR-CR-6: a Caddy that started counts as up, so its stops keep the ten-minute limit: one
+    every four minutes is started again each time, however many there were."""
+    ctx = _ctx(tmp_path)
+    for stop in range(8):
+        caddy.supervisor.error_event.set()
+        front_door.step(ctx, NOW + 240.0 * stop)
+        assert _door(ctx).state == cs.PENDING
+        front_door.step(ctx, NOW + 240.0 * stop + 60.0)
+        assert _door(ctx).state == cs.ALIVE
+
+
 NOT_ALIVE = [cs.STARTING, cs.PENDING, cs.STOPPING, cs.PAUSED, cs.NOT_RESTARTABLE, cs.STOPPED]
 
 
@@ -111,7 +123,7 @@ def test_caddy_starts_only_once_the_manager_is_alive_again(caddy, tmp_path):
     front_door.step(ctx, NOW + 1)
     assert caddy.calls == ["stop"]
 
-    ctx.states.mark_alive("manager")
+    ctx.states.mark_alive("manager", NOW)
     front_door.step(ctx, NOW + 2)
 
     assert caddy.calls == ["stop", "stop", ("start", 8080)] and _door(ctx).state == cs.ALIVE
@@ -179,7 +191,7 @@ def test_a_caddy_that_gave_up_while_the_manager_was_paused_is_replaced_when_it_r
     ctx.states.enter("manager", cs.Target(cs.PENDING, due=NOW))  # Restart Manager restarts the manager first
     front_door.restart(ctx, NOW)
     ctx.states.begin_start("manager", NOW)
-    ctx.states.mark_alive("manager")
+    ctx.states.mark_alive("manager", NOW)
     front_door.step(ctx, NOW)
 
     assert (_door(ctx).state, caddy.calls) == (cs.ALIVE, ["stop", "stop", ("start", 8080)])

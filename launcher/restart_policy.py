@@ -5,7 +5,7 @@
 What to do when a component's process ended on its own (FR-CR-4, FR-CR-5, FR-CR-9).
 
 :func:`decide` is pure: ``(component, exit code, earlier unexpected stop
-times, now) -> Decision``. It reads no file, process or clock; the loop
+times, now, when it last came up) -> Decision``. It reads no file, process or clock; the loop
 passes ``time.monotonic()`` (or a test's clock) as ``now``. Only a process
 the loop still tracked as running reaches it: a stop the launcher asked for
 changes the component's state first and never comes here.
@@ -23,8 +23,11 @@ By exit code:
   unexpected stop.
 
 An unexpected stop restarts after 5, 10, 20, then 40 s (the step is the
-number of unexpected stops in the last ten minutes, this one included).
-The fifth unexpected stop within 10 minutes is ``PAUSE``.
+number of unexpected stops that count, this one included); the fifth is
+``PAUSE``. An earlier stop no longer counts once it is ten minutes old and
+the component has come up since. Without the second condition a component
+that starts but never answers would be restarted for ever: each such start
+takes minutes, so five never fall into ten minutes (#696).
 """
 from __future__ import annotations
 
@@ -65,7 +68,7 @@ class Decision:
 
     ``delay`` is the restart delay for ``RESTART``; ``stop_times`` is the
     unexpected-stop window to keep (``RESTART`` and ``PAUSE``: the old
-    ones inside the window plus this one; the other kinds leave it as given).
+    ones that still count plus this one; the other kinds leave it as given).
     """
 
     kind: str
@@ -77,19 +80,27 @@ def paused_reason(component: str) -> str:
     return f"{LABELS[component]} kept stopping; restarts are paused"
 
 
-def _unexpected(stop_times: Sequence[float], now: float) -> Decision:
-    window = tuple(t for t in stop_times if now - t < WINDOW_SECONDS) + (now,)
+def _unexpected(stop_times: Sequence[float], now: float, up_at: Optional[float]) -> Decision:
+    def counts(stop: float) -> bool:
+        came_up_since = up_at is not None and up_at > stop
+        return now - stop < WINDOW_SECONDS or not came_up_since
+
+    window = tuple(t for t in stop_times if counts(t)) + (now,)
     if len(window) >= STOP_LIMIT:
         return Decision(PAUSE, stop_times=window)
     return Decision(RESTART, delay=BACKOFF_SECONDS[len(window) - 1], stop_times=window)
 
 
-def decide(component: str, exit_code: Optional[int], stop_times: Sequence[float], now: float) -> Decision:
-    """The decision for ``component`` whose process ended with ``exit_code`` (module doc)."""
+def decide(component: str, exit_code: Optional[int], stop_times: Sequence[float], now: float,
+           up_at: Optional[float]) -> Decision:
+    """The decision for ``component`` whose process ended with ``exit_code`` (module doc).
+
+    ``up_at`` is when a restart last came up, ``None`` when none has (one that was up when
+    ``RUNNING`` began has no earlier stops, so it needs no time)."""
     if component == WORKER and exit_code == 0:
         return Decision(STOPPED, stop_times=tuple(stop_times))
     if component == MANAGER and exit_code == EXIT_NO_ADMIN:
         return Decision(NO_ADMIN, stop_times=tuple(stop_times))
     if exit_code in _NOT_RESTARTABLE_CODES.get(component, ()):
         return Decision(NOT_RESTARTABLE, stop_times=tuple(stop_times))
-    return _unexpected(stop_times, now)
+    return _unexpected(stop_times, now, up_at)

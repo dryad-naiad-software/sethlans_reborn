@@ -11,8 +11,9 @@ import itertools
 
 import pytest
 
+from launcher import health_probe
 from launcher import loop_decisions as ld
-from tests.integration.launcher._crash_world import START
+from tests.integration.launcher._crash_world import START, TICK
 
 PAUSED_REASON = "The worker kept stopping; restarts are paused"
 
@@ -85,6 +86,57 @@ def test_a_paused_worker_keeps_manager_worker_running_and_is_noted_once(world):
     assert "FAILED" not in w.states() and manager_touched == [False]
     assert w.reasons("RUNNING").count(PAUSED_REASON) == 1
     assert w.written[-1] == ("STOPPING", None)
+
+
+def _tick_of(seconds):
+    return int(seconds / TICK)
+
+
+def test_a_worker_that_never_answers_again_is_paused_and_restart_worker_starts_afresh(world, mocker):
+    """#696, FR-CR-5, FR-CR-8: the worker crashes and no later start ever answers. Each is stopped after 180 s,
+    so the five stops span more than ten minutes; still the fifth pauses, with one notice for the tray and
+    the manager untouched. Restart Worker starts it again with an empty stop list."""
+    w = world("manager_worker")
+    mocker.patch.object(health_probe, "probe_health_once", return_value=False)
+    restart, end = _tick_of(1500), _tick_of(1510)
+    w.markers[restart] = (None, None, None, "worker")
+    at_restart = []
+
+    def on_tick(world_):
+        if world_.tick == 2:
+            world_.spawned["worker"][0].end(1)
+        if world_.tick == restart:
+            at_restart.extend([world_.ctx.states.get("worker").state, len(world_.spawned["worker"])])
+        if world_.tick == end:
+            at_restart.append(list(world_.ctx.states.get("worker").stop_times))
+            world_.quit()
+    w.on_tick = on_tick
+
+    assert w.run() == 0
+
+    assert at_restart == ["PAUSED", 5, []]
+    assert len(w.spawned["worker"]) == 6 and len(w.spawned["manager"]) == 1
+    assert w.reasons("RUNNING").count(PAUSED_REASON) == 1 and "FAILED" not in w.states()
+
+
+def test_a_worker_that_came_up_in_between_keeps_the_ten_minute_limit(world, mocker):
+    """#696, FR-CR-5: a crash and three starts that do not answer, then one that does and runs for more than
+    ten minutes: its next stop is the first again (a wait of 5 s), not the fifth."""
+    w = world("manager_worker")
+    mocker.patch.object(health_probe, "probe_health_once", side_effect=lambda url: len(w.spawned["worker"]) == 5)
+    crash_again, end = _tick_of(1500), _tick_of(1510)
+
+    def on_tick(world_):
+        if world_.tick in (2, crash_again):
+            world_.spawned["worker"][-1].end(1)
+        if world_.tick == end:
+            world_.quit()
+    w.on_tick = on_tick
+
+    assert w.run() == 0
+
+    assert w.spawn_times["worker"][5:] == [START + 1505.0]
+    assert PAUSED_REASON not in w.reasons("RUNNING")
 
 
 @pytest.mark.parametrize("target", ["all", "manager"])
