@@ -14,7 +14,7 @@ In ``manager_worker`` the manager section above it owns View Manager
 Logs, Reset and About, so ``worker_only=False`` leaves them out here.
 Open Sethlans Status opens the worker page, HTTPS through the worker's
 Caddy, on the port the worker is set to (``shared.loopback_port.worker_page_port``:
-8081 unless ``SETHLANS_WORKER_CADDY_PUBLIC_TLS_PORT`` or ``SETHLANS_WORKER_UI_PORT`` names another).
+8081 unless the environment or the worker's config files name another).
 View Worker Logs opens the worker's own log folder.
 """
 

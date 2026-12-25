@@ -10,9 +10,9 @@ by ``config.py`` at import time.
 
 Port semantics:
 
-* ``CADDY_PUBLIC_TLS_PORT`` — external HTTPS port clients hit.
-  Defaults to ``UI_PORT`` so the URL reported by ``system_monitor``
-  to the manager is unchanged.
+* ``CADDY_PUBLIC_TLS_PORT`` — external HTTPS port clients hit, and
+  the port in the URL ``system_monitor`` reports to the manager.
+  Defaults to ``UI_PORT``.
 * ``CADDY_LOOPBACK_PORT`` — plaintext loopback vhost Caddy binds on
   127.0.0.1.
   Defaults to ``UI_PORT + 1``.

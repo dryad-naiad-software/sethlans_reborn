@@ -42,12 +42,12 @@ def local_health_url(port: int) -> str:
 
 
 def worker_health_port() -> int:
-    """The worker page's port: the worker's own env setting, else 8081.
+    """The worker page's port, from the worker's own sources (environment, its config files, else 8081).
 
     The launcher's children get its environment, so it reads the same
-    variable the worker does, through the reader the tray uses too
-    (``shared.loopback_port``, issue #356). A value that is not a port
-    number is an error, never a silent default.
+    variables and files the worker does, through the reader the tray uses too
+    (``shared.loopback_port``, issues #356, #697). A variable that is not a
+    port number is an error, never a silent default.
     """
     return worker_page_port()
 

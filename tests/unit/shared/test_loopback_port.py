@@ -15,6 +15,7 @@ _INTERNAL_ENVS = loopback_port.INTERNAL_PORT_ENVS
 def ini(tmp_path, monkeypatch):
     for name in (*_INTERNAL_ENVS, *loopback_port.WORKER_PORT_ENVS):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("SETHLANS_WORKER_DATA_DIR", str(tmp_path / "worker"))
     return tmp_path / "sethlans.ini"
 
 

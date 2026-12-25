@@ -56,6 +56,18 @@ def test_status_page_follows_the_worker_port_variables(qapp, settings_dir, mocke
     browser.assert_called_once_with(f"https://localhost:{port}/")
 
 
+def test_status_page_follows_the_worker_config_file(qapp, settings_dir, mocker, monkeypatch, isolated_worker_identity):
+    """#697: Open Sethlans Status opened 8081 when the worker's config.json names another port."""
+    for name in ("SETHLANS_WORKER_UI_PORT", "SETHLANS_WORKER_CADDY_PUBLIC_TLS_PORT"):
+        monkeypatch.delenv(name, raising=False)
+    isolated_worker_identity.mkdir()
+    (isolated_worker_identity / "config.json").write_text('{"worker": {"ui_port": 9003}}')
+    browser = mocker.patch.object(menu_worker.webbrowser, "open")
+    section = WorkerSection(settings_dir, threading.Event())
+    action(section.build_qmenu(), "Open Sethlans Status").trigger()
+    browser.assert_called_once_with("https://localhost:9003/")
+
+
 def test_view_worker_logs_opens_the_worker_log_folder(qapp, settings_dir, mocker, monkeypatch, tmp_path):
     """#357: View Worker Logs opens <worker data folder>/logs."""
     monkeypatch.setenv("SETHLANS_WORKER_DATA_DIR", str(tmp_path / "wrk"))
