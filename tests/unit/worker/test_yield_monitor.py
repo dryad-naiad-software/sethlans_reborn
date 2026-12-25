@@ -6,39 +6,36 @@
 Unit tests for worker/sethlans_worker_agent/idle_detection/yield_monitor.py.
 
 Covers yield detection during active rendering (FR-4, FR-5):
-- Fast-path: GPU contention, creative app launch, session unlock
+- Fast-path: GPU contention (which programs count, on the card and in the
+  process list, and the session unlock: test_yield_started_programs.py)
 - Slow-path: sustained input activity (90s threshold)
 - Early-exit: first trigger wins, _triggered prevents re-evaluation
 - Write-before-signal ordering (reason set before event)
 - Schedule window close detection
-- Own Blender PID exclusion from creative app detection
 """
 import threading
-from unittest.mock import MagicMock
 
 import pytest
 
+from sethlans_worker_agent.idle_detection.started_programs import StartedPrograms
+
 MODULE = 'sethlans_worker_agent.idle_detection.yield_monitor'
-
-
-def _proc(pid, name):
-    return MagicMock(pid=pid, **{'name.return_value': name})
 
 
 @pytest.fixture
 def mock_dependencies(mocker):
     """Patch all external dependencies for YieldMonitor."""
     mocker.patch(f'{MODULE}.blender_executor')
-    mocker.patch(f'{MODULE}.check_gpu_contention_per_process', return_value=False)
-    mocker.patch(f'{MODULE}.get_seconds_since_last_input', return_value=999.0)
+    mocker.patch.object(StartedPrograms, 'note_on_card')
+    mocker.patch.object(StartedPrograms, 'card_program', return_value=False)
+    mocker.patch.object(StartedPrograms, 'art_program', return_value=None)
+    mocker.patch(f'{MODULE}.get_seconds_since_last_input', return_value=60.0)
     mocker.patch(f'{MODULE}.is_inside_claim_window', return_value=True)
-    mocker.patch(f'{MODULE}.session_unlock_event', threading.Event())
     mocker.patch(
         'sethlans_worker_agent.config.IDLE_CREATIVE_APP_NAMES',
         ['blender', 'maya'],
     )
     mocker.patch('sethlans_worker_agent.config.IDLE_SLOW_PATH_THRESHOLD_SECONDS', 90)
-    mocker.patch(f'{MODULE}.fresh_processes', return_value=[])
 
 
 @pytest.fixture
@@ -63,9 +60,7 @@ class TestGpuContentionTrigger:
     """FR-4a: GPU contention fast-path."""
 
     def test_gpu_contention_fires_yield(self, mocker, mock_dependencies):
-        mocker.patch(
-            f'{MODULE}.check_gpu_contention_per_process', return_value=True,
-        )
+        mocker.patch.object(StartedPrograms, 'card_program', return_value=True)
         mocker.patch(f'{MODULE}.blender_executor.get_last_output_line', return_value=None)
         from sethlans_worker_agent.idle_detection.yield_monitor import (
             YieldMonitor,
@@ -81,65 +76,6 @@ class TestGpuContentionTrigger:
         assert triggered
         reason = ym.get_reason()
         assert reason.reason == "artist_return_gpu_contention"
-
-
-class TestCreativeAppTrigger:
-    """FR-4b: Creative app launch fast-path."""
-
-    def test_creative_app_detected_fires_yield(self, mocker, mock_dependencies):
-        """Matching process name triggers yield."""
-        mock_proc = _proc(5678, 'Maya.exe')
-        mocker.patch(f'{MODULE}.fresh_processes', return_value=[mock_proc])
-        mocker.patch(f'{MODULE}.blender_executor.get_last_output_line', return_value=None)
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
-            YieldMonitor,
-        )
-        ym = YieldMonitor(
-            blender_pid=1234, job_id=42, render_engine='CYCLES',
-            manual_stop_event=threading.Event(),
-            shutdown_event=threading.Event(),
-        )
-        ym.start()
-        triggered = ym.yield_event.wait(timeout=5)
-        ym.stop()
-        assert triggered
-        assert ym.get_reason().reason == "artist_return_app_launch"
-
-    def test_own_blender_pid_excluded(self, mocker, mock_dependencies):
-        """Process matching own Blender PID is not detected."""
-        mock_proc = _proc(1234, 'blender')
-        mocker.patch(f'{MODULE}.fresh_processes', return_value=[mock_proc])
-        mocker.patch(f'{MODULE}.blender_executor.get_last_output_line', return_value=None)
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
-            YieldMonitor,
-        )
-        ym = YieldMonitor(
-            blender_pid=1234, job_id=42, render_engine='CYCLES',
-            manual_stop_event=threading.Event(),
-            shutdown_event=threading.Event(),
-        )
-        ym.start()
-        triggered = ym.yield_event.wait(timeout=1)
-        ym.stop()
-        assert not triggered
-
-    def test_case_insensitive_substring_match(self, mocker, mock_dependencies):
-        """Case-insensitive substring matching."""
-        mock_proc = _proc(9999, 'Blender-3.6')
-        mocker.patch(f'{MODULE}.fresh_processes', return_value=[mock_proc])
-        mocker.patch(f'{MODULE}.blender_executor.get_last_output_line', return_value=None)
-        from sethlans_worker_agent.idle_detection.yield_monitor import (
-            YieldMonitor,
-        )
-        ym = YieldMonitor(
-            blender_pid=1234, job_id=42, render_engine='CYCLES',
-            manual_stop_event=threading.Event(),
-            shutdown_event=threading.Event(),
-        )
-        ym.start()
-        triggered = ym.yield_event.wait(timeout=5)
-        ym.stop()
-        assert triggered
 
 
 class TestSlowPath:
@@ -192,9 +128,7 @@ class TestEarlyExit:
     """First trigger wins; _triggered prevents re-evaluation."""
 
     def test_triggered_flag_prevents_recheck(self, mocker, mock_dependencies):
-        mocker.patch(
-            f'{MODULE}.check_gpu_contention_per_process', return_value=True,
-        )
+        mocker.patch.object(StartedPrograms, 'card_program', return_value=True)
         mocker.patch(f'{MODULE}.blender_executor.get_last_output_line', return_value=None)
         from sethlans_worker_agent.idle_detection.yield_monitor import (
             YieldMonitor,
@@ -214,9 +148,7 @@ class TestWriteBeforeSignal:
     """Thread safety: reason/progress set before event."""
 
     def test_reason_set_before_event(self, mocker, mock_dependencies):
-        mocker.patch(
-            f'{MODULE}.check_gpu_contention_per_process', return_value=True,
-        )
+        mocker.patch.object(StartedPrograms, 'card_program', return_value=True)
         mocker.patch(
             f'{MODULE}.blender_executor.get_last_output_line',
             return_value="Sample 768/1024",

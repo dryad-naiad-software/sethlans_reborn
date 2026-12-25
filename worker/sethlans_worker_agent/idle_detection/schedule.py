@@ -73,6 +73,15 @@ def _check_time_in_window(current_time, start, end, weekday, allowed_days):
     return False
 
 
+def overrides_idle_detection(window_config: Dict[str, Any]) -> bool:
+    """True inside a claim window that says the worker renders whether or not somebody is there."""
+    return (
+        isinstance(window_config, dict)
+        and bool(window_config.get("overrides_idle_detection", False))
+        and is_inside_claim_window(window_config)
+    )
+
+
 def is_inside_claim_window(window_config: Dict[str, Any]) -> bool:
     """Check if the current time falls inside the configured claim window.
 

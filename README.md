@@ -82,7 +82,7 @@ The features below describe what is implemented so far (alpha), mostly for Blend
 - **GPU Split Mode** — Workers can run GPU and CPU renders simultaneously, with thread-safe resource locking and automatic CPU thread scaling.
 - **HTTPS Transport** — All communication is encrypted via TLS. Caddy serves the manager over HTTPS; the manager auto-generates a self-signed certificate at first run, or uses your own (see [TLS certificate](#tls-certificate)).
 - **HMAC Enrollment** — Workers discover the manager via UDP multicast and enroll using an HMAC-signed handshake that exchanges a shared key for an API token and TLS certificate fingerprint.
-- **Idle Detection & Scheduling** — Workers detect when a machine is idle before claiming jobs, yield mid-render when the artist returns, and honor configurable time windows for rendering.
+- **Idle Detection & Scheduling** — Workers detect when a machine is idle before claiming jobs, yield mid-render when the artist returns, and honor configurable time windows for rendering (see [When a worker takes jobs](#when-a-worker-takes-jobs)).
 - **First-Run Setup** — One browser page, served by the manager, sets up a manager, a worker or both: the admin account, the data folder, the worker's cards and page password, and advanced network and database settings. Run it again with Reset setup, which keeps all data. Setup downloads nothing.
 - **Tray Helper** — The tray menu follows the launcher: Open Setup and Copy Setup Token during setup; status, Open Dashboard, View Logs, Reset setup, Restart and Quit while running; the reason, View Logs, Restart and Reset setup after an error while setting up, starting or running. Cross-platform (Windows, macOS, Linux) via Qt.
 - **Running Unattended** — Sethlans starts when you log in (installed builds; on by default, with a setup checkbox and a tray item), and the launcher restarts a manager, worker or Caddy that stops on its own (see [Running unattended](#running-unattended)).
@@ -199,6 +199,34 @@ A Blender scene is uploaded when you create a project: a `.blend` file, or a `.z
 - **Benchmarks.** Before a render device (each graphics card, and the CPU when the worker renders on it) takes Blender jobs, the worker times it on the bundled BMW27 scene with the manager's default Blender version. It runs again after a hardware or compute-setting change. The Workers page shows each device's time and how it compares with the fastest online machine, and admins can run it again; the worker's own page lists devices whose benchmark is waiting, with the reason.
 - **The last frames of a job.** One slow device can hold up a whole job. So near the end of a Cycles animation or tiled job, a device more than twice as slow as the fastest available one of its kind (CPU or GPU) gets no more of its frames.
 - **No waiting between jobs.** A worker asks for its next job at once after a claim or when a job ends.
+
+### When a worker takes jobs
+
+A worker can run on a computer that people also work at. It then renders only while nobody uses the computer.
+
+- **When the computer counts as free.** Nobody has touched the keyboard or mouse for 15 minutes, and no other program keeps the graphics card or the processor busy (by default over 20% for an NVIDIA card, 50% for an AMD card and 70% for the processor). The load of an AMD card can be read on Linux only, with `rocm-smi` installed; on macOS no card is checked. While the worker itself renders, only the keyboard and mouse count, because its own load hides that of other programs. Until the computer is free, the Workers page shows the worker as "In use". Where the system does not tell when the last input was, which can happen on Linux, the worker takes jobs without waiting and does not notice somebody coming back.
+- **When somebody comes back.** A Blender render stops when somebody uses the keyboard or mouse for about 90 seconds without a pause of 10 seconds or more. It stops at once when somebody unlocks the screen (Windows only), starts an art program such as Blender, Maya, Houdini, Nuke, Premiere, After Effects, DaVinci Resolve or Cinema 4D, or, on Linux with an NVIDIA card, starts any program that computes on the card. Programs that were open before the render do not count, and a program that starts by itself stops nothing while the keyboard and mouse have been idle for 15 minutes.
+- **What happens to the render.** A Cycles frame that has 75% of its samples, and any Eevee or Workbench frame, gets up to 2 minutes to finish. Any other frame stops at once. The job of a stopped frame goes back to the queue and starts again from the beginning, here later or on another machine. This does not count as a failure.
+- **Unreal renders are not stopped this way.** A running Unreal job goes on when somebody comes back.
+- **Computers without a desktop.** Containers and machines with no desktop do not wait for anybody. On any other computer, `SETHLANS_IDLE_DETECTION_ENABLED=false`, or `"idle_detection": {"enabled": false}` in the worker's `config.json` (its place is given below), turns idle detection off after a restart of the worker; it then also renders while somebody works there.
+- **Working hours.** To let a worker take jobs only at certain times, add this to its `config.json`:
+
+  ```json
+  {
+    "scheduling": {
+      "claim_window": {
+        "enabled": true,
+        "days": ["mon", "tue", "wed", "thu", "fri"],
+        "start": "18:00",
+        "end": "07:00"
+      }
+    }
+  }
+  ```
+
+  The file is `%LOCALAPPDATA%\Sethlans\worker\config.json` on Windows, `~/Library/Application Support/Sethlans/worker/config.json` on macOS and `~/.local/share/sethlans/worker/config.json` on Linux. It already holds other settings: add only the `"scheduling"` part, inside the outer braces. No restart is needed.
+
+  Outside these hours the worker takes no jobs and the Workers page shows "Outside its hours". When the hours end, a running Blender render stops as described above, but with idle detection turned off, as in the Docker images, it finishes. Without `days`, every day counts; `timezone` takes a name such as `Europe/Berlin` (default: the computer's own time). With `"overrides_idle_detection": true` the worker renders during these hours even while somebody uses the computer.
 
 ### Managing workers
 

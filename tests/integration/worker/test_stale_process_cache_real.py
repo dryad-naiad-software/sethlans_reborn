@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import psutil
 import pytest
 
-from sethlans_worker_agent.idle_detection import headless, yield_monitor
+from sethlans_worker_agent.idle_detection import headless, started_programs, yield_monitor
 from sethlans_worker_agent.unreal_executor import process_runner, process_tree
 
 # Not the venv redirector, which would put a second process between a test and its interpreter.
@@ -101,9 +101,23 @@ def test_the_yield_monitor_ignores_a_creative_app_name_cached_for_a_reused_pid(t
     monkeypatch.setattr('sethlans_worker_agent.config.IDLE_CREATIVE_APP_NAMES', ['sethlans606app'])
     monitor = yield_monitor.YieldMonitor(blender_pid=0, job_id=606, render_engine='CYCLES',
                                          manual_stop_event=threading.Event(), shutdown_event=threading.Event())
+    monitor._started._running_before = set()  # the child was started during the render,
+    monkeypatch.setattr(started_programs, '_is_own', lambda _proc: False)  # and not by the worker (#705)
     _plant(monkeypatch, child.pid, 'sethlans606app.exe')
     monitor._check_creative_app_launch()
     assert not monitor.yield_event.is_set()
+
+
+def test_real_processes_below_the_worker_are_its_own(tree, monkeypatch):
+    """#705: the whole tree, here a grandchild of this process; to another worker the same one is a stranger."""
+    _parent, child = tree
+    monkeypatch.setattr(started_programs, 'fresh_processes', lambda: [])  # not psutil.pids: parents() reads it too
+    programs = started_programs.StartedPrograms([child.name().lower()])
+    programs.note_running()
+    monkeypatch.setattr(started_programs, 'fresh_processes', lambda: [psutil.Process(child.pid)])
+    assert programs.art_program() is None
+    monkeypatch.setattr(started_programs, 'os', SimpleNamespace(getpid=lambda: -1))
+    assert programs.art_program() == child.name()
 
 
 @pytest.mark.parametrize('check, cached', [(headless._is_headless_windows, 'explorer.exe'),

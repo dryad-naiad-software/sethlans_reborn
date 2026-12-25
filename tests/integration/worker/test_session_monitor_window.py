@@ -113,12 +113,12 @@ def test_message_pump_runs_and_stops_cleanly(caplog):
     assert not api.user32.IsWindow(box['hwnd'])
 
 
-def test_window_procedure_sets_unlock_event():
-    """A WM_WTSSESSION_CHANGE / unlock dispatched to the window sets the event."""
+def test_window_procedure_counts_an_unlock():
+    """A WM_WTSSESSION_CHANGE / unlock dispatched to the window is counted (#705)."""
     from sethlans_worker_agent.idle_detection import session_win32
     from shared import hidden_window, win32_api as api
 
-    session_win32.session_unlock_event.clear()
+    before = session_win32.unlock_count()
     seen = {}
 
     def work():
@@ -133,9 +133,6 @@ def test_window_procedure_sets_unlock_event():
         finally:
             hidden_window.destroy(api, session_win32.CLASS_NAME, hwnd, hinstance)
 
-    try:
-        finished, errors = _run_in_thread(work)
-        assert finished and errors == []
-        assert session_win32.session_unlock_event.is_set()
-    finally:
-        session_win32.session_unlock_event.clear()
+    finished, errors = _run_in_thread(work)
+    assert finished and errors == []
+    assert session_win32.unlock_count() == before + 1

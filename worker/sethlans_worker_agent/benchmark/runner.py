@@ -21,7 +21,7 @@ import threading
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from sethlans_worker_agent import blender_failure, config, poll_wake
+from sethlans_worker_agent import blender_failure, config, own_load, poll_wake
 from sethlans_worker_agent.benchmark import BENCHMARK_TIMEOUT_SECONDS, BLEND_SHA256, CPU_KEY, command, due, report
 from sethlans_worker_agent.capacity.bench_hold import BENCH_OWNER
 from sethlans_worker_agent.capacity.profile import cpu_threads_for_blender
@@ -143,6 +143,7 @@ def _report(run: Run, result: Measurement) -> None:
     report.send(run.device, body, run.shutdown_event)
 
 
+@own_load.rendering()
 def _thread_main(run: Run, release_version: Callable[[], None]) -> None:
     recorded, stuck = False, False
     try:

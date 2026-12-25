@@ -6,9 +6,18 @@ Yield detection during active rendering (FR-4, FR-5).
 
 The YieldMonitor watches for artist-return signals while the worker
 has a Blender subprocess running. It checks fast-path triggers
-(GPU contention, creative app launch, session unlock) and the slow-path
-(sustained input activity for 90s). Schedule window closure is also
-checked each poll.
+(a program that began to use the card, an art program that was started,
+session unlock) and the slow-path (sustained input activity for 90s).
+Schedule window closure is also checked each poll.
+
+Only what happens after the render began counts, and never the worker's
+own programs (``started_programs``, #705).
+
+The checks for a person run only where the claim gate would hold the worker
+for one too, else a job handed back would be claimed again at once. So they
+are skipped on a machine with no desktop, while a claim window that overrides
+idle detection is in force, and while the last input is older than the gate's
+limit or unknown: a program that starts by itself then stops nothing.
 
 Thread safety contract:
 - YieldMonitor writes ``_reason`` and ``_progress`` BEFORE calling
@@ -24,25 +33,23 @@ import time
 from dataclasses import dataclass
 from typing import Optional
 
-import psutil
-
-from sethlans_worker_agent.idle_detection.contention import (
-    check_gpu_contention_per_process,
-)
 from sethlans_worker_agent.idle_detection.input_monitor import (
     get_seconds_since_last_input,
 )
 from sethlans_worker_agent.idle_detection.schedule import (
     is_inside_claim_window,
+    overrides_idle_detection,
 )
 from sethlans_worker_agent.idle_detection.session_win32 import (
-    session_unlock_event,
+    unlock_count,
+)
+from sethlans_worker_agent.idle_detection.started_programs import (
+    StartedPrograms,
 )
 from sethlans_worker_agent.idle_detection.progress_parser import (
     parse_blender_progress,
 )
 from sethlans_worker_agent import blender_executor
-from sethlans_worker_agent.utils.process_scan import fresh_processes
 
 logger = logging.getLogger(__name__)
 
@@ -77,12 +84,14 @@ class YieldMonitor:
         render_engine: str,
         manual_stop_event: threading.Event,
         shutdown_event: threading.Event,
+        watch_person: bool = True,
     ):
         self._blender_pid = blender_pid
         self._job_id = job_id
         self._render_engine = render_engine
         self._manual_stop_event = manual_stop_event
         self._shutdown_event = shutdown_event
+        self._watch_person = watch_person  # False on a machine with no desktop
 
         self._yield_event = threading.Event()
         self._stop_event = threading.Event()
@@ -90,11 +99,13 @@ class YieldMonitor:
         self._triggered = False
         self._reason: Optional[YieldReason] = None
         self._render_start_time = time.monotonic()
+        self._unlocks_before = unlock_count()
+        self._presence_start: Optional[float] = None  # slow path
 
         # Frozen config at construction time
         from sethlans_worker_agent import config
-        self._creative_apps = _validated_creative_apps(
-            config.IDLE_CREATIVE_APP_NAMES
+        self._started = StartedPrograms(
+            _validated_creative_apps(config.IDLE_CREATIVE_APP_NAMES)
         )
         self._slow_path_threshold = config.IDLE_SLOW_PATH_THRESHOLD_SECONDS
 
@@ -104,13 +115,21 @@ class YieldMonitor:
         return self._yield_event
 
     def start(self) -> None:
-        """Start the monitoring daemon thread."""
+        """Note what runs already, then start the monitoring daemon thread."""
+        if self._watch_person:
+            self._note_running_programs()
         self._thread = threading.Thread(
             target=self._monitor_loop,
             name=f"yield-monitor-{self._job_id}",
             daemon=True,
         )
         self._thread.start()
+
+    def _note_running_programs(self) -> None:
+        try:
+            self._started.note_running()
+        except Exception as exc:  # noqa: BLE001 - must not stop the render; the first look notes them
+            logger.debug("Could not list the running programs: %s", exc)
 
     def stop(self, wait: bool = True) -> None:
         """Stop the monitor. MUST be called in the job thread's finally block.
@@ -146,42 +165,39 @@ class YieldMonitor:
 
     def _monitor_loop(self) -> None:
         """Polling loop: checks triggers every 2 seconds."""
-        # Slow-path state
-        presence_start: Optional[float] = None
-        last_input_detected: float = 0.0
-
         while not self._stop_event.is_set() and not self._shutdown_event.is_set():
+            self._look()
             if self._triggered:
                 break
-
-            # 1. Schedule window close check (re-reads config each poll)
-            self._check_schedule_window()
-            if self._triggered:
-                break
-
-            # 2. Fast-path checks
-            self._check_gpu_contention()
-            if self._triggered:
-                break
-
-            self._check_creative_app_launch()
-            if self._triggered:
-                break
-
-            self._check_session_unlock()
-            if self._triggered:
-                break
-
-            # 3. Slow-path: sustained input activity
-            presence_start, last_input_detected = self._check_slow_path(
-                presence_start, last_input_detected,
-            )
-            if self._triggered:
-                break
-
             self._stop_event.wait(_POLL_INTERVAL)
 
-    def _check_schedule_window(self) -> None:
+    def _look(self) -> None:
+        """One round of checks (re-reads the schedule); the first that fires ends it."""
+        from sethlans_worker_agent import config
+        window_cfg = config.get_schedule_config()
+        self._check_schedule_window(window_cfg)
+        if self._triggered or not self._watch_person:
+            return
+        self._started.note_on_card()  # at the first look, also when nobody is here
+        idle_secs = get_seconds_since_last_input()
+        if (
+            overrides_idle_detection(window_cfg)
+            or idle_secs is None
+            or idle_secs >= config.IDLE_THRESHOLD_SECONDS  # the claim gate's own input rule
+        ):
+            self._presence_start = None
+            return
+        for check in (
+            self._check_gpu_contention,
+            self._check_creative_app_launch,
+            self._check_session_unlock,
+        ):
+            check()
+            if self._triggered:
+                return
+        self._check_slow_path(idle_secs)
+
+    def _check_schedule_window(self, window_cfg) -> None:
         """Check if the schedule window just closed (FR-8g).
 
         Skips the check if less than 30 seconds have elapsed since
@@ -192,73 +208,40 @@ class YieldMonitor:
         elapsed = time.monotonic() - self._render_start_time
         if elapsed < 30:
             return
-        from sethlans_worker_agent import config
-        window_cfg = config.get_schedule_config()
-        if not window_cfg.get("enabled", False):
-            return
         if not is_inside_claim_window(window_cfg):
             self._fire_trigger("schedule_window_closed")
 
     def _check_gpu_contention(self) -> None:
-        """Fast-path: GPU contention from non-Sethlans process (FR-4a)."""
-        if check_gpu_contention_per_process(exclude_pid=self._blender_pid):
+        """Fast-path: a program started computing on the card (FR-4a)."""
+        if self._started.card_program():
             self._fire_trigger("artist_return_gpu_contention")
 
     def _check_creative_app_launch(self) -> None:
         """Fast-path: creative application launched (FR-4b)."""
-        if not self._creative_apps:
-            return
         try:
-            if self._creative_app_running():
-                self._fire_trigger("artist_return_app_launch")
+            name = self._started.art_program()
         except Exception as exc:
             logger.debug("Creative app check error: %s", exc)
-
-    def _creative_app_running(self) -> bool:
-        """True when a process other than our render has a creative app's name (read afresh, issue #606)."""
-        for proc in fresh_processes():
-            if proc.pid == self._blender_pid:
-                continue
-            try:
-                name_lower = (proc.name() or "").lower()
-            except (psutil.NoSuchProcess, psutil.AccessDenied):
-                continue
-            if any(app in name_lower for app in self._creative_apps):
-                return True
-        return False
+            return
+        if name is not None:
+            logger.info("The program %s was started during job %s.", name, self._job_id)
+            self._fire_trigger("artist_return_app_launch")
 
     def _check_session_unlock(self) -> None:
-        """Fast-path: session unlock (FR-4c)."""
-        if session_unlock_event.is_set():
-            session_unlock_event.clear()
+        """Fast-path: session unlocked since the render began (FR-4c)."""
+        if unlock_count() != self._unlocks_before:
             self._fire_trigger("artist_return_session_unlock")
 
-    def _check_slow_path(
-        self,
-        presence_start: Optional[float],
-        last_input_detected: float,
-    ) -> tuple:
+    def _check_slow_path(self, idle_secs: float) -> None:
         """Slow-path: sustained input activity (FR-5)."""
-        idle_secs = get_seconds_since_last_input()
-        if idle_secs is None:
-            return presence_start, last_input_detected
-
+        if idle_secs >= _SLOW_PATH_GAP_SECONDS:
+            self._presence_start = None  # a gap resets the timer
+            return
         now = time.monotonic()
-
-        if idle_secs < _SLOW_PATH_GAP_SECONDS:
-            # User is active
-            if presence_start is None:
-                presence_start = now
-            last_input_detected = now
-
-            elapsed = now - presence_start
-            if elapsed >= self._slow_path_threshold:
-                self._fire_trigger("artist_return_sustained_activity")
-        else:
-            # Gap > 10s: reset the timer
-            presence_start = None
-
-        return presence_start, last_input_detected
+        if self._presence_start is None:
+            self._presence_start = now
+        if now - self._presence_start >= self._slow_path_threshold:
+            self._fire_trigger("artist_return_sustained_activity")
 
 
 def _validated_creative_apps(raw_list):
