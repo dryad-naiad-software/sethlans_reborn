@@ -124,6 +124,7 @@ def cmd_render_caddyfile(args: argparse.Namespace) -> int:
     manager_dir = Path(args.manager_dir).resolve()
     _bootstrap_django(manager_dir)
     from sethlans_manager.caddy_template import render_manager_caddyfile
+    from shared import public_host
 
     cert_path = manager_dir / "tls" / "cert.pem"
     key_path = manager_dir / "tls" / "key.pem"
@@ -139,6 +140,7 @@ def cmd_render_caddyfile(args: argparse.Namespace) -> int:
         manager_data_dir=manager_dir,
         waitress_public_port=args.waitress_public_port,
         waitress_internal_port=args.waitress_internal_port,
+        public_bind=public_host.bind_line(public_host.bind_addresses()),
     )
     caddyfile_path.write_text(rendered, encoding="utf-8")
     sys.stdout.write(str(caddyfile_path))

@@ -32,7 +32,7 @@ def parts(mocker):
     mocker.patch.object(setup_step.caddy_wiring, "last_public_port", return_value=m.last_port)
     m.order = []  # what happened, in order (#561)
     m.caddy = mocker.patch.object(setup_step.caddy_wiring, "start_or_retarget",
-                                  side_effect=lambda port: m.order.append("caddy start"))
+                                  side_effect=lambda port, **_: m.order.append("caddy start"))
     m.caddy_stop = mocker.patch.object(setup_step.caddy_wiring, "stop_caddy",
                                        side_effect=lambda *a: m.order.append("caddy stop"))
     mocker.patch.object(setup_step.caddy_wiring, "loopback_ports", return_value=(8089, 8090, 8088))
@@ -70,7 +70,7 @@ def test_saved_setup_starts_the_mode_and_deletes_the_token_file(parts, tmp_path)
 
     assert nxt == ld.Decision(ld.STARTING, mode="manager")
     parts.choose.assert_called_once_with(held_by_us=8080, prefer=parts.last_port)
-    parts.caddy.assert_called_once_with(PORT)
+    parts.caddy.assert_called_once_with(PORT, every_address=True)  # #706: [server] host never locks setup out
     parts.start.assert_called_once_with(PORT, ctx.setup_log)
     parts.banner.assert_called_once_with(PORT, "/setup/", "fresh-token")
     assert parts.state.write_launcher_state.call_args_list == [

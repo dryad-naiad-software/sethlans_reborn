@@ -107,6 +107,19 @@ def test_a_manager_that_never_answers_is_stopped(parts, tmp_path):
     assert parts.manager.terminated
 
 
+def test_a_server_host_this_computer_lacks_fails_before_the_manager(parts, mocker, tmp_path):
+    """#706: an address that went away (DHCP) is a start failure whose tray reason names the setting;
+    neither the manager nor Caddy starts, and nothing falls back to every address."""
+    mocker.patch.object(starting.public_host, "wait_for_address",
+                        side_effect=starting.public_host.AddressMissingError("[server] host is 192.0.2.5"))
+
+    nxt = starting.start_mode(make_ctx(tmp_path), "manager")
+
+    assert nxt == ld.Decision(ld.FAILED, reason="The manager could not start: [server] host is 192.0.2.5")
+    # The old Caddy was stopped before the wait: it must not forward to a port nobody holds (#420).
+    assert parts.order == ["stop_caddy"]
+
+
 def test_a_held_start_log_is_a_clear_failure(parts, tmp_path):
     """6a review gate: on Windows an earlier manager holding manager-start.log makes its
     replacement fail; that is a clear failure, never a hang or a raise."""

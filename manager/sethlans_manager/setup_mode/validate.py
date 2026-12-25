@@ -77,6 +77,12 @@ def _mode(answers: dict, errors: fields.Errors) -> Optional[str]:
     return mode
 
 
+def _busy_address(host: str, port: int) -> Optional[str]:
+    """Where ``port`` is taken; a manager on one address also listens on loopback (#706)."""
+    addresses = (host,) if host == net.ANY_ADDRESS else dict.fromkeys((host, net.LOOPBACK))
+    return next((address for address in addresses if not net.port_is_free(address, port)), None)
+
+
 def _server(answers: dict, ctx: Context, errors: fields.Errors) -> Tuple[Optional[str], Optional[int]]:
     server = fields.section(answers, "server", errors)
     host = fields.text(server, "host", "server.host", errors, required=True, label="The bind address")
@@ -95,8 +101,9 @@ def _server(answers: dict, ctx: Context, errors: fields.Errors) -> Tuple[Optiona
     if port in ctx.reserved_ports:
         errors.add("server.port", f"Port {port} is used by the manager's own loopback listeners.")
         return host, None
-    if host is not None and port != ctx.setup_port and not net.port_is_free(host, port):
-        errors.add("server.port", f"Port {port} is in use on {host}.")
+    busy = _busy_address(host, port) if host is not None and port != ctx.setup_port else None
+    if busy is not None:
+        errors.add("server.port", f"Port {port} is in use on {busy}.")
         return host, None
     return host, port
 

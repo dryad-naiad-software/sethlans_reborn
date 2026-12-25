@@ -59,6 +59,18 @@ def _door(ctx):
     return ctx.states.get("front_door")
 
 
+def test_a_server_host_that_went_away_is_named_in_the_tray_reason(caddy, tmp_path):
+    """#706: the front door restarts while the ``[server] host`` address is gone: the reason names the setting."""
+    ctx = _ctx(tmp_path)
+    caddy.supervisor.error_event.set()
+    front_door.step(ctx, NOW)
+    caddy.start_error = front_door.PublicHostError("[server] host is 192.0.2.5")
+
+    front_door.step(ctx, NOW + 60.0)
+
+    assert ctx.states.current_reason().startswith("The front door could not start: [server] host is 192.0.2.5; restarting")
+
+
 def test_the_fifth_stop_pauses_the_front_door_and_the_tray_reason_shows_it(caddy, tmp_path):
     """FR-CR-5, FR-CR-6: five stops within 10 minutes pause it; the reason is the tray's current one."""
     ctx = _ctx(tmp_path)

@@ -52,7 +52,7 @@ from launcher import (browser_launch, caddy_wiring, cascade, components, health_
                       setup_state, supervision, waitress_ready)
 from launcher import loop_decisions as ld
 from launcher.loop_context import LoopContext, end_process, local_health_url, quit_aware_wait, worker_health_port
-from shared import port_wait, proxy_trust
+from shared import port_wait, proxy_trust, public_host
 from shared.settings_file_io import SettingsPermissionError
 from shared.topology import has_manager, has_worker
 
@@ -79,6 +79,8 @@ def _launch_manager(ctx: LoopContext) -> Optional[str]:
         # listens and inherits this one; a later manager restart keeps it, and so does Caddy's.
         proxy_trust.new_secret()
         supervision.stop_broadcaster(ctx.params_dir)  # the new manager writes its params again
+        # A [server] host Caddy could not use fails here (#706); it can take 30 s, so only after the stops above.
+        public_host.wait_for_address(ctx.clock, quit_aware_wait)
         # No manager while another program has one of its ports (#610); Quit works during the wait.
         taken = port_wait.wait_until_free(manager_ports.ports(), ctx.clock, quit_aware_wait)
         if taken is not None:

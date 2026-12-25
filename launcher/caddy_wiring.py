@@ -20,7 +20,10 @@ manager's certificate:
   (issue #347); one of the two set without the other is an error.
 * :func:`start_or_retarget`: start Caddy on a public port, or restart it
   when the port or anything else in its Caddyfile changed; a no-op when
-  it already runs with the same Caddyfile.
+  it already runs with the same Caddyfile. The manager's site listens on
+  the address ``[server] host`` names (``shared.public_host``, issue #706);
+  setup's (``every_address``) on every address, so a wrong or old value
+  never locks the owner out of setup.
 * :func:`stop_caddy`: stop it (worker-only mode, Reset, quit).
 
 Ports other than the public one come from the settings file
@@ -42,7 +45,7 @@ from typing import Optional
 
 from launcher import quit_state, supervision
 from launcher.setup_helpers import CADDY_LOOPBACK_PORT
-from shared import frozen_paths, proxy_trust, settings_file
+from shared import frozen_paths, proxy_trust, public_host, settings_file
 from shared.public_port import manager_public_port
 
 logger = logging.getLogger(__name__)
@@ -165,7 +168,7 @@ def last_public_port() -> Optional[int]:
     return _last_port
 
 
-def _template_kwargs(public_port: int) -> dict:
+def _template_kwargs(public_port: int, every_address: bool = False) -> dict:
     proxy_trust.ensure_secret()  # Caddy and the manager both inherit it (issue #420)
     cert_path, key_path, external = _ensure_tls()
     loopback, waitress_public, waitress_internal = loopback_ports()
@@ -180,6 +183,7 @@ def _template_kwargs(public_port: int) -> dict:
         # a bring-your-own pair may lie anywhere (issue #347).
         "manager_data_dir": cert_path.parent,
         "external_tls": external,
+        "public_bind": "" if every_address else public_host.bind_line(public_host.bind_addresses()),
     }
 
 
@@ -201,14 +205,15 @@ def _launch(supervisor, kwargs: dict) -> None:
         supervisor.restart()
 
 
-def start_or_retarget(port: int) -> None:
+def start_or_retarget(port: int, *, every_address: bool = False) -> None:
     """Run Caddy with public port ``port``; restart only when its Caddyfile changes.
 
+    ``every_address`` is setup's: ``[server] host`` is not read (module doc).
     Raises when Caddy cannot start: a manager without its public TLS
     listener cannot be reached.
     """
     global _current_kwargs, _last_port
-    kwargs = _template_kwargs(port)
+    kwargs = _template_kwargs(port, every_address)
     supervisor = supervision.get_caddy_supervisor()
     if supervisor is not None and supervisor.is_running() and kwargs == _current_kwargs:
         return

@@ -13,7 +13,8 @@ templates and on the static Docker Caddyfiles, then assert on the
 JSON Caddy would run:
 
 * the loopback plaintext server listens on ``127.0.0.1:<port>`` only;
-* the public TLS server listens on ``:<port>`` (all interfaces).
+* the public TLS server listens on ``:<port>`` (all interfaces), or, for a
+  manager limited by ``[server] host`` (issue #706), on that address and loopback.
 
 Skips cleanly when no Caddy binary is in ``.venv-build/caddy/``
 (``python tools/fetch_caddy.py --target-dir .venv-build/caddy``), and
@@ -86,23 +87,32 @@ def adapt_listens(caddy: Path, caddyfile: Path, env: dict | None = None):
     return sorted(server["listen"] for server in servers.values())
 
 
-def assert_bound(listens):
+# The bind line of ``shared.public_host`` -> the public listen list (#706). Caddy sorts it.
+PUBLIC_BINDS = [
+    pytest.param("", [f":{PUBLIC_PORT}"], id="every-address"),
+    pytest.param("bind 192.0.2.5 127.0.0.1", [f"127.0.0.1:{PUBLIC_PORT}", f"192.0.2.5:{PUBLIC_PORT}"], id="one-address"),
+    pytest.param("bind 2001:db8::5 127.0.0.1", [f"127.0.0.1:{PUBLIC_PORT}", f"[2001:db8::5]:{PUBLIC_PORT}"], id="ipv6"),
+]
+
+
+def assert_bound(listens, public=(f":{PUBLIC_PORT}",)):
     assert listens == sorted([
-        [f":{PUBLIC_PORT}"],
+        list(public),
         [f"127.0.0.1:{LOOPBACK_PORT}"],
     ]), listens
 
 
-def test_manager_template_listen_addresses(caddy_binary, data_dir, tmp_path):
+@pytest.mark.parametrize("public_bind, public", PUBLIC_BINDS)
+def test_manager_template_listen_addresses(caddy_binary, data_dir, tmp_path, public_bind, public):
     caddyfile = tmp_path / "manager.Caddyfile"
     caddyfile.write_text(render_manager_caddyfile(
         public_tls_port=PUBLIC_PORT, loopback_plaintext_port=LOOPBACK_PORT,
         waitress_public_port=18090, waitress_internal_port=18088,
         cert_path=data_dir / "tls" / "cert.pem",
         key_path=data_dir / "tls" / "key.pem",
-        manager_data_dir=data_dir,
+        manager_data_dir=data_dir, public_bind=public_bind,
     ), encoding="utf-8")
-    assert_bound(adapt_listens(caddy_binary, caddyfile))
+    assert_bound(adapt_listens(caddy_binary, caddyfile), public)
 
 
 def test_worker_template_listen_addresses(caddy_binary, data_dir, tmp_path):
@@ -117,8 +127,10 @@ def test_worker_template_listen_addresses(caddy_binary, data_dir, tmp_path):
     assert_bound(adapt_listens(caddy_binary, caddyfile))
 
 
-def test_docker_manager_caddyfile_listen_addresses(caddy_binary, data_dir):
+@pytest.mark.parametrize("public_bind, public", PUBLIC_BINDS)
+def test_docker_manager_caddyfile_listen_addresses(caddy_binary, data_dir, public_bind, public):
     env = {
+        "SETHLANS_MANAGER_CADDY_PUBLIC_BIND": public_bind,
         "SETHLANS_MANAGER_CADDY_PUBLIC_TLS_PORT": str(PUBLIC_PORT),
         "SETHLANS_MANAGER_CADDY_LOOPBACK_PORT": str(LOOPBACK_PORT),
         "SETHLANS_MANAGER_WAITRESS_PUBLIC_PORT": "18090",
@@ -127,7 +139,7 @@ def test_docker_manager_caddyfile_listen_addresses(caddy_binary, data_dir):
         "SETHLANS_MANAGER_KEY_PATH": str(data_dir / "tls" / "key.pem"),
     }
     assert_bound(adapt_listens(
-        caddy_binary, docker_caddyfile("manager"), env))
+        caddy_binary, docker_caddyfile("manager"), env), public)
 
 
 def test_docker_worker_caddyfile_listen_addresses(caddy_binary, data_dir):

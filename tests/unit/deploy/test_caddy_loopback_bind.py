@@ -8,7 +8,8 @@ In a Caddyfile the host in a site address (``http://127.0.0.1:PORT``)
 is only a Host matcher; Caddy still listens on every interface unless
 the site carries ``bind``. These tests check that the loopback site
 of each Caddyfile we ship starts with ``bind 127.0.0.1`` and that the
-public TLS site has no ``bind`` (it must stay reachable on the LAN).
+public TLS site has no ``bind`` (it must stay reachable on the LAN)
+unless the manager's ``[server] host`` limits it (issue #706).
 Each Caddyfile must hold exactly those two sites; any other site
 fails the test rather than going unchecked.
 
@@ -78,13 +79,13 @@ def data_dir(tmp_path):
     return tmp_path
 
 
-def render_manager(data_dir: Path) -> str:
+def render_manager(data_dir: Path, **kwargs) -> str:
     return render_manager_caddyfile(
         public_tls_port=8080, loopback_plaintext_port=8089,
         waitress_public_port=8090, waitress_internal_port=8088,
         cert_path=data_dir / "tls" / "cert.pem",
         key_path=data_dir / "tls" / "key.pem",
-        manager_data_dir=data_dir,
+        manager_data_dir=data_dir, **kwargs,
     )
 
 
@@ -144,6 +145,14 @@ def test_loopback_site_starts_with_bind_loopback(source, data_dir):
 def test_public_site_has_no_bind(source, data_dir):
     _, public = sites_for(source, data_dir)
     assert not [line for line in public if line.startswith("bind")], public
+
+
+def test_public_site_binds_the_given_addresses(data_dir):
+    """#706: ``[server] host`` limits the public site; the loopback site is unchanged."""
+    text = render_manager(data_dir, public_bind="bind 192.0.2.5 127.0.0.1")
+    loopback, public = split_sites(text, ":8080", f"{LOOPBACK_PREFIX}8089")
+    assert public[0] == "bind 192.0.2.5 127.0.0.1"
+    assert [line for line in public + loopback if line.startswith("bind")] == [public[0], "bind 127.0.0.1"]
 
 
 def test_split_sites_rejects_an_extra_site():
