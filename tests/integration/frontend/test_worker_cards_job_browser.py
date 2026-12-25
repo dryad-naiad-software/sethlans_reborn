@@ -23,8 +23,8 @@ FREE = (None, None)
 
 
 @pytest.fixture
-def worker_ui(monkeypatch, mocker, tmp_path):
-    with ui.served_worker_ui(monkeypatch, mocker, tmp_path) as served:
+def worker_ui(page, monkeypatch, mocker, tmp_path):
+    with ui.served_worker_ui(page, monkeypatch, mocker, tmp_path) as served:
         yield served
 
 

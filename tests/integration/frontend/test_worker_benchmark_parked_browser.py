@@ -17,9 +17,9 @@ from . import _worker_cards_browser as ui
 
 
 @pytest.fixture
-def worker_ui(monkeypatch, mocker, tmp_path):
+def worker_ui(page, monkeypatch, mocker, tmp_path):
     due.set_parked([])
-    with ui.served_worker_ui(monkeypatch, mocker, tmp_path) as served:
+    with ui.served_worker_ui(page, monkeypatch, mocker, tmp_path) as served:
         yield served
     due.set_parked([])
 

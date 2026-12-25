@@ -29,8 +29,8 @@ REQUESTED_AT = '2026-11-19T08:00:00+00:00'
 
 
 @pytest.fixture
-def settings_ui(monkeypatch, mocker, tmp_path):
-    with ui.served_worker_ui(monkeypatch, mocker, tmp_path) as served:
+def settings_ui(page, monkeypatch, mocker, tmp_path):
+    with ui.served_worker_ui(page, monkeypatch, mocker, tmp_path) as served:
         yield served
 
 
