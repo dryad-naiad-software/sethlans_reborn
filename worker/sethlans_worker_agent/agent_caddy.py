@@ -89,8 +89,9 @@ def build_caddy_supervisor(
 def check_caddy_error(supervisor: Optional[CaddySupervisor]) -> bool:
     """Return True if the supervisor's error flag has been raised.
 
-    Used by the agent main loop to detect retry-budget exhaustion.
-    When True, the caller is expected to log and exit 1 per spec.
+    Used by ``agent`` in its main loop and while it waits to be enrolled
+    (#698) to detect retry-budget exhaustion. When True, the caller is
+    expected to log and exit 1 per spec.
     """
     if supervisor is None:
         return False
