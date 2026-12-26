@@ -156,7 +156,7 @@ class TestSizeAndDraft:
         assert cam_dup.props == type(cam_dup)().props  # the artist's camera settings are never touched
 
     def test_legacy_draft_exr_and_output_settings(self, tmp_path, monkeypatch):
-        aa = ue.MoviePipelineAntiAliasingSetting(temporal_sample_count=8, spatial_sample_count=1)
+        aa = ue.MoviePipelineAntiAliasingSetting(temporal_sample_count=8, use_camera_cut_for_warm_up=True)
         draft = {'temporal_samples': 2, 'spatial_samples': 1, 'motion_blur': False}
         result, error, world = run(tmp_path, monkeypatch, legacy(aa), piece_params(fmt='EXR', draft=draft))
         _ok(result, error)
@@ -170,6 +170,7 @@ class TestSizeAndDraft:
         png = [s for s in settings if isinstance(s, ue.MoviePipelineImageSequenceOutput_PNG)]
         assert len(exr) == 1 and exr[0].is_enabled() and not png[0].is_enabled()
         assert settings[3].props['temporal_sample_count'] == 1  # motion blur off: one temporal sample
+        assert settings[3].props['use_camera_cut_for_warm_up'] is True  # #731: the artist's choice for pictures
         assert not [s for s in settings if isinstance(s, ue.MoviePipelineCameraSetting)]  # no camera setting added
 
 

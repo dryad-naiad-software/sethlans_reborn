@@ -1343,6 +1343,14 @@
      "scripts"
     ]
    },
+   "use_camera_cut_for_warm_up": {
+    "source": "property on MoviePipelineAntiAliasingSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineAntiAliasingSetting.h:90",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
    "use_custom_frame_rate": {
     "source": "property on MoviePipelineOutputSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineOutputSetting.h:51; property on LevelSequenceAnimSequenceLinkItem Source/Runtime/LevelSequence/Public/LevelSequenceAnimSequenceLink.h:86; property on AnimSeqExportOption Source/Editor/UnrealEd/Classes/Exporters/AnimSeqExportOption.h:113",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineOutputSetting",
