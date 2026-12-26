@@ -17,7 +17,15 @@ const STALE_TEXTS: Record<string, string> = {
   job_failed: 're-test due (a render failed)',
 };
 
+/** The second memory test with texture streaming on, due after one that did not fit (#732). */
+function streamingDueText(row: MachineRow): string {
+  return `did not fit; ${row.online ? 'testing' : 'will test'} again with texture streaming on`;
+}
+
 function retestDueText(row: MachineRow): string {
+  if (row.stale_reason === 'try_streaming') {
+    return streamingDueText(row);
+  }
   if (STALE_TEXTS[row.stale_reason]) {
     return STALE_TEXTS[row.stale_reason];
   }
@@ -25,6 +33,27 @@ function retestDueText(row: MachineRow): string {
     return `re-test due (${row.reference_name}'s test no longer valid)`;
   }
   return 're-test due';
+}
+
+function fitsText(row: MachineRow): string {
+  if (row.reference_name) {
+    return `fits (from ${row.reference_name}'s test)`;
+  }
+  return `fits${row.with_streaming ? ' with texture streaming on' : ''}: `
+    + `${megabytesText(row.peak_mb)} of ${megabytesText(row.card_total_mb)} MB`;
+}
+
+/** With a reserve above 0, only that reserve made the test with streaming not fit (#732). */
+function doesNotFitText(row: MachineRow): string {
+  const need = megabytesText(row.lower_bound_mb);
+  const card = `${megabytesText(row.card_total_mb)} MB card`;
+  if (!row.with_streaming) {
+    return `does not fit: at least ${need} MB on a ${card}`;
+  }
+  const start = 'does not fit, also with texture streaming on:';
+  return row.streaming_reserve_mb > 0
+    ? `${start} needs about ${need} MB, including a ${megabytesText(row.streaming_reserve_mb)} MB reserve, on a ${card}`
+    : `${start} at least ${need} MB on a ${card}`;
 }
 
 /**
@@ -35,15 +64,11 @@ function retestDueText(row: MachineRow): string {
 export function machineStateText(row: MachineRow): string {
   switch (row.state) {
     case 'fits':
-      if (row.reference_name) {
-        return `fits (from ${row.reference_name}'s test)`;
-      }
-      return `fits: ${megabytesText(row.peak_mb)} of ${megabytesText(row.card_total_mb)} MB`;
+      return fitsText(row);
     case 'does_not_fit':
-      return `does not fit: at least ${megabytesText(row.lower_bound_mb)} MB on a `
-        + `${megabytesText(row.card_total_mb)} MB card`;
+      return doesNotFitText(row);
     case 'testing':
-      return 'testing';
+      return row.with_streaming ? 'testing with texture streaming on' : 'testing';
     case 'failed':
       return `test failed: ${row.reason || 'no reason given'}`;
     case 'retest_due':

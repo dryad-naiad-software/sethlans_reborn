@@ -16,11 +16,11 @@ removed) leave the pair not tried, and it starts again without streaming.
 import pytest
 
 from workers.models import Job, Worker
-from workers.services.unreal_pilot import key_state_of
+from workers.services.unreal_pilot import KeyState, key_state_of
 
 from .fits_nowhere_helpers import error_of, statuses, stop_text
 from .machine_rows_helpers import machines, note, row_of
-from .machine_test_helpers import KIND_AMD, current_of, heartbeat, kind_card, pair_record, render_job, set_cards
+from .machine_test_helpers import HB, KIND_AMD, current_of, heartbeat, kind_card, pair_record, render_job, set_cards
 from .machine_verdict_helpers import TOTAL, poll_ids, state_of
 from .streaming_helpers import FIRST_PEAK, FORCE_KEY, newest_pilot, second_body, second_pilot, spy_warning
 from .unreal_helpers import unreal_asset
@@ -152,6 +152,32 @@ def test_an_unticked_card_starts_again_without_streaming(farm, django_capture_on
     again = newest_pilot(job.asset, worker)
     assert again.render_settings['unreal.card_kind'] == KIND and FORCE_KEY not in again.render_settings
     assert not record_of(again).streaming_forced and not warning.called
+
+
+def test_a_disabled_worker_starts_again_without_streaming(farm, admin_client, django_capture_on_commit_callbacks,
+                                                          mocker):
+    job, worker, client, pilot = farm
+    warning = spy_warning(mocker)
+    assert admin_client.post(f'{HB}{worker.uuid}/disable/').status_code == 200
+    pilot.refresh_from_db()
+    assert (pilot.status, current_of(job.asset, job.unreal_target_sha256, worker, KIND)) == ('CANCELED', [])
+    assert statuses(job) == ['QUEUED']
+    assert admin_client.post(f'{HB}{worker.uuid}/enable/').status_code == 200
+    heartbeat(client, worker, django_capture_on_commit_callbacks)
+    again = newest_pilot(job.asset, worker)
+    assert (again.status, again.pk != pilot.pk, FORCE_KEY in again.render_settings) == ('QUEUED', True, False)
+    assert not record_of(again).streaming_forced and not warning.called
+
+
+def test_a_deleted_pilot_means_failed_for_a_first_test_and_does_not_fit_for_a_second(worker_with_token):
+    """The farm-wide key state of two records alike but for ``streaming_forced``."""
+    asset, worker = unreal_asset(), ready_worker(worker_with_token[0])
+    keys = {}
+    for target, streaming in (('a1' * 32, False), ('b2' * 32, True)):
+        record = pair_record(asset, target, worker, pilot='QUEUED', streaming_forced=streaming)
+        record.pilot_job.delete()
+        keys[streaming] = key_state_of(asset.project, asset.pk, record.overrides_sha256, target)
+    assert keys == {False: KeyState('failed', 'Pilot job was deleted.'), True: KeyState('does_not_fit', None)}
 
 
 def test_a_removed_worker_s_second_test_no_longer_counts(farm):
