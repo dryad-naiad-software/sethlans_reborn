@@ -32,8 +32,15 @@ the sound export reads them before the render and cannot see that value.
    the camera cut's frames before the shot without recording them, and a
    sound that goes on over the cut resumes where that left it, ahead of the
    picture, further at every cut. Off, the sequence waits at the shot's
-   first frame during warm-up. A graph mixes no sound during warm-up, so it
-   does not drift.
+   first frame during warm-up. A graph mixes no sound during warm-up, so
+   warm-up does not make it drift.
+6. **No frames after a shot** (#741), graphs only: for the path tracer's
+   temporal denoiser a graph renders Frame Count extra frames at each shot's
+   end and records sound during them, which makes every shot's sound too long.
+   Frame Count is 0 on every path tracer node, overridden or not (the class
+   default is 2); the pass stays on. A value wired to a Frame Count pin wins
+   over the node's own (``UMovieGraphConfig::CopyOverriddenProperties``), so
+   the copy's node stops exposing it first; one that still does fails.
 
 Everything else stays as the preset has it: engine and render warm-up
 counts, a graph's motion-blur emulation, spatial samples. Property names are
@@ -49,6 +56,8 @@ NO_SAMPLING = "The preset has no enabled sampling node to set 2 temporal samples
 SOUND_CVARS = ("Sequencer.Audio.UsePlayUntilFinished", "Sequencer.Audio.UseRepeating")
 SETS_SOUND_CVAR = ("The preset sets {name}, which changes how sounds end and repeat; the sound job cannot see the "
                    "preset's value. Remove it from the preset to render sound.")
+FRAME_COUNT_EXPOSED = ("The preset's path tracer still exposes Frame Count as a pin on the sound job's copy, so the sound "
+                       "could be too long. Stop exposing it in the preset to render sound.")
 CVAR_PRESETS = "The preset uses console variable presets; a sound setting they change is not detected."
 
 
@@ -69,6 +78,22 @@ def _audio_node(nodes):
     return (enabled or found)[0]
 
 
+def _exposed_frame_count(node):
+    """The names of ``node``'s pins that feed its Frame Count, as UE holds them (``FrameCount``)."""
+    return [info.name for info in node.get_exposed_properties()
+            if str(info.name).replace("_", "").lower() == "framecount"]
+
+
+def _no_frames_after_a_shot(dup, edits):
+    """Frame Count 0 on every path tracer node (#741), first un-exposed where it is a pin: a wired value would win."""
+    for node in edits.graph_nodes(dup, unreal.MovieGraphPathTracerRenderPassNode):
+        for name in _exposed_frame_count(node):  # UE raises for a property that is not exposed
+            node.unpromote_property_from_pin(name)
+        if _exposed_frame_count(node):
+            raise AudioEditsError(FRAME_COUNT_EXPOSED)
+        edits.override(node, "frame_count", 0)
+
+
 def _graph(dup, params, edits):
     nodes = edits.graph_nodes(dup, unreal.MovieGraphNode)
     keep = _audio_node(nodes)
@@ -86,6 +111,7 @@ def _graph(dup, params, edits):
         raise AudioEditsError(NO_SAMPLING)
     for node in sampling:
         edits.override(node, "temporal_sample_count", TEMPORAL)
+    _no_frames_after_a_shot(dup, edits)
 
 
 def _legacy(dup, edits):

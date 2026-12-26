@@ -92,7 +92,7 @@ class TestGraphPiece:
     def test_exr_without_an_exr_node_fails(self, tmp_path, monkeypatch):
         result, error, world = run(tmp_path, monkeypatch, ue.graph(), piece_params(fmt='EXR'))
         assert error is not None and result['error'] == "The preset has no EXR output node; add one to render EXR."
-        assert 'queue_asset' not in result and DUP not in world['saved']
+        assert 'queue_asset' not in result and world['saved'] == []
 
     @pytest.mark.parametrize('frames,message', [
         ({'start': 995, 'end': 1000, 'lead': 0, 'shots': [[1, 995, 1001]]}, 'Frames 995-1000 are outside the playback '
