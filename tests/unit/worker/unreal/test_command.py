@@ -21,10 +21,11 @@ ZEN = [r'-ZenDataPath=D:\uecache\zen\data', r'-LocalDataCachePath=D:\uecache\zen
        '-ini:Engine:[Zen.AutoLaunch]:DesiredPort=8668,[Zen.AutoLaunch]:RemoteNetworkService=None']
 NET = '-UDPMESSAGING_TRANSPORT_ENABLE=0'
 PLUGINS = '-DisablePlugins=SethlansUnreal'   # UP-MW-1
-TAIL = [NET, PLUGINS] + ZEN + ['-notraceserver', DPCVARS]
+NO_REPORTS = '-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False'  # #730
+TAIL = [NET, PLUGINS, NO_REPORTS] + ZEN + ['-notraceserver', DPCVARS]
 HEADLESS = '-RenderOffscreen'
 ADAPTER = ['-dx12', '-graphicsadapter=1']   # the chosen card's DXGI index (FR-CU-2)
-CARD_TAIL = [NET, PLUGINS] + ADAPTER + TAIL[2:]
+CARD_TAIL = [NET, PLUGINS, NO_REPORTS] + ADAPTER + TAIL[3:]
 
 
 @pytest.fixture()
@@ -45,7 +46,8 @@ def test_render_golden(ctx):
 def test_pilot_render_carries_literal_csv_tokens_before_zen(ctx):
     launch = command.build_render(ctx, UPROJECT, MAP, QUEUE, JOB + r'\logs\render.1.log', MERGED, pilot_launch=True)
     args = list(launch.args)
-    assert args[-13:] == [HEADLESS, NET, PLUGINS] + ADAPTER + ['-csvCaptureFrames=5000000', '-csvGpuStats'] + TAIL[2:]
+    csv = ['-csvCaptureFrames=5000000', '-csvGpuStats']
+    assert args[-14:] == [HEADLESS, NET, PLUGINS, NO_REPORTS] + ADAPTER + csv + TAIL[3:]
 
 
 def test_prep_golden(ctx):
