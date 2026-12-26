@@ -69,11 +69,12 @@ hiddenimports = [
     'shared.tray.icons',
     'shared.tray.ipc',
     'shared.tray.launcher_state',
-    'shared.tray.menu_manager',
+    'shared.tray.menu_login',
     'shared.tray.menu_manager_helpers',
+    'shared.tray.menu_running',
+    'shared.tray.menu_section',
     'shared.tray.menu_setup',
     'shared.tray.menu_universal',
-    'shared.tray.menu_worker',
     'shared.tray.notifications',
     'shared.tray.phase',
     'shared.tray.poller',
@@ -85,6 +86,8 @@ hiddenimports = [
     # The setup mode's manager / worker test (has_manager, has_worker).
     'shared.topology',
     'shared.frozen_paths',
+    # The version in the About item (reads the bundled VERSION file).
+    'shared.version',
     # The tray's manager poll port and worker page port.
     'shared.loopback_port',
     'shared.worker_config_read',

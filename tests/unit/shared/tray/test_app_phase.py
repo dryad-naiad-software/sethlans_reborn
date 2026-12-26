@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import gc
 import threading
 from types import SimpleNamespace
 
@@ -14,16 +15,20 @@ import pytest
 pytest.importorskip("PySide6", reason="PySide6 required for the tray")
 pytest.importorskip("pytestqt", reason="pytest-qt required for qapp")
 
+from PySide6.QtCore import QEvent, Qt  # noqa: E402
+from PySide6.QtGui import QKeyEvent  # noqa: E402
 from PySide6.QtWidgets import QSystemTrayIcon  # noqa: E402
+from shiboken6 import isValid  # noqa: E402
 
 from shared.tray import app_phase  # noqa: E402
-from shared.tray.menu_manager import ManagerSection  # noqa: E402
+from shared.tray.menu_running import RunningSection  # noqa: E402
 from shared.tray.menu_setup import SetupSection, StatusSection  # noqa: E402
-from shared.tray.menu_worker import WorkerSection  # noqa: E402
 from shared.tray.phase import Phase  # noqa: E402
 from shared.tray.poller import ManagerSnapshot  # noqa: E402
 from shared.tray.worker_poller import WorkerPoller  # noqa: E402
-from tests.unit.shared.tray.conftest import texts, write_finished_setup, write_launcher_state  # noqa: E402
+from tests.unit.shared.tray.conftest import action, texts, write_finished_setup, write_launcher_state  # noqa: E402
+
+BOTH = Phase("RUNNING", 8080, mode="manager_worker")
 
 
 @pytest.fixture
@@ -32,32 +37,61 @@ def ctx(qapp, settings_dir):
     return SimpleNamespace(
         settings_dir=settings_dir, quit_flag=threading.Event(), notify=notices.append, notices=notices,
         current_snapshot=ManagerSnapshot, worker_poller=WorkerPoller(),  # never started here: nothing is asked
-        current_worker_state=lambda: "idle", phase=Phase("STARTING"), sections=[], menu=None,
+        current_worker_state=lambda: "idle", phase=Phase("STARTING"), section=None, menu=None,
     )
 
 
-@pytest.mark.parametrize(("phase", "kinds"), [
-    (Phase("SETUP", 8080), [SetupSection]),
-    (Phase("STARTING"), [StatusSection]),
-    (Phase("FAILED", reason="x"), [StatusSection]),
-    (Phase("RUNNING", 8080), [StatusSection]),  # no readable mode
-    (Phase("RUNNING", 8080, mode="manager"), [ManagerSection]),
-    (Phase("RUNNING", mode="worker"), [WorkerSection]),
-    (Phase("RUNNING", 8080, mode="manager_worker"), [ManagerSection, WorkerSection]),
+@pytest.mark.parametrize(("phase", "kind"), [
+    (Phase("SETUP", 8080), SetupSection),
+    (Phase("STARTING"), StatusSection),
+    (Phase("FAILED", reason="x"), StatusSection),
+    (Phase("RUNNING", 8080), StatusSection),  # no readable mode
+    (Phase("RUNNING", 8080, mode="manager_worker"), RunningSection),
 ])
-def test_sections_per_phase(qapp, ctx, phase, kinds):
-    """FR-LN-4: the launcher state picks the menu; in RUNNING the mode picks the sections."""
-    assert [type(s) for s in app_phase.build_sections(ctx, phase)] == kinds
+def test_one_section_per_phase(qapp, ctx, phase, kind):
+    """FR-LN-4: the launcher state picks the menu."""
+    assert type(app_phase.build_section(ctx, phase)) is kind
 
 
-def test_manager_worker_menu_has_one_reset_and_the_reason_on_top(qapp, ctx):
-    """FR-LN-4: Reset setup... once in every mode; the launcher's RUNNING reason is shown."""
-    phase = Phase("RUNNING", 8080, "The worker ended (exit code 1)", "manager_worker")
-    items = texts(app_phase.build_root_menu(app_phase.build_sections(ctx, phase), phase, ctx.settings_dir))
-    assert items[:2] == ["The worker ended (exit code 1)", "---"]
-    assert items.count("Reset setup...") == 1
-    assert items.count("About Sethlans") == 1
-    assert ["Quit Manager", "Quit Sethlans"] == [t for t in items if t.startswith("Quit")]
+def test_submenus_live_as_long_as_their_menu(qapp, ctx, mocker):
+    """#718: "More" and "Logs" belong to the menu: a garbage collection leaves them working, and they are
+    deleted with it, one rebuild after it was replaced."""
+    tray, opened = QSystemTrayIcon(), mocker.patch("shared.tray.menu_manager_helpers.open_path")
+    app_phase.install(ctx, tray, BOTH)
+    gc.collect()
+    action(ctx.menu, "Launcher").trigger()
+    opened.assert_called_once_with(ctx.settings_dir / "logs")
+
+    submenus = [action(ctx.menu, title).menu() for title in ("More", "Logs")]
+    app_phase.install(ctx, tray, Phase("STOPPING"))
+    gc.collect()
+    assert all(map(isValid, submenus))  # the replaced menu is kept until the next rebuild
+    app_phase.install(ctx, tray, Phase("STARTING"))
+    gc.collect()
+    assert not any(map(isValid, submenus))
+
+
+def test_an_open_menu_is_updated_in_place_and_closed_by_a_rebuild(qapp, ctx, mocker):
+    """#718: a refresh leaves the open menu and submenus open; a rebuild closes them all."""
+    tray, snapshot = QSystemTrayIcon(), ManagerSnapshot(state="running", workers_online=1)
+    ctx.current_snapshot = lambda: snapshot
+    app_phase.install(ctx, tray, BOTH)
+    root, more, logs = ctx.menu, action(ctx.menu, "More").menu(), action(ctx.menu, "Logs").menu()
+    root.popup(root.pos())
+    for menu, title in ((root, "More"), (more, "Logs")):
+        menu.setActiveAction(action(menu, title))
+        qapp.sendEvent(menu, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier))
+    assert [m.isVisible() for m in (root, more, logs)] == [True] * 3
+
+    snapshot = ManagerSnapshot(state="running", workers_online=2)
+    (ctx.settings_dir / ".restart_requested").write_text("{}", encoding="utf-8")
+    app_phase.refresh_menu(ctx)
+    assert texts(root)[1] == "Workers: 2   Rendering: 0   Queued: 0"
+    assert not action(more, "Restart manager").isEnabled()
+    assert ctx.menu is root and [m.isVisible() for m in (root, more, logs)] == [True] * 3
+
+    app_phase.install(ctx, tray, Phase("STOPPING"))
+    assert [m.isVisible() for m in (root, more, logs)] == [False] * 3
 
 
 def test_tick_rebuilds_on_a_launcher_state_change(qapp, ctx, settings_dir):
@@ -74,7 +108,7 @@ def test_tick_rebuilds_on_a_launcher_state_change(qapp, ctx, settings_dir):
     app_phase.tick(ctx, tray)
     assert ctx.phase == Phase("RUNNING", mode="worker")
     assert tray.contextMenu() is ctx.menu is not first
-    assert "Open Sethlans Status" in texts(ctx.menu)
+    assert "Open worker page" in texts(ctx.menu)
     assert [n.message for n in ctx.notices] == ["Sethlans is running."]
 
 

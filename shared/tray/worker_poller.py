@@ -14,7 +14,7 @@ timeout, an HTTP error, no usable port) leaves the state as it is; the third
 in a row makes it ``NOT_ANSWERING``, as does at once an answer that is not the
 worker's. The next good answer shows at once.
 
-Restart Worker (:meth:`WorkerPoller.restart_asked`): the old worker keeps
+Restart worker (:meth:`WorkerPoller.restart_asked`): the old worker keeps
 answering while it stops, up to 30 s, so the state is ``STARTING`` until an
 answer carries another ``boot_id``, or until ``RESTART_HOLD_SECONDS`` passed
 (the launcher may have dropped the request).
@@ -69,7 +69,7 @@ class WorkerPoller(QObject):
         self._state = ws.STARTING
         self._failures = 0
         self._boot_id: Optional[str] = None  # of the last good answer
-        self._hold_until: Optional[float] = None  # after Restart Worker
+        self._hold_until: Optional[float] = None  # after Restart worker
 
     # ---- GUI thread ----
     @property
@@ -102,7 +102,7 @@ class WorkerPoller(QObject):
         self._wake.set()
 
     def restart_asked(self) -> None:
-        """Restart Worker was clicked and the launcher will be told (module doc)."""
+        """Restart worker was clicked and the launcher will be told (module doc)."""
         with self._lock:
             self._hold_until = self._clock() + RESTART_HOLD_SECONDS
             changed = self._state != ws.STARTING

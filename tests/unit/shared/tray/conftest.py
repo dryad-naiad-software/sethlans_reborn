@@ -173,6 +173,18 @@ def texts(menu):
     return ["---" if a.isSeparator() else a.text() for a in menu.actions()]
 
 
+def tree(menu):
+    """Like ``texts``, with a submenu as ``(title, its items)``."""
+    return [(a.text(), tree(a.menu())) if a.menu() else text for a, text in zip(menu.actions(), texts(menu))]
+
+
+def _items(menu):
+    for item in menu.actions():
+        yield item
+        if item.menu():
+            yield from _items(item.menu())
+
+
 def action(menu, label):
-    """The QMenu's item with ``label``."""
-    return next(a for a in menu.actions() if a.text() == label)
+    """The item with ``label``, in the QMenu or its submenus."""
+    return next(a for a in _items(menu) if a.text() == label)

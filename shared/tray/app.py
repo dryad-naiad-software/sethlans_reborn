@@ -10,7 +10,7 @@ The tray follows the launcher: a state QTimer (GUI thread) runs
 launcher's state is the source of truth; the tray never decides it.
 
 The :class:`QtStatePoller` thread polls the manager's loopback status
-for the manager section's counts, and watches the launcher process
+for the menu's status lines, and watches the launcher process
 (``launcher_gone`` quits the tray). It runs in every mode, so a
 worker-only tray also exits with its launcher. Its own notifications
 are not shown: the launcher's state and reason give them
@@ -20,8 +20,8 @@ The first phase's notification, if it has one (none for ``STARTING``,
 ``app_phase.first_notice``), is shown once the event loop runs, after
 the tray icon is shown.
 
-The :class:`WorkerPoller` thread asks the worker page's status for the worker
-section's line and, on a worker-only machine, the icon (#708); it asks only
+The :class:`WorkerPoller` thread asks the worker page's status for the
+"This computer" line and, on a worker-only machine, the icon (#708); it asks only
 while the phase has a worker (``app_phase.install``).
 
 A stop signal (``handle_stop_signal``, installed by ``shared.run_tray``
@@ -58,6 +58,7 @@ from shared.settings_file import get_settings_dir, settings_path
 from shared import launcher_watch
 from shared.tray import app_phase, clipboard, notifications, worker_state
 from shared.tray import launcher_state as ls
+from shared.tray.menu_section import Section
 from shared.tray.notifications import NotificationEvent
 from shared.tray.phase import Phase, read_phase
 from shared.tray.poller import ManagerSnapshot, QtStatePoller
@@ -107,7 +108,7 @@ def _configure_logging() -> None:
 
 
 class _TrayContext:
-    """The tray's state: the phase, its sections and menu, the pollers."""
+    """The tray's state: the phase, its section and menu, the pollers."""
 
     def __init__(self) -> None:
         self.settings_dir = get_settings_dir()
@@ -117,7 +118,7 @@ class _TrayContext:
         self.poller: Optional[QtStatePoller] = None
         self.worker_poller: Optional[WorkerPoller] = None
         self.phase = Phase(ls.DEFAULT_STATE.state)
-        self.sections: list = []
+        self.section: Optional[Section] = None
         self.menu = None
         self.previous_menu = None
 
@@ -134,11 +135,11 @@ class _TrayContext:
 
 
 def _connect_poller(ctx: _TrayContext, tray: QSystemTrayIcon, app: QApplication) -> None:
-    """Snapshots and the worker's state refresh the icon and sections; ``launcher_gone`` quits."""
+    """Snapshots and the worker's state refresh the icon and the menu; ``launcher_gone`` quits."""
 
-    def on_change(*_snapshot) -> None:  # the sections read the current values from ctx
+    def on_change(*_snapshot) -> None:  # the menu reads the current values from ctx
         app_phase.refresh_icon(ctx, tray)
-        app_phase.refresh_sections(ctx)
+        app_phase.refresh_menu(ctx)
 
     ctx.poller.snapshot_changed.connect(on_change, type=Qt.QueuedConnection)
     ctx.worker_poller.state_changed.connect(on_change, type=Qt.QueuedConnection)

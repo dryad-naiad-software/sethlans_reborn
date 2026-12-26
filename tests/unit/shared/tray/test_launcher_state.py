@@ -54,7 +54,7 @@ def test_unreadable_file_gives_the_safe_default(settings_dir, mocker):
     (1, 1), (65535, 65535), (0, None), (65536, None), ("8080", None), (True, None),
 ])
 def test_port_must_be_a_port_number(settings_dir, port, expected):
-    """Only a real port number is used for Open Setup / Open Dashboard."""
+    """Only a real port number is used for Open Setup / Open Sethlans."""
     write_launcher_state(settings_dir, "SETUP", port=port)
     assert ls.read_launcher_state().port == expected
 

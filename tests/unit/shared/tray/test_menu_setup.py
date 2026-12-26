@@ -15,7 +15,7 @@ import pytest
 pytest.importorskip("PySide6", reason="PySide6 required for the tray")
 pytest.importorskip("pytestqt", reason="pytest-qt required for qapp")
 
-from shared.tray import ipc, menu_setup  # noqa: E402
+from shared.tray import ipc, menu_section, menu_setup, reset_confirm  # noqa: E402
 from shared.tray.menu_setup import SetupSection, StatusSection, read_setup_token  # noqa: E402
 from shared.tray.phase import Phase  # noqa: E402
 from tests.unit.shared.tray.conftest import action, texts, write_launcher_state  # noqa: E402
@@ -53,7 +53,7 @@ def test_setup_menu_items(qapp, settings_dir, notices, reason, head):
 @pytest.mark.parametrize(("port", "opened"), [(8083, ["https://localhost:8083/setup/"]), (None, [])])
 def test_open_setup_uses_the_launchers_port(qapp, settings_dir, notices, mocker, port, opened):
     """FR-LN-3: Open Setup goes to the port the launcher chose; greyed out without one."""
-    browser = mocker.patch.object(menu_setup.webbrowser, "open")
+    browser = mocker.patch.object(menu_section.webbrowser, "open")
     _, menu = setup_menu(settings_dir, notices, port=port)
     assert action(menu, "Open Setup").isEnabled() is (port is not None)
     action(menu, "Open Setup").trigger()
@@ -105,12 +105,13 @@ def test_read_setup_token_refuses_anything_but_a_token(settings_dir, data):
 
 
 def test_failed_menu(qapp, settings_dir, notices):
-    """FAILED is the reason, View Logs, Restart, Reset setup... and Quit (FR-CR-8)."""
+    """FAILED is the reason, View Logs, Restart, Reset setup..., the login item (FR-AL-6) and Quit (FR-CR-8)."""
     section = StatusSection(settings_dir, Phase("FAILED", reason="The database is down"),
                             threading.Event(), notices.append)
     menu = section.build_qmenu()
     assert texts(menu) == ["Sethlans stopped on an error", "The database is down", "---", "View Logs",
-                           "Restart", "Reset setup...", "About Sethlans", "---", "Quit Sethlans"]
+                           "Restart", "Reset setup...", "Start when I log in", "About Sethlans", "---",
+                           "Quit Sethlans"]
 
 
 @pytest.mark.parametrize(("state", "has_reset"), [
@@ -141,7 +142,7 @@ def test_restart_in_failed_asks_the_launcher_to_start_everything_again(qapp, set
 
 def test_reset_opens_the_confirm_dialog(qapp, settings_dir, notices, mocker):
     """FR-RS-1: Reset setup... asks first (the dialog sends the request)."""
-    ask = mocker.patch.object(menu_setup.reset_confirm, "ask_reset")
+    ask = mocker.patch.object(reset_confirm, "ask_reset")
     section = StatusSection(settings_dir, Phase("FAILED"), threading.Event(), notices.append)
     menu = section.build_qmenu()
     action(menu, "Reset setup...").trigger()
