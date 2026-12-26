@@ -7,6 +7,7 @@ Runs as the PythonScript commandlet (no render, no GPU work, nothing saved)::
 
     UnrealEditor-Cmd.exe <project.uproject> -run=pythonscript -script=<this file> -unattended -nosplash
         -log -UDPMESSAGING_TRANSPORT_ENABLE=0
+        -ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False
 
 with ``SETHLANS_UE_API_PARAMS`` naming a JSON file::
 
