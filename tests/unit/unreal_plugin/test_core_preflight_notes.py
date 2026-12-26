@@ -59,3 +59,17 @@ def test_findings_come_errors_then_warnings_then_notes(farm):
     found = farm.run(facts=facts, connection=None, plan={"manager_share_root": "", "manager_addon_version": "9.9.9"})
     assert [f.code for f in found] == ["UP-PF-E1", "UP-PF-E9", "UP-PF-W5", "UP-PF-W6", "UP-PF-N4"]
     assert farm.pre.has_errors(found) and not farm.pre.has_errors(found[2:])
+
+
+def test_a_refused_graph_blocks_per_job_and_gets_no_sound_note(farm):
+    """#745: one E18 per ticked job whose graph the farm refuses, naming the job and the reason, and no N5 for it (its
+    audio output can be one Unreal does not list); the other graph job without sound keeps its N5."""
+    jobs = tuple(farm.job(index, config_mode="graph", has_audio_output=False, graph_problem=problem)
+                 for index, problem in enumerate(("Branch", "subgraphs", "", "Select")))
+    found = farm.run(facts={"jobs": jobs}, plan={"ticked": (0, 1, 2)})
+    assert [f.code for f in found] == ["UP-PF-E18", "UP-PF-E18", "UP-PF-N4", "UP-PF-N5"]
+    assert found[0].text.startswith("Cine0: the preset has a Branch or Select node (Branch), which the farm cannot use yet. ")
+    assert found[1].text == (
+        "Cine1: the preset uses subgraphs, which the farm cannot use yet. Save a copy of the preset without subgraphs, "
+        "with the settings this render needs in the copy itself, and use that copy in the job.")
+    assert found[3].text.startswith("Cine2: ") and farm.pre.has_errors(found)

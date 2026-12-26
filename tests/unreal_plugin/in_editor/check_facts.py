@@ -7,7 +7,8 @@ commandlet.
 The fixture's saved queue is copied into the editor's own queue (``MoviePipelineQueueSubsystem.get_queue()``, which
 is what the glue reads) and ``queue_facts.read()`` and ``editor_facts.read()`` are run. Checked: the seven jobs by
 name in queue order with mode, map, sequence and preset path (the worker's rule for the audio output on the two
-graphs); the engine build; the stamp; the project file as a full path; a package the script dirties is found.
+graphs), none of them a graph the farm refuses (#745); the engine build; the stamp; the project file as a full path;
+a package the script dirties is found.
 Recorded for the spec: the raw project file text, the raw dirty map names, and ``unreal.is_editor``.
 """
 import importlib.util
@@ -51,7 +52,7 @@ def job_rows(fixture):
         return jobs, [f"job names {names}"]
     wrong = []
     for (name, mode, which, audio), (_job, row) in zip(EXPECTED, rows):
-        want = {"config_mode": mode, "preset_path": paths[which], "has_audio_output": audio,
+        want = {"config_mode": mode, "preset_path": paths[which], "has_audio_output": audio, "graph_problem": "",
                 "map_path": assets["map"], "sequence_path": assets["sequence"]}
         got = {key: row[key] for key in want}
         if got != want:

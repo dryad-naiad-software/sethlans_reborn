@@ -32,7 +32,8 @@ SOUND_OFF_TEXT = ("The project's sound setting is now off. "
 DISCOVERING_TEXT = ("Most versions start as DISCOVERING. Rules checked after the shots are read "
                     "(frame rate, sound, frame step, handles) show later as ERROR on the project page.")
 BROWSER_NOTE = "Your browser will warn about the manager's certificate, as it does for the web page."
-JOB_KEYS = ("index", "name", "enabled", "map_path", "sequence_path", "config_mode", "preset_path", "has_audio_output")
+JOB_KEYS = ("index", "name", "enabled", "map_path", "sequence_path", "config_mode", "preset_path", "has_audio_output",
+            "graph_problem")
 BAD_JOBS_TEXT = "The list of jobs sent to the background process was not understood."
 _UNITS = ((1024 ** 3, "GB"), (1024 ** 2, "MB"), (1024, "KB"))
 
@@ -123,7 +124,8 @@ def progress_text(label, done, total):
 def _job_ok(raw):
     return (isinstance(raw, dict) and set(raw) == set(JOB_KEYS)
             and isinstance(raw['index'], int) and not isinstance(raw['index'], bool)
-            and all(isinstance(raw[key], str) for key in ('name', 'map_path', 'sequence_path', 'config_mode'))
+            and all(isinstance(raw[key], str)
+                    for key in ('name', 'map_path', 'sequence_path', 'config_mode', 'graph_problem'))
             and isinstance(raw['enabled'], bool) and isinstance(raw['has_audio_output'], bool)
             and (raw['preset_path'] is None or isinstance(raw['preset_path'], str)))
 

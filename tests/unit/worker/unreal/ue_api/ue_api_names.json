@@ -151,7 +151,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphBranchNode",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "plugin"
     ]
    },
    "MovieGraphCameraSettingNode": {
@@ -296,7 +297,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphSelectNode",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "plugin"
     ]
    },
    "MovieGraphSequencePlaybackRangeBound": {
@@ -1549,7 +1551,8 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphConfig, MovieGraphConfig",
     "used_by": [
      "scripts",
-     "stubs"
+     "stubs",
+     "plugin"
     ]
    },
    "get_all_settings": {

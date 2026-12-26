@@ -96,6 +96,7 @@ def test_progress_text_reads_like_the_spec(pay):
 @pytest.mark.parametrize("raw", [
     "x", [{'index': 0}], [{**job_dict(0), 'extra': 1}], [{**job_dict(0), 'enabled': "yes"}],
     [{**job_dict(0), 'config_mode': "other"}], [{**job_dict(0), 'index': True}],
+    [{**job_dict(0), 'graph_problem': None}], [{**job_dict(0), 'graph_problem': "other"}],
 ])
 def test_jobs_must_be_exactly_the_facts_fields(plugin, pay, raw):
     """UP-SND-1: the request's jobs are refused when they are not the fields of ``JobFacts``."""

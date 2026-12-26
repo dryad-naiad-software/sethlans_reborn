@@ -36,6 +36,8 @@ MAX_UPROJECT_BYTES = 1024 * 1024
 PLUGIN_NAME = "SethlansUnreal"
 UPLUGIN_SUFFIX = ".uplugin"
 CONFIG_MODES = ("graph", "preset", "basic")
+SUBGRAPHS = "subgraphs"
+GRAPH_PROBLEMS = ("", SUBGRAPHS, "Branch", "Select", "Branch, Select")
 MAX_PLUGIN_ENTRIES = 10000
 SKIPPED_FOLDER = "content"
 
@@ -61,7 +63,9 @@ def finding(level, code, text, items=()):
 @dataclasses.dataclass(frozen=True)
 class JobFacts:
     """One queue job.  ``config_mode`` is ``"graph"``, ``"preset"`` or ``"basic"``; ``preset_path`` is the
-    graph's or the preset origin's asset path, or ``None``; a job with no map or sequence has ``""``."""
+    graph's or the preset origin's asset path, or ``None``; a job with no map or sequence has ``""``;
+    ``graph_problem`` is what the farm refuses in the graph: ``"subgraphs"``, else the kinds of its Branch and Select
+    nodes, else ``""`` (also for a job without a graph)."""
 
     index: int
     name: str
@@ -71,10 +75,13 @@ class JobFacts:
     config_mode: str
     preset_path: str | None
     has_audio_output: bool
+    graph_problem: str
 
     def __post_init__(self):
         if self.config_mode not in CONFIG_MODES:
             raise ValueError(f"config_mode must be one of {', '.join(CONFIG_MODES)}, not {self.config_mode!r}")
+        if self.graph_problem not in GRAPH_PROBLEMS:
+            raise ValueError(f"unknown graph_problem {self.graph_problem!r}")
 
 
 @dataclasses.dataclass(frozen=True)

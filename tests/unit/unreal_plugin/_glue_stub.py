@@ -3,9 +3,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """A stub ``unreal`` module for the plugin's glue, built only from names on ``ue_api_names.json`` (the worker's
 ``_ue_stub*.py`` do the same for the scripts).  ``make_unreal`` returns the module; its ``state`` holds what the
-glue reads and what it did.  Not a test module."""
+glue reads and what it did.  Not a test module.
+
+The graphs are the worker's stub graphs, whose ``get_nodes_for_branch`` misses nodes as Unreal's does (#743)."""
 import os
 import types
+
+from tests.unit.worker.unreal._ue_stub_graph import MovieGraphBranchNode, MovieGraphConfig, MovieGraphSelectNode
+from tests.unit.worker.unreal._ue_stub_mrq import MovieGraphNode as Node
 
 
 class Named:
@@ -31,26 +36,16 @@ class Soft:
         return self.text
 
 
-class Node:
-    """``MovieGraphNode``."""
-
-
 class AudioNode(Node):
     """``MovieGraphAudioOutputNode``."""
 
 
-class Graph(Named):
-    """A graph asset at ``path``: ``branches`` maps a branch name to its nodes (disabled ones included)."""
+class Graph(Named, MovieGraphConfig):
+    """A graph asset at ``path``: ``branches`` maps an output's name to its chain of nodes (disabled ones included)."""
 
-    def __init__(self, path="/Game/G.G", branches=None):
-        super().__init__(path)
-        self.branches = branches or {"Globals": []}
-
-    def get_branch_names(self):
-        return list(self.branches)
-
-    def get_nodes_for_branch(self, node_class, branch, exact_match):
-        return [node for node in self.branches[branch] if isinstance(node, node_class)]
+    def __init__(self, path="/Game/G.G", branches=None, subgraphs=()):
+        Named.__init__(self, path)
+        MovieGraphConfig.__init__(self, branches or {"Globals": []}, subgraphs)
 
 
 class Job:
@@ -121,6 +116,7 @@ def make_unreal(state):
     module.MoviePipelineQueueSubsystem = QueueSubsystem
     module.get_editor_subsystem = lambda cls: cls(state)
     module.MovieGraphNode, module.MovieGraphAudioOutputNode = Node, AudioNode
+    module.MovieGraphBranchNode, module.MovieGraphSelectNode = MovieGraphBranchNode, MovieGraphSelectNode
     module.log = lambda text: state.logs.append(("log", text))
     module.log_warning = lambda text: state.logs.append(("warning", text))
     module.log_error = lambda text: state.logs.append(("error", text))

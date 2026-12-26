@@ -30,7 +30,7 @@ class World:
 
     def job(self, index, **changes):
         base = self.facts_mod.JobFacts(index, f"Cine{index}", True, "/Game/Maps/Main.Main", f"/Game/Seq/S{index}.S{index}",
-                                       "preset", "/Game/Presets/P.P", True)
+                                       "preset", "/Game/Presets/P.P", True, "")
         return dataclasses.replace(base, **changes)
 
     def uproject(self, farm_plugins=True, **changes):

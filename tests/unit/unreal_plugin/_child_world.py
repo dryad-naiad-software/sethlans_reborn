@@ -93,5 +93,5 @@ class Setup:
 def job_dict(index, mode="preset", audio=True, **changes):
     base = {'index': index, 'name': f"Cine{index}", 'enabled': True, 'map_path': "/Game/Maps/Main.Main",
             'sequence_path': f"/Game/Seq/S{index}.S{index}", 'config_mode': mode, 'preset_path': "/Game/Presets/P.P",
-            'has_audio_output': audio}
+            'has_audio_output': audio, 'graph_problem': ""}
     return {**base, **changes}

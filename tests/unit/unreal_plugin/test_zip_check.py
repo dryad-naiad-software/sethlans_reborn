@@ -28,7 +28,7 @@ def run(plugin, share):
         path = share / zip_name
         path.write_bytes(real_zip([folder(n) if n.endswith("/") else Spec(n) for n in names]) if data is None else data)
         job = plugin.core("facts").JobFacts(
-            0, "J", True, "/Game/Maps/Main.Main", "/Game/Seq/S0.S0", "preset", "/Game/Presets/P.P", True)
+            0, "J", True, "/Game/Maps/Main.Main", "/Game/Seq/S0.S0", "preset", "/Game/Presets/P.P", True, "")
         return plugin.core("zip_check").check(str(path), str(share), stem, [job] if jobs is None else jobs, **kwargs)
     return check
 
@@ -87,8 +87,9 @@ def test_a_job_package_missing_from_the_zip_is_one_error_per_path(plugin, run):
     """UP-ZIP-5 (E9): the map, sequence and preset of every job; a path shared by jobs is listed once; paths outside
     ``/Game`` are not checked."""
     facts = plugin.core("facts")
-    jobs = [facts.JobFacts(0, "A", True, "/Game/Maps/Gone.Gone", "/Game/Seq/S0.S0", "graph", "/Game/Presets/P.P", True),
-            facts.JobFacts(1, "B", True, "/Game/Maps/Gone.Gone", "/Game/Seq/Lost.Lost", "preset", "/Plugin/X/Y.Y", True)]
+    gone = "/Game/Maps/Gone.Gone"
+    jobs = [facts.JobFacts(0, "A", True, gone, "/Game/Seq/S0.S0", "graph", "/Game/Presets/P.P", True, ""),
+            facts.JobFacts(1, "B", True, gone, "/Game/Seq/Lost.Lost", "preset", "/Plugin/X/Y.Y", True, "")]
     found = [item.text for item in run(jobs=jobs).findings if item.code == "UP-ZIP-E9"]
     assert found == ["The zip has no /Game/Maps/Gone; it may be older than the project.",
                      "The zip has no /Game/Seq/Lost; it may be older than the project."]
