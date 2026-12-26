@@ -145,7 +145,7 @@ It also shows state-change notifications ("Sethlans is running", "Sethlans stopp
 
 - **Linux (GNOME):** GNOME 46+ on Wayland does not render tray icons natively. Install the [**AppIndicator and KStatusNotifierItem Support**](https://extensions.gnome.org/extension/615/appindicator-support/) GNOME Shell extension and enable it; the Sethlans tray icon will then appear in the top-right panel. KDE Plasma works out of the box — no extension required. X11 sessions (including XRDP) also work out of the box.
 - **Windows 11:** by default, tray icons are hidden in the overflow flyout (the caret/chevron to the left of the clock). To keep Sethlans always visible, drag the icon from the flyout onto the taskbar tray, or toggle it on under **Settings → Personalization → Taskbar → Other system tray icons**.
-- **macOS:** the launcher app (`Sethlans.app`) runs in the menu bar only (`LSUIElement=true` in its `Info.plist`): no Dock icon, no App Switcher entry and no window on launch. The tray helper is meant to behave the same, but it may show a Dock icon of its own; this has not been checked yet ([#368](https://github.com/dryad-naiad-software/sethlans_reborn/issues/368)).
+- **macOS:** the launcher app (`Sethlans.app`) runs in the menu bar only (`LSUIElement=true` in its `Info.plist`): no Dock icon, no App Switcher entry and no window on launch. The tray helper behaves the same.
 - **Headless Linux:** with no display (neither `DISPLAY` nor `WAYLAND_DISPLAY` set) there is no tray; the launcher logs one line saying so and carries on. Stop Sethlans with a stop signal (SIGTERM, or Ctrl+C / SIGINT in its terminal). To reset setup, stop it first, then run `sethlans --reset-setup`. The setup page and the worker page stay reachable on the LAN.
 
 ---

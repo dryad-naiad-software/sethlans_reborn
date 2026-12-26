@@ -24,6 +24,13 @@ from shared import settings_file
 
 SAVED_LOG = "Unattended setup from {path} saved (mode {mode})"
 SKIPPED_LOG = "Nothing applied: "
+# Answers of the running manager made from template files of its bundle (#724), and its API schema:
+# (method, path, status, a piece of the page). Nobody is signed in; the POST has no CSRF token.
+PAGES = (
+    ("GET", "/api/docs/", 200, b'id="swagger-ui"'),
+    ("GET", "/api/schema/", 200, b"openapi: "),
+    ("POST", "/", 403, b"CSRF verification failed"),
+)
 # Files no setup path may create any more (AC-7).
 OLD_SETUP_FILES = frozenset({"topology.json", ".setup_complete", "pending_setup.json", ".wizard_done"})
 
@@ -86,6 +93,13 @@ def login_problems(status: int, body: bytes, username: str) -> list[str]:
     if not isinstance(answer, dict) or answer.get("username") != username:
         return [f"the login answer names {answer!r}, not {username!r}"]
     return []
+
+
+def page_problems(request: str, status: int, body: bytes, *, expected: int, piece: bytes) -> list[str]:
+    """One of :data:`PAGES`: the expected status, with the page itself and not some other answer (#724)."""
+    if status != expected:
+        return [f"{request} answered {status}, not {expected}: {body[:300]!r}"]
+    return [] if piece in body else [f"{request} answered {status} without {piece.decode()!r}: {body[:300]!r}"]
 
 
 def log_problems(text: str, answers: pathlib.Path, *, skipped: bool, mode: str) -> list[str]:
