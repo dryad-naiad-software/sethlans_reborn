@@ -5,8 +5,10 @@
 """
 PyInstaller spec file for the Sethlans Tray Helper (PySide6-based).
 
-Freezes the tray helper into a one-dir bundle. On macOS, produces
-an .app bundle required for tray icon display.
+Freezes the tray helper into a one-dir bundle, the same on every OS. On
+macOS too it is a plain program and no .app: the launcher starts
+run_tray_helper itself, and shared/tray/mac_accessory.py keeps it in the
+menu bar only, with no Dock icon (#368, #747).
 
 Post-migration bundle size target: ~80-120 MB (Qt libs + Python + deps).
 NFR-1 requires COLLECT mode (multi-file) rather than --onefile so the
@@ -118,12 +120,6 @@ if not _VERSION_SRC.is_file():
         "running the tray helper build."
     )
 
-# Issue #107: drive the macOS Info.plist version fields off VERSION so the
-# .app bundle advertises the correct version to Finder, mdls, Gatekeeper,
-# and crash reporters. Stripped to drop trailing newline; CFBundle*Version
-# fields are sensitive to whitespace.
-_BUNDLE_VERSION = _VERSION_SRC.read_text(encoding='utf-8').strip()
-
 # --- Data files ---
 # Tray icon PNGs + LGPLv3 attribution shipped inside the bundle.
 # AC-14: licenses/ must contain LGPL-3.0 text and the Qt NOTICE, placed
@@ -227,19 +223,3 @@ coll = COLLECT(
     upx_exclude=[],
     name='tray_helper',
 )
-
-# On macOS, produce an .app bundle (required for tray icon display).
-# LSUIElement=True keeps the helper menu-bar-only (no Dock tile) per NFR-2.
-if sys.platform == 'darwin':
-    app = BUNDLE(
-        coll,
-        name='SethlansHelper.app',
-        icon=None,
-        bundle_identifier='com.dryadandnaiad.sethlans.helper',
-        info_plist={
-            'LSUIElement': True,  # No dock icon for tray helper
-            'CFBundleShortVersionString': _BUNDLE_VERSION,
-            'CFBundleVersion': _BUNDLE_VERSION,
-            'NSHighResolutionCapable': True,
-        },
-    )

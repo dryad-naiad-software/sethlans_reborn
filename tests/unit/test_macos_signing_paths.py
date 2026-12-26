@@ -17,7 +17,6 @@ from tests.unit._dmg_installer_helpers import DMG_SCRIPT, LAUNCHER_SPEC, REPO_RO
 
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "build-installers.yml"
 SIGN_SCRIPT = REPO_ROOT / "packaging" / "macos" / "sign_bundle.sh"
-TRAY_SPEC = REPO_ROOT / "packaging" / "pyinstaller" / "tray_helper.spec"
 
 
 def _bundle_name(spec_text: str) -> str:
@@ -48,8 +47,8 @@ def test_workflow_signs_no_path_of_its_own():
 
 
 def test_developer_id_signing_skips_the_ad_hoc_resign_and_signs_inside_out():
-    """#237: with an identity the ad-hoc signing is not run (it would replace the signature), the nested
-    helper app is signed before the outer bundle, and --deep is not used to sign."""
+    """#237: with an identity the ad-hoc signing is not run (it would replace the signature), whatever is
+    nested is signed before the outer bundle, and --deep is not used to sign."""
     dmg = read_required(DMG_SCRIPT, "build_dmg.sh")
     branch = dmg.index('if [ -n "${SIGNING_IDENTITY:-}" ]; then')
     ad_hoc = dmg.index("codesign --force --sign - {} +", branch)
@@ -60,4 +59,3 @@ def test_developer_id_signing_skips_the_ad_hoc_resign_and_signs_inside_out():
     code = [line for line in sign.splitlines() if not line.lstrip().startswith("#")]
     assert not [line for line in code if "--deep" in line]
     assert sign.index("*.app") < sign.index('sign "${BUNDLE}"')
-    assert _bundle_name(read_required(TRAY_SPEC, "tray_helper.spec")) == "SethlansHelper.app"

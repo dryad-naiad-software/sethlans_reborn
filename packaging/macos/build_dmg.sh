@@ -13,7 +13,8 @@
 # Apple's CFBundleShortVersionString (which only accepts X.Y.Z) and
 # uses the full build_version for CFBundleVersion + filename + DMG name.
 #
-# Expects PyInstaller output at dist/Sethlans.app (and dist/SethlansHelper.app).
+# Expects PyInstaller output at dist/Sethlans.app and the component
+# folders dist/manager, dist/worker and dist/tray_helper.
 # Produces: dist/sethlans-<build_version>-macos-arm64.dmg
 #
 # Signing: ad-hoc by default. With SIGNING_IDENTITY set (a Developer ID
@@ -42,10 +43,8 @@ if [ ! -d "${DIST_DIR}/${APP_NAME}" ]; then
 fi
 
 # Strictly validate required component bundles. tray_helper is intentionally
-# omitted here — the copy loop below already warns if it's missing. The
-# launcher starts its bare run_tray_helper; nothing starts the
-# SethlansHelper.app copied beside it. There is no separate setup bundle:
-# the manager serves the setup page.
+# omitted here — the copy loop below already warns if it's missing. There
+# is no separate setup bundle: the manager serves the setup page.
 for component in manager worker; do
     if [ ! -d "${DIST_DIR}/${component}" ]; then
         echo "[ERROR] ${component} bundle not found at ${DIST_DIR}/${component}" >&2
@@ -71,7 +70,8 @@ if [ -f "${MACOS_DIR}/run_launcher" ] && [ ! -f "${MACOS_DIR}/sethlans" ]; then
     mv "${MACOS_DIR}/run_launcher" "${MACOS_DIR}/sethlans"
 fi
 
-# Copy component bundles into the .app's Resources
+# Copy component bundles into the .app's Resources. All are plain program
+# folders; the launcher starts bin/tray_helper/run_tray_helper (#747).
 RESOURCES="${STAGING_DIR}/${APP_NAME}/Contents/Resources"
 mkdir -p "${RESOURCES}/bin"
 
@@ -82,35 +82,6 @@ for component in manager worker tray_helper; do
         echo "[WARNING] ${component} bundle not found at ${DIST_DIR}/${component}" >&2
     fi
 done
-
-# Copy the tray helper .app if it exists (macOS-specific)
-if [ -d "${DIST_DIR}/SethlansHelper.app" ]; then
-    cp -R "${DIST_DIR}/SethlansHelper.app" \
-        "${RESOURCES}/bin/tray_helper/"
-fi
-
-# Defensively re-sign the nested helper bundle. The `cp -R` above may or
-# may not preserve the ad-hoc signature cleanly across macOS versions,
-# and the outer re-sign below needs a valid seal on every nested bundle.
-#
-# Inside-out signing for the helper: sign nested Mach-O binaries first
-# (.dylib / .so under Contents/), then the executable, then the outer
-# bundle. `--deep` is intentionally avoided here — Apple deprecated it
-# in macOS 11 and notarytool will reject `--deep`-signed artifacts when
-# the Developer ID + notarization workstream lands (#85).
-if [ -d "${RESOURCES}/bin/tray_helper/SethlansHelper.app" ]; then
-    HELPER_BUNDLE="${RESOURCES}/bin/tray_helper/SethlansHelper.app"
-    # Sign nested Mach-O first (dylibs, shared objects)
-    find "${HELPER_BUNDLE}" -type f \( -name "*.dylib" -o -name "*.so" \) \
-        -exec codesign --force --sign - {} +
-    # Sign the helper's main executable explicitly if present
-    HELPER_EXE="${HELPER_BUNDLE}/Contents/MacOS/run_tray_helper"
-    if [ -f "${HELPER_EXE}" ]; then
-        codesign --force --sign - "${HELPER_EXE}"
-    fi
-    # Outer helper bundle last
-    codesign --force --sign - "${HELPER_BUNDLE}"
-fi
 
 # Apply Info.plist from template. Two substitutions: BUILD_VERSION
 # (semver+git hash, accepted by CFBundleVersion) and SEMVER
@@ -150,8 +121,8 @@ xattr -cr "${STAGING_DIR}/${APP_NAME}" || true
 # ID signing for tagged builds is sign_bundle.sh (below), notarization the
 # workflow's "Notarize DMG" step (#85, #237).
 #
-# Inside-out signing: nested Mach-O first, then component launchers,
-# then nested .app bundles, then the outer bundle last. Apple
+# Inside-out signing: nested Mach-O first, then the component
+# executables, then the outer bundle last. Apple
 # deprecated `codesign --deep` starting macOS 11 — notarytool rejects
 # `--deep`-signed bundles, so we avoid it here even for ad-hoc signing
 # to keep the build forward-compatible with #85 (Developer ID +
@@ -178,8 +149,8 @@ else
         fi
     done
 
-    # 3. tray_helper bundled as a plain PyInstaller dir (not a .app) on
-    #    Linux/Windows but kept for parity if present here.
+    # 3. The tray program. Its libraries (bin/tray_helper/_internal) are
+    #    signed in step 1.
     if [ -f "${RESOURCES}/bin/tray_helper/run_tray_helper" ]; then
         codesign --force --sign - "${RESOURCES}/bin/tray_helper/run_tray_helper"
     fi

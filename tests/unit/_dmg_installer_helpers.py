@@ -16,6 +16,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 DMG_SCRIPT = REPO_ROOT / "packaging" / "macos" / "build_dmg.sh"
 PLIST_TEMPLATE = REPO_ROOT / "packaging" / "macos" / "Info.plist.template"
 LAUNCHER_SPEC = REPO_ROOT / "packaging" / "pyinstaller" / "launcher.spec"
+TRAY_SPEC = REPO_ROOT / "packaging" / "pyinstaller" / "tray_helper.spec"
 
 # The OUTER-bundle re-sign, WITHOUT --deep. Apple deprecated
 # `codesign --deep` for signing in macOS 11 and notarytool will reject
