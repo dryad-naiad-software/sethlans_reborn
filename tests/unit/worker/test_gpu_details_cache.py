@@ -19,8 +19,11 @@ import threading
 import pytest
 
 from sethlans_worker_agent import hardware_detection
+from sethlans_worker_agent.gpu_probe import GpuDetectionError
+from sethlans_worker_agent.tool_manager import tool_manager_instance
 
 RAW = [{'index': 0, 'name': 'AMD Radeon', 'type': 'HIP', 'id': 'HIP_A'}]
+A, B = [('5.0.1', 'blender-a')], [('5.0.1', 'blender-b')]
 TIMEOUT = 10
 
 
@@ -32,12 +35,13 @@ def empty_cache(monkeypatch):
 
 @pytest.fixture
 def find(mocker):
-    return mocker.patch('sethlans_worker_agent.hardware_detection._find_any_blender_executable')
+    """The installed Blenders, newest first, as ``(version, executable)``."""
+    return mocker.patch.object(tool_manager_instance, 'usable_blenders')
 
 
 @pytest.fixture
 def run(mocker):
-    return mocker.patch('sethlans_worker_agent.hardware_detection.blender_process.run')
+    return mocker.patch('sethlans_worker_agent.gpu_probe.blender_process.run')
 
 
 def _output(mocker, devices=RAW):
@@ -62,7 +66,7 @@ class _WatchedLock:
 class TestFirstFillFromTwoThreads:
 
     def test_one_detection_one_list_one_blender(self, mocker, monkeypatch, find, run):
-        find.side_effect = ['blender-a', 'blender-b']
+        find.side_effect = [A, B]
         inside, release = threading.Event(), threading.Event()
         commands = []
 
@@ -118,7 +122,7 @@ def test_a_caller_that_does_not_wait_answers_while_another_detects(find, run):
 def test_the_missing_blender_is_said_once(monkeypatch, caplog, find):
     """#708: the tray asks every 5 s; each ask wrote this line until a Blender was installed."""
     monkeypatch.setattr(hardware_detection, '_no_blender_logged', False)
-    find.return_value = None
+    find.return_value = []
     with caplog.at_level(logging.INFO, logger=hardware_detection.logger.name):
         for _ in range(3):
             assert hardware_detection.get_gpu_device_details(wait=False) == []
@@ -131,7 +135,7 @@ class TestFilledCache:
         cached = [dict(RAW[0])]
         monkeypatch.setattr(hardware_detection, '_gpu_details_cache', cached)
         monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', 'blender-a')
-        find.return_value = 'blender-b'
+        find.return_value = B
         run.side_effect = subprocess.CalledProcessError(1, 'blender-b')  # would fail
 
         for _ in range(2):
@@ -142,7 +146,7 @@ class TestFilledCache:
         assert hardware_detection._gpu_details_blender_exe == 'blender-a'
 
     def test_later_call_does_not_replace_the_first_list(self, mocker, find, run):
-        find.side_effect = ['blender-a', 'blender-b']
+        find.side_effect = [A, B]
         run.side_effect = [_output(mocker), _output(mocker, [dict(RAW[0], id='HIP_OTHER')])]
 
         first = hardware_detection.get_gpu_device_details()
@@ -153,20 +157,20 @@ class TestFilledCache:
         assert hardware_detection._gpu_details_blender_exe == 'blender-a'
 
     def test_failed_first_detection_is_cached_and_not_retried(self, mocker, find, run):
-        find.return_value = 'blender-a'
-        run.side_effect = [subprocess.CalledProcessError(1, 'blender-a'), _output(mocker)]
+        find.return_value = A
+        run.side_effect = [subprocess.CalledProcessError(1, 'blender-a')] * 2 + [_output(mocker)]
 
         assert hardware_detection.get_gpu_device_details() == []
         assert hardware_detection.get_gpu_device_details() == []
 
-        assert run.call_count == 1
+        assert run.call_count == 2
         assert hardware_detection._gpu_details_blender_exe is None
 
 
 class TestNoBlenderInstalled:
 
     def test_empty_list_is_not_cached_and_the_next_call_detects(self, mocker, find, run):
-        find.return_value = None
+        find.return_value = []
 
         assert hardware_detection.get_gpu_device_details() == []
         assert hardware_detection.get_gpu_device_details() == []
@@ -174,7 +178,7 @@ class TestNoBlenderInstalled:
         assert hardware_detection._gpu_details_cache is None
         assert hardware_detection._gpu_details_blender_exe is None
 
-        find.return_value = 'blender-a'
+        find.return_value = A
         run.return_value = _output(mocker)
 
         assert hardware_detection.get_gpu_device_details() == RAW
@@ -191,20 +195,21 @@ MALFORMED_OUTPUTS = [
 
 
 def _fill_twice_with_one_error(caplog, text):
-    """Call twice; return the one ERROR record, which must name ``text`` and the restart."""
+    """Call twice; return the one ERROR record, which must name ``text``, the restart and the later checks."""
     with caplog.at_level(logging.DEBUG, logger=hardware_detection.__name__):
         assert hardware_detection.get_gpu_device_details() == []
         assert hardware_detection.get_gpu_device_details() == []
     errors = [r for r in caplog.records if r.levelno == logging.ERROR]
     assert len(errors) == 1
     assert text in errors[0].getMessage()
-    assert 'the worker will run without GPUs until it is restarted' in errors[0].getMessage()
+    assert 'shows no GPUs until it is restarted' in errors[0].getMessage()
+    assert 'the periodic card check keeps trying' in errors[0].getMessage()
     assert errors[0].exc_info is not None and errors[0].exc_info[0] is not None
     return errors[0]
 
 
 class TestFailedFirstFill:
-    """A failed first detection caches "no GPUs"; callers queued on the lock do not repeat it."""
+    """When every attempt failed "no GPUs" is cached; callers queued on the lock do not repeat them."""
 
     @pytest.mark.parametrize('error', [
         OSError(8, 'Exec format error'),
@@ -213,40 +218,40 @@ class TestFailedFirstFill:
         ValueError('embedded null byte'),
     ], ids=['os-error', 'file-not-found', 'undecodable-output', 'value-error'])
     def test_subprocess_error_is_cached_as_empty(self, mocker, find, run, caplog, error):
-        find.return_value = 'blender-a'
-        run.side_effect = [error, _output(mocker)]
+        find.return_value = A
+        run.side_effect = [error, error, _output(mocker)]
 
-        record = _fill_twice_with_one_error(caplog, 'Failed to execute or parse detect_gpus.py')
+        record = _fill_twice_with_one_error(caplog, 'Blender could not be run')
 
-        assert record.exc_info[1] is error
-        assert run.call_count == 1
+        assert record.exc_info[1].__cause__ is error
+        assert run.call_count == 2
         assert hardware_detection._gpu_details_cache == []
         assert hardware_detection._gpu_details_blender_exe is None
 
     def test_invalid_json_is_cached_as_empty(self, mocker, find, run, caplog):
-        find.return_value = 'blender-a'
-        run.side_effect = [mocker.MagicMock(stdout='[not json]\n'), _output(mocker)]
+        find.return_value = A
+        run.side_effect = [mocker.MagicMock(stdout='[not json]\n')] * 2 + [_output(mocker)]
 
-        record = _fill_twice_with_one_error(caplog, 'Failed to execute or parse detect_gpus.py')
+        record = _fill_twice_with_one_error(caplog, 'no device list')
 
-        assert isinstance(record.exc_info[1], json.JSONDecodeError)
-        assert run.call_count == 1
+        assert isinstance(record.exc_info[1].__cause__, json.JSONDecodeError)
+        assert run.call_count == 2
         assert hardware_detection._gpu_details_cache == []
 
     @pytest.mark.parametrize('stdout', MALFORMED_OUTPUTS, ids=['not-a-dict', 'no-type', 'no-index'])
     def test_malformed_device_record_is_cached_as_empty(self, mocker, find, run, caplog, stdout):
-        find.return_value = 'blender-a'
-        run.side_effect = [mocker.MagicMock(stdout=stdout), _output(mocker)]
+        find.return_value = A
+        run.side_effect = [mocker.MagicMock(stdout=stdout)] * 2 + [_output(mocker)]
 
         record = _fill_twice_with_one_error(caplog, 'unusable device list')
 
-        assert isinstance(record.exc_info[1], (KeyError, TypeError, AttributeError))
-        assert run.call_count == 1
+        assert isinstance(record.exc_info[1], GpuDetectionError)
+        assert run.call_count == 2
         assert hardware_detection._gpu_details_cache == []
         assert hardware_detection._gpu_details_blender_exe is None
 
     def test_output_is_decoded_as_utf8_with_replacement(self, mocker, find, run):
-        find.return_value = 'blender-a'
+        find.return_value = A
         run.return_value = _output(mocker)
 
         assert hardware_detection.get_gpu_device_details() == RAW
@@ -264,7 +269,7 @@ class TestStoreOrder:
         at its return, so storing the list first would show up as a state
         with a list and no executable.
         """
-        find.return_value = 'blender-a'
+        find.return_value = A
         run.return_value = _output(mocker)
         fill_code = hardware_detection._fill_gpu_details_cache.__code__
         module_globals = vars(hardware_detection)

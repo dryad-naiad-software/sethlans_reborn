@@ -16,8 +16,9 @@ warm-up marker line, and PNGs into ``j/<job>/output``.
 It fails like a crashed UE (a critical-error line, exit 3) when a warm-up or
 render launch lacks exactly one ``-RenderOffscreen`` or one ``-dx12`` and
 ``-graphicsadapter=N`` pair, or the prep commandlet carries any of them, or
-any launch lacks ``-UDPMESSAGING_TRANSPORT_ENABLE=0`` (#233) or exactly one
-``-DisablePlugins=SethlansUnreal`` (UP-MW-1), so every
+any launch lacks ``-UDPMESSAGING_TRANSPORT_ENABLE=0`` (#233), exactly one
+``-DisablePlugins=SethlansUnreal`` (UP-MW-1) or the crash report switch with
+``-unattended`` (#730), so every
 passing test also proves the launches are headless, quiet and on the chosen
 card. Warm-up and render log every D3D12 adapter (WARP and a virtual
 adapter included, at their real indexes) and ``Chosen D3D12 Adapter Id = N``
@@ -161,6 +162,11 @@ if args.count('-UDPMESSAGING_TRANSPORT_ENABLE=0') != 1:
 # UP-MW-1: every launch keeps the farm off the editor plugin (the literal; this script runs as a separate process).
 if args.count('-DisablePlugins=SethlansUnreal') != 1:
     say('LogWindows: Error: === Critical error: === the editor plugin would load (no single -DisablePlugins=SethlansUnreal)')
+    sys.exit(3)
+# #730: an unattended launch without this switch would send a crash report by itself.
+no_reports = '-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False'
+if args.count(no_reports) != 1 or args.count('-unattended') != 1:
+    say('LogWindows: Error: === Critical error: === a crash report would be sent')
     sys.exit(3)
 if '-run=pythonscript' in args and '-RenderOffscreen' in args:
     say('LogWindows: Error: === Critical error: === the prep commandlet got -RenderOffscreen')

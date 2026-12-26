@@ -65,7 +65,7 @@ def env(mocker, monkeypatch, tmp_path, machine):
         'sethlans_worker_agent.capacity.drift._choose_fallback_blender', return_value=str(other),
     )
     run = mocker.patch(
-        'sethlans_worker_agent.capacity.drift.blender_process.run',
+        'sethlans_worker_agent.gpu_probe.blender_process.run',
         return_value=mocker.MagicMock(stdout=json.dumps([HIP]) + '\n'),
     )
     return SimpleNamespace(gone=str(gone), other=str(other), find=find, run=run, machine=machine, cap=_capacity())
@@ -134,8 +134,9 @@ class TestRememberedBlenderRemoved:
         records, version, trusted = card_blender.from_detection(
             [(CARD.blender_id, CARD.backend)], os_cards, env.cap.profile)
 
-        assert (records, version, trusted) == ([{'id': CARD.blender_id, 'type': CARD.backend}], '5.0.1', True)
-        assert card_blender.known() == (records, '4.5.1')  # trusted: the list a later rebuild uses
+        assert (records, version, trusted) == (
+            [{'id': CARD.blender_id, 'type': CARD.backend, 'name': CARD.name}], '5.0.1', True)
+        assert card_blender.known() == (records, '5.0.1')  # trusted: a later rebuild uses it, with its own version
 
     def test_no_blender_installed_tries_again_later(self, env, caplog):
         env.find.return_value = None
@@ -172,7 +173,7 @@ def remembered(mocker, monkeypatch, tmp_path, machine):
     exe = tmp_path / 'blender.exe'
     exe.write_text('')
     monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', str(exe))
-    return SimpleNamespace(run=mocker.patch('sethlans_worker_agent.capacity.drift.blender_process.run'),
+    return SimpleNamespace(run=mocker.patch('sethlans_worker_agent.gpu_probe.blender_process.run'),
                            machine=machine)
 
 

@@ -89,6 +89,14 @@ class TestShowAboutDialog:
         instance.show.assert_called_once_with()
         assert not instance.exec.called
 
+    def test_is_brought_to_the_front_once_shown(self, qapp, mocker):
+        """#368: a menu-bar only program is not the active one when its menu is used, so the
+        dialog must come to the front and take the keyboard; Qt raises only a visible window."""
+        box = mocker.patch.object(about, "QMessageBox").return_value
+        show_about_dialog()
+        calls = [c[0] for c in box.method_calls]
+        assert calls[-3:] == ["show", "raise_", "activateWindow"]
+
     def test_sets_modal_false(self, qapp, mocker):
         mock_box_cls = mocker.patch.object(about, "QMessageBox")
         show_about_dialog()

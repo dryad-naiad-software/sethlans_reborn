@@ -18,6 +18,7 @@ from sethlans_worker_agent import (
 )
 from sethlans_worker_agent.benchmark import command as benchmark_command
 from sethlans_worker_agent.capacity import drift
+from sethlans_worker_agent.tool_manager import tool_manager_instance
 
 SECRET = 'SETHLANS_WORKER_ENROLLMENT_KEY'
 
@@ -54,11 +55,14 @@ def test_blender_is_not_given_worker_secrets_from_source(start, tmp_path, monkey
     monkeypatch.setenv('BLENDER_USER_RESOURCES', 'res')
     monkeypatch.setattr(config, 'WORKER_TEMP_DIR', str(tmp_path))
     monkeypatch.setattr(hardware_detection, '_gpu_details_cache', None)
-    monkeypatch.setattr(hardware_detection, '_find_any_blender_executable', lambda: 'blender')
+    monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', None)
+    monkeypatch.setattr(tool_manager_instance, 'usable_blenders', lambda: [('5.0.1', 'blender')])
     monkeypatch.setattr(drift, '_detection_executable', lambda: 'blender')
 
     process = MagicMock(stdout=io.StringIO(), stderr=io.StringIO(), pid=1, returncode=0)
     process.wait.return_value = process.poll.return_value = 0
+    process.__enter__.return_value = process
+    process.communicate.return_value = ('[]', '')  # the GPU list: a detection that works runs once
     popen = MagicMock(return_value=process)
     run = MagicMock(return_value=MagicMock(stdout='[]', stderr='', returncode=0))
     monkeypatch.setattr(subprocess, 'Popen', popen)

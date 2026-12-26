@@ -19,7 +19,9 @@ so the real per-user Sethlans folders are never touched:
    hash, and be owner-only; the admin password and the session token
    must be in no file, the setup token only in its own file;
 5. ``run_worker --setup-cards`` with ``{}``: exit 0 and one JSON line
-   in the documented shape (the number of cards is not checked);
+   in the documented shape (the number of cards is not checked), and the
+   scripts the worker hands to Blender and Unreal are files in its
+   bundle (#722; ``_worker_script_files``);
 6. ``run_manager --manage migrate --check`` must reach Django (#191),
    and the launcher bundle size is printed. The leak scan runs again;
 7. in a scratch folder of its own, ``run_manager --hash-password`` and
@@ -64,6 +66,7 @@ from _smoke_common import (  # noqa: E402
     bundle_size_bytes, dump_logs, err, http_call, http_get_json,
     install_wall_clock_watchdog, manage_mode_problems, redact_text,
 )
+from _worker_script_files import bundle_problems  # noqa: E402
 from shared import owner_only_acl  # noqa: E402
 from shared.manager_exit_codes import EXIT_SETUP_SAVED  # noqa: E402
 
@@ -186,8 +189,10 @@ class Smoke:
         if code != 0:
             raise SmokeFailure(f"--setup-cards exited {code}: stdout={out[:400]!r} stderr={errs[-800:]!r}")
         _fail_on(cards_problems(out), "--setup-cards")
+        _fail_on(bundle_problems(self.bin_root / "worker"), "the worker's scripts")
         found = len(json.loads(out)["cards"])
-        print(f"Step 5 passed: --setup-cards answered the documented shape ({found} card(s) listed)")
+        print(f"Step 5 passed: --setup-cards answered the documented shape ({found} card(s) listed), "
+              "and the worker's scripts are in its bundle")
 
     def check_manage(self) -> None:
         """Step 6: #191, against the same scratch folder; then the leak scan once more."""

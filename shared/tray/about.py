@@ -53,5 +53,7 @@ def show_about_dialog(parent: Optional[QWidget] = None) -> None:
         box.setModal(False)
         box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, True)
         box.show()
+        box.raise_()  # the tray is no active application: bring it to the front (#368)
+        box.activateWindow()
     except Exception as exc:  # pragma: no cover - defensive
         logger.warning("Failed to show About dialog: %s", exc)

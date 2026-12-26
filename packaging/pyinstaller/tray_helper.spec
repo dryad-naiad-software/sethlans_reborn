@@ -69,6 +69,7 @@ hiddenimports = [
     'shared.tray.icons',
     'shared.tray.ipc',
     'shared.tray.launcher_state',
+    'shared.tray.mac_accessory',
     'shared.tray.menu_login',
     'shared.tray.menu_manager_helpers',
     'shared.tray.menu_running',
