@@ -33,7 +33,7 @@ def _functions(path):
 def _scripts_copy(tmp_path):
     scripts = tmp_path / 'scripts'
     scripts.mkdir()
-    for name in (job_dir.FACTS_SCRIPT, job_dir.SHOTS_SCRIPT, job_dir.EDITS_SCRIPT):
+    for name in (job_dir.FACTS_SCRIPT, job_dir.SHOTS_SCRIPT, job_dir.EDITS_SCRIPT, job_dir.COPIES_SCRIPT):
         shutil.copyfile(job_dir.SCRIPTS_SOURCE / name, scripts / name)
     return scripts
 

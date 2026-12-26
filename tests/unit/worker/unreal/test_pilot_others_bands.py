@@ -21,7 +21,7 @@ from types import SimpleNamespace
 import pytest
 
 from sethlans_worker_agent import config_unreal
-from sethlans_worker_agent.unreal_executor import job_flow, pilot, pilot_flow, pilot_others
+from sethlans_worker_agent.unreal_executor import job_flow, pilot, pilot_csv, pilot_flow, pilot_others
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure, LocalConflict
 from tests.unit.worker.unreal._executor_fakes import phase_run, reading, trace
@@ -137,7 +137,7 @@ def measuring_flow(monkeypatch, tmp_path, rise, render_used, csv=None, render_pr
     flow.warmup_logs = [(IDLE_KEY, warm.log_path)]
     monkeypatch.setattr(job_flow, 'render_check_time', lambda check, render_s: 60)
     monkeypatch.setattr(job_flow.output, 'collect_pilot', lambda *args: [])
-    monkeypatch.setattr(job_flow.pilot_csv, 'collect', lambda *args: csv)
+    monkeypatch.setattr(job_flow.pilot_csv, 'collect', lambda *args: pilot_csv.CsvPeaks(csv))
     return flow
 
 

@@ -27,7 +27,8 @@ def _flow(card_key, game_overrides='preset', texture_streaming='fully_load'):
                            baseline_used_mb=900, baseline_drift_mb=0, peak_phase='render', gpu_index=0,
                            max_sample_gap_s=1.0)
     gpu = GpuMem(0, 'Test Card A', 16384, 900, None, None, card_key, card_kind=KIND)
-    prep = SimpleNamespace(pilot_frames=(0, 1), game_overrides=game_overrides, texture_streaming=texture_streaming)
+    prep = SimpleNamespace(pilot_frames=(0, 1), game_overrides=game_overrides, texture_streaming=texture_streaming,
+                           streaming_possible=False)
     return FlowResult(prep=prep, render_s=60.0, prep_s=10.0, warmup_s=30.0,
                       warmup_ran=True, render_time_seconds=60, metrics=metrics, gate_reading=reading(gpus=(gpu,)),
                       card=gpu)

@@ -11,7 +11,7 @@ from typing import Optional
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import job_flow
+from sethlans_worker_agent.unreal_executor import job_flow, pilot_csv
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure, LocalConflict
 from sethlans_worker_agent.unreal_executor.pilot import PilotMetrics
@@ -95,8 +95,8 @@ def _pilot_flow(monkeypatch, tmp_path, choice_key, log_text=ADAPTER_LINES):
     flow.runner = SimpleNamespace(runs=[])
     monkeypatch.setattr(job_flow, 'render_check_time', lambda check, render_s: 60)
     monkeypatch.setattr(job_flow.output, 'collect_pilot', lambda *args: [])
-    monkeypatch.setattr(job_flow.pilot_csv, 'collect', lambda *args: None)
-    monkeypatch.setattr(job_flow.pilot, 'measure', lambda runs, csv_peak, others_top_mb: METRICS)
+    monkeypatch.setattr(job_flow.pilot_csv, 'collect', lambda *args: pilot_csv.CsvPeaks())
+    monkeypatch.setattr(job_flow.pilot, 'measure', lambda runs, csv_peak, others_top_mb, **_kw: METRICS)
     return flow
 
 

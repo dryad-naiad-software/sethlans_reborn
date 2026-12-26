@@ -5,9 +5,11 @@
 sequence rendering FR-SW-4).
 
 Runs in UE 5.8's embedded Python (3.11) as the PythonScript commandlet (``-run=pythonscript -script=<this file>``);
-imports only unreal, importlib, json, os, sys and time; loads ``sethlans_shots.py``, ``sethlans_sequence_edits.py``
-(both required), ``sethlans_audio_edits.py`` (mode ``prepare_audio``, required there) and ``sethlans_preset_facts.py``
-from ``scripts_dir`` by file path, never through ``sys.path``.
+imports only unreal, importlib, json, os, sys and time; loads ``sethlans_shots.py``, ``sethlans_prep_copies.py``,
+``sethlans_sequence_edits.py`` (all required), ``sethlans_audio_edits.py`` (mode ``prepare_audio``, required there),
+``sethlans_texture_streaming.py`` (a pilot, or ``force_texture_streaming``: texture streaming switched on in every
+duplicate, #732; required there) and ``sethlans_preset_facts.py`` from ``scripts_dir`` by file path, never through
+``sys.path``.
 Job data comes only from the params file named by ``SETHLANS_UE_JOB_PARAMS``. Modes ``prepare`` (one frame),
 ``prepare_pilot`` (one frame per shot, or the manager's ``pilot_frames``), ``prepare_range`` (a piece: one
 duplicate over ``range``, FR-SW-3; every duplicate gets the edits module's changes), ``prepare_audio`` (an audio
@@ -30,6 +32,8 @@ FACTS = "sethlans_preset_facts"
 SHOTS = "sethlans_shots"
 EDITS = "sethlans_sequence_edits"
 AUDIO = "sethlans_audio_edits"
+COPIES = "sethlans_prep_copies"
+STREAMING = "sethlans_texture_streaming"
 RANGE_MODES = ("prepare_range", "prepare_audio")
 
 
@@ -37,7 +41,7 @@ class PrepFailure(RuntimeError):
     """A failure whose text this script composed: safe to report; ``project`` (RT-12) is set by ``fail``."""
 
 
-SAFE = [PrepFailure]  # the loaded modules add their own failure classes (ShotsError, EditsError, FactsError)
+SAFE = [PrepFailure]  # the loaded modules add their own failure classes (ShotsError, EditsError, CopiesError, ...)
 
 
 def fail(msg, project=False):
@@ -65,15 +69,8 @@ def error_text(exc):
     return f"Unreal prep pass failed ({type(exc).__name__})."
 
 
-def all_nodes(graph, cls):
-    out = []
-    for branch in graph.get_branch_names():
-        out += [n for n in graph.get_nodes_for_branch(cls, branch, False) if n not in out]
-    return out
-
-
 def load_required(name, what, error):
-    """FR-SW-4: the shots or edits module; required, so one that does not load fails the prep (class name only)."""
+    """FR-SW-4: a module the mode needs; one that does not load fails the prep (class name only)."""
     try:  # one fixed file; nothing is added to sys.path, so nothing else can be imported in its place
         spec = importlib.util.spec_from_file_location(name, os.path.join(P["scripts_dir"], name + ".py"))
         module = importlib.util.module_from_spec(spec)
@@ -101,58 +98,6 @@ def read_facts(preset, kind):
     if kind == "graph":  # the duplicates keep the preset's Game Overrides nodes unchanged
         RES["scalability"] = facts.graph_scalability(preset, RES["warnings"])
     return facts
-
-
-def graph_layers(graph):
-    layers = 0
-    for branch in graph.get_branch_names():
-        rl = [n for n in graph.get_nodes_for_branch(unreal.MovieGraphRenderLayerNode, branch, False) if not n.is_disabled()]
-        passes = [n for n in graph.get_nodes_for_branch(unreal.MovieGraphRenderPassNode, branch, False)
-                  if not n.is_disabled()]
-        if rl:
-            layers += len(rl) * max(1, len(passes))  # each enabled layer writes one file per pass
-    return layers
-
-
-def legacy_passes(preset):
-    return len([s for s in preset.get_all_settings() if isinstance(s, unreal.MoviePipelineRenderPass) and s.is_enabled()])
-
-
-def override_graph(dup, start, end):
-    gos = all_nodes(dup, unreal.MovieGraphGlobalOutputSettingNode)
-    if not gos:
-        fail("Preset has no Global Output Settings node.", project=True)
-    for node in gos:
-        for edge, value in (("start", start), ("end", end)):
-            bound = unreal.MovieGraphSequencePlaybackRangeBound()
-            bound.type, bound.value = unreal.MovieGraphSequenceRangeType.CUSTOM, int(value)
-            node.set_editor_property(f"override_custom_playback_range_{edge}", True)
-            node.set_editor_property(f"custom_playback_range_{edge}", bound)
-        node.set_editor_property("override_output_directory", True)
-        node.set_editor_property("output_directory", unreal.DirectoryPath(path=P["output_dir"]))
-
-
-def override_legacy(dup, start, end):
-    out = dup.find_or_add_setting_by_class(unreal.MoviePipelineOutputSetting)
-    out.set_editor_property("use_custom_playback_range", True)
-    out.set_editor_property("custom_start_frame", int(start))
-    out.set_editor_property("custom_end_frame", int(end))
-    out.set_editor_property("output_directory", unreal.DirectoryPath(P["output_dir"]))
-    out.set_editor_property("file_name_format", P["file_name_format"])
-
-
-def duplicate(eal, edit, kind, index, start, end):
-    """One farm duplicate over ``[start, end)``: range and directory here, then ``edit`` (FR-SW-3, FR-SA-2)."""
-    dup = eal.duplicate_asset(P["preset"], f"{P['package_root']}/MRG_Job{P['job_id']}_{index}")
-    if dup is None:
-        fail("Could not duplicate the preset.")
-    (override_graph if kind == "graph" else override_legacy)(dup, start, end)
-    RES.update(edit(dup, kind, P, RES["warnings"]))  # format (or sound), output settings, size, draft; never the original
-    layers = graph_layers(dup) if kind == "graph" else legacy_passes(dup)
-    if layers != 1 and (kind == "graph" or layers > 1):
-        fail(f"Preset renders {layers} layers; phase 1 supports one.", project=True)
-    eal.save_loaded_asset(dup, False)
-    return dup
 
 
 def preset_kind(preset):
@@ -214,6 +159,21 @@ def load(what, path):
     return asset
 
 
+def with_streaming(edit, edits, facts, preset, kind):
+    """#732: ``edit``, with texture streaming switched on where the job asks for it; the result's streaming facts then
+    come from the duplicates. An ordinary pilot reports whether that could be done."""
+    forced = P.get("force_texture_streaming") is True
+    if not forced and P["mode"] != "prepare_pilot":
+        return edit
+    streaming = load_required(STREAMING, "texture streaming", "StreamingError")
+    if not forced:
+        RES["streaming_possible"] = streaming.possible(preset, kind, RES["texture_streaming"], edits)
+        return edit
+    if facts is None:
+        fail("The preset facts module did not load.")
+    return streaming.forcing(edit, preset, kind, facts, edits)
+
+
 def prepare():
     shots = load_required(SHOTS, "shots", "ShotsError")
     edits = load_required(EDITS, "edits", "EditsError")
@@ -221,6 +181,7 @@ def prepare():
         edit = load_required(AUDIO, "audio edits", "AudioEditsError").using(edits)
     else:
         edit = edits.apply
+    copies = load_required(COPIES, "copies", "CopiesError")
     eal = unreal.EditorAssetLibrary
     search_assets()
     root = P["package_root"]
@@ -229,7 +190,7 @@ def prepare():
     preset = load("Preset", P["preset"])
     kind = preset_kind(preset)
     RES["preset_kind"] = kind
-    read_facts(preset, kind)
+    edit = with_streaming(edit, edits, read_facts(preset, kind), preset, kind)
     seq = load("Sequence", P["sequence"])
     first, last = playback(seq)
     RES["camera_cut_starts"] = shots.cut_starts(seq)
@@ -239,7 +200,8 @@ def prepare():
     queue = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
         f"Q_Job{P['job_id']}", root, unreal.MoviePipelineQueue, None)
     for index, (start, end) in enumerate(ranges):
-        dup = duplicate(eal, edit, kind, index, start, end)
+        dup, edited = copies.duplicate(eal, edit, kind, (index, start, end), P, RES["warnings"])
+        RES.update(edited)
         job = queue.allocate_new_job(unreal.MoviePipelineExecutorJob)
         job.job_name = f"sethlans_{P['job_id']}_{start}"
         job.author = "Sethlans"  # EXR metadata unreal/jobAuthor; else the OS user name reaches the frames
@@ -256,6 +218,7 @@ def prepare():
 def discover():
     """Mode ``list_shots`` (FR-SD-4, FR-SD-5): what the person chooses from; reads only: no queue asset, no save."""
     shots = load_required(SHOTS, "shots", "ShotsError")
+    copies = load_required(COPIES, "copies", "CopiesError")
     search_assets()
     preset = load("Preset", P["preset"])
     kind = preset_kind(preset)
@@ -271,7 +234,7 @@ def discover():
     RES["shot_source"], RES["shots"] = source, found
     out = facts.output_facts(preset, kind)  # FactsError with fixed text when unreadable
     RES["warnings"] += facts.output_warnings(preset, kind)  # an adapted resolution (#283)
-    out["layers_ok"] = graph_layers(preset) == 1 if kind == "graph" else legacy_passes(preset) <= 1
+    out["layers_ok"] = copies.graph_layers(preset) == 1 if kind == "graph" else copies.legacy_passes(preset) <= 1
     out["game_overrides"], out["texture_streaming"] = RES["game_overrides"], RES["texture_streaming"]
     RES["preset_facts"] = out
     RES["ok"] = True

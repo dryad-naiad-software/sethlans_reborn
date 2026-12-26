@@ -15,7 +15,8 @@ PILOT_FIELDS = {'peak_mb', 'peak_source', 'card_delta_peak_mb', 'baseline_used_m
                 'max_sample_gap_s', 'prep_s', 'warmup_s', 'warmup_ran', 'render_s', 'frames', 'seconds_per_frame',
                 'per_shot', 'gpu', 'engine_build', 'csv_local_used_peak_mb', 'overrides_sha256', 'summary',
                 'game_overrides', 'texture_streaming', 'ram', 'ram_process_commit_peak_mb', 'shared_machine',
-                'card_kind', 'driver_version', 'verdict', 'shared_peak_mb', 'lower_bound_mb'}  # memory test FR-MT-V-3
+                'card_kind', 'driver_version', 'verdict', 'shared_peak_mb', 'lower_bound_mb',  # memory test FR-MT-V-3
+                'streaming_possible', 'streaming_reserve_mb'}  # #732
 
 
 def runs():
@@ -173,7 +174,7 @@ class TestCsv:
         log = tmp_path / 'render.log'
         log.write_text(f"[t]LogCsvProfiler: Display: Capture Ended. Writing CSV to file : {csv_dir / 'a.csv'}\n",
                        encoding='utf-8')
-        assert pilot_csv.collect(log, profile, frozenset(), logs) == 8102
+        assert pilot_csv.collect(log, profile, frozenset(), logs) == (8102, None)
         assert (logs / 'pilot.a.csv').exists() and not (csv_dir / 'a.csv').exists()
 
     def test_line_outside_the_profile_is_ignored(self, tmp_path):
@@ -181,7 +182,7 @@ class TestCsv:
         log.write_text(f"LogCsvProfiler: Display: Capture Ended. Writing CSV to file : {tmp_path / 'x.csv'}\n",
                        encoding='utf-8')
         pilot_csv.csv_dir(tmp_path / 'ueprofile').mkdir(parents=True)
-        assert pilot_csv.collect(log, tmp_path / 'ueprofile', frozenset(), tmp_path) is None
+        assert pilot_csv.collect(log, tmp_path / 'ueprofile', frozenset(), tmp_path) == pilot_csv.CsvPeaks()
 
     def test_without_the_line_the_single_new_file_is_used(self, tmp_path):
         profile = tmp_path / 'ueprofile'
@@ -192,16 +193,16 @@ class TestCsv:
         self._csv(csv_dir / 'new.csv', ['x,5000,1\n'])
         log = tmp_path / 'render.log'
         log.write_text('nothing\n', encoding='utf-8')
-        assert pilot_csv.collect(log, profile, before, tmp_path) == 5000
+        assert pilot_csv.collect(log, profile, before, tmp_path) == (5000, None)
         self._csv(csv_dir / 'n1.csv', ['x,1,1\n'])
         self._csv(csv_dir / 'n2.csv', ['x,1,1\n'])
-        assert pilot_csv.collect(log, profile, before | {'new.csv'}, tmp_path) is None
+        assert pilot_csv.collect(log, profile, before | {'new.csv'}, tmp_path) == pilot_csv.CsvPeaks()
 
     def test_unparseable_or_missing_column(self, tmp_path):
         path = tmp_path / 'a.csv'
         path.write_text('a,b\n1,2\n', encoding='utf-8')
-        assert pilot_csv.peak_local_used_mb(path) is None
-        assert pilot_csv.collect(tmp_path / 'missing.log', tmp_path / 'CSV', frozenset(), tmp_path) is None
+        assert pilot_csv.peaks(path) == pilot_csv.CsvPeaks()
+        assert pilot_csv.collect(tmp_path / 'missing.log', tmp_path / 'CSV', frozenset(), tmp_path) == pilot_csv.CsvPeaks()
 
 
 class TestOutput:

@@ -219,14 +219,15 @@ def test_reading_never_changes_the_preset(tmp_path, monkeypatch):
         [[n.__dict__ for n in nodes] for nodes in before.branches.values()]
 
 
-@pytest.mark.parametrize('module', [job_dir.FACTS_SCRIPT, job_dir.SHOTS_SCRIPT])
+@pytest.mark.parametrize('module', [job_dir.FACTS_SCRIPT, job_dir.SHOTS_SCRIPT, job_dir.COPIES_SCRIPT])
 def test_a_missing_module_fails_the_discovery(tmp_path, monkeypatch, module):
     scripts = tmp_path / 'scripts'
     scripts.mkdir()
-    for name in (job_dir.FACTS_SCRIPT, job_dir.SHOTS_SCRIPT):
+    for name in (job_dir.FACTS_SCRIPT, job_dir.SHOTS_SCRIPT, job_dir.COPIES_SCRIPT):
         if name != module:
             shutil.copyfile(job_dir.SCRIPTS_SOURCE / name, scripts / name)
     result, error, _world = run_list(tmp_path, monkeypatch, ue.graph(), copy.deepcopy(SEQ), scripts_dir=str(scripts))
     assert error is not None and result['ok'] is False
-    assert result['error'] in ('The preset facts module did not load.', 'The shots module did not load (FileNotFoundError).')
+    assert result['error'] in ('The preset facts module did not load.', 'The shots module did not load (FileNotFoundError).',
+                               'The copies module did not load (FileNotFoundError).')
     assert str(tmp_path) not in result['error']

@@ -16,6 +16,12 @@ the pilot's own processes on its card over the whole render launch, start-up
 included, ``spill.shared_peak``; ``None`` without the shared counter or a
 render launch), which becomes the reference of the jobs' spill check.
 
+**Texture streaming switched on** (``flow.force_streaming``, #732). The prep changed the copies of the
+preset, but a project that has ``r.TextureStreaming`` at 0 renders without streaming all the same, and the
+capture shows it: ``texture_streaming.seen`` over its streaming pool is the word the pilot reports
+(``FlowResult.texture_streaming``; ``unknown`` without a capture). The verdict stands either way, with the
+reserve ``pilot.measure`` adds to a result that fits.
+
 ``after_failure(flow, prep, failure)`` is the second case of the verdict: a pilot whose
 warm-up or render launch failed (``JobFailure``) **after a saturated sample**
 (``pilot.saturated`` over the launches so far) reports ``does_not_fit``
@@ -85,7 +91,8 @@ from typing import Optional, Tuple
 
 from sethlans_worker_agent import config_unreal
 from sethlans_worker_agent.cards.identity import key_address
-from sethlans_worker_agent.unreal_executor import driver_log, job_memory, output, pilot, pilot_csv, pilot_others, spill
+from sethlans_worker_agent.unreal_executor import (
+    driver_log, job_memory, output, pilot, pilot_csv, pilot_others, spill, texture_streaming)
 from sethlans_worker_agent.unreal_executor.outcomes import IsolationFailure, JobFailure, LocalConflict
 
 logger = logging.getLogger(__name__)
@@ -192,14 +199,27 @@ def _adapter(render_log, runs) -> str:
     return ''
 
 
-def _measure(flow, result, prep, render_log, csv_peak: Optional[int], others_top: Optional[int] = None):
+def _note_streaming(flow, result, pool_mb: Optional[float]) -> None:
+    """#732: what a forced pilot rendered with, and the reserve in its peak, in the result and the summary."""
+    result.texture_streaming = texture_streaming.seen(pool_mb)
+    reserve = result.metrics.streaming_reserve_mb
+    flow.summary.update({'texture_streaming': result.texture_streaming, 'pilot_streaming_reserve_mb': reserve,
+                         'pilot_streaming_pool_mb': '' if pool_mb is None else round(pool_mb)})
+    logger.info("Pilot job %s ran with texture streaming switched on; the render's capture says: %s. Reserve added to "
+                "its peak: %s MB.", flow.params.job_id, result.texture_streaming, reserve)
+
+
+def _measure(flow, result, prep, render_log, csv_peaks: pilot_csv.CsvPeaks, others_top: Optional[int] = None):
     """Metrics, pilot verdict, RAM figures, driver and summary; ``result.card`` is already the checked card."""
-    result.metrics = pilot.measure(flow.runner.runs, csv_peak, others_top)
+    result.metrics = pilot.measure(flow.runner.runs, csv_peaks.local_used_mb, others_top,
+                                   streaming_forced=flow.force_streaming)
     check_over_card(flow, result.metrics, result.card)
     result.ram, result.ram_process_commit_peak_mb = job_memory.pilot_ram(flow.runner.runs)
     result.driver_version = driver(flow, render_log)
     result.shared_peak_mb = spill.shared_peak(flow.runner.runs)  # the jobs' reference on this machine
     flow.summary.update(pilot.summary_values(result.metrics, list(prep.pilot_frames), result.adapter, flow.cvars_sha))
+    if flow.force_streaming:
+        _note_streaming(flow, result, csv_peaks.streaming_pool_mb)
     return result
 
 
@@ -210,8 +230,8 @@ def collect(flow, result, prep, run, before):
     require_adapter_lines(flow.runner.runs, result.adapter)
     result.card = pilot.check_card(flow.choice, flow.reading)
     others_top = check_others(flow, flow.runner.runs)  # band 2's figure for the measurement; band 3 releases
-    csv_peak = pilot_csv.collect(run.log_path, flow.config.profile, before, flow.job.logs)
-    return _measure(flow, result, prep, run.log_path, csv_peak, others_top)
+    csv_peaks = pilot_csv.collect(run.log_path, flow.config.profile, before, flow.job.logs)
+    return _measure(flow, result, prep, run.log_path, csv_peaks, others_top)
 
 
 def after_failure(flow, prep, failure: JobFailure, result):
@@ -231,7 +251,7 @@ def after_failure(flow, prep, failure: JobFailure, result):
         result.adapter = _adapter(render_log, runs)
         require_adapter_lines(runs, result.adapter)  # the failed launch too: its samples must be the card's
         result.card = pilot.check_card(flow.choice, flow.reading)
-        measured = _measure(flow, result, prep, render_log, None)
+        measured = _measure(flow, result, prep, render_log, pilot_csv.CsvPeaks())
     except (JobFailure, LocalConflict) as exc:
         logger.warning("Pilot job %s failed after a saturated sample, but its figures cannot be reported (%s).",
                        flow.params.job_id, exc)

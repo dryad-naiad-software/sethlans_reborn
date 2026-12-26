@@ -24,8 +24,9 @@ apart so ``job_params`` stays small. ``job_params`` passes its own
   ``unreal.resolution``, ``unreal.shot_set_sha256``, ``unreal.piece_shots``,
   ``unreal.output_size`` and ``unreal.draft``; a pilot ``unreal.resolution``,
   ``unreal.shot_set_sha256``, ``unreal.pilot_frames`` (1-256 increasing
-  ints >= 0), ``unreal.draft`` (a draft is part of the measurement key) and, required, ``unreal.card_kind`` (the
-  card kind it measures: ``KIND_RE``); a standalone render
+  ints >= 0), ``unreal.draft`` (a draft is part of the measurement key), ``unreal.force_texture_streaming``
+  (only ``true``: a second test with texture streaming switched on, #732) and, required, ``unreal.card_kind``
+  (the card kind it measures: ``KIND_RE``); a standalone render
   ``unreal.resolution`` only. Anything else is refused naming the key.
 
 Bounds: ``unreal.resolution`` ints 64-16,384; ``unreal.output_size`` ints
@@ -45,11 +46,11 @@ SHOTS, AUDIO = 'shots', 'audio'
 KINDS = (SHOTS, AUDIO)
 RESOLUTION, SHOT_SET, PIECE_SHOTS = 'unreal.resolution', 'unreal.shot_set_sha256', 'unreal.piece_shots'
 OUTPUT_SIZE, PILOT_FRAMES, DRAFT = 'unreal.output_size', 'unreal.pilot_frames', 'unreal.draft'
-CARD_KIND = 'unreal.card_kind'
-EXTRA_KEYS = frozenset({RESOLUTION, SHOT_SET, PIECE_SHOTS, OUTPUT_SIZE, PILOT_FRAMES, DRAFT, CARD_KIND})
+CARD_KIND, FORCE_STREAMING = 'unreal.card_kind', 'unreal.force_texture_streaming'
+EXTRA_KEYS = frozenset({RESOLUTION, SHOT_SET, PIECE_SHOTS, OUTPUT_SIZE, PILOT_FRAMES, DRAFT, CARD_KIND, FORCE_STREAMING})
 _ALLOWED = {'piece': {RESOLUTION, SHOT_SET, PIECE_SHOTS, OUTPUT_SIZE, DRAFT},
-            'pilot': {RESOLUTION, SHOT_SET, PILOT_FRAMES, DRAFT, CARD_KIND}, 'render': {RESOLUTION}, SHOTS: set(),
-            AUDIO: {PIECE_SHOTS}}
+            'pilot': {RESOLUTION, SHOT_SET, PILOT_FRAMES, DRAFT, CARD_KIND, FORCE_STREAMING}, 'render': {RESOLUTION},
+            SHOTS: set(), AUDIO: {PIECE_SHOTS}}
 FRAME_MAX = 10_000_000
 MAX_SHOTS, MAX_PILOT_FRAMES, MAX_PIECE_FRAMES = 2_000, 256, 200_000
 RES_MIN, SIZE_MAX, SAMPLES_MAX = 64, 16_384, 1_024
@@ -89,6 +90,7 @@ class SequenceSettings:
     piece: Optional[Piece] = None
     audio: Optional[Piece] = None    # an audio job's run: its frames, audio lead-in and shot parts (FR-SA-1)
     card_kind: str = ''              # a pilot's card kind; '' for any other job
+    force_streaming: bool = False    # a pilot renders with texture streaming switched on (#732)
 
     @property
     def draft_cvars(self) -> Tuple[Tuple[str, str], ...]:
@@ -119,6 +121,14 @@ def _card_kind(role: str, raw: dict, require: Require) -> str:
     value = raw.get(CARD_KIND)
     require(is_card_kind(value), f'render_settings.{CARD_KIND}', "a pilot needs its card kind (vvvv:dddd:rrrr)")
     return value
+
+
+def _force_streaming(raw: dict, require: Require) -> bool:
+    """Absent, or exactly ``true`` (a job without it is never sent ``false``)."""
+    if FORCE_STREAMING not in raw:
+        return False
+    require(raw[FORCE_STREAMING] is True, f'render_settings.{FORCE_STREAMING}', "must be true")
+    return True
 
 
 def submission_of(job_data: dict, require: Require) -> Optional[int]:
@@ -210,4 +220,5 @@ def settings(kind: str, job_data: dict, raw: dict, output_format: str, require: 
                             pilot_frames=_pilot_frames(raw, require), draft=_draft(raw, require),
                             piece=_piece(job_data, raw, submission, require) if role == 'piece' else None,
                             audio=_piece(job_data, raw, submission, require) if role == AUDIO else None,
-                            card_kind=_card_kind(role, raw, require))
+                            card_kind=_card_kind(role, raw, require),
+                            force_streaming=_force_streaming(raw, require))
