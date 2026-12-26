@@ -122,8 +122,11 @@ def _detection_executable() -> Optional[str]:
         _missing_exe_warned = _fallback_logged = _NOT_WARNED
         return exe
     if _fallback_logged != (exe, chosen):
-        logger.info("The Blender that produced the GPU list in use (%s) %s; detecting with %s.", ascii(exe),
-                    'keeps failing' if exe and os.path.isfile(exe) else 'is no longer installed', ascii(chosen))
+        if exe is None:
+            logger.info("No Blender could list the GPUs so far; detecting with %s.", ascii(chosen))
+        else:
+            logger.info("The Blender that produced the GPU list in use (%s) %s; detecting with %s.", ascii(exe),
+                        'keeps failing' if os.path.isfile(exe) else 'is no longer installed', ascii(chosen))
         _fallback_logged = (exe, chosen)
     _fallback_exe = chosen
     return chosen

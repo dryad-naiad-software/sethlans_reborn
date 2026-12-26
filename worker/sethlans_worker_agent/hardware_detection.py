@@ -129,20 +129,30 @@ def _attempts(installed):
     return tries if len(tries) == MAX_DETECTION_ATTEMPTS else tries + tries[:1]
 
 
+def _stopping():
+    from sethlans_worker_agent.agent_shutdown import _shutdown_event  # lazy: agent_shutdown loads the web UI
+    return _shutdown_event.is_set()
+
+
 def _detect_with(installed):
-    """``(executable, raw devices)`` of the first attempt that works; ``(None, None)`` when all failed (#255)."""
+    """``(executable, raw devices)`` of the first attempt that works; ``(None, None)`` when all failed (#255).
+
+    No further attempt is started once the worker is stopping: each can take 90 s.
+    """
     tries = _attempts(installed)
     error = None
     for number, (version, executable) in enumerate(tries, 1):
+        if error is not None and _stopping():
+            return None, None
         try:
             return executable, gpu_probe.detect(executable)
         except gpu_probe.GpuDetectionError as exc:
             error = exc
             logger.warning("GPU detection with Blender %s failed (attempt %d of %d): %s.",
                            version, number, len(tries), exc)
-    logger.error("No installed Blender could list the GPUs (%s). The worker shows no GPUs until it is restarted; "
-                 "when graphics cards are chosen for rendering, the periodic card check keeps trying and uses "
-                 "them once a detection works.", error, exc_info=error)
+    logger.error("None of the Blender versions tried could list the GPUs (%s). The worker shows no GPUs until it is "
+                 "restarted; when graphics cards are chosen for rendering, the periodic card check keeps trying and "
+                 "uses them once a detection works.", error, exc_info=error)
     return None, None
 
 

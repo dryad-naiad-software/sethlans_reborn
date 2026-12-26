@@ -170,6 +170,17 @@ class TestOnceOnlyLogging:
         assert drift_module._fallback_exe is None
 
 
+def test_after_a_failed_start_no_blender_is_called_removed(installed, monkeypatch, caplog):
+    """#255: no Blender produced a list yet, so none "is no longer installed"."""
+    monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', None)
+    other = installed('5.0.1')
+
+    results, infos, warnings = _lines(caplog, 2)
+
+    assert results == [other] * 2 and warnings == []
+    assert infos == [f'No Blender could list the GPUs so far; detecting with {ascii(other)}.']
+
+
 def test_series_preference_follows_the_adopted_blender(installed, gone, mocker, monkeypatch):
     """4.2.3 gone: 5.0.1 (newest) is adopted; later 5.0.2 is preferred to 5.1.0 and 4.2.9."""
     machine = CardEnv(monkeypatch, count=1)

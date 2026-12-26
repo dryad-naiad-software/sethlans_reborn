@@ -134,8 +134,9 @@ class TestRememberedBlenderRemoved:
         records, version, trusted = card_blender.from_detection(
             [(CARD.blender_id, CARD.backend)], os_cards, env.cap.profile)
 
-        assert (records, version, trusted) == ([{'id': CARD.blender_id, 'type': CARD.backend}], '5.0.1', True)
-        assert card_blender.known() == (records, '4.5.1')  # trusted: the list a later rebuild uses
+        assert (records, version, trusted) == (
+            [{'id': CARD.blender_id, 'type': CARD.backend, 'name': CARD.name}], '5.0.1', True)
+        assert card_blender.known() == (records, '5.0.1')  # trusted: a later rebuild uses it, with its own version
 
     def test_no_blender_installed_tries_again_later(self, env, caplog):
         env.find.return_value = None
