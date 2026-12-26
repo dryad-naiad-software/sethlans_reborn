@@ -100,10 +100,31 @@ def read_facts(preset, kind):
     return facts
 
 
+# #743: ``get_nodes_for_branch`` stops listing once the first path through such a node reaches the graph's Inputs node.
+SWITCH_NODE = (
+    "The preset has a node that switches between several paths ({found}). Sethlans can read and change the settings on the "
+    "first path only, so the farm could render the wrong size, frames or files. In Unreal, save a copy of the preset "
+    "without any Branch or Select node (a disabled one counts too), with one render layer and only the settings this render "
+    "needs, and send that copy.")
+
+
+def refuse_switch_nodes(graph):
+    """#743: a Branch or Select node on any output of the graph is refused. The first one on each output is always
+    listed: the way from the Outputs node to it has no other path. A disabled one is refused too: Unreal then follows
+    its first connected pin only, but when that path never reaches the Inputs node the other paths are listed as well."""
+    kinds = (("Branch", unreal.MovieGraphBranchNode), ("Select", unreal.MovieGraphSelectNode))
+    branches = graph.get_branch_names()
+    found = [name for name, cls in kinds if any(graph.get_nodes_for_branch(cls, branch, False) for branch in branches)]
+    if found:
+        fail(SWITCH_NODE.format(found=", ".join(found)), project=True)
+
+
 def preset_kind(preset):
+    """``graph`` or ``legacy``; a preset the farm cannot change safely fails here, before anything else reads it."""
     if isinstance(preset, unreal.MovieGraphConfig):
         if preset.get_all_contained_subgraphs():
             fail("Preset uses subgraphs; phase 1 does not rewrite subgraph outputs.", project=True)
+        refuse_switch_nodes(preset)
         return "graph"
     if isinstance(preset, unreal.MoviePipelinePrimaryConfig):
         return "legacy"
