@@ -101,11 +101,12 @@ def read_facts(preset, kind):
 
 
 # #743: ``get_nodes_for_branch`` stops listing once the first path through such a node reaches the graph's Inputs node.
+# The remedy comes first: a memory test's reason is cut at 200 characters.
 SWITCH_NODE = (
-    "The preset has a node that switches between several paths ({found}). Sethlans can read and change the settings on the "
-    "first path only, so the farm could render the wrong size, frames or files. In Unreal, save a copy of the preset "
-    "without any Branch or Select node (a disabled one counts too), with one render layer and only the settings this render "
-    "needs, and send that copy.")
+    "The preset has a Branch or Select node ({found}), which the farm cannot use yet. In Unreal, save a copy of the preset "
+    "without any such node and send that copy. A disabled one counts too. Give the copy one render layer and only the "
+    "settings this render needs. The reason: such a node switches between several paths, and Sethlans can read and change "
+    "the settings on the first path only, so the farm could render the wrong size, frames or files.")
 
 
 def refuse_switch_nodes(graph):

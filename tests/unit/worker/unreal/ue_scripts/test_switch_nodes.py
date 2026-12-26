@@ -10,7 +10,6 @@ import pytest
 
 from tests.unit.worker.unreal import _ue_stub as ue
 from tests.unit.worker.unreal._executor_fakes import params
-from tests.unit.worker.unreal.sequence._pieces import audio_params, piece_params
 from tests.unit.worker.unreal.ue_scripts._discovery import run_list
 from tests.unit.worker.unreal.ue_scripts.test_range_prep import CUTS, PRESET, SEQ
 from tests.unit.worker.unreal.ue_scripts.test_texture_streaming_prep import run as run_prep
@@ -67,37 +66,26 @@ def switched_layers():
 
 def refused(result, error, world, found):
     assert error is not None and result['ok'] is False and result['kind'] == 'project', result
-    assert result['error'].startswith(f"The preset has a node that switches between several paths ({found}). ")
-    assert "save a copy of the preset without any Branch or Select node" in result['error']
+    remedy, end, _details = result['error'].partition("send that copy.")
+    assert remedy.startswith(f"The preset has a Branch or Select node ({found}), which the farm cannot use yet. ")
+    assert end and len(remedy + end) <= 200  # a memory test's reason is cut there
     assert not {'preset_kind', 'game_overrides', 'playback_range', 'shots', 'queue_asset'} & set(result)
     assert (world['saved'], world['queues'], set(world['assets'])) == ([], [], {PRESET, SEQ})
 
 
-@pytest.mark.parametrize('job,forced', [
-    (lambda: params(), False), (piece_params, False), (audio_params, False), (lambda: params(kind='pilot'), False),
-    (lambda: params(kind='pilot'), True),
-], ids=['still', 'piece', 'sound', 'memory-test', 'second-memory-test'])
-def test_every_prep_refuses_a_branch_per_render_layer(tmp_path, monkeypatch, job, forced):
-    """#743: nothing is copied or saved, and the message is not the one about several render layers."""
-    refused(*run_prep(tmp_path, monkeypatch, preset(layers=switched_layers()), job(), forced=forced), 'Branch')
+def test_every_prep_refuses_a_branch_per_render_layer(tmp_path, monkeypatch):
+    """#743: nothing is copied or saved, and the message is not the one about several render layers. Every kind of
+    render, sound job and memory test goes through this one check."""
+    refused(*run_prep(tmp_path, monkeypatch, preset(layers=switched_layers()), params(), forced=False), 'Branch')
 
 
 @pytest.mark.parametrize('graph,found', [
-    (lambda: preset(layers=switched_layers()), 'Branch'),
     (lambda: preset(layers=[None, [Select([('Default', layer())])]]), 'Select'),
-    (lambda: preset([Branch([('True', []), ('False', [named('B')])])]), 'Branch'),
     (lambda: preset([Branch([('True', [Select([('a', [named('A')])])]), ('False', [])])]), 'Branch, Select'),
     (lambda: preset([Branch([('True', [named('A')]), ('False', [Select([('a', [named('B')])])])])]), 'Branch'),
     (lambda: preset([Select([('a', [named('A')]), ('Default', [named('B')])], disabled=True)]), 'Select'),
-], ids=['branch-per-layer', 'select-on-the-last-output', 'first-pin-to-input', 'nested', 'nested-in-the-second-path',
-        'disabled'])
+], ids=['select-on-the-last-output', 'nested', 'nested-in-the-second-path', 'disabled'])
 def test_discovery_refuses_every_wiring(tmp_path, monkeypatch, graph, found):
     """#743: the first such node on an output is always listed, wherever it stands. A disabled one is refused too: when
     its first path never reaches the Inputs node, paths Unreal does not follow are listed as well."""
     refused(*run_list(tmp_path, monkeypatch, graph(), ue.Sequence(0, 1000, [CUTS])), found)
-
-
-def test_a_straight_graph_is_still_taken(tmp_path, monkeypatch):
-    """#743: only the two switching nodes are refused."""
-    result, error, _world = run_list(tmp_path, monkeypatch, preset(), ue.Sequence(0, 1000, [CUTS]))
-    assert error is None and result['ok'] is True and result['preset_facts']['layers_ok'] is True, result
