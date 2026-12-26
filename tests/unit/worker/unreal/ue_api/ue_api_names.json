@@ -1345,7 +1345,7 @@
    },
    "use_camera_cut_for_warm_up": {
     "source": "property on MoviePipelineAntiAliasingSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineAntiAliasingSetting.h:90",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineAntiAliasingSetting",
     "used_by": [
      "scripts",
      "stubs"
