@@ -22,7 +22,9 @@ touched; every port is a free one.
    the launcher reaches ``RUNNING`` on the chosen port with the worker up;
    ``/api/health/`` answers ``mode: normal`` over HTTPS through Caddy and
    the worker page's health answers; the admin logs in
-   (``POST /api/auth/login/``); ``logs/unattended-setup.log`` reports the
+   (``POST /api/auth/login/``); the API documentation, the API schema and
+   a refused CSRF check answer their pages, not 500 (#724);
+   ``logs/unattended-setup.log`` reports the
    save; ``setup/answers_used`` lists the file's SHA-256 (FR-UA-6); the
    answers file is unchanged (FR-UA-4); setup is finished with no
    ``[first_admin]`` left; no old setup file or setup token (AC-7).
@@ -57,8 +59,8 @@ sys.path.insert(0, str(_HERE))
 sys.path.insert(0, str(_HERE.parent))
 
 from _install_smoke_checks import (  # noqa: E402
-    finished_problems, health_problems, leak_problems, log_problems, login_problems, old_file_problems,
-    read_log_from, read_result, read_state, state_problems, unchanged_problems,
+    PAGES, finished_problems, health_problems, leak_problems, log_problems, login_problems, old_file_problems,
+    page_problems, read_log_from, read_result, read_state, state_problems, unchanged_problems,
 )
 from _install_smoke_files import (  # noqa: E402
     MODE, WORKER_UI_PORT_ENV, answers_text, launcher_cmd, launcher_env, make_scratch, pick_ports, settings_folder,
@@ -68,7 +70,7 @@ from _setup_smoke_answers import hash_problems, result_problems, used_problems, 
 from _setup_smoke_checks import ADMIN_USERNAME, smoke_parent  # noqa: E402
 from _setup_smoke_proc import ChildTracker, SmokeFailure  # noqa: E402
 from _smoke_common import (  # noqa: E402
-    dump_logs, err, http_get_json, install_wall_clock_watchdog, login_call, redact_text,
+    dump_logs, err, http_call, http_get_json, install_wall_clock_watchdog, login_call, redact_text,
 )
 from setup_smoke import component_cmd  # noqa: E402
 
@@ -165,14 +167,17 @@ class InstallSmoke:
         _fail_on(health_problems(*http_get_json(self.worker_url + "/api/health/"), mode=None), "worker page health")
         status, body = login_call(self.base_url, ADMIN_USERNAME, self.password)
         _fail_on(login_problems(status, body, ADMIN_USERNAME), "admin login")
+        for method, path, expected, piece in PAGES:
+            status, _, body = http_call(self.base_url + path, method)
+            _fail_on(page_problems(f"{method} {path}", status, body, expected=expected, piece=piece), "manager pages")
         text, _size = read_log_from(self.settings / "logs" / LOG_NAME, 0)
         completed_at, problems = finished_problems(self.settings / "sethlans.ini", MODE)
         problems += (log_problems(text, self.answers, skipped=False, mode=MODE)
                      + used_problems(self.settings / "setup" / "answers_used", self.sha256)
                      + unchanged_problems(self.answers, self.sha256) + old_file_problems(self.root, self.settings))
         _fail_on(problems, "after the first start")
-        print("Step 2 passed: saved, RUNNING, manager and worker page health, the admin logs in, the log and "
-              "answers_used written, the answers file unchanged")
+        print("Step 2 passed: saved, RUNNING, manager and worker page health, the admin logs in, the API "
+              "documentation, schema and CSRF pages, the log and answers_used written, the answers file unchanged")
         self.stop_runs()
         _fail_on(leak_problems(self.root, {"admin password": self.password, "worker page password": self.ui_password},
                                {"worker page password": self.ui_file}), "leak scan")
