@@ -178,11 +178,12 @@ def test_card_stop_mid_render_releases_and_keeps_the_cache_entry(tmp_path, monke
 
 def test_pilot_measures_every_phase_and_reports_pilot_result(tmp_path, monkeypatch):
     h = Harness(tmp_path, monkeypatch, opts={'render_sleep': 4, 'phase_sleep': 4, 'game_overrides': 'preset',
-                                             'texture_streaming': 'fully_load'})
+                                             'texture_streaming': 'fully_load', 'streaming_possible': True})
     result = h.execute(h.job(77, kind='pilot'))
     assert result.success and result.released, result.error_message
     body, = h.manager.pilot_bodies
     assert (body['game_overrides'], body['texture_streaming']) == ('preset', 'fully_load')  # FR-GC-8
+    assert body['streaming_possible'] is True and body['streaming_reserve_mb'] == 0  # #732
     assert queue_prep.IMPLICIT_WARNING not in result.stdout
     assert body['frames'] == 3 and body['warmup_ran'] is True and body['peak_source'] == 'card'
     assert body['card_delta_peak_mb'] == 2000 and body['peak_mb'] == 2000 and body['baseline_used_mb'] == 1000

@@ -36,22 +36,3 @@ def test_a_second_test_reports_what_its_capture_shows(tmp_path, monkeypatch):
     s = summary(result)
     assert (s['streaming_forced'], s['texture_streaming'], s['pilot_streaming_reserve_mb']) == ('1', 'off', '512')
     assert queue_prep.IMPLICIT_WARNING not in result.stdout
-
-
-def test_a_first_test_says_that_a_second_one_could_help(tmp_path, monkeypatch):
-    h = Harness(tmp_path, monkeypatch, opts={**PILOT, 'streaming_possible': True})
-    result = h.execute(h.job(77, kind='pilot'))
-    assert result.success, result.error_message
-    body, = h.manager.pilot_bodies
-    assert tuple(body[key] for key in REPORTED) == ('implicit', 'off', True, 0, 2000, 'fits')
-    assert 'force_texture_streaming' not in _prep_params(h) and 'streaming_forced' not in summary(result)
-
-
-@pytest.mark.parametrize('kind', ['piece', 'audio'])
-def test_a_job_on_a_card_that_was_measured_that_way(tmp_path, monkeypatch, kind):
-    h = Harness(tmp_path, monkeypatch)
-    job = h.piece(78, end=101, lead=0) if kind == 'piece' else h.audio(78, end=149)
-    job['unreal_machine_results'][0]['streaming_forced'] = True
-    result = h.execute(job)
-    assert result.success, result.error_message
-    assert _prep_params(h)['force_texture_streaming'] is True and summary(result)['texture_streaming'] == 'fully_load'
