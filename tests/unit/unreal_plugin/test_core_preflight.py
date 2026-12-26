@@ -55,7 +55,7 @@ CASES = {
                   lambda w: {"facts": {"uproject": w.uproject(farm_plugins=False)}}),
     "UP-PF-E18": ("Cine0: the preset has a Branch or Select node (Branch, Select), which the farm cannot use yet. Save a "
                   "copy of the preset without any such node and use that copy in the job. A disabled one counts too. "
-                  "Give the copy one render layer and only the settings this render needs.",
+                  "Give the copy one render layer with one renderer and only the settings this render needs.",
                   lambda w: {"facts": _graph(w, graph_problem="Branch, Select")}, ("UP-PF-E18", "UP-PF-N4")),
     "UP-PF-W1": ("The farm renders Old with 5.8.3-111; this editor is 5.8.4-58902052.",
                  lambda w: {"plan": {"project_mode": "existing", "project_id": "p1", "project_name": "Old",

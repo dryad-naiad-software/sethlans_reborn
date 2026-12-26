@@ -26,7 +26,8 @@ TEXTS = {
                  "Enable it in Edit > Plugins (that writes it into the project file) and save.",
     'UP-PF-E18': "{job}: the preset has a Branch or Select node ({found}), which the farm cannot use yet. "
                  "Save a copy of the preset without any such node and use that copy in the job. "
-                 "A disabled one counts too. Give the copy one render layer and only the settings this render needs.",
+                 "A disabled one counts too. Give the copy one render layer with one renderer and only the settings "
+                 "this render needs.",
     'UP-PF-W1': "The farm renders {project} with {farm}; this editor is {editor}.",
     'UP-PF-W2': "This project has C++ code. The zip carries this computer's compiled files; "
                 "workers on another OS cannot load them.",
@@ -42,5 +43,6 @@ TEXTS = {
 
 # UP-PF-E18 for the other graph the farm refuses
 SUBGRAPHS_TEXT = ("{job}: the preset uses subgraphs, which the farm cannot use yet. "
-                  "Save a copy of the preset without subgraphs, with the settings this render needs in the copy itself, "
-                  "and use that copy in the job.")
+                  "Save a copy of the preset without any subgraph node and use that copy in the job. "
+                  "A disabled or unconnected one counts too. Give the copy one render layer with one renderer and only "
+                  "the settings this render needs.")

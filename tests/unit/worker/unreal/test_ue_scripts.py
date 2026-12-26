@@ -84,7 +84,8 @@ class TestPrepare:
         assert error is not None and 'not inside a camera cut' in result['error']
 
     @pytest.mark.parametrize('graph_kw,message', [
-        ({'subgraphs': ['/Game/Sub']}, 'Preset uses subgraphs; phase 1 does not rewrite subgraph outputs.'),
+        ({'subgraphs': ['/Game/Sub']}, 'The preset uses subgraphs, which the farm cannot use yet. In Unreal, save a copy of '
+         'the preset without any subgraph node and send that copy. A disabled or unconnected one counts too.'),
         ({'layers': 2}, 'Preset renders 2 layers; phase 1 supports one.'),
         ({'passes': 2}, 'Preset renders 2 layers; phase 1 supports one.'),
         ({'png': False}, 'Preset does not output PNG; phase 1 does not add outputs.'),

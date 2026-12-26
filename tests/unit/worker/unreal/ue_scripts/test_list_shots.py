@@ -167,7 +167,7 @@ class TestResult:
     def test_a_subgraph_preset_fails_as_the_prep_does(self, tmp_path, monkeypatch):
         seq = ue.Sequence(0, 100, [CUTS([ue.Section(0, 100)])])
         result, error, _world = run_list(tmp_path, monkeypatch, ue.graph(subgraphs=['/Game/Sub']), seq)
-        assert error is not None and result['error'] == 'Preset uses subgraphs; phase 1 does not rewrite subgraph outputs.'
+        assert error is not None and result['error'].startswith('The preset uses subgraphs, which the farm ')
 
 
 @pytest.fixture()

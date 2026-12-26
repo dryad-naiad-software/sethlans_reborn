@@ -70,6 +70,7 @@ def test_a_refused_graph_blocks_per_job_and_gets_no_sound_note(farm):
     assert [f.code for f in found] == ["UP-PF-E18", "UP-PF-E18", "UP-PF-N4", "UP-PF-N5"]
     assert found[0].text.startswith("Cine0: the preset has a Branch or Select node (Branch), which the farm cannot use yet. ")
     assert found[1].text == (
-        "Cine1: the preset uses subgraphs, which the farm cannot use yet. Save a copy of the preset without subgraphs, "
-        "with the settings this render needs in the copy itself, and use that copy in the job.")
+        "Cine1: the preset uses subgraphs, which the farm cannot use yet. Save a copy of the preset without any "
+        "subgraph node and use that copy in the job. A disabled or unconnected one counts too. Give the copy one render "
+        "layer with one renderer and only the settings this render needs.")
     assert found[3].text.startswith("Cine2: ") and farm.pre.has_errors(found)
