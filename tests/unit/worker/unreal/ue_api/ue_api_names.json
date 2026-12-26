@@ -253,7 +253,7 @@
    },
    "MovieGraphPathTracerRenderPassNode": {
     "source": "UMovieGraphPathTracerRenderPassNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/Graph/Nodes/MovieGraphPathTracerPassNode.h:32",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphPathTracerRenderPassNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1055,7 +1055,7 @@
    },
    "frame_count": {
     "source": "property on MovieGraphPathTracerRenderPassNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/Graph/Nodes/MovieGraphPathTracerPassNode.h:202; property on VectorFieldAnimated Source/Runtime/Engine/Classes/VectorField/VectorFieldAnimated.h:61",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphPathTracerRenderPassNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1183,7 +1183,7 @@
    },
    "override_frame_count": {
     "source": "property on MovieGraphPathTracerRenderPassNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/Graph/Nodes/MovieGraphPathTracerPassNode.h:103",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphPathTracerRenderPassNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -2110,7 +2110,7 @@
    },
    "unpromote_property_from_pin": {
     "source": "function on MovieGraphNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/MovieGraphNode.h:269",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphPathTracerRenderPassNode, MovieGraphPathTracerRenderPassNode, MovieGraphAudioOutputNode",
     "used_by": [
      "scripts",
      "stubs"
