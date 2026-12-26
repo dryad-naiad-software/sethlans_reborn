@@ -18,6 +18,12 @@ from shared import run_tray  # noqa: E402
 from shared.tray import app  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def mac_steps(mocker):
+    """The two macOS steps as stand-ins: on a Mac the real ones would change this process."""
+    return mocker.patch.object(app, "mac_accessory")
+
+
 @pytest.fixture
 def main_deps(mocker, settings_dir):
     mocker.patch.object(app, "_configure_logging")
@@ -48,6 +54,20 @@ def test_main_starts_the_poller_and_state_timer_in_every_mode(main_deps, setting
     main_deps["timer"].return_value.setInterval.assert_called_once_with(app.STATE_POLL_MS)
     main_deps["install"].assert_called_once()
     main_deps["shutdown"].assert_called_once()
+
+
+def test_the_mac_steps_go_around_the_application_before_anything_is_shown(main_deps, mac_steps, mocker):
+    """#368: Qt reads its variable while it creates the application, and the policy must be in
+    force before the first icon and menu, or the tray shows a Dock icon."""
+    order = mocker.Mock()
+    for name, step in (("before", mac_steps.before_qapplication), ("application", main_deps["qapp"]),
+                       ("after", mac_steps.after_qapplication), ("icon", main_deps["tray"]),
+                       ("menu", main_deps["install"])):
+        order.attach_mock(step, name)
+    app.main()
+    steps = [c[0] for c in order.mock_calls if c[0] in ("before", "application", "after", "icon", "menu")]
+    assert steps == ["before", "application", "after", "icon", "menu"]
+    mac_steps.after_qapplication.assert_called_once_with(main_deps["qapp"].return_value.platformName.return_value)
 
 
 def test_main_brands_the_application(main_deps):
