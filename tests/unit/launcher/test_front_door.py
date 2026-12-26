@@ -29,7 +29,7 @@ def caddy(mocker):
     m.calls = []
     m.timeouts = []
     m.start_error = None
-    m.quit = None
+    m.quit = False
 
     def stop(timeout=5.0):
         m.timeouts.append(timeout)
@@ -43,7 +43,7 @@ def caddy(mocker):
         m.supervisor = FakeSupervisor()
 
     mocker.patch.object(front_door.supervision, "get_caddy_supervisor", side_effect=lambda: m.supervisor)
-    mocker.patch.object(front_door.supervision, "quit_target", side_effect=lambda: m.quit)
+    mocker.patch.object(front_door.supervision, "quit_requested", side_effect=lambda: m.quit)
     mocker.patch.object(front_door.caddy_wiring, "stop_caddy", side_effect=stop)
     mocker.patch.object(front_door.caddy_wiring, "start_or_retarget", side_effect=start)
     return m
@@ -114,7 +114,7 @@ NOT_ALIVE = [cs.STARTING, cs.PENDING, cs.STOPPING, cs.PAUSED, cs.NOT_RESTARTABLE
 
 @pytest.mark.parametrize("manager_state", NOT_ALIVE)
 def test_caddy_is_stopped_and_not_started_while_the_manager_is_not_alive(caddy, tmp_path, manager_state):
-    """#420: a crash restart, Restart Manager (STOPPING, PENDING, STARTING) and a PAUSED or stopped
+    """#420: a crash restart, Restart manager (STOPPING, PENDING, STARTING) and a PAUSED or stopped
     manager all leave Caddy stopped, so a program that took the manager's port gets nothing; the
     wait is not a counted stop of the front door."""
     ctx = _ctx(tmp_path)
@@ -142,7 +142,7 @@ def test_caddy_starts_only_once_the_manager_is_alive_again(caddy, tmp_path):
 
 
 def test_a_front_door_restart_while_the_manager_is_starting_does_not_start_caddy(caddy, tmp_path):
-    """#420: Restart Manager also restarts the front door; it waits for the manager's listener."""
+    """#420: Restart manager also restarts the front door; it waits for the manager's listener."""
     ctx = _ctx(tmp_path)
     ctx.states.enter("manager", cs.Target(cs.PENDING, due=NOW))
     ctx.states.begin_start("manager", NOW)
@@ -154,22 +154,21 @@ def test_a_front_door_restart_while_the_manager_is_starting_does_not_start_caddy
 
 
 def test_no_start_while_a_quit_is_pending(caddy, tmp_path):
-    """FR-CR-2, FR-CR-6: the quit target is read again just before the start."""
+    """FR-CR-2, FR-CR-6: a quit is looked for again just before the start."""
     ctx = _ctx(tmp_path)
     ctx.states.enter("front_door", cs.Target(cs.PENDING, due=NOW))
-    caddy.quit = "all"
+    caddy.quit = True
     front_door.step(ctx, NOW)
 
     assert caddy.calls == [] and _door(ctx).state == cs.PENDING
 
 
-@pytest.mark.parametrize("state", [cs.PAUSED, cs.STOPPED])
-def test_restart_manager_brings_back_a_front_door_that_is_not_alive(caddy, tmp_path, state):
-    """FR-CR-8: Restart Manager clears PAUSED or STOPPED and starts Caddy on the next pass, with the
+def test_restart_manager_brings_back_a_front_door_that_is_not_alive(caddy, tmp_path):
+    """FR-CR-8: Restart manager clears PAUSED and starts Caddy on the next pass, with the
     stop list starting over; an ALIVE front door is left alone."""
     ctx = _ctx(tmp_path)
     ctx.states.record_stops("front_door", (1.0, 2.0, 3.0, 4.0))
-    ctx.states.enter("front_door", cs.Target(state, reason="x"))
+    ctx.states.enter("front_door", cs.Target(cs.PAUSED, reason="x"))
 
     front_door.restart(ctx, NOW)
     front_door.step(ctx, NOW)
@@ -186,7 +185,6 @@ def test_a_mode_without_a_manager_has_no_front_door(caddy, tmp_path):
     ctx = _ctx(tmp_path, mode="worker")
     front_door.step(ctx, NOW)
     front_door.restart(ctx, NOW)
-    front_door.quit_manager(ctx)
 
     assert caddy.calls == []
 
@@ -200,7 +198,7 @@ def test_a_caddy_that_gave_up_while_the_manager_was_paused_is_replaced_when_it_r
     front_door.step(ctx, NOW)
     assert (_door(ctx).state, caddy.calls) == (cs.PENDING, ["stop"])
 
-    ctx.states.enter("manager", cs.Target(cs.PENDING, due=NOW))  # Restart Manager restarts the manager first
+    ctx.states.enter("manager", cs.Target(cs.PENDING, due=NOW))  # Restart manager restarts the manager first
     front_door.restart(ctx, NOW)
     ctx.states.begin_start("manager", NOW)
     ctx.states.mark_alive("manager", NOW)

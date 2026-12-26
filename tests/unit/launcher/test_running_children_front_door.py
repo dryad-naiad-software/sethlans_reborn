@@ -45,7 +45,7 @@ def real_front_door(parts, mocker):
     parts_step = rc.front_door.step
     parts_step.side_effect = REAL_FRONT_DOOR_STEP
     mocker.patch.object(front_door.supervision, "get_caddy_supervisor", side_effect=lambda: caddy["up"])
-    mocker.patch.object(front_door.supervision, "quit_target", return_value=None)
+    mocker.patch.object(front_door.supervision, "quit_requested", return_value=False)
     mocker.patch.object(front_door.caddy_wiring, "stop_caddy",
                         side_effect=lambda timeout=5.0: calls.append("stop") or caddy.update(up=None))
     mocker.patch.object(front_door.caddy_wiring, "start_or_retarget",
@@ -75,7 +75,7 @@ def test_a_crashed_manager_restarts_with_caddy_down_until_its_own_listener_is_up
 
 
 def test_restart_manager_stops_caddy_until_the_new_manager_listens(parts, real_front_door, tmp_path):
-    """#420: the tray's Restart Manager: Caddy goes down with the manager and waits for the listener."""
+    """#420: the tray's Restart manager: Caddy goes down with the manager and waits for the listener."""
     ctx = _ctx(parts, tmp_path, mode="manager")
     old = ctx.manager
 

@@ -73,20 +73,16 @@ def test_a_due_start_with_a_tracked_process_never_spawns(parts, tmp_path):
     parts.start_worker.assert_not_called()
 
 
-@pytest.mark.parametrize(("target", "name", "starts"), [
-    ("all", "worker", False), ("manager", "manager", False), ("manager", "worker", True),
-])
-def test_the_quit_target_is_read_again_just_before_a_spawn(parts, tmp_path, target, name, starts):
-    """FR-CR-2, FR-CR-8: a quit that arrived after the state was set blocks the spawn
-    (a full quit blocks both; Quit Manager only the manager)."""
+@pytest.mark.parametrize("name", ["manager", "worker"])
+def test_a_quit_is_looked_for_again_just_before_a_spawn(parts, tmp_path, name):
+    """FR-CR-2: a quit that arrived after the state was set blocks the spawn."""
     ctx = _ctx(parts, tmp_path, manager=None, worker=None)
     ctx.states.enter(name, cs.Target(cs.PENDING, due=0.0))
-    supervision.request_quit(target)
+    supervision.request_quit()
 
     rc._spawn(ctx, name, parts.clock.now)
 
-    assert (getattr(ctx, name) is not None) is starts
-    assert ctx.states.get(name).state == (cs.STARTING if starts else cs.PENDING)
+    assert (getattr(ctx, name), ctx.states.get(name).state) == (None, cs.PENDING)
 
 
 def test_a_spawn_error_counts_as_an_unexpected_stop(parts, tmp_path):

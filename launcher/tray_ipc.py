@@ -58,7 +58,7 @@ ACTION_LOGIN_START = "login_start"
 _ACTIONS = {MARKER_QUIT: ACTION_QUIT, MARKER_RESTART: ACTION_RESTART, MARKER_RESET: ACTION_RESET,
             MARKER_RESTART_WORKER: ACTION_RESTART_WORKER, MARKER_LOGIN_START: ACTION_LOGIN_START}
 _TARGETS = {
-    ACTION_QUIT: frozenset({"manager", "all"}),
+    ACTION_QUIT: frozenset({"all"}),
     ACTION_RESTART: frozenset({"manager", "all"}),
     ACTION_RESET: frozenset({"all"}),
     ACTION_RESTART_WORKER: frozenset({"worker"}),

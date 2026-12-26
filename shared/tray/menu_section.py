@@ -70,9 +70,9 @@ class Section:
         """Quit Sethlans: everything on this computer stops, in every mode."""
         self.quit_flag.set()
         try:
-            ipc.request_quit(self.data_dir, target="all")
+            ipc.request_quit(self.data_dir)
         except Exception as exc:  # noqa: BLE001
-            logger.warning("request_quit(all) failed: %s", exc)
+            logger.warning("request_quit failed: %s", exc)
 
     def request_restart(self, target: str) -> None:
         """Ask the launcher to restart ``target`` (``"manager"`` or ``"all"``)."""

@@ -34,7 +34,7 @@ on the answer.
   ``RUNNING`` after an unattended setup only (the setup page already
   goes to ``/login/`` after a browser setup). Never when headless or
   ``--no-browser``.
-* :func:`ipc_precedence`: quit beats reset, which beats Restart Manager, which beats Restart Worker. It
+* :func:`ipc_precedence`: quit beats reset, which beats Restart manager, which beats Restart worker. It
   names one winner for ``FAILED`` (any restart is ``all`` there); ``RUNNING`` does not use it (``running._handle_requests``
   carries out both restarts).
 """

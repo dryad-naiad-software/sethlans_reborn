@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The tray's Restart Worker and the front door through the whole loop (FR-CR-6, FR-CR-8, #540):
+The tray's Restart worker and the front door through the whole loop (FR-CR-6, FR-CR-8, #540):
 ``machine_loop.run_loop`` with fake child processes, a fake Caddy supervisor and a fake clock
 (``_crash_world.World``).
 """
@@ -10,14 +10,13 @@ from __future__ import annotations
 
 import os
 
-from launcher import component_state as cs
 from launcher import supervision
 from shared.tray import ipc as tray_writer
 from tests.unit.launcher._marker_helpers import SECRET
 
 
 def test_restart_worker_from_the_tray_restarts_only_the_worker(world, monkeypatch):
-    """FR-CR-8: the tray writes its own Restart Worker marker; the launcher reads it and restarts the
+    """FR-CR-8: the tray writes its own Restart worker marker; the launcher reads it and restarts the
     worker alone: the old one is stopped, one fresh one starts, and the manager and Caddy are untouched."""
     monkeypatch.setenv(tray_writer.ENV_SECRET, SECRET)
     w = world("manager_worker")
@@ -98,19 +97,3 @@ def test_a_front_door_start_error_is_a_counted_stop_with_a_longer_back_off(world
     first, second, third = w.caddy_starts[1:4]
     assert (second - first, third - second) == (10.0, 20.0)
     assert len(w.spawned["manager"]) == 1
-
-
-def test_after_quit_manager_the_front_door_is_stopped_and_stays_so(world):
-    """FR-CR-6, FR-CR-8: Quit Manager with a worker running stops Caddy with the manager; the front door
-    is STOPPED and nothing starts it again."""
-    w = _front_door_world(world, "manager_worker")
-    w.markers[8] = ("manager", None, None, None)
-
-    def on_tick(world_):
-        if world_.tick == 100:
-            world_.quit()
-    w.on_tick = on_tick
-
-    assert w.run() == 0
-
-    assert len(w.caddy_starts) == 1 and w.ctx.states.get("front_door").state == cs.STOPPED

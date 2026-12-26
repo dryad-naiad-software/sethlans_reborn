@@ -147,7 +147,7 @@ class LoopRun:
             return self.rc
         self._stopped = True
         if self._thread is not None and self._thread.is_alive():
-            supervision.request_quit(supervision.QUIT_ALL)
+            supervision.request_quit()
             self._thread.join(timeout=STOP_S)
         alive = self._thread is not None and self._thread.is_alive()
         leaked = [proc for proc in self.procs if proc.poll() is None]

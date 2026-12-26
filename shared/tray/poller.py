@@ -225,8 +225,9 @@ class QtStatePoller(QObject):
         )
         self._consecutive_failures = 0
         if self._quit_flag.is_set():
-            # Manager returned after a deliberate Quit Manager - clear
-            # the flag so future probe failures flag as Error again.
+            # Quit was chosen but the manager still answers: the quit is
+            # not that far yet, or never reached the launcher. A manager
+            # that fails after this is an error again.
             self._quit_flag.clear()
         self._emit(nxt)
 

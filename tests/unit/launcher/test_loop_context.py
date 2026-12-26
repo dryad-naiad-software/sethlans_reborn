@@ -40,7 +40,7 @@ def test_the_worker_is_probed_on_the_port_of_its_config_file(monkeypatch, isolat
 def test_wait_for_exit_returns_the_code_or_raises_on_quit():
     """Issue #163: every wait of the loop gives way to a quit request."""
     assert loop_context.wait_for_exit(FakeProc(code=10)) == 10
-    supervision.request_quit("all")
+    supervision.request_quit()
     with pytest.raises(QuitRequested):
         loop_context.wait_for_exit(FakeProc(), poll=0)
 
@@ -53,15 +53,13 @@ def test_second_quit_check_needs_a_first_quit(tmp_path):
     assert (tmp_path / MARKER_QUIT).exists()
 
 
-def test_second_quit_check_reads_the_marker_and_makes_the_quit_full(tmp_path):
-    """FR-21: a second Quit during a cascade kills at once, and is a full quit even when
-    the first was Quit Manager."""
-    supervision.request_quit("manager")
+def test_second_quit_check_reads_the_marker_once_a_quit_is_pending(tmp_path):
+    """FR-21: a second Quit during a cascade kills at once."""
+    supervision.request_quit()
     ctx = make_ctx(tmp_path)
     assert ctx.second_quit_check() is False
     write_marker(tmp_path / MARKER_QUIT, target="all")
     assert ctx.second_quit_check() is True
-    assert supervision.quit_target() == "all"
 
 
 def test_secrets_stay_out_of_the_repr(tmp_path):

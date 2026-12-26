@@ -95,7 +95,7 @@ def _tick_of(seconds):
 def test_a_worker_that_never_answers_again_is_paused_and_restart_worker_starts_afresh(world, mocker):
     """#696, FR-CR-5, FR-CR-8: the worker crashes and no later start ever answers. Each is stopped after 180 s,
     so the five stops span more than ten minutes; still the fifth pauses, with one notice for the tray and
-    the manager untouched. Restart Worker starts it again with an empty stop list."""
+    the manager untouched. Restart worker starts it again with an empty stop list."""
     w = world("manager_worker")
     mocker.patch.object(health_probe, "probe_health_once", return_value=False)
     restart, end = _tick_of(1500), _tick_of(1510)
@@ -139,37 +139,25 @@ def test_a_worker_that_came_up_in_between_keeps_the_ten_minute_limit(world, mock
     assert PAUSED_REASON not in w.reasons("RUNNING")
 
 
-@pytest.mark.parametrize("target", ["all", "manager"])
-def test_a_quit_while_a_restart_waits_starts_nothing(world, target):
-    """FR-CR-2, FR-CR-8: Quit (or Quit Manager, for the manager) during PENDING cancels the start:
-    nothing is spawned however long the loop goes on. Quit stops at once; Quit Manager leaves the
-    worker running and the launcher in RUNNING."""
+def test_a_quit_while_a_restart_waits_starts_nothing(world):
+    """FR-CR-2: Quit during PENDING cancels the start and ends the loop at once."""
     w = world("manager_worker")
-    crashed = "manager" if target == "manager" else "worker"
-    w.markers[8] = (target, None, None, None)  # the crash is seen at tick 2, its restart is due at tick 12
-    worker_stopped = []
+    w.markers[8] = ("all", None, None, None)  # the crash is seen at tick 2, its restart is due at tick 12
 
     def on_tick(world_):
         if world_.tick == 2:
-            world_.spawned[crashed][0].end(1)
-        if world_.tick == 200:
-            worker_stopped.append(world_.spawned["worker"][0].terminated)
-            world_.quit()
+            world_.spawned["worker"][0].end(1)
     w.on_tick = on_tick
 
     assert w.run() == 0
 
-    assert len(w.spawned[crashed]) == 1
-    if target == "all":
-        assert w.tick == 8
-    else:
-        assert w.tick == 200 and worker_stopped == [False] and "FAILED" not in w.states()
+    assert len(w.spawned["worker"]) == 1 and w.tick == 8
 
 
 @pytest.mark.parametrize("marker", [(None, None, "manager", None), (None, None, None, "worker")],
                          ids=["restart-manager", "restart-worker"])
 def test_restart_from_failed_starts_everything_again_with_a_clean_slate(world, marker):
-    """FR-CR-8, FR-CR-2: either Restart marker in FAILED (Restart Manager's or Restart Worker's, taken as
+    """FR-CR-8, FR-CR-2: either Restart marker in FAILED (Restart manager's or Restart worker's, taken as
     all) runs STARTING again; the stop list is forgotten, so the new worker starts RUNNING with no reason."""
     w = world("worker")
     restarted = []

@@ -9,8 +9,8 @@ settings folder):
 
 * ``.restart_requested`` — launcher restarts the manager.
 * ``.restart_worker_requested`` — launcher restarts the worker.
-* ``.quit_requested`` — launcher terminates the manager only, or the
-  entire application (target = ``"manager"`` or ``"all"``).
+* ``.quit_requested`` — launcher stops everything on this computer and
+  ends, target ``"all"`` only.
 * ``.login_start_requested`` — the Start at login item (FR-AL-6), target ``"on"`` or ``"off"``.
 * ``.reset_requested`` — Reset setup (FR-RS-1), target ``"all"`` only.
   The launcher acts on it in ``RUNNING`` and ``FAILED`` only, and drops
@@ -49,7 +49,7 @@ _ACTIONS = {MARKER_RESTART: "restart", MARKER_QUIT: "quit", MARKER_RESET: "reset
             MARKER_RESTART_WORKER: "restart_worker", MARKER_LOGIN_START: "login_start"}
 _TARGETS = {
     MARKER_RESTART: frozenset({"manager", "all"}),
-    MARKER_QUIT: frozenset({"manager", "all"}),
+    MARKER_QUIT: frozenset({"all"}),
     MARKER_RESET: frozenset({"all"}),
     MARKER_RESTART_WORKER: frozenset({"worker"}),
     MARKER_LOGIN_START: frozenset({"on", "off"}),
@@ -123,13 +123,9 @@ def request_restart_worker(data_dir: Path) -> Path:
     return _write_marker(data_dir, MARKER_RESTART_WORKER, "worker")
 
 
-def request_quit(data_dir: Path, target: str = "all") -> Path:
-    """Write ``.quit_requested`` with the given target.
-
-    *target* must be either ``"all"`` (Quit Sethlans, in every menu) or
-    ``"manager"`` (no menu item asks for it).
-    """
-    return _write_marker(data_dir, MARKER_QUIT, target)
+def request_quit(data_dir: Path) -> Path:
+    """Write ``.quit_requested`` (action ``quit``, target ``all``): Quit Sethlans, in every menu."""
+    return _write_marker(data_dir, MARKER_QUIT, "all")
 
 
 def request_reset(data_dir: Path) -> Path:

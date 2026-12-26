@@ -21,10 +21,10 @@ def test_launcher_accepts_each_tray_marker(tmp_path, monkeypatch):
     """Quit, Reset, Restart and Restart worker (FR-CR-8), as the tray writes them, reach the running loop."""
     monkeypatch.setenv(ipc.ENV_SECRET, SECRET)
     not_before = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(seconds=1)
-    ipc.request_quit(tmp_path, target="manager")
+    ipc.request_quit(tmp_path)
     ipc.request_reset(tmp_path)
     ipc.request_restart(tmp_path)
     ipc.request_restart_worker(tmp_path)
     assert tray_ipc.consume_all_markers(tmp_path, SECRET, os.getpid(), not_before) == (
-        "manager", "all", "manager", "worker")
+        "all", "all", "manager", "worker")
     assert list(tmp_path.iterdir()) == []

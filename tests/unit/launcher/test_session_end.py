@@ -57,7 +57,7 @@ def test_the_end_requests_the_quit_says_why_and_holds_the_answer(api, hold, capl
 
     assert session_end.make_wnd_proc(api)(HWND, session_end.WM_ENDSESSION, 1, lparam) == 0
 
-    assert quit_state.quit_target() == quit_state.QUIT_ALL
+    assert quit_state.quit_requested()
     [(requested, seconds)] = hold.seen
     assert requested and 0 < seconds <= session_end.SESSION_END_SECONDS
     assert reason in caplog.text
@@ -74,7 +74,7 @@ def test_close_is_an_ordinary_quit_and_keeps_the_window(api):
     """#690: WM_CLOSE is Quit Sethlans with its normal graces; Windows' default would destroy the window."""
     assert session_end.make_wnd_proc(api)(HWND, hidden_window.WM_CLOSE, 0, 0) == 0
 
-    assert quit_state.quit_target() == quit_state.QUIT_ALL and not quit_state.session_ending()
+    assert quit_state.quit_requested() and not quit_state.session_ending()
     api.user32.DefWindowProcW.assert_not_called()
 
 
