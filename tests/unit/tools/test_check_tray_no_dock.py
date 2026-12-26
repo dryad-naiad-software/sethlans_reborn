@@ -125,6 +125,20 @@ def test_what_was_not_seen_never_passes(run, tray, code, message):
     assert message in out and "OK:" not in out
 
 
+def test_a_tray_that_cannot_be_ended_is_an_error(run, monkeypatch):
+    """#368: a tray still there after the kill means "could not check" (exit 2); a traceback
+    would exit 1, which says that macOS shows a Dock icon."""
+    tray = FakeTray(["UIElement"])
+
+    def never_ends(timeout):
+        raise subprocess.TimeoutExpired("run_tray_helper", timeout)
+
+    monkeypatch.setattr(tray, "wait", never_ends)
+    code, out = run(tray)
+    assert (code, tray.stopped) == (2, ["terminate", "kill"])
+    assert "ERROR: " in out and "OK:" not in out
+
+
 @pytest.mark.parametrize(("answer", "kind"), [
     ('"run_tray_helper" ASN:0x0-0x1a01a: \n    bundleID=[ NULL ] \n    pid = 703 type="UIElement" flavor=3 '
      'Version=[ NULL ]  fileType="APPL" creator="????" Arch=ARM64 \n    parentASN="Terminal" ASN:0x0-0x5005: ',

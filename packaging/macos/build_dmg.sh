@@ -42,9 +42,10 @@ if [ ! -d "${DIST_DIR}/${APP_NAME}" ]; then
 fi
 
 # Strictly validate required component bundles. tray_helper is intentionally
-# omitted here — it's optional on macOS (the SethlansHelper.app handles the
-# tray UI) and the copy loop below already warns if it's missing. There is
-# no separate setup bundle: the manager serves the setup page.
+# omitted here — the copy loop below already warns if it's missing. The
+# launcher starts its bare run_tray_helper; nothing starts the
+# SethlansHelper.app copied beside it. There is no separate setup bundle:
+# the manager serves the setup page.
 for component in manager worker; do
     if [ ! -d "${DIST_DIR}/${component}" ]; then
         echo "[ERROR] ${component} bundle not found at ${DIST_DIR}/${component}" >&2

@@ -20,18 +20,18 @@ tray's own log names:
 2. ``Tray phase: STARTING -> STOPPING``: this script changes the launcher's
    state file, and the tray's timer sees it. So Qt's event loop is running.
 
-A Dock icon at any moment, also before the first point, fails at once. The
-tray having ended, or macOS not listing it, is a failure too, never a pass.
-Only the process started here is ended.
+A Dock icon at any reading (about every 0.1 s), also before the first point,
+fails at once. The tray having ended, or macOS not listing it, is a failure
+too, never a pass. Only the process started here is ended.
 
 Usage:
     python tools/check_tray_no_dock.py PATH/TO/run_tray_helper --work-dir DIR
 
 Exit codes:
-    0 = menu-bar only at both points, and no Dock icon in between
+    0 = menu-bar only at both points, and no Dock icon at any reading
     1 = macOS gives the tray a Dock icon, or another type than menu-bar only
     2 = could not check (the tray did not start, ended early or wrote no such
-        log line; macOS does not list it; no lsappinfo)
+        log line, or could not be ended; macOS does not list it; no lsappinfo)
 """
 
 from __future__ import annotations
@@ -205,7 +205,7 @@ def main(argv: Optional[Sequence[str]] = None, read: Reader = read_type) -> int:
     except NotMenuBarOnly as exc:
         print(f"FAIL: {exc}", flush=True)
         return 1
-    except (CheckError, OSError) as exc:
+    except (CheckError, OSError, subprocess.TimeoutExpired) as exc:  # a timeout: stop() could not end the tray
         print(f"ERROR: {exc}", flush=True)
         return 2
     print("OK: the tray is menu-bar only, with no Dock icon")

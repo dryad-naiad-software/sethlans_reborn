@@ -143,7 +143,7 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   after the launcher build on every OS.
 - `check_tray_no_dock.py` — macOS only: starts the installed tray the way
   the launcher does, with a scratch settings folder, and fails if macOS
-  (`lsappinfo`) ever gives it a Dock icon, if it is not menu-bar only
+  (`lsappinfo`) gives it a Dock icon at any reading, if it is not menu-bar only
   once its menu is up and its event loop runs, if it ends early or if
   macOS does not list it (#368). Run `python tools/check_tray_no_dock.py
   PATH/TO/run_tray_helper --work-dir DIR`; exit 0 menu-bar only, 1 not,
