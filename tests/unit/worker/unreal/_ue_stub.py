@@ -7,7 +7,8 @@ UE scripts (``ue_scripts/``) outside Unreal: Movie Render Graph presets,
 level sequences with camera-cut and shot tracks, the asset library and the
 queue. ``make_unreal(world)`` returns the module; ``world`` holds the assets
 and records what the script did. The legacy preset and the base pieces live
-in ``_ue_stub_mrq`` and are re-exported here.
+in ``_ue_stub_mrq``, the render passes in ``_ue_stub_passes``; both are
+re-exported here.
 """
 import copy
 import os
@@ -20,6 +21,9 @@ from tests.unit.worker.unreal._ue_stub_mrq import (  # noqa: F401 - re-exported 
     MoviePipelineImageSequenceOutput_PNG, MoviePipelineOutputBase, MoviePipelineOutputSetting,
     MoviePipelinePrimaryConfig, MoviePipelineRenderPass, MoviePipelineTextureStreamingMethod, Struct, _Props, _Strict,
     size)
+from tests.unit.worker.unreal._ue_stub_passes import (  # noqa: F401 - re-exported for the tests
+    PASS_CLASSES, MovieGraphDeferredRenderPassNode, MovieGraphImagePassBaseNode, MovieGraphPathTracerRenderPassNode,
+    MovieGraphRenderPassNode)
 from tests.unit.worker.unreal._ue_stub_audio import (  # noqa: F401 - re-exported for the tests
     AudioSection, Binding, MoviePipelineWaveOutput, MovieSceneAudioTrack, Sound)
 from tests.unit.worker.unreal._ue_stub_seq import (  # noqa: F401 - re-exported for the tests
@@ -71,19 +75,6 @@ class MovieGraphImageSequenceOutputNode_EXR(MovieGraphFileOutputNode):
 
 
 class MovieGraphRenderLayerNode(MovieGraphNode):
-    pass
-
-
-class MovieGraphRenderPassNode(MovieGraphNode):
-    pass
-
-
-class MovieGraphImagePassBaseNode(_Strict, MovieGraphRenderPassNode):
-    """UE 5.8.4: every image pass node (deferred, path tracer, panoramic, object ID) has the spatial samples."""
-    DEFAULTS = {'override_spatial_sample_count': False, 'spatial_sample_count': 1}
-
-
-class MovieGraphDeferredRenderPassNode(MovieGraphImagePassBaseNode):
     pass
 
 
@@ -217,10 +208,10 @@ def make_unreal(world):
     module = types.ModuleType('unreal')
     for cls in (FrameRate, MovieGraphNode, MovieGraphGlobalOutputSettingNode, MovieGraphGlobalGameOverridesNode,
                 MovieGraphFileOutputNode, MovieGraphImageSequenceOutputNode_PNG, MovieGraphRenderLayerNode,
-                MovieGraphRenderPassNode, MovieGraphConfig, MovieSceneCameraCutTrack, MovieSceneCinematicShotTrack,
+                MovieGraphConfig, MovieSceneCameraCutTrack, MovieSceneCinematicShotTrack,
                 MovieSceneSubTrack, MovieGraphSubgraphNode, MovieGraphImageSequenceOutputNode_EXR,
-                MovieGraphAudioOutputNode, MovieGraphSamplingMethodNode, MovieGraphImagePassBaseNode,
-                MovieGraphDeferredRenderPassNode, MovieGraphCameraSettingNode) + LEGACY_CLASSES + SEQ_LEGACY_CLASSES:
+                MovieGraphAudioOutputNode, MovieGraphSamplingMethodNode,
+                MovieGraphCameraSettingNode) + PASS_CLASSES + LEGACY_CLASSES + SEQ_LEGACY_CLASSES:
         setattr(module, cls.__name__, cls)
     _ue_stub_seq.install(module)
     _ue_stub_audio.install(module, world)

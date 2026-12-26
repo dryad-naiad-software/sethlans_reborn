@@ -13,9 +13,9 @@ scripts read them. Not a test module.
 """
 import types
 
-from tests.unit.worker.unreal import _ue_stub, _ue_stub_audio, _ue_stub_mrq, _ue_stub_seq
+from tests.unit.worker.unreal import _ue_stub, _ue_stub_audio, _ue_stub_mrq, _ue_stub_passes, _ue_stub_seq
 
-STUB_MODULES = (_ue_stub, _ue_stub_audio, _ue_stub_mrq, _ue_stub_seq)
+STUB_MODULES = (_ue_stub, _ue_stub_audio, _ue_stub_mrq, _ue_stub_passes, _ue_stub_seq)
 
 
 def _classes():

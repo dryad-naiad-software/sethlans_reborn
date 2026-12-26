@@ -251,6 +251,14 @@
      "plugin"
     ]
    },
+   "MovieGraphPathTracerRenderPassNode": {
+    "source": "UMovieGraphPathTracerRenderPassNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/Graph/Nodes/MovieGraphPathTracerPassNode.h:32",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
    "MovieGraphRenderLayerNode": {
     "source": "UMovieGraphRenderLayerNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphRenderLayerNode.h:10",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphRenderLayerNode",
@@ -1045,6 +1053,14 @@
      "stubs"
     ]
    },
+   "frame_count": {
+    "source": "property on MovieGraphPathTracerRenderPassNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/Graph/Nodes/MovieGraphPathTracerPassNode.h:202; property on VectorFieldAnimated Source/Runtime/Engine/Classes/VectorField/VectorFieldAnimated.h:61",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
    "frame_number_offset": {
     "source": "property on MoviePipelineOutputSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineOutputSetting.h:114; property on MovieGraphFilenameResolveParams Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/MovieGraphFilenameResolveParams.h:176; property on MovieGraphGlobalOutputSettingNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalOutputSettingNode.h:226",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalOutputSettingNode, MoviePipelineOutputSetting",
@@ -1163,6 +1179,14 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphAudioOutputNode, MovieGraphFileOutputNode, MovieGraphImageSequenceOutputNode_EXR",
     "used_by": [
      "scripts"
+    ]
+   },
+   "override_frame_count": {
+    "source": "property on MovieGraphPathTracerRenderPassNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/Graph/Nodes/MovieGraphPathTracerPassNode.h:103",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
     ]
    },
    "override_frame_number_offset": {
@@ -2082,6 +2106,14 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphSequencePlaybackRangeBound, MovieGraphSequencePlaybackRangeBound",
     "used_by": [
      "scripts"
+    ]
+   },
+   "unpromote_property_from_pin": {
+    "source": "function on MovieGraphNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/MovieGraphNode.h:269",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
     ]
    },
    "update_method": {

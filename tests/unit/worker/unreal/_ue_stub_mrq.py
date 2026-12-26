@@ -37,10 +37,18 @@ class _Props:
 
 
 class MovieGraphNode(_Props):
-    """The graph node base; ``get_exposed_properties`` is UE 5.8.4's ``UMovieGraphNode`` call (none exposed)."""
+    """The graph node base. ``pins``: the properties exposed as pins, by UE's own name, with the value wired to each
+    (``None``: nothing wired). A wired value renders, whatever is set on the node (``CopyOverriddenProperties``)."""
+    pins = {}
 
     def get_exposed_properties(self):
-        return []
+        return [Struct(name=name) for name in self.pins]
+
+    def unpromote_property_from_pin(self, name):
+        """``UMovieGraphNode::UnpromotePropertyFromPin``: a script error for a property that is not exposed."""
+        if name not in self.pins:
+            raise RuntimeError(f"Could not find a property with the name '{name}' to promote to pin.")
+        self.pins = {other: wired for other, wired in self.pins.items() if other != name}
 
 
 class _Strict(_Props):
