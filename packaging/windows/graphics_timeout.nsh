@@ -16,10 +16,11 @@
 ;  - The box is never ticked by itself, and shown only on a computer with an
 ;    AMD card. /GRAPHICS_TIMEOUT=1 ticks it, on any computer.
 ;  - A value of 60 or more is never touched, so ours is never taken for the
-;    original on the next install.
+;    original on the next install. Nor is a value that is not a DWORD.
 ;  - What a value was goes under ${GRAPHICS_TIMEOUT_MEMORY_KEY} first: the
 ;    number, or "${GRAPHICS_TIMEOUT_NOT_SET}". Uninstalling puts it back only
-;    where the value is still our 60, then forgets it.
+;    where the value is still our 60, then forgets it. When putting it back
+;    fails, the memory stays.
 ;  - An upgrade keeps the setting and the memory (/UPGRADE=1), whether or not
 ;    the box is ticked again.
 ;
@@ -45,6 +46,13 @@
 !define GRAPHICS_TIMEOUT_NAME "Graphics timeout 60 s"
 !define GRAPHICS_TIMEOUT_DESCRIPTION "Windows resets a graphics card after 2 seconds without an answer. Heavy Unreal frames on AMD can take longer and fail. This allows 60, for the whole PC, after a restart. A real hang can freeze the screen for a minute."
 
+; For RegGetValue, which tells a missing value from one that ReadRegDWORD
+; cannot read: the root key, any type of value (RRF_RT_ANY), and the answer
+; ERROR_FILE_NOT_FOUND for no such value (or no such key).
+!define GRAPHICS_TIMEOUT_HKLM "0x80000002"
+!define GRAPHICS_TIMEOUT_ANY_TYPE "0xFFFF"
+!define GRAPHICS_TIMEOUT_MISSING "2"
+
 ; Raise one value to 60 seconds unless it is there already. The original is
 ; remembered before the change; when that fails, nothing is changed.
 ; Clobbers $0 and $1.
@@ -53,9 +61,16 @@
   ClearErrors
   ReadRegDWORD $0 HKLM "${GRAPHICS_TIMEOUT_KEY}" "${NAME}"
   ${If} ${Errors}
-    ; Empty: no such value. Text: somebody's value of another type, left alone.
+    ; $0 is the text of a string value, or empty: no such value, a value of
+    ; another type (QWORD, binary, multi-string) or a failed read. Only
+    ; Windows's own "not found" counts as not set. SetRegView does not reach
+    ; this call and need not: HKLM\SYSTEM is one key for 32 and 64-bit programs.
     ${If} $0 == ""
-      StrCpy $1 "${GRAPHICS_TIMEOUT_NOT_SET}"
+      System::Call 'advapi32::RegGetValue(p ${GRAPHICS_TIMEOUT_HKLM}, t "${GRAPHICS_TIMEOUT_KEY}", t "${NAME}", i ${GRAPHICS_TIMEOUT_ANY_TYPE}, p 0, p 0, p 0) i .r0'
+      ${If} $0 == "${GRAPHICS_TIMEOUT_MISSING}"
+        StrCpy $1 "${GRAPHICS_TIMEOUT_NOT_SET}"
+      ${EndIf}
+      StrCpy $0 "something that could not be read as a number"
     ${EndIf}
   ${ElseIf} $0 U< ${GRAPHICS_TIMEOUT_SECONDS}
     StrCpy $1 $0
@@ -143,8 +158,9 @@ Function InitGraphicsTimeout
   Pop $0
 FunctionEnd
 
-; Put one value back when the installer changed it and it is still our 60;
-; then forget it. Clobbers $0 and $1.
+; Put one value back when the installer changed it and it is still our 60.
+; Its memory goes once it is back, or when someone else changed the value; a
+; failed write keeps it for the next uninstall. Clobbers $0 and $1.
 !macro GRAPHICS_TIMEOUT_RESTORE NAME
   ClearErrors
   ReadRegStr $1 HKLM "${GRAPHICS_TIMEOUT_MEMORY_KEY}" "${NAME}"
@@ -153,6 +169,7 @@ FunctionEnd
     ${If} ${Errors}
     ${OrIf} $0 <> ${GRAPHICS_TIMEOUT_SECONDS}
       DetailPrint "Graphics timeout: ${NAME} was changed after Sethlans set it, so it was left alone."
+      DeleteRegValue HKLM "${GRAPHICS_TIMEOUT_MEMORY_KEY}" "${NAME}"
     ${Else}
       ${If} $1 == "${GRAPHICS_TIMEOUT_NOT_SET}"
         DeleteRegValue HKLM "${GRAPHICS_TIMEOUT_KEY}" "${NAME}"
@@ -163,9 +180,9 @@ FunctionEnd
         DetailPrint "Graphics timeout: ${NAME} could not be put back (before Sethlans: $1)."
       ${Else}
         DetailPrint "Graphics timeout: ${NAME} put back (before Sethlans: $1). Restart Windows for it to work."
+        DeleteRegValue HKLM "${GRAPHICS_TIMEOUT_MEMORY_KEY}" "${NAME}"
       ${EndIf}
     ${EndIf}
-    DeleteRegValue HKLM "${GRAPHICS_TIMEOUT_MEMORY_KEY}" "${NAME}"
   ${EndIf}
 !macroend
 

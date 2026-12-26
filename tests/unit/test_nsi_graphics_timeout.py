@@ -75,9 +75,15 @@ class TestTheBox:
 class TestRaise:
 
     def test_never_lowers_and_never_remembers_a_60(self, raise_macro: str) -> None:
-        """#729: only a missing value or a number below 60 (unsigned) is changed; so our own 60 is never "original"."""
+        """#729: only a missing value or a number below 60 (unsigned) is changed; so our own 60 is never "original".
+
+        ReadRegDWORD gives "" for a QWORD or binary value too, so "missing" is only what RegGetValue calls not found (2).
+        """
+        ask = (f"System::Call 'advapi32::RegGetValue(p 0x80000002, t \"{GRAPHICS}\", t \"${{NAME}}\", i 0xFFFF, "
+               "p 0, p 0, p 0) i .r0'")
         assert re.search(r'StrCpy \$1 ""\s+ClearErrors\s+ReadRegDWORD \$0 HKLM "' + re.escape(GRAPHICS) + r'" "\$\{NAME\}"\s+'
-                         r'\$\{If\} \$\{Errors\}\s+(?:;[^\n]*\s+)*\$\{If\} \$0 == ""\s+StrCpy \$1 "not set"\s+\$\{EndIf\}\s+'
+                         r'\$\{If\} \$\{Errors\}\s+(?:;[^\n]*\s+)*\$\{If\} \$0 == ""\s+' + re.escape(ask)
+                         + r'\s+\$\{If\} \$0 == "2"\s+StrCpy \$1 "not set"\s+\$\{EndIf\}\s+StrCpy \$0 "[^"]+"\s+\$\{EndIf\}\s+'
                          r'\$\{ElseIf\} \$0 U< 60\s+StrCpy \$1 \$0\s+\$\{EndIf\}\s+'
                          r'\$\{If\} \$1 == ""\s+DetailPrint [^\n]*\s+\$\{Else\}', raise_macro)
 
@@ -108,14 +114,20 @@ class TestUninstall:
                          r'\$\{EndIf\}', section)
 
     def test_only_our_own_60_is_put_back_then_forgotten(self, nsi: str, restore_macro: str) -> None:
-        """#729: a value changed since stays; ours goes back to the number, or is deleted when there was none."""
+        """#729: a value changed since stays; ours goes back to the number, or is deleted when there was none.
+
+        The memory goes in both cases, but not when putting the value back failed.
+        """
         value = r'HKLM "' + re.escape(GRAPHICS) + r'" "\$\{NAME\}"'
         memory = r'HKLM "' + re.escape(MEMORY) + r'" "\$\{NAME\}"'
         assert re.search(r'ClearErrors\s+ReadRegStr \$1 ' + memory + r'\s+\$\{IfNot\} \$\{Errors\}\s+ReadRegDWORD \$0 ' + value
-                         + r'\s+\$\{If\} \$\{Errors\}\s+\$\{OrIf\} \$0 <> 60\s+DetailPrint [^\n]*\s+\$\{Else\}\s+'
+                         + r'\s+\$\{If\} \$\{Errors\}\s+\$\{OrIf\} \$0 <> 60\s+DetailPrint [^\n]*\s+'
+                         r'DeleteRegValue ' + memory + r'\s+\$\{Else\}\s+'
                          r'\$\{If\} \$1 == "not set"\s+DeleteRegValue ' + value + r'\s+\$\{Else\}\s+WriteRegDWORD ' + value
                          + r' \$1\s+\$\{EndIf\}', restore_macro)
-        assert re.search(r'\$\{EndIf\}\s+DeleteRegValue ' + memory + r'\s+\$\{EndIf\}\s*$', restore_macro)
+        assert re.search(r'\$1\s+\$\{EndIf\}\s+\$\{If\} \$\{Errors\}\s+DetailPrint [^\n]*\s+\$\{Else\}\s+DetailPrint [^\n]*\s+'
+                         r'DeleteRegValue ' + memory + r'\s+\$\{EndIf\}\s+\$\{EndIf\}\s+\$\{EndIf\}\s*$', restore_macro)
+        assert restore_macro.count(f'DeleteRegValue HKLM "{MEMORY}"') == 2
         restore = _block(nsi, "Function un.RestoreGraphicsTimeout", "FunctionEnd")
         assert re.findall(r'GRAPHICS_TIMEOUT_RESTORE "(\w+)"', restore) == ["TdrDelay", "TdrDdiDelay"]
         assert re.findall(r'DeleteRegKey (.*)', restore) == [f'/ifempty HKLM "{MEMORY}"', '/ifempty HKLM "Software\\Sethlans"']
@@ -129,7 +141,8 @@ class TestUninstall:
 
 @pytest.mark.parametrize("script, checks", [
     ("install_check_win_install.ps1", ("Set-GraphicsTimeoutPreset\n", "'install without /GRAPHICS_TIMEOUT'",
-                                       "/S /GRAPHICS_TIMEOUT=1 /SETUP_FILE=", "Test-InstallAgain\n")),
+                                       "/S /GRAPHICS_TIMEOUT=1 /SETUP_FILE=", "'QWord:30' 'String:05'",
+                                       "Test-InstallAgain\n")),
     ("install_check_win_uninstall.ps1", ("Test-GraphicsTimeoutRestored\n",)),
 ])
 def test_the_real_install_checks_the_round_trip(script: str, checks: tuple) -> None:

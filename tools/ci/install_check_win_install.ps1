@@ -25,9 +25,11 @@
       6. The graphics timeout (issue #729), on the same installs: TdrDelay is
          preset to 5 and TdrDdiDelay removed; the bad-answers install, without
          the switch, leaves both alone; the good one, with
-         /GRAPHICS_TIMEOUT=1, sets both to 60 with the same exit code; one
-         more install over it with the switch exits 0 and still remembers 5
-         and "not set".
+         /GRAPHICS_TIMEOUT=1, sets both to 60 with the same exit code. Before
+         one more install over it with the switch, the remembered 5 is
+         written as "05", which only an upgrade that kept it leaves so, and
+         TdrDdiDelay is made a QWORD, which the installer must leave alone.
+         Both are then put back for part 3.
 
 .PARAMETER Installer
     The NSIS installer built by this job (an absolute path without spaces
@@ -228,11 +230,18 @@ function Test-GoodInstall {
     Assert-GraphicsTimeout 'install with /GRAPHICS_TIMEOUT=1' 'DWord:60' 'DWord:60' 'String:5' 'String:not set'
 }
 
-# Issue #729: the box ticked again must not take our own 60 for the original.
+# Issue #729: the upgrade must keep the setting and its memory, not restore it and raise it again (that would
+# write "5" where "05" was), and a value that is not a DWORD is somebody else's.
 function Test-InstallAgain {
+    Set-ItemProperty -LiteralPath $GraphicsTimeoutMemoryKey -Name 'TdrDelay' -Type String -Value '05'
+    Set-ItemProperty -LiteralPath $GraphicsTimeoutKey -Name 'TdrDdiDelay' -Type QWord -Value 30
+    Assert-GraphicsTimeout 'before the second install' 'DWord:60' 'QWord:30' 'String:05' 'String:not set'
     $code = Invoke-Program $Installer '/S /GRAPHICS_TIMEOUT=1' $InstallSeconds 'installer (again)'
     if ($code -ne 0) { Fail "the second install with /GRAPHICS_TIMEOUT=1 exited $code, expected 0" }
-    Assert-GraphicsTimeout 'second install with /GRAPHICS_TIMEOUT=1' 'DWord:60' 'DWord:60' 'String:5' 'String:not set'
+    Assert-GraphicsTimeout 'second install with /GRAPHICS_TIMEOUT=1' 'DWord:60' 'QWord:30' 'String:05' 'String:not set'
+    Set-ItemProperty -LiteralPath $GraphicsTimeoutMemoryKey -Name 'TdrDelay' -Type String -Value '5'
+    Set-ItemProperty -LiteralPath $GraphicsTimeoutKey -Name 'TdrDdiDelay' -Type DWord -Value 60
+    Assert-GraphicsTimeout 'put back for the uninstall' 'DWord:60' 'DWord:60' 'String:5' 'String:not set'
 }
 
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
