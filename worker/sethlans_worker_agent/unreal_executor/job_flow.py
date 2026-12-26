@@ -240,15 +240,16 @@ class UeFlow:
                                 warmup_ran=bool(self.warmup_logs), render_time_seconds=int(self.render_s),
                                 gate_reading=self.reading)
             return pilot_flow.after_failure(self, prep, failure, failed)
-        if self._covers_sequence(prep):
-            warmup.record_success(self.marker, self.params.map, self.params.sequence, self.cvars_sha)
         warmed = warmed or self.summary.get('warmup') == 'ran(retry)'
         self._render_summary(run, check)
         self.summary.set('warmup_s', round(self.warmup_s, 1) if warmed else '')
         result = FlowResult(prep=prep, render_s=self.render_s, prep_s=self.prep_s, warmup_s=self.warmup_s,
                             warmup_ran=warmed, render_time_seconds=render_check_time(check, self.render_s),
                             gate_reading=self.reading)
-        return self._collect(result, prep, run, before)
+        result = self._collect(result, prep, run, before)
+        if self._covers_sequence(prep):  # only after the output check: every frame is there
+            warmup.record_success(self.marker, self.params.map, self.params.sequence, self.cvars_sha)
+        return result
 
     def _collect(self, result: FlowResult, prep, run, before) -> FlowResult:  # one PNG, or a pilot's and its measure
         if not self.params.is_pilot:

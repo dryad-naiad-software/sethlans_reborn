@@ -35,9 +35,11 @@ days leaves a margin for a long render and for the worker's clock.
 * Each pair has its own time: warming one sequence says nothing about another.
 * A pair without a usable time (a marker from before this rule), or with a
   time in the future (the clock was set back), does not count.
-* ``record_success`` runs after a warm-up, and after a render without a
-  cancelled compilation **that covered the whole sequence**: reading an entry
-  renews it, but a render reads only what its own frames need. A job of one
+* ``record_success`` runs after a warm-up, and after a complete render without
+  a cancelled compilation **that covered the whole sequence**. This assumes
+  that reading an entry renews its age in Zen: zenserver comes as a program
+  only, so the engine's source does not show it (its texts name a last access
+  time). A render reads only what its own frames need. A job of one
   frame or of some of the shots, a pilot and a sound render therefore never
   renew the pair (``UeFlow._covers_sequence``).
 """

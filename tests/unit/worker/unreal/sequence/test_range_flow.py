@@ -142,6 +142,21 @@ class TestRun:
         clock[0] = 12 * day
         assert warmup.needs_warmup(flow.marker, p.map, p.sequence, flow.cvars_sha) is not renewed
 
+    def test_a_whole_sequence_piece_with_a_missing_frame_does_not_renew_the_warm_up(self, tmp_path, monkeypatch):
+        """#726: Unreal exited 0, but only the output check knows whether every frame was rendered."""
+        p = piece_params(start=11, end=40, lead=1, shots=[[1, 11, 41]])
+        flow, _runner, _job = _flow(tmp_path, p, skip=(20,),
+                                    prep_extra={'playback_range': [10, 41], 'camera_cut_starts': [10]})
+        day = 24 * 3600
+        clock = [day]
+        monkeypatch.setattr(warmup, 'now', lambda: clock[0])
+        warmup.record_success(flow.marker, p.map, p.sequence, flow.cvars_sha)
+        clock[0] = 9 * day
+        with pytest.raises(JobFailure):
+            flow.run()
+        clock[0] = 12 * day
+        assert warmup.needs_warmup(flow.marker, p.map, p.sequence, flow.cvars_sha)
+
     def test_the_motion_blur_path_is_in_the_summary(self, tmp_path):
         p = piece_params(draft={'motion_blur': False})
         flow, _runner, job = _flow(tmp_path, p, prep_extra={'motion_blur_off': 'samples1_pp_off'})
