@@ -848,11 +848,14 @@ jobs:
       # a Block rule on the lower-cased manager Caddy path removed by the
       # install, then the silent manager_worker install (exit 0, the save
       # logged, sethlans.ini finished, the answers file unchanged, the
-      # three FR-IN-2 rules private and domain only). The script's own
-      # limits (120 s SYSTEM run, 2 x 600 s installs) total 22 min, so
-      # they fire first and print the logs; this is the backstop.
+      # three FR-IN-2 rules private and domain only). The same installs
+      # check the graphics timeout (#729): untouched without the switch,
+      # 60 s with /GRAPHICS_TIMEOUT=1, and one more install over it keeps
+      # the remembered originals. The script's own limits (120 s SYSTEM
+      # run, 3 x 600 s installs) total 32 min, so they fire first and
+      # print the logs; this is the backstop.
       - name: Real install — refusals and silent install
-        timeout-minutes: 30
+        timeout-minutes: 40
         shell: pwsh
         run: ./tools/ci/install_check_win_install.ps1 -Installer $env:INSTALL_CHECK_INSTALLER
 
@@ -866,7 +869,8 @@ jobs:
 
       # uninstall.exe /S /REMOVE_DATA=1 with a foreign file in the data
       # folder and a decoy SETHLANS_SETTINGS_DIR: only Sethlans's own
-      # data, the firewall rules and Program Files\Sethlans go.
+      # data, the firewall rules and Program Files\Sethlans go, and the
+      # graphics timeout is back to what it was before the installs.
       - name: Real install — silent uninstall with data removal
         timeout-minutes: 10
         shell: pwsh

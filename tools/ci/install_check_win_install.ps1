@@ -4,7 +4,7 @@
 
 <#
 .SYNOPSIS
-    Real-install CI check, part 1 of 3: refusals and the silent install (FR-IN-1, FR-IN-2).
+    Real-install CI check, part 1 of 3: refusals and the silent install (FR-IN-1, FR-IN-2, issue #729).
 
 .DESCRIPTION
     CI runners only (see install_check_win_common.ps1). In order:
@@ -22,6 +22,12 @@
          unchanged, the start-at-login Run value is the quoted installed
          program with --no-browser, and the firewall holds exactly the three Sethlans
          rules, inbound allow, private and domain only.
+      6. The graphics timeout (issue #729), on the same installs: TdrDelay is
+         preset to 5 and TdrDdiDelay removed; the bad-answers install, without
+         the switch, leaves both alone; the good one, with
+         /GRAPHICS_TIMEOUT=1, sets both to 60 with the same exit code; one
+         more install over it with the switch exits 0 and still remembers 5
+         and "not set".
 
 .PARAMETER Installer
     The NSIS installer built by this job (an absolute path without spaces
@@ -129,6 +135,14 @@ function Invoke-AsSystem([string]$Arguments) {
     }
 }
 
+function Set-GraphicsTimeoutPreset {
+    Set-ItemProperty -LiteralPath $GraphicsTimeoutKey -Name 'TdrDelay' -Type DWord -Value 5
+    if ((Get-RegValueText $GraphicsTimeoutKey 'TdrDdiDelay') -ne 'not set') {
+        Remove-ItemProperty -LiteralPath $GraphicsTimeoutKey -Name 'TdrDdiDelay'
+    }
+    Assert-GraphicsTimeout 'preset' 'DWord:5' 'not set' 'not set' 'not set'
+}
+
 function Test-SystemRefusal {
     $code = Invoke-AsSystem "/S /SETUP_FILE=$GoodAnswers"
     if ($code -ne 2) { Fail ("the installer run as SYSTEM with /SETUP_FILE exited {0} (0x{0:X8}), expected 2" -f $code) }
@@ -156,6 +170,7 @@ function Test-BadAnswers {
         }
     }
     Write-Pass 'bad answers: exit 1, installed, Block rule removed, setup not finished'
+    Assert-GraphicsTimeout 'install without /GRAPHICS_TIMEOUT' 'DWord:5' 'not set' 'not set' 'not set'
 }
 
 function Test-SethlansRules {
@@ -194,7 +209,7 @@ function Test-LoginEntry {
 }
 
 function Test-GoodInstall {
-    $code = Invoke-Program $Installer "/S /SETUP_FILE=$GoodAnswers" $InstallSeconds 'installer (good answers)'
+    $code = Invoke-Program $Installer "/S /GRAPHICS_TIMEOUT=1 /SETUP_FILE=$GoodAnswers" $InstallSeconds 'installer (good answers)'
     if ($code -ne 0) { Show-SethlansLogs; Fail "the silent install with good answers exited $code, expected 0" }
     if (-not (Select-String -LiteralPath $SetupLog -SimpleMatch 'saved (mode manager_worker)' -Quiet)) {
         Show-SethlansLogs; Fail "$SetupLog does not report the save"
@@ -210,6 +225,14 @@ function Test-GoodInstall {
     Write-Pass 'good answers: exit 0, the save logged, sethlans.ini finished, answers files unchanged'
     Test-LoginEntry
     Test-SethlansRules
+    Assert-GraphicsTimeout 'install with /GRAPHICS_TIMEOUT=1' 'DWord:60' 'DWord:60' 'String:5' 'String:not set'
+}
+
+# Issue #729: the box ticked again must not take our own 60 for the original.
+function Test-InstallAgain {
+    $code = Invoke-Program $Installer '/S /GRAPHICS_TIMEOUT=1' $InstallSeconds 'installer (again)'
+    if ($code -ne 0) { Fail "the second install with /GRAPHICS_TIMEOUT=1 exited $code, expected 0" }
+    Assert-GraphicsTimeout 'second install with /GRAPHICS_TIMEOUT=1' 'DWord:60' 'DWord:60' 'String:5' 'String:not set'
 }
 
 $Installer = (Resolve-Path -LiteralPath $Installer).Path
@@ -217,8 +240,10 @@ if ($Installer.Contains(' ')) { Fail "the installer path must have no spaces for
 Clear-SethlansEnv
 Initialize-Answers
 Add-BlockRule
+Set-GraphicsTimeoutPreset
 Test-SystemRefusal
 Test-BadAnswers
 Test-GoodInstall
+Test-InstallAgain
 Write-Host 'Install check part 1 passed.'
 exit 0
