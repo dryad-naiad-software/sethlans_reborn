@@ -216,8 +216,11 @@ def _requeue(job, changes, message, count):
     logger.info("Job %s failed; retry %d of %d on another machine.", job.pk, count, MAX_RETRIES)
 
 
-def _reported_record(job):
-    """The pk of the record the job's accepted memory report named (read before the report is cleared), else ``None``."""
+def reported_record_pk(job):
+    """The pk of the record the job's accepted memory report named, else ``None``.
+
+    Read it before the report is cleared.  The report is the worker's: anything but a whole number is ``None``.
+    """
     stored = job.unreal_memory_report
     report = stored.get('report') if isinstance(stored, dict) else None
     pk = report.get('measurement_id') if isinstance(report, dict) else None
@@ -231,7 +234,7 @@ def stale_reference_records(job, worker):
     the job's key on ``worker``.  The pair then pilots for itself (UP-5 step 2 is skipped).  Run it after
     ``lock_workers()`` (Job rows, Worker rows, then the records by pk).  Returns the staled pks.
     """
-    reported = _reported_record(job)
+    reported = reported_record_pk(job)
     records = UnrealMeasurement.objects.filter(worker=worker, current=True, verdict_source=REFERENCE)
     if reported is not None:
         records = records.filter(pk=reported)

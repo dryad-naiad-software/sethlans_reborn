@@ -27,6 +27,7 @@ from ..services.animation_video_writes import Refused
 from ..services.project_delete import delete_project
 from ..services.row_locks import lock_own_rows
 from ..services.sequence_discovery import settle_canceled_shots_jobs
+from ..services.streaming_retry import warn_failed_second_tests
 from .project_pause_actions import ProjectPauseActionsMixin
 from .unreal_measurement import UnrealMeasurementActionsMixin
 
@@ -179,6 +180,7 @@ class ProjectViewSet(
                 # submission is refreshed (... -> SequenceDiscovery ->
                 # SequenceSubmission).
                 settle_canceled_shots_jobs(project, canceled_at)
+                warn_failed_second_tests(project=project, pilot_job__completed_at=canceled_at)
             if count > 0:
                 # Refresh only the parents of the jobs canceled here, with
                 # the shared rules (issue #219), sequence submissions

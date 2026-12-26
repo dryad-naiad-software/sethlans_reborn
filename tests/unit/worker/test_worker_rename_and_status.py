@@ -85,7 +85,7 @@ def test_status_shows_name_result_and_the_verify_code_only_while_pending():
 def test_status_says_whether_the_gpus_are_known(monkeypatch, mocker, cached, known):
     """#708: an empty list alone does not tell "none found" from "no detection finished yet"."""
     monkeypatch.setattr(hardware_detection, '_gpu_details_cache', cached)
-    mocker.patch.object(hardware_detection, '_find_any_blender_executable', return_value=None)
+    mocker.patch.object(hardware_detection.tool_manager_instance, 'usable_blenders', return_value=[])
 
     hardware = status.get_status_snapshot()['hardware']
 

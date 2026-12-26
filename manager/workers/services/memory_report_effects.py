@@ -17,7 +17,8 @@ caller's Worker row and the records locked.
   driver reported for it; ``spilled`` null after a render launch makes it ``retest_due``.
 * :func:`add_warning` -- a piece's or audio job's spill adds one
   warning to its version (the submission row is locked here, after the
-  records).
+  records).  :func:`note_streaming` adds the note that a finished piece was
+  rendered with texture streaming on (#732), the same way.
 * :func:`pair_state` -- the pair state of the record's pair.
 """
 
@@ -35,6 +36,8 @@ from ..renderers.unreal_machine import DOES_NOT_FIT, FITS, NOT_TRIED, current_re
 from ..serializers.memory_report import SPILL_CONTENTION, SPILL_SELF
 from ..models.unreal_measurement import SOURCE_REFERENCE as REFERENCE
 from ..models.unreal_measurement import STALE_NO_SPILL_CHECK as NO_SPILL_CHECK
+from .job_retry import reported_record_pk
+from .streaming_retry import ran_with_streaming
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +46,9 @@ SPILL_WARNING = ("A machine ran out of graphics card memory on {job}; "
                  "the rest of this version goes to cards where it fits.")
 CONTENTION_WARNING = ("A machine's graphics card memory was squeezed by another program during "
                       "{job}; the render finished.")
+# The same for every machine and shot, so a version has it once (#732).
+STREAMING_NOTE = ("Some shots were rendered with texture streaming on because they did not fit a graphics card "
+                  "otherwise. The first frame after a cut can look slightly soft.")
 _STILL_FITS = Q(current=True, verdict=FITS)
 
 
@@ -140,9 +146,29 @@ def _warning_text(job, data):
 def add_warning(job, data):
     """Step (4): a piece's or audio job's spill adds its warning to the version once."""
     text = _warning_text(job, data)
-    if text is None or job.sequence_submission_id is None:
+    if text is not None and job.sequence_submission_id is not None:
+        _add_to_version(job.sequence_submission_id, text)
+
+
+def note_streaming(job, worker):
+    """A picture piece ``worker`` finished: the version says once that texture streaming was on (#732).
+
+    ``job`` is the locked piece.  Only when the result its accepted memory report named is a second test that
+    really streamed, of this worker and the piece's own key.  The record is read, not locked: neither of the two
+    fields changes once a render used it.
+    """
+    pk = reported_record_pk(job)
+    if pk is None or job.sequence_submission_id is None:
         return
-    submission = lock_parent(SequenceSubmission, job.sequence_submission_id)
+    record = UnrealMeasurement.objects.filter(
+        pk=pk, worker_id=worker.pk, asset_id=job.asset_id, target_sha256=job.unreal_target_sha256).first()
+    if record is not None and ran_with_streaming(record):
+        _add_to_version(job.sequence_submission_id, STREAMING_NOTE)
+
+
+def _add_to_version(submission_pk, text):
+    """Add ``text`` to the version's warnings unless it is there; takes the submission lock."""
+    submission = lock_parent(SequenceSubmission, submission_pk)
     if submission is None:
         return
     warnings = list(submission.warnings or [])

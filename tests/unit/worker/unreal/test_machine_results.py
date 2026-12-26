@@ -6,7 +6,7 @@ A job's ``unreal_machine_results`` (Unreal per-machine memory test FR-MT-G-1) an
 ``unreal.card_kind`` and ``unreal.draft`` (FR-MT-R-5).
 
 ``machine_results.parse`` takes a list of at most 4 entries for a render or audio job (``[]`` allowed, null
-refused) and null or ``[]`` for a pilot or ``shots`` job; every entry has exactly six keys, a positive
+refused) and null or ``[]`` for a pilot or ``shots`` job; every entry has exactly seven keys, a positive
 ``measurement_id``, a unique ``KIND_RE`` kind, a peak in ``1..MAX_PEAK_MB``, ``shared_peak_mb`` null or in
 ``0..MAX_PEAK_MB`` and ``driver_version`` null or a string of at most 64 characters.
 """
@@ -100,8 +100,18 @@ class TestKeyedJobs:
             assert _error('render', raw) == ('[0].driver_version must be null or a string of at most 64 '
                                              'characters')
 
-    @pytest.mark.parametrize('change', [{'extra': 1}, {'ram': 'drop'}, {'driver_version': 'drop'}])
-    def test_exactly_the_six_keys(self, change):
+    @pytest.mark.parametrize('value,ok', [(True, True), (False, True), (1, False), ('true', False), (None, False)])
+    def test_streaming_forced_is_a_bool(self, value, ok):
+        """#732: whether the result was measured with texture streaming switched on."""
+        raw = [machine_result(streaming_forced=value)]
+        if ok:
+            assert machine_results.parse('render', raw)[0].streaming_forced is value
+        else:
+            assert _error('render', raw) == '[0].streaming_forced must be true or false'
+
+    @pytest.mark.parametrize('change', [{'extra': 1}, {'ram': 'drop'}, {'driver_version': 'drop'},
+                                        {'streaming_forced': 'drop'}])
+    def test_exactly_the_seven_keys(self, change):
         raw = machine_result()
         for name, value in change.items():
             if value == 'drop':

@@ -194,6 +194,8 @@ class JobRun:
                           first_key=self.reservation.card_key)  # the held card
         flow.disk = disk  # a piece's disk check counts the other running claims (FR-PC-DSK-1)
         flow.result_peak_mb = gate.result.peak_mb if getattr(gate, 'result', None) else None  # FR-MT-G-4
+        if getattr(gate, 'result', None):  # the chosen card's result: rendered the way it was measured (#732)
+            flow.force_streaming = gate.result.streaming_forced
         self.flow = flow  # the memory report reads the render launch's driver through it (FR-MT-S-4)
         try:
             return flow.run()

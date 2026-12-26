@@ -141,6 +141,14 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   `python tools/check_launcher_no_qt.py dist/launcher`; exit 0 clean,
   1 Qt found, 2 could not check. `build-installers.yml` runs it right
   after the launcher build on every OS.
+- `check_tray_no_dock.py` — macOS only: starts the installed tray the way
+  the launcher does, with a scratch settings folder, and fails if macOS
+  (`lsappinfo`) gives it a Dock icon at any reading, if it is not menu-bar only
+  once its menu is up and its event loop runs, if it ends early or if
+  macOS does not list it (#368). Run `python tools/check_tray_no_dock.py
+  PATH/TO/run_tray_helper --work-dir DIR`; exit 0 menu-bar only, 1 not,
+  2 could not check. `build-installers.yml` runs it on the app installed
+  from the DMG.
 - `ci_db_tls.sh` — CI only (`python-ci.yml`, MySQL/MariaDB job): makes a
   throwaway CA and a server certificate for 127.0.0.1, turns TLS on in
   the MySQL, MariaDB and PostgreSQL service containers, and checks a

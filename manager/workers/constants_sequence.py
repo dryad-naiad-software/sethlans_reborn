@@ -72,8 +72,12 @@ PILOT_FRAMES_KEY = 'unreal.pilot_frames'
 DRAFT_KEY = 'unreal.draft'
 # A pilot's card kind (per-machine memory test, FR-MT-R-5).
 CARD_KIND_KEY = 'unreal.card_kind'
+# True on a pair's second memory test, rendered with texture streaming on (#732); absent otherwise.
+FORCE_STREAMING_KEY = 'unreal.force_texture_streaming'
 # Clients never send these (FR-SW-2); ``unreal.resolution`` is open to standalone jobs.
-MANAGER_ONLY_KEYS = (SHOT_SET_KEY, PIECE_SHOTS_KEY, OUTPUT_SIZE_KEY, PILOT_FRAMES_KEY, DRAFT_KEY, CARD_KIND_KEY)
+MANAGER_ONLY_KEYS = (
+    SHOT_SET_KEY, PIECE_SHOTS_KEY, OUTPUT_SIZE_KEY, PILOT_FRAMES_KEY, DRAFT_KEY, CARD_KIND_KEY, FORCE_STREAMING_KEY,
+)
 
 # Limits (FR-SQ-3, FR-SQ-5, FR-SP-7, FR-SR-1, FR-SS-1).
 MAX_SUBMISSION_SHOTS = 2_000

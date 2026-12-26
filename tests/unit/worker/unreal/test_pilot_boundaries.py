@@ -51,15 +51,15 @@ class TestCsvHardening:
     def test_non_finite_or_out_of_range_values_are_ignored(self, tmp_path, bad):
         path = tmp_path / 'a.csv'
         _write(path, [f'x,{bad},1\n', 'x,8102,1\n'])
-        assert pilot_csv.peak_local_used_mb(path) == 8102
+        assert pilot_csv.peaks(path).local_used_mb == 8102
         _write(path, [f'x,{bad},1\n'])
-        assert pilot_csv.peak_local_used_mb(path) is None
+        assert pilot_csv.peaks(path).local_used_mb is None
 
     def test_an_oversized_row_is_skipped_not_the_end_of_the_scan(self, tmp_path):
         before = csv.field_size_limit()
         path = tmp_path / 'a.csv'
         _write(path, ['x,7000,1\n', 'x,7500,' + 'y' * (before + 10) + '\n', 'x,9999,1\n'])
-        assert pilot_csv.peak_local_used_mb(path) == 9999
+        assert pilot_csv.peaks(path).local_used_mb == 9999
         assert csv.field_size_limit() == before  # the global limit is never changed
 
     def test_ue58_capture_with_a_huge_first_events_row(self, tmp_path):
@@ -80,21 +80,21 @@ class TestCsvHardening:
         rows = [row(events, '8104.25'), row('', '9228.6'), row('Region: Shot - Begin##1.0', '9010'), 'x,1\n']
         path = tmp_path / 'Profile(20261114_083508).csv'
         path.write_text(','.join(header) + '\n' + ''.join(rows), encoding='utf-8')
-        assert pilot_csv.peak_local_used_mb(path) == 9229
+        assert pilot_csv.peaks(path).local_used_mb == 9229
 
     def test_a_line_over_the_hard_cap_is_skipped_unparsed(self, tmp_path, monkeypatch):
         monkeypatch.setattr(pilot_csv, 'MAX_LINE_CHARS', 50)
         path = tmp_path / 'a.csv'
         _write(path, ['x,' + '9' * 60 + ',1\n', 'x,4000,1\n'])
-        assert pilot_csv.peak_local_used_mb(path) == 4000
+        assert pilot_csv.peaks(path).local_used_mb == 4000
 
     def test_collect_survives_parse_errors(self, tmp_path, monkeypatch):
         profile = _profile(tmp_path)
         _write(pilot_csv.csv_dir(profile) / 'new.csv', ['x,1,1\n'])
-        monkeypatch.setattr(pilot_csv, 'peak_local_used_mb', lambda path: float('inf') + int('x'))
+        monkeypatch.setattr(pilot_csv, 'peaks', lambda path: float('inf') + int('x'))
         log = tmp_path / 'render.log'
         log.write_text('nothing\n', encoding='utf-8')
-        assert pilot_csv.collect(log, profile, frozenset(), tmp_path) is None
+        assert pilot_csv.collect(log, profile, frozenset(), tmp_path) == pilot_csv.CsvPeaks()
 
     def test_oversized_csv_is_ignored(self, tmp_path, monkeypatch):
         profile = _profile(tmp_path)
@@ -102,7 +102,7 @@ class TestCsvHardening:
         monkeypatch.setattr(pilot_csv, 'MAX_CSV_BYTES', 10)
         log = tmp_path / 'render.log'
         log.write_text('nothing\n', encoding='utf-8')
-        assert pilot_csv.collect(log, profile, frozenset(), tmp_path) is None
+        assert pilot_csv.collect(log, profile, frozenset(), tmp_path) == pilot_csv.CsvPeaks()
         assert (pilot_csv.csv_dir(profile) / 'big.csv').exists()  # not moved
 
     def test_a_link_on_the_folder_chain_gives_no_csv(self, tmp_path):
@@ -119,7 +119,7 @@ class TestCsvHardening:
         assert pilot_csv.safe_csv_dir(profile) is None and pilot_csv.listing(profile) == frozenset()
         log = tmp_path / 'render.log'
         log.write_text('nothing\n', encoding='utf-8')
-        assert pilot_csv.collect(log, profile, frozenset(), tmp_path) is None
+        assert pilot_csv.collect(log, profile, frozenset(), tmp_path) == pilot_csv.CsvPeaks()
         assert (elsewhere / 'theirs.csv').exists()
 
     def test_a_csv_that_is_a_link_is_ignored(self, tmp_path):
@@ -132,7 +132,7 @@ class TestCsvHardening:
             pytest.skip(f'file symlinks need a privilege here: {exc}')
         log = tmp_path / 'render.log'
         log.write_text('nothing\n', encoding='utf-8')
-        assert pilot_csv.collect(log, profile, frozenset(), tmp_path) is None and target.exists()
+        assert pilot_csv.collect(log, profile, frozenset(), tmp_path) == pilot_csv.CsvPeaks() and target.exists()
 
     def test_a_file_where_a_folder_belongs_gives_no_csv(self, tmp_path):
         profile = tmp_path / 'ueprofile'

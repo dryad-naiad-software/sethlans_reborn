@@ -9,7 +9,7 @@ The machine list and the routing note's memory part of a measurement key
 
     {"worker", "name", "hostname", "online", "card_kind", "card_name", "card_total_mb", "state",
      "peak_mb", "lower_bound_mb", "driver_version", "reason", "covered", "stale_reason", "reference_name",
-     "waiting_for", "ram"}
+     "with_streaming", "streaming_reserve_mb", "waiting_for", "ram"}
 
 for every current record of the key (whatever its worker's state), plus a
 ``not_tried`` row for every eligible pair without one.  Eligible pairs are
@@ -27,7 +27,10 @@ the record's RAM figures (the ``UnrealRam`` object) once measured,
 else null (also for ``not_tried``).  ``reference_name`` is the name of the
 worker whose test a reference-derived record (UP-6) comes from (its stored
 hostname once removed), else null; ``waiting_for`` is the name of the lead
-worker whose test a not-tried online pair waits for (UP-5 step 4), else null.  The card
+worker whose test a not-tried online pair waits for (UP-5 step 4), else null.
+``with_streaming`` marks a second test with texture streaming on (#732) while it runs, and
+its result when it really streamed; ``streaming_reserve_mb`` is above 0 only when nothing
+but that reserve made the result not fit.  The card
 name and size come from the record once measured, else from the worker's
 stored card of that kind.
 
@@ -65,6 +68,7 @@ from ..models.unreal_measurement import SOURCE_REFERENCE as REFERENCE
 from .machine_plan import leads, references, waiting_lead
 from .machine_tests import pairs_of
 from .sethlans_share import configured_share
+from .streaming_retry import decisive_reserve_mb, ran_with_streaming
 
 CONTEXT_KEY = '_unreal_machine_cache'
 WAITING_NOTE = "Waiting for memory tests on {n} machine(s)."
@@ -77,7 +81,8 @@ _RECORD_FIELDS = (
     'pk', 'asset_id', 'target_sha256', 'worker_id', 'worker_hostname', 'card_kind', 'engine_build', 'map',
     'sequence', 'preset', 'gpu_name', 'gpu_total_mb', 'peak_mb', 'job_peak_max_mb', 'lower_bound_mb',
     'driver_version', 'verdict_source', 'ram', 'verdict', 'stale_reason', 'shared_peak_mb',
-    'reference__worker_id', 'reference__worker_hostname',
+    'reference__worker_id', 'reference__worker_hostname', 'streaming_forced', 'streaming_reserve_mb',
+    'texture_streaming',
 )
 
 
@@ -201,6 +206,8 @@ class MachineCache:
             'lower_bound_mb': record['lower_bound_mb'], 'driver_version': record['driver_version'] or None,
             'reason': (record['_pair_reason'] or '')[:200] if state == FAILED else None,
             'covered': record['verdict_source'] == 'covered', 'stale_reason': record['stale_reason'],
+            'with_streaming': record['streaming_forced'] if state == TESTING else ran_with_streaming(record),
+            'streaming_reserve_mb': decisive_reserve_mb(record),
             'reference_name': self._reference_name(record),
             'waiting_for': None, 'ram': None if peak is None else record['ram'],
         }
@@ -219,7 +226,8 @@ class MachineCache:
             'worker': worker.pk, 'name': worker.name, 'hostname': worker.hostname, 'online': online, 'card_kind': kind,
             'card_name': name, 'card_total_mb': total, 'state': NOT_TRIED, 'peak_mb': None,
             'lower_bound_mb': None, 'driver_version': None, 'reason': None, 'covered': False,
-            'stale_reason': '', 'reference_name': None, 'waiting_for': waiting, 'ram': None,
+            'stale_reason': '', 'with_streaming': False, 'streaming_reserve_mb': 0,
+            'reference_name': None, 'waiting_for': waiting, 'ram': None,
         }
 
     def _waits(self, build, records):

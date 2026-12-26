@@ -15,6 +15,7 @@ which fails fast if the password resource is missing).
 from __future__ import annotations
 
 import ast
+import importlib
 from pathlib import Path
 
 import pytest
@@ -101,6 +102,24 @@ def test_manager_spec_bundles_django_common_passwords_resource(
         "— the file would not be bundled. Confirm the datas entry is "
         "present and correct (issue #196)."
     )
+
+
+@pytest.mark.parametrize("package, subdir, template", [
+    ("drf_spectacular", "templates", "drf_spectacular/swagger_ui.html"),
+    ("django", "views/templates", "csrf_403.html"),
+])
+def test_manager_spec_bundles_the_templates_the_manager_answers_with(spec_text: str, package, subdir, template):
+    """Issue #724: without them ``/api/docs/`` and a refused CSRF check are a 500 in the installed manager."""
+    collected = {
+        (call.args[0].value, keyword.value.value)
+        for call in ast.walk(ast.parse(spec_text))
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Name) and call.func.id == "collect_data_files"
+        for keyword in call.keywords
+        if keyword.arg == "subdir" and isinstance(call.args[0], ast.Constant)
+    }
+    assert (package, subdir) in collected
+    folder = Path(importlib.import_module(package).__file__).parent / subdir
+    assert (folder / template).is_file(), f"{package} no longer keeps {template} in {subdir}"
 
 
 # --- Hidden imports (setup mode, PyMySQL) ---------------------------------

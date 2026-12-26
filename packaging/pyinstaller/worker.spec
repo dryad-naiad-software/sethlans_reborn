@@ -143,10 +143,20 @@ datas.append((str(_VERSION_SRC), '.'))
 UE_SCRIPTS = WORKER_DIR / 'sethlans_worker_agent' / 'unreal_executor' / 'ue_scripts'
 for _ue_script in ('sethlans_prepare_queue.py', 'sethlans_warm_up.py', 'sethlans_preset_facts.py',
                    'sethlans_shots.py', 'sethlans_sequence_edits.py', 'sethlans_audio_edits.py',
-                   'sethlans_audio_export.py', 'sethlans_sound_rules.py'):
+                   'sethlans_audio_export.py', 'sethlans_sound_rules.py', 'sethlans_prep_copies.py',
+                   'sethlans_texture_streaming.py'):
     if not (UE_SCRIPTS / _ue_script).is_file():
         raise SystemExit(f"Unreal script missing: {UE_SCRIPTS / _ue_script}")
     datas.append((str(UE_SCRIPTS / _ue_script), 'sethlans_worker_agent/unreal_executor/ue_scripts'))
+
+# Issue #722: the script Blender runs to list its graphics cards. Blender needs a real file; as a module of
+# the package the script is only inside the program's archive. The worker looks for it beside the package's
+# modules (``__file__``), which is this folder in the bundle. Without it no card is ever found, so a missing
+# file stops the build.
+DETECT_GPUS = WORKER_DIR / 'sethlans_worker_agent' / 'utils' / 'detect_gpus.py'
+if not DETECT_GPUS.is_file():
+    raise SystemExit(f"Blender script missing: {DETECT_GPUS}")
+datas.append((str(DETECT_GPUS), 'sethlans_worker_agent/utils'))
 
 # The executor is imported lazily (executors._load_unreal_executor);
 # collect_submodules above already lists it, this keeps it explicit.

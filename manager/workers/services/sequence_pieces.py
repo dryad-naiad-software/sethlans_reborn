@@ -8,7 +8,8 @@ One transaction: the job lock and ownership (409), the body's shots
 against the piece's ``unreal.piece_shots`` (400), every kept frame stored
 (409 naming the first missing one), then the job DONE by ``update()`` and
 :func:`sequence_status.refresh_submission`, which appends one R7 timing
-per covered shot after taking the submission lock.  Lock order: Job ->
+per covered shot after taking the submission lock.  A piece rendered with
+texture streaming on adds its note to the version (#732).  Lock order: Job ->
 SequenceSubmission -> SequenceShot.  A piece becomes DONE only here.
 """
 
@@ -20,6 +21,7 @@ from django.utils import timezone
 from shared.unreal.shots_result import clean_text
 
 from ..models import Job, JobStatus, SequenceFrame, SequenceShot
+from .memory_report_effects import note_streaming
 from .row_locks import lock_own_rows
 from .sequence_frames import FrameRefused, owned_piece, piece_shots
 from .sequence_status import refresh_submission
@@ -96,5 +98,6 @@ def record_piece_result(job_pk, worker, body):
         )
         indexes = [row[0] for row in piece_shots(job)]
         refresh_submission(job.sequence_submission_id, indexes, timings=_timings(job, worker, body, now))
+        note_streaming(job, worker)
     logger.info("Piece %s DONE: frames %s-%s from %s.", job.pk, job.start_frame, job.end_frame, worker.name)
     return 200, {'status': JobStatus.DONE, 'frames': job.end_frame - job.start_frame + 1}

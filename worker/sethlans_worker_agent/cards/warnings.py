@@ -20,7 +20,7 @@ appears at a check, again after it went away.
 ``log_engine_warning(job_id, engine)`` logs the FR-CB-5 line once per job
 when an Eevee or Workbench job starts while that condition holds. It uses the
 condition from the last ``remember`` (the start and the periodic card check
-call it); before the first one it evaluates the cards once (OS probe, cached
+call it); before the first one it evaluates the cards once (OS probe, known
 Blender list, ``store.snapshot()``; it never starts Blender; no screen read,
 the engine condition does not need it). It never raises. ``_lock`` is a leaf.
 """
@@ -114,13 +114,13 @@ def forget() -> None:
 
 
 def _evaluate_now() -> bool:
+    from sethlans_worker_agent.capacity import card_blender  # capacity imports cards; keep the import lazy
     from sethlans_worker_agent.cards import inventory as inventory_module
     from sethlans_worker_agent.cards import matching, os_probe, store
-    from sethlans_worker_agent.cards.startup_log import cached_blender_list
     section = store.snapshot()
     if section.read_failed:
         return False
-    blender_cards, version = cached_blender_list()
+    blender_cards, version = card_blender.known()
     inv = inventory_module.build(os_probe.probe(), blender_cards, version)
     result = matching.evaluate(section, inv)
     remember(inv, result)

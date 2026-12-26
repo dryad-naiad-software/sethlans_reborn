@@ -139,11 +139,12 @@ def locked_project(project):
     return entry[1]
 
 
-def create_pilot(project, asset, target, *, worker, card_kind, reason, frame=0, remeasure=False):
-    """A pair's targeted pilot and record (``services/machine_tests.create_pilot``, FR-MT-R-5)."""
-    from .machine_tests import create_pilot as _create
+def create_pilot(project, asset, target, *, worker, card_kind, reason, frame=0, remeasure=False,
+                 allow_streaming=True):
+    """A pair's targeted pilot and record (``services/machine_pilots.create_pilot``, FR-MT-R-5)."""
+    from .machine_pilots import create_pilot as _create
     return _create(project, asset, target, worker=worker, card_kind=card_kind, reason=reason,
-                   frame=frame, remeasure=remeasure)
+                   frame=frame, remeasure=remeasure, allow_streaming=allow_streaming)
 
 
 def ensure_pilot(project, asset, target, *, reason, frame=0):

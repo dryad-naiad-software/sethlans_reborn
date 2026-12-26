@@ -186,13 +186,13 @@ class TestWarmupMarker:
         path = warmup.marker_path(tmp_path, '', 'b')
         warmup.record_success(path, '/m', '/s', 'one')
         warmup.record_success(path, '/m', '/t', 'two')
-        assert json.loads(path.read_text())['warmed'] == [{'map': '/m', 'sequence': '/t'}]
+        assert [(p['map'], p['sequence']) for p in json.loads(path.read_text())['warmed']] == [('/m', '/t')]
 
     def test_old_farm_defaults_and_garbage_need_warmup(self, tmp_path):
         path = warmup.marker_path(tmp_path, '', 'b')
         path.parent.mkdir(parents=True)
-        path.write_text(json.dumps({'warmed': [{'map': '/m', 'sequence': '/s'}], 'farm_defaults_version': 1,
-                                    'cvars_sha256': 'sha'}))
+        path.write_text(json.dumps({'warmed': [{'map': '/m', 'sequence': '/s', 'warm_at': warmup.now()}],
+                                    'farm_defaults_version': 1, 'cvars_sha256': 'sha'}))
         assert warmup.needs_warmup(path, '/m', '/s', 'sha')
         path.write_text('garbage')
         assert warmup.needs_warmup(path, '/m', '/s', 'sha')

@@ -31,7 +31,7 @@ TARGET = Target(BUILD, RENDER_SETTINGS['unreal.map'], RENDER_SETTINGS['unreal.se
                 RENDER_SETTINGS['unreal.preset'])
 NOT_TESTED = "This machine has not tested this render yet."
 DOES_NOT_FIT = "This render does not fit this machine's graphics cards."
-RETEST = "This machine's memory test is being re-done after a driver change."
+RETEST = "This machine's memory test is being done again."
 OTHER_MACHINE = "This memory test is for another machine."
 NO_MACHINE = "This memory test has no machine."
 NO_CARD_READING = "Worker cannot measure GPU memory (no live card reading)."

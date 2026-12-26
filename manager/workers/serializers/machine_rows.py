@@ -47,7 +47,12 @@ class MachineRowSerializer(serializers.Serializer):
     covered = serializers.BooleanField(
         help_text="The result was derived from a covering result of the same machine.")
     stale_reason = serializers.CharField(
-        help_text="Why a re-test is due: driver_changed, no_spill_check or job_failed; empty when none.")
+        help_text="Why a re-test is due: driver_changed, no_spill_check, job_failed or try_streaming "
+                  "(did not fit; the next test has texture streaming on); empty when none.")
+    with_streaming = serializers.BooleanField(
+        help_text="The memory test runs, or its result was measured, with texture streaming on.")
+    streaming_reserve_mb = serializers.IntegerField(
+        help_text="does_not_fit only because of this reserve, part of lower_bound_mb (with_streaming); else 0.")
     reference_name = serializers.CharField(
         allow_null=True, help_text="A result derived from another machine's test (UP-6): that worker's name.")
     waiting_for = serializers.CharField(

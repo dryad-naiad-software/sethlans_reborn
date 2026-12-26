@@ -32,6 +32,7 @@ with four hooks replaced:
   starts in is not in ``unreal.piece_shots``, so the worker takes it from
   the range), each covered shot's first kept frame, and every camera-cut
   start inside the rendered range (from the prep);
+* a piece that renders the whole sequence (``_covers_sequence``) renews the warm-up mark's age;
 * the render check accepts FR-SW-8's loads-in-flight exit;
 * the output step checks every rendered frame, deletes the lead-in files
   (``output.collect_range``), and records the per-shot timings
@@ -154,6 +155,10 @@ class RangeFlow(UeFlow):
 
     def _warm_frames(self, prep) -> List[int]:
         return warm_frames(self.params.piece, prep.camera_cut_starts)
+
+    def _covers_sequence(self, prep) -> bool:
+        first, last = prep.playback_range  # last is exclusive
+        return self.params.piece.first <= first and self.params.piece.end >= last - 1
 
     def prep(self) -> queue_prep.PrepResult:
         piece = self.params.piece

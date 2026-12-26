@@ -67,7 +67,8 @@ def install_plugin(out, uproject, debug_suffixes) -> Path:
 def editor_argv(engine_root, platform, uproject, script, abslog, cache_dir, port) -> list:
     return [str(Path(engine_root) / "Engine" / "Binaries" / EDITORS[platform]), str(uproject), "-run=pythonscript",
             f"-script={script}", "-unattended", "-nosplash", "-nullrhi", "-log", f"-abslog={abslog}",
-            *farm_defaults.NETWORK_FLAGS, *zen_private.zen_flags(str(cache_dir), port), *user_state.isolation_args()]
+            *farm_defaults.NETWORK_FLAGS, *farm_defaults.CRASH_REPORT_FLAGS,
+            *zen_private.zen_flags(str(cache_dir), port), *user_state.isolation_args()]
 
 
 def judge(report_path, digest):

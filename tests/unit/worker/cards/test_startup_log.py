@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from sethlans_worker_agent import hardware_detection
+from sethlans_worker_agent import gpu_probe, hardware_detection
 from sethlans_worker_agent.cards import inventory, os_probe, startup_log
 from sethlans_worker_agent.cards.inventory import Card, Inventory
 from tests.unit.worker.cards._card_ids import RX_7900_XT_03, records, two_xt_blender_cards, two_xt_os_cards
@@ -29,7 +29,7 @@ def no_blender_start(mocker):
     return [
         mocker.patch.object(hardware_detection, 'get_gpu_device_details'),
         mocker.patch.object(hardware_detection, '_fill_gpu_details_cache'),
-        mocker.patch.object(hardware_detection.blender_process, 'run'),
+        mocker.patch.object(gpu_probe.blender_process, 'run'),
     ]
 
 

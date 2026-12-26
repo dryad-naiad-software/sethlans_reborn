@@ -15,6 +15,10 @@ through ``check_phase_flags``; each must come before the Zen tokens:
   and no other token may contain ``disableplugins=``: UE reads only the
   first match anywhere in its command line, so a second token, or a path
   holding the word, would decide which plugins stay off;
+* ``farm_defaults.CRASH_REPORT_FLAGS`` (#730): every launch exactly once, and
+  no other token may set an ``EditorSettings`` value (UE applies every such
+  token, the last one wins). It only works together with ``-unattended``, so
+  every launch carries that exactly once too;
 * ``-dx12`` and ``-graphicsadapter=<N>``: warm-up and render exactly once
   each, ``N`` an integer 0-63 made by the worker (the chosen card's DXGI
   index, ``adapter_choice``); never the prep. ``-dx12`` is always passed on
@@ -42,6 +46,8 @@ MAX_ADAPTER = 63
 _ADAPTER = re.compile(r'-graphicsadapter=(0|[1-9][0-9]?)', re.ASCII)
 STEERING = ('graphicsadapter=', 'gpupreference=')
 PLUGIN_WORD = 'disableplugins='
+UNATTENDED = '-unattended'
+EDITOR_SETTINGS_PREFIX = '-ini:editorsettings:'
 AUDIO_NAMES = tuple(flag.split('=', 1)[0].lower() for flag in farm_defaults.AUDIO_FLAGS)
 
 
@@ -88,6 +94,17 @@ def _check_plugins(args: Sequence[str], first_zen: int) -> None:
                            f"and no other token may contain {PLUGIN_WORD!r} (found {len(found)}){named}")
 
 
+def _check_crash_reports(args: Sequence[str], first_zen: int) -> None:
+    """#730: the worker's own crash report switch, once, before the Zen tokens, with ``-unattended``."""
+    flag = farm_defaults.CRASH_REPORT_FLAGS[0]
+    found = positions(args, lambda t: t.lower().startswith(EDITOR_SETTINGS_PREFIX))
+    if len(found) != 1 or args[found[0]] != flag or not found[0] < first_zen:
+        raise CommandError(f"every launch must carry {flag} exactly once, before the Zen tokens, "
+                           f"and no other {EDITOR_SETTINGS_PREFIX} token (found {len(found)})")
+    if len(positions(args, lambda t: t.lower() == UNATTENDED)) != 1:
+        raise CommandError(f"every launch must carry {UNATTENDED} exactly once")
+
+
 def _check_adapter(args: Sequence[str], phase: str, first_zen: int) -> None:
     dx12 = positions(args, lambda t: t.lower() == DX12)
     adapter = positions(args, lambda t: t.lower().startswith(ADAPTER_PREFIX))
@@ -127,10 +144,11 @@ def check_audio_flags(args: Sequence[str], audio: bool, first_zen: int) -> None:
 
 
 def check_phase_flags(args: Sequence[str], phase: Optional[str], first_zen: int) -> None:
-    """The network switch, the plugin switch and the adapter-steering rule always; with ``phase`` also the
-    headless and adapter rules."""
+    """The network, plugin and crash report switches and the adapter-steering rule always; with ``phase`` also
+    the headless and adapter rules."""
     _check_network(args, first_zen)
     _check_plugins(args, first_zen)
+    _check_crash_reports(args, first_zen)
     _check_steering(args)
     if phase is not None:
         _check_headless(args, phase, first_zen)

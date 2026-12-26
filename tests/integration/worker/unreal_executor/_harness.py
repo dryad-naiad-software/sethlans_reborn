@@ -172,7 +172,8 @@ class Harness:
     def job(self, job_id, kind='render', frame=1000, peak=2000):
         """A render or audio job carries one machine result of ``self.kind``; a pilot that card kind."""
         results = [{'measurement_id': 1, 'card_kind': self.kind, 'peak_mb': peak, 'ram': None,
-                    'shared_peak_mb': None, 'driver_version': None}] if kind in ('render', 'audio') else None
+                    'shared_peak_mb': None, 'driver_version': None,
+                    'streaming_forced': False}] if kind in ('render', 'audio') else None
         settings = {'unreal.map': '/Game/Maps/Main', 'unreal.sequence': '/Game/Seq/Edit',
                     'unreal.preset': '/Game/Presets/MRG', 'unreal.output_format': 'PNG'}
         if kind == 'pilot':

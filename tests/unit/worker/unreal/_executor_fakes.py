@@ -22,10 +22,12 @@ OVERRIDES = {'Constraints.NewEvaluation': '1', 'r.Streaming.PoolSize': '9000',
 KIND = '10de:2b85:00a1'  # the card kind of the fake reading's card and of the default machine result
 
 
-def machine_result(peak=7930, kind=KIND, measurement_id=1, ram=None, shared_peak_mb=None, driver_version=None):
+def machine_result(peak=7930, kind=KIND, measurement_id=1, ram=None, shared_peak_mb=None, driver_version=None,
+                   streaming_forced=False):
     """One ``unreal_machine_results`` entry (per-machine memory test FR-MT-G-1)."""
     return {'measurement_id': measurement_id, 'card_kind': kind, 'peak_mb': peak, 'ram': ram,
-            'shared_peak_mb': shared_peak_mb, 'driver_version': driver_version}
+            'shared_peak_mb': shared_peak_mb, 'driver_version': driver_version,
+            'streaming_forced': streaming_forced}
 
 
 def job(job_id=42, kind='render', peak=7930, frame=1000, overlay=True, **changes):

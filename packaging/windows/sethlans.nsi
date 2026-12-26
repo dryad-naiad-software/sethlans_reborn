@@ -61,6 +61,12 @@ RequestExecutionLevel admin
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
+; The finish page asks about a restart only when the graphics timeout was
+; changed (graphics_timeout.nsh sets the reboot flag); "later" is preselected.
+!define MUI_FINISHPAGE_TEXT_REBOOT "Sethlans is installed and ready to use. The longer graphics timeout starts to work after Windows is restarted.$\r$\n$\r$\nRestart Windows now?"
+!define MUI_FINISHPAGE_TEXT_REBOOTNOW "Restart now"
+!define MUI_FINISHPAGE_TEXT_REBOOTLATER "I will restart later"
+!define MUI_FINISHPAGE_REBOOTLATER_DEFAULT
 !insertmacro MUI_PAGE_FINISH
 
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -88,6 +94,10 @@ UninstPage custom un.RemoveDataPage un.RemoveDataPageLeave
 ;                     before installing (SYSTEM, an account that cannot be
 ;                     checked, a bad path) is exit 2 with nothing installed.
 ;                     Interactive runs also list the reasons in the details.
+; /GRAPHICS_TIMEOUT=1 raise the Windows graphics timeout to 60 seconds, on any
+;                     computer (graphics_timeout.nsh). Only 1 counts. Works
+;                     after a restart, which a silent install never does or
+;                     reports; the exit code is the same as without it.
 ;
 ; --- Uninstall parameters ---
 ; /S                  silent uninstall (NSIS built-in)
@@ -204,7 +214,8 @@ Function .onInit
 
     ; Run the previous uninstaller silently with _?=$INSTDIR so it blocks until done
     ; and does not self-delete. It keeps the user's data (no /REMOVE_DATA) and,
-    ; given /UPGRADE=1, the start-at-login entry (FR-AL-7).
+    ; given /UPGRADE=1, the start-at-login entry (FR-AL-7) and the graphics
+    ; timeout with what it was before (issue #729).
     ; We then clean up the leftover uninstaller + bin dir.
     ; UninstallString is stored already quoted ('"$INSTDIR\uninstall.exe"'),
     ; so drop those quotes first and quote the path once here; quoting it
@@ -223,6 +234,9 @@ Function .onInit
     RMDir /r "$INSTDIR\bin"
     ; The old firewall rules go in the Core section, on every install.
   upgrade_done:
+
+  ; The graphics timeout box: ticked, shown or hidden.
+  Call InitGraphicsTimeout
 FunctionEnd
 
 ; --- Main install section ---
@@ -310,6 +324,11 @@ Section /o "Desktop Shortcut" SEC_DESKTOP
   CreateShortCut "$DESKTOP\Sethlans.lnk" "$INSTDIR\bin\launcher\run_launcher.exe"
 SectionEnd
 
+; --- Longer graphics timeout (optional, issue #729) ---
+; The section SEC_GRAPHICS_TIMEOUT, InitGraphicsTimeout and
+; un.RestoreGraphicsTimeout.
+!include "graphics_timeout.nsh"
+
 ; --- Unattended setup (FR-IN-1), last, so a failure leaves the
 ; program installed and only the setup undone ---
 
@@ -339,6 +358,7 @@ SectionEnd
   !insertmacro MUI_DESCRIPTION_TEXT ${SEC_CORE} "Core Sethlans application files (required)."
   !insertmacro MUI_DESCRIPTION_TEXT ${SEC_STARTMENU} "Create Start Menu shortcuts."
   !insertmacro MUI_DESCRIPTION_TEXT ${SEC_DESKTOP} "Create a Desktop shortcut."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SEC_GRAPHICS_TIMEOUT} "${GRAPHICS_TIMEOUT_DESCRIPTION}"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 ; --- Uninstall: parse /REMOVE_DATA=1 from silent invocations ---
@@ -389,6 +409,14 @@ Section "Uninstall"
     DetailPrint "Upgrade: the start-at-login entry was kept."
   ${Else}
     Call un.RemoveLoginStartEntries
+  ${EndIf}
+
+  ; The graphics timeout, when the installer raised it (issue #729). An
+  ; upgrade keeps it, and what it was before.
+  ${If} $UPGRADE == "1"
+    DetailPrint "Upgrade: the graphics timeout was kept as it is."
+  ${Else}
+    Call un.RestoreGraphicsTimeout
   ${EndIf}
 
   ; Remove Windows Firewall rules (FR-IN-2), the same list the install clears.

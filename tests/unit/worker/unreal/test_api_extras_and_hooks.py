@@ -200,7 +200,7 @@ def test_worker_spec_bundles_the_ue_scripts_as_data():
     scripts = REPO / 'worker' / 'sethlans_worker_agent' / 'unreal_executor' / 'ue_scripts'
     names = {'sethlans_prepare_queue.py', 'sethlans_warm_up.py', 'sethlans_preset_facts.py', 'sethlans_shots.py',
              'sethlans_sequence_edits.py', 'sethlans_audio_edits.py', 'sethlans_audio_export.py',
-             'sethlans_sound_rules.py'}
+             'sethlans_sound_rules.py', 'sethlans_prep_copies.py', 'sethlans_texture_streaming.py'}
     assert {p.name for p in scripts.glob('*.py')} == names
     assert all(f"'{name}'" in spec for name in names)  # each one listed in the bundle (FR-GC-1)
     assert not (scripts / '__init__.py').exists()  # data, never collected as modules (they import unreal)

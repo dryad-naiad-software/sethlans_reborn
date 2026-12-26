@@ -31,6 +31,7 @@ from sethlans_worker_agent.capacity import (  # noqa: E402
     drift as drift_module,
     rebuild,
 )
+from sethlans_worker_agent.tool_manager import tool_manager_instance  # noqa: E402
 from tests.unit.worker._card_check_env import CardEnv  # noqa: E402
 from tests.unit.worker.executors._fakes import fake_cards  # noqa: E402
 
@@ -39,14 +40,11 @@ RAW = [{'index': 0, 'name': 'AMD Radeon', 'type': 'HIP', 'id': 'HIP_A'}]
 
 @pytest.fixture
 def blenders(tmp_path, mocker):
-    """Two installed Blenders; the scan's "first" one is the newer."""
+    """Two Blenders; the startup detection picks the newer."""
     startup, newer = tmp_path / 'blender-startup.exe', tmp_path / 'blender-newer.exe'
     startup.write_text('')
     newer.write_text('')
-    mocker.patch(
-        'sethlans_worker_agent.hardware_detection._find_any_blender_executable',
-        return_value=str(newer),
-    )
+    mocker.patch.object(tool_manager_instance, 'usable_blenders', return_value=[('5.1.0', str(newer))])
     return startup, newer
 
 
@@ -61,7 +59,7 @@ class TestRememberedExecutable:
         monkeypatch.setattr(hardware_detection, '_gpu_details_cache', None)
         monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', None)
         mocker.patch(
-            'sethlans_worker_agent.hardware_detection.blender_process.run',
+            'sethlans_worker_agent.gpu_probe.blender_process.run',
             return_value=_detection_output(mocker),
         )
 
@@ -72,7 +70,7 @@ class TestRememberedExecutable:
         monkeypatch.setattr(hardware_detection, '_gpu_details_cache', None)
         monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', None)
         mocker.patch(
-            'sethlans_worker_agent.hardware_detection.blender_process.run',
+            'sethlans_worker_agent.gpu_probe.blender_process.run',
             return_value=mocker.MagicMock(stdout='no json'),
         )
 
@@ -83,7 +81,7 @@ class TestRememberedExecutable:
         startup, newer = blenders
         monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', str(startup))
         run = mocker.patch(
-            'sethlans_worker_agent.capacity.drift.blender_process.run',
+            'sethlans_worker_agent.gpu_probe.blender_process.run',
             return_value=_detection_output(mocker),
         )
 
@@ -104,7 +102,7 @@ class TestRememberedExecutableMissing:
         machine = CardEnv(monkeypatch, count=1)
         monkeypatch.setattr(card_check, 'detect_physical_gpus_now', drift_module.detect_physical_gpus_now)
         monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', str(tmp_path / 'gone.exe'))
-        run = mocker.patch('sethlans_worker_agent.capacity.drift.blender_process.run')
+        run = mocker.patch('sethlans_worker_agent.gpu_probe.blender_process.run')
         event = threading.Event()
         mocker.patch.object(agent_module, '_shutdown_event', event)
         cap = WorkerCapacity(CapacityProfile(

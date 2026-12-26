@@ -10,10 +10,12 @@ caller's own current, not stale, valid (UP-7) ``fits`` records of the job's key 
 audio job: its submission's piece key), one per card kind the caller is
 eligible for (at most four), as::
 
-    [{"measurement_id", "card_kind", "peak_mb", "ram", "shared_peak_mb", "driver_version"}]
+    [{"measurement_id", "card_kind", "peak_mb", "ram", "shared_peak_mb", "driver_version",
+      "streaming_forced"}]
 
 ``peak_mb`` is the result peak, ``max(peak_mb, job_peak_max_mb)``;
-``driver_version`` is null when unknown.  ``[]`` when the caller has no
+``driver_version`` is null when unknown; ``streaming_forced`` says the result was
+measured with texture streaming on, so a render on that card needs it too (#732).  ``[]`` when the caller has no
 fits result; null for other callers and for Blender, pilot and ``shots``
 jobs.
 
@@ -44,6 +46,8 @@ class MachineResultSerializer(serializers.Serializer):
     ram = UnrealRamSerializer(allow_null=True)
     shared_peak_mb = serializers.IntegerField(allow_null=True)
     driver_version = serializers.CharField(allow_null=True)
+    streaming_forced = serializers.BooleanField(
+        help_text="Measured with texture streaming on: a render on this card must switch it on too.")
 
 
 def key_target(job):
@@ -78,6 +82,7 @@ def _entry(row):
         'measurement_id': row['pk'], 'card_kind': row['card_kind'],
         'peak_mb': max(row['peak_mb'], row['job_peak_max_mb'] or 0), 'ram': row['ram'],
         'shared_peak_mb': row['shared_peak_mb'], 'driver_version': row['driver_version'] or None,
+        'streaming_forced': row['streaming_forced'],
     }
 
 
@@ -92,7 +97,7 @@ def _load(worker, asset_ids):
         peak_mb__isnull=False,
     ).order_by('card_kind').values(
         'pk', 'asset_id', 'target_sha256', 'card_kind', 'peak_mb', 'job_peak_max_mb', 'ram', 'shared_peak_mb',
-        'driver_version',
+        'driver_version', 'streaming_forced',
     )
     results = {}
     for row in records:

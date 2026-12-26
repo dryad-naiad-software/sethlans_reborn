@@ -16,8 +16,9 @@ warm-up marker line, and PNGs into ``j/<job>/output``.
 It fails like a crashed UE (a critical-error line, exit 3) when a warm-up or
 render launch lacks exactly one ``-RenderOffscreen`` or one ``-dx12`` and
 ``-graphicsadapter=N`` pair, or the prep commandlet carries any of them, or
-any launch lacks ``-UDPMESSAGING_TRANSPORT_ENABLE=0`` (#233) or exactly one
-``-DisablePlugins=SethlansUnreal`` (UP-MW-1), so every
+any launch lacks ``-UDPMESSAGING_TRANSPORT_ENABLE=0`` (#233), exactly one
+``-DisablePlugins=SethlansUnreal`` (UP-MW-1) or the crash report switch with
+``-unattended`` (#730), so every
 passing test also proves the launches are headless, quiet and on the chosen
 card. Warm-up and render log every D3D12 adapter (WARP and a virtual
 adapter included, at their real indexes) and ``Chosen D3D12 Adapter Id = N``
@@ -32,6 +33,8 @@ overrides the logged adapter id (only in ``chosen_phase`` when given;
 ``after_chosen_sleep`` waits after it), ``adapters`` maps a
 ``-graphicsadapter`` index (as a string) to the ``[name, vendor, device,
 revision]`` (hex strings) of the card logged there (default: one NVIDIA card),
+``csv_pool`` (a list) writes the render's CSV capture with these streaming pool values and
+``streaming_possible`` is a pilot's answer; a forced prep reports streaming on (#732),
 ``shots_result`` replaces fields of the ``list_shots`` result (shot discovery,
 sequence rendering FR-SD-4: the prep alone answers with a shot list).
 
@@ -162,6 +165,11 @@ if args.count('-UDPMESSAGING_TRANSPORT_ENABLE=0') != 1:
 if args.count('-DisablePlugins=SethlansUnreal') != 1:
     say('LogWindows: Error: === Critical error: === the editor plugin would load (no single -DisablePlugins=SethlansUnreal)')
     sys.exit(3)
+# #730: an unattended launch without this switch would send a crash report by itself.
+no_reports = '-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False'
+if args.count(no_reports) != 1 or args.count('-unattended') != 1:
+    say('LogWindows: Error: === Critical error: === a crash report would be sent')
+    sys.exit(3)
 if '-run=pythonscript' in args and '-RenderOffscreen' in args:
     say('LogWindows: Error: === Critical error: === the prep commandlet got -RenderOffscreen')
     sys.exit(3)
@@ -210,7 +218,9 @@ if '-run=pythonscript' in args:
               'scalability': 4, 'warnings': [], 'game_overrides': OPTS.get('game_overrides', 'implicit'),
               'texture_streaming': OPTS.get('texture_streaming', 'off')}
     if pilot:
-        result['pilot_frames'] = frames
+        result.update(pilot_frames=frames, streaming_possible=bool(OPTS.get('streaming_possible')))
+    if params.get('force_texture_streaming') is True:
+        result.update(game_overrides='preset', texture_streaming='fully_load')
     if params['mode'] in ('prepare_range', 'prepare_audio'):
         result.update(queue_jobs=1, draft_conflicts=OPTS.get('draft_conflicts', []), frame_rate=[30, 1])
     if params['mode'] == 'list_shots':
@@ -256,6 +266,11 @@ for f in frames:
     if f != OPTS.get('skip_frame'):
         frame_file(os.path.join(job_dir, 'output', 'sethlans_' + str(params['job_id']) + '.' + '%04d' % f + '.' + ext), ext)
         time.sleep(float(OPTS.get('frame_sleep', 0)))
+if 'csv_pool' in OPTS:
+    folder = os.path.join(os.environ['LOCALAPPDATA'], 'UnrealEngine', '5.8', 'Saved', 'Profiling', 'CSV')
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, 'Profile.csv'), 'w') as f:
+        f.write('EVENTS,TextureStreaming/StreamingPool\n' + ''.join('x,%s\n' % mb for mb in OPTS['csv_pool']))
 say('LogMovieRenderPipeline: Movie Graph Render completed. Duration: +00:00:05.250')
 say('LogMovieRenderPipeline: MoviePipelineLinearExecutorBase finished ' + str(jobs) + ' jobs in +00:00:09.0.')
 if OPTS.get('loads_in_flight'):

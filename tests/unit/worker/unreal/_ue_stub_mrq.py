@@ -82,8 +82,9 @@ class _Setting(_Props):
         self.disabled = not value
 
 
-class MoviePipelineGameOverrideSetting(_Setting):
-    pass
+class MoviePipelineGameOverrideSetting(_Strict, _Setting):
+    """``TextureStreaming = Disabled`` is the class default (MoviePipelineGameOverrideSetting.h), so a new one has it."""
+    DEFAULTS = {'texture_streaming': 'DISABLED'}
 
 
 class MoviePipelineOutputSetting(_Strict, _Setting):

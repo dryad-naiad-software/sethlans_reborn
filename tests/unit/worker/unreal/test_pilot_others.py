@@ -23,7 +23,7 @@ from types import SimpleNamespace
 import pytest
 
 from sethlans_worker_agent import config_unreal
-from sethlans_worker_agent.unreal_executor import job_flow, pilot_flow
+from sethlans_worker_agent.unreal_executor import job_flow, pilot_csv, pilot_flow
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
 from sethlans_worker_agent.unreal_executor.outcomes import IsolationFailure, JobFailure, LocalConflict
 from sethlans_worker_agent.unreal_executor.summary import Summary
@@ -188,9 +188,9 @@ def collecting_flow(monkeypatch, tmp_path, rise, calls, warm_used=9000):
     flow.runner = SimpleNamespace(runs=[warm, render])
     monkeypatch.setattr(job_flow, 'render_check_time', lambda check, render_s: 60)
     monkeypatch.setattr(job_flow.output, 'collect_pilot', lambda *args: [])
-    monkeypatch.setattr(job_flow.pilot_csv, 'collect', lambda *args: calls.append('csv'))
+    monkeypatch.setattr(job_flow.pilot_csv, 'collect', lambda *args: calls.append('csv') or pilot_csv.CsvPeaks())
     monkeypatch.setattr(job_flow.pilot, 'measure',
-                        lambda runs, csv_peak, others_top: calls.append(('measure', others_top)) or METRICS)
+                        lambda runs, csv_peak, others_top, **_kw: calls.append(('measure', others_top)) or METRICS)
     return flow
 
 

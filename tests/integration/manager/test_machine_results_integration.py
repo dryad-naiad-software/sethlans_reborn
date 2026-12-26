@@ -169,7 +169,7 @@ class TestMachineResults:
         pair_record(uasset, job.unreal_target_sha256, worker_a, KIND_AMD, verdict='fits', peak=7000)
         [result] = client_a.get(f'{JOBS}{job.pk}/').data['unreal_machine_results']
         assert result == {'measurement_id': mine.pk, 'card_kind': KIND, 'peak_mb': 8500, 'ram': None,
-                          'shared_peak_mb': 300, 'driver_version': '32.0.101.6881'}
+                          'shared_peak_mb': 300, 'driver_version': '32.0.101.6881', 'streaming_forced': False}
         assert [r['peak_mb'] for r in client_b.get(f'{JOBS}{job.pk}/').data['unreal_machine_results']] == [9100]
         assert admin_client.get(f'{JOBS}{job.pk}/').data['unreal_machine_results'] is None
 

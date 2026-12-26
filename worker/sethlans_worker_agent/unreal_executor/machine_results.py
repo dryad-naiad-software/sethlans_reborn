@@ -9,7 +9,8 @@ The manager sends, on a render or audio job, this worker's own current
 key), one per card kind::
 
     [{"measurement_id": int, "card_kind": "vvvv:dddd:rrrr", "peak_mb": int,
-      "ram": {...} | null, "shared_peak_mb": int | null, "driver_version": str | null}]
+      "ram": {...} | null, "shared_peak_mb": int | null, "driver_version": str | null,
+      "streaming_forced": bool}]
 
 ``parse(kind, raw)`` checks it (the field name in every error is
 ``unreal_machine_results``):
@@ -18,12 +19,14 @@ key), one per card kind::
   (``[]`` when the worker has no result: the gate then finds no card);
 * a ``pilot`` or ``shots`` job: null, absent or ``[]`` (they have no
   result);
-* each entry has exactly the six keys; ``measurement_id`` an int > 0;
+* each entry has exactly the seven keys; ``measurement_id`` an int > 0;
   ``card_kind`` matches ``KIND_RE`` and is unique in the list; ``peak_mb``
   an int in ``[1, MAX_PEAK_MB]`` (the result peak); ``ram`` null or the
   figures ``job_ram.parse_measured`` accepts; ``shared_peak_mb`` null or an
   int in ``[0, MAX_PEAK_MB]``; ``driver_version`` null or a string of at
-  most ``MAX_DRIVER_LENGTH`` characters.
+  most ``MAX_DRIVER_LENGTH`` characters; ``streaming_forced`` a bool: the
+  result is a second test's with texture streaming switched on, so the job
+  must render that way on this card kind (#732).
 
 Anything else raises ``ValueError`` (``job_params`` turns it into a
 ``JobDataError``). ``bool`` is never an int here.
@@ -39,7 +42,8 @@ FIELD = 'unreal_machine_results'
 MAX_RESULTS = 4
 MAX_DRIVER_LENGTH = 64
 KEYED_KINDS = ('render', 'audio')
-ENTRY_KEYS = frozenset({'measurement_id', 'card_kind', 'peak_mb', 'ram', 'shared_peak_mb', 'driver_version'})
+ENTRY_KEYS = frozenset({'measurement_id', 'card_kind', 'peak_mb', 'ram', 'shared_peak_mb', 'driver_version',
+                        'streaming_forced'})
 
 
 @dataclass(frozen=True)
@@ -51,10 +55,22 @@ class MachineResult:
     ram: Optional[job_ram.MeasuredRam]
     shared_peak_mb: Optional[int]
     driver_version: Optional[str]
+    streaming_forced: bool = False
 
 
 def _is_int(value) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _check_notes(raw: dict, where: str) -> None:
+    """What the result says about how it was measured."""
+    shared, driver = raw['shared_peak_mb'], raw['driver_version']
+    if shared is not None and (not _is_int(shared) or not 0 <= shared <= MAX_PEAK_MB):
+        raise ValueError(f"{where}.shared_peak_mb must be null or an integer in [0, {MAX_PEAK_MB}]")
+    if driver is not None and (not isinstance(driver, str) or len(driver) > MAX_DRIVER_LENGTH):
+        raise ValueError(f"{where}.driver_version must be null or a string of at most {MAX_DRIVER_LENGTH} characters")
+    if not isinstance(raw['streaming_forced'], bool):
+        raise ValueError(f"{where}.streaming_forced must be true or false")
 
 
 def _entry(raw, where: str) -> MachineResult:
@@ -63,22 +79,18 @@ def _entry(raw, where: str) -> MachineResult:
     if set(raw) != ENTRY_KEYS:
         raise ValueError(f"{where} must have exactly the keys {sorted(ENTRY_KEYS)}")
     measurement, kind, peak = raw['measurement_id'], raw['card_kind'], raw['peak_mb']
-    shared, driver = raw['shared_peak_mb'], raw['driver_version']
     if not _is_int(measurement) or measurement < 1:
         raise ValueError(f"{where}.measurement_id must be an integer > 0")
     if not is_card_kind(kind):
         raise ValueError(f"{where}.card_kind must be a card kind (vvvv:dddd:rrrr)")
     if not _is_int(peak) or not 1 <= peak <= MAX_PEAK_MB:
         raise ValueError(f"{where}.peak_mb must be an integer in [1, {MAX_PEAK_MB}]")
-    if shared is not None and (not _is_int(shared) or not 0 <= shared <= MAX_PEAK_MB):
-        raise ValueError(f"{where}.shared_peak_mb must be null or an integer in [0, {MAX_PEAK_MB}]")
-    if driver is not None and (not isinstance(driver, str) or len(driver) > MAX_DRIVER_LENGTH):
-        raise ValueError(f"{where}.driver_version must be null or a string of at most {MAX_DRIVER_LENGTH} characters")
+    _check_notes(raw, where)
     try:
         ram = job_ram.parse_measured(raw['ram'])
     except ValueError as exc:
         raise ValueError(f"{where}.ram: {exc}") from None
-    return MachineResult(measurement, kind, peak, ram, shared, driver)
+    return MachineResult(measurement, kind, peak, ram, raw['shared_peak_mb'], raw['driver_version'], raw['streaming_forced'])
 
 
 def parse(kind: str, raw) -> Tuple[MachineResult, ...]:

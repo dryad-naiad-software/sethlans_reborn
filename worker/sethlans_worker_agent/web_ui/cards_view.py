@@ -53,13 +53,13 @@ SWITCH_FIELD = 'allow_manager_changes'
 class Probe:
     """One fresh inventory and the Blender list it was joined with."""
     inventory: inventory.Inventory
-    blender_cards: object  # None (not checked), inventory.BLENDER_CHECK_FAILED, or the cached list
+    blender_cards: object  # None (not checked), inventory.BLENDER_CHECK_FAILED, or the known list
 
 
 def probe_now() -> Probe:
-    """A fresh OS probe and screen read joined with the cached Blender list (never starts Blender)."""
-    from sethlans_worker_agent.cards.startup_log import cached_blender_list
-    blender_cards, version = cached_blender_list()
+    """A fresh OS probe and screen read joined with the Blender list the worker uses (never starts Blender)."""
+    from sethlans_worker_agent.capacity import card_blender
+    blender_cards, version = card_blender.known()
     return Probe(screens.marked(inventory.build(os_probe.probe(), blender_cards, version)), blender_cards)
 
 

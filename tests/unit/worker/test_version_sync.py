@@ -134,19 +134,19 @@ class TestComputeRemovableVersions:
         assert deferred == []
 
 
-# --- _version_tuple ---
+# --- version_key (shared.blender_sources) ---
 
-class TestVersionTuple:
+class TestVersionKey:
 
     def test_parses_three_part_version(self):
-        assert version_sync._version_tuple('4.1.2') == (4, 1, 2)
+        assert version_sync.version_key('4.1.2') == (4, 1, 2)
 
     def test_parses_two_part_version(self):
-        assert version_sync._version_tuple('4.1') == (4, 1)
+        assert version_sync.version_key('4.1') == (4, 1)
 
     def test_ordering(self):
-        assert version_sync._version_tuple('4.1.2') > version_sync._version_tuple('4.1.1')
-        assert version_sync._version_tuple('4.2.0') > version_sync._version_tuple('4.1.9')
+        assert version_sync.version_key('4.1.2') > version_sync.version_key('4.1.1')
+        assert version_sync.version_key('4.2.0') > version_sync.version_key('4.1.9')
 
 
 # --- queue / process pending ---

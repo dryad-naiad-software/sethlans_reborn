@@ -36,14 +36,15 @@ Sethlans started as a Blender render farm. It is becoming a farm for **both Blen
 
 - **Local project cache.** Workers copy the project archive from the share, extract it to fast local storage, and reuse that copy until the archive changes. Rendering directly from the share is not supported, because it is too slow on networks below about 10 Gbit. A worker that cannot reach a project's share does not claim its jobs.
 - **The artist's project is never modified.** Sethlans never changes the archive on the share or anything in it. Everything the farm needs (render queue settings, console variables, warm-up, file overlays) is applied to the worker's local copy, and each job's changes stay separate from every other job's.
-- **Automatic warm-up.** The first render of each sequence on a node runs a warm-up pass, and so does the first one after its console variables change, so shader and kernel compilation does not happen mid-render.
+- **Automatic warm-up.** The first render of each sequence on a node runs a warm-up pass, and so does the first one after its console variables change, or when the last warm-up (or the last render of the whole sequence in one piece) is more than ten days old (Unreal forgets unused cache entries after two weeks), so shader and kernel compilation does not happen mid-render.
 - **Validation beyond exit codes.** Workers check render logs for cancelled compilations, memory-budget warnings, and GPU driver errors, and confirm the expected frame count before reporting success.
 - **Any GPU vendor.** Nodes render with whatever GPU they have. The cards a machine renders on must all be of one brand.
-- **Memory test before the first render.** Before a project renders on a card, a short test measures its peak graphics memory. The biggest card of each brand tests first; a smaller card of that brand skips its own test when the measured peak is under 60% of its memory. Renders are still watched for memory spills.
+- **Memory test before the first render.** Before a project renders on a card, a short test measures its peak graphics memory. The biggest card of each brand tests first; a smaller card of that brand skips its own test when the measured peak is under 60% of its memory. When a shot does not fit a card and texture streaming is off in its preset, the worker tests it once more with streaming on, which needs less graphics memory. If it then fits, that card renders the shot that way; the first frame after a cut can look slightly soft, and the render can be somewhat slower on some cards. The project's own settings are never changed, and this works for Movie Render Queue presets only. Renders are still watched for memory spills.
 - **Failures sorted by cause.** A worker reports whether a failed Unreal job was the machine's fault or the project's (for example a project that does not turn on Movie Render Queue). Only a machine failure is retried on another machine.
+- **No crash reports to Epic.** The worker starts Unreal with its automatic crash reports to Epic Games switched off. The log stays on the worker. Only a crash in the first moments of Unreal's start, before it has read its settings, can still be reported. The Unreal editor people use on the same computer keeps its own crash report setting.
 - **Per-shot timing records.** Render time per shot, node and GPU is recorded so later versions can balance jobs by measured cost instead of frame count.
 - **Who may send Unreal work.** Admins, and users an admin has given the Unreal permission (see [Users and roles](#users-and-roles)).
-- **What it needs for now.** The worker needs Windows and its own Unreal Engine 5.8 install. Unreal rendering is off on a new worker: turn it on at setup or on the worker's page, tick a graphics card, and restart the worker. Set the share twice, to the same path: on the manager through the API (`PUT /api/sethlans-share/`), and on each worker with `SETHLANS_UNREAL_SHARE`. Unreal projects are created through the API; the web app cannot create them yet.
+- **What it needs for now.** The worker needs Windows and its own Unreal Engine 5.8 install. Unreal rendering is off on a new worker: turn it on at setup or on the worker's page, tick a graphics card, and restart the worker. Set the share twice, to the same path: on the manager through the API (`PUT /api/sethlans-share/`), and on each worker with `SETHLANS_UNREAL_SHARE`. Unreal projects are created through the API; the web app cannot create them yet. If renders fail with a lost graphics device, see [Longer graphics timeout](#longer-graphics-timeout-windows).
 
 ### Rollout
 
@@ -144,7 +145,7 @@ It also shows state-change notifications ("Sethlans is running", "Sethlans stopp
 
 - **Linux (GNOME):** GNOME 46+ on Wayland does not render tray icons natively. Install the [**AppIndicator and KStatusNotifierItem Support**](https://extensions.gnome.org/extension/615/appindicator-support/) GNOME Shell extension and enable it; the Sethlans tray icon will then appear in the top-right panel. KDE Plasma works out of the box — no extension required. X11 sessions (including XRDP) also work out of the box.
 - **Windows 11:** by default, tray icons are hidden in the overflow flyout (the caret/chevron to the left of the clock). To keep Sethlans always visible, drag the icon from the flyout onto the taskbar tray, or toggle it on under **Settings → Personalization → Taskbar → Other system tray icons**.
-- **macOS:** the launcher app (`Sethlans.app`) runs in the menu bar only (`LSUIElement=true` in its `Info.plist`): no Dock icon, no App Switcher entry and no window on launch. The tray helper is meant to behave the same, but it may show a Dock icon of its own; this has not been checked yet ([#368](https://github.com/dryad-naiad-software/sethlans_reborn/issues/368)).
+- **macOS:** the launcher app (`Sethlans.app`) runs in the menu bar only (`LSUIElement=true` in its `Info.plist`): no Dock icon, no App Switcher entry and no window on launch. The tray helper behaves the same.
 - **Headless Linux:** with no display (neither `DISPLAY` nor `WAYLAND_DISPLAY` set) there is no tray; the launcher logs one line saying so and carries on. Stop Sethlans with a stop signal (SIGTERM, or Ctrl+C / SIGINT in its terminal). To reset setup, stop it first, then run `sethlans --reset-setup`. The setup page and the worker page stay reachable on the LAN.
 
 ---
@@ -424,6 +425,7 @@ sethlans-<version>-windows-x64.exe /S /SETUP_FILE=C:\Users\<you>\SethlansSetup\a
 - **Run it as the account that will use Sethlans.** The installer runs elevated, and the account running it is the one set up, so that account must be an administrator. The SYSTEM account is refused (exit 2, nothing installed), so deployment tools that install as SYSTEM need the two-step method below.
 - **Exit codes:** 0 installed and set up (or setup skipped), 1 installed but the answers were refused, 2 any other failure or refusal. Exit 2 with nothing installed means the install was refused before it began: the SYSTEM account, an account that could not be checked, a bad `/SETUP_FILE` path, an install folder outside Program Files, or an install folder that is a link or junction.
 - **The log** is `%LOCALAPPDATA%\Sethlans\logs\unattended-setup.log` for the account set up. Without `/S`, the installer's details list the reasons too.
+- **Longer graphics timeout.** Add `/GRAPHICS_TIMEOUT=1` to raise the [Windows graphics timeout](#longer-graphics-timeout-windows) to 60 seconds, with or without `/SETUP_FILE`. The exit codes stay the same.
 - **Use a local path.** The elevated installer does not see your mapped drive letters, and on a share the permissions checked are the file server's. Copy an answers file from a share to a local folder only you can change first.
 - **Program Files only.** Sethlans installs only under Program Files (`C:\Program Files\Sethlans` by default, or a folder under it with `/D=`, which must come last and be unquoted, even with spaces). The data folder is a separate setup choice and can be on any drive.
 - **Sethlans is not started.** Start it from the Start Menu as yourself afterwards.
@@ -477,11 +479,48 @@ Add `--setup-only` to stop after setup, and `--setup-result <file>` for the resu
 - **Start at login.** An installed Sethlans starts when you log in, with no browser window: a `Run` value for your account on Windows, a LaunchAgent on macOS, an autostart file on Linux. It is on by default; turn it off with the checkbox on the setup page, the tray's "Start when I log in" item or `[launcher] start_at_login` in an answers file. It only applies to installed builds: not from source, not in a container, and not when `SETHLANS_SETTINGS_DIR` or `SETHLANS_SETTINGS_FILE` is set. There is no system service that starts before anyone logs in.
 - **Restart after a stop.** When the manager, the worker or Caddy stops on its own, the launcher starts it again after 5, 10, 20, then 40 seconds. After the fifth such stop within 10 minutes it stops trying and the tray says so; the tray's Restart worker or Restart manager (which also restarts Caddy), under More, tries again. A start that does not come up within 3 minutes counts as such a stop, and a stop keeps counting after the 10 minutes until the program has come up again. So five stops in a row without coming up in between also pause the restarts, however long they take. A stop you asked for is not restarted, nor is one that a restart cannot fix (for example a worker whose enrollment or page password failed); a manager with no admin account goes back to setup.
 
+#### Longer graphics timeout (Windows)
+
+**What it is.** When a graphics card does not answer for 2 seconds, Windows takes it for stuck and resets it. A program that was using the card then loses it. A single heavy Unreal frame, for example with Lumen or hardware ray tracing, can keep a card busy for longer than that. The render then fails with a message such as "GPU crashed or D3D device removed", although nothing was wrong. Sethlans can raise the limit to 60 seconds.
+
+**When it helps.** When heavy Unreal renders fail like that. It can happen on AMD cards, but not every AMD card needs the longer limit, and other cards can run into the limit too. Epic describes [long frames running into this limit](https://dev.epicgames.com/documentation/en-us/unreal-engine/dealing-with-a-gpu-crash-when-using-unreal-engine) as a known problem and suggests the same 60 seconds. It does not cure crashes with another cause.
+
+**Before you change it:**
+
+- It is a setting of the whole computer, for every program and every graphics card in it.
+- It works only after Windows is restarted.
+- A card that really hangs can then freeze the screen for up to a minute, instead of 2 seconds, before Windows resets it.
+- Microsoft made these values for people who write graphics drivers and advises everyone else not to change them, so leave them alone if your renders work.
+
+**With the installer.** On a computer with an AMD graphics card, the page where you choose components has a box "Graphics timeout 60 s", which is not ticked. AMD graphics built into the processor count too, and so can a card you have removed. If the box is missing, install the card's driver and run the installer again, or use the switch below. At the end the installer asks whether to restart now or later.
+
+In a silent install, `/GRAPHICS_TIMEOUT=1` does the same, on any computer. The installer never restarts Windows in a silent install, so restart it yourself:
+
+```
+sethlans-<version>-windows-x64.exe /S /GRAPHICS_TIMEOUT=1
+```
+
+The installer never lowers a value: one that is already 60 or more stays as it is. Installing a newer version keeps the setting, whether or not you tick the box again; leaving it unticked does not undo it.
+
+**By hand.** Open Registry Editor (`regedit`) as an administrator, go to `HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\GraphicsDrivers`, and note what `TdrDelay` and `TdrDdiDelay` are now; usually neither exists. Create each as a "DWORD (32-bit) Value" and set it to `60`, with Decimal selected. Then restart Windows. Or, in a command prompt opened as an administrator:
+
+```
+reg add "HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" /v TdrDelay /t REG_DWORD /d 60 /f
+reg add "HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" /v TdrDdiDelay /t REG_DWORD /d 60 /f
+```
+
+**To undo it.** Uninstalling Sethlans puts back what was there before the installer changed it, unless someone has changed the value since. To undo it without uninstalling, or if you set it by hand, set both values back to what they were, or delete them if they did not exist, and restart Windows. Without them Windows uses its own limits, 2 seconds for `TdrDelay` and 5 for `TdrDdiDelay`:
+
+```
+reg delete "HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" /v TdrDelay /f
+reg delete "HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers" /v TdrDdiDelay /f
+```
+
 #### Uninstall
 
 Sethlans's settings and data are kept by default. Removing them is a separate choice, and removes only Sethlans's own files of **one account**: the account it runs as.
 
-- **Windows:** in the uninstaller, tick "Also remove the Sethlans settings and data of `<account>`" (unticked by default). Silent: `"C:\Program Files\Sethlans\uninstall.exe" /S /REMOVE_DATA=1`. The uninstaller also removes the start-at-login `Run` value of the account and of every other loaded user, when it points into the install folder; an upgrade keeps it. Run like that, the uninstaller returns at once, so a script cannot wait for it or read its exit code. To wait, first copy `uninstall.exe` to a folder only you can write, such as your own `%TEMP%` (the copy runs elevated). Then run the copy with `/S /REMOVE_DATA=1 _?=C:\Program Files\Sethlans`; `_?=` must come last, without quotes.
+- **Windows:** in the uninstaller, tick "Also remove the Sethlans settings and data of `<account>`" (unticked by default). Silent: `"C:\Program Files\Sethlans\uninstall.exe" /S /REMOVE_DATA=1`. The uninstaller also removes the start-at-login `Run` value of the account and of every other loaded user, when it points into the install folder; an upgrade keeps it. Run like that, the uninstaller returns at once, so a script cannot wait for it or read its exit code. To wait, first copy `uninstall.exe` to a folder only you can write, such as your own `%TEMP%` (the copy runs elevated). Then run the copy with `/S /REMOVE_DATA=1 _?=C:\Program Files\Sethlans`; `_?=` must come last, without quotes. If the installer raised the [graphics timeout](#longer-graphics-timeout-windows), the uninstaller puts the old values back; restart Windows afterwards.
 - **Linux:** `sudo /opt/sethlans/uninstall.sh --remove-data`, for the account that ran `sudo` or `--user=<name>`. Without `--remove-data` only the program files and the account's start-at-login entry go; `--user=<name>` works without `--remove-data` too.
 - **macOS:** there is no uninstaller. Quit Sethlans from the menu bar, run `/Applications/Sethlans.app/Contents/MacOS/sethlans --remove-data` to remove your data, then delete `/Applications/Sethlans.app`. By hand instead, delete `~/Library/LaunchAgents/com.dryadandnaiad.sethlans.plist` (the start-at-login entry), `~/Library/Application Support/Sethlans` and, if you chose another data folder, its `manager/`, `worker/` and `.sethlans-data`.
 - **Any account, any OS:** the launcher's own command, run as that account with Sethlans stopped: `sethlans --remove-data` (Windows: `start /wait "" "C:\Program Files\Sethlans\bin\launcher\run_launcher.exe" --remove-data --remove-data-result <new file>`). Use it to remove another account's data before uninstalling. It is refused while Sethlans runs and as the Windows SYSTEM account.

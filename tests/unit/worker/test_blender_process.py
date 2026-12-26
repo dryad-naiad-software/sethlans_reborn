@@ -113,5 +113,5 @@ def test_every_blender_launch_goes_through_the_helper():
     users = {path: path.read_text(encoding='utf-8') for path in PACKAGE.rglob('*.py')
              if 'clean_env_for_blender(' in path.read_text(encoding='utf-8') and path.name != 'env_cleanup.py'}
 
-    assert len(users) >= 5
+    assert len(users) >= 4  # render, thumbnail, benchmark, GPU list
     assert [p.name for p, text in users.items() if direct.search(text) or 'blender_process.' not in text] == []

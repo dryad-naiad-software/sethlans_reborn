@@ -24,7 +24,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from shared.unreal.builds import BUILD_RE
-from shared.unreal.vram_gate import MAX_PEAK_MB, MIN_PLAUSIBLE_PEAK_MB
+from shared.unreal.vram_gate import MAX_PEAK_MB, MIN_PLAUSIBLE_PEAK_MB, STREAMING_RESERVE_MB
 
 from .. import roles
 from ..card_keys import is_pci_card_key
@@ -152,6 +152,12 @@ class PilotResultRequestSerializer(serializers.Serializer):
     lower_bound_mb = StrictIntegerField(
         min_value=MIN_PLAUSIBLE_PEAK_MB, max_value=MAX_PEAK_MB, allow_null=True,
         help_text="peak_mb for does_not_fit (a lower bound of the need), null for fits.")
+    # A second test with texture streaming on (#732): both keys are required of every pilot.
+    streaming_possible = StrictBooleanField(
+        help_text="Texture streaming is off here and can be switched on for a second test; false on that test itself.")
+    streaming_reserve_mb = StrictIntegerField(
+        min_value=0, max_value=STREAMING_RESERVE_MB,
+        help_text="The reserve a test with texture streaming on added to the peak, part of peak_mb; 0 for none.")
 
     def validate_engine_build(self, value):
         if not re.fullmatch(BUILD_RE, value, re.ASCII):

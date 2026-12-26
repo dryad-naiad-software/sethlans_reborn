@@ -24,8 +24,8 @@ Only records of the project's **current** overrides count; a check
 triggered for an earlier CVar set stops nothing (the current key has its
 own triggers).  The message (FR-MT-N-2) names the largest card tried
 among the eligible online pairs' records (largest ``gpu_total_mb``, ties
-by the larger lower bound), on each job's ``error_message`` and on each
-affected submission's ``error_message`` when its refresh leaves it ERROR
+by the larger lower bound; the text is ``fits_nowhere_text``'s), on each
+job's ``error_message`` and on each affected submission's ``error_message`` when its refresh leaves it ERROR
 or PARTLY_DONE.  An audio job's size text is its pieces' (a piece of the
 key), since the figure is the pieces'.
 
@@ -73,8 +73,9 @@ from django.utils import timezone
 from ..constants import WORKER_STALENESS_SECONDS, UnrealKind
 from ..constants_sequence import SequenceStatus
 from ..models import Job, JobStatus, Project, SequenceSubmission, UnrealMeasurement
-from ..renderers.unreal_machine import DOES_NOT_FIT, FITS, current_records, pair_state_case
+from ..renderers.unreal_machine import DOES_NOT_FIT, FITS, current_records, pair_state_case, second_test_ended_q
 from ..renderers.unreal_sequence import output_size_text
+from .fits_nowhere_text import lower_bound, message
 from .machine_reference import valid_q
 from .machine_tests import eligible_pairs
 from .row_locks import lock_own_rows
@@ -85,12 +86,6 @@ from .worker_locks import lock_workers, workers_locked
 
 logger = logging.getLogger(__name__)
 
-MESSAGE = (
-    "This render does not fit on any graphics card that is on. On the largest card tried "
-    "({total} MB), it used at least {lower} MB {size} without fitting. "
-    "Options: render at a lower resolution, use draft settings, or add a machine with a larger card "
-    "and render again."
-)
 _KEYED = (UnrealKind.RENDER, UnrealKind.AUDIO)
 _FAILED_VERSION = (SequenceStatus.ERROR, SequenceStatus.PARTLY_DONE)
 _MAX_SUBMISSION_ERROR = 1000
@@ -120,13 +115,6 @@ def _rendering(asset_id, target_hash, submissions):
     return Job.objects.filter(wanted, asset_id=asset_id, status=JobStatus.RENDERING).exists()
 
 
-def _lower_bound(record):
-    """The record's lower bound; without one, its result peak."""
-    if record.lower_bound_mb is not None:
-        return record.lower_bound_mb
-    return max(record.peak_mb or 0, record.job_peak_max_mb or 0)
-
-
 def largest_tried(asset_id, overrides, target_hash, build, within=None):
     """The stop rule on the rows as they are now: the largest card tried when K fits nowhere, else ``None``.
 
@@ -145,13 +133,8 @@ def largest_tried(asset_id, overrides, target_hash, build, within=None):
     tried = [by_pair.get((worker.pk, kind)) for worker, kind in pairs]
     if any(record is None or record._pair_state != DOES_NOT_FIT for record in tried):
         return None
-    largest = max(tried, key=lambda record: (record.gpu_total_mb or 0, _lower_bound(record)))
+    largest = max(tried, key=lambda record: (record.gpu_total_mb or 0, lower_bound(record)))
     return largest, hosts[largest.worker_id]
-
-
-def _message(largest, size):
-    record = largest[0]
-    return MESSAGE.format(total=record.gpu_total_mb, lower=_lower_bound(record), size=size)
 
 
 def _piece_size(jobs, asset_id, target_hash):
@@ -186,7 +169,7 @@ def _stop(jobs, largest, asset_id, target_hash):
     by_message, messages = defaultdict(list), {}
     for job in jobs:
         size = output_size_text(job) if job.unreal_kind == UnrealKind.RENDER else piece_size or output_size_text(job)
-        text = _message(largest, size)
+        text = message(largest[0], size)
         by_message[text].append(job.pk)
         if job.sequence_submission_id is not None:
             messages.setdefault(job.sequence_submission_id, text)
@@ -257,7 +240,8 @@ def candidate_q(target_ref, overrides_ref):
 
     True when no current record of the key fits on any worker, no job of
     the key is RENDERING, an online worker holds a current, not stale
-    ``does_not_fit`` record of it, and no online worker's current record is
+    ``does_not_fit`` record of it (or a second test that ended without a
+    verdict, #732), and no online worker's current record is
     testing with a QUEUED pilot (a RENDERING pilot is in the RENDERING
     term).  "Online" is eligible (accepted, not disabled) and seen within ``WORKER_STALENESS_SECONDS``.
     Failed records, eligibility (build, share, ticked kinds), pairs not
@@ -276,5 +260,5 @@ def candidate_q(target_ref, overrides_ref):
     return (Q(unreal_kind__in=_KEYED)
             & ~Exists(records.filter(valid_q(), verdict=FITS))
             & ~Exists(rendering)
-            & Exists(records.filter(online, verdict=DOES_NOT_FIT, stale_reason=''))
+            & Exists(records.filter(online, Q(verdict=DOES_NOT_FIT, stale_reason='') | second_test_ended_q()))
             & ~Exists(records.filter(online, verdict='', pilot_job__status=JobStatus.QUEUED)))
