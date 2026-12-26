@@ -65,8 +65,9 @@ NETWORK_FLAGS = ("-UDPMESSAGING_TRANSPORT_ENABLE=0",)
 DISABLED_PLUGINS = ("SethlansUnreal",)
 PLUGIN_FLAGS = ("-DisablePlugins=" + ",".join(DISABLED_PLUGINS),)
 
-# Every UE launch: no crash report leaves the worker (#730). With -unattended
-# UE sends one without asking, unless this editor setting is False; then it
+# Every UE launch: UE's automatic crash reports are off (#730); only a crash
+# before UE has read its settings can still be reported. With -unattended UE
+# sends one without asking, unless this editor setting is False; then it
 # neither writes the report nor hands it to its CrashReportClient (Windows
 # WindowsPlatformCrashContext.cpp:783, 817-827, 992, 1013-1016; Linux
 # UnixPlatformCrashContext.cpp:788, 813; macOS MacPlatformMisc.cpp:2422, 2442).
@@ -77,10 +78,13 @@ PLUGIN_FLAGS = ("-DisablePlugins=" + ",".join(DISABLED_PLUGINS),)
 # (ConfigContext.cpp:1368-1375; ConfigCacheIni.cpp:3645-3656), so no project
 # file turns it on again, and the worker writes no settings file. The same
 # setting starts zenserver with --no-sentry (ZenServerInterface.cpp:1573,
-# 2081-2084). A crash before UE has read its settings is decided by an empty
-# marker file UE itself writes for the whole computer on any launch with the
-# setting off, and never removes (GenericPlatformCrashContext.cpp:812-816;
-# WindowsPlatformCrashContext.cpp:794-804): the worker leaves it alone.
+# 2081-2084). The gap at the start, on Windows: while UE has no config object
+# (GConfig is null) a marker file decides, and with no marker the report is
+# sent (WindowsPlatformCrashContext.cpp:759, 794-804). From then until
+# EditorSettings is loaded UE uses its default, which is to send; that is
+# short, but on every start. UE writes the empty marker itself, for the whole
+# computer, on any launch with the setting off, and never removes it
+# (GenericPlatformCrashContext.cpp:812-816): the worker leaves it alone.
 # The log is not affected: UE writes the critical error and the call stack to
 # -abslog itself (WindowsErrorOutputDevice.cpp:117).
 CRASH_REPORT_FLAGS = ("-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:"
