@@ -2,15 +2,16 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""Log locations and the OS viewer, for the tray's View Logs items.
+"""Log locations and the OS viewer, for the tray's log items.
 
-* View Logs (every menu, FR-LN-4) opens the launcher's log folder,
+* Launcher under Logs, and View Logs in the menus outside ``RUNNING``
+  (FR-LN-4), opens the launcher's log folder,
   ``<settings>/logs``: ``launcher.log``, ``tray.log``, the start logs
   (``manager-start.log``, ``worker-start.log``, ``setup-start.log``) and
   the reason files beside them.
-* View Worker Logs (the worker section) opens the worker's own log folder
+* Worker under Logs opens the worker's own log folder
   (``frozen_paths.get_data_dir("worker")/logs``).
-* View Manager Logs (the manager section) opens the manager's own
+* Manager under Logs opens the manager's own
   ``manager.log`` in the manager's data folder
   (``frozen_paths.get_data_dir("manager")/logs``).
 
@@ -71,12 +72,12 @@ def open_path(path: Path) -> bool:
 
 
 def open_launcher_logs(settings_dir: Path) -> bool:
-    """View Logs: the launcher's log folder."""
+    """The launcher's log folder."""
     return open_path(launcher_logs_dir(settings_dir))
 
 
 def open_manager_log() -> bool:
-    """View Manager Logs: ``manager.log``; never raises."""
+    """``manager.log``; never raises."""
     try:
         path = manager_log_path()
     except Exception as exc:  # noqa: BLE001 - an unreadable settings file
@@ -86,7 +87,7 @@ def open_manager_log() -> bool:
 
 
 def open_worker_logs() -> bool:
-    """View Worker Logs: the worker's log folder; never raises (issue #357)."""
+    """The worker's log folder; never raises (issue #357)."""
     try:
         path = worker_logs_dir()
     except Exception as exc:  # noqa: BLE001 - an unreadable settings file

@@ -113,21 +113,21 @@ def _write_marker(data_dir: Path, name: str, target: str) -> Path:
 
 
 def request_restart(data_dir: Path, target: str = "manager") -> Path:
-    """Write ``.restart_requested``: ``target="manager"`` (Restart Manager) or ``"all"``
+    """Write ``.restart_requested``: ``target="manager"`` (Restart manager) or ``"all"``
     (Restart in the FAILED menu)."""
     return _write_marker(data_dir, MARKER_RESTART, target)
 
 
 def request_restart_worker(data_dir: Path) -> Path:
-    """Write ``.restart_worker_requested`` (action ``restart_worker``, target ``worker``): Restart Worker."""
+    """Write ``.restart_worker_requested`` (action ``restart_worker``, target ``worker``): Restart worker."""
     return _write_marker(data_dir, MARKER_RESTART_WORKER, "worker")
 
 
 def request_quit(data_dir: Path, target: str = "all") -> Path:
     """Write ``.quit_requested`` with the given target.
 
-    *target* must be either ``"manager"`` (Quit Manager menu item) or
-    ``"all"`` (Quit Sethlans menu item).
+    *target* must be either ``"all"`` (Quit Sethlans, in every menu) or
+    ``"manager"`` (no menu item asks for it).
     """
     return _write_marker(data_dir, MARKER_QUIT, target)
 

@@ -4,8 +4,7 @@
 
 """Unit tests for ``shared/tray/about.py`` (NFR-1 LGPLv3 attribution).
 
-Covers the shared About Sethlans dialog used by both the manager and
-worker menu sections.  Asserts title, attribution text, license
+Covers the shared About Sethlans dialog used by every tray menu.  Asserts title, attribution text, license
 references, and non-blocking ``show()`` semantics.
 """
 

@@ -2,15 +2,12 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-"""QAction helpers shared by every tray menu section.
+"""QAction helpers shared by every tray menu.
 
 * :func:`add_action` / :func:`add_label`: a clickable item, or a
   disabled line of text (headers, the reason).
-* :func:`add_universal_actions`: "About Sethlans", a separator and
-  "Quit ...", in every menu. The caller's ``on_quit`` picks the target
-  (``"manager"`` for Quit Manager, ``"all"`` for Quit Sethlans).
-* :data:`RESET_LABEL` / :data:`VIEW_LOGS_LABEL`: one wording for Reset
-  and View Logs in every menu (FR-LN-4).
+* :func:`add_submenu`: a submenu that belongs to the menu it is in.
+* The ``*_LABEL`` names: one wording for what several menus have (FR-LN-4).
 * :func:`set_enabled`: tolerates an item that was not built.
 """
 
@@ -23,6 +20,8 @@ from PySide6.QtWidgets import QMenu
 
 RESET_LABEL = "Reset setup..."
 VIEW_LOGS_LABEL = "View Logs"
+ABOUT_LABEL = "About Sethlans"
+QUIT_LABEL = "Quit Sethlans"
 REASON_CHARS = 100
 
 
@@ -40,6 +39,13 @@ def add_label(menu: QMenu, text: str) -> QAction:
     return action
 
 
+def add_submenu(menu: QMenu, title: str) -> QMenu:
+    """Append a submenu. ``menu`` is its parent, so it lives as long as ``menu`` and is deleted with it."""
+    submenu = QMenu(title, menu)
+    menu.addMenu(submenu)
+    return submenu
+
+
 def reason_line(reason: str) -> str:
     """``reason`` short enough for one menu line (the full text is in the
     notification and the logs)."""
@@ -49,20 +55,3 @@ def reason_line(reason: str) -> str:
 def set_enabled(action: Optional[QAction], enabled: bool) -> None:
     if action is not None:
         action.setEnabled(enabled)
-
-
-def add_universal_actions(
-    menu: QMenu,
-    on_about: Callable[[], None],
-    on_quit: Callable[[], None],
-    quit_label: str = "Quit Sethlans",
-) -> tuple[QAction, QAction]:
-    """Append About + Quit actions to *menu*; return ``(about, quit)``.
-
-    A separator is inserted between the About row and the Quit row so
-    Quit is visually grouped at the bottom of its section.
-    """
-    about_action = add_action(menu, "About Sethlans", on_about)
-    menu.addSeparator()
-    quit_action = add_action(menu, quit_label, on_quit)
-    return about_action, quit_action

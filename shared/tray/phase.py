@@ -7,7 +7,7 @@
 The launcher's ``launcher_state.json`` says what state Sethlans is in
 (:mod:`shared.tray.launcher_state`); the tray never works the state out
 itself. ``setup_finished()`` (FR-SF-4) gives the mode, which decides
-the ``RUNNING`` menu's sections, so a worker-only machine gets phases
+the ``RUNNING`` menu's lines, so a worker-only machine gets phases
 too. The mode is kept only in ``RUNNING``: no other menu depends on it.
 
 * :func:`read_phase`: both reads; never raises.

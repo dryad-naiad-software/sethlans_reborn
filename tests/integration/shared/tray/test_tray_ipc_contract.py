@@ -18,7 +18,7 @@ SECRET = "tray-contract-secret-xxxxxxxxxxxxxxxxxxxxxxxxx"
 
 
 def test_launcher_accepts_each_tray_marker(tmp_path, monkeypatch):
-    """Quit, Reset, Restart and Restart Worker (FR-CR-8), as the tray writes them, reach the running loop."""
+    """Quit, Reset, Restart and Restart worker (FR-CR-8), as the tray writes them, reach the running loop."""
     monkeypatch.setenv(ipc.ENV_SECRET, SECRET)
     not_before = _dt.datetime.now(_dt.timezone.utc) - _dt.timedelta(seconds=1)
     ipc.request_quit(tmp_path, target="manager")

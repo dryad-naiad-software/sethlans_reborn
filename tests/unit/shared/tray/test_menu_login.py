@@ -27,8 +27,10 @@ def _menu_item(settings_dir, phase):
     ctx = SimpleNamespace(settings_dir=settings_dir, quit_flag=threading.Event(), notify=lambda event: None,
                           current_snapshot=ManagerSnapshot, current_worker_state=lambda: "idle",
                           worker_poller=SimpleNamespace(restart_asked=lambda: None))
-    menu = app_phase.build_root_menu(app_phase.build_sections(ctx, phase), phase, settings_dir)
-    item = next((a for a in menu.actions() if a.text().startswith(LOGIN_LABEL)), None)
+    section = app_phase.build_section(ctx, phase)
+    menu = section.build_qmenu()
+    more = next((a.menu() for a in menu.actions() if a.text() == "More"), menu)  # no "More" outside RUNNING
+    item = next((a for a in more.actions() if a.text().startswith(LOGIN_LABEL)), None)
     return menu, item
 
 
@@ -65,13 +67,3 @@ def test_a_note_is_shown_in_the_label_even_when_enabled(qapp, settings_dir):
     menu, item = _menu_item(settings_dir, Phase("RUNNING", 8080, mode="worker", start_at_login=True,
                                                 start_at_login_note="turned off in Windows Startup apps"))
     assert item.isEnabled() and "turned off in Windows Startup apps" in item.text()
-
-
-@pytest.mark.parametrize("state, mode", [("RUNNING", "manager"), ("RUNNING", "worker"), ("RUNNING", "manager_worker"),
-                                         ("FAILED", None)])
-def test_the_item_is_directly_below_reset_and_above_about(qapp, settings_dir, state, mode):
-    """FR-AL-6: in every RUNNING and FAILED menu the item sits between "Reset setup..." and "About Sethlans"."""
-    menu, _ = _menu_item(settings_dir, Phase(state, 8080, mode=mode, start_at_login=True))
-    texts = [a.text() for a in menu.actions()]
-    reset = texts.index("Reset setup...")
-    assert texts[reset + 1] == LOGIN_LABEL and texts[reset + 2] == "About Sethlans"

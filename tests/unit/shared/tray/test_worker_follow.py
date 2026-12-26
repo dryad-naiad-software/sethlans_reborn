@@ -47,7 +47,7 @@ def icons_asked(mocker):
 
 
 def test_a_state_from_the_thread_reaches_the_menu_and_the_icon(ctx, qtbot, qapp, mocker, icons_asked):
-    """#708: the line always read "[Worker] Idle". The thread's signal is queued, so the menu and the icon
+    """#708: the line always said idle. The thread's signal is queued, so the menu and the icon
     are changed on the GUI thread, and the shutdown ends the thread."""
     mocker.patch.object(ctx.worker_poller, "_fetch", return_value=RENDERING)
     threads = []
@@ -57,10 +57,10 @@ def test_a_state_from_the_thread_reaches_the_menu_and_the_icon(ctx, qtbot, qapp,
     tray = QSystemTrayIcon()
     app_phase.install(ctx, tray, WORKER_ONLY)
     app._connect_poller(ctx, tray, qapp)
-    assert texts(ctx.menu)[0] == "[Worker] Starting..." and icons_asked.call_args.args == (None, ws.STARTING)
+    assert texts(ctx.menu)[0] == "This computer: starting..." and icons_asked.call_args.args == (None, ws.STARTING)
 
     ctx.worker_poller.start()
-    qtbot.waitUntil(lambda: texts(ctx.menu)[0] == "[Worker] Rendering", timeout=10_000)
+    qtbot.waitUntil(lambda: texts(ctx.menu)[0] == "This computer: rendering", timeout=10_000)
 
     assert icons_asked.call_args.args == (None, ws.RENDERING)
     assert set(threads) == {threading.main_thread()}
@@ -76,7 +76,7 @@ def test_with_a_manager_the_icon_follows_the_manager_alone(ctx, icons_asked, man
     ctx.worker_poller._state = ws.RENDERING
     app_phase.install(ctx, QSystemTrayIcon(), BOTH)
     assert icons_asked.call_args.args == expected
-    assert "[Worker] Rendering" in texts(ctx.menu)
+    assert "This computer: rendering" in texts(ctx.menu)
 
 
 def test_restart_worker_starts_the_line_over(ctx, mocker):
@@ -84,12 +84,12 @@ def test_restart_worker_starts_the_line_over(ctx, mocker):
     app_phase.install(ctx, QSystemTrayIcon(), WORKER_ONLY)
     ctx.worker_poller._state = ws.RENDERING
     failing = mocker.patch.object(ipc, "request_restart_worker", side_effect=OSError("disk full"))
-    action(ctx.menu, "Restart Worker").trigger()
+    action(ctx.menu, "Restart worker").trigger()
     assert ctx.current_worker_state() == ws.RENDERING
     mocker.stop(failing)
-    action(ctx.menu, "Restart Worker").trigger()
-    app_phase.refresh_sections(ctx)
-    assert texts(ctx.menu)[0] == "[Worker] Starting..."
+    action(ctx.menu, "Restart worker").trigger()
+    app_phase.refresh_menu(ctx)
+    assert texts(ctx.menu)[0] == "This computer: starting..."
 
 
 def test_a_restart_of_everything_starts_the_line_over(ctx):
@@ -98,10 +98,10 @@ def test_a_restart_of_everything_starts_the_line_over(ctx):
     app_phase.install(ctx, tray, WORKER_ONLY)
     ctx.worker_poller._state = ws.RENDERING
     app_phase.install(ctx, tray, Phase("RUNNING", mode="worker", reason="something new"))
-    assert "[Worker] Rendering" in texts(ctx.menu)
+    assert "This computer: rendering" in texts(ctx.menu)
     app_phase.install(ctx, tray, Phase("STARTING", mode="worker"))
     app_phase.install(ctx, tray, WORKER_ONLY)
-    assert texts(ctx.menu)[0] == "[Worker] Starting..."
+    assert texts(ctx.menu)[0] == "This computer: starting..."
 
 
 def test_the_shutdown_does_not_wait_for_a_request_that_hangs(ctx, mocker, monkeypatch):

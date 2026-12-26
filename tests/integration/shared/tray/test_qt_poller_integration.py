@@ -10,7 +10,7 @@ pytest-django's ``live_server`` fixture (configured to serve
 :class:`QtStatePoller` pointing at the live URL, and asserts that
 ``snapshot_changed`` fires with a payload that reflects live
 database state.  Also wires the signal into a real
-:class:`ManagerSection.refresh` slot to verify the cross-thread
+:class:`RunningSection.refresh` slot to verify the cross-thread
 queued connection drives the GUI-side refresh end-to-end.
 
 Mocking is forbidden for the HTTP transport here on purpose -- the
@@ -32,7 +32,8 @@ pytest.importorskip("pytestqt", reason="pytest-qt required")
 from PySide6.QtCore import Qt, QObject  # noqa: E402
 
 from shared.tray import poller as poller_mod  # noqa: E402
-from shared.tray.menu_manager import ManagerSection  # noqa: E402
+from shared.tray.menu_running import RunningSection  # noqa: E402
+from shared.tray.phase import Phase  # noqa: E402
 from shared.tray.poller import (  # noqa: E402
     ManagerSnapshot,
     QtStatePoller,
@@ -165,36 +166,36 @@ class TestPollerAgainstLiveManager:
         assert poller._thread is not None
         assert poller._thread.is_alive()
 
-    def test_snapshot_drives_manager_section_refresh(
+    def test_snapshot_drives_the_menu_refresh(
         self,
         qtbot,
         live_server,
         poller_lifecycle,
         tmp_path,
     ):
-        """Connect ``snapshot_changed`` to ``ManagerSection.refresh``
-        with ``Qt.QueuedConnection`` and verify the section's
-        rendered header text reflects the live snapshot's state.
+        """Connect ``snapshot_changed`` to ``RunningSection.refresh``
+        with ``Qt.QueuedConnection`` and verify the menu's first
+        line reflects the live snapshot's state.
         """
         poller, _stop, quit_flag = poller_lifecycle(
             _loopback_url(live_server),
         )
 
-        section = ManagerSection(
-            data_dir=tmp_path,
-            manager_port=8080,
-            quit_requested_flag=quit_flag,
+        section = RunningSection(
+            tmp_path,
+            Phase("RUNNING", 8080, mode="manager"),
+            quit_flag,
             get_snapshot=lambda: poller.snapshot,
+            get_worker_state=lambda: "idle",
+            on_worker_restart=lambda: None,
         )
-        # Build the menu so the section's QActions exist; refresh()
-        # is a no-op until the menu has been built.
-        section.build_qmenu()
-        # Initial header reflects the default ManagerSnapshot state
+        menu = section.build_qmenu()
+        # The first line reflects the default ManagerSnapshot state
         # (``starting``) before any tick has run.
-        assert "Starting" in section.header_text()
+        assert menu.actions()[0].text() == "Sethlans is starting..."
 
         poller.snapshot_changed.connect(
-            section.refresh, type=Qt.QueuedConnection,
+            lambda _snapshot: section.refresh(), type=Qt.QueuedConnection,
         )
 
         with qtbot.waitSignal(
@@ -202,11 +203,9 @@ class TestPollerAgainstLiveManager:
         ):
             poller._tick()
         # After one successful tick the snapshot must be ``running``
-        # and the section's rendered header must reflect that.
+        # and the menu's first line must reflect that.
         assert poller.snapshot.state == "running"
-        # Drain any pending queued events so refresh runs.
-        qtbot.wait(50)
-        assert "Running" in section.header_text()
+        qtbot.waitUntil(lambda: menu.actions()[0].text() == "Sethlans is running", timeout=5000)
 
 
 @pytest.mark.urls("sethlans_manager.urls_loopback")

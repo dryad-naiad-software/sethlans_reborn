@@ -32,6 +32,8 @@ import re
 
 import pytest
 
+from .conftest import REPO_ROOT
+
 
 class TestBuildRequirementsTrayDeps:
     """requirements-build.txt must declare the tray runtime deps."""
@@ -78,6 +80,14 @@ class TestTraySpecBundlesSharedTopology:
             "tray_helper.spec must declare 'shared.topology' as a hidden "
             "import (issue #210)."
         )
+
+
+def test_the_spec_lists_the_tray_modules_there_are(tray_spec_text: str) -> None:
+    """#718: every module of ``shared/tray`` is listed, and none that is gone (PyInstaller reports a listed
+    module it cannot find as an error, and goes on)."""
+    listed = set(re.findall(r"^    'shared\.tray\.(\w+)',$", tray_spec_text, re.MULTILINE))
+    there = {path.stem for path in (REPO_ROOT / "shared" / "tray").glob("*.py")} - {"__init__"}
+    assert listed == there
 
 
 class TestTraySpecHiddenImportsDeclared:
