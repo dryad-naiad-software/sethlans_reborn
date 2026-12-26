@@ -9,7 +9,8 @@ FR-UE-8, FR-UE-9, FR-UE-10, FR-UE-13, FR-UE-25).
 effective-CVar check) -> warm-up when the marker rule asks for it (a pilot
 always warms up) -> render -> on ``Compilation cancelled.`` or a forced
 quit: drop the pair from the marker, warm up again (``warmup.2.log``) and
-re-render **once** (``render.2.log``) -> output collection. A pilot's
+re-render **once** (``render.2.log``) -> output collection. A clean render
+of the whole sequence renews the pair's age (``_covers_sequence``, #726). A pilot's
 measurement step is ``pilot_flow.collect``: the card it rendered on must be
 in the gate's GPU memory reading, by card key (``pilot.check_card``,
 FR-GU-4); it is released when a warm-up or render log lacks UE's ``Chosen``
@@ -27,7 +28,8 @@ verdict (``pilot_others``); a larger rise when the card came close to full relea
 with no verdict. ``result_peak_mb`` (set by ``job_run``) is the peak of the machine result the gate chose
 (FR-MT-G-4's summary).
 A sequence piece (``sequence_flow.RangeFlow``) and an audio job
-(``audio_flow.AudioFlow``, whose render also gets ``_render_extra``) replace four hooks.
+(``audio_flow.AudioFlow``, whose render also gets ``_render_extra``) replace four hooks;
+a piece also answers ``_covers_sequence``.
 
 Every launch goes through ``PhaseRunner.launch`` (pre-launch checks, Zen
 verification) and every command through the builders in ``command``. GPU
@@ -116,6 +118,12 @@ class UeFlow:
 
     def _check_render(self, run, prep):
         return render_check.check_render(run.outcome, run.log_path, prep.queue_jobs, self.config.log_max_bytes)
+
+    def _covers_sequence(self, prep) -> bool:
+        """The render showed every frame of the sequence, so it used all the cache entries the sequence needs (#726).
+
+        One frame, a pilot's sample and a sound render's small picture do not."""
+        return False
 
     # -- prep -----------------------------------------------------------
     def prep(self) -> queue_prep.PrepResult:
@@ -238,7 +246,10 @@ class UeFlow:
         result = FlowResult(prep=prep, render_s=self.render_s, prep_s=self.prep_s, warmup_s=self.warmup_s,
                             warmup_ran=warmed, render_time_seconds=render_check_time(check, self.render_s),
                             gate_reading=self.reading)
-        return self._collect(result, prep, run, before)
+        result = self._collect(result, prep, run, before)
+        if self._covers_sequence(prep):  # only after the output check: every frame is there
+            warmup.record_success(self.marker, self.params.map, self.params.sequence, self.cvars_sha)
+        return result
 
     def _collect(self, result: FlowResult, prep, run, before) -> FlowResult:  # one PNG, or a pilot's and its measure
         if not self.params.is_pilot:
