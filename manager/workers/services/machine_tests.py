@@ -17,7 +17,8 @@ has no current record, or whose current record is ``retest_due``: a
 covering result of the same machine and kind gives a derived record
 (``machine_coverage``, FR-MT-P-2), else the smart pilot plan (``machine_plan``,
 UP-5) gives a reference-derived record (``machine_reference``, UP-6), a
-targeted pilot, or nothing yet while the vendor's lead pair tests.  A pair that is
+targeted pilot, or nothing yet while the vendor's lead pair tests.  A pair whose next test
+streams (``streaming_retry``) always gets a pilot.  A pair that is
 testing, fits, does not fit or failed gets none (a failed pair waits for
 the admin retry).  A worker with ``MAX_OPEN_PILOTS`` QUEUED targeted
 pilots gets no more; that is logged at WARNING at most once an hour per
@@ -30,7 +31,7 @@ the project's QUEUED pilots that can no longer run are canceled
 (Job rows, ``SKIP LOCKED``) come next; then every Worker row is locked
 once per transaction in ascending pk order (``worker_locks.lock_workers``,
 before any record lock, so several keys in one transaction never lock
-workers out of order); the canceled pilots' records; :func:`create_pilot`
+workers out of order); the canceled pilots' records; ``machine_pilots.create_pilot``
 then locks the pair's current records (by pk), moves ``current`` to the
 new record and inserts the pilot job (``derive`` locks the covering
 record together with the pair's records, by pk).  The open-pilot cap is counted after
@@ -42,19 +43,18 @@ import threading
 import time
 from datetime import timedelta
 
-from django.db.models import Count, Min
+from django.db.models import Count
 from django.utils import timezone
 
-from ..constants import PILOT_NAME_PREFIX, WORKER_STALENESS_SECONDS, JobPriority, RenderDevice, UnrealKind
-from ..constants_sequence import CARD_KIND_KEY
+from ..constants import WORKER_STALENESS_SECONDS, UnrealKind
 from ..models import Job, JobStatus, UnrealMeasurement, Worker
 from ..renderers.unreal_machine import eligible_kinds, live_pilot, pair_state_case, serves_build
-from ..renderers.unreal_settings import MAP, OUTPUT_FORMAT, PRESET, SEQUENCE
 from .machine_coverage import covering_records, derive, needed_ranges
+from .machine_pilots import create_pilot
 from .machine_plan import WAIT_STEP, key_rows, needing_pairs, plan_steps, tested_pairs
 from .machine_test_cancel import cancel_ineligible_pilots, release_records
-from .row_locks import lock_own_rows
 from .sethlans_share import configured_share
+from .streaming_retry import next_test_streams
 from .unreal_pilot import locked_project
 from ..worker_states import eligible_q
 from .worker_locks import lock_workers, workers_locked
@@ -135,76 +135,12 @@ def open_pilot_counts(worker_pks):
     return dict(rows)
 
 
-def _queue_position(asset, target_hash, now):
-    """``min(now, oldest QUEUED normal job of the key)`` by ``queued_at`` (FR-PM-2 queue position, RT-11)."""
-    oldest = Job.objects.filter(
-        asset=asset, unreal_kind=UnrealKind.RENDER, status=JobStatus.QUEUED,
-        unreal_target_sha256=target_hash,
-    ).aggregate(oldest=Min('queued_at'))['oldest']
-    return min(now, oldest) if oldest is not None else now
-
-
-def _make_current(project, asset, target_hash, worker, card_kind):
-    """With every Worker row locked, lock the pair's current records by pk and clear their ``current``."""
-    if worker.pk not in lock_workers():
-        return False
-    pair = UnrealMeasurement.objects.filter(
-        asset=asset, overrides_sha256=project.unreal_overrides_sha256, target_sha256=target_hash,
-        worker=worker, card_kind=card_kind, current=True,
-    )
-    old = list(lock_own_rows(pair).order_by('pk').values_list('pk', flat=True))
-    if old:
-        UnrealMeasurement.objects.filter(pk__in=old).update(current=False)
-    return True
-
-
-def create_pilot(project, asset, target, *, worker, card_kind, reason, frame=0, remeasure=False):
-    """Insert the pair's new current record and its targeted pilot job (FR-MT-R-5).
-
-    Runs in the caller's locked transaction (``lock_project``).  The
-    record first (its pk names the job), then the job, then the record's
-    ``pilot_job``.  A sequence target's resolution, shot set, draft and
-    frames go into the pilot's ``render_settings`` (FR-SR-1), so its
-    key equals its pieces' key; ``unreal.card_kind`` names the card kind
-    it measures.  Returns ``None`` when the worker row was gone when the
-    Worker rows were locked.
-    """
-    now = timezone.now()
-    target_hash = target.sha256()
-    if not _make_current(project, asset, target_hash, worker, card_kind):
-        return None
-    record = UnrealMeasurement.objects.create(
-        project=project, asset=asset, overrides_sha256=project.unreal_overrides_sha256,
-        target_sha256=target_hash, created_at=now, engine_build=target.engine_build,
-        map=target.map, sequence=target.sequence, preset=target.preset, remeasure=remeasure,
-        worker=worker, worker_hostname=worker.hostname, card_kind=card_kind, current=True,
-        base_target_sha256=target.base_sha256(), measured_ranges=target.rendered_ranges(),
-    )
-    name = f"{PILOT_NAME_PREFIX}{record.pk}"
-    frame = target.pilot_frame(frame)
-    position = _queue_position(asset, target_hash, now)
-    pilot = Job.objects.create(
-        name=name, asset=asset, output_file_pattern=f"//sethlans_pilot/{name}.png",
-        engine_build=target.engine_build, unreal_kind=UnrealKind.PILOT, target_worker=worker,
-        render_device=RenderDevice.GPU, start_frame=frame, end_frame=frame,
-        render_settings={MAP: target.map, SEQUENCE: target.sequence, PRESET: target.preset,
-                         OUTPUT_FORMAT: 'PNG', **target.pilot_settings(), CARD_KIND_KEY: card_kind},
-        status=JobStatus.QUEUED, submitted_at=position, queued_at=position, priority=JobPriority.URGENT,
-    )
-    UnrealMeasurement.objects.filter(pk=record.pk).update(pilot_job=pilot)
-    record.pilot_job = pilot
-    logger.info(
-        "Created pilot job %s for Unreal project %s on worker %s, card kind %s (asset %s, target %s %s %s %s, "
-        "reason %s).", pilot.pk, project.pk, worker.name, card_kind, asset.pk, target.map, target.sequence,
-        target.preset, target.engine_build, reason,
-    )
-    return record
-
-
-def create_pilots(project, asset, target, pairs, *, reason, frame=0, remeasured=frozenset()):
+def create_pilots(project, asset, target, pairs, *, reason, frame=0, remeasured=frozenset(),
+                  allow_streaming=True):
     """One :func:`create_pilot` per pair, within the open-pilot cap per worker; the new records.
 
     ``remeasured`` holds the ``(worker pk, kind)`` pairs measured again by an admin (``remeasure``).
+    ``allow_streaming`` is False for an admin's ``remeasure``: every pair is then tested without streaming.
     """
     lock_workers()  # count the cap under the Worker locks
     counts = open_pilot_counts({worker.pk for worker, _kind in pairs})
@@ -214,16 +150,22 @@ def create_pilots(project, asset, target, pairs, *, reason, frame=0, remeasured=
             _warn_cap(worker, project, kind)
             continue
         record = create_pilot(project, asset, target, worker=worker, card_kind=kind, reason=reason,
-                              frame=frame, remeasure=(worker.pk, kind) in remeasured)
+                              frame=frame, remeasure=(worker.pk, kind) in remeasured, allow_streaming=allow_streaming)
         if record is not None:
             counts[worker.pk] = counts.get(worker.pk, 0) + 1
             records.append(record)
     return records
 
 
-def _uncovered(asset, overrides, target, needing, key):
-    """UP-5 step 1: the pairs a covering result of the same machine does not serve (FR-MT-P-2), after deriving the others."""
-    covering = covering_records(asset, overrides, target, needed_ranges(target), needing)
+def _uncovered(target, needing, key, rows):
+    """UP-5 step 1: the pairs a covering result of the same machine does not serve (FR-MT-P-2), after deriving the others.
+
+    A pair whose next test streams is never served by a covering result (#732).  ``rows`` are the key's current records.
+    """
+    project, asset, _target = key
+    streaming = {(row['worker_id'], row['card_kind']) for row in rows if next_test_streams(row)}
+    coverable = [(worker, kind) for worker, kind in needing if (worker.pk, kind) not in streaming]
+    covering = covering_records(asset, project.unreal_overrides_sha256, target, needed_ranges(target), coverable)
     uncovered = []
     for pair in needing:
         record = covering.get((pair[0].pk, pair[1]))
@@ -250,7 +192,7 @@ def ensure_machine_tests(project, asset, target, *, reason, frame=0, workers=Non
     overrides, key = locked.unreal_overrides_sha256, (locked, asset, target)
     all_pairs = eligible_pairs(target.engine_build, within=within)
     rows = key_rows(asset, overrides, target.sha256())
-    uncovered, derived = _uncovered(asset, overrides, target, needing_pairs(all_pairs, workers, rows), key)
+    uncovered, derived = _uncovered(target, needing_pairs(all_pairs, workers, rows), key, rows)
     if derived:
         rows = key_rows(asset, overrides, target.sha256())
     tested, _derived = tested_pairs(key, rows, all_pairs, uncovered)

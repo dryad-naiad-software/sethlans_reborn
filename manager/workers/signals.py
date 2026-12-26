@@ -22,6 +22,7 @@ from .models import (
     UnrealMeasurement,
     Worker,
 )
+from .constants import UnrealKind
 from .constants_worker import TAKEN_BACK_REMOVED
 from .manifest_generator import update_project_manifest
 from .parent_dispatch import (
@@ -29,6 +30,7 @@ from .parent_dispatch import (
     dispatch_tiled_animation,
 )
 from .services.row_locks import lock_own_rows
+from .services.streaming_retry import warn_failed_second_tests
 from .signal_helpers import _skip_thumbnails
 
 logger = logging.getLogger(__name__)
@@ -94,6 +96,14 @@ def handle_job_completion(sender, instance, **kwargs):
 
     # --- Thumbnail Generation for Standard (non-frame, non-tiled) Jobs ---
     _maybe_generate_job_thumbnail(instance, generate_thumbnail)
+
+
+@receiver(post_save, sender=Job)
+def log_failed_second_test(sender, instance, update_fields=None, **kwargs):
+    """#732: a pilot saved ERROR or CANCELED may be a second memory test that ended without a verdict (log only)."""
+    if (instance.unreal_kind == UnrealKind.PILOT and instance.status in (JobStatus.ERROR, JobStatus.CANCELED)
+            and (update_fields is None or 'status' in update_fields)):
+        warn_failed_second_tests(pilot_job=instance)
 
 
 def _maybe_generate_job_thumbnail(instance, generate_thumbnail):

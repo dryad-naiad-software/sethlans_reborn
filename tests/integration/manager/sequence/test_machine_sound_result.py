@@ -80,7 +80,7 @@ class TestSoundJobCarriesThePieceResult:
         piece = fits_record(asset, submission.piece_target_sha256, worker, peak_mb=9100, ram=RAM,
                             shared_peak_mb=128, driver_version='32.0.16.1692')
         expected = [{'measurement_id': piece.pk, 'card_kind': KIND, 'peak_mb': 9100, 'ram': RAM,
-                     'shared_peak_mb': 128, 'driver_version': '32.0.16.1692'}]
+                     'shared_peak_mb': 128, 'driver_version': '32.0.16.1692', 'streaming_forced': False}]
         assert {job.pk for job in jobs} <= set(poll_ids(client))
         assert _results(client, jobs[0]) == expected
         resp = claim(client, jobs[0], worker)

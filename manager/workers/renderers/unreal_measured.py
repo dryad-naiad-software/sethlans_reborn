@@ -20,19 +20,21 @@ farm-wide state, one ``Case`` over its current records (:func:`key_state_case`):
 reference is valid, UP-7), else **pending** while some pair's
 pilot is QUEUED or RENDERING, else **failed** when some pair's test
 failed (pilot ERROR, CANCELED, DONE without a result, or deleted), else
-**does_not_fit** when some pair does not fit, else **none**.  Blender rows
+**does_not_fit** when some pair does not fit (also after a second test with texture
+streaming on that failed, #732), else **none**.  Blender rows
 (empty target hash) evaluate to ``NULL``: no record has an empty hash.
 The routing note judges the online machines' own pairs instead
 (``services/machine_rows.py``, FR-MT-U-2).
 """
 
-from django.db.models import Case, Exists, F, OuterRef, Subquery, TextField, Value, When
+from django.db.models import Case, Exists, F, OuterRef, Q, Subquery, TextField, Value, When
 
 from ..constants import UnrealKind
 from ..models import Job, JobStatus, UnrealMeasurement
 from ..services.machine_reference import valid_q
 from .unreal_machine import (
     DOES_NOT_FIT, FITS, RETEST_DUE, TESTING, current_records, eligible_kinds, measures_card, pair_state_case,
+    second_test_ended_q,
 )
 
 MEASURED, PENDING, FAILED, NONE = 'measured', 'pending', 'failed', 'none'
@@ -55,7 +57,7 @@ SUPERSEDED_MESSAGE = "Pilot is no longer needed: its target was measured by a la
 NOT_AVAILABLE_MESSAGE = "Job is not available for claiming."
 NOT_TESTED_MESSAGE = "This machine has not tested this render yet."
 DOES_NOT_FIT_MESSAGE = "This render does not fit this machine's graphics cards."
-RETEST_MESSAGE = "This machine's memory test is being re-done after a driver change."
+RETEST_MESSAGE = "This machine's memory test is being done again."
 MAX_REASON = 200
 
 
@@ -98,8 +100,9 @@ def key_aliases(refs, prefix):
     return {
         f'{prefix}fits': Exists(records.filter(valid_q(), verdict=FITS, stale_reason='')),
         f'{prefix}testing': Exists(untested.filter(pilot_job__status__in=_ACTIVE)),
-        f'{prefix}failed': Exists(untested.filter(stale_reason='').exclude(pilot_job__status__in=_ACTIVE)),
-        f'{prefix}too_big': Exists(records.filter(verdict=DOES_NOT_FIT, stale_reason='')),
+        f'{prefix}failed': Exists(untested.filter(stale_reason='').exclude(
+            pilot_job__status__in=_ACTIVE).exclude(second_test_ended_q())),
+        f'{prefix}too_big': Exists(records.filter(Q(verdict=DOES_NOT_FIT, stale_reason='') | second_test_ended_q())),
     }
 
 
@@ -116,8 +119,9 @@ def key_state_case(prefix, blender=None):
 
 
 def key_reason(refs):
-    """The failure reason of the key's latest current record without a verdict."""
-    records = _latest(current_records(*refs).filter(verdict='', stale_reason='')).annotate(_reason=record_reason())
+    """The failure reason of the key's latest current record without a verdict (a failed second test has none, #732)."""
+    records = _latest(current_records(*refs).filter(verdict='', stale_reason='').exclude(
+        second_test_ended_q())).annotate(_reason=record_reason())
     return Subquery(records.values('_reason')[:1])
 
 

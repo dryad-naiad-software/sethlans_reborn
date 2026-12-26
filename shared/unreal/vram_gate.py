@@ -31,6 +31,8 @@ VRAM_BUDGET_FRACTION = 0.93
 # uses 2.5 GB or more (S1), so less means the measurement missed the render.
 MIN_PLAUSIBLE_PEAK_MB = 1024
 MAX_PEAK_MB = 1_048_576
+# Kept free by a memory test with texture streaming on (#732): textures can still grow after the short test.
+STREAMING_RESERVE_MB = 512
 
 
 def usable_mb(total_mb: int, used_mb: int) -> int:

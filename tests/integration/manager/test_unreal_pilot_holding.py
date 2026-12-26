@@ -79,7 +79,7 @@ class TestHolding:
         assert _names(resp) == [job.name]
         assert resp.data[0]['unreal_machine_results'] == [{
             'measurement_id': record.pk, 'card_kind': KIND, 'peak_mb': 8102, 'ram': None,
-            'shared_peak_mb': None, 'driver_version': None,
+            'shared_peak_mb': None, 'driver_version': None, 'streaming_forced': False,
         }]
         detail = admin_client.get(f'{JOBS}{job.pk}/').data
         assert (detail['unreal_machine_results'], detail['routing_note']) == (None, None)

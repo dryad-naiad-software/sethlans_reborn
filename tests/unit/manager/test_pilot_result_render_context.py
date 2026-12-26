@@ -29,7 +29,7 @@ def _body(**overrides):
         'overrides_sha256': SHA, 'summary': '', 'game_overrides': 'preset', 'texture_streaming': 'off',
         'ram': None, 'ram_process_commit_peak_mb': None, 'shared_machine': False,
         'card_kind': '10de:2b85:00a1', 'driver_version': None, 'verdict': 'fits', 'shared_peak_mb': None,
-        'lower_bound_mb': None,
+        'lower_bound_mb': None, 'streaming_possible': False, 'streaming_reserve_mb': 0,
     }
     body.update(overrides)
     return body

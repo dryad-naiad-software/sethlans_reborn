@@ -164,16 +164,28 @@ def fits_exists(refs, worker, kinds):
 PAIR_STATES = (FITS, DOES_NOT_FIT, TESTING, FAILED, RETEST_DUE, NOT_TRIED)
 
 
+def second_test_ended_q(prefix=''):
+    """A second memory test (texture streaming on, #732) that ended without a verdict.
+
+    Its pair does not fit: the first test's result counts, whatever ended the second one (a failure, a
+    cancel, a deleted job).  Nothing is stored for it, so every reader of the raw verdict uses this condition.
+    """
+    return Q(**{f'{prefix}streaming_forced': True, f'{prefix}verdict': '', f'{prefix}stale_reason': ''}) & ~Q(
+        **{f'{prefix}pilot_job__status__in': _ACTIVE})
+
+
 def pair_state_case(prefix=''):
     """The pair state of a current record (or one reached through ``prefix``).
 
-    A reference-derived record whose reference is no longer valid (UP-7) is ``retest_due``.
+    A reference-derived record whose reference is no longer valid (UP-7) is ``retest_due``.  A second
+    test that ended without a verdict is ``does_not_fit`` (:func:`second_test_ended_q`).
     """
     return Case(
         When(~Q(**{f'{prefix}stale_reason': ''}) | ~valid_q(prefix), then=Value(RETEST_DUE)),
         When(**{f'{prefix}verdict': FITS}, then=Value(FITS)),
         When(**{f'{prefix}verdict': DOES_NOT_FIT}, then=Value(DOES_NOT_FIT)),
         When(**{f'{prefix}pilot_job__status__in': _ACTIVE}, then=Value(TESTING)),
+        When(second_test_ended_q(prefix), then=Value(DOES_NOT_FIT)),
         default=Value(FAILED), output_field=TextField(),
     )
 

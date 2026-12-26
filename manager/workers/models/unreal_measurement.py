@@ -45,10 +45,13 @@ class MeasurementVerdict(models.TextChoices):
 # The one home of these values (UP-12); everything else imports them.
 SOURCE_REFERENCE = 'reference'
 STALE_DRIVER_CHANGED, STALE_NO_SPILL_CHECK, STALE_JOB_FAILED = 'driver_changed', 'no_spill_check', 'job_failed'
+# The first test does not fit: the pair is tested once more, with texture streaming on (#732).
+STALE_TRY_STREAMING = 'try_streaming'
 VERDICT_SOURCE_CHOICES = (('', ''), ('pilot', 'pilot'), ('spill', 'spill'), ('job_peak', 'job_peak'),
                           ('covered', 'covered'), (SOURCE_REFERENCE, SOURCE_REFERENCE))
 STALE_REASON_CHOICES = (('', ''), (STALE_DRIVER_CHANGED, STALE_DRIVER_CHANGED),
-                        (STALE_NO_SPILL_CHECK, STALE_NO_SPILL_CHECK), (STALE_JOB_FAILED, STALE_JOB_FAILED))
+                        (STALE_NO_SPILL_CHECK, STALE_NO_SPILL_CHECK), (STALE_JOB_FAILED, STALE_JOB_FAILED),
+                        (STALE_TRY_STREAMING, STALE_TRY_STREAMING))
 
 
 class UnrealMeasurement(models.Model):
@@ -133,6 +136,11 @@ class UnrealMeasurement(models.Model):
     shared_peak_mb = models.IntegerField(null=True, blank=True)
     job_peak_max_mb = models.IntegerField(null=True, blank=True)
     lower_bound_mb = models.IntegerField(null=True, blank=True)
+    # The pair's second test, asked to render with texture streaming on (#732); what it really ran with
+    # is ``texture_streaming``.  Set when the record is made, never changed.
+    streaming_forced = models.BooleanField(default=False)
+    # The reserve the worker added to a second test's peak, part of ``peak_mb`` (0: none).
+    streaming_reserve_mb = models.IntegerField(default=0)
 
     def __str__(self):
         return f"UnrealMeasurement {self.pk} (asset {self.asset_id})"
