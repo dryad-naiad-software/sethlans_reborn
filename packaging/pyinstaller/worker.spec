@@ -70,33 +70,11 @@ hiddenimports += ['waitress']
 # Explicit hidden imports for hardware detection and networking
 hiddenimports += [
     'psutil',
-    'pystray',
     'requests',
     'requests.adapters',
     'urllib3',
     'tqdm',
 ]
-
-# Platform-specific notification/tray libraries
-if sys.platform == 'win32':
-    hiddenimports += [
-        'pystray._win32',
-        'PIL',
-    ]
-elif sys.platform == 'darwin':
-    hiddenimports += [
-        'pystray._darwin',
-        'PIL',
-        'AppKit',
-        'Foundation',
-    ]
-else:
-    hiddenimports += [
-        'pystray._xorg',
-        'pystray._appindicator',
-        'PIL',
-        'gi',
-    ]
 
 # --- Data files ---
 datas = []

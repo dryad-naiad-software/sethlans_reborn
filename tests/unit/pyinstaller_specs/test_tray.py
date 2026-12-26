@@ -28,11 +28,12 @@ Locks in the fixes for:
 
 from __future__ import annotations
 
+import ast
 import re
 
 import pytest
 
-from .conftest import REPO_ROOT
+from .conftest import ALL_SPECS, REPO_ROOT
 
 
 class TestBuildRequirementsTrayDeps:
@@ -165,3 +166,11 @@ class TestTraySpecQtiffExclusion:
             "qtiff filter must run BEFORE PYZ() and COLLECT() — those "
             "stages consume a.binaries; filtering after them is too late."
         )
+
+
+@pytest.mark.parametrize("name", sorted(ALL_SPECS))
+def test_no_spec_asks_for_the_old_tray_library(name: str) -> None:
+    """#738: pystray is not installed any more, so a spec naming it only makes the build print an error."""
+    nodes = ast.walk(ast.parse(ALL_SPECS[name].read_text(encoding="utf-8")))
+    assert [node.value for node in nodes if isinstance(node, ast.Constant) and isinstance(node.value, str)
+            and node.value.partition(".")[0] == "pystray"] == []

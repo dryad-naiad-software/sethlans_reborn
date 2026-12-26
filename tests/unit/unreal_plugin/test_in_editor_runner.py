@@ -11,6 +11,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from sethlans_worker_agent.unreal_executor import farm_defaults
 
 from tools.unreal_plugin_builder.errors import BuildRefused
 
@@ -121,11 +122,13 @@ def test_the_log_check_finds_only_a_plugin_line(editor):
 
 def test_the_editor_runs_load_the_plugin_and_use_no_gpu(editor, tmp_path):
     """UP-PL-3, UP-MW-1: the runs are ``-nullrhi``, never ``-DisablePlugins`` (the plugin must be there to be tested),
-    with private Zen and the isolation flag; the ``-game`` run queues its script as an ``-ExecCmds`` ``py`` command."""
+    with private Zen and the isolation flag; the ``-game`` run queues its script as an ``-ExecCmds`` ``py`` command.
+    #739: both command lines carry the crash report switch exactly once."""
     s = SimpleNamespace(root=str(tmp_path / "UE"), platform="Win64", uproject=tmp_path / "p" / "P.uproject",
                         cache_dir=tmp_path / "cache")
     for argv in (editor.editor_runs.commandlet_argv(s, "S.py", "e.log", 8701),
                  editor.editor_runs.game_argv(s, "S.py", "e.log", 8701)):
+        assert [argv.count(flag) for flag in farm_defaults.CRASH_REPORT_FLAGS] == [1]
         assert "-nullrhi" in argv and "-notraceserver" in argv and "-RenderOffscreen" not in argv
         assert not any(a.lower().startswith("-disableplugins") for a in argv)
         assert sum(a.startswith("-ZenDataPath=") for a in argv) == 1 and any(":DesiredPort=8701" in a for a in argv)
