@@ -93,8 +93,9 @@ class MoviePipelineOutputSetting(_Strict, _Setting):
                 'handle_frame_count': 0, 'output_frame_step': 1}
 
 
-class MoviePipelineAntiAliasingSetting(_Setting):
-    pass
+class MoviePipelineAntiAliasingSetting(_Strict, _Setting):
+    """``MoviePipelineAntiAliasingSetting.h``: the class defaults of the properties the scripts use."""
+    DEFAULTS = {'spatial_sample_count': 1, 'temporal_sample_count': 1, 'use_camera_cut_for_warm_up': False}
 
 
 class MoviePipelineOutputBase(_Setting):

@@ -137,6 +137,7 @@ class TestLegacy:
         assert (out['handle_frame_count'], out['frame_number_offset'], out['output_frame_step']) == (0, 0, 1)
         aa, = [s for s in settings if isinstance(s, ue.MoviePipelineAntiAliasingSetting)]
         assert aa.is_enabled() and aa.props['temporal_sample_count'] == 2  # added with the class defaults
+        assert aa.props['use_camera_cut_for_warm_up'] is False  # #731
         assert not [s for s in preset.settings if isinstance(s, ue.MoviePipelineWaveOutput)]
 
     def test_an_existing_wave_output_and_anti_aliasing_setting_are_reused(self, tmp_path, monkeypatch):
@@ -149,6 +150,22 @@ class TestLegacy:
         assert wave_dup.is_enabled() and wave_dup.props['file_name_format_override'] == ''
         assert (aa_dup.props['temporal_sample_count'], aa_dup.props['spatial_sample_count']) == (2, 4)
         assert len(settings) == 5
+
+    @pytest.mark.parametrize('disabled,used', [((False,), 0), ((True,), 0), ((True, False), 1)],
+                             ids=['enabled', 'disabled-only', 'disabled-before-the-enabled-one'])
+    def test_the_sound_copy_does_not_warm_up_on_the_camera_cut(self, tmp_path, monkeypatch, disabled, used):
+        """#731: with it on, the sound runs ahead at every cut. Off on the setting the copy renders with (a disabled
+        only one is enabled for the temporal samples); the rest of it and the artist's preset stay as they are."""
+        preset = legacy(*[ue.MoviePipelineAntiAliasingSetting(disabled=d, temporal_sample_count=8, spatial_sample_count=4,
+                                                              use_camera_cut_for_warm_up=True) for d in disabled])
+        result, error, world = run(tmp_path, monkeypatch, preset)
+        assert error is None and result['ok'] is True, result
+        original = [s for s in preset.settings if isinstance(s, ue.MoviePipelineAntiAliasingSetting)]
+        dup = [s for s in world['assets'][DUP].settings if isinstance(s, ue.MoviePipelineAntiAliasingSetting)]
+        assert len(dup) == len(original) and dup[used].is_enabled()
+        assert dup[used].props == {**original[used].props, 'temporal_sample_count': 2, 'use_camera_cut_for_warm_up': False}
+        assert all(s.props['use_camera_cut_for_warm_up'] is True for s in original)
+        assert [not s.is_enabled() for s in original] == list(disabled) and preset not in world['saved']
 
 
 class TestModule:

@@ -28,9 +28,16 @@ the sound export reads them before the render and cannot see that value.
 4. **Temporal samples 2** (1 drifts about a frame per shot): legacy on the
    enabled anti-aliasing setting (added with the class defaults when
    missing); graph on every enabled sampling-method node (none fails).
+5. **Camera cut warm-up off** (#731), on the same legacy setting: it plays
+   the camera cut's frames before the shot without recording them, and a
+   sound that goes on over the cut resumes where that left it, ahead of the
+   picture, further at every cut. Off, the sequence waits at the shot's
+   first frame during warm-up. A graph mixes no sound during warm-up, so it
+   does not drift.
 
-Everything else stays as the preset has it: engine warm-up, motion-blur
-emulation, spatial samples. Property names are U-4's to confirm on 5.8.4.
+Everything else stays as the preset has it: engine and render warm-up
+counts, a graph's motion-blur emulation, spatial samples. Property names are
+U-4's to confirm on 5.8.4.
 """
 import unreal
 
@@ -97,6 +104,8 @@ def _legacy(dup, edits):
         aa = dup.find_or_add_setting_by_class(unreal.MoviePipelineAntiAliasingSetting, True)
         aa.set_is_enabled(True)
     aa.set_editor_property("temporal_sample_count", TEMPORAL)
+    edits.prop(aa, "use_camera_cut_for_warm_up")  # a missing one fails here, by name
+    aa.set_editor_property("use_camera_cut_for_warm_up", False)  # #731: else the sound runs ahead at every cut
 
 
 def _refuse_sound_cvars(dup, kind, warnings, edits):
