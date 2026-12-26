@@ -10,7 +10,7 @@ rebuild all use it, so a check and the rebuild it requests agree.
 
 ``from_detection(fresh, os_cards, profile)`` turns a fresh detection into the
 list a check uses. A detection that ran with another installed Blender
-because the remembered one is gone (``drift.fallback_detection_executable``)
+because the remembered one is gone or keeps failing (``drift.fallback_detection_executable``)
 and that does not offer a card of the profile is not trusted: another
 version can name or group devices differently, so this is not read as
 ``blender_lost``. The known list is kept and one WARNING per card says so.
@@ -19,9 +19,10 @@ State is read and written by the agent-loop thread only.
 """
 import logging
 
-from sethlans_worker_agent.capacity.drift import fallback_detection_executable, installed_version_of
+from sethlans_worker_agent.capacity.drift import fallback_detection_executable
 from sethlans_worker_agent.cards import inventory, startup_log
 from sethlans_worker_agent.cards.os_probe import log_once
+from sethlans_worker_agent.tool_manager import installed_version_of
 
 logger = logging.getLogger(__name__)
 

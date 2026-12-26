@@ -30,7 +30,7 @@ from sethlans_worker_agent import hardware_detection  # noqa: E402
 from sethlans_worker_agent.capacity import (  # noqa: E402
     CapacityProfile, WorkerCapacity, card_check, drift as drift_module, rebuild,
 )
-from sethlans_worker_agent.tool_manager import tool_manager_instance  # noqa: E402
+from sethlans_worker_agent.tool_manager import installed_version_of, tool_manager_instance  # noqa: E402
 from tests.unit.worker._card_check_env import CardEnv  # noqa: E402
 from tests.unit.worker.executors._fakes import fake_cards  # noqa: E402
 from shared.blender_sources import PLATFORM_EXTENSIONS  # noqa: E402
@@ -53,7 +53,8 @@ def installed(mocker, tmp_path):
 
     mocker.patch.object(tool_manager_instance, 'scan_for_local_blenders',
                         side_effect=lambda: [{'version': v, 'platform': 'windows-x64'} for v in paths])
-    mocker.patch.object(tool_manager_instance, 'get_blender_executable_path', side_effect=paths.get)
+    mocker.patch.object(tool_manager_instance, 'get_blender_executable_path',  # as the real one: existing files only
+                        side_effect=lambda v: paths[v] if paths.get(v) and os.path.isfile(paths[v]) else None)
     add.paths = paths
     return add
 
@@ -97,7 +98,7 @@ _EXE_IN_FOLDER = {'windows': 'blender.exe', 'linux': 'blender', 'macos': 'Blende
 def test_installed_version_of_managed_paths(suffix):
     exe = os.path.join('managed_tools', 'blender', f'blender-4.5.16-{suffix}',
                        *_EXE_IN_FOLDER[suffix.split('-')[0]].split('/'))
-    assert drift_module.installed_version_of(exe) == '4.5.16'
+    assert installed_version_of(exe) == '4.5.16'
 
 
 @pytest.mark.parametrize('path', [
@@ -106,7 +107,7 @@ def test_installed_version_of_managed_paths(suffix):
     os.path.join('tools', 'blender-latest', 'blender'),
 ], ids=['none', 'empty', 'system-blender', 'installer-blender', 'no-version'])
 def test_installed_version_of_other_paths(path):
-    assert drift_module.installed_version_of(path) is None
+    assert installed_version_of(path) is None
 
 
 @pytest.fixture
@@ -173,7 +174,7 @@ def test_series_preference_follows_the_adopted_blender(installed, gone, mocker, 
     """4.2.3 gone: 5.0.1 (newest) is adopted; later 5.0.2 is preferred to 5.1.0 and 4.2.9."""
     machine = CardEnv(monkeypatch, count=1)
     monkeypatch.setattr(card_check, 'detect_physical_gpus_now', drift_module.detect_physical_gpus_now)
-    run = mocker.patch('sethlans_worker_agent.capacity.drift.blender_process.run',
+    run = mocker.patch('sethlans_worker_agent.gpu_probe.blender_process.run',
                        return_value=mocker.MagicMock(stdout=json.dumps(machine.blender_records()) + '\n'))
     mocker.patch.object(agent_module, '_shutdown_event', threading.Event())
     cap = WorkerCapacity(CapacityProfile(gpu_slot_count=1, cpu_slot_count=1, cpu_thread_ceiling=15,
@@ -185,7 +186,7 @@ def test_series_preference_follows_the_adopted_blender(installed, gone, mocker, 
     assert cap.assert_gpu_list_unchanged() is None
 
     assert hardware_detection._gpu_details_blender_exe == first
-    assert drift_module.installed_version_of(hardware_detection._gpu_details_blender_exe) == '5.0.1'
+    assert installed_version_of(hardware_detection._gpu_details_blender_exe) == '5.0.1'
 
     os.remove(first)  # the version sync replaces 5.0.1 with 5.0.2
     del installed.paths['5.0.1']

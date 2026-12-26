@@ -55,6 +55,25 @@ class TestReferenceCount:
         assert tm.is_version_in_use('4.1.1') is False
 
 
+# --- Usable installs, for GPU detection ---
+
+def test_usable_blenders_newest_first_by_number(tm, mocker):
+    """#255: one choice whatever the folder order; installs that cannot run here are left out."""
+    mocker.patch.object(tm, '_get_platform_identifier', return_value='linux-x64')
+    mocker.patch('sethlans_worker_agent.platform_utils.platform.system', return_value='Linux')
+    for name in ('5.9.1-linux-x64', '4.5.9-linux-x64', '5.10.0-linux-x64', '4.5.16-linux-x64',
+                 '6.0.0-linux-arm64', '6.1.0-linux-x64'):
+        folder = tm.blender_dir / f'blender-{name}'
+        folder.mkdir()
+        if not name.startswith('6.1'):  # its executable is missing
+            (folder / 'blender').write_text('')
+    tm._downloading_versions.add('4.5.9')
+
+    assert [version for version, _exe in tm.usable_blenders()] == ['5.10.0', '5.9.1', '4.5.16']
+    assert tm.usable_blenders(series_first='4.5.3')[0] == (
+        '4.5.16', str(tm.blender_dir / 'blender-4.5.16-linux-x64' / 'blender'))
+
+
 # --- Scan Cache ---
 
 class TestScanCache:
