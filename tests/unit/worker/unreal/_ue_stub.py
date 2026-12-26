@@ -7,8 +7,8 @@ UE scripts (``ue_scripts/``) outside Unreal: Movie Render Graph presets,
 level sequences with camera-cut and shot tracks, the asset library and the
 queue. ``make_unreal(world)`` returns the module; ``world`` holds the assets
 and records what the script did. The legacy preset and the base pieces live
-in ``_ue_stub_mrq``, the render passes in ``_ue_stub_passes``; both are
-re-exported here.
+in ``_ue_stub_mrq``, the render passes in ``_ue_stub_passes``, the graph and
+its wiring in ``_ue_stub_graph``; all are re-exported here.
 """
 import copy
 import os
@@ -21,6 +21,8 @@ from tests.unit.worker.unreal._ue_stub_mrq import (  # noqa: F401 - re-exported 
     MoviePipelineImageSequenceOutput_PNG, MoviePipelineOutputBase, MoviePipelineOutputSetting,
     MoviePipelinePrimaryConfig, MoviePipelineRenderPass, MoviePipelineTextureStreamingMethod, Struct, _Props, _Strict,
     size)
+from tests.unit.worker.unreal._ue_stub_graph import (  # noqa: F401 - re-exported for the tests
+    GRAPH_CLASSES, UNCONNECTED, MovieGraphBranchNode, MovieGraphConfig, MovieGraphSelectNode)
 from tests.unit.worker.unreal._ue_stub_passes import (  # noqa: F401 - re-exported for the tests
     PASS_CLASSES, MovieGraphDeferredRenderPassNode, MovieGraphImagePassBaseNode, MovieGraphPathTracerRenderPassNode,
     MovieGraphRenderPassNode)
@@ -80,23 +82,6 @@ class MovieGraphRenderLayerNode(MovieGraphNode):
 
 class MovieGraphCameraSettingNode(_Strict, MovieGraphNode):
     DEFAULTS = {'override_shutter_timing': False, 'shutter_timing': 'FRAME_CENTER'}  # 5.8.4: no shutter angle
-
-
-class MovieGraphConfig:
-    def __init__(self, branches, subgraphs=()):
-        self.branches, self.subgraphs = branches, list(subgraphs)
-
-    def get_branch_names(self):
-        return list(self.branches)
-
-    def get_nodes_for_branch(self, cls, branch, recursive):
-        return [node for node in self.branches[branch] if isinstance(node, cls)]
-
-    def get_all_contained_subgraphs(self):
-        return self.subgraphs
-
-    def get_class(self):
-        return types.SimpleNamespace(get_name=lambda: 'MovieGraphConfig')
 
 
 class TimeWarp:
@@ -208,10 +193,10 @@ def make_unreal(world):
     module = types.ModuleType('unreal')
     for cls in (FrameRate, MovieGraphNode, MovieGraphGlobalOutputSettingNode, MovieGraphGlobalGameOverridesNode,
                 MovieGraphFileOutputNode, MovieGraphImageSequenceOutputNode_PNG, MovieGraphRenderLayerNode,
-                MovieGraphConfig, MovieSceneCameraCutTrack, MovieSceneCinematicShotTrack,
-                MovieSceneSubTrack, MovieGraphSubgraphNode, MovieGraphImageSequenceOutputNode_EXR,
+                MovieSceneCameraCutTrack, MovieSceneCinematicShotTrack, MovieSceneSubTrack, MovieGraphSubgraphNode,
+                MovieGraphImageSequenceOutputNode_EXR,
                 MovieGraphAudioOutputNode, MovieGraphSamplingMethodNode,
-                MovieGraphCameraSettingNode) + PASS_CLASSES + LEGACY_CLASSES + SEQ_LEGACY_CLASSES:
+                MovieGraphCameraSettingNode) + GRAPH_CLASSES + PASS_CLASSES + LEGACY_CLASSES + SEQ_LEGACY_CLASSES:
         setattr(module, cls.__name__, cls)
     _ue_stub_seq.install(module)
     _ue_stub_audio.install(module, world)

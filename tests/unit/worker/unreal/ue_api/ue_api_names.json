@@ -146,6 +146,14 @@
      "plugin"
     ]
    },
+   "MovieGraphBranchNode": {
+    "source": "UMovieGraphBranchNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphBranchNode.h:16",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphBranchNode",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
    "MovieGraphCameraSettingNode": {
     "source": "UMovieGraphCameraSettingNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphCameraNode.h:12",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphCameraSettingNode",
@@ -278,6 +286,14 @@
    "MovieGraphSamplingMethodNode": {
     "source": "UMovieGraphSamplingMethodNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphSamplingMethodNode.h:12",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphSamplingMethodNode",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "MovieGraphSelectNode": {
+    "source": "UMovieGraphSelectNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphSelectNode.h:12",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphSelectNode",
     "used_by": [
      "scripts",
      "stubs"
