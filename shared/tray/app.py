@@ -56,7 +56,7 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 from shared.loopback_port import internal_port
 from shared.settings_file import get_settings_dir, settings_path
 from shared import launcher_watch
-from shared.tray import app_phase, clipboard, notifications, worker_state
+from shared.tray import app_phase, clipboard, mac_accessory, notifications, worker_state
 from shared.tray import launcher_state as ls
 from shared.tray.menu_section import Section
 from shared.tray.notifications import NotificationEvent
@@ -174,7 +174,9 @@ def main() -> None:
     logger.debug("Tray starting; pid=%d", os.getpid())
     launcher_watch.init()
 
+    mac_accessory.before_qapplication()
     app = QApplication(sys.argv)
+    mac_accessory.after_qapplication(app.platformName())  # before any icon, menu or dialog (#368)
     # Brand Qt so taskbar/Alt+Tab read "Sethlans" (issue #106).
     app.setApplicationName("Sethlans")
     app.setApplicationDisplayName("Sethlans")
