@@ -13,7 +13,7 @@ The components are ``manager``, ``front_door`` (the manager's Caddy) and
   :class:`Target` it takes once the process is gone;
 * ``PENDING``: a start is due at ``due``;
 * ``PAUSED``: the restart limit was reached (it kept stopping, or never came up);
-* ``STOPPED``: stopped by request (Quit Manager, a worker that exited 0);
+* ``STOPPED``: stopped by request (a worker that exited 0) or with the rest of the mode;
 * ``NOT_RESTARTABLE``: a restart cannot help (``reason`` says why).
 
 This module holds states and times only. The processes stay in
@@ -208,15 +208,6 @@ class Components:
     def manager_side_working(self) -> bool:
         """The manager and its front door count as one (FR-CR-7)."""
         return self.working(rp.MANAGER) and self.working(rp.FRONT_DOOR)
-
-    def worker_remains(self) -> bool:
-        """The worker is, or is on its way to being, running (Quit Manager's rule, FR-CR-8)."""
-        item = self._items.get(rp.WORKER)
-        if item is None:
-            return False
-        if item.state == STOPPING:
-            return item.then is not None and item.then.state == PENDING
-        return item.state in (ALIVE, STARTING, PENDING)
 
     def machine_working(self) -> bool:
         return self.manager_side_working() or self.working(rp.WORKER)

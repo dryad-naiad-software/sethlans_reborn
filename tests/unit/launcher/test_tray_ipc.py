@@ -55,7 +55,7 @@ class TestGenerateSecret:
 class TestSweepStaleMarkers:
 
     def test_deletes_existing_markers(self, tmp_path):
-        """FR-20e; FR-RS-1, FR-CR-8, FR-AL-6: the reset, Restart Worker and Start at login markers are swept too."""
+        """FR-20e; FR-RS-1, FR-CR-8, FR-AL-6: the reset, Restart worker and Start at login markers are swept too."""
         names = (MARKER_QUIT, MARKER_RESTART, MARKER_RESET, MARKER_RESTART_WORKER, MARKER_LOGIN_START)
         for name in names:
             (tmp_path / name).write_text("x", encoding="utf-8")
@@ -135,11 +135,12 @@ def _iso(seconds_from_now: float) -> str:
     pytest.param(MARKER_RESTART, {"target": "manager", "action": "reset"}, False, id="reset-payload-as-restart"),
     pytest.param(MARKER_QUIT, {"target": "all", "action": None}, False, id="no-action"),
     pytest.param(MARKER_RESET, {"target": "manager"}, False, id="reset-target-is-all-only"),
+    pytest.param(MARKER_QUIT, {"target": "manager"}, False, id="quit-target-is-all-only"),
     pytest.param(MARKER_RESET, {"target": "all", "requested_at": 60}, False, id="reset-from-the-future"),
     pytest.param(MARKER_RESET, {"target": "all", "requested_at": -60}, False, id="reset-stale"),
 ])
 def test_marker_action_target_and_reset_freshness(tmp_path, name, fields, accepted):
-    """FR-RS-1: a marker's ``action`` must match its file
+    """FR-RS-1, #719 (no quit of the manager alone): a marker's ``action`` must match its file
     name, each action has its own targets, and a reset must be within 30 s of now."""
     path = tmp_path / name
     if "requested_at" in fields:  # seconds from now, taken when the test runs
@@ -158,7 +159,7 @@ def test_reset_without_a_time_is_refused(tmp_path):
 
 
 @pytest.mark.parametrize("write, name, target", [
-    pytest.param(lambda d: tray_writer.request_quit(d, "all"), MARKER_QUIT, "all", id="quit"),
+    pytest.param(lambda d: tray_writer.request_quit(d), MARKER_QUIT, "all", id="quit"),
     pytest.param(lambda d: tray_writer.request_restart(d), MARKER_RESTART, "manager", id="restart"),
 ])
 def test_the_trays_markers_still_validate(monkeypatch, tmp_path, write, name, target):

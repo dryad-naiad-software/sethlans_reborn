@@ -48,29 +48,20 @@ class TestRequestRestart:
         assert payload["target"] == "manager"
         assert "requested_at" in payload
 
+    def test_rejects_unknown_target(self, tmp_path):
+        with pytest.raises(ValueError, match="Invalid IPC target"):
+            request_restart(tmp_path, target="destroy")
+
 
 class TestRequestQuit:
 
-    def test_writes_quit_marker_all(self, tmp_path):
-        path = request_quit(tmp_path, target="all")
+    def test_writes_quit_marker(self, tmp_path):
+        path = request_quit(tmp_path)
         assert path == tmp_path / MARKER_QUIT
         payload = json.loads(path.read_text(encoding="utf-8"))
         assert payload["target"] == "all"
         assert payload["secret"] == _SECRET
         assert payload["pid"] == os.getpid()
-
-    def test_writes_quit_marker_manager(self, tmp_path):
-        path = request_quit(tmp_path, target="manager")
-        payload = json.loads(path.read_text(encoding="utf-8"))
-        assert payload["target"] == "manager"
-
-    def test_rejects_unknown_target(self, tmp_path):
-        with pytest.raises(ValueError, match="Invalid IPC target"):
-            request_quit(tmp_path, target="destroy")
-
-    def test_rejects_empty_target(self, tmp_path):
-        with pytest.raises(ValueError):
-            request_quit(tmp_path, target="")
 
 
 class TestRequestReset:
@@ -95,7 +86,7 @@ class TestAtomicWrite:
         # Spies ensure tempfile+os.replace path is used, not direct write.
         spy_mkstemp = mocker.spy(ipc_mod.tempfile, "mkstemp")
         spy_replace = mocker.spy(ipc_mod.os, "replace")
-        request_quit(tmp_path, target="all")
+        request_quit(tmp_path)
         assert spy_mkstemp.call_count == 1
         assert spy_replace.call_count == 1
         # mkstemp directory is the target data_dir.
@@ -103,7 +94,7 @@ class TestAtomicWrite:
         assert kwargs.get("dir") == str(tmp_path)
 
     def test_no_leftover_tempfile_on_success(self, tmp_path):
-        request_quit(tmp_path, target="all")
+        request_quit(tmp_path)
         leftovers = [
             p for p in tmp_path.iterdir()
             if p.name.startswith(f"{MARKER_QUIT}.tmp.")
@@ -116,7 +107,7 @@ class TestAtomicWrite:
             side_effect=OSError("replace failed"),
         )
         with pytest.raises(OSError):
-            request_quit(tmp_path, target="all")
+            request_quit(tmp_path)
         # No tempfile should linger.
         leftovers = [
             p for p in tmp_path.iterdir()
@@ -150,7 +141,7 @@ class TestSecretHandling:
 class TestMarkerExists:
 
     def test_true_when_present(self, tmp_path):
-        request_quit(tmp_path, target="all")
+        request_quit(tmp_path)
         assert marker_exists(tmp_path, MARKER_QUIT) is True
 
     def test_false_when_absent(self, tmp_path):

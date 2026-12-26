@@ -109,7 +109,7 @@ def _handle(api, hwnd, msg, wparam, lparam) -> int:
             logger.info("The end of the Windows session was cancelled; going on")
         return 0
     if msg == hidden_window.WM_CLOSE:
-        quit_state.request_quit(quit_state.QUIT_ALL)
+        quit_state.request_quit()
         logger.info("Windows or another program asked Sethlans to close; quitting")
         return 0
     if msg == hidden_window.WM_DESTROY:

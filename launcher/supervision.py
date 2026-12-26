@@ -35,8 +35,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from launcher.quit_state import (  # noqa: F401 - re-exported
-    QUIT_ALL, QUIT_MANAGER, clear_manager_quit, quit_requested, quit_target, request_quit, wait_or_quit,
-    was_signalled,
+    quit_requested, request_quit, wait_or_quit, was_signalled,
 )
 from launcher import quit_state
 
@@ -73,11 +72,6 @@ def take_caddy_supervisor():
 def get_shutdown_event() -> threading.Event:
     """Return the shared shutdown event (poll loop, ``main()``'s ``finally``)."""
     return _shutdown_event
-
-
-def get_quit_requested_event() -> threading.Event:
-    """The event a tray quit sets; a signal sets only the flag (``quit_requested``)."""
-    return quit_state.get_event()
 
 
 def _take_broadcaster(params_dir: Optional[Path]):
@@ -220,10 +214,9 @@ def _maybe_observe_tray_quit(settings_dir, secret, tray_pid_provider) -> None:
         return
     tray_pid = tray_pid_provider()
     from launcher import tray_ipc
-    target = tray_ipc.consume_quit_marker(settings_dir, secret, tray_pid)
-    if target is not None:
-        logger.info("Tray quit observed (target=%s)", target)
-        request_quit(target)
+    if tray_ipc.consume_quit_marker(settings_dir, secret, tray_pid) is not None:
+        logger.info("Tray quit observed")
+        request_quit()
 
 
 # ------------------------------------------------------------------

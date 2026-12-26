@@ -79,48 +79,18 @@ class TestShutdownSupervisors:
 
 
 class TestQuitRequest:
-    def test_a_manager_quit_is_cleared_once_handled(self):
-        """Issue #163, FR-LN-1: a quit request carries its target (Quit Manager stops the
-        manager only); once handled it is cleared."""
-        assert supervision.quit_target() is None
-        supervision.request_quit("manager")
-        assert supervision.quit_target() == "manager"
-        assert supervision.wait_or_quit(0) is True
-        assert supervision.clear_manager_quit() is True
-        assert supervision.quit_target() is None
-        assert supervision.wait_or_quit(0) is False
-
-    def test_all_is_never_downgraded_or_cleared(self):
-        """Concurrency review #4: a Quit Sethlans is not undone by a later Quit Manager or
-        by the clear of an earlier one."""
-        supervision.request_quit("manager")
-        supervision.request_quit("all")
-        supervision.request_quit("manager")
-        assert supervision.clear_manager_quit() is False
-        assert supervision.quit_target() == "all"
-
-    def test_a_signal_is_a_full_quit_that_no_clear_loses(self):
-        """FR-21, concurrency review #4: SIGTERM/SIGINT set one flag (no lock, nothing
-        stopped in the handler); it reads as "all", also during a Quit Manager."""
+    def test_a_signal_is_a_quit_that_stops_nothing_in_the_handler(self):
+        """FR-21, concurrency review #4: SIGTERM/SIGINT set one flag (no lock); every wait and
+        check of the loop sees it as a quit."""
         caddy = MagicMock()
         supervision.set_caddy_supervisor(caddy)
-        supervision.request_quit("manager")
+        assert not supervision.quit_requested() and supervision.wait_or_quit(0) is False
 
         supervision._graceful_shutdown(15, None)
 
-        assert supervision.clear_manager_quit() is False
-        assert supervision.quit_target() == "all" and supervision.was_signalled()
+        assert supervision.quit_requested() and supervision.was_signalled()
         assert supervision.wait_or_quit(5.0) is True
         caddy.stop.assert_not_called()
-
-    def test_the_event_is_never_set_without_a_target(self):
-        """Concurrency review #4: request and clear change the target and the event together."""
-        supervision.request_quit("manager")
-        supervision.clear_manager_quit()
-        event = supervision.get_quit_requested_event()
-        assert (event.is_set(), supervision.quit_target()) == (False, None)
-        supervision.request_quit("all")
-        assert (event.is_set(), supervision.quit_target()) == (True, "all")
 
 
 class TestBroadcaster:
@@ -164,15 +134,15 @@ class TestBroadcaster:
 class TestTrayQuit:
     def test_reads_quit_only_and_leaves_restart_for_the_loop(self, tmp_path):
         """Issue #345: a restart marker survives the poll thread's read; a quit marker is
-        observed with its target."""
+        observed."""
         write_marker(tmp_path / MARKER_RESTART, target="manager")
         supervision._maybe_observe_tray_quit(tmp_path, SECRET, lambda: TRAY_PID)
         assert (tmp_path / MARKER_RESTART).exists()
-        assert supervision.quit_target() is None
+        assert not supervision.quit_requested()
 
-        write_marker(tmp_path / MARKER_QUIT, target="manager")
+        write_marker(tmp_path / MARKER_QUIT, target="all")
         supervision._maybe_observe_tray_quit(tmp_path, SECRET, lambda: TRAY_PID)
-        assert supervision.quit_target() == "manager"
+        assert supervision.quit_requested()
         assert (tmp_path / MARKER_RESTART).exists()
 
     @pytest.mark.parametrize("secret, pid", [
@@ -183,12 +153,12 @@ class TestTrayQuit:
         """FR-20b: without the session secret, or from another pid, no quit is requested."""
         write_marker(tmp_path / MARKER_QUIT, pid=pid, target="all")
         supervision._maybe_observe_tray_quit(tmp_path, secret, lambda: TRAY_PID)
-        assert supervision.quit_target() is None
+        assert not supervision.quit_requested()
 
     def test_second_click_stays_on_disk_for_the_cascade(self, tmp_path):
         """FR-21: while a quit is pending the poll thread leaves the next quit marker for
         the cascade's second-quit check (which kills at once)."""
-        supervision.request_quit("all")
+        supervision.request_quit()
         write_marker(tmp_path / MARKER_QUIT, target="all")
         supervision._maybe_observe_tray_quit(tmp_path, SECRET, lambda: TRAY_PID)
         assert (tmp_path / MARKER_QUIT).exists()

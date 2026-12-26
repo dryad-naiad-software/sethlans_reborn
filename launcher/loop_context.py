@@ -110,22 +110,18 @@ class LoopContext:
         return tray_ipc.consume_all_markers(self.settings_dir, self.secret, self.tray_pid, self.markers_since)
 
     def second_quit_check(self) -> bool:
-        """A second Quit during a cascade (FR-21); it also stands as a quit request.
+        """A second Quit during a cascade (FR-21).
 
         With no quit pending there is no first click, so nothing is read.
         """
-        if supervision.quit_target() is None:
+        if not supervision.quit_requested():
             return False
-        target = tray_ipc.consume_quit_marker(self.settings_dir, self.secret, self.tray_pid)
-        if target is None:
-            return False
-        supervision.request_quit(supervision.QUIT_ALL)
-        return True
+        return tray_ipc.consume_quit_marker(self.settings_dir, self.secret, self.tray_pid) is not None
 
 
 def raise_if_quit() -> None:
-    """Raise ``QuitRequested`` when any quit is pending."""
-    if supervision.quit_target() is not None:
+    """Raise ``QuitRequested`` when a quit is pending."""
+    if supervision.quit_requested():
         raise QuitRequested()
 
 

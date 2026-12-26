@@ -26,7 +26,7 @@ def parts(mocker):
     m.markers = mocker.patch("launcher.loop_context.LoopContext.consume_markers", return_value=(None, None, None))
     m.reset = mocker.patch.object(machine_loop.reset_setup, "reset_running")
     m.wait = mocker.patch.object(machine_loop.supervision, "wait_or_quit",
-                                 side_effect=lambda timeout: supervision.request_quit("all"))
+                                 side_effect=lambda timeout: supervision.request_quit())
     return m
 
 

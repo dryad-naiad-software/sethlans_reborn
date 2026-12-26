@@ -43,7 +43,6 @@ logger = logging.getLogger(__name__)
 
 CADDY_STARTS_PER_STOP = 4  # the supervisor's first start plus its 3 internal retries
 RESTART_STOP_SECONDS = 1.0  # the old Caddy has given up and is gone; this guards an unforeseen live one
-QUIT_STOP_SECONDS = 2.0  # Quit Manager: Caddy has no grace period, an open download must not hold it
 
 
 def _problem() -> Optional[str]:
@@ -106,21 +105,13 @@ def step(ctx: LoopContext, now: float) -> None:
         logger.warning("The front door stopped: Caddy gave up (one front-door stop is about %d Caddy starts: "
                        "its first plus 3 retries)", CADDY_STARTS_PER_STOP)
         _enter_unexpected(ctx, now, "The front door stopped")
-    elif ctx.states.start_due(rp.FRONT_DOOR, now) and supervision.quit_target() is None:
+    elif ctx.states.start_due(rp.FRONT_DOOR, now) and not supervision.quit_requested():
         _start(ctx, now)
 
 
-def quit_manager(ctx: LoopContext) -> None:
-    """Quit Manager: the front door is stopped with the manager and not restarted (FR-CR-6)."""
-    if ctx.states.get(rp.FRONT_DOOR) is None:
-        return
-    caddy_wiring.stop_caddy(timeout=QUIT_STOP_SECONDS)
-    ctx.states.enter(rp.FRONT_DOOR, cs.Target(cs.STOPPED))
-
-
 def restart(ctx: LoopContext, now: float) -> None:
-    """Restart Manager also restarts a front door that is not ``ALIVE`` (FR-CR-8): its stop list
-    starts over, ``PAUSED`` or ``STOPPED`` is cleared and Caddy starts on the next pass."""
+    """Restart manager also restarts a front door that is not ``ALIVE`` (FR-CR-8): its stop list
+    starts over, ``PAUSED`` is cleared and Caddy starts on the next pass."""
     comp = ctx.states.get(rp.FRONT_DOOR)
     if comp is None:
         return

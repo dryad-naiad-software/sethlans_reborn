@@ -4,7 +4,7 @@
 
 """Quit Sethlans cascade sequencing (tray spec FR-21).
 
-Order on ``target="all"``:
+Order:
 
 1. Worker: ask to stop + wait up to 30s.
 2. Manager SIGTERM + wait 3s.

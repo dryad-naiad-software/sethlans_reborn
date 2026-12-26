@@ -54,26 +54,6 @@ def test_a_worker_whose_first_start_failed_is_classified_like_any_other_stop(cod
     assert states.machine_working() is True  # the manager side works either way
 
 
-@pytest.mark.parametrize(("worker", "remains"), [
-    (cs.Target(cs.ALIVE), True), (cs.Target(cs.PENDING, due=5.0, reason="r"), True),
-    (cs.Target(cs.PAUSED, reason="p"), False), (cs.Target(cs.STOPPED), False),
-    (cs.Target(cs.NOT_RESTARTABLE, reason="n"), False),
-])
-def test_worker_remains_for_quit_manager(worker, remains):
-    """FR-CR-8: Quit Manager quits only the manager while the worker is ALIVE, STARTING or PENDING."""
-    states = _states()
-    states.enter("worker", worker)
-    assert states.worker_remains() is remains
-
-
-@pytest.mark.parametrize(("then", "remains"), [(cs.Target(cs.PENDING, due=1.0), True), (cs.Target(cs.STOPPED), False)])
-def test_a_stopping_worker_remains_only_on_its_way_to_a_fresh_start(then, remains):
-    """FR-CR-8: STOPPING counts only when it ends in a fresh start (a tray Restart)."""
-    states = _states()
-    states.begin_stop("worker", 0.0, then)
-    assert states.worker_remains() is remains
-
-
 def test_the_manager_and_its_front_door_count_as_one():
     """FR-CR-7: the manager side works only while both work; a worker keeps the machine going."""
     states = _states()

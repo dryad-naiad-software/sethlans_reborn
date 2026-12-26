@@ -9,11 +9,10 @@ import threading
 
 import pytest
 
-from launcher import component_state as cs
 from launcher import loop_decisions as ld
 from launcher import running, supervision
 from launcher.health_probe import QuitRequested
-from tests.unit.launcher._loop_fakes import FakeProc, broadcasting, make_ctx
+from tests.unit.launcher._loop_fakes import FakeProc, make_ctx
 
 
 @pytest.fixture
@@ -26,7 +25,7 @@ def parts(mocker):
     m.restart = mocker.patch.object(running.running_children, "restart")
     # One poll, then a quit, so run() ends when nothing else does.
     mocker.patch.object(running.supervision, "wait_or_quit",
-                        side_effect=lambda timeout: supervision.request_quit("all"))
+                        side_effect=lambda timeout: supervision.request_quit())
     return m
 
 
@@ -39,80 +38,9 @@ def _ctx(tmp_path, **fields):
 
 def test_quit_stops_everything(parts, tmp_path):
     """FR-21, issue #163: a tray Quit leaves RUNNING through the loop's quit path."""
-    supervision.request_quit("all")
+    supervision.request_quit()
     with pytest.raises(QuitRequested):
         running.run(_ctx(tmp_path))
-
-
-@pytest.mark.parametrize("manager_state", [cs.ALIVE, cs.PENDING])
-def test_quit_manager_while_a_worker_runs_never_stops_the_worker(parts, tmp_path, manager_state):
-    """FR-CR-8, FR-CR-3: Quit Manager asks a live manager to stop without waiting (its handle stays
-    until it is gone) or cancels a pending restart for good; the broadcaster stops with its params,
-    and the worker and the launcher run on."""
-    ctx = _ctx(tmp_path)
-    manager = ctx.manager
-    if manager_state == cs.PENDING:
-        ctx.manager = None
-        ctx.states.enter("manager", cs.Target(cs.PENDING, due=9.0, reason="restarting"))
-    params = broadcasting(ctx)
-    supervision.request_quit("manager")
-
-    with pytest.raises(QuitRequested):  # the fixture's later full quit ends the test
-        running.run(ctx)
-
-    comp = ctx.states.get("manager")
-    if manager_state == cs.ALIVE:
-        assert (manager.terminated, ctx.manager, comp.state, comp.then.state) == (True, manager, cs.STOPPING, cs.STOPPED)
-    else:
-        assert (ctx.manager, comp.state) == (None, cs.STOPPED) and not ctx.states.start_due("manager", 1e9)
-    assert ctx.worker is not None and not ctx.worker.terminated
-    assert not params.exists() and supervision._get_broadcaster_supervisor_for_tests() is None
-    parts.restart_all.assert_not_called()
-
-
-@pytest.mark.parametrize("worker", [cs.Target(cs.PAUSED, reason="p"), cs.Target(cs.STOPPED)])
-def test_quit_manager_with_no_worker_coming_back_is_a_full_quit(parts, tmp_path, worker):
-    """FR-CR-8: Quit Manager quits only the manager while the worker is ALIVE, STARTING, PENDING or
-    on its way to a fresh start; a paused or stopped worker is not, so it quits everything."""
-    ctx = _ctx(tmp_path)
-    ctx.worker = None
-    ctx.states.enter("worker", worker)
-    supervision.request_quit("manager")
-
-    with pytest.raises(QuitRequested):
-        running.run(ctx)
-
-    assert not ctx.manager.terminated
-    assert supervision.quit_target() == "manager"  # not cleared: the loop's quit path stops it all
-
-
-def test_quit_manager_while_the_worker_is_stopping_for_a_restart_keeps_it(parts, tmp_path):
-    """FR-CR-8: a worker STOPPING on its way to a fresh start remains, so Quit Manager stops the
-    manager only, and the worker's stop and fresh start go on."""
-    ctx = _ctx(tmp_path)
-    ctx.states.begin_stop("worker", ctx.clock(), cs.Target(cs.PENDING, due=ctx.clock()))
-    supervision.request_quit("manager")
-
-    with pytest.raises(QuitRequested):
-        running.run(ctx)
-
-    assert ctx.manager.terminated and not ctx.worker.terminated
-    assert ctx.states.get("worker").then.state == cs.PENDING
-
-
-@pytest.mark.parametrize(("code", "remains"), [(1, True), (0, False)])
-def test_quit_manager_right_after_a_worker_ended_decides_on_its_new_state(parts, tmp_path, code, remains):
-    """FR-CR-8, FR-CR-4: the ended worker is handled first. A crash (exit 1) is about to restart, so the
-    worker remains and only the manager stops; a requested stop (exit 0) is STOPPED, so Quit Manager
-    quits everything."""
-    ctx = _ctx(tmp_path)
-    ctx.worker.end(code)
-    supervision.request_quit("manager")
-
-    with pytest.raises(QuitRequested):
-        running.run(ctx)
-
-    assert ctx.manager.terminated is remains
 
 
 def test_reset_resets_and_opens_setup_fresh(parts, tmp_path):
@@ -140,7 +68,7 @@ def test_restart_manager_goes_to_the_children_without_waiting(parts, tmp_path):
 
 
 def test_restart_manager_also_restarts_the_front_door(parts, tmp_path, mocker):
-    """FR-CR-8: Restart Manager restarts the manager and gives the front door its restart too."""
+    """FR-CR-8: Restart manager restarts the manager and gives the front door its restart too."""
     front = mocker.patch.object(running.front_door, "restart")
     parts.markers.side_effect = [(None, None, "manager", None), (None, None, None, None)]
     ctx = _ctx(tmp_path)
@@ -154,7 +82,7 @@ def test_restart_manager_also_restarts_the_front_door(parts, tmp_path, mocker):
 
 @pytest.mark.parametrize(("mode", "restarted"), [("manager_worker", True), ("manager", False)])
 def test_restart_worker_restarts_only_the_worker(parts, tmp_path, mocker, mode, restarted):
-    """FR-CR-8: a Restart Worker marker restarts the worker alone (not the manager or the front door); a
+    """FR-CR-8: a Restart worker marker restarts the worker alone (not the manager or the front door); a
     mode with no worker restarts nothing."""
     front = mocker.patch.object(running.front_door, "restart")
     parts.markers.side_effect = [(None, None, None, "worker"), (None, None, None, None)]
@@ -169,7 +97,7 @@ def test_restart_worker_restarts_only_the_worker(parts, tmp_path, mocker, mode, 
 
 
 def test_both_restart_markers_in_one_pass_are_the_two_single_restarts(parts, tmp_path, mocker):
-    """FR-CR-8: Restart Manager and Restart Worker together restart the manager (with its front door)
+    """FR-CR-8: Restart manager and Restart worker together restart the manager (with its front door)
     and then the worker; the Restart-all cascade is never used in RUNNING."""
     front = mocker.patch.object(running.front_door, "restart")
     parts.markers.side_effect = [(None, None, "manager", "worker"), (None, None, None, None)]
@@ -182,20 +110,14 @@ def test_both_restart_markers_in_one_pass_are_the_two_single_restarts(parts, tmp
     parts.restart_all.assert_not_called()
 
 
-def test_a_restart_worker_with_quit_manager_runs_after_it_and_is_dropped_when_beaten(parts, tmp_path):
-    """FR-CR-8: Quit Manager that keeps the worker, then the worker restart; a full Quit beats the worker
-    restart, which then does not run."""
-    parts.markers.side_effect = [("manager", None, None, "worker"), (None, None, None, None)]
-    with pytest.raises(QuitRequested):  # the fixture's later full quit ends the run
-        running.run(_ctx(tmp_path))
-    assert [call.args[1] for call in parts.restart.call_args_list] == ["worker"]
-
-    parts.restart.reset_mock()
-    supervision._reset_quit_requested_for_tests()
-    parts.markers.side_effect = [("all", None, None, "worker")]
+def test_a_quit_beats_every_other_request_of_its_pass(parts, tmp_path):
+    """FR-CR-8, FR-RS-1: a Quit in the same pass as Reset and both restarts: only the quit is carried out."""
+    parts.markers.side_effect = [("all", "all", "manager", "worker")]
     with pytest.raises(QuitRequested):
         running.run(_ctx(tmp_path))
+    assert supervision.quit_requested()  # so a second click during the stop kills at once
     parts.restart.assert_not_called()
+    parts.reset.assert_not_called()
 
 
 def test_restart_in_worker_mode_has_no_manager_to_restart(parts, tmp_path):

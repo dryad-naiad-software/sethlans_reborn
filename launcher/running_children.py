@@ -19,7 +19,7 @@ The running loop's children, one pass at a time (FR-CR-3, FR-CR-4, FR-CR-5, FR-C
   still there is killed once ``kill_at`` passed;
 * the front door (Caddy) runs only while the manager is ``ALIVE``, also after exit 12 (``front_door``);
 * a ``PENDING`` start that is due spawns the process, unless a quit is
-  pending (the quit target is read again just before the spawn) or no
+  pending (read again just before the spawn) or no
   start may happen (the manager ended with 12, see below). A spawn error
   counts as an unexpected stop; a manager start stays pending, uncounted, while
   one of its ports is taken (``manager_ports``, #610);
@@ -67,11 +67,6 @@ def health_url(name: str) -> str:
         public = caddy_wiring.loopback_ports()[1]
         return f"http://127.0.0.1:{public}/api/health/"
     return local_health_url(worker_health_port())
-
-
-def _quit_blocks(name: str) -> bool:
-    target = supervision.quit_target()
-    return target == supervision.QUIT_ALL or (target == supervision.QUIT_MANAGER and name == rp.MANAGER)
 
 
 # --- stops ---------------------------------------------------------------------------
@@ -163,8 +158,8 @@ def _reap_one(ctx: LoopContext, name: str, now: float) -> bool:
 
 
 def reap(ctx: LoopContext) -> None:
-    """Handle the children that ended since the last pass, so a decision made before the rest of the
-    pass (Quit Manager) sees their new states."""
+    """Handle the children that ended since the last pass, so a tray request carried out before the
+    rest of the pass (a restart) sees their new states."""
     now = ctx.clock()
     for name in PROCESSES:
         if ctx.states.get(name) is not None:
@@ -182,7 +177,7 @@ def _service(ctx: LoopContext, name: str, now: float) -> None:
 
 def _spawn(ctx: LoopContext, name: str, now: float) -> None:
     """Start the process of a due ``PENDING`` component; no process may be tracked."""
-    if _proc(ctx, name) is not None or _quit_blocks(name):  # the quit target, read just before the spawn
+    if _proc(ctx, name) is not None or supervision.quit_requested():  # read just before the spawn
         return
     try:
         if name == rp.MANAGER:
@@ -233,11 +228,11 @@ def _tracked(ctx: LoopContext) -> bool:
     return ctx.manager is not None or ctx.worker is not None
 
 
-def stop_component(ctx: LoopContext, name: str, now: float, then: cs.Target) -> None:
-    """Stop one component without waiting, to end in ``then``: a live process is asked to stop
+def _stop_component(ctx: LoopContext, name: str, now: float) -> None:
+    """Stop one component without waiting, to end ``STOPPED``: a live process is asked to stop
     (one already stopping only changes its target, so nothing starts again meanwhile), a start
     that waits is cancelled. Other states stay as they are."""
-    comp = ctx.states.get(name)
+    comp, then = ctx.states.get(name), cs.Target(cs.STOPPED)
     if comp is None:
         return
     if _proc(ctx, name) is not None and comp.state in cs.HOLDING:
@@ -251,7 +246,7 @@ def stop_component(ctx: LoopContext, name: str, now: float, then: cs.Target) -> 
 
 def _stop_all_tracked(ctx: LoopContext, now: float) -> None:
     for name in PROCESSES:
-        stop_component(ctx, name, now, cs.Target(cs.STOPPED))
+        _stop_component(ctx, name, now)
 
 
 def restart_all(ctx: LoopContext, mode: str) -> ld.Decision:

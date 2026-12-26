@@ -96,7 +96,7 @@ class World:
         return [reason for s, reason in self.written if s == state]
 
     def quit(self):
-        supervision.request_quit(supervision.QUIT_ALL)
+        supervision.request_quit()
 
     def setup(self, ctx, decision):
         """The SETUP step: record what the loop hands over, then end the run."""

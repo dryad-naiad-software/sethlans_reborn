@@ -64,15 +64,14 @@ def _done(events):
     return [(what, name) for what, name, _when in events]
 
 
-def test_the_end_of_the_session_is_a_full_quit_that_nothing_clears(clock):
-    """#690: the deadline comes with the target; the first one stands, and no later quit replaces it."""
-    quit_state.request_quit(quit_state.QUIT_MANAGER)
+def test_the_end_of_the_session_is_a_quit_whose_deadline_stands(clock):
+    """#690: also after an earlier quit; the first deadline stands, and no later quit replaces it."""
+    quit_state.request_quit()
     _session_ends(clock)
     quit_state.request_session_end(clock.now + 60)
-    quit_state.request_quit(quit_state.QUIT_MANAGER)
+    quit_state.request_quit()
 
-    assert quit_state.clear_manager_quit() is False
-    assert quit_state.quit_target() == quit_state.QUIT_ALL and quit_state.wait_or_quit(0)
+    assert quit_state.quit_requested() and quit_state.wait_or_quit(0)
     assert quit_state.not_after(clock.now + 30) == LAST_MOMENT
     assert quit_state.not_after(clock.now + 1) == clock.now + 1
 
@@ -102,16 +101,17 @@ def test_a_session_that_ends_during_another_stop_cuts_it_short(clock, events, ma
     assert START + 10 + ALLOWED - 0.2 <= clock.now <= START + 10 + ALLOWED
 
 
-def test_a_session_that_ends_during_quit_manager_stops_everything(clock, mocker, tmp_path):
-    """#690: the pending Quit Manager must not swallow it."""
+def test_a_session_that_ends_during_a_tray_restart_ends_the_running_loop(clock, mocker, tmp_path):
+    """#690: a request being carried out in RUNNING must not swallow it."""
     ctx = make_ctx(tmp_path, mode="manager_worker")
-    mocker.patch.object(ctx.states, "worker_remains", return_value=True)
-    mocker.patch.object(running_children, "stop_component")
-    mocker.patch.object(front_door, "quit_manager", side_effect=lambda _ctx: _session_ends(clock))
-    quit_state.request_quit(quit_state.QUIT_MANAGER)
+    mocker.patch.object(ctx, "consume_markers", side_effect=[(None, None, "manager", None)])  # one pass only
+    mocker.patch.object(running_children, "restart")
+    mocker.patch.object(running_children, "step", return_value=None)
+    mocker.patch.object(front_door, "restart", side_effect=lambda *_a: _session_ends(clock))
 
     with pytest.raises(QuitRequested):
-        running._handle_quit(ctx)
+        running.run(ctx)
+    assert quit_state.session_ending()
 
 
 def test_what_is_left_to_windows_is_not_killed_on_the_way_out(clock, events, make):
