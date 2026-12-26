@@ -14,7 +14,7 @@ from typing import Optional
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import disk_ledger, queue_prep, sequence_flow
+from sethlans_worker_agent.unreal_executor import disk_ledger, queue_prep, sequence_flow, warmup
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
 from sethlans_worker_agent.unreal_executor.job_flow import FlowConfig
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure, LocalConflict
@@ -124,6 +124,23 @@ class TestRun:
             ('prep', 1), ('warmup', 1), ('render', 1), ('warmup', 2), ('render', 2)]
         assert [path.name for path in result.outputs] == ['sethlans_42.0010.png', 'sethlans_42.0011.png']
         assert sorted(os.listdir(job.output)) == ['sethlans_42.0010.png', 'sethlans_42.0011.png']
+
+    @pytest.mark.parametrize('playback,renewed', [
+        ([10, 41], True), ([9, 41], False), ([10, 42], False),  # the end is exclusive
+    ])
+    def test_only_a_piece_of_the_whole_sequence_renews_the_warm_up(self, tmp_path, monkeypatch, playback, renewed):
+        """#726: a render uses the cache entries of its own frames only."""
+        p = piece_params(start=11, end=40, lead=1, shots=[[1, 11, 41]])
+        flow, runner, _job = _flow(tmp_path, p, prep_extra={'playback_range': playback, 'camera_cut_starts': [10]})
+        day = 24 * 3600
+        clock = [day]
+        monkeypatch.setattr(warmup, 'now', lambda: clock[0])
+        warmup.record_success(flow.marker, p.map, p.sequence, flow.cvars_sha)
+        clock[0] = 9 * day
+        flow.run()
+        assert [phase for phase, *_rest in runner.launches] == ['prep', 'render']
+        clock[0] = 12 * day
+        assert warmup.needs_warmup(flow.marker, p.map, p.sequence, flow.cvars_sha) is not renewed
 
     def test_the_motion_blur_path_is_in_the_summary(self, tmp_path):
         p = piece_params(draft={'motion_blur': False})
