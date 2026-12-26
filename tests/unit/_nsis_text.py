@@ -18,7 +18,8 @@ from pathlib import Path
 
 WINDOWS_DIR = Path(__file__).resolve().parents[2] / "packaging" / "windows"
 NSI_PATH = WINDOWS_DIR / "sethlans.nsi"
-INCLUDES = ("installer_helpers.nsh", "unattended_setup.nsh", "install_dir.nsh", "remove_data.nsh", "login_start.nsh")
+INCLUDES = ("installer_helpers.nsh", "unattended_setup.nsh", "install_dir.nsh", "remove_data.nsh", "login_start.nsh",
+            "graphics_timeout.nsh")
 
 _MACRO = re.compile(r"^!macro[ \t]+(\w+)[ \t]*\n(.*?)^!macroend\b", re.DOTALL | re.MULTILINE)
 _INSERT = re.compile(r"^[ \t]*!insertmacro[ \t]+(\w+)[ \t]*$", re.MULTILINE)
@@ -44,7 +45,7 @@ def block(text: str, start: str, end: str) -> str:
 
 @lru_cache(maxsize=1)
 def installer_sources() -> str:
-    """sethlans.nsi, then the includes that hold its helpers, setup, install-folder and data-removal code."""
+    """sethlans.nsi, then the includes that hold its helpers, setup and other separate parts."""
     raw = NSI_PATH.read_text(encoding="utf-8")
     texts = [raw]
     for name in INCLUDES:

@@ -118,6 +118,31 @@ function Get-LoginRunValue {
     try { return [string](Get-ItemPropertyValue -LiteralPath $LoginRunKey -Name 'Sethlans' -ErrorAction Stop) } catch { return $null }
 }
 
+# The Windows graphics timeout (issue #729): the two values, and where the installer remembers what
+# they were (64-bit view). Part 1 presets TdrDelay = 5 and no TdrDdiDelay; part 3 checks they are back.
+$GraphicsTimeoutKey = 'HKLM:\SYSTEM\CurrentControlSet\Control\GraphicsDrivers'
+$GraphicsTimeoutMemoryKey = 'HKLM:\SOFTWARE\Sethlans\GraphicsTimeout'
+
+# A registry value as '<kind>:<data>', or 'not set' when the key or the value is not there.
+function Get-RegValueText([string]$Key, [string]$Name) {
+    $item = Get-Item -LiteralPath $Key -ErrorAction SilentlyContinue
+    if ($null -eq $item -or $item.GetValueNames() -notcontains $Name) { return 'not set' }
+    return "$($item.GetValueKind($Name)):$($item.GetValue($Name))"
+}
+
+# Both timeout values and both remembered originals must be as given.
+function Assert-GraphicsTimeout([string]$When, [string]$Delay, [string]$DdiDelay, [string]$OldDelay, [string]$OldDdiDelay) {
+    $checks = @(
+        @($GraphicsTimeoutKey, 'TdrDelay', $Delay), @($GraphicsTimeoutKey, 'TdrDdiDelay', $DdiDelay),
+        @($GraphicsTimeoutMemoryKey, 'TdrDelay', $OldDelay), @($GraphicsTimeoutMemoryKey, 'TdrDdiDelay', $OldDdiDelay)
+    )
+    foreach ($check in $checks) {
+        $found = Get-RegValueText $check[0] $check[1]
+        if ($found -ne $check[2]) { Fail "$When`: $($check[0]) $($check[1]) is [$found], expected [$($check[2])]" }
+    }
+    Write-Pass "$When`: TdrDelay [$Delay], TdrDdiDelay [$DdiDelay], remembered [$OldDelay] and [$OldDdiDelay]"
+}
+
 function Get-Sha256([string]$Path) {
     (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
 }

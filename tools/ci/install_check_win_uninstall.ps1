@@ -23,6 +23,8 @@
          decoy is untouched; no firewall rule is left on the Sethlans
          programs or under their names; Program Files\Sethlans, the
          uninstall key and the HKCU Run value 'Sethlans' are gone (FR-AL-7).
+      4. The graphics timeout is what part 1 preset, TdrDelay 5 and no
+         TdrDdiDelay, and the installer's memory of it is gone (issue #729).
 #>
 
 . (Join-Path $PSScriptRoot 'install_check_win_common.ps1')
@@ -41,6 +43,12 @@ function Initialize-Leftovers {
     New-Item -ItemType Directory -Force -Path (Split-Path $DecoyLog) | Out-Null
     Set-Content -LiteralPath $DecoyIni -Value "[setup]`r`nversion = 1`r`nmode = manager`r`ncompleted_at = 2025-01-01T00:00:00+00:00"
     Set-Content -LiteralPath $DecoyLog -Value 'decoy'
+}
+
+function Test-GraphicsTimeoutRestored {
+    Assert-GraphicsTimeout 'uninstall' 'DWord:5' 'not set' 'not set' 'not set'
+    $parent = Split-Path $GraphicsTimeoutMemoryKey
+    if (Test-Path -LiteralPath $parent) { Fail "the uninstall left the registry key $parent" }
 }
 
 function Invoke-Uninstall {
@@ -97,8 +105,10 @@ function Test-ProgramRemoval {
 
 Clear-SethlansEnv
 Initialize-Leftovers
+Assert-GraphicsTimeout 'before the uninstall' 'DWord:60' 'DWord:60' 'String:5' 'String:not set'
 Invoke-Uninstall
 Test-DataRemoval
 Test-ProgramRemoval
+Test-GraphicsTimeoutRestored
 Write-Host 'Install check part 3 passed.'
 exit 0
