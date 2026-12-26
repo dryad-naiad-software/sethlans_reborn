@@ -83,6 +83,17 @@ def test_login_problems(status, body, problem):
     assert problems == [] if problem is None else problem in _joined(problems)
 
 
+@pytest.mark.parametrize("status, body, problem", [
+    (403, b"<h1>Forbidden</h1><p>CSRF verification failed.</p>", None),
+    (500, b"<h1>Server Error (500)</h1>", "POST / answered 500, not 403"),
+    (403, b"<h1>Forbidden</h1>", "without 'CSRF verification failed'"),
+], ids=["page", "template-missing", "other-page"])
+def test_page_problems(status, body, problem):
+    """#724: a page whose template is not in the bundle (500) is named, and so is another page's 403."""
+    problems = checks.page_problems("POST /", status, body, expected=403, piece=b"CSRF verification failed")
+    assert problems == [] if problem is None else problem in _joined(problems)
+
+
 @pytest.mark.parametrize("text, skipped, problem", [
     ("x INFO Unattended setup from {a} saved (mode manager_worker)\n", False, None),
     ("x ERROR Unattended setup from {a} not saved (exit 1)\n", False, "does not say"),

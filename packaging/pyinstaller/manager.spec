@@ -194,6 +194,9 @@ for _py in _workers_migrations.glob('*.py'):
 
 # Django and DRF template files
 datas += collect_data_files('rest_framework', subdir='templates')
+# Issue #724: the page of /api/docs/ and Django's page for a refused CSRF check; without them both are a 500.
+datas += collect_data_files('drf_spectacular', subdir='templates')
+datas += collect_data_files('django', subdir='views/templates')
 
 # Django i18n: conf/locale .mo files are binary data, not Python, so
 # collect_submodules misses them. Without these, django.setup() crashes with
