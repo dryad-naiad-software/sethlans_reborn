@@ -28,7 +28,7 @@ def cached_blender_list() -> Tuple[object, Optional[str]]:
     case is ``(inventory.BLENDER_CHECK_FAILED, None)``, not an empty list.
     """
     from sethlans_worker_agent import hardware_detection
-    from sethlans_worker_agent.capacity.drift import installed_version_of
+    from sethlans_worker_agent.tool_manager import installed_version_of
     cards = hardware_detection._gpu_details_cache  # set after its executable, so both belong together
     executable = hardware_detection._gpu_details_blender_exe
     if cards is None:

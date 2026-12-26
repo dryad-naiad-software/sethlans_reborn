@@ -15,6 +15,7 @@ import json
 import pytest
 
 from sethlans_worker_agent import hardware_detection
+from sethlans_worker_agent.tool_manager import tool_manager_instance
 
 RAW = [{'index': 0, 'name': 'AMD Radeon', 'type': 'HIP', 'id': 'HIP_A'}]
 ERRORS = [KeyError('PATH'), TypeError('expected str'), AttributeError('no attribute')]
@@ -29,9 +30,8 @@ def empty_cache(monkeypatch):
 
 @pytest.fixture
 def run(mocker):
-    mocker.patch('sethlans_worker_agent.hardware_detection._find_any_blender_executable',
-                 return_value='blender-a')
-    return mocker.patch('sethlans_worker_agent.hardware_detection.blender_process.run',
+    mocker.patch.object(tool_manager_instance, 'usable_blenders', return_value=[('5.0.1', 'blender-a')])
+    return mocker.patch('sethlans_worker_agent.gpu_probe.blender_process.run',
                         return_value=mocker.MagicMock(stdout=json.dumps(RAW) + '\n'))
 
 

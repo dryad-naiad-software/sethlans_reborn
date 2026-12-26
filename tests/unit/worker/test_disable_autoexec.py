@@ -10,6 +10,7 @@ import json
 from sethlans_worker_agent import blender_executor, hardware_detection
 from sethlans_worker_agent.blender_thumbnail import render_exr_hdr_thumbnail
 from sethlans_worker_agent.capacity import drift
+from sethlans_worker_agent.tool_manager import tool_manager_instance
 
 RAW = [{'index': 0, 'name': 'AMD Radeon', 'type': 'HIP', 'id': 'HIP_A'}]
 
@@ -44,7 +45,7 @@ def test_the_thumbnail_command_has_both_flags(mocker, tmp_path):
 def test_the_drift_detection_command_has_both_flags(mocker, monkeypatch):
     """UR-SC-2: the drift check's fresh GPU detection."""
     monkeypatch.setattr(drift, '_detection_executable', lambda: 'blender')
-    run = mocker.patch('sethlans_worker_agent.capacity.drift.blender_process.run',
+    run = mocker.patch('sethlans_worker_agent.gpu_probe.blender_process.run',
                        return_value=mocker.MagicMock(stdout=json.dumps(RAW)))
     drift.detect_physical_gpus_now()
     assert _both_flags(run.call_args.args[0])
@@ -54,8 +55,8 @@ def test_the_gpu_list_command_has_both_flags(mocker, monkeypatch):
     """UR-SC-2: the first GPU detection."""
     monkeypatch.setattr(hardware_detection, '_gpu_details_cache', None)
     monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', None)
-    mocker.patch('sethlans_worker_agent.hardware_detection._find_any_blender_executable', return_value='blender')
-    run = mocker.patch('sethlans_worker_agent.hardware_detection.blender_process.run',
+    mocker.patch.object(tool_manager_instance, 'usable_blenders', return_value=[('5.0.1', 'blender')])
+    run = mocker.patch('sethlans_worker_agent.gpu_probe.blender_process.run',
                        return_value=mocker.MagicMock(stdout=json.dumps(RAW)))
     hardware_detection.get_gpu_device_details()
     assert _both_flags(run.call_args.args[0])

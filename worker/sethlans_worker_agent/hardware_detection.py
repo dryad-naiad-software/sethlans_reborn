@@ -9,12 +9,9 @@ GPU filtering to one preferred entry per physical card, CPU/GPU caching,
 and gathering system information for worker registration.
 """
 
-import json
 import logging
-import os
 import platform
 import socket
-import subprocess
 import threading
 from collections import defaultdict
 
@@ -24,7 +21,7 @@ from shared.blender_sources import current_platform_id
 from shared.hostnames import clean_hostname
 from shared.lan_address import primary_ipv4
 from shared.version import get_version
-from sethlans_worker_agent import blender_process
+from sethlans_worker_agent import gpu_probe
 from sethlans_worker_agent.cpu_detection import get_cpu_name  # noqa: F401
 from sethlans_worker_agent.gpu_select_helper import KNOWN_BACKENDS
 from sethlans_worker_agent.tool_manager import tool_manager_instance
@@ -57,6 +54,8 @@ _gpu_details_blender_exe = None  # Blender that filled _gpu_details_cache (#239 
 _gpu_details_lock = threading.Lock()  # first fill of the two above, and later executable changes (#253)
 _cpu_thread_count_cache = None
 _no_blender_logged = False  # guarded by _gpu_details_lock
+
+MAX_DETECTION_ATTEMPTS = 3  # Blender runs of one first detection (#255)
 
 
 def _filter_preferred_gpus(devices):
@@ -120,22 +119,45 @@ def _nvidia_choice(device_name, device_options, available_backends):
     return None
 
 
-def _find_any_blender_executable():
-    """Find the executable path for any locally installed Blender version.
+def _attempts(installed):
+    """The ``(version, executable)`` to try in turn, newest first.
 
-    Used for GPU detection which only needs *some* Blender binary, not
-    a specific version. Returns None if no versions are installed.
+    With fewer versions than attempts the newest gets a second try, after the
+    others, so a short-lived failure is covered with one version too.
     """
-    local_blenders = tool_manager_instance.scan_for_local_blenders()
-    if not local_blenders:
-        return None
-    # Use the first available version.
-    version = local_blenders[0]['version']
-    return tool_manager_instance.get_blender_executable_path(version)
+    tries = installed[:MAX_DETECTION_ATTEMPTS]
+    return tries if len(tries) == MAX_DETECTION_ATTEMPTS else tries + tries[:1]
+
+
+def _stopping():
+    from sethlans_worker_agent.agent_shutdown import _shutdown_event  # lazy: agent_shutdown loads the web UI
+    return _shutdown_event.is_set()
+
+
+def _detect_with(installed):
+    """``(executable, raw devices)`` of the first attempt that works; ``(None, None)`` when all failed (#255).
+
+    No further attempt is started once the worker is stopping: each can take 90 s.
+    """
+    tries = _attempts(installed)
+    error = None
+    for number, (version, executable) in enumerate(tries, 1):
+        if error is not None and _stopping():
+            return None, None
+        try:
+            return executable, gpu_probe.detect(executable)
+        except gpu_probe.GpuDetectionError as exc:
+            error = exc
+            logger.warning("GPU detection with Blender %s failed (attempt %d of %d): %s.",
+                           version, number, len(tries), exc)
+    logger.error("None of the Blender versions tried could list the GPUs (%s). The worker shows no GPUs until it is "
+                 "restarted; when graphics cards are chosen for rendering, the periodic card check keeps trying and "
+                 "uses them once a detection works.", error, exc_info=error)
+    return None, None
 
 
 def get_gpu_device_details(wait=True):
-    """Run detect_gpus.py once and return the physical GPUs (cached; [] on failure).
+    """Detect the GPUs once and return the physical ones (cached; [] when every attempt failed).
 
     Each record has the card's ``name``, preferred backend ``type``, Blender
     device ``id`` and ``index``. The first fill is serialized under
@@ -147,7 +169,7 @@ def get_gpu_device_details(wait=True):
     With ``wait=False`` a call while a detection runs answers ``[]`` at once (#708).
     The lock is held only here and in ``capacity.drift`` when it adopts a new
     detection executable, never with a worker lock held; while it is held only
-    ``tool_manager._download_lock`` (a leaf, in ``scan_for_local_blenders``) is taken.
+    ``tool_manager._download_lock`` (a leaf, in ``usable_blenders``) is taken.
     """
     if _gpu_details_cache is not None:
         return _gpu_details_cache
@@ -164,44 +186,19 @@ def get_gpu_device_details(wait=True):
 def _fill_gpu_details_cache():
     """Detect the GPUs and cache the list with its Blender; caller holds the lock."""
     global _gpu_details_cache, _gpu_details_blender_exe, _no_blender_logged
-    blender_exe = _find_any_blender_executable()
-    if not blender_exe:
+    installed = tool_manager_instance.usable_blenders()
+    if not installed:
         # Said once: the worker page and the tray ask every 5 s (#708).
         logger.log(logging.DEBUG if _no_blender_logged else logging.INFO,
                    "Cannot detect GPUs yet: no Blender executable available.")
         _no_blender_logged = True
         return  # Don't cache: retry after Blender is downloaded
 
-    script_path = os.path.join(os.path.dirname(__file__), 'utils', 'detect_gpus.py')
-    command = [blender_exe, '--background', '--factory-startup', '--disable-autoexec', '--python', script_path]
-    try:
-        from sethlans_worker_agent import env_cleanup
-        result = blender_process.run(  # Blender's Python writes UTF-8 whatever the locale
-            command, capture_output=True, text=True, encoding='utf-8', errors='replace', check=True, timeout=90,
-            env=env_cleanup.clean_env_for_blender(),
-        )
-        logger.debug(f"detect_gpus.py stdout:\n{result.stdout}")
-        logger.debug(f"detect_gpus.py stderr:\n{result.stderr}")
-        json_line = next((line for line in result.stdout.strip().splitlines()
-                          if line.strip().startswith('[') and line.strip().endswith(']')), None)
-        if not json_line:
-            logger.warning("Could not find a valid JSON line in detect_gpus.py output.")
-            _gpu_details_cache = []
-            return
-        raw_devices = json.loads(json_line)
-    except (subprocess.SubprocessError, OSError, ValueError) as e:
-        # Cached as "no GPUs" so callers queued on the lock do not repeat the detection.
-        logger.error("Failed to execute or parse detect_gpus.py (%s); the worker will run without GPUs "
-                     "until it is restarted.", e, exc_info=True)
-        _gpu_details_cache = []
+    blender_exe, raw_devices = _detect_with(installed)
+    if blender_exe is None:
+        _gpu_details_cache = []  # cached as "no GPUs" so callers queued on the lock do not repeat the attempts
         return
-    try:
-        preferred_devices = _filter_preferred_gpus(raw_devices)
-    except (KeyError, TypeError, AttributeError) as e:  # a malformed device record; cached as above
-        logger.error("detect_gpus.py returned an unusable device list (%s); the worker will run without GPUs "
-                     "until it is restarted.", e, exc_info=True)
-        _gpu_details_cache = []
-        return
+    preferred_devices = _filter_preferred_gpus(raw_devices)
 
     logger.info("Detected %d logical devices, filtered to %d preferred.", len(raw_devices), len(preferred_devices))
     if preferred_devices:
@@ -234,8 +231,8 @@ def detect_gpu_devices():
     if preferred_gpus:
         unique_backends = sorted(list(set(device['type'] for device in preferred_gpus)))
         _gpu_devices_cache = unique_backends
-    elif _find_any_blender_executable():
-        # Blender is available but found no GPUs — cache the empty result
+    elif _gpu_details_cache is not None:
+        # A detection finished without GPUs — cache the empty result
         _gpu_devices_cache = []
     else:
         # No Blender yet — don't cache, retry after download

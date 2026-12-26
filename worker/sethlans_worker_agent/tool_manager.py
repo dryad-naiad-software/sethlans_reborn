@@ -16,11 +16,21 @@ import os
 import time
 import threading
 from pathlib import Path
-from shared.blender_sources import BlenderSourcesError, current_platform_id, is_version, latest_patch
+from shared.blender_sources import BlenderSourcesError, current_platform_id, is_version, latest_patch, version_key
+from shared.blender_sources.platforms import series_of
 from . import blender_staging, config
 from .platform_utils import get_executable_path_for_blender
 
 logger = logging.getLogger(__name__)
+
+
+def installed_version_of(executable):
+    """The version of a managed Blender, from its ``blender-<version>-<platform>`` folder; else None."""
+    for part in reversed(Path(str(executable or '')).parts):
+        match = re.fullmatch(r'blender-(\d+(?:\.\d+)*)-.+', part)
+        if match:
+            return match.group(1)
+    return None
 
 
 class ToolManager:
@@ -100,6 +110,19 @@ class ToolManager:
             downloading = set(self._downloading_versions)
         return [b for b in found if b['version'] not in downloading]
 
+    def usable_blenders(self, series_first=None):
+        """``(version, executable)`` of every installed Blender whose executable exists, newest first (#255).
+
+        ``series_first`` is a version: installs of its series come before the
+        others. The one choice of a Blender for GPU detection.
+        """
+        versions = sorted({b['version'] for b in self.scan_for_local_blenders() if is_version(b['version'])},
+                          key=version_key, reverse=True)
+        if series_first:
+            versions.sort(key=lambda version: series_of(version) != series_of(series_first))  # stable
+        found = [(version, self.get_blender_executable_path(version)) for version in versions]
+        return [(version, executable) for version, executable in found if executable]
+
     def _get_platform_identifier(self):
         """Return the platform identifier string (e.g., 'windows-x64'), or None (BS-SRC-6)."""
         return current_platform_id()
@@ -154,7 +177,7 @@ class ToolManager:
             if b['version'].startswith(requested_version + '.')
         ]
         if matching_patches:
-            latest_local = sorted(matching_patches, key=lambda v: [int(p) for p in v.split('.')], reverse=True)[0]
+            latest_local = max(matching_patches, key=version_key)
             logger.info(f"Resolved '{requested_version}' to latest local version: {latest_local}")
             return latest_local
 

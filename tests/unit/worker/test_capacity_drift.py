@@ -197,7 +197,7 @@ def fake_blender(mocker, monkeypatch, tmp_path):
     exe = tmp_path / 'blender.exe'
     exe.write_text('')
     monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', str(exe))
-    return mocker.patch('sethlans_worker_agent.capacity.drift.blender_process.run')
+    return mocker.patch('sethlans_worker_agent.gpu_probe.blender_process.run')
 
 
 class TestDetectPhysicalGpusNow:
@@ -206,7 +206,7 @@ class TestDetectPhysicalGpusNow:
         """No remembered Blender and none installed is a skip signal, not 'no GPUs'."""
         monkeypatch.setattr(hardware_detection, '_gpu_details_blender_exe', None)
         mocker.patch('sethlans_worker_agent.capacity.drift._choose_fallback_blender', return_value=None)
-        run = mocker.patch('sethlans_worker_agent.capacity.drift.blender_process.run')
+        run = mocker.patch('sethlans_worker_agent.gpu_probe.blender_process.run')
         assert drift_module.detect_physical_gpus_now() is None
         run.assert_not_called()
 

@@ -9,22 +9,22 @@ backend type) pair of every physical card (#239; see gpu_list.py). It runs
 with the Blender that produced the cached list. When the version sync has
 removed it, another installed Blender is used (newest first, the same series
 first); when that one still offers every card of the profile it is adopted
-as the detection Blender (``adopt_detection_executable``, #253).
+as the detection Blender (``adopt_detection_executable``, #253). The same
+happens when it is still there but failed ``MAX_FAILED_CHECKS`` checks in a
+row, so a broken install does not block every later check (#255); a fallback
+that keeps failing is passed over the same way.
 
 When the check runs (periodically, and early after a failed GPU device
 check) is decided in recheck.py; what it does with the result (card states,
 alerts, per-job stops, rebuild) in card_check.py. A hardware change no
 longer ends the worker process (FR-CL-6).
 """
-import json
 import logging
 import os
-import re
-import subprocess
-from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Set, Tuple
 
-from sethlans_worker_agent import blender_process
+from sethlans_worker_agent import gpu_probe
+from sethlans_worker_agent.tool_manager import installed_version_of, tool_manager_instance
 
 logger = logging.getLogger(__name__)
 
@@ -33,58 +33,63 @@ logger = logging.getLogger(__name__)
 # answered stays pending (recheck.run_gpu_list_check).
 DETECTION_FAILED = 'detection_failed'
 
-# Per missing remembered executable, what was logged once: the switch to a
-# fallback Blender, or that no usable Blender was found. Read and written only
-# by the agent-loop thread (the drift check's only caller). _NOT_WARNED (not
-# None) means "nothing logged", so a missing record (None) is reported too.
+# Failed checks in a row with one Blender before the next check asks another one.
+MAX_FAILED_CHECKS = 3
+
+# What was logged once: the switch from the remembered Blender to a fallback
+# (the two executables), or the remembered one when no usable Blender was
+# found. Read and written only by the agent-loop thread (the drift check's
+# only caller). _NOT_WARNED (not None) means "nothing logged", so a missing
+# record (None) is reported too.
 _NOT_WARNED = object()
 _fallback_logged: object = _NOT_WARNED
 _missing_exe_warned: object = _NOT_WARNED
-# Another installed Blender the last detection ran with because the
-# remembered one is gone; adopted when its list matches the list in use.
+# Another installed Blender the last detection ran with because the remembered
+# one is gone or keeps failing; adopted when its list matches the list in use.
 _fallback_exe: Optional[str] = None
+# The Blender whose checks fail now and how many failed in a row, and those that
+# reached MAX_FAILED_CHECKS. A detection that works clears both (agent-loop thread only).
+_failing: Tuple[Optional[str], int] = (None, 0)
+_passed_over: Set[str] = set()
 
 
 def reset_missing_executable_warning() -> None:
-    """Forget the once-only logs and the fallback. Test-only hook."""
+    """Forget the once-only logs, the fallback and the counted failures. Test-only hook."""
     global _missing_exe_warned, _fallback_logged, _fallback_exe
     _missing_exe_warned = _fallback_logged = _NOT_WARNED
     _fallback_exe = None
+    _note_success()
 
 
-def _version_key(version) -> Tuple[int, ...]:
-    return tuple(int(part) if part.isdigit() else 0 for part in str(version).split('.'))
+def _note_failure(executable: str) -> None:
+    """Count a failed detection; the last of ``MAX_FAILED_CHECKS`` in a row passes ``executable`` over."""
+    global _failing
+    count = _failing[1] + 1 if _failing[0] == executable else 1
+    _failing = (executable, count)
+    if count >= MAX_FAILED_CHECKS:
+        _passed_over.add(executable)
+        _failing = (None, 0)
 
 
-def installed_version_of(executable) -> Optional[str]:
-    """The version of a managed Blender, from its ``blender-<version>-<platform>`` folder.
-
-    The detection Blender's version is kept this way, as part of its stored
-    executable path (``hardware_detection._gpu_details_blender_exe``).
-    """
-    for part in reversed(Path(str(executable or '')).parts):
-        match = re.fullmatch(r'blender-(\d+(?:\.\d+)*)-.+', part)
-        if match:
-            return match.group(1)
-    return None
+def _note_success() -> None:
+    global _failing
+    _failing = (None, 0)
+    _passed_over.clear()
 
 
 def _choose_fallback_blender(remembered_version) -> Optional[str]:
-    """An installed Blender to detect with: newest first, the remembered series first.
-
-    Entries whose executable is missing are skipped. The startup detection's
-    own choice is not affected.
-    """
-    from sethlans_worker_agent.tool_manager import tool_manager_instance
-    versions = sorted({b['version'] for b in tool_manager_instance.scan_for_local_blenders()},
-                      key=_version_key, reverse=True)
-    series = _version_key(remembered_version)[:2] if remembered_version else None
-    versions.sort(key=lambda version: _version_key(version)[:2] != series)  # stable: same series first
-    for version in versions:
-        exe = tool_manager_instance.get_blender_executable_path(version)
-        if exe and os.path.isfile(exe):
-            return exe
+    """An installed Blender to detect with, not passed over: the remembered series first, then the newest."""
+    for _version, executable in tool_manager_instance.usable_blenders(series_first=remembered_version):
+        if executable not in _passed_over:
+            return executable
     return None
+
+
+def _choose(remembered: Optional[str]) -> Optional[str]:
+    """The remembered Blender when it is there and not passed over, else a fallback, else None."""
+    if remembered and os.path.isfile(remembered) and remembered not in _passed_over:
+        return remembered
+    return _choose_fallback_blender(installed_version_of(remembered))
 
 
 def _detection_executable() -> Optional[str]:
@@ -93,35 +98,42 @@ def _detection_executable() -> Optional[str]:
     Normally the Blender that produced the cached GPU list: another version
     can report a card under another id or backend, which would read as a
     false GPU change. When that one is gone (the version sync removes old
-    versions), a fallback is chosen (``_choose_fallback_blender``); if its
-    list matches the list in use, ``adopt_detection_executable`` makes it the
-    remembered one (#253). Without a usable Blender: None, "try again later".
+    versions) or keeps failing, a fallback is chosen; if its list matches the
+    list in use, ``adopt_detection_executable`` makes it the remembered one
+    (#253, #255). When every installed Blender was passed over, all of them
+    count again. Without a usable Blender: None, "try again later".
     Read and written by the agent-loop thread only (the check's only caller).
     """
     global _missing_exe_warned, _fallback_logged, _fallback_exe
     from sethlans_worker_agent import hardware_detection
     _fallback_exe = None
     exe = hardware_detection._gpu_details_blender_exe
-    if exe and os.path.isfile(exe):
+    chosen = _choose(exe)
+    if chosen is None and _passed_over:
+        _passed_over.clear()
+        chosen = _choose(exe)
+    if chosen is None:
+        if _missing_exe_warned != exe:
+            logger.warning("detect_physical_gpus_now: no usable Blender installation found to detect the GPUs "
+                           "with (the one that produced the list in use was %s); skipping drift check.", ascii(exe))
+            _missing_exe_warned = exe
+        return None
+    if chosen == exe:
         _missing_exe_warned = _fallback_logged = _NOT_WARNED
         return exe
-    other = _choose_fallback_blender(installed_version_of(exe))
-    if other:
-        if _fallback_logged != exe:
-            logger.info("The Blender that produced the GPU list in use (%s) is no longer installed; "
-                        "detecting with %s.", ascii(exe), ascii(other))
-            _fallback_logged = exe
-        _fallback_exe = other
-        return other
-    if _missing_exe_warned != exe:
-        logger.warning("detect_physical_gpus_now: no usable Blender installation found to detect the GPUs "
-                       "with (the one that produced the list in use was %s); skipping drift check.", ascii(exe))
-        _missing_exe_warned = exe
-    return None
+    if _fallback_logged != (exe, chosen):
+        if exe is None:
+            logger.info("No Blender could list the GPUs so far; detecting with %s.", ascii(chosen))
+        else:
+            logger.info("The Blender that produced the GPU list in use (%s) %s; detecting with %s.", ascii(exe),
+                        'keeps failing' if os.path.isfile(exe) else 'is no longer installed', ascii(chosen))
+        _fallback_logged = (exe, chosen)
+    _fallback_exe = chosen
+    return chosen
 
 
 def fallback_detection_executable() -> Optional[str]:
-    """The other installed Blender the last detection ran with (the remembered one is gone), or None."""
+    """The other installed Blender the last detection ran with (not the remembered one), or None."""
     return _fallback_exe
 
 
@@ -144,7 +156,8 @@ def detect_physical_gpus_now() -> Optional[List[Tuple[object, object]]]:
 
     Spawns a fresh Blender detection subprocess via detect_gpus.py, using
     the Blender executable that produced the cached list in use (or, once
-    it is gone, another installed one; see ``_detection_executable``), and
+    it is gone or keeps failing, another installed one; see
+    ``_detection_executable``; one attempt per call), and
     returns one (Blender device id, backend type) pair per preferred
     physical card, in the order ``_filter_preferred_gpus`` returns them.
     MUST NOT consult or update hardware_detection module caches
@@ -153,9 +166,8 @@ def detect_physical_gpus_now() -> Optional[List[Tuple[object, object]]]:
 
     Return value semantics:
       * a list (possibly empty) — successful detection.
-      * ``None`` — the detection failed (no Blender installed, the
-        subprocess failed, timed out or could not be started, or its output
-        could not be decoded or parsed).
+      * ``None`` — the detection failed (no Blender installed, or
+        ``gpu_probe.GpuDetectionError``).
         Callers MUST treat this as "skip this check, try again later"
         and NOT as "no GPUs detected." A subprocess hiccup must not
         trigger a false drift event.
@@ -168,42 +180,12 @@ def detect_physical_gpus_now() -> Optional[List[Tuple[object, object]]]:
     if not blender_exe:
         return None
 
-    script_path = os.path.join(
-        os.path.dirname(os.path.dirname(__file__)),
-        'utils', 'detect_gpus.py',
-    )
-    command = [
-        blender_exe, '--background', '--factory-startup', '--disable-autoexec',
-        '--python', script_path,
-    ]
     try:
-        from sethlans_worker_agent import env_cleanup
-        result = blender_process.run(  # Blender's Python writes UTF-8 whatever the locale
-            command, capture_output=True, text=True, encoding='utf-8', errors='replace', check=True, timeout=90,
-            env=env_cleanup.clean_env_for_blender(),
-        )
-    except (subprocess.SubprocessError, OSError, ValueError) as exc:  # ValueError: undecodable output
-        logger.warning(
-            "detect_physical_gpus_now: Blender detection subprocess "
-            "failed (%s); skipping drift check.", exc,
-        )
+        raw_devices = gpu_probe.detect(blender_exe)
+    except gpu_probe.GpuDetectionError as exc:
+        _note_failure(blender_exe)
+        logger.warning("detect_physical_gpus_now: detection with %s failed (%s); skipping drift check.",
+                       ascii(blender_exe), exc)
         return None
-
-    for line in result.stdout.strip().splitlines():
-        stripped = line.strip()
-        if stripped.startswith('[') and stripped.endswith(']'):
-            try:
-                raw_devices = json.loads(stripped)
-            except json.JSONDecodeError:
-                continue
-            try:
-                return gpu_identity(_filter_preferred_gpus(raw_devices))
-            except (KeyError, TypeError, AttributeError, ValueError) as exc:  # a malformed record
-                logger.warning("detect_physical_gpus_now: unusable device list (%s); skipping drift check.", exc)
-                return None
-
-    logger.warning(
-        "detect_physical_gpus_now: could not parse detect_gpus.py output; "
-        "skipping drift check."
-    )
-    return None
+    _note_success()
+    return gpu_identity(_filter_preferred_gpus(raw_devices))

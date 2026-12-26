@@ -21,6 +21,7 @@ import logging
 import threading
 from typing import Dict, List, Set
 
+from shared.blender_sources import version_key
 from sethlans_worker_agent import blender_wait
 from sethlans_worker_agent.tool_manager import tool_manager_instance
 
@@ -53,14 +54,9 @@ def get_installed_versions():
         version = b['version']
         series = '.'.join(version.split('.')[:2])
         # Keep the highest patch per series if multiple are installed.
-        if series not in installed or _version_tuple(version) > _version_tuple(installed[series]):
+        if series not in installed or version_key(version) > version_key(installed[series]):
             installed[series] = version
     return installed
-
-
-def _version_tuple(version_str):
-    """Convert a version string to a comparable tuple of ints."""
-    return tuple(int(p) for p in version_str.split('.'))
 
 
 def compute_download_actions(required_versions, installed_versions):
@@ -75,7 +71,7 @@ def compute_download_actions(required_versions, installed_versions):
         if not installed_ver:
             # Missing entirely -- need to download (P2-F2).
             actions.append(req)
-        elif _version_tuple(required_ver) > _version_tuple(installed_ver):
+        elif version_key(required_ver) > version_key(installed_ver):
             # Newer patch available -- upgrade (P4-F2).
             actions.append(req)
     return actions
@@ -134,7 +130,7 @@ def upgrade_patch_versions(actions, installed_versions):
 
         if not old_version or not new_version:
             continue
-        if _version_tuple(new_version) <= _version_tuple(old_version):
+        if version_key(new_version) <= version_key(old_version):
             continue
         skipped = blender_wait.skip_reason(new_version)
         if skipped:
