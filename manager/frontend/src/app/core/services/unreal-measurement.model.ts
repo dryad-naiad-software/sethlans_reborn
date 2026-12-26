@@ -59,8 +59,18 @@ export interface MachineRow {
   reason: string | null;
   /** Derived from a covering result of the same machine. */
   covered: boolean;
-  /** Why a `retest_due` row is stale ('' when none), e.g. `driver_changed`. */
+  /**
+   * Why a `retest_due` row is stale ('' when none), e.g. `driver_changed`;
+   * `try_streaming`: it did not fit, the next test has texture streaming on (#732).
+   */
   stale_reason: string;
+  /** The memory test runs, or its result was measured, with texture streaming on (#732). */
+  with_streaming: boolean;
+  /**
+   * `does_not_fit` only because of this reserve, which is part of
+   * `lower_bound_mb` (then `with_streaming` is true); else 0.
+   */
+  streaming_reserve_mb: number;
   /** A result derived from another machine's test: that machine's name. */
   reference_name: string | null;
   /** A not-tried pair held while another machine's test runs: that machine's name. */
