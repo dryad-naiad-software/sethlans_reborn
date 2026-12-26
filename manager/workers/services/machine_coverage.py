@@ -10,7 +10,8 @@ kind covers key **K** when R's ``base_target_sha256`` (the target without
 shot set and draft) equals K's, R was measured without a draft, and K's
 needed ranges are a subset of R's ``measured_ranges`` (which keep only the
 ranges whose start frame R's pilot rendered, so a sampled pilot covers
-only the shots it measured).  A ``does_not_fit`` record covers nothing.
+only the shots it measured).  A ``does_not_fit`` record covers nothing, nor does a
+result measured with texture streaming on (#732).
 Standalone jobs (no shot set, no draft) match by exact key only, so they
 are never covered; a key without needed ranges (a submission planned
 before migration 0032) neither.
@@ -75,7 +76,7 @@ def covering_records(asset, overrides, target, needed, pairs):
         return {}
     candidates = UnrealMeasurement.objects.filter(
         asset=asset, overrides_sha256=overrides, base_target_sha256=target.base_sha256(), current=True,
-        verdict=FITS, stale_reason='', pilot_job__isnull=False, measured_ranges__isnull=False,
+        verdict=FITS, stale_reason='', streaming_forced=False, pilot_job__isnull=False, measured_ranges__isnull=False,
         worker__in=sorted({worker for worker, _kind in wanted}), card_kind__in=sorted({kind for _w, kind in wanted}),
     ).exclude(target_sha256=target.sha256()).exclude(
         pilot_job__render_settings__has_key=DRAFT_KEY,

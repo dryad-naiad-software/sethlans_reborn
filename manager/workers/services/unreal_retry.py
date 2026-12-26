@@ -15,7 +15,9 @@ this to that worker's eligible kinds (400 when it has none for the key's
 build now).  A pair whose pilot is still QUEUED or RENDERING is never
 tested again, and the cap of open pilots per worker applies.  The retry
 is refused only when nothing was created; the response names the first
-new record and its pilot (null for a reference-derived record).  With
+new record and its pilot (null for a reference-derived record).  A
+``remeasure`` always starts without texture streaming, also for a pair that
+waits for its second test (#732).  With
 ``remeasure`` the retry always creates pilots (an admin asks for a new
 measurement); without it the pairs are planned again (``machine_plan``,
 UP-5), so a pair may get a reference-derived record or wait for its
@@ -118,7 +120,7 @@ def _create(project, job, target, remeasure, worker):
         planned = with_leads(everyone, chosen, rows)
         chosen, derived = tested_pairs(key, rows, everyone, planned)
     records = create_pilots(project, job.asset, target, chosen, reason='retry', frame=job.start_frame,
-                            remeasured=measured if remeasure else frozenset())
+                            remeasured=measured if remeasure else frozenset(), allow_streaming=not remeasure)
     records += derived
     if not records and planned and not chosen:
         raise RetryRefused(409, {'error': ALREADY_PENDING})  # every pair waits for its vendor's lead test

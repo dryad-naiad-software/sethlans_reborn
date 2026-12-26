@@ -33,6 +33,8 @@ overrides the logged adapter id (only in ``chosen_phase`` when given;
 ``after_chosen_sleep`` waits after it), ``adapters`` maps a
 ``-graphicsadapter`` index (as a string) to the ``[name, vendor, device,
 revision]`` (hex strings) of the card logged there (default: one NVIDIA card),
+``csv_pool`` (a list) writes the render's CSV capture with these streaming pool values and
+``streaming_possible`` is a pilot's answer; a forced prep reports streaming on (#732),
 ``shots_result`` replaces fields of the ``list_shots`` result (shot discovery,
 sequence rendering FR-SD-4: the prep alone answers with a shot list).
 
@@ -216,7 +218,9 @@ if '-run=pythonscript' in args:
               'scalability': 4, 'warnings': [], 'game_overrides': OPTS.get('game_overrides', 'implicit'),
               'texture_streaming': OPTS.get('texture_streaming', 'off')}
     if pilot:
-        result['pilot_frames'] = frames
+        result.update(pilot_frames=frames, streaming_possible=bool(OPTS.get('streaming_possible')))
+    if params.get('force_texture_streaming') is True:
+        result.update(game_overrides='preset', texture_streaming='fully_load')
     if params['mode'] in ('prepare_range', 'prepare_audio'):
         result.update(queue_jobs=1, draft_conflicts=OPTS.get('draft_conflicts', []), frame_rate=[30, 1])
     if params['mode'] == 'list_shots':
@@ -262,6 +266,11 @@ for f in frames:
     if f != OPTS.get('skip_frame'):
         frame_file(os.path.join(job_dir, 'output', 'sethlans_' + str(params['job_id']) + '.' + '%04d' % f + '.' + ext), ext)
         time.sleep(float(OPTS.get('frame_sleep', 0)))
+if 'csv_pool' in OPTS:
+    folder = os.path.join(os.environ['LOCALAPPDATA'], 'UnrealEngine', '5.8', 'Saved', 'Profiling', 'CSV')
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, 'Profile.csv'), 'w') as f:
+        f.write('EVENTS,TextureStreaming/StreamingPool\n' + ''.join('x,%s\n' % mb for mb in OPTS['csv_pool']))
 say('LogMovieRenderPipeline: Movie Graph Render completed. Duration: +00:00:05.250')
 say('LogMovieRenderPipeline: MoviePipelineLinearExecutorBase finished ' + str(jobs) + ' jobs in +00:00:09.0.')
 if OPTS.get('loads_in_flight'):

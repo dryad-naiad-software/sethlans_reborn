@@ -44,6 +44,10 @@ locks and this rule are ``pair_locks.lock_pair`` and
 ``pair_locks.stale_older_drivers`` (shared with ``memory-report/``).  The
 fits-nowhere check of the key is registered ``on_commit``
 (``fits_nowhere.check_on_commit``).
+
+**Second test (#732):** a first test that does not fit can leave the record
+due a second one with texture streaming on (``streaming_retry``), decided on
+the locked record.
 """
 
 from django.db import transaction
@@ -61,6 +65,7 @@ from .claim_generation import holds_claim
 from .fits_nowhere import check_on_commit
 from .pair_locks import lock_pair, stale_older_drivers
 from .row_locks import lock_own_rows
+from .streaming_retry import reason_after_result
 
 NOT_RENDERING_HERE = "Job is not rendering on this worker."
 KIND_UNSUPPORTED = "Pilot results are not supported for this renderer."
@@ -78,7 +83,7 @@ _RESULT_FIELDS = (
     # What the pilot ran with (gpu-memory-reader FR-GC-8); stored, never part of the key.
     'game_overrides', 'texture_streaming',
     # Stored as sent (per-card spec FR-PC-MGR-1); ``ram`` is written by ``_store``.
-    'ram_process_commit_peak_mb', 'shared_machine',
+    'ram_process_commit_peak_mb', 'shared_machine', 'streaming_reserve_mb',
 )
 
 
@@ -192,6 +197,7 @@ def _store(job, record, worker, data, now):
     locked = next((row for row in rows if row.pk == record.pk), None)
     if locked is not None and locked.current:  # a record gone or superseded meanwhile: no staling
         stale_older_drivers(locked, rows, driver)
+        results['stale_reason'] = reason_after_result(locked, data)
     UnrealMeasurement.objects.filter(pk=record.pk).update(
         **results, verdict=data['verdict'], verdict_source='pilot', lower_bound_mb=data['lower_bound_mb'],
         shared_peak_mb=data['shared_peak_mb'], driver_version=driver,

@@ -61,7 +61,7 @@ class TestPilotResultReachesTheJob:
         normal = Job.objects.get(name='Still01')
         assert _results(client, normal) == [{
             'measurement_id': record_of(pilot).pk, 'card_kind': KIND, 'peak_mb': 8102, 'ram': PILOT_RAM,
-            'shared_peak_mb': 412, 'driver_version': NEW_DRIVER}]
+            'shared_peak_mb': 412, 'driver_version': NEW_DRIVER, 'streaming_forced': False}]
         assert normal.pk in poll_ids(client)
 
     @pytest.mark.parametrize('driver', [None, 'Unknown'])
@@ -100,9 +100,9 @@ class TestRamOfTheRecordGivingThePeak:
     def _expected(nv, amd):
         return [
             {'measurement_id': amd.pk, 'card_kind': KIND_AMD, 'peak_mb': 9500, 'ram': RAM_AMD,
-             'shared_peak_mb': None, 'driver_version': '32.0.21042.62'},
+             'shared_peak_mb': None, 'driver_version': '32.0.21042.62', 'streaming_forced': False},
             {'measurement_id': nv.pk, 'card_kind': KIND, 'peak_mb': 8000, 'ram': RAM_NV,
-             'shared_peak_mb': 0, 'driver_version': '32.0.16.1692'},
+             'shared_peak_mb': 0, 'driver_version': '32.0.16.1692', 'streaming_forced': False},
         ]
 
     def test_detail_and_poll(self, two_kinds):
@@ -166,7 +166,8 @@ class TestOpenAPI:
         assert schemas['MeasurementVerdictEnum']['enum'] == ['fits', 'does_not_fit']
         request = schemas['PilotResultRequest']
         assert request['properties']['verdict'] == {'$ref': '#/components/schemas/MeasurementVerdictEnum'}
-        new = {'card_kind', 'driver_version', 'verdict', 'shared_peak_mb', 'lower_bound_mb'}
+        new = {'card_kind', 'driver_version', 'verdict', 'shared_peak_mb', 'lower_bound_mb',
+               'streaming_possible', 'streaming_reserve_mb'}
         assert new <= set(request['required'])
         driver = request['properties']['driver_version']
         assert (driver['nullable'], driver['maxLength']) == (True, 40)

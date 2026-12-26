@@ -3378,6 +3378,8 @@ export interface components {
             ram: components["schemas"]["UnrealRam"] | null;
             shared_peak_mb: number | null;
             driver_version: string | null;
+            /** @description Measured with texture streaming on: a render on this card must switch it on too. */
+            streaming_forced: boolean;
         };
         /** @description One (machine, card kind) pair of a measurement key (OpenAPI schema only). */
         MachineRow: {
@@ -3402,8 +3404,12 @@ export interface components {
             reason: string | null;
             /** @description The result was derived from a covering result of the same machine. */
             covered: boolean;
-            /** @description Why a re-test is due: driver_changed, no_spill_check or job_failed; empty when none. */
+            /** @description Why a re-test is due: driver_changed, no_spill_check, job_failed or try_streaming (did not fit; the next test has texture streaming on); empty when none. */
             stale_reason: string;
+            /** @description The memory test runs, or its result was measured, with texture streaming on. */
+            with_streaming: boolean;
+            /** @description does_not_fit only because of this reserve, part of lower_bound_mb (with_streaming); else 0. */
+            streaming_reserve_mb: number;
             /** @description A result derived from another machine's test (UP-6): that worker's name. */
             reference_name: string | null;
             /** @description A not-tried pair waiting for its vendor's lead test (UP-5): the lead worker's name. */
@@ -4151,6 +4157,10 @@ export interface components {
             shared_peak_mb: number | null;
             /** @description peak_mb for does_not_fit (a lower bound of the need), null for fits. */
             lower_bound_mb: number | null;
+            /** @description Texture streaming is off here and can be switched on for a second test; false on that test itself. */
+            streaming_possible: boolean;
+            /** @description The reserve a test with texture streaming on added to the peak, part of peak_mb; 0 for none. */
+            streaming_reserve_mb: number;
         };
         PilotResultResponse: {
             status: components["schemas"]["PilotResultResponseStatusEnum"];

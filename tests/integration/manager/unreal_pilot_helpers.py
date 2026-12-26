@@ -161,6 +161,8 @@ def pilot_body(**overrides):
         # Per-machine memory test FR-MT-V-3: the pilot's card kind, driver and verdict.
         'card_kind': KIND, 'driver_version': DRIVER, 'verdict': 'fits', 'shared_peak_mb': None,
         'lower_bound_mb': None,
+        # The second test with texture streaming on (#732): not offered, no reserve.
+        'streaming_possible': False, 'streaming_reserve_mb': 0,
     }
     body.update(overrides)
     return body

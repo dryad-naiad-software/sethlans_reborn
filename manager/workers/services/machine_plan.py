@@ -20,7 +20,9 @@ For key K and a card vendor v (the first four hex digits of a card kind):
 caller's) one step: a **reference** (``REFERENCE_SHARE_PERCENT`` rule), a
 **pilot** (the lead, or a pair that cannot be derived or wait) or a **wait**
 for the lead's test (up to ``REFERENCE_WAIT_CAP_SECONDS``, never while the
-project is paused).  The read takes no lock; the caller re-reads it under its
+project is paused).  A pair whose next test streams (#732, ``streaming_retry``)
+always gets a pilot, and nobody waits for a lead's test that streams: its result
+never serves another pair.  The read takes no lock; the caller re-reads it under its
 locks before it writes anything.
 """
 
@@ -34,6 +36,7 @@ from ..renderers.unreal_machine import (
 )
 from ..models.unreal_measurement import STALE_JOB_FAILED, STALE_NO_SPILL_CHECK
 from .machine_reference import derive_from_reference, fits_share, result_peak
+from .streaming_retry import next_test_streams
 
 REFERENCE_SHARE_PERCENT = 60
 REFERENCE_WAIT_CAP_SECONDS = 3600
@@ -43,7 +46,7 @@ _REFERENCE_SOURCES = ('pilot', 'covered')
 _NO_REFERENCE_REASONS = (STALE_NO_SPILL_CHECK, STALE_JOB_FAILED)
 _FIELDS = (
     'pk', 'worker_id', 'card_kind', 'created_at', 'verdict', 'verdict_source', 'stale_reason', 'peak_mb',
-    'job_peak_max_mb', 'shared_peak_mb', 'gpu_total_mb',
+    'job_peak_max_mb', 'shared_peak_mb', 'gpu_total_mb', 'streaming_forced',
 )
 
 
@@ -53,8 +56,12 @@ def vendor(kind):
 
 
 def is_reference_candidate(row):
-    """UP-3: a current record row that can be the reference of its vendor (current and ``stale`` read by the caller)."""
+    """UP-3: a current record row that can be the reference of its vendor (current and ``stale`` read by the caller).
+
+    Never a result with texture streaming on (#732): the pair it would serve renders without it.
+    """
     return (row['worker_id'] is not None and row['verdict'] == FITS and not row['stale_reason']
+            and not row['streaming_forced']
             and row['verdict_source'] in _REFERENCE_SOURCES
             and row['shared_peak_mb'] is not None and bool(row['gpu_total_mb']) and row['peak_mb'] is not None)
 
@@ -107,7 +114,8 @@ def waiting_lead(pair, refs, lead_of, rows_by_pair):
     """UP-11: the worker a not-tried ``pair`` waits for (step 4 without its clock), else ``None``.
 
     ``refs`` and ``lead_of`` are :func:`references` and :func:`leads`; ``rows_by_pair`` the key's current
-    record rows by ``(worker pk, kind)``.  The lead is waited for while it has no record yet or is testing.
+    record rows by ``(worker pk, kind)``.  The lead is waited for while it has no record yet or is testing
+    (a test with texture streaming on excepted, #732).
     """
     worker, kind = pair
     lead = lead_of.get(vendor(kind))
@@ -115,7 +123,12 @@ def waiting_lead(pair, refs, lead_of, rows_by_pair):
             or not reports_shared(worker) or not pair_card_total(worker, kind)):
         return None
     lead_row = rows_by_pair.get((lead[0].pk, lead[1]))
-    return lead[0] if lead_row is None or lead_row['_pair_state'] == TESTING else None
+    return lead[0] if lead_row is None or _tests_for_others(lead_row) else None
+
+
+def _tests_for_others(lead_row):
+    """Whether the lead's record is a running or queued test whose result can serve other pairs (#732)."""
+    return lead_row['_pair_state'] == TESTING and not lead_row['streaming_forced']
 
 
 def _wait_clock(project, lead_row):
@@ -133,8 +146,8 @@ def _waits(project, lead_pair, lead_row, steps, now, capped):
     """
     step = steps.get((lead_pair[0].pk, lead_pair[1]))
     if step is not None:  # the lead is planned in this call: its pilot (a new record, a fresh wait) or not
-        return step.action == PILOT_STEP and lead_pair[0].pk not in capped
-    if lead_row is None or lead_row['_pair_state'] != TESTING:
+        return step.action == PILOT_STEP and lead_pair[0].pk not in capped and not next_test_streams(lead_row)
+    if lead_row is None or not _tests_for_others(lead_row):
         return False
     if project.is_paused:
         return True
@@ -145,6 +158,8 @@ def _step(project, pair, rows_by_pair, refs, lead_of, steps, now, capped):
     worker, kind = pair
     ref, lead = refs.get(vendor(kind)), lead_of.get(vendor(kind))
     own = rows_by_pair.get((worker.pk, kind))
+    if next_test_streams(own):
+        return Step(PILOT_STEP, None, None)
     size = pair_card_total(worker, kind)
     capable = reports_shared(worker) and bool(size)
     # UP-5 step 2: R is another worker's record on a card at least as big as P's.

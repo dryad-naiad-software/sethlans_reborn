@@ -27,6 +27,9 @@ the part of other programs' use the measurement does not already hold is added t
 verdict (``pilot_others``); a larger rise when the card came close to full releases the pilot
 with no verdict. ``result_peak_mb`` (set by ``job_run``) is the peak of the machine result the gate chose
 (FR-MT-G-4's summary).
+``force_streaming`` (#732): the job renders with texture streaming switched on. A pilot takes it from its
+payload; for any other job ``job_run`` sets it from the machine result the gate chose. The prep then gets one
+more parameter; without it the parameters are what they always were.
 A sequence piece (``sequence_flow.RangeFlow``) and an audio job
 (``audio_flow.AudioFlow``, whose render also gets ``_render_extra``) replace four hooks;
 a piece also answers ``_covers_sequence``.
@@ -48,7 +51,7 @@ from typing import List, Optional
 
 from sethlans_worker_agent.unreal_executor import (  # output, pilot, pilot_csv: tests patch them through here
     adapter_choice, cvars, job_dir, log_summary, log_validation, missing_plugin, output, pilot, pilot_csv, pilot_flow,
-    queue_prep, render_check, warmup)
+    queue_prep, render_check, texture_streaming, warmup)
 from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure
 from sethlans_worker_agent.unreal_executor.pilot_flow import NO_ADAPTER_LINE_MESSAGE, require_adapter_lines
 from sethlans_worker_agent.unreal_executor.runner_types import RENDER_SUCCESS, WARMUP_SUCCESS
@@ -87,6 +90,7 @@ class FlowResult:
     ram_process_commit_peak_mb: Optional[int] = None
     driver_version: Optional[str] = None  # pilot: the render launch's driver version (FR-MT-V-1); None unknown
     shared_peak_mb: Optional[int] = None  # pilot: its own largest shared usage over the render launch
+    texture_streaming: str = ''   # a pilot with streaming switched on: what its capture showed (#732)
 
 
 class UeFlow:
@@ -101,6 +105,7 @@ class UeFlow:
         self.cvars_sha = cvars.warmup_cvars_sha256(params.merged)  # the warm-up key: shader-relevant CVars only
         self.prep_s = self.warmup_s = self.render_s = 0.0
         self.choose, self.choice, self.first_key = choose or adapter_choice.choose, None, first_key
+        self.force_streaming: bool = params.is_pilot and params.seq.force_streaming  # else job_run sets it (#732)
         self.warmup_logs: List[tuple] = []  # (card key, log) of each warm-up launch (the driver's fallback log)
 
     def _adapter_ctx(self):
@@ -128,7 +133,11 @@ class UeFlow:
     # -- prep -----------------------------------------------------------
     def prep(self) -> queue_prep.PrepResult:
         params, job = self.params, self.job
-        queue_prep.write_json(job.params, self._prep_params())
+        data = self._prep_params()
+        if self.force_streaming:
+            data[texture_streaming.PREP_KEY] = True
+            self.summary.set('streaming_forced', 1)
+        queue_prep.write_json(job.params, data)
         launch = self.builders.build_prep(self.ctx, self.uproject, job.script(job_dir.PREP_SCRIPT),
                                           job.log('prep', 1), job.params, params.merged)
         run = self.runner.launch('prep', 1, launch, success_check=lambda: queue_prep.result_ok(job.prep_result),

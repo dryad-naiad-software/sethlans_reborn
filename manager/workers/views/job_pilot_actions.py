@@ -28,7 +28,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from ..constants import UnrealKind
-from ..models import Job, JobStatus
+from ..models import Job, JobStatus, UnrealMeasurement
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..serializers.pilot_ram import UnrealRamSerializer
 from ..serializers.unreal_measurement import (
@@ -41,6 +41,7 @@ from ..services.job_kind_rules import (
 from ..services.pilot_result import record_pilot_result
 from ..services.row_locks import lock_own_rows
 from ..services.sequence_discovery import before_shots_job_delete
+from ..services.streaming_retry import warn_failed_second_tests
 from ..strict_json import unknown_keys
 
 _ERROR = inline_serializer('PilotResultError', {'error': serializers.CharField()})
@@ -78,6 +79,13 @@ def measures_pilots(renderer):
         return False
 
 
+def _open_pilot_record(job):
+    """The pk of the record of a pilot that has not ended yet (a delete ends it now), else ``None``."""
+    if job.unreal_kind != UnrealKind.PILOT or job.status not in (JobStatus.QUEUED, JobStatus.RENDERING):
+        return None
+    return UnrealMeasurement.objects.filter(pilot_job=job).values_list('pk', flat=True).first()
+
+
 class JobPilotActionsMixin:
     """Adds the worker's ``pilot_result`` action and the locked delete to ``JobViewSet``."""
 
@@ -98,7 +106,10 @@ class JobPilotActionsMixin:
                 if locked.unreal_kind == UnrealKind.SHOTS:
                     # FR-SD-9: its discovery fails after commit.
                     before_shots_job_delete(locked)
+                record = _open_pilot_record(locked)
                 instance.delete()
+                if record is not None:
+                    warn_failed_second_tests(pk=record)
 
     @extend_schema(
         tags=['Worker Agent'],

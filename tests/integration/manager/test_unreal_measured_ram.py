@@ -70,7 +70,7 @@ def _results(client, job):
 
 def _entry(record, peak_mb, ram):
     return {'measurement_id': record.pk, 'card_kind': KIND, 'peak_mb': peak_mb, 'ram': ram,
-            'shared_peak_mb': None, 'driver_version': None}
+            'shared_peak_mb': None, 'driver_version': None, 'streaming_forced': False}
 
 
 @pytest.mark.django_db
@@ -190,7 +190,8 @@ class TestOpenAPI:
         assert field['readOnly'] is True and field['nullable'] is True and field['type'] == 'array'
         entry = schemas[field['items']['$ref'].rsplit('/', 1)[-1]]
         assert set(entry['required']) == {
-            'measurement_id', 'card_kind', 'peak_mb', 'ram', 'shared_peak_mb', 'driver_version'}
+            'measurement_id', 'card_kind', 'peak_mb', 'ram', 'shared_peak_mb', 'driver_version',
+            'streaming_forced'}
         ram_ref = {'$ref': '#/components/schemas/UnrealRam'}
         assert ram_ref in entry['properties']['ram'].get('allOf', []) + entry['properties']['ram'].get('oneOf', [])
         ram = schemas['UnrealRam']

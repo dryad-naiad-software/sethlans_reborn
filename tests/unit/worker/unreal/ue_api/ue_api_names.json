@@ -1333,7 +1333,8 @@
     "source": "property on MoviePipelineGameOverrideSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineGameOverrideSetting.h:90",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineGameOverrideSetting",
     "used_by": [
-     "scripts"
+     "scripts",
+     "stubs"
     ]
    },
    "time_scale": {

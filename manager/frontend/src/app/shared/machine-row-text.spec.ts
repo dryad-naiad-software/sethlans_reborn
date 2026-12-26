@@ -101,6 +101,46 @@ describe('machineStateText', () => {
   });
 });
 
+/** #732: the second memory test, with texture streaming on, after one that did not fit. */
+describe('machineRowText of a second test with texture streaming on (#732)', () => {
+  const RESERVED: Partial<MachineRow> = { state: 'does_not_fit', lower_bound_mb: 20900, streaming_reserve_mb: 512 };
+  const cases: [string, Partial<MachineRow>, string, string?][] = [
+    ['due', { state: 'retest_due', stale_reason: 'try_streaming' },
+      'did not fit; testing again with texture streaming on',
+      'did not fit; will test again with texture streaming on'],
+    ['running', { state: 'testing', with_streaming: true }, 'testing with texture streaming on'],
+    ['fits', { state: 'fits', with_streaming: true }, 'fits with texture streaming on: 13,689 of 20,464 MB'],
+    ['does not fit', { state: 'does_not_fit', with_streaming: true, lower_bound_mb: 21012 },
+      'does not fit, also with texture streaming on: at least 21,012 MB on a 20,464 MB card'],
+    ['does not fit only because of the reserve', { ...RESERVED, with_streaming: true },
+      'does not fit, also with texture streaming on: needs about 20,900 MB, including a 512 MB reserve, '
+      + 'on a 20,464 MB card'],
+  ];
+  for (const [name, overrides, online, offline] of cases) {
+    it(`${name}: online and offline`, () => {
+      const start = 'render-01, Radeon RX 7900 XT: ';
+      expect(machineRowText(machineRow({ ...overrides, online: true }))).toBe(`${start}${online}`);
+      expect(machineRowText(machineRow({ ...overrides, online: false }))).toBe(`${start}${offline ?? online} (off)`);
+    });
+  }
+
+  it('uses the reserve the manager sends', () => {
+    const row = machineRow({ ...RESERVED, with_streaming: true, streaming_reserve_mb: 1024 });
+    expect(machineStateText(row)).toContain('including a 1,024 MB reserve');
+  });
+
+  it('never names streaming for a row whose test ran without it', () => {
+    const plain: [Partial<MachineRow>, string][] = [
+      [{ state: 'fits' }, 'fits: 13,689 of 20,464 MB'],
+      [{ state: 'testing' }, 'testing'],
+      [{ state: 'does_not_fit', lower_bound_mb: 19012 }, 'does not fit: at least 19,012 MB on a 20,464 MB card'],
+    ];
+    for (const [overrides, state] of plain) {
+      expect(machineStateText(machineRow({ ...overrides, with_streaming: false }))).toBe(state);
+    }
+  });
+});
+
 describe('machineRowText', () => {
   it('joins hostname, card name and state', () => {
     expect(machineRowText(machineRow())).toBe('render-01, Radeon RX 7900 XT: fits: 13,689 of 20,464 MB');

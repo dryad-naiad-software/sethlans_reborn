@@ -21,7 +21,7 @@ PLUGIN, PLUGIN_SCRIPTS = extract_names.extract(extract_names.PLUGIN_DIR, (extrac
 
 def test_every_ue_script_is_scanned():
     expected = sorted(p.name for p in extract_names.SCRIPTS_DIR.glob('*.py') if 'import unreal' in p.read_text('utf-8'))
-    assert SCRIPTS == expected and len(SCRIPTS) == 8
+    assert SCRIPTS == expected and len(SCRIPTS) == 10
 
 
 def test_the_scripts_resolve_every_name():

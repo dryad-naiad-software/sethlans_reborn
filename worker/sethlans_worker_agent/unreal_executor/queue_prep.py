@@ -32,16 +32,22 @@ GPU memory reader FR-GC-4) are only shown, never acted on: a word
 outside ``GAME_OVERRIDES`` / ``TEXTURE_STREAMING``, or none, is
 ``unknown`` and never fails the job. The words live once, in
 ``shared.unreal.render_context``, which the manager uses too.
+
+``streaming_possible`` (#732): whether a second test with texture streaming
+switched on could change how the preset renders. The script answers for the
+preset; ``read_result`` keeps the answer only for an ordinary pilot whose
+console variables do not switch streaming off. Anything but ``true`` is no.
 """
 import json
 import os
 import re
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from shared.unreal import render_context, validation
+from sethlans_worker_agent.unreal_executor import texture_streaming
 from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, PROJECT
 
 SCHEMA = 1
@@ -140,6 +146,7 @@ class PrepResult:
     scalability: int = 4
     game_overrides: str = UNKNOWN
     texture_streaming: str = UNKNOWN
+    streaming_possible: bool = False  # an ordinary pilot only (#732)
     extra: Dict[str, Any] = field(default_factory=dict)
 
 
@@ -231,8 +238,16 @@ def parse_result(data: Optional[dict], root: str, pilot: bool, sequence: str) ->
                       texture_streaming=allowed_word(data.get('texture_streaming'), TEXTURE_STREAMING))
 
 
+def _streaming_possible(data: dict, params) -> bool:
+    if not params.is_pilot or params.seq.force_streaming or texture_streaming.project_off(params.merged):
+        return False
+    return data.get('streaming_possible') is True
+
+
 def read_result(path, params) -> PrepResult:
-    prep = parse_result(load(path), package_root(params.job_id), params.is_pilot, params.sequence)
+    data = load(path)
+    prep = parse_result(data, package_root(params.job_id), params.is_pilot, params.sequence)
+    prep = replace(prep, streaming_possible=_streaming_possible(data, params))
     asked = getattr(getattr(params, 'seq', None), 'pilot_frames', ())
     if params.is_pilot and asked and prep.pilot_frames != tuple(asked):
         raise invalid('pilot_frames')  # a sequence pilot renders exactly the manager's frames (FR-SR-1)

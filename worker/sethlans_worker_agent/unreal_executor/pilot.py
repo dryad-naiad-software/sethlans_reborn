@@ -34,6 +34,12 @@ both); the verdict below and ``lower_bound_mb`` follow from that adjusted
 peak. ``others_added_mb`` is in the summary only (``pilot_others_added_mb``).
 The implausible-peak rule sees the peak before the addition.
 
+**Texture streaming switched on** (``streaming_forced``, #732): a result that
+fits gets ``texture_streaming.reserve_mb`` on the figure that set the peak, the
+same way, and the verdict is taken again with it. It is reported in
+``streaming_reserve_mb``, never in ``others_added_mb``: it is not another
+program's use. A result that does not fit anyway stays as measured.
+
 **Verdict** (FR-MT-V-2), never a rejection:
 ``does_not_fit`` when any sample of the card reached ``floor(total * 0.93)``
 (``saturated``) **or** ``peak_mb + baseline_used_mb > floor(total * 0.93)``
@@ -59,22 +65,23 @@ key; the launch check of UE's chosen index and ids is ``adapter_log``'s.
 Adapter Id = %u"), for the ``pilot_adapter`` summary value only.
 """
 import re
-from dataclasses import dataclass
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, Optional, Sequence, Tuple
 
-from sethlans_worker_agent import report_limits
 from sethlans_worker_agent.cards.identity import key_address
-from sethlans_worker_agent.unreal_executor import pilot_others
+from sethlans_worker_agent.unreal_executor import pilot_others, texture_streaming
 from sethlans_worker_agent.unreal_executor.log_tail import iter_log_lines
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure, LocalConflict
-from shared.unreal import render_context, vram_gate
+from sethlans_worker_agent.unreal_executor.pilot_report import (
+    DOES_NOT_FIT, FITS, PILOT_MAX_SAMPLE_GAP_S, PILOT_SUMMARY_MAX_BYTES, PilotMetrics, report_body, summary_values)
+from shared.unreal import vram_gate
+
+__all__ = ['DOES_NOT_FIT', 'FITS', 'PILOT_SUMMARY_MAX_BYTES', 'PilotMetrics', 'chosen_adapter', 'check_card', 'measure',
+           'report_body', 'saturated', 'summary_values']
 
 PILOT_CSV_CAPTURE_FRAMES = 5000000
 PILOT_CSV_FLAGS = (f"-csvCaptureFrames={PILOT_CSV_CAPTURE_FRAMES}", "-csvGpuStats")
 PILOT_BASELINE_DROP_MB = 512
-PILOT_MAX_SAMPLE_GAP_S = 10.0
 MIN_PLAUSIBLE_PEAK_MB = vram_gate.MIN_PLAUSIBLE_PEAK_MB
-PILOT_SUMMARY_MAX_BYTES = 32 * 1024  # JSON size; also the manager's UTF-8 limit on ``summary`` (#260)
 
 # Anchored to the line start (UE's optional "[time][frame]" prefix) with bounded digits, so a project ini
 # value that UE echoes inside another line ("LogConfig: Set CVar [[...]]") does not match.
@@ -85,27 +92,6 @@ CHOSEN_ADAPTER = re.compile(_UE_PREFIX + r'LogD3D12RHI: Chosen D3D12 Adapter Id 
 FOUND_REVISION = re.compile(r', Revision: ([0-9a-fA-F]{1,4})', re.ASCII)
 FREED_MESSAGE = "GPU memory was freed by another program during the pilot; the measurement is unreliable."
 GAP_MESSAGE = "GPU memory sampling stalled for {n} s during the pilot; the measurement is unreliable."
-
-
-FITS, DOES_NOT_FIT = 'fits', 'does_not_fit'
-
-
-@dataclass(frozen=True)
-class PilotMetrics:
-    peak_mb: int
-    peak_source: str
-    card_delta_peak_mb: int
-    csv_local_used_peak_mb: Optional[int]
-    baseline_used_mb: int
-    baseline_drift_mb: int
-    peak_phase: str
-    gpu_index: int
-    max_sample_gap_s: float
-    process_peak_mb: Optional[int] = None  # largest memory of the job's own processes on the peak's GPU (summary only)
-    verdict: str = FITS                    # 'fits' or 'does_not_fit'
-    lower_bound_mb: Optional[int] = None   # peak_mb for does_not_fit, else None
-    saturated: bool = False                # a sample reached floor(total * 0.93)
-    others_added_mb: int = 0               # band 2: other programs' rise added to the peak's figure
 
 
 def _process_peak(runs: Sequence, index: int) -> Optional[int]:
@@ -161,11 +147,20 @@ def _verdict(full: bool, peak: int, baseline: int, total: Optional[int]) -> Tupl
     return (DOES_NOT_FIT, peak) if full or over else (FITS, None)
 
 
-def measure(runs: Sequence, csv_peak_mb: Optional[int], others_top_mb: Optional[int] = None) -> PilotMetrics:
+def _streaming_reserve(full: bool, peak: int, baseline: int, total: Optional[int]) -> int:
+    """A forced pilot's reserve; 0 when the result does not fit without it."""
+    if _verdict(full, peak, baseline, total)[0] != FITS:
+        return 0
+    return texture_streaming.reserve_mb(peak, baseline, total)
+
+
+def measure(runs: Sequence, csv_peak_mb: Optional[int], others_top_mb: Optional[int] = None,
+            streaming_forced: bool = False) -> PilotMetrics:
     """FR-UE-25 "Peak metric", its rejection rules and the pilot verdict over every pilot phase.
 
     ``others_top_mb`` (band 2; ``None`` otherwise): the highest other-programs figure; the part of it not
     already in ``peak + baseline`` is added to the figure that set the peak before the verdict.
+    ``streaming_forced`` (#732): the pilot rendered with texture streaming switched on.
     """
     best = None  # (delta, phase, gpu, baseline, total, run)
     drift, gap = 0, 0.0
@@ -190,13 +185,16 @@ def measure(runs: Sequence, csv_peak_mb: Optional[int], others_top_mb: Optional[
         raise JobFailure(f"Pilot render failed: implausible GPU memory peak ({measured} MB).")
     added = pilot_others.added(others_top_mb, card, csv_peak_mb, baseline, peak_run, index)
     card, csv = pilot_others.with_others(card, csv_peak_mb, added)
+    reserve = _streaming_reserve(full, max(card, csv or 0), baseline, total) if streaming_forced else 0
+    card, csv = pilot_others.with_others(card, csv, reserve)
     peak = max(card, csv or 0)
     source = 'csv' if (csv or 0) > card else 'card'
     verdict, lower_bound = _verdict(full, peak, baseline, total)
     return PilotMetrics(peak_mb=peak, peak_source=source, card_delta_peak_mb=card, csv_local_used_peak_mb=csv,
                         baseline_used_mb=baseline, baseline_drift_mb=drift, peak_phase=phase, gpu_index=index,
                         max_sample_gap_s=round(gap, 2), process_peak_mb=_process_peak(runs, index),
-                        verdict=verdict, lower_bound_mb=lower_bound, saturated=full, others_added_mb=added)
+                        verdict=verdict, lower_bound_mb=lower_bound, saturated=full, others_added_mb=added,
+                        streaming_reserve_mb=reserve)
 
 
 def chosen_adapter(log_path) -> Optional[str]:
@@ -223,63 +221,3 @@ def check_card(choice, reading):
             return gpu
     raise JobFailure(f"Pilot render failed: the card Unreal rendered on ({key or 'unknown'}) is not in the GPU "
                      "memory reading.")
-
-
-def report_body(metrics: PilotMetrics, gpu, *, prep_s: float, warmup_s: float, render_s: float,
-                frames: int, engine_build: str, overrides_sha256: str, summary: str, card_kind: str,
-                driver_version: Optional[str], game_overrides: str = render_context.UNKNOWN,
-                texture_streaming: str = render_context.UNKNOWN, ram: Optional[dict] = None,
-                ram_process_commit_peak_mb: Optional[int] = None, shared_machine: bool = False,
-                shared_peak_mb: Optional[int] = None) -> dict:
-    """The FR-PM-4 ``pilot-result/`` body (strict schema; ``per_shot`` is left empty).
-
-    Per-machine memory test FR-MT-V-3: ``card_kind`` is the kind of the card the pilot rendered on
-    (the job's ``unreal.card_kind``); ``driver_version`` the chosen adapter's ``internal:`` driver
-    from the render launch's log (``driver_log.launch_driver``), ``None`` when unknown; ``verdict``
-    and ``lower_bound_mb`` belong to the pilot verdict (``metrics``); ``shared_peak_mb`` the pilot's largest summed shared
-    usage of its own processes on its card over the render launch (``spill.shared_peak``), ``None``
-    when unknown (no shared counter, not Windows, or no render launch).
-
-    ``ram``, ``ram_process_commit_peak_mb`` and ``shared_machine`` (per-card FR-PC-RAM-3) are always
-    sent: ``ram`` is ``{"prep": {"ws_mb", "commit_mb"}, "warmup": {"ws_mb", "commit_mb", "cold"} | None,
-    "render": {"ws_mb", "commit_mb"}}`` or ``None`` when any figure is unknown (``job_memory.pilot_ram``
-    over the runner's figures). ``shared_machine`` stays False until the per-card hold.
-
-    ``game_overrides`` and ``texture_streaming`` are the prep's allowlisted words (``queue_prep``,
-    FR-GC-4); the manager requires both (FR-GC-8), so they are always sent, ``unknown`` included.
-
-    ``summary`` is tail-bounded to ``PILOT_SUMMARY_MAX_BYTES`` of JSON (#260): 32 KiB of UTF-8 can
-    triple as JSON escapes, and the manager rejects request bodies over 128 KiB. A string's UTF-8 size
-    is at most its JSON size minus the quotes, so the bounded summary also passes the manager's own
-    32 KiB UTF-8 check on ``summary``.
-    """
-    return {
-        'peak_mb': metrics.peak_mb, 'peak_source': metrics.peak_source,
-        'card_delta_peak_mb': metrics.card_delta_peak_mb, 'baseline_used_mb': metrics.baseline_used_mb,
-        'baseline_drift_mb': metrics.baseline_drift_mb, 'peak_phase': metrics.peak_phase,
-        'max_sample_gap_s': min(float(metrics.max_sample_gap_s), PILOT_MAX_SAMPLE_GAP_S),
-        'prep_s': round(prep_s, 1), 'warmup_s': round(warmup_s, 1), 'warmup_ran': True,
-        'render_s': round(render_s, 1), 'frames': int(frames),
-        'seconds_per_frame': round(render_s / frames, 2) if frames else 0.0, 'per_shot': [],
-        # The manager matches the GPU to its stored reading by card_key, never by index (FR-GN-5, FR-GH-10).
-        'gpu': {'index': gpu.index, 'name': gpu.name, 'total_mb': gpu.total_mb, 'card_key': gpu.card_key},
-        'engine_build': engine_build, 'csv_local_used_peak_mb': metrics.csv_local_used_peak_mb,
-        'overrides_sha256': overrides_sha256, 'summary': report_limits.bounded_tail(summary, PILOT_SUMMARY_MAX_BYTES),
-        'game_overrides': game_overrides, 'texture_streaming': texture_streaming,  # what it ran with (FR-GC-8)
-        'ram': ram, 'ram_process_commit_peak_mb': ram_process_commit_peak_mb, 'shared_machine': shared_machine,
-        'card_kind': card_kind, 'driver_version': driver_version, 'verdict': metrics.verdict,
-        'shared_peak_mb': shared_peak_mb, 'lower_bound_mb': metrics.lower_bound_mb,
-    }
-
-
-def summary_values(metrics: PilotMetrics, frames: List[int], adapter: str, cvars_sha: str) -> Dict[str, object]:
-    return {'pilot_frames': len(frames), 'pilot_peak_mb': metrics.peak_mb,
-            'pilot_baseline_mb': metrics.baseline_used_mb, 'pilot_peak_source': metrics.peak_source,
-            'pilot_card_delta_peak_mb': metrics.card_delta_peak_mb,
-            'pilot_csv_peak_mb': '' if metrics.csv_local_used_peak_mb is None else metrics.csv_local_used_peak_mb,
-            'pilot_peak_phase': metrics.peak_phase, 'pilot_baseline_drift_mb': metrics.baseline_drift_mb,
-            'pilot_max_sample_gap_s': metrics.max_sample_gap_s, 'pilot_adapter': adapter,
-            'pilot_process_peak_mb': '' if metrics.process_peak_mb is None else metrics.process_peak_mb,
-            'pilot_cvars_sha256': cvars_sha, 'pilot_verdict': metrics.verdict,
-            'pilot_lower_bound_mb': '' if metrics.lower_bound_mb is None else metrics.lower_bound_mb,
-            'pilot_saturated': 1 if metrics.saturated else 0, 'pilot_others_added_mb': metrics.others_added_mb}

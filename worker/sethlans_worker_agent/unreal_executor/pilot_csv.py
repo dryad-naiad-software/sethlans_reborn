@@ -26,7 +26,9 @@ render logs never contain it). The file is therefore found by, in order:
 The chosen file must be a regular file (no reparse point), at most 256 MB,
 inside that directory; it is moved into ``j/<...>/logs/``. Any failure
 gives ``csv_local_used_peak_mb = None`` (the pilot still succeeds on the
-card term). ``GPUMem/LocalUsedMB`` is parsed one physical line at a time; an
+card term). ``GPUMem/LocalUsedMB`` and ``TextureStreaming/StreamingPool`` (the
+texture streaming budget in MB, 0 on every row when streaming is off:
+``StreamingManagerTexture.cpp``) are parsed one physical line at a time; an
 over-limit row (UE 5.8's huge first ``EVENTS`` row, #232) or a truncated
 last row is skipped; only finite values in ``[0, MAX_PEAK_MB]`` count. The folder
 chain from ``P`` down is ``lstat``-checked (no link, all directories) before
@@ -39,7 +41,7 @@ import os
 import re
 import stat
 from pathlib import Path
-from typing import FrozenSet, Optional
+from typing import FrozenSet, List, NamedTuple, Optional
 
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor import winpath
@@ -51,8 +53,15 @@ logger = logging.getLogger(__name__)
 MAX_CSV_BYTES = 256 * 1024 * 1024
 MAX_LINE_CHARS = 16 * 1024 * 1024  # a longer line is skipped without parsing
 COLUMN = 'GPUMem/LocalUsedMB'
+POOL_COLUMN = 'TextureStreaming/StreamingPool'
 WRITING_LINE = re.compile(r'LogCsvProfiler: (?:\w+: )?Capture Ended\. Writing CSV to file : (.{1,1024})$')
 CSV_RELPATH = ('Profile', 'AppData', 'Local', 'UnrealEngine', '5.8', 'Saved', 'Profiling', 'CSV')
+
+
+class CsvPeaks(NamedTuple):
+    """The largest value of each column; ``None`` for a column the capture does not have, or no capture."""
+    local_used_mb: Optional[int] = None
+    streaming_pool_mb: Optional[float] = None
 
 
 def csv_dir(profile) -> Path:
@@ -152,8 +161,12 @@ def _row(line: str) -> Optional[list]:
         return None
 
 
-def peak_local_used_mb(path) -> Optional[int]:
-    """The largest finite ``GPUMem/LocalUsedMB`` in ``[0, MAX_PEAK_MB]``.
+def _larger(peak: Optional[float], value: Optional[float]) -> Optional[float]:
+    return value if peak is None or (value is not None and value > peak) else peak
+
+
+def peaks(path) -> CsvPeaks:
+    """The largest finite ``GPUMem/LocalUsedMB`` and ``TextureStreaming/StreamingPool`` in ``[0, MAX_PEAK_MB]``.
 
     Rows are parsed one physical line at a time, so an over-limit row is
     **skipped**, never the end of the scan (#232): UE 5.8 puts a ~447 KB
@@ -163,35 +176,34 @@ def peak_local_used_mb(path) -> Optional[int]:
     is bounded by ``MAX_CSV_BYTES`` before this runs. UE's rows hold no
     embedded newlines (the events are ``;``-separated).
     """
-    peak = None
     skipped = 0
     with open(fs_safe.long_path(path), newline='', encoding='utf-8', errors='replace') as handle:
         header = _row(handle.readline(MAX_LINE_CHARS + 1).rstrip('\r\n'))
-        if not header or COLUMN not in header:
-            return None
-        column = header.index(COLUMN)
-        for line in handle:
+        columns = [header.index(name) if name in header else None for name in (COLUMN, POOL_COLUMN)] if header else []
+        found: List[Optional[float]] = [None, None]
+        for line in handle if any(column is not None for column in columns) else ():
             row = _row(line.rstrip('\r\n'))
             if row is None:
                 skipped += 1
                 continue
-            value = _value(row, column) if len(row) >= len(header) - 2 else None
-            if value is not None and (peak is None or value > peak):
-                peak = value
+            if len(row) >= len(header) - 2:
+                found = [peak if column is None else _larger(peak, _value(row, column))
+                         for peak, column in zip(found, columns)]
     if skipped:
         logger.info("Pilot CSV: skipped %d over-limit or malformed row(s).", skipped)
-    return None if peak is None else int(round(peak))
+    used, pool = found
+    return CsvPeaks(None if used is None else int(round(used)), pool)
 
 
-def collect(log_path, profile, before: FrozenSet[str], logs_dir) -> Optional[int]:
-    """Locate, check, move and parse the capture; None on any failure. Never raises."""
+def collect(log_path, profile, before: FrozenSet[str], logs_dir) -> CsvPeaks:
+    """Locate, check, move and parse the capture; no figure on any failure. Never raises."""
     try:
         path = locate(log_path, profile, before)
         if path is None or not _regular(path):
-            return None
+            return CsvPeaks()
         moved = Path(logs_dir) / f"pilot.{path.name}"
         os.replace(fs_safe.long_path(path), fs_safe.long_path(moved))
-        return peak_local_used_mb(moved)
+        return peaks(moved)
     except (OSError, csv.Error, ValueError, OverflowError) as exc:
         logger.warning("The pilot CSV capture could not be collected: %s", exc)
-        return None
+        return CsvPeaks()

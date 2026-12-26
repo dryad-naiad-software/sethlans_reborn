@@ -181,10 +181,11 @@ class Delivery:
                                  driver_version=flow.driver_version,
                                  overrides_sha256=overrides_sha256(dict(self.params.cvar_overrides)),
                                  summary=self._text(), game_overrides=flow.prep.game_overrides,
-                                 texture_streaming=flow.prep.texture_streaming, ram=flow.ram,
+                                 texture_streaming=flow.texture_streaming or flow.prep.texture_streaming, ram=flow.ram,
                                  ram_process_commit_peak_mb=flow.ram_process_commit_peak_mb,
                                  shared_machine=bool(self.deps.was_shared(self.params.job_id)),  # read before
-                                 shared_peak_mb=flow.shared_peak_mb)  # the pilot's own shared peak
+                                 shared_peak_mb=flow.shared_peak_mb,  # the pilot's own shared peak
+                                 streaming_possible=flow.prep.streaming_possible)
         report = self.deps.report_pilot(self.params.job_id, body)
         if report.outcome == 'rejected':
             return self.failed(f"Pilot result rejected by the manager: {report.detail}"[:1000], prefix=False)
