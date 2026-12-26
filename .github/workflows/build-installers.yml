@@ -499,6 +499,14 @@ jobs:
           fi
           echo "Installed app is menu-bar only: LSUIElement=${VALUE}"
 
+      # The tray is a program of its own: the launcher starts it as a bare
+      # binary, where the plist above does not apply (#368). Start the
+      # installed one the same way and ask macOS what it is.
+      - name: Installed tray shows no Dock icon
+        timeout-minutes: 4
+        run: |
+          python tools/check_tray_no_dock.py "${SMOKE_BIN}/tray_helper/run_tray_helper" --work-dir "${RUNNER_TEMP}"
+
       - name: Smoke test — Launcher --version
         run: |
           "${SMOKE_APP}/Contents/MacOS/sethlans" --version

@@ -183,3 +183,15 @@ def test_installed_macos_app_is_checked_menu_bar_only(macos_steps):
     assert 'PLIST="${SMOKE_APP}/Contents/Info.plist"' in run
     assert 'plutil -extract LSUIElement raw -o - "${PLIST}"' in run
     assert '[ "${VALUE}" != "true" ]' in run and "exit 1" in run
+
+
+def test_installed_tray_is_checked_for_a_dock_icon(macos_steps):
+    """#368: the tray installed from the DMG, the bare program the launcher starts, is
+    checked on the Mac runner before anything is submitted to Apple."""
+    names = _names(macos_steps)
+    name = "Installed tray shows no Dock icon"
+    assert names.index(INSTALL_STEP) < names.index(name) < names.index(NOTARIZE_DMG_STEP)
+    step = _step(macos_steps, name)
+    assert step["run"].strip() == ('python tools/check_tray_no_dock.py "${SMOKE_BIN}/tray_helper/run_tray_helper" '
+                                   '--work-dir "${RUNNER_TEMP}"')
+    assert step["timeout-minutes"] == 4 and "continue-on-error" not in step
