@@ -77,7 +77,7 @@ def game_argv(s: Session, script, abslog, port) -> list:
     commandlet switches do not run outside the editor commandlet; the worker's warm-up carries the same token)."""
     return [str(Path(s.root) / "Engine" / "Binaries" / load_test.EDITORS[s.platform]), str(s.uproject), "-game",
             "-nullrhi", "-unattended", "-nosplash", "-log", f"-abslog={abslog}", f"-ExecCmds=py {script},quit",
-            *farm_defaults.NETWORK_FLAGS, *zen_private.zen_flags(str(s.cache_dir), port),
+            *farm_defaults.NETWORK_FLAGS, *farm_defaults.CRASH_REPORT_FLAGS, *zen_private.zen_flags(str(s.cache_dir), port),
             *user_state.isolation_args()]
 
 

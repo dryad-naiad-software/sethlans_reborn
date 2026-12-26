@@ -85,6 +85,12 @@ def test_a_script_is_found_by_what_it_is_or_by_its_name(tmp_path, files, expecte
     assert scripts.handed_over_scripts(worker) == [f"sethlans_worker_agent/{name}" for name in expected]
 
 
+def test_a_script_named_with_a_leading_slash_is_found(tmp_path):
+    """#738: ``folder + '/a.py'`` hands over ``a.py``; a name that only ends the same is still another file."""
+    worker = _write(tmp_path, {"__init__.py": "", "a.py": "", "ba.py": "", "c.py": "P = f'{d}/a.py'\n"})
+    assert scripts.handed_over_scripts(worker) == ["sethlans_worker_agent/a.py"]
+
+
 def test_bundle_problems_name_a_script_missing_from_the_built_worker(tmp_path):
     """#722: the installer smoke passes a bundle with the script and fails one without it."""
     worker = _write(tmp_path / "src", {"__init__.py": "", "a.py": "import bpy\n"})

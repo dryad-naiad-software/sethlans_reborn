@@ -11,7 +11,7 @@ A ``.py`` file of the package is one when it
 
 * imports ``bpy`` or ``unreal`` (only Blender or Unreal can run it),
 * sits in a folder with no ``__init__.py`` (never collected as a module), or
-* is named by a text constant (``'name.py'``, ``'folder/name.py'``)
+* is named by a text constant (``'name.py'``, ``'folder/name.py'``, also with a leading slash)
   anywhere in the package, whichever module builds the path.
 
 Not found: a script none of these holds for, such as one written without
@@ -55,7 +55,7 @@ def handed_over_scripts(worker_dir: pathlib.Path = WORKER_DIR) -> list[str]:
         if (not (path.parent / "__init__.py").is_file()
                 or any(HOST_MODULES & _imports(node) for node in nodes)):
             found.add(rel)
-        named.update(node.value.replace("\\", "/") for node in nodes
+        named.update(node.value.replace("\\", "/").removeprefix("/") for node in nodes
                      if isinstance(node, ast.Constant) and isinstance(node.value, str) and node.value.endswith(".py"))
     return sorted(found | {rel for rel in files if any(rel.endswith("/" + name) for name in named)})
 
