@@ -91,6 +91,23 @@ def test_junction_swapped_in_for_a_read_only_folder_is_not_followed(tmp_path, lo
     assert (_attrs(target), _attrs(tmp_path / 'link')) == before
 
 
+def test_junction_swapped_in_after_the_check_leaves_its_target_alone(tmp_path, lock, monkeypatch):
+    """#772: a link that takes the folder's place after the check goes as a link; the target keeps its attribute."""
+    import _winapi
+    _no_handle_delete(monkeypatch)
+    target, link = tmp_path / 'target', tmp_path / 'link'
+    target.mkdir()
+    lock(target)
+    checked = os.lstat(target)
+    _winapi.CreateJunction(str(target), str(link))
+    lock(link)
+    with monkeypatch.context() as patch:
+        patch.setattr(fs_unlink.os, 'lstat', lambda path: checked)
+        assert fs_unlink.delete_read_only_dir(str(link)) is True
+    assert not os.path.lexists(link)
+    assert _read_only(target)
+
+
 def test_read_only_folder_that_stays_keeps_its_attribute(tmp_path, lock, caplog):
     """#772: a file in use keeps the folder; it fails with the first error and stays read-only."""
     closed = tmp_path / 'tree' / 'closed'
