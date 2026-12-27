@@ -27,7 +27,8 @@ The set of Unreal cards comes from ``cards.unreal_cards.current_usable(
 cached_only=True)``: a card whose memory per process cannot be read stays in
 the readings, so a job already running on it is measured to its end. It is
 only not offered: claims and launches take ``unreal_cards.evaluate``, and the
-heartbeat's payload is made from ``without_unread(reading, keep)``. The set is read
+heartbeat's payload is made from ``without_unread(reading, keep)``. On Vulkan the
+cards of running claims stay in too, ticked or not (``_held_cards``). The set is read
 after the reader returned (never under its lock): the cached card probe only,
 never a probe or a wait on ``_probe_lock``; no cached probe is "cannot
 decide". A decided set is reused for at most ``CARD_SET_MAX_AGE_S`` and only while
@@ -114,6 +115,13 @@ def _current_cards():
     return unreal_cards.current_usable(cached_only=True)
 
 
+def _held_cards() -> list:
+    """On Vulkan the card choices of the running claims: a start's proof needs its card's readings also after somebody
+    unticked it (UL-CARD-6). New claims take ticked cards only, whatever is in the readings."""
+    from sethlans_worker_agent.unreal_executor import adapter_choice, system_table
+    return list(adapter_choice.all_current()) if system_table.current().vulkan_cards else []
+
+
 def _generation() -> int:
     from sethlans_worker_agent.capacity import rebuild
     return rebuild.generation()
@@ -147,7 +155,7 @@ def unreal_card_set(clock: Callable[[], float] = time.monotonic, current: Callab
         found = None
     if found is None:
         return last.addresses if last is not None else None
-    keyed = [(key_address(card.key), card) for card in found[0]]
+    keyed = [(key_address(card.key), card) for card in [*found[0], *_held_cards()]]
     addresses = frozenset(address for address, _card in keyed if address is not None)
     screens = {address: card.screen for address, card in keyed
                if address is not None and isinstance(getattr(card, 'screen', None), bool)}

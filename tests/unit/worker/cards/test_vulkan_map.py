@@ -161,6 +161,7 @@ class TestChild:
         process, env = child(data=line(record(0))), {'HOME': '/p/home', 'NODEVICE_SELECT': '1'}
         assert vulkan_map.make(env, '/p', popen=process.start).devices[0].key == RIGHT
         assert process.kwargs['env'] == env and process.kwargs['cwd'] == '/p' and process.args == vulkan_map.map_command()
+        assert process.kwargs['start_new_session'] is True   # a Ctrl+C for the worker does not end it (#754)
 
     def test_a_driver_that_hangs_is_ended_at_the_limit(self, child):
         """UL-CARD-2: 10 s."""

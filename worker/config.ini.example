@@ -168,5 +168,6 @@ key_file =
 # performance counters (pdh, every card brand), then nvidia-smi; on Linux
 # nvidia-smi. pdh or nvidia-smi pins that source (on Windows only the
 # nvidia-smi the driver installs in System32 is run); none reads nothing
-# (Unreal then needs SETHLANS_UNREAL_VRAM_MB).
+# (Unreal then needs SETHLANS_UNREAL_VRAM_MB; on Linux that setting cannot be
+# used and Unreal stays off).
 # source = auto

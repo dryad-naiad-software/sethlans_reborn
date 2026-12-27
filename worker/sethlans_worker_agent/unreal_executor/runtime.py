@@ -10,7 +10,8 @@ FR-WD-6, FR-WD-7, FR-WC-3/4/6/7, FR-WD-10).
 order, stopping at the first failure:
 
 0. the system cannot render Unreal, or the worker runs as root
-   (``system_gate``); no engine is looked for then;
+   (``system_gate``); no engine is looked for then. Next, a setting that
+   cannot be used on this system (``system_gate.refused_setting``);
 1. Windows remote symlink evaluation enabled (Sec N5; read once);
 2. ``SETHLANS_UNREAL_SHARE`` invalid (FR-WC-7);
 3. ``CACHE_DIR`` invalid, not ours, its ACL not verifiable (FR-WC-3/4);
@@ -49,7 +50,8 @@ from sethlans_worker_agent.cards import unreal_cards
 from sethlans_worker_agent.gpu_memory import reader as gpu_reader
 from sethlans_worker_agent.project_archive import owner_lock
 from sethlans_worker_agent.unreal_executor import (
-    cache_dir, detection, isolation_state, not_offered, symlink_policy, system_gate, vram, vulkan_refresh, zen_start)
+    cache_dir, detection, isolation_state, not_offered, symlink_policy, system_gate, system_table, vram,
+    vulkan_refresh, zen_start)
 from sethlans_worker_agent.unreal_executor.vram_sampler import VramSampler
 from sethlans_worker_agent.utils import helper_process
 
@@ -57,7 +59,8 @@ logger = logging.getLogger(__name__)
 
 REMOTE_SYMLINK_REASON = "remote symlink evaluation is enabled"
 NO_INSTALL_REASON = detection.NO_INSTALL_REASON
-NO_VRAM_REASON = "no GPU memory reading on this machine (see the worker log); SETHLANS_UNREAL_VRAM_MB overrides it"
+NO_READING_REASON = "no GPU memory reading on this machine (see the worker log)"
+NO_VRAM_REASON = f"{NO_READING_REASON}; SETHLANS_UNREAL_VRAM_MB overrides it"  # not on Linux (refused_setting)
 FIRST_SAMPLE_DEADLINE_S = 12.0  # the 10 s nvidia-smi timeout plus 2 s (FR-GU-12)
 
 _start_lock = threading.Lock()
@@ -135,7 +138,8 @@ def startup() -> None:
         if _started:
             return
         try:
-            reason = system_gate.closed_reason() or _check_platform_and_config() or _check_cache_dir()
+            reason = (system_gate.closed_reason() or system_gate.refused_setting() or _check_platform_and_config()
+                      or _check_cache_dir())
             if not reason:
                 _start_threads()
         except Exception as exc:  # noqa: BLE001 - fail closed
@@ -196,7 +200,7 @@ def status(current: Tuple[detection.EngineInstall, ...]) -> Tuple[bool, str]:
     if card_reason:
         return False, card_reason
     if current_sampler is not None and current_sampler.never_succeeded():
-        return False, NO_VRAM_REASON
+        return False, NO_READING_REASON if system_table.current().vulkan_cards else NO_VRAM_REASON
     isolation_reason = isolation_state.reason()
     if isolation_reason:
         return False, isolation_reason
