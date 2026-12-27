@@ -14,7 +14,10 @@ inventory card whose ``screen`` mark is ``True``, in PCI address order,
 naming the main screen when ``primary_screen`` is ``True``; none for an
 unticked card or an unknown (``None``) mark. Then one ``unreal_memory_unread``
 per card Unreal could use but is not offered for, because its memory use per
-process cannot be read (``unreal_memory``, UL-CARD-8). A text over 200 characters
+process cannot be read (``unreal_memory``, UL-CARD-8), and one
+``unreal_card_left_out`` per other such card that Vulkan does not list rightly or
+whose last start could not be shown to run on it (``vulkan_state``, UL-CARD-3,
+UL-CARD-6). A text over 200 characters
 names the card as ``PCI <address>`` instead of ``<name> (PCI <bus:dev.fn>)``.
 ``log_screen_warnings`` logs each such text once at WARNING when it first
 appears at a check, again after it went away.
@@ -31,7 +34,7 @@ import threading
 from collections import deque
 from typing import FrozenSet, List, Optional
 
-from sethlans_worker_agent.cards import unreal_memory
+from sethlans_worker_agent.cards import unreal_memory, vulkan_state
 from sethlans_worker_agent.cards.identity import KEY_PREFIX, key_address
 
 logger = logging.getLogger(__name__)
@@ -44,6 +47,8 @@ SCREEN_CODE = 'ticked_drives_screen'
 SCREEN_TEXT = '{card} is ticked and drives a screen; rendering can slow it.'
 MAIN_SCREEN_TEXT = '{card} is ticked and drives the main screen; rendering can slow it.'
 UNREAL_MEMORY_CODE = 'unreal_memory_unread'
+UNREAL_CARD_CODE = 'unreal_card_left_out'
+UNREAL_CARD_TEXT = 'Unreal does not render on {card}: '
 MAX_TEXT = 200  # the manager's cap on a warning text
 _LOG_TEXT = ("Job %s uses %s, which is not tied to the ticked graphics cards; it may render on an unticked card "
              "(#251).")
@@ -91,10 +96,18 @@ def unreal_memory_warnings(result) -> List[dict]:
             for card in result.unreal_cards if unreal_memory.cannot_be_read(card.key)]
 
 
+def unreal_card_warnings(result) -> List[dict]:
+    """UL-CARD-3, UL-CARD-6: one per readable card Unreal takes no work on, with the reason (shortened to fit)."""
+    left_out = ((card, vulkan_state.left_out(card.key)) for card in result.unreal_cards
+                if card.by_vulkan and not unreal_memory.cannot_be_read(card.key))
+    return [{'code': UNREAL_CARD_CODE, 'key': card.key,
+             'text': (_named(UNREAL_CARD_TEXT, card) + reason)[:MAX_TEXT]} for card, reason in left_out if reason]
+
+
 def build(inventory, result) -> List[dict]:
     """The warnings for one evaluation (display data, no side effect)."""
     found = [{'code': ENGINE_CODE, 'key': None, 'text': ENGINE_TEXT}] if engine_not_tied(inventory, result) else []
-    return found + screen_warnings(inventory, result) + unreal_memory_warnings(result)
+    return found + screen_warnings(inventory, result) + unreal_memory_warnings(result) + unreal_card_warnings(result)
 
 
 def log_screen_warnings(inventory, result) -> None:

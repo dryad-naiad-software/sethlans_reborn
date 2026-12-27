@@ -19,7 +19,9 @@ Zen ``ZenServerInterface.cpp:162-176, 254, 447``; switches
 ``UnixCommonStartup.cpp:202`` (``nocore``), ``LinuxDynamicRHI.cpp:28, 48``
 (``sm6``, ``vulkan``), ``VulkanLinuxPlatform.cpp:166``
 (``UseGlobalVulkanLoader``); the settings section
-``LinuxPlatformProperties.h:35``, its default ``BaseEngine.ini:3429-3430``.
+``LinuxPlatformProperties.h:35``, its default ``BaseEngine.ini:3429-3430``;
+``-LogCmds=`` is one item without quotes: Unreal's Unix start puts them around
+the value of an item with a space (``UnixCommonStartup.cpp:263-283``).
 """
 import ntpath
 import posixpath
@@ -30,6 +32,7 @@ from types import ModuleType
 from typing import Callable, Dict, Optional, Pattern, Tuple
 
 from sethlans_worker_agent.unreal_executor import winpath
+from sethlans_worker_agent.unreal_executor.windows_values.log_lines import LOG_CATEGORIES
 
 Parts = Tuple[str, ...]            # a path below a known folder, one item per component
 IniEntry = Tuple[str, str, str]    # (section, key, value); a key may start with '+' (add to an array)
@@ -79,6 +82,7 @@ class SystemRecord:
     # -- the command line --
     start_flags: Tuple[str, ...] = ()      # every start
     card_flags: Tuple[str, ...] = ()       # every start that opens a card, before -graphicsadapter=N
+    vulkan_cards: bool = False             # N is the card's place in Vulkan's list, not its DXGI index
     engine_settings: Tuple[IniEntry, ...] = ()    # in the one -ini:Engine: token of every start
 
     # -- the start-up check --
@@ -161,6 +165,10 @@ _LINUX_FOLDER_VARIABLES = (
 LINUX_TARGET_SETTINGS = '/Script/LinuxTargetPlatform.LinuxTargetSettings'
 
 
+# What the worker reads from the log of a start that opens a card: its device, then what the render ran with.
+_LINUX_LOG = f'-LogCmds=LogVulkanRHI Log, {LOG_CATEGORIES}'
+
+
 def _linux_isolation(profile: str) -> Dict[str, str]:
     env = {name: posixpath.join(profile, *parts) for name, parts in _LINUX_FOLDER_VARIABLES}
     env['NODEVICE_SELECT'] = '1'  # the Mesa layer that reorders the graphics cards stays off
@@ -208,7 +216,8 @@ LINUX = SystemRecord(
     clean_environment=True,
     passed_variables=re.compile(r'LANG|LC_[A-Z]+|TZ|USER|LOGNAME', re.ASCII),
     start_flags=('-nocore',),
-    card_flags=('-vulkan', '-sm6', '-UseGlobalVulkanLoader'),
+    card_flags=('-vulkan', '-sm6', '-UseGlobalVulkanLoader', _LINUX_LOG),
+    vulkan_cards=True,
     engine_settings=((LINUX_TARGET_SETTINGS, '+TargetedRHIs', 'SF_VULKAN_SM6'),),
     refuses_root=True,
     test_variable='SETHLANS_UNREAL_LINUX_TEST',

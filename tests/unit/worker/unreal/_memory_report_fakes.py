@@ -47,7 +47,7 @@ def render_run(tmp_path, attempt=1, max_job=None, spill_watch=None, driver=DRIVE
         trace.max_used[1], trace.min_used[1], trace.total[1] = max_used, 500, 24560
     log = tmp_path / f'{phase}.{attempt}.log'
     log.write_text(log_text(driver), encoding='utf-8')
-    return SimpleNamespace(phase=phase, attempt=attempt, pre={1: 500}, post={1: 500}, log_path=log,
+    return SimpleNamespace(phase=phase, card_watch=None, attempt=attempt, pre={1: 500}, post={1: 500}, log_path=log,
                            outcome=outcome(vram=trace))
 
 

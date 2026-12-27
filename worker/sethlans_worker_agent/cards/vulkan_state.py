@@ -67,6 +67,13 @@ def why_not(key: str) -> str:
     return vulkan_map.find(newest, key)[1] or unproven_reason
 
 
+def left_out(key: str) -> str:
+    """``why_not`` for the worker page and the heartbeat: '' before the first map, so also on a worker that never
+    renders Unreal and asks Vulkan nothing."""
+    reason = why_not(key)
+    return '' if reason == NO_MAP else reason
+
+
 def stopped(keys: Iterable[str]) -> Tuple[str, ...]:
     """The cards of ``keys`` that take no new Unreal work now, sorted."""
     return tuple(sorted(key for key in keys if why_not(key)))

@@ -7,11 +7,14 @@ import pytest
 from sethlans_worker_agent.cards import vulkan_state
 from sethlans_worker_agent.cards.alert_records import ALERT_KINDS
 from sethlans_worker_agent.cards.vulkan_map import VulkanDevice, VulkanMap
-from sethlans_worker_agent.unreal_executor import adapter_log, vulkan_launch
+from sethlans_worker_agent.unreal_executor import adapter_log, command, launch_env, profile_leftovers, vulkan_launch
+from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
 from sethlans_worker_agent.unreal_executor.outcomes import LocalConflict
+from tests._unreal_system import LINUX, pin_system
 
 CARD, OTHER = 'pci:0000:23:00.0', 'pci:0000:03:00.0'
 ENV = {'NODEVICE_SELECT': '1'}
+CHOICE = Choice(42, CARD, 'Card', None, 0x1002, 0x744C)
 
 
 @pytest.fixture(autouse=True)
@@ -66,6 +69,30 @@ def test_nothing_is_asked_after_a_stuck_driver():
     with pytest.raises(LocalConflict, match='does not answer'):
         vulkan_launch.entry_for_start(CARD, 'Card', ENV, '/p', make=make)
     assert not make.asked
+
+
+def test_the_chosen_card_gets_the_number_of_this_start(monkeypatch):
+    """UL-CARD-2: asked in the start's own environment and folder, after an earlier project's settings are gone."""
+    pin_system(monkeypatch, LINUX)
+    cleaned = []
+    monkeypatch.setattr(profile_leftovers, 'remove', lambda profile, trash: cleaned.append(profile) or '')
+    ctx = command.context_for('/ue/UnrealEditor-Cmd', '/srv/uecache', 8668, slot=1)
+    make = maker(OTHER, CARD)
+    numbered = vulkan_launch.numbered(CHOICE, ctx, make=make)
+    assert (numbered.key, numbered.index, numbered.entry.key, numbered.count) == (CARD, 1, CARD, 2)
+    assert make.asked == [(launch_env.build('/srv/uecache/ueprofile-s1'), '/srv/uecache')]
+    assert cleaned == ['/srv/uecache/ueprofile-s1']
+
+    monkeypatch.setattr(profile_leftovers, 'remove', lambda profile, trash: 'could not move x to trash')
+    with pytest.raises(LocalConflict, match='could not move x'):
+        vulkan_launch.numbered(CHOICE, ctx, make=make)
+    assert len(make.asked) == 1                 # no driver is loaded in a profile that is not clean
+
+
+def test_a_windows_choice_keeps_its_number():
+    """UL-WIN-1: nothing is asked and nothing is removed."""
+    choice, make = CHOICE._replace(index=3), maker(CARD)
+    assert vulkan_launch.numbered(choice, None, make=make) is choice and not make.asked
 
 
 def test_a_start_without_the_memory_proof_takes_the_card_out():

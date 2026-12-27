@@ -79,4 +79,4 @@ def outcome(reason='exited', exit_code=0, survivors=(), vram=None, wall_s=30.0, 
 
 
 def phase_run(phase='render', pre=None, post=None, vram=None, wall_s=30.0):
-    return SimpleNamespace(phase=phase, pre=pre, post=post, outcome=outcome(vram=vram, wall_s=wall_s))
+    return SimpleNamespace(phase=phase, card_watch=None, pre=pre, post=post, outcome=outcome(vram=vram, wall_s=wall_s))

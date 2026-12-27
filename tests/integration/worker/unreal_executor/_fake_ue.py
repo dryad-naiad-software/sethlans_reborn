@@ -35,6 +35,7 @@ overrides the logged adapter id (only in ``chosen_phase`` when given;
 revision]`` (hex strings) of the card logged there (default: one NVIDIA card),
 ``csv_pool`` (a list) writes the render's CSV capture with these streaming pool values and
 ``streaming_possible`` is a pilot's answer; a forced prep reports streaming on (#732),
+``vulkan`` makes its graphics part that of Unreal on Linux (``_fake_ue_cards``),
 ``shots_result`` replaces fields of the ``list_shots`` result (shot discovery,
 sequence rendering FR-SD-4: the prep alone answers with a shot list).
 
@@ -57,6 +58,8 @@ import glob
 import shutil
 import sys
 from pathlib import Path
+
+from tests.integration.worker.unreal_executor._fake_ue_cards import CARD_PART
 
 FAKE_UE_SCRIPT = r'''
 import json, os, struct, sys, time, zlib
@@ -138,22 +141,7 @@ OTHER_ADAPTERS = [('AMD Radeon(TM) Graphics', '1002', '13c0', '00e5'),
                   ('NVIDIA GeForce RTX 5090', '10de', '2b85', '00a1')]
 
 
-def d3d12_lines(phase):
-    n = int(value('-graphicsadapter='))
-    listed = list(OTHER_ADAPTERS)
-    card = OPTS.get('adapters', {}).get(str(n), ('NVIDIA GeForce RTX 5090', '10de', '2b85', '00a1'))
-    listed.insert(min(n, len(listed)), tuple(card))
-    # The words are split so this .uproject passes the worker's project text guard (adapter_marker).
-    found, chosen = 'LogD3D12RHI: Found D3D12' + ' adapter ', 'LogD3D12RHI: Chosen D3D12' + ' Adapter Id = '
-    for i, (name, vendor, device, rev) in enumerate(listed):
-        say(found + '%d: %s (VendorId: %s, DeviceId: %s, SubSysId: 0, Revision: %s' % (i, name, vendor, device, rev))
-    if OPTS.get('chosen_phase', phase) != phase:
-        say(chosen + str(n))
-        return
-    say(chosen + str(OPTS.get('chosen_adapter', n)))
-    time.sleep(float(OPTS.get('after_chosen_sleep', 0)))
-
-
+''' + CARD_PART + r'''
 time.sleep(float(OPTS.get('phase_sleep', 0)))
 if '-run=pythonscript' not in args and args.count('-RenderOffscreen') != 1:
     say('LogWindows: Error: === Critical error: === a window would open (no -RenderOffscreen)')
@@ -174,10 +162,10 @@ if '-run=pythonscript' in args and '-RenderOffscreen' in args:
     say('LogWindows: Error: === Critical error: === the prep commandlet got -RenderOffscreen')
     sys.exit(3)
 adapter = [a for a in args if a.lower().startswith('-graphicsadapter')]
-if '-run=pythonscript' in args and (adapter or '-dx12' in args):
+if '-run=pythonscript' in args and (adapter or set(CARD_SWITCHES) & set(args)):
     say('LogWindows: Error: === Critical error: === the prep commandlet got -dx12 or -graphicsadapter')
     sys.exit(3)
-if '-run=pythonscript' not in args and (args.count('-dx12') != 1 or len(adapter) != 1):
+if '-run=pythonscript' not in args and ([a for a in args if a in CARD_SWITCHES] != CARD_SWITCHES or len(adapter) != 1):
     say('LogWindows: Error: === Critical error: === no single -dx12 -graphicsadapter=N pair')
     sys.exit(3)
 say('LogZenServiceInstance: Found command line override ZenDataPath=' + zen)
@@ -236,7 +224,7 @@ if any(a.startswith('-ExecCmds=py ') for a in args):
     params = json.load(open(os.environ['SETHLANS_UE_JOB_PARAMS'], encoding='utf-8'))
     say('[Warm] scalability ' + str(params['scalability']))
     say('[Warm] 2 deformers loaded')
-    d3d12_lines('warmup')
+    card_lines('warmup')
     say('[Warm] done, quitting')
     json.dump({'ok': True}, open(params['result_path'], 'w', encoding='utf-8'))
     log.close()
@@ -248,7 +236,7 @@ frames = prep.get('pilot_frames') or [params.get('frame')]
 ext, jobs = 'png', len(frames)
 if params['mode'] == 'prepare_range':
     frames, ext, jobs = list(range(*params['range'])), params['output_format'].lower(), 1
-d3d12_lines('render')
+card_lines('render')
 time.sleep(float(OPTS.get('render_sleep', 0.5)))
 audio_flags = ['-deterministicaudio', '-audiomixer', '-AudioCallbackBufferFrameSize=32', '-AudioNumBuffersToEnqueue=2']
 if (params['mode'] == 'prepare_audio') != all(flag in args for flag in audio_flags):

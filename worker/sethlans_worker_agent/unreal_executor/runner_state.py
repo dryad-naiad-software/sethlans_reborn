@@ -33,7 +33,8 @@ class MonitorState:
         self.cpu = CpuTracker(spec.excluded_images)
         self.flood = FloodTracker(spec.log_max_bytes, spec.log_flood_bytes_per_min)
         self.waiter = spec.shutdown_event or threading.Event()
-        self.adapter = AdapterWatch(spec.expected_adapter, spec.expected_ids)
+        self.adapter = (AdapterWatch(spec.expected_adapter, spec.expected_ids) if spec.card_watch is None
+                        else spec.card_watch.log)
 
     def lines(self, lines: List[str], now: float) -> Optional[str]:
         if lines:
@@ -50,6 +51,13 @@ class MonitorState:
         if self.fatal_rule:
             return 'fatal'
         return MISMATCH if self.adapter.mismatch else None
+
+    def card_sample(self, reading, own_pids, *, running: bool, window: bool) -> Optional[str]:
+        """One reading of the graphics memory: the reason to end a render that is on another card (UL-CARD-6)."""
+        if not self.spec.card_watch.sample(reading, own_pids, running=running, window=window):
+            return None
+        self.detail = self.spec.card_watch.memory.problem
+        return MISMATCH
 
     def _flood(self, now: float) -> Optional[str]:
         message = self.flood.check((self.spec.log_path, self.spec.stdout_path), now)

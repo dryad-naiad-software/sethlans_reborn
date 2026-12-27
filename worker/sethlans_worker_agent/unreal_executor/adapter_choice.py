@@ -18,7 +18,8 @@ chose by the same order and one card is left. Its
 ``index`` is the card's raw position in the
 ``EnumAdapterByGpuPreference(HIGH_PERFORMANCE)`` list (``EnumAdapters1``
 without ``IDXGIFactory6``), counting the software and virtual adapters: the
-index UE 5.8 reads ``-graphicsadapter`` by. No card: ``LocalConflict
+index UE 5.8 reads ``-graphicsadapter`` by. A Linux card has none:
+``vulkan_launch.numbered`` asks Vulkan for each start's number. No card: ``LocalConflict
 ('local_conflict', <FR-CU-6 reason>)`` before any launch.
 
 The latest choice of each running Unreal claim is kept, keyed by the
@@ -48,10 +49,12 @@ class Choice(NamedTuple):
     job_id: int
     key: str            # card key, ``pci:dddd:bb:dd.f``
     name: str
-    index: int          # DXGI index: -graphicsadapter=<index>
+    index: Optional[int]    # -graphicsadapter=<index>: the DXGI index, or on Linux set by vulkan_launch.numbered
     vendor_id: Optional[int] = None     # checked against UE's "Found D3D12 adapter" line (adapter_log)
     device_id: Optional[int] = None
     revision_id: Optional[int] = None
+    entry: Optional[object] = None      # Linux: vulkan_map.VulkanDevice, the card in the map of this start
+    count: int = 0                      # and how many devices that map has
 
 
 _lock = threading.Lock()
@@ -64,13 +67,13 @@ def pick(cards):
     return min(cards, key=lambda card: card_order.sort_key(card.dedicated_mib, card.screen, card.key))
 
 
-def _cards_now(section, with_screens: bool):
+def _cards_now(section, with_screens: bool, rule):
     from sethlans_worker_agent.cards.startup_log import cached_blender_list
     if not section.cards:
-        return unreal_cards.evaluate(section, None)
+        return rule(section, None)
     blender_cards, version = cached_blender_list()
     inv = inventory.build(os_probe.probe(), blender_cards, version)
-    return unreal_cards.evaluate(section, screens.marked(inv) if with_screens else inv)
+    return rule(section, screens.marked(inv) if with_screens else inv)
 
 
 def choose(job_id, key: Optional[str] = None, *, claim_id: str) -> Choice:
@@ -86,7 +89,8 @@ def choose(job_id, key: Optional[str] = None, *, claim_id: str) -> Choice:
     section = store.snapshot()
     if section.read_failed:
         raise LocalConflict('local_conflict', READ_FAILED_REASON)
-    cards, reason = _cards_now(section, with_screens=key is None)  # with a key there is one card: no tie
+    rule = unreal_cards.evaluate if key is None else unreal_cards.startable  # a held card: this start asks Vulkan anew
+    cards, reason = _cards_now(section, key is None, rule)  # with a key there is one card: no tie
     if key is not None:  # by address, as the gate and the reserver compare; an unreadable key matches nothing
         address = key_address(key)
         cards = tuple(card for card in cards if address is not None and key_address(card.key) == address)
@@ -98,8 +102,8 @@ def choose(job_id, key: Optional[str] = None, *, claim_id: str) -> Choice:
     choice = Choice(job_id, card.key, card.name, card.dxgi_index, card.vendor_id, card.device_id, card.revision_id)
     with _lock:
         _current[claim_id] = choice
-    logger.info("Unreal job %s renders on %s (%s), DXGI adapter %d.", job_id, ascii(card.name), card.key,
-                card.dxgi_index)
+    number = '' if card.dxgi_index is None else f', DXGI adapter {card.dxgi_index}'
+    logger.info("Unreal job %s renders on %s (%s)%s.", job_id, ascii(card.name), card.key, number)
     return choice
 
 
@@ -113,7 +117,7 @@ def card_order_key() -> Optional[str]:
     section = store.snapshot()
     if section.read_failed:
         return None
-    cards, _reason = _cards_now(section, with_screens=True)
+    cards, _reason = _cards_now(section, True, unreal_cards.evaluate)
     return pick(cards).key if cards else None
 
 

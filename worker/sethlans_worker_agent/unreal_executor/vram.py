@@ -197,15 +197,16 @@ def cut_to_cards(reading: Optional[GpuMemoryReading], addresses: Optional[frozen
 
 
 def without_unread(reading: Optional[GpuMemoryReading], keep: Iterable[str] = ()) -> Optional[GpuMemoryReading]:
-    """The reading's cards that may be offered for Unreal now (UL-CARD-8); ``None`` when none is left.
+    """The reading's cards that may be offered for Unreal now (UL-CARD-8, UL-CARD-1); ``None`` when none is left.
 
     ``keep``: card keys that are never left out (the cards running jobs hold), compared by address.
     """
-    from sethlans_worker_agent.cards import unreal_memory
+    from sethlans_worker_agent.cards import unreal_memory, vulkan_state
     if reading is None or reading.asked is None:
         return reading
     kept = {key_address(key) for key in keep} - {None}  # an unreadable key matches nothing
-    addresses = {key_address(gpu.card_key) for gpu in reading.gpus if not unreal_memory.cannot_be_read(gpu.card_key)}
+    addresses = {key_address(gpu.card_key) for gpu in reading.gpus
+                 if not unreal_memory.cannot_be_read(gpu.card_key) and not vulkan_state.left_out(gpu.card_key)}
     return cut_to_cards(reading, frozenset(addresses | kept))
 
 

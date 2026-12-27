@@ -206,7 +206,12 @@ class ProcessRunner:
         self.ram.tick(self.job, members.listed, procs if self._session is not None else ())
         seen = self._first_output.seen(now)  # every tick: it also ends the claim's start-up (FR-PC-SU-1)
         if self.spec.vram_sample is not None:
-            self.vram.add(self.spec.vram_sample(VRAM_SAMPLE_TIMEOUT_S), own, seen)
+            reading = self.spec.vram_sample(VRAM_SAMPLE_TIMEOUT_S)
+            self.vram.add(reading, own, seen)
+            if self.spec.card_watch is not None:  # still running after the reading, so it ran while it was taken
+                on_another = state.card_sample(reading, own, running=self.proc.poll() is None, window=seen)
+                if on_another:
+                    return on_another
         return state.decide(now)
 
     def _terminate(self) -> None:

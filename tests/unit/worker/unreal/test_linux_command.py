@@ -15,7 +15,9 @@ CACHE = '/srv/uecache'
 UPROJECT = f'{CACHE}/w/0123-s0/Sample/Sample.uproject'
 SCRIPT, LOG, PARAMS = f'{CACHE}/j/42/scripts/s.py', f'{CACHE}/j/42/logs/l.log', f'{CACHE}/j/42/params.json'
 MAP, QUEUE, MERGED = '/Game/Maps/Main', '/Game/_SethlansFarm/Job42/Q_Job42', [('r.Streaming.PoolSize', '9000')]
-CARD = ['-vulkan', '-sm6', '-UseGlobalVulkanLoader', '-graphicsadapter=2']
+LOG_SWITCH = ('-LogCmds=LogVulkanRHI Log, LogRendererCore Log, LogCsvProfiler Display, LogAudio Display, LogMediaUtils Log, '
+              'LogNNEDenoiser Error')
+CARD = ['-vulkan', '-sm6', '-UseGlobalVulkanLoader', LOG_SWITCH, '-graphicsadapter=2']
 ENGINE_TOKEN = ('-ini:Engine:[Zen.AutoLaunch]:DesiredPort=8668,[Zen.AutoLaunch]:RemoteNetworkService=None,'
                 '[/Script/LinuxTargetPlatform.LinuxTargetSettings]:+TargetedRHIs=SF_VULKAN_SM6')
 KINDS = ('prep', 'warmup', 'render', 'pilot', 'audio')
@@ -53,7 +55,9 @@ def test_the_whole_line_of_a_render(ctx):
         '-abslog=/srv/uecache/j/42/logs/l.log', '-RenderOffscreen', '-UDPMESSAGING_TRANSPORT_ENABLE=0',
         '-DisablePlugins=SethlansUnreal',
         '-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False',
-        '-nocore', '-vulkan', '-sm6', '-UseGlobalVulkanLoader', '-graphicsadapter=2',
+        '-nocore', '-vulkan', '-sm6', '-UseGlobalVulkanLoader',
+        '-LogCmds=LogVulkanRHI Log, LogRendererCore Log, LogCsvProfiler Display, LogAudio Display, LogMediaUtils Log, '
+        'LogNNEDenoiser Error', '-graphicsadapter=2',
         '-ZenDataPath=/srv/uecache/zen/data', '-LocalDataCachePath=/srv/uecache/zen/fs', '-SharedDataCachePath=None',
         '-ini:Engine:[Zen.AutoLaunch]:DesiredPort=8668,[Zen.AutoLaunch]:RemoteNetworkService=None,'
         '[/Script/LinuxTargetPlatform.LinuxTargetSettings]:+TargetedRHIs=SF_VULKAN_SM6',
@@ -98,7 +102,20 @@ def test_a_line_that_breaks_a_rule_is_refused(ctx, kind, mutate):
         command.validate_args(args, ctx, phase=kind)
 
 
-@pytest.mark.parametrize('flag', ['-nocore', '-vulkan', '-sm6', '-UseGlobalVulkanLoader'])
+@pytest.mark.parametrize('kind, token', [
+    ('render', '-LogCmds=LogVulkanRHI off'), ('render', '-logcmds=X'), ('prep', '-LOGCMDS=LogPython off'),
+    ('warmup', '-Foo=-LogCmds=X'), ('render', LOG_SWITCH.replace(' Log', '  Log')), ('render', '-Foo=a b'),
+    ('prep', '-LogCmds=LogVulkanRHI Log'),
+])
+def test_no_other_token_sets_what_unreal_logs_or_holds_a_space(ctx, kind, token):
+    """UL-CARD-4: the card is read from the log; the worker's own token is the one exception to the rule on spaces."""
+    args = list(build(kind, ctx).args)
+    args.insert(3, token)
+    with pytest.raises(CommandError):
+        command.validate_args(args, ctx, phase=kind)
+
+
+@pytest.mark.parametrize('flag', [LOG_SWITCH, '-nocore', '-vulkan', '-sm6', '-UseGlobalVulkanLoader'])
 @pytest.mark.parametrize('phase', ['prep', 'render'])
 def test_no_windows_line_carries_a_linux_switch(monkeypatch, flag, phase):
     """UL-CMD-2, UL-WIN-1."""
@@ -107,7 +124,7 @@ def test_no_windows_line_carries_a_linux_switch(monkeypatch, flag, phase):
     launch = build(phase, ctx, 'D:\\ue\\p.uproject', 'D:\\ue\\s.py', 'D:\\ue\\l.log', 'D:\\ue\\p.json')
     args = list(launch.args)
     args.insert(3, flag)
-    with pytest.raises(CommandError, match='on Windows must not carry'):
+    with pytest.raises(CommandError, match='on Windows must not carry|whitespace'):
         command.validate_args(args, ctx, phase=phase)
 
 

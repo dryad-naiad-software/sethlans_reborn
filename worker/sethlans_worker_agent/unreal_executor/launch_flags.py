@@ -24,6 +24,8 @@ through ``check_phase_flags``; each must come before the Zen tokens:
   index, ``adapter_choice``); never the prep. ``-dx12`` is always passed on
   Windows, so a project whose default RHI is DX11 or Vulkan renders with
   DX12 on the farm and logs the D3D12 adapter it chose;
+* a system whose card switches hold a ``-LogCmds=`` token (Linux): no other
+  token of any start may contain ``logcmds=``, which UE finds anywhere too;
 * no other token may contain ``graphicsadapter=`` or ``gpupreference=``
   (UE finds both anywhere in its command line);
 * ``farm_defaults.AUDIO_FLAGS`` (sequence rendering FR-SA-4): an audio
@@ -45,6 +47,7 @@ MAX_ADAPTER = 63
 _ADAPTER = re.compile(r'-graphicsadapter=(0|[1-9][0-9]?)', re.ASCII)
 STEERING = ('graphicsadapter=', 'gpupreference=')
 PLUGIN_WORD = 'disableplugins='
+LOG_WORD = 'logcmds='
 UNATTENDED = '-unattended'
 EDITOR_SETTINGS_PREFIX = '-ini:editorsettings:'
 AUDIO_NAMES = tuple(flag.split('=', 1)[0].lower() for flag in farm_defaults.AUDIO_FLAGS)
@@ -149,6 +152,15 @@ def _check_steering(args: Sequence[str]) -> None:
             raise CommandError(f"token {index} must not choose a graphics adapter")
 
 
+def _check_log_switch(args: Sequence[str]) -> None:
+    """The worker reads the card from log lines, so on a system with its own ``-LogCmds=`` no other token may set one
+    (UE applies every ``-LogCmds=`` it finds, a case-insensitive substring search; the last one wins)."""
+    own = [flag for flag in system_table.current().card_flags if LOG_WORD in flag.lower()]
+    wrong = positions(args, lambda t: LOG_WORD in t.lower() and t not in own) if own else []
+    if wrong:
+        raise CommandError(f"token {wrong[0]} must not change what Unreal logs")
+
+
 def check_audio_flags(args: Sequence[str], audio: bool, first_zen: int) -> None:
     """FR-SA-4: the audio flags on an audio render only, each exactly once, before the Zen tokens."""
     found = positions(args, lambda t: isinstance(t, str) and t.split('=', 1)[0].lower() in AUDIO_NAMES)
@@ -170,6 +182,7 @@ def check_phase_flags(args: Sequence[str], phase: Optional[str], first_zen: int)
     _check_plugins(args, first_zen)
     _check_crash_reports(args, first_zen)
     _check_steering(args)
+    _check_log_switch(args)
     _check_system(args, phase, first_zen)
     if phase is not None:
         _check_headless(args, phase, first_zen)

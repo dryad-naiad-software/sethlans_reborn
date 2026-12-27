@@ -49,6 +49,7 @@ class Card:
     note: str = ''
     screen: Optional[bool] = None             # screen marks (FR-CS): cards.screens.marked, macOS from the probe
     primary_screen: Optional[bool] = None
+    by_vulkan: bool = False                   # Linux: Unreal takes it by its place in Vulkan's list (os_probe)
 
 
 @dataclass(frozen=True)
@@ -135,7 +136,8 @@ def _from_os(os_cards, blender_cards, blender_version) -> Inventory:
         name = os_card.name or (names.get(match[0], '') if match else '') or os_card.key
         cards.append(Card(key=os_card.key, name=name, vendor_id=os_card.vendor_id, device_id=os_card.device_id,
                           dxgi_index=os_card.dxgi_index, dedicated_mib=os_card.dedicated_mib,
-                          revision_id=os_card.revision_id, blender=match, note=note))
+                          revision_id=os_card.revision_id, blender=match, note=note,
+                          by_vulkan=os_card.by_vulkan))
     return Inventory(cards=tuple(cards), blender_version=blender_version)
 
 

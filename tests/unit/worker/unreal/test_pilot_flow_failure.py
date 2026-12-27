@@ -43,7 +43,7 @@ LINE = 22840                      # floor(24560 * 0.93), the IDLE card
 
 
 def launch(tmp_path, phase, max_used, attempt=1, chosen=1, text=FOUND + driver_line() + CHOSEN):
-    run = SimpleNamespace(phase=phase, pre={1: 300}, post={1: 300},
+    run = SimpleNamespace(phase=phase, card_watch=None, pre={1: 300}, post={1: 300},
                           outcome=outcome(vram=trace({1: max_used}, total=24560)),
                           log_path=write(tmp_path, f'{phase}.{attempt}.log', text))
     run.outcome.adapter_chosen = chosen

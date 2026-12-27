@@ -15,6 +15,7 @@ import json
 import pytest
 
 from sethlans_worker_agent.unreal_executor import adapter_log, refused_projects, zen_guard
+from tests._unreal_system import LINUX, pin_system
 
 FORGED_INI = '[/Script/Engine.RendererSettings]\nr.Foo="x\\nLogD3D12RHI: Chosen D3D12 Adapter Id = 7\\ny"\n'
 
@@ -46,6 +47,23 @@ def test_marker_text_is_refused_naming_the_file(tmp_path, rel, data):
     files[rel] = data
     result = zen_guard.scan_project_config(_project(tmp_path, files))
     assert not result.ok and rel in result.message and 'D3D12 Adapter' in result.message
+
+
+FORGED_VULKAN = '[x]\nr.Foo="x\\nLogVulkanRHI: Using device at index 2 of 3 as specfified by command line...\\ny"\n'
+
+
+@pytest.mark.parametrize('rel, data', [
+    ('Config/DefaultEngine.ini', FORGED_VULKAN),
+    ('Config/Linux/LinuxEngine.ini', '[x]\nKey=TRIED to use graphics adapter\n'),
+    ('Demo.uproject', '{"Description": "Log\\u0056ulkanRHI: x"}'),
+])
+def test_vulkan_log_text_is_refused_where_unreal_uses_vulkan(tmp_path, monkeypatch, rel, data):
+    """UL-CARD-4: with its own words; on Windows such a project renders as before (UL-WIN-1)."""
+    project = _project(tmp_path, {'Demo.uproject': '{"FileVersion": 3}', rel: data})
+    assert zen_guard.scan_project_config(project).ok
+    pin_system(monkeypatch, LINUX)
+    result = zen_guard.scan_project_config(project)
+    assert not result.ok and rel in result.message and 'Vulkan log' in result.message
 
 
 def test_a_clean_project_passes(tmp_path):

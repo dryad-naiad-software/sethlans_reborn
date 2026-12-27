@@ -122,8 +122,10 @@ def gpu_memory_payload() -> Optional[dict]:
     None while Unreal is disabled by config (NF-6), when the sampler is
     not running (Unreal disabled at startup), or when there is no
     reading yet or the last sample failed. A card whose memory use per
-    process cannot be read is left out, None when no other is left
-    (UL-CARD-8: the manager must not plan work for it). The card of a
+    process cannot be read, or on Linux one that Vulkan does not list rightly
+    or whose last start could not be shown to run on it, is left out, None
+    when no other is left (UL-CARD-8, UL-CARD-3: the manager must not plan
+    work for it). The card of a
     running claim stays in until its job is delivered: the manager takes a
     memory test's result only for a card it has in this report.
 

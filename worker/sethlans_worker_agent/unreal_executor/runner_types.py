@@ -89,6 +89,7 @@ class RunSpec:
     on_first_output: Optional[Callable[[], None]] = None  # called once at that first file: the start-up is over
     #                                                   (FR-PC-SU-1)
     spill: Optional[object] = None                    # a render launch's spill.SpillWatch
+    card_watch: Optional[object] = None               # Linux: card_watch.CardWatch of a warm-up or render
 
     @property
     def phase(self) -> str:
@@ -231,8 +232,8 @@ class RunOutcome:
     detail: str = ''
     job_object: str = 'ok'
     vram: VramTrace = field(default_factory=VramTrace)
-    adapter_chosen: Optional[int] = None   # the "Chosen D3D12 Adapter Id" of the log (expected launches only)
-    adapter_found: bool = False            # the log has "Found D3D12 adapter" lines
+    adapter_chosen: Optional[int] = None   # the adapter number of the log (expected launches only)
+    adapter_found: bool = False            # the log describes adapters
     adapter_problem: str = ''              # what the log chose instead of the expected card ('' when it matched)
     ram: Optional[object] = None           # runner_ram.PhaseRam, set after the exit is confirmed (FR-PC-RAM-2)
     shader_workers: bool = False           # a ShaderCompileWorker was a member: the launch compiled shaders

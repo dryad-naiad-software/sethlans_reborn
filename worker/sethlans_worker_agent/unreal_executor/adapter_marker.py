@@ -15,11 +15,17 @@ before every launch, through the Zen/DDC guard's scan
 (``zen_guard.scan_project_config``). Overlay files are in the working copy
 and count the same. The refusal is a job failure naming the file; it is not
 an adapter mismatch and never disables Unreal.
+
+Where Unreal uses Vulkan, the texts of its Vulkan log lines are refused the
+same way (``vulkan_log.MARKER_TEXT``, UL-CARD-4).
 """
 import json
 import re
 from pathlib import Path
-from typing import Callable, Iterator, Optional
+from typing import Callable, Iterable, Iterator, Optional
+
+from sethlans_worker_agent.unreal_executor import system_table
+from sethlans_worker_agent.unreal_executor.vulkan_log import MARKER_TEXT as VULKAN_TEXT
 
 # UE's ini reader turns a backslash + line break (and any line break inside {...}) into one space before
 # parsing, so whitespace and backslashes between the words count as the space (security review).
@@ -27,14 +33,24 @@ _MARKER_TEXT = re.compile(r'd3d12[\s\\]*adapter', re.IGNORECASE)
 JSON_SUFFIXES = ('.uproject', '.uplugin')
 
 
-def _message(relpath: str) -> str:
-    return (f"Project file {relpath} contains the text 'D3D12 Adapter', which could fake Unreal's graphics card log "
+def _message(relpath: str, text: str = "the text 'D3D12 Adapter'") -> str:
+    return (f"Project file {relpath} contains {text}, which could fake Unreal's graphics card log "
             "lines; farm renders refuse it.")
+
+
+def _check(texts: Iterable[str], relpath: str) -> str:
+    vulkan = system_table.current().vulkan_cards
+    for text in texts:
+        if _MARKER_TEXT.search(text):
+            return _message(relpath)
+        if vulkan and VULKAN_TEXT.search(text):
+            return _message(relpath, "a text of Unreal's Vulkan log ('LogVulkanRHI:' or a device choice)")
+    return ''
 
 
 def check_text(text: str, relpath: str) -> str:
     """The refusal message when ``text`` (a decoded project file) contains the marker, else ''."""
-    return _message(relpath) if _MARKER_TEXT.search(text) else ''
+    return _check((text,), relpath)
 
 
 def _strings(value) -> Iterator[str]:
@@ -58,7 +74,7 @@ def check_json_text(text: str, relpath: str) -> str:
         data = json.loads(text)
     except (ValueError, RecursionError):
         return ''  # UE cannot load it either; the raw text was checked
-    return _message(relpath) if any(_MARKER_TEXT.search(item) for item in _strings(data)) else ''
+    return _check(_strings(data), relpath)
 
 
 def check_json_files(project_dir: Path, files, read: Callable[[Path, str], tuple], max_bytes: int) -> Optional[str]:

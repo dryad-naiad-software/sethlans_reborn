@@ -47,7 +47,7 @@ from sethlans_worker_agent.cards import unreal_cards
 from sethlans_worker_agent.gpu_memory import reader as gpu_reader
 from sethlans_worker_agent.project_archive import owner_lock
 from sethlans_worker_agent.unreal_executor import (
-    cache_dir, detection, isolation_state, symlink_policy, system_gate, vram)
+    cache_dir, detection, isolation_state, symlink_policy, system_gate, vram, vulkan_refresh)
 from sethlans_worker_agent.unreal_executor.vram_sampler import VramSampler
 
 logger = logging.getLogger(__name__)
@@ -112,6 +112,7 @@ def _start_threads() -> None:
     """
     global _sampler
     unreal_share.start()
+    vulkan_refresh.start(_prepared.path)  # Linux only: which cards may be offered
     sampler = VramSampler(lambda: vram.take_reading(config_unreal.VRAM_MB),
                           config_unreal.VRAM_SAMPLE_SECONDS)
     begun = time.monotonic()  # the sampler's clock
@@ -119,6 +120,7 @@ def _start_threads() -> None:
     with _lock:  # published before the wait so reset_for_tests can always stop it; status() waits for _started
         _sampler = sampler
     sampler.fresh(FIRST_SAMPLE_DEADLINE_S, deadline=begun + FIRST_SAMPLE_DEADLINE_S, requested_at=begun)
+    vulkan_refresh.wait_for_first()
 
 
 def startup() -> None:
@@ -232,6 +234,7 @@ def reset_for_tests() -> None:
         _installs, _scanned_at, _scanning = (), None, False
     if old_sampler is not None and old_sampler.stop(timeout=5) is False:
         raise RuntimeError("the GPU memory sampler thread did not stop within 5 s")
+    vulkan_refresh.reset_for_tests()
     gpu_reader.reset_for_tests()
     vram.reset_for_tests()
     unreal_share.reset_for_tests()

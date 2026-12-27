@@ -54,7 +54,8 @@ class Runner:
         self.launches.append((phase, attempt, kwargs))
         if phase == 'prep':
             self.job.prep_result.write_text(json.dumps(self.prep), encoding='utf-8')
-        return SimpleNamespace(phase=phase, outcome=outcome(wall_s=3.0), log_path=self.job.log(phase, attempt))
+        return SimpleNamespace(phase=phase, card_watch=None, outcome=outcome(wall_s=3.0),
+                               log_path=self.job.log(phase, attempt))
 
 
 def ue_flow(tmp_path, kind='render'):

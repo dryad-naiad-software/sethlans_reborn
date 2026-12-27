@@ -49,7 +49,8 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
 from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED
-from sethlans_worker_agent.unreal_executor import adapter_log, log_validation, missing_plugin, vram, zen_log, zen_port
+from sethlans_worker_agent.unreal_executor import (
+    adapter_log, card_watch, log_validation, missing_plugin, vram, zen_log, zen_port)
 from sethlans_worker_agent.unreal_executor.outcomes import Cancelled, IsolationFailure, LocalConflict, SurvivorsLeft
 from sethlans_worker_agent.unreal_executor.process_runner import phase_vram_sample
 from sethlans_worker_agent.unreal_executor.runner_types import CANCEL_CAUSES, MB, RunSpec
@@ -71,6 +72,7 @@ class PhaseRun:
     post: Optional[Dict[int, int]] = None
     pre_reading: object = None
     zen_ok: bool = True
+    card_watch: Optional[object] = None     # Linux: the proofs of a warm-up or render (card_watch.CardWatch)
 
 
 @dataclass
@@ -174,7 +176,8 @@ class PhaseRunner:
             expected_ids=adapter_log.ids_of(adapter), ram_target=self.ram_target,
             first_output_dir=self.job_dir.output if phase == 'render' else None,
             on_first_output=self.startup_done if phase == 'render' else None,
-            spill=self.spill() if self.spill is not None and sampled is not None and phase == 'render' else None)
+            spill=self.spill() if self.spill is not None and sampled is not None and phase == 'render' else None,
+            card_watch=card_watch.for_start(adapter, phase))
 
     def launch(self, phase: str, attempt: int, launch, *, success_marker=None, success_check=None,
                sample: bool = False, adapter=None) -> PhaseRun:
@@ -189,9 +192,10 @@ class PhaseRunner:
                           pre or ({} if sample else None), adapter)
         self.launched.append(phase)   # before the process starts: a monitor failure later still leaves it
         outcome = self.run(spec, self.registry)
-        run = PhaseRun(phase, attempt, outcome, spec.log_path, pre=pre, pre_reading=pre_reading)
+        run = PhaseRun(phase, attempt, outcome, spec.log_path, pre=pre, pre_reading=pre_reading,
+                       card_watch=spec.card_watch)
         self.runs.append(run)
-        conflict = adapter_log.check_run(outcome, adapter, self)   # alert and per-project refusal done
+        conflict = card_watch.check_run(outcome, adapter, self, spec.card_watch)   # alert and per-project refusal done
         if outcome.survivors:
             raise SurvivorsLeft(outcome.survivors)
         if conflict is not None:

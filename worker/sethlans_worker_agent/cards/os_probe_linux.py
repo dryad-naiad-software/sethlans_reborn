@@ -73,7 +73,8 @@ def _card(entry_path: str, devices_root: str) -> Optional[OsCard]:
         return None
     revision_id = _read_hex(os.path.join(device_dir, 'revision'))
     return OsCard(key=key, name=_display_name(device_dir, vendor_id, device_id), vendor_id=vendor_id,
-                  device_id=device_id, revision_id=revision_id if revision_id is not None and revision_id <= 0xFF else None)
+                  device_id=device_id, by_vulkan=True,
+                  revision_id=revision_id if revision_id is not None and revision_id <= 0xFF else None)
 
 
 def probe(sys_root: str = '/sys') -> Optional[Tuple[OsCard, ...]]:
