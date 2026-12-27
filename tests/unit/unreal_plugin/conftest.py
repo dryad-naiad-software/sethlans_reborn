@@ -8,6 +8,7 @@ import sys
 import pytest
 
 from tests._unreal_plugin_tree import plugin_package
+from tests._unreal_system import windows_unreal_rules  # noqa: F401 (autouse, #749)
 from tests.unit.unreal_plugin._plugin_zip_fakes import install
 from tests.unit.unreal_plugin._child_fakes import FakePopen
 from tests.unit.unreal_plugin._child_world import TOKEN, FakeClient, Setup

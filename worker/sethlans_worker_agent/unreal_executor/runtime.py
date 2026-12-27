@@ -9,6 +9,8 @@ FR-WD-6, FR-WD-7, FR-WC-3/4/6/7, FR-WD-10).
 ``config_unreal.ENABLED`` is true (callers check that first, NF-6). In
 order, stopping at the first failure:
 
+0. the system cannot render Unreal, or the worker runs as root
+   (``system_gate``); no engine is looked for then;
 1. Windows remote symlink evaluation enabled (Sec N5; read once);
 2. ``SETHLANS_UNREAL_SHARE`` invalid (FR-WC-7);
 3. ``CACHE_DIR`` invalid, not ours, its ACL not verifiable (FR-WC-3/4);
@@ -44,13 +46,14 @@ from sethlans_worker_agent import config_unreal, unreal_share
 from sethlans_worker_agent.cards import unreal_cards
 from sethlans_worker_agent.gpu_memory import reader as gpu_reader
 from sethlans_worker_agent.project_archive import owner_lock
-from sethlans_worker_agent.unreal_executor import cache_dir, detection, isolation_state, symlink_policy, vram
+from sethlans_worker_agent.unreal_executor import (
+    cache_dir, detection, isolation_state, symlink_policy, system_gate, vram)
 from sethlans_worker_agent.unreal_executor.vram_sampler import VramSampler
 
 logger = logging.getLogger(__name__)
 
 REMOTE_SYMLINK_REASON = "remote symlink evaluation is enabled"
-NO_INSTALL_REASON = "no supported Unreal Engine install found"
+NO_INSTALL_REASON = detection.NO_INSTALL_REASON
 NO_VRAM_REASON = "no GPU memory reading on this machine (see the worker log); SETHLANS_UNREAL_VRAM_MB overrides it"
 FIRST_SAMPLE_DEADLINE_S = 12.0  # the 10 s nvidia-smi timeout plus 2 s (FR-GU-12)
 
@@ -64,10 +67,6 @@ _installs: Tuple[detection.EngineInstall, ...] = ()
 _scanned_at: Optional[float] = None
 _scanning = False
 _clock = time.monotonic
-
-
-def _is_windows() -> bool:
-    return sys.platform == 'win32'
 
 
 def _check_platform_and_config() -> str:
@@ -88,8 +87,6 @@ def _check_platform_and_config() -> str:
 
 def _check_cache_dir() -> str:
     global _prepared
-    if not _is_windows():
-        return f"Unreal rendering is not implemented on {sys.platform} (phase 4)"
     try:
         prepared = cache_dir.prepare_cache_dir(config_unreal.CACHE_DIR)
     except cache_dir.CacheDirError as exc:
@@ -133,7 +130,7 @@ def startup() -> None:
         if _started:
             return
         try:
-            reason = _check_platform_and_config() or _check_cache_dir()
+            reason = system_gate.closed_reason() or _check_platform_and_config() or _check_cache_dir()
             if not reason:
                 _start_threads()
         except Exception as exc:  # noqa: BLE001 - fail closed
@@ -157,7 +154,8 @@ def rescan(force: bool = False) -> Tuple[detection.EngineInstall, ...]:
         _scanning = True
     found = None
     try:
-        found = tuple(detection.detect_engines(engine_paths=config_unreal.ENGINE_PATHS))
+        found = () if system_gate.closed_reason() else tuple(
+            detection.detect_engines(engine_paths=config_unreal.ENGINE_PATHS))
         # FR-UE-27: a no-op until the farm profile is registered. rescan() is already rate-limited
         # by _scanned_at, so the probe is forced here: one phase for both, and check_now()/register()
         # moving checked_at cannot double the probe period (Conc R2-M1). The probe (a child process,
@@ -188,7 +186,7 @@ def status(current: Tuple[detection.EngineInstall, ...]) -> Tuple[bool, str]:
     if reason:
         return False, reason
     if not any(install.supported for install in current):
-        return False, NO_INSTALL_REASON
+        return False, detection.no_engine_reason(current)
     card_reason = unreal_cards.disabled_reason()  # FR-CU-6, before the memory reading's reason (O6)
     if card_reason:
         return False, card_reason

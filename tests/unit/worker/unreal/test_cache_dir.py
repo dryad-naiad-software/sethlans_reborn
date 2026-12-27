@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import cache_dir
+from sethlans_worker_agent.unreal_executor import cache_dir, system_table
 from shared import owner_only_acl
 
 from ._no_file_system import block_file_system
@@ -107,7 +107,7 @@ class TestEnsureOwnerOnly:
 
 @pytest.fixture()
 def base(tmp_path):
-    if not cache_dir.ALLOWLIST.match(str(tmp_path)) or len(str(tmp_path)) > cache_dir.MAX_LENGTH - 20:
+    if not system_table.WINDOWS.cache_path.fullmatch(str(tmp_path)) or len(str(tmp_path)) > cache_dir.MAX_LENGTH - 20:
         pytest.skip('tmp_path is not a valid CACHE_DIR on this machine (spaces or too long)')
     return tmp_path
 

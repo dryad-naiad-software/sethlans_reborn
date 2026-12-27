@@ -8,9 +8,10 @@ FR-UE-27 "Farm profile config check", FR-UE-22; Sec R3-F2, Dom R3-9).
 ``scan_farm_profile_config(P, trash_dir)`` runs immediately before every
 UE launch. The farm profile is persistent and written by UE, and project
 code runs as the worker user, so a Zen/DDC key or a CVar entry
-written there by one project would apply to every later launch. It reads
-every ``*.ini`` under the three config layers a farm launch reads
-(``config_layers``):
+written there by one project would apply to every later launch. It first
+removes driver and sound settings a project left (``profile_leftovers``,
+Linux), then reads every ``*.ini`` under the three config layers a farm
+launch reads (``config_layers``; Windows names here, all in ``system_table``):
 
 * ``UnrealEngine\\5.8\\Saved\\Config`` (UE writes it itself): ``zen_guard``'s
   ``ZEN_DDC_INI_RULES`` with the FR-UE-24 line rules (including a non-empty
@@ -25,7 +26,7 @@ A finding, an undecodable file, a forbidden line break or a reparse point
 there when possible) and re-created empty. The launch then proceeds.
 
 ``count_engine_cvars(engine_root, merged)`` counts the engine install's
-``Engine\\Config\\ConsoleVariables.ini`` ``[Startup]`` and ``[Startup_Windows]``
+``Engine\\Config\\ConsoleVariables.ini`` ``[Startup]`` and (on Windows) ``[Startup_Windows]``
 entries (``ConfigCacheIni.cpp:6943-6951``), which are machine-wide, still read
 and applied above ``-DPCVars`` (FR-UE-22). The stock 5.8 entries
 (``STOCK_ENGINE_CVARS_5_8``) are counted but do not warn.
@@ -39,14 +40,12 @@ from pathlib import Path
 from typing import Iterable, Iterator, List, Optional, Tuple
 
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import zen_guard
+from sethlans_worker_agent.unreal_executor import profile_leftovers, system_table, zen_guard
 
 logger = logging.getLogger(__name__)
 
-ENGINE_USER_VERSION = '5.8'
 CVAR_SECTIONS = frozenset({'consolevariables', 'systemsettings'})
 ENGINE_CVARS_RELPATH = ('Engine', 'Config', 'ConsoleVariables.ini')
-ENGINE_CVARS_SECTIONS = frozenset({'startup', 'startup_windows'})
 ANY_INI_LAYERS = (1, 2)  # indexes in config_layers(): the two "Unreal Engine\Engine\Config" layers
 # (name, value) pairs of the stock UE 5.8 ConsoleVariables.ini [Startup] (the dev machine, 5.8.4).
 STOCK_ENGINE_CVARS_5_8 = frozenset({('p.chaos.allowcreatephysxbodies', '1'),
@@ -55,12 +54,9 @@ _LINE_BREAK = re.compile(r'\r\n|\r|\n')
 _FORBIDDEN = zen_guard._FORBIDDEN_CHARS  # the FR-UE-24 line-splitting rule, shared on purpose
 
 
-def config_layers(profile, version: str = ENGINE_USER_VERSION) -> Tuple[Path, ...]:
+def config_layers(profile) -> Tuple[Path, ...]:
     """The three farm-profile config directories a farm launch reads."""
-    base = Path(profile) / 'Profile'
-    return (base / 'AppData' / 'Local' / 'UnrealEngine' / version / 'Saved' / 'Config',
-            base / 'AppData' / 'Local' / 'Unreal Engine' / 'Engine' / 'Config',
-            base / 'Documents' / 'Unreal Engine' / 'Engine' / 'Config')
+    return tuple(Path(profile).joinpath(*parts) for parts in system_table.current().config_layers)
 
 
 @dataclass
@@ -178,12 +174,13 @@ def _reset(profile: Path, layers: Iterable[Path], trash_dir: Path, result: Profi
     result.reset = 1
 
 
-def scan_farm_profile_config(profile, trash_dir, merged_names: Iterable[str] = (),
-                             version: str = ENGINE_USER_VERSION) -> ProfileConfigResult:
+def scan_farm_profile_config(profile, trash_dir, merged_names: Iterable[str] = ()) -> ProfileConfigResult:
     """FR-UE-27 farm-profile config check, with the reset rule. Never raises."""
-    result = ProfileConfigResult()
+    result = ProfileConfigResult(error=profile_leftovers.remove(profile, trash_dir))
+    if result.error:
+        return result
     profile = Path(profile)
-    layers = config_layers(profile, version)
+    layers = config_layers(profile)
     merged_folded = frozenset(name.casefold() for name in merged_names)
     try:
         for index, layer in enumerate(layers):
@@ -215,7 +212,8 @@ class EngineCvarCount:
 
 
 def count_engine_cvars(engine_root, merged_names: Iterable[str] = ()) -> EngineCvarCount:
-    """``[Startup]`` and ``[Startup_Windows]`` of the engine's ``ConsoleVariables.ini`` (read-only)."""
+    """``[Startup]`` and the system's own ``[Startup_*]`` of the engine's ``ConsoleVariables.ini`` (read-only)."""
+    sections = system_table.current().startup_sections
     path = Path(engine_root).joinpath(*ENGINE_CVARS_RELPATH)
     if not path.is_file():
         return EngineCvarCount()
@@ -223,7 +221,7 @@ def count_engine_cvars(engine_root, merged_names: Iterable[str] = ()) -> EngineC
     if text is None:
         return EngineCvarCount(error=f"{path} could not be read")
     entries = [(key, value.strip()) for section, key, value in iter_entries(text)
-               if section.lower() in ENGINE_CVARS_SECTIONS]
+               if sections.fullmatch(section.lower())]
     merged_folded = {name.casefold() for name in merged_names}
     names = tuple(key for key, _value in entries)
     non_stock = tuple(key for key, value in entries if (key.casefold(), value) not in STOCK_ENGINE_CVARS_5_8)

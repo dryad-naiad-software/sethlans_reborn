@@ -16,6 +16,7 @@ from sethlans_worker_agent.tool_manager import ToolManager
 from sethlans_worker_agent import system_monitor
 from sethlans_worker_agent.web_ui import auth, server
 
+from tests._unreal_system import windows_unreal_rules  # noqa: F401 (autouse, #749)
 from tests._scene_cache_state import fresh_volume_ledgers_and_open_scene_gate  # noqa: F401 (autouse, UC3-5, C23-5)
 from tests._worker_benchmark_state import (  # noqa: F401 (autouse, BM-10)
     fresh_benchmark_state, open_benchmark_gate,
