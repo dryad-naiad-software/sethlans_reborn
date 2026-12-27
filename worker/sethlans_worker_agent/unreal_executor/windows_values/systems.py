@@ -5,6 +5,8 @@
 from dataclasses import dataclass
 from typing import Tuple
 
+from sethlans_worker_agent.unreal_executor import system_table
+
 
 @dataclass(frozen=True)
 class ConfigSystem:
@@ -25,6 +27,9 @@ WINDOWS = ConfigSystem(
 
 LINUX = ConfigSystem(
     label='Linux', ini_name='Linux', chain=('VulkanPC', 'Unix', 'Linux'),
-    target_settings='/Script/LinuxTargetPlatform.LinuxTargetSettings',
+    target_settings=system_table.LINUX_TARGET_SETTINGS,
     module_platform='Linux',
     device_profiles=('Linux DeviceProfile', 'LinuxEditor DeviceProfile'))
+
+# the systems that are given a project's Windows values, by the name of their ``system_table`` record
+TARGETS = {system_table.LINUX.name: LINUX}

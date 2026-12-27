@@ -5,15 +5,19 @@
 The cards Unreal may render on now, and why Unreal is off when there is none (FR-CL-1, FR-CU-5, FR-CU-6, O6).
 
 ``usable(section, inv)`` is pure: the Unreal cards in use (ticked, state
-``ok`` or ``blender_lost``, a DXGI index; whatever the compute method, C-23)
+``ok`` or ``blender_lost``, a DXGI index or on Linux a PCI address; whatever the
+compute method, C-23)
 in PCI address order, and when there is none the FR-CU-6 reason, checked in
 this order: no ticked card; ``SETHLANS_COMPUTE_CARDS`` names cards of more
 than one brand (``env_brands``, FR-PC-BR-3); the OS probe failed (the
 inventory came from Blender, FR-CI-6); ticked cards, none usable.
 
-``evaluate(section, inv)`` is what claims and launches are **offered**: those
-cards without the ones whose memory use per process cannot be read
-(``unreal_memory``, UL-CARD-8), with its reason when none is left.
+``evaluate(section, inv)`` is what claims are **offered**: those cards without
+the ones whose memory use per process cannot be read (``unreal_memory``,
+UL-CARD-8) and, on Linux, the ones ``vulkan_state`` leaves out (UL-CARD-1,
+UL-CARD-3), with a reason when none is left. ``startable`` is the same without
+the Vulkan part, for a start on the card a job already holds: that start makes
+its own card map, and an older map must not take the card away from the job.
 ``usable`` is what is **measured**: a job already running on a card that
 becomes unreadable keeps its samples of the whole card.
 
@@ -36,11 +40,12 @@ decide, the last decided reason stands ('' until one was decided).
 import threading
 from typing import Callable, Optional, Tuple
 
-from sethlans_worker_agent.cards import env_brands, matching, unreal_memory
+from sethlans_worker_agent.cards import env_brands, matching, unreal_memory, vulkan_state
 from sethlans_worker_agent.cards.identity import key_address
 
 NO_TICK_REASON = "no graphics card is ticked for rendering (worker settings)"
 NONE_USABLE_REASON = "no ticked graphics card can be used (see the card alerts)"
+VULKAN_REASON = "Unreal cannot use a ticked graphics card: {why}"
 PROBE_FAILED_REASON = "could not list the graphics cards through the operating system"
 
 _last_lock = threading.Lock()
@@ -59,13 +64,23 @@ def usable(section, inv) -> Tuple[tuple, str]:
     return cards, '' if cards else NONE_USABLE_REASON
 
 
-def evaluate(section, inv) -> Tuple[tuple, str]:
-    """``(Unreal cards to offer, reason)``: ``usable`` without the unreadable ones; '' when there is a card."""
+def startable(section, inv) -> Tuple[tuple, str]:
+    """``(cards, reason)``: ``usable`` without the unreadable ones; '' when there is a card."""
     cards, reason = usable(section, inv)
     if not cards:
         return (), reason
     readable = tuple(card for card in cards if not unreal_memory.cannot_be_read(card.key))
     return readable, '' if readable else unreal_memory.REASON
+
+
+def evaluate(section, inv) -> Tuple[tuple, str]:
+    """``(Unreal cards to offer, reason)``: ``startable`` without the ones Vulkan or their last start leave out."""
+    cards, reason = startable(section, inv)
+    left_out = {card.key: vulkan_state.why_not(card.key) for card in cards if card.by_vulkan}
+    offered = tuple(card for card in cards if not left_out.get(card.key))
+    if cards and not offered:
+        reason = VULKAN_REASON.format(why=left_out[cards[0].key])
+    return offered, reason
 
 
 def current(cached_only: bool = False) -> Optional[Tuple[tuple, str]]:
@@ -129,8 +144,9 @@ def addresses(cards) -> frozenset:
 
 
 def reset_for_tests() -> None:
-    """Forget the last decided reason and the unreadable cards. Test-only hook."""
+    """Forget the last decided reason, the unreadable cards and the card map. Test-only hook."""
     global _last_reason
     unreal_memory.reset_for_tests()
+    vulkan_state.reset_for_tests()
     with _last_lock:
         _last_reason = ''

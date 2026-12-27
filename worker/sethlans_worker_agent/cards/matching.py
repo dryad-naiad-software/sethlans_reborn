@@ -65,7 +65,7 @@ class Evaluation:
     notices: Tuple[dict, ...] = ()            # {"kind": "card_new" | "card_gone", "key", "name"}
     problem: str = ''                         # FR-CK-6
     blender_cards: Tuple = ()                 # in_use.CardInUse, PCI address order
-    unreal_cards: Tuple = ()                  # inventory.Card with a DXGI index, PCI address order
+    unreal_cards: Tuple = ()                  # inventory.Card that Unreal can take, PCI address order
 
 
 def _alert_kinds(alerts) -> Dict[str, set]:

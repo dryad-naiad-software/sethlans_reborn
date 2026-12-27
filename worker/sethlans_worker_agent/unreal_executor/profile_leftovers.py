@@ -91,6 +91,8 @@ def remove(profile, trash_dir) -> str:
             for path in _found(Path(profile), parts):
                 moved = _move(path, trash_dir)
                 if moved is None:
+                    if not fs_safe.lexists(path):
+                        continue  # another start or the card map's thread took it at the same moment
                     return f"could not move {path} to trash"
                 fs_safe.remove_tree(moved)  # best effort; recovery clears trash/ otherwise
                 logger.warning("Farm profile: removed %s, which a project left behind.", '/'.join(parts))

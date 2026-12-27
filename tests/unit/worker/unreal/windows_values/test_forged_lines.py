@@ -15,6 +15,18 @@ from .test_log_checks import NO_PLUGIN, RT_BY_SETTING, RT_DYNAMIC, RT_OFF, SHADE
 RAY_TRACING = 'LogRendererCore: Ray tracing is'
 
 
+def _first(strings, rel):
+    return next(filter(None, (forged_lines.check(text, rel) for text in strings)), '')
+
+
+def check_ini(text, rel):
+    return _first(forged_lines.ini_strings(text), rel)
+
+
+def check_json(text, rel):
+    return _first(forged_lines.json_strings(text), rel)
+
+
 def _refusal(text, rel='Config/DefaultEngine.ini'):
     return f"Project file {rel} contains the text '{text}', which could fake a line of Unreal's log; farm renders refuse it."
 
@@ -27,7 +39,7 @@ def test_every_category_of_the_table_is_one_that_is_read():
 @pytest.mark.parametrize('line', [*SM6, RT_DYNAMIC, RT_BY_SETTING, RT_OFF, SHADERS_ON, *NO_PLUGIN])
 def test_every_trusted_line_is_covered(line):
     """UL-PIC-1, UL-PIC-3, UL-SND-1: the lines themselves, also "disabled" with a reason that counts as no fault."""
-    assert forged_lines.check_ini(f'[S]\nk="x\\n{line}"\n', 'a.ini') != ''
+    assert check_ini(f'[S]\nk="x\\n{line}"\n', 'a.ini') != ''
 
 
 @pytest.mark.parametrize('category, text', PROJECT_MUST_NOT_CONTAIN)
@@ -35,7 +47,7 @@ def test_each_text_is_found_in_any_case_and_with_gaps(category, text):
     """UL-PIC-3: Unreal turns a joined line into a space, and names ignore case."""
     line = f'{category}: {text}'
     for spelled in (line, line.upper(), line.replace(' ', '  \\\r\n\t'), line.replace(': ', ': Display: ', 1)):
-        assert forged_lines.check_ini(f'[S]\nk={spelled}\n', 'Config/DefaultEngine.ini') == _refusal(line)
+        assert check_ini(f'[S]\nk={spelled}\n', 'Config/DefaultEngine.ini') == _refusal(line)
 
 
 @pytest.mark.parametrize('ini', [
@@ -49,7 +61,7 @@ def test_each_text_is_found_in_any_case_and_with_gaps(category, text):
 def test_what_unreal_makes_of_an_ini_file_counts(ini):
     """UL-PIC-3: the raw text of these files does not hold the words."""
     assert RAY_TRACING not in ini
-    assert forged_lines.check_ini(ini, 'Config/DefaultEngine.ini') == _refusal(RAY_TRACING)
+    assert check_ini(ini, 'Config/DefaultEngine.ini') == _refusal(RAY_TRACING)
 
 
 @pytest.mark.parametrize('text', [
@@ -62,20 +74,20 @@ def test_what_unreal_makes_of_an_ini_file_counts(ini):
 ], ids=['plain', 'escaped', 'name', 'first', 'repeated', 'broken'])
 def test_project_and_plugin_files_count_too(text):
     """UL-PIC-3: every decoded name and string, also of a repeated field."""
-    assert forged_lines.check_json(text, 'P.uproject') == _refusal(RAY_TRACING, 'P.uproject')
+    assert check_json(text, 'P.uproject') == _refusal(RAY_TRACING, 'P.uproject')
 
 
 @pytest.mark.parametrize('ini', ['; Ray tracing is on', '[S]\nk="Ray tracing is on\\n"', '; Audio Reverb Plugin: Mine',
                                  '[Core.Log]\nLogRendererCore=Verbose'])
 def test_ordinary_words_without_the_category_pass(ini):
     """UL-PIC-3: Unreal's log has the category in front, a comment or a description has not."""
-    assert forged_lines.check_ini(ini, 'a.ini') == ''
-    assert forged_lines.check_json(json.dumps({'Description': 'Ray tracing is on by default'}), 'P.uproject') == ''
+    assert check_ini(ini, 'a.ini') == ''
+    assert check_json(json.dumps({'Description': 'Ray tracing is on by default'}), 'P.uproject') == ''
 
 
 def test_a_comment_with_a_whole_log_line_is_refused():
     """UL-PIC-3: a pasted log line, not ordinary words."""
-    assert forged_lines.check_ini('; LogRendererCore: Ray tracing is enabled', 'a.ini') == _refusal(RAY_TRACING, 'a.ini')
+    assert check_ini('; LogRendererCore: Ray tracing is enabled', 'a.ini') == _refusal(RAY_TRACING, 'a.ini')
 
 
 @pytest.mark.parametrize('ini', ['', '[S]\nr.RayTracing=True\nk="C:\\\\Rays {a}"\nReverbPlugin=Mine\n',
@@ -83,6 +95,6 @@ def test_a_comment_with_a_whole_log_line_is_refused():
                                  '[S]\nk="\\x' + '0f' * 200_000 + '"'], ids=['empty', 'ordinary', 'gaps', 'digits'])
 def test_other_files_pass_quickly(ini):
     """UL-PIC-3: settings with similar names are no fault, and a hostile file costs one pass."""
-    assert forged_lines.check_ini(ini, 'a.ini') == ''
-    assert forged_lines.check_json(json.dumps({'a': [ini, 1, None, {'b': True}]}), 'P.uproject') == ''
-    assert forged_lines.check_json('[' * 100_000, 'P.uproject') == ''
+    assert check_ini(ini, 'a.ini') == ''
+    assert check_json(json.dumps({'a': [ini, 1, None, {'b': True}]}), 'P.uproject') == ''
+    assert check_json('[' * 100_000, 'P.uproject') == ''

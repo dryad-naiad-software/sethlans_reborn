@@ -21,8 +21,8 @@ read, so they are never torn. Share reachability does not affect
 """
 from typing import List, Optional
 
-from sethlans_worker_agent import config_unreal, unreal_bridge, unreal_share, unreal_system
-from sethlans_worker_agent.unreal_executor import not_offered, runtime, startup_recovery, vram
+from sethlans_worker_agent import config_unreal, unreal_bridge, unreal_share
+from sethlans_worker_agent.unreal_executor import not_offered, runtime, startup_recovery, system_table, vram
 
 SCHEMA = 1
 DISABLED_BY_CONFIG_REASON = "Unreal is switched off in the worker settings"   # FR-CU-6, C-27 c
@@ -46,7 +46,7 @@ def _disabled_by_config() -> dict:
     return {
         "schema": SCHEMA,
         "enabled": False,
-        "system": unreal_system.current(),
+        "system": system_table.reported_name(),
         "disabled_reason": _off_reason(),
         "installs": [],
         "share": "",
@@ -80,7 +80,7 @@ def snapshot() -> dict:
     return not_offered.add_to({
         "schema": SCHEMA,
         "enabled": enabled,
-        "system": unreal_system.current(),
+        "system": system_table.reported_name(),
         "disabled_reason": reason[:MAX_REASON_LENGTH],
         "installs": installs,
         "share": share.root.canonical if share.root is not None else "",
@@ -124,8 +124,10 @@ def gpu_memory_payload() -> Optional[dict]:
     None while Unreal is disabled by config (NF-6), when the sampler is
     not running (Unreal disabled at startup), or when there is no
     reading yet or the last sample failed. A card whose memory use per
-    process cannot be read is left out, None when no other is left
-    (UL-CARD-8: the manager must not plan work for it). The card of a
+    process cannot be read, or on Linux one that Vulkan does not list rightly
+    or whose last start could not be shown to run on it, is left out, None
+    when no other is left (UL-CARD-8, UL-CARD-3: the manager must not plan
+    work for it). The card of a
     running claim stays in until its job is delivered: the manager takes a
     memory test's result only for a card it has in this report.
 

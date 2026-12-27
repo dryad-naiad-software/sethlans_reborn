@@ -7,7 +7,7 @@ worker meets, and ``None`` for anything out of range.
 """
 import pytest
 
-from sethlans_worker_agent.gpu_memory.pci import format_pci, normalize_pci
+from sethlans_worker_agent.gpu_memory.pci import format_pci, normalize_pci, pci_slot
 
 
 class TestNormalizePciText:
@@ -94,3 +94,18 @@ class TestFormatPci:
     ])
     def test_out_of_range_parts_are_none(self, parts):
         assert format_pci(*parts) is None
+
+
+@pytest.mark.parametrize('text, expected', [
+    ('0000:01:00', (0, 1, 0)),               # a kernel message of NVIDIA's driver
+    ('0000:01:00.0', (0, 1, 0)),
+    ('00000000:0A:1F.7', (0, 0x0a, 0x1f)),
+    ('10000:e1:00', (0x10000, 0xe1, 0)),
+    ('0000:01:20', None),                    # device above 0x1f
+    ('0000:01:00.8', None),
+    ('0000:01', None),
+    (None, None),
+])
+def test_slot_is_the_same_with_and_without_a_function(text, expected):
+    """UL-HANG-2 (#756): the forms of one card compare equal."""
+    assert pci_slot(text) == expected

@@ -17,6 +17,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, Tuple
 
+from sethlans_worker_agent.unreal_executor.system_table import IniEntry
 from sethlans_worker_agent.unreal_executor.windows_values import plugin_check, ray_tracing, target_settings, windows_only
 from sethlans_worker_agent.unreal_executor.windows_values.file_tree import FileTree, ProjectFileProblem
 from sethlans_worker_agent.unreal_executor.windows_values.ini_layers import ConfigFiles
@@ -28,7 +29,8 @@ from sethlans_worker_agent.unreal_executor.windows_values.wording import listed
 class ProjectValues:
     refusals: Tuple[str, ...] = ()                    # the first is the job's error text
     warnings: Tuple[str, ...] = ()
-    entries: Tuple[target_settings.Entry, ...] = ()   # for the one -ini:Engine: token of every start of the job
+    for_every_card: bool = True                       # refused by its files; False: by the driver of the job's card
+    entries: Tuple[IniEntry, ...] = ()   # for the one -ini:Engine: token of every start of the job
     ray_tracing: bool = False                         # the project needs it: ``log_checks.ray_tracing``
     ray_tracing_mode: str = ''
     sound_plugins: Dict[str, str] = field(default_factory=dict)   # ``log_checks.sound``
@@ -69,10 +71,11 @@ def check_project(engine_root, uproject, overrides: Iterable[Tuple[str, str]] = 
         settings = target_settings.read(files, target)
         wanted = ray_tracing.wanted(files.branch(WINDOWS, target_settings.ENGINE), settings.ray_tracing_mode, overrides)
         driver = ray_tracing.driver_refusal(card) if wanted else ''
+        by_files = (*code.refusals, *settings.refusals, *windows_only.refusals(files, target))
         return _values(
-            (*code.refusals, *settings.refusals, *windows_only.refusals(files, target), *filter(None, (driver,))),
+            (*by_files, *filter(None, (driver,))),
             (*code.warnings, *settings.warnings, *windows_only.warnings(files, target)),
-            entries=tuple(settings.entries), ray_tracing=wanted, ray_tracing_mode=settings.ray_tracing_mode,
-            sound_plugins=settings.sound_plugins)
+            for_every_card=bool(by_files) or not driver, entries=tuple(settings.entries), ray_tracing=wanted,
+            ray_tracing_mode=settings.ray_tracing_mode, sound_plugins=settings.sound_plugins)
     except ProjectFileProblem as exc:
         return _values((exc.message,))

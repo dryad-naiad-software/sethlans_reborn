@@ -4,6 +4,9 @@
 """
 The number of a card for one Unreal start on Vulkan, and what follows when it or the proof is missing.
 
+* ``numbered`` (UL-CARD-2): the chosen card with the number for this start.
+  Settings an earlier project left for the graphics drivers are removed first,
+  because the map child loads the same drivers as Unreal;
 * ``entry_for_start`` (UL-CARD-2, UL-CARD-3): a new card map in the
   environment of this start, and the one entry with the card's PCI address. The
   start uses its ``index`` for ``-graphicsadapter`` and keeps the entry and the
@@ -21,9 +24,11 @@ The number of a card for one Unreal start on Vulkan, and what follows when it or
 import logging
 import re
 import time
-from typing import Callable, Mapping, Optional, Tuple
+from pathlib import Path
+from typing import Callable, Dict, Mapping, Optional, Tuple
 
 from sethlans_worker_agent.cards import vulkan_map, vulkan_state
+from sethlans_worker_agent.unreal_executor import launch_env, profile_leftovers, system_table
 from sethlans_worker_agent.unreal_executor.outcomes import LocalConflict
 
 logger = logging.getLogger(__name__)
@@ -44,7 +49,8 @@ def _alert(key: str, name: str, detail: str, add_alert: Optional[Callable]) -> N
 
 def entry_for_start(key: str, name: str, env: Mapping[str, str], cwd: str, *,
                     make: Callable = vulkan_map.make, add_alert: Optional[Callable] = None,
-                    clock: Callable[[], float] = time.monotonic) -> Tuple[vulkan_map.VulkanDevice, int]:
+                    check_stop: Optional[Callable[[], None]] = None, clock: Callable[[], float] = time.monotonic,
+                    ) -> Tuple[vulkan_map.VulkanDevice, int]:
     """``(entry, how many devices Vulkan lists)`` of the card ``key`` for the start that gets ``env``."""
     if vulkan_state.stuck():
         raise LocalConflict('local_conflict', vulkan_state.STUCK)
@@ -52,11 +58,43 @@ def entry_for_start(key: str, name: str, env: Mapping[str, str], cwd: str, *,
     vulkan_state.note(found, clock())
     entry, reason = vulkan_map.find(found, key, name)
     if entry is None:
+        if check_stop is not None:
+            check_stop()    # raises when a stop is known: the child may have ended with it, so no alert
         logger.critical("Nothing is started on graphics card %s (%s): %s.", key, ascii(name), ascii(reason))
         _alert(key, name, f"Unreal was not started: {reason}", add_alert)
         raise LocalConflict('local_conflict', f"{reason}; the job goes back to the queue.")
     logger.info("Vulkan lists %s (%s) as device %d of %d.", key, ascii(entry.name), entry.index, len(found.devices))
     return entry, len(found.devices)
+
+
+def trash_of(cache_dir) -> Path:
+    return Path(cache_dir) / 'trash'
+
+
+def environment(profile, cache_dir) -> Dict[str, str]:
+    """The environment of a start in ``profile``, once nothing in it can steer the drivers. ``RuntimeError`` if not.
+
+    A warm-up start has one variable more, the path of its params, which no driver reads.
+    """
+    left = profile_leftovers.remove(profile, trash_of(cache_dir))
+    if left:
+        raise RuntimeError(left)
+    return launch_env.build(profile)
+
+
+def numbered(choice, ctx, runner=None, make: Callable = vulkan_map.make):
+    """``choice`` (``adapter_choice.Choice``) with the number, the entry and the count for the start that ``ctx``
+    (``command.LaunchContext``) is for; unchanged where cards have DXGI numbers.
+    ``runner`` (``phases.PhaseRunner``) knows of a stop."""
+    if not system_table.current().vulkan_cards:
+        return choice
+    try:
+        env = environment(ctx.profile, ctx.cache_dir)
+    except RuntimeError as exc:
+        raise LocalConflict('local_conflict', f"the farm profile could not be cleaned: {exc}") from exc
+    entry, count = entry_for_start(choice.key, choice.name, env, str(ctx.cache_dir), make=make,
+                                   check_stop=runner.check_stop if runner is not None else None)
+    return choice._replace(index=entry.index, entry=entry, count=count)
 
 
 def without_proof(key: str, name: str, add_alert: Optional[Callable] = None) -> LocalConflict:

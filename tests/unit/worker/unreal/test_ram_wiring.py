@@ -107,7 +107,7 @@ class _Phases:
 
 
 def _phase_run(phase, ws, commit, process, shader_workers=False):
-    run = SimpleNamespace(phase=phase, outcome=outcome(ram=PhaseRam(ws, commit, process)))
+    run = SimpleNamespace(phase=phase, card_watch=None, outcome=outcome(ram=PhaseRam(ws, commit, process)))
     run.outcome.shader_workers = shader_workers
     run.outcome.adapter_chosen = 1   # a pilot's warm-up and render logs name their card
     return run

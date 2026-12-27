@@ -40,7 +40,9 @@ memory is sampled on every warm-up and render launch (the prep only for a
 pilot): a cold warm-up can peak above the render, and a job's memory report
 counts its warm-up launches (per-machine memory test, ``job_memory.job_peak_mb``). Each
 warm-up and render launch resolves its card's DXGI index afresh (``choose``,
-``adapter_choice.choose``; FR-CU-1), always the card of the first launch.
+``adapter_choice.choose``; FR-CU-1), always the card of the first launch. On
+Linux ``vulkan_launch.numbered`` asks Vulkan for the number instead, and a good
+warm-up or render counts only with both proofs that it ran there (``card_watch.accept``).
 The first launch asks for the gated card (``first_key``, FR-GU-10; ``None``
 with the override): it renders there or ``choose``'s ``LocalConflict`` releases it.
 """
@@ -50,9 +52,9 @@ from pathlib import Path
 from typing import List, Optional
 
 from sethlans_worker_agent.unreal_executor import (  # output, pilot, pilot_csv: tests patch them through here
-    adapter_choice, cvars, job_dir, log_summary, log_validation, missing_plugin, output, pilot, pilot_csv, pilot_flow,
-    queue_prep, render_check, texture_streaming, warmup)
-from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure
+    adapter_choice, card_watch, cvars, job_dir, log_summary, log_validation, missing_plugin, output, pilot, pilot_csv,
+    picture_check, pilot_flow, queue_prep, render_check, texture_streaming, vulkan_launch, warmup)
+from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure, LocalConflict
 from sethlans_worker_agent.unreal_executor.pilot_flow import NO_ADAPTER_LINE_MESSAGE, require_adapter_lines
 from sethlans_worker_agent.unreal_executor.runner_types import RENDER_SUCCESS, WARMUP_SUCCESS
 
@@ -95,6 +97,7 @@ class FlowResult:
 
 class UeFlow:
     _render_extra: dict = {}      # extra build_render keywords (an audio job: the audio flags)
+    values = None                 # windows_values.check.ProjectValues, set by job_run (#755); None on Windows
     result_peak_mb: Optional[int] = None  # the gate's machine result peak (set by job_run; FR-MT-G-4)
 
     def __init__(self, params, launch_ctx, job, runner, summary, builders, marker_path, uproject, config: FlowConfig,
@@ -109,9 +112,13 @@ class UeFlow:
         self.warmup_logs: List[tuple] = []  # (card key, log) of each warm-up launch (the driver's fallback log)
 
     def _adapter_ctx(self):
-        """FR-CU-1: the job's card (the gated one at the first launch) re-resolved; its DXGI index on the command line."""
-        self.choice = self.choose(self.params.job_id,
-                                  key=self.choice.key if self.choice is not None else self.first_key)
+        """FR-CU-1: the job's card (the gated one at the first launch) re-resolved; its number on the command line."""
+        choice = self.choose(self.params.job_id, key=self.choice.key if self.choice is not None else self.first_key)
+        try:
+            self.choice = vulkan_launch.numbered(choice, self.ctx, self.runner)
+        except LocalConflict:
+            self.runner.check_stop()  # a stop of the worker may be the reason; it is not a failed try
+            raise
         return replace(self.ctx, graphics_adapter=self.choice.index)
 
     # -- hooks: prep params, warm-up frames, render check, output step (sequence_flow.RangeFlow replaces them) --
@@ -183,7 +190,10 @@ class UeFlow:
                                  adapter=self.choice)  # a job's own warm-up peak feeds its memory report
         self.warmup_s += run.outcome.wall_s
         self._note_quit(run, 'warmup')
-        render_check.check_warmup(run.outcome)
+        with picture_check.explains_failure(self.values, run):
+            render_check.check_warmup(run.outcome)
+        card_watch.accept(run, self.choice, self.runner)
+        picture_check.accept(self.values, run, self.summary, params.is_audio)
         warmup.record_success(self.marker, params.map, params.sequence, self.cvars_sha)
         return run
 
@@ -198,7 +208,12 @@ class UeFlow:
                                  adapter=self.choice)
         self.render_s += run.outcome.wall_s
         self._note_quit(run, 'render')
-        return run, self._check_render(run, prep), before
+        with picture_check.explains_failure(self.values, run):
+            check = self._check_render(run, prep)
+        if not check.retry:
+            card_watch.accept(run, self.choice, self.runner)
+            picture_check.accept(self.values, run, self.summary, params.is_audio)
+        return run, check, before
 
     def _note_quit(self, run, phase: str) -> None:
         if run.outcome.quit_forced:

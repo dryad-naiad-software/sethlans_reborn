@@ -209,7 +209,10 @@ def test_subcommand_never_imports_the_agent_or_config(tmp_path):
     modules = set(completed.stderr.rsplit('MODULES ', 1)[1].split())
     # Beside detection only its own helpers, which read no settings either (#749).
     helpers = {f'sethlans_worker_agent.unreal_executor.{name}' for name in (
-        'detection', 'system_table', 'winpath', 'posix_engine', 'posix_facts', 'folder_rights', 'mount_table')}
+        'detection', 'system_table', 'winpath', 'posix_engine', 'posix_facts', 'folder_rights',
+        # The log categories of Linux's command line in the system table (UL-CARD-4).
+        'log_tail', 'windows_values', 'windows_values.log_lines', 'windows_values.wording')}
     assert modules <= {'sethlans_worker_agent', 'sethlans_worker_agent.unreal_editor_list',
+                       'sethlans_worker_agent.unreal_system', 'sethlans_worker_agent.mount_table',
                        'sethlans_worker_agent.unreal_executor'} | helpers, modules
     assert list(tmp_path.iterdir()) == []  # wrote nothing

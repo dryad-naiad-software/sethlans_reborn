@@ -18,7 +18,7 @@ ENGINE_ONLY = {'r.VRS.EnableSoftware': '1', 'r.VRS.ContrastAdaptiveShading': '1'
                'AudioNumBuffersToEnqueue': '1', 'AudioNumSourceWorkers': '4'}
 MODULES = 'Binaries/Linux/UnrealEditor.modules'
 
-_ENGINE = {
+ENGINE_FILES = {
     'Config/BaseEngine.ini':
         WIN + '+D3D12TargetedShaderFormats=PCD3D_SM5\n+D3D11TargetedShaderFormats=PCD3D_SM5\nbTarget32Bit=false\n'
               'bEngineOnly=1\nbEnableDistanceFields=true\nRayTracingMode=Full\nCacheSizeKB=65536\nMaxSampleRate=48000\n'
@@ -51,7 +51,7 @@ class World:
     def __init__(self, tmp_path):
         self.engine_root, self.folder = tmp_path / 'UE', tmp_path / 'P'
         self.uproject = self.folder / 'P.uproject'
-        self.engine(_ENGINE)
+        self.engine(ENGINE_FILES)
         self.project({'P.uproject': {}, 'Config/DefaultEngine.ini': SM6})
 
     def engine(self, files):

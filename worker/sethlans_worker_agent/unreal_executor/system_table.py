@@ -20,7 +20,9 @@ Zen ``ZenServerInterface.cpp:162-176, 254, 447``, its server table
 ``UnixCommonStartup.cpp:202`` (``nocore``), ``LinuxDynamicRHI.cpp:28, 48``
 (``sm6``, ``vulkan``), ``VulkanLinuxPlatform.cpp:166``
 (``UseGlobalVulkanLoader``); the settings section
-``LinuxPlatformProperties.h:35``, its default ``BaseEngine.ini:3429-3430``.
+``LinuxPlatformProperties.h:35``, its default ``BaseEngine.ini:3429-3430``;
+``-LogCmds=`` is one item without quotes: Unreal's Unix start puts them around
+the value of an item with a space (``UnixCommonStartup.cpp:263-283``).
 """
 import ntpath
 import posixpath
@@ -30,7 +32,9 @@ from dataclasses import dataclass
 from types import ModuleType
 from typing import Callable, Dict, Optional, Pattern, Tuple
 
+from sethlans_worker_agent import unreal_system
 from sethlans_worker_agent.unreal_executor import winpath
+from sethlans_worker_agent.unreal_executor.windows_values.log_lines import LOG_CATEGORIES
 
 Parts = Tuple[str, ...]            # a path below a known folder, one item per component
 IniEntry = Tuple[str, str, str]    # (section, key, value); a key may start with '+' (add to an array)
@@ -44,7 +48,7 @@ class UnknownSystemError(RuntimeError):
 
 @dataclass(frozen=True)
 class SystemRecord:
-    name: str                              # 'windows' | 'linux'
+    name: str                              # 'windows' | 'linux', as reported to the manager (``unreal_system``)
     label: str                             # for people
 
     # -- paths and names --
@@ -87,7 +91,12 @@ class SystemRecord:
     # -- the command line --
     start_flags: Tuple[str, ...] = ()      # every start
     card_flags: Tuple[str, ...] = ()       # every start that opens a card, before -graphicsadapter=N
+    vulkan_cards: bool = False             # N is the card's place in Vulkan's list, not its DXGI index
     engine_settings: Tuple[IniEntry, ...] = ()    # in the one -ini:Engine: token of every start
+    needs_windows_values: bool = False     # Unreal does not read a project's Windows settings here (``project_check``)
+
+    # -- while a start runs --
+    kernel_log: Tuple[str, ...] = ()       # the command that prints what the graphics drivers reported (``kernel_log``)
 
     # -- the start-up check --
     refuses_root: bool = False
@@ -116,7 +125,7 @@ def _windows_isolation(profile: str) -> Dict[str, str]:
 
 
 WINDOWS = SystemRecord(
-    name='windows',
+    name=unreal_system.WINDOWS,
     label='Windows',
     paths=ntpath,
     absolute_path=re.compile(r'[A-Za-z]:\\[^/]*', re.ASCII),
@@ -174,6 +183,10 @@ _LINUX_FOLDER_VARIABLES = (
 LINUX_TARGET_SETTINGS = '/Script/LinuxTargetPlatform.LinuxTargetSettings'
 
 
+# What the worker reads from the log of a start that opens a card: its device, then what the render ran with.
+_LINUX_LOG = f'-LogCmds=LogVulkanRHI Log, {LOG_CATEGORIES}'
+
+
 def _linux_isolation(profile: str) -> Dict[str, str]:
     env = {name: posixpath.join(profile, *parts) for name, parts in _LINUX_FOLDER_VARIABLES}
     env['NODEVICE_SELECT'] = '1'  # the Mesa layer that reorders the graphics cards stays off
@@ -181,7 +194,7 @@ def _linux_isolation(profile: str) -> Dict[str, str]:
 
 
 LINUX = SystemRecord(
-    name='linux',
+    name=unreal_system.LINUX,
     label='Linux',
     paths=posixpath,
     absolute_path=re.compile(r'/(?:[^/\\]+/)*[^/\\]*', re.ASCII),
@@ -226,13 +239,18 @@ LINUX = SystemRecord(
     clean_environment=True,
     passed_variables=re.compile(r'LANG|LC_[A-Z]+|TZ|USER|LOGNAME', re.ASCII),
     start_flags=('-nocore',),
-    card_flags=('-vulkan', '-sm6', '-UseGlobalVulkanLoader'),
+    card_flags=('-vulkan', '-sm6', '-UseGlobalVulkanLoader', _LINUX_LOG),
+    vulkan_cards=True,
     engine_settings=((LINUX_TARGET_SETTINGS, '+TargetedRHIs', 'SF_VULKAN_SM6'),),
+    needs_windows_values=True,
+    # The newest entries only; what the kernel itself wrote since this start of the computer.
+    kernel_log=('journalctl', '-k', '-n', '2000', '-o', 'json', '--no-pager'),
     refuses_root=True,
     test_variable='SETHLANS_UNREAL_LINUX_TEST',
 )
 
-RECORDS = {'win32': WINDOWS, 'linux': LINUX}  # by ``sys.platform``
+_BY_NAME = {record.name: record for record in (WINDOWS, LINUX)}
+RECORDS = {platform: _BY_NAME[name] for platform, name in unreal_system.NAMES.items()}  # by ``sys.platform``
 _LABELS = {'darwin': 'macOS'}
 
 
@@ -251,6 +269,12 @@ def current() -> SystemRecord:
     if record is None:
         raise UnknownSystemError(f"Unreal work is not available on {label()}")
     return record
+
+
+def reported_name() -> str:
+    """The system in the worker's report; ``''`` without a record."""
+    record = find()
+    return record.name if record is not None else ''
 
 
 def label() -> str:

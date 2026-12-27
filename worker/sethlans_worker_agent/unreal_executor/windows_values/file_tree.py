@@ -19,8 +19,8 @@ import stat
 from typing import Dict, List, NamedTuple, Optional, Set
 
 from sethlans_worker_agent.project_archive import fs_safe
+from sethlans_worker_agent.unreal_executor.ini_text import decode_ini
 from sethlans_worker_agent.unreal_executor.windows_values.wording import say
-from sethlans_worker_agent.unreal_executor.zen_guard import decode_ini
 
 MAX_FILE_BYTES = 4 * 1024 * 1024     # the engine's largest ini file has about 0.2 MB
 MAX_TOTAL_BYTES = 16 * 1024 * 1024   # of one project, over all files of one check

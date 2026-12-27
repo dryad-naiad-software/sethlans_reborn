@@ -8,11 +8,13 @@ Unreal repeats ini values in its log, and a quoted value may hold a line
 break, so a project file could write a whole line such as
 ``LogRendererCore: Ray tracing is enabled``. The log category must stand in
 front, as in the log: the same words without it are ordinary English. A
-comment that holds a whole log line counts too. ``check_ini`` and ``check_json`` return the refusal for one decoded
-project file, or ``''``. They look at the raw text and at what Unreal makes
-of it: every section, key and value after quotes, escapes, braces and joined
-lines, and every decoded JSON string. Case, white space and backslashes do
-not matter (a joined line leaves such a gap).
+comment that holds a whole log line counts too. ``ini_strings`` and
+``json_strings`` give what must be looked at in one decoded project file: the
+raw text and what Unreal makes of it, so every section, key and value after
+quotes, escapes, braces and joined lines, and every decoded JSON string.
+``check`` returns the refusal for one such string, or ``''``. Case, white space
+and backslashes do not matter (a joined line leaves such a gap).
+``adapter_marker`` runs both over the files, beside its own texts.
 
 The project's own code can always print what it likes; that only spoils the
 project's own picture and is accepted.
@@ -52,14 +54,16 @@ _FORGED = re.compile('|'.join(f"({category}{_COLON}(?:[a-z]{{1,20}}{_COLON})?{_w
                               for category, text in PROJECT_MUST_NOT_CONTAIN), re.IGNORECASE)
 
 
-def _ini_strings(text: str) -> Iterator[str]:
+def ini_strings(text: str) -> Iterator[str]:
+    """An ini file's text, then what Unreal makes of it."""
     yield text
     if '\\' in text or '{' in text:   # without them every parsed string stands in the raw text as it is
         for line in ini_text.parse(text):
             yield from (line.section, line.key, line.value)
 
 
-def _json_strings(text: str) -> Iterator[str]:
+def json_strings(text: str) -> Iterator[str]:
+    """The same for a ``.uproject`` or ``.uplugin`` file: every decoded name and string."""
     yield text
     try:
         pending = [descriptors.decode(text, pairs=list)]
@@ -73,15 +77,7 @@ def _json_strings(text: str) -> Iterator[str]:
             pending.extend(item)
 
 
-def _refusal(strings: Iterator[str], rel: str) -> str:
-    found = next(filter(None, map(_FORGED.search, strings)), None)
+def check(text: str, rel: str) -> str:
+    """The refusal for one of a file's strings, or ``''``."""
+    found = _FORGED.search(text)
     return say(MESSAGE, rel=rel, text=': '.join(PROJECT_MUST_NOT_CONTAIN[found.lastindex - 1])) if found else ''
-
-
-def check_ini(text: str, rel: str) -> str:
-    return _refusal(_ini_strings(text), rel)
-
-
-def check_json(text: str, rel: str) -> str:
-    """For ``.uproject`` and ``.uplugin`` files."""
-    return _refusal(_json_strings(text), rel)

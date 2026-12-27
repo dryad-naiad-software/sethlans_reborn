@@ -14,12 +14,13 @@ touches the share, so any thread may call it.
   1. ``[unreal] share_folder`` (``SETHLANS_UNREAL_SHARE_FOLDER``): an
      absolute folder that stands for the root. ``/``, a folder inside the
      Unreal cache and a folder that holds the cache are refused.
-  2. Else the mount that carries the share, from ``/proc/self/mountinfo``:
+  2. Else the mount that carries the share, from the kernel's table (``mount_table``):
      exactly type ``cifs`` or ``smb3`` (the source of a ``fuse.*`` mount is
-     text any user can choose). Of several entries on one mount point the
-     last one is on top. The longest match wins; a mount of a folder below
-     the root is no match. ``Located.device`` is the entry's device number,
-     compared with the opened folder by ``share_posix.open_root``.
+     text any user can choose). A mount hidden by a later one, on its folder
+     or on a folder above, is no match, nor is one without a device number.
+     The longest match wins; a mount of a folder below the root is no match.
+     ``Located.device`` is the entry's device number, compared with the
+     opened folder by ``share_posix.open_root``.
   3. Else ``ShareFolderError`` with a reason naming both ways to fix it.
 
 What a mount holds is ``//host/share/part`` from its source, or the share
@@ -34,19 +35,17 @@ because the text of a failed job goes to the manager. The folder in use is
 named only by ``description()``, for the worker's log.
 """
 import posixpath
-import re
 import sys
 from dataclasses import dataclass
-from typing import Iterable, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
-from sethlans_worker_agent import config_unreal
+from sethlans_worker_agent import config_unreal, mount_table
+from sethlans_worker_agent.mount_table import Mount
 from sethlans_worker_agent.project_archive.errors import ShareUnavailableError
 from shared.unreal.unc import UncPath, fold_component
 
-MOUNT_TABLE = '/proc/self/mountinfo'
 SHARE_TYPES = frozenset({'cifs', 'smb3'})
 _SYSTEM_POINTS = ('/proc', '/sys', '/dev')  # systemd keeps an autofs entry there on every machine
-_ESCAPE = re.compile(r'\\([0-7]{3})')
 
 NOT_MOUNTED = "Mount {share} on this computer, or set share_folder."
 ON_DEMAND = ("{share} is not mounted now, and this computer mounts folders on demand; set share_folder, or mount "
@@ -60,15 +59,6 @@ HOLDS_CACHE = "share_folder must not hold the Unreal cache folder."
 
 class ShareFolderError(ShareUnavailableError):
     """No folder of this computer stands for the share; the text never names a local folder."""
-
-
-@dataclass(frozen=True)
-class MountEntry:
-    device: Tuple[int, int]
-    root: str
-    point: str
-    fstype: str
-    source: str
 
 
 @dataclass(frozen=True)
@@ -87,44 +77,11 @@ def native_unc() -> bool:
     return sys.platform == 'win32'
 
 
-def _read_mounts() -> str:
-    with open(MOUNT_TABLE, encoding='utf-8', errors='surrogateescape', newline='\n') as handle:
-        return handle.read()
-
-
-def _plain(text: str) -> str:
-    """Undo the table's octal escapes (a space is ``\\040``)."""
-    return _ESCAPE.sub(lambda match: chr(int(match.group(1), 8)), text)
-
-
-def _entry(line: str) -> Optional[MountEntry]:
-    """``id parent major:minor root point options [optional...] - type source ...``; ``None`` when it is not that."""
-    fields = line.split(' ')
-    try:
-        dash = fields.index('-', 6)
-        major, minor = fields[2].split(':')
-        return MountEntry(device=(int(major), int(minor)), root=_plain(fields[3]), point=_plain(fields[4]),
-                          fstype=fields[dash + 1], source=_plain(fields[dash + 2]))
-    except (ValueError, IndexError):
-        return None
-
-
-def parse_mounts(text: str) -> Tuple[MountEntry, ...]:
-    """The entries in table order, only the last one of each mount point (it is on top of the others)."""
-    top = {}
-    for line in text.split('\n'):
-        entry = _entry(line)
-        if entry is not None:
-            top.pop(entry.point, None)
-            top[entry.point] = entry
-    return tuple(top.values())
-
-
 def _parts(path: str) -> Tuple[str, ...]:
     return tuple(part for part in path.split('/') if part)
 
 
-def _held(entry: MountEntry, entries: Iterable[MountEntry]) -> Tuple[str, ...]:
+def _held(entry: Mount, entries: Tuple[Mount, ...]) -> Tuple[str, ...]:
     """``(host, share, part, ...)`` that is mounted there, ``()`` when the source is no share.
 
     In rare cases the table cannot tell which folder is mounted (a part mounted first and gone again, or one
@@ -140,11 +97,15 @@ def _held(entry: MountEntry, entries: Iterable[MountEntry]) -> Tuple[str, ...]:
     return share + (() if repeated else part) + _parts(entry.root)
 
 
-def _mounted(root: UncPath, entries: Tuple[MountEntry, ...]) -> Optional[Located]:
+def _usable(entry: Mount, entries: Tuple[Mount, ...]) -> bool:
+    return entry.fs_type in SHARE_TYPES and entry.device is not None and mount_table.is_visible(entries, entry)
+
+
+def _mounted(root: UncPath, entries: Tuple[Mount, ...]) -> Optional[Located]:
     wanted = (root.host, root.share) + root.rest
     best, best_length = None, 0
     for entry in entries:
-        held = _held(entry, entries) if entry.fstype in SHARE_TYPES else ()
+        held = _held(entry, entries) if _usable(entry, entries) else ()
         if len(held) <= best_length or held[2:] != wanted[2:len(held)]:
             continue
         if [fold_component(part) for part in held[:2]] == [fold_component(part) for part in wanted[:2]]:
@@ -152,9 +113,9 @@ def _mounted(root: UncPath, entries: Tuple[MountEntry, ...]) -> Optional[Located
     return best
 
 
-def _mounts_on_demand(entries: Iterable[MountEntry]) -> bool:
-    return any(entry.fstype == 'autofs' and not any(is_inside(entry.point, point) for point in _SYSTEM_POINTS)
-               for entry in entries)
+def _mounts_on_demand(entries: Tuple[Mount, ...]) -> bool:
+    return any(entry.fs_type == 'autofs' and not any(is_inside(entry.point, point) for point in _SYSTEM_POINTS)
+               and mount_table.is_visible(entries, entry) for entry in entries)
 
 
 def is_inside(path: str, folder: str) -> bool:
@@ -186,7 +147,7 @@ def locate(root: UncPath) -> Located:
         return _configured(config_unreal.SHARE_FOLDER)
     share = root.canonical
     try:
-        entries = parse_mounts(_read_mounts())
+        entries = mount_table.parse(mount_table.read())
     except OSError as exc:
         raise ShareFolderError(NO_TABLE.format(share=share)) from exc
     found = _mounted(root, entries)

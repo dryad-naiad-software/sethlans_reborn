@@ -64,7 +64,7 @@ class Runner:
                 lines.append(P + 'LogComputeFramework: Warning: X: Compilation cancelled.')
                 (self.job.output / f'sethlans_{self.p.job_id}.0999.png').write_bytes(b'x')
             log.write_text('\n'.join(lines) + '\n', encoding='utf-8')
-        return SimpleNamespace(phase=phase, outcome=outcome(wall_s=12.0, peak=7500), log_path=log)
+        return SimpleNamespace(phase=phase, card_watch=None, outcome=outcome(wall_s=12.0, peak=7500), log_path=log)
 
 
 def _flow(tmp_path, p, **runner_kw):

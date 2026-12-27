@@ -117,7 +117,7 @@ class TestPilotCard:
     @pytest.mark.parametrize('phase,chosen,released', [('warmup', None, True), ('render', None, True),
                                                        ('prep', None, False), ('warmup', 1, False)])
     def test_every_warm_up_and_render_run_needs_the_chosen_line(self, phase, chosen, released):
-        runs = [SimpleNamespace(phase=phase, outcome=SimpleNamespace(adapter_chosen=chosen))]
+        runs = [SimpleNamespace(phase=phase, card_watch=None, outcome=SimpleNamespace(adapter_chosen=chosen))]
         if released:
             with pytest.raises(LocalConflict):
                 job_flow.require_adapter_lines(runs, 'Radeon Test 24G')

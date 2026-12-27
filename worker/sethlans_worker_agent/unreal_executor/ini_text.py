@@ -4,6 +4,7 @@
 """
 One ini file as Unreal reads it (#755).
 
+``decode_ini(data)`` gives a file's text, and fails on what is no text.
 ``parse(text)`` follows ``FillFileFromBuffer`` and ``ParseLineExtended``
 (``ConfigCacheIni.cpp``, ``Parse.cpp``, 5.8.4):
 
@@ -27,6 +28,13 @@ _OCTAL = re.compile(r'[0-7]{1,3}')
 _HEX = {'x': re.compile(r'[0-9a-fA-F]+'), 'u': re.compile(r'[0-9a-fA-F]{1,4}'), 'U': re.compile(r'[0-9a-fA-F]{1,8}')}
 _MAX_LONG = 2 ** 63 - 1   # a longer number ends up here before 16 bits of it are kept
 _SIMPLE = {'\\': '\\', '"': '"', "'": "'", 'n': '\n', 'r': '\r', 't': '\t'}
+
+
+def decode_ini(data: bytes) -> str:
+    """UTF-8 (optional BOM) or BOM-marked UTF-16; raises ``UnicodeDecodeError``."""
+    if data.startswith((b'\xff\xfe', b'\xfe\xff')):
+        return data.decode('utf-16')
+    return data.decode('utf-8-sig')
 
 
 class IniLine(NamedTuple):

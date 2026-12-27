@@ -92,6 +92,16 @@ def test_status_says_whether_the_gpus_are_known(monkeypatch, mocker, cached, kno
     assert (hardware['gpus'], hardware['gpus_known']) == ([], known)
 
 
+def test_status_carries_the_setting_that_keeps_unreal_off(monkeypatch, mocker):
+    """#754 (UL-CARD-6): the page names it; a failing note is an empty one."""
+    monkeypatch.setattr(hardware_detection, '_gpu_details_cache', [])
+    mocker.patch.object(hardware_detection.tool_manager_instance, 'usable_blenders', return_value=[])
+    note = mocker.patch('sethlans_worker_agent.unreal_executor.system_gate.refused_setting', return_value='Remove it.')
+    assert status.get_status_snapshot()['unreal_setting_note'] == 'Remove it.'
+    note.side_effect = RuntimeError
+    assert status.get_status_snapshot()['unreal_setting_note'] == ''
+
+
 def test_status_carries_the_note_about_the_unreal_share(monkeypatch, mocker):
     """#750 (UL-SH-4): the page says why the project share cannot be used; a failing note is an empty one."""
     monkeypatch.setattr(hardware_detection, '_gpu_details_cache', [])

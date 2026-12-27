@@ -9,10 +9,14 @@ from types import SimpleNamespace
 import pytest
 
 from sethlans_worker_agent import unreal_bridge, unreal_system
+from sethlans_worker_agent.cards import unreal_cards, vulkan_state
 from sethlans_worker_agent.unreal_executor import adapter_log, capabilities, job_params, not_offered, refused_projects
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
+from tests._unreal_system import LINUX, pin_system
 from tests._unreal_worker_state import enable_unreal, unreal_runtime_reset  # noqa: F401
 from tests.unit.worker.unreal._executor_fakes import job, outcome, params
+from tests.unit.worker.unreal._linux_cards import CARD as SECOND
+from tests.unit.worker.unreal._linux_cards import FIRST, GOOD_MAP, WITHOUT_CARD, machine_inventory, section
 
 pytestmark = pytest.mark.usefixtures('unreal_runtime_reset')
 
@@ -28,9 +32,10 @@ def _params(asset_id=12):
 
 @pytest.mark.parametrize('platform, expected', [('win32', 'windows'), ('linux', 'linux'), ('darwin', '')])
 def test_the_report_names_the_system_with_unreal_on_or_off(monkeypatch, platform, expected):
-    """#751, UL-MGR-1: the switched-off report and the fallback report name it too."""
+    """#751, UL-MGR-1: the switched-off report too, and the fallback report, which cannot ask the system table."""
     enable_unreal(monkeypatch)
     monkeypatch.setattr(unreal_system, 'sys', SimpleNamespace(platform=platform))
+    pin_system(monkeypatch, platform)
     assert unreal_system.current() == expected
     assert unreal_bridge._fallback_snapshot(ImportError('x'))['system'] == expected
     assert capabilities._disabled_by_config()['system'] == expected
@@ -63,6 +68,81 @@ def test_stopped_cards_are_reported_until_the_restart(monkeypatch):
     not_offered.stop_card(CARD)
     not_offered.stop_card(CARD)
     assert capabilities.snapshot()['stopped_cards'] == [CARD]
+
+
+@pytest.mark.parametrize('asked, unproven, expected', [
+    (None, (), []),                               # before the first map nothing is known
+    (GOOD_MAP, (), []),
+    (WITHOUT_CARD, (), [SECOND]),
+    (GOOD_MAP, (FIRST,), [FIRST]),
+], ids=['no map', 'right', 'not in the list', 'no proof'])
+def test_a_card_vulkan_or_its_last_start_leave_out_is_reported(monkeypatch, asked, unproven, expected):
+    """UL-MGR-3, UL-CARD-3, UL-CARD-6: so the manager plans nothing for it; only while it is out."""
+    enable_unreal(monkeypatch)
+    pin_system(monkeypatch, LINUX)
+    unreal_cards.reset_for_tests()
+    monkeypatch.setattr(unreal_cards, 'current_usable',
+                        lambda cached_only=False: unreal_cards.usable(section(), machine_inventory()))
+    try:
+        if asked is not None:
+            vulkan_state.note(asked, 0.0)
+        for key in unproven:
+            vulkan_state.unproven(key)
+        assert capabilities.snapshot()['stopped_cards'] == expected
+        vulkan_state.note(GOOD_MAP, 1.0)
+        for key in unproven:
+            vulkan_state.proven(key)
+        assert capabilities.snapshot()['stopped_cards'] == []
+    finally:
+        unreal_cards.reset_for_tests()
+
+
+@pytest.mark.parametrize('platform', ['win32', 'sunos'])
+def test_where_vulkan_does_not_number_the_cards_the_report_asks_nothing(monkeypatch, platform):
+    """#755, UL-WIN-1: neither the cards nor their states."""
+    def asked(*args, **options):
+        raise AssertionError('the cards were asked')
+    pin_system(monkeypatch, platform)
+    monkeypatch.setattr(unreal_cards, 'current_usable', asked)
+    assert not_offered.add_to({'disabled_reason': ''})['stopped_cards'] == []
+
+
+def _refuse(reason, *assets):
+    for asset in assets:
+        refused_projects.refuse(reason, f'project {asset}', asset)
+
+
+@pytest.mark.parametrize('other', [refused_projects.ADAPTER, refused_projects.ARCHIVE, refused_projects.OVERLAY])
+def test_a_full_report_forgets_the_oldest_projects_this_system_cannot_render(monkeypatch, other):
+    """#755, UL-PIC-4: every uploaded version counts, and Unreal must stay on for the good projects."""
+    enable_unreal(monkeypatch)
+    full = not_offered.MAX_REFUSED_ASSETS
+    _refuse(other, 1000)
+    _refuse(refused_projects.SYSTEM, *range(1, full + 3))      # three more than fit beside the other one
+    report = capabilities.snapshot()
+    assert report['enabled'] is True and report['refused_assets'] == [*range(4, full + 3), 1000]
+    _refuse(other, 1001)                                       # pushes one more out
+    assert refused_projects.asset_ids() == (*range(5, full + 3), 1000, 1001)
+
+
+@pytest.mark.parametrize('reason', [refused_projects.ADAPTER, refused_projects.ARCHIVE, refused_projects.OVERLAY])
+def test_the_other_refusals_are_never_forgotten(monkeypatch, reason):
+    """#751, #755: only a start or a copy finds them, so a longer list still turns Unreal off."""
+    enable_unreal(monkeypatch)
+    full = not_offered.MAX_REFUSED_ASSETS
+    _refuse(reason, *range(1, full + 2))
+    _refuse(refused_projects.SYSTEM, 1000)
+    assert len(refused_projects.asset_ids()) == full + 1 and not refused_projects.count(refused_projects.SYSTEM)
+    assert capabilities.snapshot()['enabled'] is False
+
+
+def test_a_declined_job_of_another_asset_makes_room_too():
+    """#755: the same files under a new asset id fill the report as well; the job is still declined."""
+    _refuse(refused_projects.SYSTEM, *range(1, not_offered.MAX_REFUSED_ASSETS))
+    refused_projects.refuse(refused_projects.SYSTEM, refused_projects.project_key(params()), 500)
+    assert refused_projects.refusal(_params(asset_id=501))
+    ids = refused_projects.asset_ids()
+    assert len(ids) == not_offered.MAX_REFUSED_ASSETS and ids[0] == 2 and ids[-2:] == (500, 501)
 
 
 def test_more_refused_assets_than_the_report_holds_turns_unreal_off(monkeypatch):

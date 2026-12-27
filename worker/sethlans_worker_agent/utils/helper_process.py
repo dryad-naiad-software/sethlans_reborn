@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Mapping, Optional, Sequence, Set
 
 KILL_WAIT_SECONDS = 5.0
+STOP_POLL_SECONDS = 0.1  # how often a caller's ``stop_asked`` is asked
 READ_WAIT_SECONDS = 1.0  # for the last output once the program has ended; what it started may hold the pipe open
 MAX_OUTPUT_BYTES = 1024 * 1024
 MAX_LATE_READERS = 8  # of one program
@@ -100,6 +101,17 @@ def _ended(process, timeout_s: float) -> bool:
         return False
 
 
+def _ended_unless_stopped(process, timeout_s: float, stop_asked: Optional[Callable[[], bool]]) -> bool:
+    """``_ended``, but false as soon as ``stop_asked()`` is true."""
+    if stop_asked is None:
+        return _ended(process, timeout_s)
+    deadline = time.monotonic() + timeout_s
+    while not _ended(process, min(STOP_POLL_SECONDS, deadline - time.monotonic())):
+        if stop_asked() or time.monotonic() >= deadline:
+            return False
+    return True
+
+
 def _note_left(program: str) -> None:
     with _left_lock:
         _left.add(program)
@@ -135,8 +147,9 @@ def reset_for_tests() -> None:
 
 def run(args: Sequence[str], timeout_s: float, env: Optional[Mapping[str, str]] = None, cwd: Optional[str] = None,
         max_output: int = MAX_OUTPUT_BYTES, popen: Callable = subprocess.Popen,
-        kill_wait_s: float = KILL_WAIT_SECONDS, **popen_kwargs) -> HelperResult:
-    """Run ``args`` for at most ``timeout_s``.
+        kill_wait_s: float = KILL_WAIT_SECONDS, stop_asked: Optional[Callable[[], bool]] = None,
+        **popen_kwargs) -> HelperResult:
+    """Run ``args`` for at most ``timeout_s``, and no longer once ``stop_asked()`` is true.
 
     Raises ``OSError`` when it cannot be started, ``LeftRunning`` (one too) when it may not be started again.
     """
@@ -146,7 +159,7 @@ def run(args: Sequence[str], timeout_s: float, env: Optional[Mapping[str, str]] 
                     **popen_kwargs)
     deadline = time.monotonic() + timeout_s
     output = _Output(process.stdout, max_output)
-    if _ended(process, deadline - time.monotonic()):
+    if _ended_unless_stopped(process, deadline - time.monotonic(), stop_asked):
         data, truncated = output.finish(READ_WAIT_SECONDS)
         _note_late(args[0], output.thread)
         return HelperResult(process.returncode, data, truncated)

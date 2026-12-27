@@ -37,7 +37,8 @@ class OsCard:
     ``key`` is ``None`` only on macOS, where cards have no PCI address and the
     inventory decides the key. ``dxgi_index`` is the Windows adapter index
     in Unreal's order (FR-CI-2), ``None`` elsewhere. ``display`` is macOS only:
-    whether ``system_profiler`` lists a display under this GPU.
+    whether ``system_profiler`` lists a display under this GPU. ``by_vulkan``
+    (Linux): Unreal takes the card by its place in Vulkan's list, found by its PCI address (``vulkan_map``).
     """
     key: Optional[str]
     name: str
@@ -47,6 +48,7 @@ class OsCard:
     dedicated_mib: Optional[int] = None
     display: Optional[bool] = None
     revision_id: Optional[int] = None  # PCI revision (Windows, Linux); recorded, not used for any decision yet
+    by_vulkan: bool = False
 
 
 def log_once(log: logging.Logger, level: int, message: str, *args, exc_info=False) -> None:

@@ -15,11 +15,16 @@ form, ``dddd:bb:dd.f`` in lower-case hex:
 A domain above ``0xffff`` keeps its digits. Anything else, including a bus
 above ``0xff``, a device above ``0x1f`` or a function above ``7`` (the
 all-ones address of the software adapter), is ``None``.
+
+``pci_slot`` is for text that may leave the function out, as NVIDIA's
+kernel messages (``0000:01:00``) and Blender's device ids do: it gives the
+card's ``(domain, bus, device)`` as integers, whatever the form.
 """
 import re
-from typing import Optional
+from typing import Optional, Tuple
 
 _TEXT = re.compile(r'([0-9a-fA-F]{4,8}):([0-9a-fA-F]{2}):([0-9a-fA-F]{2})\.([0-7])')
+_SLOT_TEXT = re.compile(r'([0-9a-fA-F]{4,8}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2})(?:\.[0-7])?')
 
 MAX_BUS = 0xFF
 MAX_DEVICE = 0x1F
@@ -53,3 +58,12 @@ def normalize_pci(value) -> Optional[str]:
         return None
     domain, bus, device, function = (int(part, 16) for part in match.groups())
     return format_pci(domain, bus, device, function)
+
+
+def pci_slot(text) -> Optional[Tuple[int, int, int]]:
+    """``(domain, bus, device)`` of an address with or without its function, else ``None``."""
+    match = _SLOT_TEXT.fullmatch(text) if isinstance(text, str) else None
+    if match is None or normalize_pci(match.group(1) + '.0') is None:
+        return None
+    domain, bus, device = (int(part, 16) for part in match.group(1).split(':'))
+    return domain, bus, device

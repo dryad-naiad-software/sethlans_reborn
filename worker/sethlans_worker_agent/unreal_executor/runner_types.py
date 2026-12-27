@@ -16,7 +16,8 @@ Inputs and outputs of the UE process runner (Unreal foundation FR-UE-11).
 * ``hang``: no new tailed bytes for ``hang_s`` **and** under
   ``HANG_CPU_SECONDS`` of tree CPU over the last ``HANG_CPU_WINDOW_SECONDS``
   (an idle UE uses about 0.9 CPU-s per minute, S3; comparing 5 CPU-s with a
-  900 s window could never fire);
+  900 s window could never fire); or silent for as long but busy, when the
+  system's log says that the card stopped answering (``card_report``, #756);
 * ``fatal``: a fatal log rule (``fatal_rule``; ``log_flood`` included);
 * ``local_conflict``: a per-tick check (``tick_check``, e.g. the farm
   zenserver's loopback rule, FR-UE-26) asked to end the phase;
@@ -89,6 +90,8 @@ class RunSpec:
     on_first_output: Optional[Callable[[], None]] = None  # called once at that first file: the start-up is over
     #                                                   (FR-PC-SU-1)
     spill: Optional[object] = None                    # a render launch's spill.SpillWatch
+    card_watch: Optional[object] = None               # Linux: card_watch.CardWatch of a warm-up or render
+    card_key: Optional[str] = None                    # the card of a warm-up or render (silence_watch, #756)
 
     @property
     def phase(self) -> str:
@@ -231,8 +234,9 @@ class RunOutcome:
     detail: str = ''
     job_object: str = 'ok'
     vram: VramTrace = field(default_factory=VramTrace)
-    adapter_chosen: Optional[int] = None   # the "Chosen D3D12 Adapter Id" of the log (expected launches only)
-    adapter_found: bool = False            # the log has "Found D3D12 adapter" lines
+    adapter_chosen: Optional[int] = None   # the adapter number of the log (expected launches only)
+    adapter_found: bool = False            # the log describes adapters
     adapter_problem: str = ''              # what the log chose instead of the expected card ('' when it matched)
     ram: Optional[object] = None           # runner_ram.PhaseRam, set after the exit is confirmed (FR-PC-RAM-2)
+    card_report: str = ''                  # the driver's fault when the card stopped answering, e.g. 'Xid 109' (#756)
     shader_workers: bool = False           # a ShaderCompileWorker was a member: the launch compiled shaders

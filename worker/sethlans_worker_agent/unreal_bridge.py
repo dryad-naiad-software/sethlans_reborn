@@ -103,6 +103,16 @@ def share_note() -> str:
         return ''
 
 
+def setting_note() -> str:
+    """The setting that keeps Unreal off on this system, for this worker's own page (UL-CARD-6); looked up, fallback ``''``."""
+    try:
+        module = sys.modules.get('sethlans_worker_agent.unreal_executor.system_gate')
+        return module.refused_setting() if module is not None else ''
+    except Exception as exc:
+        _log_failure_once('setting_note', exc)
+        return ''
+
+
 def startup() -> None:
     """Agent startup hook: run the Unreal startup checks once (FR-WD-6).
 

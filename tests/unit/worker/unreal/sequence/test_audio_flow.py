@@ -58,7 +58,7 @@ class Runner:
             log.write_text('\n'.join(RENDER_LOG + self.log_extra) + '\n', encoding='utf-8')
         elif phase == 'prep':
             self._export()
-        return SimpleNamespace(phase=phase, outcome=outcome(wall_s=4.0), log_path=log)
+        return SimpleNamespace(phase=phase, card_watch=None, outcome=outcome(wall_s=4.0), log_path=log)
 
     def _export(self):
         if self.export_error is not None:

@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from typing import Dict, Iterable, NamedTuple, Optional, Tuple
 
 from sethlans_worker_agent.cards import matching
-from sethlans_worker_agent.cards.identity import has_ids, key_sort_value
+from sethlans_worker_agent.cards.identity import has_ids, key_address, key_sort_value
 from sethlans_worker_agent.cards.inventory import NOTE_NO_BLENDER
 from sethlans_worker_agent.cards.os_probe import log_once
 
@@ -145,11 +145,16 @@ def blender_cards_in_use(inv, section, alerts=None, states=None) -> Tuple[CardIn
     return tuple(cards)
 
 
+def _for_unreal(card) -> bool:
+    return card.dxgi_index is not None or (card.by_vulkan and key_address(card.key) is not None)
+
+
 def unreal_cards_in_use(inv, section, alerts=None, states=None) -> tuple:
-    """The ticked inventory cards Unreal may render on: state ``ok`` or ``blender_lost`` and a DXGI index (FR-CL-1)."""
+    """The ticked inventory cards Unreal may render on: state ``ok`` or ``blender_lost`` and a number Unreal can take
+    (FR-CL-1): a DXGI index, or on Linux a PCI address, which each start looks up in Vulkan's list (UL-CARD-2)."""
     states = _states_of(inv, section, alerts, states)
     ticked = set(section.ticked_keys)
-    return tuple(sorted((card for card in inv.cards if card.key in ticked and card.dxgi_index is not None
+    return tuple(sorted((card for card in inv.cards if card.key in ticked and _for_unreal(card)
                          and states.get(card.key) in (matching.OK, matching.BLENDER_LOST)),
                         key=lambda card: key_sort_value(card.key)))
 

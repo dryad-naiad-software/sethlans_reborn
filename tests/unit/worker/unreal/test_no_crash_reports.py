@@ -75,9 +75,10 @@ def test_no_launch_is_made_or_started_anywhere_else():
     made = Counter(path.name for path in modules for name in _calls(path) if name == 'UeLaunch')
     assert made == {'command.py': 1}
     # process_start starts what process_runner gives it (Linux, macOS); user_state starts the worker's own Python
-    # to check the profile folders, never Unreal, and that asks xdg-user-dir on Linux.
+    # to check the profile folders, never Unreal, and that asks xdg-user-dir on Linux; kernel_log starts journalctl.
     starters = {path.name for path in modules if _uses_subprocess(path)}
-    assert starters == {'process_runner.py', 'process_start.py', 'user_state.py', 'known_folder_probe.py'}
+    assert starters == {'process_runner.py', 'process_start.py', 'user_state.py', 'known_folder_probe.py',
+                        'kernel_log.py'}
 
 
 @pytest.mark.parametrize('mutate', [

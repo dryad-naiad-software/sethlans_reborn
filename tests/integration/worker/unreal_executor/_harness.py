@@ -149,23 +149,31 @@ class Harness:
         self.cache = make_cache(self.tmp)
         startup_recovery.mark_ready_for_tests(self.cache)
         engine = self.tmp / 'UE_5.8'
-        self.exe = make_fake_engine(engine)
+        self.exe = self.make_engine(engine)
         self.install = detection.EngineInstall(root=engine, editor_cmd=self.exe, build=BUILD, supported=True,
                                                reason='', source='config')
         self.share = self.tmp / 'share'
         (self.share / 'incoming').mkdir(parents=True)
-        files = {'Demo/Demo.uproject': FAKE_UE_SCRIPT.encode('utf-8'),
-                 'Demo/fake_ue.json': json.dumps(opts or {}).encode('utf-8'),
-                 'Demo/Config/DefaultEngine.ini': b'[/Script/Engine.RendererSettings]\nr.X=1\n'}
-        self.sha = make_zip(self.share / 'incoming' / 'demo.zip', files)
+        self.sha = make_zip(self.share / 'incoming' / 'demo.zip', self.project_files(opts or {}))
         self.port = free_port()
         monkeypatch.setattr(executor.config_unreal, 'ZEN_PORT', self.port)
-        profile = user_state.profile_dir(self.cache.layout.root)
-        user_state.ensure_profile(profile)
-        assert isolation_state.register(profile).ok
+        self.make_profile()
         self.sampler = FakeSampler(self.exe)
         self.manager = FakeManager()
         self.choices = []
+
+    def make_engine(self, root) -> Path:
+        return make_fake_engine(root)
+
+    def project_files(self, opts) -> dict:
+        return {'Demo/Demo.uproject': FAKE_UE_SCRIPT.encode('utf-8'),
+                'Demo/fake_ue.json': json.dumps(opts).encode('utf-8'),
+                'Demo/Config/DefaultEngine.ini': b'[/Script/Engine.RendererSettings]\nr.X=1\n'}
+
+    def make_profile(self) -> None:
+        profile = user_state.profile_dir(self.cache.layout.root)
+        user_state.ensure_profile(profile)
+        assert isolation_state.register(profile).ok
 
     kind = KIND  # the card kind of this machine's results and of a pilot
 

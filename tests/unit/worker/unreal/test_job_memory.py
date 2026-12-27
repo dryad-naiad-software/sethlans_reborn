@@ -20,7 +20,7 @@ KEYS = ('ram_prep_ws_mb', 'ram_prep_commit_mb', 'ram_warmup_ws_mb', 'ram_warmup_
 
 def run(phase, ws=None, commit=None, process=None, vram=None, ram=True, scw=False):
     figures = PhaseRam(ws, commit, process) if ram else None
-    result = SimpleNamespace(phase=phase, outcome=outcome(ram=figures, vram=vram or VramTrace()))
+    result = SimpleNamespace(phase=phase, card_watch=None, outcome=outcome(ram=figures, vram=vram or VramTrace()))
     result.outcome.shader_workers = scw   # a ShaderCompileWorker was a member of the launch
     return result
 

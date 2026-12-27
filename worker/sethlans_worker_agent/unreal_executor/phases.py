@@ -49,7 +49,8 @@ from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional
 
 from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED
-from sethlans_worker_agent.unreal_executor import adapter_log, log_validation, missing_plugin, vram, zen_log, zen_port
+from sethlans_worker_agent.unreal_executor import (
+    adapter_log, card_watch, log_validation, missing_plugin, not_offered, vram, zen_log, zen_port)
 from sethlans_worker_agent.unreal_executor.outcomes import Cancelled, IsolationFailure, LocalConflict, SurvivorsLeft
 from sethlans_worker_agent.unreal_executor.process_runner import phase_vram_sample
 from sethlans_worker_agent.unreal_executor.runner_types import CANCEL_CAUSES, MB, RunSpec
@@ -71,6 +72,7 @@ class PhaseRun:
     post: Optional[Dict[int, int]] = None
     pre_reading: object = None
     zen_ok: bool = True
+    card_watch: Optional[object] = None     # Linux: the proofs of a warm-up or render (card_watch.CardWatch)
 
 
 @dataclass
@@ -117,7 +119,7 @@ class PhaseRunner:
     startup_done: Optional[Callable[[], None]] = None  # a render's first output file ends the start-up (FR-PC-SU-1)
     spill: Optional[Callable[[], object]] = None  # a new spill.SpillWatch per sampled render launch (set by job_run)
 
-    def _stop_requested(self) -> None:
+    def check_stop(self) -> None:
         """No launch once a cancel cause or the shutdown is known (review L2)."""
         if self.shutdown_event is not None and self.shutdown_event.is_set():
             raise Cancelled('shutdown')
@@ -174,15 +176,16 @@ class PhaseRunner:
             expected_ids=adapter_log.ids_of(adapter), ram_target=self.ram_target,
             first_output_dir=self.job_dir.output if phase == 'render' else None,
             on_first_output=self.startup_done if phase == 'render' else None,
-            spill=self.spill() if self.spill is not None and sampled is not None and phase == 'render' else None)
+            spill=self.spill() if self.spill is not None and sampled is not None and phase == 'render' else None,
+            card_watch=card_watch.for_start(adapter, phase), card_key=adapter.key if adapter is not None else None)
 
     def launch(self, phase: str, attempt: int, launch, *, success_marker=None, success_check=None,
                sample: bool = False, adapter=None) -> PhaseRun:
         """``adapter``: the ``adapter_choice.Choice`` of a warm-up or render (its index is on the command line)."""
-        self._stop_requested()
+        self.check_stop()
         self._guard()
         self._prelaunch()
-        self._stop_requested()  # asked again: the stop of a Zen may have taken half a minute
+        self.check_stop()  # asked again: the stop of a Zen may have taken half a minute
         self.first_launch = False
         pre_reading = self.reading(self._key(adapter)) if sample else None
         pre = self.used(pre_reading)
@@ -190,9 +193,12 @@ class PhaseRunner:
                           pre or ({} if sample else None), adapter)
         self.launched.append(phase)   # before the process starts: a monitor failure later still leaves it
         outcome = self.run(spec, self.registry)
-        run = PhaseRun(phase, attempt, outcome, spec.log_path, pre=pre, pre_reading=pre_reading)
+        run = PhaseRun(phase, attempt, outcome, spec.log_path, pre=pre, pre_reading=pre_reading,
+                       card_watch=spec.card_watch)
         self.runs.append(run)
-        conflict = adapter_log.check_run(outcome, adapter, self)   # alert and per-project refusal done
+        if outcome.card_report:  # whatever ended it: its next job would only wait there again
+            not_offered.card_stopped_answering(adapter.key, outcome.card_report)
+        conflict = card_watch.check_run(outcome, adapter, self, spec.card_watch)   # alert and per-project refusal done
         if outcome.survivors:
             raise SurvivorsLeft(outcome.survivors)
         if conflict is not None:

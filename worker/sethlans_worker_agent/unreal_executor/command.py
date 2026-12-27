@@ -159,7 +159,7 @@ def _check_token(index: int, token: str, ctx: LaunchContext) -> None:
             raise CommandError("args[0] is not the detected UnrealEditor-Cmd program")
     elif token.lower().startswith(EXEC_PY.lower()):
         _check_exec_py(token, ctx)
-    elif _WHITESPACE.search(token):
+    elif _WHITESPACE.search(token) and token not in system_table.current().card_flags:  # Linux: its -LogCmds= token
         raise CommandError(f"token {index} contains whitespace")
     else:
         _check_paths(token, ctx)

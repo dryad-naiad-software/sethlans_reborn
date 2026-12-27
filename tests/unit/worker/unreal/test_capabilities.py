@@ -13,7 +13,7 @@ import types
 
 import pytest
 
-from sethlans_worker_agent import config_unreal, unreal_share, unreal_system
+from sethlans_worker_agent import config_unreal, unreal_share
 from sethlans_worker_agent.project_archive import owner_lock
 from sethlans_worker_agent.unreal_executor import cache_dir, capabilities, detection, runtime, symlink_policy
 from shared import owner_only_acl
@@ -24,7 +24,7 @@ from tests._unreal_worker_state import (  # noqa: F401
 pytestmark = pytest.mark.usefixtures('unreal_runtime_reset')
 
 SHARE = r'\\nas.lan\sethlans'
-DISABLED = {'schema': 1, 'enabled': False, 'system': unreal_system.current(),
+DISABLED = {'schema': 1, 'enabled': False, 'system': 'windows',
             'disabled_reason': 'Unreal is switched off in the worker settings',
             'installs': [], 'share': '', 'share_reachable': False}
 
@@ -66,7 +66,7 @@ class TestEnabled:
                       share=r'\\nas.lan\sethlans', share_state=reachable())
         snap = capabilities.snapshot()
         assert snap == {
-            'schema': 1, 'enabled': True, 'system': unreal_system.current(), 'disabled_reason': '',
+            'schema': 1, 'enabled': True, 'system': 'windows', 'disabled_reason': '',
             'installs': [{'build': BUILD_57, 'supported': False, 'source': 'launcher'},
                          {'build': BUILD_58, 'supported': True, 'source': 'launcher'}],
             'share': r'\\nas.lan\sethlans', 'share_reachable': True, 'stopped_cards': [], 'refused_assets': [],

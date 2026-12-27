@@ -36,7 +36,7 @@ def uproject(folder, data):
 def test_the_rule_is_counted_in_production_and_never_kills_the_launch():
     """Issue #482: ``_spec`` counts the rule live; a real state counts the real line, sets no fatal rule."""
     r, _ = runner()
-    spec = r._spec(SimpleNamespace(), 'prep', 1, None, None, False, None, None)
+    spec = r._spec(SimpleNamespace(env={}), 'prep', 1, None, None, False, None, None)
     assert spec.count_rules == phases.MISSING_PLUGIN_RULES and len(spec.count_rules) == 1
     assert all(rule.name != 'commandlet_class_missing' for rule in spec.fatal_rules)
     state = MonitorState(spec, 0.0)

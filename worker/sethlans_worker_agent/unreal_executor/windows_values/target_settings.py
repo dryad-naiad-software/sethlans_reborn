@@ -13,6 +13,7 @@ entries: every start has it already.
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 
+from sethlans_worker_agent.unreal_executor.system_table import IniEntry
 from sethlans_worker_agent.unreal_executor.windows_values import key_table
 from sethlans_worker_agent.unreal_executor.windows_values.ini_layers import Branch, ConfigFiles, IniValue
 from sethlans_worker_agent.unreal_executor.windows_values.systems import WINDOWS, ConfigSystem
@@ -29,12 +30,10 @@ NAME_NOT_CARRIED = ("This project's Windows setting {key} ({source}) names a plu
 NO_EFFECT = "The project's Windows setting {key} ({source}) has no effect on {system}; it was not checked for a difference."
 FROM_ENGINE = "the engine's settings"
 
-Entry = Tuple[str, str, str]   # (section, key, value), as the command line takes it
-
 
 @dataclass
 class TargetSettings:
-    entries: List[Entry] = field(default_factory=list)
+    entries: List[IniEntry] = field(default_factory=list)
     refusals: List[str] = field(default_factory=list)
     warnings: List[str] = field(default_factory=list)
     ray_tracing_mode: str = key_table.FULL

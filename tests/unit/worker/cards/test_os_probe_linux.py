@@ -73,6 +73,7 @@ class TestProbeParsing:
 
         assert len(cards) == 1
         card = cards[0]
+        assert card.by_vulkan and card.dxgi_index is None  # how Unreal takes it (UL-CARD-1)
         assert card.key == 'pci:0000:01:00.0'
         assert (card.vendor_id, card.device_id) == (0x10DE, 0x2B85)
         assert card.name == 'NVIDIA GPU 10de:2b85'

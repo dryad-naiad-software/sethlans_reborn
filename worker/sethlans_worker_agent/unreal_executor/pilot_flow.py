@@ -29,6 +29,8 @@ with the card figures sampled until the failure (no CSV capture: it may be
 cut short), and ends DONE like any measured pilot. Without a saturated
 sample, for a failure that did not come from a launch's run (an
 ``IsolationFailure``: the Zen/ini guard before a launch, the Zen log check),
+for a project this computer refuses (``Refused``, #755), for a card that
+stopped answering (``CardStopped``, #756),
 or when the figures cannot be tied to the card (no adapter line, no reading
 of the card, no sample, an implausible peak), the original failure is raised
 again, so the job fails as before.
@@ -92,14 +94,17 @@ from typing import Optional, Tuple
 from sethlans_worker_agent import config_unreal
 from sethlans_worker_agent.cards.identity import key_address
 from sethlans_worker_agent.unreal_executor import (
-    driver_log, job_memory, output, pilot, pilot_csv, pilot_others, spill, texture_streaming)
-from sethlans_worker_agent.unreal_executor.outcomes import IsolationFailure, JobFailure, LocalConflict
+    card_watch, driver_log, job_memory, output, pilot, pilot_csv, pilot_others, spill, texture_streaming, vulkan_launch)
+from sethlans_worker_agent.unreal_executor.outcomes import (
+    CardStopped, IsolationFailure, JobFailure, LocalConflict, Refused)
 
 logger = logging.getLogger(__name__)
 
 NO_ADAPTER_LINE_MESSAGE = ("the Unreal log did not say which graphics card it rendered on, so the measured peak "
                            "cannot be tied to the job's card; the job goes back to the queue.")
+_NO_MEASUREMENT = (IsolationFailure, Refused, CardStopped)
 UNKNOWN_DRIVER = 'unknown'
+VULKAN_SOURCE = 'vulkan'  # driver_source of the summary
 OTHERS_MESSAGE = ("other programs' use of the pilot's graphics card rose by {rise} MB during the {phase} (more than "
                   "the {margin} MB margin) and the card came close to full, so the measurement is not the pilot's own; "
                   "it runs again later.")
@@ -162,7 +167,8 @@ def check_over_card(flow, metrics, gpu) -> None:
 
 def require_adapter_lines(runs, adapter: str) -> None:
     """A pilot's peak is tied to its card only when every warm-up and render log says which card UE chose."""
-    if not adapter or any(r.outcome.adapter_chosen is None for r in runs if r.phase in ('warmup', 'render')):
+    if not adapter or any(r.outcome.adapter_chosen is None for r in runs if r.phase in ('warmup', 'render')) \
+            or not card_watch.all_proven(runs):
         raise LocalConflict('local_conflict', NO_ADAPTER_LINE_MESSAGE)
 
 
@@ -176,9 +182,15 @@ def _same_card_warmup_log(flow):
 
 
 def driver(flow, render_log) -> Optional[str]:
-    """FR-MT-V-1: the render launch's driver version (``None`` unknown); sets the summary values."""
+    """FR-MT-V-1: the render launch's driver version (``None`` unknown); sets the summary values.
+
+    Unreal's Vulkan lines have no version text, so on Linux it is the card map's (``choice.entry``).
+    """
     warmup_log = _same_card_warmup_log(flow)
-    if render_log is not None:
+    entry = _entry(flow)
+    if entry is not None:
+        reading = driver_log.DriverReading(vulkan_launch.driver_text(entry.driver_info), VULKAN_SOURCE)
+    elif render_log is not None:
         reading = driver_log.launch_driver(render_log, warmup_log)
     elif warmup_log is not None:  # a pilot whose warm-up failed: no render launch (after_failure)
         reading = driver_log.launch_driver(None, warmup_log)
@@ -189,8 +201,18 @@ def driver(flow, render_log) -> Optional[str]:
     return reading.version
 
 
-def _adapter(render_log, runs) -> str:
-    """UE's name for its chosen adapter: the render log's, else (a failed render) the last warm-up log's."""
+def _entry(flow):
+    """The job's card in Vulkan's list (Linux), else ``None``."""
+    return flow.choice.entry if flow.choice is not None else None
+
+
+def _adapter(flow, render_log, runs) -> str:
+    """UE's name for its chosen adapter: the render log's, else (a failed render) the last warm-up log's.
+
+    On Linux Vulkan's name for the card: the log gives none, only the number, which ``card_watch`` checked.
+    """
+    if _entry(flow) is not None:
+        return _entry(flow).name
     logs = ([render_log] if render_log is not None else []) + [r.log_path for r in reversed(runs) if r.phase == 'warmup']
     for log_path in logs:
         name = pilot.chosen_adapter(log_path)
@@ -226,7 +248,7 @@ def _measure(flow, result, prep, render_log, csv_peaks: pilot_csv.CsvPeaks, othe
 def collect(flow, result, prep, run, before):
     """A measured pilot after a successful render: outputs, card, CSV, metrics, verdict, RAM, driver."""
     result.outputs = output.collect_pilot(flow.job.output, flow.params.job_id, prep.pilot_frames)
-    result.adapter = pilot.chosen_adapter(run.log_path) or ''  # UE's name for it, summary only
+    result.adapter = _adapter(flow, run.log_path, ())  # UE's name for it, summary only
     require_adapter_lines(flow.runner.runs, result.adapter)
     result.card = pilot.check_card(flow.choice, flow.reading)
     others_top = check_others(flow, flow.runner.runs)  # band 2's figure for the measurement; band 3 releases
@@ -237,18 +259,19 @@ def collect(flow, result, prep, run, before):
 def after_failure(flow, prep, failure: JobFailure, result):
     """A launch that failed after a saturated sample is a ``does_not_fit`` measurement; else re-raise.
 
-    An ``IsolationFailure`` (no launch failed: the Zen/ini guard, or the Zen log check) is always re-raised;
+    An ``IsolationFailure`` (no launch failed: the Zen/ini guard, or the Zen log check), a refusal and a card that
+    stopped answering are always re-raised;
     other programs' rise past the margin releases the pilot instead (``check_others``: the card was full,
     so a rise past the margin is always band 3, never band 2).
     """
     runs = flow.runner.runs
-    if not flow.params.is_pilot or isinstance(failure, IsolationFailure) or not pilot.saturated(runs):
+    if not flow.params.is_pilot or isinstance(failure, _NO_MEASUREMENT) or not pilot.saturated(runs):
         raise failure
     check_others(flow, runs)  # band 3: a card filled by other programs is released, never does_not_fit
     renders = [run.log_path for run in runs if run.phase == 'render']
     render_log = renders[-1] if renders else None
     try:
-        result.adapter = _adapter(render_log, runs)
+        result.adapter = _adapter(flow, render_log, runs)
         require_adapter_lines(runs, result.adapter)  # the failed launch too: its samples must be the card's
         result.card = pilot.check_card(flow.choice, flow.reading)
         measured = _measure(flow, result, prep, render_log, pilot_csv.CsvPeaks())
