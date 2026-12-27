@@ -18,10 +18,16 @@ What this worker refuses until it restarts: the one record for every reason.
 for (the reserver, and the job run before it does anything), or ``''``.
 ``asset_ids()`` are the assets known to be refused, for the report to the
 manager; an asset is known once a job of it was refused or declined here.
+That report holds ``MAX_REFUSED_ASSETS``. Every uploaded version of a project
+counts, so when it is full the oldest ``SYSTEM`` refusals are forgotten: the next
+job of such a project is checked and refused again before any start. The other
+reasons are never forgotten, because only a start or a copy finds them.
 ``_lock`` is a leaf.
 """
 import threading
 from typing import Dict, Optional, Set, Tuple
+
+from shared.unreal.worker_report import MAX_REFUSED_ASSETS
 
 ADAPTER, ARCHIVE, OVERLAY, SYSTEM = 'adapter', 'archive', 'overlay', 'system'
 _WRONG_FILE = "its {what} on the share did not have the pinned checksum on this worker (refused until restart)."
@@ -49,11 +55,21 @@ def file_key(reason: str, params) -> str:
     return f"{params.overlay_path}:{params.overlay_sha256}"
 
 
+def _add_asset(found: Tuple[str, str], asset_id: Optional[int]) -> None:
+    """Note the asset of a refusal and keep the report from getting too long. Under ``_lock``."""
+    _refused[found].update({asset_id} - {None})
+    for key in [key for key, ids in _refused.items() if key[0] == SYSTEM and ids]:   # the oldest first
+        if len(set().union(*_refused.values())) <= MAX_REFUSED_ASSETS:
+            return
+        del _refused[key]
+
+
 def refuse(reason: str, key: str, asset_id: Optional[int] = None) -> bool:
     """Record it; true when it was not refused for this reason before."""
     with _lock:
         new = (reason, key) not in _refused
-        _refused.setdefault((reason, key), set()).update({asset_id} - {None})
+        _refused.setdefault((reason, key), set())
+        _add_asset((reason, key), asset_id)
         return new
 
 
@@ -74,7 +90,7 @@ def refusal(params) -> str:
     with _lock:
         for found in keys:
             if found in _refused:
-                _refused[found].update({params.asset_id} - {None})
+                _add_asset(found, params.asset_id)
                 return REASONS[found[0]]
     return ''
 

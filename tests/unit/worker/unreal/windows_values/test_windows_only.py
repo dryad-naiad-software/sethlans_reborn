@@ -4,6 +4,8 @@
 """Lines a project has for Windows only (#755, UL-PIC-8)."""
 import pytest
 
+from sethlans_worker_agent.unreal_executor.windows_values import file_tree, ini_layers
+
 from ._projects import SM6
 
 WIN_FILE = 'Config/Windows/WindowsEngine.ini'
@@ -75,3 +77,47 @@ def test_another_setting_of_an_active_profile_only_warns(world):
     assert result.refusals == ()
     assert result.warnings == ("The project's Windows DeviceProfile sets BaseProfileName "
                                "(Config/DefaultDeviceProfiles.ini), which has no effect on Linux.",)
+
+
+SAVED = 'Saved/Config/WindowsEditor/'
+
+
+def test_saved_quality_levels_are_told(world):
+    """UL-PIC-8: Unreal reads them back on Windows only; no refusal, for the file is no part of the project's design."""
+    world.project({SAVED + 'gameusersettings.ini': '[ScalabilityGroups]\nsg.ShadowQuality=1\nsg.EffectsQuality=0\n'})
+    result = world.check()
+    assert result.refusals == ()
+    assert result.warnings == ("Unreal on Windows saved quality levels in this project (Saved/Config/WindowsEditor/"
+                               "gameusersettings.ini), which it does not read on Linux, so the picture can differ from the "
+                               "one on Windows.",)
+
+
+def test_a_saved_engine_setting_is_told_once(world):
+    """UL-PIC-8."""
+    world.project({SAVED + 'Engine.ini': '[SystemSettings]\nr.X=1\n[ConsoleVariables]\nr.X=2\nr.D3D12.Y=1\n'
+                                         '[Core.System]\nPaths=../../../Engine/Content\n'})
+    result = world.check()
+    assert result.refusals == ()
+    assert result.warnings == ("Unreal on Windows saved r.X in this project (Saved/Config/WindowsEditor/Engine.ini), which "
+                               "it does not read on Linux, so the picture or sound can differ from the one on Windows.",)
+
+
+@pytest.mark.parametrize('rel, text', [
+    (SAVED + 'GameUserSettings.ini', '[/Script/Engine.GameUserSettings]\nResolutionSizeX=1920\n'),
+    (SAVED + 'Engine.ini', '[Core.System]\nPaths=../../../Engine/Content\n'),
+    (SAVED + 'EditorPerProjectUserSettings.ini', '[ScalabilityGroups]\nsg.ShadowQuality=1\n'),   # not read in a render
+    ('Saved/Config/LinuxEditor/GameUserSettings.ini', '[ScalabilityGroups]\nsg.ShadowQuality=1\n'),
+])
+def test_other_saved_files_are_no_news(world, rel, text):
+    """UL-PIC-8."""
+    world.project({rel: text})
+    result = world.check()
+    assert (result.refusals, result.warnings) == ((), ())
+
+
+def test_saved_files_count_in_the_limit_of_one_check(world, monkeypatch):
+    """#755: the same budget as for the other files."""
+    world.project({SAVED + 'Engine.ini': '[SystemSettings]\n' + 'r.X=1\n' * 50})
+    assert world.check().refusals == ()
+    monkeypatch.setattr(ini_layers, 'MAX_LINES', 50)
+    assert world.check().refusals == (file_tree.TOO_MUCH,)

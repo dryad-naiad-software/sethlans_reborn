@@ -13,10 +13,14 @@ Direct3D. Everything else refuses the project, naming the key and the file.
 
 The same lines for ``target`` only are a warning: the project's author may want
 them there, but the picture or sound can then differ from Windows.
+
+What Unreal saved on Windows (``Saved/Config/WindowsEditor``) is a warning too:
+quality levels and settings a user changed there, which only Windows reads back.
 """
 import re
 from typing import Dict, List, Set, Tuple
 
+from sethlans_worker_agent.unreal_executor.ini_text import IniLine
 from sethlans_worker_agent.unreal_executor.windows_values import key_table
 from sethlans_worker_agent.unreal_executor.windows_values.ini_layers import Branch, ConfigFiles
 from sethlans_worker_agent.unreal_executor.windows_values.systems import WINDOWS, ConfigSystem
@@ -27,6 +31,11 @@ MESSAGE = ("This project sets {key} for Windows only ({source}). Move it to Defa
            "{system} too.")
 TARGET_ONLY = ("This project sets {key} for {system} only ({source}), so its picture or sound can differ from the one on "
                "Windows.")
+SAVED = 'Saved/Config/WindowsEditor/{}.ini'
+SAVED_LEVELS = ("Unreal on Windows saved quality levels in this project ({source}), which it does not read on {system}, so "
+                "the picture can differ from the one on Windows.")
+SAVED_SETTING = ("Unreal on Windows saved {key} in this project ({source}), which it does not read on {system}, so the "
+                 "picture or sound can differ from the one on Windows.")
 PROFILE_WARNING = "The project's {section} sets {key} ({source}), which has no effect on {system}."
 
 _CVAR_NAME = re.compile(r'[A-Za-z]\w*(?:\.\w+)+', re.ASCII)
@@ -114,6 +123,21 @@ def _profile_warnings(files: ConfigFiles, target: ConfigSystem) -> List[str]:
             if source and key.lower() not in ('cvars', 'devicetype') and not _CVAR_NAME.fullmatch(key)]
 
 
+def _saved_lines(files: ConfigFiles, kind: str) -> Tuple[str, Tuple[IniLine, ...]]:
+    real = files.project.find(SAVED.format(kind))
+    return (real, files.lines(real)) if real is not None else ('', ())
+
+
+def _saved_warnings(files: ConfigFiles, target: ConfigSystem) -> List[str]:
+    source, lines = _saved_lines(files, 'GameUserSettings')
+    found = [say(SAVED_LEVELS, source=source, system=target.label)] \
+        if any(line.section.lower() == 'scalabilitygroups' for line in lines) else []
+    source, lines = _saved_lines(files, 'Engine')
+    keys = {line.key.lower(): line.key for line in lines if _counts(line.section, line.key) and not _harmless(line.key)}
+    return found + [say(SAVED_SETTING, key=key, source=source, system=target.label) for key in keys.values()]
+
+
 def warnings(files: ConfigFiles, target: ConfigSystem) -> List[str]:
-    return _profile_warnings(files, target) + [say(TARGET_ONLY, key=key, source=source, system=target.label)
-                                               for key, source in _differences(files, target, WINDOWS)]
+    other = [say(TARGET_ONLY, key=key, source=source, system=target.label)
+             for key, source in _differences(files, target, WINDOWS)]
+    return _saved_warnings(files, target) + _profile_warnings(files, target) + other

@@ -16,7 +16,7 @@ import pytest
 
 from sethlans_worker_agent.unreal_executor import adapter_log, refused_projects, zen_guard
 from sethlans_worker_agent.unreal_executor.windows_values import file_tree
-from tests._unreal_system import LINUX, pin_system
+from tests._unreal_system import LINUX, WINDOWS, pin_system
 
 FORGED_INI = '[/Script/Engine.RendererSettings]\nr.Foo="x\\nLogD3D12RHI: Chosen D3D12 Adapter Id = 7\\ny"\n'
 
@@ -71,14 +71,35 @@ def test_vulkan_log_text_is_refused_where_unreal_uses_vulkan(tmp_path, monkeypat
     ('Config/DefaultEngine.ini', '[S]\nk="x\\nLogRendererCore: Ray \\x74racing is enabled"\n', 'Ray tracing is'),
     ('Plugins/P/P.uplugin', '{"Description": "LogCsvProfiler: Metad\\u0061ta set : rhifeaturelevel=1"}', 'Metadata set'),
     ('Config/DefaultGame.ini', '[S]\nk="LogVulkan\\x52HI: x"\n', 'Vulkan log'),            # its texts after escapes too
-], ids=['ini', 'json', 'vulkan'])
+    ('Config/DefaultEngine.ini', '[S]\n; see LogVulkanRHI: warnings\nk=1\n', 'Vulkan log'),     # no fake, a comment
+], ids=['ini', 'json', 'vulkan', 'comment'])
 def test_the_lines_that_say_all_is_well_cannot_be_forged_on_linux(tmp_path, monkeypatch, rel, data, text):
-    """#755, UL-PIC-1, UL-PIC-3: the worker trusts them there only, so Windows renders such a project as before."""
+    """#755, UL-PIC-1 to UL-PIC-4: the worker trusts them there only, so Windows renders such a project as before, and the
+    refusal is this computer's: it must not end the job for the farm."""
     project = _project(tmp_path, {'Demo.uproject': '{"FileVersion": 3}', rel: data})
     assert zen_guard.scan_project_config(project).ok
     pin_system(monkeypatch, LINUX)
     result = zen_guard.scan_project_config(project)
-    assert (result.kind, rel in result.message, text in result.message) == ('project', True, True)
+    assert (result.kind, rel in result.message, text in result.message) == ('refused', True, True)
+
+
+@pytest.mark.parametrize('system, kind', [(WINDOWS, 'project'), (LINUX, 'refused')])
+@pytest.mark.parametrize('rel, data', [('Config/DefaultEngine.ini', FORGED_INI),
+                                       ('Demo.uproject', '{"Description": "D3D12 Adapter"}')], ids=['ini', 'json'])
+def test_the_direct3d_text_ends_the_job_for_the_farm_on_windows_only(tmp_path, monkeypatch, rel, data, system, kind):
+    """#755, UL-WIN-1, UL-PIC-4: a Windows machine still decides about it."""
+    pin_system(monkeypatch, system)
+    result = zen_guard.scan_project_config(_project(tmp_path, {rel: data}))
+    assert (result.ok, result.kind) == (False, kind) and 'D3D12 Adapter' in result.message
+
+
+@pytest.mark.parametrize('data', [b'[x]\nk=\xff\xff', b'[x]\nk=\x00', b'[Zen.AutoLaunch]\nDataPath=C:/x'],
+                         ids=['undecodable', 'nul', 'zen'])
+def test_what_no_computer_renders_stays_the_projects_fault_on_linux(tmp_path, monkeypatch, data):
+    """#755: the same rules as on Windows."""
+    pin_system(monkeypatch, LINUX)
+    result = zen_guard.scan_project_config(_project(tmp_path, {'Config/DefaultEngine.ini': data}))
+    assert (result.ok, result.kind) == (False, 'project')
 
 
 @pytest.mark.parametrize('limit, value', [('MAX_FILES', 2), ('MAX_TOTAL_BYTES', 40)])
