@@ -20,6 +20,7 @@ quality levels and settings a user changed there, which only Windows reads back.
 import re
 from typing import Dict, List, Set, Tuple
 
+from sethlans_worker_agent.unreal_executor import ini_text
 from sethlans_worker_agent.unreal_executor.ini_text import IniLine
 from sethlans_worker_agent.unreal_executor.windows_values import key_table
 from sethlans_worker_agent.unreal_executor.windows_values.ini_layers import Branch, ConfigFiles
@@ -70,7 +71,7 @@ def _file_lines(files: ConfigFiles, own: ConfigSystem, other: ConfigSystem) -> D
             continue
         here, there = files.branch(own, kind), files.branch(other, kind)
         for line in files.lines(rel):
-            place = (kind.lower(), line.section.lower(), line.key.lower())
+            place = (kind.lower(), ini_text.folded(line.section), line.key.lower())
             if place in judged:
                 continue
             judged.add(place)

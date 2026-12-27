@@ -110,9 +110,10 @@ def test_the_start_of_the_worker_empties_the_temp_folder(profile):
 LEFT = ['home/.local/share/vulkan/implicit_layer.d/evil.json', 'home/.config/vulkan/loader_settings.d/s.json',
         'home/.config/vulkan/icd.d/evil.json', 'home/.drirc', 'home/.asoundrc', 'home/.nv/nvidia-application-profiles-rc',
         'home/.nv/nvidia-application-profiles-rc.d/evil', 'home/.nv/nvidia-application-profile-globals-rc',
-        'home/.config/alsa/asoundrc', 'home/Documents/UnrealEngine/Python/init_unreal.py']
+        'home/.config/alsa/asoundrc', 'home/Documents/UnrealEngine/Python/init_unreal.py',
+        'home/.local/lib/python3.11/site-packages/x.pth', 'home/.config/pip/pip.conf', 'home/.pip/pip.conf']
 KEPT = ['home/Documents/UnrealEngine/x', 'home/.nv/GLCache/x', 'home/.cache/mesa_shader_cache/x', 'home/.config/Epic/x',
-        'home/.local/share/other/x']
+        'home/.local/share/other/x', 'home/.local/lib/other/x']
 
 
 def _plant(profile, names):
@@ -221,7 +222,7 @@ def test_what_another_thread_took_at_the_same_moment_is_gone_not_in_the_way(prof
     assert not (profile / 'home/.asoundrc').exists()        # the rest of the list is still gone through
 
 
-def test_nothing_is_looked_for_on_windows(profile, monkeypatch):
+def test_what_only_linux_lists_is_not_looked_for_on_windows(profile, monkeypatch):
     """UL-WIN-1."""
     _plant(profile, ['home/.drirc'])
     pin_system(monkeypatch, WINDOWS)

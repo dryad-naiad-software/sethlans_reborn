@@ -80,6 +80,15 @@ def test_a_project_has_one_budget_over_all_its_files(world, monkeypatch, module,
     assert world.check().refusals == (TOO_MUCH,)
 
 
+def test_a_section_name_nobody_checks(world):
+    """#771: the project's is refused, the engine's is this computer's fault; the longest one checked passes."""
+    assert world.check(f"[{'x' * 4096}]\nk=1\n").refusals == ()
+    assert world.check(f"[{'x' * 4097}]\nk=1\n").refusals == (TOO_MUCH,)
+    world.engine({'Config/BaseEngine.ini': f"[{'x' * 4097}]\nk=1\n"})
+    with pytest.raises(OSError, match=r"^Unreal Engine file Config/BaseEngine.ini has a section name that is too long\.$"):
+        world.check()
+
+
 def test_a_large_folder_is_not_searched_name_by_name(tmp_path, monkeypatch):
     """UL-PIC-8: another spelling is looked up, and the first of two names that differ only in case counts."""
     names = [f'File{number}.ini' for number in range(20_000)] + ['same.ini', 'SAME.ini']

@@ -85,7 +85,7 @@ class Branch:
 
     def apply(self, line: ini_text.IniLine, source: str) -> None:
         """``FConfigFile::ProcessCommand``; the keyed-struct commands (``@``, ``*``) add no value."""
-        section, key = line.section.lower(), line.key.lower()
+        section, key = ini_text.folded(line.section), line.key.lower()
         self._names.setdefault(section, {}).setdefault(key, line.key)
         values = self._values.get((section, key))
         if values is None:
@@ -168,10 +168,16 @@ class ConfigFiles:
                 if real is None:
                     continue
                 of_engine = tree is self.engine
-                for line in ini_text.parse(tree.text(real)) if of_engine else self.lines(real):
+                for line in self._engine_lines(real) if of_engine else self.lines(real):
                     branch.apply(line, '' if of_engine else real)
             self._branches[key] = branch
         return self._branches[key]
+
+    def _engine_lines(self, rel: str) -> Iterator[ini_text.IniLine]:
+        try:
+            yield from ini_text.parse(self.engine.text(rel))
+        except ini_text.SectionTooLong as exc:
+            raise self.engine.refuse(rel, "has a section name that is too long.") from exc
 
     def system_files(self, system: ConfigSystem, other: ConfigSystem) -> List[Tuple[str, str]]:
         """``(kind, path)`` of the project's files, and its plugins', that ``system`` reads and ``other`` does not."""
@@ -189,7 +195,10 @@ class ConfigFiles:
     def lines(self, rel: str) -> Tuple[ini_text.IniLine, ...]:
         """The key lines of one project file, by its real spelling."""
         if rel not in self._parsed:
-            found = tuple(islice(ini_text.parse(self.project.text(rel) or ''), MAX_LINES - self._count + 1))
+            try:
+                found = tuple(islice(ini_text.parse(self.project.text(rel) or ''), MAX_LINES - self._count + 1))
+            except ini_text.SectionTooLong as exc:
+                raise ProjectFileProblem(TOO_MUCH) from exc
             self._count += len(found)
             if self._count > MAX_LINES:
                 raise ProjectFileProblem(TOO_MUCH)

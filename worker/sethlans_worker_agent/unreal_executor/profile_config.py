@@ -9,8 +9,8 @@ FR-UE-27 "Farm profile config check", FR-UE-22; Sec R3-F2, Dom R3-9).
 UE launch. The farm profile is persistent and written by UE, and project
 code runs as the worker user, so a Zen/DDC key or a CVar entry
 written there by one project would apply to every later launch. It first
-removes driver and sound settings a project left (``profile_leftovers``,
-Linux), then reads every ``*.ini`` under the three config layers a farm
+removes the start-up scripts, and on Linux the driver and sound settings, a
+project left (``profile_leftovers``), then reads every ``*.ini`` under the three config layers a farm
 launch reads (``config_layers``; Windows names here, all in ``system_table``):
 
 * ``UnrealEngine\\5.8\\Saved\\Config`` (UE writes it itself): ``zen_guard``'s
@@ -40,7 +40,7 @@ from pathlib import Path
 from typing import Iterable, Iterator, List, Optional, Tuple
 
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import profile_leftovers, system_table, zen_guard
+from sethlans_worker_agent.unreal_executor import ini_text, profile_leftovers, system_table, zen_guard
 
 logger = logging.getLogger(__name__)
 
@@ -51,6 +51,7 @@ ANY_INI_LAYERS = (1, 2)  # indexes in config_layers(): the two "Unreal Engine\En
 STOCK_ENGINE_CVARS_5_8 = frozenset({('p.chaos.allowcreatephysxbodies', '1'),
                                     ('fx.skipvectorvmbackendoptimizations', '1')})
 _LINE_BREAK = re.compile(r'\r\n|\r|\n')
+MAX_LOGGED = 20
 _FORBIDDEN = zen_guard._FORBIDDEN_CHARS  # the FR-UE-24 line-splitting rule, shared on purpose
 
 
@@ -139,10 +140,14 @@ def _scan_layer(profile: Path, layer: Path, result: ProfileConfigResult, merged_
 
 
 def _scan_text(text: str, rel: str, result: ProfileConfigResult, merged_folded: frozenset, collisions: set) -> None:
-    for hit in zen_guard.scan_ini_text(text, rel):
-        result.findings.append(f"{rel}: [{hit.section}] {hit.key}")
+    try:
+        hits = zen_guard.scan_ini_text(text, rel)
+    except ini_text.SectionTooLong:
+        result.findings.append(f"{rel}: a section name is too long")
+        return
+    result.findings.extend(f"{rel}: [{hit.section}] {hit.key}" for hit in hits[:MAX_LOGGED])
     for section, key, _value in iter_entries(text):
-        if section.lower() in CVAR_SECTIONS:
+        if ini_text.folded(section) in CVAR_SECTIONS:
             result.found_cvars += 1
             result.findings.append(f"{rel}: [{section}] {key}")
             if key.casefold() in merged_folded:
@@ -190,7 +195,7 @@ def scan_farm_profile_config(profile, trash_dir, merged_names: Iterable[str] = (
     if not result.findings:
         result.user_cvars = 0
         return result
-    for finding in result.findings[:20]:
+    for finding in result.findings[:MAX_LOGGED]:
         logger.warning("Farm profile config reset: %s", finding)
     _reset(profile, layers, Path(trash_dir), result)
     result.user_cvars = result.found_cvars if result.error else 0

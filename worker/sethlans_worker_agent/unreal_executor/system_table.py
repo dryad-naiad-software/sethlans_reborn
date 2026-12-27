@@ -150,7 +150,10 @@ WINDOWS = SystemRecord(
     log_folders=(_WIN_SAVED + ('Logs',), _WIN_SAVED + ('crash-reports',)),
     csv_folder=_WIN_SAVED + ('Profiling', 'CSV'),
     temp_folder=('Temp',),
-    left_behind=(),
+    # Scripts that every editor start runs (init_unreal.py, PythonScriptPlugin.cpp:1267), in the farm's Documents; what
+    # the user's Python and pip read when Unreal installs a plugin's Python packages (PipInstall.cpp).
+    left_behind=(('Profile', 'Documents', 'UnrealEngine', 'Python'), ('Profile', 'AppData', 'Roaming', 'Python'),
+                 ('Profile', 'AppData', 'Roaming', 'pip'), ('Profile', 'pip')),
     startup_sections=re.compile(r'startup(_windows)?', re.ASCII),
     known_folders=(('local_appdata', _WIN_LOCAL, 'Local AppData'),
                    ('roaming_appdata', ('Profile', 'AppData', 'Roaming'), 'Roaming AppData'),
@@ -222,10 +225,11 @@ LINUX = SystemRecord(
     csv_folder=_LINUX_SAVED + ('Profiling', 'CSV'),
     temp_folder=('tmp',),
     # Vulkan layers, drivers and loader settings; Mesa, NVIDIA and ALSA settings of the user; scripts that every
-    # editor start runs (init_unreal.py, PythonScriptPlugin.cpp: UserDir()/UnrealEngine/Python).
+    # editor start runs, and the user's Python and pip, as on Windows.
     left_behind=(('home', '.local', 'share', 'vulkan'), _LINUX_CONFIG + ('vulkan',), ('home', '.drirc'),
                  ('home', '.nv', 'nvidia-application-profile*'), ('home', '.asoundrc'),
-                 _LINUX_CONFIG + ('alsa',), ('home', 'Documents', 'UnrealEngine', 'Python')),
+                 _LINUX_CONFIG + ('alsa',), ('home', 'Documents', 'UnrealEngine', 'Python'),
+                 ('home', '.local', 'lib', 'python*'), _LINUX_CONFIG + ('pip',), ('home', '.pip')),
     # Unreal's own name here is "Linux" on x86-64 (LinuxPlatformProperties.h:28); any but the other systems' counts,
     # so no entry is missed.
     startup_sections=re.compile(r'startup(_(?!(?:windows|mac)\Z).*)?', re.ASCII | re.DOTALL),
