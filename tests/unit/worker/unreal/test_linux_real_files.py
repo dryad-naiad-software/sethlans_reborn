@@ -13,7 +13,8 @@ from pathlib import Path
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import cache_dir, folder_rights, mount_table, posix_facts, user_state
+from sethlans_worker_agent import mount_table
+from sethlans_worker_agent.unreal_executor import cache_dir, folder_rights, posix_facts, user_state
 from tests._unreal_system import LINUX, pin_system
 
 from ._posix_fakes import ROOT_DISK

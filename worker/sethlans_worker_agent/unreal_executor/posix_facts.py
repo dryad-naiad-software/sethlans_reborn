@@ -16,7 +16,8 @@ import itertools
 import os
 from typing import FrozenSet, List, Optional
 
-MOUNTINFO = '/proc/self/mountinfo'
+from sethlans_worker_agent import mount_table
+
 CAPABILITY_ATTRIBUTE = 'security.capability'
 ACCESS_LIST_ATTRIBUTE = 'system.posix_acl_access'
 _NO_ATTRIBUTE = frozenset({errno.ENODATA, errno.ENOTSUP, errno.EOPNOTSUPP})
@@ -90,9 +91,7 @@ class PosixFacts:
         return frozenset(members)
 
     def mountinfo(self) -> str:
-        # Only '\n' ends a line here: the kernel writes a carriage return in a folder's name as it is.
-        with open(MOUNTINFO, encoding='utf-8', errors='surrogateescape', newline='\n') as handle:
-            return handle.read()
+        return mount_table.read()
 
     def mkdir(self, path: str, mode: int) -> None:
         os.mkdir(path, mode)

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-What this worker refuses until it restarts: the one record for every reason.
+What this worker refuses, all but ``SYSTEM`` until it restarts: the one record for every reason.
 
 * ``ADAPTER``: a launch of the project reported another graphics card
   (``adapter_log``). Its key is ``project_key``.
@@ -35,7 +35,7 @@ REASONS = {
     ADAPTER: "its project reported another graphics card on this worker (refused until restart).",
     ARCHIVE: _WRONG_FILE.format(what='archive'),
     OVERLAY: _WRONG_FILE.format(what='overlay'),
-    SYSTEM: "its project cannot be rendered as on Windows on this worker (refused until restart).",
+    SYSTEM: "its project cannot be rendered as on Windows on this worker (the worker log names the cause).",
 }
 
 _lock = threading.Lock()
@@ -96,7 +96,7 @@ def refusal(params) -> str:
 
 
 def asset_ids() -> Tuple[int, ...]:
-    """The ids of the assets this worker refuses until it restarts, sorted."""
+    """The ids of the assets this worker refuses, sorted."""
     with _lock:
         return tuple(sorted(set().union(*_refused.values())))
 

@@ -27,7 +27,7 @@ kept here. ``_lock`` is a leaf lock.
 """
 import logging
 import threading
-from typing import Dict, Iterable, Optional, Tuple
+from typing import Dict, Iterable, Optional
 
 from sethlans_worker_agent.cards import vulkan_map
 
@@ -84,11 +84,6 @@ def left_out(key: str) -> str:
     renders Unreal and asks Vulkan nothing."""
     reason = why_not(key)
     return '' if reason == NO_MAP else reason
-
-
-def stopped(keys: Iterable[str]) -> Tuple[str, ...]:
-    """The cards of ``keys`` that take no new Unreal work now, sorted."""
-    return tuple(sorted(key for key in keys if why_not(key)))
 
 
 def refresh_due(keys: Iterable[str], now: float) -> bool:

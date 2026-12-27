@@ -29,7 +29,6 @@ def test_a_card_is_offered_while_the_newest_map_lists_it_once():
         vulkan_state.note(found, 0.0)
         reason = vulkan_state.why_not(CARD)
         assert words in reason and bool(reason) == bool(words)
-    assert vulkan_state.stopped([CARD, OTHER]) == (OTHER,)
 
 
 def test_a_card_without_a_proof_needs_a_proof_not_a_map():

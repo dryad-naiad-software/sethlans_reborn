@@ -29,7 +29,8 @@ import functools
 import stat
 from typing import List, Optional, Tuple
 
-from sethlans_worker_agent.unreal_executor import mount_table, posix_facts
+from sethlans_worker_agent import mount_table
+from sethlans_worker_agent.unreal_executor import posix_facts
 
 MAX_LINKS = 40  # the kernel's own limit
 MAX_FILES = 50000  # in one folder; many times what an engine has beside its programs

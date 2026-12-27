@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from sethlans_worker_agent import config_unreal, share_files, share_folder, share_posix
+from sethlans_worker_agent import config_unreal, mount_table, share_files, share_folder, share_posix
 from sethlans_worker_agent.project_archive import eviction, overlay, share_copy, workspace
 from sethlans_worker_agent.project_archive.abort import Abort
 from sethlans_worker_agent.project_archive.errors import (
@@ -113,10 +113,11 @@ def test_only_a_file_that_had_its_checksum_proves_the_folder(tmp_path, share):
     assert share_files.folder_proven()
 
 
-@pytest.mark.skipif(not os.path.exists(share_folder.MOUNT_TABLE), reason='this system has no such mount table')
+@pytest.mark.skipif(not os.path.exists(mount_table.TABLE), reason='this system has no such mount table')
 def test_the_mount_table_of_this_system_is_understood():
     """UL-SH-2: the real file, not a copy of its format."""
-    assert '/' in [entry.point for entry in share_folder.parse_mounts(share_folder._read_mounts())]
+    mounts = mount_table.parse(mount_table.read())
+    assert '/' in [mount.point for mount in mounts if mount.device and mount_table.is_visible(mounts, mount)]
 
 
 class TestLinks:
@@ -247,8 +248,9 @@ class TestRoot:
         monkeypatch.setattr(config_unreal, 'SHARE_FOLDER', '')
 
         def table(minor_number):
-            line = f'90 25 {major}:{minor_number} / {share} rw - cifs //nas.lan/sethlans rw\n'
-            monkeypatch.setattr(share_folder, '_read_mounts', lambda: line)
+            text = ('25 1 8:1 / / rw - ext4 /dev/sda1 rw\n'
+                    f'90 25 {major}:{minor_number} / {share} rw - cifs //nas.lan/sethlans rw\n')
+            monkeypatch.setattr(mount_table, 'read', lambda: text)
         table(minor)
         assert share_files.check_root(h.SHARE_ROOT) == (True, '')
         table(minor + 1)

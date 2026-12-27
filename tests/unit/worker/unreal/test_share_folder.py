@@ -8,7 +8,7 @@ runs on every system.
 """
 import pytest
 
-from sethlans_worker_agent import config_unreal, share_files, share_folder
+from sethlans_worker_agent import config_unreal, mount_table, share_files, share_folder
 from shared.unreal.unc import validate_unc_dir, validate_unc_path
 
 ROOT = validate_unc_dir(r'\\nas.lan\sethlans')
@@ -17,8 +17,8 @@ DISK = '25 1 259:2 / / rw,relatime shared:1 - ext4 /dev/nvme0n1p2 rw'
 SYSTEM_AUTOFS = '34 23 0:31 / /proc/sys/fs/binfmt_misc rw,relatime shared:15 - autofs systemd-1 rw,fd=29,pgrp=1'
 
 
-def mount(point, source, root='/', fstype='cifs', device='0:61'):
-    return f'90 25 {device} {root} {point} rw,nosuid shared:50 - {fstype} {source} rw,vers=3.1.1,username=x'
+def mount(point, source, root='/', fstype='cifs', device='0:61', ident=90, parent=25):
+    return f'{ident} {parent} {device} {root} {point} rw,nosuid shared:50 - {fstype} {source} rw,vers=3.1.1,username=x'
 
 
 @pytest.fixture(autouse=True)
@@ -29,7 +29,7 @@ def mounts(monkeypatch):
     monkeypatch.setattr(config_unreal, 'CACHE_DIR', '/home/render/data/unreal')
 
     def table(*lines):
-        monkeypatch.setattr(share_folder, '_read_mounts', lambda: '\n'.join((DISK, SYSTEM_AUTOFS) + lines) + '\n')
+        monkeypatch.setattr(mount_table, 'read', lambda: '\n'.join((DISK, SYSTEM_AUTOFS) + lines) + '\n')
     table()
     return table
 
@@ -38,7 +38,7 @@ def test_windows_gets_the_unc_text_unchanged(monkeypatch):
     """UL-SH-1, UL-WIN-1: neither the setting nor a mount table plays a part there."""
     monkeypatch.setattr(share_folder, 'native_unc', lambda: True)
     monkeypatch.setattr(config_unreal, 'SHARE_FOLDER', '/mnt/elsewhere')
-    monkeypatch.setattr(share_folder, '_read_mounts', lambda: pytest.fail('read the mount table'))
+    monkeypatch.setattr(mount_table, 'read', lambda: pytest.fail('read the mount table'))
     path = validate_unc_path(r'\\NAS.lan\sethlans\incoming\Demo.zip')
     assert share_folder.folder_of(path, ROOT) == r'\\nas.lan\sethlans\incoming\Demo.zip'
 
@@ -63,19 +63,27 @@ class TestMountTable:
 
     def test_the_longest_match_wins(self, mounts):
         mounts(mount('/mnt/film', '//nas.lan/sethlans', root='/film', device='0:62'),
-               mount('/mnt/share', '//nas.lan/sethlans'))
+               mount('/mnt/share', '//nas.lan/sethlans', ident=91))
         assert share_folder.locate(DEEP_ROOT) == share_folder.Located('/mnt/film/unreal', (0, 62))
 
     def test_two_parts_of_one_file_system_keep_the_source_of_the_first(self, mounts):
         mounts(mount('/mnt/audio', '//nas.lan/sethlans/audio', root='/audio'),
-               mount('/mnt/film', '//nas.lan/sethlans/audio', root='/film'))
+               mount('/mnt/film', '//nas.lan/sethlans/audio', root='/film', ident=91))
         assert share_folder.locate(DEEP_ROOT).folder == '/mnt/film/unreal'
 
     def test_the_last_entry_of_a_mount_point_is_the_one_on_top(self, mounts):
-        mounts(mount('/mnt/share', '//nas.lan/other', device='0:60'), mount('/mnt/share', '//nas.lan/sethlans'))
+        mounts(mount('/mnt/share', '//nas.lan/other', device='0:60'),
+               mount('/mnt/share', '//nas.lan/sethlans', ident=91, parent=90))
         assert share_folder.locate(ROOT).device == (0, 61)
-        mounts(mount('/mnt/share', '//nas.lan/sethlans'), mount('/mnt/share', 'tmpfs', fstype='tmpfs', device='0:70'))
+        mounts(mount('/mnt/share', '//nas.lan/sethlans'),
+               mount('/mnt/share', 'tmpfs', fstype='tmpfs', device='0:70', ident=91, parent=90))
         with pytest.raises(share_folder.ShareFolderError):
+            share_folder.locate(ROOT)
+
+    def test_a_later_mount_on_a_folder_above_hides_the_share(self, mounts):
+        mounts(mount('/mnt/share', '//nas.lan/sethlans'),
+               mount('/mnt', 'tmpfs', fstype='tmpfs', device='0:70', ident=91))
+        with pytest.raises(share_folder.ShareFolderError, match='^Mount '):
             share_folder.locate(ROOT)
 
     @pytest.mark.parametrize('line', [
@@ -84,6 +92,7 @@ class TestMountTable:
         mount('/mnt/part', '//nas.lan/sethlans', root='/film'),              # below the root: files are missing
         mount('/mnt/share', '//nas.lan/sethlans2'),
         mount('/mnt/share', '//other.lan/sethlans'),
+        mount('/mnt/share', '//nas.lan/sethlans', device='x:1'),             # the opened folder could not be checked
         '90 25 0:61 / /mnt/share rw - cifs',                                 # cut off
         'nonsense',
     ])
@@ -102,8 +111,8 @@ class TestMountTable:
     def test_no_mount_table(self, monkeypatch):
         """A system without this table (macOS) needs the setting."""
         def missing():
-            raise FileNotFoundError(2, 'No such file or directory', share_folder.MOUNT_TABLE)
-        monkeypatch.setattr(share_folder, '_read_mounts', missing)
+            raise FileNotFoundError(2, 'No such file or directory', mount_table.TABLE)
+        monkeypatch.setattr(mount_table, 'read', missing)
         with pytest.raises(share_folder.ShareFolderError, match='set share_folder'):
             share_folder.locate(ROOT)
 

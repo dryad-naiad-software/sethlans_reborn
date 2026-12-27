@@ -20,8 +20,9 @@ in it. The longest of all slots' folders counts.
 """
 from typing import Optional
 
+from sethlans_worker_agent import mount_table
 from sethlans_worker_agent.project_archive.cache_root import CacheDirError
-from sethlans_worker_agent.unreal_executor import folder_rights, mount_table, posix_facts, system_table
+from sethlans_worker_agent.unreal_executor import folder_rights, posix_facts, system_table
 
 MAX_RUN_LENGTH = 92
 PARENT_MODE = 0o755
