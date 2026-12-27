@@ -53,13 +53,16 @@ NO_CARD_SIZE = "the size of its graphics card is not known, so its RAM need cann
 
 
 def available_mb() -> int:
-    """``psutil.virtual_memory().available`` in MB."""
+    """``psutil.virtual_memory().available`` in MB; the memory limit of a container or service is not in it."""
     import psutil
     return int(psutil.virtual_memory().available) // MB
 
 
 def commit_headroom_mb() -> int:
-    """``(CommitLimit - CommitTotal) * PageSize`` in MB (Windows; raises elsewhere)."""
+    """``(CommitLimit - CommitTotal) * PageSize`` in MB; without a limit on Linux a figure above any need.
+
+    Raises where it cannot be read, and on macOS.
+    """
     from sethlans_worker_agent.unreal_executor import process_memory
     return process_memory.commit_headroom() // MB
 

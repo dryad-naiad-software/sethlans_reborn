@@ -73,8 +73,10 @@ def test_no_launch_is_made_or_started_anywhere_else():
     modules = sorted(PACKAGE.rglob('*.py'))
     made = Counter(path.name for path in modules for name in _calls(path) if name == 'UeLaunch')
     assert made == {'command.py': 1}
-    # user_state starts the worker's own Python to check the profile folders, never Unreal.
-    assert {path.name for path in modules if _uses_subprocess(path)} == {'process_runner.py', 'user_state.py'}
+    # process_start starts what process_runner gives it (Linux, macOS); user_state starts the worker's own Python
+    # to check the profile folders, never Unreal.
+    starters = {path.name for path in modules if _uses_subprocess(path)}
+    assert starters == {'process_runner.py', 'process_start.py', 'user_state.py'}
 
 
 @pytest.mark.parametrize('mutate', [

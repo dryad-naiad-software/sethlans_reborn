@@ -69,7 +69,7 @@ import psutil
 
 from sethlans_worker_agent.config_unreal import ZEN_PORT_SLOTS as ZEN_SLOTS
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import win32_proc, winpath
+from sethlans_worker_agent.unreal_executor import image_names, win32_proc, winpath
 from shared import owner_only_acl
 
 logger = logging.getLogger(__name__)
@@ -78,8 +78,8 @@ ZEN_DIR = 'zen'
 ZEN_DATA = 'data'
 ZEN_FS = 'fs'
 UE_DEFAULT_ZEN_PORT = 8558
-ZEN_IMAGE_WINDOWS = 'zenserver.exe'
-ZEN_IMAGE_POSIX = 'zenserver'
+ZEN_IMAGE_WINDOWS = image_names.WINDOWS.zen_image
+ZEN_IMAGE_POSIX = image_names.LINUX.zen_image
 ZEN_LOOPBACK_SETTING = '[Zen.AutoLaunch]:RemoteNetworkService=None'
 # Disables the file-system shared DDC (FileSystemCacheStore.cpp:1037 "None").
 SHARED_DDC_DISABLED = '-SharedDataCachePath=None'
@@ -163,8 +163,7 @@ def parse_data_dir(cmdline: Sequence[str]) -> Optional[str]:
 
 
 def _image_ok(proc) -> bool:
-    expected = ZEN_IMAGE_WINDOWS if sys.platform == 'win32' else ZEN_IMAGE_POSIX
-    return proc.name().lower() == expected
+    return image_names.program_name(proc) == image_names.current().zen_image
 
 
 def owned_by_worker(proc, worker_sid: Optional[str] = None) -> bool:
@@ -173,6 +172,20 @@ def owned_by_worker(proc, worker_sid: Optional[str] = None) -> bool:
         sid = worker_sid or owner_only_acl.current_user_sid()
         return win32_proc.process_owner_sid(proc.pid) == sid
     return proc.uids().real == os.geteuid()
+
+
+def may_be_ours(proc) -> bool:
+    """False for another account's process on Linux and macOS, where the owner is asked before anything else.
+
+    psutil reads the command line when it may not read the image: that can wait forever for a process stuck in
+    a driver, and it says whatever its owner wrote there. On Windows the callers' own checks decide.
+    """
+    if sys.platform == 'win32':
+        return True
+    try:
+        return owned_by_worker(proc)
+    except (psutil.Error, OSError):
+        return False
 
 
 def farm_data_dirs(cache_dir) -> frozenset:
@@ -186,7 +199,7 @@ def is_farm_zenserver(proc, cache_dir, worker_sid: Optional[str] = None, slot: O
     ``slot=None`` (the orphan sweep) accepts any slot's data folder; ``slot=n`` (the port checks) only slot n's.
     """
     try:
-        if not _image_ok(proc):
+        if not may_be_ours(proc) or not _image_ok(proc):
             return False
         data_dir = parse_data_dir(proc.cmdline())
         wanted = farm_data_dirs(cache_dir) if slot is None else {normalize_path(zen_data_dir(cache_dir, slot))}

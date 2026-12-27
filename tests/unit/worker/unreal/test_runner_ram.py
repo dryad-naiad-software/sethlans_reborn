@@ -7,6 +7,8 @@ private working set and commit into the RAM ledger under the claim's id; the lau
 working set; the Job Object's peaks are read after the tree exits and before the handle closes; a
 failed read is unknown and marks the ledger entry failed. Fake Job Object, processes and reader.
 """
+import os
+
 import pytest
 
 from sethlans_worker_agent.unreal_executor import process_runner
@@ -99,7 +101,8 @@ class TestPublishing:
         assert outcome.ram == PhaseRam(ws_mb=200, commit_mb=3072, process_commit_mb=2048)
         assert world.ledger.published == []
 
-    def test_without_a_job_object_nothing_is_measured(self, world):
+    def test_without_a_job_object_or_a_session_nothing_is_measured(self, world, monkeypatch):
+        monkeypatch.delattr(os, 'getsid', raising=False)
         world.steps[2] = lambda: setattr(world.root, 'alive', False)
         outcome = world.run(world.spec(ram_target=RamTarget(world.ledger, 'claim-a')), windows=False)
         assert outcome.ram == PhaseRam() and world.ledger.published == []

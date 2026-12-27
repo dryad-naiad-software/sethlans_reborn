@@ -10,7 +10,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from sethlans_worker_agent import blender_process
+from sethlans_worker_agent import blender_process, parent_death
 
 PACKAGE = Path(blender_process.__file__).parent
 
@@ -60,7 +60,7 @@ def test_linux_child_asks_for_sigkill_on_parent_death(mocker, popen, parent_now,
     """#610: PR_SET_PDEATHSIG(SIGKILL); a worker already gone at prctl time ends the child too."""
     mocker.patch.object(blender_process, 'PLATFORM', 'linux')
     prctl = mocker.patch.object(blender_process, '_prctl')
-    mocker.patch.object(blender_process.signal, 'SIGKILL', signal.SIGTERM, create=True)  # absent on Windows
+    mocker.patch.object(parent_death.signal, 'SIGKILL', signal.SIGTERM, create=True)  # absent on Windows
     mocker.patch.object(blender_process.os, 'getpid', return_value=100)
 
     blender_process.popen(['blender'], start_new_session=True)

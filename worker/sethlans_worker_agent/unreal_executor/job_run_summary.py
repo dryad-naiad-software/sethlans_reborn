@@ -24,8 +24,8 @@ def from_runner(summary, runner) -> None:
     summary.update({'user_profile_reset': runner.profile_reset, 'user_cvars': runner.user_cvars,
                     'zen': f"private:{runner.config.zen_port}" if runner.zen_ok else 'FAILED'})
     if runner.runs:  # 'skipped' (the default) when no UE process was launched (review L4)
-        ok = all(r.outcome.job_object == 'ok' for r in runner.runs)
-        summary.set('job_object', 'ok' if ok else 'failed')
+        states = {r.outcome.job_object for r in runner.runs}
+        summary.set('job_object', states.pop() if states in ({'ok'}, {'none'}) else 'failed')  # none: not Windows
     for name in runner.collisions:
         summary.append('user_cvar_collision', name)
     summary.update(job_memory.summary_values(runner.runs))

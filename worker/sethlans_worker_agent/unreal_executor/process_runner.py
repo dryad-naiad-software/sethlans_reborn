@@ -13,7 +13,8 @@ UE process runner (Unreal foundation FR-UE-11; Conc H1, M4, M10, R2-M1).
   On Windows the process starts ``CREATE_SUSPENDED | CREATE_NO_WINDOW |
   CREATE_NEW_PROCESS_GROUP``, is assigned to a new kill-on-close Job
   Object, and only then resumed. A Job Object failure kills it and raises
-  ``UnconfinedLaunchError`` (fail closed, ``job_object=failed``).
+  ``UnconfinedLaunchError`` (fail closed, ``job_object=failed``). Elsewhere
+  ``process_start.popen`` ties it to the worker, in a session of its own.
 * **Monitor** (every ``TICK_SECONDS``; every ``VRAM_TICK_SECONDS`` while
   sampling GPU memory): fatal rules and the D3D12 adapter rule on the tailed lines, the ledger, tree
   CPU, GPU memory samples, log flood, the success marker and quit grace,
@@ -33,7 +34,8 @@ UE process runner (Unreal foundation FR-UE-11; Conc H1, M4, M10, R2-M1).
   ``launch_ended`` wrap the launch in ``try``/``finally``;
   ``RunOutcome.ram`` holds the launch's figures.
 
-Everything runs in the caller's (job) thread; no thread is started.
+Everything runs in the caller's (job) thread, except the RAM figures of a
+launch without a Job Object, which a daemon thread reads (``session_ram``).
 
 **Contract for the executor.**
 
@@ -61,9 +63,10 @@ from typing import Callable, List, Optional, Tuple
 
 import psutil
 
-from sethlans_worker_agent.unreal_executor import process_session, process_tree, user_state
+from sethlans_worker_agent.unreal_executor import process_session, process_start, process_tree, user_state
 from sethlans_worker_agent.unreal_executor.job_object import JobObject, JobObjectError
 from sethlans_worker_agent.unreal_executor.output_watch import FirstOutput
+from sethlans_worker_agent.unreal_executor.phase_sampling import phase_vram_sample  # noqa: F401 - re-exported
 from sethlans_worker_agent.unreal_executor.runner_monitor import LogTail, Members
 from sethlans_worker_agent.unreal_executor.runner_ram import RunnerRam
 from sethlans_worker_agent.unreal_executor.runner_registry import UNKNOWN_SURVIVOR, RunnerRegistry
@@ -72,6 +75,7 @@ from sethlans_worker_agent.unreal_executor.runner_types import (
     EXIT_WAIT_SECONDS, TICK_SECONDS, UNCONFINED_MESSAGE, VRAM_SAMPLE_TIMEOUT_S, VRAM_TICK_SECONDS, RunOutcome,
     RunSpec, UnconfinedLaunchError, VramTrace)
 from sethlans_worker_agent.utils.process_scan import fresh_processes
+from shared import process_mark
 
 logger = logging.getLogger(__name__)
 
@@ -85,17 +89,19 @@ def _is_windows() -> bool:
 
 class ProcessRunner:
 
-    def __init__(self, spec: RunSpec, job_api=None, popen: Callable = subprocess.Popen,
+    def __init__(self, spec: RunSpec, job_api=None, popen: Optional[Callable] = None,
                  clock: Callable[[], float] = time.monotonic, windows: Optional[bool] = None,
-                 process_factory: Callable = psutil.Process, process_iter: Callable = fresh_processes,
-                 exit_wait_s: float = EXIT_WAIT_SECONDS, ram_reader: Optional[Callable] = None):
+                 process_factory: Callable = psutil.Process, process_iter: Optional[Callable] = None,
+                 exit_wait_s: float = EXIT_WAIT_SECONDS, ram_reader: Optional[Callable] = None,
+                 start_mark: Callable = process_mark.start_mark):
         self.spec = spec
         self._exit_wait_s = exit_wait_s
-        self._process_iter = process_iter
+        self._member_iter, self._process_iter = process_iter, process_iter or fresh_processes
         self._job_api = job_api
-        self._popen = popen
         self._clock = clock
         self._windows = _is_windows() if windows is None else windows
+        self._popen = popen or (subprocess.Popen if self._windows else process_start.popen)
+        self._start_mark = start_mark
         self._factory = process_factory
         self.proc = None
         self.job: Optional[JobObject] = None
@@ -125,8 +131,6 @@ class ProcessRunner:
                       'stderr': subprocess.STDOUT, 'stdin': subprocess.DEVNULL, 'shell': False}
             if self._windows:
                 kwargs['creationflags'] = flags
-            else:
-                kwargs['start_new_session'] = True
             self.proc = self._popen(list(spec.launch.args), **kwargs)
         if self._windows:
             self._confine()
@@ -161,7 +165,8 @@ class ProcessRunner:
         state = MonitorState(self.spec, self._clock())
         tail = LogTail(self.spec.log_path)
         members = Members(self.proc.pid, job=self.job, ledger_path=self.spec.ledger_path,
-                          process_factory=self._factory)
+                          process_factory=self._factory, session=self._session, process_iter=self._member_iter,
+                          start_mark=self._start_mark)
         interval = VRAM_TICK_SECONDS if self.spec.vram_sample else TICK_SECONDS
         next_tick = state.started
         try:
@@ -194,8 +199,11 @@ class ProcessRunner:
             self._snapshot = procs or self._snapshot
         members.write_ledger(procs)
         state.cpu.update(procs, now)
-        own = frozenset(members.listed) if self.job is not None else None  # the Job Object's own list
-        self.ram.tick(self.job, members.listed)
+        known = self.job is not None or self._session is not None  # else a member could be missing from the list
+        own = frozenset(members.listed) if known else None
+        if self._session is not None:
+            process_session.publish(self.proc.pid, own)
+        self.ram.tick(self.job, members.listed, procs if self._session is not None else ())
         seen = self._first_output.seen(now)  # every tick: it also ends the claim's start-up (FR-PC-SU-1)
         if self.spec.vram_sample is not None:
             self.vram.add(self.spec.vram_sample(VRAM_SAMPLE_TIMEOUT_S), own, seen)
@@ -253,6 +261,8 @@ class ProcessRunner:
                         self.ram.read_peak(job)  # the tree exited; the peak lives until the handle closes
                     finally:
                         job.close()
+                if self._session is not None:
+                    process_session.forget(self.proc.pid)
                 self._confirmed = survivors
             if survivors:
                 logger.error("Unreal processes did not exit: %s", survivors)
@@ -277,15 +287,3 @@ def run(spec: RunSpec, registry: 'RunnerRegistry', **runner_kwargs) -> RunOutcom
         runner.ram.launch_ended(tree_exited=survivors is not None and not survivors)
     outcome.survivors, outcome.ram = survivors, runner.ram.result()
     return outcome
-
-
-def phase_vram_sample(sampler) -> Callable:
-    """``RunSpec.vram_sample`` for a ``VramSampler``: a reading at most one tick old (FR-WD-10, Dom R3-11).
-
-    The runner calls it every ``VRAM_TICK_SECONDS`` with a relative timeout
-    (``VRAM_SAMPLE_TIMEOUT_S``); the deadline is computed here on the
-    sampler's own clock (``time.monotonic``), never from the runner's clock
-    (Conc L4). Samples are at most 2 s apart and one slow ``nvidia-smi``
-    call cannot stretch the interval.
-    """
-    return lambda timeout_s: sampler.fresh(max_age_s=VRAM_TICK_SECONDS, deadline=time.monotonic() + timeout_s)

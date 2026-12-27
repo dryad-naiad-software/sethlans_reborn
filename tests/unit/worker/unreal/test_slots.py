@@ -147,6 +147,7 @@ class TestFarmZenserver:
     def test_off_windows_the_uid_decides(self, monkeypatch, owner, ours):
         """The orphan sweep runs on every OS: off Windows another user's slot server is refused by uid."""
         monkeypatch.setattr(zen_private, 'sys', type('Sys', (), {'platform': 'linux'}))
+        monkeypatch.setattr(zen_private.image_names, 'current', lambda: zen_private.image_names.LINUX)
         monkeypatch.setattr(os, 'geteuid', lambda: 1000, raising=False)
         monkeypatch.setattr(zen_private.win32_proc, 'process_owner_sid', lambda pid: pytest.fail('SID read off Windows'))
         cmdline = [zen_private.ZEN_IMAGE_POSIX, '--data-dir', zen_private.zen_data_dir(CACHE, 3)]

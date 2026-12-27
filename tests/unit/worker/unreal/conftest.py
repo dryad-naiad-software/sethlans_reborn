@@ -4,7 +4,7 @@
 """Fixtures for the Unreal-foundation worker unit tests."""
 import pytest
 
-from sethlans_worker_agent.unreal_executor import job_dir, reserve_local
+from sethlans_worker_agent.unreal_executor import image_names, job_dir, reserve_local, zen_start
 
 from ..executors._fakes import install_fake_unreal, reset_executor_state
 
@@ -26,6 +26,16 @@ def _plenty_of_ram(monkeypatch):
     """
     monkeypatch.setattr(reserve_local, 'available_mb', lambda: 1 << 20)
     monkeypatch.setattr(reserve_local, 'commit_headroom_mb', lambda: 1 << 20)
+
+
+@pytest.fixture(autouse=True)
+def _windows_processes(monkeypatch):
+    """Most fakes here are Windows programs; a test of the Linux rules sets its own (UL-PROC-2, UL-ZEN-2)."""
+    monkeypatch.setattr(image_names, 'current', lambda: image_names.WINDOWS)
+    monkeypatch.setattr(zen_start, 'server_table', lambda: None)
+    zen_start.reset_for_tests()
+    yield
+    zen_start.reset_for_tests()
 
 
 @pytest.fixture()

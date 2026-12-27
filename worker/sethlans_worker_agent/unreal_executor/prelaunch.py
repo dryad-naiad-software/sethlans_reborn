@@ -17,7 +17,9 @@ warm-up, render, retry), in this order:
    (``isolation_state.check_now(P)``, one probe per job);
 3. the farm-profile config check (``user_state.scan_farm_profile_config``),
    which resets contaminated layers and lets the launch proceed;
-4. the farm Zen port re-check (``zen_port.check_port``, any address).
+4. on Linux what must hold for the slot's Zen (``zen_start.before_start``,
+   UL-ZEN-2: its own Zen is stopped first); always a ``local_conflict``;
+5. the farm Zen port re-check (``zen_port.check_port``, any address).
 
 ``P``, the Zen folders and the port are the job's slot's (render per card
 FR-PC-SLOT-2, FR-PC-SLOT-5): slot 0 is ``CACHE_DIR\\ueprofile`` and
@@ -34,7 +36,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Tuple
 
-from sethlans_worker_agent.unreal_executor import isolation_state, user_state, zen_port, zen_private
+from sethlans_worker_agent.unreal_executor import isolation_state, user_state, zen_port, zen_private, zen_start
 
 DISPATCH_FAILED = 'dispatch_failed'
 LOCAL_CONFLICT = 'local_conflict'
@@ -59,7 +61,8 @@ def check_before_launch(cache_dir, port: int, merged_names: Iterable[str], first
                         worker_sid: Optional[str] = None,
                         known_folders: Optional[Callable] = None,
                         config_check: Callable = user_state.scan_farm_profile_config,
-                        port_check: Callable = zen_port.check_port, slot: int = 0) -> PreLaunch:
+                        port_check: Callable = zen_port.check_port, slot: int = 0,
+                        zen_check: Callable = zen_start.before_start) -> PreLaunch:
     """Run the shared pre-launch checks for slot ``slot`` on ``port``; never raises.
 
     ``known_folders`` (no arguments) replaces the known-folder check of the slot's profile
@@ -80,6 +83,9 @@ def check_before_launch(cache_dir, port: int, merged_names: Iterable[str], first
     config = config_check(profile, trash, merged_names)
     if not config.ok:
         return _fail(first_launch, f"The farm profile's config could not be reset ({config.error}).")
+    zen = zen_check(cache_dir, port, slot=slot, table=zen_start.server_table())
+    if zen:
+        return PreLaunch(ok=False, release_reason=LOCAL_CONFLICT, message=zen)
     ports = port_check(port, cache_dir, worker_sid=worker_sid, slot=slot)
     if not ports.ok:
         return _fail(first_launch, ports.message)

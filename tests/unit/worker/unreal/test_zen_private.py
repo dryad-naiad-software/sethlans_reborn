@@ -12,12 +12,15 @@ from sethlans_worker_agent.unreal_executor import zen_private
 
 WORKER_SID = 'S-1-5-21-1-2-3-1001'
 OTHER_SID = 'S-1-5-21-1-2-3-1002'
-IMAGE = zen_private.ZEN_IMAGE_WINDOWS if sys.platform == 'win32' else zen_private.ZEN_IMAGE_POSIX
+IMAGE = zen_private.ZEN_IMAGE_WINDOWS  # the names are Windows' for every test here (conftest)
 
 
 class FakeProc:
     def __init__(self, cmdline, name=IMAGE, pid=4242, owner=WORKER_SID, fail=None):
         self.pid, self._cmdline, self._name, self.owner, self._fail = pid, cmdline, name, owner, fail
+
+    def exe(self):
+        return self._name
 
     def name(self):
         return self._name

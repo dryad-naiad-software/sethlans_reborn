@@ -11,12 +11,13 @@ in ``test_job_run_pilot.py``; the fakes in ``_job_run_world.py``.
 """
 import threading
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from sethlans_worker_agent.api_conflict import JobNoLongerAssigned
 from sethlans_worker_agent.executors.base import ExecutionContext, RendererReservation
-from sethlans_worker_agent.unreal_executor import executor, job_dir
+from sethlans_worker_agent.unreal_executor import executor, job_dir, job_run_summary
 from sethlans_worker_agent.unreal_executor.delivery import INTEGRITY_MESSAGE, UPLOAD_MESSAGE
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure, SurvivorsLeft
 from sethlans_worker_agent.unreal_executor.runner_types import SURVIVORS_DISABLED_REASON, SURVIVORS_MESSAGE
@@ -75,6 +76,18 @@ def test_job_object_is_skipped_without_launches(tmp_path, monkeypatch):
     w.flow_action = lambda job: (_ for _ in ()).throw(JobFailure('Project config sets a Zen/DDC data path'))
     result = w.run()
     assert '[sethlans-unreal] job_object=skipped' in result.stdout
+
+
+@pytest.mark.parametrize('states, shown', [
+    (['ok', 'ok'], 'ok'), (['none', 'none'], 'none'), (['ok', 'none'], 'failed'), (['ok', 'failed'], 'failed'),
+])
+def test_a_good_run_without_job_objects_is_not_shown_as_failed(states, shown):
+    """#753: only Windows has them."""
+    summary, runner = MagicMock(), MagicMock(collisions=[])
+    runner.runs = [MagicMock(outcome=MagicMock(job_object=state)) for state in states]
+    with patch.object(job_run_summary, 'job_memory'), patch.object(job_run_summary, 'spill'):
+        job_run_summary.from_runner(summary, runner)
+    summary.set.assert_called_once_with('job_object', shown)
 
 
 def test_integrity_failure_discards_the_output(tmp_path, monkeypatch):

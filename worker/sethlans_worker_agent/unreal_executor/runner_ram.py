@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-RAM figures of one UE launch, measured by the runner that owns its Job Object (render per card
-FR-PC-RAM-2).
+RAM figures of one UE launch, measured by the runner that owns its Job Object or its session
+(render per card FR-PC-RAM-2, UL-MEM-3).
 
-``RunnerRam`` lives on the runner's own (job) thread; the agent loop never touches a Job Object
+``RunnerRam`` is used by the runner's own (job) thread only; the agent loop never touches a Job Object
 or a process handle. Per launch:
 
 * ``launch_started()`` before the process starts and ``launch_ended()`` after the exit is
@@ -20,9 +20,11 @@ or a process handle. Per launch:
 Object (it exited between the listing and the read) counts nothing; any other failed read makes the
 launch's working-set figure unknown and marks the ledger entry ``failed`` (a later good publish
 clears the entry, not the figure). A failed peak read makes the commit figures unknown and marks
-the entry ``failed`` after ``launch_ended`` (the next launch, or the release, clears it). Without a
-Job Object (off Windows) nothing is measured. A figure below 1 MB is not a measurement (no member
-was read) and is unknown too.
+the entry ``failed`` after ``launch_ended`` (the next launch, or the release, clears it). A figure
+below 1 MB is not a measurement (no member was read) and is unknown too.
+
+**Without a Job Object** the members come from the launch's session and are read beside the job
+thread (``session_ram``); the commit figures are the largest sums seen, as no one keeps a peak.
 
 ``read_peak`` runs under the runner's leaf lock, so it touches the Job Object only, never the
 ledger. Sizes are MB (bytes // 1,048,576).
@@ -31,7 +33,7 @@ import logging
 from dataclasses import dataclass
 from typing import Callable, Iterable, Optional, Tuple, Union
 
-from sethlans_worker_agent.unreal_executor import process_memory
+from sethlans_worker_agent.unreal_executor import process_memory, session_ram
 from sethlans_worker_agent.unreal_executor.job_object import JobObjectError
 
 logger = logging.getLogger(__name__)
@@ -57,7 +59,7 @@ class RamTarget:
 class PhaseRam:
     """One launch's figures; ``None`` = unknown."""
     ws_mb: Optional[int] = None               # peak summed private working set of the members
-    commit_mb: Optional[int] = None           # PeakJobMemoryUsed
+    commit_mb: Optional[int] = None           # PeakJobMemoryUsed, or the largest sum seen
     process_commit_mb: Optional[int] = None   # PeakProcessMemoryUsed (the largest single member)
 
 
@@ -79,6 +81,8 @@ class RunnerRam:
         self._ws_failed = False
         self._peaks: Optional[Tuple[int, int]] = None
         self._peak_failed = False
+        self._peaks_sampled = False  # the peaks are the largest sums seen: a failed read leaves a gap in them
+        self._session = session_ram.SessionRam(self._read)
 
     def _set_need(self, need: Optional[Tuple[int, int]]) -> None:
         if self._warmup and self._target is not None and need is not None:
@@ -102,11 +106,17 @@ class RunnerRam:
         if self._target is not None:
             self._target.ledger.mark_failed(self._target.claim_id)
 
-    def tick(self, job, pids: Iterable[int]) -> None:
-        """Sum the members' figures, keep the peak working set, publish (FR-PC-RAM-2)."""
-        if job is None:
+    def tick(self, job, pids: Iterable[int], members: Iterable = ()) -> None:
+        """Sum the members' figures, keep the peak working set, publish (FR-PC-RAM-2).
+
+        ``members``: the processes of the launch's session, when there is no ``job``.
+        """
+        if job is not None:
+            totals = self._sum(job, pids)
+        else:
+            totals = self._session_sums(members)
+        if totals is None:
             return
-        totals = self._sum(job, pids)
         if isinstance(totals, str):
             if not self._ws_failed:  # once per launch; the ledger entry is marked on every failed tick
                 logger.warning("%s; the Unreal launch's working-set peak is unknown.", totals)
@@ -119,6 +129,17 @@ class RunnerRam:
             self._peak_ws = max(self._peak_ws, ws)
         if self._target is not None:
             self._target.ledger.publish(self._target.claim_id, ws // MB, commit // MB)
+
+    def _session_sums(self, members: Iterable) -> Union[Tuple[int, int, int], str, None]:
+        members = list(members)
+        sums = self._session.poll(members) if members else None
+        if not isinstance(sums, session_ram.Sums):
+            return sums
+        if sums.counted:
+            self._peaks_sampled = True
+            commit, process = self._peaks or (0, 0)
+            self._peaks = (max(commit, sums.commit), max(process, sums.largest_commit))
+        return sums.ws, sums.commit, sums.counted
 
     def _sum(self, job, pids: Iterable[int]) -> Union[Tuple[int, int, int], str]:
         """``(ws, commit, members read)`` in bytes, or what failed."""
@@ -154,6 +175,6 @@ class RunnerRam:
     def result(self) -> PhaseRam:
         ws = _mb(self._peak_ws) if self._measured and not self._ws_failed else None
         commit = process = None
-        if self._peaks is not None:
+        if self._peaks is not None and not (self._peaks_sampled and self._ws_failed):
             commit, process = _mb(self._peaks[0]), _mb(self._peaks[1])
         return PhaseRam(ws_mb=ws, commit_mb=commit, process_commit_mb=process)
