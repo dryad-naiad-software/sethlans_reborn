@@ -184,6 +184,22 @@ def test_what_cannot_be_moved_stops_the_start(profile, monkeypatch):
     assert not result.ok and '.drirc' in result.error
 
 
+def test_what_another_thread_took_at_the_same_moment_is_gone_not_in_the_way(profile, monkeypatch):
+    """#754: a start and the card map's thread may clean the same profile; the slower one must not stop its start."""
+    (profile / 'home').mkdir(parents=True, exist_ok=True)
+    for name in ('.drirc', '.asoundrc'):
+        (profile / 'home' / name).write_text('x')
+    move = fs_safe.move_aside
+
+    def beaten(path, trash):
+        if Path(path).name == '.drirc' and fs_safe.lexists(path):
+            Path(path).unlink()
+        return move(path, trash)
+    monkeypatch.setattr(profile_leftovers.fs_safe, 'move_aside', beaten)
+    assert profile_leftovers.remove(profile, profile.parent / 'trash') == ''
+    assert not (profile / 'home/.asoundrc').exists()        # the rest of the list is still gone through
+
+
 def test_nothing_is_looked_for_on_windows(profile, monkeypatch):
     """UL-WIN-1."""
     _plant(profile, ['home/.drirc'])

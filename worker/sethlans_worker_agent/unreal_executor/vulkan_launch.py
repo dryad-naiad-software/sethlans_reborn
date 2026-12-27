@@ -49,7 +49,8 @@ def _alert(key: str, name: str, detail: str, add_alert: Optional[Callable]) -> N
 
 def entry_for_start(key: str, name: str, env: Mapping[str, str], cwd: str, *,
                     make: Callable = vulkan_map.make, add_alert: Optional[Callable] = None,
-                    clock: Callable[[], float] = time.monotonic) -> Tuple[vulkan_map.VulkanDevice, int]:
+                    check_stop: Optional[Callable[[], None]] = None, clock: Callable[[], float] = time.monotonic,
+                    ) -> Tuple[vulkan_map.VulkanDevice, int]:
     """``(entry, how many devices Vulkan lists)`` of the card ``key`` for the start that gets ``env``."""
     if vulkan_state.stuck():
         raise LocalConflict('local_conflict', vulkan_state.STUCK)
@@ -57,6 +58,8 @@ def entry_for_start(key: str, name: str, env: Mapping[str, str], cwd: str, *,
     vulkan_state.note(found, clock())
     entry, reason = vulkan_map.find(found, key, name)
     if entry is None:
+        if check_stop is not None:
+            check_stop()    # raises when a stop is known: the child may have ended with it, so no alert
         logger.critical("Nothing is started on graphics card %s (%s): %s.", key, ascii(name), ascii(reason))
         _alert(key, name, f"Unreal was not started: {reason}", add_alert)
         raise LocalConflict('local_conflict', f"{reason}; the job goes back to the queue.")
@@ -79,16 +82,18 @@ def environment(profile, cache_dir) -> Dict[str, str]:
     return launch_env.build(profile)
 
 
-def numbered(choice, ctx, make: Callable = vulkan_map.make):
+def numbered(choice, ctx, runner=None, make: Callable = vulkan_map.make):
     """``choice`` (``adapter_choice.Choice``) with the number, the entry and the count for the start that ``ctx``
-    (``command.LaunchContext``) is for; unchanged where cards have DXGI numbers."""
+    (``command.LaunchContext``) is for; unchanged where cards have DXGI numbers.
+    ``runner`` (``phases.PhaseRunner``) knows of a stop."""
     if not system_table.current().vulkan_cards:
         return choice
     try:
         env = environment(ctx.profile, ctx.cache_dir)
     except RuntimeError as exc:
         raise LocalConflict('local_conflict', f"the farm profile could not be cleaned: {exc}") from exc
-    entry, count = entry_for_start(choice.key, choice.name, env, str(ctx.cache_dir), make=make)
+    entry, count = entry_for_start(choice.key, choice.name, env, str(ctx.cache_dir), make=make,
+                                   check_stop=runner.check_stop if runner is not None else None)
     return choice._replace(index=entry.index, entry=entry, count=count)
 
 

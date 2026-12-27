@@ -119,7 +119,7 @@ class PhaseRunner:
     startup_done: Optional[Callable[[], None]] = None  # a render's first output file ends the start-up (FR-PC-SU-1)
     spill: Optional[Callable[[], object]] = None  # a new spill.SpillWatch per sampled render launch (set by job_run)
 
-    def _stop_requested(self) -> None:
+    def check_stop(self) -> None:
         """No launch once a cancel cause or the shutdown is known (review L2)."""
         if self.shutdown_event is not None and self.shutdown_event.is_set():
             raise Cancelled('shutdown')
@@ -182,7 +182,7 @@ class PhaseRunner:
     def launch(self, phase: str, attempt: int, launch, *, success_marker=None, success_check=None,
                sample: bool = False, adapter=None) -> PhaseRun:
         """``adapter``: the ``adapter_choice.Choice`` of a warm-up or render (its index is on the command line)."""
-        self._stop_requested()
+        self.check_stop()
         self._guard()
         self._prelaunch()
         self.first_launch = False

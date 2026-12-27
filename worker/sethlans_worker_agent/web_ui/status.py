@@ -150,6 +150,7 @@ def get_status_snapshot():
         'gpu_allocation': gpu_allocation,
         'recent_jobs': recent_jobs,
         'tools': tool_versions,
+        'unreal_setting_note': unreal_bridge.setting_note(),  # '' or the setting that keeps Unreal off
         'unreal_share_note': unreal_bridge.share_note(),  # '' or why the project share cannot be used (names no local folder)
         'benchmark_parked': benchmark_due.parked_snapshot(),  # BM-3a: devices due but not run, with the reason
     }

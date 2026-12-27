@@ -54,7 +54,7 @@ from typing import List, Optional
 from sethlans_worker_agent.unreal_executor import (  # output, pilot, pilot_csv: tests patch them through here
     adapter_choice, card_watch, cvars, job_dir, log_summary, log_validation, missing_plugin, output, pilot, pilot_csv,
     pilot_flow, queue_prep, render_check, texture_streaming, vulkan_launch, warmup)
-from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure
+from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure, LocalConflict
 from sethlans_worker_agent.unreal_executor.pilot_flow import NO_ADAPTER_LINE_MESSAGE, require_adapter_lines
 from sethlans_worker_agent.unreal_executor.runner_types import RENDER_SUCCESS, WARMUP_SUCCESS
 
@@ -113,7 +113,11 @@ class UeFlow:
     def _adapter_ctx(self):
         """FR-CU-1: the job's card (the gated one at the first launch) re-resolved; its number on the command line."""
         choice = self.choose(self.params.job_id, key=self.choice.key if self.choice is not None else self.first_key)
-        self.choice = vulkan_launch.numbered(choice, self.ctx)
+        try:
+            self.choice = vulkan_launch.numbered(choice, self.ctx, self.runner)
+        except LocalConflict:
+            self.runner.check_stop()  # a stop of the worker may be the reason; it is not a failed try
+            raise
         return replace(self.ctx, graphics_adapter=self.choice.index)
 
     # -- hooks: prep params, warm-up frames, render check, output step (sequence_flow.RangeFlow replaces them) --

@@ -16,7 +16,9 @@ run in that process, so what it says is not trusted. It takes at most
 list that is not whole and right is a ``problem``, logged as a warning when it
 is not the last one again. A child stuck in a driver cannot be killed: it is
 waited for ``KILL_WAIT_SECONDS``, then left (``stuck``). The child ends with the
-worker (``blender_process.popen``), as every program the worker starts.
+worker (``blender_process.popen``), as every program the worker starts. It has a
+session of its own: Ctrl+C or a signal to the worker's group must not end it
+and look like a broken driver.
 
 ``find(vulkan_map, key, name)`` gives the one entry with the card's address, or
 the reason why there is none. There is no second-best answer.
@@ -236,7 +238,7 @@ def make(env: Mapping[str, str], cwd: str, command: Optional[Sequence[str]] = No
     deadline = clock() + LIMIT_SECONDS
     try:
         process = popen(list(command or map_command()), env=dict(env), cwd=str(cwd), stdin=subprocess.DEVNULL,
-                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)  # POSIX
     except Exception as exc:  # noqa: BLE001 - ``popen`` may have errors of its own; nothing runs then
         _warn('start', f"The Vulkan check could not be started: {exc}")
         return VulkanMap(problem=FAILED)
