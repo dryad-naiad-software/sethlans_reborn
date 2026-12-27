@@ -30,7 +30,7 @@ Attribution ("where obtainable"; unknown is ``None``, never a guess):
 * ``per_pid`` (render per card FR-PC-ATT-1, ``attribute_pids``): the same
   listing per pid, card key -> pid -> MiB, for the given pids only and only
   for attributed cards (a missing key is not attributed). ``None`` on Windows
-  (never 0) and when the call fails. The Linux backend leaves it ``None``.
+  (never 0) and when the call fails. The Linux backend calls it too.
 """
 import logging
 import os
@@ -41,7 +41,7 @@ from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple
 
 from sethlans_worker_agent.cards.identity import card_key, clean_name
 from sethlans_worker_agent.gpu_memory.nvidia_pids import parse_pids
-from sethlans_worker_agent.gpu_memory.types import MAX_REPORTED_GPUS, GpuMemoryReading, make_gpu
+from sethlans_worker_agent.gpu_memory.types import MAX_REPORTED_GPUS, Asked, GpuMemoryReading, make_gpu
 
 logger = logging.getLogger(__name__)
 
@@ -164,17 +164,6 @@ def sums(keys: Iterable[Optional[str]], per_pid: Optional[PerPid]) -> Dict[str, 
     return {key: (sum(per_pid[key].values()) if key in per_pid else None) for key in keys if key is not None}
 
 
-def attribute(keys: Iterable[Optional[str]], ours: FrozenSet[int], run: Callable = run_nvidia_smi,
-              known_keys: Optional[Iterable[Optional[str]]] = None) -> Dict[str, Optional[int]]:
-    """``{card_key: sethlans_used_mb or None}`` for the given keys (``None`` keys skipped).
-
-    None when the source cannot attribute the card; always None on Windows
-    (see module doc). One ``nvidia-smi -q -d PIDS`` call (``attribute_pids``).
-    """
-    keys = list(keys)
-    return sums(keys, attribute_pids(keys, ours, run=run, known_keys=known_keys))
-
-
 class NvidiaSmiBackend:
     """The reader backend (``gpu_memory.reader.Backend``) over ``nvidia-smi``."""
 
@@ -202,7 +191,8 @@ class NvidiaSmiBackend:
                      for index, name, total, used, key in rows)
         return GpuMemoryReading(taken_at, SOURCE, gpus, measures_card=True,
                                 measures_process=all(gpu.sethlans_used_mb is not None for gpu in gpus),
-                                per_pid=per_pid)
+                                per_pid=per_pid, asked=None if _is_windows() else Asked(
+                                    tuple(key for key in keys if key is not None), frozenset(pids)))
 
     def close(self) -> None:
         """Nothing is held between samples."""

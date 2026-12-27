@@ -15,15 +15,22 @@ become a launch index (no ``-graphicsadapter``, no Vulkan device index).
   ``realpath(<sys>/bus/pci/devices/<address>)``, which must lie under
   ``<sys>/devices/`` and be named by the card's address. Files are read with
   the probe's 4 KiB cap (``os_probe_linux.read_text``) and parsed as
-  integers. Name from the probe. Not attributed (``None``). Untested on real
-  hardware.
+  integers. Name from the probe. Attribution, on the card and outside it,
+  from ``/proc/<pid>/fdinfo`` of the given pids (``amd_fdinfo``). Untested
+  on real hardware.
 * **NVIDIA** (vendor ``0x10DE``): one ``nvidia-smi`` card query per sample;
   rows are matched to cards by PCI address, compared as integers. Its
   driver exposes no ``mem_info_vram_*``. Attribution from
-  ``nvidia-smi -q -d PIDS`` (``nvidia_smi.attribute``). The total is
+  ``nvidia-smi -q -d PIDS`` (``nvidia_smi.attribute_pids``). The total is
   ``nvidia-smi``'s, which includes memory the driver reserves, so the 0.93
-  line is about 2% looser here than on a DXGI total.
+  line is about 2% looser here than on a DXGI total. No source gives a
+  process's memory outside the card, so it is unknown, never 0.
 * **Other vendors** (Intel ``0x8086``, ...): not read; logged once at INFO.
+
+``per_pid`` holds the attributed cards of both makes by card key (the PCI
+address), ``per_pid_shared`` the AMD ones; a card that is missing is
+unknown. ``measures_process`` counts every kept card; the Unreal adapter
+counts again over the cards Unreal may use (``vram.cut_to_cards``).
 
 ``open()`` keeps the cards readable at that moment (at most 16) and fails
 when none is. A kept card that fails later makes that sample ``None``. The
@@ -42,8 +49,8 @@ from typing import Callable, Dict, FrozenSet, NamedTuple, Optional, Tuple
 
 from sethlans_worker_agent.cards import os_probe_linux
 from sethlans_worker_agent.cards.identity import key_address, key_sort_value
-from sethlans_worker_agent.gpu_memory import nvidia_smi
-from sethlans_worker_agent.gpu_memory.types import MAX_REPORTED_GPUS, GpuMemoryReading, make_gpu
+from sethlans_worker_agent.gpu_memory import amd_fdinfo, nvidia_smi
+from sethlans_worker_agent.gpu_memory.types import MAX_REPORTED_GPUS, Asked, GpuMemoryReading, make_gpu
 
 logger = logging.getLogger(__name__)
 
@@ -122,9 +129,10 @@ class LinuxDrmBackend:
 
     def __init__(self, amd_only: bool = False, probe: Callable = os_probe_linux.probe,
                  run: Callable = nvidia_smi.run_nvidia_smi, sys_root: str = '/sys',
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, proc_root: str = amd_fdinfo.PROC_ROOT):
         self.name = AMD_SOURCE if amd_only else NAME
         self._amd_only, self._probe, self._run, self._sys_root, self._clock = amd_only, probe, run, sys_root, clock
+        self._proc_root = proc_root
         self._cards: Tuple[_Card, ...] = ()
         self._source = ''
 
@@ -163,16 +171,25 @@ class LinuxDrmBackend:
         return _Card(index, card.key, card.name, nvidia_smi.SOURCE, None)
 
     @staticmethod
-    def _values(card: _Card, rows) -> Optional[Tuple[str, int, int, Optional[str]]]:
-        """``(name, total_mb, used_mb, nvidia-smi card key)`` of one card, or ``None`` when unreadable."""
+    def _values(card: _Card, rows) -> Optional[Tuple[str, int, int]]:
+        """``(name, total_mb, used_mb)`` of one card, or ``None`` when unreadable."""
         if card.kind == AMD_SOURCE:
             sizes = read_amd(card.device_dir) if card.device_dir else None
-            return (card.name,) + sizes + (None,) if sizes else None
+            return (card.name,) + sizes if sizes else None
         row = rows.get(key_address(card.key)) if rows is not None else None
         if row is None:
             return None
-        _index, name, total, used, row_key = row
-        return name or card.name, total, used, row_key
+        _index, name, total, used, _row_key = row
+        return name or card.name, total, used
+
+    def _per_pid(self, rows, pids: FrozenSet[int]) -> amd_fdinfo.CardUse:
+        """The given processes' memory on the kept cards of both makes, and outside the AMD ones."""
+        amd = [card.key for card in self._cards if card.kind == AMD_SOURCE]
+        nvidia = [card.key for card in self._cards if card.kind == nvidia_smi.SOURCE]
+        on_card, outside = amd_fdinfo.attribute(amd, pids, self._proc_root) if amd else ({}, {})
+        known = [row[4] for row in rows.values() if row]
+        listed = nvidia_smi.attribute_pids(nvidia, pids, run=self._run, known_keys=known) if nvidia else None
+        return amd_fdinfo.CardUse({**on_card, **(listed or {})}, outside)
 
     def sample(self, pids: FrozenSet[int]) -> Optional[GpuMemoryReading]:
         taken_at = self._clock()
@@ -181,12 +198,16 @@ class LinuxDrmBackend:
         values = [self._values(card, rows) for card in self._cards]
         if not values or any(value is None for value in values):
             return None
-        ours = nvidia_smi.attribute([value[3] for value in values], pids, run=self._run,
-                                    known_keys=[row[4] for row in rows.values() if row]) if has_nvidia else {}
-        gpus = tuple(make_gpu(card.index, name, total, used, ours.get(row_key) if row_key else None, card.key)
-                     for card, (name, total, used, row_key) in zip(self._cards, values))
+        keys = tuple(card.key for card in self._cards)
+        per_pid, outside = self._per_pid(rows, pids)
+        ours = nvidia_smi.sums(keys, per_pid)
+        gpus = tuple(make_gpu(card.index, name, total, used, ours[card.key], card.key)
+                     for card, (name, total, used) in zip(self._cards, values))
         return GpuMemoryReading(taken_at, self._source, gpus, measures_card=True,
-                                measures_process=all(gpu.sethlans_used_mb is not None for gpu in gpus))
+                                measures_process=all(gpu.sethlans_used_mb is not None for gpu in gpus),
+                                per_pid=per_pid or None, per_pid_shared=outside or None,
+                                measures_shared=all(key in outside for key in keys),
+                                asked=Asked(keys, frozenset(pids)))
 
     def close(self) -> None:
         """Nothing is held between samples."""
