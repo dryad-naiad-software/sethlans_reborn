@@ -19,13 +19,12 @@ domain longer than four digits still matches.
 import re
 from typing import Any, Optional, Tuple
 
-from sethlans_worker_agent.gpu_memory.pci import normalize_pci
+from sethlans_worker_agent.gpu_memory.pci import normalize_pci, pci_slot
 
 APPLE_GPU_KEY = 'apple-gpu'
 KEY_PREFIX = 'pci:'
 NAME_LIMIT = 128
 
-_BLENDER_ADDRESS = re.compile(r'([0-9a-f]{4,8}):([0-9a-f]{2}):([0-9a-f]{2})(?:\.[0-7])?', re.IGNORECASE)
 _KEY_ADDRESS = re.compile(r'pci:([0-9a-f]{4,8}):([0-9a-f]{2}):([0-9a-f]{2})\.([0-7])')
 _OPTIX_SUFFIX = '_OptiX'
 
@@ -57,12 +56,7 @@ def blender_pci(device_id) -> Optional[Tuple[int, int, int]]:
     """``(domain, bus, device)`` from the address at the end of a Blender device id."""
     if not isinstance(device_id, str):
         return None
-    text = device_id.removesuffix(_OPTIX_SUFFIX)
-    match = _BLENDER_ADDRESS.fullmatch(text.rsplit('_', 1)[-1])
-    if match is None:
-        return None
-    domain, bus, device = (int(part, 16) for part in match.groups())
-    return domain, bus, device
+    return pci_slot(device_id.removesuffix(_OPTIX_SUFFIX).rsplit('_', 1)[-1])
 
 
 def _field(record: Any, name: str):

@@ -141,6 +141,7 @@ ADDRESS_CORPUS = [
     'HIP_AMD Radeon RX 7900 XT_0000:23:00.8', 'CPU', '', '_', 'x_0000:01:00\n',
     'CUDA_NVIDIA_0000:1:00',  # one-digit bus: refused by both
     'HIP_X_ABCD:01:00',       # upper-case domain: accepted by both
+    'HIP_X_0000:01:20',       # a device above 1f does not exist: refused by both (#756)
 ]
 
 
