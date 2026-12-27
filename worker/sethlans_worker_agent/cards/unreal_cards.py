@@ -4,17 +4,24 @@
 """
 The cards Unreal may render on now, and why Unreal is off when there is none (FR-CL-1, FR-CU-5, FR-CU-6, O6).
 
-``evaluate(section, inv)`` is pure: the Unreal cards in use (ticked, state
+``usable(section, inv)`` is pure: the Unreal cards in use (ticked, state
 ``ok`` or ``blender_lost``, a DXGI index; whatever the compute method, C-23)
 in PCI address order, and when there is none the FR-CU-6 reason, checked in
 this order: no ticked card; ``SETHLANS_COMPUTE_CARDS`` names cards of more
 than one brand (``env_brands``, FR-PC-BR-3); the OS probe failed (the
 inventory came from Blender, FR-CI-6); ticked cards, none usable.
 
+``evaluate(section, inv)`` is what claims and launches are **offered**: those
+cards without the ones whose memory use per process cannot be read
+(``unreal_memory``, UL-CARD-8), with its reason when none is left.
+``usable`` is what is **measured**: a job already running on a card that
+becomes unreadable keeps its samples of the whole card.
+
 ``current()`` evaluates the saved choice against the probe of the heartbeat's
 card report (``web_ui.cards_cache.report_probe``): at most one OS probe per
 heartbeat interval and none while an Unreal render holds the machine (the
-cached probe is used then). Like the card GET it is display data only: no
+cached probe is used then); ``current_usable()`` is the same for ``usable``.
+Like the card GET it is display data only: no
 alert, no stop, no rebuild, never Blender (S1). ``None`` when the saved
 choice cannot be read (C-20) or no probe may run yet.
 
@@ -27,9 +34,9 @@ decide, the last decided reason stands ('' until one was decided).
 ``_last_lock`` is a leaf lock.
 """
 import threading
-from typing import Optional, Tuple
+from typing import Callable, Optional, Tuple
 
-from sethlans_worker_agent.cards import env_brands, matching
+from sethlans_worker_agent.cards import env_brands, matching, unreal_memory
 from sethlans_worker_agent.cards.identity import key_address
 
 NO_TICK_REASON = "no graphics card is ticked for rendering (worker settings)"
@@ -40,8 +47,8 @@ _last_lock = threading.Lock()
 _last_reason = ''
 
 
-def evaluate(section, inv) -> Tuple[tuple, str]:
-    """``(Unreal cards in use, FR-CU-6 reason)``; the reason is '' when there is a card."""
+def usable(section, inv) -> Tuple[tuple, str]:
+    """``(Unreal cards in use, FR-CU-6 reason)``, readable per process or not: the cards to measure."""
     if not section.cards:
         return (), NO_TICK_REASON
     if env_brands.check(section, inv) is not None:
@@ -52,11 +59,29 @@ def evaluate(section, inv) -> Tuple[tuple, str]:
     return cards, '' if cards else NONE_USABLE_REASON
 
 
+def evaluate(section, inv) -> Tuple[tuple, str]:
+    """``(Unreal cards to offer, reason)``: ``usable`` without the unreadable ones; '' when there is a card."""
+    cards, reason = usable(section, inv)
+    if not cards:
+        return (), reason
+    readable = tuple(card for card in cards if not unreal_memory.cannot_be_read(card.key))
+    return readable, '' if readable else unreal_memory.REASON
+
+
 def current(cached_only: bool = False) -> Optional[Tuple[tuple, str]]:
     """``evaluate`` on the saved choice and the heartbeat's card probe; ``None`` when it cannot be decided.
 
-    ``cached_only`` (the GPU memory sampler thread): the cached probe only, never a probe or a wait for one.
+    ``cached_only`` (the poll): the cached probe only, never a probe or a wait for one.
     """
+    return _decide(evaluate, cached_only)
+
+
+def current_usable(cached_only: bool = False) -> Optional[Tuple[tuple, str]]:
+    """``current`` with ``usable``: the cards the GPU memory sampler measures (it asks with ``cached_only``)."""
+    return _decide(usable, cached_only)
+
+
+def _decide(rule: Callable, cached_only: bool) -> Optional[Tuple[tuple, str]]:
     from sethlans_worker_agent import config, unreal_bridge
     from sethlans_worker_agent.cards import store
     from sethlans_worker_agent.web_ui import cards_cache
@@ -64,11 +89,11 @@ def current(cached_only: bool = False) -> Optional[Tuple[tuple, str]]:
     if section.read_failed:
         return None
     if not section.cards:
-        return evaluate(section, None)
+        return rule(section, None)
     max_age = max(cards_cache.CACHE_SECONDS, float(config.HEARTBEAT_INTERVAL_SECONDS))
     probe = (cards_cache.cached_only_probe() if cached_only else
              cards_cache.report_probe(max_age, probe_allowed=unreal_bridge.drift_check_allowed()))
-    return None if probe is None else evaluate(section, probe.inventory)
+    return None if probe is None else rule(section, probe.inventory)
 
 
 def current_keys(cached_only: bool = True) -> tuple:
@@ -104,7 +129,8 @@ def addresses(cards) -> frozenset:
 
 
 def reset_for_tests() -> None:
-    """Forget the last decided reason. Test-only hook."""
+    """Forget the last decided reason and the unreadable cards. Test-only hook."""
     global _last_reason
+    unreal_memory.reset_for_tests()
     with _last_lock:
         _last_reason = ''

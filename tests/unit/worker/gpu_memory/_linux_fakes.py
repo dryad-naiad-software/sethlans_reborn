@@ -6,7 +6,8 @@ An in-memory sysfs and ``nvidia-smi`` for the ``linux-drm`` backend tests, so th
 
 The backend's ``os`` is replaced by ``posixpath`` with a fake ``realpath`` (entries under ``/sys/bus/pci/devices``
 resolve to device directories), and ``os_probe_linux.read_text`` reads the fake files. Every card, address,
-name and size is made up.
+name and size is made up. The host has no process folder (AMD use per process is unknown) until a test sets
+``proc_root``, so the real ``/proc`` is never read.
 """
 import posixpath
 from types import SimpleNamespace
@@ -38,6 +39,7 @@ class FakeHost:
         self.outputs = {}
         self.calls = []
         self.probes = []
+        self.proc_root = '/no-such-proc'
 
     def card(self, address, vendor, name='Test Card', files=None, parent=DEVICES):
         self.cards.append(OsCard(key='pci:' + address, name=name, vendor_id=vendor, device_id=0x1234))
@@ -64,7 +66,7 @@ class FakeHost:
 
     def backend(self, amd_only=False):
         return linux_backend.LinuxDrmBackend(amd_only=amd_only, probe=self.probe, run=self.run, sys_root=SYS,
-                                             clock=lambda: 7.0)
+                                             clock=lambda: 7.0, proc_root=str(self.proc_root))
 
 
 def make_host(mocker, monkeypatch) -> FakeHost:

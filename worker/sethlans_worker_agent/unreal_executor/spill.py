@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Spill-over into shared memory, Windows (Unreal per-machine memory test
+Spill-over into memory outside the card (Unreal per-machine memory test
 FR-MT-S-2).
 
 Every render launch of a job or a pilot gets a ``SpillWatch``
@@ -42,17 +42,26 @@ first spills). ``outcome(runs)`` combines the render launches of a job (a
 render retry is a second launch): spilled when any launch spilled,
 ``contention`` when any spilled launch's cause was, the largest figures.
 ``summary_values(runs)`` gives the FR-MT-S-2 summary keys.
+
+On Linux nothing tells how much a process spilled on an NVIDIA card
+(UL-MEM-2): ``spilled`` stays ``None``, never False. The card's own use then
+is all there is: over the gate's own line (``vram_gate.usable_mb``), in a
+launch without a single shared figure, it becomes one job warning
+(``card_full_warnings``).
 """
 import logging
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 from sethlans_worker_agent import config_unreal
+from shared.unreal.vram_gate import usable_mb
 
 logger = logging.getLogger(__name__)
 
 SELF, CONTENTION = 'self', 'contention'
 OVER_SAMPLES = 2
+CARD_FULL_WARNING = ("The graphics card was almost full while rendering ({used} of {total} MB). On this card the worker "
+                     "cannot tell how much spilled into main memory; the render may have been slow.")
 
 
 @dataclass
@@ -69,6 +78,7 @@ class SpillWatch:
     run_contention: bool = False    # an over sample of the current run was contention
     spilled_seen: bool = False
     contention_seen: bool = False
+    full_card: Optional[Tuple[int, int]] = None  # (used, total) MB: the fullest over the gate's line, unmeasured
 
     @property
     def active(self) -> bool:
@@ -77,6 +87,11 @@ class SpillWatch:
     def missing(self) -> None:
         """A sample without per-pid attribution of the card: no figure, and the run of over samples breaks."""
         self.run, self.run_contention = 0, False
+
+    def unmeasured(self, card_used: int, card_total: int) -> None:
+        """A sample whose source asked per process but has no shared figure for the launch's card."""
+        if usable_mb(card_total, card_used) < 0 and (self.full_card is None or card_used > self.full_card[0]):
+            self.full_card = (card_used, card_total)
 
     def observe(self, own_shared: Optional[int], own_dedicated: int, card_used: int) -> None:
         """One attributed sample of the launch's card (``own_shared`` None: no shared figure for it)."""
@@ -153,6 +168,12 @@ def outcome(runs) -> Spill:
     return Spill(spilled=spilled, cause=cause, shared_peak_mb=_largest(w.shared_peak_mb for w in watches),
                  reference_mb=watches[0].reference_mb if watches else None,
                  others_peak_mb=_largest(w.others_peak_mb for w in watches))
+
+
+def card_full_warnings(runs) -> List[str]:
+    """One warning when a render launch without any shared figure filled its card (UL-MEM-2)."""
+    full = [watch.full_card for watch in render_watches(runs) if watch.full_card is not None and watch.samples == 0]
+    return [CARD_FULL_WARNING.format(used=max(full)[0], total=max(full)[1])] if full else []
 
 
 def shared_peak(runs) -> Optional[int]:
