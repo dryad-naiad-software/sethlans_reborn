@@ -211,6 +211,8 @@
         aria-label="Save the Unreal switch" onclick="saveUnreal()">Save</button></div>
       <p class="gc-msg" id="gc-unreal-result" role="status"></p>
     </div>
+    <!-- Why the Unreal project share cannot be used on this computer; hidden when it can. -->
+    <p class="gc-msg status-warn" id="unreal-share-note" style="display:none"></p>
     <!-- The manager-changes switch: saved on its own, separate from the card choice and the Unreal switch. -->
     <div class="gc-unreal" id="gc-mgr" style="display:none">
       <label class="gc-opt" for="gc-mgr-on"><span class="toggle"><input type="checkbox" role="switch" id="gc-mgr-on"
@@ -330,6 +332,10 @@
       })));
     }
     document.getElementById('bm-parked').style.display = parked.length > 0 ? '' : 'none';
+
+    var shareNote = typeof data.unreal_share_note === 'string' ? data.unreal_share_note : '';
+    setText('unreal-share-note', shareNote);
+    document.getElementById('unreal-share-note').style.display = shareNote ? '' : 'none';
 
     var cfg = data.config || {};
     var pollEl = document.getElementById('cfg-poll');

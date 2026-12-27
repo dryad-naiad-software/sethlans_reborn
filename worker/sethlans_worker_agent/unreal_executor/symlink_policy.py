@@ -20,6 +20,10 @@ defensively, the same value names under a policies key
 (``HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\Filesystems\\NTFS``). The dev
 machine has no symlink entry under any ``Policies`` key (checked 2026-11-14), so
 the second read is a guard, not a verified Group Policy location.
+
+Elsewhere there is no such policy to read and the answer is false: links on
+the share are judged at each opening instead (``share_posix``: a file whose
+real place is outside the share is refused, UL-SH-3).
 """
 import sys
 
