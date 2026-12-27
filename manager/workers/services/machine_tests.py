@@ -48,7 +48,7 @@ from django.utils import timezone
 
 from ..constants import WORKER_STALENESS_SECONDS, UnrealKind
 from ..models import Job, JobStatus, UnrealMeasurement, Worker
-from ..renderers.unreal_machine import eligible_kinds, live_pilot, pair_state_case, serves_build
+from ..renderers.unreal_machine import eligible_kinds, live_pilot, pair_state_case, refuses_asset, serves_build
 from .machine_coverage import covering_records, derive, needed_ranges
 from .machine_pilots import create_pilot
 from .machine_plan import WAIT_STEP, key_rows, needing_pairs, plan_steps, tested_pairs
@@ -89,10 +89,11 @@ def reset_cap_warnings():
         _cap_warned.clear()
 
 
-def eligible_pairs(build, workers=None, within=None):
+def eligible_pairs(build, workers=None, within=None, *, asset_id):
     """The ``(worker, kind)`` pairs for ``build``, by worker pk then kind.
 
-    ``workers`` narrows them; ``within`` (the pks :func:`lock_workers` locked) too.
+    ``workers`` narrows them; ``within`` (the pks :func:`lock_workers` locked) too.  A worker that refuses the
+    jobs of ``asset_id`` until its restart has none (``None``: the caller leaves those out).
     """
     share = configured_share()
     if not share:
@@ -103,12 +104,13 @@ def eligible_pairs(build, workers=None, within=None):
         queryset = queryset.filter(pk__in=sorted(within))
     if workers is not None:
         queryset = queryset.filter(pk__in=[getattr(worker, 'pk', worker) for worker in workers])
-    return pairs_of(queryset, build, share)
+    return pairs_of(queryset, build, share, asset_id)
 
 
-def pairs_of(workers, build, share):
-    """The ``(worker, kind)`` pairs of already loaded ``workers`` for ``build`` (activity and age aside)."""
-    return [(worker, kind) for worker in workers if serves_build(worker, build, share)
+def pairs_of(workers, build, share, asset_id):
+    """The ``(worker, kind)`` pairs of loaded ``workers`` for ``build`` and an asset (activity and age aside)."""
+    return [(worker, kind) for worker in workers
+            if serves_build(worker, build, share) and not refuses_asset(worker, asset_id)
             for kind in eligible_kinds(worker)]
 
 
@@ -190,7 +192,7 @@ def ensure_machine_tests(project, asset, target, *, reason, frame=0, workers=Non
     within = lock_workers()
     release_records(canceled)  # Records after Workers
     overrides, key = locked.unreal_overrides_sha256, (locked, asset, target)
-    all_pairs = eligible_pairs(target.engine_build, within=within)
+    all_pairs = eligible_pairs(target.engine_build, within=within, asset_id=asset.pk)
     rows = key_rows(asset, overrides, target.sha256())
     uncovered, derived = _uncovered(target, needing_pairs(all_pairs, workers, rows), key, rows)
     if derived:
@@ -203,12 +205,12 @@ def would_write(project, asset, target, worker_pk, all_pairs=None):
     """UP-5: whether ``ensure_machine_tests(workers=[worker_pk])`` would write now, read without any lock.
 
     False for a pair that would only wait, so the heartbeat sweep takes no lock for it; the plan is read
-    again under the locks before anything is written.  ``all_pairs`` are the build's eligible pairs when
-    the caller already read them (once per build per sweep).
+    again under the locks before anything is written.  ``all_pairs`` are the eligible pairs of the build
+    and asset when the caller already read them (once per sweep).
     """
     overrides = project.unreal_overrides_sha256
     if all_pairs is None:
-        all_pairs = eligible_pairs(target.engine_build)
+        all_pairs = eligible_pairs(target.engine_build, asset_id=asset.pk)
     rows = key_rows(asset, overrides, target.sha256())
     needing = needing_pairs(all_pairs, [worker_pk], rows)
     if not needing:

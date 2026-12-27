@@ -11,8 +11,10 @@ after ``MAX_RETRIES`` failures.  A manual requeue deletes the rows (RT-7).
 """
 
 from django.db import models
+from django.db.models import Q
 from django.utils import timezone
 
+from ..constants import UnrealKind
 from .jobs import Job
 from .workers import Worker
 
@@ -20,10 +22,22 @@ MAX_ERROR_LENGTH = 1000
 
 
 class FailureKind(models.TextChoices):
-    """What the worker says failed (RT-12): the machine (retried) or the project (not retried, Unreal only)."""
+    """What the worker says failed (RT-12): the machine (retried) or the project (not retried, Unreal only).
+
+    ``refused`` (Unreal only): the machine cannot do this work at all, so it gave the job back without trying.
+    It is never a counted try (``services/job_refusal``).
+    """
 
     MACHINE = 'machine', 'Machine'
     PROJECT = 'project', 'Project'
+    REFUSED = 'refused', 'Refused'
+
+
+# The rows that count as a failed try: a refusal never does.
+COUNTED_TRY = ~Q(kind=FailureKind.REFUSED)
+# The rows that keep their machine away from the job.  A refused ``render`` job is only marked: the memory test of
+# its machine says whether that machine can take it.
+KEEPS_AWAY = ~Q(kind=FailureKind.REFUSED, job__unreal_kind=UnrealKind.RENDER)
 
 
 class JobFailure(models.Model):

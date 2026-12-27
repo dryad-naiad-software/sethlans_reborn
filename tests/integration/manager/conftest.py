@@ -22,6 +22,7 @@ from tests._benchmark_gate_open import _open_benchmark_gate  # noqa: F401 - auto
 from tests._blender_cache_platforms import _forget_reported_platforms  # noqa: F401 - autouse, #326
 from .scene_helpers import csrf_client, scene_roots  # noqa: F401 - Blender scenes fixtures
 from .client_token_helpers import fresh_client_limiters, pairing_clock  # noqa: F401 - Blender add-on BA-MGR fixtures
+from .split_shot_sweep import _split_shot_sweep_every_time  # noqa: F401 - autouse, #751
 from workers import enrollment_key
 from workers.models import SupportedBlenderVersion, Project, Asset, Worker
 from .claim_client import holds_first_claim  # noqa: F401  (fixture)

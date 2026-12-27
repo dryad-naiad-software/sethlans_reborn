@@ -20,7 +20,7 @@ with that shared cache, so a whole page costs the same few queries as one
 row.
 """
 
-from django.db.models import IntegerField, OuterRef, Subquery
+from django.db.models import IntegerField, OuterRef, Subquery, prefetch_related_objects
 from django.db.models.functions import Coalesce
 
 from ..constants import UnrealKind
@@ -52,7 +52,9 @@ def routing_jobs(job_ids):
     ids = sorted({pk for pk in job_ids if pk is not None})
     if not ids:
         return {}
-    jobs = Job.objects.filter(pk__in=ids).annotate(**piece_target_annotation()).select_related('asset__project')
+    jobs = list(Job.objects.filter(pk__in=ids).annotate(**piece_target_annotation()).select_related('asset__project'))
+    # The note of a sound or shots job says when a machine refused it: one query for all of them, none without any.
+    prefetch_related_objects([job for job in jobs if job.unreal_kind != UnrealKind.RENDER], 'failures')
     return {job.pk: job for job in jobs}
 
 

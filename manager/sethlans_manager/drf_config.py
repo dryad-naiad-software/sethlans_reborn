@@ -59,6 +59,8 @@ SPECTACULAR_SETTINGS = {
         # pilot-result body and the model.
         'UnrealGameOverridesEnum': 'shared.unreal.render_context.GAME_OVERRIDES_VALUES',
         'UnrealTextureStreamingEnum': 'shared.unreal.render_context.TEXTURE_STREAMING_VALUES',
+        # The system a worker renders Unreal jobs on (#751).
+        'UnrealSystemEnum': 'workers.constants_unreal.UNREAL_SYSTEM_VALUES',
         # Unreal sequence rendering (FR-SD-1, FR-SD-5): pinned beside the job status names.
         'SequenceDiscoveryStatusEnum': 'workers.constants_sequence.DiscoveryStatus',
         'SequenceShotSourceEnum': 'shared.unreal.shots_result.SHOT_SOURCES',

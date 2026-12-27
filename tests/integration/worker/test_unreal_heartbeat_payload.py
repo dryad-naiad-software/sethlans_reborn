@@ -13,7 +13,7 @@ import re
 
 import pytest
 
-from sethlans_worker_agent import boot_id, job_processor, system_monitor, unreal_share
+from sethlans_worker_agent import boot_id, job_processor, system_monitor, unreal_share, unreal_system
 from tests._unreal_worker_state import (  # noqa: F401
     BUILD_58, FakeSampler, enable_unreal, reachable, reading, unreal_runtime_reset,
 )
@@ -68,7 +68,8 @@ class TestDisabled:
         with job_processor._active_jobs_lock:
             job_processor._unfinished_job_ids.update({12, 3})
         registration, heartbeat = _register_and_beat(mocker)
-        disabled = {'schema': 1, 'enabled': False, 'disabled_reason': 'Unreal is switched off in the worker settings',
+        disabled = {'schema': 1, 'enabled': False, 'system': unreal_system.current(),
+                    'disabled_reason': 'Unreal is switched off in the worker settings',
                     'installs': [], 'share': '', 'share_reachable': False}
         assert registration['unreal_capabilities'] == disabled
         assert heartbeat['unreal_capabilities'] == disabled

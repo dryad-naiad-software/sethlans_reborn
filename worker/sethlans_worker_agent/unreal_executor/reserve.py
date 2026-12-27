@@ -160,7 +160,7 @@ class Reserver:
         except jp.JobDataError as exc:
             self._skip(job_data.get('id'), "invalid job data (%s).", exc)
             return None
-        if adapter_log.refused(adapter_log.project_key(params)):
+        if adapter_log.refuses(params):
             self._skip(params.job_id, "its project reported another graphics card on this worker (refused until "
                                       "restart).")
             return None

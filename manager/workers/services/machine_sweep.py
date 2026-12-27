@@ -20,7 +20,8 @@ its project cancels it).  Otherwise **one read without locks**
   worker that serves the manager's share and is under the open-pilot cap of open
   pilots;
 * ``cancel`` rows: QUEUED pilots targeted at the worker whose build or
-  card kind it no longer serves (or the share), or whose record is no
+  card kind it no longer serves (or the share), whose asset it refuses
+  until its restart (no ``test`` row either), or whose record is no
   longer current (the rules of ``machine_test_cancel``);
 * ``stop`` rows (at most ``SWEEP_MAX_KEYS``): keys with QUEUED
   render or audio jobs of a build the worker reports, not a ``test`` row,
@@ -51,6 +52,10 @@ pairs, pairs not tried, ``retest_due``), and only then
 per-project transaction above).  So a key that the read cannot settle (a
 failed or untried online pair, a record due a re-test, a machine no
 longer eligible) costs a few reads, never a lock.
+
+Last, each in its own module and with its own transactions: the retried jobs
+that lost their last machine (``retry_sweep``) and the split shots whose
+operating system has no machine left (``shot_system_sweep``).
 """
 
 import logging
@@ -65,7 +70,7 @@ from django.db.models.functions import Coalesce
 from ..constants import UnrealKind
 from ..models import Job, JobStatus, ManagerSettings, Project, UnrealMeasurement, Worker
 from ..models.workers import reported_unreal_builds, reports_share_reachable
-from ..renderers.unreal_machine import eligible_kinds, live_pilot
+from ..renderers.unreal_machine import eligible_kinds, live_pilot, refused_assets
 from .fits_nowhere import candidate_q, check, stop_due
 from .machine_test_cancel import cancel_ineligible_pilots, release_records
 from .machine_reference import valid_q
@@ -140,7 +145,7 @@ def _role(worker, builds, kinds, test):
     pilot = Q(unreal_kind=UnrealKind.PILOT, target_worker=worker.pk)
     if kinds:
         unserved = (~Q(engine_build__in=builds) | ~Q(unreal_measurement__card_kind__in=list(kinds))
-                    | ~Q(_current=True))
+                    | ~Q(_current=True) | Q(asset_id__in=refused_assets(worker)))
         whens = [When(pilot & unserved, then=_rank(CANCEL)), When(pilot, then=_rank(PILOT))]
     else:
         whens = [When(pilot, then=_rank(CANCEL))]
@@ -156,7 +161,8 @@ def _query(worker, builds, kinds, stop_builds):
     if kinds:
         aliases.update(_have=_have(worker, kinds), _open=_open_pilots(worker))
         # A worker at the open-pilot cap gets no pilot under the lock either: no test rows for it.
-        test = keyed & Q(engine_build__in=builds, _have__lt=len(kinds), _open__lt=MAX_OPEN_PILOTS)
+        test = keyed & Q(engine_build__in=builds, _have__lt=len(kinds), _open__lt=MAX_OPEN_PILOTS,
+                         ) & ~Q(asset_id__in=refused_assets(worker))
         wanted |= test
     if stop_builds:
         wanted |= keyed & Q(engine_build__in=stop_builds) & candidate_q(OuterRef('_key_target'), OuterRef(_OVERRIDES))
@@ -253,6 +259,8 @@ def ensure_for_worker(worker_id, *, worker=None):
         _stop_key(worker, row)
     from .retry_sweep import stop_lost_retries  # it reads SWEEP_MAX_KEYS from this module
     stop_lost_retries(_stop_builds(worker))  # RT-6: retried jobs that lost their last machine
+    from .shot_system_sweep import open_stranded_shots  # it reads SWEEP_MAX_KEYS from this module
+    open_stranded_shots(_stop_builds(worker))  # #751: shots whose operating system has no machine left
     return created
 
 

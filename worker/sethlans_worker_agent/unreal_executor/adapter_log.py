@@ -26,13 +26,14 @@ A project's own ini can still forge whole lines (quoted ini values unescape
 ``\\n``). So ``report`` (Unreal job thread) blames the project first: the
 ``adapter_mismatch`` alert names it (C5: a failed write is logged), the
 project is refused on this worker until restart (``refused``: the reserver
-declines its jobs, ``job_run`` refuses one before any launch), and Unreal is
+declines its jobs, ``job_run`` refuses one before any launch, the next
+heartbeat names the asset: ``not_offered``), and Unreal is
 disabled until restart only when a second, different project also
 mismatches: a real index fault shows on every project. ``_lock`` is a leaf.
 """
 import logging
 import threading
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, Optional, Set, Tuple
 
 from sethlans_worker_agent.unreal_executor.outcomes import LocalConflict
 from sethlans_worker_agent.unreal_executor.pilot import CHOSEN_ADAPTER, FOUND_ADAPTER, FOUND_REVISION
@@ -46,6 +47,7 @@ PROJECT_CHARS = 12
 
 _lock = threading.Lock()
 _refused: Dict[str, str] = {}      # archive sha256 -> what was seen
+_refused_assets: Set[int] = set()  # the manager ids of their assets, for the heartbeat
 
 
 def ids_of(choice) -> Optional[Tuple]:
@@ -138,6 +140,27 @@ def refused(project: str) -> bool:
         return project in _refused
 
 
+def refuses(params) -> bool:
+    """True when the job's project is refused here; its asset is then in the next heartbeat (``not_offered``)."""
+    if not refused(project_key(params)):
+        return False
+    _note_asset(params.asset_id)
+    return True
+
+
+def _note_asset(asset_id: int) -> None:
+    """Remember the manager's id of a refused project's asset; 0 (not known) is ignored."""
+    if asset_id:
+        with _lock:
+            _refused_assets.add(asset_id)
+
+
+def asset_ids() -> Tuple[int, ...]:
+    """The assets this worker refuses until it restarts, sorted."""
+    with _lock:
+        return tuple(sorted(_refused_assets))
+
+
 def _refuse(project: str, adapter: str) -> bool:
     """Record the project; true when another project was refused before (a fault of the worker, not the project)."""
     with _lock:
@@ -173,6 +196,7 @@ def check_run(outcome, choice, runner) -> Optional[LocalConflict]:
     adapter = seen(outcome, choice.index if choice is not None else None)
     if not adapter:
         return None
+    _note_asset(runner.asset_id)
     return report(adapter, choice, getattr(runner, 'project', '') or 'unknown', runner.disable_until_restart,
                   runner.add_alert)
 
@@ -180,3 +204,4 @@ def check_run(outcome, choice, runner) -> Optional[LocalConflict]:
 def reset_for_tests() -> None:
     with _lock:
         _refused.clear()
+        _refused_assets.clear()

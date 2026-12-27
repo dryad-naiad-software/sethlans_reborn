@@ -14,6 +14,7 @@ from rest_framework import serializers
 from shared.version import get_version
 
 from ..constants import WORKER_STALENESS_SECONDS, WorkerStatus
+from ..constants_unreal import UNREAL_SYSTEM_VALUES
 from ..constants_worker import WorkerApproval, WorkerShownStatus
 from ..models import Worker
 from ..services.verify_code import worker_verify_code
@@ -37,6 +38,15 @@ _UNREAL_CAPABILITIES_SCHEMA = inline_serializer('WorkerUnrealCapabilities', {
     })),
     'share': serializers.CharField(required=False),
     'share_reachable': serializers.BooleanField(required=False),
+    'system': serializers.ChoiceField(
+        choices=UNREAL_SYSTEM_VALUES, required=False,
+        help_text="The operating system the worker renders Unreal jobs on; '' when it did not say."),
+    'stopped_cards': serializers.ListField(
+        child=serializers.CharField(), required=False,
+        help_text="The card keys the worker renders no Unreal job on until it restarts."),
+    'refused_assets': serializers.ListField(
+        child=serializers.IntegerField(), required=False,
+        help_text="The ids of the assets whose Unreal jobs the worker refuses until it restarts."),
 }, required=False)
 # The ``gpu_memory.source`` names (gpu-memory-reader, FR-GH-6): one sorted
 # tuple, pinned as ``WorkerGpuMemorySourceEnum`` in ``ENUM_NAME_OVERRIDES``.

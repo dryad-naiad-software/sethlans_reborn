@@ -158,7 +158,7 @@ class JobRun:
         if cache is None:
             raise CacheUnavailableError("The Unreal cache is not ready (startup recovery did not succeed).")
         self.layout = cache.layout
-        if adapter_log.refused(adapter_log.project_key(self.params)):  # before any launch (the reserver declines it too)
+        if adapter_log.refuses(self.params):  # before any launch (the reserver declines it too)
             raise LocalConflict('local_conflict', "This project reported another graphics card on this worker; "
                                                   "it is refused here until the worker restarts.")
         att8 = uuid.uuid4().hex[:8]
@@ -175,7 +175,7 @@ class JobRun:
                                         self.job, self.cause, self.ctx.shutdown_event, self.deps.sampler())
         self.runner = runner
         runner.project_dir, runner.zen_scan = self.ws.working_copy.project_dir, self.deps.zen_scan  # every phase
-        runner.project = adapter_log.project_key(self.params)  # what a mismatch refuses (adapter_log)
+        runner.project, runner.asset_id = adapter_log.project_key(self.params), self.params.asset_id  # a mismatch refuses
         gate = self.reservation.gate
         runner.card_key = gate.card_key  # the gated card: the traces of a launch without a choice
         runner.ram_target = self.reservation.ram_target()  # each launch publishes its RAM figures (FR-PC-RAM-2)

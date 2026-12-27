@@ -21,8 +21,8 @@ read, so they are never torn. Share reachability does not affect
 """
 from typing import List, Optional
 
-from sethlans_worker_agent import config_unreal, unreal_share
-from sethlans_worker_agent.unreal_executor import runtime, startup_recovery, vram
+from sethlans_worker_agent import config_unreal, unreal_share, unreal_system
+from sethlans_worker_agent.unreal_executor import not_offered, runtime, startup_recovery, vram
 
 SCHEMA = 1
 DISABLED_BY_CONFIG_REASON = "Unreal is switched off in the worker settings"   # FR-CU-6, C-27 c
@@ -46,6 +46,7 @@ def _disabled_by_config() -> dict:
     return {
         "schema": SCHEMA,
         "enabled": False,
+        "system": unreal_system.current(),
         "disabled_reason": _off_reason(),
         "installs": [],
         "share": "",
@@ -76,14 +77,15 @@ def snapshot() -> dict:
         {"build": install.build, "supported": install.supported, "source": install.source}
         for install in current if install.build is not None
     ][:MAX_REPORTED_INSTALLS]
-    return {
+    return not_offered.add_to({
         "schema": SCHEMA,
         "enabled": enabled,
+        "system": unreal_system.current(),
         "disabled_reason": reason[:MAX_REASON_LENGTH],
         "installs": installs,
         "share": share.root.canonical if share.root is not None else "",
         "share_reachable": bool(share.root is not None and share.reachable),
-    }
+    })
 
 
 def supported_builds() -> List[str]:

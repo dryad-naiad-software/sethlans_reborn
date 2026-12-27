@@ -44,7 +44,7 @@ from sethlans_worker_agent import config_unreal, unreal_share
 from sethlans_worker_agent.cards import unreal_cards
 from sethlans_worker_agent.gpu_memory import reader as gpu_reader
 from sethlans_worker_agent.project_archive import owner_lock
-from sethlans_worker_agent.unreal_executor import cache_dir, detection, isolation_state, symlink_policy, vram
+from sethlans_worker_agent.unreal_executor import cache_dir, detection, isolation_state, not_offered, symlink_policy, vram
 from sethlans_worker_agent.unreal_executor.vram_sampler import VramSampler
 
 logger = logging.getLogger(__name__)
@@ -239,6 +239,7 @@ def reset_for_tests() -> None:
     unreal_share.reset_for_tests()
     unreal_cards.reset_for_tests()
     isolation_state.reset_for_tests()
+    not_offered.reset_for_tests()
     owner_lock.release_for_process()
     recovery_gate = sys.modules.get('sethlans_worker_agent.unreal_executor.startup_recovery')  # imports this one
     if recovery_gate is not None:

@@ -196,7 +196,9 @@ def _whole_heartbeat(report: dict) -> dict:
                             'gpu_devices_details': gpus},
         'schedule': {'enabled': True, 'windows': [{'days': list(range(7)), 'start': '00:00', 'end': '23:59'}] * 8},
         'unreal_capabilities': {'schema': 1, 'enabled': True, 'disabled_reason': 'r' * 200, 'share': long,
-                                'share_reachable': True,
+                                'share_reachable': True, 'system': 'windows',
+                                'stopped_cards': [f'pci:0000:{i:02x}:00.0' for i in range(16)],
+                                'refused_assets': list(range(2 ** 31 - 101, 2 ** 31 - 1)),
                                 'installs': [{'version': '5.8.0', 'source': 'launcher', 'path': long}] * 16},
         'gpu_memory': {'source': 'override', 'age_s': 86_400,
                        'gpus': [{'index': i, 'name': 'N' * 128, 'total_mb': 1_048_576, 'used_mb': 1_048_576}

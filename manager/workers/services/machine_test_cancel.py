@@ -12,7 +12,8 @@ pilots when:
   within ``WORKER_STALENESS_SECONDS``): the card kind is un-ticked or gone,
   the worker stopped reporting the build, the share or a live card
   reading, or it was deactivated ("This machine no longer uses this card
-  kind.").  A pilot of an offline worker waits;
+  kind."), or it refuses the jobs of the asset until its restart (it is
+  then tested after the restart).  A pilot of an offline worker waits;
 * their record is no longer current (a later record of the pair replaced
   it).  Such a pilot is never offered or claimed; canceling it is cleanup.
 
@@ -52,7 +53,7 @@ from django.utils import timezone
 
 from ..constants import WORKER_STALENESS_SECONDS, UnrealKind
 from ..models import Job, JobStatus, UnrealMeasurement
-from ..renderers.unreal_machine import eligible_kinds, serves_build
+from ..renderers.unreal_machine import eligible_kinds, refuses_asset, serves_build
 from ..renderers.unreal_measured import SUPERSEDED_MESSAGE
 from ..worker_states import is_eligible
 from .row_locks import lock_own_rows
@@ -62,6 +63,7 @@ from .worker_locks import workers_locked
 logger = logging.getLogger(__name__)
 
 NO_LONGER_ELIGIBLE = "This machine no longer uses this card kind."
+REFUSED_ASSET = "This machine refuses this project until its worker is restarted."
 DISABLED_MESSAGE = "This worker is disabled."
 
 
@@ -94,6 +96,8 @@ def _reason(job, share, cutoff):
         return DISABLED_MESSAGE  # disabled (or not accepted): canceled even while offline (WM-ST-3)
     if worker is None or worker.last_seen is None or worker.last_seen < cutoff:
         return None  # no target (never offered) or offline: it waits
+    if refuses_asset(worker, job.asset_id):
+        return REFUSED_ASSET
     eligible = (record.card_kind in eligible_kinds(worker)
                 and serves_build(worker, job.engine_build, share.get()))
     return None if eligible else NO_LONGER_ELIGIBLE

@@ -73,6 +73,9 @@ class RendererStrategy(ABC):
     def claim_rejection(self, worker, job):
         """Return why ``worker`` may not claim ``job``, or ``None``."""
 
+    def note_claim(self, worker, job):
+        """Set what this renderer keeps of a claim on the locked ``job`` before it is saved (default: nothing)."""
+
     @abstractmethod
     def routing_note(self, job, context):
         """Return a human note on why ``job`` is not being picked up, or None."""

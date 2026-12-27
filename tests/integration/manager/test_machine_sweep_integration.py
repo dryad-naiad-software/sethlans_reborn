@@ -125,8 +125,8 @@ class TestCheapSweeps:
 
     @staticmethod
     def _one_job_read(sql):
-        # The sweep's own read and the retry term's read (RT-6); the share is a subquery inside the first.
-        assert len(sql) == 2 and all('"workers_job"' in query for query in sql), sql
+        # The sweep's own read, the retry term's (RT-6) and the split shots' (#751); the share is a subquery of the first.
+        assert len(sql) == 3 and all('"workers_job"' in query for query in sql), sql
 
     def test_nothing_due_is_one_read_without_a_lock(self, job, worker, spies, django_capture_on_commit_callbacks):
         tested, client = worker

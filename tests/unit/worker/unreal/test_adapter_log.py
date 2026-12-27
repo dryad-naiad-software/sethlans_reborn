@@ -273,7 +273,10 @@ class TestRefusedProject:
         from tests.unit.worker.unreal.test_reserve import make, token_free
         adapter_log.report('0', CHOICE, adapter_log.project_key(params()), lambda reason: None, add_alert=lambda *a: True)
         reserver, reach = make()
-        assert reserver.try_reserve(job()) is None and token_free(reserver) and reach.calls == []
+        offered = job()
+        offered['asset']['id'] = 12
+        assert reserver.try_reserve(offered) is None and token_free(reserver) and reach.calls == []
+        assert adapter_log.asset_ids() == (12,)  # the next heartbeat names it (#751)
         adapter_log.reset_for_tests()
         assert reserver.try_reserve(job()) is not None   # declined only because of the refusal
 

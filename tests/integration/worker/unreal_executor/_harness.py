@@ -181,7 +181,7 @@ class Harness:
         return {'id': job_id, 'renderer': 'UNREAL', 'unreal_kind': kind,
                 'unreal_machine_results': results, 'engine_build': BUILD,
                 'start_frame': frame, 'end_frame': frame, 'render_settings': settings,
-                'asset': {'source_type': 'shared_project', 'archive_path': 'incoming/demo.zip',
+                'asset': {'id': 12, 'source_type': 'shared_project', 'archive_path': 'incoming/demo.zip',
                           'uproject_path': 'Demo/Demo.uproject', 'archive_sha256': self.sha,
                           'project_details': {'unreal_cvar_overrides': dict(OVERRIDES)}}}
 

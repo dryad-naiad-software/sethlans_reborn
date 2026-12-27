@@ -11,17 +11,25 @@ from django.utils import timezone
 from shared.unreal.unc import shares_match
 
 from ..constants import WorkerStatus
+from ..constants_unreal import UNREAL_SYSTEMS
 from ..constants_worker import WorkerApproval, WorkerHold
+
+
+def reported_unreal_system(caps) -> str:
+    """Return the operating system a capabilities dict reports for Unreal, ``''`` when it does not say."""
+    system = caps.get('system') if isinstance(caps, dict) else None
+    return system if isinstance(system, str) and system in UNREAL_SYSTEMS else ''
 
 
 def reported_unreal_builds(caps) -> frozenset:
     """Return the supported Unreal builds a capabilities dict reports (FR-RT-5).
 
-    Empty unless ``caps['enabled'] is True``; otherwise the ``build`` of
-    every ``installs`` entry whose ``supported is True``.  The claim check
-    and the routing note both use this, so their semantics cannot drift.
+    Empty unless ``caps['enabled'] is True`` and the report names its
+    operating system; otherwise the ``build`` of every ``installs`` entry
+    whose ``supported is True``.  The poll, the claim check, the pairs and
+    the routing note all use this, so their semantics cannot drift.
     """
-    if not isinstance(caps, dict) or caps.get('enabled') is not True:
+    if not isinstance(caps, dict) or caps.get('enabled') is not True or not reported_unreal_system(caps):
         return frozenset()
     installs = caps.get('installs')
     if not isinstance(installs, list):
@@ -108,6 +116,8 @@ class Worker(models.Model):
             "used for routing only."
         ),
     )
+    # The last heartbeat that reported the share reachable and a measured card (#751); never cleared, not in the API.
+    unreal_ready_at = models.DateTimeField(null=True, blank=True, editable=False)
     gpu_memory = models.JSONField(
         default=dict,
         blank=True,
