@@ -14,7 +14,8 @@ convention documented in job_processor.py:
 
 import logging
 
-from sethlans_worker_agent import config, hardware_detection, job_processor, blender_executor, runtime_state
+from sethlans_worker_agent import (
+    blender_executor, config, hardware_detection, job_processor, runtime_state, unreal_bridge)
 from sethlans_worker_agent.benchmark import due as benchmark_due
 from sethlans_worker_agent.capacity.bench_hold import BENCH_OWNER
 from sethlans_worker_agent.web_ui import worker_view
@@ -149,5 +150,6 @@ def get_status_snapshot():
         'gpu_allocation': gpu_allocation,
         'recent_jobs': recent_jobs,
         'tools': tool_versions,
+        'unreal_share_note': unreal_bridge.share_note(),  # '' or why the project share cannot be used (names no local folder)
         'benchmark_parked': benchmark_due.parked_snapshot(),  # BM-3a: devices due but not run, with the reason
     }

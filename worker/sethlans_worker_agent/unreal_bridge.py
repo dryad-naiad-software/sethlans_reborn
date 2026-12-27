@@ -85,6 +85,21 @@ def gpu_memory_payload() -> Optional[dict]:
         return None
 
 
+def share_note() -> str:
+    """Why the Unreal project share cannot be used, for this worker's own page (UL-SH-4, UL-SH-7).
+
+    It names no local folder: the page is readable without the password. The
+    module is looked up, never imported here: a worker without Unreal imports
+    nothing. Fallback ``''``.
+    """
+    try:
+        module = sys.modules.get('sethlans_worker_agent.unreal_share')
+        return module.page_note() if module is not None else ''
+    except Exception as exc:
+        _log_failure_once('share_note', exc)
+        return ''
+
+
 def startup() -> None:
     """Agent startup hook: run the Unreal startup checks once (FR-WD-6).
 

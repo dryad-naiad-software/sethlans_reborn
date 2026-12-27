@@ -9,7 +9,10 @@ Every share path is ``resolve_share_path(job_params.share_root, relpath,
 kind)``: the root is the worker's own configured root captured at
 ``try_reserve``; the relpath is re-validated (FR-MU-15) and the result
 re-validated (FR-MU-6) and checked to lie within that same root. No other
-UNC path is ever touched for project data.
+UNC path is ever touched for project data. ``share_files.probe_targets``
+says what is looked at on this computer: the UNC paths on Windows, else the
+share's local folder, where the pool thread finds the name (UL-SH-6) and the
+"host" is the folder of the share root itself.
 
 ``Reachability.check(share_root, relpath, kind, ...)`` is True only when:
 
@@ -43,8 +46,9 @@ from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Optional, Tuple
 
+from sethlans_worker_agent import share_files
 from sethlans_worker_agent.project_archive import fs_safe
-from shared.unreal.unc import UncPath, validate_unc_dir
+from shared.unreal.unc import UncPath
 
 HOST_POSITIVE_TTL = 10.0
 HOST_NEGATIVE_TTL = 60.0
@@ -131,19 +135,21 @@ class Reachability:
                 pool = self._pools[name] = _DaemonPool(POOL_SIZE, f'unreal-probe-{name}')
             return pool
 
-    def _stat_kind(self, path: str, kind: str) -> bool:
+    def _stat_kind(self, path: share_files.Target, kind: str) -> bool:
+        if isinstance(path, share_files.SharePath):
+            return share_files.probe(path, kind)
         st = self._stat(path, follow_symlinks=False)
         if fs_safe.is_reparse(st):
             return False
         return stat.S_ISREG(st.st_mode) if kind == 'file' else stat.S_ISDIR(st.st_mode)
 
-    def _probe(self, path: str, kind: str) -> bool:
+    def _probe(self, path: share_files.Target, kind: str) -> bool:
         try:
             return self._stat_kind(path, kind)
         except OSError:
             return False
 
-    def _host_probe(self, host_key: Tuple[str, str], root: str, started: float) -> bool:
+    def _host_probe(self, host_key: Tuple[str, str], root: share_files.Target, started: float) -> bool:
         ok = self._probe(root, 'dir')
         with self._lock:
             cached = self._hosts.get(host_key)
@@ -159,7 +165,7 @@ class Reachability:
             return None
         return cached[0]
 
-    def _host_future(self, pool: str, host_key: Tuple[str, str], root: str) -> Future:
+    def _host_future(self, pool: str, host_key: Tuple[str, str], root: share_files.Target) -> Future:
         """The pending host probe for ``host_key`` in ``pool``, or a new one (one in flight per pool)."""
         inflight_key = (pool,) + tuple(host_key)
         with self._lock:
@@ -213,16 +219,16 @@ class Reachability:
         key = (job_id, relpath)
         if self._negative_cached(key):
             return False
+        host_target, path_target = share_files.probe_targets(share_root, resolved)
         host_key = (resolved.host.lower(), resolved.share.lower())
         host_ok = self._cached_host(host_key)
         if host_ok is None:
-            root = validate_unc_dir(f'\\\\{resolved.host}\\{resolved.share}').canonical
-            host_ok = self._wait(self._host_future(pool, host_key, root), budget)
+            host_ok = self._wait(self._host_future(pool, host_key, host_target), budget)
             if host_ok is None:
                 return None
         if not host_ok:
             return False
-        future = self._pool(pool).submit(self._probe, resolved.canonical, kind)
+        future = self._pool(pool).submit(self._probe, path_target, kind)
         result = self._wait(future, budget)
         if result is None:
             future.cancel()  # budget spent: a probe that has not started is dropped

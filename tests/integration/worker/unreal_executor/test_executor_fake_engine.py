@@ -138,7 +138,7 @@ def test_another_adapter_stops_the_launch_alerts_and_refuses_the_project(tmp_pat
     One project is not enough to disable Unreal: its ini could have forged the line (security review).
     """
     from sethlans_worker_agent.cards import store
-    from sethlans_worker_agent.unreal_executor import adapter_log, runtime
+    from sethlans_worker_agent.unreal_executor import refused_projects, runtime
     alerts, disabled = [], []
     monkeypatch.setattr(store, 'add_alert', lambda *args: alerts.append(args) or True)
     monkeypatch.setattr(runtime, 'disable_until_restart', disabled.append)
@@ -148,7 +148,7 @@ def test_another_adapter_stops_the_launch_alerts_and_refuses_the_project(tmp_pat
     assert result.released and h.manager.releases == [(job_id, 'local_conflict')] and not h.manager.uploads
     assert alerts == [('adapter_mismatch', 'pci:0000:01:00.0', 'NVIDIA GeForce RTX 5090',
                        f'Unreal chose adapter 0 instead of 1; project {h.sha[:12]}+none')]
-    assert disabled == [] and adapter_log.refused(f'{h.sha}:')
+    assert disabled == [] and refused_projects.count(refused_projects.ADAPTER) == 1
     logs = {p.name for p in next(h.cache.layout.j.iterdir()).joinpath('logs').iterdir()}
     assert ('render.1.log' in logs) is (phase == 'render')
     assert time.monotonic() - started < 40 and _no_fake_ue_left(h)
