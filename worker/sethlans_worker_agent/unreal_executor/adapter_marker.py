@@ -22,7 +22,8 @@ same way (``vulkan_log.MARKER_TEXT``, UL-CARD-4). A system that is given the
 project's Windows values also reads the log for the picture and the sound: there
 the lines of ``forged_lines`` are refused too, and every text is looked for in
 what Unreal makes of a file as well, not only in the file. That takes time, so
-``too_much`` refuses a project with more such files than ``windows_values`` reads.
+``too_much`` refuses a project with more such files than ``windows_values`` reads;
+elsewhere only one with more than ``MAX_TOTAL_BYTES`` of them.
 Windows renders projects that are refused there, so ``kind`` makes such a refusal
 this computer's, and the job goes to another one.
 """
@@ -31,7 +32,7 @@ import re
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Mapping, Optional
 
-from sethlans_worker_agent.unreal_executor import ini_text, system_table
+from sethlans_worker_agent.unreal_executor import system_table
 from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, REFUSED
 from sethlans_worker_agent.unreal_executor.vulkan_log import MARKER_TEXT as VULKAN_TEXT
 from sethlans_worker_agent.unreal_executor.windows_values import file_tree, forged_lines
@@ -40,9 +41,11 @@ from sethlans_worker_agent.unreal_executor.windows_values import file_tree, forg
 # parsing, so whitespace and backslashes between the words count as the space (security review).
 _MARKER_TEXT = re.compile(r'd3d12[\s\\]*adapter', re.IGNORECASE)
 # Unreal can only read the text out of an ini file that does not hold it plainly when a quoted value may have an escaped
-# character, or when the words stand together without braces and escaped white space. Anything else needs no parsing.
+# character, or when the words stand together but for escaped white space, both once the braces, which Unreal drops, are
+# out of the way. Anything else needs no parsing.
 _NUMERIC_ESCAPE = re.compile(r'\\(?:[xu][0-9a-f]|[0-7])', re.IGNORECASE)
 _NEARLY = re.compile(r'd3d12(?:\\[tnr]|[\s\\])*adapter', re.IGNORECASE)
+MAX_TOTAL_BYTES = 64 * 1024 * 1024   # of one project's ini and JSON files, where ``windows_values`` does not read them
 JSON_SUFFIXES = ('.uproject', '.uplugin')
 
 
@@ -72,9 +75,9 @@ def _check(texts: Iterable[str], relpath: str) -> str:
 def _ini_strings(text: str) -> Iterator[str]:
     """The text, then each section, key and value Unreal reads from it when the marker could only be there."""
     yield text
-    if _NUMERIC_ESCAPE.search(text) or _NEARLY.search(text.replace('{', '').replace('}', '')):
-        for line in ini_text.parse(text):
-            yield from (line.section, line.key, line.value)
+    plain = text.replace('{', '').replace('}', '')
+    if _NUMERIC_ESCAPE.search(plain) or _NEARLY.search(plain):
+        yield from forged_lines.parsed_strings(text)
 
 
 def check_text(text: str, relpath: str) -> str:
@@ -111,10 +114,12 @@ def check_json_text(text: str, relpath: str) -> str:
 
 def too_much(files: Mapping[str, object]) -> str:
     """The refusal of a project whose ``*.ini`` and JSON files (``files``: relpath -> stat) are too many or too large."""
-    if not system_table.current().needs_windows_values:
-        return ''
     sizes = [found.st_size for rel, found in files.items() if rel.lower().endswith(('.ini', *JSON_SUFFIXES))]
-    return file_tree.TOO_MUCH if len(sizes) > file_tree.MAX_FILES or sum(sizes) > file_tree.MAX_TOTAL_BYTES else ''
+    if system_table.current().needs_windows_values:
+        above = len(sizes) > file_tree.MAX_FILES or sum(sizes) > file_tree.MAX_TOTAL_BYTES
+    else:
+        above = sum(sizes) > MAX_TOTAL_BYTES
+    return file_tree.TOO_MUCH if above else ''
 
 
 def check_json_files(project_dir: Path, files, read: Callable[[Path, str], tuple], max_bytes: int) -> Optional[str]:

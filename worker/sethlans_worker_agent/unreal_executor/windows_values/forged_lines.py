@@ -54,12 +54,21 @@ _FORGED = re.compile('|'.join(f"({category}{_COLON}(?:[a-z]{{1,20}}{_COLON})?{_w
                               for category, text in PROJECT_MUST_NOT_CONTAIN), re.IGNORECASE)
 
 
+def parsed_strings(text: str) -> Iterator[str]:
+    """What Unreal makes of an ini file: every section once, every key and value."""
+    section = None
+    for line in ini_text.parse(text):
+        if line.section is not section:
+            section = line.section
+            yield section
+        yield from (line.key, line.value)
+
+
 def ini_strings(text: str) -> Iterator[str]:
     """An ini file's text, then what Unreal makes of it."""
     yield text
     if '\\' in text or '{' in text:   # without them every parsed string stands in the raw text as it is
-        for line in ini_text.parse(text):
-            yield from (line.section, line.key, line.value)
+        yield from parsed_strings(text)
 
 
 def json_strings(text: str) -> Iterator[str]:

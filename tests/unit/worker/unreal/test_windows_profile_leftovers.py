@@ -63,11 +63,24 @@ def test_a_script_of_an_earlier_job_is_gone_before_the_next_start(cache, folder)
     assert _users_own_is_there(cache)
 
 
+def test_the_users_python_and_pip_folders_are_cleared_too(cache):
+    """#769: Unreal starts Python and pip to install what a plugin needs, and both read them."""
+    home = cache / 'ueprofile' / 'Profile'
+    left = ['AppData/Roaming/Python/Python311/site-packages/x.pth', 'AppData/Roaming/pip/pip.ini', 'pip/pip.ini']
+    kept = home / 'AppData/Roaming/Other/x'
+    for path in [*(home / name for name in left), kept]:
+        path.parent.mkdir(parents=True)
+        path.write_text('x')
+    assert _remove(cache) == '' and kept.exists()
+    assert os.listdir(home / 'AppData/Roaming') == ['Other'] and not (home / 'pip').exists()
+
+
 def test_the_folder_is_the_one_the_farms_documents_are_checked_to_be(cache):
     """#769: below the profile, and the same Documents folder that the start-up check compares Unreal's with."""
     record = system_table.current()
     documents = dict((name, parts) for name, parts, _label in record.known_folders)['documents']
-    assert record.left_behind == (documents + ('UnrealEngine', 'Python'),) and documents == DOCUMENTS
+    assert record.left_behind[0] == documents + ('UnrealEngine', 'Python') and documents == DOCUMENTS
+    assert {parts[0] for parts in record.left_behind} == {'Profile'}
     profile = r'D:\uecache\ueprofile'
     assert user_state.expected_known_folders(profile)['documents'] == launch_env.isolation_env(profile)[
         'USERPROFILE'] + r'\Documents'

@@ -8,10 +8,11 @@ The farm profile outlives a job, and on Linux the graphics loader, the
 drivers and the sound library read settings from the home folder in it: a
 Vulkan layer or a driver option that one project's code put there would work
 on every later project. So would a Python script in the folder of Documents
-from which every editor start runs ``init_unreal.py``, on Windows too (its list
-has only that folder). ``remove(P, trash)`` takes away what the system's
-``left_behind`` list names, every spelling of it where case does not matter.
-The names are below the farm profile ``P``, whatever Documents folder the user
+from which every editor start runs ``init_unreal.py``, and a package or a setting
+in the user's folders of Python and pip, which Unreal starts to install what a
+plugin needs. These two are on the list of Windows as well. ``remove(P, trash)``
+takes away what the system's ``left_behind`` list names, every spelling of it
+where case does not matter. The names are below the farm profile ``P``, whatever Documents folder the user
 has; a ``P`` that is a link is refused. That a start really uses the Documents
 folder in ``P`` is what ``isolation_state`` checks before a job's first one.
 It runs with the profile's config check before each start, and has to run

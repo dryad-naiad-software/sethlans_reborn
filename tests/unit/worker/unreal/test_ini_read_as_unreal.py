@@ -11,7 +11,8 @@ refused before.
 """
 import pytest
 
-from sethlans_worker_agent.unreal_executor import adapter_marker, ini_text, zen_guard
+from sethlans_worker_agent.unreal_executor import adapter_marker, ini_text, profile_config, user_state, zen_guard
+from sethlans_worker_agent.unreal_executor.windows_values import file_tree, forged_lines
 from tests._unreal_system import LINUX, WINDOWS, pin_system
 
 EDITOR = '[/Script/UnrealEd.EditorSettings]\n'
@@ -116,6 +117,9 @@ def test_other_redirects_are_accepted(system, rel, text):
     '[x]\nD3D12 {Ad}apter=1\n',
     '[D3D12 Adap{}ter]\nk=1\n',
     '[x]\nk="\\U000000443D12 Adapter"\n',
+    '[x]\nk"="D3D12\\{}40Adapter"\n',                 # the quote in the key turns the quoting round
+    '[x]\nk"="D3D12\\u{}0020Adapter"\n',
+    '[x]\na"="D3D1\\x{}32 Adapter"\n',
 ])
 def test_the_text_of_the_card_lines_is_found_as_unreal_reads_it(system, text):
     """#771: in a section, a key or a value."""
@@ -141,3 +145,57 @@ def test_a_file_without_such_names_is_not_parsed(monkeypatch):
     monkeypatch.setattr(ini_text, 'parse', parsed)
     text = '[/Script/Engine.Engine]\nPath=C:\\temp\\new // {x}\nk="a \\"quoted\\" word"\nLogZen=Log\n'
     assert _hits(text) == [] and adapter_marker.check_text(text, ENGINE_INI) == ''
+
+
+def test_a_long_section_name_costs_no_extra_time(system):
+    """#771: it is looked at once, not once for each key; counted, not timed."""
+    section, keys = 'x' * ini_text.MAX_SECTION, 2000
+    text = f'[{section}]\n' + 'k="\\x41"\n' * keys
+    for strings in (adapter_marker._ini_strings, forged_lines.ini_strings):
+        assert sum(map(len, strings(text))) < 2 * len(text)
+    ini_text.folded.cache_clear()
+    zen_guard.scan_ini_text(text, ENGINE_INI)
+    asked = ini_text.folded.cache_info()
+    assert (asked.misses, asked.hits) == (1, keys - 1)
+
+
+@pytest.mark.parametrize('platform, kind', [(WINDOWS, 'project'), (LINUX, 'refused')])
+@pytest.mark.parametrize('text', ['[{}]\nA=1\n', '{{[{}]}}\nA="\\x41"\n'], ids=['plain', 'as Unreal reads it'])
+def test_a_section_name_nobody_checks_is_refused(tmp_path, monkeypatch, platform, kind, text):
+    """#771: with the file named; the longest name that is checked passes."""
+    pin_system(monkeypatch, platform)
+    path = tmp_path / 'Config' / 'DefaultEngine.ini'
+    path.parent.mkdir()
+    path.write_text(text.format('x' * ini_text.MAX_SECTION), encoding='utf-8')
+    assert zen_guard.scan_project_config(tmp_path).ok
+    path.write_text(text.format('x' * (ini_text.MAX_SECTION + 1)), encoding='utf-8')
+    result = zen_guard.scan_project_config(tmp_path)
+    assert (result.kind, result.message) == (
+        kind, 'Project config file Config/DefaultEngine.ini has a section name that is too long to check.')
+
+
+def test_such_a_name_in_the_farm_profile_resets_its_settings(tmp_path, system):
+    """#771: that check never raises."""
+    (tmp_path / 'trash').mkdir()
+    profile = tmp_path / 'ueprofile'
+    user_state.ensure_profile(profile)
+    path = profile_config.config_layers(profile)[0] / 'X' / 'Engine.ini'
+    path.parent.mkdir(parents=True)
+    path.write_text(f'[{"x" * 5000}]\nA=1\n', encoding='utf-8')
+    result = profile_config.scan_farm_profile_config(profile, tmp_path / 'trash')
+    assert (result.ok, result.reset, path.exists()) == (True, 1, False)
+    assert result.findings == ['X/Engine.ini: a section name is too long']
+
+
+def test_more_configuration_than_one_check_reads_is_refused_on_windows_too(tmp_path, monkeypatch):
+    """#771: ini and JSON files together, by their size only; a Windows machine decides for the farm."""
+    pin_system(monkeypatch, WINDOWS)
+    for name in ('Demo.uproject', 'a.ini', 'b.ini'):
+        (tmp_path / name).write_text('{}', encoding='utf-8')
+    (tmp_path / 'a.uasset').write_bytes(b'x' * 100)
+    monkeypatch.setattr(file_tree, 'MAX_FILES', 1)
+    monkeypatch.setattr(adapter_marker, 'MAX_TOTAL_BYTES', 6)
+    assert zen_guard.scan_project_config(tmp_path).ok
+    monkeypatch.setattr(adapter_marker, 'MAX_TOTAL_BYTES', 5)
+    result = zen_guard.scan_project_config(tmp_path)
+    assert (result.kind, result.message) == ('project', 'This project has too much configuration to check.')

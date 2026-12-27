@@ -49,11 +49,12 @@ hit is a content failure (job ERROR) with ``zen_ddc_guard=FAILED``.
 The same scan refuses any ``*.ini``, ``.uproject`` or ``.uplugin`` that
 contains the text ``D3D12 Adapter`` (``adapter_marker``: it could fake the
 adapter log lines the card check reads). On a system that is given the
-project's Windows values it also refuses the other log lines the worker reads,
-and a project with more configuration than one check reads. Windows renders such
-projects, so there every finding of ``adapter_marker`` is this computer's refusal
-(``REFUSED``) and does not end the job for the farm. The Zen/DDC hits, and an ini
-file that is too large or cannot be decoded, are the project's everywhere.
+project's Windows values it also refuses the other log lines the worker reads, and
+its limit for the configuration of one project is lower. Windows renders such
+projects, so there every finding of ``adapter_marker``, and a section name too long
+to check, is this computer's refusal (``REFUSED``) and does not end the job for the
+farm. The Zen/DDC hits, and an ini file that is too large or cannot be decoded, are
+the project's everywhere.
 """
 import re
 from dataclasses import dataclass, field
@@ -63,7 +64,7 @@ from typing import List, Tuple
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor import adapter_marker, ini_text
 from sethlans_worker_agent.unreal_executor.ini_text import decode_ini
-from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, PROJECT, REFUSED
+from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, PROJECT
 
 MAX_INI_BYTES = 16 * 1024 * 1024
 _ARRAY_PREFIXES = '+-.!'
@@ -132,7 +133,7 @@ class ZenGuardResult:
 
 
 def _refused(section: str, key: str, value: str) -> bool:
-    lowered = section.lower()
+    lowered = ini_text.folded(section)
     for kind, name, keys in ZEN_DDC_INI_RULES:
         if kind == 'zen' and (lowered == name or lowered.startswith(name + '.')):
             return True
@@ -157,7 +158,7 @@ def _redirected(line: ini_text.IniLine) -> bool:
     """Whether this line of a ``ConfigRedirects.ini`` gives something the name of a refused entry.
 
     The value that name gets stands in another file, so it is taken as one no rule accepts."""
-    if line.section.lower() == 'sectionnameremap':  # the section gets any of its keys
+    if ini_text.folded(line.section) == 'sectionnameremap':  # the section gets any of its keys
         return any(_refused(line.value, name, '(path=x)') for _kind, _section, names in ZEN_DDC_INI_RULES
                    for name in names or ('',))
     section, other_section, key = line.value.partition(':')
@@ -175,11 +176,14 @@ def _as_unreal_reads_it(text: str, relpath: str) -> List[GuardHit]:
 
 
 def _place(hit: GuardHit) -> Tuple[str, str]:
-    return hit.section.lower(), hit.key.lstrip(_ARRAY_PREFIXES).strip(' \t').lower()
+    return ini_text.folded(hit.section), hit.key.lstrip(_ARRAY_PREFIXES).strip(' \t').lower()
 
 
 def scan_ini_text(text: str, relpath: str) -> List[GuardHit]:
-    """Hits in one decoded ini: those of the plain lines, then what only Unreal's own reading shows."""
+    """Hits in one decoded ini: those of the plain lines, then what only Unreal's own reading shows.
+
+    Raises ``ini_text.SectionTooLong``.
+    """
     hits = _line_hits(text, relpath)
     seen = {_place(hit) for hit in hits}
     return hits + [hit for hit in _as_unreal_reads_it(text, relpath) if _place(hit) not in seen]
@@ -194,7 +198,7 @@ def _line_hits(text: str, relpath: str) -> List[GuardHit]:
         if not line or line[0] in ';#':
             continue
         if line.startswith('[') and line.endswith(']'):
-            section = line[1:-1].strip(' \t')
+            section = ini_text.section_name(line[1:-1].strip(' \t'))
             continue
         if '=' not in line:
             continue
@@ -233,11 +237,20 @@ def scan_project_config(project_dir) -> ZenGuardResult:
         return ZenGuardResult(error=f"Project config could not be read for the Zen/DDC check ({exc}).", kind=MACHINE)
 
 
+def _check_ini(text: str, rel: str) -> Tuple[List[GuardHit], str]:
+    """``(hits, error)`` for one decoded ini file."""
+    try:
+        error = adapter_marker.check_text(text, rel)   # a faked D3D12 adapter line (card selection)
+        return ([], error) if error else (scan_ini_text(text, rel), '')
+    except ini_text.SectionTooLong:
+        return [], f"Project config file {rel} has a section name that is too long to check."
+
+
 def _scan_files(project_dir: Path, listing, files) -> ZenGuardResult:
     hits: List[GuardHit] = []
     error = adapter_marker.too_much(listing.files)
     if error:
-        return ZenGuardResult(error=error, kind=REFUSED)
+        return ZenGuardResult(error=error, kind=adapter_marker.kind())
     for rel in files:
         if listing.files[rel].st_size > MAX_INI_BYTES:
             return ZenGuardResult(error=f"Project config file {rel} is too large to check (Zen/DDC guard).",
@@ -245,10 +258,10 @@ def _scan_files(project_dir: Path, listing, files) -> ZenGuardResult:
         text, error = _read(project_dir.joinpath(*rel.split('/')), rel)
         if error:
             return ZenGuardResult(error=error, kind=PROJECT)
-        error = adapter_marker.check_text(text, rel)   # a faked D3D12 adapter line (card selection)
+        found, error = _check_ini(text, rel)
         if error:
             return ZenGuardResult(error=error, kind=adapter_marker.kind())
-        hits.extend(scan_ini_text(text, rel))
+        hits.extend(found)
     error = adapter_marker.check_json_files(project_dir, listing.files, _read, MAX_INI_BYTES)
     if error:
         return ZenGuardResult(error=error, kind=adapter_marker.kind())

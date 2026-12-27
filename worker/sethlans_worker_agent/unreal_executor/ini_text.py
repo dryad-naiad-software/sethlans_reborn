@@ -17,17 +17,38 @@ One ini file as Unreal reads it (#755).
 * the key is the text before the first ``=``, after an optional ``~`` and one
   command character (``+ - . ! ^ @ *``); a value that starts with a quote is
   a quoted string.
+
+A section name above ``MAX_SECTION`` characters raises ``SectionTooLong``: every
+key of the section carries it, and no real one comes near.
 """
 import re
+from functools import lru_cache
 from typing import Iterator, NamedTuple, Tuple
 
 COMMANDS = '+-.!^@*'
+MAX_SECTION = 4096
 _BREAK = re.compile(r'[\r\n]')
 _NOT_BREAK = re.compile(r'[^\r\n]')
 _OCTAL = re.compile(r'[0-7]{1,3}')
 _HEX = {'x': re.compile(r'[0-9a-fA-F]+'), 'u': re.compile(r'[0-9a-fA-F]{1,4}'), 'U': re.compile(r'[0-9a-fA-F]{1,8}')}
 _MAX_LONG = 2 ** 63 - 1   # a longer number ends up here before 16 bits of it are kept
 _SIMPLE = {'\\': '\\', '"': '"', "'": "'", 'n': '\n', 'r': '\r', 't': '\t'}
+
+
+class SectionTooLong(ValueError):
+    """An ini file with a section name nobody checks."""
+
+
+def section_name(name: str) -> str:
+    if len(name) > MAX_SECTION:
+        raise SectionTooLong
+    return name
+
+
+@lru_cache(maxsize=64)
+def folded(section: str) -> str:
+    """A section name in lower case: one string for all its keys, because every one of them asks."""
+    return section.lower()
 
 
 def decode_ini(data: bytes) -> str:
@@ -130,11 +151,11 @@ def _entry(section: str, line: str) -> IniLine:
 
 
 def parse(text: str) -> Iterator[IniLine]:
-    """Every key line of an ini file, in order."""
+    """Every key line of an ini file, in order; the lines of one section share one ``section`` string."""
     section = None
     for line in _lines(text.partition('\x00')[0]):  # Unreal stops at a NUL
         line = line.rstrip()
         if line.startswith('[') and line.endswith(']'):
-            section = line[1:-1]
+            section = section_name(line[1:-1])
         elif section is not None and '=' in line and not line.startswith(';'):
             yield _entry(section, line)
