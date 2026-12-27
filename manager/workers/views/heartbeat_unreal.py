@@ -24,8 +24,10 @@ from shared.unreal.builds import parse_build
 from shared.unreal.unc import validate_unc_dir
 
 from ..card_keys import is_pci_card_key
+from ..models.workers import reported_unreal_system
 from ..serializers.workers import GPU_MEMORY_SOURCE_CHOICES
 from ..strict_json import _int_in, _is_int
+from .heartbeat_unreal_offers import not_offered, note_ready
 from .heartbeat_validators import _sanitize_cpu_name
 
 logger = logging.getLogger(__name__)
@@ -96,9 +98,16 @@ def _canonical_share(raw):
     return raw if root.canonical == raw else ''
 
 
-def _validate_unreal_capabilities(raw):
-    """Reduce a reported ``unreal_capabilities`` to its FR-RT-7 shape, else ``{}``."""
+def _validate_unreal_capabilities(raw, worker=None):
+    """Reduce a reported ``unreal_capabilities`` to its FR-RT-7 shape, else ``{}``.
+
+    ``system`` is stored as ``''`` when it is missing or unknown; such a worker has no Unreal build
+    (``models.workers.reported_unreal_builds``).
+    """
     if not isinstance(raw, dict) or raw.get('schema') != 1 or not _is_int(raw.get('schema')):
+        return {}
+    offers = not_offered(raw, worker)
+    if offers is None:
         return {}
     installs = raw.get('installs', [])
     if not isinstance(raw.get('enabled'), bool) or not isinstance(installs, list) \
@@ -114,6 +123,7 @@ def _validate_unreal_capabilities(raw):
     caps = {
         'schema': 1,
         'enabled': raw['enabled'],
+        'system': reported_unreal_system(raw),
         'disabled_reason': _sanitize_reason(raw.get('disabled_reason', '')),
         'installs': kept,
     }
@@ -121,6 +131,7 @@ def _validate_unreal_capabilities(raw):
         caps['share'] = _canonical_share(raw['share'])
     if 'share_reachable' in raw:
         caps['share_reachable'] = raw['share_reachable'] if isinstance(raw['share_reachable'], bool) else False
+    caps.update(offers)
     return caps
 
 
@@ -229,11 +240,11 @@ def _validate_boot_id(raw):
 def apply_unreal_registration(worker, data):
     """Set the registration's Unreal fields on ``worker``; return the field names.
 
-    Registration stores ``{}`` for a key that is absent.
+    Registration stores ``{}`` for a key that is absent.  ``worker.last_seen`` is set before.
     """
-    worker.unreal_capabilities = _validate_unreal_capabilities(data.get('unreal_capabilities', {}))
+    worker.unreal_capabilities = _validate_unreal_capabilities(data.get('unreal_capabilities', {}), worker)
     worker.gpu_memory = _validate_gpu_memory(data.get('gpu_memory', {}))
-    return ['unreal_capabilities', 'gpu_memory']
+    return ['unreal_capabilities', 'gpu_memory'] + note_ready(worker, data)
 
 
 def apply_unreal_heartbeat(worker, data):
@@ -244,9 +255,9 @@ def apply_unreal_heartbeat(worker, data):
     """
     fields = []
     if 'unreal_capabilities' in data:
-        worker.unreal_capabilities = _validate_unreal_capabilities(data['unreal_capabilities'])
+        worker.unreal_capabilities = _validate_unreal_capabilities(data['unreal_capabilities'], worker)
         fields.append('unreal_capabilities')
     if 'gpu_memory' in data:
         worker.gpu_memory = _validate_gpu_memory(data['gpu_memory'])
         fields.append('gpu_memory')
-    return fields
+    return fields + note_ready(worker, data)

@@ -103,7 +103,8 @@ def _refusal(chosen, found, remeasure):
 
 def _create(project, job, target, remeasure, worker):
     """The pilots of the pairs that need one (the cap of open pilots applies); 409 when none was created."""
-    pairs = eligible_pairs(target.engine_build, None if worker is None else [worker], within=lock_workers())
+    pairs = eligible_pairs(target.engine_build, None if worker is None else [worker], within=lock_workers(),
+                           asset_id=job.asset_id)
     if worker is not None and not pairs:
         raise RetryRefused(400, {'worker': [NOT_ELIGIBLE]})
     states = pair_states(job.asset, project.unreal_overrides_sha256, target.sha256(), pairs)
@@ -116,7 +117,7 @@ def _create(project, job, target, remeasure, worker):
         # or wait for its vendor's lead; ``remeasure`` always measures (a pilot per named pair).
         key = (project, job.asset, target)
         rows = key_rows(job.asset, project.unreal_overrides_sha256, target.sha256())
-        everyone = eligible_pairs(target.engine_build, within=lock_workers())
+        everyone = eligible_pairs(target.engine_build, within=lock_workers(), asset_id=job.asset_id)
         planned = with_leads(everyone, chosen, rows)
         chosen, derived = tested_pairs(key, rows, everyone, planned)
     records = create_pilots(project, job.asset, target, chosen, reason='retry', frame=job.start_frame,

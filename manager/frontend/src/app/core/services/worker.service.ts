@@ -50,6 +50,8 @@ export interface Worker {
   cpu_name: string;
   gpu_name: string;
   os: string;
+  /** The worker's Unreal report; `null` or absent when it sent none. */
+  unreal_capabilities?: components['schemas']['WorkerUnrealCapabilities'] | null;
   ui_url: string | null;
   last_heartbeat: string;
   has_token: boolean;

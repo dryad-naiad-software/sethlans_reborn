@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import pytest
 
+from workers.models.workers import reported_unreal_builds
 from workers.views import heartbeat_unreal as hu
 
 BUILD = '5.8.4-58902052'
@@ -18,7 +19,7 @@ SHARE = r'\\fileserver.example\share'
 
 def _caps(**extra):
     caps = {
-        'schema': 1, 'enabled': True, 'disabled_reason': 'none',
+        'schema': 1, 'enabled': True, 'system': 'windows', 'disabled_reason': 'none',
         'installs': [{'build': BUILD, 'supported': True, 'source': 'launcher'}],
         'share': SHARE, 'share_reachable': True,
     }
@@ -98,6 +99,33 @@ class TestUnrealCapabilities:
         caps = hu._validate_unreal_capabilities(_caps(evil=1, disabled_reason='<b>'))
         assert 'evil' not in caps
         assert caps['disabled_reason'] == '?b?'
+
+    @pytest.mark.parametrize('sent, stored', [
+        ('windows', 'windows'), ('linux', 'linux'), ('macos', ''), ('', ''), (5, ''), (['linux'], ''), (None, ''),
+    ])
+    def test_a_report_without_a_known_system_offers_no_build(self, sent, stored):
+        """#751, UL-MGR-1: a missing or unknown system is stored empty and the worker then has no Unreal build."""
+        raw = _caps(system=sent)
+        if sent is None:
+            del raw['system']
+        caps = hu._validate_unreal_capabilities(raw)
+        assert caps['system'] == stored
+        assert reported_unreal_builds(caps) == ({BUILD} if stored else set())
+
+    def test_what_the_worker_stopped_offering(self):
+        """#751, UL-MGR-3: kept sorted and only when sent; a bad entry is dropped alone."""
+        key = 'pci:0000:01:00.0'
+        caps = hu._validate_unreal_capabilities(
+            _caps(stopped_cards=[key, 'GPU-0', {}, key], refused_assets=[30, 12, True, -1, '7', 12]))
+        assert (caps['stopped_cards'], caps['refused_assets']) == ([key], [12, 30])
+
+    @pytest.mark.parametrize('extra', [
+        {'refused_assets': list(range(1, 102))}, {'refused_assets': '12'},
+        {'stopped_cards': ['pci:0000:01:00.0'] * 17}, {'stopped_cards': {}},
+    ], ids=['too-many-assets', 'assets-no-list', 'too-many-cards', 'cards-no-list'])
+    def test_a_list_that_cannot_be_used_makes_the_report_empty(self, extra):
+        """#751, UL-MGR-3: a cut list would count the worker for work it does not take."""
+        assert hu._validate_unreal_capabilities(_caps(**extra)) == {}
 
 
 class TestGpuMemory:

@@ -26,6 +26,7 @@ from contextlib import contextmanager
 from django.db import transaction
 
 from ..constants import AssetSourceType, Renderer
+from ..models.workers import reported_unreal_system
 from .base import RendererStrategy
 from .unreal_routing import unreal_claim_rejection, unreal_poll_q, unreal_routing_note
 from .unreal_settings import prepare_unreal_job, validate_unreal_job
@@ -73,6 +74,9 @@ class UnrealStrategy(RendererStrategy):
 
     def claim_rejection(self, worker, job):
         return unreal_claim_rejection(worker, job)
+
+    def note_claim(self, worker, job):
+        job.unreal_system = reported_unreal_system(worker.unreal_capabilities)
 
     def routing_note(self, job, context):
         return unreal_routing_note(job, context)

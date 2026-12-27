@@ -11,17 +11,19 @@ a job (its key usually still has a ``fits`` record on the machine that
 failed), so the heartbeat sweep of an Unreal-enabled worker runs this after
 its stop rows (``machine_sweep.ensure_for_worker``):
 
-1. **Read, no locks:** QUEUED ``render`` and ``audio`` jobs of the builds the
-   sweeping worker reports with at least one failure row, oldest ``queued_at``
-   first, in pages of ``SWEEP_MAX_KEYS`` by ``(queued_at, id)``.
+1. **Read, no locks:** QUEUED ``render``, ``audio`` and ``shots`` jobs of the builds the
+   sweeping worker reports with at least one row that keeps its machine away
+   (``job_failures.KEEPS_AWAY``: every failure, and a refusal of a sound or
+   shots job), oldest ``queued_at`` first, in pages of ``SWEEP_MAX_KEYS`` by ``(queued_at, id)``.
 2. **Confirm, no locks, per page:** ``other_machine_exists_many(available=False)``
    keeps the jobs without a machine, at most ``SWEEP_MAX_KEYS`` in all.  The read
    is not capped before this step: jobs at the head that still have a machine
    never hide later ones that lost theirs.
 3. **Stop, own transaction per project:** ``lock_project``, the jobs locked in
    ascending id and re-checked, ``lock_workers()``, the per-job check again with the
-   pair states read under those locks, then ERROR with the RT-5 text, one
-   ``update()`` per distinct message, and the submission refresh.
+   pair states read under those locks, then ERROR with the RT-5 text (the refusal's
+   reason for a refused sound or shots job), one ``update()`` per distinct message,
+   and the submission refresh; a ``shots`` job's discovery is settled after the commit.
 
 ``available=False`` throughout (RT-6): a machine that is only offline or
 held does not end a retry.
@@ -35,22 +37,34 @@ from django.db.models import Exists, OuterRef, Q
 
 from ..constants import UnrealKind
 from ..models import Job, JobFailure, JobStatus, Project
+from ..models.job_failures import COUNTED_TRY, KEEPS_AWAY
 from .fits_nowhere import write_stops
+from .job_refusal import nobody_message, refusal_reason
 from .job_retry import no_machine_message, other_machine_exists, other_machine_exists_many
 from .machine_sweep import SWEEP_MAX_KEYS
 from .row_locks import lock_own_rows
+from .sequence_discovery import settle_for_job
 from .unreal_pilot import lock_project
 from .worker_locks import lock_workers, workers_locked
 
 logger = logging.getLogger(__name__)
 
-_KINDS = (UnrealKind.RENDER, UnrealKind.AUDIO)
+_KINDS = (UnrealKind.RENDER, UnrealKind.AUDIO, UnrealKind.SHOTS)
 
 
 def _retried():
-    """QUEUED render and audio jobs with a failure row, as a queryset."""
+    """QUEUED render, audio and shots jobs with a row that keeps its machine away, as a queryset."""
     return Job.objects.filter(status=JobStatus.QUEUED, unreal_kind__in=_KINDS).filter(
-        Exists(JobFailure.objects.filter(job=OuterRef('pk'))))
+        Exists(JobFailure.objects.filter(KEEPS_AWAY, job=OuterRef('pk'))))
+
+
+def _message(job):
+    """The ERROR text of a job that lost its last machine: the refusal's, else the last failure's (RT-5)."""
+    reason = None if job.unreal_kind == UnrealKind.RENDER else refusal_reason(job.failures.all())
+    if reason is not None:
+        return nobody_message(reason)
+    history = list(job.failures.filter(COUNTED_TRY).order_by('failed_at', 'pk').values_list('worker_name', 'error'))
+    return no_machine_message([name for name, _error in history], history[-1][1])
 
 
 def _lost(builds):
@@ -93,8 +107,10 @@ def stop_project(project_id, job_ids):
         for job in jobs:
             if other_machine_exists(job, available=False):
                 continue
-            history = list(job.failures.order_by('failed_at', 'pk').values_list('worker_name', 'error'))
-            text = no_machine_message([name for name, _error in history], history[-1][1])
+            text = _message(job)
+            if job.unreal_kind == UnrealKind.SHOTS:
+                # ``write_stops`` sends no post_save: the discovery is settled here, under its own project lock.
+                transaction.on_commit(lambda pk=job.pk: settle_for_job(pk), robust=True)
             by_message[text].append(job.pk)
             if job.sequence_submission_id is not None:
                 submissions.setdefault(job.sequence_submission_id, text)

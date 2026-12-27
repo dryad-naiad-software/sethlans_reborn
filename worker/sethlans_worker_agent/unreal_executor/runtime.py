@@ -49,7 +49,7 @@ from sethlans_worker_agent.cards import unreal_cards
 from sethlans_worker_agent.gpu_memory import reader as gpu_reader
 from sethlans_worker_agent.project_archive import owner_lock
 from sethlans_worker_agent.unreal_executor import (
-    cache_dir, detection, isolation_state, symlink_policy, system_gate, vram, vulkan_refresh, zen_start)
+    cache_dir, detection, isolation_state, not_offered, symlink_policy, system_gate, vram, vulkan_refresh, zen_start)
 from sethlans_worker_agent.unreal_executor.vram_sampler import VramSampler
 from sethlans_worker_agent.utils import helper_process
 
@@ -246,6 +246,7 @@ def reset_for_tests() -> None:
     unreal_cards.reset_for_tests()
     isolation_state.reset_for_tests()
     zen_start.reset_for_tests()
+    not_offered.reset_for_tests()
     owner_lock.release_for_process()
     recovery_gate = sys.modules.get('sethlans_worker_agent.unreal_executor.startup_recovery')  # imports this one
     if recovery_gate is not None:

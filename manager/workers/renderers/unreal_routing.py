@@ -22,13 +22,14 @@ from shared.unreal.builds import is_supported
 from shared.unreal.unc import shares_match
 
 from ..constants import Renderer, UnrealKind
-from ..models import JobStatus
+from ..models import FailureKind, JobStatus
 from ..models.accounts import AccountApproval
 from ..models.workers import reported_unreal_builds, reports_share_reachable
 from ..services.sethlans_share import configured_share
-from .unreal_machine import machine_poll_q
+from .unreal_machine import machine_poll_q, refused_assets
 from .unreal_measured import measured_claim_rejection
 from .unreal_sequence import CANCELED_VERSION_MESSAGE, skips_measured_gate, version_canceled
+from .unreal_shot_system import split_shot_rejection
 
 MAX_POLL_BUILDS = 10
 SHARE_UNSET_MESSAGE = "The Sethlans share is not configured."
@@ -85,7 +86,8 @@ def unreal_poll_q(params, worker):
     follow ``unreal_machine.machine_poll_q`` (FR-MT-T-1): a worker gets
     render and audio jobs only of keys it has a ``fits`` result for, and
     only its own pilots; a worker without a live card reading gets only
-    ``shots`` jobs.
+    ``shots`` jobs.  Nothing of an asset the worker refuses until its
+    restart is offered.
     """
     builds = parse_poll_builds(params)
     share = configured_share()
@@ -98,7 +100,9 @@ def unreal_poll_q(params, worker):
         builds &= reported_unreal_builds(caps)
         if not builds:
             return _no_jobs()
-    return Q(renderer=Renderer.UNREAL, engine_build__in=sorted(builds)) & machine_poll_q(worker) & owner_may_send_q()
+    offered = Q(renderer=Renderer.UNREAL, engine_build__in=sorted(builds)) & machine_poll_q(worker) & owner_may_send_q()
+    refused = () if worker is None else refused_assets(worker)
+    return offered & ~Q(asset_id__in=refused) if refused else offered
 
 
 def unreal_claim_rejection(worker, job):
@@ -117,7 +121,8 @@ def unreal_claim_rejection(worker, job):
         return CANCELED_VERSION_MESSAGE
     if skips_measured_gate(job):
         return None
-    return measured_claim_rejection(worker, job)
+    # Last: it takes the version's lock (Job, Worker, SequenceSubmission) for a piece of a split shot.
+    return measured_claim_rejection(worker, job) or split_shot_rejection(worker, job)
 
 
 def is_worker_request(request):
@@ -160,12 +165,38 @@ def unreal_routing_note(job, context):
 
 
 def _memory_note(job, cache):
-    """The key part: none for ``shots`` and pilots (no memory need); the machines' states otherwise.
+    """The key part: none for pilots, for ``shots`` (no memory need) only that every machine refuses the project.
+
+    Otherwise the machines' states.
 
     An audio job reads its submission's piece key.  No farm-wide
     memory estimate: whether a render fits is each machine's own result.
     """
-    if job.unreal_kind == UnrealKind.PILOT or skips_measured_gate(job):
+    if job.unreal_kind == UnrealKind.PILOT:
         return None
+    if job.unreal_kind != UnrealKind.RENDER:
+        rows = list(job.failures.all())
+        if any(row.kind == FailureKind.REFUSED for row in rows):
+            return _refused_note(job, cache, rows)
+    if skips_measured_gate(job):
+        return cache.ungated_note(job.engine_build, job.asset_id)
+    return cache.memory_note(_note_key(job), job.engine_build, job.asset.project_id)
+
+
+def _note_key(job):
     from ..serializers.machine_results import key_target
-    return cache.memory_note((job.asset_id, key_target(job)), job.engine_build, job.asset.project_id)
+    return job.asset_id, key_target(job)
+
+
+def _refused_note(job, cache, rows):
+    """The note of a sound or shots job a machine refused: the reason, unless another online machine can take it.
+
+    Names no machine: persons read it.
+    """
+    from ..services.job_refusal import refusal_reason, refused_message
+    without = frozenset(row.worker_id for row in rows)
+    if skips_measured_gate(job):
+        waits_for = cache.ungated_note(job.engine_build, job.asset_id, without)
+    else:
+        waits_for = cache.memory_note(_note_key(job), job.engine_build, job.asset.project_id, without=without)
+    return None if waits_for is None else f"{refused_message(refusal_reason(rows))} {waits_for}"

@@ -202,6 +202,20 @@ describe('WorkerListComponent', () => {
     expect(b.querySelector('.set-up-note')).toBeNull();
   });
 
+  it('shows the system an Unreal worker renders on, nothing when not said (#751)', () => {
+    const el = emit([
+      makeWorker({ id: 1, unreal_capabilities: { enabled: true, system: 'windows' } }),
+      makeWorker({ id: 2, unreal_capabilities: { enabled: true, system: 'linux' } }),
+      makeWorker({ id: 3, unreal_capabilities: { enabled: true, system: '' } }),
+      makeWorker({ id: 4, unreal_capabilities: { enabled: true } }),
+      makeWorker({ id: 5, unreal_capabilities: null }),
+      makeWorker({ id: 6 }),
+      makeWorker({ id: 7, unreal_capabilities: { enabled: false, system: 'windows' } }),
+    ]);
+    const texts = workerRows(el).map(r => r.querySelector('.unreal-system')?.textContent!.trim() ?? '');
+    expect(texts).toEqual(['Unreal: Windows', 'Unreal: Linux', '', '', '', '', '']);
+  });
+
   it('WM-ID-5: reload() loads the list once and replaces the rows', () => {
     emit([makeWorker({ id: 1, verify_code: 'OLDCODE1' })]);
     service.list.and.returnValue(of([makeWorker({ id: 1, verify_code: 'NEWCODE2' })]));

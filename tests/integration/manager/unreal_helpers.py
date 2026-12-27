@@ -25,10 +25,10 @@ def set_share(value):
     ManagerSettings.objects.filter(pk=1).update(sethlans_share=value)
 
 
-def caps(*, enabled=True, builds=(BUILD,), share=SHARE, reachable=True, supported=True):
+def caps(*, enabled=True, builds=(BUILD,), share=SHARE, reachable=True, supported=True, system='windows'):
     """An ``unreal_capabilities`` dict as the heartbeat validator stores it."""
     return {
-        'schema': 1, 'enabled': enabled, 'disabled_reason': '',
+        'schema': 1, 'enabled': enabled, 'system': system, 'disabled_reason': '',
         'installs': [{'build': b, 'supported': supported, 'source': 'launcher'} for b in builds],
         'share': share, 'share_reachable': reachable,
     }

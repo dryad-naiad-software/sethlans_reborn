@@ -21,7 +21,7 @@ SHARE = r'\\fileserver.example\share\unreal'
 
 def _caps(**extra):
     caps = {
-        'schema': 1, 'enabled': True, 'disabled_reason': '',
+        'schema': 1, 'enabled': True, 'system': 'windows', 'disabled_reason': '',
         'installs': [
             {'build': BUILD, 'supported': True, 'source': 'launcher'},
             {'build': '5.7.4-51494982', 'supported': False, 'source': 'launcher'},

@@ -26,7 +26,8 @@ A project's own ini can still forge whole lines (quoted ini values unescape
 ``\\n``). So ``report`` (Unreal job thread) blames the project first: the
 ``adapter_mismatch`` alert names it (C5: a failed write is logged), the
 project is refused on this worker until restart (``refused_projects``: the reserver
-declines its jobs, ``job_run`` refuses one before any launch), and Unreal is
+declines its jobs, ``job_run`` refuses one before any launch, the next heartbeat
+names the asset: ``not_offered``), and Unreal is
 disabled until restart only when a second, different project also
 mismatches: a real index fault shows on every project.
 """

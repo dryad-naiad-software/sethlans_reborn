@@ -39,7 +39,9 @@ online pairs): null when one fits; ``WAITING_NOTE`` while any is testing,
 not tried or ``retest_due`` (``<n>`` = distinct machines); the failed note
 when the rest include a failed pair; ``TOO_BIG_NOTE`` when every pair does
 not fit (the fits-nowhere stop then ends the jobs once nothing of the key
-renders); ``NO_MACHINE_NOTE`` when no online worker is eligible.
+renders); ``REFUSED_PROJECT_NOTE`` when only workers that refuse the project
+until their restart are left; ``NO_MACHINE_NOTE`` when no online worker is
+eligible.
 
 **Cost (NF-3):** one cache per response (:func:`machine_cache`): the share
 (one query) and the active workers (one query) on first use, and the
@@ -61,6 +63,7 @@ from ..models import JobStatus, UnrealMeasurement, Worker
 from ..models.workers import reported_unreal_builds, reports_share_reachable
 from ..renderers.unreal_machine import (
     FAILED, FITS, NOT_TRIED, PIECE_TARGET, RETEST_DUE, TESTING, pair_card_total, pair_state_case,
+    refuses_asset, serves_build,
 )
 from ..renderers.unreal_measured import TOO_BIG_NOTE, failed_note, record_reason
 from ..worker_states import eligible_q
@@ -74,6 +77,8 @@ CONTEXT_KEY = '_unreal_machine_cache'
 WAITING_NOTE = "Waiting for memory tests on {n} machine(s)."
 NO_MACHINE_NOTE = ("No online worker with Unreal Engine build {build} has a ticked graphics card "
                    "with a live memory reading.")
+NO_OTHER_MACHINE_NOTE = "No other computer that can do it is online."
+REFUSED_PROJECT_NOTE = "Every online machine that could take it refuses this project until its worker is restarted."
 _KEYED = (UnrealKind.RENDER, UnrealKind.AUDIO)
 _WAITING = (TESTING, NOT_TRIED, RETEST_DUE)
 _WORKER_FIELDS = ('pk', 'name', 'hostname', 'last_seen', 'unreal_capabilities', 'gpu_memory', 'card_status')
@@ -82,7 +87,7 @@ _RECORD_FIELDS = (
     'sequence', 'preset', 'gpu_name', 'gpu_total_mb', 'peak_mb', 'job_peak_max_mb', 'lower_bound_mb',
     'driver_version', 'verdict_source', 'ram', 'verdict', 'stale_reason', 'shared_peak_mb',
     'reference__worker_id', 'reference__worker_hostname', 'streaming_forced', 'streaming_reserve_mb',
-    'texture_streaming',
+    'texture_streaming', 'worker__unreal_capabilities',
 )
 
 
@@ -154,14 +159,15 @@ class MachineCache:
                 reachable |= builds
         return online, reachable
 
-    def pairs(self, build, online=True):
-        """The eligible pairs of online (or offline) active workers for ``build``, by worker pk then kind."""
+    def pairs(self, build, asset_id, online=True):
+        """The eligible pairs of online (or offline) active workers for ``build`` and the asset, by worker pk then kind."""
         if not self.share:
             return []
-        if (build, online) not in self._pairs:
+        wanted = build, asset_id, online
+        if wanted not in self._pairs:
             workers = [worker for worker in self.workers.values() if self.is_online(worker) == online]
-            self._pairs[build, online] = pairs_of(workers, build, self.share)
-        return self._pairs[build, online]
+            self._pairs[wanted] = pairs_of(workers, build, self.share, asset_id)
+        return self._pairs[wanted]
 
     def expect(self, keys):
         """Name keys the response will read, so the first read loads them all in one query."""
@@ -230,12 +236,12 @@ class MachineCache:
             'reference_name': None, 'waiting_for': waiting, 'ram': None,
         }
 
-    def _waits(self, build, records):
+    def _waits(self, key, build, records):
         """``{(worker pk, kind): lead worker name}`` of the online pairs held by the plan's wait (UP-11).
 
         The wait's time cap is not read here: the sweep ends it on the next heartbeat.
         """
-        pairs = self.pairs(build)
+        pairs = self.pairs(build, key[0])
         by_pair = {(record['worker_id'], record['card_kind']): record for record in records}
         refs, lead_of = references(records), leads(pairs)
         found = {}
@@ -250,16 +256,32 @@ class MachineCache:
         records = self.records(key)
         rows = [self._record_row(record) for record in records]
         seen = {(record['worker_id'], record['card_kind']) for record in records}
-        waits = self._waits(build, records)
+        waits = self._waits(key, build, records)
         for online in (True, False):
             rows += [self._untried_row(worker, kind, online, waits.get((worker.pk, kind)) if online else None)
-                     for worker, kind in self.pairs(build, online) if (worker.pk, kind) not in seen]
+                     for worker, kind in self.pairs(build, key[0], online) if (worker.pk, kind) not in seen]
         return sorted(rows, key=lambda row: (row['name'].lower(), row['card_kind'], row['worker'] or 0))
 
-    def memory_note(self, key, build, project_id):
-        """FR-MT-U-2: the routing note's memory part for ``key``, or ``None`` when an online pair fits."""
-        pairs = self.pairs(build)
+    def _online_servers(self, build):
+        return [worker for worker in self.workers.values()
+                if self.is_online(worker) and serves_build(worker, build, self.share)]
+
+    def ungated_note(self, build, asset_id, without=frozenset()):
+        """What a ``shots`` job waits for, or ``None`` when an online worker outside ``without`` (pks) may take it."""
+        servers = [worker for worker in self._online_servers(build) if worker.pk not in without]
+        if any(not refuses_asset(worker, asset_id) for worker in servers):
+            return None
+        return REFUSED_PROJECT_NOTE if servers else NO_OTHER_MACHINE_NOTE
+
+    def memory_note(self, key, build, project_id, without=frozenset()):
+        """FR-MT-U-2: the routing note's memory part for ``key``, or ``None`` when an online pair fits.
+
+        ``without``: the pks of workers the job never goes to again.
+        """
+        pairs = [pair for pair in self.pairs(build, key[0]) if pair[0].pk not in without]
         if not pairs:
+            if any(refuses_asset(worker, key[0]) for worker in self._online_servers(build)):
+                return REFUSED_PROJECT_NOTE
             return NO_MACHINE_NOTE.format(build=build)
         by_pair = {(record['worker_id'], record['card_kind']): record for record in self.records(key)}
         found = [(worker, by_pair.get((worker.pk, kind))) for worker, kind in pairs]

@@ -19,6 +19,7 @@ from rest_framework.response import Response
 from ..constants import UnrealKind
 from ..constants_worker import WorkerApproval
 from ..models import Job, JobFailure, JobStatus, Worker
+from ..models.job_failures import KEEPS_AWAY
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..services.row_locks import lock_own_rows
 from ..services.worker_job_writes import JobWriteConflict
@@ -54,7 +55,7 @@ def _claim_outcome(job, worker):
     if job.target_worker_id is None and job.unreal_kind == UnrealKind.PILOT:
         return NO_MACHINE_MESSAGE
     # RT-4: read under the job lock, so a retry being written cannot be claimed past.
-    if JobFailure.objects.filter(job=job, worker=worker).exists():
+    if JobFailure.objects.filter(KEEPS_AWAY, job=job, worker=worker).exists():
         return FAILED_HERE_MESSAGE
     try:
         strategy = get_strategy(job.renderer)
@@ -170,6 +171,7 @@ class JobWorkerActionsMixin:
                     job.assigned_worker = worker
                     job.claim_generation += 1  # #224: a new claim, a new number
                     job.started_at = timezone.now()
+                    get_strategy(job.renderer).note_claim(worker, job)
                     job.save()
                 elif outcome is not _RECLAIM:
                     return Response(

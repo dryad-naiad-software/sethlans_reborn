@@ -21,6 +21,8 @@ import sys
 import threading
 from typing import Optional, Tuple
 
+from sethlans_worker_agent import unreal_system
+
 logger = logging.getLogger(__name__)
 
 _failures_logged = set()
@@ -42,6 +44,7 @@ def _fallback_snapshot(exc: BaseException) -> dict:
     return {
         "schema": 1,
         "enabled": False,
+        "system": unreal_system.current(),
         "disabled_reason": f"Unreal support failed to load: {type(exc).__name__}",
         "installs": [],
         "share": "",

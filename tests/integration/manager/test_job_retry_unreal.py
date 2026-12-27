@@ -20,6 +20,7 @@ from workers.services.worker_locks import lock_workers
 from .fits_nowhere_helpers import dnf_record
 from .job_retry_helpers import error_of, fail_on, state
 from .machine_test_helpers import render_job
+from .unreal_helpers import gpu_memory as stored_gpu_memory
 from .unreal_helpers import unreal_asset
 from .unreal_pilot_helpers import claim, fits_record, ready_worker, settings
 
@@ -115,6 +116,17 @@ class TestSweep:
         assert state(job)[0] == 'QUEUED'
         Worker.objects.filter(pk=b.pk).update(hold=None, last_seen=timezone.now())
         assert claim(b_client, job, b).status_code == 200
+
+    @pytest.mark.parametrize('gpu_memory, ends', [
+        (stored_gpu_memory(32607, source='override'), 'ERROR'), ({}, 'QUEUED'),
+    ], ids=['size-set-by-hand', 'no-reading-just-now'])
+    def test_a_machine_without_a_card_reading(self, farm, gpu_memory, ends):
+        """#751: a missing reading comes back; a card size set by hand never becomes one, so nothing waits for it."""
+        _asset, (a, _), (b, _b_client) = farm
+        job, _record = self._retried(farm)
+        Worker.objects.filter(pk=b.pk).update(gpu_memory=gpu_memory)
+        ensure_for_worker(a.pk)
+        assert state(job)[0] == ends
 
     def test_a_pair_that_recovers_before_the_locked_recheck_keeps_the_job(self, farm, monkeypatch):
         """RT-6 step 3: an admin retry between the read and the locked re-check leaves it QUEUED."""

@@ -10,7 +10,7 @@ payload wiring (FR-WD-8) and is tested there.
 """
 import pytest
 
-from sethlans_worker_agent import job_processor, system_monitor, unreal_bridge
+from sethlans_worker_agent import job_processor, system_monitor, unreal_bridge, unreal_system
 from sethlans_worker_agent.job_lifecycle import process_claimed_job
 
 from ..executors._fakes import blender_job, fail_imports, install_capacity, key
@@ -30,7 +30,8 @@ class TestDefaults:
         assert unreal_bridge.gpu_memory_payload() is None
         snap = unreal_bridge.snapshot()
         assert snap == {
-            'schema': 1, 'enabled': False, 'disabled_reason': 'Unreal is switched off in the worker settings',
+            'schema': 1, 'enabled': False, 'system': unreal_system.current(),
+            'disabled_reason': 'Unreal is switched off in the worker settings',
             'installs': [], 'share': '', 'share_reachable': False,
         }
 

@@ -19,6 +19,7 @@ from django.db.models import Case, IntegerField, Q, Value, When
 
 from ..constants import UnrealKind
 from ..models import Job, JobStatus, Project
+from ..renderers.unreal_machine import refuses_asset
 from .machine_tests import eligible_pairs, would_write
 from .unreal_target import Target
 
@@ -61,8 +62,9 @@ def writing_rows(worker_pk, rows, limit):
             projects[row['project']] = Project.objects.filter(pk=row['project']).first()
         project = projects[row['project']]
         if job.engine_build not in pairs:
-            pairs[job.engine_build] = eligible_pairs(job.engine_build)
-        if project is not None and would_write(project, job.asset, Target.of(job), worker_pk, pairs[job.engine_build]):
+            pairs[job.engine_build] = eligible_pairs(job.engine_build, asset_id=None)
+        offered = [pair for pair in pairs[job.engine_build] if not refuses_asset(pair[0], job.asset_id)]
+        if project is not None and would_write(project, job.asset, Target.of(job), worker_pk, offered):
             kept.append({**row, 'job': job})
             writing += 1
     return kept

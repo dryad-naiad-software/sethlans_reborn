@@ -149,6 +149,7 @@ def test_another_adapter_stops_the_launch_alerts_and_refuses_the_project(tmp_pat
     assert alerts == [('adapter_mismatch', 'pci:0000:01:00.0', 'NVIDIA GeForce RTX 5090',
                        f'Unreal chose adapter 0 instead of 1; project {h.sha[:12]}+none')]
     assert disabled == [] and refused_projects.count(refused_projects.ADAPTER) == 1
+    assert refused_projects.asset_ids() == (12,)  # the next heartbeat names it (#751)
     logs = {p.name for p in next(h.cache.layout.j.iterdir()).joinpath('logs').iterdir()}
     assert ('render.1.log' in logs) is (phase == 'render')
     assert time.monotonic() - started < 40 and _no_fake_ue_left(h)

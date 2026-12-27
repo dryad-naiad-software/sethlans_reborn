@@ -8,7 +8,8 @@ from .accounts import Account, AccountApproval
 from .projects import Project, Asset
 from .workers import Worker
 from .notifications import Notification
-from .jobs import JobStatus, TiledJobStatus, TiledJob, Job
+from .tiled_jobs import TiledJobStatus, TiledJob
+from .jobs import JobStatus, Job
 from .job_failures import FailureKind, JobFailure
 from .device_benchmarks import BenchmarkStatus, DeviceBenchmark
 from .animations import AnimationFrameStatus, Animation, AnimationFrame

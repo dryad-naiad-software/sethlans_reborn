@@ -9,7 +9,8 @@ database access.
 * Runs: maximal lists of parts where each starts at the previous one's end.
 * Pieces, per run, ``T = max(1, round(piece_seconds * num / den))`` frames:
   a part longer than ``T + T // 2`` splits into ``ceil(n / T)`` sub-parts
-  differing by at most one frame; other parts are grouped greedily.
+  differing by at most one frame, each marked with its shot (``split_shot``:
+  they are rendered on one operating system); other parts are grouped greedily.
 * Lead-in: every piece gets ``min(L, start - covered_start)``
   frames, where ``covered_start`` is the first frame of the gap-free
   stretch of **all** discovered shots holding the start.  So a piece right
@@ -56,6 +57,7 @@ class Piece:
     end: int
     parts: tuple
     lead: int = 0
+    split_shot: int = None  # the shot's index when the shot is cut into several pieces
 
     def piece_shots(self):
         """``[[index, start, end], ...]`` of the parts, clipped to the piece (end exclusive)."""
@@ -171,7 +173,7 @@ def _run_pieces(run, target, limit, pieces):
             _close(group, pieces)
             group, frames = [], 0
             for start, end in even_split(part.start, part.end, math.ceil(n / target)):
-                pieces.append(Piece(start, end, (part,)))
+                pieces.append(Piece(start, end, (part,), split_shot=part.index))
         elif not group or (frames < target and frames + n <= limit):
             group.append(part)
             frames += n
