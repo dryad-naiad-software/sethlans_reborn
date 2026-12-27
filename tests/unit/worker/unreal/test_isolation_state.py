@@ -7,12 +7,12 @@ import logging
 import pytest
 
 from sethlans_worker_agent import config_unreal
-from sethlans_worker_agent.unreal_executor import capabilities, isolation_state, user_state
+from sethlans_worker_agent.unreal_executor import capabilities, isolation_state, system_table, user_state
 from tests._unreal_worker_state import enable_unreal, reachable, unreal_runtime_reset  # noqa: F401
 
 FAIL = user_state.KnownFolderResult(
     ok=False, folder='Documents', path=r'C:\Users\x\OneDrive\Documents',
-    reason=user_state.REDIRECTED_REASON.format(folder='Documents', path=r'C:\Users\x\OneDrive\Documents'))
+    reason=system_table.WINDOWS.redirected_reason.format(folder='Documents', path=r'C:\Users\x\OneDrive\Documents'))
 
 
 class Clock:

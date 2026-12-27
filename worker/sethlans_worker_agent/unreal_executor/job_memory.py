@@ -13,8 +13,9 @@ FR-PC-ATT-2), from the launches' ``RunOutcome.ram`` (``runner_ram.PhaseRam``) an
   warm-up launch's Job Object members, ``RunOutcome.shader_workers``; UE starts them only when shader
   jobs are queued, so a new project version on a warm slot is warm, whatever its marker says), and
   the last render launch's ``vram_job_peak_mb`` and ``vram_job_other_cards_mb`` (``''`` when
-  unknown), and ``vram_job_peak_phase``: ``warmup`` or ``render``, the launch that gave the memory
-  report's ``job_peak_mb`` (``job_peak``; ``''`` without one).
+  unknown; the second also alone, when another card's use could not be read), and
+  ``vram_job_peak_phase``: ``warmup`` or ``render``, the launch that gave the memory report's
+  ``job_peak_mb`` (``job_peak``; ``''`` without one).
 * **Pilot body**: ``ram`` = ``{"prep": {"ws_mb", "commit_mb"}, "warmup": {..., "cold"} | None,
   "render": {...}}``, ``None`` when any figure of a phase that ran is unknown or prep or render did
   not run; ``ram_process_commit_peak_mb`` = the largest ``PeakProcessMemoryUsed`` over the launches,
@@ -68,7 +69,8 @@ def summary_values(runs: Sequence) -> Dict[str, object]:
     trace = _last_render_trace(runs)
     known = trace is not None and not trace.job_unknown
     values['vram_job_peak_mb'] = _value(trace.job_peak_mb if known else None)
-    values['vram_job_other_cards_mb'] = _value(trace.job_other_cards_mb if known else None)
+    others_known = known and not trace.job_others_unknown
+    values['vram_job_other_cards_mb'] = _value(trace.job_other_cards_mb if others_known else None)
     values['vram_job_peak_phase'] = job_peak(runs)[1]  # the launch the memory report's job_peak_mb came from
     return values
 

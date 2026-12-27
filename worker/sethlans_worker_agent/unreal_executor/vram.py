@@ -17,14 +17,20 @@ gate decided on. The sampler thread lives in ``vram_sampler``.
   the Unreal cards in use (FR-GU-2): a card is kept when its ``card_key``
   address equals one of theirs (``identity.key_address`` integers); a card
   without a key is dropped; kept cards keep their ``index``; no card left
-  gives ``None``. Only the sampler calls this, and the sampler runs only
-  while Unreal is enabled, so with Unreal off no reader exists (NF-6).
+  gives ``None``. Where the reading asked per process (Linux),
+  ``measures_process`` and ``measures_shared`` then count the kept cards only,
+  and the whole reading goes to ``cards.unreal_memory`` first (UL-CARD-8).
+  Only the sampler calls this, and the sampler runs only while Unreal is
+  enabled, so with Unreal off no reader exists (NF-6).
 
-The set of Unreal cards comes from ``cards.unreal_cards.current(cached_only=
-True)``, read after the reader returned (never under its lock): the cached
-card probe only, never a probe or a wait on ``_probe_lock``; no cached
-probe is "cannot decide". A decided set is reused
-for at most ``CARD_SET_MAX_AGE_S`` and only while
+The set of Unreal cards comes from ``cards.unreal_cards.current_usable(
+cached_only=True)``: a card whose memory per process cannot be read stays in
+the readings, so a job already running on it is measured to its end. It is
+only not offered: claims and launches take ``unreal_cards.evaluate``, and the
+heartbeat's payload is made from ``without_unread(reading, keep)``. The set is read
+after the reader returned (never under its lock): the cached card probe only,
+never a probe or a wait on ``_probe_lock``; no cached probe is "cannot
+decide". A decided set is reused for at most ``CARD_SET_MAX_AGE_S`` and only while
 ``capacity.rebuild.generation()`` is unchanged. "Cannot decide" (``None``)
 or a failure (logged once) keeps the last decided set and is never cached;
 before any decision the reading is ``None``. ``_set_lock`` is a leaf lock,
@@ -53,7 +59,7 @@ import os
 import threading
 import time
 from dataclasses import replace
-from typing import Callable, NamedTuple, Optional
+from typing import Callable, Iterable, NamedTuple, Optional
 
 import psutil
 
@@ -100,7 +106,7 @@ def _read_live(pids: Callable[[], frozenset]) -> Optional[GpuMemoryReading]:
 def _current_cards():
     """The sampler thread never probes or waits for a probe (it would stall the 2 s fresh gate)."""
     from sethlans_worker_agent.cards import unreal_cards
-    return unreal_cards.current(cached_only=True)
+    return unreal_cards.current_usable(cached_only=True)
 
 
 def _generation() -> int:
@@ -181,7 +187,26 @@ def cut_to_cards(reading: Optional[GpuMemoryReading], addresses: Optional[frozen
     if reading is None or addresses is None:
         return None
     gpus = tuple(gpu for gpu in reading.gpus if key_address(gpu.card_key) in addresses)
-    return replace(reading, gpus=gpus) if gpus else None
+    if not gpus:
+        return None
+    if reading.asked is None:
+        return replace(reading, gpus=gpus)
+    outside = reading.per_pid_shared or {}
+    return replace(reading, gpus=gpus, measures_process=all(gpu.sethlans_used_mb is not None for gpu in gpus),
+                   measures_shared=all(gpu.card_key in outside for gpu in gpus))
+
+
+def without_unread(reading: Optional[GpuMemoryReading], keep: Iterable[str] = ()) -> Optional[GpuMemoryReading]:
+    """The reading's cards that may be offered for Unreal now (UL-CARD-8); ``None`` when none is left.
+
+    ``keep``: card keys that are never left out (the cards running jobs hold), compared by address.
+    """
+    from sethlans_worker_agent.cards import unreal_memory
+    if reading is None or reading.asked is None:
+        return reading
+    kept = {key_address(key) for key in keep} - {None}  # an unreadable key matches nothing
+    addresses = {key_address(gpu.card_key) for gpu in reading.gpus if not unreal_memory.cannot_be_read(gpu.card_key)}
+    return cut_to_cards(reading, frozenset(addresses | kept))
 
 
 def only_card(reading: Optional[GpuMemoryReading], key: Optional[str]) -> Optional[GpuMemoryReading]:
@@ -191,6 +216,11 @@ def only_card(reading: Optional[GpuMemoryReading], key: Optional[str]) -> Option
         return None
     gpus = tuple(gpu for gpu in reading.gpus if key_address(gpu.card_key) == address)
     return replace(reading, gpus=gpus) if gpus else None
+
+
+def _note_unread_cards(reading: GpuMemoryReading) -> None:
+    from sethlans_worker_agent.cards import unreal_memory
+    unreal_memory.note(reading)
 
 
 def take_reading(override_mb: int, clock: Callable[[], float] = time.monotonic,
@@ -208,7 +238,9 @@ def take_reading(override_mb: int, clock: Callable[[], float] = time.monotonic,
         reading = (read or _read_live)(pids)
         if reading is None:
             return None
-        cut = cut_to_cards(replace(reading, taken_at=taken_at), (cards or unreal_card_set)())
+        reading = replace(reading, taken_at=taken_at)
+        _note_unread_cards(reading)
+        cut = cut_to_cards(reading, (cards or unreal_card_set)())
         return with_screens(cut, screen_marks(), card_kinds())
     except Exception:  # noqa: BLE001 - any failure means "no reading"
         logger.exception("GPU memory reading failed.")

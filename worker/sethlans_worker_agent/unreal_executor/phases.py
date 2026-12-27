@@ -111,7 +111,7 @@ class PhaseRunner:
     zen_scan: Optional[Callable] = None     # zen_guard.scan_project_config, re-run before every launch
     add_alert: Optional[Callable] = None    # store.add_alert (adapter_log's default when None)
     project: str = ''                       # archive sha256 (set by job_run): an adapter mismatch refuses it
-    asset_id: int = 0                       # the project's asset on the manager (set by job_run), 0 when not sent
+    asset_id: Optional[int] = None          # its asset (set by job_run), kept with that refusal
     card_key: Optional[str] = None          # the gated card (set by job_run): traces of a launch without a choice
     ram_target: Optional[object] = None     # runner_ram.RamTarget of the claim (set by job_run, FR-PC-RAM-2)
     startup_done: Optional[Callable[[], None]] = None  # a render's first output file ends the start-up (FR-PC-SU-1)

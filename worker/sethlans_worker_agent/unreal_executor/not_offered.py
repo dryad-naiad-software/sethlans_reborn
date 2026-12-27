@@ -6,14 +6,14 @@ What this worker stopped offering for Unreal until it restarts (#751).
 
 ``capabilities.snapshot`` puts it in the next heartbeat, so the manager does
 not wait for work this worker will never take.  Whatever stops a card notes it
-here (:func:`stop_card`); the refused projects are read from the record of the
-card mismatches (:func:`refused_assets`).  Kept in memory only: a restart
+here (:func:`stop_card`); the refused projects are read from ``refused_projects``
+(:func:`refused_assets`).  Kept in memory only: a restart
 starts with nothing.  ``_lock`` is a leaf.
 """
 import threading
 from typing import Set, Tuple
 
-from sethlans_worker_agent.unreal_executor import adapter_log
+from sethlans_worker_agent.unreal_executor import refused_projects
 from shared.unreal.worker_report import MAX_REFUSED_ASSETS
 
 TOO_MANY_REASON = "This worker refuses too many Unreal projects; restart it to try them again"
@@ -30,7 +30,7 @@ def stop_card(card_key: str) -> None:
 
 def refused_assets() -> Tuple[int, ...]:
     """The manager's ids of the assets whose jobs this worker refuses until it restarts, sorted."""
-    return adapter_log.asset_ids()
+    return refused_projects.asset_ids()
 
 
 def add_to(report: dict) -> dict:

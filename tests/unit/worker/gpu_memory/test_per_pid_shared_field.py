@@ -3,8 +3,9 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 ``GpuMemoryReading.per_pid_shared`` (per machine memory test FR-MT-S-1) outside the Windows ``pdh`` backend:
-the field's default, hash and ``dataclasses.replace``; ``None`` from the Linux, ``nvidia-smi`` and override
-readings; kept through the reader and the Unreal reading cuts. Fakes only; runs on every OS.
+the field's default, hash and ``dataclasses.replace``; ``None`` from ``nvidia-smi``, the override and an AMD
+card under Linux without a process folder (with one: ``test_linux_per_process.py``); kept through the reader and
+the Unreal reading cuts. Fakes only; runs on every OS.
 """
 import dataclasses
 
@@ -13,7 +14,7 @@ import pytest
 from sethlans_worker_agent.gpu_memory import nvidia_smi
 from sethlans_worker_agent.gpu_memory.types import GpuMemoryReading, make_gpu
 from sethlans_worker_agent.unreal_executor import vram
-from tests.unit.worker.gpu_memory._linux_fakes import AMD, NVIDIA, PIDS_FLAG, QUERY_GPU_FLAG, amd_files, make_host
+from tests.unit.worker.gpu_memory._linux_fakes import AMD, amd_files, make_host
 from tests.unit.worker.gpu_memory._nvidia_fixtures import BUS_A, BUS_B, BUSY
 from tests.unit.worker.gpu_memory._reader_fakes import PIDS, FakeBackend, make_reader, only
 
@@ -69,23 +70,12 @@ def host(mocker, monkeypatch):
 
 class TestOtherBackends:
 
-    def test_linux_amd_reading_has_no_shared_map(self, host):
+    def test_linux_amd_reading_without_a_process_folder_has_no_shared_map(self, host):
         host.card('0000:03:00.0', AMD, 'Test Card A', amd_files(24560, 1000))
         backend = host.backend()
         assert backend.open() is True
         reading = backend.sample(frozenset({4242}))
         assert reading.source == 'amdgpu-sysfs' and reading.per_pid_shared is None
-
-    def test_linux_nvidia_reading_has_no_shared_map(self, host):
-        host.card('0000:02:00.0', NVIDIA)
-        host.card('0000:01:00.0', NVIDIA)
-        host.outputs = {QUERY_GPU_FLAG: ("0, 00000000:02:00.0, 16303, 200, Test Card B\n"
-                                         "1, 00000000:01:00.0, 16303, 1500, Test Card A\n"), PIDS_FLAG: BUSY}
-        backend = host.backend()
-        assert backend.open() is True
-        reading = backend.sample(frozenset({4100, 4300}))
-        assert reading.source == 'nvidia-smi' and reading.measures_process is True
-        assert reading.per_pid_shared is None
 
     def test_nvidia_smi_reading_with_a_per_pid_map_has_no_shared_map(self, monkeypatch):
         monkeypatch.setattr(nvidia_smi, '_is_windows', lambda: False)

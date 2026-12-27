@@ -22,6 +22,7 @@ from sethlans_worker_agent import config_unreal, unreal_share
 from sethlans_worker_agent.cards import unreal_cards
 from sethlans_worker_agent.unreal_executor import cache_dir, detection, runtime, startup_recovery
 from sethlans_worker_agent.unreal_executor.vram import GpuMem, GpuMemoryReading
+from tests._unreal_system import WINDOWS, pin_system
 
 BUILD_58 = '5.8.4-58902052'
 BUILD_57 = '5.7.4-51494982'
@@ -78,7 +79,7 @@ def enable_unreal(monkeypatch, installs=(install(),), share='', share_state=None
     monkeypatch.setattr(config_unreal, 'ENABLED', True)
     monkeypatch.setattr(unreal_cards, 'disabled_reason', lambda: card_reason)
     monkeypatch.setattr(config_unreal, 'SHARE', share)
-    monkeypatch.setattr(runtime, '_is_windows', lambda: True)
+    pin_system(monkeypatch, WINDOWS)
     monkeypatch.setattr(runtime.symlink_policy, 'remote_symlink_evaluation_enabled', lambda: symlink_eval)
 
     def prepare(raw, env=None):

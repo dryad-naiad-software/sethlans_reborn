@@ -36,11 +36,10 @@ re-exports it.
 import re
 from typing import Optional, Sequence
 
-from sethlans_worker_agent.unreal_executor import farm_defaults
+from sethlans_worker_agent.unreal_executor import farm_defaults, system_table
 
 HEADLESS = farm_defaults.HEADLESS_FLAGS[0]
 ADAPTER_PHASES = ('warmup', 'render')
-DX12 = '-dx12'
 ADAPTER_PREFIX = '-graphicsadapter'
 MAX_ADAPTER = 63
 _ADAPTER = re.compile(r'-graphicsadapter=(0|[1-9][0-9]?)', re.ASCII)
@@ -60,10 +59,14 @@ def positions(args: Sequence[str], predicate) -> list:
 
 
 def adapter_flags(index) -> list:
-    """``-dx12 -graphicsadapter=<N>`` for a warm-up or render; ``N`` is a worker-made integer 0-63."""
+    """The system's card switches (Windows: ``-dx12``) and ``-graphicsadapter=<N>`` for a warm-up or render.
+
+    ``N`` is a worker-made integer 0-63.
+    """
     if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index <= MAX_ADAPTER:
-        raise CommandError(f"a warm-up or render launch needs the chosen card's DXGI index 0-{MAX_ADAPTER}")
-    return [DX12, f'{ADAPTER_PREFIX}={index}']
+        raise CommandError(f"a warm-up or render launch needs the chosen card's number 0-{MAX_ADAPTER} "
+                           "(on Windows its DXGI index)")
+    return [*system_table.current().card_flags, f'{ADAPTER_PREFIX}={index}']
 
 
 def _check_headless(args: Sequence[str], phase: str, first_zen: int) -> None:
@@ -105,18 +108,35 @@ def _check_crash_reports(args: Sequence[str], first_zen: int) -> None:
         raise CommandError(f"every launch must carry {UNATTENDED} exactly once")
 
 
-def _check_adapter(args: Sequence[str], phase: str, first_zen: int) -> None:
-    dx12 = positions(args, lambda t: t.lower() == DX12)
+def _check_system(args: Sequence[str], phase: Optional[str], first_zen: int) -> None:
+    """#749: the running system's switches exactly once each, before the Zen tokens; none of another system's."""
+    record = system_table.current()
+    foreign = system_table.foreign_flags(record)
+    wrong = positions(args, lambda t: t.lower() in foreign)
+    if wrong:
+        raise CommandError(f"a launch on {record.label} must not carry {args[wrong[0]]}")
+    for flag in record.start_flags:
+        _check_once(args, flag, "every", first_zen)
+    if phase is None:
+        return
     adapter = positions(args, lambda t: t.lower().startswith(ADAPTER_PREFIX))
     if phase not in ADAPTER_PHASES:
-        if dx12 or adapter:
-            raise CommandError(f"a {phase} launch must not carry {DX12} or {ADAPTER_PREFIX}")
+        card = {flag.lower() for flag in record.card_flags}
+        if adapter or positions(args, lambda t: t.lower() in card):
+            raise CommandError(f"a {phase} launch must not carry {', '.join(record.card_flags)} or {ADAPTER_PREFIX}")
         return
+    for flag in record.card_flags:
+        _check_once(args, flag, f"a {phase}", first_zen)
     match = _ADAPTER.fullmatch(args[adapter[0]]) if len(adapter) == 1 else None
-    if (len(dx12) != 1 or args[dx12[0]] != DX12 or match is None or int(match.group(1)) > MAX_ADAPTER
-            or not max(dx12[0], adapter[0]) < first_zen):
-        raise CommandError(f"a {phase} launch must carry {DX12} and {ADAPTER_PREFIX}=N (N 0-{MAX_ADAPTER}) "
-                           "exactly once each, before the Zen tokens")
+    if match is None or int(match.group(1)) > MAX_ADAPTER or not adapter[0] < first_zen:
+        raise CommandError(f"a {phase} launch must carry {ADAPTER_PREFIX}=N (N 0-{MAX_ADAPTER}) exactly once, "
+                           "before the Zen tokens")
+
+
+def _check_once(args: Sequence[str], flag: str, whose: str, first_zen: int) -> None:
+    found = positions(args, lambda t: t.lower() == flag.lower())
+    if len(found) != 1 or args[found[0]] != flag or not found[0] < first_zen:
+        raise CommandError(f"{whose} launch must carry {flag} exactly once, before the Zen tokens")
 
 
 def _check_steering(args: Sequence[str]) -> None:
@@ -144,12 +164,12 @@ def check_audio_flags(args: Sequence[str], audio: bool, first_zen: int) -> None:
 
 
 def check_phase_flags(args: Sequence[str], phase: Optional[str], first_zen: int) -> None:
-    """The network, plugin and crash report switches and the adapter-steering rule always; with ``phase`` also
-    the headless and adapter rules."""
+    """The network, plugin and crash report switches, the system's own switches and the adapter-steering rule
+    always; with ``phase`` also the headless and card rules."""
     _check_network(args, first_zen)
     _check_plugins(args, first_zen)
     _check_crash_reports(args, first_zen)
     _check_steering(args)
+    _check_system(args, phase, first_zen)
     if phase is not None:
         _check_headless(args, phase, first_zen)
-        _check_adapter(args, phase, first_zen)

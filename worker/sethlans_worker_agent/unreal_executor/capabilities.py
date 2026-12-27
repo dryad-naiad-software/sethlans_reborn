@@ -21,7 +21,7 @@ read, so they are never torn. Share reachability does not affect
 """
 from typing import List, Optional
 
-from sethlans_worker_agent import config_unreal, unreal_share, unreal_system
+from sethlans_worker_agent import config_unreal, unreal_bridge, unreal_share, unreal_system
 from sethlans_worker_agent.unreal_executor import not_offered, runtime, startup_recovery, vram
 
 SCHEMA = 1
@@ -123,7 +123,14 @@ def gpu_memory_payload() -> Optional[dict]:
 
     None while Unreal is disabled by config (NF-6), when the sampler is
     not running (Unreal disabled at startup), or when there is no
-    reading yet or the last sample failed.
+    reading yet or the last sample failed. A card whose memory use per
+    process cannot be read is left out, None when no other is left
+    (UL-CARD-8: the manager must not plan work for it). The card of a
+    running claim stays in until its job is delivered: the manager takes a
+    memory test's result only for a card it has in this report.
+
+    None does not clear the reading the manager has stored; planning stops
+    there because ``snapshot`` then reports Unreal as off.
     """
     if not config_unreal.ENABLED:
         return None
@@ -131,4 +138,5 @@ def gpu_memory_payload() -> Optional[dict]:
     sampler = runtime.sampler()
     if sampler is None:
         return None
-    return vram.to_payload(sampler.latest())
+    held = [key for _job_id, key in unreal_bridge.unreal_cards_in_use()]
+    return vram.to_payload(vram.without_unread(sampler.latest(), keep=held))

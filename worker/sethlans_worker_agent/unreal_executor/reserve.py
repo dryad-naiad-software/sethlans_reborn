@@ -16,7 +16,7 @@ not claimed):
    (``startup_watch``); under ``together`` nothing is checked;
 1. Unreal is enabled and the startup recovery succeeded;
 2. ``job_params.validate_job_data`` (before any share access); a project
-   refused after an adapter mismatch (``adapter_log.refused``) is declined;
+   this worker refuses until restart (``refused_projects``) is declined;
 3. a free Unreal slot (``slot.SlotPool``, the lowest free slot, non-blocking;
    render per card FR-PC-SLOT-1), which replaced the per-worker token;
 4. a supported install of the job's ``engine_build``; then the Unreal
@@ -77,8 +77,8 @@ from sethlans_worker_agent.cards.identity import key_address
 from sethlans_worker_agent.executors.base import ProbePending
 from sethlans_worker_agent.unreal_executor import job_params as jp
 from sethlans_worker_agent.unreal_executor import (
-    adapter_log, disk_ledger, ram_ledger, reserve_card, reserve_claim, reserve_local, reserve_share, startup_watch,
-    vram_gate_check)
+    disk_ledger, ram_ledger, refused_projects, reserve_card, reserve_claim, reserve_local, reserve_share,
+    startup_watch, vram_gate_check)
 from sethlans_worker_agent.unreal_executor.reservation import UnrealReservation
 from sethlans_worker_agent.unreal_executor.slot import SlotPool
 
@@ -160,9 +160,9 @@ class Reserver:
         except jp.JobDataError as exc:
             self._skip(job_data.get('id'), "invalid job data (%s).", exc)
             return None
-        if adapter_log.refuses(params):
-            self._skip(params.job_id, "its project reported another graphics card on this worker (refused until "
-                                      "restart).")
+        refusal = refused_projects.refusal(params)
+        if refusal:
+            self._skip(params.job_id, refusal)
             return None
         return params
 

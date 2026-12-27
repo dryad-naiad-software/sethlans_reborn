@@ -22,27 +22,32 @@ marketplace entries share the engine's ``InstallLocation`` and carry
 unrelated versions). Launcher installs outside Program Files are
 untrusted unless listed in ``ENGINE_PATHS``.
 
-Only Windows is implemented (phase 1); elsewhere ``detect_engines()``
-returns ``[]`` and logs once.
+That is Windows. On a POSIX worker (``system_table``: ``posix_rights``) the
+only source is ``ENGINE_PATHS``, split at the system's separator, and
+``posix_engine`` decides. A refused folder is logged at WARNING once and
+returned as an unsupported install without a root and a build, so the reason
+can be shown (``no_engine_reason``). On a system without a record
+``detect_engines()`` returns ``[]`` and logs once.
 """
 import json
 import logging
 import os
-import platform
 import re
 import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable, List, Optional, Protocol, Tuple
+from typing import Callable, Iterable, List, Optional, Protocol, Tuple
 
+from sethlans_worker_agent.unreal_executor import posix_engine, posix_facts, system_table
 from shared.unreal.builds import is_supported, parse_build
 
 logger = logging.getLogger(__name__)
 
-PLATFORM_LAYOUT = {'Windows': 'Engine/Binaries/Win64/UnrealEditor-Cmd.exe'}
 BUILD_VERSION_RELPATH = 'Engine/Build/Build.version'
 LAUNCHER_DAT_RELPATH = ('Epic', 'UnrealEngineLauncher', 'LauncherInstalled.dat')
+NO_INSTALL_REASON = "no supported Unreal Engine install found"
+NO_ENGINE_PATH_REASON = "no Unreal Engine folder is set; enter it as engine_paths in the worker's unreal settings"
 UNTRUSTED_LOCATION_REASON = "install outside Program Files; add it to SETHLANS_UNREAL_ENGINE_PATHS to trust it"
 _LOCAL_DRIVE = re.compile(r'^[A-Za-z]:\\', re.ASCII)
 MAX_LAUNCHER_DAT_BYTES = 1024 * 1024
@@ -56,8 +61,8 @@ _log_lock = threading.Lock()  # leaf lock
 
 @dataclass(frozen=True)
 class EngineInstall:
-    root: Path
-    editor_cmd: Path
+    root: Optional[Path]        # None: a refused folder
+    editor_cmd: Optional[Path]
     build: Optional[str]
     supported: bool
     reason: str
@@ -95,9 +100,9 @@ def _reject(candidate: str, source: str, why: str) -> None:
         logger.debug("Ignoring Unreal candidate %r (%s): %s.", candidate, source, why)
         return
     with _log_lock:
-        if candidate in _config_rejections_logged:
+        if (candidate, why) in _config_rejections_logged:
             return
-        _config_rejections_logged.add(candidate)
+        _config_rejections_logged.add((candidate, why))
     logger.warning("Ignoring SETHLANS_UNREAL_ENGINE_PATHS entry %r: %s.", candidate, why)
 
 
@@ -136,14 +141,15 @@ class WindowsLauncherLocator:
 
 
 class ConfiguredPathLocator:
-    """``SETHLANS_UNREAL_ENGINE_PATHS`` (``os.pathsep``-separated)."""
+    """``SETHLANS_UNREAL_ENGINE_PATHS``, split at the system's separator."""
     source = 'config'
 
     def __init__(self, raw: str):
         self.raw = raw or ''
 
     def candidates(self) -> List[str]:
-        return [part.strip() for part in self.raw.split(os.pathsep) if part.strip()]
+        separator = system_table.current().engine_path_separator
+        return [part.strip() for part in self.raw.split(separator) if part.strip()]
 
 
 def _program_files_roots() -> List[str]:
@@ -159,10 +165,10 @@ def _is_under(path: str, roots: Iterable[str]) -> bool:
     return any(path == root or path.startswith(root.rstrip('\\/') + os.sep) for root in roots)
 
 
-def read_build_version(path: Path) -> Tuple[Optional[str], str]:
+def read_build_version(path: Path, opener: Callable = open) -> Tuple[Optional[str], str]:
     """``(build, reason)`` from ``Build.version``; reason is '' when usable."""
     try:
-        with open(path, encoding='utf-8-sig') as handle:
+        with opener(path, encoding='utf-8-sig') as handle:
             data = json.load(handle)
     except (OSError, ValueError) as exc:
         return None, f"Build.version unreadable ({type(exc).__name__})"
@@ -192,7 +198,7 @@ def _support(build: Optional[str], reason: str, trusted: bool) -> Tuple[bool, st
     return True, ''
 
 
-def _examine(candidate: str, source: str, binary: str, pf_roots: List[str]) -> Optional[EngineInstall]:
+def _examine(candidate: str, source: str, record: system_table.SystemRecord, pf_roots: List[str]) -> Optional[EngineInstall]:
     """Turn one candidate into an install, or None if it is not an engine."""
     lexical = candidate.replace('/', '\\')
     if not is_local_drive_path(lexical):
@@ -206,7 +212,7 @@ def _examine(candidate: str, source: str, binary: str, pf_roots: List[str]) -> O
         _reject(candidate, source, "resolves off the fixed local disks")
         return None
     root = Path(resolved)
-    editor_cmd = root / binary
+    editor_cmd = root.joinpath(*record.editor)
     build_file = root / BUILD_VERSION_RELPATH
     if not (build_file.is_file() and editor_cmd.is_file()):
         _reject(candidate, source, "no Engine/Build/Build.version or editor binary")
@@ -223,23 +229,56 @@ def _log_unsupported_os_once(system: str) -> None:
         if system in _unsupported_os_logged:
             return
         _unsupported_os_logged.add(system)
-    logger.info("Unreal detection not implemented on %s (phase 4)", system)
+    logger.info("Unreal Engine is not looked for on %s: rendering with it is not available there", system)
 
 
-def detect_engines(locators: Optional[List[EngineLocator]] = None,
-                   system: Optional[str] = None,
-                   engine_paths: str = '') -> List[EngineInstall]:
+def _examine_posix(candidate: str, record: system_table.SystemRecord) -> EngineInstall:
+    """One configured folder on a POSIX worker; a refused one keeps its reason."""
+    root, reason = posix_engine.examine(candidate, record)
+    if reason:
+        _reject(candidate, 'config', reason)
+        return EngineInstall(root=None, editor_cmd=None, build=None, supported=False, reason=reason, source='config')
+    path = Path(root)
+    build, reason = read_build_version(path / BUILD_VERSION_RELPATH, opener=posix_facts.current.open)
+    supported, reason = _support(build, reason, trusted=True)
+    return EngineInstall(root=path, editor_cmd=path.joinpath(*record.editor), build=build, supported=supported,
+                         reason=reason, source='config')
+
+
+def _detect_posix(record: system_table.SystemRecord, engine_paths: str) -> List[EngineInstall]:
+    """The configured engines, one per real folder, then what was refused."""
+    found, refused = {}, []
+    for candidate in ConfiguredPathLocator(engine_paths).candidates():
+        install = _examine_posix(candidate, record)
+        if install.root is None:
+            refused.append(install)
+        else:
+            found.setdefault(str(install.root), install)
+    return [found[key] for key in sorted(found)] + refused
+
+
+def no_engine_reason(installs: Iterable[EngineInstall]) -> str:
+    """Why there is no engine to render with, for a worker whose engines all failed or are not set."""
+    record = system_table.find()
+    if record is None or record.launcher_engines:
+        return NO_INSTALL_REASON
+    reasons = [install.reason for install in installs if install.reason]
+    return f"no usable Unreal Engine: {reasons[0]}" if reasons else NO_ENGINE_PATH_REASON
+
+
+def detect_engines(locators: Optional[List[EngineLocator]] = None, engine_paths: str = '') -> List[EngineInstall]:
     """Detected installs, deduped by resolved path and sorted by path.
 
     Configured paths are examined first, so a root listed both in
     ``ENGINE_PATHS`` and by the launcher is reported as ``config``
     (trusted by the admin).
     """
-    system = system or platform.system()
-    binary = PLATFORM_LAYOUT.get(system)
-    if binary is None:
-        _log_unsupported_os_once(system)
+    record = system_table.find()
+    if record is None:
+        _log_unsupported_os_once(system_table.label())
         return []
+    if record.posix_rights:
+        return _detect_posix(record, engine_paths)
     if locators is None:
         locators = [ConfiguredPathLocator(engine_paths), WindowsLauncherLocator()]
     pf_roots = _program_files_roots()
@@ -247,7 +286,7 @@ def detect_engines(locators: Optional[List[EngineLocator]] = None,
     for locator in locators:
         for candidate in locator.candidates():
             try:
-                install = _examine(candidate, locator.source, binary, pf_roots)
+                install = _examine(candidate, locator.source, record, pf_roots)
             except (OSError, ValueError) as exc:
                 logger.debug("Ignoring Unreal candidate %r: %s", candidate, exc)
                 continue

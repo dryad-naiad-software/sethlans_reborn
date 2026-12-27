@@ -8,7 +8,9 @@ render counts from its first output file on (``output_watch``), and the runner h
 pids to the trace on every tick.
 """
 import os
+from dataclasses import replace
 
+from sethlans_worker_agent.gpu_memory.types import Asked
 from sethlans_worker_agent.unreal_executor.output_watch import FirstOutput
 from sethlans_worker_agent.unreal_executor.runner_types import VramTrace
 from sethlans_worker_agent.unreal_executor.vram import GpuMem, GpuMemoryReading
@@ -63,6 +65,17 @@ class TestTrace:
         trace = VramTrace()
         trace.add(reading(1.0, {OTHER: {ROOT_PID: 40}}), OWN, window=True)
         assert trace.job_unknown and trace.job_peak_mb is None and trace.max_job == {}
+
+    def test_another_card_that_could_not_be_read_is_unknown_not_0(self):
+        """#752: only where the source asked per process; the job's own card stays known."""
+        asked = Asked((MINE, OTHER), OWN)
+        trace = VramTrace()
+        trace.add(replace(reading(1.0, {MINE: {ROOT_PID: 6000}}), asked=asked), OWN, window=False)
+        trace.add(replace(reading(2.0, {MINE: {ROOT_PID: 7000}, OTHER: {}}), asked=asked), OWN, window=True)
+        assert (trace.job_other_cards_mb, trace.job_others_unknown) == (0, False)
+        trace.add(replace(reading(3.0, {MINE: {ROOT_PID: 7100}}), asked=asked), OWN, window=True)
+        trace.add(replace(reading(4.0, {MINE: {ROOT_PID: 7000}, OTHER: {}}), asked=asked), OWN, window=True)
+        assert (trace.job_peak_mb, trace.job_unknown, trace.job_others_unknown) == (7100, False, True)
 
     def test_an_unattributed_sample_before_the_window_does_not_count(self):
         trace = VramTrace()

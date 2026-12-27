@@ -90,3 +90,13 @@ def test_status_says_whether_the_gpus_are_known(monkeypatch, mocker, cached, kno
     hardware = status.get_status_snapshot()['hardware']
 
     assert (hardware['gpus'], hardware['gpus_known']) == ([], known)
+
+
+def test_status_carries_the_note_about_the_unreal_share(monkeypatch, mocker):
+    """#750 (UL-SH-4): the page says why the project share cannot be used; a failing note is an empty one."""
+    monkeypatch.setattr(hardware_detection, '_gpu_details_cache', [])
+    mocker.patch.object(hardware_detection.tool_manager_instance, 'usable_blenders', return_value=[])
+    note = mocker.patch('sethlans_worker_agent.unreal_share.page_note', return_value='Mount it.')
+    assert status.get_status_snapshot()['unreal_share_note'] == 'Mount it.'
+    note.side_effect = RuntimeError
+    assert status.get_status_snapshot()['unreal_share_note'] == ''

@@ -9,7 +9,7 @@ import sys
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import user_state
+from sethlans_worker_agent.unreal_executor import system_table, user_state
 
 PROFILE = r'D:\uecache\ueprofile'
 GOOD = {'local_appdata': r'D:\uecache\ueprofile\Profile\AppData\Local',
@@ -42,7 +42,7 @@ def test_isolation_env_values():
 def test_check_isolated_env_refuses_missing_or_foreign_values():
     env = dict(user_state.isolation_env(PROFILE), PATH='x')
     user_state.check_isolated_env(env, PROFILE)
-    for name in user_state.ISOLATION_VARS:
+    for name in user_state.isolation_env(PROFILE):
         broken = dict(env)
         del broken[name]
         with pytest.raises(user_state.IsolationError):
@@ -56,7 +56,7 @@ def test_ensure_profile_creates_the_five_folders_and_recreates_a_missing_one(tmp
     assert user_state.missing_folders(profile)
     created = user_state.ensure_profile(profile)
     assert created == len(user_state.profile_paths(profile))
-    for parts in user_state.PROFILE_FOLDERS:
+    for parts in system_table.WINDOWS.profile_folders:
         assert profile.joinpath(*parts).is_dir()
     assert user_state.missing_folders(profile) == ()
     os.rmdir(profile / 'Profile' / 'AppData' / 'LocalLow')

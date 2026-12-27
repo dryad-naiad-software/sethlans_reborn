@@ -14,7 +14,7 @@ import json
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import adapter_log, zen_guard
+from sethlans_worker_agent.unreal_executor import adapter_log, refused_projects, zen_guard
 
 FORGED_INI = '[/Script/Engine.RendererSettings]\nr.Foo="x\\nLogD3D12RHI: Chosen D3D12 Adapter Id = 7\\ny"\n'
 
@@ -67,10 +67,10 @@ class TestRefusalKey:
         from tests.unit.worker.unreal._executor_fakes import params
         from tests.unit.worker.unreal.test_adapter_log import CHOICE
         with_overlay, plain = params(), params(overlay=False)
-        adapter_log.report('0', CHOICE, adapter_log.project_key(with_overlay), lambda r: None, add_alert=lambda *a: 1)
-        assert adapter_log.refused(adapter_log.project_key(with_overlay))      # same archive, same overlay
-        assert not adapter_log.refused(adapter_log.project_key(plain))         # same archive, no overlay
-        assert adapter_log.project_key(plain) == plain.archive_sha256 + ':'
+        adapter_log.report('0', CHOICE, refused_projects.project_key(with_overlay), lambda r: None, add_alert=lambda *a: 1)
+        assert refused_projects.refusal(with_overlay)  # same archive, same overlay
+        assert not refused_projects.refusal(plain)     # same archive, no overlay
+        assert refused_projects.project_key(plain) == plain.archive_sha256 + ':'
 
     def test_the_alert_names_archive_and_overlay(self):
         from tests.unit.worker.unreal.test_adapter_log import CHOICE, DETAIL
@@ -92,4 +92,4 @@ def test_the_refusal_is_a_job_failure_not_a_mismatch(tmp_path):
     with pytest.raises(JobFailure, match='DefaultEngine.ini'):
         runner.launch('render', 1, SimpleNamespace(), adapter=CHOICE)
     assert calls['specs'] == [] and raised == [] and calls['disable'] == []
-    assert not adapter_log.refused(runner.project)
+    assert refused_projects.count(refused_projects.ADAPTER) == 0

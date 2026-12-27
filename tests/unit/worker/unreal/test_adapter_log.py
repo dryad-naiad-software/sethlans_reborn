@@ -19,7 +19,7 @@ from types import SimpleNamespace
 import pytest
 
 from sethlans_worker_agent.config_store.io import ConfigLockTimeoutError
-from sethlans_worker_agent.unreal_executor import adapter_log, phases
+from sethlans_worker_agent.unreal_executor import adapter_log, phases, refused_projects
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
 from sethlans_worker_agent.unreal_executor.outcomes import LocalConflict, SurvivorsLeft
 from sethlans_worker_agent.unreal_executor.prelaunch import PreLaunch
@@ -160,6 +160,12 @@ class TestSeen:
         assert adapter_log.seen(result, None) is None
 
 
+def _refused(project):
+    archive, _sep, overlay = project.partition(':')
+    return bool(refused_projects.refusal(SimpleNamespace(
+        archive_path='a.zip', archive_sha256=archive, overlay_path='o', overlay_sha256=overlay, asset_id=None)))
+
+
 def _runner(run_outcome, add_alert, project=PROJECT_A):
     calls = {'disable': [], 'specs': []}
     config = phases.PhaseConfig(cache_dir='D:\\c', zen_port=8668, worker_sid=None, merged_names=['r.X'],
@@ -207,7 +213,7 @@ class TestAfterTheRun:
         assert info.value.reason == 'local_conflict'
         assert info.value.message == f'{DETAIL}; the job goes back to the queue.'
         assert raised == [('adapter_mismatch', CHOICE.key, CHOICE.name, f'{DETAIL}; project {'a' * 12}+none')]
-        assert calls['disable'] == [] and adapter_log.refused(PROJECT_A) and not adapter_log.refused(PROJECT_B)
+        assert calls['disable'] == [] and _refused(PROJECT_A) and not _refused(PROJECT_B)
 
     def test_the_same_project_again_never_disables(self):
         for _ in range(3):
@@ -232,7 +238,7 @@ class TestAfterTheRun:
         runner, calls = _runner(result, add_alert)
         with pytest.raises(LocalConflict, match='Unreal chose adapter unknown instead of 1'):
             runner.launch('warmup', 1, SimpleNamespace(), adapter=CHOICE)
-        assert raised[0][3].startswith('Unreal chose adapter unknown instead of 1') and adapter_log.refused(PROJECT_A)
+        assert raised[0][3].startswith('Unreal chose adapter unknown instead of 1') and _refused(PROJECT_A)
 
     @pytest.mark.parametrize('reason, found', [('exited', False), ('shutdown', True), ('timeout', True)])
     def test_no_alert_without_lines_or_after_the_workers_own_stop(self, reason, found):
@@ -242,14 +248,14 @@ class TestAfterTheRun:
             runner.launch('render', 1, SimpleNamespace(), adapter=CHOICE)
         except Exception as exc:  # noqa: BLE001 - shutdown/timeout end as they always did
             assert not isinstance(exc, LocalConflict)
-        assert raised == [] and calls['disable'] == [] and not adapter_log.refused(PROJECT_A)
+        assert raised == [] and calls['disable'] == [] and not _refused(PROJECT_A)
 
     def test_survivors_still_alert_then_fail_as_survivors(self):
         raised, add_alert = _alerts()
         runner, calls = _runner(dataclasses.replace(MISMATCH, survivors=((5, 'x'),)), add_alert)
         with pytest.raises(SurvivorsLeft):
             runner.launch('render', 1, SimpleNamespace(), adapter=CHOICE)
-        assert len(raised) == 1 and adapter_log.refused(PROJECT_A)
+        assert len(raised) == 1 and _refused(PROJECT_A)
 
     def test_the_prep_has_no_adapter_check(self):
         raised, add_alert = _alerts()
@@ -271,19 +277,19 @@ class TestRefusedProject:
     def test_the_reserver_declines_it_and_holds_nothing(self):
         from tests.unit.worker.unreal._executor_fakes import job, params
         from tests.unit.worker.unreal.test_reserve import make, token_free
-        adapter_log.report('0', CHOICE, adapter_log.project_key(params()), lambda reason: None, add_alert=lambda *a: True)
+        adapter_log.report('0', CHOICE, refused_projects.project_key(params()), lambda reason: None, add_alert=lambda *a: True)
         reserver, reach = make()
         offered = job()
         offered['asset']['id'] = 12
         assert reserver.try_reserve(offered) is None and token_free(reserver) and reach.calls == []
-        assert adapter_log.asset_ids() == (12,)  # the next heartbeat names it (#751)
+        assert refused_projects.asset_ids() == (12,)  # the next heartbeat names it (#751)
         adapter_log.reset_for_tests()
         assert reserver.try_reserve(job()) is not None   # declined only because of the refusal
 
     def test_the_job_run_refuses_it_before_any_launch(self, tmp_path, monkeypatch):
         from tests.unit.worker.unreal._job_run_world import World
         w = World(tmp_path, monkeypatch)
-        adapter_log.report('0', CHOICE, adapter_log.project_key(w.params), lambda reason: None, add_alert=lambda *a: True)
+        adapter_log.report('0', CHOICE, refused_projects.project_key(w.params), lambda reason: None, add_alert=lambda *a: True)
         w.flow_action = lambda job: pytest.fail('launched')
         result = w.run()
         assert result.released and ('release', 'local_conflict') in w.calls and 'finish' not in w.names()

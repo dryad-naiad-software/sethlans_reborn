@@ -16,7 +16,9 @@ this module never raises at import (Dom B-3).
 
 NF-6: ``SHARE`` is read only when ``ENABLED`` is true. Here it is only
 the raw string; ``unreal_share`` validates and canonicalizes it at
-startup. ``CACHE_DIR`` is likewise only a path string here (no
+startup. ``SHARE_FOLDER`` (also read only then) is the local folder that
+stands for the share on a system without UNC paths; ``share_folder`` checks
+it at each use, and Windows ignores it. ``CACHE_DIR`` is likewise only a path string here (no
 filesystem call); ``unreal_executor.cache_dir`` checks it (FR-WC-3).
 """
 import logging
@@ -175,6 +177,7 @@ def load(get_value: Optional[Getter] = None) -> Dict[str, Any]:
         'ENABLED': enabled,
         # NF-6: the share is not even read while Unreal is disabled.
         'SHARE': _as_str(get_value, 'SHARE', '').strip() if enabled else '',
+        'SHARE_FOLDER': _as_str(get_value, 'SHARE_FOLDER', '').strip() if enabled else '',
         'ENGINE_PATHS': _as_str(get_value, 'ENGINE_PATHS', ''),
         'CACHE_DIR': _as_str(get_value, 'CACHE_DIR', '') or default_cache_dir(),
         'WORKCOPY_MODE': _as_str(get_value, 'WORKCOPY_MODE', 'hardlink').strip().lower(),
@@ -191,6 +194,7 @@ _values = load()
 
 ENABLED: bool = _values['ENABLED']
 SHARE: str = _values['SHARE']
+SHARE_FOLDER: str = _values['SHARE_FOLDER']
 ENGINE_PATHS: str = _values['ENGINE_PATHS']
 CACHE_DIR: str = _values['CACHE_DIR']
 WORKCOPY_MODE: str = _values['WORKCOPY_MODE']

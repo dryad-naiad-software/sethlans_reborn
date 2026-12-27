@@ -35,12 +35,35 @@ def all_nodes(graph, cls):
     return out
 
 
+def output_chains(graph):
+    """The nodes of each output's own chain, in the graph's output order (#758). ``get_nodes_for_branch`` goes on into
+    the outputs after it when a chain ends without a connection to the graph's Inputs node (``MovieGraphConfig.cpp:1542``),
+    so its list is cut where the first node of a later output begins. An output that begins with the same node as an earlier
+    one is listed from that one on, so "later" counts from there. Nodes that several outputs share stay in the chain of
+    each: Unreal renders every output by itself."""
+    listed = [list(graph.get_nodes_for_branch(unreal.MovieGraphNode, branch, False)) for branch in graph.get_branch_names()]
+    firsts, chains = [nodes[0] for nodes in listed if nodes], []
+    for nodes in listed:
+        later = firsts[firsts.index(nodes[0]) + 1:] if nodes else []
+        end = next((at for at, node in enumerate(nodes) if at and node in later), len(nodes))
+        chains.append(nodes[:end])
+    return chains
+
+
 def graph_layers(graph):
+    """How many layers the graph renders, over all its outputs.
+
+    Known limits (#758), where Unreal renders more than this count says. (a) A later output starts at a node that also
+    stands in the middle of an earlier output's chain: the lists of nodes look the same as for an earlier chain with an
+    open end, so the earlier chain is cut there. (b) Unreal merges the nodes on Globals into every other output
+    (``MovieGraphConfig.cpp:2298``); a layer or renderer there is counted for Globals only. The job then fails after the
+    render: Unreal adds the layer, output or renderer name to the files, and the farm accepts exact names only (a single
+    frame that one output alone writes is accepted, and right)."""
     layers = 0
-    for branch in graph.get_branch_names():
-        rl = [n for n in graph.get_nodes_for_branch(unreal.MovieGraphRenderLayerNode, branch, False) if not n.is_disabled()]
-        passes = [n for n in graph.get_nodes_for_branch(unreal.MovieGraphRenderPassNode, branch, False)
-                  if not n.is_disabled()]
+    for chain in output_chains(graph):
+        enabled = [n for n in chain if not n.is_disabled()]
+        rl = [n for n in enabled if isinstance(n, unreal.MovieGraphRenderLayerNode)]
+        passes = [n for n in enabled if isinstance(n, unreal.MovieGraphRenderPassNode)]
         if rl:
             layers += len(rl) * max(1, len(passes))  # each enabled layer writes one file per pass
     return layers

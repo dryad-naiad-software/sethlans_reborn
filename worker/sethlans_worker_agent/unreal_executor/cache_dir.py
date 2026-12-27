@@ -4,7 +4,8 @@
 """
 ``CACHE_DIR`` validity and owner-only ACL (Unreal foundation FR-WC-3, FR-WC-4).
 
-Validity (a violation disables Unreal with the reason; never a crash):
+Validity on Windows (a violation disables Unreal with the reason; never a crash; a POSIX worker has the rules
+of ``posix_cache`` instead, chosen by ``system_table``):
 
 * the absolute path matches ``^[A-Za-z]:\\\\[A-Za-z0-9_.\\-\\\\]*\\Z``, is at
   most 120 characters and is not a drive root: no whitespace, ``"``, ``,``
@@ -60,12 +61,11 @@ from typing import Mapping, Optional, Tuple
 from sethlans_worker_agent.project_archive.cache_root import (  # noqa: F401 - re-exported (SC-WK-10)
     ACL_MARKER, ACL_REASON, CacheDirError, PreparedCacheDir, mark_content_trusted,
 )
-from sethlans_worker_agent.unreal_executor import detection
+from sethlans_worker_agent.unreal_executor import detection, posix_cache, system_table, user_state, zen_private
 from shared import owner_only_acl
 
 logger = logging.getLogger(__name__)
 
-ALLOWLIST = re.compile(r'^[A-Za-z]:\\[A-Za-z0-9_.\-\\]*\Z', re.ASCII)
 _DRIVE_ROOT = re.compile(r'^[A-Za-z]:\\*\Z', re.ASCII)
 MAX_LENGTH = 120
 ONEDRIVE_VARS = ('OneDrive', 'OneDriveCommercial', 'OneDriveConsumer')
@@ -79,9 +79,13 @@ _INVALID = "invalid SETHLANS_UNREAL_CACHE_DIR, "
 def check_cache_dir_text(path: str, env: Optional[Mapping[str, str]] = None) -> None:
     """Lexical FR-WC-3 rules on an absolute path. Raises ``CacheDirError``."""
     env = os.environ if env is None else env
+    record = system_table.current()
+    if record.posix_rights:
+        posix_cache.check_text(path, record, user_state.profile_dir(path, zen_private.ZEN_SLOTS - 1), MAX_LENGTH)
+        return
     if len(path) > MAX_LENGTH:
         raise CacheDirError(_INVALID + f"longer than {MAX_LENGTH} characters")
-    if not ALLOWLIST.match(path):
+    if not record.cache_path.fullmatch(path):
         raise CacheDirError(_INVALID + "it must be a local drive path using only letters, digits, "
                             "'_', '.', '-' (no spaces, quotes, commas or semicolons)")
     if _DRIVE_ROOT.match(path):
@@ -98,6 +102,9 @@ def _is_link(path) -> bool:
 
 
 def _check_no_links(path: str, env) -> None:
+    if system_table.current().posix_rights:
+        posix_cache.check_place(path)
+        return
     # Fixed disk first: realpath must never touch a mapped network drive.
     if not detection.is_fixed_drive(path):
         raise CacheDirError(_INVALID + "it must be on a fixed local disk")
@@ -111,7 +118,8 @@ def _check_no_links(path: str, env) -> None:
 
 def resolve_cache_dir(raw: str, env: Optional[Mapping[str, str]] = None) -> Path:
     """Validate ``raw`` lexically (no filesystem call on failure), then for links."""
-    absolute = os.path.abspath(raw or '')
+    # A POSIX path is judged as it was written: '//' or '..' is told to the user, not tidied away.
+    absolute = (raw or '') if system_table.current().posix_rights else os.path.abspath(raw or '')
     check_cache_dir_text(absolute, env)
     _check_no_links(absolute, env)
     return Path(absolute)
@@ -131,7 +139,11 @@ def ensure_owner_only(path: Path) -> Tuple[bool, bool]:
 
 def _create(path: Path) -> bool:
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        if system_table.current().posix_rights:
+            posix_cache.make_parents(path.as_posix())
+            posix_cache.check_place(path.as_posix())  # before anything of ours is in it
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
         return owner_only_acl.create_owner_only_dir(path)
     except OSError as exc:
         raise CacheDirError(f"SETHLANS_UNREAL_CACHE_DIR could not be created ({type(exc).__name__})") from exc
@@ -181,6 +193,8 @@ def complete_cache_dir(prepared: PreparedCacheDir) -> None:
     swapped for a junction (and back) between them could pass. With the
     owner lock held, its open handle inside the directory prevents a
     rename, so link, owner and ACL are re-checked here before any write.
+    On POSIX an open handle prevents nothing; there the folders above, which
+    only root and the worker may change (``folder_rights``), are the guard.
     """
     _check_no_links(str(prepared.path), None)
     if not owner_only_acl.is_owned_by_current_user(prepared.path):

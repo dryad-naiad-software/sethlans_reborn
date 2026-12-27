@@ -2,20 +2,22 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Platform-independent handling of Windows path strings.
+Platform-independent handling of the path strings given to Unreal.
 
-Unreal rendering is Windows-only, so the paths the worker builds into UE
-command lines and environments, and the image paths it compares, are
-Windows paths. A drive-letter path (``D:\\uecache``, ``C:/UE/...``) is
+The paths the worker builds into UE command lines and environments, and the
+image paths it compares, are Windows paths on a Windows worker and POSIX
+paths elsewhere. A drive-letter path (``D:\\uecache``, ``C:/UE/...``) is
 therefore joined, normalized and case-folded with ``ntpath`` on **every**
 platform, so the results (and the unit tests' golden values) are identical
-on the Linux and macOS CI runners. Any other path (a POSIX ``tmp_path`` in a
-test, the fallback runner off Windows) uses ``os.path``.
+on the Linux and macOS CI runners. In the same way a path that starts with
+one ``/`` is handled with ``posixpath`` everywhere. Any other path (a UNC
+path, a relative one) uses ``os.path``.
 
 Real filesystem calls (``os.stat``, ``lstat``, ...) never go through here.
 """
 import ntpath
 import os
+import posixpath
 import re
 
 _WIN_DRIVE = re.compile(r'^[A-Za-z]:[\\/]', re.ASCII)
@@ -27,8 +29,11 @@ def is_windows_style(path) -> bool:
 
 
 def module_for(path):
-    """``ntpath`` for a drive-letter path, else ``os.path``."""
-    return ntpath if is_windows_style(path) else os.path
+    """``ntpath`` for a drive-letter path, ``posixpath`` for ``/...``, else ``os.path``."""
+    if is_windows_style(path):
+        return ntpath
+    text = str(path)
+    return posixpath if text.startswith('/') and not text.startswith('//') else os.path
 
 
 def join(base, *parts) -> str:

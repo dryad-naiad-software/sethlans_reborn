@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from sethlans_worker_agent import unreal_bridge, unreal_system
-from sethlans_worker_agent.unreal_executor import adapter_log, capabilities, job_params, not_offered
+from sethlans_worker_agent.unreal_executor import adapter_log, capabilities, job_params, not_offered, refused_projects
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
 from tests._unreal_worker_state import enable_unreal, unreal_runtime_reset  # noqa: F401
 from tests.unit.worker.unreal._executor_fakes import job, outcome, params
@@ -41,7 +41,7 @@ def test_a_card_mismatch_puts_the_asset_in_the_next_heartbeat(monkeypatch):
     """#751, UL-MGR-3: from the record that refuses the project; a launch on the right card reports nothing."""
     enable_unreal(monkeypatch)
     p = _params()
-    runner = SimpleNamespace(project=adapter_log.project_key(p), asset_id=p.asset_id,
+    runner = SimpleNamespace(project=refused_projects.project_key(p), asset_id=p.asset_id,
                              disable_until_restart=lambda reason: None, add_alert=lambda *a: True)
     right = SimpleNamespace(**{**vars(outcome()), 'adapter_chosen': 1})
     wrong = SimpleNamespace(**{**vars(outcome()), 'adapter_chosen': 0})
@@ -51,7 +51,7 @@ def test_a_card_mismatch_puts_the_asset_in_the_next_heartbeat(monkeypatch):
         assert adapter_log.check_run(wrong, CHOICE, runner) is not None
         assert capabilities.snapshot()['refused_assets'] == [12]
         # Another asset of the same archive is declined for the same record, and reported then.
-        assert adapter_log.refuses(_params(asset_id=30))
+        assert refused_projects.refusal(_params(asset_id=30))
         assert capabilities.snapshot()['refused_assets'] == [12, 30]
     finally:
         adapter_log.reset_for_tests()
@@ -80,4 +80,4 @@ def test_more_refused_assets_than_the_report_holds_turns_unreal_off(monkeypatch)
 @pytest.mark.parametrize('sent', [None, 0, -3, True, '12'])
 def test_an_unusable_asset_id_is_not_reported(sent):
     """#751: the id only feeds the report, so a poll answer without a usable one still renders."""
-    assert _params(asset_id=sent).asset_id == 0 == params().asset_id
+    assert _params(asset_id=sent).asset_id is None and params().asset_id is None

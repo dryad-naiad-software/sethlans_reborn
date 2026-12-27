@@ -110,6 +110,7 @@ class VramTrace:
     job_peak_mb: Optional[int] = None         # on the launch's card, from the first output file on
     job_other_cards_mb: Optional[int] = None  # the largest on any other card, from the first output file on
     job_unknown: bool = False                 # a sample in that window could not be attributed
+    job_others_unknown: bool = False          # one in that window has no figure for another card it asked for
     # Other programs' use of the launch's card: card used minus the members' own MiB on it, the largest per GPU
     # over the attributed samples of the whole launch (per-machine memory test).
     max_others: Dict[int, int] = field(default_factory=dict)
@@ -145,10 +146,19 @@ class VramTrace:
             ours = getattr(gpu, 'sethlans_used_mb', None)
             if ours is not None:
                 self.max_sethlans[gpu.index] = max(self.max_sethlans.get(gpu.index, 0), ours)
+        self._unmeasured_spill(reading)
         if own_pids is not None:
             self._attribute(reading, own_pids, window)
         else:
             self._spill_gap()
+
+    def _unmeasured_spill(self, reading) -> None:
+        """The launch's card on a source that asked per process but cannot tell what spilled (UL-MEM-2)."""
+        if self.spill is None or getattr(reading, 'asked', None) is None or len(reading.gpus) != 1:
+            return
+        gpu = reading.gpus[0]
+        if gpu.card_key not in (reading.per_pid_shared or {}):
+            self.spill.unmeasured(gpu.used_mb, gpu.total_mb)
 
     def _spill_gap(self) -> None:
         if self.spill is not None:
@@ -178,7 +188,16 @@ class VramTrace:
                     self.job_peak_mb = max(self.job_peak_mb or 0, used)
             elif window:
                 self.job_other_cards_mb = max(self.job_other_cards_mb or 0, used)
-        if window and self.job_other_cards_mb is None:
+        if window:
+            self._other_cards(reading)
+
+    def _other_cards(self, reading) -> None:
+        """The other cards of an attributed sample in the window: unknown when one that was asked for is missing."""
+        asked = getattr(reading, 'asked', None)
+        read = {key_address(key) for key in reading.per_pid}
+        if asked is not None and not {key_address(key) for key in asked.keys} <= read:
+            self.job_others_unknown = True
+        elif self.job_other_cards_mb is None:
             self.job_other_cards_mb = 0  # no other card on the machine
 
     def peak_over(self, baseline: Dict[int, int]) -> Optional[int]:

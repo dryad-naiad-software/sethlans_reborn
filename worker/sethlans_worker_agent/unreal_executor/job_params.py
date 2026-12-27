@@ -81,7 +81,7 @@ class JobParams:
     share_root: Optional[UncPath] = None
     seq: sequence.SequenceSettings = sequence.NONE
     machine_results: Tuple[machine_results.MachineResult, ...] = ()  # FR-MT-G-1: per card kind (render, audio)
-    asset_id: int = 0  # the manager's id of the asset, only to report a refused project; 0 when not sent
+    asset_id: Optional[int] = None  # only to name a refused project to the manager (refused_projects); None: unknown
 
     @property
     def is_pilot(self) -> bool:
@@ -171,9 +171,9 @@ def _asset(asset) -> Dict[str, str]:
     return out
 
 
-def _asset_id(asset) -> int:
+def _asset_id(asset) -> Optional[int]:
     value = asset.get('id')
-    return value if _is_int(value) and value > 0 else 0
+    return value if _is_int(value) and value > 0 else None
 
 
 def _overrides(asset) -> Tuple[Tuple[str, str], ...]:

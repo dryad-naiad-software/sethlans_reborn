@@ -22,21 +22,24 @@ the old positional constructors keep working. Sizes are MiB
 * ``measures_process``: every card has ``sethlans_used_mb``.
 * ``per_pid`` (render per card FR-PC-ATT-1): card key -> pid -> MiB, for the
   pids the sample was given only. ``None`` when the backend cannot attribute
-  per process (NVIDIA on Windows, Linux AMD, the override). A card key that
+  per process (NVIDIA on Windows, the override). A card key that
   is missing from the map is not attributed; an empty inner map means none of
   the pids uses the card. Left out of the hash; not reported.
-* ``per_pid_shared`` (spill-over FR-MT-S-1): the same map from the Windows
-  ``\\GPU Process Memory(*)\\Shared Usage`` counter. ``None`` when that
-  counter is not available (every backend but ``pdh``, or a Windows build
-  without it). Left out of the hash; not reported.
-* ``measures_shared`` (UP-10): the backend opened its query with the ``Shared Usage`` counter, so spill-over is
-  measured. Only the ``pdh`` backend sets it; reported as ``capabilities.shared``.
+* ``per_pid_shared`` (spill-over FR-MT-S-1, UL-MEM-2): the same map of the memory outside the card, from the
+  Windows ``\\GPU Process Memory(*)\\Shared Usage`` counter or, on Linux, the AMD driver's figures. ``None``
+  when nothing measures it (every ``nvidia-smi`` reading, or a Windows build without the counter): unknown,
+  never 0. Left out of the hash; not reported.
+* ``measures_shared`` (UP-10): the backend opened its query with the ``Shared Usage`` counter (``pdh``), or every
+  card of the reading has that figure (``linux-drm``), so spill-over is measured; reported as ``capabilities.shared``.
+* ``asked``: the card keys and pids whose memory per process the sample tried to read; ``None`` when it did not
+  try (always on Windows). It tells "not read" (a key missing from ``per_pid``) and "not asked" (a pid) from 0.
+  Left out of comparisons; not reported.
 
 ``problem(reading)`` names the first broken rule of a backend's reading
 ('' when it holds); the reader drops a reading that breaks one.
 """
 from dataclasses import dataclass, field
-from typing import Mapping, Optional, Tuple
+from typing import FrozenSet, Mapping, NamedTuple, Optional, Tuple
 
 from sethlans_worker_agent.cards.identity import clean_name
 
@@ -59,6 +62,11 @@ class GpuMem:
     card_kind: Optional[str] = None   # card kind; set by the Unreal adapter (vram), never by a backend
 
 
+class Asked(NamedTuple):
+    keys: Tuple[str, ...]             # card keys
+    pids: FrozenSet[int]
+
+
 @dataclass(frozen=True)
 class GpuMemoryReading:
     taken_at: float                   # time.monotonic()
@@ -69,6 +77,7 @@ class GpuMemoryReading:
     per_pid: Optional[Mapping[str, Mapping[int, int]]] = field(default=None, hash=False)
     per_pid_shared: Optional[Mapping[str, Mapping[int, int]]] = field(default=None, hash=False)
     measures_shared: bool = False
+    asked: Optional[Asked] = field(default=None, compare=False)
 
 
 def make_gpu(index: int, name: str, total_mb: int, used_mb: int, sethlans_used_mb: Optional[int],
