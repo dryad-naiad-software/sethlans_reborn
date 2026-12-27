@@ -13,7 +13,8 @@ submission's piece key is K become ERROR when **all** hold:
   the key's build) exists;
 * every eligible online pair's current record of K is ``does_not_fit``
   and not stale (a pair not tried, testing, failed or ``retest_due``
-  blocks the stop);
+  blocks the stop; a failed test the machine **refused** does not, because a
+  refusal lasts, but at least one pair must really not fit);
 * no current, valid (UP-7) record of K with verdict ``fits`` exists on any worker,
   online or not, stale or not (a machine that fit and is off, or is due a
   re-test, may still take the render);
@@ -72,8 +73,8 @@ from django.utils import timezone
 
 from ..constants import WORKER_STALENESS_SECONDS, UnrealKind
 from ..constants_sequence import SequenceStatus
-from ..models import Job, JobStatus, Project, SequenceSubmission, UnrealMeasurement
-from ..renderers.unreal_machine import DOES_NOT_FIT, FITS, current_records, pair_state_case, second_test_ended_q
+from ..models import FailureKind, Job, JobFailure, JobStatus, Project, SequenceSubmission, UnrealMeasurement
+from ..renderers.unreal_machine import DOES_NOT_FIT, FAILED, FITS, current_records, pair_state_case, second_test_ended_q
 from ..renderers.unreal_sequence import output_size_text
 from .fits_nowhere_text import lower_bound, message
 from .machine_reference import valid_q
@@ -115,6 +116,11 @@ def _rendering(asset_id, target_hash, submissions):
     return Job.objects.filter(wanted, asset_id=asset_id, status=JobStatus.RENDERING).exists()
 
 
+def _refused_test(record):
+    """Whether the pair's test failed because its machine refused it."""
+    return record._pair_state == FAILED and record._refused
+
+
 def largest_tried(asset_id, overrides, target_hash, build, within=None):
     """The stop rule on the rows as they are now: the largest card tried when K fits nowhere, else ``None``.
 
@@ -123,15 +129,19 @@ def largest_tried(asset_id, overrides, target_hash, build, within=None):
     The RENDERING rule is the caller's.  ``within`` limits the workers to
     those ``lock_workers`` locked.
     """
-    pairs = eligible_pairs(build, within=within)
+    pairs = eligible_pairs(build, within=within, asset_id=asset_id)
     if not pairs or current_records(asset_id, overrides, target_hash).filter(valid_q(), verdict=FITS).exists():
         return None
     hosts = {worker.pk: worker.name for worker, _kind in pairs}
+    refused = Exists(JobFailure.objects.filter(job=OuterRef('pilot_job_id'), kind=FailureKind.REFUSED))
     records = current_records(asset_id, overrides, target_hash).filter(
-        worker__in=sorted(hosts)).annotate(_pair_state=pair_state_case()).order_by('pk')
+        worker__in=sorted(hosts)).annotate(_pair_state=pair_state_case(), _refused=refused).order_by('pk')
     by_pair = {(record.worker_id, record.card_kind): record for record in records}
     tried = [by_pair.get((worker.pk, kind)) for worker, kind in pairs]
-    if any(record is None or record._pair_state != DOES_NOT_FIT for record in tried):
+    if any(record is None or not (record._pair_state == DOES_NOT_FIT or _refused_test(record)) for record in tried):
+        return None
+    tried = [record for record in tried if record._pair_state == DOES_NOT_FIT]
+    if not tried:
         return None
     largest = max(tried, key=lambda record: (record.gpu_total_mb or 0, lower_bound(record)))
     return largest, hosts[largest.worker_id]

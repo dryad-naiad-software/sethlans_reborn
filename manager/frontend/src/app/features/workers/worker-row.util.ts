@@ -13,6 +13,8 @@ export interface WorkerRow extends Worker {
   uiUrl: string | null;
   alertCount: number;
   gpuText: string;
+  /** "Unreal: <system>", '' when the worker did not say which system it renders on. */
+  unrealText: string;
   /** A change request waits for the worker (FR-CF-2 "Change pending" chip). */
   pending: boolean;
 }
@@ -28,7 +30,15 @@ export function toRow(w: Worker): WorkerRow {
     alertCount: alertCount(w.card_status),
     gpuText: gpuColumnText(w.card_status, w.gpu_name),
     pending: hasPending(w.card_choice_request),
+    unrealText: unrealText(w.unreal_capabilities),
   };
+}
+
+function unrealText(capabilities: Worker['unreal_capabilities']): string {
+  if (capabilities?.enabled !== true) return '';
+  const { system } = capabilities;
+  if (system === 'windows') return 'Unreal: Windows';
+  return system === 'linux' ? 'Unreal: Linux' : '';
 }
 
 /** The URL when it parses with an http: or https: scheme, else `null`. */

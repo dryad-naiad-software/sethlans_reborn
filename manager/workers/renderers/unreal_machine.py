@@ -8,7 +8,9 @@ FR-MT-K-3, FR-MT-T-1).
 ``worker_kinds(worker)`` gives the card kinds a worker is eligible for:
 the first ``MAX_KINDS_PER_WORKER`` sorted distinct kinds of the cards in
 its stored ``card_status.cards`` that are ``ticked`` true, in state
-``ok`` and have a kind (a vendor and a device id).  The stored report is
+``ok``, are not among the cards the worker stopped offering for Unreal
+(``unreal_capabilities.stopped_cards``) and have a kind (a vendor and a
+device id).  The stored report is
 self-reported and already reduced by ``views.heartbeat_cards``; anything
 not in that shape counts as no card here.
 
@@ -24,11 +26,13 @@ worker.  A worker without a live card reading has no kinds.
 from django.db.models import Case, Exists, F, OuterRef, Q, TextField, Value, When
 
 from shared.unreal.card_kind import card_kind
+from shared.unreal.unc import shares_match
 
 from ..constants import UnrealKind
 from ..models import JobStatus, UnrealMeasurement
 from ..models.workers import reports_share_reachable
 from ..services.machine_reference import valid_q
+from .unreal_shot_system import not_bound_elsewhere_q
 
 # At most this many kinds per worker, so a changing revision id cannot
 # grow the number of pilots a worker gets.
@@ -55,20 +59,42 @@ AUDIO_KEY_REFS = (
 PIECE_TARGET = '_unreal_piece_target'
 
 
-def _card_kind_of(card):
-    """The card kind of a stored card that is ticked and ``ok``, else ``None``."""
+def _stopped_cards(worker):
+    """The keys of the cards the worker stopped offering for Unreal until its restart."""
+    caps = getattr(worker, 'unreal_capabilities', None)
+    keys = caps.get('stopped_cards') if isinstance(caps, dict) else None
+    return frozenset(keys) if isinstance(keys, list) else frozenset()
+
+
+def refused_assets(worker) -> tuple:
+    """The ids of the assets whose jobs the worker reports to refuse until its restart."""
+    caps = getattr(worker, 'unreal_capabilities', None)
+    refused = caps.get('refused_assets') if isinstance(caps, dict) else None
+    return tuple(refused) if isinstance(refused, list) else ()
+
+
+def refuses_asset(worker, asset_id) -> bool:
+    """Whether the worker reports that it refuses the jobs of ``asset_id`` until its restart."""
+    return asset_id in refused_assets(worker)
+
+
+def _card_kind_of(card, stopped):
+    """The card kind of a stored card that is ticked, ``ok`` and not in ``stopped``, else ``None``."""
     if not isinstance(card, dict) or card.get('ticked') is not True or card.get('state') != _OK:
+        return None
+    if card.get('key') in stopped:
         return None
     return card_kind(card.get('vendor_id'), card.get('device_id'), card.get('revision_id'))
 
 
 def worker_kinds(worker) -> tuple:
-    """The first four sorted distinct kinds of the worker's ticked ``ok`` cards."""
+    """The first four sorted distinct kinds of the worker's ticked ``ok`` cards it still offers for Unreal."""
     status = worker.card_status
     cards = status.get('cards') if isinstance(status, dict) else None
     if not isinstance(cards, list):
         return ()
-    kinds = {_card_kind_of(card) for card in cards} - {None}
+    stopped = _stopped_cards(worker)
+    kinds = {_card_kind_of(card, stopped) for card in cards} - {None}
     return tuple(sorted(kinds)[:MAX_KINDS_PER_WORKER])
 
 
@@ -117,8 +143,9 @@ def pair_card(worker, kind):
     status = worker.card_status
     cards = status.get('cards') if isinstance(status, dict) else None
     reading = worker.gpu_memory if isinstance(worker.gpu_memory, dict) else {}
+    stopped = _stopped_cards(worker)
     for card in cards if isinstance(cards, list) else ():
-        if _card_kind_of(card) != kind:
+        if _card_kind_of(card, stopped) != kind:
             continue
         for gpu in reading.get('gpus') or ():
             if isinstance(gpu, dict) and card.get('key') is not None and gpu.get('card_key') == card.get('key'):
@@ -141,6 +168,16 @@ def eligible_kinds(worker) -> tuple:
 def serves_build(worker, build, share) -> bool:
     """The worker reports ``build`` and the manager's ``share`` as reachable (activity and age aside)."""
     return bool(share) and worker.has_unreal_build(build) and reports_share_reachable(worker.unreal_capabilities, share)
+
+
+def could_serve_build(worker, build, share) -> bool:
+    """The worker reports ``build`` and is set to the manager's ``share``, whether or not it reaches it right now.
+
+    What a worker reports about its configuration; the share's reachability and the card reading are missing for a
+    moment after every restart and every network fault.
+    """
+    caps = worker.unreal_capabilities
+    return bool(share) and worker.has_unreal_build(build) and shares_match(caps.get('share', ''), share)
 
 
 def current_records(asset, overrides, target):
@@ -211,7 +248,8 @@ def machine_poll_q(worker):
     if not kinds:
         return shots
     return (shots
-            | (Q(unreal_kind=UnrealKind.RENDER) & fits_exists(JOB_KEY_REFS, worker, kinds))
+            | (Q(unreal_kind=UnrealKind.RENDER) & not_bound_elsewhere_q(worker)
+               & fits_exists(JOB_KEY_REFS, worker, kinds))
             | (Q(unreal_kind=UnrealKind.AUDIO) & fits_exists(AUDIO_KEY_REFS, worker, kinds))
             | (pilot & Q(target_worker=worker)))
 

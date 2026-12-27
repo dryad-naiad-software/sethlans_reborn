@@ -5,13 +5,16 @@
 The smart pilot plan of one measurement key (UP-1 to UP-5; per-machine
 memory test, FR-MT-P-1).
 
-For key K and a card vendor v (the first four hex digits of a card kind):
+For key K and a group g: a card vendor (the first four hex digits of a card
+kind) on one operating system (#751: the same shot needs a different amount of
+memory on each, so a result never serves the other one; a worker that does not
+name its system is in no group):
 
 * the **reference** R is, among K's current, not stale ``fits`` records of
-  v's kinds measured on their own machine (``pilot`` or ``covered``, with a
+  g's cards measured on their own machine (``pilot`` or ``covered``, with a
   shared-memory peak and a known card size), the one with the largest card,
   then the largest result peak, then the lowest pk (UP-3);
-* the **lead** pair is, among all eligible online pairs of v whose worker
+* the **lead** pair is, among all eligible online pairs of g whose worker
   reports ``capabilities.shared`` and whose card size is known, the one with
   the largest card, then the lowest worker pk, then kind (UP-4).
 
@@ -35,6 +38,7 @@ from ..renderers.unreal_machine import (
     FITS, RETEST_DUE, TESTING, current_records, pair_card, pair_card_total, pair_state_case, reports_shared,
 )
 from ..models.unreal_measurement import STALE_JOB_FAILED, STALE_NO_SPILL_CHECK
+from ..models.workers import reported_unreal_system
 from .machine_reference import derive_from_reference, fits_share, result_peak
 from .streaming_retry import next_test_streams
 
@@ -46,17 +50,27 @@ _REFERENCE_SOURCES = ('pilot', 'covered')
 _NO_REFERENCE_REASONS = (STALE_NO_SPILL_CHECK, STALE_JOB_FAILED)
 _FIELDS = (
     'pk', 'worker_id', 'card_kind', 'created_at', 'verdict', 'verdict_source', 'stale_reason', 'peak_mb',
-    'job_peak_max_mb', 'shared_peak_mb', 'gpu_total_mb', 'streaming_forced',
+    'job_peak_max_mb', 'shared_peak_mb', 'gpu_total_mb', 'streaming_forced', 'worker__unreal_capabilities',
 )
 
 
-def vendor(kind):
-    """UP-1: a kind's vendor, its first four hex digits (only compared for equality)."""
-    return kind[:4]
+def group(kind, caps):
+    """UP-1: ``(vendor, system)`` of a card kind on a worker with ``caps``; ``None`` without a known system.
+
+    The vendor is the kind's first four hex digits.  Only compared for equality.
+    """
+    system = reported_unreal_system(caps)
+    return (kind[:4], system) if system else None
+
+
+def pair_group(pair):
+    """The :func:`group` of a ``(worker, kind)`` pair."""
+    worker, kind = pair
+    return group(kind, worker.unreal_capabilities)
 
 
 def is_reference_candidate(row):
-    """UP-3: a current record row that can be the reference of its vendor (current and ``stale`` read by the caller).
+    """UP-3: a current record row that can be the reference of its group (current and ``stale`` read by the caller).
 
     Never a result with texture streaming on (#732): the pair it would serve renders without it.
     """
@@ -67,20 +81,23 @@ def is_reference_candidate(row):
 
 
 def references(rows):
-    """``{vendor: reference row}`` of K's current record rows (UP-3)."""
+    """``{group: reference row}`` of K's current record rows (UP-3)."""
     best = {}
     for row in sorted(rows, key=lambda row: (-(row['gpu_total_mb'] or 0), -result_peak(row), row['pk'])):
-        if is_reference_candidate(row):
-            best.setdefault(vendor(row['card_kind']), row)
+        found = group(row['card_kind'], row['worker__unreal_capabilities'])
+        if found is not None and is_reference_candidate(row):
+            best.setdefault(found, row)
     return best
 
 
 def leads(pairs):
-    """``{vendor: (worker, kind)}``: the lead pair of each vendor among ``pairs`` (UP-4)."""
+    """``{group: (worker, kind)}``: the lead pair of each group among ``pairs`` (UP-4)."""
     sized = [(pair_card_total(worker, kind), worker, kind) for worker, kind in pairs if reports_shared(worker)]
     best = {}
     for size, worker, kind in sorted((item for item in sized if item[0]), key=lambda item: (-item[0], item[1].pk, item[2])):
-        best.setdefault(vendor(kind), (worker, kind))
+        found = pair_group((worker, kind))
+        if found is not None:
+            best.setdefault(found, (worker, kind))
     return best
 
 
@@ -91,7 +108,7 @@ def key_rows(asset, overrides, target_hash):
 
 
 def with_leads(all_pairs, needing, rows):
-    """``needing`` plus each vendor's lead pair that has no current record and that a waiting pair would wait for.
+    """``needing`` plus each group's lead pair that has no current record and that a waiting pair would wait for.
 
     A call narrowed to other workers still starts the lead's pilot (UP-5), so the plan does not depend on
     which machine's heartbeat came first.
@@ -101,8 +118,9 @@ def with_leads(all_pairs, needing, rows):
     wanted = {(worker.pk, kind) for worker, kind in needing}
     extra = []
     for worker, kind in needing:
-        lead = lead_of.get(vendor(kind))
-        if (lead is None or vendor(kind) in refs or lead[0].pk == worker.pk or not reports_shared(worker)
+        own = pair_group((worker, kind))
+        lead = lead_of.get(own)
+        if (lead is None or own in refs or lead[0].pk == worker.pk or not reports_shared(worker)
                 or not pair_card_total(worker, kind) or (lead[0].pk, lead[1]) in wanted or (lead[0].pk, lead[1]) in have):
             continue
         wanted.add((lead[0].pk, lead[1]))
@@ -118,8 +136,9 @@ def waiting_lead(pair, refs, lead_of, rows_by_pair):
     (a test with texture streaming on excepted, #732).
     """
     worker, kind = pair
-    lead = lead_of.get(vendor(kind))
-    if (lead is None or vendor(kind) in refs or lead[0].pk == worker.pk
+    own = pair_group(pair)
+    lead = lead_of.get(own)
+    if (lead is None or own in refs or lead[0].pk == worker.pk
             or not reports_shared(worker) or not pair_card_total(worker, kind)):
         return None
     lead_row = rows_by_pair.get((lead[0].pk, lead[1]))
@@ -156,7 +175,7 @@ def _waits(project, lead_pair, lead_row, steps, now, capped):
 
 def _step(project, pair, rows_by_pair, refs, lead_of, steps, now, capped):
     worker, kind = pair
-    ref, lead = refs.get(vendor(kind)), lead_of.get(vendor(kind))
+    ref, lead = refs.get(pair_group(pair)), lead_of.get(pair_group(pair))
     own = rows_by_pair.get((worker.pk, kind))
     if next_test_streams(own):
         return Step(PILOT_STEP, None, None)
@@ -208,7 +227,7 @@ def plan_steps(project, rows, all_pairs, needing, now=None):
 def needing_pairs(all_pairs, workers, rows):
     """The pairs of ``workers`` (``None``: all) with no record or a ``retest_due`` one, plus the leads they wait for.
 
-    ``all_pairs`` are every eligible online pair of the key's build, so the lead of a vendor is the same
+    ``all_pairs`` are every eligible online pair of the key's build, so the lead of a group is the same
     whichever worker's call this is (UP-4).
     """
     states = {(row['worker_id'], row['card_kind']): row['_pair_state'] for row in rows}

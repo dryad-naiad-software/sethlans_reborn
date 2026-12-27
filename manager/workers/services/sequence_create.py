@@ -103,7 +103,7 @@ def _piece_jobs(submission, result, settings, now):
             render_device=RenderDevice.GPU, start_frame=piece.start, end_frame=piece.end - 1,
             unreal_lead_in_frames=piece.lead, sequence_submission_id=submission.pk, status=JobStatus.QUEUED,
             submitted_at=now, queued_at=now, render_settings=dict(settings, **{PIECE_SHOTS_KEY: piece.piece_shots()}),
-            priority=submission.priority,
+            priority=submission.priority, unreal_split_shot=piece.split_shot,
         )
         job.unreal_target_sha256 = job.compute_target_sha256()
         jobs.append(job)

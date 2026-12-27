@@ -65,6 +65,9 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
               </div>
             }
             <app-worker-version [worker]="w" />
+            @if (w.unrealText) {
+              <div class="set-up-note unreal-system">{{ w.unrealText }}</div>
+            }
             <app-worker-benchmarks [worker]="w" (reload)="reload()" />
           </td>
         </ng-container>

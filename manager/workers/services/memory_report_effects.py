@@ -29,14 +29,16 @@ from django.db.models import Q
 from shared.unreal.shots_result import clean_text
 from shared.unreal.vram_gate import fits_result
 
+from ..constants import UnrealKind
 from ..constants_sequence import MAX_SUBMISSION_WARNINGS
-from ..models import SequenceSubmission, UnrealMeasurement
+from ..constants_unreal import system_labels
+from ..models import Job, JobStatus, SequenceSubmission, UnrealMeasurement
 from ..parent_status import lock_parent
 from ..renderers.unreal_machine import DOES_NOT_FIT, FITS, NOT_TRIED, current_records, pair_state_case
 from ..serializers.memory_report import SPILL_CONTENTION, SPILL_SELF
 from ..models.unreal_measurement import SOURCE_REFERENCE as REFERENCE
 from ..models.unreal_measurement import STALE_NO_SPILL_CHECK as NO_SPILL_CHECK
-from .job_retry import reported_record_pk
+from .failure_records import reported_record_pk
 from .streaming_retry import ran_with_streaming
 
 logger = logging.getLogger(__name__)
@@ -49,6 +51,8 @@ CONTENTION_WARNING = ("A machine's graphics card memory was squeezed by another 
 # The same for every machine and shot, so a version has it once (#732).
 STREAMING_NOTE = ("Some shots were rendered with texture streaming on because they did not fit a graphics card "
                   "otherwise. The first frame after a cut can look slightly soft.")
+TWO_SYSTEMS_NOTE = ("The shots of this version were rendered on two systems ({systems}); their pictures can differ "
+                    "slightly.")
 _STILL_FITS = Q(current=True, verdict=FITS)
 
 
@@ -147,7 +151,7 @@ def add_warning(job, data):
     """Step (4): a piece's or audio job's spill adds its warning to the version once."""
     text = _warning_text(job, data)
     if text is not None and job.sequence_submission_id is not None:
-        _add_to_version(job.sequence_submission_id, text)
+        add_to_version(job.sequence_submission_id, text)
 
 
 def note_streaming(job, worker):
@@ -163,10 +167,23 @@ def note_streaming(job, worker):
     record = UnrealMeasurement.objects.filter(
         pk=pk, worker_id=worker.pk, asset_id=job.asset_id, target_sha256=job.unreal_target_sha256).first()
     if record is not None and ran_with_streaming(record):
-        _add_to_version(job.sequence_submission_id, STREAMING_NOTE)
+        add_to_version(job.sequence_submission_id, STREAMING_NOTE)
 
 
-def _add_to_version(submission_pk, text):
+def note_two_systems(job):
+    """A picture piece is DONE: the version says once that its shots come from two operating systems (#751).
+
+    ``job`` is the locked piece.  The version's row is locked by the caller's refresh, so of two pieces that finish
+    together the second reads the first.
+    """
+    systems = {job.unreal_system, *Job.objects.filter(
+        sequence_submission=job.sequence_submission_id, unreal_kind=UnrealKind.RENDER, status=JobStatus.DONE,
+    ).exclude(unreal_system__in=('', job.unreal_system)).order_by().values_list('unreal_system', flat=True).distinct()}
+    if len(systems - {''}) > 1:
+        add_to_version(job.sequence_submission_id, TWO_SYSTEMS_NOTE.format(systems=system_labels(systems)))
+
+
+def add_to_version(submission_pk, text):
     """Add ``text`` to the version's warnings unless it is there; takes the submission lock."""
     submission = lock_parent(SequenceSubmission, submission_pk)
     if submission is None:

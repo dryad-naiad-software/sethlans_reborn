@@ -2,19 +2,18 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-import uuid
 from django.db import models
 from django.utils import timezone
 from django.core.validators import MinLengthValidator
-from django.core.exceptions import ValidationError
 from shared.unreal.validation import target_sha256
 
 from ..constants import RenderEngine, CyclesFeatureSet, RenderDevice, Renderer, UnrealKind, JobPriority
-from ..constants_names import JOB_NAME_COLUMN_LENGTH, JOB_NAME_TYPED_LENGTH
+from ..constants_names import JOB_NAME_COLUMN_LENGTH
 from ..constants_sequence import DRAFT_KEY, RESOLUTION_KEY, SHOT_SET_KEY
-from .upload_paths import job_output_upload_path, tiled_job_output_upload_path, thumbnail_upload_path
+from .upload_paths import job_output_upload_path, thumbnail_upload_path
 from .projects import Asset
 from .renderer_constraints import JOB_KIND_CONSISTENT, JOB_RENDERER_BUILD_CONSISTENT
+from .tiled_jobs import TiledJob, TiledJobStatus  # noqa: F401 -- also imported from here
 from .workers import Worker
 
 
@@ -24,85 +23,6 @@ class JobStatus(models.TextChoices):
     DONE = 'DONE', 'Done'
     ERROR = 'ERROR', 'Error'
     CANCELED = 'CANCELED', 'Canceled'
-
-
-class TiledJobStatus(models.TextChoices):
-    QUEUED = 'QUEUED', 'Queued'
-    RENDERING = 'RENDERING', 'Rendering'
-    ASSEMBLING = 'ASSEMBLING', 'Assembling'
-    DONE = 'DONE', 'Done'
-    ERROR = 'ERROR', 'Error'
-
-
-class TiledJob(models.Model):
-    """
-    Represents a single, high-resolution image render that is split into multiple tiles.
-    """
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    project = models.ForeignKey('workers.Project', on_delete=models.CASCADE, related_name='tiled_jobs')
-    name = models.CharField(
-        max_length=JOB_NAME_TYPED_LENGTH,
-        validators=[MinLengthValidator(4)]
-    )
-    asset = models.ForeignKey(Asset, on_delete=models.CASCADE, related_name='tiled_jobs')
-    final_resolution_x = models.IntegerField()
-    final_resolution_y = models.IntegerField()
-    tile_count_x = models.IntegerField(default=4)
-    tile_count_y = models.IntegerField(default=4)
-    status = models.CharField(max_length=50, choices=TiledJobStatus.choices, default=TiledJobStatus.QUEUED)
-    submitted_at = models.DateTimeField(default=timezone.now)
-    priority = models.PositiveSmallIntegerField(
-        choices=JobPriority.choices, default=JobPriority.NORMAL, db_default=JobPriority.NORMAL,
-        help_text="Poll order, highest first; changed through the priority action.",
-    )
-    completed_at = models.DateTimeField(null=True, blank=True)
-    blender_version = models.ForeignKey(
-        'workers.SupportedBlenderVersion',
-        on_delete=models.SET_NULL,
-        null=True, blank=True,
-        related_name='tiled_jobs',
-        help_text="Optional version override; inherits from project when null.",
-    )
-    render_engine = models.CharField(max_length=50, choices=RenderEngine.choices, default=RenderEngine.CYCLES)
-    render_device = models.CharField(max_length=10, choices=RenderDevice.choices, default=RenderDevice.ANY)
-    cycles_feature_set = models.CharField(max_length=50, choices=CyclesFeatureSet.choices, default=CyclesFeatureSet.SCENE)
-    render_settings = models.JSONField(default=dict, blank=True, help_text="Global render settings for all tiles.")
-    total_render_time_seconds = models.IntegerField(default=0)
-    output_file = models.FileField(upload_to=tiled_job_output_upload_path, null=True, blank=True,
-                                   help_text="The final, assembled output image.", max_length=512)
-    thumbnail = models.ImageField(upload_to=thumbnail_upload_path, null=True, blank=True,
-                                  help_text="A preview thumbnail of the final assembled image.", max_length=512)
-    error_message = models.TextField(
-        blank=True, default='',
-        help_text="Why the tiled job is in ERROR (failed tiles or assembly failure).",
-    )
-
-    @property
-    def effective_blender_version(self):
-        """Return explicit override or inherit from project."""
-        return self.blender_version or self.asset.project.blender_version
-
-    def clean(self):
-        if self.tile_count_x <= 0:
-            raise ValidationError({
-                'tile_count_x': 'tile_count_x must be a positive integer.'
-            })
-        if self.tile_count_y <= 0:
-            raise ValidationError({
-                'tile_count_y': 'tile_count_y must be a positive integer.'
-            })
-
-    def __str__(self):
-        return self.name
-
-    class Meta:
-        ordering = ['-submitted_at']
-        constraints = [
-            models.UniqueConstraint(
-                fields=['project', 'name'],
-                name='unique_tiledjob_name_per_project'
-            ),
-        ]
 
 
 class Job(models.Model):
@@ -194,6 +114,15 @@ class Job(models.Model):
     unreal_lead_in_frames = models.PositiveIntegerField(
         default=0, db_default=0, help_text="Unreal pieces: discarded frames rendered before start_frame.",
     )
+    unreal_split_shot = models.PositiveIntegerField(
+        null=True, blank=True, editable=False,
+        help_text="Unreal pieces of a shot cut into several pieces: the shot's index while its pieces belong to one "
+                  "operating system; null for any other job and once the shot is open to every system.",
+    )
+    unreal_system = models.CharField(
+        max_length=8, blank=True, default='', editable=False,
+        help_text="Unreal jobs: the operating system of the worker that claimed it last ('windows', 'linux').",
+    )
     render_time_seconds = models.IntegerField(
         null=True, blank=True, help_text="The total time in seconds this job took to render.",
     )
@@ -280,6 +209,12 @@ class Job(models.Model):
                 fields=['renderer', 'engine_build'],
                 condition=models.Q(status='QUEUED'),
                 name='job_queued_renderer_build_idx',
+            ),
+            # Not led by the foreign key: that would replace InnoDB's own index of it, by which the version's
+            # jobs are read and locked in id order.  It holds ``status``: never lock rows through it.
+            models.Index(
+                fields=['unreal_split_shot', 'sequence_submission', 'status', 'unreal_system'],
+                name='job_split_shot_idx',
             ),
         ]
         constraints = [

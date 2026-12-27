@@ -1050,9 +1050,11 @@ export interface paths {
         /**
          * @description Worker checks before validation, in this order.
          *
-         *     A worker's status ERROR report may carry ``failure_kind`` (``machine`` or
-         *     ``project``; Unreal jobs only: a ``project`` failure is not retried on another
-         *     machine, RT-12).  Any other value counts as ``machine``; it is never refused.
+         *     A worker's status ERROR report may carry ``failure_kind`` (``machine``, ``project``
+         *     or ``refused``; the last two for Unreal jobs only: a ``project`` failure is not retried
+         *     on another machine, RT-12, and a ``refused`` job, one the machine cannot do at all, goes
+         *     to another machine without a counted try).  Any other value counts as ``machine``; the
+         *     report is never rejected for it.
          *
          *     A job not assigned to the calling worker gets 409 (#247); keys
          *     outside the renderer's allowlist get 400 (FR-RT-14); a report on a
@@ -2843,6 +2845,8 @@ export interface components {
         BenchmarkStored: {
             stored: boolean;
         };
+        /** @enum {unknown} */
+        BlankEnum: "";
         BlenderBuildMetadata: {
             version: string;
             platform: string;
@@ -3276,7 +3280,7 @@ export interface components {
             readonly queued_at: string;
             /** @description How many times the job failed on a machine and was queued again; 0 once it is in ERROR. */
             readonly retry_count: number;
-            /** @description The names of the workers the job failed on, oldest first; null for a worker's own request. */
+            /** @description The names of the workers the job failed on, oldest first, each once; null for a worker's own request. */
             readonly failed_on: string[] | null;
             /** @description Whether the job's project is paused (PP-6); the job waits whatever its own pause flag says. */
             readonly project_paused: boolean;
@@ -3924,7 +3928,7 @@ export interface components {
             readonly queued_at?: string;
             /** @description How many times the job failed on a machine and was queued again; 0 once it is in ERROR. */
             readonly retry_count?: number;
-            /** @description The names of the workers the job failed on, oldest first; null for a worker's own request. */
+            /** @description The names of the workers the job failed on, oldest first, each once; null for a worker's own request. */
             readonly failed_on?: string[] | null;
             /** @description Whether the job's project is paused (PP-6); the job waits whatever its own pause flag says. */
             readonly project_paused?: boolean;
@@ -4993,6 +4997,13 @@ export interface components {
             cold: boolean;
         };
         /**
+         * @description * `` -
+         *     * `linux` - linux
+         *     * `windows` - windows
+         * @enum {string}
+         */
+        UnrealSystemEnum: "linux" | "windows";
+        /**
          * @description * `fully_load` - fully_load
          *     * `off` - off
          *     * `unchanged` - unchanged
@@ -5455,6 +5466,18 @@ export interface components {
             installs?: components["schemas"]["WorkerUnrealInstall"][];
             share?: string;
             share_reachable?: boolean;
+            /**
+             * @description The operating system the worker renders Unreal jobs on; '' when it did not say.
+             *
+             *     * `` -
+             *     * `linux` - linux
+             *     * `windows` - windows
+             */
+            system?: components["schemas"]["UnrealSystemEnum"] | components["schemas"]["BlankEnum"];
+            /** @description The card keys the worker renders no Unreal job on until it restarts. */
+            stopped_cards?: string[];
+            /** @description The ids of the assets whose Unreal jobs the worker refuses until it restarts. */
+            refused_assets?: number[];
         };
         WorkerUnrealInstall: {
             build?: string;
