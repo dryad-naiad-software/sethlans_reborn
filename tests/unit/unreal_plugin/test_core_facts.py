@@ -101,13 +101,15 @@ def test_a_missing_uproject_is_a_value_error_with_the_pre_flight_reason(plugin, 
         plugin.core("facts").read_uproject(str(tmp_path / "none.uproject"))
 
 
-def test_job_facts_refuse_an_unknown_config_mode(plugin):
-    """UP-PF-1: UE 5.8.4 has exactly graph, preset and basic."""
+def test_job_facts_refuse_an_unknown_config_mode_or_graph_problem(plugin):
+    """UP-PF-1: UE 5.8.4 has exactly graph, preset and basic; #745: a reason the pre-flight has no words for."""
     facts = plugin.core("facts")
     for mode in facts.CONFIG_MODES:
-        facts.JobFacts(0, "J", True, "", "", mode, None, True)
+        facts.JobFacts(0, "J", True, "", "", mode, None, True, "")
     with pytest.raises(ValueError, match="config_mode"):
-        facts.JobFacts(0, "J", True, "", "", "Graph", None, True)
+        facts.JobFacts(0, "J", True, "", "", "Graph", None, True, "")
+    with pytest.raises(ValueError, match="graph_problem"):
+        facts.JobFacts(0, "J", True, "", "", "graph", None, True, "Loop")
 
 
 def _plugin_file(project, *parts, text="{}"):

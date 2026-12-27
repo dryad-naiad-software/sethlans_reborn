@@ -104,9 +104,12 @@ def read_facts(preset, kind):
 # The remedy comes first: a memory test's reason is cut at 200 characters.
 SWITCH_NODE = (
     "The preset has a Branch or Select node ({found}), which the farm cannot use yet. In Unreal, save a copy of the preset "
-    "without any such node and send that copy. A disabled one counts too. Give the copy one render layer and only the "
-    "settings this render needs. The reason: such a node switches between several paths, and Sethlans can read and change "
-    "the settings on the first path only, so the farm could render the wrong size, frames or files.")
+    "without any such node and send that copy. A disabled one counts too. Give the copy one render layer with one renderer "
+    "and only the settings this render needs. The reason: such a node switches between several paths, and Sethlans can read "
+    "and change the settings on the first path only, so the farm could render the wrong size, frames or files.")
+SUBGRAPHS = (
+    "The preset uses subgraphs, which the farm cannot use yet. In Unreal, save a copy of the preset without any subgraph "
+    "node and send that copy. A disabled or unconnected one counts too.")
 
 
 def refuse_switch_nodes(graph):
@@ -124,7 +127,7 @@ def preset_kind(preset):
     """``graph`` or ``legacy``; a preset the farm cannot change safely fails here, before anything else reads it."""
     if isinstance(preset, unreal.MovieGraphConfig):
         if preset.get_all_contained_subgraphs():
-            fail("Preset uses subgraphs; phase 1 does not rewrite subgraph outputs.", project=True)
+            fail(SUBGRAPHS, project=True)
         refuse_switch_nodes(preset)
         return "graph"
     if isinstance(preset, unreal.MoviePipelinePrimaryConfig):

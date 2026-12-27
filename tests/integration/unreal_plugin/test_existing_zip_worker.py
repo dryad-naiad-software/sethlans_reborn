@@ -35,7 +35,7 @@ def check(plugin, share):
 
 def _job(plugin, **changes):
     values = dict(index=0, name="J", enabled=True, map_path="/Game/Maps/Main.Main", sequence_path="/Game/Seq/S.S",
-                  config_mode="preset", preset_path="/Game/P.P", has_audio_output=True)
+                  config_mode="preset", preset_path="/Game/P.P", has_audio_output=True, graph_problem="")
     return plugin.core("facts").JobFacts(**{**values, **changes})
 
 
