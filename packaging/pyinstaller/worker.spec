@@ -11,10 +11,7 @@ Usage: pyinstaller packaging/pyinstaller/worker.spec
 
 import sys
 from pathlib import Path
-from PyInstaller.utils.hooks import (
-    collect_data_files,
-    collect_submodules,
-)
+from PyInstaller.utils.hooks import collect_submodules
 
 # --- Project paths ---
 SPEC_DIR = Path(SPECPATH)

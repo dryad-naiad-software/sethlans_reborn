@@ -14,8 +14,9 @@
 # version.json): signing dist/Sethlans.app before that would be undone by
 # those writes. Order: every Mach-O file (deepest first), then each
 # *.framework/Versions/<v> directory (never the Current link), then each
-# nested .app (deepest first), then the outer bundle last. Entitlements go
-# on executables and .app bundles only, not on dylibs, bundles or frameworks.
+# nested .app (deepest first; there is none today), then the outer bundle
+# last. Entitlements go on executables and .app bundles only, not on dylibs,
+# bundles or frameworks.
 # The main executable may be signed before the libraries beside it; the last,
 # outer signature settles the whole bundle.
 # SIGNING_IDENTITY=- signs ad hoc (no secure timestamp), for trial builds.

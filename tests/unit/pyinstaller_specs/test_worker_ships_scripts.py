@@ -39,7 +39,7 @@ def _worker_datas(monkeypatch, missing: str = "") -> list:
     monkeypatch.setattr(Path, "is_file", lambda self: self.name != missing and (
         self.name in ("caddy", "caddy.exe") or is_file(self)))
     monkeypatch.setitem(sys.modules, "PyInstaller.utils.hooks", SimpleNamespace(
-        collect_submodules=lambda *_a, **_k: [], collect_data_files=lambda *_a, **_k: []))
+        collect_submodules=lambda *_a, **_k: []))  # all the spec uses (#747)
     monkeypatch.setattr(sys, "path", list(sys.path))  # the spec adds its own folder
     spec = ALL_SPECS["worker"]
     code = compile(spec.read_text(encoding="utf-8"), str(spec), "exec")

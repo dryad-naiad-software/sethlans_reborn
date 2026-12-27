@@ -66,50 +66,11 @@ class TestDmgInstallerCodesign:
             "the plist edit leaves the bundle unsigned (issue #85)."
         )
 
-    def test_resigns_nested_helper_bundle(self, dmg_contents: str) -> None:
-        # The nested SethlansHelper.app inside Resources/bin/tray_helper/ must
-        # also be re-signed defensively — cp -R doesn't always preserve the
-        # ad-hoc signature cleanly. Inside-out signing means the helper
-        # bundle is signed without `--deep` (issue #149); its nested
-        # Mach-O binaries and main executable are signed individually
-        # before the helper bundle itself is signed.
-        helper_bundle_pattern = re.compile(
-            r'codesign\s+--force\s+--sign\s+-\s+\\?\s*'
-            r'"\$\{HELPER_BUNDLE\}"',
-        )
-        assert helper_bundle_pattern.search(dmg_contents), (
-            "Expected the script to re-sign the nested helper bundle "
-            '"${HELPER_BUNDLE}" with `codesign --force --sign -` (no --deep) '
-            "after signing its nested binaries (issue #85, #149)."
-        )
-
-        # Helper executable must be signed individually (inside-out) so
-        # the helper bundle's signature seals a valid inner signature
-        # rather than relying on deprecated --deep traversal.
-        helper_exe_pattern = re.compile(
-            r'codesign\s+--force\s+--sign\s+-\s+'
-            r'"\$\{HELPER_EXE\}"',
-        )
-        assert helper_exe_pattern.search(dmg_contents), (
-            "Expected the script to sign the helper main executable "
-            '"${HELPER_EXE}" individually (inside-out signing) before '
-            "signing the helper bundle (issue #149)."
-        )
-
-        # Helper's nested Mach-O (.dylib/.so) must be signed individually
-        # via a `find ... -exec codesign` line targeting ${HELPER_BUNDLE}.
-        # The find command spans two lines via `\` continuation.
-        helper_find_pattern = re.compile(
-            r'find\s+"\$\{HELPER_BUNDLE\}"\s+-type\s+f\s+\\\(\s*'
-            r'-name\s+"\*\.dylib"\s+-o\s+-name\s+"\*\.so"\s*\\\)\s*\\?\s*'
-            r'-exec\s+codesign\s+--force\s+--sign\s+-\s+\{\}\s+\+',
-            re.DOTALL,
-        )
-        assert helper_find_pattern.search(dmg_contents), (
-            "Expected a `find ${HELPER_BUNDLE} ... -exec codesign --force "
-            "--sign -` line that signs nested .dylib/.so binaries inside "
-            "the helper before the helper bundle itself (issue #149)."
-        )
+    def test_signs_the_tray_program_before_the_outer_bundle(self, dmg_contents: str) -> None:
+        """#747: the one tray program is signed on its own; its libraries are part of
+        ``test_signs_nested_macho_binaries_first``."""
+        tray = dmg_contents.index('codesign --force --sign - "${RESOURCES}/bin/tray_helper/run_tray_helper"')
+        assert tray < OUTER_RESIGN_PATTERN.search(dmg_contents).start()
 
     def test_resign_happens_after_all_contents_mutations(self, dmg_contents: str) -> None:
         # The outer-bundle re-sign must come AFTER every write into the

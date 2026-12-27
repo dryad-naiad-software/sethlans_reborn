@@ -7,19 +7,18 @@
 Covers GitHub issue #84: ``packaging/macos/build_dmg.sh`` looked for
 ``Sethlans.app`` inside the PyInstaller COLLECT directory
 (``dist/launcher/``), but PyInstaller 6.x writes the ``BUNDLE(...)``
-output to the canonical top-level location ``dist/Sethlans.app``. The
-same fragile assumption applied to ``SethlansHelper.app``. These static
-assertions lock the script to the canonical top-level ``.app`` paths
-while preserving the intentional COLLECT-dir copy into
-``Contents/Resources/bin/``.
+output to the canonical top-level location ``dist/Sethlans.app``. These
+static assertions lock the script to that path while preserving the
+intentional COLLECT-dir copy into ``Contents/Resources/bin/``.
 
-Also covers #86 (the ``run_launcher`` -> ``sethlans`` rename and the
-quarantine strip). The signing tests live in
-``test_dmg_installer_codesign.py``.
+Also covers #747 (one tray program in the app) and #86 (the
+``run_launcher`` -> ``sethlans`` rename and the quarantine strip). The
+signing tests live in ``test_dmg_installer_codesign.py``.
 
 Fixes #84.
 """
 
+import ast
 import re
 
 import pytest
@@ -30,6 +29,7 @@ from tests.unit._dmg_installer_helpers import (
     OUTER_RESIGN_PATTERN,
     PLIST_TEMPLATE,
     RENAME_PATTERN,
+    TRAY_SPEC,
     read_required,
 )
 
@@ -64,15 +64,12 @@ class TestDmgInstallerRegression:
             "but PyInstaller writes Sethlans.app to ${DIST_DIR}/${APP_NAME} (issue #84)."
         )
 
-    def test_tray_helper_app_source_is_canonical_bundle_path(self, dmg_contents: str) -> None:
-        assert '"${DIST_DIR}/SethlansHelper.app"' in dmg_contents, (
-            'Expected the tray helper copy to reference "${DIST_DIR}/SethlansHelper.app" '
-            "(the canonical top-level PyInstaller BUNDLE location)."
-        )
-        assert '"${DIST_DIR}/tray_helper/SethlansHelper.app"' not in dmg_contents, (
-            "Regression: build_dmg.sh references ${DIST_DIR}/tray_helper/SethlansHelper.app, "
-            "but the canonical BUNDLE location is ${DIST_DIR}/SethlansHelper.app (issue #84)."
-        )
+    def test_the_app_carries_one_tray_program(self, dmg_contents: str) -> None:
+        """#747: the tray spec makes no .app, and the script copies only Sethlans.app and the component folders."""
+        spec = ast.parse(read_required(TRAY_SPEC, "tray_helper.spec"))
+        assert "BUNDLE" not in {node.id for node in ast.walk(spec) if isinstance(node, ast.Name)}
+        copied = re.findall(r'^\s*cp\s+-R\s+"([^"]+)"', dmg_contents, re.MULTILINE)
+        assert copied == ["${DIST_DIR}/${APP_NAME}", "${DIST_DIR}/${component}"]
 
     def test_collect_dirs_still_copied_into_resources(self, dmg_contents: str) -> None:
         # The `for component in manager worker tray_helper` loop copies the COLLECT dirs
