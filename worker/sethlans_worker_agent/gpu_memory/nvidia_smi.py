@@ -13,8 +13,11 @@ dropped; ``card_key`` comes from ``pci.bus_id`` (``00000000:01:00.0`` ->
 The binary: on Windows only ``%SystemRoot%\\System32\\nvidia-smi.exe``
 (where the driver installs it), never a ``nvidia-smi`` found on ``PATH``;
 without that file the backend does not open. Elsewhere ``nvidia-smi``
-from ``PATH``. List-form ``subprocess.run``, ``timeout=10``; a failed call
-gives ``None`` and never raises.
+from ``PATH``. List form through ``helper_process``, at most 10 s; a failed
+call gives ``None`` and never raises. A run that is stuck in the driver and
+cannot be ended is left alone, and there is no other until the worker has been
+restarted (``given_up``): every reading fails, and ``cards.unreal_memory``
+takes the cards off the offer (UL-PROC-3).
 
 Attribution ("where obtainable"; unknown is ``None``, never a guess):
 
@@ -32,9 +35,10 @@ Attribution ("where obtainable"; unknown is ``None``, never a guess):
   for attributed cards (a missing key is not attributed). ``None`` on Windows
   (never 0) and when the call fails. The Linux backend calls it too.
 """
+import io
 import logging
 import os
-import subprocess
+import subprocess  # nosec B404 - for TimeoutExpired
 import sys
 import time
 from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple
@@ -42,12 +46,13 @@ from typing import Callable, Dict, FrozenSet, Iterable, List, Optional, Tuple
 from sethlans_worker_agent.cards.identity import card_key, clean_name
 from sethlans_worker_agent.gpu_memory.nvidia_pids import parse_pids
 from sethlans_worker_agent.gpu_memory.types import MAX_REPORTED_GPUS, Asked, GpuMemoryReading, make_gpu
+from sethlans_worker_agent.utils import helper_process
 
 logger = logging.getLogger(__name__)
 
 SOURCE = 'nvidia-smi'
 NVIDIA_SMI_TIMEOUT_SECONDS = 10
-MAX_STDOUT_CHARS = 1024 * 1024  # larger output is a failed call, never parsed in part
+MAX_STDOUT_CHARS = 1024 * 1024  # larger output (in bytes too) is a failed call, never parsed in part
 QUERY_GPU = ['nvidia-smi', '--query-gpu=index,pci.bus_id,memory.total,memory.used,name',
              '--format=csv,noheader,nounits']
 QUERY_PIDS = ['nvidia-smi', '-q', '-d', 'PIDS']
@@ -118,15 +123,26 @@ def run_nvidia_smi(args: List[str]) -> Optional[str]:
         if executable is None:
             logger.debug("nvidia-smi is not installed in System32.")
             return None
-        result = subprocess.run([executable] + list(args[1:]), capture_output=True, text=True,
-                                timeout=NVIDIA_SMI_TIMEOUT_SECONDS)
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError, ValueError) as exc:
+        command = [executable] + list(args[1:])
+        result = helper_process.run(command, NVIDIA_SMI_TIMEOUT_SECONDS, max_output=MAX_STDOUT_CHARS)
+        if result.returncode is None:
+            raise subprocess.TimeoutExpired(command, NVIDIA_SMI_TIMEOUT_SECONDS)
+        text = io.TextIOWrapper(io.BytesIO(result.output)).read()  # as ``subprocess`` reads text
+    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
         logger.debug("nvidia-smi failed: %s", exc)
         return None
     if result.returncode != 0:
-        logger.debug("nvidia-smi exited %s: %s", result.returncode, (result.stderr or '').strip()[:200])
+        logger.debug("nvidia-smi exited %s: %s", result.returncode, text.strip()[:200])
         return None
-    return _capped(result.stdout)
+    if result.truncated:
+        logger.debug("nvidia-smi output that is too long or did not come to its end ignored.")
+        return None
+    return text
+
+
+def given_up() -> bool:
+    """``nvidia-smi`` could not be ended once: no reading of its cards comes until the worker has been restarted."""
+    return helper_process.is_left_running(nvidia_smi_executable() or '')
 
 
 def query_cards(run: Callable = run_nvidia_smi) -> Optional[List[Row]]:

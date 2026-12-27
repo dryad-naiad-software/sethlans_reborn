@@ -15,8 +15,8 @@ same engine file. ``before_start`` leaves it nothing to find:
 3. Unreal's server table has no live process on the slot's port (``zen_table``).
 
 A failure is remembered. ``hold_reason`` looks again at 2 and 3 and gives the
-cause until they pass. It is meant for ``runtime.status``, so that the worker
-offers no Unreal until then; nothing calls it yet (#753).
+cause until they pass; ``runtime.status`` asks it, so the worker offers no Unreal
+until then.
 
 Where Unreal has no such table (``server_table`` is None) nothing here applies.
 """
@@ -24,20 +24,18 @@ import errno
 import logging
 import os
 import stat
-import sys
 import threading
 import time
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 import psutil
 
-from sethlans_worker_agent.unreal_executor import winpath, zen_private, zen_table
+from sethlans_worker_agent.unreal_executor import system_table, winpath, zen_private, zen_table
 from sethlans_worker_agent.unreal_executor.process_wait import wait_gone
 from sethlans_worker_agent.utils.process_scan import fresh_processes
 
 logger = logging.getLogger(__name__)
 
-SERVER_TABLES = {'linux': '/dev/shm/UnrealEngineZen'}  # nosec B108 - only read; ZenServerState.cpp:267
 LOCK_FILE = '.lock'
 STOP_SECONDS = 20.0  # a server writes its index to disk before it ends; Unreal itself waits 25 s
 KILL_SECONDS = 5.0
@@ -60,7 +58,8 @@ _holds: Dict[_Slot, Tuple[str, float]] = {}  # the reason and when it was found
 
 
 def server_table() -> Optional[str]:
-    return SERVER_TABLES.get(sys.platform)
+    record = system_table.find()
+    return record.zen_server_table if record is not None else None
 
 
 def _signal(procs: Iterable, name: str) -> None:

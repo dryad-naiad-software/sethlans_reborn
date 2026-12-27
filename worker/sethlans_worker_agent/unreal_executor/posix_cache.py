@@ -15,7 +15,7 @@ The rules for ``CACHE_DIR`` on a POSIX worker (#749, UL-CMD-1, UL-ENG-3).
   what the umask removes. ``check_place`` runs again after it.
 
 The profile's ``run`` folder holds sockets, whose path must stay under 108
-bytes (``unix(7)``); ``MAX_RUN_LENGTH`` leaves 15 for a name
+bytes (``unix(7)``); ``MAX_RUN_LENGTH`` leaves 14 for a name
 in it. The longest of all slots' folders counts.
 """
 from typing import Optional

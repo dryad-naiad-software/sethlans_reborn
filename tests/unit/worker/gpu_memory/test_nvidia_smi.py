@@ -6,11 +6,10 @@ The ``nvidia-smi`` backend of the GPU memory reader (moved from the Unreal
 ``vram`` tests; new column order with ``pci.bus_id``; System32 only on
 Windows; attribution from ``-q -d PIDS`` by card key off Windows).
 """
-import subprocess
-
 import pytest
 
 from sethlans_worker_agent.gpu_memory import nvidia_smi
+from sethlans_worker_agent.utils import helper_process
 from tests.unit.worker.gpu_memory._nvidia_fixtures import BUS_A, BUS_B, BUSY, IDLE, gpu_block, listing
 
 ONE_GPU = "0, 00000000:01:00.0, 32607, 1012, NVIDIA GeForce RTX 5090\n"
@@ -19,6 +18,10 @@ TWO_GPUS = ("0, 00000000:01:00.0, 24564, 2000, NVIDIA GeForce RTX 4090\n"
 QUERY_GPU_FLAG = nvidia_smi.QUERY_GPU[1]
 PIDS_FLAG = nvidia_smi.QUERY_PIDS[1]
 NA_PIDS = listing(gpu_block(BUS_A, (4100, 'G', 'render-app', 'N/A'), (4200, 'G', 'desktop-shell', 'N/A')))
+
+
+def answer(text, returncode=0):
+    return helper_process.HelperResult(returncode, text.encode())
 
 
 def fake_run(outputs):
@@ -149,24 +152,32 @@ class TestSample:
 
 class TestExecutable:
 
-    @pytest.mark.parametrize('exc', [FileNotFoundError(), subprocess.TimeoutExpired('nvidia-smi', 10), OSError()])
+    @pytest.mark.parametrize('exc', [FileNotFoundError(), ValueError(), OSError()])
     def test_run_nvidia_smi_swallows_errors(self, mocker, posix, exc):
-        mocker.patch('subprocess.run', side_effect=exc)
+        mocker.patch.object(helper_process, 'run', side_effect=exc)
         assert nvidia_smi.run_nvidia_smi(nvidia_smi.QUERY_GPU) is None
 
     def test_run_nvidia_smi_uses_list_form_and_timeout(self, mocker, posix):
-        run = mocker.patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, ONE_GPU, ''))
+        run = mocker.patch.object(helper_process, 'run', return_value=answer(ONE_GPU))
         assert nvidia_smi.run_nvidia_smi(nvidia_smi.QUERY_GPU) == ONE_GPU
         args, kwargs = run.call_args
-        assert args[0] == ['nvidia-smi'] + nvidia_smi.QUERY_GPU[1:]
-        assert kwargs['timeout'] == 10 and 'shell' not in kwargs
+        assert args == (['nvidia-smi'] + nvidia_smi.QUERY_GPU[1:], 10) and 'shell' not in kwargs
+
+    @pytest.mark.parametrize('result, text', [
+        (answer(ONE_GPU.replace('\n', '\r\n')), ONE_GPU), (answer(ONE_GPU, 9), None), (answer(ONE_GPU, None), None),
+        (helper_process.HelperResult(0, ONE_GPU.encode(), truncated=True), None)],
+        ids=['Windows line breaks', 'failed', 'stopped', 'cut'])
+    def test_only_a_whole_good_answer_is_text(self, mocker, posix, result, text):
+        """UL-PROC-3: read as before; an answer that is not all there is a failed call."""
+        mocker.patch.object(helper_process, 'run', return_value=result)
+        assert nvidia_smi.run_nvidia_smi(nvidia_smi.QUERY_GPU) == text
 
     def test_windows_runs_only_the_system32_binary(self, monkeypatch, mocker, tmp_path):
         system32 = tmp_path / 'System32'
         system32.mkdir()
         monkeypatch.setattr(nvidia_smi, '_is_windows', lambda: True)
         monkeypatch.setenv('SystemRoot', str(tmp_path))
-        run = mocker.patch('subprocess.run')
+        run = mocker.patch.object(helper_process, 'run')
         assert nvidia_smi.nvidia_smi_executable() is None  # never the bare name from PATH
         assert nvidia_smi.run_nvidia_smi(nvidia_smi.QUERY_GPU) is None and not run.called
         assert nvidia_smi.NvidiaSmiBackend().open() is False
@@ -181,14 +192,15 @@ class TestExecutable:
         (tmp_path / 'Windows' / 'System32' / 'nvidia-smi.exe').write_bytes(b'MZ')
         monkeypatch.setattr(nvidia_smi, '_is_windows', lambda: True)
         monkeypatch.setenv('SystemRoot', root)
-        run = mocker.patch('subprocess.run')
+        run = mocker.patch.object(helper_process, 'run')
         assert nvidia_smi.nvidia_smi_executable() is None
         assert nvidia_smi.run_nvidia_smi(nvidia_smi.QUERY_GPU) is None and not run.called
 
     def test_output_over_the_cap_is_a_failed_call(self, mocker, posix):
         big = ONE_GPU + 'x' * nvidia_smi.MAX_STDOUT_CHARS
-        mocker.patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, big, ''))
-        assert nvidia_smi.run_nvidia_smi(nvidia_smi.QUERY_GPU) is None
+        run = mocker.patch.object(helper_process, 'run', return_value=answer(ONE_GPU))
+        nvidia_smi.run_nvidia_smi(nvidia_smi.QUERY_GPU)
+        assert run.call_args.kwargs == {'max_output': nvidia_smi.MAX_STDOUT_CHARS}
         source, _run = backend({QUERY_GPU_FLAG: big})
         assert source.sample(frozenset()) is None  # never a truncated parse
         exact = ONE_GPU.ljust(nvidia_smi.MAX_STDOUT_CHARS)
@@ -207,23 +219,19 @@ class TestExecutable:
         monkeypatch.setattr(nvidia_smi, '_is_windows', lambda: True)
         monkeypatch.setenv('SystemRoot', str(tmp_path))
         mocker.patch('shutil.which', return_value=str(tmp_path / 'elsewhere' / 'nvidia-smi.exe'))
-        run = mocker.patch('subprocess.run', return_value=subprocess.CompletedProcess([], 0, ONE_GPU, ''))
+        run = mocker.patch.object(helper_process, 'run', return_value=answer(ONE_GPU))
         reading = nvidia_smi.NvidiaSmiBackend().sample(frozenset({100}))
         assert reading is not None and run.call_count == 1  # Windows: card query only, no attribution
         executables = [call.args[0][0] for call in run.call_args_list]
         assert executables == [str(system32 / 'nvidia-smi.exe')]
         assert run.call_args.args[0][1:] == nvidia_smi.QUERY_GPU[1:]
-        assert 'shell' not in run.call_args.kwargs and run.call_args.kwargs['timeout'] == 10
+        assert 'shell' not in run.call_args.kwargs and run.call_args.args[1] == 10
 
     def test_linux_runs_the_bare_name_for_every_query(self, posix, mocker):
         outputs = {QUERY_GPU_FLAG: ONE_GPU, PIDS_FLAG: listing(gpu_block(BUS_A, (4100, 'G', 'render-app', '600 MiB')))}
-
-        def fake(args, **kwargs):
-            return subprocess.CompletedProcess(args, 0, outputs[args[1]], '')
-
-        run = mocker.patch('subprocess.run', side_effect=fake)
+        run = mocker.patch.object(helper_process, 'run', side_effect=lambda args, *a, **k: answer(outputs[args[1]]))
         reading = nvidia_smi.NvidiaSmiBackend().sample(frozenset({4100}))
         assert reading.gpus[0].sethlans_used_mb == 600
         assert [call.args[0] for call in run.call_args_list] == [
             ['nvidia-smi'] + nvidia_smi.QUERY_GPU[1:], ['nvidia-smi', '-q', '-d', 'PIDS']]
-        assert all('shell' not in call.kwargs and call.kwargs['timeout'] == 10 for call in run.call_args_list)
+        assert all('shell' not in call.kwargs and call.args[1] == 10 for call in run.call_args_list)

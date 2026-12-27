@@ -20,12 +20,17 @@ been read, that takes ``UNREAD_SAMPLES`` such samples in a row and
 ``UNREAD_AFTER_S`` since its last figure: a render samples about once a
 second, and one failed stretch of a few seconds must not take a card away.
 The next figure clears it. A card no sample has asked for is not unreadable.
+Where ``nvidia-smi`` cannot be ended and so is not started again, no figure can
+come any more: every card a sample has asked for is unreadable at once, until
+the worker has been restarted (UL-PROC-3).
 
 ``_lock`` is a leaf lock.
 """
 import logging
 import threading
 from typing import Dict, NamedTuple, Optional
+
+from sethlans_worker_agent.gpu_memory import nvidia_smi
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +83,7 @@ def cannot_be_read(key: Optional[str]) -> bool:
     """The card ``key`` must not be offered for Unreal now."""
     with _lock:
         state = _states.get(key)
-    return state is not None and state.unreadable
+    return state is not None and (state.unreadable or nvidia_smi.given_up())
 
 
 def reset_for_tests() -> None:

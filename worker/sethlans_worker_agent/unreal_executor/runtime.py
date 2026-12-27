@@ -28,9 +28,11 @@ again every ``RESCAN_SECONDS``; each scan replaces an immutable tuple.
 Dynamic reasons: zero supported installs, no ticked graphics card Unreal
 can use (FR-CU-6, ``cards.unreal_cards``; the compute method plays no part,
 C-23), no GPU memory reading
-ever since the first sample (F6), and a failed known-folder check
+ever since the first sample (F6), a failed known-folder check
 (FR-UE-27, ``isolation_state``; refreshed with each engine scan once the
-farm profile is registered).
+farm profile is registered), and on Linux a slot's Zen in a state in which
+Unreal may not start (UL-ZEN-2, ``zen_start.hold_reason``; found by a launch,
+looked at again until it is gone).
 
 Locks: ``_start_lock`` serializes startup (nothing else is taken while
 it is held except leaf locks of the helpers); ``_lock`` is a leaf lock
@@ -47,8 +49,9 @@ from sethlans_worker_agent.cards import unreal_cards
 from sethlans_worker_agent.gpu_memory import reader as gpu_reader
 from sethlans_worker_agent.project_archive import owner_lock
 from sethlans_worker_agent.unreal_executor import (
-    cache_dir, detection, isolation_state, symlink_policy, system_gate, vram, vulkan_refresh)
+    cache_dir, detection, isolation_state, symlink_policy, system_gate, vram, vulkan_refresh, zen_start)
 from sethlans_worker_agent.unreal_executor.vram_sampler import VramSampler
+from sethlans_worker_agent.utils import helper_process
 
 logger = logging.getLogger(__name__)
 
@@ -197,7 +200,8 @@ def status(current: Tuple[detection.EngineInstall, ...]) -> Tuple[bool, str]:
     isolation_reason = isolation_state.reason()
     if isolation_reason:
         return False, isolation_reason
-    return True, ''
+    zen_reason = zen_start.hold_reason()  # '' until a launch found the slot's Zen in a state it may not start in
+    return (False, zen_reason) if zen_reason else (True, '')
 
 
 def disable_until_restart(reason: str) -> None:
@@ -236,10 +240,12 @@ def reset_for_tests() -> None:
         raise RuntimeError("the GPU memory sampler thread did not stop within 5 s")
     vulkan_refresh.reset_for_tests()
     gpu_reader.reset_for_tests()
+    helper_process.reset_for_tests()
     vram.reset_for_tests()
     unreal_share.reset_for_tests()
     unreal_cards.reset_for_tests()
     isolation_state.reset_for_tests()
+    zen_start.reset_for_tests()
     owner_lock.release_for_process()
     recovery_gate = sys.modules.get('sethlans_worker_agent.unreal_executor.startup_recovery')  # imports this one
     if recovery_gate is not None:

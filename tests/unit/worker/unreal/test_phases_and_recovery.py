@@ -193,6 +193,20 @@ def test_no_launch_after_a_cancel_cause_or_shutdown():
     assert calls['prelaunch'] == calls2['prelaunch'] == [] and calls['specs'] == []
 
 
+@pytest.mark.parametrize('stop', ['shutdown', 'canceled'])
+def test_a_stop_during_the_checks_starts_no_unreal(stop):
+    """UL-ZEN-2, #753: the stop of the slot's Zen may take half a minute; ``Cancelled`` hands the job back."""
+    r, calls = runner()
+    stopped = []
+    passed = r.prelaunch
+    r.prelaunch = lambda *args, **kwargs: stopped.append(1) or passed(*args, **kwargs)
+    r.shutdown_event = SimpleNamespace(is_set=lambda: bool(stopped) and stop == 'shutdown')
+    r.cancel = lambda: stop if stopped and stop != 'shutdown' else None
+    with pytest.raises(Cancelled, match=stop):
+        r.launch('render', 1, SimpleNamespace())
+    assert stopped == [1] and calls['specs'] == [] and r.launched == []
+
+
 def test_a_render_that_raised_after_it_started_is_recorded_as_launched():
     """UP-9: ``launched`` is written before the process starts, so a failure while it ran still leaves it."""
     r, _ = runner()

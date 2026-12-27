@@ -62,7 +62,7 @@ from typing import Callable, Dict, Iterable, List, Optional, Pattern, Tuple
 import psutil
 
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import image_names, winpath, zen_private
+from sethlans_worker_agent.unreal_executor import image_names, system_table, winpath, zen_private
 from sethlans_worker_agent.unreal_executor.process_wait import wait_gone
 from sethlans_worker_agent.utils.process_scan import fresh_processes
 from shared import process_mark
@@ -71,7 +71,6 @@ logger = logging.getLogger(__name__)
 
 LEDGER_NAME = 'procs.json'
 MAX_LEDGER_BYTES = 4 * 1024 * 1024
-ZEN_IMAGES = (zen_private.ZEN_IMAGE_WINDOWS, zen_private.ZEN_IMAGE_POSIX)
 CREATE_TIME_TOLERANCE = 0.01
 KILL_WAIT_SECONDS = 10.0
 # How a ledger entry names the start of its process; None: by its create time.
@@ -143,9 +142,8 @@ def _references(proc, pattern: Pattern, fold: Callable[[str], str]) -> bool:
         return False
 
 
-def _is_ue_image(name: str, names: image_names.ImageNames) -> bool:
-    return (image_names.is_editor(name, names) or image_names.is_shader_worker(name, names)
-            or image_names.is_crash_reporter(name, names))
+def _is_ue_image(name: str) -> bool:
+    return image_names.is_editor(name) or image_names.is_shader_worker(name) or image_names.is_crash_reporter(name)
 
 
 def _same_start(entry: dict, proc, start_mark: Optional[Callable]) -> bool:
@@ -182,13 +180,12 @@ class _Sweep:
         self.worker_sid = worker_sid
         self.targets: Dict[int, object] = {}
         self.errors = 0
-        self.names = image_names.current()
 
     def consider_ledger(self, proc) -> None:
         name = image_names.program_name(proc)
         if not name:
             return
-        if name in ZEN_IMAGES and not zen_private.is_farm_zenserver(proc, self.cache_dir, self.worker_sid):
+        if image_names.is_zen(name) and not zen_private.is_farm_zenserver(proc, self.cache_dir, self.worker_sid):
             return
         self.targets[proc.pid] = proc
 
@@ -198,11 +195,11 @@ class _Sweep:
         if not zen_private.may_be_ours(proc):
             return
         name = image_names.program_name(proc)
-        if name in ZEN_IMAGES:
+        if image_names.is_zen(name):
             if zen_private.is_farm_zenserver(proc, self.cache_dir, self.worker_sid):
                 self.targets[proc.pid] = proc
             return
-        if not _is_ue_image(name, self.names):
+        if not _is_ue_image(name):
             return
         try:
             exe = proc.exe() or ''
@@ -212,7 +209,7 @@ class _Sweep:
             self.targets[proc.pid] = proc
 
     def _kill_order(self, proc) -> Tuple[int, int]:
-        return (0 if image_names.is_editor(image_names.program_name(proc), self.names) else 1, proc.pid)
+        return (0 if image_names.is_editor(image_names.program_name(proc)) else 1, proc.pid)
 
     def kill(self, targets: Dict[int, object]) -> Tuple[List[Tuple[int, str]], List]:
         procs = sorted(targets.values(), key=self._kill_order)
@@ -251,7 +248,12 @@ def _describe(procs: Iterable) -> Survivors:
 def sweep(cache_dir, engine_roots: Iterable, worker_sid: Optional[str] = None,
           process_iter: Callable = fresh_processes, process_factory: Callable = psutil.Process,
           start_mark: Optional[Callable] = START_MARK) -> SweepResult:
-    """FR-UE-23: kill orphaned farm UE processes. Never raises."""
+    """FR-UE-23: kill orphaned farm UE processes. Never raises.
+
+    Nothing where Unreal cannot render: this worker started none, and which program is a Zen is not known.
+    """
+    if system_table.find() is None:
+        return SweepResult()
     state = _Sweep(cache_dir, list(engine_roots), worker_sid)
     for entry in read_ledgers(cache_dir):
         proc = _ledger_match(entry, process_factory, state.trusted, worker_sid, start_mark)

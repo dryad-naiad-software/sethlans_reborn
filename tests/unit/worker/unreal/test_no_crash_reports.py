@@ -53,7 +53,8 @@ def _calls(path):
 
 
 def _uses_subprocess(path):
-    return any(isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id == 'subprocess'
+    return any(isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name)
+               and node.value.id in ('subprocess', 'helper_process')
                and node.attr in ('Popen', 'run', 'call', 'check_call', 'check_output')
                for node in ast.walk(ast.parse(path.read_text(encoding='utf-8'))))
 

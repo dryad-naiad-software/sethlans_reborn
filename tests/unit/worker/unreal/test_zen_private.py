@@ -12,7 +12,7 @@ from sethlans_worker_agent.unreal_executor import zen_private
 
 WORKER_SID = 'S-1-5-21-1-2-3-1001'
 OTHER_SID = 'S-1-5-21-1-2-3-1002'
-IMAGE = zen_private.ZEN_IMAGE_WINDOWS  # the names are Windows' for every test here (conftest)
+IMAGE = 'zenserver.exe'  # the names are Windows' for every test here (conftest)
 
 
 class FakeProc:

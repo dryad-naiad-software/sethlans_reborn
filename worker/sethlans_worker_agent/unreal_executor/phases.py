@@ -185,6 +185,7 @@ class PhaseRunner:
         self._stop_requested()
         self._guard()
         self._prelaunch()
+        self._stop_requested()  # asked again: the stop of a Zen may have taken half a minute
         self.first_launch = False
         pre_reading = self.reading(self._key(adapter)) if sample else None
         pre = self.used(pre_reading)

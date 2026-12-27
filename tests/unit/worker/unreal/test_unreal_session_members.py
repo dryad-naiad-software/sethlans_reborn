@@ -10,10 +10,13 @@ from types import SimpleNamespace
 import psutil
 import pytest
 
-from sethlans_worker_agent.unreal_executor import image_names, orphans, process_session, process_start, zen_start
+from sethlans_worker_agent.unreal_executor import (
+    image_names, orphans, process_session, process_start, vram, zen_start)
 from sethlans_worker_agent.unreal_executor.runner_monitor import Members
 from sethlans_worker_agent.unreal_executor.runner_types import UnconfinedLaunchError
 from shared.process_mark import ProcessGone, StartMark
+
+from tests._unreal_system import LINUX, MACOS, WINDOWS, pin_system
 
 from ._process_runner_world import World
 from ._runner_fakes import ROOT_PID, FakePs
@@ -32,7 +35,7 @@ class Cut(FakePs):
 
 @pytest.fixture
 def linux_names(monkeypatch):
-    monkeypatch.setattr(image_names, 'current', lambda: image_names.LINUX)
+    pin_system(monkeypatch, LINUX)
 
 
 def _session(procs, sids):
@@ -49,17 +52,21 @@ def _session(procs, sids):
     return session, factory
 
 
-@pytest.mark.parametrize('exe, names, kinds', [
-    (EDITOR, image_names.LINUX, 'e'), (SHADERS, image_names.LINUX, 's'), (REPORTER, image_names.LINUX, 'c'),
-    (BIN + 'CrashReportClient.sh', image_names.LINUX, ''), (EDITOR, image_names.WINDOWS, ''),
-    ('C:/UE/CrashReportClientEditor.exe', image_names.WINDOWS, 'c'),
-    ('C:\\UE\\ShaderCompileWorker.exe', image_names.WINDOWS, 's'),
+@pytest.mark.parametrize('exe, system, kinds', [
+    (EDITOR, LINUX, 'e'), (SHADERS, LINUX, 's'), (REPORTER, LINUX, 'c'),
+    (BIN + 'CrashReportClient.sh', LINUX, ''), (EDITOR, WINDOWS, ''),
+    ('C:/UE/CrashReportClientEditor.exe', WINDOWS, 'c'),
+    ('C:\\UE\\ShaderCompileWorker.exe', WINDOWS, 's'),
+    (BIN + 'zenserver', LINUX, 'z'), ('C:/UE/zenserver.exe', WINDOWS, 'z'),
+    ('C:/UE/zenserver.exe', MACOS, ''), (EDITOR, MACOS, ''), (SHADERS, MACOS, ''), (REPORTER, MACOS, ''),
 ])
-def test_a_program_is_told_by_the_file_name_of_its_image(exe, names, kinds):
-    """UL-PROC-2: never by the process name, which Linux cuts."""
+def test_a_program_is_told_by_the_file_name_of_its_image(monkeypatch, exe, system, kinds):
+    """UL-PROC-2: never by the process name, which Linux cuts; no system without a record has any."""
+    pin_system(monkeypatch, system)
     name = image_names.program_name(Cut(7, exe=exe))
-    checks = {'e': image_names.is_editor, 's': image_names.is_shader_worker, 'c': image_names.is_crash_reporter}
-    assert ''.join(kind for kind, check in checks.items() if check(name, names)) == kinds
+    checks = {'e': image_names.is_editor, 's': image_names.is_shader_worker, 'c': image_names.is_crash_reporter,
+              'z': image_names.is_zen}
+    assert ''.join(kind for kind, check in checks.items() if check(name)) == kinds
 
 
 def test_the_members_are_the_tree_and_the_session_once_each(linux_names, monkeypatch):
@@ -89,6 +96,24 @@ def test_the_runner_gives_the_members_to_the_memory_readers(tmp_path, monkeypatc
     outcome = world.run(world.spec(vram_sample=reading), windows=False, exit_wait_s=0)
     assert seen == [{ROOT_PID}] and process_session.live_pids() == frozenset()
     assert outcome.vram.max_job == {0: 700}
+
+
+def test_a_member_that_is_no_descendant_any_more_counts_as_the_farms(monkeypatch):
+    """UL-PROC-1: its card memory would read as another program's, and the gate would wait for it."""
+    child = SimpleNamespace(pid=11)
+    me = SimpleNamespace(pid=10, children=lambda recursive: [child])
+    monkeypatch.setattr(vram.psutil, 'Process', lambda pid: me)
+    process_session.publish(20, [20, 21])
+    process_session.publish(30, [30])
+    try:
+        assert vram.sethlans_pids() == {10, 11, 20, 21, 30}
+        process_session.forget(20)
+        assert vram.sethlans_pids() == {10, 11, 30}
+        me.children = lambda recursive: (_ for _ in ()).throw(psutil.AccessDenied(10))
+        assert vram.sethlans_pids() == {os.getpid(), 30}
+    finally:
+        process_session.forget(20)
+        process_session.forget(30)
 
 
 def _ledger(tmp_path, proc, mark):
@@ -166,6 +191,12 @@ def test_a_crash_reporter_of_the_farm_is_swept_without_a_ledger(tmp_path, monkey
     monkeypatch.setattr(orphans, 'wait_gone', lambda procs, timeout_s: [])
     orphans.sweep(str(tmp_path), ['/opt/UE_5.8'], process_iter=lambda: [proc])
     assert proc.killed
+
+
+def test_nothing_is_swept_where_unreal_cannot_render(tmp_path, monkeypatch):
+    """UL-PROC-2: the worker started nothing there, and which program is somebody's Zen is not known."""
+    pin_system(monkeypatch, MACOS)
+    assert not _sweep(tmp_path, monkeypatch, {'create_time': 50.0, 'started': 9, 'boot_id': BOOT}, StartMark(9, BOOT))
 
 
 class Foreign:

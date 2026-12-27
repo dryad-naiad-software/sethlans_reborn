@@ -11,6 +11,9 @@ from pathlib import Path
 
 import pytest
 
+from sethlans_worker_agent.unreal_executor import process_runner
+from tests._unreal_system import LINUX, pin_system
+
 EDITOR, SHADER_WORKER, CRASH_REPORTER = 'UnrealEditor-Cmd', 'ShaderCompileWorker', 'CrashReportClient'
 IDLE = 'import time; time.sleep(120)'
 # argv: the log, the output file, the farm's cache folder. Shader worker: a process group of its own. Crash reporter:
@@ -29,6 +32,14 @@ with open(sys.argv[1], 'a') as log:
     log.write('LogInit: Display: Engine is initialized.\\n')
 time.sleep(120)
 '''
+
+
+def stand_in_rules(monkeypatch) -> None:
+    """The Linux rules, for a start of ``engine``'s programs by the real process runner."""
+    pin_system(monkeypatch, LINUX)
+    # A copy of Python needs PYTHONHOME and LD_LIBRARY_PATH; the runner refuses both, and every other variable that is
+    # not the farm's, to an Unreal on Linux. That check has its own tests.
+    monkeypatch.setattr(process_runner.user_state, 'check_isolated_env', lambda *args, **kwargs: None)
 
 
 def python_env() -> dict:

@@ -164,8 +164,7 @@ class Members:
                 procs += [proc for proc in self._session.members(self._candidates()) if proc not in procs]
             self.listed = [proc.pid for proc in procs]
         if not self.shader_workers:
-            names = image_names.current()
-            self.shader_workers = any(image_names.is_shader_worker(image_names.program_name(proc), names)
+            self.shader_workers = any(image_names.is_shader_worker(image_names.program_name(proc))
                                       for proc in procs)
         return procs
 
