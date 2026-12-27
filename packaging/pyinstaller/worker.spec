@@ -27,6 +27,7 @@ ICON_WIN = SPEC_DIR.parent / 'windows' / 'sethlans.ico'
 # ``version_info`` importable by its module name.
 if str(SPEC_DIR) not in sys.path:
     sys.path.insert(0, str(SPEC_DIR))
+from driver_libs import without_driver_libraries  # noqa: E402
 from version_info import make_version_info  # noqa: E402
 from tray_filter import QT_EXCLUDES, not_tray  # noqa: E402
 
@@ -174,6 +175,10 @@ a = Analysis(
     excludes=QT_EXCLUDES,
     noarchive=False,
 )
+
+# The worker loads the computer's graphics drivers in a child of itself; they need the computer's C++ runtime.
+if sys.platform == 'linux':
+    a.binaries = without_driver_libraries(a.binaries)
 
 pyz = PYZ(a.pure)
 

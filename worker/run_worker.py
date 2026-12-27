@@ -22,6 +22,18 @@ def _run_known_folder_probe_if_requested(argv) -> None:
         sys.exit(known_folder_probe.main())
 
 
+# Reserved first argument (UL-CARD-2): a frozen worker asks Vulkan for its list
+# of graphics devices in a child of itself, because a driver can crash or hang
+# the program that loads it. Standard library only.
+VULKAN_MAP_ARG = '--sethlans-vulkan-map'
+
+
+def _run_vulkan_map_if_requested(argv) -> None:
+    if len(argv) > 1 and argv[1] == VULKAN_MAP_ARG:
+        from sethlans_worker_agent.cards import vulkan_map_child
+        vulkan_map_child.main()  # ends the process
+
+
 # Reserved first argument (issue #233): the Windows installer runs the
 # bundled worker with it to list the supported Unreal editors it should
 # add firewall rules for. Read-only; never starts the agent or reads config.
@@ -71,9 +83,10 @@ if not getattr(sys, 'frozen', False):
 
 if __name__ == "__main__":
     _run_child_guard_if_requested(sys.argv)  # #640: before anything else the worker does at its start
-    # The probe and --list-unreal-editors first: the elevated installer runs the latter to write
+    # The probes and --list-unreal-editors first: the elevated installer runs the latter to write
     # into the install folder, which must stay owned by Administrators (#381 security review).
     _run_known_folder_probe_if_requested(sys.argv)
+    _run_vulkan_map_if_requested(sys.argv)
     _run_list_unreal_editors_if_requested(sys.argv)
     from shared.default_owner import use_token_user_as_default_owner
     use_token_user_as_default_owner()  # #381: before the worker creates anything or starts a program

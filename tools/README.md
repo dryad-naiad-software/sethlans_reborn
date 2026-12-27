@@ -181,10 +181,11 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   with `[setup] version=1`, `mode=manager`, a `completed_at` and a
   `pbkdf2_sha256$` admin hash, and no secret in any other file. It then
   checks that `run_worker --setup-cards` answers one JSON line in the
-  documented shape, that `run_manager --manage migrate --check` reaches
-  Django (#191), and prints the launcher bundle size. A 120 s watchdog
-  bounds the run; on a failure it ends every process it started and
-  prints the logs with secrets redacted. Run
+  documented shape (on Linux also `run_worker --sethlans-vulkan-map`),
+  that `run_manager --manage migrate --check` reaches Django (#191),
+  and prints the launcher bundle size. A 120 s watchdog bounds the run;
+  on a failure it ends every process it started and prints the logs
+  with secrets redacted. Run
   `python tools/setup_smoke.py --bin-root dist [--launcher-dir DIR]`
   (default launcher dir `<bin-root>/launcher`); exit 0 passed, 1
   failed. `build-installers.yml` and the three `build_*_installer.sh`
