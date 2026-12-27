@@ -18,7 +18,8 @@ from sethlans_worker_agent.unreal_executor import (
     command, orphans, process_runner, process_session, runner_state, runner_types, user_state)
 
 from ._children import alive, wait_until
-from ._linux_engine import CRASH_REPORTER, EDITOR, EDITOR_CODE, IDLE, SHADER_WORKER, engine, python_env
+from ._linux_engine import (
+    CRASH_REPORTER, EDITOR, EDITOR_CODE, IDLE, SHADER_WORKER, engine, python_env, stand_in_rules)
 
 pytestmark = pytest.mark.skipif(not os.path.exists('/proc/self/status'),
                                 reason='needs the parent-death signal and /proc')
@@ -37,6 +38,11 @@ def make_spec(cache: Path, binaries: Path, **values) -> runner_types.RunSpec:
     wanted = dict(timeout_s=60, hang_s=900, quit_grace_s=60, log_max_bytes=1 << 20, log_flood_bytes_per_min=1 << 20)
     return runner_types.RunSpec(launch=launch, log_path=job / 'ue.log', stdout_path=job / 'out.txt',
                                 ledger_path=job / orphans.LEDGER_NAME, **dict(wanted, **values))
+
+
+@pytest.fixture(autouse=True)
+def _stand_ins(monkeypatch):
+    stand_in_rules(monkeypatch)
 
 
 @pytest.fixture
@@ -106,8 +112,10 @@ def test_a_silent_idle_editor_is_ended_as_hanging(tmp_path, cache, found, monkey
 WORKER = '''
 import sys
 from pathlib import Path
+import pytest
 from sethlans_worker_agent.unreal_executor import process_runner
-from tests.integration.worker.unreal_launch.test_linux_editor_real import make_spec
+from tests.integration.worker.unreal_launch.test_linux_editor_real import make_spec, stand_in_rules
+stand_in_rules(pytest.MonkeyPatch())
 process_runner.run(make_spec(Path(sys.argv[1]), Path(sys.argv[2])), process_runner.RunnerRegistry())
 '''
 

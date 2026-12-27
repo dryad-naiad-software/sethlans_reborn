@@ -9,7 +9,9 @@ import struct
 import psutil
 import pytest
 
-from sethlans_worker_agent.unreal_executor import prelaunch, zen_start, zen_table
+from sethlans_worker_agent.unreal_executor import capabilities, prelaunch, zen_start, zen_table
+from tests._unreal_system import LINUX, MACOS, WINDOWS, pin_system
+from tests._unreal_worker_state import enable_unreal, reachable, unreal_runtime_reset  # noqa: F401
 
 CACHE, PORT, TABLE = '/farm/uecache', 8668, '/dev/shm/UnrealEngineZen'
 OTHER_PORT = 8558
@@ -132,6 +134,26 @@ def test_unreal_is_not_offered_until_the_check_passes_again(monkeypatch):
     assert zen_start.hold_reason(lambda: now[0]) == 'held' and looks == [1]
     now[0], found[0] = 10.0, ''
     assert zen_start.hold_reason(lambda: now[0]) == '' and looks == [1, 1]
+
+
+def test_the_worker_says_why_it_offers_no_unreal(monkeypatch, unreal_runtime_reset):  # noqa: F811
+    """UL-ZEN-2: on the heartbeat and for the poll, from the refused start until the state is gone."""
+    enable_unreal(monkeypatch, share_state=reachable())
+    assert capabilities.snapshot()['enabled'] is True
+    zen_start.before_start(CACHE, PORT, 1, TABLE, stop=lambda *a: ['left'])
+    report = capabilities.snapshot()
+    assert (report['enabled'], report['disabled_reason']) == (False, zen_start.LOCK_HELD)
+    assert capabilities.poll_params(can_take=True) == {}
+    monkeypatch.setattr(zen_start, '_files_problem', lambda slot: '')
+    zen_start.before_start(CACHE, PORT, 1, TABLE, stop=lambda *a: [])
+    assert capabilities.snapshot()['enabled'] is True
+
+
+@pytest.mark.parametrize('system, table', [(LINUX, TABLE), (WINDOWS, None), (MACOS, None)])
+def test_the_server_table_is_the_systems(monkeypatch, system, table):
+    """UL-ZEN-2: none where Unreal cannot render."""
+    pin_system(monkeypatch, system)
+    assert zen_start.server_table() == table
 
 
 def test_a_zen_that_does_not_end_stops_the_start(monkeypatch):

@@ -67,6 +67,7 @@ from sethlans_worker_agent.cards.identity import key_address
 from sethlans_worker_agent.gpu_memory import reader as gpu_reader
 from sethlans_worker_agent.gpu_memory.types import (  # also re-exported for the Unreal modules
     MAX_AGE_SECONDS, MAX_GPU_INDEX, MAX_NAME_LENGTH, MAX_REPORTED_GPUS, GpuMem, GpuMemoryReading)
+from sethlans_worker_agent.unreal_executor import process_session
 from shared.unreal.card_kind import card_kind
 
 logger = logging.getLogger(__name__)
@@ -89,14 +90,18 @@ _failure_logged = False
 
 
 def sethlans_pids() -> frozenset:
-    """The worker process and all its descendants (Blender, UE trees)."""
+    """The worker process, all its descendants (Blender, UE trees) and the members of the running launches.
+
+    Outside Windows a member whose parent has ended is no descendant any more (UL-PROC-1).
+    """
     # A pid reused between this snapshot and the counter collect (milliseconds) counts another process's
     # memory as ours: other_used_mb reads low and the gate admits more. Accepted for that window.
     try:
         me = psutil.Process(os.getpid())
-        return frozenset([me.pid] + [child.pid for child in me.children(recursive=True)])
+        ours = [me.pid] + [child.pid for child in me.children(recursive=True)]
     except psutil.Error:
-        return frozenset([os.getpid()])
+        ours = [os.getpid()]
+    return process_session.live_pids().union(ours)
 
 
 def _read_live(pids: Callable[[], frozenset]) -> Optional[GpuMemoryReading]:

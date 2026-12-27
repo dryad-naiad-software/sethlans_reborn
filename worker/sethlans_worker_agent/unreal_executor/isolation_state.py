@@ -33,6 +33,10 @@ caller of ``rescan`` (at most one heartbeat interval) plus one probe
 therefore be at least the heartbeat interval + ``PROBE_TIMEOUT_SECONDS``;
 ``check_6b_max_age_s`` computes it (never below ``PASSED_WITHIN_MARGIN_S``).
 
+A check whose helper program could not be ended (Linux, UL-PROC-3) is the last
+one: every later check gives its failure without a probe, until the worker has
+been restarted. Otherwise each check would leave one more program behind.
+
 A failure logs a WARNING at most once per ``WARN_INTERVAL_SECONDS``; the
 first passing check after a failure makes the node eligible again.
 
@@ -42,6 +46,7 @@ outside it, and ``_probe_lock`` (non-blocking) keeps one probe in flight.
 import logging
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -59,6 +64,7 @@ _profile: Optional[Path] = None
 _result: Optional[user_state.KnownFolderResult] = None
 _last_warning: Optional[float] = None
 _expected = False
+_final: Optional[user_state.KnownFolderResult] = None
 _clock: Callable[[], float] = time.monotonic
 _check: Callable = user_state.check_known_folders
 
@@ -79,6 +85,16 @@ def _record(result: user_state.KnownFolderResult) -> user_state.KnownFolderResul
 
 
 def _probe(profile: Path) -> user_state.KnownFolderResult:
+    """Under ``_probe_lock``."""
+    global _final
+    if _final is None:
+        result = _start_probe(profile)
+        _final = result if result.final else None
+        return result
+    return replace(_final, checked_at=_clock())
+
+
+def _start_probe(profile: Path) -> user_state.KnownFolderResult:
     try:
         if system_table.current().profile_files:
             # A project may have changed a file that decides what the check finds. Put right first: a check that
@@ -123,7 +139,8 @@ def check_now(profile=None) -> Optional[user_state.KnownFolderResult]:
 
     Render per card FR-PC-SLOT-5: the periodic node condition (check 6b) stays on the registered profile
     (slot 0's). A probe of the registered profile updates it; a probe of another slot's profile is returned
-    to the caller (which refuses the launch on a failure) and logged, without changing the node condition.
+    to the caller (which refuses the launch on a failure) and logged, without changing the node condition,
+    except a final failure.
     """
     with _lock:
         registered = _profile
@@ -131,9 +148,9 @@ def check_now(profile=None) -> Optional[user_state.KnownFolderResult]:
         return None
     target = registered if profile is None else Path(profile)
     with _probe_lock:
-        if target == registered:
-            return _run(target)
         result = _probe(target)
+        if target == registered or result.final:  # final: true for every slot of this computer
+            return _record(result)
     if not result.ok:
         logger.warning("Known-folder check failed for the farm profile %s: %s", target, result.reason)
     return result
@@ -176,6 +193,6 @@ def passed_within(max_age_s: float) -> bool:
 
 
 def reset_for_tests() -> None:
-    global _profile, _result, _last_warning, _expected
+    global _profile, _result, _last_warning, _expected, _final
     with _lock:
-        _profile, _result, _last_warning, _expected = None, None, None, False
+        _profile, _result, _last_warning, _expected, _final = None, None, None, False, None

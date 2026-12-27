@@ -8,7 +8,8 @@ import subprocess
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import process_runner, process_tree
+from sethlans_worker_agent.unreal_executor import process_runner, process_tree, zen_private
+from tests._unreal_system import LINUX, pin_system
 
 from ._process_runner_world import World
 from ._runner_fakes import ROOT_PID, FakePs
@@ -197,15 +198,19 @@ def test_final_drain_is_skipped_on_shutdown(world):
     assert outcome.reason == 'shutdown'
 
 
-def test_fallback_kills_the_root_first(tmp_path):
-    kid = FakePs(1004, exe='/ue/ShaderCompileWorker')
-    zen = FakePs(1005, exe='/ue/zenserver')
+def test_fallback_kills_the_root_first(tmp_path, monkeypatch):
+    """#641: and spares the engine's zenserver by its path on Linux."""
+    with monkeypatch.context() as patch:
+        pin_system(patch, LINUX)
+        spared = zen_private.zenserver_images(['/ue'])
+    kid = FakePs(1004, exe='/ue/Engine/Binaries/Linux/ShaderCompileWorker')
+    zen = FakePs(1005, exe='/ue/Engine/Binaries/Linux/zenserver')
     world = World(tmp_path, kids=[kid, zen])
     world.root.kids = [kid, zen]
     order = []
     for proc in (world.root, kid, zen):
         proc.kill = (lambda p: lambda: (order.append(p.pid), setattr(p, 'alive', False)))(proc)
-    outcome = world.run(world.spec(timeout_s=10, excluded_images=frozenset({'/ue/zenserver'})), windows=False)
+    outcome = world.run(world.spec(timeout_s=10, excluded_images=spared), windows=False)
     assert outcome.reason == 'timeout' and outcome.job_object == 'none'
     assert order[0] == ROOT_PID and 1005 not in order
 

@@ -15,7 +15,8 @@ stays in its module; a question the table can answer is never asked of
 
 Sources, UE 5.8.4: per-user folders ``WindowsPlatformProcess.cpp`` and
 ``UnixPlatformProcess.cpp:263-400``; engine user folders ``Paths.cpp:204-226``;
-Zen ``ZenServerInterface.cpp:162-176, 254, 447``; switches
+Zen ``ZenServerInterface.cpp:162-176, 254, 447``, its server table
+``ZenServerState.cpp:267``; program names: the files in ``Engine/Binaries``; switches
 ``UnixCommonStartup.cpp:202`` (``nocore``), ``LinuxDynamicRHI.cpp:28, 48``
 (``sm6``, ``vulkan``), ``VulkanLinuxPlatform.cpp:166``
 (``UseGlobalVulkanLoader``); the settings section
@@ -57,6 +58,13 @@ class SystemRecord:
     posix_rights: bool                     # folders are judged by the mount table, owner and mode bits
     engine_zen: Parts                      # where zenserver runs from: the engine ...
     profile_zen: Parts                     # ... or Unreal's own copy in the farm profile
+
+    # -- running programs, by the file name of their image (``image_names``) --
+    editor_images: Tuple[str, ...]
+    shader_worker_image: str
+    crash_reporter_prefix: str             # CrashReportClient and CrashReportClientEditor
+    zen_image: str
+    zen_server_table: Optional[str]        # the file in which Unreal lists the running Zen servers
 
     # -- the farm profile --
     profile_folders: Tuple[Parts, ...]     # made owner-only before each start
@@ -120,6 +128,11 @@ WINDOWS = SystemRecord(
     posix_rights=False,
     engine_zen=('Engine', 'Binaries', 'Win64', 'zenserver.exe'),
     profile_zen=_WIN_LOCAL + ('UnrealEngine', 'Common', 'Zen', 'Install', 'zenserver.exe'),
+    editor_images=('UnrealEditor-Cmd.exe', 'UnrealEditor.exe'),
+    shader_worker_image='ShaderCompileWorker.exe',
+    crash_reporter_prefix='CrashReportClient',
+    zen_image='zenserver.exe',
+    zen_server_table=None,                 # not a file there
     profile_folders=(_WIN_LOCAL, ('Profile', 'AppData', 'Roaming'), ('Profile', 'AppData', 'LocalLow'),
                      ('Profile', 'Documents'), ('Temp',)),
     profile_files=(),
@@ -181,6 +194,11 @@ LINUX = SystemRecord(
     posix_rights=True,
     engine_zen=_LINUX_BINARIES + ('zenserver',),
     profile_zen=_LINUX_EPIC + ('UnrealEngine', 'Common', 'Zen', 'Install', 'zenserver'),
+    editor_images=('UnrealEditor-Cmd', 'UnrealEditor'),
+    shader_worker_image='ShaderCompileWorker',
+    crash_reporter_prefix='CrashReportClient',
+    zen_image='zenserver',
+    zen_server_table='/dev/shm/UnrealEngineZen',  # nosec B108 - only read
     profile_folders=(_LINUX_CONFIG, ('home', '.local', 'share'), ('home', '.local', 'state'), ('home', '.cache'),
                      ('home', 'Documents'), ('run',), ('tmp',)),
     # xdg-user-dir reads this file; Unreal runs that program to find its Documents folder.

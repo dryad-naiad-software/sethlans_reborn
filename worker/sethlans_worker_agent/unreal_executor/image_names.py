@@ -2,39 +2,21 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The names Unreal's programs have in a process list.
+Which of Unreal's programs a running process is.
 
 A program is told by the file name of its image, not by the name the system
 gives: Linux cuts that to 15 characters (``ShaderCompileWorker`` has 19) and
 a program may set it to anything.
 
-Sources, UE 5.8.4: the file names in ``Engine/Binaries`` of the installed
-engine for Windows and for Linux. ``LINUX`` is also used on macOS, where
-programs have no ending either; Unreal is not offered there.
+The names are the running system's (``system_table``). On a system without a
+record no program is one of Unreal's.
 """
 import os
 import re
-import sys
-from typing import NamedTuple, Tuple
 
 import psutil
 
-
-class ImageNames(NamedTuple):
-    editor_images: Tuple[str, ...]
-    shader_worker_image: str
-    crash_reporter_prefix: str
-    zen_image: str
-
-
-WINDOWS = ImageNames(('UnrealEditor-Cmd.exe', 'UnrealEditor.exe'), 'ShaderCompileWorker.exe', 'CrashReportClient',
-                     'zenserver.exe')
-LINUX = ImageNames(('UnrealEditor-Cmd', 'UnrealEditor'), 'ShaderCompileWorker', 'CrashReportClient', 'zenserver')
-
-
-def current() -> ImageNames:
-    """The names on the running system."""
-    return WINDOWS if sys.platform == 'win32' else LINUX
+from sethlans_worker_agent.unreal_executor import system_table
 
 
 def program_name(proc) -> str:
@@ -49,15 +31,25 @@ def program_name(proc) -> str:
         return ''
 
 
-def is_editor(name: str, names: ImageNames) -> bool:
-    return name in {image.lower() for image in names.editor_images}
+def is_editor(name: str) -> bool:
+    record = system_table.find()
+    return record is not None and name in {image.lower() for image in record.editor_images}
 
 
-def is_shader_worker(name: str, names: ImageNames) -> bool:
-    return name == names.shader_worker_image.lower()
+def is_shader_worker(name: str) -> bool:
+    record = system_table.find()
+    return record is not None and name == record.shader_worker_image.lower()
 
 
-def is_crash_reporter(name: str, names: ImageNames) -> bool:
+def is_crash_reporter(name: str) -> bool:
     """``CrashReportClient`` or ``CrashReportClientEditor``, with the ending programs have on this system."""
-    ending = os.path.splitext(names.editor_images[0])[1].lower()
-    return name.startswith(names.crash_reporter_prefix.lower()) and os.path.splitext(name)[1] == ending
+    record = system_table.find()
+    if record is None:
+        return False
+    ending = os.path.splitext(record.editor_images[0])[1].lower()
+    return name.startswith(record.crash_reporter_prefix.lower()) and os.path.splitext(name)[1] == ending
+
+
+def is_zen(name: str) -> bool:
+    record = system_table.find()
+    return record is not None and name == record.zen_image.lower()

@@ -2,15 +2,15 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The environment of an Unreal start on a Linux worker and the folder probe (#749, UL-ISO-1, UL-ISO-2)."""
-import io
 import json
 import subprocess
-import threading
 from types import SimpleNamespace
 
 import pytest
 
 from sethlans_worker_agent.unreal_executor import isolation_state, known_folder_probe, launch_env, user_state
+from sethlans_worker_agent.utils import helper_process
+from sethlans_worker_agent.utils.helper_process import HelperResult
 from tests._unreal_system import LINUX, pin_system
 
 PROFILE = '/srv/uecache/ueprofile'
@@ -112,66 +112,67 @@ def test_a_hanging_xdg_user_dir_is_a_failed_probe():
     assert answer['folders']['documents'] is None and answer['errors'] == {'documents': 'TimeoutExpired'}
 
 
-class _Program:
-    """Stands in for the started ``xdg-user-dir``."""
-
-    def __init__(self, stdout):
-        self.stdout, self.calls = stdout, []
-
-    def kill(self):
-        self.calls.append('kill')
-
-    def wait(self):
-        self.calls.append('wait')
-
-
-def _started(monkeypatch, stdout):
-    program = _Program(stdout)
-    monkeypatch.setattr(known_folder_probe.subprocess, 'Popen', lambda argv, **kwargs: program)
-    return program
-
-
-def test_only_the_line_unreal_reads_is_read(monkeypatch):
-    """UL-ISO-2, #749: a program that prints without end fills no memory, and is ended."""
-    class Endless(io.RawIOBase):
-        given = 0
-
-        def readable(self):
-            return True
-
-        def readinto(self, buffer):
-            buffer[:] = b'x' * len(buffer)
-            self.given += len(buffer)
-            return len(buffer)
-    endless = Endless()
-    program = _started(monkeypatch, io.BufferedReader(endless))
-    documents = known_folder_probe.probe_linux(FARM)['folders']['documents']
-    assert set(documents) == {'x'} and len(documents) == 4094  # fgets() with a PATH_MAX buffer, less one
-    assert endless.given <= 2 * io.DEFAULT_BUFFER_SIZE and program.calls == ['kill', 'wait']
-
-
-def test_a_program_that_says_nothing_is_ended_and_no_answer(monkeypatch):
-    """UL-ISO-2, #749: the end of the read that the kill brings is not taken for an empty answer."""
-    ended = threading.Event()
-
-    class Silent:
-        def readline(self, _limit):
-            ended.wait()
-            return b''
-    program = _started(monkeypatch, Silent())
-    monkeypatch.setattr(program, 'kill', ended.set)
-    monkeypatch.setattr(known_folder_probe, 'XDG_TIMEOUT_SECONDS', 0.01)
+@pytest.mark.parametrize('result, documents, error', [
+    pytest.param(HelperResult(0, b'/d\nmore'), '/d', None, id='ended'),
+    pytest.param(HelperResult(0), f'{PROFILE}/home/Documents', None, id='ended-and-said-nothing'),
+    pytest.param(HelperResult(None, b'/d\nmore'), '/d', None, id='stopped-after-its-line'),
+    pytest.param(HelperResult(None, b'x' * 4095, truncated=True), 'x' * 4094, None, id='prints-without-end'),
+    pytest.param(HelperResult(None), None, 'TimeoutExpired', id='silent'),
+    pytest.param(HelperResult(None, b'/half'), None, 'TimeoutExpired', id='stopped-within-its-line'),
+    pytest.param(HelperResult(0, truncated=True), None, 'TimeoutExpired', id='its-child-holds-the-pipe'),
+    pytest.param(HelperResult(None, b'/d\n', left_running=True), None, 'LeftRunning', id='cannot-be-ended'),
+])
+def test_the_line_unreal_reads_or_a_failed_probe(monkeypatch, result, documents, error):
+    """UL-ISO-2, UL-PROC-3, #749: one line of at most 4,095 bytes; silence is not taken for an empty answer."""
+    seen = []
+    monkeypatch.setattr(helper_process, 'run', lambda argv, timeout_s, **kwargs: seen.append((timeout_s, kwargs)) or result)
     answer = known_folder_probe.probe_linux(FARM)
-    assert ended.is_set() and program.calls == ['wait']
-    assert answer['folders']['documents'] is None and answer['errors'] == {'documents': 'TimeoutExpired'}
+    assert answer['folders']['documents'] == documents and answer['errors'].get('documents') == error
+    [(timeout_s, kwargs)] = seen
+    assert (timeout_s, kwargs['max_output']) == (5, 4095)  # fgets() with a PATH_MAX buffer, less one
+    assert timeout_s + kwargs['kill_wait_s'] < user_state.PROBE_TIMEOUT_SECONDS
 
 
 def test_a_missing_program_means_the_home_folders_documents(monkeypatch):
     """UL-ISO-2: as for Unreal."""
-    def missing(argv, **kwargs):
+    def missing(argv, timeout_s, **kwargs):
         raise FileNotFoundError(argv[0])
-    monkeypatch.setattr(known_folder_probe.subprocess, 'Popen', missing)
+    monkeypatch.setattr(helper_process, 'run', missing)
     assert known_folder_probe.probe_linux(FARM)['folders']['documents'] == f'{PROFILE}/home/Documents'
+
+
+def test_no_check_follows_one_whose_program_could_not_be_ended(monkeypatch):
+    """UL-PROC-3: the periodic check and the one before a start would each leave another one behind."""
+    output = json.dumps({'folders': {**GOOD, 'documents': None}, 'errors': {'documents': 'LeftRunning'}})
+    starts = []
+
+    def check(profile, clock):
+        starts.append(profile)
+        return user_state.evaluate_probe_output(output, profile, clock)
+    monkeypatch.setattr(isolation_state, '_check', check)
+    monkeypatch.setattr(user_state, 'repair_profile', lambda *args: 0)
+    isolation_state.reset_for_tests()
+    try:
+        assert not isolation_state.register(PROFILE).ok
+        assert not isolation_state.refresh(force=True).ok and not isolation_state.check_now(f'{PROFILE}-s1').ok
+        assert len(starts) == 1 and isolation_state.reason()
+    finally:
+        isolation_state.reset_for_tests()
+
+
+def test_a_final_failure_on_another_slot_is_the_computers(monkeypatch):
+    """UL-PROC-3: the heartbeat says so at once; an ordinary failure there stays that slot's."""
+    monkeypatch.setattr(user_state, 'repair_profile', lambda *args: 0)
+    results = [user_state.KnownFolderResult(ok=True), user_state.KnownFolderResult(ok=False, reason='this slot'),
+               user_state.KnownFolderResult(ok=False, reason='stuck', final=True)]
+    monkeypatch.setattr(isolation_state, '_check', lambda profile, clock: results.pop(0))
+    isolation_state.reset_for_tests()
+    try:
+        assert isolation_state.register(PROFILE).ok
+        assert not isolation_state.check_now(f'{PROFILE}-s1').ok and isolation_state.reason() == ''
+        assert not isolation_state.check_now(f'{PROFILE}-s1').ok and isolation_state.reason() == 'stuck'
+    finally:
+        isolation_state.reset_for_tests()
 
 
 def _check(folders):

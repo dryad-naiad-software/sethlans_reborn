@@ -11,6 +11,7 @@ import pytest
 
 from sethlans_worker_agent.unreal_executor import linux_memory, zen_private, zen_start, zen_table
 from sethlans_worker_agent.utils import helper_process
+from tests._unreal_system import LINUX, pin_system
 
 from ._children import SLEEP, alive, wait_until
 from ._linux_engine import engine, python_env
@@ -58,8 +59,9 @@ def test_the_server_table_is_read_without_following_a_link(tmp_path, monkeypatch
 
 
 @needs_proc
-def test_the_slots_zen_is_stopped_and_another_one_is_not(tmp_path):
+def test_the_slots_zen_is_stopped_and_another_one_is_not(tmp_path, monkeypatch):
     """UL-ZEN-2: the same program with another data folder is somebody else's."""
+    pin_system(monkeypatch, LINUX)
     zen = engine(tmp_path / 'ue', 'zenserver') / 'zenserver'
     folders = [zen_private.zen_data_dir(str(tmp_path), 0), str(tmp_path / 'users' / 'zen')]
     ours, users = [subprocess.Popen([str(zen), '-c', SLEEP.format(seconds=120), '--data-dir', folder],

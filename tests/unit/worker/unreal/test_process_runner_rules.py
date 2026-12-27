@@ -6,8 +6,9 @@ import json
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import log_validation
+from sethlans_worker_agent.unreal_executor import log_validation, zen_private
 from sethlans_worker_agent.unreal_executor.runner_types import MB, RENDER_SUCCESS, WARMUP_SUCCESS
+from tests._unreal_system import LINUX, WINDOWS, pin_system
 
 from ._process_runner_world import World
 from ._runner_fakes import FakePs, make_launch
@@ -68,15 +69,22 @@ def test_busy_cpu_is_not_a_hang_even_when_a_worker_exits(tmp_path):
     assert outcome.reason == 'exited'
 
 
-def test_zenserver_cpu_is_excluded_by_exact_image(tmp_path):
-    zen_image = 'C:/UE/Engine/Binaries/Win64/zenserver.exe'
+@pytest.mark.parametrize('system, root, zen_image', [
+    (WINDOWS, r'C:\UE', 'C:/UE/Engine/Binaries/Win64/zenserver.exe'),
+    (LINUX, '/opt/UE', '/opt/UE/Engine/Binaries/Linux/zenserver'),
+])
+def test_zenserver_cpu_is_excluded_by_exact_image(tmp_path, monkeypatch, system, root, zen_image):
+    """FR-UE-11, #641: the path in the engine of the running system."""
+    with monkeypatch.context() as patch:
+        pin_system(patch, system)
+        spared = zen_private.zenserver_images([root])
     zen = FakePs(1002, exe=zen_image)
     world = World(tmp_path, kids=[zen])
 
     def tick(n):
         zen.cpu += 50.0
     world.scenario = tick
-    outcome = world.run(world.spec(hang_s=120, timeout_s=10_000, excluded_images=frozenset({zen_image.lower()})))
+    outcome = world.run(world.spec(hang_s=120, timeout_s=10_000, excluded_images=spared))
     assert outcome.reason == 'hang'
 
 
