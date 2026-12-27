@@ -2,14 +2,18 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Driver, layer and sound settings and start-up scripts a project left in the farm profile (#749, UL-ISO-4).
+Driver, layer and sound settings and start-up scripts a project left in the farm profile (#749, #769, UL-ISO-4).
 
 The farm profile outlives a job, and on Linux the graphics loader, the
 drivers and the sound library read settings from the home folder in it: a
 Vulkan layer or a driver option that one project's code put there would work
 on every later project. So would a Python script in the folder of Documents
-from which every editor start runs ``init_unreal.py``. ``remove(P, trash)``
-takes away what the system's ``left_behind`` list names (nothing on Windows).
+from which every editor start runs ``init_unreal.py``, on Windows too (its list
+has only that folder). ``remove(P, trash)`` takes away what the system's
+``left_behind`` list names, every spelling of it where case does not matter.
+The names are below the farm profile ``P``, whatever Documents folder the user
+has; a ``P`` that is a link is refused. That a start really uses the Documents
+folder in ``P`` is what ``isolation_state`` checks before a job's first one.
 It runs with the profile's config check before each start, and has to run
 before anything else that opens a graphics card in the profile's environment.
 
@@ -18,6 +22,8 @@ followed. What was found goes to ``CACHE_DIR/trash`` first, so a file that
 cannot be deleted is out of the way all the same. A folder without write
 permission cannot be moved (its ``..`` changes), nor can anything in one; such
 folders of our own are opened for the worker and the move is tried once more.
+On Windows that only clears the read-only mark; there a folder with a file still
+in use cannot be moved either, and no start is made until it is free.
 Nor can the worker look into a folder a project has closed to everybody:
 ``open_way`` opens those on the way first.
 """
@@ -72,7 +78,8 @@ def _found(profile: Path, parts: system_table.Parts) -> List[Path]:
         names = os.listdir(fs_safe.long_path(folder))
     except FileNotFoundError:
         return []
-    return [folder / name for name in sorted(names) if fnmatch.fnmatchcase(name, parts[-1])]
+    fold = system_table.current().paths.normcase
+    return [folder / name for name in sorted(names) if fnmatch.fnmatchcase(fold(name), fold(parts[-1]))]
 
 
 def _move(path: Path, trash_dir) -> Optional[Path]:
@@ -87,6 +94,8 @@ def _move(path: Path, trash_dir) -> Optional[Path]:
 def remove(profile, trash_dir) -> str:
     """Remove them; returns ``''``, or why something is still there (nothing may start then). Never raises."""
     try:
+        if fs_safe.lexists(profile) and fs_safe.is_reparse(fs_safe.lstat(profile)):
+            return f"{profile} is a link"
         for parts in system_table.current().left_behind:
             for path in _found(Path(profile), parts):
                 moved = _move(path, trash_dir)

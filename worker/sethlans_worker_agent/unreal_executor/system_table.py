@@ -150,7 +150,8 @@ WINDOWS = SystemRecord(
     log_folders=(_WIN_SAVED + ('Logs',), _WIN_SAVED + ('crash-reports',)),
     csv_folder=_WIN_SAVED + ('Profiling', 'CSV'),
     temp_folder=('Temp',),
-    left_behind=(),
+    # scripts that every editor start runs (init_unreal.py, PythonScriptPlugin.cpp:1267), in the farm's Documents
+    left_behind=(('Profile', 'Documents', 'UnrealEngine', 'Python'),),
     startup_sections=re.compile(r'startup(_windows)?', re.ASCII),
     known_folders=(('local_appdata', _WIN_LOCAL, 'Local AppData'),
                    ('roaming_appdata', ('Profile', 'AppData', 'Roaming'), 'Roaming AppData'),

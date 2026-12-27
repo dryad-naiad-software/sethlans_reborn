@@ -9,8 +9,9 @@ UE echoes ini values into its log (``LogConfig: Set CVar [[...]]``) and
 quoted ini values unescape ``\\n``, so a project ini can write a whole line
 ``LogD3D12RHI: Chosen D3D12 Adapter Id = 7`` before the real one. No real
 project needs the text ``D3D12 Adapter`` in its config, so a project whose
-``*.ini`` files, ``.uproject`` or ``.uplugin`` files contain it (any case;
-JSON files also after decoding, so ``\\u`` escapes cannot hide it) is refused
+``*.ini`` files, ``.uproject`` or ``.uplugin`` files contain it is refused (any
+case; a JSON file also after decoding, an ini file also in every section, key and
+value Unreal reads from it, ``ini_text``, #771)
 before every launch, through the Zen/DDC guard's scan
 (``zen_guard.scan_project_config``). Overlay files are in the working copy
 and count the same. The refusal is a job failure naming the file; it is not
@@ -30,7 +31,7 @@ import re
 from pathlib import Path
 from typing import Callable, Iterable, Iterator, Mapping, Optional
 
-from sethlans_worker_agent.unreal_executor import system_table
+from sethlans_worker_agent.unreal_executor import ini_text, system_table
 from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, REFUSED
 from sethlans_worker_agent.unreal_executor.vulkan_log import MARKER_TEXT as VULKAN_TEXT
 from sethlans_worker_agent.unreal_executor.windows_values import file_tree, forged_lines
@@ -38,6 +39,10 @@ from sethlans_worker_agent.unreal_executor.windows_values import file_tree, forg
 # UE's ini reader turns a backslash + line break (and any line break inside {...}) into one space before
 # parsing, so whitespace and backslashes between the words count as the space (security review).
 _MARKER_TEXT = re.compile(r'd3d12[\s\\]*adapter', re.IGNORECASE)
+# Unreal can only read the text out of an ini file that does not hold it plainly when a quoted value may have an escaped
+# character, or when the words stand together without braces and escaped white space. Anything else needs no parsing.
+_NUMERIC_ESCAPE = re.compile(r'\\(?:[xu][0-9a-f]|[0-7])', re.IGNORECASE)
+_NEARLY = re.compile(r'd3d12(?:\\[tnr]|[\s\\])*adapter', re.IGNORECASE)
 JSON_SUFFIXES = ('.uproject', '.uplugin')
 
 
@@ -64,10 +69,18 @@ def _check(texts: Iterable[str], relpath: str) -> str:
     return ''
 
 
+def _ini_strings(text: str) -> Iterator[str]:
+    """The text, then each section, key and value Unreal reads from it when the marker could only be there."""
+    yield text
+    if _NUMERIC_ESCAPE.search(text) or _NEARLY.search(text.replace('{', '').replace('}', '')):
+        for line in ini_text.parse(text):
+            yield from (line.section, line.key, line.value)
+
+
 def check_text(text: str, relpath: str) -> str:
     """The refusal message when ``text`` (a decoded ini file) contains the marker, else ''."""
     parsed = system_table.current().needs_windows_values
-    return _check(forged_lines.ini_strings(text) if parsed else (text,), relpath)
+    return _check(forged_lines.ini_strings(text) if parsed else _ini_strings(text), relpath)
 
 
 def _strings(value) -> Iterator[str]:

@@ -35,6 +35,14 @@ case-insensitively, after stripping an ini array prefix (``+``, ``-``,
    empty forms UE writes itself (``(Path="")``, ``(Path=)``, ``()``, empty;
    whitespace and case ignored). Fail closed, no ``Path=`` parsing).
 
+Every file is looked at twice (#771): line by line as above, and as Unreal reads
+it (``ini_text.parse``: joined lines, dropped comments and braces, decoded quoted
+values). An entry that either way finds is refused, so the second reading only
+adds to the first. ``Config/ConfigRedirects.ini`` of the project gives sections
+and keys other names while Unreal loads the config (``ConfigCacheIni.cpp``,
+``InitializeConfigRemap``, 5.8.4): an entry whose new name is one of the above
+is refused too, whatever value it would get.
+
 The files are never rewritten (they are part of the pinned project). A
 hit is a content failure (job ERROR) with ``zen_ddc_guard=FAILED``.
 
@@ -53,7 +61,7 @@ from pathlib import Path
 from typing import List, Tuple
 
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import adapter_marker
+from sethlans_worker_agent.unreal_executor import adapter_marker, ini_text
 from sethlans_worker_agent.unreal_executor.ini_text import decode_ini
 from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, PROJECT, REFUSED
 
@@ -79,6 +87,10 @@ ZEN_DDC_INI_RULES: Tuple[Tuple[str, str, Tuple[str, ...]], ...] = (
 # FParse::Value (boundary and quote rules, CString.h:726-778), which a regex here would only approximate,
 # so decoys such as (XPath="",Path="\host\share") must not be parsed, only refused (review N1).
 UE_EMPTY_DDC_VALUES = frozenset({'(path="")', '(path=)', '()', ''})
+REDIRECTS = 'config/configredirects.ini'      # below the project folder, folded; Unreal reads no other of a project
+# How a section line of each rule looks in a folded text without braces, the only thing Unreal drops inside a name.
+_GUARDED_SECTIONS = tuple({'zen': f'[{name}', 'graph': f'{name}]'}.get(kind, f'[{name}]')
+                          for kind, name, _keys in ZEN_DDC_INI_RULES)
 
 
 def _not_ue_empty(value: str) -> bool:
@@ -135,8 +147,46 @@ def _refused(section: str, key: str, value: str) -> bool:
     return False
 
 
+def _names_a_guarded_section(text: str) -> bool:
+    """Cheap, and never false for a text in which Unreal finds a section of a rule."""
+    folded = text.replace('{', '').replace('}', '').lower()
+    return any(name in folded for name in _GUARDED_SECTIONS)
+
+
+def _redirected(line: ini_text.IniLine) -> bool:
+    """Whether this line of a ``ConfigRedirects.ini`` gives something the name of a refused entry.
+
+    The value that name gets stands in another file, so it is taken as one no rule accepts."""
+    if line.section.lower() == 'sectionnameremap':  # the section gets any of its keys
+        return any(_refused(line.value, name, '(path=x)') for _kind, _section, names in ZEN_DDC_INI_RULES
+                   for name in names or ('',))
+    section, other_section, key = line.value.partition(':')
+    if not other_section:
+        section, key = line.section, line.value
+    return _refused(section, key.lower(), '(path=x)')
+
+
+def _as_unreal_reads_it(text: str, relpath: str) -> List[GuardHit]:
+    redirects = relpath.lower() == REDIRECTS
+    if not redirects and not _names_a_guarded_section(text):
+        return []
+    return [GuardHit(relpath, line.section, line.command + line.key) for line in ini_text.parse(text)
+            if _refused(line.section, line.key.lower(), line.value) or redirects and _redirected(line)]
+
+
+def _place(hit: GuardHit) -> Tuple[str, str]:
+    return hit.section.lower(), hit.key.lstrip(_ARRAY_PREFIXES).strip(' \t').lower()
+
+
 def scan_ini_text(text: str, relpath: str) -> List[GuardHit]:
-    """Hits in one decoded ini (split on CR/LF only, as UE does)."""
+    """Hits in one decoded ini: those of the plain lines, then what only Unreal's own reading shows."""
+    hits = _line_hits(text, relpath)
+    seen = {_place(hit) for hit in hits}
+    return hits + [hit for hit in _as_unreal_reads_it(text, relpath) if _place(hit) not in seen]
+
+
+def _line_hits(text: str, relpath: str) -> List[GuardHit]:
+    """Hits in the lines as they stand there (split on CR/LF only, as UE does)."""
     hits: List[GuardHit] = []
     section = ''
     for raw in _UE_LINE_BREAK.split(text):

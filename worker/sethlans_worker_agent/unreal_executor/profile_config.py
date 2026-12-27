@@ -9,8 +9,8 @@ FR-UE-27 "Farm profile config check", FR-UE-22; Sec R3-F2, Dom R3-9).
 UE launch. The farm profile is persistent and written by UE, and project
 code runs as the worker user, so a Zen/DDC key or a CVar entry
 written there by one project would apply to every later launch. It first
-removes driver and sound settings a project left (``profile_leftovers``,
-Linux), then reads every ``*.ini`` under the three config layers a farm
+removes the start-up scripts, and on Linux the driver and sound settings, a
+project left (``profile_leftovers``), then reads every ``*.ini`` under the three config layers a farm
 launch reads (``config_layers``; Windows names here, all in ``system_table``):
 
 * ``UnrealEngine\\5.8\\Saved\\Config`` (UE writes it itself): ``zen_guard``'s

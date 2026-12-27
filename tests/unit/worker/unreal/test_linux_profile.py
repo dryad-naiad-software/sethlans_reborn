@@ -221,7 +221,7 @@ def test_what_another_thread_took_at_the_same_moment_is_gone_not_in_the_way(prof
     assert not (profile / 'home/.asoundrc').exists()        # the rest of the list is still gone through
 
 
-def test_nothing_is_looked_for_on_windows(profile, monkeypatch):
+def test_what_only_linux_lists_is_not_looked_for_on_windows(profile, monkeypatch):
     """UL-WIN-1."""
     _plant(profile, ['home/.drirc'])
     pin_system(monkeypatch, WINDOWS)
