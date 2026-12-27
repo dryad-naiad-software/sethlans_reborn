@@ -33,6 +33,12 @@ def stop_card(card_key: str) -> None:
         _cards.add(card_key)
 
 
+def card_stopped_answering(card_key: str, fault: str) -> None:
+    """The card is out for Unreal on this worker (claims, worker page) and in the next heartbeat (#756 UL-HANG-2)."""
+    vulkan_state.stopped_answering(card_key, fault)
+    stop_card(card_key)
+
+
 def refused_assets() -> Tuple[int, ...]:
     """The manager's ids of the assets whose jobs this worker refuses until it restarts, sorted."""
     return refused_projects.asset_ids()

@@ -4,19 +4,18 @@
 """
 One bounded look at the system's kernel log (#756 UL-HANG-2).
 
-``read(command, env)`` runs ``JOURNALCTL`` once and returns its entries,
+``read(command, env)`` runs ``command`` (``system_table``: journalctl) once and returns its entries,
 oldest first, or ``None`` when the log cannot be read: no such program, no
 right to the log (an ordinary user often has none), an error, more than
 ``TIMEOUT_SECONDS``, more than ``MAX_BYTES``, no entry at all, or a stop of the
-job (``stop_asked``, asked every ``_POLL_SECONDS``). Output over the limit is
-not used in part: the newest entries come last, so they are what a cut would
-lose. An unreadable log is an ordinary answer, said once in the worker log,
-and changes nothing for the render.
+job (``stop_asked``). Output over the limit is not used in part: the newest
+entries come last, so they are what a cut would lose. An unreadable log is an
+ordinary answer, said in the worker log, and changes nothing for the render.
 
 The program is looked up in ``PATH`` of ``env`` (the environment of the
-Unreal start, so without the libraries of a packaged worker). Its output goes
-to a temporary file: no pipe can fill up and no thread is needed. A program
-that does not end after a kill is left after ``KILL_WAIT_SECONDS``.
+Unreal start, so without the libraries of a packaged worker).
+``utils.helper_process`` runs it: one that does not end after a kill is left
+alone and not started again before the worker restarts (UL-PROC-3).
 
 **Log text is untrusted.** ``parse`` takes whole JSON objects only and keeps
 three fields of an entry that came from the kernel itself (``_TRANSPORT``,
@@ -28,23 +27,18 @@ printable text; such an entry is skipped, as is any other that does not fit.
 """
 import json
 import logging
-import os
 import re
 import shutil
-import subprocess  # nosec B404 - list-form, shell=False
-import tempfile
-import time
+import subprocess  # nosec B404 - only named as the default of a parameter
 from typing import Callable, List, Mapping, NamedTuple, Optional, Sequence
+
+from sethlans_worker_agent.utils import helper_process
 
 logger = logging.getLogger(__name__)
 
 MB = 1024 * 1024
-MAX_ENTRIES = 2000
-JOURNALCTL = ('journalctl', '-k', '-n', str(MAX_ENTRIES), '-o', 'json', '--no-pager')
 TIMEOUT_SECONDS = 10.0
 MAX_BYTES = 4 * MB
-KILL_WAIT_SECONDS = 5.0
-_POLL_SECONDS = 0.1
 
 _BOOT_ID = re.compile(r'[0-9a-f]{32}')
 _MICROSECONDS = re.compile(r'[0-9]{1,20}', re.ASCII)
@@ -80,56 +74,26 @@ def parse(output: bytes) -> List[Entry]:
     return [entry for entry in map(_entry, output.split(b'\n')) if entry is not None]
 
 
-def _wait(process, output, deadline: float, clock: Callable[[], float], stop_asked: Callable[[], bool]) -> None:
-    """Until the program ends; raises when it takes too long or writes too much."""
-    while True:
-        try:
-            code = process.wait(timeout=_POLL_SECONDS)
-        except subprocess.TimeoutExpired:
-            code = None
-        if os.fstat(output.fileno()).st_size > MAX_BYTES:
-            raise _Unreadable(f"it gave more than {MAX_BYTES // MB} MB")
-        if code is not None:
-            if code != 0:
-                raise _Unreadable(f"it ended with exit code {code}")
-            return
-        if clock() >= deadline:
-            raise _Unreadable(f"it took longer than {int(TIMEOUT_SECONDS)} s")
-        if stop_asked():
-            raise _Unreadable("the job is being stopped")
-
-
-def _end(process) -> None:
-    if process.poll() is not None:
-        return
-    process.kill()
-    try:
-        process.wait(timeout=KILL_WAIT_SECONDS)
-    except subprocess.TimeoutExpired:
-        logger.warning("The program that reads the system log did not end; it is left alone.")
-
-
-def _run(command: Sequence[str], env: Mapping[str, str], popen: Callable, clock: Callable[[], float],
-         stop_asked: Callable[[], bool]) -> bytes:
+def _run(command: Sequence[str], env: Mapping[str, str], stop_asked: Callable[[], bool], popen: Callable) -> bytes:
     program = shutil.which(command[0], path=env.get('PATH', ''))
     if program is None:
         raise _Unreadable("the program was not found")
-    with tempfile.TemporaryFile() as output:
-        process = popen([program, *command[1:]], stdin=subprocess.DEVNULL, stdout=output,
-                        stderr=subprocess.DEVNULL, env=dict(env), shell=False)  # nosec B603 - fixed list
-        try:
-            _wait(process, output, clock() + TIMEOUT_SECONDS, clock, stop_asked)
-        finally:
-            _end(process)
-        output.seek(0)
-        return output.read(MAX_BYTES)
+    result = helper_process.run([program, *command[1:]], TIMEOUT_SECONDS, env=env, max_output=MAX_BYTES,
+                                popen=popen, stop_asked=stop_asked)
+    if result.returncode is None:
+        raise _Unreadable(f"it took longer than {int(TIMEOUT_SECONDS)} s, or the job is being stopped")
+    if result.returncode != 0:
+        raise _Unreadable(f"it ended with exit code {result.returncode}")
+    if result.truncated:
+        raise _Unreadable(f"it gave more than {MAX_BYTES // MB} MB, or not all of it in time")
+    return result.output
 
 
 def read(command: Sequence[str], env: Mapping[str, str], stop_asked: Callable[[], bool] = lambda: False,
-         popen: Callable = subprocess.Popen, clock: Callable[[], float] = time.monotonic) -> Optional[List[Entry]]:
+         popen: Callable = subprocess.Popen) -> Optional[List[Entry]]:
     """The kernel log's newest entries, oldest first; ``None`` when it cannot be read."""
     try:
-        entries = parse(_run(command, env, popen, clock, stop_asked))
+        entries = parse(_run(command, env, stop_asked, popen))
         if not entries:
             raise _Unreadable("it gave no entry; this account may not be allowed to read it")
     except (_Unreadable, OSError) as exc:

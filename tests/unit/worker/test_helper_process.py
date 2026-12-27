@@ -54,6 +54,17 @@ def test_every_wait_has_an_end(ends, returncode, left_running):
     assert program.waits[1:] == ([] if ends == 'exit' else [5.0])
 
 
+def test_a_stop_ends_a_program_before_its_time():
+    """#756: and the program is not taken for a stuck one."""
+    asked = []
+    program = Program('kill')
+    result = helper_process.run(['helper'], timeout_s=60, popen=program, stop_asked=lambda: asked.append(1) or len(asked) == 3)
+    assert (result.returncode, program.killed, len(asked)) == (None, True, 3)
+    assert not helper_process.is_left_running('helper')
+    assert helper_process.run(['helper'], timeout_s=0, popen=Program('kill'), stop_asked=lambda: False).returncode is None
+    assert helper_process.run(['helper'], timeout_s=2, popen=Program('exit'), stop_asked=lambda: True).ok
+
+
 def test_a_program_that_could_not_be_ended_is_not_started_again():
     """UL-PROC-3: or one more program and one more reading thread would stay behind at each sample."""
     helper_process.run(['stopped'], timeout_s=2, popen=Program('kill'))

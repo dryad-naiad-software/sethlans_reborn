@@ -50,7 +50,7 @@ from typing import Callable, Dict, List, Optional
 
 from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED
 from sethlans_worker_agent.unreal_executor import (
-    adapter_log, card_watch, log_validation, missing_plugin, vram, zen_log, zen_port)
+    adapter_log, card_watch, log_validation, missing_plugin, not_offered, vram, zen_log, zen_port)
 from sethlans_worker_agent.unreal_executor.outcomes import Cancelled, IsolationFailure, LocalConflict, SurvivorsLeft
 from sethlans_worker_agent.unreal_executor.process_runner import phase_vram_sample
 from sethlans_worker_agent.unreal_executor.runner_types import CANCEL_CAUSES, MB, RunSpec
@@ -177,7 +177,7 @@ class PhaseRunner:
             first_output_dir=self.job_dir.output if phase == 'render' else None,
             on_first_output=self.startup_done if phase == 'render' else None,
             spill=self.spill() if self.spill is not None and sampled is not None and phase == 'render' else None,
-            card_watch=card_watch.for_start(adapter, phase))
+            card_watch=card_watch.for_start(adapter, phase), card_key=adapter.key if adapter is not None else None)
 
     def launch(self, phase: str, attempt: int, launch, *, success_marker=None, success_check=None,
                sample: bool = False, adapter=None) -> PhaseRun:
@@ -196,6 +196,8 @@ class PhaseRunner:
         run = PhaseRun(phase, attempt, outcome, spec.log_path, pre=pre, pre_reading=pre_reading,
                        card_watch=spec.card_watch)
         self.runs.append(run)
+        if outcome.card_report:  # whatever ended it: its next job would only wait there again
+            not_offered.card_stopped_answering(adapter.key, outcome.card_report)
         conflict = card_watch.check_run(outcome, adapter, self, spec.card_watch)   # alert and per-project refusal done
         if outcome.survivors:
             raise SurvivorsLeft(outcome.survivors)

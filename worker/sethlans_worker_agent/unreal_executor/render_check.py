@@ -24,12 +24,13 @@ from dataclasses import dataclass
 from typing import Callable, Optional
 
 from sethlans_worker_agent.unreal_executor import log_validation
-from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
+from sethlans_worker_agent.unreal_executor.outcomes import CardStopped, JobFailure
 
 RETRY_CANCELLED = ("Unreal render had {n} cancelled kernel compilations after warm-up retry "
                    "(see render.2.log).")
 RETRY_QUIT = ("Unreal did not exit within {grace} s after the render finished, twice; cancelled compilations "
               "cannot be ruled out (see render.2.log).")
+CARD_STOPPED = "Unreal {phase} hung. The graphics card stopped answering (driver report: {fault})."
 LOADS_IN_FLIGHT = 'loads_in_flight_assert'
 ACCEPTED_WARNING = "Unreal exited {code} on its NumberOfLoadsInFlight assertion after every frame was written; frames kept."
 
@@ -46,6 +47,12 @@ def _failure_text(phase: str, outcome) -> str:
     return f"Unreal {phase} failed (exit code {outcome.exit_code}, {outcome.reason})."
 
 
+def _failure(phase: str, outcome) -> JobFailure:
+    if outcome.reason == 'hang' and outcome.card_report:  # #756: the card's fault, not the project's
+        return CardStopped(CARD_STOPPED.format(phase=phase, fault=outcome.card_report))
+    return JobFailure(_failure_text(phase, outcome))
+
+
 def phase_ok(outcome) -> bool:
     """Exit 0, or a forced quit after the success marker (prep, warm-up)."""
     if outcome.reason == 'exited_after_grace':
@@ -58,14 +65,14 @@ def check_prep(outcome) -> None:
     if outcome.reason == 'exited' and outcome.exit_code not in (0, None):
         return  # the commandlet returns -1 when the script raised: the result file carries the error
     if not phase_ok(outcome):
-        raise JobFailure(_failure_text('prep pass', outcome))
+        raise _failure('prep pass', outcome)
 
 
 def check_warmup(outcome) -> None:
     if outcome.reason == 'exited' and outcome.exit_code == 0 and not outcome.success_marker_seen:
         raise JobFailure("Unreal warm-up exited without its '[Warm] done, quitting' line.")
     if not phase_ok(outcome):
-        raise JobFailure(_failure_text('warm-up', outcome))
+        raise _failure('warm-up', outcome)
 
 
 @dataclass
@@ -79,7 +86,7 @@ class RenderCheck:
 
 def _scan(outcome, log_path, max_bytes: Optional[int]) -> log_validation.LogScan:
     if outcome.reason not in ('exited', 'exited_after_grace'):
-        raise JobFailure(_failure_text('render', outcome))
+        raise _failure('render', outcome)
     try:
         scan = log_validation.scan_log(log_path, max_bytes=max_bytes)
     except OSError as exc:

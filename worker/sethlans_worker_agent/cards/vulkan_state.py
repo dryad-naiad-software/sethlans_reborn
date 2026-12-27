@@ -19,6 +19,9 @@ offered again until the worker restarts.
 A card without a proof (``unproven``) comes back with the next right proof on
 it (``proven``) or a restart of the worker.
 
+A card that stopped answering during an Unreal start (``stopped_answering``,
+#756) is out until the worker restarts, whatever Vulkan lists.
+
 This is about new work. A start always uses the map made for it, never the one
 kept here. ``_lock`` is a leaf lock.
 """
@@ -35,12 +38,14 @@ NO_MAP = "the worker has not yet asked Vulkan for its graphics cards"
 STUCK = "a graphics driver does not answer; restart the worker, and this computer if that does not help"
 UNPROVEN = ("the last Unreal start on this graphics card could not be shown to run on it; restart the worker to try "
             "it again")
+STOPPED = "it stopped answering (driver report: {fault}); restart the worker, and this computer if that does not help"
 
 _lock = threading.Lock()
 _map: Optional[vulkan_map.VulkanMap] = None
 _made_at = 0.0
 _stuck = False
 _unproven: Dict[str, str] = {}   # card key -> reason
+_dead: Dict[str, str] = {}       # the same, for the cards that stopped answering
 
 
 def note(found: vulkan_map.VulkanMap, now: float) -> None:
@@ -59,9 +64,9 @@ def stuck() -> bool:
 def why_not(key: str) -> str:
     """'' when Unreal may take new work on the card ``key``, else why not."""
     with _lock:
-        newest, is_stuck, unproven_reason = _map, _stuck, _unproven.get(key, '')
-    if is_stuck:
-        return STUCK
+        newest, is_stuck, unproven_reason, dead_reason = _map, _stuck, _unproven.get(key, ''), _dead.get(key, '')
+    if is_stuck or dead_reason:
+        return dead_reason or STUCK
     if newest is None:
         return NO_MAP
     return vulkan_map.find(newest, key)[1] or unproven_reason
@@ -110,8 +115,17 @@ def proven(key: str) -> None:
         _unproven.pop(key, None)
 
 
+def stopped_answering(key: str, fault: str) -> None:
+    """The driver reported ``fault`` and a start on ``key`` never went on: no new work on it. Call it before the end
+    of the job."""
+    with _lock:
+        _dead[key] = STOPPED.format(fault=fault)
+    logger.critical("Unreal takes no work on graphics card %s: %s.", key, STOPPED.format(fault=fault))
+
+
 def reset_for_tests() -> None:
     global _map, _made_at, _stuck
     with _lock:
         _map, _made_at, _stuck = None, 0.0, False
         _unproven.clear()
+        _dead.clear()

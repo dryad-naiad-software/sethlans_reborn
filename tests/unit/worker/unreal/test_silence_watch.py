@@ -9,7 +9,7 @@ import pytest
 from sethlans_worker_agent.unreal_executor.silence_watch import CHECK_SECONDS, SilenceWatch, for_launch, is_progress
 
 HANG = 900.0
-STOPPED = "The graphics card stopped answering (driver report: Xid 109)."
+STOPPED = 'Xid 109'
 BUSY, IDLE = False, True
 
 
@@ -67,12 +67,12 @@ def test_a_missing_output_folder_is_silence_and_an_unlistable_one_is_not(tmp_pat
     assert watch.check(1800.0, 0.0, BUSY, ()) == STOPPED
 
 
-@pytest.mark.parametrize('answer, words', [('GPU reset', STOPPED.replace('Xid 109', 'GPU reset')), ('', '')])
-def test_an_idle_render_has_the_log_read_once_more_for_the_reason(answer, words):
+@pytest.mark.parametrize('answer', ['GPU reset', ''])
+def test_an_idle_render_has_the_log_read_once_more_for_the_reason(answer):
     reader = FakeReader('', answer)
     watch = SilenceWatch(HANG, 0.0, reader)
     watch.check(900.0, 0.0, BUSY, ())
-    assert watch.check(902.0, 0.0, IDLE, {5}) == words
+    assert watch.check(902.0, 0.0, IDLE, {5}) == answer
     assert reader.looks[1] == ({5}, 0.0)
 
 

@@ -11,10 +11,10 @@ that case ``SilenceWatch`` has the kernel log read **once per silence**. A
 silence is the time since the last log line that counts (``is_progress``) and
 the last new file in the output folder.
 
-``check`` is called on every tick and gives the text about the card, or ``''``:
+``check`` is called on every tick and gives the driver's fault, or ``''``:
 
 * processes busy: the first time the silence is as long as the no-progress
-  rule asks, the log is read; a lasting fault gives the text, and the render
+  rule asks, the log is read; a lasting fault is given, and the render
   is ended with it. Without one the render goes on to its time limit, and the
   log is not read again before a new line or file has ended this silence;
 * processes idle: the no-progress rule ends the render anyway. The log is
@@ -23,7 +23,7 @@ the last new file in the output folder.
 
 ``for_launch`` gives no watch at all on a system without a kernel log command
 and for a start without a card. Used by the job thread only. A look takes at
-most ``kernel_log.TIMEOUT_SECONDS`` plus its bounded end, and ends early when
+most ``kernel_log.TIMEOUT_SECONDS`` plus the bounded end of the program, and ends early when
 the job is stopped.
 """
 import logging
@@ -38,7 +38,6 @@ from sethlans_worker_agent.unreal_executor.card_fault import FaultReader
 logger = logging.getLogger(__name__)
 
 CHECK_SECONDS = 10.0
-CARD_STOPPED = "The graphics card stopped answering (driver report: {fault})."
 
 # UE repeats this on its own while nothing moves (UnixPlatformMisc.cpp, GetDiskTotalAndFreeSpace).
 _NOT_PROGRESS = re.compile(r"(?:\[[^\]]{0,40}\]){0,2}LogCore: Warning: Unable to statfs\('")
@@ -102,8 +101,7 @@ class SilenceWatch:
         if not idle and (now - silent_since < self._hang_s or self._read_for == silent_since):
             return ''
         self._read_for = silent_since
-        fault = self._reader.fault(pids, silent_since)
-        return CARD_STOPPED.format(fault=fault) if fault else ''
+        return self._reader.fault(pids, silent_since)
 
 
 def for_launch(command: Sequence[str], env: Mapping[str, str], card_key: Optional[str], started: float, hang_s: float,

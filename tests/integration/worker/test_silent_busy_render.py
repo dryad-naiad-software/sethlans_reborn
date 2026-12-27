@@ -4,16 +4,18 @@
 """A silent, busy render and a real program that prints a kernel log (#756 UL-HANG-2)."""
 import json
 import os
+import shutil
 import sys
+import time
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import card_fault
+from sethlans_worker_agent.unreal_executor import card_fault, kernel_log, system_table
 from sethlans_worker_agent.unreal_executor.silence_watch import for_launch
 
 BOOT = 'c' * 32
 PRINT_FILE = 'import shutil, sys; shutil.copyfileobj(open(sys.argv[1], "rb"), sys.stdout.buffer)'
-STOPPED = "The graphics card stopped answering (driver report: Xid 109)."
+STOPPED = 'Xid 109'
 
 
 @pytest.fixture()
@@ -47,3 +49,13 @@ def test_a_fault_from_before_later_work_does_not_end_the_render(watch, tmp_path,
     watch.check(650.0, new_line, None, {4242})
     assert watch.check(1550.0, new_line, False, {4242}) == ''
     assert watch.check(1552.0, new_line, True, {4242}) == ''
+
+
+@pytest.mark.skipif(shutil.which('journalctl') is None, reason='needs journalctl')
+def test_the_real_system_log_is_read_or_said_to_be_unreadable():
+    """What this account may read depends on the computer; what it gives is of this boot and by our clock."""
+    before = time.monotonic()
+    entries = kernel_log.read(system_table.LINUX.kernel_log, dict(os.environ))
+    assert time.monotonic() - before < kernel_log.TIMEOUT_SECONDS + 10
+    assert not entries or {entry.boot_id for entry in entries} == {card_fault.current_boot_id()}
+    assert all(0 < entry.monotonic_us <= time.monotonic() * 1_000_000 for entry in entries or ())

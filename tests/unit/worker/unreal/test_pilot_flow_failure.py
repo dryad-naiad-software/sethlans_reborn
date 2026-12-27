@@ -17,7 +17,7 @@ import pytest
 
 from sethlans_worker_agent.unreal_executor import job_flow, pilot_flow
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
-from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
+from sethlans_worker_agent.unreal_executor.outcomes import CardStopped, JobFailure
 from sethlans_worker_agent.unreal_executor.summary import Summary
 from tests.unit.worker.unreal._executor_fakes import outcome, reading, trace
 from tests.unit.worker.unreal._job_run_world import World, pilot_flow as world_pilot_flow, png_flow
@@ -91,6 +91,13 @@ class TestAfterFailure:
     def test_without_a_saturated_sample_the_failure_stands(self, tmp_path):
         flow = failing_flow(tmp_path, [launch(tmp_path, 'warmup', 9000), launch(tmp_path, 'render', LINE - 1)])
         with pytest.raises(JobFailure) as info:
+            flow.run()
+        assert info.value is flow.failure and flow.summary.get('pilot_verdict') == ''
+
+    def test_a_card_that_stopped_answering_is_no_measurement(self, tmp_path):
+        """#756: its memory was full, but that is not why the test ended; it runs again on another card."""
+        flow = failing_flow(tmp_path, [launch(tmp_path, 'render', LINE)], failure=CardStopped("Unreal render hung."))
+        with pytest.raises(CardStopped) as info:
             flow.run()
         assert info.value is flow.failure and flow.summary.get('pilot_verdict') == ''
 

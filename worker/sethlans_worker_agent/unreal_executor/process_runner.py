@@ -212,7 +212,7 @@ class ProcessRunner:
                 on_another = state.card_sample(reading, own, running=self.proc.poll() is None, window=seen)
                 if on_another:
                     return on_another
-        return state.decide(now)
+        return state.decide(now, own)
 
     def _terminate(self) -> None:
         if self.job is not None:
@@ -233,7 +233,7 @@ class ProcessRunner:
             wall_s=self._clock() - state.started, survivors=(), vram_peak_mb=peak,
             phase=self.spec.phase, success_marker_seen=state.marker_at is not None,
             quit_forced=reason == 'exited_after_grace', fatal_rule=state.fatal_rule, detail=state.detail,
-            job_object='ok' if self.job is not None else 'none', vram=self.vram,
+            job_object='ok' if self.job is not None else 'none', vram=self.vram, card_report=state.card_report,
             adapter_chosen=state.adapter.chosen, adapter_found=state.adapter.found, adapter_problem=state.adapter.problem)
 
     # -- exit confirmation ---------------------------------------------

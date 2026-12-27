@@ -95,6 +95,9 @@ class SystemRecord:
     engine_settings: Tuple[IniEntry, ...] = ()    # in the one -ini:Engine: token of every start
     needs_windows_values: bool = False     # Unreal does not read a project's Windows settings here (``project_check``)
 
+    # -- while a start runs --
+    kernel_log: Tuple[str, ...] = ()       # the command that prints what the graphics drivers reported (``kernel_log``)
+
     # -- the start-up check --
     refuses_root: bool = False
     test_variable: str = ''                # this system is off unless the variable is '1'
@@ -240,6 +243,8 @@ LINUX = SystemRecord(
     vulkan_cards=True,
     engine_settings=((LINUX_TARGET_SETTINGS, '+TargetedRHIs', 'SF_VULKAN_SM6'),),
     needs_windows_values=True,
+    # The newest entries only; what the kernel itself wrote since this start of the computer.
+    kernel_log=('journalctl', '-k', '-n', '2000', '-o', 'json', '--no-pager'),
     refuses_root=True,
     test_variable='SETHLANS_UNREAL_LINUX_TEST',
 )

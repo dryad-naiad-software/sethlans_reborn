@@ -6,10 +6,17 @@ Decision state of the UE process runner's monitor loop (Unreal foundation
 FR-UE-11): fatal log rules, the D3D12 adapter rule (card selection
 FR-CU-3), the success marker and quit grace, log flood, per-tick conflicts,
 cancel causes, shutdown, the wall timeout and hang.
+
+Each round of the loop (``process_runner``) asks in this order: the new log
+lines (``lines``: a fatal line, a wrong card), the card by the memory reading
+(``card_sample``), then ``decide``. The look into the system's log for a
+silent render (``silence_watch``, #756) is the last thing ``decide`` does
+before the quit grace, and a stop that comes during it wins.
 """
 import threading
-from typing import List, Optional
+from typing import FrozenSet, List, Optional
 
+from sethlans_worker_agent.unreal_executor import silence_watch, system_table
 from sethlans_worker_agent.unreal_executor.adapter_log import MISMATCH, AdapterWatch
 from sethlans_worker_agent.unreal_executor.log_validation import LOG_FLOOD, LogScan, scan_line
 from sethlans_worker_agent.unreal_executor.runner_monitor import CpuTracker, FloodTracker
@@ -35,9 +42,14 @@ class MonitorState:
         self.waiter = spec.shutdown_event or threading.Event()
         self.adapter = (AdapterWatch(spec.expected_adapter, spec.expected_ids) if spec.card_watch is None
                         else spec.card_watch.log)
+        system = system_table.find()
+        self.silence = silence_watch.for_launch(system.kernel_log if system is not None else (), spec.launch.env,
+                                                spec.card_key, started, spec.hang_s,
+                                                lambda: self._stop_cause() is not None, spec.first_output_dir)
+        self.card_report = ''  # the driver's fault behind a 'hang'
 
     def lines(self, lines: List[str], now: float) -> Optional[str]:
-        if lines:
+        if any(map(silence_watch.is_progress, lines)):
             self.last_growth = now
         for text in lines:
             for rule in scan_line(text, self.scan, self.rules):
@@ -70,7 +82,28 @@ class MonitorState:
         self.fatal_rule = LOG_FLOOD
         return 'fatal'
 
-    def decide(self, now: float) -> Optional[str]:
+    def _stop_cause(self) -> Optional[str]:
+        spec = self.spec
+        cause = spec.cancel() if spec.cancel is not None else None
+        if cause:
+            return cause
+        return 'shutdown' if spec.shutdown_event is not None and spec.shutdown_event.is_set() else None
+
+    def _hang(self, now: float, pids: Optional[FrozenSet[int]]) -> bool:
+        """Silent for ``hang_s`` and either idle or, by the system's log, on a card that stopped answering."""
+        silent_s = now - self.last_growth
+        cpu = self.cpu.cpu_over(HANG_CPU_WINDOW_SECONDS, now) if silent_s >= self.spec.hang_s else None
+        idle = None if cpu is None else cpu < HANG_CPU_SECONDS
+        if self.silence is not None:
+            self.card_report = self.silence.check(now, self.last_growth, idle, pids or ())
+        if not idle and not self.card_report:
+            return False
+        self.detail = (f"no log output for {int(silent_s)} s and {cpu:.1f} CPU-s "
+                       f"in the last {int(HANG_CPU_WINDOW_SECONDS)} s")
+        return True
+
+    def decide(self, now: float, pids: Optional[FrozenSet[int]] = None) -> Optional[str]:
+        """The reason to end the launch, or ``None``; ``pids``: its live processes, ``None`` when not known."""
         spec = self.spec
         if self.marker_at is None and spec.success_check is not None and spec.success_check():
             self.marker_at = now
@@ -81,19 +114,13 @@ class MonitorState:
         if conflict:
             self.detail = conflict
             return 'local_conflict'
-        cause = spec.cancel() if spec.cancel is not None else None
+        cause = self._stop_cause()
         if cause:
             return cause
-        if spec.shutdown_event is not None and spec.shutdown_event.is_set():
-            return 'shutdown'
         if now >= self.deadline:
             return 'timeout'
-        if now - self.last_growth >= spec.hang_s:
-            cpu = self.cpu.cpu_over(HANG_CPU_WINDOW_SECONDS, now)
-            if cpu is not None and cpu < HANG_CPU_SECONDS:
-                self.detail = (f"no log output for {int(now - self.last_growth)} s and {cpu:.1f} CPU-s "
-                               f"in the last {int(HANG_CPU_WINDOW_SECONDS)} s")
-                return 'hang'
+        if self._hang(now, pids):
+            return self._stop_cause() or 'hang'  # asked again: the look into the log takes time
         if self.marker_at is not None and now - self.marker_at >= spec.quit_grace_s:
             return 'exited_after_grace'
         return None

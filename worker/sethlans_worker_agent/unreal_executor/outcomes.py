@@ -17,6 +17,8 @@ The phases raise one of these; ``job_run`` maps them:
 * ``Refused(message)``: a ``JobFailure`` of kind ``REFUSED``: this computer cannot render the project as on Windows
   (``project_check``, ``picture_check``, #755). The manager counts no try and gives the work to another machine; the
   summary says why (``refused=``), and no memory report is sent;
+* ``CardStopped(message)``: a ``JobFailure`` because the graphics card stopped answering (#756): an ordinary failed
+  try, but, as with ``IsolationFailure``, never a pilot's measurement;
 * ``LocalConflict(reason, message)``: a local, transient condition (a
   foreign listener on the Zen port, a failed known-folder check, the
   pilot's freed-memory, sampling-gap or other-programs rule) -> ``release/`` with
@@ -56,6 +58,13 @@ class Refused(JobFailure):
 
     def __init__(self, message: str):
         super().__init__(message, REFUSED)
+
+
+class CardStopped(JobFailure):
+    """The graphics card stopped answering during the start; never a memory figure. Always ``MACHINE``."""
+
+    def __init__(self, message: str):
+        super().__init__(message, MACHINE)
 
 
 class LocalConflict(Exception):
