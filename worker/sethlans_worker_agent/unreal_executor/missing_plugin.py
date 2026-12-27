@@ -39,7 +39,7 @@ LISTED_MESSAGE = ("The project file {name} lists Movie Render Queue ({plugin}) a
                   "on the farm. Check the plugin entry's platform and target allow-lists in the project file.")
 
 
-def _field(entry: dict, key: str):
+def json_field(entry: dict, key: str):
     """The value of ``key`` in ``entry``, the key matched case-insensitively (as Unreal reads the file)."""
     for name, value in entry.items():
         if isinstance(name, str) and name.lower() == key.lower():
@@ -47,7 +47,7 @@ def _field(entry: dict, key: str):
     return None
 
 
-def _first_keys(pairs):
+def first_keys(pairs):
     """An object with the first of any repeated key (the engine's reader keeps the first)."""
     result = {}
     for key, value in pairs:
@@ -58,7 +58,7 @@ def _first_keys(pairs):
 _LEADING_INT = re.compile(r'\s*[+-]?([0-9]+)')
 
 
-def _is_enabled(value) -> bool:
+def is_enabled(value) -> bool:
     """The engine's ``TryGetBoolField``: a bool, a non-zero number, or text through ``ToBool``.
     Copied from ``unreal_plugin/.../sethlans_unreal/core/facts.py`` (``_is_enabled``); worker code does not import it."""
     if isinstance(value, bool):
@@ -85,12 +85,12 @@ def _project_state(project_dir):
         if len(files) != 1:
             return None
         with open(files[0], encoding='utf-8-sig') as handle:
-            data = json.load(handle, object_pairs_hook=_first_keys)
+            data = json.load(handle, object_pairs_hook=first_keys)
         plugins = data.get('Plugins') or []
         for entry in plugins:
-            name = _field(entry, 'Name') if isinstance(entry, dict) else None
+            name = json_field(entry, 'Name') if isinstance(entry, dict) else None
             if isinstance(name, str) and name.lower() == FARM_PLUGIN.lower():
-                return os.path.basename(files[0]), _is_enabled(_field(entry, 'Enabled'))
+                return os.path.basename(files[0]), is_enabled(json_field(entry, 'Enabled'))
         return os.path.basename(files[0]), False
     except (OSError, ValueError, RecursionError, AttributeError, TypeError):
         return None
