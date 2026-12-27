@@ -50,3 +50,13 @@ def test_a_port_held_on_one_address_is_not_spare(family, host):
     finally:
         for sock in held:
             sock.close()
+
+
+@pytest.mark.parametrize("given", [1, 150], ids=["one", "more-than-the-spare-tries"])
+def test_a_port_given_once_is_not_given_again(mocker, given):
+    """#767: a released port whose program has not started yet is not picked a second time."""
+    mocker.patch.object(caddy_ports, "_given", set())
+    mocker.patch.object(caddy_ports, "claim_port", side_effect=[*range(1, given + 1), *range(1, given + 2)])
+    first = caddy_ports.spare_ports(given, ())
+    assert caddy_ports.spare_ports(1, ()) == [given + 1]
+    assert first == list(range(1, given + 1))

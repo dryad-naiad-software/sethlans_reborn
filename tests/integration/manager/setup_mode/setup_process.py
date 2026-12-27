@@ -21,7 +21,6 @@ import json
 import os
 import secrets
 import signal
-import socket
 import subprocess
 import sys
 import time
@@ -34,6 +33,8 @@ import psutil
 
 from shared import owner_only_acl
 
+from .caddy_ports import spare_ports
+
 REPO_ROOT = Path(__file__).resolve().parents[4]
 RUN_MANAGER = REPO_ROOT / "manager" / "run_manager.py"
 READY_TIMEOUT_S = 60.0
@@ -43,17 +44,12 @@ ADMIN_PASSWORD = "Plain-Admin-Secret-7c4e1f9a"
 SESSION_COOKIE = "sethlans_setup_session"
 
 
-def free_port(host: str = "127.0.0.1") -> int:
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        sock.bind((host, 0))
-        return sock.getsockname()[1]
+def free_port() -> int:
+    return spare_ports(1, ())[0]
 
 
-def distinct_free_ports(count: int, host: str = "127.0.0.1"):
-    ports = set()
-    while len(ports) < count:
-        ports.add(free_port(host))
-    return sorted(ports)
+def distinct_free_ports(count: int):
+    return sorted(spare_ports(count, ()))
 
 
 def write_token(settings_dir: Path, token: str) -> Path:
