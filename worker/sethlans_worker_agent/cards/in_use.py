@@ -158,12 +158,13 @@ def unreal_card_addresses(inv=None, section=None) -> frozenset:
     """FR-CU-5: the ``dddd:bb:dd.f`` addresses of the Unreal cards in use (the GPU memory reader's filter).
 
     From ``inv`` and ``section`` when both are given, else from the saved
-    choice and the heartbeat's card probe (``unreal_cards.current``). Empty
+    choice and the heartbeat's card probe (``unreal_cards.current_usable``). Empty
     when no card is ticked or nothing can be decided; never a card without
     an address (O6).
     """
     from sethlans_worker_agent.cards import unreal_cards
-    found = unreal_cards.evaluate(section, inv) if inv is not None and section is not None else unreal_cards.current()
+    given = inv is not None and section is not None
+    found = unreal_cards.usable(section, inv) if given else unreal_cards.current_usable()
     return unreal_cards.addresses(found[0]) if found is not None else frozenset()
 
 

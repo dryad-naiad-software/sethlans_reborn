@@ -81,7 +81,7 @@ class TestCut:
         from sethlans_worker_agent.capacity import rebuild
         from sethlans_worker_agent.cards import unreal_cards
         asked = []
-        monkeypatch.setattr(unreal_cards, 'current', lambda **kw: (asked.append(kw), _found(KEY_GEFORCE))[1])
+        monkeypatch.setattr(unreal_cards, 'current_usable', lambda **kw: (asked.append(kw), _found(KEY_GEFORCE))[1])
         monkeypatch.setattr(rebuild, 'generation', lambda: 1)
         reading = vram.take_reading(0, clock=lambda: 2.0, read=lambda pids: LIVE, pids=frozenset)
         assert reading.gpus == (GEFORCE,)

@@ -30,3 +30,5 @@ def from_runner(summary, runner) -> None:
         summary.append('user_cvar_collision', name)
     summary.update(job_memory.summary_values(runner.runs))
     summary.update(spill.summary_values(runner.runs))  # per-machine memory test FR-MT-S-2
+    for text in spill.card_full_warnings(runner.runs):
+        summary.warn(text)

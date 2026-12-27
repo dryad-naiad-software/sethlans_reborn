@@ -87,7 +87,7 @@ class TestGateAndPickAgree:
         from sethlans_worker_agent.cards import unreal_cards
         cards = (_card(LOW, low[0], low[1]), _card(HIGH, high[0], high[1], index=1))
         asked = []
-        monkeypatch.setattr(unreal_cards, 'current', lambda **kw: (asked.append(kw), (cards, ''))[1])
+        monkeypatch.setattr(unreal_cards, 'current_usable', lambda **kw: (asked.append(kw), (cards, ''))[1])
         monkeypatch.setattr(rebuild, 'generation', lambda: 1)
         live = GpuMemoryReading(0.0, 'pdh', (_gpu(HIGH, high[0], index=1), _gpu(LOW, low[0])), measures_card=True)
 
@@ -100,7 +100,7 @@ class TestGateAndPickAgree:
         from sethlans_worker_agent.capacity import rebuild
         from sethlans_worker_agent.cards import unreal_cards
         cards = (_card(LOW, screen=True), _card(HIGH, screen=None, index=1))
-        monkeypatch.setattr(unreal_cards, 'current', lambda **kw: (cards, ''))
+        monkeypatch.setattr(unreal_cards, 'current_usable', lambda **kw: (cards, ''))
         monkeypatch.setattr(rebuild, 'generation', lambda: 1)
         live = GpuMemoryReading(0.0, 'pdh', (_gpu(LOW), _gpu('pci:00000000:23:00.0', index=1)))
         reading = vram.take_reading(0, clock=lambda: 1.0, read=lambda pids: live, pids=frozenset)

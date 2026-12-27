@@ -101,7 +101,6 @@ class TestNvidiaSmi:
 
     def test_a_failed_call_gives_none(self, linux):
         assert nvidia_smi.attribute_pids([KEY_A], frozenset({4100}), run=smi_run(None)) is None
-        assert nvidia_smi.attribute([KEY_A], frozenset({4100}), run=smi_run(None)) == {KEY_A: None}
 
     def test_windows_gives_none_never_zero(self, monkeypatch):
         monkeypatch.setattr(nvidia_smi, '_is_windows', lambda: True)

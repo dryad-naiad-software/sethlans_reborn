@@ -77,6 +77,12 @@ class TestSummary:
         values = job_memory.summary_values([run('render', vram=trace)])
         assert (values['vram_job_peak_mb'], values['vram_job_other_cards_mb']) == ('', '')
 
+    def test_unknown_memory_on_another_card_leaves_the_jobs_own(self):
+        """#752: the other card could not be read, so its figure is empty, not the largest that was read."""
+        vram = VramTrace(job_peak_mb=7100, job_other_cards_mb=12, job_others_unknown=True)
+        values = job_memory.summary_values([run('render', vram=vram)])
+        assert (values['vram_job_peak_mb'], values['vram_job_other_cards_mb']) == (7100, '')
+
 
 class TestWarmupCold:
     """Cold exactly when a ShaderCompileWorker was among a warm-up launch's members."""
