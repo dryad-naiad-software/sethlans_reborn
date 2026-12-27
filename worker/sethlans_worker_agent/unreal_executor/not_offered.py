@@ -18,7 +18,7 @@ import threading
 from typing import Set, Tuple
 
 from sethlans_worker_agent.cards import unreal_cards, vulkan_state
-from sethlans_worker_agent.unreal_executor import refused_projects
+from sethlans_worker_agent.unreal_executor import refused_projects, system_table
 from shared.unreal.worker_report import MAX_REFUSED_ASSETS
 
 TOO_MANY_REASON = "This worker refuses too many Unreal projects; restart it to try them again"
@@ -42,6 +42,9 @@ def _left_out_cards() -> Set[str]:
     """The ticked cards Vulkan or their last start leave out; none before the first card map.
 
     From the cached card probe: the report must not wait for another one."""
+    record = system_table.find()
+    if record is None or not record.vulkan_cards:
+        return set()
     found = unreal_cards.current_usable(cached_only=True)
     cards = found[0] if found is not None else ()
     return {card.key for card in cards if card.by_vulkan and vulkan_state.left_out(card.key)}

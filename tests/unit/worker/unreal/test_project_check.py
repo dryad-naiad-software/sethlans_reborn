@@ -7,7 +7,7 @@ import pytest
 from sethlans_worker_agent.cards import vulkan_state
 from sethlans_worker_agent.cards.vulkan_map import VulkanMap
 from sethlans_worker_agent.unreal_executor import (
-    command, job_run, not_offered, project_check, refused_projects, system_table)
+    command, job_run, not_offered, project_check, refused_projects, system_table, zen_guard)
 from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, REFUSED, JobFailure, Refused
 from sethlans_worker_agent.unreal_executor.summary import Summary
 from sethlans_worker_agent.unreal_executor.windows_values import systems, target_settings
@@ -127,6 +127,15 @@ def test_a_file_that_cannot_be_read_is_the_computers_fault(project, monkeypatch)
         check(project)
     assert info.value.kind == MACHINE and 'cannot be read (PermissionError)' in info.value.message
     assert not refused_projects.count(refused_projects.SYSTEM)
+
+
+def test_a_log_text_in_the_project_is_refused_here_and_reported(project):
+    """#755, UL-PIC-4: from the guard to the next heartbeat, and no word to the farm that the project is at fault."""
+    project.project({'Config/DefaultEngine.ini': SM6 + '; see LogVulkanRHI: warnings\n'})
+    guard = zen_guard.scan_project_config(project.folder)
+    failure = project_check.guard_failure(guard, params(asset=dict(job()['asset'], id=12)))
+    assert isinstance(failure, Refused) and failure.kind == REFUSED and 'Vulkan log' in failure.message
+    assert not_offered.refused_assets() == (12,) and refused_projects.refusal(params())
 
 
 @pytest.mark.parametrize('kind', [MACHINE, 'project', REFUSED])

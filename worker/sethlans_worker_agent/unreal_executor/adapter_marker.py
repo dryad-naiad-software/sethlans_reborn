@@ -22,6 +22,8 @@ project's Windows values also reads the log for the picture and the sound: there
 the lines of ``forged_lines`` are refused too, and every text is looked for in
 what Unreal makes of a file as well, not only in the file. That takes time, so
 ``too_much`` refuses a project with more such files than ``windows_values`` reads.
+Windows renders projects that are refused there, so ``kind`` makes such a refusal
+this computer's, and the job goes to another one.
 """
 import json
 import re
@@ -29,6 +31,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Iterator, Mapping, Optional
 
 from sethlans_worker_agent.unreal_executor import system_table
+from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, REFUSED
 from sethlans_worker_agent.unreal_executor.vulkan_log import MARKER_TEXT as VULKAN_TEXT
 from sethlans_worker_agent.unreal_executor.windows_values import file_tree, forged_lines
 
@@ -36,6 +39,11 @@ from sethlans_worker_agent.unreal_executor.windows_values import file_tree, forg
 # parsing, so whitespace and backslashes between the words count as the space (security review).
 _MARKER_TEXT = re.compile(r'd3d12[\s\\]*adapter', re.IGNORECASE)
 JSON_SUFFIXES = ('.uproject', '.uplugin')
+
+
+def kind() -> str:
+    """Whose fault a text found here is: where more is looked for than on Windows, this computer's."""
+    return REFUSED if system_table.current().needs_windows_values else PROJECT
 
 
 def _message(relpath: str, text: str = "the text 'D3D12 Adapter'") -> str:

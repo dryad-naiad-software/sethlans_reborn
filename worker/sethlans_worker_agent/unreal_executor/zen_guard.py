@@ -42,8 +42,10 @@ The same scan refuses any ``*.ini``, ``.uproject`` or ``.uplugin`` that
 contains the text ``D3D12 Adapter`` (``adapter_marker``: it could fake the
 adapter log lines the card check reads). On a system that is given the
 project's Windows values it also refuses the other log lines the worker reads,
-and a project with more configuration than one check reads: that refusal is this
-computer's (``REFUSED``), because Windows renders such a project.
+and a project with more configuration than one check reads. Windows renders such
+projects, so there every finding of ``adapter_marker`` is this computer's refusal
+(``REFUSED``) and does not end the job for the farm. The Zen/DDC hits, and an ini
+file that is too large or cannot be decoded, are the project's everywhere.
 """
 import re
 from dataclasses import dataclass, field
@@ -191,9 +193,13 @@ def _scan_files(project_dir: Path, listing, files) -> ZenGuardResult:
             return ZenGuardResult(error=f"Project config file {rel} is too large to check (Zen/DDC guard).",
                                   kind=PROJECT)
         text, error = _read(project_dir.joinpath(*rel.split('/')), rel)
-        error = error or adapter_marker.check_text(text, rel)   # a faked D3D12 adapter line (card selection)
         if error:
             return ZenGuardResult(error=error, kind=PROJECT)
+        error = adapter_marker.check_text(text, rel)   # a faked D3D12 adapter line (card selection)
+        if error:
+            return ZenGuardResult(error=error, kind=adapter_marker.kind())
         hits.extend(scan_ini_text(text, rel))
     error = adapter_marker.check_json_files(project_dir, listing.files, _read, MAX_INI_BYTES)
-    return ZenGuardResult(hits=tuple(hits), files=tuple(files), error=error or '', kind=PROJECT)
+    if error:
+        return ZenGuardResult(error=error, kind=adapter_marker.kind())
+    return ZenGuardResult(hits=tuple(hits), files=tuple(files), kind=PROJECT)
