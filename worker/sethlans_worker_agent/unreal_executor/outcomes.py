@@ -14,6 +14,9 @@ The phases raise one of these; ``job_run`` maps them:
   (the Zen/ini guard before a launch, the Zen log verification after one),
   never caused by the card's memory, so a pilot never turns it into a
   measurement (``pilot_flow.after_failure``);
+* ``Refused(message)``: a ``JobFailure`` of kind ``REFUSED``: this computer cannot render the project as on Windows
+  (``project_check``, ``picture_check``, #755). The manager counts no try and gives the work to another machine; the
+  summary says why (``refused=``), and no memory report is sent;
 * ``LocalConflict(reason, message)``: a local, transient condition (a
   foreign listener on the Zen port, a failed known-folder check, the
   pilot's freed-memory, sampling-gap or other-programs rule) -> ``release/`` with
@@ -28,10 +31,12 @@ from typing import Tuple
 PILOT_PREFIX = "Pilot render failed: "
 MACHINE = 'machine'
 PROJECT = 'project'
+REFUSED = 'refused'
 
 
 class JobFailure(Exception):
-    """``kind`` (RT-12): ``PROJECT`` only when the same project fails the same way on every machine, else ``MACHINE``."""
+    """``kind`` (RT-12): ``PROJECT`` only when the same project fails the same way on every machine, else ``MACHINE``
+    (``REFUSED``: use ``Refused``)."""
 
     def __init__(self, message: str, kind: str = MACHINE):
         self.message = str(message)
@@ -44,6 +49,13 @@ class IsolationFailure(JobFailure):
 
     def __init__(self, message: str):
         super().__init__(message, MACHINE)
+
+
+class Refused(JobFailure):
+    """This computer does not render the project; never a memory figure."""
+
+    def __init__(self, message: str):
+        super().__init__(message, REFUSED)
 
 
 class LocalConflict(Exception):

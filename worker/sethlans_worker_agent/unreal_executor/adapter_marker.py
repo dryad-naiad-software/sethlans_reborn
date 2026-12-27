@@ -17,15 +17,20 @@ and count the same. The refusal is a job failure naming the file; it is not
 an adapter mismatch and never disables Unreal.
 
 Where Unreal uses Vulkan, the texts of its Vulkan log lines are refused the
-same way (``vulkan_log.MARKER_TEXT``, UL-CARD-4).
+same way (``vulkan_log.MARKER_TEXT``, UL-CARD-4). A system that is given the
+project's Windows values also reads the log for the picture and the sound: there
+the lines of ``forged_lines`` are refused too, and every text is looked for in
+what Unreal makes of a file as well, not only in the file. That takes time, so
+``too_much`` refuses a project with more such files than ``windows_values`` reads.
 """
 import json
 import re
 from pathlib import Path
-from typing import Callable, Iterable, Iterator, Optional
+from typing import Callable, Iterable, Iterator, Mapping, Optional
 
 from sethlans_worker_agent.unreal_executor import system_table
 from sethlans_worker_agent.unreal_executor.vulkan_log import MARKER_TEXT as VULKAN_TEXT
+from sethlans_worker_agent.unreal_executor.windows_values import file_tree, forged_lines
 
 # UE's ini reader turns a backslash + line break (and any line break inside {...}) into one space before
 # parsing, so whitespace and backslashes between the words count as the space (security review).
@@ -39,18 +44,22 @@ def _message(relpath: str, text: str = "the text 'D3D12 Adapter'") -> str:
 
 
 def _check(texts: Iterable[str], relpath: str) -> str:
-    vulkan = system_table.current().vulkan_cards
+    record = system_table.current()
     for text in texts:
         if _MARKER_TEXT.search(text):
             return _message(relpath)
-        if vulkan and VULKAN_TEXT.search(text):
+        if record.vulkan_cards and VULKAN_TEXT.search(text):
             return _message(relpath, "a text of Unreal's Vulkan log ('LogVulkanRHI:' or a device choice)")
+        forged = forged_lines.check(text, relpath) if record.needs_windows_values else ''
+        if forged:
+            return forged
     return ''
 
 
 def check_text(text: str, relpath: str) -> str:
-    """The refusal message when ``text`` (a decoded project file) contains the marker, else ''."""
-    return _check((text,), relpath)
+    """The refusal message when ``text`` (a decoded ini file) contains the marker, else ''."""
+    parsed = system_table.current().needs_windows_values
+    return _check(forged_lines.ini_strings(text) if parsed else (text,), relpath)
 
 
 def _strings(value) -> Iterator[str]:
@@ -66,8 +75,10 @@ def _strings(value) -> Iterator[str]:
 
 
 def check_json_text(text: str, relpath: str) -> str:
-    """As ``check_text``, and over every key and string of the decoded JSON."""
-    found = check_text(text, relpath)
+    """The same for a ``.uproject`` or ``.uplugin``: its text, and every key and string of the decoded JSON."""
+    if system_table.current().needs_windows_values:
+        return _check(forged_lines.json_strings(text), relpath)
+    found = _check((text,), relpath)
     if found:
         return found
     try:
@@ -75,6 +86,14 @@ def check_json_text(text: str, relpath: str) -> str:
     except (ValueError, RecursionError):
         return ''  # UE cannot load it either; the raw text was checked
     return _check(_strings(data), relpath)
+
+
+def too_much(files: Mapping[str, object]) -> str:
+    """The refusal of a project whose ``*.ini`` and JSON files (``files``: relpath -> stat) are too many or too large."""
+    if not system_table.current().needs_windows_values:
+        return ''
+    sizes = [found.st_size for rel, found in files.items() if rel.lower().endswith(('.ini', *JSON_SUFFIXES))]
+    return file_tree.TOO_MUCH if len(sizes) > file_tree.MAX_FILES or sum(sizes) > file_tree.MAX_TOTAL_BYTES else ''
 
 
 def check_json_files(project_dir: Path, files, read: Callable[[Path, str], tuple], max_bytes: int) -> Optional[str]:

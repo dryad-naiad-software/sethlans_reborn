@@ -9,10 +9,15 @@ not wait for work this worker will never take.  Whatever stops a card notes it
 here (:func:`stop_card`); the refused projects are read from ``refused_projects``
 (:func:`refused_assets`).  Kept in memory only: a restart
 starts with nothing.  ``_lock`` is a leaf.
+
+The cards that Vulkan or their last start leave out (``vulkan_state``, Linux) are
+stopped cards too, read at each report: such a card is offered again as soon as
+a new card map or a right start allows it.
 """
 import threading
 from typing import Set, Tuple
 
+from sethlans_worker_agent.cards import unreal_cards, vulkan_state
 from sethlans_worker_agent.unreal_executor import refused_projects
 from shared.unreal.worker_report import MAX_REFUSED_ASSETS
 
@@ -33,10 +38,20 @@ def refused_assets() -> Tuple[int, ...]:
     return refused_projects.asset_ids()
 
 
+def _left_out_cards() -> Set[str]:
+    """The ticked cards Vulkan or their last start leave out; none before the first card map.
+
+    From the cached card probe: the report must not wait for another one."""
+    found = unreal_cards.current_usable(cached_only=True)
+    cards = found[0] if found is not None else ()
+    return {card.key for card in cards if card.by_vulkan and vulkan_state.left_out(card.key)}
+
+
 def add_to(report: dict) -> dict:
     """``report`` with ``stopped_cards`` and ``refused_assets``; off when there are too many refused assets."""
+    left_out = _left_out_cards()
     with _lock:
-        cards = sorted(_cards)
+        cards = sorted(_cards | left_out)
     assets = list(refused_assets())
     if len(assets) > MAX_REFUSED_ASSETS:
         report.update(enabled=False, disabled_reason=report['disabled_reason'] or TOO_MANY_REASON)

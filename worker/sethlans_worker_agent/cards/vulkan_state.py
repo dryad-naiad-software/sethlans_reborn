@@ -67,6 +67,13 @@ def why_not(key: str) -> str:
     return vulkan_map.find(newest, key)[1] or unproven_reason
 
 
+def entry(key: str) -> Optional[vulkan_map.VulkanDevice]:
+    """The card's entry in the newest map, ``None`` when it has none that is right or there is no map yet."""
+    with _lock:
+        newest = _map
+    return vulkan_map.find(newest, key)[0] if newest is not None else None
+
+
 def left_out(key: str) -> str:
     """``why_not`` for the worker page and the heartbeat: '' before the first map, so also on a worker that never
     renders Unreal and asks Vulkan nothing."""

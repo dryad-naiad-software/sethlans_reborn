@@ -5,7 +5,8 @@
 The ``delivery.Outcome`` of an expected Unreal job failure (Unreal foundation FR-UE-2, FR-UE-17;
 moved out of ``job_run`` for the 300-line limit).
 
-``outcome_for(exc, cause, summary, disable_until_restart)``: ``JobFailure`` -> ``error``;
+``outcome_for(exc, cause, summary, disable_until_restart)``: ``JobFailure`` -> ``error``
+(``Refused``: also in the summary, ``refused=``);
 ``LocalConflict`` -> ``release`` with its reason; ``Cancelled`` and ``AbortedError`` -> ``cancel``
 (the run's cause first); ``ShareUnavailableError`` -> ``share``; ``CacheUnavailableError`` disables
 Unreal until restart and is an ``error``; ``SurvivorsLeft`` -> ``survivors``; an unconfined launch
@@ -19,7 +20,7 @@ from sethlans_worker_agent.project_archive.errors import (
 from sethlans_worker_agent.unreal_executor import user_state
 from sethlans_worker_agent.unreal_executor.command import CommandError
 from sethlans_worker_agent.unreal_executor.delivery import Outcome
-from sethlans_worker_agent.unreal_executor.outcomes import Cancelled, JobFailure, LocalConflict, SurvivorsLeft
+from sethlans_worker_agent.unreal_executor.outcomes import Cancelled, JobFailure, LocalConflict, Refused, SurvivorsLeft
 from sethlans_worker_agent.unreal_executor.runner_types import SURVIVORS_MESSAGE, UnconfinedLaunchError
 
 EXPECTED = (JobFailure, LocalConflict, Cancelled, AbortedError, ShareUnavailableError, ArchiveError,
@@ -28,6 +29,8 @@ EXPECTED = (JobFailure, LocalConflict, Cancelled, AbortedError, ShareUnavailable
 
 def outcome_for(exc: Exception, cause: Callable[[], str], summary, disable_until_restart: Callable[[str], None]):
     """The ``Outcome`` of one of ``EXPECTED`` (anything else propagates after the cleanup)."""
+    if isinstance(exc, Refused):
+        summary.set('refused', exc.message)
     if isinstance(exc, JobFailure):
         return Outcome('error', exc.message, failure_kind=exc.kind)
     if isinstance(exc, LocalConflict):

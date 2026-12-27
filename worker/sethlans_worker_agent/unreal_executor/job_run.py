@@ -7,6 +7,7 @@ FR-UE-11, FR-UE-17, FR-UE-24; Conc R2-M1).
 
 Order: cancel watcher -> ``j/<id>-<att8>/`` -> ``prepare_workspace``
 (cache, overlay, working copy) -> ``zen_guard.scan_project_config`` ->
+``project_check.before_start`` (not on Windows, #755) ->
 ``UeFlow`` (prep, warm-up, render, retry; each launch through the
 pre-launch check; a ``shots`` job runs ``ShotsFlow``, the prep alone,
 FR-SD-4; a sequence piece ``RangeFlow``, FR-SW-3; an audio job ``AudioFlow``, FR-SA) -> **outermost**
@@ -62,13 +63,13 @@ from sethlans_worker_agent.project_archive.abort import NEVER, Abort
 from sethlans_worker_agent.project_archive.errors import CacheUnavailableError
 from sethlans_worker_agent.project_archive.workspace import ArchiveRequest
 from sethlans_worker_agent.unreal_executor import adapter_choice, job_dir, job_outcome, job_run_summary
-from sethlans_worker_agent.unreal_executor import memory_report, pin_mismatch, refused_projects, spill, warmup
+from sethlans_worker_agent.unreal_executor import memory_report, pin_mismatch, project_check, refused_projects, spill, warmup
 from sethlans_worker_agent.unreal_executor import slot as slots
 from sethlans_worker_agent.unreal_executor.audio_flow import AudioFlow
 from sethlans_worker_agent.unreal_executor.cancel_watch import CancelCause, CancelWatcher
 from sethlans_worker_agent.unreal_executor.delivery import Delivery, Outcome
 from sethlans_worker_agent.unreal_executor.job_flow import UeFlow
-from sethlans_worker_agent.unreal_executor.outcomes import JobFailure, LocalConflict
+from sethlans_worker_agent.unreal_executor.outcomes import REFUSED, LocalConflict
 from sethlans_worker_agent.unreal_executor.runner_types import SURVIVORS_DISABLED_REASON, SURVIVORS_MESSAGE
 from sethlans_worker_agent.unreal_executor.sequence_flow import RangeFlow, ShotsFlow
 from sethlans_worker_agent.unreal_executor.summary import Summary
@@ -144,7 +145,7 @@ class JobRun:
         guard = self.deps.zen_scan(self.ws.working_copy.project_dir)
         self.summary.set('zen_ddc_guard', guard.summary.split('=', 1)[1])
         if not guard.ok:
-            raise JobFailure(guard.message, kind=guard.kind)
+            raise project_check.guard_failure(guard, self.params)
         names = [name for name, _value in self.params.merged]
         engine = self.deps.engine_cvars(self.install.root, names)
         self.summary.set('engine_cvars', engine.count)
@@ -169,6 +170,8 @@ class JobRun:
             disk.attach(self.job.root)  # from now on its folder is never a leftover
         self._workspace(cache, att8)
         self._guard_and_counts()
+        gate, uproject = self.reservation.gate, self.ws.working_copy.uproject
+        values = project_check.before_start(self.params, self.install.root, uproject, gate.card_key, self.summary)
         slot = slots.slot_for(cache.layout.root, config_unreal.ZEN_PORT, self.reservation.slot)
         names = [name for name, _value in self.params.merged]
         runner = self.deps.phase_runner(self.deps.phase_config(slot, names, self.install), self.registry,
@@ -177,7 +180,6 @@ class JobRun:
         runner.project_dir, runner.zen_scan = self.ws.working_copy.project_dir, self.deps.zen_scan  # every phase
         runner.project = refused_projects.project_key(self.params)  # what a mismatch refuses (adapter_log)
         runner.asset_id = self.params.asset_id
-        gate = self.reservation.gate
         runner.card_key = gate.card_key  # the gated card: the traces of a launch without a choice
         runner.ram_target = self.reservation.ram_target()  # each launch publishes its RAM figures (FR-PC-RAM-2)
         p = self.params  # FR-PC-SU-1: a picture render's first output file ends the start-up; audio, shots at the end
@@ -189,10 +191,11 @@ class JobRun:
         flow_class = ShotsFlow if p.is_shots else RangeFlow if p.is_piece else AudioFlow if p.is_audio else UeFlow
         choose = functools.partial(self.deps.choose_adapter or adapter_choice.choose,  # kept per claim
                                    claim_id=self.reservation.claim_id)
-        flow = flow_class(self.params, self.deps.launch_context(self.install, slot), self.job, runner,
-                          self.summary, self.deps.builders, marker, self.ws.working_copy.uproject,
+        ctx = project_check.with_values(self.deps.launch_context(self.install, slot), values)
+        flow = flow_class(self.params, ctx, self.job, runner, self.summary, self.deps.builders, marker, uproject,
                           self.deps.flow_config(slot.profile), reading=gate.reading, choose=choose,
                           first_key=self.reservation.card_key)  # the held card
+        flow.values = values  # what the log of a start must say (#755)
         flow.disk = disk  # a piece's disk check counts the other running claims (FR-PC-DSK-1)
         flow.result_peak_mb = gate.result.peak_mb if getattr(gate, 'result', None) else None  # FR-MT-G-4
         if getattr(gate, 'result', None):  # the chosen card's result: rendered the way it was measured (#732)
@@ -269,7 +272,7 @@ class JobRun:
                 outcome, integrity_ok = self._confirm_and_finish(outcome)
             if self.cancel.cause == 'reassigned' and api_auth.is_auth_failed():
                 logger.debug("Unreal job %s: the token is refused; the memory report is not posted.", self.params.job_id)
-            else:
+            elif outcome.failure_kind != REFUSED:  # a refusal says nothing about the memory
                 memory_report.send(self)  # FR-MT-S-4: before the completion call, on every end path
             delivery = Delivery(self.params, self.deps.delivery, self.summary, self._after_report(), cause=self.cause,
                                 card_stopped=self.card_stopped)

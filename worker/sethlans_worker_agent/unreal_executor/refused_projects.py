@@ -10,6 +10,9 @@ What this worker refuses until it restarts: the one record for every reason.
   pinned checksum (``pin_mismatch``, UL-SH-7). The key is ``file_key``, the
   path and the checksum together: every project with the same wrong file is
   refused, and one that has the same checksum at the right path is not.
+* ``SYSTEM``: this system cannot render the project as Windows does
+  (``project_check``, #755). The key is ``project_key``. A job that only lists
+  the shots is not declined for it: ``project_check`` looks at less for that one.
 
 ``refuse`` records one; ``refusal(params)`` gives the reason a job is declined
 for (the reserver, and the job run before it does anything), or ``''``.
@@ -20,12 +23,13 @@ manager; an asset is known once a job of it was refused or declined here.
 import threading
 from typing import Dict, Optional, Set, Tuple
 
-ADAPTER, ARCHIVE, OVERLAY = 'adapter', 'archive', 'overlay'
+ADAPTER, ARCHIVE, OVERLAY, SYSTEM = 'adapter', 'archive', 'overlay', 'system'
 _WRONG_FILE = "its {what} on the share did not have the pinned checksum on this worker (refused until restart)."
 REASONS = {
     ADAPTER: "its project reported another graphics card on this worker (refused until restart).",
     ARCHIVE: _WRONG_FILE.format(what='archive'),
     OVERLAY: _WRONG_FILE.format(what='overlay'),
+    SYSTEM: "its project cannot be rendered as on Windows on this worker (refused until restart).",
 }
 
 _lock = threading.Lock()
@@ -54,15 +58,17 @@ def refuse(reason: str, key: str, asset_id: Optional[int] = None) -> bool:
 
 
 def count(reason: str) -> int:
-    """How many different projects (``ADAPTER``) or checksums (``ARCHIVE``, ``OVERLAY``) are refused for it."""
+    """How many different projects (``ADAPTER``, ``SYSTEM``) or checksums (``ARCHIVE``, ``OVERLAY``) are refused for it."""
     with _lock:
         keys = [key for refused_for, key in _refused if refused_for == reason]
-    return len(set(keys if reason == ADAPTER else (key.rpartition(':')[2] for key in keys)))
+    return len(set(keys if reason in (ADAPTER, SYSTEM) else (key.rpartition(':')[2] for key in keys)))
 
 
 def refusal(params) -> str:
     """Why a job with these ``JobParams`` is declined on this worker, or ``''``."""
     keys = [(ADAPTER, project_key(params)), (ARCHIVE, file_key(ARCHIVE, params))]
+    if not params.is_shots:
+        keys.append((SYSTEM, project_key(params)))
     if params.overlay_sha256:
         keys.append((OVERLAY, file_key(OVERLAY, params)))
     with _lock:

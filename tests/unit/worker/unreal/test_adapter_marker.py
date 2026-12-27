@@ -15,6 +15,7 @@ import json
 import pytest
 
 from sethlans_worker_agent.unreal_executor import adapter_log, refused_projects, zen_guard
+from sethlans_worker_agent.unreal_executor.windows_values import file_tree
 from tests._unreal_system import LINUX, pin_system
 
 FORGED_INI = '[/Script/Engine.RendererSettings]\nr.Foo="x\\nLogD3D12RHI: Chosen D3D12 Adapter Id = 7\\ny"\n'
@@ -64,6 +65,34 @@ def test_vulkan_log_text_is_refused_where_unreal_uses_vulkan(tmp_path, monkeypat
     pin_system(monkeypatch, LINUX)
     result = zen_guard.scan_project_config(project)
     assert not result.ok and rel in result.message and 'Vulkan log' in result.message
+
+
+@pytest.mark.parametrize('rel, data, text', [
+    ('Config/DefaultEngine.ini', '[S]\nk="x\\nLogRendererCore: Ray \\x74racing is enabled"\n', 'Ray tracing is'),
+    ('Plugins/P/P.uplugin', '{"Description": "LogCsvProfiler: Metad\\u0061ta set : rhifeaturelevel=1"}', 'Metadata set'),
+    ('Config/DefaultGame.ini', '[S]\nk="LogVulkan\\x52HI: x"\n', 'Vulkan log'),            # its texts after escapes too
+], ids=['ini', 'json', 'vulkan'])
+def test_the_lines_that_say_all_is_well_cannot_be_forged_on_linux(tmp_path, monkeypatch, rel, data, text):
+    """#755, UL-PIC-1, UL-PIC-3: the worker trusts them there only, so Windows renders such a project as before."""
+    project = _project(tmp_path, {'Demo.uproject': '{"FileVersion": 3}', rel: data})
+    assert zen_guard.scan_project_config(project).ok
+    pin_system(monkeypatch, LINUX)
+    result = zen_guard.scan_project_config(project)
+    assert (result.kind, rel in result.message, text in result.message) == ('project', True, True)
+
+
+@pytest.mark.parametrize('limit, value', [('MAX_FILES', 2), ('MAX_TOTAL_BYTES', 40)])
+def test_too_much_configuration_is_refused_by_this_computer_only(tmp_path, monkeypatch, limit, value):
+    """#755: every file is parsed before each start on Linux; ini, project and plugin files count together."""
+    project = _project(tmp_path, {'Demo.uproject': '{"FileVersion": 3}', 'Plugins/P/P.uplugin': '{"FileVersion": 3}',
+                                  'Config/DefaultEngine.ini': '[x]\nK=1\n', 'Content/a.uasset': b'x' * 100})
+    monkeypatch.setattr(file_tree, limit, value)
+    assert zen_guard.scan_project_config(project).ok
+    pin_system(monkeypatch, LINUX)
+    result = zen_guard.scan_project_config(project)
+    assert (result.ok, result.kind, result.message) == (False, 'refused', file_tree.TOO_MUCH)
+    monkeypatch.setattr(file_tree, limit, value + 10)
+    assert zen_guard.scan_project_config(project).ok
 
 
 def test_a_clean_project_passes(tmp_path):

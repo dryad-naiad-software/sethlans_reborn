@@ -7,7 +7,7 @@ The graphics card part of the fake engine (``_fake_ue``): which card switches a 
 With the option ``vulkan`` it is the one of Unreal on Linux: it wants Linux's
 card switches and logs Vulkan's device lines for ``devices`` (``[vendor,
 device, driver]`` numbers) at the index it got, or at ``says``; ``silent``
-logs none. Without it, ``-dx12`` and the D3D12 lines (options in ``_fake_ue``).
+logs none, and ``picture`` is a list of further lines. Without it, ``-dx12`` and the D3D12 lines (options in ``_fake_ue``).
 """
 
 CARD_PART = r'''
@@ -36,6 +36,8 @@ def vulkan_lines(options):
             options.get('says', n), len(options['devices'])))
         say(tag + 'Display: - API=1.4.354 (0x404162) Driver=0x%x VendorId=0x%x' % (driver, vendor))
         say(tag + 'Display: - DeviceID=0x%x Type=VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU' % device)
+    for line in options.get('picture', ()):
+        say(line)
     time.sleep(float(OPTS.get('after_chosen_sleep', 0)))
 
 

@@ -32,6 +32,7 @@ from dataclasses import dataclass
 from types import ModuleType
 from typing import Callable, Dict, Optional, Pattern, Tuple
 
+from sethlans_worker_agent import unreal_system
 from sethlans_worker_agent.unreal_executor import winpath
 from sethlans_worker_agent.unreal_executor.windows_values.log_lines import LOG_CATEGORIES
 
@@ -47,7 +48,7 @@ class UnknownSystemError(RuntimeError):
 
 @dataclass(frozen=True)
 class SystemRecord:
-    name: str                              # 'windows' | 'linux'
+    name: str                              # 'windows' | 'linux', as reported to the manager (``unreal_system``)
     label: str                             # for people
 
     # -- paths and names --
@@ -92,6 +93,7 @@ class SystemRecord:
     card_flags: Tuple[str, ...] = ()       # every start that opens a card, before -graphicsadapter=N
     vulkan_cards: bool = False             # N is the card's place in Vulkan's list, not its DXGI index
     engine_settings: Tuple[IniEntry, ...] = ()    # in the one -ini:Engine: token of every start
+    needs_windows_values: bool = False     # Unreal does not read a project's Windows settings here (``project_check``)
 
     # -- the start-up check --
     refuses_root: bool = False
@@ -120,7 +122,7 @@ def _windows_isolation(profile: str) -> Dict[str, str]:
 
 
 WINDOWS = SystemRecord(
-    name='windows',
+    name=unreal_system.WINDOWS,
     label='Windows',
     paths=ntpath,
     absolute_path=re.compile(r'[A-Za-z]:\\[^/]*', re.ASCII),
@@ -189,7 +191,7 @@ def _linux_isolation(profile: str) -> Dict[str, str]:
 
 
 LINUX = SystemRecord(
-    name='linux',
+    name=unreal_system.LINUX,
     label='Linux',
     paths=posixpath,
     absolute_path=re.compile(r'/(?:[^/\\]+/)*[^/\\]*', re.ASCII),
@@ -237,11 +239,13 @@ LINUX = SystemRecord(
     card_flags=('-vulkan', '-sm6', '-UseGlobalVulkanLoader', _LINUX_LOG),
     vulkan_cards=True,
     engine_settings=((LINUX_TARGET_SETTINGS, '+TargetedRHIs', 'SF_VULKAN_SM6'),),
+    needs_windows_values=True,
     refuses_root=True,
     test_variable='SETHLANS_UNREAL_LINUX_TEST',
 )
 
-RECORDS = {'win32': WINDOWS, 'linux': LINUX}  # by ``sys.platform``
+_BY_NAME = {record.name: record for record in (WINDOWS, LINUX)}
+RECORDS = {platform: _BY_NAME[name] for platform, name in unreal_system.NAMES.items()}  # by ``sys.platform``
 _LABELS = {'darwin': 'macOS'}
 
 
@@ -260,6 +264,12 @@ def current() -> SystemRecord:
     if record is None:
         raise UnknownSystemError(f"Unreal work is not available on {label()}")
     return record
+
+
+def reported_name() -> str:
+    """The system in the worker's report; ``''`` without a record."""
+    record = find()
+    return record.name if record is not None else ''
 
 
 def label() -> str:

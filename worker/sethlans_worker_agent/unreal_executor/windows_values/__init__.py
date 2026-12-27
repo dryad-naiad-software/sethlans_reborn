@@ -12,9 +12,12 @@ and sounds as on Windows, or is refused with a plain reason:
 * ``check.check_project``: the ini entries to pass, the refusals and the
   warnings for one project (before the start);
 * ``check.check_code``: only the part shot discovery needs (code, plugins);
-* ``forged_lines``: whether a project file could fake such log lines;
 * ``log_lines.LogReader`` and ``log_checks``: what a finished start says
-  about the shader model, ray tracing, the denoiser, sound plugins, videos.
+  about the shader model, ray tracing, the denoiser, sound plugins, videos;
+* ``forged_lines``: whether a project file could fake such log lines.
+
+``project_check`` and ``picture_check`` use them for a job, ``adapter_marker``
+the last one.
 
 Nothing here starts a program or asks which system it runs on: the systems
 are records (``systems``), the folders and the card are arguments. The lists

@@ -9,10 +9,14 @@ from types import SimpleNamespace
 import pytest
 
 from sethlans_worker_agent import unreal_bridge, unreal_system
+from sethlans_worker_agent.cards import unreal_cards, vulkan_state
 from sethlans_worker_agent.unreal_executor import adapter_log, capabilities, job_params, not_offered, refused_projects
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
+from tests._unreal_system import pin_system
 from tests._unreal_worker_state import enable_unreal, unreal_runtime_reset  # noqa: F401
 from tests.unit.worker.unreal._executor_fakes import job, outcome, params
+from tests.unit.worker.unreal._linux_cards import CARD as SECOND
+from tests.unit.worker.unreal._linux_cards import FIRST, GOOD_MAP, WITHOUT_CARD, machine_inventory, section
 
 pytestmark = pytest.mark.usefixtures('unreal_runtime_reset')
 
@@ -28,9 +32,10 @@ def _params(asset_id=12):
 
 @pytest.mark.parametrize('platform, expected', [('win32', 'windows'), ('linux', 'linux'), ('darwin', '')])
 def test_the_report_names_the_system_with_unreal_on_or_off(monkeypatch, platform, expected):
-    """#751, UL-MGR-1: the switched-off report and the fallback report name it too."""
+    """#751, UL-MGR-1: the switched-off report too, and the fallback report, which cannot ask the system table."""
     enable_unreal(monkeypatch)
     monkeypatch.setattr(unreal_system, 'sys', SimpleNamespace(platform=platform))
+    pin_system(monkeypatch, platform)
     assert unreal_system.current() == expected
     assert unreal_bridge._fallback_snapshot(ImportError('x'))['system'] == expected
     assert capabilities._disabled_by_config()['system'] == expected
@@ -63,6 +68,32 @@ def test_stopped_cards_are_reported_until_the_restart(monkeypatch):
     not_offered.stop_card(CARD)
     not_offered.stop_card(CARD)
     assert capabilities.snapshot()['stopped_cards'] == [CARD]
+
+
+@pytest.mark.parametrize('asked, unproven, expected', [
+    (None, (), []),                               # before the first map nothing is known
+    (GOOD_MAP, (), []),
+    (WITHOUT_CARD, (), [SECOND]),
+    (GOOD_MAP, (FIRST,), [FIRST]),
+], ids=['no map', 'right', 'not in the list', 'no proof'])
+def test_a_card_vulkan_or_its_last_start_leave_out_is_reported(monkeypatch, asked, unproven, expected):
+    """UL-MGR-3, UL-CARD-3, UL-CARD-6: so the manager plans nothing for it; only while it is out."""
+    enable_unreal(monkeypatch)
+    unreal_cards.reset_for_tests()
+    monkeypatch.setattr(unreal_cards, 'current_usable',
+                        lambda cached_only=False: unreal_cards.usable(section(), machine_inventory()))
+    try:
+        if asked is not None:
+            vulkan_state.note(asked, 0.0)
+        for key in unproven:
+            vulkan_state.unproven(key)
+        assert capabilities.snapshot()['stopped_cards'] == expected
+        vulkan_state.note(GOOD_MAP, 1.0)
+        for key in unproven:
+            vulkan_state.proven(key)
+        assert capabilities.snapshot()['stopped_cards'] == []
+    finally:
+        unreal_cards.reset_for_tests()
 
 
 def test_more_refused_assets_than_the_report_holds_turns_unreal_off(monkeypatch):

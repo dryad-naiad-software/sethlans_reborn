@@ -40,7 +40,10 @@ hit is a content failure (job ERROR) with ``zen_ddc_guard=FAILED``.
 
 The same scan refuses any ``*.ini``, ``.uproject`` or ``.uplugin`` that
 contains the text ``D3D12 Adapter`` (``adapter_marker``: it could fake the
-adapter log lines the card check reads).
+adapter log lines the card check reads). On a system that is given the
+project's Windows values it also refuses the other log lines the worker reads,
+and a project with more configuration than one check reads: that refusal is this
+computer's (``REFUSED``), because Windows renders such a project.
 """
 import re
 from dataclasses import dataclass, field
@@ -49,7 +52,8 @@ from typing import List, Tuple
 
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor import adapter_marker
-from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, PROJECT
+from sethlans_worker_agent.unreal_executor.ini_text import decode_ini
+from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, PROJECT, REFUSED
 
 MAX_INI_BYTES = 16 * 1024 * 1024
 _ARRAY_PREFIXES = '+-.!'
@@ -111,13 +115,6 @@ class ZenGuardResult:
         hit = self.hits[0]
         return (f"Project config sets a Zen/DDC data path ({hit.relpath}: [{hit.section}] {hit.key}); "
                 "farm renders refuse it because Unreal may delete the worker user's DDC.")
-
-
-def decode_ini(data: bytes) -> str:
-    """UTF-8 (optional BOM) or BOM-marked UTF-16; raises ``UnicodeDecodeError``."""
-    if data.startswith((b'\xff\xfe', b'\xfe\xff')):
-        return data.decode('utf-16')
-    return data.decode('utf-8-sig')
 
 
 def _refused(section: str, key: str, value: str) -> bool:
@@ -186,6 +183,9 @@ def scan_project_config(project_dir) -> ZenGuardResult:
 
 def _scan_files(project_dir: Path, listing, files) -> ZenGuardResult:
     hits: List[GuardHit] = []
+    error = adapter_marker.too_much(listing.files)
+    if error:
+        return ZenGuardResult(error=error, kind=REFUSED)
     for rel in files:
         if listing.files[rel].st_size > MAX_INI_BYTES:
             return ZenGuardResult(error=f"Project config file {rel} is too large to check (Zen/DDC guard).",

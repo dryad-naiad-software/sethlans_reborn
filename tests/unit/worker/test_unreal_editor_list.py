@@ -213,5 +213,5 @@ def test_subcommand_never_imports_the_agent_or_config(tmp_path):
         # The log categories of Linux's command line in the system table (UL-CARD-4).
         'log_tail', 'windows_values', 'windows_values.log_lines', 'windows_values.wording')}
     assert modules <= {'sethlans_worker_agent', 'sethlans_worker_agent.unreal_editor_list',
-                       'sethlans_worker_agent.unreal_executor'} | helpers, modules
+                       'sethlans_worker_agent.unreal_system', 'sethlans_worker_agent.unreal_executor'} | helpers, modules
     assert list(tmp_path.iterdir()) == []  # wrote nothing

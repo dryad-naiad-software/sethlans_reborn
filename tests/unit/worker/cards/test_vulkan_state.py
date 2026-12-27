@@ -56,3 +56,13 @@ def test_a_driver_that_cannot_be_ended_stops_every_card_until_a_restart():
     vulkan_state.note(listing(CARD), 1.0)
     assert vulkan_state.stuck() and vulkan_state.why_not(CARD) == vulkan_state.STUCK
     assert not vulkan_state.refresh_due([CARD], 999.0)
+
+
+def test_the_driver_of_a_card_is_known_from_the_newest_right_map():
+    """#755, UL-PIC-3: nothing before the first map, or from a map that does not list the card once."""
+    assert vulkan_state.entry(CARD) is None
+    vulkan_state.note(listing(OTHER, CARD), 0.0)
+    assert (vulkan_state.entry(CARD).index, vulkan_state.entry(OTHER).index) == (1, 0)
+    for found in (listing(OTHER), listing(CARD, CARD), VulkanMap(problem=NO_LIBRARY)):
+        vulkan_state.note(found, 1.0)
+        assert vulkan_state.entry(CARD) is None

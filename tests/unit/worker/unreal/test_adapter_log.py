@@ -163,7 +163,8 @@ class TestSeen:
 def _refused(project):
     archive, _sep, overlay = project.partition(':')
     return bool(refused_projects.refusal(SimpleNamespace(
-        archive_path='a.zip', archive_sha256=archive, overlay_path='o', overlay_sha256=overlay, asset_id=None)))
+        archive_path='a.zip', archive_sha256=archive, overlay_path='o', overlay_sha256=overlay, asset_id=None,
+        is_shots=False)))
 
 
 def _runner(run_outcome, add_alert, project=PROJECT_A):

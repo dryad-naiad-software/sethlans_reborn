@@ -53,7 +53,7 @@ from typing import List, Optional
 
 from sethlans_worker_agent.unreal_executor import (  # output, pilot, pilot_csv: tests patch them through here
     adapter_choice, card_watch, cvars, job_dir, log_summary, log_validation, missing_plugin, output, pilot, pilot_csv,
-    pilot_flow, queue_prep, render_check, texture_streaming, vulkan_launch, warmup)
+    picture_check, pilot_flow, queue_prep, render_check, texture_streaming, vulkan_launch, warmup)
 from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure
 from sethlans_worker_agent.unreal_executor.pilot_flow import NO_ADAPTER_LINE_MESSAGE, require_adapter_lines
 from sethlans_worker_agent.unreal_executor.runner_types import RENDER_SUCCESS, WARMUP_SUCCESS
@@ -97,6 +97,7 @@ class FlowResult:
 
 class UeFlow:
     _render_extra: dict = {}      # extra build_render keywords (an audio job: the audio flags)
+    values = None                 # windows_values.check.ProjectValues, set by job_run (#755); None on Windows
     result_peak_mb: Optional[int] = None  # the gate's machine result peak (set by job_run; FR-MT-G-4)
 
     def __init__(self, params, launch_ctx, job, runner, summary, builders, marker_path, uproject, config: FlowConfig,
@@ -185,8 +186,10 @@ class UeFlow:
                                  adapter=self.choice)  # a job's own warm-up peak feeds its memory report
         self.warmup_s += run.outcome.wall_s
         self._note_quit(run, 'warmup')
-        render_check.check_warmup(run.outcome)
+        with picture_check.explains_failure(self.values, run):
+            render_check.check_warmup(run.outcome)
         card_watch.accept(run, self.choice, self.runner)
+        picture_check.accept(self.values, run, self.summary, params.is_audio)
         warmup.record_success(self.marker, params.map, params.sequence, self.cvars_sha)
         return run
 
@@ -201,9 +204,11 @@ class UeFlow:
                                  adapter=self.choice)
         self.render_s += run.outcome.wall_s
         self._note_quit(run, 'render')
-        check = self._check_render(run, prep)
+        with picture_check.explains_failure(self.values, run):
+            check = self._check_render(run, prep)
         if not check.retry:
             card_watch.accept(run, self.choice, self.runner)
+            picture_check.accept(self.values, run, self.summary, params.is_audio)
         return run, check, before
 
     def _note_quit(self, run, phase: str) -> None:
