@@ -23,13 +23,14 @@ from tests.e2e.caddy_process import (
     wait_for_waitress_plaintext,
     wait_for_caddy,
 )
-from tests.e2e.env_config import RUN_MANAGER, build_caddy_env, find_free_port
+from tests.e2e.env_config import RUN_MANAGER, build_caddy_env
 from tests.e2e.log_capture import (
     open_log_files,
     peek_log_files,
     read_log_files,
 )
 from tests.e2e.process_lifecycle import kill_process_tree
+from tests.integration.manager.setup_mode.caddy_ports import spare_ports, start_with_new_ports
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +62,20 @@ def _resolve_manager_data_dir(env):
     return manager_data_dir, tls_dir / "cert.pem", tls_dir / "key.pem"
 
 
+def _start_front(proc, **caddy):
+    """One Caddy start with a new loopback port; a Caddy that is not ready is stopped (#767)."""
+    taken = {caddy["public_tls_port"], caddy["waitress_public_port"], caddy["waitress_internal_port"]}
+    proc._loopback_plaintext_port = spare_ports(1, taken)[0]
+    caddy_proc = start_caddy(loopback_plaintext_port=proc._loopback_plaintext_port, **caddy)
+    try:
+        wait_for_caddy(caddy["public_tls_port"], caddy_proc, caddy["cert_path"])
+    except BaseException:
+        stop_caddy(caddy_proc)
+        read_log_files(caddy_proc)  # closes and deletes its temp log files
+        raise
+    return caddy_proc
+
+
 def start_manager(env, port):
     """Start Waitress + Caddy as the manager's serving path.
 
@@ -86,27 +101,7 @@ def start_manager(env, port):
     """
     manager_data_dir, cert_path, key_path = _resolve_manager_data_dir(env)
 
-    waitress_public_port = find_free_port()
-    waitress_internal_port = find_free_port()
-    loopback_plaintext_port = find_free_port()
-    # Ensure all four ports are distinct — find_free_port() calls are
-    # serialised, so clashes are vanishingly rare, but defend in depth.
-    allocated = {
-        port,
-        waitress_public_port,
-        waitress_internal_port,
-        loopback_plaintext_port,
-    }
-    while len(allocated) != 4:
-        waitress_public_port = find_free_port()
-        waitress_internal_port = find_free_port()
-        loopback_plaintext_port = find_free_port()
-        allocated = {
-            port,
-            waitress_public_port,
-            waitress_internal_port,
-            loopback_plaintext_port,
-        }
+    waitress_public_port, waitress_internal_port = spare_ports(2, {port})
 
     # Augment the caller's env dict with the freshly allocated Waitress
     # ports. Kept here (rather than in build_manager_env) so env_config
@@ -136,37 +131,29 @@ def start_manager(env, port):
     proc._caddy_proc = None
     proc._waitress_public_port = waitress_public_port
     proc._waitress_internal_port = waitress_internal_port
-    proc._loopback_plaintext_port = loopback_plaintext_port
     logger.info(
         "Started manager (PID %d): public TLS=%d, Waitress "
-        "public=%d, Waitress internal=%d, Caddy loopback=%d",
-        proc.pid, port, waitress_public_port,
-        waitress_internal_port, loopback_plaintext_port,
+        "public=%d, Waitress internal=%d",
+        proc.pid, port, waitress_public_port, waitress_internal_port,
     )
 
     # Block until Waitress is listening — also confirms the TLS cert
     # has been generated inside manager_data_dir so Caddy can read it.
     try:
         wait_for_waitress_plaintext(waitress_public_port, proc)
-        caddy_proc = start_caddy(
+        caddy_proc = start_with_new_ports(lambda: _start_front(
+            proc,
             manager_data_dir=manager_data_dir,
             public_tls_port=port,
             waitress_public_port=waitress_public_port,
             waitress_internal_port=waitress_internal_port,
-            loopback_plaintext_port=loopback_plaintext_port,
             cert_path=cert_path,
             key_path=key_path,
             env=build_caddy_env(env),
-        )
+        ))
     except BaseException:
         # Waitress is already running — tear it down so the test
         # doesn't leak a subprocess on Caddy-side or Waitress-wait failures (#457).
-        kill_process_tree(proc)
-        raise
-    try:
-        wait_for_caddy(port, caddy_proc, cert_path)
-    except Exception:
-        stop_caddy(caddy_proc)
         kill_process_tree(proc)
         raise
     proc._caddy_proc = caddy_proc

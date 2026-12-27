@@ -34,7 +34,6 @@ Enrollment changes (worker-enrollment spec, FR-15/FR-24/FR-28/FR-32):
 
 import os
 import secrets as _py_secrets
-import socket
 from pathlib import Path
 
 # ``workers`` is the manager-side Django app; ``pytest.ini`` puts
@@ -43,6 +42,7 @@ from pathlib import Path
 from workers.enrollment_key import generate_key as _generate_crockford_key
 
 from tests.e2e import scratch_home
+from tests.integration.manager.setup_mode.caddy_ports import spare_ports
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -57,10 +57,8 @@ ADMIN_EMAIL = "admin@test.local"
 
 
 def find_free_port():
-    """Find and return a free TCP port using OS allocation."""
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("", 0))
-        return s.getsockname()[1]
+    """A TCP port free on every address, as Caddy needs it (#767)."""
+    return spare_ports(1, ())[0]
 
 
 def build_manager_env(

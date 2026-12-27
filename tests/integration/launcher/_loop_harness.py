@@ -33,7 +33,8 @@ from launcher import caddy_wiring, machine_loop, supervision
 from launcher.loop_context import LoopContext
 from shared import settings_file
 from tests.integration.launcher._log_redact import redact
-from tests.integration.manager.setup_mode.setup_process import end_tree, free_port, login, request
+from tests.integration.manager.setup_mode.caddy_ports import spare_ports
+from tests.integration.manager.setup_mode.setup_process import end_tree, login, request
 
 READY_S = 60.0
 START_S = 240.0
@@ -56,8 +57,7 @@ class LoopRun:
         self.root = tmp_path
         self.settings_dir = tmp_path / "settings"
         self.manager_data = tmp_path / "manager-data"
-        self.public_port = free_port("0.0.0.0")
-        self.worker_port = free_port("0.0.0.0")
+        self.public_port, self.worker_port = spare_ports(2, ())
         self.ctx: Optional[LoopContext] = None
         self.rc = None
         self.error = None
@@ -75,7 +75,7 @@ class LoopRun:
         for name in ("LOCALAPPDATA", "APPDATA", "XDG_DATA_HOME", "XDG_CONFIG_HOME"):
             (home / name).mkdir(parents=True, exist_ok=True)
             monkeypatch.setenv(name, str(home / name))
-        ports = iter(sorted({free_port() for _ in range(8)} - {self.public_port, self.worker_port}))
+        ports = iter(spare_ports(5, {self.public_port, self.worker_port}))
         monkeypatch.setenv("SETHLANS_SETTINGS_DIR", str(self.settings_dir))
         monkeypatch.setenv("SETHLANS_SETTINGS_FILE", str(self.settings_dir / "sethlans.ini"))
         monkeypatch.setenv("SETHLANS_MANAGER_DATA_DIR", str(self.manager_data))
