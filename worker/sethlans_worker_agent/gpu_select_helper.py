@@ -60,9 +60,9 @@ def _sethlans_gpu_check_exit(text):
 
 
 def _sethlans_pci(dev_id):
-    # (domain, bus, device) as integers from the id's last part, else None.
+    # (domain, bus, device) as integers from the id's last part, else None (a device is at most 1f).
     text = dev_id[:-6] if dev_id.endswith('_OptiX') else dev_id
-    found = re.fullmatch(r'([0-9a-f]{4,8}):([0-9a-f]{2}):([0-9a-f]{2})(?:\.[0-7])?',
+    found = re.fullmatch(r'([0-9a-f]{4,8}):([0-9a-f]{2}):([01][0-9a-f])(?:\.[0-7])?',
                          text.rsplit('_', 1)[-1], re.IGNORECASE)
     return tuple(int(part, 16) for part in found.groups()) if found else None
 
