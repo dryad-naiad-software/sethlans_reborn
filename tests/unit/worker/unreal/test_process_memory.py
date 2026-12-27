@@ -114,16 +114,16 @@ class TestReadersOnFakes:
         with pytest.raises(ProcessMemoryError):
             process_memory.commit_headroom(fake_api)
 
-    @pytest.mark.skipif(sys.platform == 'win32', reason='checks the refusal off Windows')
-    def test_off_windows_the_real_layer_raises(self):
+    @pytest.mark.skipif(sys.platform in ('win32', 'linux'), reason='checks the refusal where nothing is read')
+    def test_elsewhere_the_real_layer_raises(self):
         with pytest.raises(ProcessMemoryError, match='only read on Windows'):
             process_memory.private_ws_and_commit(os.getpid())
 
     @pytest.mark.parametrize('read', [lambda: process_memory.private_ws_and_commit(os.getpid()),
                                       process_memory.commit_headroom], ids=['process', 'headroom'])
     def test_simulated_off_windows_raises_before_any_windows_ctypes_name(self, monkeypatch, read):
-        """Issue #286: ``ctypes`` without ``get_last_error``/``WinDLL`` (Linux, macOS) on every OS."""
-        monkeypatch.setattr(process_memory, 'sys', type('Sys', (), {'platform': 'linux'}))
+        """Issue #286: ``ctypes`` without ``get_last_error``/``WinDLL`` (macOS) on every OS."""
+        monkeypatch.setattr(process_memory, 'sys', type('Sys', (), {'platform': 'darwin'}))
         monkeypatch.delattr(ctypes, 'get_last_error', raising=False)
         monkeypatch.delattr(ctypes, 'WinDLL', raising=False)
         monkeypatch.setattr(Win32MemoryApi, '_shared', None)

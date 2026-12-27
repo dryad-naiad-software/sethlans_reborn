@@ -12,9 +12,11 @@ import pytest
 from sethlans_worker_agent import config_unreal
 from sethlans_worker_agent.cards import matching, unreal_cards, unreal_memory
 from sethlans_worker_agent.cards import warnings as card_warnings
+from sethlans_worker_agent.gpu_memory import nvidia_smi
 from sethlans_worker_agent.gpu_memory.types import Asked, GpuMemoryReading, make_gpu
 from sethlans_worker_agent.unreal_executor import adapter_choice, capabilities, pilot, runtime, spill, vram
 from sethlans_worker_agent.unreal_executor.runner_types import VramTrace
+from sethlans_worker_agent.utils import helper_process
 from sethlans_worker_agent.web_ui import cards_cache
 from tests.unit.worker.unreal._card_machine import CardMachine, adapter, key
 from tests.unit.worker.unreal._executor_fakes import phase_run
@@ -80,6 +82,16 @@ class TestOffer:
                       reading(at=60.0), reading(at=70.0), reading(at=100.0)):
             unreal_memory.note(found)
         assert offered(machine) == (list(KEYS), '')
+
+    @pytest.mark.parametrize('found, left', [(reading(*KEYS), []), (reading(*KEYS, asked=False), list(KEYS))])
+    def test_with_nvidia_smi_stuck_no_card_it_was_asked_for_is_offered(self, machine, monkeypatch, found, left):
+        """UL-PROC-3: no minute of failed samples first, and no way back; a Windows reading changes nothing."""
+        take(found, {ADDRESS_03, ADDRESS_23})
+        assert offered(machine) == (list(KEYS), '')
+        monkeypatch.setattr(helper_process, 'is_left_running', lambda program: 'nvidia-smi' in program)
+        monkeypatch.setattr(nvidia_smi, 'nvidia_smi_executable', lambda: 'nvidia-smi')
+        take(None, {ADDRESS_03, ADDRESS_23})
+        assert offered(machine) == (left, '' if left else unreal_memory.REASON)
 
     def test_a_reading_that_did_not_ask_changes_nothing(self, machine):
         """Windows: a card without a figure per process is offered as before."""

@@ -7,6 +7,8 @@ import pytest
 
 from sethlans_worker_agent.unreal_executor import orphans, process_wait
 
+from tests._unreal_system import LINUX, pin_system
+
 from ._process_runner_world import World
 from ._runner_fakes import Clock, FakePs
 
@@ -92,8 +94,10 @@ def test_the_start_up_sweep_counts_a_zombie_as_gone(tmp_path, monkeypatch):
     """#627: the orphan sweep reported a killed process nobody reaps as a survivor."""
     zombie = _Ps()
     zombie._exe = '/opt/ue/zenserver'
+    pin_system(monkeypatch, LINUX)
     zombie.kill = lambda: None  # still "running": only its status says it has ended
     monkeypatch.setattr(orphans.zen_private, 'is_farm_zenserver', lambda *args, **kwargs: True)
+    monkeypatch.setattr(orphans.zen_private, 'owned_by_worker', lambda *args: True)
     monkeypatch.setattr(orphans, 'KILL_WAIT_SECONDS', 0)
     result = orphans.sweep(str(tmp_path), [], process_iter=lambda: [zombie])
     assert [pid for pid, _exe in result.killed] == [7] and result.survivors == ()

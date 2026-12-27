@@ -8,12 +8,15 @@ Orphan sweep (Unreal foundation FR-UE-23; Conc H1, Sec R3-W1; review S2, S6, L5)
 deletion. It kills:
 
 1. every process listed in a ``j/*/procs.json`` ledger that is alive, whose
-   ``(create_time, exe)`` match the entry (guards PID reuse), whose owner is
+   start and ``exe`` match the entry (guards PID reuse; the start is the
+   create time, on Linux the kernel's start mark, which no clock
+   correction moves, UL-PROC-2), whose owner is
    the worker's account and whose image lies under a detected engine root or
    ``CACHE_DIR`` (an entry without an image is skipped); a listed zenserver
    only if it is this worker's farm zenserver;
 2. every ``UnrealEditor-Cmd.exe``, ``UnrealEditor.exe``,
-   ``ShaderCompileWorker.exe`` or ``CrashReportClient*.exe`` whose image lies
+   ``ShaderCompileWorker.exe`` or ``CrashReportClient*.exe`` (without the
+   ending on Linux; ``image_names``) whose image lies
    under a detected engine root (exact, case-insensitive path prefix) **and**
    whose command line names ``CACHE_DIR`` **as a path**: the normalized
    cache path preceded by the start, whitespace, a quote or ``=`` and
@@ -51,6 +54,7 @@ import logging
 import os
 import re
 import stat
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Pattern, Tuple
@@ -58,21 +62,19 @@ from typing import Callable, Dict, Iterable, List, Optional, Pattern, Tuple
 import psutil
 
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import winpath, zen_private
+from sethlans_worker_agent.unreal_executor import image_names, system_table, winpath, zen_private
 from sethlans_worker_agent.unreal_executor.process_wait import wait_gone
-from sethlans_worker_agent.unreal_executor.runner_monitor import SHADER_WORKER_IMAGE
 from sethlans_worker_agent.utils.process_scan import fresh_processes
+from shared import process_mark
 
 logger = logging.getLogger(__name__)
 
 LEDGER_NAME = 'procs.json'
 MAX_LEDGER_BYTES = 4 * 1024 * 1024
-UE_IMAGES = frozenset({'unrealeditor-cmd.exe', 'unrealeditor.exe', SHADER_WORKER_IMAGE})
-UE_ROOT_IMAGES = frozenset({'unrealeditor-cmd.exe', 'unrealeditor.exe'})
-ZEN_IMAGES = (zen_private.ZEN_IMAGE_WINDOWS, zen_private.ZEN_IMAGE_POSIX)
-CRASH_REPORTER_PREFIX = 'crashreportclient'
 CREATE_TIME_TOLERANCE = 0.01
 KILL_WAIT_SECONDS = 10.0
+# How a ledger entry names the start of its process; None: by its create time.
+START_MARK: Optional[Callable] = process_mark.start_mark if sys.platform == 'linux' else None
 Survivors = Tuple[Tuple[int, str], ...]
 
 
@@ -109,7 +111,7 @@ def read_ledgers(cache_dir) -> List[dict]:
         try:
             if not fs_safe.is_reparse(fs_safe.lstat(jobs / name)):
                 entries.extend(_read_ledger(jobs / name / LEDGER_NAME))
-        except (OSError, ValueError, AttributeError):
+        except (OSError, ValueError, AttributeError, TypeError, RecursionError):  # project code can write the file
             continue
     return entries
 
@@ -140,29 +142,30 @@ def _references(proc, pattern: Pattern, fold: Callable[[str], str]) -> bool:
         return False
 
 
-def _name(proc) -> str:
-    try:
-        return proc.name().lower()
-    except (psutil.Error, OSError):
-        return ''
-
-
 def _is_ue_image(name: str) -> bool:
-    return name in UE_IMAGES or (name.startswith(CRASH_REPORTER_PREFIX) and name.endswith('.exe'))
+    return image_names.is_editor(name) or image_names.is_shader_worker(name) or image_names.is_crash_reporter(name)
 
 
-def _ledger_match(entry: dict, process_factory: Callable, trusted_roots: List[str], worker_sid: Optional[str]):
+def _same_start(entry: dict, proc, start_mark: Optional[Callable]) -> bool:
+    if start_mark is None:
+        return abs(proc.create_time() - float(entry['create_time'])) <= CREATE_TIME_TOLERANCE
+    boot_id = entry['boot_id']
+    return bool(boot_id) and process_mark.StartMark(int(entry['started']), boot_id) == start_mark(proc.pid)
+
+
+def _ledger_match(entry: dict, process_factory: Callable, trusted_roots: List[str], worker_sid: Optional[str],
+                  start_mark: Optional[Callable]):
     try:
         exe = str(entry.get('exe') or '')
         if not exe or not _under(exe, trusted_roots):
             return None
-        proc = process_factory(int(entry['pid']))
-        if abs(proc.create_time() - float(entry['create_time'])) > CREATE_TIME_TOLERANCE:
+        proc = process_factory(int(entry['pid']))  # before the mark: ``kill`` refuses any later process on the PID
+        if not zen_private.may_be_ours(proc) or not _same_start(entry, proc, start_mark):
             return None
         if winpath.normcase(proc.exe() or '') != winpath.normcase(exe):
             return None
         return proc if zen_private.owned_by_worker(proc, worker_sid) else None
-    except (psutil.Error, OSError, KeyError, TypeError, ValueError):
+    except (psutil.Error, OSError, KeyError, TypeError, ValueError, OverflowError, process_mark.ProcessGone):
         return None
 
 
@@ -179,16 +182,20 @@ class _Sweep:
         self.errors = 0
 
     def consider_ledger(self, proc) -> None:
-        name = _name(proc)
+        name = image_names.program_name(proc)
         if not name:
             return
-        if name in ZEN_IMAGES and not zen_private.is_farm_zenserver(proc, self.cache_dir, self.worker_sid):
+        if image_names.is_zen(name) and not zen_private.is_farm_zenserver(proc, self.cache_dir, self.worker_sid):
             return
         self.targets[proc.pid] = proc
 
     def consider_running(self, proc) -> None:
-        name = _name(proc)
-        if name in ZEN_IMAGES:
+        if self.targets.get(proc.pid) == proc:
+            return  # by its ledger: the command line of a process stuck in a driver may never be answered
+        if not zen_private.may_be_ours(proc):
+            return
+        name = image_names.program_name(proc)
+        if image_names.is_zen(name):
             if zen_private.is_farm_zenserver(proc, self.cache_dir, self.worker_sid):
                 self.targets[proc.pid] = proc
             return
@@ -201,8 +208,11 @@ class _Sweep:
         if _under(exe, self.roots) and _references(proc, self.pattern, self.fold):
             self.targets[proc.pid] = proc
 
+    def _kill_order(self, proc) -> Tuple[int, int]:
+        return (0 if image_names.is_editor(image_names.program_name(proc)) else 1, proc.pid)
+
     def kill(self, targets: Dict[int, object]) -> Tuple[List[Tuple[int, str]], List]:
-        procs = sorted(targets.values(), key=lambda p: (0 if _name(p) in UE_ROOT_IMAGES else 1, p.pid))
+        procs = sorted(targets.values(), key=self._kill_order)
         killed, waiting = [], []
         for proc in procs:
             try:
@@ -236,11 +246,17 @@ def _describe(procs: Iterable) -> Survivors:
 
 
 def sweep(cache_dir, engine_roots: Iterable, worker_sid: Optional[str] = None,
-          process_iter: Callable = fresh_processes, process_factory: Callable = psutil.Process) -> SweepResult:
-    """FR-UE-23: kill orphaned farm UE processes. Never raises."""
+          process_iter: Callable = fresh_processes, process_factory: Callable = psutil.Process,
+          start_mark: Optional[Callable] = START_MARK) -> SweepResult:
+    """FR-UE-23: kill orphaned farm UE processes. Never raises.
+
+    Nothing where Unreal cannot render: this worker started none, and which program is a Zen is not known.
+    """
+    if system_table.find() is None:
+        return SweepResult()
     state = _Sweep(cache_dir, list(engine_roots), worker_sid)
     for entry in read_ledgers(cache_dir):
-        proc = _ledger_match(entry, process_factory, state.trusted, worker_sid)
+        proc = _ledger_match(entry, process_factory, state.trusted, worker_sid, start_mark)
         if proc is not None and proc.pid != os.getpid():
             state.consider_ledger(proc)
     for proc in _running(process_iter, state):

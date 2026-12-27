@@ -2,7 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Per-process RAM and the machine's commit headroom on Windows (render per card FR-PC-RAM-1).
+Per-process RAM and the machine's commit headroom (render per card FR-PC-RAM-1).
+
+On Linux both functions answer from ``linux_memory`` (UL-MEM-3). The rest of this module is Windows.
 
 * ``private_ws_and_commit(pid) -> (private_working_set, private_commit)``, bytes:
   ``OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION)`` then ``GetProcessMemoryInfo`` with
@@ -20,7 +22,7 @@ with fixed-width ``ctypes`` types (``DWORD`` = ``c_uint32``, ``SIZE_T`` = ``c_si
 
 **Every failure raises** ``ProcessMemoryError`` (no fallback, NF-2): the process cannot be opened
 or is gone, a call fails, or a Windows build fills a shorter structure than ``EX2`` (its returned
-``cb`` is not the size asked for; U-6). Off Windows the Win32 layer raises it too, before it
+``cb`` is not the size asked for; U-6). Elsewhere the Win32 layer raises it too, before it
 touches any Windows-only ``ctypes`` name (``WinDLL``, ``wintypes``, ``get_last_error``). The Win32 layer is a
 class (``Win32MemoryApi``) so tests can pass a fake ``kernel32``.
 """
@@ -36,6 +38,10 @@ _SIZE_T = ctypes.c_size_t
 
 class ProcessMemoryError(OSError):
     """A memory figure could not be read; the caller records it as unknown."""
+
+
+class ProcessMemoryGone(ProcessMemoryError):
+    """The process has ended: it holds nothing."""
 
 
 class ProcessMemoryCountersEx2(ctypes.Structure):
@@ -62,7 +68,7 @@ class PerformanceInformation(ctypes.Structure):
 def _require_windows() -> None:
     """Raise ``ProcessMemoryError`` off Windows, before any Windows-only ``ctypes`` name is touched."""
     if sys.platform != 'win32':
-        raise ProcessMemoryError("process memory figures are only read on Windows")
+        raise ProcessMemoryError("process memory figures are only read on Windows and Linux")
 
 
 def _windows_last_error() -> int:
@@ -142,12 +148,18 @@ class Win32MemoryApi:
 
 def private_ws_and_commit(pid: int, api: Optional[Win32MemoryApi] = None) -> Tuple[int, int]:
     """``(PrivateWorkingSetSize, PrivateUsage)`` of ``pid`` in bytes; raises ``ProcessMemoryError``."""
+    if api is None and sys.platform == 'linux':
+        from sethlans_worker_agent.unreal_executor import linux_memory
+        return linux_memory.ws_and_commit(pid)
     counters = (api or Win32MemoryApi()).process_counters(pid)
     return int(counters.PrivateWorkingSetSize), int(counters.PrivateUsage)
 
 
 def commit_headroom(api: Optional[Win32MemoryApi] = None) -> int:
     """``(CommitLimit - CommitTotal) * PageSize`` in bytes; raises ``ProcessMemoryError``."""
+    if api is None and sys.platform == 'linux':
+        from sethlans_worker_agent.unreal_executor import linux_memory
+        return linux_memory.commit_headroom()
     info = (api or Win32MemoryApi()).performance()
     if info.PageSize <= 0 or info.CommitLimit <= 0:
         raise ProcessMemoryError(f"GetPerformanceInfo gave page size {info.PageSize} and commit limit "

@@ -12,7 +12,7 @@ that added; process groups and sessions stay the caller's choice.
   handle and never closes it, so the kernel does when the worker ends,
   however it ends, and kills every member and its children. A worker that is
   already in a job (a launcher's, a CI runner's) nests them (Windows 8+).
-* **Linux:** ``PR_SET_PDEATHSIG(SIGKILL)``. The kernel sends it when the
+* **Linux:** ``PR_SET_PDEATHSIG(SIGKILL)`` (``parent_death``). The kernel sends it when the
   *thread* that started the process ends, so **the calling thread must wait
   for Blender**: every caller does (job, benchmark and detection threads).
   It covers Blender itself, not processes Blender starts.
@@ -24,18 +24,16 @@ log says it will not be ended with the worker.
 """
 import logging
 import os
-import signal
 import subprocess
 import sys
 import threading
 
-from sethlans_worker_agent import child_guard
+from sethlans_worker_agent import child_guard, parent_death
 from shared import win_job
 
 logger = logging.getLogger(__name__)
 
 PLATFORM = sys.platform
-_PR_SET_PDEATHSIG = 1  # linux/prctl.h
 _NOT_CONFINED = "Blender will not be ended automatically if the worker dies."
 
 _job_lock = threading.Lock()  # leaf lock
@@ -47,26 +45,13 @@ def _load_prctl():
     if PLATFORM != 'linux':
         return None
     try:
-        import ctypes
-        return ctypes.CDLL(None, use_errno=True).prctl
+        return parent_death.load_prctl()
     except (OSError, AttributeError) as exc:
         logger.warning("prctl is not available (%s). %s", exc, _NOT_CONFINED)
         return None
 
 
 _prctl = _load_prctl()
-
-
-def _die_with_parent(parent_pid: int):
-    """A ``preexec_fn``: runs in the forked child, so it must not log, lock or raise."""
-    prctl = _prctl
-
-    def preexec() -> None:
-        prctl(_PR_SET_PDEATHSIG, signal.SIGKILL, 0, 0, 0)
-        if os.getppid() != parent_pid:  # the worker died before prctl took effect
-            os.kill(os.getpid(), signal.SIGKILL)
-
-    return preexec
 
 
 def _worker_job():
@@ -89,7 +74,7 @@ def _confine_windows(process) -> None:
 def popen(command, **kwargs) -> subprocess.Popen:
     """``subprocess.Popen`` for Blender; the calling thread must wait for the process."""
     if PLATFORM == 'linux' and _prctl is not None:
-        kwargs['preexec_fn'] = _die_with_parent(os.getpid())
+        kwargs['preexec_fn'] = parent_death.die_with_parent(_prctl, os.getpid())
     process = subprocess.Popen(command, **kwargs)
     if PLATFORM == 'win32':
         _confine_windows(process)

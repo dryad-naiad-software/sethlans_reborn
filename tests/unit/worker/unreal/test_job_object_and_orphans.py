@@ -11,6 +11,8 @@ import pytest
 
 from sethlans_worker_agent.unreal_executor import job_object, orphans
 from sethlans_worker_agent.unreal_executor.job_object import JobObject, JobObjectError
+from sethlans_worker_agent.unreal_executor.runner_monitor import Members
+from shared.process_mark import StartMark
 
 from ._runner_fakes import FakeJobApi, FakePs
 
@@ -79,9 +81,9 @@ def world(tmp_path, monkeypatch):
             raise psutil.NoSuchProcess(pid)
         return procs[pid]
 
-    def sweep(cache=None):
+    def sweep(cache=None, start_mark=None):
         return orphans.sweep(cache or str(tmp_path), [ENGINE], process_iter=lambda: list(procs.values()),
-                             process_factory=factory)
+                             process_factory=factory, start_mark=start_mark)
     world_state = {'owners': owners, 'stubborn': alive_after_kill}
     return procs, sweep, world_state
 
@@ -231,6 +233,31 @@ def test_bad_ledgers_are_skipped(tmp_path, world):
     (tmp_path / 'j' / 'huge' / 'procs.json').write_bytes(b' ' * (orphans.MAX_LEDGER_BYTES + 1))
     assert orphans.read_ledgers(tmp_path) == []
     assert sweep().killed == ()
+
+
+DEEP = 2000  # json reads this many levels but cannot write them
+
+
+@pytest.mark.parametrize('ledger', [
+    '{"procs": [{"pid": 7, "exe": "%s", "started": Infinity, "boot_id": "b"}]}',
+    '{"procs": [{"pid": Infinity, "exe": "%s", "started": 1, "boot_id": "b"}]}',
+    '{"procs": 7}', '[' * 200_000,
+    '{"procs": [{"pid": "7", "create_time": 1}]}',
+    '{"procs": [{"pid": 7, "create_time": 1, "x": ' + '[' * DEEP + ']' * DEEP + '}]}',
+], ids=['endless-start', 'endless-pid', 'no-list', 'deep', 'text-pid', 'deep-value'])
+def test_no_ledger_stops_the_sweep(tmp_path, world, ledger):
+    """#753: project code can write the file; the next start and the job's next phase go on without it."""
+    procs, sweep, _state = world
+    exe = engine_exe('UnrealEditor-Cmd.exe').replace('\\', '/')
+    procs[7] = SweepProc(7, exe)
+    procs[8] = _proc_with_cmdline(8, str(tmp_path))
+    (tmp_path / 'j' / '1-a').mkdir(parents=True)
+    path = tmp_path / 'j' / '1-a' / 'procs.json'
+    path.write_text(ledger.replace('%s', exe))
+    assert [pid for pid, _exe in sweep(start_mark=lambda pid: StartMark(1, 'b')).killed] == [8]
+    members = Members(9, ledger_path=path, process_factory=FakePs, start_mark=lambda pid: StartMark(1, 'b'))
+    members.write_ledger([FakePs(9)])
+    assert 9 in [entry['pid'] for entry in orphans.read_ledgers(tmp_path)]
 
 
 @pytest.mark.skipif(sys.platform != 'win32', reason='directory junctions are Windows-only')

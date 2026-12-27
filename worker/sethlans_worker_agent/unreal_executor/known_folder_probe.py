@@ -20,17 +20,17 @@ A folder whose call fails is ``null`` in ``folders`` with its HRESULT in
 ``errors``. The worker (``user_state.check_known_folders``) compares the
 paths with the farm profile.
 
-**Self-contained on purpose:** it imports only the standard library, so it
+**Self-contained on purpose:** it imports the standard library and, on Linux,
+``helper_process``, which needs nothing else either. It
 runs as ``python -I <this file>`` from source (isolated mode does not put
-the worker package on ``sys.path``) and through the reserved first
-argument ``--sethlans-known-folder-probe`` of a frozen worker, which
+the worker package on ``sys.path``; the start as a program adds it, last) and
+through the reserved first argument ``--sethlans-known-folder-probe`` of a frozen worker, which
 ``run_worker.py`` handles before any other import or startup work.
 """
 import json
 import os
-import subprocess  # nosec B404 - fixed arguments
+import subprocess  # nosec B404 - for its errors
 import sys
-import threading
 
 SCHEMA = 1
 # GUIDs from KnownFolders.h.
@@ -40,7 +40,8 @@ FOLDER_IDS = (
     ('documents', '{FDD39AD0-238F-46AF-ADB4-6C85480369C7}'),
 )
 _KF_FLAG_DEFAULT = 0
-XDG_TIMEOUT_SECONDS = 5  # below the worker's limit for the whole probe
+XDG_TIMEOUT_SECONDS = 5  # with the wait after the kill below the worker's limit for the whole probe
+XDG_KILL_WAIT_SECONDS = 2
 XDG_MAX_BYTES = 4095  # what Unreal's fgets() takes of a line (UNIX_MAX_PATH less the end mark)
 
 
@@ -87,25 +88,22 @@ def documents_from(output: str, home: str) -> str:
 def _run_xdg_user_dir(env: dict) -> str:
     """The first line ``xdg-user-dir DOCUMENTS`` prints; nothing when the program is missing, as for Unreal.
 
-    Reads no more than that line, so a program that prints without end fills no memory. The read has a thread of
-    its own: a program that prints nothing, or whose own child holds the pipe, must not hold up the probe.
+    A program that is stopped, or whose own child holds the pipe, has answered when that line is complete;
+    otherwise its silence is a time-out and not an empty answer.
     """
+    from sethlans_worker_agent.utils import helper_process
     try:
-        child = subprocess.Popen(['xdg-user-dir', 'DOCUMENTS'], env=env, stdout=subprocess.PIPE,  # nosec B603 B607
-                                 stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        result = helper_process.run(['xdg-user-dir', 'DOCUMENTS'], XDG_TIMEOUT_SECONDS, env=env,
+                                    max_output=XDG_MAX_BYTES, kill_wait_s=XDG_KILL_WAIT_SECONDS)
     except (FileNotFoundError, PermissionError):
         return ''
-    lines = []
-    reader = threading.Thread(target=lambda: lines.append(child.stdout.readline(XDG_MAX_BYTES)), daemon=True)
-    reader.start()
-    reader.join(XDG_TIMEOUT_SECONDS)
-    silent = not lines  # asked before the kill, which ends the read with an empty line
-    child.kill()  # it has said all that counts
-    child.wait()
-    if silent:
+    if result.left_running:
+        raise helper_process.LeftRunning
+    line, line_break, _rest = result.output.partition(b'\n')
+    ended = result.returncode is not None and not result.truncated
+    if not (ended or line_break or len(line) == XDG_MAX_BYTES):
         raise subprocess.TimeoutExpired('xdg-user-dir', XDG_TIMEOUT_SECONDS)
-    child.stdout.close()
-    return lines[0].decode('utf-8', 'replace')
+    return (line + line_break).decode('utf-8', 'replace')
 
 
 def probe_linux(environ, run_xdg=_run_xdg_user_dir) -> dict:
@@ -165,4 +163,5 @@ def main() -> int:
 
 
 if __name__ == '__main__':
+    sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..')))
     sys.exit(main())

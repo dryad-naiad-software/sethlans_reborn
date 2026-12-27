@@ -14,14 +14,37 @@ but may once the session is empty. So a session counts as ours only while
 nothing with another create time holds the root's PID. Its members need no
 start-time test of their own: that would hide a real child on macOS after the
 clock was set back.
+
+``live_pids`` are the members of every launch that runs now, for readers that
+look a process up by its PID (graphics memory, UL-PROC-1): a member whose
+parent has ended is no descendant of the worker any more.
 """
 import logging
 import os
-from typing import Callable, Iterable, List, Optional
+import threading
+from typing import Callable, Dict, FrozenSet, Iterable, Iterator, List, Optional
 
 import psutil
 
 logger = logging.getLogger(__name__)
+
+_live_lock = threading.Lock()  # leaf lock
+_live: Dict[int, FrozenSet[int]] = {}  # the launched PID -> its members at the last tick
+
+
+def publish(root_pid: int, pids: Iterable[int]) -> None:
+    with _live_lock:
+        _live[root_pid] = frozenset(pids)
+
+
+def forget(root_pid: int) -> None:
+    with _live_lock:
+        _live.pop(root_pid, None)
+
+
+def live_pids() -> FrozenSet[int]:
+    with _live_lock:
+        return frozenset().union(*_live.values())
 
 
 class RootSession:
@@ -52,13 +75,23 @@ class RootSession:
         # Looked at after the scan, so a stranger that took the PID during it is seen too.
         return [] if self._taken_over() else found
 
-    def _is_member(self, proc) -> bool:
-        if proc.pid == os.getpid():
-            return False
+    def candidates(self, pids: Callable[[], Iterable[int]] = psutil.pids) -> Iterator:
+        """A new process object for each PID in the session: cheap enough for every tick. ``members`` decides."""
+        for pid in pids():
+            if self._in_session(pid):
+                try:
+                    yield self._factory(pid)
+                except (psutil.Error, OSError):
+                    continue
+
+    def _in_session(self, pid: int) -> bool:
         try:
-            return self._getsid(proc.pid) == self.root_pid
-        except (psutil.Error, OSError):  # gone, or may not be asked
+            return self._getsid(pid) == self.root_pid
+        except OSError:  # gone, or may not be asked
             return False
+
+    def _is_member(self, proc) -> bool:
+        return proc.pid != os.getpid() and self._in_session(proc.pid)
 
     def _taken_over(self) -> bool:
         """True unless the root's PID is free or still the root's; unreadable is a doubt."""

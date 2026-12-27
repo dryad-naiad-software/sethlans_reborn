@@ -39,7 +39,7 @@ import subprocess  # nosec B404 - list-form, fixed arguments
 import sys
 import tempfile
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
@@ -51,6 +51,8 @@ from sethlans_worker_agent.unreal_executor.launch_env import (  # noqa: F401 - r
 from sethlans_worker_agent.unreal_executor.profile_config import (  # noqa: F401 - re-exported
     ProfileConfigResult, scan_farm_profile_config)
 from sethlans_worker_agent.unreal_executor.profile_housekeeping import housekeeping  # noqa: F401
+from sethlans_worker_agent.unreal_executor.profile_leftovers import open_way
+from sethlans_worker_agent.utils.helper_process import LeftRunning
 
 logger = logging.getLogger(__name__)
 
@@ -146,7 +148,14 @@ def repair_profile(profile, trash_dir) -> int:
     stays usable. A real directory with a foreign owner cannot be repaired
     safely and raises ``OSError`` (the caller releases the job). Returns how
     many entries were moved aside.
+
+    Where folders have mode bits, those the worker needs are opened for it
+    first: a project may have closed one to everybody (#749).
     """
+    record = system_table.current()
+    if record.posix_rights:
+        for parts in record.profile_folders + record.config_layers:
+            open_way(profile, parts)
     moved = 0
     for path in profile_paths(profile):
         if not fs_safe.lexists(path) or _is_real_dir(path):
@@ -154,7 +163,7 @@ def repair_profile(profile, trash_dir) -> int:
         if fs_safe.move_aside(path, trash_dir) is None:
             raise OSError(f"could not move {path} (a link or not a folder) to trash")
         moved += 1
-    for parts, _text in system_table.current().profile_files:
+    for parts, _text in record.profile_files:
         path = Path(profile).joinpath(*parts)
         if fs_safe.lexists(path) and _is_real_dir(path):  # a file or link there is replaced by ensure_profile
             if fs_safe.move_aside(path, trash_dir) is None:
@@ -177,6 +186,7 @@ class KnownFolderResult:
     folder: str = ''
     path: str = ''
     checked_at: float = 0.0
+    final: bool = False     # a program of the check could not be ended: no other check may start (UL-PROC-3)
 
 
 def probe_command() -> list:
@@ -209,6 +219,11 @@ def evaluate_probe_output(stdout: str, profile, clock: Callable[[], float]) -> K
         return check_failure('unparseable probe output', clock)
     if not isinstance(folders, dict) or not isinstance(errors, dict):
         return check_failure('unparseable probe output', clock)
+    result = _compare(folders, errors, profile, clock)
+    return replace(result, final=not result.ok and LeftRunning.__name__ in errors.values())
+
+
+def _compare(folders: dict, errors: dict, profile, clock: Callable[[], float]) -> KnownFolderResult:
     for name, expected in expected_known_folders(profile).items():
         got = folders.get(name)
         if not isinstance(got, str) or not got:

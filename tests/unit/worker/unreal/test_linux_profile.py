@@ -126,7 +126,7 @@ def test_what_a_project_left_for_drivers_and_sound_is_gone_before_the_start(prof
     _plant(profile, LEFT + KEPT)
     cache = profile.parent
     seen = prelaunch.check_before_launch(
-        cache, 8668, (), first_launch=False,
+        cache, 8668, (), first_launch=False, zen_check=lambda *args, **kwargs: '',
         port_check=lambda *args, **kwargs: type('Ports', (), {'ok': True}))
     assert seen.ok and [name for name in LEFT if fs_safe.lexists(profile / name)] == []
     assert not (profile / 'home/.local/share/vulkan').exists() and not (profile / 'home/.config/vulkan').exists()
@@ -145,12 +145,19 @@ def test_a_link_on_the_way_is_removed_as_a_link(profile, name):
 
 def test_a_folder_that_cannot_be_moved_is_opened_and_tried_once_more(profile, monkeypatch):
     """UL-ISO-4, #749: with the folder it lies in; a second refusal is final."""
-    opened, move = [], fs_safe.move_aside
-    monkeypatch.setattr(profile_leftovers.os, 'chmod', lambda path, mode: opened.append((Path(path).name, mode)))
-    monkeypatch.setattr(fs_safe, 'move_aside', lambda path, trash: move(path, trash) if len(opened) == 2 else None)
+    opened, refused, move = [], [], fs_safe.move_aside
+    monkeypatch.setattr(profile_leftovers.os, 'chmod',
+                        lambda path, mode: opened.append((Path(path).name, mode)) if refused else None)
+
+    def once_refused(path, trash):
+        if refused:
+            return move(path, trash)
+        refused.append(path)
+        return None
+    monkeypatch.setattr(fs_safe, 'move_aside', once_refused)
     _plant(profile, ['home/.config/vulkan/loader_settings.d/s.json'])
     assert profile_leftovers.remove(profile, profile.parent / 'trash') == ''
-    assert opened == [('.config', 0o700), ('vulkan', 0o700)] and not (profile / 'home/.config/vulkan').exists()
+    assert opened[:2] == [('.config', 0o700), ('vulkan', 0o700)] and not (profile / 'home/.config/vulkan').exists()
 
 
 @pytest.mark.skipif(os.name != 'posix' or not hasattr(os, 'geteuid') or os.geteuid() == 0,
@@ -164,6 +171,20 @@ def test_folders_without_write_permission_are_moved(profile):
     assert not (profile / 'home/.config/vulkan').exists() and os.listdir(profile / 'home/.nv') == []
 
 
+@pytest.mark.skipif(os.name != 'posix' or not hasattr(os, 'geteuid') or os.geteuid() == 0,
+                    reason='needs POSIX rights, which do not bind root')
+@pytest.mark.parametrize('closed', ['', 'home', 'home/.config', 'home/.nv', EPIC, f'{EPIC}/UnrealEngine/5.8/Saved/Config'])
+def test_a_folder_closed_to_everybody_does_not_block_the_slot(profile, closed):
+    """#749: a project may set mode 000 on any of them; the check before the next start opens them again."""
+    saved = f'{EPIC}/UnrealEngine/5.8/Saved/Config/Linux/Engine.ini'
+    _plant(profile, ['home/.nv/nvidia-application-profiles-rc', saved])
+    os.chmod(profile / closed, 0)
+    trash = profile.parent / 'trash'
+    assert user_state.repair_profile(profile, trash) == 0
+    result = profile_config.scan_farm_profile_config(profile, trash)
+    assert result.ok and os.listdir(profile / 'home/.nv') == [] and (profile / saved).exists()
+
+
 def test_a_link_that_cannot_be_moved_changes_no_rights_behind_it(profile, monkeypatch):
     """UL-ISO-4."""
     outside = profile.parent / 'outside'
@@ -173,7 +194,7 @@ def test_a_link_that_cannot_be_moved_changes_no_rights_behind_it(profile, monkey
     monkeypatch.setattr(profile_leftovers.os, 'chmod', lambda path, mode: opened.append(Path(path).name))
     monkeypatch.setattr(fs_safe, 'move_aside', lambda path, trash: None)
     assert 'could not move' in profile_leftovers.remove(profile, profile.parent / 'trash')
-    assert opened == ['.config']
+    assert '.config' in opened and 'vulkan' not in opened
 
 
 def test_what_cannot_be_moved_stops_the_start(profile, monkeypatch):

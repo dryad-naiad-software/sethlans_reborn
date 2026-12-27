@@ -53,7 +53,7 @@ per-phase listener check (``zen_port.check_loopback``) stays in any case.
 (the ``slot`` argument below; ``slot.Slot`` pairs it with the slot's port).
 
 ``is_farm_zenserver(proc, cache_dir)`` (FR-UE-23, Sec R3-W1, FR-PC-SLOT-3)
-is True only when the image name is ``zenserver.exe``, the owner SID equals
+is True only when the image is the system's zenserver (``image_names``), the owner equals
 the worker's and the parsed ``--data-dir`` **equals** one slot's data folder
 (``CACHE_DIR\\zen\\data`` or ``CACHE_DIR\\zen-s<n>\\data``, ``n`` 1-15; both
 forms, quotes stripped, ``GetLongPathNameW``, ``normcase``). Anything
@@ -70,7 +70,7 @@ import psutil
 
 from sethlans_worker_agent.config_unreal import ZEN_PORT_SLOTS as ZEN_SLOTS
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import system_table, win32_proc, winpath
+from sethlans_worker_agent.unreal_executor import image_names, system_table, win32_proc, winpath
 from shared import owner_only_acl
 
 logger = logging.getLogger(__name__)
@@ -79,8 +79,6 @@ ZEN_DIR = 'zen'
 ZEN_DATA = 'data'
 ZEN_FS = 'fs'
 UE_DEFAULT_ZEN_PORT = 8558
-ZEN_IMAGE_WINDOWS = 'zenserver.exe'
-ZEN_IMAGE_POSIX = 'zenserver'
 ZEN_LOOPBACK_SETTING = '[Zen.AutoLaunch]:RemoteNetworkService=None'
 # Disables the file-system shared DDC (FileSystemCacheStore.cpp:1037 "None").
 SHARED_DDC_DISABLED = '-SharedDataCachePath=None'
@@ -173,17 +171,26 @@ def parse_data_dir(cmdline: Sequence[str]) -> Optional[str]:
     return None
 
 
-def _image_ok(proc) -> bool:
-    expected = ZEN_IMAGE_WINDOWS if sys.platform == 'win32' else ZEN_IMAGE_POSIX
-    return proc.name().lower() == expected
-
-
 def owned_by_worker(proc, worker_sid: Optional[str] = None) -> bool:
     """True when ``proc``'s owner is the worker's account; raises ``OSError``/``psutil.Error`` if unreadable."""
     if sys.platform == 'win32':
         sid = worker_sid or owner_only_acl.current_user_sid()
         return win32_proc.process_owner_sid(proc.pid) == sid
     return proc.uids().real == os.geteuid()
+
+
+def may_be_ours(proc) -> bool:
+    """False for another account's process on Linux and macOS, where the owner is asked before anything else.
+
+    psutil reads the command line when it may not read the image: that can wait forever for a process stuck in
+    a driver, and it says whatever its owner wrote there. On Windows the callers' own checks decide.
+    """
+    if sys.platform == 'win32':
+        return True
+    try:
+        return owned_by_worker(proc)
+    except (psutil.Error, OSError):
+        return False
 
 
 def farm_data_dirs(cache_dir) -> frozenset:
@@ -197,7 +204,7 @@ def is_farm_zenserver(proc, cache_dir, worker_sid: Optional[str] = None, slot: O
     ``slot=None`` (the orphan sweep) accepts any slot's data folder; ``slot=n`` (the port checks) only slot n's.
     """
     try:
-        if not _image_ok(proc):
+        if not may_be_ours(proc) or not image_names.is_zen(image_names.program_name(proc)):
             return False
         data_dir = parse_data_dir(proc.cmdline())
         wanted = farm_data_dirs(cache_dir) if slot is None else {normalize_path(zen_data_dir(cache_dir, slot))}

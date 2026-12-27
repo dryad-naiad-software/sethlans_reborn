@@ -5,7 +5,7 @@
 import pytest
 
 from sethlans_worker_agent import share_files, share_folder
-from sethlans_worker_agent.unreal_executor import job_dir, refused_projects, reserve_local
+from sethlans_worker_agent.unreal_executor import job_dir, refused_projects, reserve_local, zen_start
 
 from tests._unreal_system import windows_unreal_rules  # noqa: F401 (autouse, #749)
 
@@ -29,6 +29,14 @@ def _plenty_of_ram(monkeypatch):
     """
     monkeypatch.setattr(reserve_local, 'available_mb', lambda: 1 << 20)
     monkeypatch.setattr(reserve_local, 'commit_headroom_mb', lambda: 1 << 20)
+
+
+@pytest.fixture(autouse=True)
+def _no_zen_holds():
+    """A refused start is remembered for the worker's life (UL-ZEN-2)."""
+    zen_start.reset_for_tests()
+    yield
+    zen_start.reset_for_tests()
 
 
 @pytest.fixture()

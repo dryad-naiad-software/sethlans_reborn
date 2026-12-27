@@ -13,17 +13,20 @@ Monitor helpers for the UE process runner (Unreal foundation FR-UE-11).
 * ``FloodTracker``: the size cap and the growth-rate rule (any 60 s window)
   over the UE log and the stdout file (S3).
 * ``Members``: the processes to watch: the Job Object's members (Windows)
-  or the root and its descendants (fallback). ``listed`` keeps the Job
-  Object's own member list (the RAM reads use it, so a member psutil cannot
-  open is still read, render per card FR-PC-RAM-2); ``shader_workers`` says
-  whether a ``ShaderCompileWorker.exe`` was ever a member (the warm-up's
+  or the root, its descendants and the members of its session (UL-PROC-1).
+  ``listed`` keeps the Job Object's own member list (the RAM reads use it,
+  so a member psutil cannot open is still read, render per card
+  FR-PC-RAM-2), elsewhere the watched PIDs; ``shader_workers`` says
+  whether a shader compile worker was ever a member (the warm-up's
   cold flag). A cached ``psutil.Process``
   is reused only while ``is_running()`` (psutil checks the create time),
   so a reused PID is never attributed to the old process (Conc L1).
   ``procs.json`` lists ``(pid, create_time, exe)``; it is cumulative across
   the phases of one job (seeded from the existing file, Conc L2), written
   atomically, and a failed write is logged and retried on the next tick
-  instead of ending the phase (Conc L3).
+  instead of ending the phase (Conc L3). On Linux an entry also has
+  the start mark (``started``, ``boot_id``): the create time there moves
+  when the clock is corrected (UL-PROC-2).
 """
 import collections
 import json
@@ -35,13 +38,13 @@ from typing import Callable, Deque, Dict, Iterable, List, Optional, Tuple
 
 import psutil
 
-from sethlans_worker_agent.unreal_executor import winpath
+from sethlans_worker_agent.unreal_executor import image_names, winpath
 from sethlans_worker_agent.unreal_executor.log_tail import LogTail  # noqa: F401 - re-exported
 from sethlans_worker_agent.unreal_executor.runner_types import FLOOD_WINDOW_SECONDS, MB
+from shared import process_mark
 
 logger = logging.getLogger(__name__)
 
-SHADER_WORKER_IMAGE = 'shadercompileworker.exe'  # lower-case image name, as ``orphans.UE_IMAGES`` matches it
 MAX_LEDGER_ENTRIES = 10000
 MAX_LEDGER_BYTES = 4 * MB
 
@@ -49,13 +52,6 @@ MAX_LEDGER_BYTES = 4 * MB
 def _image(proc) -> str:
     try:
         return winpath.normcase(proc.exe() or '')
-    except (psutil.Error, OSError):
-        return ''
-
-
-def _name(proc) -> str:
-    try:
-        return proc.name().lower()
     except (psutil.Error, OSError):
         return ''
 
@@ -122,19 +118,33 @@ class FloodTracker:
         return ''
 
 
+def _seeded(entry: dict) -> dict:
+    """The known fields only: project code can write the file, and it is written again."""
+    kept = {'pid': int(entry['pid']), 'create_time': float(entry['create_time']),
+            'exe': entry['exe'] if isinstance(entry.get('exe'), str) else ''}
+    if isinstance(entry.get('boot_id'), str) and 'started' in entry:
+        kept.update(started=int(entry['started']), boot_id=entry['boot_id'])
+    return kept
+
+
 class Members:
     """The watched processes of one launch and their ledger."""
 
     def __init__(self, root_pid: int, job=None, ledger_path=None,
-                 process_factory: Callable = psutil.Process):
+                 process_factory: Callable = psutil.Process, session=None, process_iter: Optional[Callable] = None,
+                 start_mark: Callable = process_mark.start_mark):
+        """``session``: the launch's ``process_session.RootSession``; ``process_iter`` replaces its own search."""
         self._root_pid = root_pid
         self._job = job
+        self._session = session
+        self._candidates = process_iter or (session.candidates if session is not None else None)
+        self._start_mark = start_mark
         self._ledger_path = Path(ledger_path) if ledger_path else None
         self._factory = process_factory
         self._cache: Dict[int, object] = {}
         self._ledger: Optional[Dict[Tuple[int, float], dict]] = None
         self._dirty = False
-        self.listed: List[int] = []         # the Job Object's own member list at the last tick (Windows)
+        self.listed: List[int] = []         # the Job Object's own member list at the last tick, or what is watched
         self.shader_workers = False         # a ShaderCompileWorker was a member at some tick
 
     def _proc(self, pid: int):
@@ -145,24 +155,37 @@ class Members:
         return proc
 
     def current(self) -> List:
-        """Live member processes (Job Object list, or root + descendants)."""
-        procs = []
+        """Live member processes (the Job Object's list, or the tree and the session)."""
         if self._job is not None:
-            pids = self.listed = self._job.pids()
-            for pid in [cached for cached in self._cache if cached not in pids]:
-                del self._cache[pid]
-            for pid in pids:
-                try:
-                    procs.append(self._proc(pid))
-                except (psutil.Error, OSError):
-                    continue
-            self.shader_workers = self.shader_workers or any(_name(proc) == SHADER_WORKER_IMAGE for proc in procs)
-            return procs
+            procs = self._job_members()
+        else:
+            procs = self._tree()
+            if self._session is not None:
+                procs += [proc for proc in self._session.members(self._candidates()) if proc not in procs]
+            self.listed = [proc.pid for proc in procs]
+        if not self.shader_workers:
+            self.shader_workers = any(image_names.is_shader_worker(image_names.program_name(proc))
+                                      for proc in procs)
+        return procs
+
+    def _job_members(self) -> List:
+        pids = self.listed = self._job.pids()
+        for pid in [cached for cached in self._cache if cached not in pids]:
+            del self._cache[pid]
+        procs = []
+        for pid in pids:
+            try:
+                procs.append(self._proc(pid))
+            except (psutil.Error, OSError):
+                continue
+        return procs
+
+    def _tree(self) -> List:
         try:
             root = self._proc(self._root_pid)
             return [root] + list(root.children(recursive=True))
         except (psutil.Error, OSError):
-            return procs
+            return []
 
     def _seed(self) -> Dict[Tuple[int, float], dict]:
         """Entries of an earlier phase's ``procs.json`` in the same job directory."""
@@ -170,9 +193,9 @@ class Members:
             if self._ledger_path.stat().st_size > MAX_LEDGER_BYTES:
                 return {}
             with open(self._ledger_path, 'r', encoding='utf-8') as handle:
-                items = json.load(handle).get('procs', [])
-            return {(int(e['pid']), float(e['create_time'])): e for e in items if isinstance(e, dict)}
-        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                items = [_seeded(e) for e in json.load(handle).get('procs', []) if isinstance(e, dict)]
+            return {(e['pid'], e['create_time']): e for e in items}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
             return {}
 
     def write_ledger(self, procs: Iterable) -> None:
@@ -188,14 +211,29 @@ class Members:
             self._dirty = True
         for proc in procs:
             try:
-                key = (proc.pid, proc.create_time())
-                if key not in self._ledger and len(self._ledger) < MAX_LEDGER_ENTRIES:
-                    self._ledger[key] = {'pid': proc.pid, 'create_time': key[1], 'exe': proc.exe() or ''}
-                    self._dirty = True
-            except (psutil.Error, OSError):
-                continue
+                self._note(proc)
+            except (psutil.Error, OSError, process_mark.ProcessGone, ValueError):
+                continue  # still a member at the next tick: tried again
         if self._dirty:
             self._write()
+
+    def _note(self, proc) -> None:
+        key = (proc.pid, proc.create_time())
+        known = self._ledger.get(key)
+        if known is None and len(self._ledger) >= MAX_LEDGER_ENTRIES:
+            return
+        exe = proc.exe() or ''
+        if known is not None and (not exe or known.get('exe') == exe):
+            return
+        entry = {'pid': proc.pid, 'create_time': key[1], 'exe': exe}  # again when seen before its exec (POSIX)
+        if self._job is None:
+            mark = self._start_mark(proc.pid)
+            if not proc.is_running():  # looked at after the mark, so the mark is this process's
+                return
+            if mark.boot_id:
+                entry.update(started=mark.started, boot_id=mark.boot_id)
+        self._ledger[key] = entry
+        self._dirty = True
 
     def _write(self) -> None:
         payload = sorted(self._ledger.values(), key=lambda item: (item['pid'], item['create_time']))
