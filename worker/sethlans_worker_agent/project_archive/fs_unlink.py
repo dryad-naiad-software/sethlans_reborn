@@ -107,6 +107,41 @@ def delete_read_only(target: str) -> bool:
     return False
 
 
+def delete_read_only_dir(target: str) -> bool:
+    """Windows: delete an empty folder a plain rmdir refused; True when it is gone.
+
+    As ``delete_read_only``: first ``unlink_ignore_readonly``, which changes
+    no attribute and takes a link as the link itself. Failing that, a real
+    read-only folder (looked at again right before the change) has its
+    attribute cleared and is removed; if that fails too it is put back.
+    Neither chmod follows a link.
+    """
+    try:
+        unlink_ignore_readonly(target)
+        return True
+    except FileNotFoundError:
+        return True
+    except OSError:
+        pass
+    try:
+        st = os.lstat(target)
+        attrs = st.st_file_attributes
+        if (attrs & stat.FILE_ATTRIBUTE_REPARSE_POINT or not stat.S_ISDIR(st.st_mode)
+                or not attrs & stat.FILE_ATTRIBUTE_READONLY):
+            return False
+        os.chmod(target, stat.S_IREAD | stat.S_IWRITE, follow_symlinks=False)
+        try:
+            os.rmdir(target)
+        except OSError:
+            os.chmod(target, stat.S_IREAD, follow_symlinks=False)
+            raise
+        return True
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
 def is_read_only(st: os.stat_result) -> bool:
     """No write bit (Windows maps the read-only attribute to mode 0o444)."""
     return not (st.st_mode & (stat.S_IWUSR | stat.S_IWGRP | stat.S_IWOTH))

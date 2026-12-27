@@ -12,6 +12,8 @@ FR-PA-21).
 * ``remove_tree`` is a custom delete: a symlink or junction is removed
   **as a link** (``unlink``/``rmdir`` on the link itself) and never
   descended into. ``shutil.rmtree`` is not used under ``CACHE_DIR``.
+* On Windows a read-only folder is deleted too (``delete_read_only_dir``);
+  a link's target is never changed.
 * Nothing here changes the attributes of a file with more than one link:
   a hardlinked file shares attributes with its pristine twin (FR-PA-17).
   A read-only file (a Blender scene entry, SC-WK-4) is deleted with
@@ -30,7 +32,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from sethlans_worker_agent.project_archive.fs_unlink import (  # noqa: F401 - unlink_ignore_readonly re-exported
-    delete_read_only, unlink_ignore_readonly,
+    delete_read_only, delete_read_only_dir, unlink_ignore_readonly,
 )
 from shared import owner_only_acl
 
@@ -137,6 +139,8 @@ def _rmdir(path: str) -> bool:
     except FileNotFoundError:
         pass
     except OSError as exc:
+        if sys.platform == 'win32' and isinstance(exc, PermissionError) and delete_read_only_dir(long_path(path)):
+            return True
         logger.warning("Could not delete directory %s: %s", path, exc)
         return False
     return True
