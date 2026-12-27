@@ -9,7 +9,8 @@ import time
 import pytest
 
 from sethlans_worker_agent.unreal_executor import (
-    isolation_state, log_validation as lv, prelaunch, profile_config, user_state, zen_guard, zen_log, zen_port)
+    isolation_state, log_validation as lv, prelaunch, profile_config, system_table, user_state, zen_guard, zen_log,
+    zen_port)
 from sethlans_worker_agent.unreal_executor.log_tail import MB
 
 P = '[2026.11.14-01.02.03:456][  0]'
@@ -237,6 +238,6 @@ def test_reason_is_not_run_once_a_profile_is_expected():
     try:
         assert isolation_state.reason() == ''
         isolation_state.expect()
-        assert isolation_state.reason() == isolation_state.NOT_RUN_REASON
+        assert isolation_state.reason() == system_table.WINDOWS.not_checked_reason
     finally:
         isolation_state.reset_for_tests()

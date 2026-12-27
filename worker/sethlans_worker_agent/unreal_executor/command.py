@@ -12,18 +12,22 @@ function, ``_finish``, which appends, in this order and exactly once::
     -UDPMESSAGING_TRANSPORT_ENABLE=0           every launch (no UdpMessaging listener, #233)
     -DisablePlugins=SethlansUnreal             every launch (UP-MW-1; UE reads only the first such token)
     -ini:EditorSettings:...=False              every launch: no crash report is sent (#730)
-    -dx12 -graphicsadapter=<N>                 warm-up and render: DX12 on the chosen card (FR-CU-2, B5)
+    [-nocore]                                  Linux, every launch: no core dump (#749)
+    -dx12 -graphicsadapter=<N>                 warm-up and render: DX12 on the chosen card (FR-CU-2, B5);
+                                               Linux: -vulkan -sm6 -UseGlobalVulkanLoader -graphicsadapter=<N>
     [-csvCaptureFrames=5000000 -csvGpuStats]   pilot render only
                                                (an audio job's render has farm_defaults.AUDIO_FLAGS after
                                                RENDER_FLAGS, in its head; FR-SA-4)
-    *zen_private.zen_flags(CACHE_DIR, port, slot)  the job's slot's Zen folders and port
+    *zen_private.zen_flags(CACHE_DIR, port, slot)  the job's slot's Zen folders and port; its -ini:Engine: token
+                                               also has the system's engine settings and the launch's own
     *user_state.isolation_args()               (-notraceserver)
     -DPCVars=<merged>                          always last
 
-and builds the environment as ``env_cleanup.clean_env_for_unreal(params)``
-plus ``user_state.isolation_env(P)``, ``P`` the slot's farm profile. No
-launch path can omit either. Slot 0's launch is byte-identical to the
-single-slot launch (render per card AC-4).
+and builds the environment with ``launch_env.build(P, params)``, ``P`` the
+slot's farm profile. The switches and the shape of a path come from
+``system_table``; what follows describes Windows. No launch path can omit
+any of it. Slot 0's launch is byte-identical to the single-slot launch
+(render per card AC-4).
 ``validate_args`` re-checks the result and raises ``CommandError``:
 
 * no token contains ``"``, NUL or a control character;
@@ -45,14 +49,13 @@ single-slot launch (render per card AC-4).
 Commands are lists for ``Popen(shell=False)``; nothing job-derived is
 interpolated into Python source (FR-UE-7).
 """
-import ntpath
 import re
 from dataclasses import dataclass
 from typing import Mapping, Optional, Sequence, Tuple
 
 from sethlans_worker_agent import env_cleanup
-from sethlans_worker_agent.unreal_executor import farm_defaults, pilot, user_state, zen_private
-from sethlans_worker_agent.unreal_executor.cache_dir import ALLOWLIST
+from sethlans_worker_agent.unreal_executor import (
+    farm_defaults, launch_env, pilot, system_table, user_state, zen_private)
 from sethlans_worker_agent.unreal_executor.launch_flags import (  # CommandError is part of this module's API
     ADAPTER_PHASES, CommandError, adapter_flags, check_audio_flags, check_phase_flags, positions)
 from shared.unreal import validation
@@ -60,7 +63,6 @@ from shared.unreal import validation
 PHASES = ('prep', 'warmup', 'render')
 DPCVARS = '-DPCVars='
 EXEC_PY = '-ExecCmds=py '
-_ABS = re.compile(r'^[A-Za-z]:\\', re.ASCII)
 _CONTROL = re.compile(r'[\x00-\x1f\x7f"]')
 _WHITESPACE = re.compile(r'\s')
 _PATH_PREFIXES = ('-abslog=', '-script=', '-zendatapath=', '-localdatacachepath=')
@@ -72,8 +74,9 @@ class LaunchContext:
     cache_dir: str      # CACHE_DIR (validated by FR-WC-3)
     zen_port: int       # the slot's port: config_unreal.ZEN_PORT + slot
     profile: str        # user_state.profile_dir(CACHE_DIR, slot)
-    graphics_adapter: Optional[int] = None  # DXGI index of the chosen card (adapter_choice, FR-CU-1)
+    graphics_adapter: Optional[int] = None  # the chosen card's number (Windows: DXGI index; adapter_choice, FR-CU-1)
     slot: int = 0       # the job's Unreal slot (FR-PC-SLOT-2): its Zen folders and farm profile
+    engine_settings: Tuple[system_table.IniEntry, ...] = ()  # more entries for the -ini:Engine: token, after the system's
 
 
 @dataclass(frozen=True)
@@ -112,15 +115,17 @@ def dpcvars_token(merged: Sequence[Tuple[str, str]]) -> str:
 
 
 def _is_abs(path: str) -> bool:
-    """``^[A-Za-z]:\\``, backslashes only (a ``/`` is refused), no ``.`` or ``..`` component (Sec S7)."""
-    if '/' in path or not _ABS.match(path):
+    """The system's form (Windows: ``X:\\`` with backslashes only), no ``.`` or ``..`` component (Sec S7)."""
+    if not system_table.current().absolute_path.fullmatch(path):
         return False
     return not any(part in ('.', '..') for part in re.split(r'[\\/]', path))
 
 
 def _under_cache(path: str, cache_dir: str) -> bool:
-    root = ntpath.normcase(ntpath.normpath(cache_dir)).rstrip('\\') + '\\'
-    return ntpath.normcase(path).startswith(root) and bool(ALLOWLIST.match(path))
+    record = system_table.current()
+    paths = record.paths
+    root = paths.normcase(paths.normpath(cache_dir)).rstrip(paths.sep) + paths.sep
+    return paths.normcase(path).startswith(root) and bool(record.cache_path.fullmatch(path))
 
 
 def _require_abs(value: str, what: str) -> None:
@@ -151,7 +156,7 @@ def _check_token(index: int, token: str, ctx: LaunchContext) -> None:
         raise CommandError(f"token {index} contains a quote or a control character")
     if index == 0:
         if token != ctx.editor_cmd:
-            raise CommandError("args[0] is not the detected UnrealEditor-Cmd.exe")
+            raise CommandError("args[0] is not the detected UnrealEditor-Cmd program")
     elif token.lower().startswith(EXEC_PY.lower()):
         _check_exec_py(token, ctx)
     elif _WHITESPACE.search(token):
@@ -168,9 +173,18 @@ def _exactly_once(args: Sequence[str], value: str, prefix: Optional[str] = None)
     return found[0]
 
 
+def _zen_flags(ctx: LaunchContext) -> Tuple[str, str, str, str]:
+    """The slot's Zen tokens; the engine settings of the system and of this launch go into the one ini token."""
+    try:
+        return zen_private.zen_flags(ctx.cache_dir, ctx.zen_port, ctx.slot,
+                                     system_table.current().engine_settings + ctx.engine_settings)
+    except ValueError as exc:
+        raise CommandError(str(exc)) from exc
+
+
 def _check_order(args: Sequence[str], ctx: LaunchContext, pilot_launch: bool, phase: Optional[str] = None,
                  audio: bool = False) -> None:
-    data, fs, shared, ini = zen_private.zen_flags(ctx.cache_dir, ctx.zen_port, ctx.slot)
+    data, fs, shared, ini = _zen_flags(ctx)
     zen = [_exactly_once(args, data, '-zendatapath='), _exactly_once(args, fs, '-localdatacachepath='),
            _exactly_once(args, shared, '-shareddatacachepath='), _exactly_once(args, ini, '-ini:engine:')]
     trace = _exactly_once(args, user_state.NOTRACESERVER)
@@ -217,19 +231,19 @@ def _finish(ctx: LaunchContext, phase: str, head: Sequence[str], merged, params_
     args += list(farm_defaults.NETWORK_FLAGS)
     args += list(farm_defaults.PLUGIN_FLAGS)
     args += list(farm_defaults.CRASH_REPORT_FLAGS)
+    args += list(system_table.current().start_flags)
     if phase in ADAPTER_PHASES:
         args += adapter_flags(ctx.graphics_adapter)
     if pilot_launch:
         args += list(pilot.PILOT_CSV_FLAGS)
-    args += list(zen_private.zen_flags(ctx.cache_dir, ctx.zen_port, ctx.slot))
+    args += list(_zen_flags(ctx))
     args += list(user_state.isolation_args())
     args.append(dpcvars_token(merged))
     validate_args(args, ctx, pilot_launch, phase, audio)
     if params_path is not None:
         _require_abs(str(params_path), env_cleanup.UNREAL_PARAMS_VAR)
-    env = env_cleanup.clean_env_for_unreal(None if params_path is None else str(params_path))
-    env.update(user_state.isolation_env(ctx.profile))
-    user_state.check_isolated_env(env, ctx.profile)
+    env = launch_env.build(ctx.profile, None if params_path is None else str(params_path))
+    launch_env.check(env, ctx.profile)
     return UeLaunch(phase=phase, pilot=pilot_launch, args=tuple(args), env=env, cwd=ctx.cache_dir,
                     profile=ctx.profile)
 

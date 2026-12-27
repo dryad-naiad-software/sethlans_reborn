@@ -44,7 +44,7 @@ from pathlib import Path
 from typing import FrozenSet, List, NamedTuple, Optional
 
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import winpath
+from sethlans_worker_agent.unreal_executor import system_table, winpath
 from sethlans_worker_agent.unreal_executor.log_tail import iter_log_lines
 from shared.unreal.vram_gate import MAX_PEAK_MB
 
@@ -55,7 +55,6 @@ MAX_LINE_CHARS = 16 * 1024 * 1024  # a longer line is skipped without parsing
 COLUMN = 'GPUMem/LocalUsedMB'
 POOL_COLUMN = 'TextureStreaming/StreamingPool'
 WRITING_LINE = re.compile(r'LogCsvProfiler: (?:\w+: )?Capture Ended\. Writing CSV to file : (.{1,1024})$')
-CSV_RELPATH = ('Profile', 'AppData', 'Local', 'UnrealEngine', '5.8', 'Saved', 'Profiling', 'CSV')
 
 
 class CsvPeaks(NamedTuple):
@@ -65,7 +64,7 @@ class CsvPeaks(NamedTuple):
 
 
 def csv_dir(profile) -> Path:
-    return Path(profile).joinpath(*CSV_RELPATH)
+    return Path(profile).joinpath(*system_table.current().csv_folder)
 
 
 def safe_csv_dir(profile) -> Optional[Path]:
@@ -76,7 +75,7 @@ def safe_csv_dir(profile) -> Optional[Path]:
     another place; with it, there is simply no CSV value.
     """
     path = Path(profile)
-    for part in ('',) + CSV_RELPATH:
+    for part in ('',) + system_table.current().csv_folder:
         path = path / part if part else path
         try:
             st = fs_safe.lstat(path)

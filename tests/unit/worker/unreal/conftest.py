@@ -6,6 +6,8 @@ import pytest
 
 from sethlans_worker_agent.unreal_executor import job_dir, reserve_local
 
+from tests._unreal_system import windows_unreal_rules  # noqa: F401 (autouse, #749)
+
 from ..executors._fakes import install_fake_unreal, reset_executor_state
 
 

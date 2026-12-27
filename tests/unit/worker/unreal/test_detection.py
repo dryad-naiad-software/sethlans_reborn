@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from sethlans_worker_agent.unreal_executor import detection
+from tests._unreal_system import pin_system
 
 from ._no_file_system import block_file_system, file_system_touched
 
@@ -136,7 +137,7 @@ class TestNonLocalCandidatesNeverTouchTheFilesystem:
         file system call (no NTLM to a UNC share); #408: scoped to ``detection``."""
         monkeypatch.setattr(detection, '_program_files_roots', lambda: [])
         locator = detection.ConfiguredPathLocator(candidate)
-        assert detection.detect_engines([locator], system='Windows') == []
+        assert detection.detect_engines([locator]) == []
 
     def test_launcher_entry_with_unc_location(self, tmp_path, monkeypatch):
         dat = tmp_path / 'LauncherInstalled.dat'
@@ -157,7 +158,7 @@ class TestDriveAndSizeLimits:
         monkeypatch.setattr(detection, 'is_fixed_drive', lambda path: False)
         monkeypatch.setattr(detection, '_program_files_roots', lambda: [])
         locator = detection.ConfiguredPathLocator(r'V:\applications\UE_5.8')
-        assert detection.detect_engines([locator], system='Windows') == []
+        assert detection.detect_engines([locator]) == []
 
     def test_config_rejections_warn_once_launcher_ones_stay_debug(self, monkeypatch, caplog):
         caplog.set_level('DEBUG', logger='sethlans_worker_agent.unreal_executor.detection')
@@ -165,7 +166,7 @@ class TestDriveAndSizeLimits:
         detection._config_rejections_logged.clear()
         bad = r'\\nas\UE_5.8'
         for _ in range(3):
-            detection.detect_engines([detection.ConfiguredPathLocator(bad)], system='Windows')
+            detection.detect_engines([detection.ConfiguredPathLocator(bad)])
         warnings = [r for r in caplog.records if r.levelname == 'WARNING']
         assert len(warnings) == 1 and 'SETHLANS_UNREAL_ENGINE_PATHS' in warnings[0].getMessage()
 
@@ -176,7 +177,7 @@ class TestDriveAndSizeLimits:
                 return [r'\\nas\other']
 
         caplog.clear()
-        detection.detect_engines([Launcher()], system='Windows')
+        detection.detect_engines([Launcher()])
         assert not [r for r in caplog.records if r.levelname == 'WARNING']
 
     @windows_only
@@ -196,12 +197,13 @@ class TestDriveAndSizeLimits:
 
 class TestOtherPlatforms:
 
-    def test_returns_empty_and_logs_once(self, caplog):
+    def test_returns_empty_and_logs_once(self, caplog, monkeypatch):
+        pin_system(monkeypatch, 'Plan9')
         caplog.set_level('INFO', logger='sethlans_worker_agent.unreal_executor.detection')
         detection._unsupported_os_logged.discard('Plan9')
-        assert detection.detect_engines(system='Plan9') == []
-        assert detection.detect_engines(system='Plan9') == []
-        assert caplog.text.count('Unreal detection not implemented on Plan9 (phase 4)') == 1
+        assert detection.detect_engines() == []
+        assert detection.detect_engines() == []
+        assert caplog.text.count('not looked for on Plan9') == 1
 
 
 @pytest.mark.skipif(not DEFAULT_UE58.is_dir(), reason='needs a machine with UE 5.8 installed')

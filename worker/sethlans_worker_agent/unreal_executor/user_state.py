@@ -5,18 +5,20 @@
 Isolation of farm UE launches from the user's per-user Unreal files
 (Unreal foundation FR-UE-27).
 
-Mechanism: every UE child runs with ``USERPROFILE``, ``LOCALAPPDATA``,
+Mechanism on Windows (the folders, variables and texts of each system are in
+``system_table``; on Linux the whole environment is made, ``launch_env``):
+every UE child runs with ``USERPROFILE``, ``LOCALAPPDATA``,
 ``APPDATA``, ``HOMEDRIVE``/``HOMEPATH`` and ``TEMP``/``TMP`` pointed at one
 persistent, owner-only **farm profile** ``P = CACHE_DIR\\ueprofile`` with its
 folders pre-created (a missing folder makes ``SHGetKnownFolderPath`` fail
 and UE fall back toward the drive root), plus ``-notraceserver``.
 
-* ``isolation_env(P)`` / ``isolation_args()``: added by the launch builder
-  after the FR-UE-18 scrub (``command.build_launch``), never taken from
-  the worker's own environment. ``check_isolated_env`` is the runner's
-  refusal (FR-UE-7).
-* ``ensure_profile(P)``: creates the five folders (and their parents)
-  owner-only, refusing a link or a foreign owner anywhere on the way.
+* ``isolation_env(P)`` / ``isolation_args()``: never taken from the worker's
+  own environment. ``check_isolated_env`` is the runner's refusal (FR-UE-7).
+  The variables and the check live in ``launch_env`` (re-exported here).
+* ``ensure_profile(P)``: creates the profile's folders (and their parents)
+  owner-only, refusing a link or a foreign owner anywhere on the way, and
+  writes its files (Linux: ``user-dirs.dirs``) when they differ.
 * ``check_known_folders(P)``: the known-folder probe
   (``known_folder_probe``) in the isolation environment; Local AppData,
   Roaming AppData, Documents and the temp path must **equal** the farm
@@ -35,14 +37,17 @@ import os
 import stat
 import subprocess  # nosec B404 - list-form, fixed arguments
 import sys
+import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, Mapping, Optional, Sequence, Tuple
 
-from sethlans_worker_agent import env_cleanup
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import known_folder_probe, winpath, zen_private
+from sethlans_worker_agent.unreal_executor import (
+    known_folder_probe, launch_env, system_table, winpath, zen_private)
+from sethlans_worker_agent.unreal_executor.launch_env import (  # noqa: F401 - re-exported
+    IsolationError, check as check_isolated_env, isolation_env)
 from sethlans_worker_agent.unreal_executor.profile_config import (  # noqa: F401 - re-exported
     ProfileConfigResult, scan_farm_profile_config)
 from sethlans_worker_agent.unreal_executor.profile_housekeeping import housekeeping  # noqa: F401
@@ -50,28 +55,12 @@ from sethlans_worker_agent.unreal_executor.profile_housekeeping import housekeep
 logger = logging.getLogger(__name__)
 
 PROFILE_DIRNAME = 'ueprofile'
-PROFILE_FOLDERS: Tuple[Tuple[str, ...], ...] = (
-    ('Profile', 'AppData', 'Local'),
-    ('Profile', 'AppData', 'Roaming'),
-    ('Profile', 'AppData', 'LocalLow'),
-    ('Profile', 'Documents'),
-    ('Temp',),
-)
-ISOLATION_VARS = env_cleanup.UNREAL_ISOLATION_VARS
 NOTRACESERVER = '-notraceserver'
 PROBE_ARG = '--sethlans-known-folder-probe'
 PROBE_TIMEOUT_SECONDS = 10
 PROBE_MAX_OUTPUT = 16 * 1024
 SUMMARY = 'user_state=isolated'
-REDIRECTED_REASON = ("Windows shell folders are redirected ({folder} resolves to {path}); farm Unreal "
-                     "launches cannot be isolated. Use a dedicated render account.")
-FOLDER_LABELS = {'local_appdata': 'Local AppData', 'roaming_appdata': 'Roaming AppData',
-                 'documents': 'Documents', 'temp': 'the temp folder'}
 _join = winpath.join
-
-
-class IsolationError(ValueError):
-    """A UE launch environment is not the FR-UE-27 isolation environment."""
 
 
 def profile_dir(cache_dir, slot: int = 0) -> str:
@@ -83,43 +72,15 @@ def profile_dir(cache_dir, slot: int = 0) -> str:
     return _join(cache_dir, PROFILE_DIRNAME if slot == 0 else f"{PROFILE_DIRNAME}-s{slot}")
 
 
-def isolation_env(profile) -> Dict[str, str]:
-    """The seven redirected variables for farm profile ``profile`` (FR-UE-27)."""
-    base = str(profile)
-    user_profile = _join(base, 'Profile')
-    drive, rest = winpath.module_for(base).splitdrive(user_profile)
-    temp = _join(base, 'Temp')
-    return {
-        'USERPROFILE': user_profile,
-        'LOCALAPPDATA': _join(base, 'Profile', 'AppData', 'Local'),
-        'APPDATA': _join(base, 'Profile', 'AppData', 'Roaming'),
-        'HOMEDRIVE': drive,
-        'HOMEPATH': rest,
-        'TEMP': temp,
-        'TMP': temp,
-    }
-
-
 def isolation_args() -> Tuple[str, ...]:
     """Switches every farm UE launch carries for isolation (research §3.4)."""
     return (NOTRACESERVER,)
 
 
-def check_isolated_env(env: Mapping[str, str], profile) -> None:
-    """Raise ``IsolationError`` unless ``env`` carries exactly the isolation values."""
-    expected = isolation_env(profile)
-    upper = {key.upper(): value for key, value in env.items()}
-    for name in ISOLATION_VARS:
-        if name not in upper:
-            raise IsolationError(f"refusing to start Unreal without {name} in its environment (FR-UE-27)")
-        if upper[name] != expected[name]:
-            raise IsolationError(f"refusing to start Unreal: {name} is not the farm profile (FR-UE-27)")
-
-
 def profile_paths(profile) -> Tuple[Path, ...]:
     """``P`` and every folder of the farm profile, parents first."""
     paths = []
-    for parts in PROFILE_FOLDERS:
+    for parts in system_table.current().profile_folders:
         for depth in range(len(parts) + 1):
             path = Path(profile).joinpath(*parts[:depth])
             if path not in paths:
@@ -130,9 +91,32 @@ def profile_paths(profile) -> Tuple[Path, ...]:
 def ensure_profile(profile) -> int:
     """Create every farm-profile folder owner-only (or check it). Returns how many were created.
 
-    Raises ``OSError`` on a link, a non-directory or a foreign owner.
+    The profile's files are written when they differ. Raises ``OSError`` on a link, a non-directory or a
+    foreign owner.
     """
-    return sum(int(fs_safe.ensure_owned_dir(path)) for path in profile_paths(profile))
+    created = sum(int(fs_safe.ensure_owned_dir(path)) for path in profile_paths(profile))
+    for parts, text in system_table.current().profile_files:
+        _ensure_file(Path(profile).joinpath(*parts), text)
+    return created
+
+
+def _ensure_file(path: Path, text: str) -> None:
+    """Make ``path`` a file of our own with exactly ``text``; a link there is replaced, never followed."""
+    wanted = text.encode('utf-8')
+    try:
+        st = fs_safe.lstat(path)
+        if stat.S_ISREG(st.st_mode) and st.st_nlink == 1 and st.st_size == len(wanted) and path.read_bytes() == wanted:
+            return
+    except FileNotFoundError:
+        pass
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=path.name)  # 0600
+    try:
+        with os.fdopen(handle, 'wb') as stream:
+            stream.write(wanted)
+        os.replace(temporary, path)
+    except OSError:
+        fs_safe.remove_tree(temporary)
+        raise
 
 
 def _is_real_dir(path: Path) -> bool:
@@ -145,7 +129,8 @@ def _is_real_dir(path: Path) -> bool:
 
 def missing_folders(profile) -> Tuple[str, ...]:
     """Farm-profile folders that are not real directories right now (a link counts as missing)."""
-    return tuple('\\'.join(parts) for parts in PROFILE_FOLDERS
+    record = system_table.current()
+    return tuple(record.paths.sep.join(parts) for parts in record.profile_folders
                  if not all(_is_real_dir(Path(profile).joinpath(*parts[:depth]))
                             for depth in range(len(parts) + 1)))
 
@@ -169,6 +154,12 @@ def repair_profile(profile, trash_dir) -> int:
         if fs_safe.move_aside(path, trash_dir) is None:
             raise OSError(f"could not move {path} (a link or not a folder) to trash")
         moved += 1
+    for parts, _text in system_table.current().profile_files:
+        path = Path(profile).joinpath(*parts)
+        if fs_safe.lexists(path) and _is_real_dir(path):  # a file or link there is replaced by ensure_profile
+            if fs_safe.move_aside(path, trash_dir) is None:
+                raise OSError(f"could not move the folder {path} to trash")
+            moved += 1
     if moved:
         logger.warning("Farm profile: moved %d link(s) or non-folder(s) to trash and re-created the folders.", moved)
     ensure_profile(profile)
@@ -176,12 +167,7 @@ def repair_profile(profile, trash_dir) -> int:
 
 
 def expected_known_folders(profile) -> Dict[str, str]:
-    return {
-        'local_appdata': _join(profile, 'Profile', 'AppData', 'Local'),
-        'roaming_appdata': _join(profile, 'Profile', 'AppData', 'Roaming'),
-        'documents': _join(profile, 'Profile', 'Documents'),
-        'temp': _join(profile, 'Temp'),
-    }
+    return {name: _join(profile, *parts) for name, parts, _label in system_table.current().known_folders}
 
 
 @dataclass(frozen=True)
@@ -201,9 +187,17 @@ def probe_command() -> list:
 
 
 def _failure(folder: str, path: str, clock: Callable[[], float]) -> KnownFolderResult:
-    label = FOLDER_LABELS.get(folder, folder)
+    """``folder``: the probe's key; an empty one stands for the system's first known folder."""
+    record = system_table.current()
+    labels = {name: label for name, _parts, label in record.known_folders}
+    label = labels.get(folder, folder) or record.known_folders[0][2]
     return KnownFolderResult(ok=False, folder=label, path=path,
-                             reason=REDIRECTED_REASON.format(folder=label, path=path), checked_at=clock())
+                             reason=record.redirected_reason.format(folder=label, path=path), checked_at=clock())
+
+
+def check_failure(why: str, clock: Callable[[], float]) -> KnownFolderResult:
+    """The result of a check that could not say anything about a folder."""
+    return _failure('', why, clock)
 
 
 def evaluate_probe_output(stdout: str, profile, clock: Callable[[], float]) -> KnownFolderResult:
@@ -212,9 +206,9 @@ def evaluate_probe_output(stdout: str, profile, clock: Callable[[], float]) -> K
         data = json.loads(stdout.strip().splitlines()[-1])
         folders, errors = data['folders'], data.get('errors') or {}
     except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-        return _failure('local_appdata', 'unparseable probe output', clock)
+        return check_failure('unparseable probe output', clock)
     if not isinstance(folders, dict) or not isinstance(errors, dict):
-        return _failure('local_appdata', 'unparseable probe output', clock)
+        return check_failure('unparseable probe output', clock)
     for name, expected in expected_known_folders(profile).items():
         got = folders.get(name)
         if not isinstance(got, str) or not got:
@@ -229,16 +223,15 @@ def check_known_folders(profile, base_env: Optional[Mapping[str, str]] = None,
                         command: Optional[Sequence[str]] = None) -> KnownFolderResult:
     """Run the probe in the isolation environment and compare (FR-UE-27). Never raises."""
     clock = clock or time.monotonic
-    env = env_cleanup.clean_env_for_unreal(None, base_env=base_env)
-    env.update(isolation_env(profile))
+    env = launch_env.build(profile, base_env=base_env)
     argv = list(command) if command is not None else probe_command()
     try:
         completed = run(argv, env=env, cwd=str(profile), capture_output=True, text=True,
                         timeout=PROBE_TIMEOUT_SECONDS, creationflags=_no_window_flag())
     except subprocess.TimeoutExpired:
-        return _failure('local_appdata', f'a probe timeout ({PROBE_TIMEOUT_SECONDS} s)', clock)
+        return check_failure(f'a probe timeout ({PROBE_TIMEOUT_SECONDS} s)', clock)
     except (OSError, ValueError) as exc:
-        return _failure('local_appdata', f'a probe failure ({type(exc).__name__})', clock)
+        return check_failure(f'a probe failure ({type(exc).__name__})', clock)
     return evaluate_probe_output((completed.stdout or '')[:PROBE_MAX_OUTPUT], profile, clock)
 
 
