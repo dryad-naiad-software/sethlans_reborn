@@ -51,6 +51,8 @@ ENROLLMENT_KEYS = {
     "enrolled": _BOOL, "manager_id": _OPT_STR, "manager_name": _OPT_STR,
     "host": _OPT_STR, "port": _OPT_INT,
 }
+# What a build runner without a graphics driver may answer (worker cards/vulkan_map_child.py).
+VULKAN_MAP_ERRORS = ("no_library", "call")
 
 
 def smoke_parent(environ: Mapping[str, str], platform: str) -> pathlib.Path:
@@ -230,3 +232,17 @@ def cards_problems(stdout: bytes) -> list[str]:
     if isinstance(answer.get("enrollment"), dict):
         problems.extend(_typed_problems("enrollment", answer["enrollment"], ENROLLMENT_KEYS))
     return problems
+
+
+def vulkan_map_problems(stdout: bytes) -> list[str]:
+    """``run_worker --sethlans-vulkan-map`` stdout: one JSON line with a list of devices or a plain refusal."""
+    lines = stdout.decode("utf-8", errors="replace").splitlines()
+    try:
+        answer = json.loads(lines[0]) if len(lines) == 1 else None
+    except json.JSONDecodeError:
+        answer = None
+    if not isinstance(answer, dict):
+        return [f"--sethlans-vulkan-map did not answer one JSON object: {stdout[:400]!r}"]
+    if isinstance(answer.get("devices"), list) or answer.get("error") in VULKAN_MAP_ERRORS:
+        return []
+    return [f"--sethlans-vulkan-map failed: {stdout[:400]!r}"]

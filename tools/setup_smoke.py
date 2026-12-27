@@ -21,7 +21,8 @@ so the real per-user Sethlans folders are never touched:
 5. ``run_worker --setup-cards`` with ``{}``: exit 0 and one JSON line
    in the documented shape (the number of cards is not checked), and the
    scripts the worker hands to Blender and Unreal are files in its
-   bundle (#722; ``_worker_script_files``);
+   bundle (#722; ``_worker_script_files``); on Linux also one JSON line
+   from ``run_worker --sethlans-vulkan-map`` (UL-CARD-2);
 6. ``run_manager --manage migrate --check`` must reach Django (#191),
    and the launcher bundle size is printed. The leak scan runs again;
 7. in a scratch folder of its own, ``run_manager --hash-password`` and
@@ -56,7 +57,7 @@ sys.path.insert(0, str(_HERE.parent))
 
 from _setup_smoke_checks import (  # noqa: E402
     cards_problems, health_problems, ini_problems, leak_problems,
-    manager_answers, page_problems, smoke_parent,
+    manager_answers, page_problems, smoke_parent, vulkan_map_problems,
 )
 from _setup_smoke_answers import AnswersSmoke  # noqa: E402
 from _setup_smoke_proc import (  # noqa: E402
@@ -190,6 +191,9 @@ class Smoke:
             raise SmokeFailure(f"--setup-cards exited {code}: stdout={out[:400]!r} stderr={errs[-800:]!r}")
         _fail_on(cards_problems(out), "--setup-cards")
         _fail_on(bundle_problems(self.bin_root / "worker"), "the worker's scripts")
+        if sys.platform == "linux":
+            code, listed, _errs = self.children.run(argv[:-1] + ["--sethlans-vulkan-map"], b"", CARDS_SECONDS)
+            _fail_on(vulkan_map_problems(listed), f"--sethlans-vulkan-map (exit code {code})")
         found = len(json.loads(out)["cards"])
         print(f"Step 5 passed: --setup-cards answered the documented shape ({found} card(s) listed), "
               "and the worker's scripts are in its bundle")

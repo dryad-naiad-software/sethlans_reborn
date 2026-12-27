@@ -219,3 +219,13 @@ def test_component_cmd_fails_loudly_for_a_missing_executable(tmp_path):
     """A build that lost a component fails the smoke, never skips it."""
     with pytest.raises(setup_smoke.SmokeFailure, match="manager executable not found"):
         setup_smoke.component_cmd(tmp_path, "manager")
+
+
+@pytest.mark.parametrize("answer, good", [
+    ({"schema": 1, "devices": [], "bundled": []}, True), ({"schema": 1, "error": "no_library"}, True),
+    ({"schema": 1, "error": "internal"}, False), ([], False),
+])
+def test_the_vulkan_map_of_a_built_worker_is_a_list_or_a_plain_refusal(answer, good):
+    """UL-CARD-2: a build runner may have no driver, but the packaged check itself must work."""
+    assert (checks.vulkan_map_problems(_line(answer)) == []) is good
+    assert checks.vulkan_map_problems(b"") and checks.vulkan_map_problems(b"hello\n")
