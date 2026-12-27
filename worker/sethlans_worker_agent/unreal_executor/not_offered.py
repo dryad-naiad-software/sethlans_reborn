@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-What this worker stopped offering for Unreal until it restarts (#751).
+What this worker stopped offering for Unreal; a restart clears it all (#751).
 
 ``capabilities.snapshot`` puts it in the next heartbeat, so the manager does
 not wait for work this worker will never take.  Whatever stops a card notes it
@@ -40,7 +40,7 @@ def card_stopped_answering(card_key: str, fault: str) -> None:
 
 
 def refused_assets() -> Tuple[int, ...]:
-    """The manager's ids of the assets whose jobs this worker refuses until it restarts, sorted."""
+    """The manager's ids of the assets whose jobs this worker refuses, sorted (how long: ``refused_projects``)."""
     return refused_projects.asset_ids()
 
 

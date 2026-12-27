@@ -16,7 +16,7 @@ not claimed):
    (``startup_watch``); under ``together`` nothing is checked;
 1. Unreal is enabled and the startup recovery succeeded;
 2. ``job_params.validate_job_data`` (before any share access); a project
-   this worker refuses until restart (``refused_projects``) is declined;
+   this worker refuses (``refused_projects``) is declined;
 3. a free Unreal slot (``slot.SlotPool``, the lowest free slot, non-blocking;
    render per card FR-PC-SLOT-1), which replaced the per-worker token;
 4. a supported install of the job's ``engine_build``; then the Unreal

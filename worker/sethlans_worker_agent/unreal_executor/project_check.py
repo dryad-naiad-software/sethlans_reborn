@@ -11,10 +11,11 @@ engine (``windows_values.check``) and returns the ``ProjectValues`` of the job,
 or raises:
 
 * ``Refused``: this computer does not render the project. What the project's
-  files cause also goes to ``refused_projects``: no other job of it is taken
-  here until the worker restarts, and the manager is told. What the driver of
-  the job's card causes does not, because another card may have another driver;
-  the manager then knows from the failed memory test of that card kind.
+  files cause also goes to ``refused_projects`` (``SYSTEM``): no other job of
+  it is taken here, except one that lists shots, and the manager is told, for
+  as long as the project is kept there. What the driver of the job's card
+  causes does not, because another card may have another driver; the manager
+  then knows from the failed memory test of that card kind.
 * ``JobFailure`` of the machine when a file cannot be read.
 
 A job that lists shots needs no picture, so only the project's code and plugins
