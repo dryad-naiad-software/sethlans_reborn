@@ -12,6 +12,10 @@ with ``GetTempPathW``, and prints **one** JSON line::
     {"schema": 1, "folders": {"local_appdata": "...", "roaming_appdata": "...",
      "documents": "...", "temp": "..."}, "errors": {"documents": "0x80070003"}}
 
+On Linux it resolves the home, documents and temp folders the way Unreal does
+(``UnixPlatformProcess.cpp:263-400``): ``HOME``; the first line of
+``xdg-user-dir DOCUMENTS``, else ``$HOME/Documents``; ``TMPDIR``, else ``/var/tmp``.
+
 A folder whose call fails is ``null`` in ``folders`` with its HRESULT in
 ``errors``. The worker (``user_state.check_known_folders``) compares the
 paths with the farm profile.
@@ -23,7 +27,10 @@ argument ``--sethlans-known-folder-probe`` of a frozen worker, which
 ``run_worker.py`` handles before any other import or startup work.
 """
 import json
+import os
+import subprocess  # nosec B404 - fixed arguments
 import sys
+import threading
 
 SCHEMA = 1
 # GUIDs from KnownFolders.h.
@@ -33,6 +40,8 @@ FOLDER_IDS = (
     ('documents', '{FDD39AD0-238F-46AF-ADB4-6C85480369C7}'),
 )
 _KF_FLAG_DEFAULT = 0
+XDG_TIMEOUT_SECONDS = 5  # below the worker's limit for the whole probe
+XDG_MAX_BYTES = 4095  # what Unreal's fgets() takes of a line (UNIX_MAX_PATH less the end mark)
 
 
 def _known_folder(ctypes, shell32, ole32, guid_text):
@@ -68,8 +77,56 @@ def _temp_path(ctypes, kernel32):
     return buf.value, ''
 
 
+def documents_from(output: str, home: str) -> str:
+    """Unreal's Documents folder: the first line of the program's output less its last character (the line break)."""
+    first = output.partition('\n')
+    line = first[0] + first[1]
+    return line[:-1] if len(line) > 1 else home + '/Documents'
+
+
+def _run_xdg_user_dir(env: dict) -> str:
+    """The first line ``xdg-user-dir DOCUMENTS`` prints; nothing when the program is missing, as for Unreal.
+
+    Reads no more than that line, so a program that prints without end fills no memory. The read has a thread of
+    its own: a program that prints nothing, or whose own child holds the pipe, must not hold up the probe.
+    """
+    try:
+        child = subprocess.Popen(['xdg-user-dir', 'DOCUMENTS'], env=env, stdout=subprocess.PIPE,  # nosec B603 B607
+                                 stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    except (FileNotFoundError, PermissionError):
+        return ''
+    lines = []
+    reader = threading.Thread(target=lambda: lines.append(child.stdout.readline(XDG_MAX_BYTES)), daemon=True)
+    reader.start()
+    reader.join(XDG_TIMEOUT_SECONDS)
+    silent = not lines  # asked before the kill, which ends the read with an empty line
+    child.kill()  # it has said all that counts
+    child.wait()
+    if silent:
+        raise subprocess.TimeoutExpired('xdg-user-dir', XDG_TIMEOUT_SECONDS)
+    child.stdout.close()
+    return lines[0].decode('utf-8', 'replace')
+
+
+def probe_linux(environ, run_xdg=_run_xdg_user_dir) -> dict:
+    """The folders Unreal uses on Linux with the environment ``environ``."""
+    home = environ.get('HOME', '')
+    if not home:
+        return {'schema': SCHEMA, 'folders': {}, 'errors': {'home': 'no HOME'}}
+    # A packaged worker's start-up code points the loader at its own libraries; Unreal's shell has none of that.
+    env = {name: value for name, value in environ.items() if not name.startswith('LD_')}
+    folders, errors = {'home': home, 'temp': environ.get('TMPDIR') or '/var/tmp'}, {}  # nosec B108 - Unreal's own
+    try:
+        folders['documents'] = documents_from(run_xdg(env), home)
+    except (OSError, subprocess.SubprocessError) as exc:
+        folders['documents'], errors['documents'] = None, type(exc).__name__
+    return {'schema': SCHEMA, 'folders': folders, 'errors': errors}
+
+
 def probe() -> dict:
-    """Resolve the four folders (Windows only)."""
+    """Resolve the folders of this system."""
+    if sys.platform == 'linux':
+        return probe_linux(os.environ)
     folders, errors = {}, {}
     if sys.platform != 'win32':
         return {'schema': SCHEMA, 'folders': {}, 'errors': {'platform': sys.platform}}

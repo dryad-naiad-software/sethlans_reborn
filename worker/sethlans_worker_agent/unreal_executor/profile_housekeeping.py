@@ -5,7 +5,8 @@
 Farm-profile housekeeping (Unreal foundation FR-UE-27 "Housekeeping",
 FR-PA-18 step 1b, NF-9).
 
-At worker start (recovery step 1b, after the orphan sweep), ``housekeeping``:
+At worker start (recovery step 1b, after the orphan sweep), ``housekeeping``
+(Windows names here; the folders of each system are in ``system_table``):
 
 * deletes everything under ``P\\Temp\\`` (the folder itself stays);
 * trims ``P\\Profile\\AppData\\Local\\UnrealEngine\\5.8\\Saved\\Logs\\`` and
@@ -26,18 +27,16 @@ from pathlib import Path
 from typing import Callable, List, Optional, Tuple
 
 from sethlans_worker_agent.project_archive import fs_safe
+from sethlans_worker_agent.unreal_executor import system_table
 
 logger = logging.getLogger(__name__)
 
 KEEP_NEWEST = 20
 MAX_AGE_DAYS = 7
-ENGINE_USER_VERSION = '5.8'
-TEMP_PARTS = ('Temp',)
 
 
-def trimmed_dirs(version: str = ENGINE_USER_VERSION) -> Tuple[Tuple[str, ...], ...]:
-    saved = ('Profile', 'AppData', 'Local', 'UnrealEngine', version, 'Saved')
-    return (saved + ('Logs',), saved + ('crash-reports',))
+def trimmed_dirs() -> Tuple[system_table.Parts, ...]:
+    return system_table.current().log_folders
 
 
 @dataclass
@@ -83,13 +82,18 @@ def _remove(path: Path, result: HousekeepingResult) -> bool:
 
 
 def _clear_temp(profile: Path, result: HousekeepingResult) -> None:
-    temp = _safe_dir(profile, TEMP_PARTS)
+    parts = system_table.current().temp_folder
+    temp = _safe_dir(profile, parts)
     if temp is None:
-        if fs_safe.lexists(profile.joinpath(*TEMP_PARTS)):
-            result.skipped.append('Temp')
+        if fs_safe.lexists(profile.joinpath(*parts)):
+            result.skipped.append(_shown(parts))
         return
     for _mtime, path in _entries(temp):
         result.temp_removed += int(_remove(path, result))
+
+
+def _shown(parts: system_table.Parts) -> str:
+    return system_table.current().paths.sep.join(parts)
 
 
 def _trim(directory: Path, now: float, result: HousekeepingResult) -> None:
@@ -100,19 +104,18 @@ def _trim(directory: Path, now: float, result: HousekeepingResult) -> None:
             result.trimmed += int(_remove(path, result))
 
 
-def housekeeping(profile, now: Optional[float] = None, clock: Callable[[], float] = time.time,
-                 version: str = ENGINE_USER_VERSION) -> HousekeepingResult:
+def housekeeping(profile, now: Optional[float] = None, clock: Callable[[], float] = time.time) -> HousekeepingResult:
     """Trim the farm profile (FR-UE-27). Never raises."""
     profile = Path(profile)
     result = HousekeepingResult()
     now = clock() if now is None else now
     try:
         _clear_temp(profile, result)
-        for parts in trimmed_dirs(version):
+        for parts in trimmed_dirs():
             directory = _safe_dir(profile, parts)
             if directory is None:
                 if fs_safe.lexists(profile.joinpath(*parts)):
-                    result.skipped.append('\\'.join(parts))
+                    result.skipped.append(_shown(parts))
                 continue
             _trim(directory, now, result)
     except OSError as exc:

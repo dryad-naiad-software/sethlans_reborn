@@ -102,7 +102,7 @@ class TestZenFlagsAndLaunch:
         launch = command.build_render(ctx, UPROJECT, MAP, QUEUE, LOG, MERGED)
         profile = r'D:\uecache\ueprofile-s1'
         assert launch.profile == profile and ctx.slot == 1 and ctx.zen_port == 8669
-        for name in user_state.ISOLATION_VARS:
+        for name in user_state.isolation_env(profile):
             value = launch.env[name]
             assert value == 'D:' if name == 'HOMEDRIVE' else ('ueprofile-s1' in value), name
         assert launch.env['TEMP'] == launch.env['TMP'] == profile + r'\Temp'

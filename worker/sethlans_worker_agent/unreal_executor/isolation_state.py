@@ -18,7 +18,7 @@ run for, and the latest ``KnownFolderResult``.
   (render per card FR-PC-SLOT-5; only the registered profile updates the node condition).
 * ``expect()``: called at worker start when Unreal is enabled, before
   recovery; from then until the first check ``reason()`` reports
-  ``NOT_RUN_REASON`` (review L8).
+  the system's ``not_checked_reason`` (review L8).
 * ``reason()``: ``disabled_reason`` while the latest check failed, or the
   not-run reason once expected (the capabilities report then says
   ``enabled=false``); empty otherwise.
@@ -46,13 +46,12 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from sethlans_worker_agent import config_unreal
-from sethlans_worker_agent.unreal_executor import user_state
+from sethlans_worker_agent.unreal_executor import system_table, user_state
 
 logger = logging.getLogger(__name__)
 
 WARN_INTERVAL_SECONDS = 600
 PASSED_WITHIN_MARGIN_S = 60
-NOT_RUN_REASON = "the Windows known-folder check has not run yet; farm Unreal launches cannot be isolated"
 
 _lock = threading.Lock()        # leaf lock
 _probe_lock = threading.Lock()  # one probe at a time; taken non-blocking except by check_now
@@ -81,14 +80,14 @@ def _record(result: user_state.KnownFolderResult) -> user_state.KnownFolderResul
 
 def _probe(profile: Path) -> user_state.KnownFolderResult:
     try:
+        if system_table.current().profile_files:
+            # A project may have changed a file that decides what the check finds. Put right first: a check that
+            # fails for it would keep jobs away, and with them the repair that comes before each start.
+            user_state.repair_profile(profile, Path(profile).parent / 'trash')
         return _check(profile, clock=_clock)
     except Exception as exc:  # noqa: BLE001 - fail closed, never crash the caller
         logger.exception("Known-folder check failed.")
-        return user_state.KnownFolderResult(
-            ok=False, folder='Local AppData', path=f'an error ({type(exc).__name__})',
-            reason=user_state.REDIRECTED_REASON.format(folder='Local AppData',
-                                                       path=f'an error ({type(exc).__name__})'),
-            checked_at=_clock())
+        return user_state.check_failure(f'an error ({type(exc).__name__})', _clock)
 
 
 def _run(profile: Path) -> user_state.KnownFolderResult:
@@ -141,7 +140,7 @@ def check_now(profile=None) -> Optional[user_state.KnownFolderResult]:
 
 
 def expect() -> None:
-    """A farm profile is expected: until the first check, ``reason()`` is ``NOT_RUN_REASON``."""
+    """A farm profile is expected: until the first check, ``reason()`` is the system's ``not_checked_reason``."""
     global _expected
     with _lock:
         _expected = True
@@ -157,7 +156,7 @@ def reason() -> str:
     with _lock:
         result, expected = _result, _expected
     if result is None:
-        return NOT_RUN_REASON if expected else ''
+        return system_table.current().not_checked_reason if expected else ''
     return result.reason if not result.ok else ''
 
 

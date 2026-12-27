@@ -61,6 +61,7 @@ unreadable is not a farm zenserver.
 """
 import logging
 import os
+import re
 import sys
 from pathlib import Path
 from typing import Iterable, Optional, Sequence, Tuple
@@ -69,7 +70,7 @@ import psutil
 
 from sethlans_worker_agent.config_unreal import ZEN_PORT_SLOTS as ZEN_SLOTS
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import image_names, win32_proc, winpath
+from sethlans_worker_agent.unreal_executor import image_names, system_table, win32_proc, winpath
 from shared import owner_only_acl
 
 logger = logging.getLogger(__name__)
@@ -84,11 +85,9 @@ ZEN_LOOPBACK_SETTING = '[Zen.AutoLaunch]:RemoteNetworkService=None'
 # Disables the file-system shared DDC (FileSystemCacheStore.cpp:1037 "None").
 SHARED_DDC_DISABLED = '-SharedDataCachePath=None'
 DATA_DIR_OPTION = '--data-dir'
-# Where zenserver runs from: the engine's binaries or the per-user Zen
-# install (S2), which FR-UE-27 moves into the farm profile.
-ENGINE_ZEN_RELPATH = ('Engine', 'Binaries', 'Win64', ZEN_IMAGE_WINDOWS)
-PROFILE_ZEN_RELPATH = ('Profile', 'AppData', 'Local', 'UnrealEngine', 'Common', 'Zen', 'Install',
-                       ZEN_IMAGE_WINDOWS)
+# What would end an entry of the -ini: token early or break the command line (ConfigCacheIni.cpp:2317-2408).
+_NOT_IN_INI_ENTRY = re.compile(r'[\s,"\x00-\x1f\x7f]')
+_NOT_IN_INI_NAME = re.compile(r'[\s,"\x00-\x1f\x7f\[\]=:]')
 
 
 def check_slot(slot) -> int:
@@ -111,19 +110,31 @@ def zen_fs_dir(cache_dir, slot: int = 0) -> str:
     return winpath.join(zen_dir(cache_dir, slot), ZEN_FS)
 
 
-def zen_ini_token(port: int) -> str:
-    """The single ``-ini:Engine:`` token every launch carries (FR-UE-6)."""
-    return f"-ini:Engine:[Zen.AutoLaunch]:DesiredPort={int(port)},{ZEN_LOOPBACK_SETTING}"
+def _ini_entry(section: str, key: str, value: str) -> str:
+    if (not section or not key or _NOT_IN_INI_NAME.search(section) or _NOT_IN_INI_NAME.search(key)
+            or _NOT_IN_INI_ENTRY.search(value)):
+        raise ValueError(f"the engine setting [{section}] {key}={value} cannot be given on the command line")
+    return f",[{section}]:{key}={value}"
 
 
-def zen_flags(cache_dir, port: int, slot: int = 0) -> Tuple[str, str, str, str]:
-    """``ZEN_FLAGS`` for slot ``slot`` of ``cache_dir`` on ``port`` (FR-UE-6, FR-UE-26)."""
+def zen_ini_token(port: int, entries: Iterable[system_table.IniEntry] = ()) -> str:
+    """The single ``-ini:Engine:`` token every launch carries (FR-UE-6), with further ``(section, key, value)`` entries.
+
+    A key may start with ``+`` (add to an array). Raises ``ValueError`` for an entry the token cannot carry.
+    """
+    return (f"-ini:Engine:[Zen.AutoLaunch]:DesiredPort={int(port)},{ZEN_LOOPBACK_SETTING}"
+            + ''.join(_ini_entry(*entry) for entry in entries))
+
+
+def zen_flags(cache_dir, port: int, slot: int = 0,
+              entries: Iterable[system_table.IniEntry] = ()) -> Tuple[str, str, str, str]:
+    """``ZEN_FLAGS`` for slot ``slot`` of ``cache_dir`` on ``port`` (FR-UE-6, FR-UE-26); ``entries``: ``zen_ini_token``."""
     if int(port) == UE_DEFAULT_ZEN_PORT:
         raise ValueError(f"the farm Zen port must not be {UE_DEFAULT_ZEN_PORT}")
     return (f"-ZenDataPath={zen_data_dir(cache_dir, slot)}",
             f"-LocalDataCachePath={zen_fs_dir(cache_dir, slot)}",
             SHARED_DDC_DISABLED,
-            zen_ini_token(port))
+            zen_ini_token(port, entries))
 
 
 def ensure_zen_dirs(cache_dir, slot: int = 0) -> None:
@@ -212,7 +223,8 @@ def is_farm_zenserver(proc, cache_dir, worker_sid: Optional[str] = None, slot: O
 
 def zenserver_images(engine_roots: Iterable, profile_dir=None) -> frozenset:
     """``normcase``-d exact image paths a farm zenserver runs from (hang-CPU exclusion)."""
-    images = {winpath.normcase(winpath.join(root, *ENGINE_ZEN_RELPATH)) for root in engine_roots}
+    record = system_table.current()
+    images = {winpath.normcase(winpath.join(root, *record.engine_zen)) for root in engine_roots}
     if profile_dir is not None:
-        images.add(winpath.normcase(winpath.join(profile_dir, *PROFILE_ZEN_RELPATH)))
+        images.add(winpath.normcase(winpath.join(profile_dir, *record.profile_zen)))
     return frozenset(images)
