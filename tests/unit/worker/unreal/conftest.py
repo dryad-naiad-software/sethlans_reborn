@@ -4,7 +4,8 @@
 """Fixtures for the Unreal-foundation worker unit tests."""
 import pytest
 
-from sethlans_worker_agent.unreal_executor import job_dir, reserve_local, zen_start
+from sethlans_worker_agent import share_files, share_folder
+from sethlans_worker_agent.unreal_executor import job_dir, refused_projects, reserve_local, zen_start
 
 from tests._unreal_system import windows_unreal_rules  # noqa: F401 (autouse, #749)
 
@@ -41,3 +42,17 @@ def _no_zen_holds():
 @pytest.fixture()
 def fake_unreal(monkeypatch):
     return install_fake_unreal(monkeypatch)
+
+
+@pytest.fixture(autouse=True)
+def _unc_paths_open_as_they_are(monkeypatch):
+    """The share is reached by its UNC text on every system, as on Windows; nothing refused is left over.
+
+    Tests of the local share folder switch it off and give their own mount table, so none reads this machine's mounts.
+    """
+    monkeypatch.setattr(share_folder, 'native_unc', lambda: True)
+    refused_projects.reset_for_tests()
+    share_files.reset_for_tests()
+    yield
+    refused_projects.reset_for_tests()
+    share_files.reset_for_tests()

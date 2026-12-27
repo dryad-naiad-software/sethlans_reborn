@@ -12,7 +12,7 @@ import types
 
 import pytest
 
-from sethlans_worker_agent import unreal_share
+from sethlans_worker_agent import share_folder, share_posix, unreal_share
 from shared.unreal.unc import validate_unc_dir
 
 ROOT = validate_unc_dir('\\\\NAS.lan\\sethlans\\')  # a trailing backslash is stripped
@@ -235,3 +235,34 @@ class TestNoShareFromTheManager:
         mon.finish_check(token, *mon.check_now())
         assert seen == [ROOT.canonical]
         assert os.fspath(seen[0]).startswith('\\\\nas.lan\\')
+
+
+class TestLocalFolder:
+    """The share behind a local folder (#750: UL-SH-4)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_unc(self, monkeypatch):
+        monkeypatch.setattr(share_folder, 'native_unc', lambda: False)
+
+    def check(self, monkeypatch, error=None):
+        def check_root(root):
+            assert root == ROOT and threading.current_thread().name == 'unreal-share-stat'
+            if error is not None:
+                raise error
+        monkeypatch.setattr(share_posix, 'check_root', check_root)
+        mon = monitor(stat_fn=lambda path: pytest.fail('opened the UNC text'))
+        mon.finish_check(mon.begin_check(), *mon.check_now())
+        monkeypatch.setattr(unreal_share, '_current', lambda: mon)
+        return unreal_share.page_note()
+
+    def test_a_folder_that_answers_has_no_note(self, monkeypatch):
+        assert self.check(monkeypatch) == ''
+
+    @pytest.mark.parametrize('error, reason', [
+        (share_folder.ShareFolderError('Mount it, or set share_folder.'), 'Mount it, or set share_folder.'),
+        (PermissionError(13, 'Permission denied', '/srv/films'), 'PermissionError: Permission denied')])
+    def test_the_note_says_why_the_share_cannot_be_used(self, monkeypatch, error, reason):
+        note = self.check(monkeypatch, error)
+        assert note == rf'Unreal projects cannot be read from \\nas.lan\sethlans: {reason}'
+        monkeypatch.setattr(share_folder, 'native_unc', lambda: True)
+        assert unreal_share.page_note() == ''  # the Windows page is as it was

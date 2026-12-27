@@ -61,8 +61,8 @@ from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED, JobS
 from sethlans_worker_agent.project_archive.abort import NEVER, Abort
 from sethlans_worker_agent.project_archive.errors import CacheUnavailableError
 from sethlans_worker_agent.project_archive.workspace import ArchiveRequest
-from sethlans_worker_agent.unreal_executor import adapter_choice, adapter_log, job_dir, job_outcome, job_run_summary
-from sethlans_worker_agent.unreal_executor import memory_report, spill, warmup
+from sethlans_worker_agent.unreal_executor import adapter_choice, job_dir, job_outcome, job_run_summary
+from sethlans_worker_agent.unreal_executor import memory_report, pin_mismatch, refused_projects, spill, warmup
 from sethlans_worker_agent.unreal_executor import slot as slots
 from sethlans_worker_agent.unreal_executor.audio_flow import AudioFlow
 from sethlans_worker_agent.unreal_executor.cancel_watch import CancelCause, CancelWatcher
@@ -158,9 +158,9 @@ class JobRun:
         if cache is None:
             raise CacheUnavailableError("The Unreal cache is not ready (startup recovery did not succeed).")
         self.layout = cache.layout
-        if adapter_log.refused(adapter_log.project_key(self.params)):  # before any launch (the reserver declines it too)
-            raise LocalConflict('local_conflict', "This project reported another graphics card on this worker; "
-                                                  "it is refused here until the worker restarts.")
+        refusal = refused_projects.refusal(self.params)  # before any read or launch (the reserver declines it too)
+        if refusal:
+            raise LocalConflict('local_conflict', f"The job is not run here: {refusal}")
         att8 = uuid.uuid4().hex[:8]
         self.summary.set('attempt', att8)
         self.job = job_dir.create(cache.layout, self.params.job_id, att8)
@@ -175,7 +175,8 @@ class JobRun:
                                         self.job, self.cause, self.ctx.shutdown_event, self.deps.sampler())
         self.runner = runner
         runner.project_dir, runner.zen_scan = self.ws.working_copy.project_dir, self.deps.zen_scan  # every phase
-        runner.project = adapter_log.project_key(self.params)  # what a mismatch refuses (adapter_log)
+        runner.project = refused_projects.project_key(self.params)  # what a mismatch refuses (adapter_log)
+        runner.asset_id = self.params.asset_id
         gate = self.reservation.gate
         runner.card_key = gate.card_key  # the gated card: the traces of a launch without a choice
         runner.ram_target = self.reservation.ram_target()  # each launch publishes its RAM figures (FR-PC-RAM-2)
@@ -206,7 +207,8 @@ class JobRun:
         try:
             return Outcome('success', flow=self._body())
         except job_outcome.EXPECTED as exc:
-            return job_outcome.outcome_for(exc, self.cause, self.summary, self.deps.disable_until_restart)
+            return pin_mismatch.outcome_for(exc, self.params) or job_outcome.outcome_for(
+                exc, self.cause, self.summary, self.deps.disable_until_restart)
         except Exception as exc:  # noqa: BLE001 - a bug still gets delivery, cleanup and an ERROR report
             logger.exception("Unreal job %s failed unexpectedly.", self.params.job_id)
             return Outcome('error', f"Unreal job failed unexpectedly ({type(exc).__name__}).")

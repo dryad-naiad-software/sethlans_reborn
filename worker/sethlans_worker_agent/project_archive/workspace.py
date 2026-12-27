@@ -33,6 +33,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import Callable, Dict, Optional
 
+from sethlans_worker_agent import share_files
 from sethlans_worker_agent.project_archive import eviction, fs_safe, integrity, overlay, populate, share_copy
 from sethlans_worker_agent.project_archive import working_copy as wc
 from sethlans_worker_agent.project_archive.abort import NEVER, Abort
@@ -60,8 +61,9 @@ class ArchiveRequest:
     slot: int = 0
 
 
-def default_resolve(root: UncPath, relpath: str, kind: str) -> str:
-    return resolve_share_path(root, relpath, kind).canonical
+def default_resolve(root: UncPath, relpath: str, kind: str) -> share_files.SharePath:
+    """The path in the share, still a UNC path; the copy and overlay validators say how it is opened here."""
+    return share_files.SharePath(root, resolve_share_path(root, relpath, kind))
 
 
 @dataclass
