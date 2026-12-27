@@ -25,7 +25,8 @@ from sethlans_manager.caddy_template import render_manager_caddyfile
 from shared.cert_utils import generate_self_signed_cert
 from shared.frozen_paths import get_caddy_path
 
-from .setup_process import free_port, request
+from .caddy_ports import spare_ports, start_with_new_ports
+from .setup_process import request
 
 READY_TIMEOUT_S = 30.0
 
@@ -74,16 +75,6 @@ def lan_address():
     return None
 
 
-def spare_ports(count: int, taken) -> list:
-    """``count`` free loopback ports, distinct from each other and from every port in ``taken``."""
-    ports = []
-    while len(ports) < count:
-        port = free_port()
-        if port not in taken and port not in ports:
-            ports.append(port)
-    return ports
-
-
 class CaddyFront:
     """One Caddy process; ``folder`` holds its Caddyfile and logs, ``cert_root`` the certificate."""
 
@@ -93,11 +84,19 @@ class CaddyFront:
         self.cert = cert
         self.key = key
         self.cert_root = cert_root
-        self.port = free_port("0.0.0.0")
+        self.port = spare_ports(1, ())[0]
         self.proc = None
         self._outputs = ()
 
     def start(self, upstream_port: int, secret: str = "") -> "CaddyFront":
+        """
+        Start Caddy; an address in use is tried again with new loopback ports.
+
+        ``port`` stays: the process behind Caddy may have been told it (#767).
+        """
+        return start_with_new_ports(lambda: self._start_once(upstream_port, secret))
+
+    def _start_once(self, upstream_port: int, secret: str) -> "CaddyFront":
         caddyfile = self.folder / "Caddyfile"
         plaintext_port, internal_port = spare_ports(2, {self.port, upstream_port})
         caddyfile.write_text(render_manager_caddyfile(
@@ -116,7 +115,11 @@ class CaddyFront:
         self.proc = subprocess.Popen(  # nosec B603 - fixed argv
             [str(self.binary), "run", "--config", str(caddyfile), "--adapter", "caddyfile"],
             env=env, stdin=subprocess.DEVNULL, stdout=out, stderr=err, creationflags=flags)
-        self._wait_ready()
+        try:
+            self._wait_ready()
+        except RuntimeError:
+            self.stop()
+            raise
         return self
 
     def _wait_ready(self) -> None:

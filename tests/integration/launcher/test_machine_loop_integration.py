@@ -16,9 +16,9 @@ import sqlite3
 import pytest
 
 from shared import settings_file
-from tests.integration.manager.setup_mode.caddy_front import CaddyFront, caddy_binary_or_skip
+from tests.integration.manager.setup_mode.caddy_front import CaddyFront, caddy_binary_or_skip, spare_ports
 from tests.integration.manager.setup_mode.setup_process import (
-    ADMIN_PASSWORD, Client, child_env, free_port, manager_answers,
+    ADMIN_PASSWORD, Client, child_env, manager_answers,
 )
 
 from ._loop_harness import STOP_S, unverified_context
@@ -185,7 +185,7 @@ def _separate_manager(manager_process, tmp_path) -> dict:
     data = tmp_path / "other-manager-data"
     (settings_dir / "sethlans.ini").write_text(
         "[setup]\nversion = 1\nmode = manager\ncompleted_at = 2026-11-28T10:00:00+00:00\n\n"
-        f"[server]\nport = {free_port('0.0.0.0')}\n\n[ffmpeg]\npath = {tmp_path / 'none' / 'ffmpeg'}\n",
+        f"[server]\nport = {spare_ports(1, ())[0]}\n\n[ffmpeg]\npath = {tmp_path / 'none' / 'ffmpeg'}\n",
         encoding="utf-8")
     _folder(tmp_path / "other")
     env = child_env(tmp_path / "other", settings_dir, {

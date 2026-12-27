@@ -15,7 +15,9 @@ from pathlib import Path
 from launcher import caddy_wiring
 from sethlans_manager.caddy_template import render_manager_caddyfile
 from shared.cert_utils import generate_self_signed_cert
-from tests.integration.manager.setup_mode.caddy_front import caddy_binary_or_skip, spare_ports
+from tests.integration.manager.setup_mode.caddy_front import (
+    caddy_binary_or_skip, spare_ports, start_with_new_ports,
+)
 
 
 def _der_fingerprint(cert: Path) -> str:
@@ -40,6 +42,26 @@ def _served_certificate(port: int, proc, stderr_path: Path) -> str:
             time.sleep(0.1)
 
 
+def _serve_once(binary: Path, folder: Path, env: dict) -> str:
+    """Run Caddy from the launcher's template on new ports; the certificate it presents (#767)."""
+    public, loopback, upstream, internal = spare_ports(4, ())
+    kwargs = caddy_wiring._template_kwargs(8443)
+    kwargs.update(public_tls_port=public, loopback_plaintext_port=loopback,
+                  waitress_public_port=upstream, waitress_internal_port=internal)
+    caddyfile = folder / "Caddyfile"
+    caddyfile.write_text(render_manager_caddyfile(**kwargs), encoding="utf-8", newline="\n")
+    stderr_path = folder / "caddy.stderr.log"
+    with open(stderr_path, "wb") as err:
+        proc = subprocess.Popen(  # nosec B603 - fixed argv
+            [str(binary), "run", "--config", str(caddyfile), "--adapter", "caddyfile"],
+            env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err)
+        try:
+            return _served_certificate(public, proc, stderr_path)
+        finally:
+            proc.terminate()
+            proc.wait(timeout=10)
+
+
 def test_caddy_serves_the_byo_certificate_the_manager_pins(tmp_path, monkeypatch):
     """#347: with a pair outside the data folder in the settings, the certificate on the wire has the
     fingerprint the manager reports (setup_certificates' pair, hashed as the enroll envelope does)."""
@@ -61,26 +83,10 @@ def test_caddy_serves_the_byo_certificate_the_manager_pins(tmp_path, monkeypatch
     manager_pair = setup_certificates(False, Path("."), Path("."))
     reported = get_cert_fingerprint(manager_pair[2])
 
-    kwargs = caddy_wiring._template_kwargs(8443)
-    public, loopback = spare_ports(2, set())
-    upstream, internal = spare_ports(2, {public, loopback})
-    kwargs.update(public_tls_port=public, loopback_plaintext_port=loopback,
-                  waitress_public_port=upstream, waitress_internal_port=internal)
-    caddyfile = tmp_path / "Caddyfile"
-    caddyfile.write_text(render_manager_caddyfile(**kwargs), encoding="utf-8", newline="\n")
     home = tmp_path / "caddy-home"
     home.mkdir()
     env = {**os.environ, "APPDATA": str(home), "XDG_CONFIG_HOME": str(home), "XDG_DATA_HOME": str(home)}
-    stderr_path = tmp_path / "caddy.stderr.log"
-    with open(stderr_path, "wb") as err:
-        proc = subprocess.Popen(  # nosec B603 - fixed argv
-            [str(binary), "run", "--config", str(caddyfile), "--adapter", "caddyfile"],
-            env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=err)
-        try:
-            served = _served_certificate(public, proc, stderr_path)
-        finally:
-            proc.terminate()
-            proc.wait(timeout=10)
+    served = start_with_new_ports(lambda: _serve_once(binary, tmp_path, env))
 
     assert hashlib.sha256(ssl.PEM_cert_to_DER_cert(served)).hexdigest() == reported
     assert reported == _der_fingerprint(byo_cert)
