@@ -56,6 +56,19 @@ def failed_pilot(tmp_path, render, warmup=None):
     return failing_flow(tmp_path, runs)
 
 
+def sampled_twice(host, between):
+    """The trace of two samples of the real Linux reader; ``between()`` changes only what the processes hold."""
+    trace = VramTrace()
+    for second in (1.0, 2.0):
+        backend = host.backend()
+        backend._clock = lambda at=second: at
+        assert backend.open() is True
+        trace.add(backend.sample(OWN), OWN)
+        between()
+    assert trace.samples == 2
+    return trace
+
+
 class TestWhatTheReadersGive:
     """#789: the card is read first; an Unreal that ends after that is not listed and holds 0, which is not unknown."""
 
@@ -63,31 +76,18 @@ class TestWhatTheReadersGive:
     def host(self, mocker, monkeypatch):
         return make_host(mocker, monkeypatch)
 
-    @staticmethod
-    def until_the_end(host, end):
-        """One sample while Unreal runs and one whose processes are read after ``end()``."""
-        trace = VramTrace()
-        for second in (1.0, 2.0):
-            backend = host.backend()
-            backend._clock = lambda at=second: at
-            assert backend.open() is True
-            trace.add(backend.sample(OWN), OWN)
-            end()
-        assert trace.samples == 2
-        return trace
-
     def test_nvidia(self, host):
         host.card('0000:01:00.0', NVIDIA)
         host.outputs = {QUERY_GPU_FLAG: '0, 00000000:01:00.0, 16303, 15900, Test Card\n',
                         PIDS_FLAG: smi.listing(smi.gpu_block(smi.BUS_A, (UNREAL, 'G', 'editor', '15763 MiB')))}
-        trace = self.until_the_end(host, lambda: host.outputs.update({PIDS_FLAG: smi.IDLE}))
+        trace = sampled_twice(host, lambda: host.outputs.update({PIDS_FLAG: smi.IDLE}))
         assert (trace.max_used, trace.max_others, trace.others_at_max) == ({0: 15900}, {0: 137}, {0: 137})
 
     def test_amd(self, host, tmp_path):
         host.card(CARD_A, AMD, files=amd_files(TOTAL, FULL))
         host.proc_root = make_proc(tmp_path / 'running', {UNREAL: [amdgpu(vram='24200 MiB')]})
         ended = make_proc(tmp_path / 'ended')
-        trace = self.until_the_end(host, lambda: setattr(host, 'proc_root', ended))
+        trace = sampled_twice(host, lambda: setattr(host, 'proc_root', ended))
         assert (trace.max_used, trace.max_others, trace.others_at_max) == ({0: FULL}, {0: 200}, {0: 200})
 
 

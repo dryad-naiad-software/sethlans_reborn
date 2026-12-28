@@ -102,7 +102,10 @@ class SpillWatch:
             self.full_card = (card_used, card_total)
 
     def observe(self, own_shared: Optional[int], own_dedicated: int, card_used: int) -> None:
-        """One attributed sample of the launch's card (``own_shared`` None: no shared figure for it)."""
+        """One attributed sample of the launch's card (``own_shared`` None: no shared figure for it).
+
+        ``own_dedicated``: what the job held when the card was read (``VramTrace._held``).
+        """
         others = max(0, card_used - own_dedicated)
         if own_dedicated:  # none of its processes listed: not started on the card yet, or ending while its memory is freed
             self.others_peak_mb = max(self.others_peak_mb or 0, others)
