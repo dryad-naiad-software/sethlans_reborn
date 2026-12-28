@@ -27,9 +27,9 @@ warm-up or render launch failed (``JobFailure``) **after a saturated sample**
 (``pilot.saturated`` over the launches so far) reports ``does_not_fit``
 with the card figures sampled until the failure (no CSV capture: it may be
 cut short), and ends DONE like any measured pilot. The same when the failed
-launch's log says that Vulkan had no more of the card's memory (#778): Linux
-moves nothing out of a full card, so Unreal ends within a second or two and
-no sample may have seen the card full. Without either, for a failure that
+launch's log says that Vulkan had no more of the card's memory
+(``vulkan_memory``, #778): Unreal ends when a resource finds no place on the
+card or in main memory, and no sample may have seen the card full. Without either, for a failure that
 did not come from a launch's run (an ``IsolationFailure``: the Zen/ini
 guard before a launch, the Zen log check),
 for a project this computer refuses (``Refused``, #755), for a card that
@@ -97,8 +97,8 @@ from typing import Optional, Tuple
 from sethlans_worker_agent import config_unreal
 from sethlans_worker_agent.cards.identity import key_address
 from sethlans_worker_agent.unreal_executor import (
-    card_watch, driver_log, job_memory, log_validation, output, pilot, pilot_csv, pilot_others, spill,
-    texture_streaming, vulkan_launch)
+    card_watch, driver_log, job_memory, output, pilot, pilot_csv, pilot_others, spill,
+    texture_streaming, vulkan_launch, vulkan_memory)
 from sethlans_worker_agent.unreal_executor.outcomes import (
     CardStopped, IsolationFailure, JobFailure, LocalConflict, Refused)
 
@@ -271,7 +271,7 @@ def after_failure(flow, prep, failure: JobFailure, result):
     runs = flow.runner.runs
     if not flow.params.is_pilot or isinstance(failure, _NO_MEASUREMENT) or not runs:
         raise failure
-    runs[-1].memory_ran_out = log_validation.card_memory_ran_out(runs[-1].log_path)  # the launch that failed is the last
+    runs[-1].memory_ran_out = vulkan_memory.log_says_full(runs[-1].log_path)  # the launch that failed is the last
     if not pilot.saturated(runs):
         raise failure
     check_others(flow, runs)  # band 3: a card filled by other programs is released, never does_not_fit
@@ -283,7 +283,7 @@ def after_failure(flow, prep, failure: JobFailure, result):
         result.card = pilot.check_card(flow.choice, flow.reading)
         measured = _measure(flow, result, prep, render_log, pilot_csv.CsvPeaks())
     except (JobFailure, LocalConflict) as exc:
-        logger.warning("Pilot job %s failed after a saturated sample, but its figures cannot be reported (%s).",
+        logger.warning("Pilot job %s failed on a full card, but its figures cannot be reported (%s).",
                        flow.params.job_id, exc)
         raise failure from None
     logger.warning("Pilot job %s failed after its card was full (%s); reported as does not fit, lower bound %s MB.",

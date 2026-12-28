@@ -11,7 +11,7 @@ out of the card's memory (``VulkanMemory.cpp``) is a fatal error whose text is o
 import pytest
 
 from sethlans_worker_agent.unreal_executor import log_validation as lv
-from sethlans_worker_agent.unreal_executor import render_check
+from sethlans_worker_agent.unreal_executor import render_check, vulkan_memory
 from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, JobFailure, LocalConflict
 
 from ._process_runner_world import World
@@ -31,18 +31,40 @@ def _fatal(text):
             ' [Line: 3114] ', text, '']
 
 
-FULL = [
-    pytest.param(_fatal('Out Of Memory, trying to allocate 134217728 bytes'), id='buffer or image'),
-    pytest.param(_fatal('Out of Local Memory, Requested65536.00KB MemTypeIndex=1'), id='device allocation'),
-    pytest.param(_call(-2, 'VK_ERROR_OUT_OF_DEVICE_MEMORY'), id='call'),
-]
+def _heaps(primary=' - PrimaryHeap'):
+    """What Unreal writes when it opens a card with a small second heap (no resizable BAR) beside its own memory."""
+    display = STAMP + 'LogVulkanRHI: Display: '
+    return [display + line for line in (
+        '3 Device Memory Heaps:',
+        '  0: Flags 0x1 - Size 17094934528 (16303.00 MB) - Used 0 (0.00%) - DeviceLocal' + primary,
+        '  1: Flags 0x0 - Size 74078588928 (70646.84 MB) - Used 0 (0.00%)',
+        '  2: Flags 0x1 - Size 224395264 (214.00 MB) - Used 0 (0.00%) - DeviceLocal',
+        '4 Device Memory Types (Not unified):',
+        '  1: Flags 0x00001 - Heap  0 - VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT',
+        '  0: Flags 0x00000 - Heap  1 - ',
+        '  3: Flags 0x0000e - Heap  1 - VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT',
+        '  4: Flags 0x00007 - Heap  2 - VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT|VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT')]
+
+
+def _failed_in(*types):
+    return [f'{STAMP}LogVulkanRHI: Warning: Failed to allocate Device Memory, Requested=65536.00Kb MemTypeIndex={number}'
+            for number in types]
+
+
+ON_CARD, IN_MAIN, IN_SECOND_HEAP = 1, 3, 4
+RAN_OUT = ['Out Of Memory, trying to allocate 134217728 bytes', 'Out of Local Memory, Requested65536.00KB MemTypeIndex=3',
+           'Out of Host Memory, Requested65536.00KB MemTypeIndex=3', 'Out of ? Memory, Requested0.00KB MemTypeIndex=0']
+CARD_FULL = _heaps() + _failed_in(ON_CARD, IN_MAIN) + _fatal(RAN_OUT[0])
+FULL = [pytest.param(_heaps() + _failed_in(ON_CARD, IN_MAIN) + _fatal(text), id=text[:13]) for text in RAN_OUT] + [
+    pytest.param(_call(-2, 'VK_ERROR_OUT_OF_DEVICE_MEMORY'), id='call')]
 NOT_FULL = [
-    pytest.param(_fatal('Out of Host Memory, Requested65536.00KB MemTypeIndex=1'), id='main memory'),
+    *(pytest.param(_heaps() + _failed_in(IN_MAIN, 0) + _fatal(text), id=f'main memory, {text[:13]}') for text in RAN_OUT),
+    pytest.param(_heaps() + _failed_in(IN_SECOND_HEAP) + _fatal(RAN_OUT[0]), id='second heap of the card'),
+    pytest.param(_heaps() + _fatal(RAN_OUT[1]), id='no warning'),
+    pytest.param(_failed_in(ON_CARD) + _fatal(RAN_OUT[0]), id='no list'),
+    pytest.param(_heaps(primary='') + _failed_in(ON_CARD) + _fatal(RAN_OUT[0]), id='no primary heap'),
+    pytest.param(_heaps() + _failed_in(ON_CARD) + _fatal('Assertion failed: Index >= 0'), id='went on in main memory'),
     pytest.param(_call(-1, 'VK_ERROR_OUT_OF_HOST_MEMORY'), id='call, main memory'),
-    # Unreal goes on after both: it takes another kind of memory.
-    pytest.param([STAMP + 'LogVulkanRHI: Warning: Failed to allocate Device Memory, Requested=65536.00Kb MemTypeIndex=1',
-                  STAMP + 'LogVulkanRHI: Warning: Out of memory on Vulkan; MemoryTypeIndex=1, AllocSize=64.000MB'],
-                 id='only warnings'),
 ]
 
 
@@ -81,7 +103,7 @@ def _run_with(tmp_path, lines, max_used=9000):
 
 @pytest.mark.parametrize('lines', FULL)
 def test_a_pilot_that_ran_out_of_the_cards_memory_between_two_samples_does_not_fit(tmp_path, lines):
-    """#778: Linux moves nothing out of a full card: Unreal ends, often before a sample saw the card full."""
+    """#778: Unreal ends when neither the card nor main memory has a place, often before a sample saw the card full."""
     flow = failing_flow(tmp_path, [launch(tmp_path, 'warmup', 8000), _run_with(tmp_path, lines)])
     metrics = flow.run().metrics
     assert (metrics.verdict, metrics.lower_bound_mb, metrics.peak_mb) == ('does_not_fit', 8700, 8700)
@@ -89,7 +111,7 @@ def test_a_pilot_that_ran_out_of_the_cards_memory_between_two_samples_does_not_f
 
 @pytest.mark.parametrize('lines', NOT_FULL)
 def test_a_failure_for_another_reason_stands(tmp_path, lines):
-    """#778: main memory that ran out, or a failed try Unreal went on from, says nothing about the card's size."""
+    """#778: only the card's own memory counts: these texts are also written when main memory ran out."""
     flow = failing_flow(tmp_path, [_run_with(tmp_path, lines)])
     with pytest.raises(JobFailure) as info:
         flow.run()
@@ -98,7 +120,17 @@ def test_a_failure_for_another_reason_stands(tmp_path, lines):
 
 def test_a_card_that_other_programs_filled_gives_no_verdict(tmp_path):
     """#778: as with a sample of a full card, their memory is not the pilot's."""
-    run = with_others(_run_with(tmp_path, _fatal('Out Of Memory, trying to allocate 134217728 bytes')), 900)
+    run = with_others(_run_with(tmp_path, CARD_FULL), 900)
     assert max(run.outcome.vram.max_used.values()) < LINE
     with pytest.raises(LocalConflict):
         failing_flow(tmp_path, [run]).run()
+
+
+@pytest.mark.parametrize('limit_mb', [0, 512])
+def test_a_log_over_the_size_limit_or_gone_is_no_proof(tmp_path, monkeypatch, limit_mb):
+    """#778: the limit of the other log checks holds here too."""
+    log = tmp_path / 'render.log'
+    assert vulkan_memory.log_says_full(log) is False
+    log.write_text('\n'.join(CARD_FULL) + '\n', encoding='utf-8')
+    monkeypatch.setattr(vulkan_memory.config_unreal, 'LOG_MAX_MB', limit_mb)
+    assert vulkan_memory.log_says_full(log) is (limit_mb > 0)

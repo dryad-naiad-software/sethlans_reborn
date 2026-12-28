@@ -38,7 +38,6 @@ from sethlans_worker_agent.unreal_executor.log_tail import MB, iter_log_lines
 LOG_RULES_VERSION = 6
 SEVERITIES = ('fatal', 'retry', 'warn', 'info')
 LOG_FLOOD = 'log_flood'
-CARD_MEMORY_RAN_OUT = 'vulkan_out_of_memory'
 MAX_CAPTURES_PER_RULE = 256
 MAX_RULE_CHARS = 4096
 # The exit Movie Render Queue asks for at its end, not forced and with return code 0 (#778). Each system has its own
@@ -126,11 +125,6 @@ LOG_RULES: Tuple[LogRule, ...] = (
           literals=('NumberOfLoadsInFlight',)),
     # v5 (issue #482): the project's plugins do not load the commandlet's plugin; UE exits at once (missing_plugin).
     _rule(missing_plugin.RULE_NAME, re.escape(missing_plugin.SIGNATURE), 'warn', literals=(missing_plugin.SIGNATURE,)),
-    # v6 (#778): Vulkan could not get more of the card's memory and Unreal ended (VulkanMemory.cpp, VulkanUtil.cpp).
-    # The line after "Fatal error:" has no category. A pilot reads it (pilot_flow); never fatal by itself.
-    _rule(CARD_MEMORY_RAN_OUT, r'^Out Of Memory, trying to allocate \d{1,20} bytes|^Out of Local Memory, Requested'
-          r'|LogVulkanRHI: Error: .{1,512}? failed, VkResult=-2\b', 'warn',
-          literals=('Out Of Memory, trying', 'Out of Local Memory', 'VkResult=-2')),
     _rule(LOG_FLOOD, None, 'fatal'),
 )
 
@@ -212,15 +206,6 @@ def scan_log(path, rules: Iterable[LogRule] = LOG_RULES, max_bytes: Optional[int
     if os.stat(path).st_size > max_bytes:
         return LogScan(counts={LOG_FLOOD: 1}, oversized=True)
     return scan_lines(iter_log_lines(path), rules)
-
-
-def card_memory_ran_out(path) -> bool:
-    """The log of a start that failed says that Vulkan ran out of the card's memory (#778)."""
-    rules = [rule for rule in LOG_RULES if rule.name == CARD_MEMORY_RAN_OUT]
-    try:
-        return scan_log(path, rules).count(CARD_MEMORY_RAN_OUT) > 0
-    except OSError:
-        return False
 
 
 def render_time_seconds(scan: LogScan, render_wall_s: float) -> int:
