@@ -51,7 +51,7 @@ def _due_versions(stop) -> Set[str]:
 def holds_claims(stop) -> bool:
     """True while no job may be claimed, so a due install gets its idle moment; starts the drain.
 
-    ``stop`` is the shutdown event.
+    ``stop`` is the shutdown event; once set, no job is claimed either (#247).
     """
     global _draining, _began
     if _draining and _clock() - _began >= MAX_DRAIN_SECONDS:
@@ -68,7 +68,7 @@ def holds_claims(stop) -> bool:
     elif _draining and not due:
         logger.info("Blender %s is no longer required: taking jobs again.", ', '.join(sorted(_draining)))
     _draining = due
-    return bool(due)
+    return bool(due) or stop.is_set()
 
 
 def finish() -> None:

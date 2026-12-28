@@ -180,7 +180,7 @@ def test_a_render_that_does_not_end_holds_the_other_card_back_for_an_hour_at_mos
 @pytest.mark.parametrize('stopping, asked', [(False, ['4.5.8']), (True, [])], ids=['no-answer', 'shutdown'])
 def test_a_manager_that_does_not_answer_is_asked_once_per_pass(start, monkeypatch, stopping, asked):
     """#777: an ask can take 20 s, so the second missing version is not asked about after a failed one, and none
-    once the worker shuts down."""
+    once the worker shuts down, which also claims nothing more."""
     start()
     version_sync.queue_pending_downloads([{'version': VERSION}, {'version': OTHER}])
     calls = []
@@ -189,7 +189,7 @@ def test_a_manager_that_does_not_answer_is_asked_once_per_pass(start, monkeypatc
     if stopping:
         stop.set()
 
-    assert version_drain.holds_claims(stop) is False
+    assert version_drain.holds_claims(stop) is stopping
     assert calls == asked
 
 
