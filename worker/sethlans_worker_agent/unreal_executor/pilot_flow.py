@@ -45,9 +45,10 @@ result. ``check_others(flow, runs)``: per sample of every sampled launch
 (prep, warm-up, render; the whole launch, start-up included), other
 programs' use of the card is the card's ``used`` minus the launch's own Job
 Object members' dedicated usage on it (``VramTrace.max_others``, from the
-reading's per-pid map); its reference is the same figure in the launch's
-pre-launch reading (the runner's ``vram_baseline``; no member runs yet, so
-it is the card's ``used`` then). ``rise`` is the largest rise over every
+reading's per-pid map; not a sample in which they are gone, #789); its
+reference is the same figure in the launch's pre-launch reading (the
+runner's ``vram_baseline``; no member runs yet, so it is the card's ``used``
+then). ``rise`` is the largest rise over every
 checked launch (``others_rise``) and ``margin`` is
 ``unreal.pilot_others_margin_mb`` (default 512, read at call time;
 ``unreal.spill_margin_mb`` is the spill margin only). Three bands:
