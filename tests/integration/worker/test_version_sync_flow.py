@@ -49,7 +49,7 @@ def test_sync_downloads_missing_versions(mocker):
         return_value=0,
     )
 
-    sync_versions(heartbeat, is_busy=False, active_jobs={})
+    sync_versions(heartbeat, is_busy=False)
 
     download_mock.assert_called_once()
     actions = download_mock.call_args[0][0]
@@ -81,7 +81,7 @@ def test_sync_queues_downloads_when_busy(mocker):
         'sethlans_worker_agent.version_sync.queue_pending_downloads',
     )
 
-    sync_versions(heartbeat, is_busy=True, active_jobs={})
+    sync_versions(heartbeat, is_busy=True)
 
     # download_versions should NOT be called
     download_mock.assert_not_called()

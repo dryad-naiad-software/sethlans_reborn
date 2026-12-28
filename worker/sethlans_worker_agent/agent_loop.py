@@ -19,7 +19,7 @@ import logging
 
 from sethlans_worker_agent import (
     api_handler, blender_wait, config, hold, job_processor, manager_state, poll_wake, system_monitor,
-    version_sync,
+    version_drain, version_sync,
 )
 from sethlans_worker_agent.benchmark import pump as benchmark_pump
 
@@ -106,6 +106,22 @@ def _benchmark_holds_claims(agent):
     return hold_claims
 
 
+def _claims_must_wait(agent, is_busy):
+    """True when this pass claims no job although nothing holds the worker as a whole."""
+    if _benchmark_holds_claims(agent):  # a benchmark is due or runs: no claim until the last one is done (BM-5)
+        logger.debug("A benchmark is due or running. Skipping poll.")
+        return True
+    # Capacity gate (FR-6). Source of truth is WorkerCapacity.is_full(),
+    # NOT _active_jobs.
+    if job_processor.capacity_is_full():
+        logger.debug("Worker at capacity. Skipping poll.")
+        return True
+    if is_busy and version_drain.holds_claims(agent._shutdown_event):  # last: only who would claim now (#777)
+        logger.debug("Making room for a Blender install. Skipping poll.")
+        return True
+    return False
+
+
 def _try_register_worker():
     """Attempt registration. Returns the worker ID on success, else None."""
     logger.warning("Worker not registered with Manager. Attempting registration...")
@@ -122,9 +138,10 @@ def _try_register_worker():
 def _run_loop_iteration(worker_id):
     """One iteration of the main loop after the worker is registered.
 
-    Sends the heartbeat, runs the drift check, processes pending
-    downloads, then either polls for and dispatches a job or skips
-    polling (paused / auth fail / no Blender ready and no Unreal / capacity full).
+    Sends the heartbeat, processes pending downloads, runs the drift
+    check, then either polls for and dispatches a job or skips
+    polling (paused / auth fail / no Blender ready and no Unreal / capacity full / making room
+    for an install).
     """
     # Resolve shared state through the agent module so test patches
     # targeting ``sethlans_worker_agent.agent.*`` are honoured.
@@ -140,21 +157,24 @@ def _run_loop_iteration(worker_id):
     # A wait that ran out always heartbeats (version sync and the Blender ask run in it); a wake or a burst
     # re-poll inside the polling interval does not.
     if poll_wake.last_wait_timed_out() or poll_wake.heartbeat_due(config.JOB_POLLING_INTERVAL_SECONDS):
-        system_monitor.send_heartbeat(is_busy=is_busy, active_jobs=active_jobs, hold=hold_now)
+        system_monitor.send_heartbeat(is_busy=is_busy, hold=hold_now)
         poll_wake.note_heartbeat()
+
+    if not is_busy and not agent._shutdown_event.is_set():
+        version_sync.process_pending_downloads()
 
     # Pending slot rebuild, then the card check (FR-CL-4, FR-CK-1, #239): the
     # check fires once per heartbeat interval, and right away after a failed
-    # GPU device check. A lost card stops only the jobs on it (FR-CL-5).
+    # GPU device check or an install (#777: after the installs, before a claim
+    # takes a card again). A lost card stops only the jobs on it (FR-CL-5).
     job_processor.maybe_assert_gpu_list_unchanged()
     if agent._shutdown_event.is_set():  # a shutdown arrived meanwhile: claim nothing (#247)
         return
 
     if not is_busy:
-        version_sync.process_pending_downloads()
-        version_sync.process_pending_removals(active_jobs)
+        version_drain.finish()
         # A Blender installed in this pass reaches the manager before the poll can claim a job for it (#400).
-        if system_monitor.report_new_installs(is_busy=is_busy, active_jobs=active_jobs, hold=hold_now):
+        if system_monitor.report_new_installs(is_busy=is_busy, hold=hold_now):
             poll_wake.note_heartbeat()
 
     skip_wait = agent._should_skip_polling(hold_now)
@@ -163,16 +183,7 @@ def _run_loop_iteration(worker_id):
         poll_wake.wait(_loop_wait(skip_wait, is_busy), agent._shutdown_event)
         return
 
-    if _benchmark_holds_claims(agent):  # a benchmark is due or runs: no claim until the last one is done (BM-5)
-        logger.debug("A benchmark is due or running. Skipping poll.")
-        poll_wake.end_burst()
-        poll_wake.wait(_loop_wait(config.JOB_POLLING_INTERVAL_SECONDS, is_busy), agent._shutdown_event)
-        return
-
-    # Capacity gate (FR-6). Source of truth is WorkerCapacity.is_full(),
-    # NOT _active_jobs.
-    if job_processor.capacity_is_full():
-        logger.debug("Worker at capacity. Skipping poll.")
+    if _claims_must_wait(agent, is_busy):
         poll_wake.end_burst()
         poll_wake.wait(_loop_wait(config.JOB_POLLING_INTERVAL_SECONDS, is_busy), agent._shutdown_event)
         return

@@ -200,3 +200,18 @@ def test_the_token_is_sent_only_over_a_pinned_session(manager, monkeypatch, toke
 
     assert result == ManagerResult(ManagerAnswer.UNAVAILABLE)
     assert manager.session.calls == []
+
+
+@pytest.mark.parametrize('answer, expected', [
+    (FakeResponse(200, GOOD), ('ready', None)),
+    (FakeResponse(202, {'status': 'fetching', 'retry_after': 7}), ('fetching', 7)),
+    (FakeResponse(404, {'status': 'failed'}), ('failed', None)),
+    (requests.exceptions.ConnectionError('down'), (None, None)),
+], ids=['ready', 'fetching', 'failed', 'no-answer'])
+def test_ask_state_downloads_nothing(manager, answer, expected):
+    """#777: a busy worker learns whether a build is ready from the one small answer; no archive is fetched."""
+    manager.answer({META_URL: answer})
+
+    assert blender_from_manager.ask_state(VERSION, PLATFORM) == expected
+    assert [(url, headers) for url, _timeout, headers in manager.session.calls] == [(META_URL, AUTH)]
+    assert manager.writes == []

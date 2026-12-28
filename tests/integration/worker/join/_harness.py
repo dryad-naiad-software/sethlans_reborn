@@ -110,7 +110,6 @@ class Farm:
         mocker.patch('sethlans_worker_agent.idle_detection.is_idle', return_value=True)  # the real hold verdict runs
         patch.setattr(hold, 'verdict', REAL_VERDICT)
         mocker.patch.object(version_sync, 'process_pending_downloads')
-        mocker.patch.object(version_sync, 'process_pending_removals')
         mocker.patch.object(job_processor, 'get_active_jobs_snapshot', return_value={})
         mocker.patch.object(job_processor, 'maybe_assert_gpu_list_unchanged')
         mocker.patch.object(job_processor, 'capacity_is_full', return_value=False)

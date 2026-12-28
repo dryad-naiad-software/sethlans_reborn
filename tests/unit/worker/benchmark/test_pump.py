@@ -111,7 +111,6 @@ def test_the_loop_registers_the_thread_and_makes_no_claim_while_a_benchmark_is_d
     mocker.patch('sethlans_worker_agent.job_processor.maybe_assert_gpu_list_unchanged')
     mocker.patch('sethlans_worker_agent.agent._should_skip_polling', return_value=None)
     mocker.patch('sethlans_worker_agent.version_sync.process_pending_downloads')
-    mocker.patch('sethlans_worker_agent.version_sync.process_pending_removals')
     mocker.patch('sethlans_worker_agent.system_monitor.send_heartbeat')
     wait = mocker.patch('sethlans_worker_agent.poll_wake.wait')
     claim = mocker.patch('sethlans_worker_agent.job_processor.get_and_claim_job')
