@@ -39,10 +39,10 @@ class _Worker:
         self.asks = self.heartbeats = self.last_job = 0
         self.events = []
 
-    def heartbeat(self, is_busy, active_jobs, hold):
+    def heartbeat(self, is_busy, hold):
         self.heartbeats += 1
         answer = {'required_blender_versions': [{'series': v[:3], 'version': v} for v in self.required]}
-        system_monitor._versions_ready = version_sync.sync_versions(answer, is_busy, active_jobs)
+        system_monitor._versions_ready = version_sync.sync_versions(answer, is_busy)
 
     def install(self, version, **_kwargs):
         assert not job_processor.get_active_jobs_snapshot()

@@ -45,9 +45,6 @@ def loop_env(mocker):
         'sethlans_worker_agent.job_processor.capacity_is_full',
         return_value=False,
     )
-    mocker.patch(
-        'sethlans_worker_agent.version_sync.process_pending_removals'
-    )
     # Short-circuit waits so the test returns immediately.
     wait = mocker.patch('sethlans_worker_agent.poll_wake.wait')
     downloads = mocker.patch(
@@ -105,7 +102,7 @@ class TestLoopWithoutSetupGate:
 
         agent_module._run_loop_iteration(worker_id=1)
 
-        heartbeat.assert_called_once_with(is_busy=False, active_jobs={}, hold=None)
+        heartbeat.assert_called_once_with(is_busy=False, hold=None)
         downloads.assert_called_once_with()
         claim.assert_called_once_with(1)
 

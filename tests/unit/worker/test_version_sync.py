@@ -101,37 +101,15 @@ class TestComputeRemovableVersions:
     def test_unrequired_version_is_removable(self):
         required = [{'series': '4.1', 'version': '4.1.1'}]
         installed = {'4.1': '4.1.1', '3.6': '3.6.5'}
-        removable, deferred = version_sync.compute_removable_versions(
-            required, installed, {}
-        )
-        assert '3.6.5' in removable
-        assert deferred == []
+        assert version_sync.compute_removable_versions(required, installed) == ['3.6.5']
 
     def test_required_version_is_not_removable(self):
         required = [{'series': '4.1', 'version': '4.1.1'}]
-        installed = {'4.1': '4.1.1'}
-        removable, deferred = version_sync.compute_removable_versions(
-            required, installed, {}
-        )
-        assert removable == []
-
-    def test_in_use_version_is_deferred(self):
-        required = [{'series': '4.1', 'version': '4.1.1'}]
-        installed = {'4.1': '4.1.1', '3.6': '3.6.5'}
-        active_jobs = {42: {'blender_version': '3.6.5'}}
-        removable, deferred = version_sync.compute_removable_versions(
-            required, installed, active_jobs
-        )
-        assert removable == []
-        assert '3.6.5' in deferred
+        assert version_sync.compute_removable_versions(required, {'4.1': '4.1.1'}) == []
 
     def test_empty_installed_returns_empty(self):
         required = [{'series': '4.1', 'version': '4.1.1'}]
-        removable, deferred = version_sync.compute_removable_versions(
-            required, {}, {}
-        )
-        assert removable == []
-        assert deferred == []
+        assert version_sync.compute_removable_versions(required, {}) == []
 
 
 # --- version_key (shared.blender_sources) ---
@@ -179,32 +157,3 @@ class TestPendingDownloads:
         with version_sync._pending_lock:
             assert len(version_sync._pending_downloads) == 1
             assert version_sync._pending_downloads[0]['version'] == '4.2.0'
-
-
-class TestPendingRemovals:
-
-    def test_queue_deduplicates(self):
-        version_sync.queue_pending_removals(['4.1.1', '4.1.1'])
-        with version_sync._pending_removals_lock:
-            assert version_sync._pending_removals == ['4.1.1']
-
-    def test_process_removes_when_not_in_use(self, mocker):
-        mock_remove = mocker.patch(
-            'sethlans_worker_agent.version_sync'
-            '.tool_manager_instance.remove_blender_version'
-        )
-        version_sync.queue_pending_removals(['3.6.5'])
-        version_sync.process_pending_removals({})
-        mock_remove.assert_called_once_with('3.6.5')
-
-    def test_process_defers_when_in_use(self, mocker):
-        mocker.patch(
-            'sethlans_worker_agent.version_sync'
-            '.tool_manager_instance.remove_blender_version'
-        )
-        version_sync.queue_pending_removals(['3.6.5'])
-        active = {1: {'blender_version': '3.6.5'}}
-        version_sync.process_pending_removals(active)
-        # Should be re-queued, not removed
-        with version_sync._pending_removals_lock:
-            assert '3.6.5' in version_sync._pending_removals

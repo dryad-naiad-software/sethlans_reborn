@@ -38,9 +38,6 @@ class TestPollingGate:
             'sethlans_worker_agent.version_sync.process_pending_downloads'
         )
         mocker.patch(
-            'sethlans_worker_agent.version_sync.process_pending_removals'
-        )
-        mocker.patch(
             'sethlans_worker_agent.agent._should_skip_polling',
             return_value=None,
         )

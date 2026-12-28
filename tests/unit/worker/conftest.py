@@ -24,14 +24,12 @@ def _reset_version_sync_state():
     blender_wait.reset()
     with version_sync._pending_lock:
         version_sync._pending_downloads.clear()
-    with version_sync._pending_removals_lock:
-        version_sync._pending_removals.clear()
+    version_sync._not_removed.clear()
     yield
     blender_wait.reset()
     with version_sync._pending_lock:
         version_sync._pending_downloads.clear()
-    with version_sync._pending_removals_lock:
-        version_sync._pending_removals.clear()
+    version_sync._not_removed.clear()
 
 
 @pytest.fixture(autouse=True)

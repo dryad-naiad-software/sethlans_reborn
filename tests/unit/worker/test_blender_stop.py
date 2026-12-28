@@ -187,7 +187,7 @@ class TestHeartbeat:
         send = mocker.patch('sethlans_worker_agent.api_handler.send_authenticated_heartbeat',
                             return_value={'id': 7})
 
-        system_monitor.send_heartbeat(is_busy=True, active_jobs={})
+        system_monitor.send_heartbeat(is_busy=True)
 
         assert send.call_args.args[0]['worker_boot_id'] == boot_id.BOOT_ID
 

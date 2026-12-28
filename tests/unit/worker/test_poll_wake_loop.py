@@ -38,7 +38,6 @@ def loop(mocker, monkeypatch):
     mocker.patch.object(job_processor, 'get_and_claim_job',
                         side_effect=lambda worker_id: types.SimpleNamespace(is_alive=lambda: True) if state.claims else None)
     mocker.patch('sethlans_worker_agent.version_sync.process_pending_downloads')
-    mocker.patch('sethlans_worker_agent.version_sync.process_pending_removals')
     state.skip_check = mocker.patch.object(agent_module, '_should_skip_polling', side_effect=lambda h: state.skip)
     state.heartbeat = mocker.patch.object(system_monitor, 'send_heartbeat')
     state.wait = mocker.patch('sethlans_worker_agent.poll_wake.wait')

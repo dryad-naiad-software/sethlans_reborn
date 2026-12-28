@@ -157,12 +157,11 @@ def _run_loop_iteration(worker_id):
     # A wait that ran out always heartbeats (version sync and the Blender ask run in it); a wake or a burst
     # re-poll inside the polling interval does not.
     if poll_wake.last_wait_timed_out() or poll_wake.heartbeat_due(config.JOB_POLLING_INTERVAL_SECONDS):
-        system_monitor.send_heartbeat(is_busy=is_busy, active_jobs=active_jobs, hold=hold_now)
+        system_monitor.send_heartbeat(is_busy=is_busy, hold=hold_now)
         poll_wake.note_heartbeat()
 
     if not is_busy and not agent._shutdown_event.is_set():
         version_sync.process_pending_downloads()
-        version_sync.process_pending_removals(active_jobs)
 
     # Pending slot rebuild, then the card check (FR-CL-4, FR-CK-1, #239): the
     # check fires once per heartbeat interval, and right away after a failed
@@ -175,7 +174,7 @@ def _run_loop_iteration(worker_id):
     if not is_busy:
         version_drain.finish()
         # A Blender installed in this pass reaches the manager before the poll can claim a job for it (#400).
-        if system_monitor.report_new_installs(is_busy=is_busy, active_jobs=active_jobs, hold=hold_now):
+        if system_monitor.report_new_installs(is_busy=is_busy, hold=hold_now):
             poll_wake.note_heartbeat()
 
     skip_wait = agent._should_skip_polling(hold_now)
