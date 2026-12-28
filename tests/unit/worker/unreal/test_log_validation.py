@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Log rules v5 (FR-UE-12, FR-UE-13, FR-UE-15; AC-42; sequence rendering FR-SW-8)."""
+"""Log rules v6 (FR-UE-12, FR-UE-13, FR-UE-15; AC-42; sequence rendering FR-SW-8)."""
 import pytest
 
 from sethlans_worker_agent.unreal_executor import log_validation as lv
@@ -22,8 +22,8 @@ IGNORED = (P + "LogConsoleManager: Warning: Setting the console variable 'r.Stre
 DP_SET = P + 'LogInit: Setting CommandLine Device Profile CVar: [[r.Streaming.PoolSize:9000]]'
 
 
-def test_version_is_5():
-    assert lv.LOG_RULES_VERSION == 5
+def test_version_is_6():
+    assert lv.LOG_RULES_VERSION == 6
 
 
 def test_commandlet_class_missing_ignores_an_unrelated_line():
@@ -71,8 +71,10 @@ def test_non_rhi_device_removed_is_not_gpu_loss():
     assert lv.scan_lines([P + 'LogInput: Device removed (gamepad 0)']).count('gpu_device_lost') == 0
 
 
-def test_critical_error_is_fatal():
-    assert lv.scan_lines([P + 'LogWindows: Error: === Critical error: ===']).fatal_hits() == ['critical_error']
+@pytest.mark.parametrize('line', ['LogWindows: Error: === Critical error: ===', 'LogCore: === Critical error: ==='])
+def test_critical_error_is_fatal(line):
+    """#778: as Windows and as Linux writes it."""
+    assert lv.scan_lines([P + line]).fatal_hits() == ['critical_error']
 
 
 def test_cvar_captures_and_priority_ignored_is_info():

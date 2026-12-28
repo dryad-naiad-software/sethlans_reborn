@@ -33,7 +33,7 @@ from typing import Callable, Dict, FrozenSet, Optional, Pattern, Tuple
 
 from sethlans_worker_agent.cards.identity import key_address
 from sethlans_worker_agent.unreal_executor.command import UeLaunch
-from sethlans_worker_agent.unreal_executor.log_validation import LogRule
+from sethlans_worker_agent.unreal_executor.log_validation import CLEAN_EXIT, LogRule
 
 REASONS = ('exited', 'exited_after_grace', 'canceled', 'shutdown', 'reassigned', 'timeout', 'hang', 'fatal',
            'local_conflict', 'adapter_mismatch')
@@ -49,7 +49,7 @@ MB = 1024 * 1024
 
 # Success markers (FR-UE-9, FR-UE-11, S3).
 WARMUP_SUCCESS = re.compile(r'\[Warm\] done, quitting')
-RENDER_SUCCESS = re.compile(r'RequestExitWithStatus\(0, 0')
+RENDER_SUCCESS = re.compile(CLEAN_EXIT)
 
 UNCONFINED_MESSAGE = "Could not place Unreal in a Windows Job Object; refusing to run unconfined."
 # FR-UE-11 survivors: execute() retains the reservation, disables Unreal and fails the job with these.

@@ -9,7 +9,7 @@ FR-UE-12, FR-UE-13, FR-UE-15; S1, S3).
   0 (warm-up: also its ``[Warm] done, quitting`` line) or after a forced
   quit that followed the success marker (``exited_after_grace``).
 * ``check_render``: the whole log is scanned to EOF after exit
-  confirmation (cancellations can follow ``RequestExitWithStatus``).
+  confirmation (cancellations can follow the clean exit's line).
   ``retry`` is set for ``compilation_cancelled > 0`` or a forced quit
   (FR-UE-10); otherwise the FR-UE-13 rules apply: exit 0 and ``exited``,
   ``mrq_executor_finished == expected_jobs``, ``exit_status_zero >= 1`` and
@@ -115,7 +115,7 @@ def check_render(outcome, log_path, expected_jobs: int, max_bytes: Optional[int]
     if jobs != expected_jobs:
         raise JobFailure(f"Movie Render Queue finished {jobs} jobs; expected {expected_jobs}.")
     if scan.count('exit_status_zero') < 1:
-        raise JobFailure("Unreal render did not request a clean exit (RequestExitWithStatus(0, 0)).")
+        raise JobFailure("Unreal render did not request a clean exit (no exit with return code 0 in its log).")
     return check
 
 

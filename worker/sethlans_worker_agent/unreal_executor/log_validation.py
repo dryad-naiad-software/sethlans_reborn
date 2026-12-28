@@ -4,7 +4,7 @@
 """
 Unreal log rules, as data (Unreal foundation FR-UE-12, FR-UE-13, FR-UE-15).
 
-``LOG_RULES`` is a tuple of ``LogRule``, versioned ``LOG_RULES_VERSION = 5``.
+``LOG_RULES`` is a tuple of ``LogRule``, versioned ``LOG_RULES_VERSION = 6``.
 Lines carry a ``[timestamp][frame]`` prefix, so rules search anywhere in a
 line. Severities: ``fatal`` (the runner terminates at once; the job fails
 without retry), ``retry`` (FR-UE-10), ``warn`` and ``info``.
@@ -22,7 +22,7 @@ megabyte line costs microseconds, not seconds.
 
 ``scan_log(path, max_bytes=...)`` scans the **whole** log to EOF after exit
 confirmation (S3: ``Compilation cancelled.`` lines can follow
-``RequestExitWithStatus(0, 0``). A log larger than ``max_bytes``
+the ``CLEAN_EXIT`` line). A log larger than ``max_bytes``
 (``LOG_MAX_MB``) is not scanned: the result reports a ``log_flood`` hit, so
 the phase fails as a flood. ``log_flood`` itself is a size rule enforced by
 the runner and has no line pattern.
@@ -35,11 +35,15 @@ from typing import Dict, Iterable, List, Optional, Pattern, Tuple
 from sethlans_worker_agent.unreal_executor import missing_plugin
 from sethlans_worker_agent.unreal_executor.log_tail import MB, iter_log_lines
 
-LOG_RULES_VERSION = 5
+LOG_RULES_VERSION = 6
 SEVERITIES = ('fatal', 'retry', 'warn', 'info')
 LOG_FLOOD = 'log_flood'
 MAX_CAPTURES_PER_RULE = 256
 MAX_RULE_CHARS = 4096
+# The exit Movie Render Queue asks for at its end, not forced and with return code 0 (#778). Each system has its own
+# line: "FPlatformMisc::RequestExitWithStatus(0, 0, ..." (force, code) and, on Linux, the one with the names. A line
+# "RequestExit(0, ..." is no proof: every end of the program writes it there, and its 0 means "not forced".
+CLEAN_EXIT = r'RequestExitWithStatus\(0, 0|FUnixPlatformMisc::RequestExit\(bForce=false, ReturnCode=0,'
 
 
 @dataclass(frozen=True)
@@ -92,7 +96,8 @@ LOG_RULES: Tuple[LogRule, ...] = (
           exclude='from DDC failed. Shader needs recompile.', literals=(_COMPUTE,)),
     _rule('memory_over_budget', r'REQUESTED MEMORY OVER BUDGET', 'warn'),
     _rule('gpu_device_lost', r'LogD3D12RHI|LogRHI|LogVulkanRHI', 'fatal',
-          then=r'DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|GPU crash|Device (?:was )?removed|VK_ERROR_DEVICE_LOST',
+          then=r'DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|GPU crash|Device (?:was )?removed|VK_ERROR_DEVICE_LOST'
+               r'|failed, VkResult=-4\b',  # v6 (#778): VK_ERROR_DEVICE_LOST itself is two lines further down
           literals=('RHI',)),
     _rule('critical_error', r'=== Critical error: ===|Fatal error:', 'fatal'),
     # Sec S1, second layer behind the env scrub: UE appends UE-CmdLineArgs after -DPCVars.
@@ -107,7 +112,7 @@ LOG_RULES: Tuple[LogRule, ...] = (
     _rule('mrq_completed', r'(Movie Graph Render|Movie Pipeline) completed\. Duration: \+(?:(\d+)\.)?'
           r'(\d\d):(\d\d):(\d\d\.\d+)', 'info', capture=True, literals=(' completed. Duration: +',)),
     _rule('mrq_executor_finished', r'MoviePipelineLinearExecutorBase finished (\d+) jobs', 'info', capture=True),
-    _rule('exit_status_zero', r'RequestExitWithStatus\(0, 0', 'info'),
+    _rule('exit_status_zero', CLEAN_EXIT, 'info', literals=('RequestExit',)),
     _rule('mrq_cvar_applied', r'LogMovieRenderPipeline: Applying CVar "([^"]{1,256})"', 'info', capture=True,
           literals=('Applying CVar',)),
     _rule('cvar_priority_ignored', r"Setting the console variable '([^']{1,256})' with '\w{1,64}' was ignored "

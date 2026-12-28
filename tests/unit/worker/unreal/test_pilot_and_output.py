@@ -262,7 +262,7 @@ class TestRenderCheck:
         ({'reason': 'timeout'}, (), 1, 'timed out'), ({'reason': 'hang', 'detail': 'quiet'}, (), 1, 'hung'),
         ({'reason': 'fatal', 'fatal_rule': 'gpu_device_lost', 'detail': 'DXGI'}, (), 1, 'fatal log line'),
         ({'exit_code': 3}, GOOD, 1, 'exit code 3'), ({}, GOOD, 23, 'finished 1 jobs; expected 23'),
-        ({}, GOOD[:2], 1, 'RequestExitWithStatus'),
+        ({}, GOOD[:2], 1, 'did not request a clean exit'),
     ])
     def test_failures(self, tmp_path, kwargs, lines, jobs, text):
         with pytest.raises(JobFailure, match=text):
