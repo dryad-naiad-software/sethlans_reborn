@@ -5,27 +5,32 @@
 """
 Constants and gating of the real Unreal E2E (Unreal foundation FR-T-8).
 
-The E2E is opt-in (``SETHLANS_UNREAL_E2E=1``) and also needs Windows, the
-Sethlans share root in ``SETHLANS_UNREAL_E2E_SHARE``, a graphics card, a
-supported UE 5.8.4 install and the PoC archive on that share.
+The E2E is opt-in (``SETHLANS_UNREAL_E2E=1``) and also needs a system the
+worker renders Unreal on (``system_gate``), the Sethlans share root in
+``SETHLANS_UNREAL_E2E_SHARE``, a graphics card, a supported UE 5.8.4 install
+and the project's archive on that share.
 ``unreal_skip_reason`` checks them in that order, so a CI runner (not
 opted in) stops at the first check without importing worker code,
 probing the graphics cards or touching the network.
 
 Required when opted in: ``SETHLANS_UNREAL_E2E_SHARE`` (the share root,
-for example ``\\\\fileserver\\projects\\unreal``). Optional overrides:
+for example ``\\\\fileserver\\projects\\unreal``); away from Windows also
+``SETHLANS_UNREAL_SHARE_FOLDER``, the local folder that stands for it (the
+worker's own setting). Optional overrides:
 ``SETHLANS_UNREAL_E2E_CACHE_DIR`` (the worker's Unreal cache, a new
-space-free dir used only by this test) and
-``SETHLANS_UNREAL_E2E_ARCHIVE_SHA256`` (skips hashing the 3.7 GB archive).
+space-free dir used only by this test),
+``SETHLANS_UNREAL_E2E_ARCHIVE_SHA256`` (skips hashing the 3.7 GB archive) and
+``SETHLANS_UNREAL_E2E_PROJECT`` (another project, ``unreal_e2e_project``).
 """
 
 import os
-import platform
 import tempfile
-from pathlib import Path
+
+from tests.e2e import unreal_e2e_project, unreal_e2e_system
 
 OPT_IN_ENV = "SETHLANS_UNREAL_E2E"
 SHARE_ENV = "SETHLANS_UNREAL_E2E_SHARE"
+SHARE_FOLDER_ENV = unreal_e2e_system.SHARE_FOLDER_ENV
 CACHE_DIR_ENV = "SETHLANS_UNREAL_E2E_CACHE_DIR"
 ARCHIVE_SHA256_ENV = "SETHLANS_UNREAL_E2E_ARCHIVE_SHA256"
 
@@ -37,51 +42,32 @@ SHARE = os.environ.get(SHARE_ENV, "").strip()
 # has a space.
 DEFAULT_CACHE_DIR = os.path.join(os.path.realpath(tempfile.gettempdir()), "sethlans-uecache-e2e")
 
-# The proof-of-concept project (an Unreal sample project) and its build.
 ENGINE_BUILD = "5.8.4-58902052"
-ARCHIVE_RELPATH = "incoming/ACOMAnimationSample.zip"
-UPROJECT_RELPATH = "ACOMAnimationSample/ACOMAnimationSample.uproject"
-OVERLAY_RELPATH = "project-fixes"
-CVAR_OVERRIDES = {
-    "Constraints.NewEvaluation": "1",
-    "r.Streaming.PoolSize": "9000",
-    "r.RayTracing.ResidentGeometryMemoryPoolSizeInMB": "2048",
-}
-RENDER_SETTINGS = {
-    "unreal.map": "/Game/AnimationSample/Episodes/02_intro_beta/Intro_Beta_Master_lvl",
-    "unreal.sequence": "/Game/AnimationSample/Episodes/02_intro_beta/Intro_Beta_Edit",
-    "unreal.preset": "/Game/AnimationSample/Presets/MRG_Beta_Edit_HD",
-    "unreal.output_format": "PNG",
-}
-FRAME = 1000
-# Below this the pilot's peak for the PoC is a broken measurement; the
-# upper bound is the measured card's own memory (``peak_upper_bound_mb``).
-MIN_PILOT_PEAK_MB = 6000
 
-# Sequence E2E. The PoC sequence runs at 24/1,
-# frames 0-1928, 23 shot-track shots; the two chosen shots are adjacent.
-# With piece_seconds 5 (T = 120, limit 180) and the default 1 s lead-in
-# (24 frames) the planner gives three pieces: the 212-frame shot splits in
-# two (a boundary inside a shot) and the 134-frame shot is the third (a
-# boundary at a cut). Every piece starts above frame 0, so each has a lead-in.
-SEQUENCE_FRAMES = (0, 1928)
-SEQUENCE_RATE = (24, 1)
-SEQUENCE_SHOT_COUNT = 23
-SEQUENCE_SHOTS = {"02_010_0055_Seq": (518, 730), "02_010_0060_Seq": (730, 864)}  # end exclusive
-PIECE_SECONDS = 5
-LEAD_IN_MS = 1000
-# (start, end inclusive, lead-in) of each piece, in edit order.
-SEQUENCE_PIECES = [(518, 623, 24), (624, 729, 24), (730, 863, 24)]
-# The audio job renders the run from r0 = 518 - 24 (FR-SP-5).
-SEQUENCE_AUDIO = (518, 863, 24)
-# First frames of the chosen shots and of shot 02_010_0052 (448-518), which
-# the first piece's lead-in and the audio lead-in reach into.
-SEQUENCE_PILOT_FRAMES = [448, 518, 730]
-SEQUENCE_SIZE = (640, 360)
+# The project and what is expected of it: values and reasons in ``unreal_e2e_project``.
+PROJECT = unreal_e2e_project.load()
+PROJECT_NAME = PROJECT["name"]
+ARCHIVE_RELPATH = PROJECT["archive"]
+UPROJECT_RELPATH = PROJECT["uproject"]
+OVERLAY_RELPATH = PROJECT["overlay"]  # None: no overlay
+CVAR_OVERRIDES = PROJECT["cvars"]
+RENDER_SETTINGS = PROJECT["render_settings"]
+FRAME = PROJECT["frame"]
+OUTPUT_SIZE = tuple(PROJECT["output_size"])
+MIN_PILOT_PEAK_MB = PROJECT["min_pilot_peak_mb"]
+
+SEQUENCE_FRAMES = tuple(PROJECT["sequence_frames"])
+SEQUENCE_RATE = tuple(PROJECT["sequence_rate"])
+SEQUENCE_SHOT_COUNT = PROJECT["sequence_shot_count"]
+SEQUENCE_SHOTS = {name: tuple(bounds) for name, bounds in PROJECT["sequence_shots"].items()}
+PIECE_SECONDS = PROJECT["piece_seconds"]
+LEAD_IN_MS = PROJECT["lead_in_ms"]
+SEQUENCE_PIECES = [tuple(piece) for piece in PROJECT["sequence_pieces"]]
+SEQUENCE_AUDIO = tuple(PROJECT["sequence_audio"])
+SEQUENCE_PILOT_FRAMES = PROJECT["sequence_pilot_frames"]
+SEQUENCE_SIZE = tuple(PROJECT["sequence_size"])
 SEQUENCE_VIDEO = {"preset": "web_h264"}
-# U-9 on this sequence and preset: the sound leads the picture by 9,418
-# samples at 48 kHz (AC-50 tolerance).
-SOUND_OFFSET_SAMPLES = 9418
+SOUND_OFFSET_SAMPLES = PROJECT["sound_offset_samples"]
 SOUND_OFFSET_TOLERANCE = 32
 # FR-SA-5: the run's .wav is within 256 samples of its frames' length.
 WAV_LENGTH_TOLERANCE = 256
@@ -103,16 +89,22 @@ def peak_upper_bound_mb(gpus, gpu_name, gpu_total_mb):
 
 
 def archive_on_share():
-    """The PoC archive's full path on the share (only ever read)."""
-    return Path(SHARE, *ARCHIVE_RELPATH.split("/"))
+    """The archive's full path on the share (only ever read)."""
+    return unreal_e2e_system.share_file(SHARE, ARCHIVE_RELPATH)
 
 
 def _opted_in():
     return os.environ.get(OPT_IN_ENV, "").strip().lower() in ("1", "true")
 
 
+def _closed_reason():
+    # Imported lazily: only an opted-in node gets this far.
+    from sethlans_worker_agent.unreal_executor import system_gate
+    return system_gate.closed_reason()
+
+
 def _graphics_card_present():
-    # Imported lazily: only an opted-in Windows node gets this far. The
+    # Imported lazily: only an opted-in node gets this far. The
     # worker's own vendor-neutral probe; None means the probe failed.
     from sethlans_worker_agent.cards.os_probe import probe
     cards = probe()
@@ -120,7 +112,7 @@ def _graphics_card_present():
 
 
 def _engine_installed():
-    # Imported lazily: only an opted-in Windows node gets this far.
+    # Imported lazily: only an opted-in node gets this far.
     from sethlans_worker_agent.unreal_executor.detection import detect_engines
     installs = detect_engines(
         engine_paths=os.environ.get("SETHLANS_UNREAL_ENGINE_PATHS", ""),
@@ -132,14 +124,17 @@ def unreal_skip_reason():
     """Why the real Unreal E2E cannot run here, or ``None``."""
     if not _opted_in():
         return f"real Unreal E2E is opt-in: set {OPT_IN_ENV}=1"
-    if platform.system() != "Windows":
-        return "Unreal rendering is Windows-only in phase 1"
+    closed = _closed_reason()
+    if closed:
+        return closed
     if not SHARE:
         return f"no Sethlans share: set {SHARE_ENV} to the share root"
+    if not unreal_e2e_system.is_windows() and not os.environ.get(SHARE_FOLDER_ENV, "").strip():
+        return f"no folder for the Sethlans share: set {SHARE_FOLDER_ENV}"
     if not _graphics_card_present():
         return "no graphics card found"
     if not _engine_installed():
         return f"Unreal Engine {ENGINE_BUILD} is not installed"
     if not archive_on_share().is_file():
-        return f"the PoC archive is not reachable: {archive_on_share()}"
+        return f"the project's archive is not reachable: {archive_on_share()}"
     return None

@@ -154,6 +154,8 @@ def kind_groups(environ=None, probe=pcc._probe):
     cards = probe()
     if cards is None:
         return None, "listing the graphics cards through the operating system failed"
+    if pcc.without_dxgi(cards):
+        return None, pcc.without_dxgi(cards)
     usable = [card for card in cards if isinstance(card.key, str) and card.key.startswith(_KEY_PREFIX)
               and card.dxgi_index is not None]
     wanted = pcc._wanted(environ)

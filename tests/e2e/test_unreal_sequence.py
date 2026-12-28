@@ -228,7 +228,7 @@ class TestUnrealSequence(UnrealChecks):
         """Discovery, plan, pilot, pieces, sound, videos and downloads of one small version."""
         ffmpeg = media.wait_for_ffmpeg(self.session, self.base_url)
         self._set_piece_length()
-        watch = FarmNetworkWatch(self.worker_proc.pid)
+        watch = FarmNetworkWatch(self.worker_proc.pid, self.cache_dir)
         self._discover(watch)
         version = self._submit()
         pieces, audio = self._jobs(version["id"])
