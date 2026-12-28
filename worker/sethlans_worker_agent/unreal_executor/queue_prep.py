@@ -255,12 +255,15 @@ def read_result(path, params) -> PrepResult:
 
 
 def warmup_params(params, prep: PrepResult, result_path: str, step_frames: int, step_seconds: int,
-                  hold_seconds: int, frames: Optional[List[int]] = None) -> Dict[str, Any]:
+                  hold_seconds: int, frames: Optional[List[int]] = None,
+                  max_fps: Optional[int] = None) -> Dict[str, Any]:
     """``frames``: a piece's frames, then the only ones visited (``only_frames``, FR-SW-6, no stride, no other
-    cut); default the pilot's frames or the job's one frame, visited with the stride and every cut start."""
+    cut); default the pilot's frames or the job's one frame, visited with the stride and every cut start.
+    ``max_fps``: the frame rate limit (``warmup_frame_limit``), named only on a system that has one."""
     only = frames is not None
     frames = frames if only else (list(prep.pilot_frames) if params.is_pilot else [params.frame])
     return {'schema': SCHEMA, 'job_id': params.job_id, 'mode': 'warmup', 'map': params.map,
             'sequence': params.sequence, 'frames': list(frames), 'camera_cut_starts': list(prep.camera_cut_starts),
             'step_frames': int(step_frames), 'step_seconds': int(step_seconds), 'hold_seconds': int(hold_seconds),
-            'scalability': prep.scalability, 'result_path': str(result_path), 'only_frames': only}
+            'scalability': prep.scalability, 'result_path': str(result_path), 'only_frames': only,
+            **({} if max_fps is None else {'max_fps': int(max_fps)})}
