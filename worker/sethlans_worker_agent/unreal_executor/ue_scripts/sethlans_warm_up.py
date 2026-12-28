@@ -27,12 +27,13 @@ With ``max_fps`` in the params (#786, Linux: ``warmup_frame_limit``) it first
 limits the editor's frame rate, and logs and reports the limit Unreal itself
 gives at the start and at the end, with the frames per second it drew.
 """
-import json
-import os
 import sys
-import time
+sys.dont_write_bytecode = True  # no cache file in the Unreal install; before every other import (#797)
+import json  # noqa: E402
+import os  # noqa: E402
+import time  # noqa: E402
 
-import unreal
+import unreal  # noqa: E402
 
 P = {}
 T0 = time.time()

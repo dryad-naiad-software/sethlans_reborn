@@ -17,13 +17,14 @@ job: the same over ``range`` with the audio edits instead, FR-SA-2) and ``list_s
 rate, preset facts; no queue asset, nothing saved). Every result has ``playback_range`` and ``frame_rate``. Writes
 ``result_path``; on failure re-raises.
 """
-import importlib.util
-import json
-import os
 import sys
-import time
+sys.dont_write_bytecode = True  # no cache file in the Unreal install; before every other import (#797)
+import importlib.util  # noqa: E402
+import json  # noqa: E402
+import os  # noqa: E402
+import time  # noqa: E402
 
-import unreal
+import unreal  # noqa: E402
 
 T0 = time.time()
 RES = {"ok": False, "warnings": []}
