@@ -161,7 +161,7 @@ def load(path) -> Optional[dict]:
             return None
         with open(path, 'r', encoding='utf-8') as handle:
             data = json.load(handle)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return None
     return data if isinstance(data, dict) else None
 

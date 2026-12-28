@@ -125,7 +125,8 @@ def warm(monkeypatch, tmp_path, max_fps, results):
     def writing(*args, **kwargs):
         body = next(left)
         if body is not None:
-            flow.job.warmup_result.write_text(json.dumps(body), encoding='utf-8')
+            text = body if isinstance(body, str) else json.dumps(body)
+            flow.job.warmup_result.write_text(text, encoding='utf-8')
         return launch(*args, **kwargs)
     runner.launch = writing
     for attempt in range(1, len(results) + 1):
@@ -136,14 +137,35 @@ def warm(monkeypatch, tmp_path, max_fps, results):
 IN_FORCE = {'ok': True, 'max_fps': '30', 'frames_per_second': 29.8}
 
 
-@pytest.mark.parametrize('results, value, warned', [
-    ([IN_FORCE], '30', False), ([{**IN_FORCE, 'max_fps': '0'}], '0', True), ([IN_FORCE, None], 'unknown', True),
-], ids=['in force', 'removed', 'a second warm-up without a result'])
-def test_the_summary_says_whether_the_limit_was_in_force(monkeypatch, tmp_path, results, value, warned):
-    """#786: a missing value is not "in force", and an earlier warm-up's result never speaks for a later one."""
+LIMIT = "The warm-up's limit of 30 frames per second"
+HARMLESS = 'The render itself is not affected.'
+
+
+@pytest.mark.parametrize('results, value, warnings', [
+    ([IN_FORCE], '30', ()),
+    ([{**IN_FORCE, 'max_fps': '0', 'frames_per_second': 118.4}], '0',
+     (f'{LIMIT} was not in force (118.4 drawn). {HARMLESS}',)),
+    ([{**IN_FORCE, 'frames_per_second': 60}], '30', (f'{LIMIT} was not in force (60 drawn). {HARMLESS}',)),
+    ([IN_FORCE, None], 'unknown', (f'{LIMIT} could not be confirmed. {HARMLESS}',)),
+], ids=['in force', 'removed', 'ignored by a project with a fixed frame rate', 'a second warm-up without a result'])
+def test_the_summary_says_whether_the_limit_was_in_force(monkeypatch, tmp_path, results, value, warnings):
+    """#786: only the frames drawn show that Unreal kept the limit, a missing value is not "in force", and an earlier
+    warm-up's result never speaks for a later one."""
     params, summary = warm(monkeypatch, tmp_path, 30, results)
     assert params['max_fps'] == 30 and summary.get('warmup_max_fps') == value
-    assert bool(summary.warnings()) is warned
+    assert summary.warnings() == warnings
+
+
+@pytest.mark.parametrize('body', [
+    {**IN_FORCE, 'max_fps': '\ud800'}, {**IN_FORCE, 'max_fps': '30\nmade up', 'frames_per_second': '30\nmade up'},
+    '[' * 200000,
+], ids=['a lone surrogate', 'a line break', 'deep nesting'])
+def test_what_a_project_writes_into_the_result_never_fails_the_job_or_reaches_the_log(
+        monkeypatch, tmp_path, caplog, body):
+    """#786: the project's own code can write the result file."""
+    _params, summary = warm(monkeypatch, tmp_path, 30, [body])
+    assert summary.get('warmup_max_fps') == 'unknown' and 'made up' not in summary.text() + caplog.text
+    assert summary.warnings() == (f'{LIMIT} could not be confirmed. {HARMLESS}',)
 
 
 def test_without_a_limit_the_parameters_and_the_summary_hold_nothing_new(monkeypatch, tmp_path):
