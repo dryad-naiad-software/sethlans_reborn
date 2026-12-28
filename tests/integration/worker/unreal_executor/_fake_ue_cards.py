@@ -2,7 +2,8 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The graphics card part of the fake engine (``_fake_ue``): which card switches a launch needs and what it logs.
+The part of the fake engine (``_fake_ue``) that differs by system: which card switches a launch needs, what it
+logs about the card, and the line of its clean exit (#778).
 
 With the option ``vulkan`` it is the one of Unreal on Linux: it wants Linux's
 card switches and logs Vulkan's device lines for ``devices`` (``[vendor,
@@ -45,5 +46,7 @@ def card_lines(phase):
     vulkan_lines(OPTS['vulkan']) if 'vulkan' in OPTS else d3d12_lines(phase)
 
 
+CLEAN_EXIT = ('LogCore: FUnixPlatformMisc::RequestExit(bForce=false, ReturnCode=0, CallSite=<NoCallSiteInfo>)'
+              if 'vulkan' in OPTS else 'LogCore: FPlatformMisc::RequestExitWithStatus(0, 0, <NoCallSiteInfo>)')
 CARD_SWITCHES = ['-vulkan', '-sm6', '-UseGlobalVulkanLoader'] if 'vulkan' in OPTS else ['-dx12']
 '''

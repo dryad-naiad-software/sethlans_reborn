@@ -22,7 +22,7 @@ megabyte line costs microseconds, not seconds.
 
 ``scan_log(path, max_bytes=...)`` scans the **whole** log to EOF after exit
 confirmation (S3: ``Compilation cancelled.`` lines can follow
-``RequestExitWithStatus(0, 0``). A log larger than ``max_bytes``
+the ``CLEAN_EXIT`` line). A log larger than ``max_bytes``
 (``LOG_MAX_MB``) is not scanned: the result reports a ``log_flood`` hit, so
 the phase fails as a flood. ``log_flood`` itself is a size rule enforced by
 the runner and has no line pattern.
@@ -40,6 +40,10 @@ SEVERITIES = ('fatal', 'retry', 'warn', 'info')
 LOG_FLOOD = 'log_flood'
 MAX_CAPTURES_PER_RULE = 256
 MAX_RULE_CHARS = 4096
+# The exit Movie Render Queue asks for at its end, not forced and with return code 0 (#778). Each system has its own
+# line: "FPlatformMisc::RequestExitWithStatus(0, 0, ..." (force, code) and, on Linux, the one with the names. A line
+# "RequestExit(0, ..." is no proof: every end of the program writes it there, and its 0 means "not forced".
+CLEAN_EXIT = r'RequestExitWithStatus\(0, 0|FUnixPlatformMisc::RequestExit\(bForce=false, ReturnCode=0,'
 
 
 @dataclass(frozen=True)
@@ -107,7 +111,7 @@ LOG_RULES: Tuple[LogRule, ...] = (
     _rule('mrq_completed', r'(Movie Graph Render|Movie Pipeline) completed\. Duration: \+(?:(\d+)\.)?'
           r'(\d\d):(\d\d):(\d\d\.\d+)', 'info', capture=True, literals=(' completed. Duration: +',)),
     _rule('mrq_executor_finished', r'MoviePipelineLinearExecutorBase finished (\d+) jobs', 'info', capture=True),
-    _rule('exit_status_zero', r'RequestExitWithStatus\(0, 0', 'info'),
+    _rule('exit_status_zero', CLEAN_EXIT, 'info', literals=('RequestExit',)),
     _rule('mrq_cvar_applied', r'LogMovieRenderPipeline: Applying CVar "([^"]{1,256})"', 'info', capture=True,
           literals=('Applying CVar',)),
     _rule('cvar_priority_ignored', r"Setting the console variable '([^']{1,256})' with '\w{1,64}' was ignored "

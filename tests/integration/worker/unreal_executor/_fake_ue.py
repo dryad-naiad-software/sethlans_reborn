@@ -266,7 +266,7 @@ if OPTS.get('loads_in_flight'):
     say('LogWindows: Error: Assertion failed: NumberOfLoadsInFlight == 0 [File:AudioStreamingCache.cpp] [Line: 1]')
     log.close()
     sys.exit(3)
-say('LogCore: FPlatformMisc::RequestExitWithStatus(0, 0, <NoCallSiteInfo>)')
+say(CLEAN_EXIT)
 if OPTS.get('cancel_first_render') and attempt == '1':
     say('LogComputeFramework: Warning: DG_LatticeDeformer: Compilation cancelled.')
 log.close()
