@@ -8,7 +8,8 @@ Handles:
 - Parsing required_blender_versions from heartbeat responses.
 - Comparing required versions against locally installed versions.
 - Downloading missing versions and upgrading patches.
-- Cleaning up versions no longer required by the manager.
+- Cleaning up versions no longer required by the manager, and older patches
+  of a required series once its required patch is installed (#780).
 - Deferring downloads/cleanup when the worker is busy rendering (``version_drain``
   makes room for them when no idle moment comes by itself, #777).
 
@@ -22,7 +23,8 @@ import logging
 import threading
 from typing import Dict, List, Set
 
-from shared.blender_sources import version_key
+from shared.blender_sources import is_version, version_key
+from shared.blender_sources.platforms import series_of
 from sethlans_worker_agent import blender_wait
 from sethlans_worker_agent.tool_manager import tool_manager_instance
 
@@ -101,6 +103,23 @@ def compute_removable_versions(required_versions, installed_versions, active_job
                 removable.append(version)
 
     return removable, deferred
+
+
+def compute_superseded_versions(required_versions):
+    """Installed patches older than the required, installed and usable patch of their series (#780).
+
+    Read from disk, so it also finds what a queued or an earlier upgrade left. A required version is never listed.
+    """
+    wanted = {r.get('version') for r in required_versions}
+    usable = {series_of(version): version for version in wanted
+              if is_version(version) and tool_manager_instance.get_blender_executable_path(version)}
+    superseded = set()
+    for blender in tool_manager_instance.scan_for_local_blenders():
+        version = blender['version']
+        newer = usable.get(series_of(version)) if is_version(version) else None
+        if newer and version not in wanted and version_key(version) < version_key(newer):
+            superseded.add(version)
+    return sorted(superseded, key=version_key)
 
 
 def download_versions(actions):
@@ -250,6 +269,8 @@ def sync_versions(heartbeat_response, is_busy, active_jobs):
         queue_pending_removals(removable + deferred)
     else:
         remove_unrequired_versions(removable)
+        # Only with no job running or claimed, and never queued: a queued one could be required again (#780).
+        remove_unrequired_versions(compute_superseded_versions(required))
         queue_pending_removals(deferred)
         process_pending_removals(active_jobs)  # also the removals deferred earlier
 
