@@ -97,7 +97,7 @@ def read(command: Sequence[str], env: Mapping[str, str], stop_asked: Callable[[]
         if not entries:
             raise _Unreadable("it gave no entry; this account may not be allowed to read it")
     except (_Unreadable, OSError) as exc:
-        logger.info("The system log (%s) could not be read: %s. The time limits of the render stay as they are.",
+        logger.info("The system log (%s) could not be read: %s. It cannot tell whether the graphics card failed.",
                     command[0], exc)
         return None
     return entries

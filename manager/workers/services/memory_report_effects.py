@@ -11,6 +11,10 @@ caller's Worker row and the records locked.
   ``does_not_fit`` on a ``self`` spill (``verdict_source='spill'``) or when
   ``result peak + baseline_used_mb > floor(total x 0.93)``
   (``'job_peak'``), with ``lower_bound_mb = max(result peak, job_peak_mb)``.
+  The same UPDATE asks for the second test with texture streaming on where
+  the rule holds (``streaming_retry.reason_after_report``, #787), so nobody
+  sees a final ``does_not_fit`` in between.  A later ``self`` spill still asks
+  when the report that turned the result could not.
   The update is ``WHERE pk AND current AND verdict='fits'``; for a derived
   record its current ``fits`` covering record becomes ``does_not_fit`` too.
 * :func:`adopt_driver` and :func:`mark_no_spill_check` -- UP-9: a reference-derived record adopts the first
@@ -39,7 +43,7 @@ from ..serializers.memory_report import SPILL_CONTENTION, SPILL_SELF
 from ..models.unreal_measurement import SOURCE_REFERENCE as REFERENCE
 from ..models.unreal_measurement import STALE_NO_SPILL_CHECK as NO_SPILL_CHECK
 from .failure_records import reported_record_pk
-from .streaming_retry import ran_with_streaming
+from .streaming_retry import ran_with_streaming, reason_after_report
 
 logger = logging.getLogger(__name__)
 
@@ -47,13 +51,16 @@ logger = logging.getLogger(__name__)
 SPILL_WARNING = ("A machine ran out of graphics card memory on {job}; "
                  "the rest of this version goes to cards where it fits.")
 CONTENTION_WARNING = ("A machine's graphics card memory was squeezed by another program during "
-                      "{job}; the render finished.")
+                      "{job}.")
 # The same for every machine and shot, so a version has it once (#732).
 STREAMING_NOTE = ("Some shots were rendered with texture streaming on because they did not fit a graphics card "
                   "otherwise. The first frame after a cut can look slightly soft.")
 TWO_SYSTEMS_NOTE = ("The shots of this version were rendered on two systems ({systems}); their pictures can differ "
                     "slightly.")
 _STILL_FITS = Q(current=True, verdict=FITS)
+# An earlier report turned the result and could not ask for the second test with texture streaming on (#787).
+_TURNED_UNASKED = Q(current=True, verdict=DOES_NOT_FIT, verdict_source__in=('spill', 'job_peak'), stale_reason='',
+                    streaming_forced=False)
 
 
 def _result_peak(record):
@@ -69,12 +76,23 @@ def _over_line(peak, record):
     return not fits_result(peak, total, baseline)
 
 
-def _mark_covering(covering, source, bound):
+def _mark_covering(covering, source, bound, data):
     """A derived record's covering record ``covering`` becomes ``does_not_fit`` while current and fits."""
     lower = max(_result_peak(covering), bound)
     changed = UnrealMeasurement.objects.filter(_STILL_FITS, pk=covering.pk).update(
-        verdict=DOES_NOT_FIT, verdict_source=source, lower_bound_mb=lower)
+        verdict=DOES_NOT_FIT, verdict_source=source, lower_bound_mb=lower,
+        stale_reason=reason_after_report(covering, data))
     return changed > 0
+
+
+def _ask_after_all(record, data):
+    """A ``self`` spill of a result an earlier report turned without asking: the second test is asked for now.
+
+    So the order of two reports of one result does not decide it.  A job that was ended in between stays ended.
+    """
+    reason = reason_after_report(record, data)
+    if data['spill_cause'] == SPILL_SELF and reason:
+        UnrealMeasurement.objects.filter(_TURNED_UNASKED, pk=record.pk).update(stale_reason=reason)
 
 
 def _updates(record, data):
@@ -91,7 +109,8 @@ def _updates(record, data):
         source = 'job_peak'
     updates = {} if raised == record.job_peak_max_mb else {'job_peak_max_mb': raised}
     if source is not None:
-        updates.update(verdict=DOES_NOT_FIT, verdict_source=source, lower_bound_mb=max(peak, job_peak or 0))
+        updates.update(verdict=DOES_NOT_FIT, verdict_source=source, lower_bound_mb=max(peak, job_peak or 0),
+                       stale_reason=reason_after_report(record, data))
     return updates, source
 
 
@@ -103,12 +122,19 @@ def feed_back(record, covering, data):
     """
     updates, source = _updates(record, data)
     if not updates or not UnrealMeasurement.objects.filter(_STILL_FITS, pk=record.pk).update(**updates):
+        for row in filter(None, (record, covering)):
+            _ask_after_all(row, data)
         return False, False
     if source is None:
         return False, False
     logger.info("Worker %s, card kind %s: result %s does not fit any more (%s, at least %s MB).",
                 record.worker_hostname, record.card_kind, record.pk, source, updates['lower_bound_mb'])
-    return True, covering is not None and _mark_covering(covering, source, updates['lower_bound_mb'])
+    if covering is None:
+        return True, False
+    marked = _mark_covering(covering, source, updates['lower_bound_mb'], data)
+    if not marked:
+        _ask_after_all(covering, data)
+    return True, marked
 
 
 def adopt_driver(record, driver):

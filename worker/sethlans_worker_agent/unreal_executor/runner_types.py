@@ -114,11 +114,14 @@ class VramTrace:
     job_other_cards_mb: Optional[int] = None  # the largest on any other card, from the first output file on
     job_unknown: bool = False                 # a sample in that window could not be attributed
     job_others_unknown: bool = False          # one in that window has no figure for another card it asked for
-    # Other programs' use of the launch's card: card used minus the members' own MiB on it, the largest per GPU
-    # over the attributed samples of the whole launch (per-machine memory test).
+    last_job: Dict[int, int] = field(default_factory=dict)  # their MiB per GPU in the last attributed sample
+    # Other programs' use of the launch's card: card used minus the members' own MiB on it (``_held``), the largest
+    # per GPU over the attributed samples of the whole launch (per-machine memory test), without those of its end
+    # (``_ended``).
     max_others: Dict[int, int] = field(default_factory=dict)
     # other programs' use at the sample that set ``max_used`` (the smaller on a tie); absent when that sample
-    # could not be split by process. ``pilot_others`` uses it: a card peak already holds this much of theirs.
+    # could not be split by process or is one of the end. ``pilot_others`` uses it: a card peak already holds
+    # this much of theirs.
     others_at_max: Dict[int, int] = field(default_factory=dict)
     # FR-MT-S-2: a render launch's spill.SpillWatch, fed every attributed sample of the launch's card.
     spill: Optional[object] = None
@@ -181,18 +184,43 @@ class VramTrace:
             index = mine.get(key_address(key))
             if index is not None:
                 self.max_job[index] = max(self.max_job.get(index, 0), used)
-                others = max(0, card_used[index] - used)
-                self.max_others[index] = max(self.max_others.get(index, 0), others)
-                if card_used[index] == self.max_used.get(index):  # this sample is (or ties) the card's peak
-                    self.others_at_max[index] = min(self.others_at_max.get(index, others), others)
+                held = self._held(reading, index, used)
+                if not self._ended(reading, index, used):
+                    self._others(index, card_used[index], max(0, card_used[index] - held))
                 if self.spill is not None and len(mine) == 1:
-                    self.spill.observe(_own(reading.per_pid_shared, key, own_pids), used, card_used[index])
+                    self.spill.observe(_own(reading.per_pid_shared, key, own_pids), held, card_used[index])
                 if window:
                     self.job_peak_mb = max(self.job_peak_mb or 0, used)
             elif window:
                 self.job_other_cards_mb = max(self.job_other_cards_mb or 0, used)
         if window:
             self._other_cards(reading)
+
+    def _held(self, reading, index: int, used: int) -> int:
+        """What the members held when the card was read; ``used`` where both are read at once, and for 0 (#791).
+
+        A source that asks per process on its own (``asked``) reads the card first, so memory freed in between is
+        still in the card's figure: the sample before tells what they held, when that is more. Another program is
+        under-read by what they freed since then at most, so it shows once they free nothing between two samples.
+        """
+        last, self.last_job[index] = self.last_job.get(index, 0), used
+        return max(used, last) if used and getattr(reading, 'asked', None) is not None else used
+
+    def _ended(self, reading, index: int, used: int) -> bool:
+        """The members held memory on the card and hold none now, on a source that asks per process on its own (#789).
+
+        Such a source (``asked``) reads the card first: a launch that ends before its processes are read leaves a
+        card that still holds its memory, which would all count as other programs' use. Before the launch holds
+        any memory every sample counts, so a program that fills the card first is still seen.
+        A program that takes the card after Unreal has let go of it is not noticed; its memory then counts as
+        Unreal's.
+        """
+        return getattr(reading, 'asked', None) is not None and not used and self.max_job.get(index, 0) > 0
+
+    def _others(self, index: int, card_used: int, others: int) -> None:
+        self.max_others[index] = max(self.max_others.get(index, 0), others)
+        if card_used == self.max_used.get(index):  # this sample is (or ties) the card's peak
+            self.others_at_max[index] = min(self.others_at_max.get(index, others), others)
 
     def _other_cards(self, reading) -> None:
         """The other cards of an attributed sample in the window: unknown when one that was asked for is missing."""
@@ -238,5 +266,7 @@ class RunOutcome:
     adapter_found: bool = False            # the log describes adapters
     adapter_problem: str = ''              # what the log chose instead of the expected card ('' when it matched)
     ram: Optional[object] = None           # runner_ram.PhaseRam, set after the exit is confirmed (FR-PC-RAM-2)
-    card_report: str = ''                  # the driver's fault when the card stopped answering, e.g. 'Xid 109' (#756)
+    card_report: str = ''                  # the driver's fault when the card stopped answering, e.g. 'Xid 109' (#756, #783)
+    started: float = 0.0                   # by the runner's clock (time.monotonic)
+    pids: FrozenSet[int] = frozenset()     # every process the launch was seen with
     shader_workers: bool = False           # a ShaderCompileWorker was a member: the launch compiled shaders

@@ -96,6 +96,7 @@ class SystemRecord:
     needs_windows_values: bool = False     # Unreal does not read a project's Windows settings here (``project_check``)
 
     # -- while a start runs --
+    warmup_max_fps: Optional[int] = None   # the warm-up's frame rate limit (``warmup_frame_limit``); None: none is set
     kernel_log: Tuple[str, ...] = ()       # the command that prints what the graphics drivers reported (``kernel_log``)
 
     # -- the start-up check --
@@ -247,6 +248,7 @@ LINUX = SystemRecord(
     vulkan_cards=True,
     engine_settings=((LINUX_TARGET_SETTINGS, '+TargetedRHIs', 'SF_VULKAN_SM6'),),
     needs_windows_values=True,
+    warmup_max_fps=30,
     # The newest entries only; what the kernel itself wrote since this start of the computer.
     kernel_log=('journalctl', '-k', '-n', '2000', '-o', 'json', '--no-pager'),
     refuses_root=True,

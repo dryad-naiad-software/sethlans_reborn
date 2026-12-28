@@ -54,7 +54,7 @@ def failing_flow(tmp_path, runs, kind='pilot', choice_key=IDLE_KEY, failure=None
     """A ``UeFlow`` whose render launch failed (``failure``) after ``runs``; the warm-ups ran on ``choice_key``."""
     flow = _flow(Chooser(None), IDLE_KEY, kind=kind, gate_reading=reading(gpus=(BUSY, IDLE)), tmp_path=tmp_path)
     flow.choice = Choice(42, choice_key, 'Radeon Test 24G', 1)
-    flow.prep = lambda: SimpleNamespace(pilot_frames=(0, 50))
+    flow.prep = lambda: SimpleNamespace(pilot_frames=(0, 50), streaming_possible=False)
     flow.runner = SimpleNamespace(runs=runs)
     flow.warmup_logs = [(choice_key, run.log_path) for run in runs if run.phase == 'warmup']
     error = failure or JobFailure("Unreal render failed: the process exited with code 3.")

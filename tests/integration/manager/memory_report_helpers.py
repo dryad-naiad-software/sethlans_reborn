@@ -43,7 +43,7 @@ def spill_text(job_name):
 def contention_text(job_name):
     """FR-MT-S-3's ``contention`` warning, word for word; it names no machine or card (UR-OW-7)."""
     return (f"A machine's graphics card memory was squeezed by another program during "
-            f"{job_name}; the render finished.")
+            f"{job_name}.")
 
 
 def report_body(record, **overrides):

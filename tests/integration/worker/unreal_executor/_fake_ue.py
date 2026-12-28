@@ -34,7 +34,7 @@ overrides the logged adapter id (only in ``chosen_phase`` when given;
 ``-graphicsadapter`` index (as a string) to the ``[name, vendor, device,
 revision]`` (hex strings) of the card logged there (default: one NVIDIA card),
 ``csv_pool`` (a list) writes the render's CSV capture with these streaming pool values and
-``streaming_possible`` is a pilot's answer; a forced prep reports streaming on (#732),
+``streaming_possible`` is the prep's answer (#787); a forced prep reports streaming on instead (#732),
 ``vulkan`` makes its graphics part that of Unreal on Linux (``_fake_ue_cards``),
 ``shots_result`` replaces fields of the ``list_shots`` result (shot discovery,
 sequence rendering FR-SD-4: the prep alone answers with a shot list).
@@ -206,9 +206,11 @@ if '-run=pythonscript' in args:
               'scalability': 4, 'warnings': [], 'game_overrides': OPTS.get('game_overrides', 'implicit'),
               'texture_streaming': OPTS.get('texture_streaming', 'off')}
     if pilot:
-        result.update(pilot_frames=frames, streaming_possible=bool(OPTS.get('streaming_possible')))
+        result.update(pilot_frames=frames)
     if params.get('force_texture_streaming') is True:
         result.update(game_overrides='preset', texture_streaming='fully_load')
+    else:
+        result.update(streaming_possible=bool(OPTS.get('streaming_possible')))
     if params['mode'] in ('prepare_range', 'prepare_audio'):
         result.update(queue_jobs=1, draft_conflicts=OPTS.get('draft_conflicts', []), frame_rate=[30, 1])
     if params['mode'] == 'list_shots':

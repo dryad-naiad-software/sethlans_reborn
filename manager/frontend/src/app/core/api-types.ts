@@ -3512,6 +3512,8 @@ export interface components {
             job_peak_mb: number | null;
             /** @description A render launch of the job started (UP-9); false for a report sent after the warm-up only, which has no spill figure. */
             render_launched: boolean;
+            /** @description A second memory test with texture streaming on could help this render; not known when it is missing. */
+            streaming_possible?: boolean;
         };
         MemoryReportResponse: {
             /**

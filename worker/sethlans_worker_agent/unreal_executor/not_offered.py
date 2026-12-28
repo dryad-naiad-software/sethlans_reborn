@@ -14,12 +14,15 @@ The cards that Vulkan or their last start leave out (``vulkan_state``, Linux) ar
 stopped cards too, read at each report: such a card is offered again as soon as
 a new card map or a right start allows it.
 """
+import logging
 import threading
-from typing import Set, Tuple
+from typing import Optional, Set, Tuple
 
 from sethlans_worker_agent.cards import unreal_cards, vulkan_state
 from sethlans_worker_agent.unreal_executor import refused_projects, system_table
 from shared.unreal.worker_report import MAX_REFUSED_ASSETS
+
+logger = logging.getLogger(__name__)
 
 TOO_MANY_REASON = "This worker refuses too many Unreal projects; restart it to try them again"
 
@@ -37,6 +40,26 @@ def card_stopped_answering(card_key: str, fault: str) -> None:
     """The card is out for Unreal on this worker (claims, worker page) and in the next heartbeat (#756 UL-HANG-2)."""
     vulkan_state.stopped_answering(card_key, fault)
     stop_card(card_key)
+
+
+def card_fault(card_key: str, fault: str, project: str, asset_id: Optional[int], project_id: str = '') -> None:
+    """A start of ``project`` ended by itself because the driver took the card from it (#783): after several in a row
+    the card is stopped, or the project is refused (``vulkan_state.count_fault`` tells which of the two is bad)."""
+    bad = vulkan_state.count_fault(card_key, project_id, project)
+    if bad == vulkan_state.BAD_CARD:
+        card_stopped_answering(card_key, fault)
+        return
+    logger.warning("Graphics card %s stopped answering during an Unreal start (driver report: %s). It stays in use.",
+                   card_key, fault)
+    if bad:
+        refuse_for_card(refused_projects.CARD_FAULT, project, asset_id)
+
+
+def refuse_for_card(reason: str, project: str, asset_id: Optional[int]) -> None:
+    """No more jobs of the project on this worker until it restarts (``CARD_FAULT`` or ``CARD_HANG``)."""
+    refused_projects.refuse(reason, project, asset_id)
+    logger.error("Unreal jobs of project %s are refused on this worker: %s", project,
+                 refused_projects.REASONS[reason])
 
 
 def refused_assets() -> Tuple[int, ...]:

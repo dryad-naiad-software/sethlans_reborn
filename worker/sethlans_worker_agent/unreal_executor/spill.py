@@ -43,8 +43,16 @@ render retry is a second launch): spilled when any launch spilled,
 ``contention`` when any spilled launch's cause was, the largest figures.
 ``summary_values(runs)`` gives the FR-MT-S-2 summary keys.
 
+On Linux a render can also end because the card's own memory ran out, and
+Unreal's log says so (``PhaseRun.memory_ran_out``, ``exit_fault``). When the last
+render launch ended so, that is a ``self`` spill even without shared figures
+(#782); a contention the shared figures did show stays one. It holds as long as
+other programs had at most ``unreal.pilot_others_margin_mb`` (512, as for a memory
+test) more on the card than at the gate. When they had more, or no sample tells
+their use beside the job's, nothing changes.
+
 On Linux nothing tells how much a process spilled on an NVIDIA card
-(UL-MEM-2): ``spilled`` stays ``None``, never False. The card's own use then
+(UL-MEM-2): ``spilled`` otherwise stays ``None``, never False. The card's own use then
 is all there is: over the gate's own line (``vram_gate.usable_mb``), in a
 launch without a single shared figure, it becomes one job warning
 (``card_full_warnings``).
@@ -94,9 +102,13 @@ class SpillWatch:
             self.full_card = (card_used, card_total)
 
     def observe(self, own_shared: Optional[int], own_dedicated: int, card_used: int) -> None:
-        """One attributed sample of the launch's card (``own_shared`` None: no shared figure for it)."""
+        """One attributed sample of the launch's card (``own_shared`` None: no shared figure for it).
+
+        ``own_dedicated``: what the job held when the card was read (``VramTrace._held``).
+        """
         others = max(0, card_used - own_dedicated)
-        self.others_peak_mb = max(self.others_peak_mb or 0, others)
+        if own_dedicated:  # none of its processes listed: not started on the card yet, or ending while its memory is freed
+            self.others_peak_mb = max(self.others_peak_mb or 0, others)
         if own_shared is None:
             self.missing()
             return
@@ -157,11 +169,23 @@ def _largest(values) -> Optional[int]:
     return max(values) if values else None
 
 
+def _filled_the_card(runs) -> bool:
+    """#782: the last render launch ended because the card's own memory ran out, and no other program had filled it."""
+    renders = [run for run in runs if run.phase == 'render']
+    watch = getattr(renders[-1].outcome.vram, 'spill', None) if renders else None
+    if watch is None or not getattr(renders[-1], 'memory_ran_out', False):
+        return False
+    if watch.used_at_gate_mb is None or watch.others_peak_mb is None:
+        return False
+    return watch.others_peak_mb <= watch.used_at_gate_mb + config_unreal.PILOT_OTHERS_MARGIN_MB  # read at call time
+
+
 def outcome(runs) -> Spill:
-    """The spill check over every render launch: spilled if any launch spilled, False if any said no, else None."""
+    """The spill check over every render launch: spilled if any launch spilled or the last one filled the card
+    (``_filled_the_card``), False if any said no, else None."""
     watches = render_watches(runs)
     states = [watch.spilled for watch in watches]
-    spilled = True if True in states else False if False in states else None
+    spilled = True if True in states or _filled_the_card(runs) else False if False in states else None
     cause = None
     if spilled:
         cause = CONTENTION if any(watch.cause == CONTENTION for watch in watches) else SELF

@@ -4,7 +4,7 @@
 """
 The second memory test with texture streaming on (#732).
 
-When a card's memory test does not fit, the same (worker, card kind) pair is
+When a card's memory test, or a render after it, does not fit, the same (worker, card kind) pair is
 tested once more with texture streaming on, which needs less card memory.
 What fits without it stays as it is.
 
@@ -12,6 +12,9 @@ What fits without it stays as it is.
   ``stale_reason`` to ``try_streaming`` when the rule holds; the pair is then
   ``retest_due`` and the usual re-test path makes the pilot.  Only the result
   of a test without streaming can set it, so there is one second test at most.
+* :func:`reason_after_report` -- the same for a render that needs more than
+  its memory test found (#787): its accepted memory report turns the result
+  into ``does_not_fit``, and the reason goes into that same write.
 * :func:`next_test_streams` -- the one question the plan, the coverage and
   ``machine_pilots.create_pilot`` ask.  Any other reason for a re-test (a
   driver change above all) starts again without streaming.
@@ -56,6 +59,19 @@ def reason_after_result(record, data):
         return record.stale_reason
     rendered = data['peak_source'] == 'csv' or data['peak_phase'] == 'render'
     if data['verdict'] == DOES_NOT_FIT and data['streaming_possible'] and rendered:
+        return STALE_TRY_STREAMING
+    return ''
+
+
+def reason_after_report(record, data):
+    """The ``stale_reason`` of the locked, current ``record`` that the memory report ``data`` turns into ``does_not_fit``.
+
+    ``streaming_possible`` is yes only for a figure of the render, as the worker knows it; it is missing when the
+    worker does not know.  What another program did in the same render does not matter: alone it never turns a result.
+    """
+    if record.stale_reason or record.streaming_forced:
+        return record.stale_reason
+    if data.get('streaming_possible') is True:
         return STALE_TRY_STREAMING
     return ''
 

@@ -22,6 +22,10 @@ params file named by ``SETHLANS_UE_JOB_PARAMS`` (mode ``warmup``).
 4. holds ``hold_seconds``, logs ``[Warm] done, quitting`` (the success
    marker), writes ``result_path`` and quits the editor (``quit_editor`` in a
    ``finally``).
+
+With ``max_fps`` in the params (#786, Linux: ``warmup_frame_limit``) it first
+limits the editor's frame rate, and logs and reports the limit Unreal itself
+gives at the start and at the end, with the frames per second it drew.
 """
 import json
 import os
@@ -35,7 +39,8 @@ T0 = time.time()
 SG_GROUPS = ("ViewDistanceQuality", "AntiAliasingQuality", "ShadowQuality", "GlobalIlluminationQuality",
              "ReflectionQuality", "PostProcessQuality", "TextureQuality", "EffectsQuality", "FoliageQuality",
              "ShadingQuality", "LandscapeQuality")
-state = {"i": 0, "last": 0.0, "hold_from": None, "done": False, "handle": None, "visits": [], "deformers": 0}
+state = {"i": 0, "last": 0.0, "hold_from": None, "done": False, "handle": None, "visits": [], "deformers": 0,
+         "ticks": 0, "first_tick": 0.0, "limit": {}}
 keep = []
 
 
@@ -53,6 +58,25 @@ def set_scalability(level):
     for group in SG_GROUPS:
         command(f"sg.{group} {level}")
     warm_log(f"scalability {level}")
+
+
+def max_fps():
+    """The frame rate limit Unreal has now, as Unreal gives it ('30'; '0' is no limit)."""
+    return unreal.SystemLibrary.get_console_variable_string_value("t.MaxFPS")
+
+
+def limit_frame_rate():
+    if "max_fps" in P:
+        command(f"t.MaxFPS {int(P['max_fps'])}")
+        warm_log(f"frame limit at the start: t.MaxFPS {max_fps()}")
+
+
+def report_frame_rate():
+    if "max_fps" in P:
+        seconds = time.time() - state["first_tick"]
+        rate = round(state["ticks"] / seconds, 1) if seconds > 0 else 0.0
+        state["limit"] = {"max_fps": max_fps(), "frames_per_second": rate}
+        warm_log(f"frame limit at the end: t.MaxFPS {state['limit']['max_fps']}, {rate} frames per second")
 
 
 def load_deformers():
@@ -89,7 +113,8 @@ def write_result(ok, error=""):
     try:
         with open(P["result_path"], "w", encoding="utf-8") as handle:
             json.dump({"ok": ok, "error": error[:2048], "visits": len(state["visits"]), "deformers": state["deformers"],
-                       "script_s": round(time.time() - T0, 1), "python": sys.version.split()[0]}, handle)
+                       "script_s": round(time.time() - T0, 1), "python": sys.version.split()[0], **state["limit"]},
+                      handle)
     except Exception as exc:
         unreal.log_warning(f"[Warm] result write failed: {exc}")
 
@@ -115,6 +140,8 @@ def tick(_delta):
         return
     try:
         now = time.time()
+        state["first_tick"] = state["first_tick"] or now
+        state["ticks"] += 1
         if state["hold_from"] is None:
             if now - state["last"] < float(P.get("step_seconds", 4)):
                 return
@@ -127,6 +154,7 @@ def tick(_delta):
                 state["hold_from"] = now
                 warm_log("stepped through, holding")
         elif now - state["hold_from"] > float(P.get("hold_seconds", 240)):
+            report_frame_rate()
             finish(True)
     except Exception as exc:
         finish(False, str(exc))
@@ -137,6 +165,7 @@ def main():
     try:
         with open(os.environ["SETHLANS_UE_JOB_PARAMS"], encoding="utf-8") as handle:
             P = json.load(handle)
+        limit_frame_rate()
         set_scalability(P.get("scalability", 4))
         state["deformers"] = load_deformers()
         unreal.get_editor_subsystem(unreal.LevelEditorSubsystem).load_level(P["map"])

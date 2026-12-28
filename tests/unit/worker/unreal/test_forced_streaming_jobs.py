@@ -163,9 +163,17 @@ class TestStreamingPossible:
     def test_a_project_that_switches_it_off(self, tmp_path, name, value, possible):
         assert self._read(tmp_path, self._pilot(**{name: value}), streaming_possible=True) is possible
 
-    def test_never_from_a_second_test_or_another_job(self, tmp_path):
+    def test_never_from_a_second_test_and_also_from_a_render(self, tmp_path):
         assert self._read(tmp_path, validate_job_data(pilot()), streaming_possible=True) is False
-        assert self._read(tmp_path, params(), streaming_possible=True) is False
+        assert self._read(tmp_path, params(), streaming_possible=True) is True  # #787: it can need more than its test
+
+    @pytest.mark.parametrize('result, possible', [
+        ({}, None), ({'streaming_possible': None}, None), ({'streaming_possible': 1}, None),
+        ({'streaming_possible': False}, False)])
+    def test_a_render_without_a_plain_answer_is_not_known(self, tmp_path, result, possible):
+        """#787: a memory test's is a no, as its result must have one."""
+        assert self._read(tmp_path, params(), **result) is possible
+        assert self._read(tmp_path, self._pilot(), **result) is False
 
     @pytest.mark.parametrize('value', ['0', '0.0', 'False'])
     def test_every_way_to_write_0(self, value):

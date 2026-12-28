@@ -101,13 +101,13 @@ def _job_run(job, gate, samples, log_path, **flags):
     run = PhaseRun(phase='render', attempt=1, outcome=outcome, log_path=log_path)
     return SimpleNamespace(
         reservation=SimpleNamespace(gate=gate, card_key=CARD_KEY), runner=SimpleNamespace(runs=[run], launched=[run.phase]),
-        flow=SimpleNamespace(choice=None, warmup_logs=(), summary=Summary()), summary=Summary(),
+        flow=SimpleNamespace(choice=None, warmup_logs=(), summary=Summary(), streaming_possible=True), summary=Summary(),
         params=SimpleNamespace(job_id=job.pk))
 
 
 def _worker_body(job_run):
     body = json.loads(json.dumps(memory_report.body(job_run)))
-    assert set(body) == set(BODY_KEYS)
+    assert set(body) == {*BODY_KEYS, 'streaming_possible'}
     return body
 
 
@@ -120,7 +120,8 @@ class TestWorkerBodyAgainstEndpoint:
         body = _worker_body(run)
         assert body == {'measurement_id': record.pk, 'card_kind': KIND, 'card_key': CARD_KEY,
                         'driver_version': NEW_DRIVER, 'spilled': False, 'spill_cause': None,
-                        'shared_peak_mb': 120, 'job_peak_mb': 7100, 'render_launched': True}
+                        'shared_peak_mb': 120, 'job_peak_mb': 7100, 'render_launched': True,
+                        'streaming_possible': True}
         accepted(client, job, body, result='fits')
         assert state(record)[:4] == ('fits', 'pilot', '', 7100)
         assert run.summary.get('driver_changed') == '0'
@@ -131,8 +132,8 @@ class TestWorkerBodyAgainstEndpoint:
         run = _job_run(job, _gate(client, job), [(7000, 100), (7200, 1900), (7300, 2100)], NV_LOG)
         body = _worker_body(run)
         assert (body['spilled'], body['spill_cause'], body['shared_peak_mb']) == (True, 'self', 2100)
-        accepted(client, job, body, result='does_not_fit')
-        assert state(record)[:2] == ('does_not_fit', 'spill')
+        accepted(client, job, body, result='retest_due')  # #787: a second test with texture streaming follows
+        assert state(record)[:3] == ('does_not_fit', 'spill', 'try_streaming')
         assert warnings_of(submission) == [spill_text(job.name)]
 
     def test_unknown_driver_and_no_counters_send_nulls(self, piece):
@@ -143,7 +144,8 @@ class TestWorkerBodyAgainstEndpoint:
         body = _worker_body(run)
         assert body == {'measurement_id': record.pk, 'card_kind': KIND, 'card_key': CARD_KEY,
                         'driver_version': None, 'spilled': None, 'spill_cause': None,
-                        'shared_peak_mb': None, 'job_peak_mb': None, 'render_launched': True}
+                        'shared_peak_mb': None, 'job_peak_mb': None, 'render_launched': True,
+                        'streaming_possible': False}
         accepted(client, job, body, result='fits')
         assert state(record) == before
         assert warnings_of(submission) == []

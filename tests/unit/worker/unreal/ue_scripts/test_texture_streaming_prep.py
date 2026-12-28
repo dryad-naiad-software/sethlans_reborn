@@ -12,6 +12,7 @@ artist's preset is never touched.
 import copy
 import json
 import runpy
+import shutil
 import sys
 
 import pytest
@@ -163,7 +164,7 @@ class TestRefused:
 
 
 class TestPossible:
-    """#732: an ordinary pilot says whether a second test with streaming on could change anything."""
+    """#732, #787: a job without it says whether a second test with streaming on could change anything."""
 
     def _possible(self, tmp_path, monkeypatch, preset, p=None):
         result, error, world = run(tmp_path, monkeypatch, preset, p or pilot(), forced=False)
@@ -190,5 +191,37 @@ class TestPossible:
     def test_a_graph_never(self, tmp_path, monkeypatch):
         assert self._possible(tmp_path, monkeypatch, ue.graph(overrides=[ue.overrides_node(streaming=True)])) is False
 
-    def test_a_job_that_is_no_pilot_does_not_answer(self, tmp_path, monkeypatch):
-        assert self._possible(tmp_path, monkeypatch, legacy(overrides()), piece_params()) is None
+    @pytest.mark.parametrize('p', [lambda: params(frame=10), piece_params, audio_params], ids=['frame', 'piece', 'sound'])
+    def test_every_render_answers_too(self, tmp_path, monkeypatch, p):
+        """#787: a render can need more memory than its test found, so its report carries the answer as well."""
+        assert self._possible(tmp_path, monkeypatch, legacy(overrides()), p()) is True
+
+    @pytest.mark.parametrize('p', [lambda: params(frame=10), piece_params, audio_params], ids=['frame', 'piece', 'sound'])
+    @pytest.mark.parametrize('fault', ['no module', 'no name', 'error'])
+    def test_a_question_that_fails_never_fails_a_render(self, tmp_path, monkeypatch, p, fault):
+        """#787: the answer is then not known; one line in the log says why, without a path."""
+        result, error, world = self._broken(tmp_path, monkeypatch, p(), fault)
+        assert error is None and result['ok'] is True and result['queue_asset'], result
+        assert 'streaming_possible' not in result and result['warnings'] == []
+        [line] = [line for line in world['logs'] if 'texture streaming' in line]
+        assert line.startswith('[SethlansPrep] ') and str(tmp_path) not in line
+
+    @pytest.mark.parametrize('fault', ['no module', 'no name', 'error'])
+    def test_it_still_fails_a_memory_test(self, tmp_path, monkeypatch, fault):
+        result, error, _world = self._broken(tmp_path, monkeypatch, pilot(), fault)
+        assert error is not None and result['ok'] is False
+
+    @staticmethod
+    def _broken(tmp_path, monkeypatch, p, fault):
+        scripts = tmp_path / 'scripts'
+        shutil.copytree(job_dir.SCRIPTS_SOURCE, scripts, ignore=shutil.ignore_patterns('__pycache__'))
+        script = scripts / job_dir.STREAMING_SCRIPT
+        if fault == 'no module':
+            script.unlink()
+        elif fault == 'no name':
+            script.write_text(script.read_text(encoding='utf-8').replace(
+                'unreal.MoviePipelineGameOverrideSetting', 'unreal.NoSuchName'), encoding='utf-8')
+        else:
+            script.write_text(script.read_text(encoding='utf-8') + (
+                '\n\ndef possible(*_args):\n    raise RuntimeError(__file__)\n'), encoding='utf-8')
+        return run(tmp_path, monkeypatch, legacy(overrides()), p, forced=False, scripts_dir=str(scripts))

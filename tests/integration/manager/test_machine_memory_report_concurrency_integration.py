@@ -16,6 +16,9 @@ error, in either order with the same end state: the pilot is DONE with
 the new driver, the render's result is ``driver_changed`` and its report
 answered ``retest_due``.
 
+Two memory reports of one result at once ask for one second test with
+texture streaming on (#787).
+
 The repository has no PostgreSQL test database: on SQLite the two
 transactions serialize from their first write, so a row-lock deadlock
 cannot happen here; the lock order itself is checked statement by
@@ -34,7 +37,7 @@ from workers.models import Job, ManagerSettings, UnrealMeasurement
 from .claim_client import CLAIM_META
 from .machine_test_helpers import render_job
 from .machine_verdict_helpers import NEW_DRIVER
-from .memory_report_helpers import keyed_record, post_report, report_body, stored_report
+from .memory_report_helpers import keyed_record, post_report, report_body, self_spill, stored_report
 from .sqlite_file_db import file_backed_sqlite
 from .unreal_helpers import SHARE, set_share, unreal_asset
 from .unreal_pilot_helpers import OTHER_SEQUENCE, created_job, pilot_body, pilots, post_result, ready_worker, settings
@@ -105,3 +108,21 @@ def test_pilot_result_and_memory_report_of_one_pair_at_once(admin_client, worker
     staled = UnrealMeasurement.objects.get(pk=record.pk)
     assert (staled.stale_reason, staled.job_peak_max_mb, staled.verdict) == ('driver_changed', None, 'fits')
     assert stored_report(job)['result'] == 'retest_due'
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize('round_', range(ROUNDS))
+def test_two_reports_of_one_result_at_once_ask_once(worker_with_token, file_database, round_):
+    """#787: the first one corrects the result and asks; the second finds it corrected. The waiting job goes on waiting."""
+    worker = ready_worker(worker_with_token[0])
+    asset = unreal_asset(name=f'MtSpillRace{round_}')
+    jobs = [render_job(asset, name=f'RaceSpill{n}') for n in range(3)]
+    record = keyed_record(asset, jobs[0].unreal_target_sha256, worker)
+    Job.objects.filter(pk__in=[job.pk for job in jobs[:2]]).update(
+        status='RENDERING', assigned_worker=worker, claim_generation=1)
+    token = Token.objects.get(user=worker.user).key
+    answers = _run_together(*(_as(token, post_report, job, self_spill(record, streaming_possible=True)) for job in jobs[:2]))
+    assert answers == [(200, {'result': 'retest_due'})] * 2
+    record.refresh_from_db()
+    assert (record.verdict, record.verdict_source, record.stale_reason) == ('does_not_fit', 'spill', 'try_streaming')
+    assert Job.objects.get(pk=jobs[2].pk).status == 'QUEUED'

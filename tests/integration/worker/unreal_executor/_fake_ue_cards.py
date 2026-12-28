@@ -8,7 +8,9 @@ logs about the card, and the line of its clean exit (#778).
 With the option ``vulkan`` it is the one of Unreal on Linux: it wants Linux's
 card switches and logs Vulkan's device lines for ``devices`` (``[vendor,
 device, driver]`` numbers) at the index it got, or at ``says``; ``silent``
-logs none, and ``picture`` is a list of further lines. Without it, ``-dx12`` and the D3D12 lines (options in ``_fake_ue``).
+logs none, and ``picture`` is a list of further lines. ``card_full``
+(``{phase: lines}``) ends that phase with these raw lines after the card's own (#782).
+Without ``vulkan``, ``-dx12`` and the D3D12 lines (options in ``_fake_ue``).
 """
 
 CARD_PART = r'''
@@ -44,6 +46,10 @@ def vulkan_lines(options):
 
 def card_lines(phase):
     vulkan_lines(OPTS['vulkan']) if 'vulkan' in OPTS else d3d12_lines(phase)
+    if phase in OPTS.get('card_full', {}):
+        log.write('\n'.join(OPTS['card_full'][phase]) + '\n')
+        log.close()
+        sys.exit(1)
 
 
 CLEAN_EXIT = ('LogCore: FUnixPlatformMisc::RequestExit(bForce=false, ReturnCode=0, CallSite=<NoCallSiteInfo>)'

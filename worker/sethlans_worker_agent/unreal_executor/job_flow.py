@@ -53,7 +53,8 @@ from typing import List, Optional
 
 from sethlans_worker_agent.unreal_executor import (  # output, pilot, pilot_csv: tests patch them through here
     adapter_choice, card_watch, cvars, job_dir, log_summary, log_validation, missing_plugin, output, pilot, pilot_csv,
-    picture_check, pilot_flow, queue_prep, render_check, texture_streaming, vulkan_launch, warmup)
+    picture_check, pilot_flow, queue_prep, render_check, texture_streaming, vulkan_launch, warmup,
+    warmup_frame_limit)
 from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure, LocalConflict
 from sethlans_worker_agent.unreal_executor.pilot_flow import NO_ADAPTER_LINE_MESSAGE, require_adapter_lines
 from sethlans_worker_agent.unreal_executor.runner_types import RENDER_SUCCESS, WARMUP_SUCCESS
@@ -97,6 +98,7 @@ class FlowResult:
 
 class UeFlow:
     _render_extra: dict = {}      # extra build_render keywords (an audio job: the audio flags)
+    streaming_possible: Optional[bool] = None  # the prep's answer, for the memory report; None not known (#787)
     values = None                 # windows_values.check.ProjectValues, set by job_run (#755); None on Windows
     result_peak_mb: Optional[int] = None  # the gate's machine result peak (set by job_run; FR-MT-G-4)
 
@@ -181,8 +183,10 @@ class UeFlow:
     def warm_up(self, prep, attempt: int):
         params, job, cfg = self.params, self.job, self.config
         data = queue_prep.warmup_params(params, prep, job.warmup_result, cfg.step_frames, cfg.step_seconds,
-                                        cfg.hold_seconds, frames=self._warm_frames(prep))
+                                        cfg.hold_seconds, frames=self._warm_frames(prep),
+                                        max_fps=warmup_frame_limit.limit())
         queue_prep.write_json(job.warmup_params, data)
+        warmup_frame_limit.forget(data, job.warmup_result)
         launch = self.builders.build_warmup(self._adapter_ctx(), self.uproject, job.script(job_dir.WARMUP_SCRIPT),
                                             job.log('warmup', attempt), job.warmup_params, params.merged)
         self.warmup_logs.append((self.choice.key, job.log('warmup', attempt)))
@@ -192,6 +196,7 @@ class UeFlow:
         self._note_quit(run, 'warmup')
         with picture_check.explains_failure(self.values, run):
             render_check.check_warmup(run.outcome)
+        warmup_frame_limit.note(data, job.warmup_result, self.summary)
         card_watch.accept(run, self.choice, self.runner)
         picture_check.accept(self.values, run, self.summary, params.is_audio)
         warmup.record_success(self.marker, params.map, params.sequence, self.cvars_sha)
@@ -256,6 +261,7 @@ class UeFlow:
 
     def run(self) -> FlowResult:
         prep = self.prep()
+        self.streaming_possible = False if self.force_streaming else prep.streaming_possible
         try:
             warmed = self._warm_if_needed(prep)
             run, check, before = self._render_with_retry(prep)

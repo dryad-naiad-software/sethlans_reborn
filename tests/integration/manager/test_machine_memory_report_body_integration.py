@@ -5,7 +5,7 @@
 Integration tests: the strict ``memory-report/`` body, its access and its
 schema (Unreal per-machine memory test FR-MT-S-3, FR-MT-U-3).
 
-Covers: all eight keys are required (``null`` where allowed), an unknown
+Covers: every key but the newest is required (``null`` where allowed), an unknown
 key is refused; ``spill_cause`` is set exactly when ``spilled`` is true;
 the ``card_key`` form, the ``card_kind`` form, the ``driver_version``
 pattern (UE's literal ``Unknown`` counts as null) and every number's
@@ -205,9 +205,10 @@ class TestSchema:
         cause = json.dumps(schemas['MemoryReportRequest']['properties']['spill_cause'])
         assert '#/components/schemas/SpillCauseEnum' in cause
 
-    def test_every_key_is_required(self):
+    def test_every_key_but_the_one_older_workers_lack_is_required(self):
         request = self._schema()['components']['schemas']['MemoryReportRequest']
         assert set(request['required']) == set(BODY_KEYS)
+        assert set(request['properties']) == {*BODY_KEYS, 'streaming_possible'}  # #787
 
     def test_the_path_is_a_worker_post(self):
         paths = self._schema()['paths']
