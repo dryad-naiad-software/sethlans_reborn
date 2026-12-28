@@ -116,7 +116,7 @@ def _claims_must_wait(agent, is_busy):
     if job_processor.capacity_is_full():
         logger.debug("Worker at capacity. Skipping poll.")
         return True
-    if is_busy and version_drain.holds_claims():  # last: only a worker that would claim now makes room (#777)
+    if is_busy and version_drain.holds_claims(agent._shutdown_event):  # last: only who would claim now (#777)
         logger.debug("Making room for a Blender install. Skipping poll.")
         return True
     return False
@@ -140,7 +140,8 @@ def _run_loop_iteration(worker_id):
 
     Sends the heartbeat, processes pending downloads, runs the drift
     check, then either polls for and dispatches a job or skips
-    polling (paused / auth fail / no Blender ready and no Unreal / capacity full).
+    polling (paused / auth fail / no Blender ready and no Unreal / capacity full / making room
+    for an install).
     """
     # Resolve shared state through the agent module so test patches
     # targeting ``sethlans_worker_agent.agent.*`` are honoured.
@@ -159,7 +160,7 @@ def _run_loop_iteration(worker_id):
         system_monitor.send_heartbeat(is_busy=is_busy, active_jobs=active_jobs, hold=hold_now)
         poll_wake.note_heartbeat()
 
-    if not is_busy:
+    if not is_busy and not agent._shutdown_event.is_set():
         version_sync.process_pending_downloads()
         version_sync.process_pending_removals(active_jobs)
 

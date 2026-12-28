@@ -207,11 +207,12 @@ def skip_reason(version: str) -> Optional[str]:
     return None
 
 
-def install_is_due(version: str) -> bool:
+def install_is_due(version: str) -> Optional[bool]:
     """True when an install tried now would not end in a wait for the manager (#777); installs nothing.
 
     Asks the manager when its next ask has come, and records a wait when it is still fetching the build or
-    gives no usable answer. After 30 min of waiting the install goes online, so it is due without an ask.
+    gives no usable answer (then None, not False). After 30 min of waiting the install goes online, so it is
+    due without an ask.
     """
     platform_id = current_platform_id()
     if platform_id is None or not is_version(version) or skip_reason(version) is not None:
@@ -222,7 +223,7 @@ def install_is_due(version: str) -> bool:
     if state is not None and state not in WAIT_STATES:
         return True
     record_wait(version, state, retry_after)
-    return False
+    return None if state is None else False
 
 
 def _install(version: str):

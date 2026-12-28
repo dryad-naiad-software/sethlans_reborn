@@ -7,13 +7,14 @@ Passes of ``agent_loop._run_loop_iteration`` with the real version sync, install
 gate, capacity and card-check timing, and Unreal jobs on two cards. Faked: the manager's answers about a build,
 the install itself, the card check's work, the job poll (``_Worker.claim``) and the clock. No network, no sleep.
 """
+import threading
 import time
 
 import pytest
 
 from sethlans_worker_agent import (
-    agent_loop, blender_from_manager, blender_install, blender_wait, job_processor, poll_wake, system_monitor,
-    version_sync,
+    agent, agent_loop, blender_from_manager, blender_install, blender_wait, job_processor, poll_wake, system_monitor,
+    version_drain, version_sync,
 )
 from sethlans_worker_agent.blender_from_manager import ManagerAnswer, ManagerResult
 from sethlans_worker_agent.capacity import card_check
@@ -86,6 +87,7 @@ def start(mocker, monkeypatch):
         worker = _Worker(cards)
         worker.disk.extend(disk)
         monkeypatch.setattr(blender_wait, '_clock', lambda: worker.now)
+        monkeypatch.setattr(version_drain, '_clock', lambda: worker.now)
         monkeypatch.setattr(system_monitor, 'send_heartbeat', worker.heartbeat)
         monkeypatch.setattr(tool_manager_instance, 'scan_for_local_blenders',
                             lambda: [{'version': v} for v in worker.disk])
@@ -144,6 +146,63 @@ def test_a_version_that_cannot_be_installed_holds_jobs_back_only_once(start):
     worker.end(4)
     worker.end(5)
     assert worker.run()[0] == 'install'
+
+
+def test_an_install_from_the_queue_also_comes_before_the_card_check(start, monkeypatch):
+    """#777: a job that ends soon after a heartbeat wakes the loop: no new heartbeat, the queued install runs first."""
+    worker = start()
+    worker.end(1)
+    assert worker.run() == []
+    worker.end(2)
+    monkeypatch.setattr(poll_wake, 'last_wait_timed_out', lambda: False)
+    monkeypatch.setattr(poll_wake, 'heartbeat_due', lambda _interval: False)
+    assert worker.run(passes=2) == ['install', 'card check', 'claim 3', 'claim 4']
+
+
+def test_a_render_that_does_not_end_holds_the_other_card_back_for_an_hour_at_most(start, caplog):
+    """#777: after an hour the free card is used again, for good; the version is still installed in a gap."""
+    worker = start()
+    worker.end(1)
+    assert worker.run() == []
+    began = worker.now - 5
+    worker.now = began + version_drain.MAX_DRAIN_SECONDS - 5
+    assert worker.run() == []
+    assert worker.run() == ['claim 3']
+    worker.end(3)
+    assert worker.run() == ['claim 4']  # no second drain
+    assert len([r for r in caplog.records if 'within an hour' in r.getMessage()]) == 1
+
+    worker.end(2)
+    worker.end(4)
+    assert worker.run() == ['install', 'card check', 'claim 5']
+
+
+@pytest.mark.parametrize('stopping, asked', [(False, ['4.5.8']), (True, [])], ids=['no-answer', 'shutdown'])
+def test_a_manager_that_does_not_answer_is_asked_once_per_pass(start, monkeypatch, stopping, asked):
+    """#777: an ask can take 20 s, so the second missing version is not asked about after a failed one, and none
+    once the worker shuts down."""
+    start()
+    version_sync.queue_pending_downloads([{'version': VERSION}, {'version': OTHER}])
+    calls = []
+    monkeypatch.setattr(blender_from_manager, 'ask_state', lambda version, _platform: calls.append(version) or (None, None))
+    stop = threading.Event()
+    if stopping:
+        stop.set()
+
+    assert version_drain.holds_claims(stop) is False
+    assert calls == asked
+
+
+def test_no_queued_install_starts_once_the_worker_shuts_down(start, monkeypatch):
+    """#777: the shutdown arrives during the heartbeat of the idle pass: the queued install is left alone."""
+    worker = start()
+    worker.end(1)
+    worker.end(2)
+    stop = threading.Event()
+    monkeypatch.setattr(agent, '_shutdown_event', stop)
+    monkeypatch.setattr(system_monitor, 'send_heartbeat', lambda **_kwargs: stop.set())
+    assert worker.run() == []
+    assert version_sync.pending_versions() == [VERSION]
 
 
 def test_a_build_the_manager_still_fetches_holds_nothing_back_until_it_is_ready(start):

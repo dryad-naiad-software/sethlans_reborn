@@ -795,7 +795,7 @@ The manager downloads each Blender build its workers need once and serves it to 
 
 A worker asks the manager first and checks the build's SHA-256. While the manager is still fetching a build, the worker asks again after 5, 10, 20, 40, then 60 seconds, or after the wait the manager names (2-60 seconds) when it gives one, for up to 30 minutes. It downloads from the Blender sources itself when the manager does not have the build, cannot get it, does not answer, or after those 30 minutes.
 
-A worker installs Blender only while it renders nothing. When a required version can be installed but jobs keep overlapping, for example on a computer with two graphics cards, the worker takes no new jobs until the running ones have ended, installs it, and goes on. It does this once per version: if that install fails, it tries again only when no job runs.
+A worker installs Blender only while it renders nothing. When a required version can be installed but jobs keep overlapping, for example on a computer with two graphics cards, the worker takes no new jobs until the running ones have ended, installs it, and goes on. It does this once per version: if the running jobs take longer than an hour or the install fails, it takes jobs again and tries the install only when no job runs.
 
 ---
 

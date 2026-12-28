@@ -206,7 +206,7 @@ class TestInstallIsDue:
         ask.return_value = (state, None)
         for at, asks in ((0, 1), (4.9, 1), (5, 2), (14.9, 2), (15, 3)):
             clock.t = start + at
-            assert blender_wait.install_is_due(VERSION) is False
+            assert not blender_wait.install_is_due(VERSION)
             assert ask.call_count == asks
         clock.t = start + blender_wait.MAX_WAIT_SECONDS
         assert blender_wait.install_is_due(VERSION) is True
