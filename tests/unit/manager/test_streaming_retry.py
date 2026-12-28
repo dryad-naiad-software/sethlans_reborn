@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Unit tests: ``services/streaming_retry`` and the two body keys of a pilot
-result behind the second memory test with texture streaming on (#732).
+result behind the second memory test with texture streaming on (#732), and
+the same rule for a render's memory report (#787).
 
 Each condition of the rule alone refuses the second test; the reserve is
 named only when it is the only reason a second test does not fit.
@@ -39,6 +40,21 @@ SECOND = {'streaming_forced': True, 'texture_streaming': 'fully_load', 'verdict'
 def test_when_a_result_asks_for_a_second_test(record, data, reason):
     locked = SimpleNamespace(**{**RECORD, **record})
     assert streaming_retry.reason_after_result(locked, {**DATA, **data}) == reason
+
+
+@pytest.mark.parametrize('record, data, reason', [
+    ({}, {}, 'try_streaming'),
+    ({}, {'spill_cause': 'contention'}, 'try_streaming'),  # with its own peak over the line, or nothing is written
+    ({}, {'streaming_possible': False}, ''),
+    ({}, {'streaming_possible': None}, ''),  # not in the report of an older worker
+    ({'streaming_forced': True}, {}, ''),
+    ({'stale_reason': 'driver_changed'}, {}, 'driver_changed'),
+], ids=['self', 'another-program', 'not-possible', 'not-known', 'second-test', 'driver-changed'])
+@pytest.mark.parametrize('cause', ['self', None], ids=['spill', 'job-peak'])
+def test_when_a_render_asks_for_a_second_test(cause, record, data, reason):
+    sent = {key: value for key, value in {'spill_cause': cause, 'streaming_possible': True, **data}.items()
+            if key == 'spill_cause' or value is not None}
+    assert streaming_retry.reason_after_report(SimpleNamespace(**{**RECORD, **record}), sent) == reason
 
 
 @pytest.mark.parametrize('record, expected', [

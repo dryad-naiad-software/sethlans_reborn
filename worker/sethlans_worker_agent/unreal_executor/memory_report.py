@@ -24,7 +24,16 @@ the driver comes from the warm-up log). The body
      "spilled": bool | null,         # spill check over the render launches (spill.outcome)
      "spill_cause": "self" | "contention" | null,  # null exactly when spilled is not true
      "shared_peak_mb": int | null,   # the job's own shared peak on its card, 0..MAX_PEAK_MB
-     "job_peak_mb": int | null}      # the job's own dedicated peak on its card, 1..MAX_PEAK_MB
+     "job_peak_mb": int | null,      # the job's own dedicated peak on its card, 1..MAX_PEAK_MB
+     "streaming_possible": bool}     # a second memory test with texture streaming on could help (#787); left out
+                                     # when the prep could not tell
+
+``streaming_possible`` is the prep's answer (``PrepResult``: never for a job that streams already), and yes
+only when the figure that can correct the result comes from a render launch: a ``self`` spill, or a job peak that is
+the render's. A peak from loading is not lowered by streaming (the manager's rule for a memory test).
+
+On Linux a card that fills up ends Unreal; ``spill.outcome`` makes that a ``self`` spill of a render launch (#782).
+A job whose *warm-up* ended that way reports no spill: the spill fields belong to render launches.
 
 ``job_peak_mb`` is the job's own Job Object processes' dedicated peak on its
 card over the whole of every warm-up and render launch, start-up spike
@@ -103,6 +112,13 @@ def _note_driver(summary, result, driver: Optional[str], job_id) -> None:
                     "tests this machine again.", job_id, driver, result.driver_version)
 
 
+def _streaming_possible(job_run, outcome: spill.Spill, runs) -> dict:
+    """#787: the prep's answer, for a figure of the render; no key when it is not known."""
+    rendered = outcome.cause == spill.SELF or job_memory.job_peak(runs)[1] == 'render'
+    answer = job_run.flow.streaming_possible if rendered else False
+    return {} if answer is None else {'streaming_possible': answer}
+
+
 def body(job_run) -> dict:
     """The FR-MT-S-3 body; ``ReportError`` when the gate gave no result, kind or card key."""
     gate, runs = job_run.reservation.gate, job_run.runner.runs
@@ -122,7 +138,8 @@ def body(job_run) -> dict:
             'spilled': outcome.spilled,
             'spill_cause': outcome.cause if outcome.spilled is True else None,
             'shared_peak_mb': _in_range('shared_peak_mb', outcome.shared_peak_mb, 0),
-            'job_peak_mb': _in_range('job_peak_mb', job_memory.job_peak_mb(runs) or None, 1)}
+            'job_peak_mb': _in_range('job_peak_mb', job_memory.job_peak_mb(runs) or None, 1),
+            **_streaming_possible(job_run, outcome, runs)}
 
 
 def _deliver(job_run, report_body: dict) -> str:

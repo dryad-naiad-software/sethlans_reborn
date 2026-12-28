@@ -9,7 +9,8 @@ notices the lost card and exits. So ``after_end`` looks once more into the kerne
 when a start on a card failed: it hit a fatal line, ran into its time limit or exited with an error. Never after a
 stop, on another card, or where the system has no such log (Windows).
 
-* Unreal says that the card's own memory was full: no look. The driver may report the end of such a start too.
+* Unreal says that the card's own memory was full: no look. The driver may report the end of such a start too. The
+  answer stays on the run (``PhaseRun.memory_ran_out``): the memory report of a render needs it (``spill``, #782).
 * The driver reports a fault of this start (``card_fault.find_after_end``): that is the reason (``card_report``).
 * The log cannot be read, as for many accounts: a lost device in Unreal's log counts as the fault, unless the card was
   seen full.
@@ -48,7 +49,8 @@ def _fault(spec, run, lost: bool) -> str:
     address = key_address(spec.card_key)
     if system is None or not system.kernel_log or address is None or not _failed(outcome, lost):
         return ''
-    if vulkan_memory.log_says_full(run.log_path):
+    run.memory_ran_out = vulkan_memory.log_says_full(run.log_path)
+    if run.memory_ran_out:
         return ''
     reader = FaultReader(system.kernel_log, spec.launch.env, address[:3], outcome.started, lambda: _stop_asked(spec))
     fault = reader.fault_after_end(outcome.pids, outcome.started + outcome.wall_s, lost)
@@ -60,8 +62,9 @@ def _fault(spec, run, lost: bool) -> str:
 
 
 def after_end(spec, run, project: str, asset_id: Optional[int], project_id: str = '') -> None:
-    """Sets ``run.outcome.card_report`` and counts the fault. ``run``: the ``phases.PhaseRun`` of ``spec``;
-    ``project`` (``refused_projects.project_key``), ``asset_id`` and ``project_id``: what it ran."""
+    """Sets ``run.memory_ran_out`` and ``run.outcome.card_report``, and counts the fault. ``run``: the
+    ``phases.PhaseRun`` of ``spec``; ``project`` (``refused_projects.project_key``), ``asset_id`` and
+    ``project_id``: what it ran."""
     fault = _fault(spec, run, bool(run.outcome.rule_counts.get(DEVICE_LOST_RULE)))
     if fault:
         run.outcome.card_report = fault

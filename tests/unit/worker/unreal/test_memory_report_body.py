@@ -4,12 +4,13 @@
 """
 The memory report's body and when one is due (Unreal per-machine memory test FR-MT-S-3, FR-MT-S-4).
 
-Exactly eight keys: ``measurement_id`` (the gate's result), ``card_kind`` (the gated card), ``card_key`` (the
+Exactly these keys: ``measurement_id`` (the gate's result), ``card_kind`` (the gated card), ``card_key`` (the
 held card), ``driver_version`` (the render launch's; Unknown -> null), ``spilled`` (bool or null),
 ``spill_cause`` (null exactly when ``spilled`` is not true), ``shared_peak_mb`` (0..MAX_PEAK_MB or null) and
 ``job_peak_mb`` (1..MAX_PEAK_MB or null): the job's own dedicated peak on its card over the whole launch,
 start-up included, the largest over every warm-up and render launch, never the card's rise. A figure out of range is
-sent as null with a WARNING. A known launch driver other than the result's known driver sets
+sent as null with a WARNING. ``streaming_possible``: see ``test_memory_report_streaming``. A known launch
+driver other than the result's known driver sets
 ``driver_changed=1``.
 """
 import logging
@@ -23,7 +24,7 @@ from tests.unit.worker.unreal._memory_report_fakes import CARD_KEY, DRIVER, job_
 from tests.unit.worker.unreal.sequence._pieces import audio_params, piece_params
 
 KEYS = ['measurement_id', 'card_kind', 'card_key', 'driver_version', 'render_launched', 'spilled', 'spill_cause',
-        'shared_peak_mb', 'job_peak_mb']
+        'shared_peak_mb', 'job_peak_mb', 'streaming_possible']
 
 
 class TestDue:
@@ -46,13 +47,13 @@ class TestDue:
 
 class TestBody:
 
-    def test_exactly_the_eight_keys_and_their_values(self, tmp_path):
+    def test_exactly_these_keys_and_their_values(self, tmp_path):
         run = render_run(tmp_path, max_job=7300, spill_watch=watch(spilled=False, shared=640))
         body = memory_report.body(job_run([run]))
         assert list(body) == KEYS
         assert body == {'measurement_id': 7, 'card_kind': KIND, 'card_key': CARD_KEY, 'driver_version': DRIVER,
                         'render_launched': True, 'spilled': False, 'spill_cause': None, 'shared_peak_mb': 640,
-                        'job_peak_mb': 7300}
+                        'job_peak_mb': 7300, 'streaming_possible': False}
         assert all(type(body[k]) is int for k in ('measurement_id', 'shared_peak_mb', 'job_peak_mb'))
 
     @pytest.mark.parametrize('spilled,cause,sent', [

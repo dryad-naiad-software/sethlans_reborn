@@ -5,7 +5,7 @@
 Body and answer of ``POST /api/jobs/{id}/memory-report/`` (Unreal
 per-machine memory test, FR-MT-S-3).
 
-Strict JSON, every key required (``null`` where allowed):
+Strict JSON, every key but the last required (``null`` where allowed):
 
 * ``measurement_id`` -- the result the job's gate used (positive int);
 * ``card_kind`` -- the card kind of the card the job ran on;
@@ -17,7 +17,9 @@ Strict JSON, every key required (``null`` where allowed):
 * ``job_peak_mb`` -- null or ``1..MAX_PEAK_MB``;
 * ``render_launched`` -- true or false (UP-9): a render launch of the job started.  A report sent after
   the warm-up only has it false and null spill figures; a ``null`` ``spilled`` after a render launch
-  means the machine could not check for spill.
+  means the machine could not check for spill;
+* ``streaming_possible`` -- true or false, never null (#787): a second memory test with texture streaming
+  on could help this render.  Optional: without it, it is not known, and no such test follows.
 
 The answer is ``{"result": <pair state>}`` with the state names
 (``unreal_machine.PAIR_STATES``, ``MachineStateEnum``; ``SpillCauseEnum``
@@ -58,6 +60,9 @@ class MemoryReportRequestSerializer(serializers.Serializer):
     render_launched = StrictBooleanField(
         help_text="A render launch of the job started (UP-9); false for a report sent after the warm-up only, "
                   "which has no spill figure.")
+    streaming_possible = StrictBooleanField(
+        required=False, help_text="A second memory test with texture streaming on could help this render; not known "
+                                  "when it is missing.")
 
     def validate_card_key(self, value):
         if not is_pci_card_key(value):

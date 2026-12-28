@@ -61,7 +61,8 @@ class TestWarmUpOnlyBody:
         jr = on_the_card(job_run([render_run(tmp_path, max_job=30000, phase='prep'), run]), run)
         assert memory_report.body(jr) == {
             'measurement_id': 7, 'card_kind': KIND, 'card_key': CARD_KEY, 'driver_version': DRIVER,
-            'render_launched': False, 'spilled': None, 'spill_cause': None, 'shared_peak_mb': None, 'job_peak_mb': 12000}
+            'render_launched': False, 'spilled': None, 'spill_cause': None, 'shared_peak_mb': None, 'job_peak_mb': 12000,
+            'streaming_possible': False}
 
     def test_render_launched_is_false_after_a_warm_up_only_and_true_after_a_render_launch(self, tmp_path):
         """UP-9: the report says whether a render launch of the job started."""

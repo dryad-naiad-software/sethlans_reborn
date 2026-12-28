@@ -129,7 +129,7 @@ def measuring_flow(monkeypatch, tmp_path, rise, render_used, csv=None, render_pr
     render.outcome.vram.others_at_max = {1: at_peak}
     flow = _flow(Chooser(None), IDLE_KEY, kind='pilot', gate_reading=reading(gpus=(BUSY, IDLE)), tmp_path=tmp_path)
     flow.choice = Choice(42, IDLE_KEY, 'Radeon Test 24G', 1)
-    flow.prep = lambda: SimpleNamespace(pilot_frames=(0, 50))
+    flow.prep = lambda: SimpleNamespace(pilot_frames=(0, 50), streaming_possible=False)
     flow._warm_if_needed = lambda prep: True
     flow._render_with_retry = lambda prep: (render, SimpleNamespace(scan=None), frozenset())
     flow._render_summary = lambda run, check: None

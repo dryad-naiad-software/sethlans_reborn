@@ -56,8 +56,9 @@ class Sampler(TwoCardSampler):
 
 class World:
 
-    def __init__(self, tmp_path, monkeypatch, use, harness=TwoCardHarness, windows_values=False, **vulkan):
-        linux_rules(monkeypatch, needs_windows_values=windows_values)
+    def __init__(self, tmp_path, monkeypatch, use, harness=TwoCardHarness, windows_values=False, kernel_log=(), opts=None,
+                 **vulkan):
+        linux_rules(monkeypatch, needs_windows_values=windows_values, kernel_log=kernel_log)
         self.maps = tmp_path / 'maps.txt'
         answer = json.dumps({'schema': vulkan_map_child.SCHEMA, 'bundled': [], 'devices': [
             {'index': n, 'pci': key and list(key_address(key)), 'vendor_id': ids[0], 'device_id': ids[1], 'type': 2,
@@ -69,7 +70,7 @@ class World:
         self.alerts = []
         monkeypatch.setattr(store, 'add_alert', lambda *args: self.alerts.append(args) or True)
         self.h = harness(tmp_path, monkeypatch, opts={
-            'vulkan': {'devices': DEVICES, **vulkan}, 'after_chosen_sleep': 2.2, 'render_sleep': 0})
+            'vulkan': {'devices': DEVICES, **vulkan}, 'after_chosen_sleep': 2.2, 'render_sleep': 0, **(opts or {})})
         self.h.sampler = Sampler(self.h.exe, self.h.job_key, None)
         self.h.sampler.use = use
 

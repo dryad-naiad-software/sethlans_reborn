@@ -51,7 +51,7 @@ class Machine:
         self.process.exit_code = exit_code
         self.world.popen = lambda _args, **_kwargs: self.process
         self.world.steps = {3: self.end}
-        self.cause = self.used = None
+        self.cause = self.used = self.runner = None
         self.on_look = lambda: None
         monkeypatch.setattr('os.getsid', lambda pid: ROOT_PID, raising=False)
         monkeypatch.setattr(card_fault.process_mark, 'start_mark', lambda _pid: card_fault.process_mark.StartMark(1, BOOT))
@@ -88,6 +88,7 @@ class Machine:
             prelaunch=lambda *_args, **_kwargs: PreLaunch(ok=True), loopback_factory=lambda *_args, **_kwargs: lambda: None,
             verify_zen=lambda *_args, **_kwargs: ZenLogResult(ok=True, detail=''))
         started = make_launch(folder, env=launch_env.build(str(folder / 'ueprofile')))
+        self.runner = runner
         return runner.launch(phase, 1, started, adapter=adapter).outcome
 
     def failure(self, **values):

@@ -80,12 +80,12 @@ _DEFAULT = object()
 
 
 def job_run(runs, *, kind='render', p=None, gate_result=_DEFAULT, card_kind=KIND, card_key=CARD_KEY, cause='',
-            report=None, flow=True, launched=None):
-    """What ``memory_report`` reads from a ``JobRun``."""
+            report=None, flow=True, launched=None, streaming=False):
+    """What ``memory_report`` reads from a ``JobRun``; ``streaming``: the prep's answer (#787)."""
     gate = SimpleNamespace(result=result() if gate_result is _DEFAULT else gate_result, card_kind=card_kind,
                            used_mb=3000, card_key=card_key)
     summary = Summary()
-    flow_ns = SimpleNamespace(choice=None, warmup_logs=[], summary=summary) if flow else None
+    flow_ns = SimpleNamespace(choice=None, warmup_logs=[], summary=summary, streaming_possible=streaming) if flow else None
     return SimpleNamespace(params=p or params(kind=kind), reservation=SimpleNamespace(gate=gate, card_key=card_key),
                            runner=FakeRunner(runs=list(runs), launched=launched), flow=flow_ns, summary=summary,
                            cause=lambda: cause,

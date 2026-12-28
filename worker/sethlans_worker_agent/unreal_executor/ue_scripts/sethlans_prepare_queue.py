@@ -7,8 +7,8 @@ sequence rendering FR-SW-4).
 Runs in UE 5.8's embedded Python (3.11) as the PythonScript commandlet (``-run=pythonscript -script=<this file>``);
 imports only unreal, importlib, json, os, sys and time; loads ``sethlans_shots.py``, ``sethlans_prep_copies.py``,
 ``sethlans_sequence_edits.py`` (all required), ``sethlans_audio_edits.py`` (mode ``prepare_audio``, required there),
-``sethlans_texture_streaming.py`` (a pilot, or ``force_texture_streaming``: texture streaming switched on in every
-duplicate, #732; required there) and ``sethlans_preset_facts.py`` from ``scripts_dir`` by file path, never through
+``sethlans_texture_streaming.py`` (required by a pilot, and with ``force_texture_streaming``: texture streaming switched
+on in every duplicate, #732) and ``sethlans_preset_facts.py`` from ``scripts_dir`` by file path, never through
 ``sys.path``.
 Job data comes only from the params file named by ``SETHLANS_UE_JOB_PARAMS``. Modes ``prepare`` (one frame),
 ``prepare_pilot`` (one frame per shot, or the manager's ``pilot_frames``), ``prepare_range`` (a piece: one
@@ -184,11 +184,22 @@ def load(what, path):
     return asset
 
 
+def note_streaming(edits, preset, kind):
+    """#787: whether streaming could be switched on, for a render's memory report. The render does not need the answer,
+    so an error only leaves it out."""
+    try:
+        streaming = load_required(STREAMING, "texture streaming", "StreamingError")
+        RES["streaming_possible"] = streaming.possible(preset, kind, RES["texture_streaming"], edits)
+    except Exception as exc:
+        unreal.log(f"[SethlansPrep] not known if texture streaming is possible: {error_text(exc)}")
+
+
 def with_streaming(edit, edits, facts, preset, kind):
     """#732: ``edit``, with texture streaming switched on where the job asks for it; the result's streaming facts then
-    come from the duplicates. An ordinary pilot reports whether that could be done."""
+    come from the duplicates. A memory test without it reports whether that could be done."""
     forced = P.get("force_texture_streaming") is True
     if not forced and P["mode"] != "prepare_pilot":
+        note_streaming(edits, preset, kind)
         return edit
     streaming = load_required(STREAMING, "texture streaming", "StreamingError")
     if not forced:

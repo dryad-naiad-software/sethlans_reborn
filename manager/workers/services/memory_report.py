@@ -38,6 +38,8 @@ feedback and the ``self`` spill, conditional on the record being current
 and ``fits``, and for a covered record also its current ``fits`` covering
 record (only one of the caller's pair: a covering record of another
 worker or kind is never locked or written, and is logged at WARNING);
+the same write asks for the second test with texture streaming on
+when the report says it is possible (#787);
 (4) for a piece or audio job the version warning, once (the report is
 stored once per job); (5) the fits-nowhere check ``on_commit`` for each
 key whose verdict (3) changed (anything else is the heartbeat sweep's:

@@ -88,7 +88,7 @@ def _pilot_flow(monkeypatch, tmp_path, choice_key, log_text=ADAPTER_LINES):
     log = tmp_path / 'render.1.log'
     log.write_text(log_text, encoding='utf-8')
     flow.choice = Choice(42, choice_key, 'Radeon Test 24G', 1)
-    flow.prep = lambda: SimpleNamespace(pilot_frames=(0, 50))
+    flow.prep = lambda: SimpleNamespace(pilot_frames=(0, 50), streaming_possible=False)
     flow._warm_if_needed = lambda prep: True
     flow._render_with_retry = lambda prep: (SimpleNamespace(log_path=log), SimpleNamespace(scan=None), frozenset())
     flow._render_summary = lambda run, check: None

@@ -154,3 +154,11 @@ class TestSoundJob:
         rest = [each for each in audio_jobs_of(submission) if each.pk != job.pk]
         assert rest and not {each.pk for each in rest} & set(poll_ids(client))
         assert Job.objects.get(pk=job.pk).status == 'RENDERING'
+
+    def test_it_asks_for_the_pieces_second_test(self, admin_client, asset, worker_with_token):
+        """#787: the pieces wait for the same result, so a sound job's report needs the answer too."""
+        worker, client = worker_with_token
+        submission, job = claimed_audio(admin_client, asset, worker, client)
+        record = piece_record(submission, worker)
+        accepted(client, job, self_spill(record, streaming_possible=True), result='retest_due')
+        assert state(record)[:3] == ('does_not_fit', 'spill', 'try_streaming')

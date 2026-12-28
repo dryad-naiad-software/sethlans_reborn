@@ -98,6 +98,7 @@ class FlowResult:
 
 class UeFlow:
     _render_extra: dict = {}      # extra build_render keywords (an audio job: the audio flags)
+    streaming_possible: Optional[bool] = None  # the prep's answer, for the memory report; None not known (#787)
     values = None                 # windows_values.check.ProjectValues, set by job_run (#755); None on Windows
     result_peak_mb: Optional[int] = None  # the gate's machine result peak (set by job_run; FR-MT-G-4)
 
@@ -260,6 +261,7 @@ class UeFlow:
 
     def run(self) -> FlowResult:
         prep = self.prep()
+        self.streaming_possible = False if self.force_streaming else prep.streaming_possible
         try:
             warmed = self._warm_if_needed(prep)
             run, check, before = self._render_with_retry(prep)

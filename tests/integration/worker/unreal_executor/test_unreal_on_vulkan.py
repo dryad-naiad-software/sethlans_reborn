@@ -16,6 +16,7 @@ from sethlans_worker_agent.unreal_executor import adapter_log, refused_projects
 from tests.integration.worker.unreal_executor._harness import summary
 from tests.integration.worker.unreal_executor._two_cards import FIRST, SECOND
 from tests.integration.worker.unreal_executor._vulkan_world import RIGHT, World
+from tests.unit.worker.unreal.test_vulkan_failures import CARD_FULL
 
 pytestmark = pytest.mark.skipif(sys.platform != 'win32', reason='Job Objects, Windows command lines')
 
@@ -76,3 +77,29 @@ def test_a_memory_test_reports_the_card_and_driver_of_the_map(tmp_path, monkeypa
     body, = world.h.manager.pilot_bodies
     assert body['gpu']['card_key'] == FIRST.key and body['driver_version'] == 'Mesa-26.2.4'
     assert summary(result)['pilot_adapter'] == 'Example Graphics 20G (RADV)'
+
+
+def _full_in(tmp_path, monkeypatch, phase, job_id, streams=False):
+    """The job whose start ``phase`` fills its card; its one memory report. The kernel log is never read."""
+    world = World(tmp_path, monkeypatch, RIGHT, kernel_log=('no-such-program',),
+                  opts={'card_full': {phase: CARD_FULL}, 'streaming_possible': True})
+    job = world.h.job(job_id)
+    job['unreal_machine_results'][0]['streaming_forced'] = streams
+    result = world.run(job)
+    assert not result.success and not result.released and not world.h.manager.uploads
+    (_job, body), = world.h.manager.memory_reports
+    return result, body
+
+
+@pytest.mark.parametrize('streams', [False, True])
+def test_a_render_that_fills_its_card_reports_that_it_does_not_fit(tmp_path, monkeypatch, streams):
+    """#782, #787: the manager gets it with the failure, and whether a test with texture streaming is still possible."""
+    result, body = _full_in(tmp_path, monkeypatch, 'render', 35, streams)
+    assert (body['spilled'], body['spill_cause'], body['streaming_possible']) == (True, 'self', not streams)
+    assert (summary(result)['spilled'], summary(result)['spill_cause']) == ('1', 'self')
+
+
+def test_a_warm_up_that_fills_its_card_reports_no_spill(tmp_path, monkeypatch):
+    """#782: a spill belongs to a render start; the manager refuses it without one."""
+    _result, body = _full_in(tmp_path, monkeypatch, 'warmup', 36)
+    assert (body['render_launched'], body['spilled'], body['streaming_possible']) == (False, None, False)

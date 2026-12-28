@@ -76,7 +76,7 @@ class PhaseRun:
     pre_reading: object = None
     zen_ok: bool = True
     card_watch: Optional[object] = None     # Linux: the proofs of a warm-up or render (card_watch.CardWatch)
-    memory_ran_out: bool = False            # its log says so (set for a pilot that failed, pilot_flow)
+    memory_ran_out: bool = False            # the card's own; its log says so (exit_fault, pilot_flow)
 
 
 @dataclass
