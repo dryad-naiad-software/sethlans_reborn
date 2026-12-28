@@ -179,7 +179,7 @@ class JobRun:
         self.runner = runner
         runner.project_dir, runner.zen_scan = self.ws.working_copy.project_dir, self.deps.zen_scan  # every phase
         runner.project = refused_projects.project_key(self.params)  # what a mismatch refuses (adapter_log)
-        runner.asset_id = self.params.asset_id
+        runner.asset_id, runner.project_id = self.params.asset_id, self.params.project_id
         runner.card_key = gate.card_key  # the gated card: the traces of a launch without a choice
         runner.ram_target = self.reservation.ram_target()  # each launch publishes its RAM figures (FR-PC-RAM-2)
         p = self.params  # FR-PC-SU-1: a picture render's first output file ends the start-up; audio, shots at the end

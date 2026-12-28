@@ -42,10 +42,10 @@ def card_stopped_answering(card_key: str, fault: str) -> None:
     stop_card(card_key)
 
 
-def card_fault(card_key: str, fault: str, project: str, asset_id: Optional[int]) -> None:
+def card_fault(card_key: str, fault: str, project: str, asset_id: Optional[int], project_id: str = '') -> None:
     """A start of ``project`` ended by itself because the driver took the card from it (#783): after several in a row
     the card is stopped, or the project is refused (``vulkan_state.count_fault`` tells which of the two is bad)."""
-    bad = vulkan_state.count_fault(card_key, project)
+    bad = vulkan_state.count_fault(card_key, project_id, project)
     if bad == vulkan_state.BAD_CARD:
         card_stopped_answering(card_key, fault)
         return

@@ -23,8 +23,10 @@ A card that stopped answering during an Unreal start (``stopped_answering``,
 #756) is out until the worker restarts, whatever Vulkan lists. A start that ended
 by itself on a fault of the card only counts (``count_fault``, #783). The third
 one with no good job on that card in between (``recovered``) tells which of the two
-is bad: the card, when the faults came from more than one project or the project
-ended well on another card of this computer, else the project.
+is bad: the card, when the faults came from more than one project or this version of
+the project ended well on another card of this computer, else the project, whose
+faults then leave every card. A project is its id, so a new upload is no second
+one; a version is its files (``refused_projects.project_key``).
 
 This is about new work. A start always uses the map made for it, never the one
 kept here. ``_lock`` is a leaf lock.
@@ -53,8 +55,8 @@ _made_at = 0.0
 _stuck = False
 _unproven: Dict[str, str] = {}   # card key -> reason
 _dead: Dict[str, str] = {}       # the same, for the cards that stopped answering
-_faults: Dict[str, List[str]] = {}   # card key -> the projects whose starts ended on its faults since its last good job
-_rendered: Dict[str, Set[str]] = {}  # project -> the cards a job of it ended well on
+_faults: Dict[str, List[str]] = {}   # card key -> ids of the projects whose starts ended on its faults since a good job
+_rendered: Dict[str, Set[str]] = {}  # version -> the cards a job of it ended well on
 
 
 def note(found: vulkan_map.VulkanMap, now: float) -> None:
@@ -127,25 +129,28 @@ def stopped_answering(key: str, fault: str) -> None:
     logger.critical("Unreal takes no work on graphics card %s: %s.", key, STOPPED.format(fault=fault))
 
 
-def count_fault(key: str, project: str) -> str:
-    """One more start of ``project`` on ``key`` ended on a fault of the card: ``BAD_CARD``, ``BAD_PROJECT`` (the card's
-    count then starts again), or ``''`` while there are too few in a row."""
+def count_fault(key: str, project_id: str, version: str) -> str:
+    """One more start of the project on ``key`` ended on a fault of the card: ``BAD_CARD``, ``BAD_PROJECT`` (its faults
+    then count on no card), or ``''`` while there are too few in a row. Without a ``project_id`` the ``version``
+    stands for the project."""
+    project = project_id or version
     with _lock:
         faults = _faults.setdefault(key, [])
         faults.append(project)
         if len(faults) < FAULTS_IN_A_ROW:
             return ''
-        if set(faults) != {project} or _rendered.get(project, set()) - {key}:
+        if set(faults) != {project} or _rendered.get(version, set()) - {key}:
             return BAD_CARD
-        del _faults[key]
+        for others in _faults.values():  # it was the project: its faults say nothing about any card
+            others[:] = [other for other in others if other != project]
         return BAD_PROJECT
 
 
-def recovered(key: str, project: str) -> None:
-    """A job of ``project`` on ``key`` ended well."""
+def recovered(key: str, version: str) -> None:
+    """A job of the project's ``version`` on ``key`` ended well."""
     with _lock:
         _faults.pop(key, None)
-        _rendered.setdefault(project, set()).add(key)
+        _rendered.setdefault(version, set()).add(key)
 
 
 def reset_for_tests() -> None:

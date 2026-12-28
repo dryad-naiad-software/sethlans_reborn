@@ -118,6 +118,7 @@ class PhaseRunner:
     add_alert: Optional[Callable] = None    # store.add_alert (adapter_log's default when None)
     project: str = ''                       # archive sha256 (set by job_run): an adapter mismatch refuses it
     asset_id: Optional[int] = None          # its asset (set by job_run), kept with that refusal
+    project_id: str = ''                    # the project itself, whatever its upload: counts card faults
     card_key: Optional[str] = None          # the gated card (set by job_run): traces of a launch without a choice
     ram_target: Optional[object] = None     # runner_ram.RamTarget of the claim (set by job_run, FR-PC-RAM-2)
     startup_done: Optional[Callable[[], None]] = None  # a render's first output file ends the start-up (FR-PC-SU-1)
@@ -209,7 +210,7 @@ class PhaseRunner:
             raise SurvivorsLeft(outcome.survivors)
         if conflict is not None:
             raise conflict
-        exit_fault.after_end(spec, run, self.project, self.asset_id)
+        exit_fault.after_end(spec, run, self.project, self.asset_id, self.project_id)
         run.post = self.used(self.reading(self._key(adapter))) if sample else None
         if outcome.reason == 'local_conflict':
             self.disable_until_restart(zen_port.LOOPBACK_DISABLE_REASON)

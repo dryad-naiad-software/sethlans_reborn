@@ -74,7 +74,7 @@ class Machine:
         return self.entries
 
     def start(self, adapter=Choice(42, CARD, NAME, 2, 0x1002, 0x744C, 0xCC), phase='warmup', timeout_s=3600,
-              project='', asset_id=None):
+              project='', asset_id=None, project_id=''):
         config = phases.PhaseConfig(
             cache_dir='c', zen_port=8668, worker_sid=None, merged_names=[], timeouts={phase: timeout_s}, hang_s=900,
             quit_grace_s=60, log_max_bytes=512 * MB, log_flood_bytes_per_min=100 * MB)
@@ -84,7 +84,7 @@ class Machine:
         runner = phases.PhaseRunner(
             config=config, registry=None, job_dir=job, cancel=lambda: self.cause, sampler=None,
             shutdown_event=TickEvent(self.world.clock, self.world.scenario),
-            run=self._run, project=project, asset_id=asset_id,
+            run=self._run, project=project, asset_id=asset_id, project_id=project_id,
             prelaunch=lambda *_args, **_kwargs: PreLaunch(ok=True), loopback_factory=lambda *_args, **_kwargs: lambda: None,
             verify_zen=lambda *_args, **_kwargs: ZenLogResult(ok=True, detail=''))
         started = make_launch(folder, env=launch_env.build(str(folder / 'ueprofile')))

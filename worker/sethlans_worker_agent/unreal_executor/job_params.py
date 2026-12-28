@@ -82,6 +82,7 @@ class JobParams:
     seq: sequence.SequenceSettings = sequence.NONE
     machine_results: Tuple[machine_results.MachineResult, ...] = ()  # FR-MT-G-1: per card kind (render, audio)
     asset_id: Optional[int] = None  # only to name a refused project to the manager (refused_projects); None: unknown
+    project_id: str = ''  # the project itself, over all its uploads (card faults); '': unknown
 
     @property
     def is_pilot(self) -> bool:
@@ -176,6 +177,11 @@ def _asset_id(asset) -> Optional[int]:
     return value if _is_int(value) and value > 0 else None
 
 
+def _project_id(asset) -> str:
+    value = asset['project_details'].get('id')  # checked by ``_overrides``
+    return value if isinstance(value, str) else ''
+
+
 def _overrides(asset) -> Tuple[Tuple[str, str], ...]:
     project = asset.get('project_details')
     _require(isinstance(project, dict), 'asset.project_details', 'must be an object')
@@ -232,4 +238,5 @@ def validate_job_data(job_data: dict) -> JobParams:
         raise JobDataError('asset.project_details.unreal_cvar_overrides', str(exc)) from None
     return JobParams(job_id=job_id, kind=kind, engine_build=build, map=map_path, sequence=sequence_path,
                      preset=preset, output_format=output, frame=frame, cvar_overrides=overrides, merged=merged,
-                     seq=seq, machine_results=results, asset_id=_asset_id(asset_raw), **asset)
+                     seq=seq, machine_results=results, asset_id=_asset_id(asset_raw),
+                     project_id=_project_id(asset_raw), **asset)

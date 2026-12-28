@@ -16,9 +16,9 @@ stop, on another card, or where the system has no such log (Windows).
 
 One or two faults change nothing, because they can be chance and the driver usually brings the card back. The third one
 with no good Unreal job on the card in between has a consequence (``not_offered.card_fault``, ``note_good_job``). Faults
-of more than one project, or of a project that rendered well on another card of this computer, take the card out of use;
-otherwise the project is refused and the card stays, so that one project cannot take every card of a farm. Both last until
-the worker restarts.
+of more than one project, or of a project version that rendered well on another card of this computer, take the card out
+of use; otherwise the project's version is refused and the card stays, so that one project cannot take every card of a
+farm. Both last until the worker restarts.
 """
 from typing import Optional, Sequence
 
@@ -59,13 +59,13 @@ def _fault(spec, run, lost: bool) -> str:
     return DEVICE_LOST if lost and not pilot.saturated([run]) else ''
 
 
-def after_end(spec, run, project: str, asset_id: Optional[int]) -> None:
+def after_end(spec, run, project: str, asset_id: Optional[int], project_id: str = '') -> None:
     """Sets ``run.outcome.card_report`` and counts the fault. ``run``: the ``phases.PhaseRun`` of ``spec``;
-    ``project`` (``refused_projects.project_key``) and ``asset_id``: what it ran."""
+    ``project`` (``refused_projects.project_key``), ``asset_id`` and ``project_id``: what it ran."""
     fault = _fault(spec, run, bool(run.outcome.rule_counts.get(DEVICE_LOST_RULE)))
     if fault:
         run.outcome.card_report = fault
-        not_offered.card_fault(spec.card_key, fault, project, asset_id)
+        not_offered.card_fault(spec.card_key, fault, project, asset_id, project_id)
 
 
 def note_good_job(runs: Sequence, project: str, measured: bool) -> None:
