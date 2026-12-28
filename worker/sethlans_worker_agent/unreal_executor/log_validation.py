@@ -4,7 +4,7 @@
 """
 Unreal log rules, as data (Unreal foundation FR-UE-12, FR-UE-13, FR-UE-15).
 
-``LOG_RULES`` is a tuple of ``LogRule``, versioned ``LOG_RULES_VERSION = 5``.
+``LOG_RULES`` is a tuple of ``LogRule``, versioned ``LOG_RULES_VERSION = 6``.
 Lines carry a ``[timestamp][frame]`` prefix, so rules search anywhere in a
 line. Severities: ``fatal`` (the runner terminates at once; the job fails
 without retry), ``retry`` (FR-UE-10), ``warn`` and ``info``.
@@ -35,9 +35,10 @@ from typing import Dict, Iterable, List, Optional, Pattern, Tuple
 from sethlans_worker_agent.unreal_executor import missing_plugin
 from sethlans_worker_agent.unreal_executor.log_tail import MB, iter_log_lines
 
-LOG_RULES_VERSION = 5
+LOG_RULES_VERSION = 6
 SEVERITIES = ('fatal', 'retry', 'warn', 'info')
 LOG_FLOOD = 'log_flood'
+CARD_MEMORY_RAN_OUT = 'vulkan_out_of_memory'
 MAX_CAPTURES_PER_RULE = 256
 MAX_RULE_CHARS = 4096
 # The exit Movie Render Queue asks for at its end, not forced and with return code 0 (#778). Each system has its own
@@ -96,7 +97,8 @@ LOG_RULES: Tuple[LogRule, ...] = (
           exclude='from DDC failed. Shader needs recompile.', literals=(_COMPUTE,)),
     _rule('memory_over_budget', r'REQUESTED MEMORY OVER BUDGET', 'warn'),
     _rule('gpu_device_lost', r'LogD3D12RHI|LogRHI|LogVulkanRHI', 'fatal',
-          then=r'DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|GPU crash|Device (?:was )?removed|VK_ERROR_DEVICE_LOST',
+          then=r'DXGI_ERROR_DEVICE_(?:REMOVED|HUNG|RESET)|GPU crash|Device (?:was )?removed|VK_ERROR_DEVICE_LOST'
+               r'|failed, VkResult=-4\b',  # v6 (#778): VK_ERROR_DEVICE_LOST itself is two lines further down
           literals=('RHI',)),
     _rule('critical_error', r'=== Critical error: ===|Fatal error:', 'fatal'),
     # Sec S1, second layer behind the env scrub: UE appends UE-CmdLineArgs after -DPCVars.
@@ -124,6 +126,11 @@ LOG_RULES: Tuple[LogRule, ...] = (
           literals=('NumberOfLoadsInFlight',)),
     # v5 (issue #482): the project's plugins do not load the commandlet's plugin; UE exits at once (missing_plugin).
     _rule(missing_plugin.RULE_NAME, re.escape(missing_plugin.SIGNATURE), 'warn', literals=(missing_plugin.SIGNATURE,)),
+    # v6 (#778): Vulkan could not get more of the card's memory and Unreal ended (VulkanMemory.cpp, VulkanUtil.cpp).
+    # The line after "Fatal error:" has no category. A pilot reads it (pilot_flow); never fatal by itself.
+    _rule(CARD_MEMORY_RAN_OUT, r'^Out Of Memory, trying to allocate \d{1,20} bytes|^Out of Local Memory, Requested'
+          r'|LogVulkanRHI: Error: .{1,512}? failed, VkResult=-2\b', 'warn',
+          literals=('Out Of Memory, trying', 'Out of Local Memory', 'VkResult=-2')),
     _rule(LOG_FLOOD, None, 'fatal'),
 )
 
@@ -205,6 +212,15 @@ def scan_log(path, rules: Iterable[LogRule] = LOG_RULES, max_bytes: Optional[int
     if os.stat(path).st_size > max_bytes:
         return LogScan(counts={LOG_FLOOD: 1}, oversized=True)
     return scan_lines(iter_log_lines(path), rules)
+
+
+def card_memory_ran_out(path) -> bool:
+    """The log of a start that failed says that Vulkan ran out of the card's memory (#778)."""
+    rules = [rule for rule in LOG_RULES if rule.name == CARD_MEMORY_RAN_OUT]
+    try:
+        return scan_log(path, rules).count(CARD_MEMORY_RAN_OUT) > 0
+    except OSError:
+        return False
 
 
 def render_time_seconds(scan: LogScan, render_wall_s: float) -> int:

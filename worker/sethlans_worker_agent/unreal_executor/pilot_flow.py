@@ -26,9 +26,12 @@ reserve ``pilot.measure`` adds to a result that fits.
 warm-up or render launch failed (``JobFailure``) **after a saturated sample**
 (``pilot.saturated`` over the launches so far) reports ``does_not_fit``
 with the card figures sampled until the failure (no CSV capture: it may be
-cut short), and ends DONE like any measured pilot. Without a saturated
-sample, for a failure that did not come from a launch's run (an
-``IsolationFailure``: the Zen/ini guard before a launch, the Zen log check),
+cut short), and ends DONE like any measured pilot. The same when the failed
+launch's log says that Vulkan had no more of the card's memory (#778): Linux
+moves nothing out of a full card, so Unreal ends within a second or two and
+no sample may have seen the card full. Without either, for a failure that
+did not come from a launch's run (an ``IsolationFailure``: the Zen/ini
+guard before a launch, the Zen log check),
 for a project this computer refuses (``Refused``, #755), for a card that
 stopped answering (``CardStopped``, #756),
 or when the figures cannot be tied to the card (no adapter line, no reading
@@ -94,7 +97,8 @@ from typing import Optional, Tuple
 from sethlans_worker_agent import config_unreal
 from sethlans_worker_agent.cards.identity import key_address
 from sethlans_worker_agent.unreal_executor import (
-    card_watch, driver_log, job_memory, output, pilot, pilot_csv, pilot_others, spill, texture_streaming, vulkan_launch)
+    card_watch, driver_log, job_memory, log_validation, output, pilot, pilot_csv, pilot_others, spill,
+    texture_streaming, vulkan_launch)
 from sethlans_worker_agent.unreal_executor.outcomes import (
     CardStopped, IsolationFailure, JobFailure, LocalConflict, Refused)
 
@@ -257,7 +261,7 @@ def collect(flow, result, prep, run, before):
 
 
 def after_failure(flow, prep, failure: JobFailure, result):
-    """A launch that failed after a saturated sample is a ``does_not_fit`` measurement; else re-raise.
+    """A launch that failed on a full card is a ``does_not_fit`` measurement; else re-raise.
 
     An ``IsolationFailure`` (no launch failed: the Zen/ini guard, or the Zen log check), a refusal and a card that
     stopped answering are always re-raised;
@@ -265,7 +269,10 @@ def after_failure(flow, prep, failure: JobFailure, result):
     so a rise past the margin is always band 3, never band 2).
     """
     runs = flow.runner.runs
-    if not flow.params.is_pilot or isinstance(failure, _NO_MEASUREMENT) or not pilot.saturated(runs):
+    if not flow.params.is_pilot or isinstance(failure, _NO_MEASUREMENT) or not runs:
+        raise failure
+    runs[-1].memory_ran_out = log_validation.card_memory_ran_out(runs[-1].log_path)  # the launch that failed is the last
+    if not pilot.saturated(runs):
         raise failure
     check_others(flow, runs)  # band 3: a card filled by other programs is released, never does_not_fit
     renders = [run.log_path for run in runs if run.phase == 'render']

@@ -42,7 +42,8 @@ program's use. A result that does not fit anyway stays as measured.
 
 **Verdict** (FR-MT-V-2), never a rejection:
 ``does_not_fit`` when any sample of the card reached ``floor(total * 0.93)``
-(``saturated``) **or** ``peak_mb + baseline_used_mb > floor(total * 0.93)``
+(``saturated``; also a launch that ended on Vulkan for want of the card's memory,
+``PhaseRun.memory_ran_out``, #778) **or** ``peak_mb + baseline_used_mb > floor(total * 0.93)``
 (``vram_gate.fits_result`` with the baseline as ``used``, the gate's own
 figure), else ``fits``; ``lower_bound_mb`` = ``peak_mb`` for
 ``does_not_fit``, ``None`` for ``fits``. The pilot ends DONE either way.
@@ -120,8 +121,8 @@ def _check_saturation(run) -> bool:
 
 
 def saturated(runs: Sequence) -> bool:
-    """Any sample of any phase reached its card's 93% line."""
-    return any(_check_saturation(run) for run in runs)
+    """Any sample of any phase reached its card's 93% line, or a launch ended because the card had no memory left."""
+    return any(getattr(run, 'memory_ran_out', False) or _check_saturation(run) for run in runs)
 
 
 def _check_reliable(run, baselines: Dict[int, int], full: bool) -> Optional[float]:
