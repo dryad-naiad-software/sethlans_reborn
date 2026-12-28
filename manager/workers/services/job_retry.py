@@ -17,7 +17,8 @@ QUEUED is a manager-side transition here, like a yield; it is not in
 Unreal **project** failure is ERROR at once.  Pilots and ``shots`` jobs keep
 their own handling: their failure row records ``machine`` and the report is
 stored as sent.  An Unreal job the machine **refused** is no failed try: it
-is handled first, by ``job_refusal``.
+is handled first, by ``job_refusal``; so is a render that filled the graphics
+card and whose machine tests its memory again (#788).
 
 **Another machine (RT-5):** an eligible worker with no failure row for the
 job.  ``available=True`` (the moment of the failure) also needs it online
@@ -25,7 +26,9 @@ and not held; ``available=False`` (the sweep: a retry already queued keeps waiti
 only offline or held) drops both.
 A Blender job also needs the worker to hold a current ``done`` benchmark row of a device the job's
 ``render_device`` can use (BM-18).  An Unreal job also needs a pair of that worker whose current
-record of the job's key is not ``does_not_fit`` and not ``failed``.
+record of the job's key is not ``does_not_fit`` and not ``failed``.  A job without a counted try
+(refused, or a full card) also waits for a pair whose memory test only crashed, as the fits-nowhere
+stop does: an admin can repeat it.  A test its machine refused is lost for every job (#793).
 
 **Locks:** Job rows first, then the Worker rows (:func:`lock_workers`) for an
 Unreal job; the project branch takes no Worker lock.
@@ -38,13 +41,13 @@ from django.utils import timezone
 
 from ..constants import Renderer, UnrealKind
 from ..models import FailureKind, JobFailure, JobStatus, UnrealMeasurement, Worker
-from ..models.job_failures import COUNTED_TRY, KEEPS_AWAY, MAX_ERROR_LENGTH
+from ..models.job_failures import COUNTED_TRY, KEEPS_AWAY, MAX_ERROR_LENGTH, UNCOUNTED
 from ..renderers.unreal_machine import (
     DOES_NOT_FIT, FAILED, could_serve_build, eligible_kinds, pair_state_case, refuses_asset, serves_build, worker_kinds,
 )
 from ..worker_states import available_q, eligible_q
 from . import benchmark_gate
-from .failure_records import key_target, stale_reference_records
+from .failure_records import key_target, refused_test, stale_reference_records
 from .id_slices import id_slices
 from .job_refusal import give_back, stored_kind
 from .requeue_files import clear_job_files
@@ -56,18 +59,19 @@ logger = logging.getLogger(__name__)
 MAX_RETRIES = 2
 _RETRYABLE_UNREAL = (UnrealKind.RENDER, UnrealKind.AUDIO)
 _LOGGED_VALUE_LENGTH = 40
+_REFUSED_TEST = 'refused_test'  # a ``failed`` pair whose machine refused the memory test
 _NO_MACHINE = "; no other machine is available to retry it on."
 _NOT_RETRIED = " (not retried on another machine)."
 _RETRY = ". Retry {n} of {max} on another machine."
 
 
 def failure_kind_of(raw):
-    """Normalise a worker-reported ``failure_kind`` (RT-12): ``'project'`` and ``'refused'`` are themselves.
+    """Normalise a worker-reported ``failure_kind`` (RT-12): ``'project'``, ``'refused'`` and ``'card_full'`` stay.
 
     ``None`` and ``'machine'`` are ``machine``; anything else is ``machine`` and logs a
     WARNING with the value cut short.  Never raises, so a status report is never refused for it.
     """
-    for kind in (FailureKind.PROJECT, FailureKind.REFUSED):
+    for kind in (FailureKind.PROJECT, *UNCOUNTED):
         if raw == kind:
             return kind
     if raw is not None and raw != FailureKind.MACHINE:
@@ -115,13 +119,17 @@ def is_retryable(job):
     return True
 
 
-def key_states(keys, worker_pks):
-    """``{(asset, overrides, target, worker, card kind): pair state}`` of the current records of ``keys`` (one query)."""
+def key_states(keys, worker_pks, tell_refused=False):
+    """``{(asset, overrides, target, worker, card kind): pair state}`` of the current records of ``keys`` (one query).
+
+    ``tell_refused``: a ``failed`` pair whose machine refused its test is ``_REFUSED_TEST`` instead.
+    """
     records = UnrealMeasurement.objects.filter(
         asset__in={key[0] for key in keys}, overrides_sha256__in={key[1] for key in keys},
         target_sha256__in={key[2] for key in keys}, current=True, worker__in=sorted(worker_pks),
-    ).annotate(_state=pair_state_case())
-    return {(r.asset_id, r.overrides_sha256, r.target_sha256, r.worker_id, r.card_kind): r._state for r in records}
+    ).annotate(_state=pair_state_case(), _refused=refused_test())
+    return {(r.asset_id, r.overrides_sha256, r.target_sha256, r.worker_id, r.card_kind):
+            _REFUSED_TEST if tell_refused and r._refused and r._state == FAILED else r._state for r in records}
 
 
 def _lasting_kinds(worker):
@@ -134,13 +142,13 @@ def _lasting_kinds(worker):
     return () if isinstance(reading, dict) and reading.get('source') == 'override' else worker_kinds(worker)
 
 
-def _unreal_survivors(jobs, workers, failed, available):
+def _unreal_survivors(jobs, workers, failed, available, counted):
     """The ids of Unreal ``jobs`` that a worker of ``workers`` outside ``failed[job]`` can still take.
 
     A worker that refuses the job's asset until its restart cannot.  A ``shots`` job has no memory need: a
     worker that serves the build takes it.  Without ``available`` a worker is judged by what it is set up for:
     a share it cannot reach or a card reading it does not have just now (a restart, a network fault) must not
-    end a job for good.
+    end a job for good.  ``counted``: the ids of the jobs with a counted try (see **Another machine** above).
     """
     share = configured_share()
     serves, kinds_of = (serves_build, eligible_kinds) if available else (could_serve_build, _lasting_kinds)
@@ -151,11 +159,12 @@ def _unreal_survivors(jobs, workers, failed, available):
              and any(serves(worker, job.engine_build, share) for worker in free[job.pk])}
     jobs = [job for job in jobs if job.unreal_kind != UnrealKind.SHOTS]
     keys = {job.pk: (job.asset_id, job.asset.project.unreal_overrides_sha256, key_target(job)) for job in jobs}
-    states = key_states(keys.values(), [worker.pk for worker in workers]) if jobs else {}
+    states = key_states(keys.values(), [worker.pk for worker in workers], tell_refused=True) if jobs else {}
     for job in jobs:
         usable = [(worker, kind) for worker in free[job.pk] if serves(worker, job.engine_build, share)
                   for kind in kinds_of(worker)]
-        if any(states.get(keys[job.pk] + (worker.pk, kind)) not in (DOES_NOT_FIT, FAILED) for worker, kind in usable):
+        lost = (DOES_NOT_FIT, _REFUSED_TEST, FAILED) if job.pk in counted else (DOES_NOT_FIT, _REFUSED_TEST)
+        if any(states.get(keys[job.pk] + (worker.pk, kind)) not in lost for worker, kind in usable):
             found.add(job.pk)
     return found
 
@@ -177,13 +186,15 @@ def _survivors(jobs, available, within=None):
     workers = Worker.objects.filter(available_q(timezone.now()) if available else eligible_q()).order_by('pk')
     if within is not None:
         workers = workers.filter(pk__in=sorted(within))
-    failed = {}
-    rows = JobFailure.objects.filter(KEEPS_AWAY, job__in=[job.pk for job in jobs]).values_list('job_id', 'worker_id')
-    for job_id, worker_id in rows:
+    failed, counted = {}, set()
+    rows = JobFailure.objects.filter(KEEPS_AWAY, job__in=[job.pk for job in jobs])  # holds every counted try
+    for job_id, worker_id, kind in rows.values_list('job_id', 'worker_id', 'kind'):
         failed.setdefault(job_id, set()).add(worker_id)
+        if kind not in UNCOUNTED:
+            counted.add(job_id)
     unreal = [job for job in jobs if job.renderer == Renderer.UNREAL]
     blender = [job for job in jobs if job.renderer != Renderer.UNREAL]
-    found = _unreal_survivors(unreal, list(workers), failed, available) if unreal else set()
+    found = _unreal_survivors(unreal, list(workers), failed, available, counted) if unreal else set()
     if blender:
         found |= _blender_survivors(blender, list(workers), failed)
     return found
@@ -245,8 +256,8 @@ def record_failure(job, worker, changes, failure_kind=None):
     if changes.get('status') != JobStatus.ERROR:
         return changes
     kind = stored_kind(job, worker, failure_kind)
-    if kind == FailureKind.REFUSED and job.unreal_kind != UnrealKind.PILOT:
-        give_back(job, worker, changes)
+    if kind in UNCOUNTED and job.unreal_kind != UnrealKind.PILOT:
+        give_back(job, worker, changes, kind)
         return None
     retryable = is_retryable(job)
     if retryable and job.renderer == Renderer.UNREAL and kind == FailureKind.MACHINE:

@@ -25,19 +25,23 @@ class FailureKind(models.TextChoices):
     """What the worker says failed (RT-12): the machine (retried) or the project (not retried, Unreal only).
 
     ``refused`` (Unreal only): the machine cannot do this work at all, so it gave the job back without trying.
-    It is never a counted try (``services/job_refusal``).
+    It is never a counted try (``services/job_refusal``).  ``card_full`` (Unreal renders only): the render filled
+    the graphics card's memory and waits for a new memory test, not counted either (#788).
     """
 
     MACHINE = 'machine', 'Machine'
     PROJECT = 'project', 'Project'
     REFUSED = 'refused', 'Refused'
+    CARD_FULL = 'card_full', 'Graphics card full'
 
 
-# The rows that count as a failed try: a refusal never does.
-COUNTED_TRY = ~Q(kind=FailureKind.REFUSED)
-# The rows that keep their machine away from the job.  A refused ``render`` job is only marked: the memory test of
-# its machine says whether that machine can take it.
-KEEPS_AWAY = ~Q(kind=FailureKind.REFUSED, job__unreal_kind=UnrealKind.RENDER)
+# The kinds that are never a counted try.
+UNCOUNTED = (FailureKind.REFUSED, FailureKind.CARD_FULL)
+# The rows that count as a failed try.
+COUNTED_TRY = ~Q(kind__in=UNCOUNTED)
+# The rows that keep their machine away from the job.  A ``render`` job that was refused or filled the card is only
+# marked: the memory test of its machine says whether that machine can take it.
+KEEPS_AWAY = ~Q(kind__in=UNCOUNTED, job__unreal_kind=UnrealKind.RENDER)
 
 
 class JobFailure(models.Model):
