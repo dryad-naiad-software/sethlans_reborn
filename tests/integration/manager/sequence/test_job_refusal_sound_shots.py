@@ -7,10 +7,11 @@ Integration tests: a refused sound or shots job goes to another machine, or ends
 
 import pytest
 
-from workers.models import Job, SequenceDiscovery
+from workers.models import Job, JobFailure, SequenceDiscovery
 
 from ..fits_nowhere_helpers import error_of, go_offline
 from ..job_retry_helpers import failure_rows, state
+from ..machine_test_helpers import pair_record
 from ..unreal_pilot_helpers import claim, fits_record, ready_worker
 from .refusal_helpers import NOBODY, REASON, REFUSED, job_of, refuse
 from .sequence_helpers import claimed_shots_job, poll_ids, post_shots, shots_job_of, start_discovery
@@ -64,6 +65,17 @@ class TestSound:
         resp = admin_client.post(f'{SUBMISSIONS}{submission.pk}/retry-sound/')
         assert resp.status_code == 200, resp.data
         assert failure_rows(job) == [] and claim(client, job, worker).status_code == 200
+
+    @pytest.mark.parametrize('kind, status', [('machine', 'QUEUED'), ('refused', 'ERROR')], ids=['crashed', 'refused'])
+    def test_the_other_machines_memory_test_failed(self, sound, worker_with_token, refusal_other, kind, status,
+                                                   django_capture_on_commit_callbacks):
+        """#793: an admin can repeat a test that crashed; a refused one stays refused."""
+        (submission, job), (worker, client), other = sound, worker_with_token, refusal_other[0]
+        record = pair_record(job.asset, submission.piece_target_sha256, other, pilot='ERROR')
+        JobFailure.objects.create(job=record.pilot_job, worker=other, worker_name=other.name, kind=kind)
+        refuse(client, job)
+        beat(client, worker, django_capture_on_commit_callbacks)
+        assert state(job)[0] == status
 
 
 class TestShots:

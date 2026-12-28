@@ -73,9 +73,10 @@ from django.utils import timezone
 
 from ..constants import WORKER_STALENESS_SECONDS, UnrealKind
 from ..constants_sequence import SequenceStatus
-from ..models import FailureKind, Job, JobFailure, JobStatus, Project, SequenceSubmission, UnrealMeasurement
+from ..models import Job, JobStatus, Project, SequenceSubmission, UnrealMeasurement
 from ..renderers.unreal_machine import DOES_NOT_FIT, FAILED, FITS, current_records, pair_state_case, second_test_ended_q
 from ..renderers.unreal_sequence import output_size_text
+from .failure_records import refused_test
 from .fits_nowhere_text import lower_bound, message
 from .machine_reference import valid_q
 from .machine_tests import eligible_pairs
@@ -133,9 +134,8 @@ def largest_tried(asset_id, overrides, target_hash, build, within=None):
     if not pairs or current_records(asset_id, overrides, target_hash).filter(valid_q(), verdict=FITS).exists():
         return None
     hosts = {worker.pk: worker.name for worker, _kind in pairs}
-    refused = Exists(JobFailure.objects.filter(job=OuterRef('pilot_job_id'), kind=FailureKind.REFUSED))
     records = current_records(asset_id, overrides, target_hash).filter(
-        worker__in=sorted(hosts)).annotate(_pair_state=pair_state_case(), _refused=refused).order_by('pk')
+        worker__in=sorted(hosts)).annotate(_pair_state=pair_state_case(), _refused=refused_test()).order_by('pk')
     by_pair = {(record.worker_id, record.card_kind): record for record in records}
     tried = [by_pair.get((worker.pk, kind)) for worker, kind in pairs]
     if any(record is None or not (record._pair_state == DOES_NOT_FIT or _refused_test(record)) for record in tried):

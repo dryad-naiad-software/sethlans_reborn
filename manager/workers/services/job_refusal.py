@@ -14,7 +14,7 @@ first and hands a refusal to :func:`give_back`.
   queue.  The row is only a mark: the machine's own memory test is refused
   next and keeps it away with the reason.  When the same machine refuses the
   same render a second time, that is a counted ``machine`` failure, so
-  nothing can loop.
+  nothing can loop.  When no machine is left, ``retry_sweep`` ends it (#793).
 * **pilot:** stays a failed test, with the kind ``refused``.
 * **shots, audio:** no memory test would find the cause (a missing sound
   plugin, say), so the row itself keeps the machine away
@@ -29,7 +29,7 @@ second test, so the same machine may take the job once it fits.  No result is
 staled here: a newer one may already fit.  Otherwise, and the second time on the
 same machine, it is a counted ``machine`` failure.  A marked job that no
 machine can take any more is ended by ``retry_sweep`` with
-:func:`full_card_message`.
+:func:`given_back_message`.
 
 Locks: the caller's Job row, then every Worker row, then the records by pk.
 The texts name no machine: persons read them.
@@ -66,24 +66,24 @@ def refused_message(reason):
 
 
 def nobody_message(reason):
-    """The ERROR text of a refused sound or shots job that no machine can take any more."""
+    """The ERROR text of a refused job that no machine can take any more."""
     return _with_reason(_NOBODY, reason)
 
 
-def full_card_message(reason):
-    """The ERROR text of a render that filled the card and that no machine can take any more."""
-    return _with_reason(_FULL_NOBODY, reason)
-
-
-def newest_error(rows, kind):
-    """The newest text among the failure ``rows`` (any order) of ``kind``, or ``None`` without such a row."""
-    found = [row for row in rows if row.kind == kind]
-    return max(found, key=lambda row: (row.failed_at, row.pk)).error if found else None
+def _newest(rows):
+    return max(rows, key=lambda row: (row.failed_at, row.pk))
 
 
 def refusal_reason(rows):
     """The newest refusal's text among failure ``rows`` (any order), or ``None`` when none is a refusal."""
-    return newest_error(rows, FailureKind.REFUSED)
+    refused = [row for row in rows if row.kind == FailureKind.REFUSED]
+    return _newest(refused).error if refused else None
+
+
+def given_back_message(rows):
+    """The ERROR text of a job without a counted try that no machine can take any more, from its newest failure row."""
+    last = _newest(rows)
+    return _with_reason(_FULL_NOBODY, last.error) if last.kind == FailureKind.CARD_FULL else nobody_message(last.error)
 
 
 def _tests_again(job, worker):

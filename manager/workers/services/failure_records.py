@@ -11,8 +11,10 @@ them after ``lock_workers()`` (Job rows, Worker rows, then the records by pk).
 
 import logging
 
+from django.db.models import Exists, OuterRef
+
 from ..constants import UnrealKind
-from ..models import UnrealMeasurement
+from ..models import FailureKind, JobFailure, UnrealMeasurement
 from ..models.unreal_measurement import SOURCE_REFERENCE as REFERENCE
 from ..models.unreal_measurement import STALE_JOB_FAILED as JOB_FAILED
 from ..renderers.unreal_machine import FITS
@@ -26,6 +28,11 @@ def key_target(job):
     if job.unreal_kind == UnrealKind.AUDIO:
         return job.sequence_submission.piece_target_sha256 if job.sequence_submission_id else ''
     return job.unreal_target_sha256
+
+
+def refused_test():
+    """The ``Exists`` of a measurement record whose memory test its machine refused: repeating it changes nothing."""
+    return Exists(JobFailure.objects.filter(job=OuterRef('pilot_job_id'), kind=FailureKind.REFUSED))
 
 
 def reported_record_pk(job):

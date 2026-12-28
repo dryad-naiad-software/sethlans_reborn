@@ -29,7 +29,10 @@ EXPECTED = (JobFailure, LocalConflict, Cancelled, AbortedError, ShareUnavailable
 
 
 def filled_the_card(params, runner) -> bool:
-    """#788: a render job whose last start ended because the graphics card's memory was full."""
+    """#788: a render job whose last start ended because the graphics card's memory was full.
+
+    That start may be a warm-up, on purpose: the manager decides by whether the memory report reopened the result.
+    """
     runs = getattr(runner, 'runs', ())
     return params.kind == 'render' and bool(runs) and getattr(runs[-1], 'memory_ran_out', False) is True
 

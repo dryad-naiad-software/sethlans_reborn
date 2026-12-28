@@ -12,12 +12,11 @@ failed), so the heartbeat sweep of an Unreal-enabled worker runs this after
 its stop rows (``machine_sweep.ensure_for_worker``):
 
 1. **Read, no locks:** QUEUED ``render``, ``audio`` and ``shots`` jobs of the builds the
-   sweeping worker reports with at least one row that keeps its machine away
-   (``job_failures.KEEPS_AWAY``: every failure, and a refusal of a sound or
-   shots job) or that filled a graphics card (#788: its mark keeps no machine
-   away, but a ``fits`` result of a machine that is disabled or refuses the project
-   hides the job from the fits-nowhere stop), oldest ``queued_at`` first, in pages
-   of ``SWEEP_MAX_KEYS`` by ``(queued_at, id)``.
+   sweeping worker reports with at least one failure row, oldest ``queued_at`` first,
+   in pages of ``SWEEP_MAX_KEYS`` by ``(queued_at, id)``.  Also the marks that keep no
+   machine away (a render that was refused, #793, or filled a graphics card, #788): a
+   ``fits`` result of a machine that is disabled or refuses the project hides such a
+   job from the fits-nowhere stop.
 2. **Confirm, no locks, per page:** ``other_machine_exists_many(available=False)``
    keeps the jobs without a machine, at most ``SWEEP_MAX_KEYS`` in all.  The read
    is not capped before this step: jobs at the head that still have a machine
@@ -25,8 +24,9 @@ its stop rows (``machine_sweep.ensure_for_worker``):
 3. **Stop, own transaction per project:** ``lock_project``, the jobs locked in
    ascending id and re-checked, ``lock_workers()``, the per-job check again with the
    pair states read under those locks, then ERROR with the RT-5 text (the refusal's
-   reason for a refused sound or shots job; the full card's without a counted try),
-   one ``update()`` per distinct message, and the submission refresh; a ``shots`` job's discovery is settled after the commit.
+   reason for a refused sound or shots job; without a counted try the refusal's or
+   the full card's), one ``update()`` per distinct message, and the submission
+   refresh; a ``shots`` job's discovery is settled after the commit.
 
 ``available=False`` throughout (RT-6): a machine that is only offline or
 held does not end a retry.
@@ -39,10 +39,10 @@ from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 
 from ..constants import UnrealKind
-from ..models import FailureKind, Job, JobFailure, JobStatus, Project
-from ..models.job_failures import COUNTED_TRY, KEEPS_AWAY
+from ..models import Job, JobFailure, JobStatus, Project
+from ..models.job_failures import COUNTED_TRY
 from .fits_nowhere import write_stops
-from .job_refusal import full_card_message, newest_error, nobody_message, refusal_reason
+from .job_refusal import given_back_message, nobody_message, refusal_reason
 from .job_retry import no_machine_message, other_machine_exists, other_machine_exists_many
 from .machine_sweep import SWEEP_MAX_KEYS
 from .row_locks import lock_own_rows
@@ -56,9 +56,9 @@ _KINDS = (UnrealKind.RENDER, UnrealKind.AUDIO, UnrealKind.SHOTS)
 
 
 def _retried():
-    """QUEUED render, audio and shots jobs with a row that keeps its machine away or of a full card, as a queryset."""
+    """QUEUED render, audio and shots jobs with a failure row, as a queryset."""
     return Job.objects.filter(status=JobStatus.QUEUED, unreal_kind__in=_KINDS).filter(
-        Exists(JobFailure.objects.filter(KEEPS_AWAY | Q(kind=FailureKind.CARD_FULL), job=OuterRef('pk'))))
+        Exists(JobFailure.objects.filter(job=OuterRef('pk'))))
 
 
 def _message(job):
@@ -67,8 +67,8 @@ def _message(job):
     if reason is not None:
         return nobody_message(reason)
     history = list(job.failures.filter(COUNTED_TRY).order_by('failed_at', 'pk').values_list('worker_name', 'error'))
-    if not history:  # nothing but the mark of a full card
-        return full_card_message(newest_error(job.failures.all(), FailureKind.CARD_FULL))
+    if not history:
+        return given_back_message(job.failures.all())
     return no_machine_message([name for name, _error in history], history[-1][1])
 
 
