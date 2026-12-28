@@ -28,6 +28,7 @@ def test_the_poll_leaves_out_a_version_the_manager_never_heard_of(monkeypatch, m
     mocker.patch.object(tool_manager_instance, 'scan_for_local_blenders',
                         return_value=[{'version': OLD}, {'version': VERSION}])
     monkeypatch.setattr(system_monitor, '_answered_blenders', answered)
+    monkeypatch.setattr(system_monitor, '_versions_ready', True)  # a required version is installed (#776)
 
     params = job_processor._build_poll_params(['GPU'], {})
 

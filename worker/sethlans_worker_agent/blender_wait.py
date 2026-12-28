@@ -37,12 +37,13 @@ entry. A wait is not a failure: no back-off.
 Version sync runs only on a main-loop pass, inside the heartbeat, because
 it acts on the heartbeat's answer (the required versions). So while the
 worker is idle the loop's wait is ``loop_wait(normal)``: the normal wait
-(the heartbeat interval while no Blender is installed, else the job polling
-interval), cut to the time until the earliest next ask, but never below
-``LOOP_WAIT_FLOOR`` (2 s). The pass that wakes then sends the heartbeat
-version sync needs. With no next ask ahead the wait is the normal one, so
-heartbeats come no more often than before. While rendering, the loop keeps
-its normal wait (version sync then only queues downloads).
+(the heartbeat interval while no Blender is installed and no Unreal job can
+be taken, else the job polling interval), cut to the time until the
+earliest next ask, but never below ``LOOP_WAIT_FLOOR`` (2 s). The pass that
+wakes then sends the heartbeat version sync needs. With no next ask ahead the
+wait is the normal one, so heartbeats come no more often than before. While
+rendering, the loop keeps its normal wait (version sync then only queues
+downloads).
 
 Times come from ``_clock`` (``time.monotonic``; tests replace it). Each
 table has its own leaf lock, never held while installing or logging.
