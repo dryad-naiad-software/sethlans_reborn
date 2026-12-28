@@ -14,6 +14,8 @@ share one read of the records; the project detail costs the same for one
 key as for twenty (with and without records).
 """
 
+import re
+
 import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
@@ -43,9 +45,17 @@ def _renders(resp):
     return [row for row in resp.data if row['unreal_kind'] == 'render']
 
 
+def _without_brackets(statement):
+    """``statement`` without anything in brackets, from the innermost out."""
+    found = 1
+    while found:
+        statement, found = re.subn(r'\([^()]*\)', '', statement)
+    return statement
+
+
 def _reading(sql, table):
-    """The statements whose own FROM is ``table``."""
-    return [statement for statement in sql if f'FROM "{table}"' in statement.split(' WHERE ')[0]]
+    """The statements whose own FROM is ``table``; a subquery, which is always in brackets, does not count."""
+    return [statement for statement in sql if f'FROM "{table}"' in _without_brackets(statement).split(' WHERE ')[0]]
 
 
 def _keyed_jobs(project_no, count, workers):

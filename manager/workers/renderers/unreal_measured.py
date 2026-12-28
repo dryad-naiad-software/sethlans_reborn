@@ -65,12 +65,16 @@ def retry_url(project_id):
     return f"POST /api/projects/{project_id}/unreal-measurement/retry/"
 
 
-def failed_note(reason, project_id):
-    """FR-RT-9 note 3a for a failed key (with the infrastructure sentence)."""
+def failed_note(reason, project_id, refused=False):
+    """FR-RT-9 note 3a for a failed key (with the infrastructure sentence).
+
+    ``refused``: the machine refused the test, so repeating it helps only after a change there (#795).
+    """
     reason = (reason or '')[:MAX_REASON]
+    when = ' once the cause on the machine that refused it is gone' if refused else ''
     note = (
         f"This project's memory measurement failed: {reason}. "
-        f"An admin can retry it ({retry_url(project_id)})."
+        f"An admin can retry it{when} ({retry_url(project_id)})."
     )
     if reason == REQUEUE_LIMIT_REASON:
         note += INFRA_SENTENCE

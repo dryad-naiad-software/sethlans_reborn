@@ -35,11 +35,8 @@ name and size come from the record once measured, else from the worker's
 stored card of that kind.
 
 **Memory note** (:meth:`MachineCache.memory_note`, over the eligible
-online pairs): null when one fits; ``WAITING_NOTE`` while any is testing,
-not tried or ``retest_due`` (``<n>`` = distinct machines); the failed note
-when the rest include a failed pair; ``TOO_BIG_NOTE`` when every pair does
-not fit (the fits-nowhere stop then ends the jobs once nothing of the key
-renders); ``REFUSED_PROJECT_NOTE`` when only workers that refuse the project
+online pairs): what their states say (``machine_note.states_note``), null when
+one fits; ``REFUSED_PROJECT_NOTE`` when only workers that refuse the project
 until their restart are left; ``NO_MACHINE_NOTE`` when no online worker is
 eligible.
 
@@ -62,25 +59,25 @@ from ..constants import WORKER_STALENESS_SECONDS, Renderer, UnrealKind
 from ..models import JobStatus, UnrealMeasurement, Worker
 from ..models.workers import reported_unreal_builds, reports_share_reachable
 from ..renderers.unreal_machine import (
-    FAILED, FITS, NOT_TRIED, PIECE_TARGET, RETEST_DUE, TESTING, pair_card_total, pair_state_case,
+    FAILED, NOT_TRIED, PIECE_TARGET, TESTING, pair_card_total, pair_state_case,
     refuses_asset, serves_build,
 )
-from ..renderers.unreal_measured import TOO_BIG_NOTE, failed_note, record_reason
+from ..renderers.unreal_measured import record_reason
 from ..worker_states import eligible_q
 from ..models.unreal_measurement import SOURCE_REFERENCE as REFERENCE
+from .failure_records import refused_test
+from .machine_note import states_note
 from .machine_plan import leads, references, waiting_lead
 from .machine_tests import pairs_of
 from .sethlans_share import configured_share
 from .streaming_retry import decisive_reserve_mb, ran_with_streaming
 
 CONTEXT_KEY = '_unreal_machine_cache'
-WAITING_NOTE = "Waiting for memory tests on {n} machine(s)."
 NO_MACHINE_NOTE = ("No online worker with Unreal Engine build {build} has a ticked graphics card "
                    "with a live memory reading.")
 NO_OTHER_MACHINE_NOTE = "No other computer that can do it is online."
 REFUSED_PROJECT_NOTE = "Every online machine that could take it refuses this project until its worker is restarted."
 _KEYED = (UnrealKind.RENDER, UnrealKind.AUDIO)
-_WAITING = (TESTING, NOT_TRIED, RETEST_DUE)
 _WORKER_FIELDS = ('pk', 'name', 'hostname', 'last_seen', 'unreal_capabilities', 'gpu_memory', 'card_status')
 _RECORD_FIELDS = (
     'pk', 'asset_id', 'target_sha256', 'worker_id', 'worker_hostname', 'card_kind', 'engine_build', 'map',
@@ -189,8 +186,8 @@ class MachineCache:
             current=True, asset_id__in=sorted({asset for asset, _target in wanted}),
             target_sha256__in=sorted({target for _asset, target in wanted}),
             overrides_sha256=F('project__unreal_overrides_sha256'),
-        ).annotate(_pair_state=pair_state_case(), _pair_reason=record_reason()).order_by('pk').values(
-            *_RECORD_FIELDS, '_pair_state', '_pair_reason')
+        ).annotate(_pair_state=pair_state_case(), _pair_reason=record_reason(), _refused=refused_test()).order_by(
+            'pk').values(*_RECORD_FIELDS, '_pair_state', '_pair_reason', '_refused')
         for row in rows:
             key = (row['asset_id'], row['target_sha256'])
             if key in wanted:
@@ -284,15 +281,4 @@ class MachineCache:
                 return REFUSED_PROJECT_NOTE
             return NO_MACHINE_NOTE.format(build=build)
         by_pair = {(record['worker_id'], record['card_kind']): record for record in self.records(key)}
-        found = [(worker, by_pair.get((worker.pk, kind))) for worker, kind in pairs]
-        states = [(worker, NOT_TRIED if record is None else record['_pair_state'], record)
-                  for worker, record in found]
-        if any(state == FITS for _worker, state, _record in states):
-            return None
-        waiting = {worker.pk for worker, state, _record in states if state in _WAITING}
-        if waiting:
-            return WAITING_NOTE.format(n=len(waiting))
-        failed = [record for _worker, state, record in states if state == FAILED]
-        if failed:
-            return failed_note(failed[0]['_pair_reason'], project_id)
-        return TOO_BIG_NOTE
+        return states_note([(worker, by_pair.get((worker.pk, kind))) for worker, kind in pairs], project_id)
