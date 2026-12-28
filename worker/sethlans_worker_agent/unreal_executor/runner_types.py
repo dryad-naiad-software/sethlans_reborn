@@ -199,6 +199,8 @@ class VramTrace:
         Such a source (``asked``) reads the card first: a launch that ends before its processes are read leaves a
         card that still holds its memory, which would all count as other programs' use. Before the launch holds
         any memory every sample counts, so a program that fills the card first is still seen.
+        A program that takes the card after Unreal has let go of it is not noticed; its memory then counts as
+        Unreal's.
         """
         return getattr(reading, 'asked', None) is not None and not used and self.max_job.get(index, 0) > 0
 
