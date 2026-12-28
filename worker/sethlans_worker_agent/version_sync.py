@@ -9,7 +9,8 @@ Handles:
 - Comparing required versions against locally installed versions.
 - Downloading missing versions and upgrading patches.
 - Cleaning up versions no longer required by the manager.
-- Deferring downloads/cleanup when the worker is busy rendering.
+- Deferring downloads/cleanup when the worker is busy rendering (``version_drain``
+  makes room for them when no idle moment comes by itself, #777).
 
 Thread safety: installs go through ``blender_wait.attempt``, which skips a
 version in back-off or waiting for the manager and otherwise calls
@@ -160,6 +161,12 @@ def queue_pending_downloads(actions):
         logger.info(f"Queued {len(actions)} version download(s) for after current job.")
 
 
+def pending_versions():
+    """The versions queued while jobs run (``version_drain``, #777)."""
+    with _pending_lock:
+        return [action['version'] for action in _pending_downloads]
+
+
 def queue_pending_removals(versions):
     """Queue removals for versions deferred due to active renders."""
     with _pending_removals_lock:
@@ -226,10 +233,9 @@ def sync_versions(heartbeat_response, is_busy, active_jobs):
     new_installs = [a for a in actions if a['series'] not in installed]
     upgrades = [a for a in actions if a['series'] in installed]
 
-    if is_busy:
-        if new_installs or upgrades:
-            queue_pending_downloads(actions)
-    else:
+    # The queue holds what is missing now: a version no longer required leaves it, and an idle worker installs here.
+    queue_pending_downloads(actions if is_busy else [])
+    if not is_busy:
         if new_installs:
             download_versions(new_installs)
         if upgrades:

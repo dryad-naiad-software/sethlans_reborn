@@ -221,6 +221,22 @@ def _from_manager(base: str, auth: dict, version: str, platform_id: str, dest_di
     return ManagerResult(ManagerAnswer.SUPPLIED, state="ready", archive=final)
 
 
+def ask_state(version: str, platform_id: str) -> Tuple[Optional[str], Optional[int]]:
+    """``(state, retry_after)``: what the manager says about a build, with nothing downloaded (#777).
+
+    ``state`` is None when it gave no usable answer. Never raises.
+    """
+    auth = get_auth_headers()
+    if not auth:
+        return None, None
+    base = f"{config.MANAGER_API_URL}blender-builds/{version}/{platform_id}/"
+    try:
+        _ready, waiting = _metadata(_pinned_session(base), base, auth, version, platform_id, wait=True)
+    except _Unavailable as exc:
+        return exc.state, None
+    return (waiting.state, waiting.retry_after) if waiting is not None else ("ready", None)
+
+
 def fetch(version: str, platform_id: str, dest_dir, *, stop=None, wait: bool = False) -> ManagerResult:
     """Get Blender ``version`` for ``platform_id`` from the manager into ``dest_dir`` (see the module text).
 

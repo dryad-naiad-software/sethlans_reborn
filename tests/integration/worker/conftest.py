@@ -100,13 +100,15 @@ def _reset_api_auth_state():
 @pytest.fixture(autouse=True)
 def _reset_version_sync_state():
     """Reset version_sync module-level state between tests."""
-    from sethlans_worker_agent import blender_wait, version_sync
+    from sethlans_worker_agent import blender_wait, version_drain, version_sync
+    version_drain.reset_for_tests()
     blender_wait.reset()
     with version_sync._pending_lock:
         version_sync._pending_downloads.clear()
     with version_sync._pending_removals_lock:
         version_sync._pending_removals.clear()
     yield
+    version_drain.reset_for_tests()
     blender_wait.reset()
     with version_sync._pending_lock:
         version_sync._pending_downloads.clear()

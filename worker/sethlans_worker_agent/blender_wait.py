@@ -43,7 +43,8 @@ earliest next ask, but never below ``LOOP_WAIT_FLOOR`` (2 s). The pass that
 wakes then sends the heartbeat version sync needs. With no next ask ahead the
 wait is the normal one, so heartbeats come no more often than before. While
 rendering, the loop keeps its normal wait (version sync then only queues
-downloads).
+downloads). A busy worker with a free slot asks for the manager's answer alone,
+at the same pace (``install_is_due``, #777).
 
 Times come from ``_clock`` (``time.monotonic``; tests replace it). Each
 table has its own leaf lock, never held while installing or logging.
@@ -54,8 +55,10 @@ import time
 from dataclasses import dataclass
 from typing import Dict, Iterable, List, Optional
 
-from sethlans_worker_agent import blender_install
-from sethlans_worker_agent.blender_from_manager import RETRY_AFTER_MAX, RETRY_AFTER_MIN
+from shared.blender_sources import current_platform_id, is_version
+from sethlans_worker_agent import blender_from_manager, blender_install
+from sethlans_worker_agent.blender_from_manager import RETRY_AFTER_MAX, RETRY_AFTER_MIN, WAIT_STATES
+from sethlans_worker_agent.capacity.recheck import request_gpu_list_recheck
 
 logger = logging.getLogger(__name__)
 
@@ -204,6 +207,24 @@ def skip_reason(version: str) -> Optional[str]:
     return None
 
 
+def install_is_due(version: str) -> bool:
+    """True when an install tried now would not end in a wait for the manager (#777); installs nothing.
+
+    Asks the manager when its next ask has come, and records a wait when it is still fetching the build or
+    gives no usable answer. After 30 min of waiting the install goes online, so it is due without an ask.
+    """
+    platform_id = current_platform_id()
+    if platform_id is None or not is_version(version) or skip_reason(version) is not None:
+        return False
+    if wait_expired(version):
+        return True
+    state, retry_after = blender_from_manager.ask_state(version, platform_id)
+    if state is not None and state not in WAIT_STATES:
+        return True
+    record_wait(version, state, retry_after)
+    return False
+
+
 def _install(version: str):
     """Non-blocking install that ends on agent shutdown (BS-WK-3); waits for a fetching manager
     until 30 min have passed (BS-WK-10)."""
@@ -231,6 +252,7 @@ def attempt(version: str) -> Optional[bool]:
         clear_wait(version)
     if result.ok:
         clear_failure(version)
+        request_gpu_list_recheck()  # Blender may need it before it can use the cards: before the next claim (#777)
         return True
     record_failure(version)
     return False

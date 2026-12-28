@@ -183,3 +183,41 @@ class TestManagerWait:
         clock.t += 2  # VERSION's next ask (5 s) has come; 4.2.19's has not
 
         assert blender_wait.waiting_versions() == ['4.2.19']
+
+
+class TestInstallIsDue:
+    """#777: whether a busy worker should make room for the install of a version."""
+
+    @pytest.fixture
+    def ask(self, mocker):
+        mocker.patch.object(blender_wait, 'current_platform_id', return_value='linux-x64')
+        return mocker.patch.object(blender_wait.blender_from_manager, 'ask_state')
+
+    @pytest.mark.parametrize('state', ['ready', 'failed', 'not_wanted'])
+    def test_an_answer_that_ends_the_wait_makes_it_due(self, clock, ask, state):
+        """#777: ready, or the manager cannot supply it (the install then goes online)."""
+        ask.return_value = (state, None)
+        assert blender_wait.install_is_due(VERSION) is True
+
+    @pytest.mark.parametrize('state', ['fetching', None], ids=['fetching', 'no-usable-answer'])
+    def test_no_final_answer_is_asked_again_at_the_sliding_pace_and_ends_after_30_min(self, clock, ask, state):
+        """#777: as for an idle worker: asked again after 5 s, then 10 s; after 30 min due without an ask."""
+        start = clock.t
+        ask.return_value = (state, None)
+        for at, asks in ((0, 1), (4.9, 1), (5, 2), (14.9, 2), (15, 3)):
+            clock.t = start + at
+            assert blender_wait.install_is_due(VERSION) is False
+            assert ask.call_count == asks
+        clock.t = start + blender_wait.MAX_WAIT_SECONDS
+        assert blender_wait.install_is_due(VERSION) is True
+        assert ask.call_count == 3
+
+    @pytest.mark.parametrize('why', ['back-off', 'no-build-for-this-system', 'bad-version'])
+    def test_an_install_that_would_not_be_tried_or_must_fail_is_not_due(self, clock, ask, mocker, why):
+        """#777: nothing is asked and no job is held back for it."""
+        if why == 'back-off':
+            blender_wait.record_failure(VERSION)
+        elif why == 'no-build-for-this-system':
+            mocker.patch.object(blender_wait, 'current_platform_id', return_value=None)
+        assert blender_wait.install_is_due('../x' if why == 'bad-version' else VERSION) is False
+        ask.assert_not_called()
