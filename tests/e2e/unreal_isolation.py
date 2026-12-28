@@ -15,6 +15,9 @@ A farm render must leave the logged-in user's Unreal and Epic state alone.
 - whether something listens on the artist's Zen port 8558;
 - the size and ``st_mtime_ns`` of the archive on the share.
 
+Away from Windows there is no registry; the folders are those of that system
+(``unreal_e2e_system``), in the user's home and in the home the worker has.
+
 Everything here only reads: the share, the registry and the user's
 folders are never written. The registry export goes to a file in the
 test's own temp dir.
@@ -26,30 +29,15 @@ from pathlib import Path
 
 import psutil
 
+from tests.e2e import unreal_e2e_system
+
 ARTIST_ZEN_PORT = 8558
 EPIC_REGISTRY_KEY = r"HKCU\Software\Epic Games"
 _ZEN_SECTION = r"[HKEY_CURRENT_USER\Software\Epic Games\Zen]"
 _HOSTAUTH_PREFIX = '"HostAuth"='
 # Images that mean an Unreal editor (the artist's or a leftover) is running.
 _EDITOR_PREFIXES = ("unrealeditor", "shadercompileworker")
-# FR-T-8 "No orphans": the farm processes that must not outlive a job.
-_ORPHAN_IMAGES = ("unrealeditor-cmd.exe", "shadercompileworker.exe")
-
-
-def _user_dirs():
-    """The per-user Unreal and Epic folders FR-T-8 snapshots."""
-    local = os.environ.get("LOCALAPPDATA", "")
-    roaming = os.environ.get("APPDATA", "")
-    home = os.environ.get("USERPROFILE", "")
-    return {
-        "LOCALAPPDATA/UnrealEngine": Path(local, "UnrealEngine"),
-        "LOCALAPPDATA/Unreal Engine": Path(local, "Unreal Engine"),
-        "APPDATA/Unreal Engine": Path(roaming, "Unreal Engine"),
-        "Documents/Unreal Engine": Path(home, "Documents", "Unreal Engine"),
-        "LOCALAPPDATA/Epic": Path(local, "Epic"),
-        "LOCALAPPDATA/CrashReportClient": Path(local, "CrashReportClient"),
-        "LOCALAPPDATA/UnrealBuildTool": Path(local, "UnrealBuildTool"),
-    }
+_END_SECONDS = 30
 
 
 def _walk(root):
@@ -70,8 +58,10 @@ def _walk(root):
 def _registry_lines(export_path):
     """The ``HKCU\\Software\\Epic Games`` export without ``Zen\\HostAuth``.
 
-    Returns ``None`` when the key does not exist (``reg`` fails).
+    Returns ``None`` when the key does not exist (``reg`` fails) and away from Windows.
     """
+    if not unreal_e2e_system.is_windows():
+        return None
     result = subprocess.run(
         ["reg", "export", EPIC_REGISTRY_KEY, str(export_path), "/y"],
         capture_output=True, text=True, timeout=60,
@@ -110,12 +100,12 @@ def _stat_archive(archive):
     return st.st_size, st.st_mtime_ns
 
 
-def take_snapshot(export_path, archive):
-    """Snapshot the user's Unreal/Epic state, the registry and the archive."""
+def take_snapshot(export_path, archive, worker_home=None):
+    """Snapshot the user's Unreal/Epic state (and that in the worker's own ``HOME``), the registry and the archive."""
     return {
         "dirs": {
             label: _walk(path) if path.is_dir() else None
-            for label, path in _user_dirs().items()
+            for label, path in unreal_e2e_system.user_dirs(worker_home=worker_home).items()
         },
         "registry": _registry_lines(export_path),
         "zen_8558": artist_zen_listening(),
@@ -152,29 +142,41 @@ def snapshot_differences(before, after):
     return problems
 
 
-def _process_rows(attrs):
-    # ``process_iter`` fills an attribute it may not read with ``None``.
-    for proc in psutil.process_iter(attrs):
-        yield proc.info
+def _programs():
+    """``(folded image file name, process)`` of every running program."""
+    for proc in psutil.process_iter():
+        yield unreal_e2e_system.program_name(proc), proc
 
 
 def running_unreal_processes():
     """``name (pid)`` of every Unreal editor or shader worker running now."""
-    return [
-        f"{info['name']} ({info['pid']})"
-        for info in _process_rows(["name", "pid"])
-        if (info.get("name") or "").lower().startswith(_EDITOR_PREFIXES)
-    ]
+    return [f"{name} ({proc.pid})" for name, proc in _programs() if name.startswith(_EDITOR_PREFIXES)]
+
+
+def _command_and_folder(proc):
+    text = []
+    for read in (lambda: " ".join(proc.cmdline()), proc.cwd):
+        try:
+            text.append(read() or "")
+        except (psutil.Error, OSError):  # ended meanwhile, or another user's
+            continue
+    return " ".join(text)
 
 
 def orphans_of(cache_dir):
-    """FR-T-8: Unreal processes whose command line or cwd names ``cache_dir``."""
+    """FR-T-8: farm programs, the editor, its shader workers, Zen, that name ``cache_dir`` after the jobs.
+
+    A Zen server counts only away from Windows, where no Job Object ends it
+    with the job (#753); it gets ``_END_SECONDS`` to notice that its editor is gone.
+    """
     needle = os.path.normcase(str(cache_dir))
-    found = []
-    for info in _process_rows(["name", "pid", "cmdline", "cwd"]):
-        if (info.get("name") or "").lower() not in _ORPHAN_IMAGES:
-            continue
-        text = " ".join(info.get("cmdline") or []) + " " + (info.get("cwd") or "")
-        if needle in os.path.normcase(text):
-            found.append(f"{info['name']} ({info['pid']})")
-    return found
+    images = unreal_e2e_system.farm_images() - {unreal_e2e_system.trace_image()}
+    if unreal_e2e_system.is_windows():
+        images -= {unreal_e2e_system.zen_image()}
+    found = {
+        proc: name for name, proc in _programs()
+        if name in images and needle in os.path.normcase(_command_and_folder(proc))
+    }
+    if not unreal_e2e_system.is_windows():
+        psutil.wait_procs(list(found), timeout=_END_SECONDS)
+    return [f"{name} ({proc.pid})" for proc, name in found.items() if proc.is_running()]

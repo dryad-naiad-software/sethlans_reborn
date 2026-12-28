@@ -14,17 +14,15 @@ same way ``core_workflows_harness`` does, then:
 - starts the worker with Unreal enabled, its own share and a dedicated,
   space-free cache dir (FR-WC-2), and waits until it reports the share
   reachable and a GPU memory reading;
-- computes the pins with ``manage.py unreal_fingerprint`` (FR-MS-4);
-- creates the UNREAL project and the shared_project asset for the PoC.
+- gets the pins (``unreal_e2e_pins``, FR-MS-4);
+- creates the UNREAL project and its shared_project asset (``unreal_e2e_project``).
 
-The share is only read: the PoC archive and overlay already live there.
+The share is only read: the archive and overlay already live there.
 Constants and the opt-in gating live in ``unreal_e2e_config``.
 """
 
 import logging
 import os
-import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
@@ -35,6 +33,7 @@ from tests.e2e import unreal_isolation
 from tests.e2e.core_workflows_harness import CoreWorkflowsHarness
 from tests.e2e.helpers import POLL_INTERVAL, admin_login
 from tests.e2e.unreal_compute_env import compute_env
+from tests.e2e.unreal_e2e_pins import fingerprint
 from tests.e2e.unreal_e2e_config import (
     ARCHIVE_RELPATH,
     ARCHIVE_SHA256_ENV,
@@ -43,6 +42,7 @@ from tests.e2e.unreal_e2e_config import (
     DEFAULT_CACHE_DIR,
     ENGINE_BUILD,
     OVERLAY_RELPATH,
+    PROJECT_NAME,
     SHARE,
     UPROJECT_RELPATH,
     archive_on_share,
@@ -50,7 +50,6 @@ from tests.e2e.unreal_e2e_config import (
 from tests.e2e.process_manager import (
     ADMIN_PASSWORD,
     ADMIN_USERNAME,
-    MANAGE_PY,
     build_manager_env,
     build_worker_env,
     find_free_port,
@@ -66,7 +65,6 @@ from tests.e2e.worker_process import accept_seeded_worker
 logger = logging.getLogger(__name__)
 
 _TERMINAL_STATUSES = {"DONE", "ERROR", "CANCELED"}
-_FINGERPRINT_TIMEOUT = 900
 
 
 def parse_summary(text):
@@ -78,23 +76,6 @@ def parse_summary(text):
         if sep:
             summary[key] = value
     return summary
-
-
-def fingerprint(manager_env, relpath):
-    """Run ``manage.py unreal_fingerprint`` the way an admin would; return the pin."""
-    result = subprocess.run(
-        [sys.executable, MANAGE_PY, "unreal_fingerprint", relpath],
-        env=manager_env, capture_output=True, text=True,
-        timeout=_FINGERPRINT_TIMEOUT,
-    )
-    assert result.returncode == 0, (
-        f"unreal_fingerprint {relpath} failed: {result.stderr[-2000:]}"
-    )
-    for line in result.stdout.splitlines():
-        key, sep, value = line.partition("=")
-        if sep and key.endswith("_sha256"):
-            return value.strip()
-    raise AssertionError(f"No pin in unreal_fingerprint output: {result.stdout!r}")
 
 
 def _unreal_ready(worker, share):
@@ -188,16 +169,16 @@ class UnrealWorkflowHarness(CoreWorkflowsHarness):
         cls.cache_dir = cls._cache_dir()
         assert " " not in cls.cache_dir, f"{CACHE_DIR_ENV} must not contain spaces"
         cls.isolation_before = unreal_isolation.take_snapshot(
-            cls.temp_dir / "hkcu_before.reg", archive_on_share(),
+            cls.temp_dir / "hkcu_before.reg", archive_on_share(), cls.temp_dir / "worker_data" / "home",
         )
         cls._start_manager()
         cls.share = cls._set_manager_share()
         cls._start_unreal_worker()
         cls.archive_sha256 = (
             os.environ.get(ARCHIVE_SHA256_ENV)
-            or fingerprint(cls.manager_env, ARCHIVE_RELPATH)
+            or fingerprint(cls.manager_env, SHARE, ARCHIVE_RELPATH)
         )
-        cls.overlay_sha256 = fingerprint(cls.manager_env, OVERLAY_RELPATH)
+        cls.overlay_sha256 = fingerprint(cls.manager_env, SHARE, OVERLAY_RELPATH) if OVERLAY_RELPATH else None
         cls.project_id = cls._create_project()
         cls.asset_id = cls._create_asset()
 
@@ -279,15 +260,15 @@ class UnrealWorkflowHarness(CoreWorkflowsHarness):
     @classmethod
     def _create_asset(cls):
         fields = {
-            "name": "ACOMAnimationSample",
+            "name": PROJECT_NAME,
             "project": str(cls.project_id),
             "source_type": "shared_project",
             "archive_path": ARCHIVE_RELPATH,
             "uproject_path": UPROJECT_RELPATH,
             "archive_sha256": cls.archive_sha256,
-            "overlay_path": OVERLAY_RELPATH,
-            "overlay_sha256": cls.overlay_sha256,
         }
+        if OVERLAY_RELPATH:
+            fields.update(overlay_path=OVERLAY_RELPATH, overlay_sha256=cls.overlay_sha256)
         # The asset endpoint parses multipart only; send the fields as parts.
         resp = cls.session.post(
             f"{cls.base_url}/api/assets/",

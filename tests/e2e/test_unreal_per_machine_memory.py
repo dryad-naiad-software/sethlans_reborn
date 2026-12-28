@@ -99,7 +99,7 @@ class TestUnrealPerMachineMemory(MachineTestFlow):
 
     def _sample(self):
         if type(self).net is None:
-            type(self).net = FarmNetworkWatch(self.worker_proc.pid)
+            type(self).net = FarmNetworkWatch(self.worker_proc.pid, self.cache_dir)
         type(self).net.sample()
 
     def _kind(self):

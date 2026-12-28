@@ -58,6 +58,14 @@ def _wanted(environ):
     return frozenset(key_address(key) for key in keys or ()) or frozenset({None})
 
 
+def without_dxgi(cards):
+    """Why cards that are there cannot be used by the tests that read DXGI numbers, or ``None``."""
+    pci = [card for card in cards if isinstance(card.key, str) and card.key.startswith(_KEY_PREFIX)]
+    if not pci or any(card.dxgi_index is not None for card in pci):
+        return None
+    return f"this test reads the DXGI numbers of the graphics cards, so it runs on Windows only; {len(pci)} without one"
+
+
 def _found(groups):
     return ", ".join(f"{name or 'unknown brand'} x{len(cards)}" for name, cards in sorted(
         groups.items(), key=lambda item: str(item[0]))) or "none"
@@ -70,6 +78,8 @@ def choose_cards(environ=None, probe=_probe):
     cards = probe()
     if cards is None:
         return None, "listing the graphics cards through the operating system failed"
+    if without_dxgi(cards):
+        return None, without_dxgi(cards)
     usable = [card for card in cards if isinstance(card.key, str) and card.key.startswith(_KEY_PREFIX)
               and card.dxgi_index is not None]
     wanted = _wanted(environ)
