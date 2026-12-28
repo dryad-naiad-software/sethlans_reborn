@@ -42,6 +42,7 @@ def _blenders(mocker):
         return_value=[{'version': '4.2.1'}, {'version': '4.5.0'}],
     )
     mocker.patch.object(system_monitor, '_answered_blenders', frozenset({'4.2.1', '4.5.0'}))  # the manager knows both (#400)
+    mocker.patch.object(system_monitor, '_versions_ready', True)  # a required version is installed (#776)
     saved = job_processor._capacity
     yield
     job_processor._capacity = saved

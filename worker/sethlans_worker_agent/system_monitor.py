@@ -45,8 +45,8 @@ logger = logging.getLogger(__name__)
 # --- Module-level state ---
 WORKER_ID = None
 
-# Tracks whether all required versions are installed and the worker
-# is ready to poll for jobs. Set after successful registration download.
+# Whether at least one required Blender version is installed; without one
+# the worker polls for no Blender job (#776).
 _versions_ready = False
 
 # #400, main loop thread only: the Blender versions in the last heartbeat the manager answered (what
@@ -237,7 +237,7 @@ def register_with_manager(hold=None):
     if not ready:
         _log_versions_not_ready()
         # Return the worker ID but mark versions as not ready.
-        # The main loop will skip polling until versions are available.
+        # Until versions are available the main loop polls for no Blender job (#776).
         _versions_ready = False
 
     return WORKER_ID

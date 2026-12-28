@@ -40,8 +40,8 @@ NO_TICK_TEXT = ("GPU rendering is chosen, but no graphics card is ticked. This w
                 "Tick a card in the worker's settings.")
 NONE_USABLE_TEXT = ("None of the ticked graphics cards can be used (missing, changed or waiting for a person to "
                     "check them). This worker takes no GPU jobs until one can.")
-WAITING_FOR_BLENDER_TEXT = ("Waiting for Blender to be installed before the ticked graphics cards can be used. "
-                            "This worker takes no GPU jobs until then.")
+WAITING_FOR_BLENDER_TEXT = ("Waiting for Blender to be installed before it can use the ticked graphics cards. "
+                            "This worker takes no Blender GPU jobs until then.")
 COMBINE_TEXT = ("Combine GPUs needs two or more cards that Blender drives the same way (CUDA/OptiX, HIP, "
                 "oneAPI or Metal).")
 COMBINE_PROBLEM_TEXT = COMBINE_TEXT + " This worker takes no GPU jobs until the choice is changed."

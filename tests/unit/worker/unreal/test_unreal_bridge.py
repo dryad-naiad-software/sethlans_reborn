@@ -90,6 +90,7 @@ class TestImportIsolation:
             return_value=[{'version': '4.2.1'}],
         )
         mocker.patch.object(system_monitor, '_answered_blenders', frozenset({'4.2.1'}))  # the manager knows it (#400)
+        mocker.patch.object(system_monitor, '_versions_ready', True)  # a required version is installed (#776)
         install_capacity(gpu_slot_count=1, cpu_slot_count=1)
         return job_processor._build_poll_params(['GPU', 'CPU', 'ANY'])
 
