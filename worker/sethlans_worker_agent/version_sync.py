@@ -10,8 +10,9 @@ Handles:
 - Downloading missing versions and upgrading patches.
 - Cleaning up versions no longer required by the manager, and older patches
   of a required series once its required patch is installed (#780).
-- Cleaning up only with no job, and deferring downloads while the worker is busy rendering (``version_drain``
-  makes room for them when no idle moment comes by itself, #777).
+- Cleaning up only with no job, and deferring downloads while the worker is busy
+  rendering (``version_drain`` makes room for them when no idle moment comes by
+  itself, #777).
 
 Thread safety: installs go through ``blender_wait.attempt``, which skips a
 version in back-off or waiting for the manager and otherwise calls

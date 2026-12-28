@@ -155,6 +155,9 @@ def test_version_required_again_before_the_worker_is_idle_stays(blender_dir, moc
     assert _on_disk(blender_dir) == [_folder('3.6.5'), _folder('4.5.8')]
     install.assert_not_called()
 
+    _sync('4.5.8')
+    assert _on_disk(blender_dir) == [_folder('4.5.8')]  # still not required once idle: it goes
+
 
 def test_removal_that_fails_is_tried_once_until_the_version_is_required_again(blender_dir, mocker):
     """#780: a delete that cannot succeed is not repeated at every heartbeat."""
