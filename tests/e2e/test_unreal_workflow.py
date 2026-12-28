@@ -17,9 +17,8 @@ The output is verified the way the Blender E2E verifies its renders
 expected resolution; there are no reference images.
 
 Opt-in: set ``SETHLANS_UNREAL_E2E=1`` and ``SETHLANS_UNREAL_E2E_SHARE``
-on a Windows node with a graphics card, UE 5.8.4 and the Sethlans share.
-Elsewhere the module is skipped
-before any fixture runs. The constants and gating live in
+on a node with a graphics card, UE 5.8.4 and the Sethlans share; elsewhere
+the module is skipped before any fixture runs. The constants and gating live in
 ``tests/e2e/unreal_e2e_config.py``, the manager/worker harness in
 ``tests/e2e/unreal_workflow_harness.py``, the shared checks in
 ``tests/e2e/unreal_e2e_checks.py``, the isolation checks in
@@ -34,7 +33,14 @@ import pytest
 from tests.e2e.helpers import verify_image_output
 from tests.e2e.unreal_e2e_checks import COMMON_SUMMARY, UnrealChecks, assert_summary
 from tests.e2e.unreal_network_watch import FarmNetworkWatch
-from tests.e2e.unreal_e2e_config import FRAME, RENDER_SETTINGS, unreal_skip_reason
+from tests.e2e.unreal_e2e_config import (
+    CVAR_OVERRIDES,
+    FRAME,
+    OUTPUT_SIZE,
+    RENDER_SETTINGS,
+    SEQUENCE_SHOT_COUNT,
+    unreal_skip_reason,
+)
 from tests.e2e.unreal_workflow_harness import parse_summary, poll_sampling
 
 logger = logging.getLogger(__name__)
@@ -50,23 +56,23 @@ PILOT_TIMEOUT = 7200
 # FR-T-8: the normal job is DONE within 120 min after the pilot (a warm
 # render took ~70 s on the dev machine).
 RENDER_TIMEOUT = 7200
-OUTPUT_SIZE = (1920, 1080)
 # FR-MT-U-2: the one machine's memory test is still running.
 PENDING_NOTE = "Waiting for memory tests on 1 machine(s)."
 
 PILOT_SUMMARY = {
     "kind": "pilot",
     "vram_gate": "pilot",
-    "pilot_frames": "23",
+    "pilot_frames": str(SEQUENCE_SHOT_COUNT),  # the first frame of each shot
     "warmup": "ran",
     "pilot_verdict": "fits",
 }
+_CVARS = len(CVAR_OVERRIDES) + 1  # the project's and the farm's own
 RENDER_SUMMARY = {
     "kind": "render",
     "vram_gate": "measured",
     "cache": "hit",
     "warmup": "skipped",
-    "cvars_applied": "4/4",
+    "cvars_applied": f"{_CVARS}/{_CVARS}",
     "cvar_overridden": "",
 }
 
@@ -129,11 +135,11 @@ class TestUnrealWorkflow(UnrealChecks):
         assert img.size == OUTPUT_SIZE, f"Output is {img.size}, expected {OUTPUT_SIZE}"
 
     def test_poc_still_after_pilot(self):
-        """Pilot first, then the held single-frame job renders a 1920x1080 PNG."""
+        """Pilot first, then the held single-frame job renders a PNG of the expected size."""
         job_id = self._submit_job()
         pilot_id = self._assert_held_for_pilot(job_id)
         job_url = f"{self.base_url}/api/jobs/{job_id}/"
-        watch = FarmNetworkWatch(self.worker_proc.pid)
+        watch = FarmNetworkWatch(self.worker_proc.pid, self.cache_dir)
 
         pilot = poll_sampling(
             self.session, f"{self.base_url}/api/jobs/{pilot_id}/",

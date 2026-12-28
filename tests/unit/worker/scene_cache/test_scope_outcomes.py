@@ -175,6 +175,7 @@ def test_the_poll_gate_is_closed_until_startup(tmp_path, mocker):
     mocker.patch('sethlans_worker_agent.job_processor.tool_manager_instance.scan_for_local_blenders',
                  return_value=[{'version': '4.5.0'}])
     mocker.patch.object(system_monitor, '_answered_blenders', frozenset({'4.5.0'}))
+    mocker.patch.object(system_monitor, '_versions_ready', True)  # a required version is installed (#776)
 
     assert runtime.blender_jobs_allowed() is False
     assert job_processor._build_poll_params(['CPU']).get('available_versions') is None

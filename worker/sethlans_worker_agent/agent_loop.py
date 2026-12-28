@@ -25,6 +25,8 @@ from sethlans_worker_agent.benchmark import pump as benchmark_pump
 
 logger = logging.getLogger(__name__)
 
+_unreal_only_logged = False  # main loop thread only: the "Unreal jobs only" line was said (#776)
+
 
 def _loop_wait(normal, is_busy):
     """The wait after this pass: ``normal``, cut while idle so the next pass comes when a manager wait's
@@ -37,6 +39,36 @@ def _slot_total():
     """The number of capacity slots (0 before the capacity exists)."""
     capacity = job_processor.get_worker_capacity()
     return capacity.total if capacity is not None else 0
+
+
+def _unreal_job_runs():
+    """True while an Unreal job holds a graphics card."""
+    capacity = job_processor.get_worker_capacity()
+    return capacity is not None and capacity.has_unreal_job()
+
+
+def _nothing_to_poll_for():
+    """#776: True while no required Blender version is installed and no Unreal job can be taken either.
+
+    Unreal needs no Blender, so a worker that can take an Unreal job still polls; that poll offers no
+    Blender version, so it brings no Blender job (``job_processor._build_poll_params``). That is logged
+    once until a Blender is ready or Unreal drops out; the skip is logged on every pass, quietly while an
+    Unreal job renders.
+    """
+    global _unreal_only_logged
+    if system_monitor.are_versions_ready():
+        _unreal_only_logged = False
+        return False
+    if job_processor.asks_for_unreal():
+        if not _unreal_only_logged:
+            _unreal_only_logged = True
+            logger.warning("No required Blender versions installed yet. Asking for Unreal jobs only until one is.")
+        return False
+    level = logging.DEBUG
+    if not _unreal_job_runs():  # Unreal dropped out (its share, for example): say it again when it is back
+        level, _unreal_only_logged = logging.WARNING, False
+    logger.log(level, "No required Blender versions installed yet. Skipping job poll.")
+    return True
 
 
 def _should_skip_polling(hold_now):
@@ -54,8 +86,7 @@ def _should_skip_polling(hold_now):
     if manager_state.blocks_polling():  # pending or disabled on the manager (WM-PA-4; logged once per change)
         logger.debug("The manager does not let this worker take jobs (%s). Skipping job poll.", manager_state.current())
         return config.HEARTBEAT_INTERVAL_SECONDS
-    if not system_monitor.are_versions_ready():
-        logger.warning("No required Blender versions installed yet. Skipping job poll.")
+    if _nothing_to_poll_for():
         return config.HEARTBEAT_INTERVAL_SECONDS
     if hold_now == hold.OUTSIDE_HOURS:  # schedule gate (FR-8)
         logger.debug("Outside claim window. Skipping job poll.")
@@ -93,7 +124,7 @@ def _run_loop_iteration(worker_id):
 
     Sends the heartbeat, runs the drift check, processes pending
     downloads, then either polls for and dispatches a job or skips
-    polling (paused / auth fail / versions not ready / capacity full).
+    polling (paused / auth fail / no Blender ready and no Unreal / capacity full).
     """
     # Resolve shared state through the agent module so test patches
     # targeting ``sethlans_worker_agent.agent.*`` are honoured.

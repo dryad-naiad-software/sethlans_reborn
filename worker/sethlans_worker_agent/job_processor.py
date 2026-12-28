@@ -138,10 +138,11 @@ def _build_poll_params(free_prefs, unreal_params=None):
     if free_devices:  # TL-7: cleared free devices, reservation order
         params['free_devices'] = ','.join(free_devices)
     # Only versions the manager has heard of: its claim check refuses the rest (#400). None at all
-    # means no Blender jobs (the manager's poll filter), as while the scene cache is unusable (SC-WK-2).
+    # means no Blender jobs (the manager's poll filter), as while the scene cache is unusable (SC-WK-2)
+    # and while no required version is ready, also with another one still on disk (#776).
     reported = system_monitor.reported_blender_versions()
     installed = [b['version'] for b in tool_manager_instance.scan_for_local_blenders() if b['version'] in reported]
-    if installed and scene_cache.blender_jobs_allowed():
+    if installed and system_monitor.are_versions_ready() and scene_cache.blender_jobs_allowed():
         params['available_versions'] = ','.join(installed)
     if unreal_params is None:  # Unreal while an Unreal card is free (FR-PC-CAP-5); {} when disabled.
         unreal_params = _unreal_poll_params()
@@ -152,6 +153,11 @@ def _build_poll_params(free_prefs, unreal_params=None):
 def _unreal_poll_params() -> Dict[str, str]:
     # A pending rebuild, a Blender CPU job or no free Unreal card refuses the hold: no try_reserve for nothing.
     return unreal_bridge.poll_params(can_take=unreal_bridge.can_take_unreal())
+
+
+def asks_for_unreal() -> bool:
+    """True when a poll sent now would ask for Unreal jobs (the polling gate without a ready Blender, #776)."""
+    return bool(_unreal_poll_params())
 
 
 def _device_prefs(free_prefs, unreal_params) -> list:

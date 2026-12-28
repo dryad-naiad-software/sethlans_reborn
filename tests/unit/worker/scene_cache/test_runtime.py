@@ -36,6 +36,7 @@ def _poll_versions(mocker):
     mocker.patch('sethlans_worker_agent.job_processor.tool_manager_instance.scan_for_local_blenders',
                  return_value=[{'version': '4.5.0'}])
     mocker.patch.object(system_monitor, '_answered_blenders', frozenset({'4.5.0'}))
+    mocker.patch.object(system_monitor, '_versions_ready', True)  # a required version is installed (#776)
     return job_processor._build_poll_params(['CPU']).get('available_versions')
 
 

@@ -133,6 +133,7 @@ def test_an_unanswered_heartbeat_keeps_the_last_answered_list_until_one_is_answe
     farm.disk.extend([OLD, VERSION])
     farm.known = [OLD]
     monkeypatch.setattr(system_monitor, '_answered_blenders', frozenset({OLD}))
+    monkeypatch.setattr(system_monitor, '_versions_ready', True)  # since the heartbeat that listed it (#776)
     farm.answer = False
 
     agent_module._run_loop_iteration(worker_id=11)
