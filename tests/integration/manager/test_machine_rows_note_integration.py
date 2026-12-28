@@ -19,11 +19,11 @@ own key's note.
 
 import pytest
 
-from workers.models import Worker
+from workers.models import JobFailure, Worker
 
 from .fits_nowhere_helpers import dnf_record
 from .machine_rows_helpers import (
-    NO_MACHINE, TOO_BIG, WAITING, failed_text, key_args, keyed_job, machine, note,
+    NO_MACHINE, ROW_KEYS, TOO_BIG, WAITING, detail, failed_text, key_args, keyed_job, machine, note,
 )
 from .machine_test_helpers import KIND_AMD, pair_record
 from .unreal_helpers import SHARE, set_share
@@ -102,6 +102,22 @@ class TestEndStates:
     def test_failed_note_after_the_requeue_limit_names_the_infrastructure(self, admin_client, job):
         pair_record(*key_args(job), machine('host-a'), pilot='ERROR', error=REQUEUE)
         assert note(admin_client, job) == failed_text(REQUEUE, job.asset.project_id) + INFRA
+
+    @pytest.mark.parametrize('tests, shown', [
+        (('refused', 'machine'), 1), (('machine', 'refused'), 0), (('machine', 'machine'), 0), (('refused', 'refused'), 0),
+    ], ids=['refused-then-crashed', 'crashed-then-refused', 'only-crashed', 'only-refused'])
+    def test_a_crashed_test_is_named_before_a_refused_one(self, admin_client, job, tests, shown):
+        """#795: only the crashed one is worth repeating; for a refused one the note says when it is."""
+        for number, kind in enumerate(tests):
+            worker = machine(f'host-{number}')
+            record = pair_record(*key_args(job), worker, pilot='ERROR', error=f'reason {number}')
+            JobFailure.objects.create(job=record.pilot_job, worker=worker, worker_name=worker.name, kind=kind)
+        text = failed_text(f'reason {shown}', job.asset.project_id)
+        if tests[shown] == 'refused':
+            text = text.replace('retry it (', 'retry it once the cause on the machine that refused it is gone (')
+        data = detail(admin_client, job)
+        assert data['routing_note'] == text
+        assert [set(row) for row in data['unreal_machines']] == [ROW_KEYS] * 2
 
     def test_too_big_when_every_online_pair_does_not_fit(self, admin_client, job):
         worker = machine('host-a', KIND, KIND_AMD)
