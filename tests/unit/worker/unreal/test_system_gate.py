@@ -13,36 +13,30 @@ from ._posix_fakes import ROOT, WORKER, FakeFacts
 
 pytestmark = pytest.mark.usefixtures('unreal_runtime_reset')
 
-VARIABLE = 'SETHLANS_UNREAL_LINUX_TEST'
 
-
-@pytest.mark.parametrize('platform, value, uid, reason', [
-    (WINDOWS, None, None, ''),
-    (LINUX, '1', WORKER, ''),
-    (LINUX, None, WORKER, 'Unreal rendering is not available on Linux yet'),
-    (LINUX, 'yes', WORKER, 'Unreal rendering is not available on Linux yet'),
-    (LINUX, '1', ROOT, system_gate.ROOT_REASON),
-    (MACOS, '1', WORKER, 'Unreal rendering is not available on macOS yet'),
-    ('freebsd14', '1', WORKER, 'Unreal rendering is not available on freebsd14 yet'),
+@pytest.mark.parametrize('platform, uid, reason', [
+    (WINDOWS, None, ''),
+    (LINUX, WORKER, ''),
+    (LINUX, ROOT, system_gate.ROOT_REASON),
+    (MACOS, WORKER, 'Unreal rendering is not available on macOS yet'),
+    ('freebsd14', WORKER, 'Unreal rendering is not available on freebsd14 yet'),
 ])
-def test_who_may_render_unreal(monkeypatch, platform, value, uid, reason):
-    """UL-ENG-4: a system without rules, one that is not opened yet, and root are refused in plain words."""
+def test_who_may_render_unreal(monkeypatch, platform, uid, reason):
+    """UL-ENG-4: a system without rules and root are refused in plain words; Linux needs nothing but its own rules."""
     pin_system(monkeypatch, platform)
     monkeypatch.setattr(posix_facts, 'current', FakeFacts(uid=uid))
-    monkeypatch.delenv(VARIABLE, raising=False)
-    if value is not None:
-        monkeypatch.setenv(VARIABLE, value)
     assert system_gate.closed_reason() == reason
 
 
-@pytest.mark.parametrize('platform, name', [(LINUX, 'Linux'), (MACOS, 'macOS')])
-def test_a_closed_gate_checks_and_looks_for_nothing(monkeypatch, platform, name):
+@pytest.mark.parametrize('platform, uid, reason', [
+    (LINUX, ROOT, system_gate.ROOT_REASON), (MACOS, WORKER, 'Unreal rendering is not available on macOS yet')])
+def test_a_closed_gate_checks_and_looks_for_nothing(monkeypatch, platform, uid, reason):
     """UL-ENG-4: the reason is reported; no cache folder, lock, thread or engine search."""
     calls = enable_unreal(monkeypatch)
     pin_system(monkeypatch, platform)
-    monkeypatch.delenv(VARIABLE, raising=False)
+    monkeypatch.setattr(posix_facts, 'current', FakeFacts(uid=uid))
     snapshot = capabilities.snapshot()
-    assert snapshot['disabled_reason'] == f'Unreal rendering is not available on {name} yet'
+    assert snapshot['disabled_reason'] == reason
     assert snapshot['enabled'] is False and set(calls.values()) == {0}
     assert runtime.sampler() is None
 
@@ -52,7 +46,6 @@ def test_a_made_up_memory_size_keeps_unreal_off_on_linux(monkeypatch):
     calls = enable_unreal(monkeypatch)
     pin_system(monkeypatch, LINUX)
     monkeypatch.setattr(posix_facts, 'current', FakeFacts(uid=WORKER))
-    monkeypatch.setenv(VARIABLE, '1')
     monkeypatch.setattr(config_unreal, 'VRAM_MB', 24000)
     snapshot = capabilities.snapshot()
     reason = snapshot['disabled_reason']
@@ -71,7 +64,6 @@ def test_the_setting_is_refused_nowhere_else(monkeypatch, platform, size):
     calls = enable_unreal(monkeypatch)
     pin_system(monkeypatch, platform)
     monkeypatch.setattr(posix_facts, 'current', FakeFacts(uid=WORKER))
-    monkeypatch.setenv(VARIABLE, '1')
     monkeypatch.setattr(config_unreal, 'VRAM_MB', size)
     assert capabilities.snapshot()['enabled'] is True and calls['threads'] == 1
     assert unreal_bridge.setting_note() == ''
@@ -82,7 +74,6 @@ def test_linux_without_a_reading_does_not_name_the_refused_setting(monkeypatch):
     enable_unreal(monkeypatch, sampler=FakeSampler(never_succeeded=True))
     pin_system(monkeypatch, LINUX)
     monkeypatch.setattr(posix_facts, 'current', FakeFacts(uid=WORKER))
-    monkeypatch.setenv(VARIABLE, '1')
     monkeypatch.setattr(config_unreal, 'VRAM_MB', 0)
     assert capabilities.snapshot()['disabled_reason'] == 'no GPU memory reading on this machine (see the worker log)'
 

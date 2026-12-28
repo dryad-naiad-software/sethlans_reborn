@@ -101,7 +101,9 @@ class SystemRecord:
 
     # -- the start-up check --
     refuses_root: bool = False
-    test_variable: str = ''                # this system is off unless the variable is '1'
+
+    # -- the worker's own page --
+    page_notes: bool = False               # it says why Unreal is off here, and what else to know (``page_notes``)
 
 
 # --- Windows ---------------------------------------------------------------------------------
@@ -252,7 +254,7 @@ LINUX = SystemRecord(
     # The newest entries only; what the kernel itself wrote since this start of the computer.
     kernel_log=('journalctl', '-k', '-n', '2000', '-o', 'json', '--no-pager'),
     refuses_root=True,
-    test_variable='SETHLANS_UNREAL_LINUX_TEST',
+    page_notes=True,
 )
 
 _BY_NAME = {record.name: record for record in (WINDOWS, LINUX)}

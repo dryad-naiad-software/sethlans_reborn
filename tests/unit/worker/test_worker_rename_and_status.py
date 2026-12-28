@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """WM-PA-6 (Rename control) and the worker page status fields of WM-PA-2/4/6."""
+import importlib
 import json
 
 import pytest
@@ -110,3 +111,13 @@ def test_status_carries_the_note_about_the_unreal_share(monkeypatch, mocker):
     assert status.get_status_snapshot()['unreal_share_note'] == 'Mount it.'
     note.side_effect = RuntimeError
     assert status.get_status_snapshot()['unreal_share_note'] == ''
+
+
+def test_status_carries_what_else_the_page_says_about_unreal(monkeypatch, mocker):
+    """UL-ENG-2: as the Unreal code gives it."""
+    monkeypatch.setattr(hardware_detection, '_gpu_details_cache', [])
+    mocker.patch.object(hardware_detection.tool_manager_instance, 'usable_blenders', return_value=[])
+    importlib.import_module('sethlans_worker_agent.unreal_executor.capabilities')  # as the first heartbeat does
+    notes = [{'level': 'warn', 'text': 'Unreal is off.'}]
+    mocker.patch('sethlans_worker_agent.unreal_executor.page_notes.notes', return_value=notes)
+    assert status.get_status_snapshot()['unreal_notes'] == notes

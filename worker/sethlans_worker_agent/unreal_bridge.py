@@ -19,7 +19,7 @@ loop, the heartbeat or registration.
 import logging
 import sys
 import threading
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 from sethlans_worker_agent import unreal_system
 
@@ -111,6 +111,21 @@ def setting_note() -> str:
     except Exception as exc:
         _log_failure_once('setting_note', exc)
         return ''
+
+
+def page_notes() -> List[dict]:
+    """What else this worker's own page says about Unreal (UL-ENG-2): ``[{"level", "text"}]``, fallback ``[]``.
+
+    Nothing is imported for it before the first report to the manager has loaded the Unreal code.
+    """
+    try:
+        if 'sethlans_worker_agent.unreal_executor.capabilities' not in sys.modules:
+            return []
+        from sethlans_worker_agent.unreal_executor import page_notes as page
+        return page.notes()
+    except Exception as exc:
+        _log_failure_once('page_notes', exc)
+        return []
 
 
 def startup() -> None:

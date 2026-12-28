@@ -64,7 +64,7 @@
   .gc-opt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; padding: 0.25rem 0; font-size: 0.85rem; cursor: pointer; }
   .gc-opt input { accent-color: var(--ok); }
   .gc-note { flex-basis: 100%; padding-left: 1.4rem; font-size: 0.75rem; opacity: 0.7; }
-  .gc-warnings { list-style: none; }
+  .gc-warnings, .gc-notes { list-style: none; }
   .gc-actions { margin-top: 0.75rem; }
   .gc-fixed { cursor: default; }
   .gc-state, .gc-tag { font-size: 0.75rem; font-weight: bold; }
@@ -211,6 +211,8 @@
         aria-label="Save the Unreal switch" onclick="saveUnreal()">Save</button></div>
       <p class="gc-msg" id="gc-unreal-result" role="status"></p>
     </div>
+    <!-- Why Unreal is off on this computer, the shared folder, projects left to others, old drivers; empty without notes. -->
+    <ul class="gc-notes" id="unreal-notes" style="display:none"></ul>
     <!-- The setting that keeps Unreal off on this computer; hidden when there is none. -->
     <p class="gc-msg status-warn" id="unreal-setting-note" style="display:none"></p>
     <!-- Why the Unreal project share cannot be used on this computer; hidden when it can. -->
@@ -249,6 +251,7 @@
 (function() {
   'use strict';
   var POLL_MS = 5000;
+  var NOTE_CLASS = { warn: 'status-warn', ok: 'status-ok' };  // an unknown level is plain text
 
   function setText(id, val) {
     var el = document.getElementById(id);
@@ -340,6 +343,14 @@
       setText(n[0], note);
       document.getElementById(n[0]).style.display = note ? '' : 'none';
     });
+
+    var notes = Array.isArray(data.unreal_notes) ? data.unreal_notes : [];
+    var notesEl = document.getElementById('unreal-notes');
+    clearChildren(notesEl);
+    notes.forEach(function(n) {
+      notesEl.appendChild(createEl('li', n.text, 'gc-msg' + (NOTE_CLASS[n.level] ? ' ' + NOTE_CLASS[n.level] : '')));
+    });
+    notesEl.style.display = notes.length > 0 ? '' : 'none';
 
     var cfg = data.config || {};
     var pollEl = document.getElementById('cfg-poll');
