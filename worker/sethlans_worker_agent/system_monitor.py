@@ -129,7 +129,7 @@ def reported_blender_versions():
     return _answered_blenders
 
 
-def report_new_installs(is_busy=False, active_jobs=None, hold=None):
+def report_new_installs(is_busy=False, hold=None):
     """Send a heartbeat now when an installed Blender is not yet known to the manager (#400).
 
     The poll leaves such a version out (``reported_blender_versions``), so an install in this loop
@@ -143,11 +143,11 @@ def report_new_installs(is_busy=False, active_jobs=None, hold=None):
     if not new:
         return False
     logger.info(f"Telling the manager about newly installed Blender {', '.join(sorted(new))} before polling.")
-    send_heartbeat(is_busy=is_busy, active_jobs=active_jobs, hold=hold)
+    send_heartbeat(is_busy=is_busy, hold=hold)
     return True
 
 
-def _process_heartbeat_versions(response_data, is_busy=False, active_jobs=None):
+def _process_heartbeat_versions(response_data, is_busy=False):
     """
     Process version requirements from a heartbeat response.
 
@@ -157,10 +157,7 @@ def _process_heartbeat_versions(response_data, is_busy=False, active_jobs=None):
     Returns True if at least one required version is installed.
     """
     global _versions_ready
-    if active_jobs is None:
-        active_jobs = {}
-
-    ready = version_sync.sync_versions(response_data, is_busy, active_jobs)
+    ready = version_sync.sync_versions(response_data, is_busy)
     _versions_ready = ready
     return ready
 
@@ -243,7 +240,7 @@ def register_with_manager(hold=None):
     return WORKER_ID
 
 
-def send_heartbeat(is_busy=False, active_jobs=None, hold=None):
+def send_heartbeat(is_busy=False, hold=None):
     """
     Sends a periodic heartbeat to the manager using auth headers.
 
@@ -255,7 +252,6 @@ def send_heartbeat(is_busy=False, active_jobs=None, hold=None):
 
     Args:
         is_busy: True if the worker is currently rendering.
-        active_jobs: Dict of active jobs for in-use version checks.
         hold: why no jobs are taken (paused, outside_hours, in_use) or None (WM-PA-2).
     """
     global _versions_ready
@@ -285,10 +281,7 @@ def send_heartbeat(is_busy=False, active_jobs=None, hold=None):
     if response_data:
         heartbeat_hooks.handle_answer(response_data)
         card_choice.apply_manager_dismissals(response_data)
-        ready = _process_heartbeat_versions(
-            response_data, is_busy=is_busy,
-            active_jobs=active_jobs or {}
-        )
+        ready = _process_heartbeat_versions(response_data, is_busy=is_busy)
         _versions_ready = ready
         card_remote.handle_response(response_data)  # FR-CM-3: heartbeat answers only; never raises
 

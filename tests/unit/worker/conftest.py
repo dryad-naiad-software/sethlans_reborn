@@ -13,7 +13,7 @@ from tests._worker_benchmark_state import (  # noqa: F401 (autouse, BM-10)
 )
 from tests.unit.worker._loop_isolation import (  # noqa: F401 (autouse)
     no_unreported_blender_installs, quiet_hold_and_manager_state, _reset_api_auth_state, reset_poll_wake,
-    free_page_port, no_child_guard,
+    free_page_port, no_child_guard, no_drain_for_an_install,
 )
 
 
@@ -24,14 +24,12 @@ def _reset_version_sync_state():
     blender_wait.reset()
     with version_sync._pending_lock:
         version_sync._pending_downloads.clear()
-    with version_sync._pending_removals_lock:
-        version_sync._pending_removals.clear()
+    version_sync._not_removed.clear()
     yield
     blender_wait.reset()
     with version_sync._pending_lock:
         version_sync._pending_downloads.clear()
-    with version_sync._pending_removals_lock:
-        version_sync._pending_removals.clear()
+    version_sync._not_removed.clear()
 
 
 @pytest.fixture(autouse=True)

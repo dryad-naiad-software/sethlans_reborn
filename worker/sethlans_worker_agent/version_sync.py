@@ -8,8 +8,11 @@ Handles:
 - Parsing required_blender_versions from heartbeat responses.
 - Comparing required versions against locally installed versions.
 - Downloading missing versions and upgrading patches.
-- Cleaning up versions no longer required by the manager.
-- Deferring downloads/cleanup when the worker is busy rendering.
+- Cleaning up versions no longer required by the manager, and older patches
+  of a required series once its required patch is installed (#780).
+- Cleaning up only with no job, and deferring downloads while the worker is busy
+  rendering (``version_drain`` makes room for them when no idle moment comes by
+  itself, #777).
 
 Thread safety: installs go through ``blender_wait.attempt``, which skips a
 version in back-off or waiting for the manager and otherwise calls
@@ -21,7 +24,8 @@ import logging
 import threading
 from typing import Dict, List, Set
 
-from shared.blender_sources import version_key
+from shared.blender_sources import is_version, version_key
+from shared.blender_sources.platforms import series_of
 from sethlans_worker_agent import blender_wait
 from sethlans_worker_agent.tool_manager import tool_manager_instance
 
@@ -31,9 +35,7 @@ logger = logging.getLogger(__name__)
 _pending_downloads: List[Dict[str, str]] = []
 _pending_lock = threading.Lock()
 
-# Queued version removals deferred because of active renders (P5-F6).
-_pending_removals: List[str] = []
-_pending_removals_lock = threading.Lock()
+_not_removed: Set[str] = set()  # failed removals, left until required again or a restart (main loop thread only)
 
 
 def parse_required_versions(heartbeat_response):
@@ -77,29 +79,27 @@ def compute_download_actions(required_versions, installed_versions):
     return actions
 
 
-def compute_removable_versions(required_versions, installed_versions, active_jobs):
-    """Determine which installed versions should be removed (P5-F6)."""
+def compute_removable_versions(required_versions, installed_versions):
+    """Installed versions whose series is no longer required (P5-F6)."""
     required_series = {r.get('series', '') for r in required_versions}
+    return [version for series, version in installed_versions.items() if series not in required_series]
 
-    # Collect series in use by active jobs.
-    in_use_series: Set[str] = set()
-    for job_info in active_jobs.values():
-        bv = job_info.get('blender_version', '')
-        if bv:
-            in_use_series.add('.'.join(bv.split('.')[:2]))
 
-    removable, deferred = [], []
-    for series, version in installed_versions.items():
-        if series not in required_series:
-            if series in in_use_series:
-                logger.info(
-                    f"Deferring removal of {version} -- in use by active job"
-                )
-                deferred.append(version)
-            else:
-                removable.append(version)
+def compute_superseded_versions(required_versions):
+    """Installed patches older than the required, installed and usable patch of their series (#780).
 
-    return removable, deferred
+    Read from disk, so it also finds what a queued or an earlier upgrade left. A required version is never listed.
+    """
+    wanted = {r.get('version') for r in required_versions}
+    usable = {series_of(version): version for version in wanted
+              if is_version(version) and tool_manager_instance.get_blender_executable_path(version)}
+    superseded = set()
+    for blender in tool_manager_instance.scan_for_local_blenders():
+        version = blender['version']
+        newer = usable.get(series_of(version)) if is_version(version) else None
+        if newer and version not in wanted and version_key(version) < version_key(newer):
+            superseded.add(version)
+    return sorted(superseded, key=version_key)
 
 
 def download_versions(actions):
@@ -147,8 +147,11 @@ def upgrade_patch_versions(actions, installed_versions):
 def remove_unrequired_versions(removable_versions):
     """Remove versions not in the manager's required list (P5-F6)."""
     for version in removable_versions:
+        if version in _not_removed or tool_manager_instance.is_version_in_use(version):
+            continue  # one in use goes at a later sync
         logger.info(f"Removing unrequired Blender version {version}.")
-        tool_manager_instance.remove_blender_version(version)
+        if not tool_manager_instance.remove_blender_version(version):
+            _not_removed.add(version)
 
 
 def queue_pending_downloads(actions):
@@ -160,12 +163,10 @@ def queue_pending_downloads(actions):
         logger.info(f"Queued {len(actions)} version download(s) for after current job.")
 
 
-def queue_pending_removals(versions):
-    """Queue removals for versions deferred due to active renders."""
-    with _pending_removals_lock:
-        for v in versions:
-            if v not in _pending_removals:
-                _pending_removals.append(v)
+def pending_versions():
+    """The versions queued while jobs run (``version_drain``, #777)."""
+    with _pending_lock:
+        return [action['version'] for action in _pending_downloads]
 
 
 def process_pending_downloads():
@@ -178,36 +179,7 @@ def process_pending_downloads():
         download_versions(actions)
 
 
-def process_pending_removals(active_jobs):
-    """Process any queued removals that are no longer in use."""
-    with _pending_removals_lock:
-        pending = list(_pending_removals)
-        _pending_removals.clear()
-
-    if not pending:
-        return
-
-    in_use_series: Set[str] = set()
-    for job_info in active_jobs.values():
-        bv = job_info.get('blender_version', '')
-        if bv:
-            in_use_series.add('.'.join(bv.split('.')[:2]))
-
-    still_deferred = []
-    for version in pending:
-        series = '.'.join(version.split('.')[:2])
-        if series in in_use_series:
-            still_deferred.append(version)
-        else:
-            logger.info(f"Removing previously deferred version {version}.")
-            tool_manager_instance.remove_blender_version(version)
-
-    if still_deferred:
-        with _pending_removals_lock:
-            _pending_removals.extend(still_deferred)
-
-
-def sync_versions(heartbeat_response, is_busy, active_jobs):
+def sync_versions(heartbeat_response, is_busy):
     """
     Sync installed versions against manager requirements on heartbeat.
 
@@ -218,6 +190,7 @@ def sync_versions(heartbeat_response, is_busy, active_jobs):
         logger.debug("No required_blender_versions in heartbeat response.")
         return True
 
+    _not_removed.difference_update(r.get('version') for r in required)
     installed = get_installed_versions()
     actions = compute_download_actions(required, installed)
     blender_wait.keep_waits(a['version'] for a in actions)  # a version no longer to download waits no more
@@ -226,10 +199,9 @@ def sync_versions(heartbeat_response, is_busy, active_jobs):
     new_installs = [a for a in actions if a['series'] not in installed]
     upgrades = [a for a in actions if a['series'] in installed]
 
-    if is_busy:
-        if new_installs or upgrades:
-            queue_pending_downloads(actions)
-    else:
+    # The queue holds what is missing now: a version no longer required leaves it, and an idle worker installs here.
+    queue_pending_downloads(actions if is_busy else [])
+    if not is_busy:
         if new_installs:
             download_versions(new_installs)
         if upgrades:
@@ -237,15 +209,10 @@ def sync_versions(heartbeat_response, is_busy, active_jobs):
             installed = get_installed_versions()
             upgrade_patch_versions(upgrades, installed)
 
-    # Cleanup: remove versions not in required list (P5-F6).
-    installed = get_installed_versions()
-    removable, deferred = compute_removable_versions(required, installed, active_jobs)
-    if is_busy:
-        queue_pending_removals(removable + deferred)
-    else:
-        remove_unrequired_versions(removable)
-        queue_pending_removals(deferred)
-        process_pending_removals(active_jobs)  # also the removals deferred earlier
+    # Cleanup, worked out anew by every idle sync (P5-F6, #780, #781): a running or claimed job keeps every version.
+    if not is_busy:
+        remove_unrequired_versions(compute_removable_versions(required, get_installed_versions()))
+        remove_unrequired_versions(compute_superseded_versions(required))
 
     # Check if at least one required version is installed.
     installed = get_installed_versions()

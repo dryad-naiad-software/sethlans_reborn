@@ -24,6 +24,15 @@ def no_unreported_blender_installs(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_drain_for_an_install():
+    """#777: no version holds claims back, and none was drained for before."""
+    from sethlans_worker_agent import version_drain
+    version_drain.reset_for_tests()
+    yield
+    version_drain.reset_for_tests()
+
+
+@pytest.fixture(autouse=True)
 def quiet_hold_and_manager_state(monkeypatch):
     """WM-PA-2, WM-PA-4: nothing holds the worker (no real idle or schedule check) and the manager's view is unknown.
 

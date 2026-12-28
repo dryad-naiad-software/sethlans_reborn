@@ -35,7 +35,6 @@ def loop(mocker, monkeypatch):
     state.heartbeat = mocker.patch('sethlans_worker_agent.system_monitor.send_heartbeat')
     mocker.patch('sethlans_worker_agent.job_processor.maybe_assert_gpu_list_unchanged')
     mocker.patch('sethlans_worker_agent.version_sync.process_pending_downloads')
-    mocker.patch('sethlans_worker_agent.version_sync.process_pending_removals')
     mocker.patch('sethlans_worker_agent.agent._should_skip_polling', return_value=HEARTBEAT)
     state.wait = mocker.patch('sethlans_worker_agent.poll_wake.wait')
     return state

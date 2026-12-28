@@ -39,8 +39,7 @@ def worker(mocker, monkeypatch):
     mocker.patch.object(system_monitor, 'send_heartbeat')
     mocker.patch.object(system_monitor, 'report_new_installs', return_value=False)
     mocker.patch.object(job_processor, 'maybe_assert_gpu_list_unchanged')
-    for name in ('process_pending_downloads', 'process_pending_removals'):
-        mocker.patch(f'sethlans_worker_agent.version_sync.{name}')
+    mocker.patch('sethlans_worker_agent.version_sync.process_pending_downloads')
     monkeypatch.setattr(hold, 'verdict', lambda: None)
     monkeypatch.setattr(agent_loop, '_unreal_only_logged', False)
     monkeypatch.setattr(unreal_cards, 'current_keys', lambda cached_only=True: (key(0),))
