@@ -209,7 +209,7 @@ class JobRun:
     def _attempt(self) -> Outcome:
         try:
             flow = self._body()
-            exit_fault.note_good_job(self.runner.runs, measured=self.params.is_pilot)
+            exit_fault.note_good_job(self.runner.runs, self.runner.project, measured=self.params.is_pilot)
             return Outcome('success', flow=flow)
         except job_outcome.EXPECTED as exc:
             return pin_mismatch.outcome_for(exc, self.params) or job_outcome.outcome_for(

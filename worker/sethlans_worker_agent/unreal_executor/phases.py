@@ -52,7 +52,8 @@ from typing import Callable, Dict, List, Optional
 
 from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED
 from sethlans_worker_agent.unreal_executor import (
-    adapter_log, card_watch, exit_fault, log_validation, missing_plugin, not_offered, vram, zen_log, zen_port)
+    adapter_log, card_watch, exit_fault, log_validation, missing_plugin, not_offered, refused_projects, vram, zen_log,
+    zen_port)
 from sethlans_worker_agent.unreal_executor.outcomes import Cancelled, IsolationFailure, LocalConflict, SurvivorsLeft
 from sethlans_worker_agent.unreal_executor.process_runner import phase_vram_sample
 from sethlans_worker_agent.unreal_executor.runner_types import CANCEL_CAUSES, MB, RunSpec
@@ -201,12 +202,14 @@ class PhaseRunner:
         self.runs.append(run)
         if outcome.card_report:  # whatever ended it: its next job would only wait there again
             not_offered.card_stopped_answering(adapter.key, outcome.card_report)
+            # the project too, or it takes the next card (#783)
+            not_offered.refuse_for_card(refused_projects.CARD_HANG, self.project, self.asset_id)
         conflict = card_watch.check_run(outcome, adapter, self, spec.card_watch)   # alert and per-project refusal done
         if outcome.survivors:
             raise SurvivorsLeft(outcome.survivors)
         if conflict is not None:
             raise conflict
-        exit_fault.after_end(spec, run)
+        exit_fault.after_end(spec, run, self.project, self.asset_id)
         run.post = self.used(self.reading(self._key(adapter))) if sample else None
         if outcome.reason == 'local_conflict':
             self.disable_until_restart(zen_port.LOOPBACK_DISABLE_REASON)

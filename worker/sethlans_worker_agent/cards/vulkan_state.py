@@ -21,15 +21,17 @@ it (``proven``) or a restart of the worker.
 
 A card that stopped answering during an Unreal start (``stopped_answering``,
 #756) is out until the worker restarts, whatever Vulkan lists. A start that ended
-by itself on a fault of the card only counts (``count_fault``, #783): the second
-one with no good job on that card in between (``recovered``) takes it out.
+by itself on a fault of the card only counts (``count_fault``, #783). The third
+one with no good job on that card in between (``recovered``) tells which of the two
+is bad: the card, when the faults came from more than one project or the project
+ended well on another card of this computer, else the project.
 
 This is about new work. A start always uses the map made for it, never the one
 kept here. ``_lock`` is a leaf lock.
 """
 import logging
 import threading
-from typing import Dict, Iterable, Optional
+from typing import Dict, Iterable, List, Optional, Set
 
 from sethlans_worker_agent.cards import vulkan_map
 
@@ -42,13 +44,17 @@ UNPROVEN = ("the last Unreal start on this graphics card could not be shown to r
             "it again")
 STOPPED = "it stopped answering (driver report: {fault}); restart the worker, and this computer if that does not help"
 
+FAULTS_IN_A_ROW = 3  # one or two can be chance, on a card and with a project that are both sound
+BAD_CARD, BAD_PROJECT = 'card', 'project'
+
 _lock = threading.Lock()
 _map: Optional[vulkan_map.VulkanMap] = None
 _made_at = 0.0
 _stuck = False
 _unproven: Dict[str, str] = {}   # card key -> reason
 _dead: Dict[str, str] = {}       # the same, for the cards that stopped answering
-_faults: Dict[str, int] = {}     # card key -> starts that ended on a fault of the card since its last good job
+_faults: Dict[str, List[str]] = {}   # card key -> the projects whose starts ended on its faults since its last good job
+_rendered: Dict[str, Set[str]] = {}  # project -> the cards a job of it ended well on
 
 
 def note(found: vulkan_map.VulkanMap, now: float) -> None:
@@ -121,17 +127,25 @@ def stopped_answering(key: str, fault: str) -> None:
     logger.critical("Unreal takes no work on graphics card %s: %s.", key, STOPPED.format(fault=fault))
 
 
-def count_fault(key: str) -> int:
-    """One more start on ``key`` ended on a fault of the card: how many since its last good job."""
+def count_fault(key: str, project: str) -> str:
+    """One more start of ``project`` on ``key`` ended on a fault of the card: ``BAD_CARD``, ``BAD_PROJECT`` (the card's
+    count then starts again), or ``''`` while there are too few in a row."""
     with _lock:
-        _faults[key] = _faults.get(key, 0) + 1
-        return _faults[key]
+        faults = _faults.setdefault(key, [])
+        faults.append(project)
+        if len(faults) < FAULTS_IN_A_ROW:
+            return ''
+        if set(faults) != {project} or _rendered.get(project, set()) - {key}:
+            return BAD_CARD
+        del _faults[key]
+        return BAD_PROJECT
 
 
-def recovered(key: str) -> None:
-    """A job on ``key`` ended well."""
+def recovered(key: str, project: str) -> None:
+    """A job of ``project`` on ``key`` ended well."""
     with _lock:
         _faults.pop(key, None)
+        _rendered.setdefault(project, set()).add(key)
 
 
 def reset_for_tests() -> None:
@@ -141,3 +155,4 @@ def reset_for_tests() -> None:
         _unproven.clear()
         _dead.clear()
         _faults.clear()
+        _rendered.clear()

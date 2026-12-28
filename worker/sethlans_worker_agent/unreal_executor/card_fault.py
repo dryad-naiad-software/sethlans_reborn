@@ -48,7 +48,8 @@ ring's lines without an address; they are not used.
 (another Xid of it, an Xid without a PID, everything of AMD, which never names a
 process) may be about another program or harmless, and counts only when Unreal's
 own log says that the device was lost. A cured reset counts then as well: the
-card came back, but the start had already lost it.
+card came back, but the start had already lost it. ``FOLLOWING_XIDS`` never count:
+45, for one, is written when the driver cleans up after a program that was ended.
 """
 import logging
 import os
@@ -62,6 +63,7 @@ from shared import process_mark
 logger = logging.getLogger(__name__)
 
 LASTING_XIDS = frozenset({109})   # grows by evidence only
+FOLLOWING_XIDS = frozenset({45, 63, 64, 92, 154})  # clean-up, memory housekeeping, a summary: never the cause
 FAULT_LEAD_SECONDS = 300.0        # how long before the silence its fault may have been reported
 
 _XID = re.compile(r'NVRM: Xid \(PCI:([0-9a-fA-F:.]{1,24})(?: GPU-I:[^)]{1,40})?\): ([0-9]{1,6}),'
@@ -143,7 +145,7 @@ def find_after_end(entries: Iterable[kernel_log.Entry], slot: Slot, pids: Frozen
         number, named = _xid(text, slot, pids)
         if number in LASTING_XIDS and (named or device_lost):
             return f"Xid {number}"
-        other = other or (f"Xid {number}" if number else '')
+        other = other or (f"Xid {number}" if number and number not in FOLLOWING_XIDS else '')
         said = _amd(text, slot)
         amd = said if said not in ('', _NOTED, _OVER) else amd or _AFTER_END.get(said, '')
     return (other or amd) if device_lost else ''

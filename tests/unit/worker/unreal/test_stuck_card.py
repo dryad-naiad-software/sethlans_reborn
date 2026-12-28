@@ -12,14 +12,15 @@ import pytest
 from sethlans_worker_agent.cards import matching, unreal_cards, vulkan_state
 from sethlans_worker_agent.cards import warnings as card_warnings
 from sethlans_worker_agent.unreal_executor import (
-    adapter_log, capabilities, card_fault, kernel_log, launch_env, not_offered, render_check)
+    adapter_log, capabilities, card_fault, kernel_log, launch_env, not_offered, refused_projects,
+    render_check)
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
 from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, Cancelled, CardStopped, SurvivorsLeft
 from sethlans_worker_agent.utils.helper_process import HelperResult
 from tests._unreal_system import LINUX, WINDOWS, pin_system
 from tests._unreal_worker_state import enable_unreal, unreal_runtime_reset  # noqa: F401
 
-from ._executor_fakes import outcome
+from ._executor_fakes import outcome, params
 from ._linux_cards import CARD, FIRST, GOOD_MAP, NAME, machine_inventory, section
 from ._process_runner_world import World
 from ._runner_fakes import ROOT_PID, make_launch
@@ -130,6 +131,7 @@ class TestTheCard:
     def launch(**values):
         report = values.pop('card_report', 'Xid 109')
         r, calls = runner(dataclasses.replace(outcome(exit_code=None, **values), card_report=report, adapter_chosen=2))
+        r.project = refused_projects.project_key(params())
         return calls, lambda phase='render': r.launch(phase, 1, SimpleNamespace(env={}), adapter=TestTheCard.CHOICE)
 
     @staticmethod
@@ -139,6 +141,7 @@ class TestTheCard:
         assert capabilities.snapshot()['stopped_cards'] == [CARD]
         [warning] = card_warnings.unreal_card_warnings(matching.evaluate(section(), inventory))
         assert warning['key'] == CARD and vulkan_state.STOPPED.format(fault='Xid 109') in warning['text']
+        assert 'its project hung on this worker because the graphics card' in refused_projects.refusal(params())  # #783
 
     def test_it_is_out_until_the_worker_restarts_and_the_job_fails_as_usual(self):
         """UL-HANG-2, UL-MGR-3: claims, worker page and heartbeat; the job is one failed try with the driver's words."""
@@ -173,3 +176,4 @@ class TestTheCard:
             render_check.check_render(run.outcome, 'render.1.log', 1, 10)
         assert not isinstance(failed.value, CardStopped)
         assert not vulkan_state.why_not(CARD) and not_offered.add_to({'disabled_reason': ''})['stopped_cards'] == []
+        assert refused_projects.refusal(params()) == ''

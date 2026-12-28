@@ -14,21 +14,21 @@ stop, on another card, or where the system has no such log (Windows).
 * The log cannot be read, as for many accounts: a lost device in Unreal's log counts as the fault, unless the card was
   seen full.
 
-One fault does not take the card out of use, because the driver usually brings it back; a second one with no good
-Unreal job on the card in between does (``not_offered.card_fault``, ``note_good_job``).
+One or two faults change nothing, because they can be chance and the driver usually brings the card back. The third one
+with no good Unreal job on the card in between has a consequence (``not_offered.card_fault``, ``note_good_job``). Faults
+of more than one project, or of a project that rendered well on another card of this computer, take the card out of use;
+otherwise the project is refused and the card stays, so that one project cannot take every card of a farm. Both last until
+the worker restarts.
 """
-import logging
-from typing import Sequence
+from typing import Optional, Sequence
 
 from sethlans_worker_agent.cards import vulkan_state
 from sethlans_worker_agent.cards.identity import key_address
 from sethlans_worker_agent.unreal_executor import not_offered, pilot, render_check, system_table, vulkan_memory
 from sethlans_worker_agent.unreal_executor.card_fault import FaultReader
 
-logger = logging.getLogger(__name__)
-
 DEVICE_LOST_RULE = 'gpu_device_lost'
-DEVICE_LOST = 'device lost'
+DEVICE_LOST = 'could not be read; Unreal reports a lost device'  # stands where the driver's own words would
 
 
 def _failed(outcome, lost: bool) -> bool:
@@ -59,19 +59,20 @@ def _fault(spec, run, lost: bool) -> str:
     return DEVICE_LOST if lost and not pilot.saturated([run]) else ''
 
 
-def after_end(spec, run) -> None:
-    """Sets ``run.outcome.card_report`` and counts the fault. ``run``: the ``phases.PhaseRun`` of ``spec``."""
+def after_end(spec, run, project: str, asset_id: Optional[int]) -> None:
+    """Sets ``run.outcome.card_report`` and counts the fault. ``run``: the ``phases.PhaseRun`` of ``spec``;
+    ``project`` (``refused_projects.project_key``) and ``asset_id``: what it ran."""
     fault = _fault(spec, run, bool(run.outcome.rule_counts.get(DEVICE_LOST_RULE)))
     if fault:
         run.outcome.card_report = fault
-        not_offered.card_fault(spec.card_key, fault)
+        not_offered.card_fault(spec.card_key, fault, project, asset_id)
 
 
-def note_good_job(runs: Sequence, measured: bool) -> None:
-    """A job ended well: its card's count starts again. ``measured``: a pilot, which also ends well when its last start
-    failed on a full card; that shows nothing."""
+def note_good_job(runs: Sequence, project: str, measured: bool) -> None:
+    """A job of ``project`` ended well: its card's count starts again. ``measured``: a pilot, which also ends well when
+    its last start failed on a full card; that shows nothing."""
     on_card = [run for run in runs if run.card_watch is not None]
     if not on_card or any(run.outcome.card_report for run in on_card):
         return
     if not measured or render_check.phase_ok(on_card[-1].outcome):
-        vulkan_state.recovered(on_card[-1].card_watch.key)
+        vulkan_state.recovered(on_card[-1].card_watch.key, project)
