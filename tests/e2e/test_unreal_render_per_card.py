@@ -248,7 +248,7 @@ class TestUnrealRenderPerCard(UnrealChecks):
         """Pilot alone, then pieces side by side on both cards, each in its own slot."""
         started, self.wall_start = time.monotonic(), time.time()
         self.deadline = started + pcc.GPU_LIMIT_S
-        net = FarmNetworkWatch(self.worker_proc.pid)
+        net = FarmNetworkWatch(self.worker_proc.pid, self.cache_dir)
         watch = PerCardWatch(self.session, self.base_url, self.worker_data["hostname"], self.worker_proc.pid,
                              self.cache_dir, slots=len(self.dxgi))
 

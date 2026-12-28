@@ -21,7 +21,12 @@ child) and flags:
   owned by UnrealEditor-Cmd, on port 1985 or, when 1985 is taken, in
   0x8000-0x9FFF. The installer adds a firewall ALLOW rule for that
   binary; at most one such listener per process is allowed;
-- any ``unrealtraceserver.exe`` that was not already running at start.
+- any trace server that was not already running at start.
+
+Away from Windows no firewall asks, but the same holds: a farm job opens no
+port to the network. Zen starts in a session of its own there and may leave
+the worker's process tree, so a Zen server whose command line names the farm's
+cache folder is looked at too.
 
 Why a connect probe and not the socket state: on the dev machine's Windows build
 (26300) the TCP table reports a user-mode listener's state as 0 or a
@@ -38,11 +43,10 @@ import socket
 
 import psutil
 
+from tests.e2e import unreal_e2e_system
+
 logger = logging.getLogger(__name__)
 
-EDITOR = "unrealeditor-cmd.exe"
-TRACE_SERVER = "unrealtraceserver.exe"
-FARM_IMAGES = frozenset((EDITOR, "zenserver.exe", "shadercompileworker.exe", TRACE_SERVER))
 TRACE_CONTROL_PORT = 1985
 TRACE_CONTROL_FALLBACK = range(0x8000, 0xA000)
 _PROBE_TIMEOUT = 1.0
@@ -60,7 +64,7 @@ def _accepts_connections(ip, port):
 
 
 def _is_trace_control(name, kind, port):
-    return name == EDITOR and kind == "TCP" and (
+    return name == unreal_e2e_system.editor_image() and kind == "TCP" and (
         port == TRACE_CONTROL_PORT or port in TRACE_CONTROL_FALLBACK
     )
 
@@ -79,32 +83,47 @@ def _unconnected_off_loopback(proc):
 
 
 def _trace_server_pids():
+    # 15 characters are what Linux keeps of a process name.
     return {
         proc.info["pid"] for proc in psutil.process_iter(["name", "pid"])
-        if (proc.info.get("name") or "").lower() == TRACE_SERVER
+        if (proc.info.get("name") or "").lower()[:15] == unreal_e2e_system.trace_image()[:15]
     }
 
 
 class FarmNetworkWatch:
     """Samples the farm's process tree for anything that would prompt the firewall."""
 
-    def __init__(self, worker_pid):
+    def __init__(self, worker_pid, cache_dir=""):
         self.worker_pid = worker_pid
+        self.cache_dir = str(cache_dir)
         self.seen = set()
         self.problems = set()
         self.allowed = set()
         self.not_listening = set()
         self._old_trace = _trace_server_pids()
 
+    def _detached_zen(self):
+        """The farm's Zen servers outside the worker's process tree (not on Windows)."""
+        if unreal_e2e_system.is_windows() or not self.cache_dir:
+            return
+        for proc in psutil.process_iter():
+            try:
+                if (unreal_e2e_system.program_name(proc) == unreal_e2e_system.zen_image()
+                        and any(self.cache_dir in item for item in proc.cmdline())):
+                    yield proc
+            except (psutil.Error, OSError):
+                continue
+
     def _farm_processes(self):
         try:
             tree = psutil.Process(self.worker_pid).children(recursive=True)
         except psutil.Error:
             return
-        for proc in tree:
+        images = unreal_e2e_system.farm_images()
+        for proc in dict.fromkeys([*tree, *self._detached_zen()]):
             try:
-                name = proc.name().lower()
-                if name in FARM_IMAGES:
+                name = unreal_e2e_system.program_name(proc)
+                if name in images:
                     yield name, proc.pid, _unconnected_off_loopback(proc)
             except psutil.Error:  # exited between the walk and the read
                 continue
@@ -128,4 +147,4 @@ class FarmNetworkWatch:
             self.seen.add(name)
             self._classify(name, pid, sockets)
         for pid in _trace_server_pids() - self._old_trace:
-            self.problems.add(f"{TRACE_SERVER} is running (pid {pid})")
+            self.problems.add(f"{unreal_e2e_system.trace_image()} is running (pid {pid})")

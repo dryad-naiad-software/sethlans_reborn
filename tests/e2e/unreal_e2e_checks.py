@@ -19,7 +19,7 @@ and no farm process that would prompt the firewall.
 
 import logging
 
-from tests.e2e import unreal_isolation
+from tests.e2e import unreal_e2e_system, unreal_isolation
 from tests.e2e.enrollment_helpers import resolve_worker_config_path, wait_for_worker_config
 from tests.e2e.tls_trust import manager_session
 from tests.e2e.unreal_e2e_config import (
@@ -40,9 +40,9 @@ COMMON_SUMMARY = {
     "zen": "private:8668",
     "zen_ddc_guard": "ok",
     "compilation_cancelled": "0",
-    "job_object": "ok",
     "survivors": "",
     "pristine_integrity": "ok",
+    **unreal_e2e_system.system_summary(),
 }
 # Machine row states: a pilot QUEUED or RENDERING, a fitting result.
 TESTING, FITS = "testing", "fits"
@@ -161,7 +161,7 @@ class UnrealChecks(UnrealWorkflowHarness):
         orphans = unreal_isolation.orphans_of(self.cache_dir)
         assert not orphans, f"Unreal processes survived the jobs: {orphans}"
         after = unreal_isolation.take_snapshot(
-            self.temp_dir / "hkcu_after.reg", archive_on_share(),
+            self.temp_dir / "hkcu_after.reg", archive_on_share(), self.temp_dir / "worker_data" / "home",
         )
         problems = unreal_isolation.snapshot_differences(self.isolation_before, after)
         assert not problems, "Per-user state changed:\n" + "\n".join(problems)
@@ -171,10 +171,10 @@ class UnrealChecks(UnrealWorkflowHarness):
         """No farm process listened off loopback (but #233's) and no trace server ran."""
         logger.info("Allowed TraceLog control listeners: %s", sorted(watch.allowed))
         logger.info("Bound, not listening: %s", sorted(watch.not_listening))
-        assert {"unrealeditor-cmd.exe", "zenserver.exe"} <= watch.seen, (
+        assert {unreal_e2e_system.editor_image(), unreal_e2e_system.zen_image()} <= watch.seen, (
             f"The samples never saw UE and its Zen server running: {sorted(watch.seen)}"
         )
         assert not watch.problems, (
-            "Farm processes would trigger a Windows Firewall prompt:\n"
+            "Farm processes listen to the network (on Windows the firewall would ask):\n"
             + "\n".join(sorted(watch.problems))
         )
