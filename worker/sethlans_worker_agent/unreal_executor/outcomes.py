@@ -34,6 +34,7 @@ PILOT_PREFIX = "Pilot render failed: "
 MACHINE = 'machine'
 PROJECT = 'project'
 REFUSED = 'refused'
+CARD_FULL = 'card_full'  # a render filled the graphics card's memory (#788); set by ``job_outcome``
 
 
 class JobFailure(Exception):

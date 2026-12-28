@@ -17,7 +17,8 @@ QUEUED is a manager-side transition here, like a yield; it is not in
 Unreal **project** failure is ERROR at once.  Pilots and ``shots`` jobs keep
 their own handling: their failure row records ``machine`` and the report is
 stored as sent.  An Unreal job the machine **refused** is no failed try: it
-is handled first, by ``job_refusal``.
+is handled first, by ``job_refusal``; so is a render that filled the graphics
+card and whose machine tests its memory again (#788).
 
 **Another machine (RT-5):** an eligible worker with no failure row for the
 job.  ``available=True`` (the moment of the failure) also needs it online
@@ -38,7 +39,7 @@ from django.utils import timezone
 
 from ..constants import Renderer, UnrealKind
 from ..models import FailureKind, JobFailure, JobStatus, UnrealMeasurement, Worker
-from ..models.job_failures import COUNTED_TRY, KEEPS_AWAY, MAX_ERROR_LENGTH
+from ..models.job_failures import COUNTED_TRY, KEEPS_AWAY, MAX_ERROR_LENGTH, UNCOUNTED
 from ..renderers.unreal_machine import (
     DOES_NOT_FIT, FAILED, could_serve_build, eligible_kinds, pair_state_case, refuses_asset, serves_build, worker_kinds,
 )
@@ -62,12 +63,12 @@ _RETRY = ". Retry {n} of {max} on another machine."
 
 
 def failure_kind_of(raw):
-    """Normalise a worker-reported ``failure_kind`` (RT-12): ``'project'`` and ``'refused'`` are themselves.
+    """Normalise a worker-reported ``failure_kind`` (RT-12): ``'project'``, ``'refused'`` and ``'card_full'`` stay.
 
     ``None`` and ``'machine'`` are ``machine``; anything else is ``machine`` and logs a
     WARNING with the value cut short.  Never raises, so a status report is never refused for it.
     """
-    for kind in (FailureKind.PROJECT, FailureKind.REFUSED):
+    for kind in (FailureKind.PROJECT, *UNCOUNTED):
         if raw == kind:
             return kind
     if raw is not None and raw != FailureKind.MACHINE:
@@ -245,8 +246,8 @@ def record_failure(job, worker, changes, failure_kind=None):
     if changes.get('status') != JobStatus.ERROR:
         return changes
     kind = stored_kind(job, worker, failure_kind)
-    if kind == FailureKind.REFUSED and job.unreal_kind != UnrealKind.PILOT:
-        give_back(job, worker, changes)
+    if kind in UNCOUNTED and job.unreal_kind != UnrealKind.PILOT:
+        give_back(job, worker, changes, kind)
         return None
     retryable = is_retryable(job)
     if retryable and job.renderer == Renderer.UNREAL and kind == FailureKind.MACHINE:

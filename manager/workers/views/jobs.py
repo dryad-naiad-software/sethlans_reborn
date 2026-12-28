@@ -165,11 +165,12 @@ class JobViewSet(
     def partial_update(self, request, *args, **kwargs):
         """Worker checks before validation, in this order.
 
-        A worker's status ERROR report may carry ``failure_kind`` (``machine``, ``project``
-        or ``refused``; the last two for Unreal jobs only: a ``project`` failure is not retried
-        on another machine, RT-12, and a ``refused`` job, one the machine cannot do at all, goes
-        to another machine without a counted try).  Any other value counts as ``machine``; the
-        report is never rejected for it.
+        A worker's status ERROR report may carry ``failure_kind`` (``machine``, ``project``,
+        ``refused`` or ``card_full``; the last three for Unreal jobs only: a ``project`` failure is not
+        retried on another machine, RT-12; a ``refused`` job, one the machine cannot do at all, goes
+        to another machine without a counted try; a render that filled the graphics card's memory,
+        ``card_full``, waits once per machine for that machine's next memory test, not counted).
+        Any other value counts as ``machine``; the report is never rejected for it.
 
         A job not assigned to the calling worker gets 409 (#247); keys
         outside the renderer's allowlist get 400 (FR-RT-14); a report on a

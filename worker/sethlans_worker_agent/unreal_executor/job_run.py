@@ -213,7 +213,8 @@ class JobRun:
             return Outcome('success', flow=flow)
         except job_outcome.EXPECTED as exc:
             return pin_mismatch.outcome_for(exc, self.params) or job_outcome.outcome_for(
-                exc, self.cause, self.summary, self.deps.disable_until_restart)
+                exc, self.cause, self.summary, self.deps.disable_until_restart,
+                card_full=job_outcome.filled_the_card(self.params, self.runner))
         except Exception as exc:  # noqa: BLE001 - a bug still gets delivery, cleanup and an ERROR report
             logger.exception("Unreal job %s failed unexpectedly.", self.params.job_id)
             return Outcome('error', f"Unreal job failed unexpectedly ({type(exc).__name__}).")

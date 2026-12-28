@@ -171,6 +171,7 @@ def _memory_note(job, cache):
 
     An audio job reads its submission's piece key.  No farm-wide
     memory estimate: whether a render fits is each machine's own result.
+    A render that filled a graphics card says so first (#788).
     """
     if job.unreal_kind == UnrealKind.PILOT:
         return None
@@ -180,7 +181,11 @@ def _memory_note(job, cache):
             return _refused_note(job, cache, rows)
     if skips_measured_gate(job):
         return cache.ungated_note(job.engine_build, job.asset_id)
-    return cache.memory_note(_note_key(job), job.engine_build, job.asset.project_id)
+    note = cache.memory_note(_note_key(job), job.engine_build, job.asset.project_id)
+    if note and any(row.kind == FailureKind.CARD_FULL for row in job.failures.all()):
+        from ..services.job_refusal import CARD_FULL_NOTE
+        return f"{CARD_FULL_NOTE} {note}"
+    return note
 
 
 def _note_key(job):

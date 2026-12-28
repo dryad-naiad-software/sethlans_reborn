@@ -13,7 +13,7 @@ QUEUED ``shots`` job, else null.
 No query per row: :func:`routing_job_annotation` picks that job's id as a
 subquery of the submission query; :func:`routing_jobs` then loads every
 picked job of a response in **one** query, with its piece key target and
-its project joined, and :func:`routing_context` names their keys to the
+its project joined, and their failure rows in one more, and :func:`routing_context` names their keys to the
 response's machine cache (``machine_rows``), so their current records are
 read in one query.  The note itself is ``unreal_routing.unreal_routing_note``
 with that shared cache, so a whole page costs the same few queries as one
@@ -53,8 +53,8 @@ def routing_jobs(job_ids):
     if not ids:
         return {}
     jobs = list(Job.objects.filter(pk__in=ids).annotate(**piece_target_annotation()).select_related('asset__project'))
-    # The note of a sound or shots job says when a machine refused it: one query for all of them, none without any.
-    prefetch_related_objects([job for job in jobs if job.unreal_kind != UnrealKind.RENDER], 'failures')
+    # The note says when a machine refused a sound or shots job or a render filled a card: one query for all of them.
+    prefetch_related_objects(jobs, 'failures')
     return {job.pk: job for job in jobs}
 
 

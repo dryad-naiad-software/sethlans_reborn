@@ -23,7 +23,8 @@ from rest_framework import serializers
 
 from .. import roles
 from ..constants import JobPriority, UnrealKind
-from ..models import FailureKind, JobStatus
+from ..models import JobStatus
+from ..models.job_failures import UNCOUNTED
 from ..renderers.unreal_routing import is_worker_request
 from .machine_facts import INTERNAL_CONTEXT
 
@@ -95,20 +96,23 @@ class JobAssignmentFieldsMixin(PriorityFieldsMixin):
     )
 
     def get_retry_count(self, obj) -> int:
-        """RT-9: the counted failure rows while the job is not ERROR (read from the page's prefetch); never a refusal."""
+        """RT-9: the counted failure rows while the job is not ERROR (read from the page's prefetch).
+
+        Never a refusal or a full card.
+        """
         if obj.status == JobStatus.ERROR:
             return 0
-        return sum(row.kind != FailureKind.REFUSED for row in obj.failures.all())
+        return sum(row.kind not in UNCOUNTED for row in obj.failures.all())
 
     @extend_schema_field(serializers.ListField(child=serializers.CharField(), allow_null=True))
     def get_failed_on(self, obj):
         """RT-9: the failed workers' names, oldest first; ``None`` for a worker token (it never needs them).
 
-        A refused sound or shots job counts: that machine is out.  A refused render is only a mark.
+        A refused sound or shots job counts: that machine is out.  A render that was refused or filled the card is only a mark.
         """
         request = self.context.get('request')
         if request is not None and is_worker_request(request):
             return None
         rows = sorted(obj.failures.all(), key=lambda row: (row.failed_at, row.pk))
         return list(dict.fromkeys(row.worker_name for row in rows if not (
-            row.kind == FailureKind.REFUSED and obj.unreal_kind == UnrealKind.RENDER)))
+            row.kind in UNCOUNTED and obj.unreal_kind == UnrealKind.RENDER)))
