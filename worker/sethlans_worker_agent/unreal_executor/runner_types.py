@@ -238,5 +238,7 @@ class RunOutcome:
     adapter_found: bool = False            # the log describes adapters
     adapter_problem: str = ''              # what the log chose instead of the expected card ('' when it matched)
     ram: Optional[object] = None           # runner_ram.PhaseRam, set after the exit is confirmed (FR-PC-RAM-2)
-    card_report: str = ''                  # the driver's fault when the card stopped answering, e.g. 'Xid 109' (#756)
+    card_report: str = ''                  # the driver's fault when the card stopped answering, e.g. 'Xid 109' (#756, #783)
+    started: float = 0.0                   # by the runner's clock (time.monotonic)
+    pids: FrozenSet[int] = frozenset()     # every process the launch was seen with
     shader_workers: bool = False           # a ShaderCompileWorker was a member: the launch compiled shaders

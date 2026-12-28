@@ -14,7 +14,7 @@ silent render (``silence_watch``, #756) is the last thing ``decide`` does
 before the quit grace, and a stop that comes during it wins.
 """
 import threading
-from typing import FrozenSet, List, Optional
+from typing import FrozenSet, List, Optional, Set
 
 from sethlans_worker_agent.unreal_executor import silence_watch, system_table
 from sethlans_worker_agent.unreal_executor.adapter_log import MISMATCH, AdapterWatch
@@ -47,6 +47,7 @@ class MonitorState:
                                                 spec.card_key, started, spec.hang_s,
                                                 lambda: self._stop_cause() is not None, spec.first_output_dir)
         self.card_report = ''  # the driver's fault behind a 'hang'
+        self.pids: Set[int] = set()  # every process the launch was seen with
 
     def lines(self, lines: List[str], now: float) -> Optional[str]:
         if any(map(silence_watch.is_progress, lines)):
@@ -105,6 +106,7 @@ class MonitorState:
     def decide(self, now: float, pids: Optional[FrozenSet[int]] = None) -> Optional[str]:
         """The reason to end the launch, or ``None``; ``pids``: its live processes, ``None`` when not known."""
         spec = self.spec
+        self.pids.update(pids or ())
         if self.marker_at is None and spec.success_check is not None and spec.success_check():
             self.marker_at = now
         reason = self._flood(now)

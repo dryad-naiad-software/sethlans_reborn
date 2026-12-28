@@ -42,6 +42,13 @@ next two only ``Starting gfx_0.0.0 ring reset``). A timeout that was not
 cured is followed by one of the faults above. ``GPU reset succeeded, trying
 to resume`` is a step on the way, not the end. Kernels up to 6.10 write the
 ring's lines without an address; they are not used.
+
+``find_after_end`` is for a start that failed by itself (#783). An Xid of
+``LASTING_XIDS`` that names one of its processes is enough. Every other line
+(another Xid of it, an Xid without a PID, everything of AMD, which never names a
+process) may be about another program or harmless, and counts only when Unreal's
+own log says that the device was lost. A cured reset counts then as well: the
+card came back, but the start had already lost it.
 """
 import logging
 import os
@@ -71,15 +78,25 @@ _AMD_LINES = tuple((re.compile(text, re.ASCII), meaning) for text, meaning in (
     (r'\[drm\] device wedged[^,]{0,40}, (?:but recovered through reset|no recovery needed)', _OVER),
 ))
 
+_AFTER_END = {_NOTED: 'ring timeout', _OVER: 'GPU reset'}  # their names in ``find_after_end``
+
 Slot = Tuple[int, int, int]
 
 
-def _nvidia(text: str, slot: Slot, pids: FrozenSet[int]) -> str:
+def _xid(text: str, slot: Slot, pids: FrozenSet[int]) -> Tuple[int, bool]:
+    """The number of an Xid of this card and whether it names one of ``pids``; 0 when the line is no such Xid or
+    names another program."""
     match = _XID.match(text)
-    if match is None or pci_slot(match.group(1)) != slot or int(match.group(2)) not in LASTING_XIDS:
-        return ''
+    if match is None or pci_slot(match.group(1)) != slot:
+        return 0, False
     pid = match.group(3)
-    return f"Xid {int(match.group(2))}" if pid is None or pid in {str(own) for own in pids} else ''
+    named = pid is not None and pid in {str(own) for own in pids}
+    return (int(match.group(2)), named) if named or pid is None else (0, False)
+
+
+def _nvidia(text: str, slot: Slot, pids: FrozenSet[int]) -> str:
+    number, _named = _xid(text, slot, pids)
+    return f"Xid {number}" if number in LASTING_XIDS else ''
 
 
 def _amd(text: str, slot: Slot) -> str:
@@ -88,6 +105,12 @@ def _amd(text: str, slot: Slot) -> str:
     if start is None or pci_slot(start.group(1)) != slot:
         return ''
     return next((meaning for pattern, meaning in _AMD_LINES if pattern.match(text, start.end())), '')
+
+
+def _around(entries: Iterable[kernel_log.Entry], boot_id: str, started: float, since: float) -> List[str]:
+    """The texts of this boot since the start of the render, from ``FAULT_LEAD_SECONDS`` before ``since`` on."""
+    earliest_us = max(started, since - FAULT_LEAD_SECONDS) * 1_000_000
+    return [entry.message for entry in entries if entry.boot_id == boot_id and entry.monotonic_us > earliest_us]
 
 
 def find(entries: Iterable[kernel_log.Entry], slot: Slot, pids: FrozenSet[int], boot_id: str,
@@ -99,12 +122,9 @@ def find(entries: Iterable[kernel_log.Entry], slot: Slot, pids: FrozenSet[int], 
     """
     nvidia = amd = ''
     noted = 0
-    earliest_us = max(started, since - FAULT_LEAD_SECONDS) * 1_000_000
-    for entry in entries:
-        if entry.boot_id != boot_id or entry.monotonic_us <= earliest_us:
-            continue
-        nvidia = _nvidia(entry.message, slot, pids) or nvidia
-        said = _amd(entry.message, slot)
+    for text in _around(entries, boot_id, started, since):
+        nvidia = _nvidia(text, slot, pids) or nvidia
+        said = _amd(text, slot)
         if said in (_NOTED, _OVER):
             noted += 1
         if said != _NOTED:
@@ -112,6 +132,21 @@ def find(entries: Iterable[kernel_log.Entry], slot: Slot, pids: FrozenSet[int], 
     if noted:
         logger.info("The graphics card's driver reported %d timeout(s) or recoveries around this silence.", noted)
     return nvidia or amd
+
+
+def find_after_end(entries: Iterable[kernel_log.Entry], slot: Slot, pids: FrozenSet[int], boot_id: str,
+                   started: float, ended: float, device_lost: bool) -> str:
+    """The fault behind a start that failed at ``ended``, or ``''``. ``pids``: every process it had;
+    ``device_lost``: Unreal says that it lost the card."""
+    other = amd = ''
+    for text in _around(entries, boot_id, started, ended):
+        number, named = _xid(text, slot, pids)
+        if number in LASTING_XIDS and (named or device_lost):
+            return f"Xid {number}"
+        other = other or (f"Xid {number}" if number else '')
+        said = _amd(text, slot)
+        amd = said if said not in ('', _NOTED, _OVER) else amd or _AFTER_END.get(said, '')
+    return (other or amd) if device_lost else ''
 
 
 def current_boot_id() -> str:
@@ -133,9 +168,20 @@ class FaultReader:
         self._command, self._env, self._slot, self._started = tuple(command), env, slot, started
         self._stop_asked, self._read, self._boot_id = stop_asked, read, boot_id
 
+    def _entries(self) -> Tuple[Optional[List[kernel_log.Entry]], str]:
+        """The log and this boot's id; ``None`` when it cannot be read."""
+        boot_id = self._boot_id()
+        return (self._read(self._command, self._env, self._stop_asked) if boot_id else None), boot_id
+
     def fault(self, pids: Iterable[int], since: float) -> str:
         """One look: the lasting fault behind a silence that began at ``since``, or ``''`` (also when nothing
         can be read)."""
-        boot_id = self._boot_id()
-        entries = self._read(self._command, self._env, self._stop_asked) if boot_id else None
+        entries, boot_id = self._entries()
         return find(entries, self._slot, frozenset(pids), boot_id, self._started, since) if entries else ''
+
+    def fault_after_end(self, pids: Iterable[int], ended: float, device_lost: bool) -> Optional[str]:
+        """One look after a failed end (``find_after_end``); ``None`` when the log cannot be read."""
+        entries, boot_id = self._entries()
+        if entries is None:
+            return None
+        return find_after_end(entries, self._slot, frozenset(pids), boot_id, self._started, ended, device_lost)

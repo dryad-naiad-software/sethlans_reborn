@@ -33,6 +33,8 @@ FR-UE-26, FR-UE-27).
    ``-graphicsadapter`` card raises the alert and refuses the project
    (``adapter_log.check_run``), then releases the job unless survivors
    remain (FR-CU-3);
+   a start on a card that failed is looked up in the kernel log
+   (``exit_fault.after_end``, Linux, #783);
    the post-exit reading; survivors raise ``SurvivorsLeft``; the loopback
    rule raises ``LocalConflict`` and disables Unreal until restart; a cancel
    cause or the job's own card stop (``worker_hardware_changed``) raises ``Cancelled``;
@@ -50,7 +52,7 @@ from typing import Callable, Dict, List, Optional
 
 from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED
 from sethlans_worker_agent.unreal_executor import (
-    adapter_log, card_watch, log_validation, missing_plugin, not_offered, vram, zen_log, zen_port)
+    adapter_log, card_watch, exit_fault, log_validation, missing_plugin, not_offered, vram, zen_log, zen_port)
 from sethlans_worker_agent.unreal_executor.outcomes import Cancelled, IsolationFailure, LocalConflict, SurvivorsLeft
 from sethlans_worker_agent.unreal_executor.process_runner import phase_vram_sample
 from sethlans_worker_agent.unreal_executor.runner_types import CANCEL_CAUSES, MB, RunSpec
@@ -204,6 +206,7 @@ class PhaseRunner:
             raise SurvivorsLeft(outcome.survivors)
         if conflict is not None:
             raise conflict
+        exit_fault.after_end(spec, run)
         run.post = self.used(self.reading(self._key(adapter))) if sample else None
         if outcome.reason == 'local_conflict':
             self.disable_until_restart(zen_port.LOOPBACK_DISABLE_REASON)

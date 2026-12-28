@@ -14,6 +14,7 @@ The cards that Vulkan or their last start leave out (``vulkan_state``, Linux) ar
 stopped cards too, read at each report: such a card is offered again as soon as
 a new card map or a right start allows it.
 """
+import logging
 import threading
 from typing import Set, Tuple
 
@@ -21,6 +22,9 @@ from sethlans_worker_agent.cards import unreal_cards, vulkan_state
 from sethlans_worker_agent.unreal_executor import refused_projects, system_table
 from shared.unreal.worker_report import MAX_REFUSED_ASSETS
 
+logger = logging.getLogger(__name__)
+
+FAULTS_TO_STOP = 2  # starts that ended on a fault of the card, with no good job in between (#783)
 TOO_MANY_REASON = "This worker refuses too many Unreal projects; restart it to try them again"
 
 _lock = threading.Lock()
@@ -37,6 +41,16 @@ def card_stopped_answering(card_key: str, fault: str) -> None:
     """The card is out for Unreal on this worker (claims, worker page) and in the next heartbeat (#756 UL-HANG-2)."""
     vulkan_state.stopped_answering(card_key, fault)
     stop_card(card_key)
+
+
+def card_fault(card_key: str, fault: str) -> None:
+    """A start ended by itself because the driver took the card from it: the second one in a row stops the card."""
+    if vulkan_state.count_fault(card_key) >= FAULTS_TO_STOP:
+        card_stopped_answering(card_key, fault)
+        return
+    logger.warning("Graphics card %s stopped answering during an Unreal start (driver report: %s). It stays in use; if "
+                   "it happens again before an Unreal job on it ends well, Unreal takes no more work on it.",
+                   card_key, fault)
 
 
 def refused_assets() -> Tuple[int, ...]:

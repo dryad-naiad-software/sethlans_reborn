@@ -19,6 +19,9 @@ FR-UE-12, FR-UE-13, FR-UE-15; S1, S3).
   when every frame exists, MRQ finished its job, nothing was cancelled and
   the only fatal hit is ``critical_error`` with UE's ``NumberOfLoadsInFlight``
   assertion in the log (U-7); the check carries ``accepted_exit``.
+
+A start whose graphics card stopped answering (``card_report``) fails with
+``CardStopped``, before every other rule but that exception.
 """
 from dataclasses import dataclass
 from typing import Callable, Optional
@@ -30,7 +33,8 @@ RETRY_CANCELLED = ("Unreal render had {n} cancelled kernel compilations after wa
                    "(see render.2.log).")
 RETRY_QUIT = ("Unreal did not exit within {grace} s after the render finished, twice; cancelled compilations "
               "cannot be ruled out (see render.2.log).")
-CARD_STOPPED = "Unreal {phase} hung. The graphics card stopped answering (driver report: {fault})."
+CARD_STOPPED = "Unreal {phase} {ended}. The graphics card stopped answering (driver report: {fault})."
+ENDED = {'hang': 'hung', 'timeout': 'timed out'}  # any other end: 'ended early'
 LOADS_IN_FLIGHT = 'loads_in_flight_assert'
 ACCEPTED_WARNING = "Unreal exited {code} on its NumberOfLoadsInFlight assertion after every frame was written; frames kept."
 
@@ -48,8 +52,9 @@ def _failure_text(phase: str, outcome) -> str:
 
 
 def _failure(phase: str, outcome) -> JobFailure:
-    if outcome.reason == 'hang' and outcome.card_report:  # #756: the card's fault, not the project's
-        return CardStopped(CARD_STOPPED.format(phase=phase, fault=outcome.card_report))
+    if outcome.card_report:  # #756, #783: the card's fault, not the project's
+        return CardStopped(CARD_STOPPED.format(phase=phase, ended=ENDED.get(outcome.reason, 'ended early'),
+                                               fault=outcome.card_report))
     return JobFailure(_failure_text(phase, outcome))
 
 
@@ -69,6 +74,8 @@ def check_prep(outcome) -> None:
 
 
 def check_warmup(outcome) -> None:
+    if outcome.card_report:
+        raise _failure('warm-up', outcome)
     if outcome.reason == 'exited' and outcome.exit_code == 0 and not outcome.success_marker_seen:
         raise JobFailure("Unreal warm-up exited without its '[Warm] done, quitting' line.")
     if not phase_ok(outcome):
@@ -85,7 +92,7 @@ class RenderCheck:
 
 
 def _scan(outcome, log_path, max_bytes: Optional[int]) -> log_validation.LogScan:
-    if outcome.reason not in ('exited', 'exited_after_grace'):
+    if outcome.card_report or outcome.reason not in ('exited', 'exited_after_grace'):
         raise _failure('render', outcome)
     try:
         scan = log_validation.scan_log(log_path, max_bytes=max_bytes)

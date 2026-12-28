@@ -62,7 +62,7 @@ from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED, JobS
 from sethlans_worker_agent.project_archive.abort import NEVER, Abort
 from sethlans_worker_agent.project_archive.errors import CacheUnavailableError
 from sethlans_worker_agent.project_archive.workspace import ArchiveRequest
-from sethlans_worker_agent.unreal_executor import adapter_choice, job_dir, job_outcome, job_run_summary
+from sethlans_worker_agent.unreal_executor import adapter_choice, exit_fault, job_dir, job_outcome, job_run_summary
 from sethlans_worker_agent.unreal_executor import memory_report, pin_mismatch, project_check, refused_projects, spill, warmup
 from sethlans_worker_agent.unreal_executor import slot as slots
 from sethlans_worker_agent.unreal_executor.audio_flow import AudioFlow
@@ -208,7 +208,9 @@ class JobRun:
 
     def _attempt(self) -> Outcome:
         try:
-            return Outcome('success', flow=self._body())
+            flow = self._body()
+            exit_fault.note_good_job(self.runner.runs, measured=self.params.is_pilot)
+            return Outcome('success', flow=flow)
         except job_outcome.EXPECTED as exc:
             return pin_mismatch.outcome_for(exc, self.params) or job_outcome.outcome_for(
                 exc, self.cause, self.summary, self.deps.disable_until_restart)

@@ -20,7 +20,9 @@ A card without a proof (``unproven``) comes back with the next right proof on
 it (``proven``) or a restart of the worker.
 
 A card that stopped answering during an Unreal start (``stopped_answering``,
-#756) is out until the worker restarts, whatever Vulkan lists.
+#756) is out until the worker restarts, whatever Vulkan lists. A start that ended
+by itself on a fault of the card only counts (``count_fault``, #783): the second
+one with no good job on that card in between (``recovered``) takes it out.
 
 This is about new work. A start always uses the map made for it, never the one
 kept here. ``_lock`` is a leaf lock.
@@ -46,6 +48,7 @@ _made_at = 0.0
 _stuck = False
 _unproven: Dict[str, str] = {}   # card key -> reason
 _dead: Dict[str, str] = {}       # the same, for the cards that stopped answering
+_faults: Dict[str, int] = {}     # card key -> starts that ended on a fault of the card since its last good job
 
 
 def note(found: vulkan_map.VulkanMap, now: float) -> None:
@@ -118,9 +121,23 @@ def stopped_answering(key: str, fault: str) -> None:
     logger.critical("Unreal takes no work on graphics card %s: %s.", key, STOPPED.format(fault=fault))
 
 
+def count_fault(key: str) -> int:
+    """One more start on ``key`` ended on a fault of the card: how many since its last good job."""
+    with _lock:
+        _faults[key] = _faults.get(key, 0) + 1
+        return _faults[key]
+
+
+def recovered(key: str) -> None:
+    """A job on ``key`` ended well."""
+    with _lock:
+        _faults.pop(key, None)
+
+
 def reset_for_tests() -> None:
     global _map, _made_at, _stuck
     with _lock:
         _map, _made_at, _stuck = None, 0.0, False
         _unproven.clear()
         _dead.clear()
+        _faults.clear()
