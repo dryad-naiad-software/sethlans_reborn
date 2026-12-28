@@ -45,11 +45,11 @@ render retry is a second launch): spilled when any launch spilled,
 
 On Linux a render can also end because the card's own memory ran out, and
 Unreal's log says so (``PhaseRun.memory_ran_out``, ``exit_fault``). When the last
-render launch ended so, that is a ``self`` spill whatever the shared figures say
-(#782), as long as other programs held at most ``unreal.pilot_others_margin_mb``
-(512, as for a memory test) more on the card than at the gate. When they held more,
-or no sample tells their use, nothing changes: ``contention`` would say that the
-render finished.
+render launch ended so, that is a ``self`` spill even without shared figures
+(#782); a contention the shared figures did show stays one. It holds as long as
+other programs had at most ``unreal.pilot_others_margin_mb`` (512, as for a memory
+test) more on the card than at the gate. When they had more, or no sample tells
+their use beside the job's, nothing changes.
 
 On Linux nothing tells how much a process spilled on an NVIDIA card
 (UL-MEM-2): ``spilled`` otherwise stays ``None``, never False. The card's own use then
@@ -104,7 +104,8 @@ class SpillWatch:
     def observe(self, own_shared: Optional[int], own_dedicated: int, card_used: int) -> None:
         """One attributed sample of the launch's card (``own_shared`` None: no shared figure for it)."""
         others = max(0, card_used - own_dedicated)
-        self.others_peak_mb = max(self.others_peak_mb or 0, others)
+        if own_dedicated:  # none of its processes listed: not started on the card yet, or ending while its memory is freed
+            self.others_peak_mb = max(self.others_peak_mb or 0, others)
         if own_shared is None:
             self.missing()
             return

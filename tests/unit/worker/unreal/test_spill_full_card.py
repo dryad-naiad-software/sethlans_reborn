@@ -62,7 +62,7 @@ def test_the_job_filled_the_card_itself(others):
 ], ids=['another program', 'no figure per process', 'use at the gate unknown', 'no readings', 'memory did not run out',
         'the retry went well', 'warm-up'])
 def test_what_nobody_can_tell_stays_unknown(runs):
-    """#782: null and never contention, which would tell people that the render finished."""
+    """#782: null and never contention: nobody saw which program filled the card."""
     found = spill.outcome(runs)
     assert (found.spilled, found.cause) == (None, None)
 
@@ -73,6 +73,29 @@ def test_a_card_that_ran_out_corrects_a_measured_no():
     assert spill.outcome([launch(watch(**measured), ran_out=False)]).spilled is False
     assert spill.outcome([launch(watch(**measured))]).cause == spill.SELF
     assert spill.outcome([launch(watch(AT_GATE + 513, **measured))]).spilled is False
+
+
+def _sampled(*samples):
+    """The launch whose samples show ``(the job's own use, the card's use)``."""
+    seen = watch(others=None)
+    for own, card in samples:
+        seen.observe(None, own, card)
+    return launch(seen)
+
+
+def test_memory_that_is_still_freed_is_no_other_program_s():
+    """#782: the processes and the card are read one after the other, so the last sample can miss a job that ends."""
+    found = spill.outcome([_sampled((15763, 15900), (0, 15900))])
+    assert (found.spilled, found.cause, found.others_peak_mb) == (True, spill.SELF, 137)
+
+
+@pytest.mark.parametrize('samples', [
+    [(0, 14000), (1900, 15900)],
+    [(0, 14000), (0, 15900)],
+], ids=['seen beside the job', 'the job never held memory'])
+def test_a_program_that_filled_the_card_before_the_job_is_not_the_job(samples):
+    """#782: its use is over that at the gate as soon as the job holds memory; before that nothing is known."""
+    assert spill.outcome([_sampled(*samples)]).spilled is None
 
 
 def test_a_squeeze_by_another_program_stays_one():
