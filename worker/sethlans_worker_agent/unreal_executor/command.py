@@ -10,6 +10,8 @@ function, ``_finish``, which appends, in this order and exactly once::
 
     -RenderOffscreen                           warm-up and render (headless; not the prep commandlet)
     -UDPMESSAGING_TRANSPORT_ENABLE=0           every launch (no UdpMessaging listener, #233)
+    -RCWebControlDisable                       every launch (no Remote Control servers)
+    -NoStormSyncServerAutoStart                every launch (no Storm Sync server)
     -DisablePlugins=SethlansUnreal             every launch (UP-MW-1; UE reads only the first such token)
     -ini:EditorSettings:...=False              every launch: no crash report is sent (#730)
     [-nocore]                                  Linux, every launch: no core dump (#749)
@@ -21,7 +23,7 @@ function, ``_finish``, which appends, in this order and exactly once::
     *zen_private.zen_flags(CACHE_DIR, port, slot)  the job's slot's Zen folders and port; its -ini:Engine: token
                                                also has the system's engine settings and the launch's own
     *user_state.isolation_args()               (-notraceserver)
-    -DPCVars=<merged>                          always last
+    -DPCVars=<merged>,<NETWORK_CVARS>          always last
 
 and builds the environment with ``launch_env.build(P, params)``, ``P`` the
 slot's farm profile. The switches and the shape of a path come from
@@ -44,7 +46,7 @@ any of it. Slot 0's launch is byte-identical to the single-slot launch
   other token contains ``disableplugins=``; the prep carries neither adapter
   token; the audio flags only on an audio render; no other ``-ini:Engine:``,
   ``-ini:EditorSettings:``, ``-ZenDataPath=``, ``-LocalDataCachePath=`` or ``-csv`` token appears;
-* ``-DPCVars=`` is the last token.
+* ``-DPCVars=`` is the last token and sets each of ``farm_defaults.NETWORK_CVARS`` once, to its value.
 
 Commands are lists for ``Popen(shell=False)``; nothing job-derived is
 interpolated into Python source (FR-UE-7).
@@ -101,7 +103,7 @@ def context_for_slot(editor_cmd, slot, graphics_adapter: Optional[int] = None) -
 
 
 def dpcvars_token(merged: Sequence[Tuple[str, str]]) -> str:
-    """``-DPCVars=k=v,...``; every name and value re-validated (FR-UE-5)."""
+    """``-DPCVars=k=v,...``; every name and value re-validated (FR-UE-5); ``NETWORK_CVARS`` last, whatever ``merged`` says."""
     pairs = list(merged)
     if not pairs:
         raise CommandError("a UE launch needs at least the farm CVars")
@@ -111,7 +113,10 @@ def dpcvars_token(merged: Sequence[Tuple[str, str]]) -> str:
         raise CommandError(str(exc)) from exc
     if len(checked) != len(pairs):
         raise CommandError("a CVar is listed twice")
-    return DPCVARS + ','.join(f"{name}={checked[name]}" for name, _value in pairs)
+    fixed = farm_defaults.NETWORK_CVARS
+    own = {name.casefold() for name in fixed}
+    values = [(name, checked[name]) for name, _value in pairs if name.casefold() not in own] + list(fixed.items())
+    return DPCVARS + ','.join(f"{name}={value}" for name, value in values)
 
 
 def _is_abs(path: str) -> bool:

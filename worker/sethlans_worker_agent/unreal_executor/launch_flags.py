@@ -10,7 +10,9 @@ through ``check_phase_flags``; each must come before the Zen tokens:
 
 * ``-RenderOffscreen``: warm-up and render exactly once; never the prep
   commandlet (it has no Slate app);
-* ``-UDPMESSAGING_TRANSPORT_ENABLE=0``: every launch exactly once;
+* ``farm_defaults.NETWORK_FLAGS`` (``-UDPMESSAGING_TRANSPORT_ENABLE=0``,
+  ``-RCWebControlDisable``, ``-NoStormSyncServerAutoStart``): every launch
+  exactly once each, and ``-DPCVars=`` sets each of ``NETWORK_CVARS`` once;
 * ``-DisablePlugins=SethlansUnreal`` (UP-MW-1): every launch exactly once,
   and no other token may contain ``disableplugins=``: UE reads only the
   first match anywhere in its command line, so a second token, or a path
@@ -83,10 +85,18 @@ def _check_headless(args: Sequence[str], phase: str, first_zen: int) -> None:
 
 def _check_network(args: Sequence[str], first_zen: int) -> None:
     for flag in farm_defaults.NETWORK_FLAGS:
-        name = flag.split('=', 1)[0].lower() + '='
-        found = positions(args, lambda t: t.lower().startswith(name))
+        name = flag.split('=', 1)[0].lower()
+        found = positions(args, lambda t: t.split('=', 1)[0].lower() == name)
         if len(found) != 1 or args[found[0]] != flag or not found[0] < first_zen:
             raise CommandError(f"every launch must carry {flag} exactly once, before the Zen tokens")
+
+
+def _check_network_cvars(args: Sequence[str]) -> None:
+    """Farm launches start no remote control servers: the last token (``-DPCVars=``) sets each CVar once, as given."""
+    pairs = [pair.partition('=') for pair in args[-1].partition('=')[2].split(',')]
+    for name, value in farm_defaults.NETWORK_CVARS.items():
+        if [found for key, _, found in pairs if key.lower() == name.lower()] != [value]:
+            raise CommandError(f"every launch must set {name}={value} exactly once")
 
 
 def _check_plugins(args: Sequence[str], first_zen: int) -> None:
@@ -179,6 +189,7 @@ def check_phase_flags(args: Sequence[str], phase: Optional[str], first_zen: int)
     """The network, plugin and crash report switches, the system's own switches and the adapter-steering rule
     always; with ``phase`` also the headless and card rules."""
     _check_network(args, first_zen)
+    _check_network_cvars(args)
     _check_plugins(args, first_zen)
     _check_crash_reports(args, first_zen)
     _check_steering(args)

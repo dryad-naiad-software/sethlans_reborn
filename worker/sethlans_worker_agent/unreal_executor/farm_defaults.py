@@ -50,7 +50,22 @@ HEADLESS_PHASES = frozenset({"warmup", "render"})
 # port; -UDPMESSAGING_TRANSPORT_ENABLE=0 (:628) clears EnableTransport, so
 # RestartServices (:340-351) never calls InitializeBridge. (TraceLog's TCP
 # control listener on 0.0.0.0:1985 has no switch in 5.8.4; see the #233 notes.)
-NETWORK_FLAGS = ("-UDPMESSAGING_TRANSPORT_ENABLE=0",)
+#
+# Farm launches start no remote control or project sync servers either; a
+# project without these plugins ignores the switches:
+# - Remote Control: with -RCWebControlDisable its module returns before its
+#   settings hook, console commands and servers (WebRemoteControl.cpp:334).
+# - Storm Sync: -NoStormSyncServerAutoStart (StormSyncTransportServerModule.cpp:24-26).
+NETWORK_FLAGS = ("-UDPMESSAGING_TRANSPORT_ENABLE=0", "-RCWebControlDisable", "-NoStormSyncServerAutoStart")
+# - Remote Control Web Interface has a CVar only, read once when its module
+#   starts (RCWebInterface.cpp:54). -DPCVars is applied before any module of
+#   the Default loading phase (LaunchEngineLoop.cpp:2857, 4682), and the value
+#   is kept for a CVar registered later (ConsoleManager.cpp:3328-3345).
+# command.dpcvars_token adds these to every launch, above a project's own
+# value. They are not in FARM_CVARS: without the plugin the CVar reads back
+# empty, which the check of the farm CVars would take for an override and
+# fail the job; and they change no picture, so no warm-up key holds them.
+NETWORK_CVARS = {"RCWebInterface.AutoStart": "0"}
 
 # Every UE launch (UP-MW-1): plugins a farm launch never loads. The Sethlans
 # editor plugin is for artists; installed engine-wide it would load its editor
