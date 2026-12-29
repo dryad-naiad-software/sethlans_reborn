@@ -53,7 +53,7 @@ def test_the_whole_line_of_a_render(ctx):
         '[/Script/Engine.InputSettings]:DefaultViewportMouseCaptureMode=NoCapture,'
         '[/Script/Engine.InputSettings]:DefaultViewportMouseLockMode=DoNotLock',
         '-abslog=/srv/uecache/j/42/logs/l.log', '-RenderOffscreen', '-UDPMESSAGING_TRANSPORT_ENABLE=0',
-        '-DisablePlugins=SethlansUnreal',
+        '-RCWebControlDisable', '-NoStormSyncServerAutoStart', '-DisablePlugins=SethlansUnreal',
         '-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False',
         '-nocore', '-vulkan', '-sm6', '-UseGlobalVulkanLoader',
         '-LogCmds=LogVulkanRHI Log, LogRendererCore Log, LogCsvProfiler Display, LogAudio Display, LogMediaUtils Log, '
@@ -61,7 +61,7 @@ def test_the_whole_line_of_a_render(ctx):
         '-ZenDataPath=/srv/uecache/zen/data', '-LocalDataCachePath=/srv/uecache/zen/fs', '-SharedDataCachePath=None',
         '-ini:Engine:[Zen.AutoLaunch]:DesiredPort=8668,[Zen.AutoLaunch]:RemoteNetworkService=None,'
         '[/Script/LinuxTargetPlatform.LinuxTargetSettings]:+TargetedRHIs=SF_VULKAN_SM6',
-        '-notraceserver', '-DPCVars=r.Streaming.PoolSize=9000']
+        '-notraceserver', '-DPCVars=r.Streaming.PoolSize=9000,RCWebInterface.AutoStart=0']
 
 
 @pytest.mark.parametrize('kind', KINDS)
@@ -73,7 +73,7 @@ def test_every_start(ctx, kind):
     assert [arg for arg in args if arg in CARD] == ([] if kind == 'prep' else CARD)
     assert not [arg for arg in args if arg.lower() == '-dx12' or '\\' in arg]
     assert f'-ZenDataPath={CACHE}/zen/data' in args and f'-LocalDataCachePath={CACHE}/zen/fs' in args
-    assert args[0] == EDITOR and args[-1] == '-DPCVars=r.Streaming.PoolSize=9000'
+    assert args[0] == EDITOR and args[-1] == '-DPCVars=r.Streaming.PoolSize=9000,RCWebInterface.AutoStart=0'
     assert (launch.cwd, launch.profile) == (CACHE, f'{CACHE}/ueprofile')
 
 

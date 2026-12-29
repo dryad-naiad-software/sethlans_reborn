@@ -16,16 +16,18 @@ QUEUE = '/Game/_SethlansFarm/Job42/Q_Job42'
 MERGED = [('gc.TimeBetweenPurgingPendingKillObjects', '4'), ('Constraints.NewEvaluation', '1'),
           ('r.RayTracing.ResidentGeometryMemoryPoolSizeInMB', '2048'), ('r.Streaming.PoolSize', '9000')]
 DPCVARS = ('-DPCVars=gc.TimeBetweenPurgingPendingKillObjects=4,Constraints.NewEvaluation=1,'
-           'r.RayTracing.ResidentGeometryMemoryPoolSizeInMB=2048,r.Streaming.PoolSize=9000')
+           'r.RayTracing.ResidentGeometryMemoryPoolSizeInMB=2048,r.Streaming.PoolSize=9000,RCWebInterface.AutoStart=0')
 ZEN = [r'-ZenDataPath=D:\uecache\zen\data', r'-LocalDataCachePath=D:\uecache\zen\fs', '-SharedDataCachePath=None',
        '-ini:Engine:[Zen.AutoLaunch]:DesiredPort=8668,[Zen.AutoLaunch]:RemoteNetworkService=None']
 NET = '-UDPMESSAGING_TRANSPORT_ENABLE=0'
+NO_REMOTE = '-RCWebControlDisable'
+NO_SYNC = '-NoStormSyncServerAutoStart'
 PLUGINS = '-DisablePlugins=SethlansUnreal'   # UP-MW-1
 NO_REPORTS = '-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False'  # #730
-TAIL = [NET, PLUGINS, NO_REPORTS] + ZEN + ['-notraceserver', DPCVARS]
+TAIL = [NET, NO_REMOTE, NO_SYNC, PLUGINS, NO_REPORTS] + ZEN + ['-notraceserver', DPCVARS]
 HEADLESS = '-RenderOffscreen'
 ADAPTER = ['-dx12', '-graphicsadapter=1']   # the chosen card's DXGI index (FR-CU-2)
-CARD_TAIL = [NET, PLUGINS, NO_REPORTS] + ADAPTER + TAIL[3:]
+CARD_TAIL = [NET, NO_REMOTE, NO_SYNC, PLUGINS, NO_REPORTS] + ADAPTER + TAIL[5:]
 
 
 @pytest.fixture()
@@ -47,7 +49,7 @@ def test_pilot_render_carries_literal_csv_tokens_before_zen(ctx):
     launch = command.build_render(ctx, UPROJECT, MAP, QUEUE, JOB + r'\logs\render.1.log', MERGED, pilot_launch=True)
     args = list(launch.args)
     csv = ['-csvCaptureFrames=5000000', '-csvGpuStats']
-    assert args[-14:] == [HEADLESS, NET, PLUGINS, NO_REPORTS] + ADAPTER + csv + TAIL[3:]
+    assert args[-16:] == [HEADLESS, NET, NO_REMOTE, NO_SYNC, PLUGINS, NO_REPORTS] + ADAPTER + csv + TAIL[5:]
 
 
 def test_prep_golden(ctx):
@@ -225,7 +227,7 @@ def test_every_launch_disables_udp_messaging(ctx):
                 command.build_warmup(ctx, UPROJECT, JOB + r'\s.py', JOB + r'\l.log', JOB + r'\p.json', MERGED),
                 command.build_prep(ctx, UPROJECT, JOB + r'\s.py', JOB + r'\l.log', JOB + r'\p.json', MERGED))
     for launch in launches:
-        assert launch.args.count(NET) == 1 and farm_defaults.NETWORK_FLAGS == (NET,)
+        assert launch.args.count(NET) == 1
 
 
 def _every_launch_kind(ctx):

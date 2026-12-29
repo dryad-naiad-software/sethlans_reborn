@@ -16,7 +16,9 @@ warm-up marker line, and PNGs into ``j/<job>/output``.
 It fails like a crashed UE (a critical-error line, exit 3) when a warm-up or
 render launch lacks exactly one ``-RenderOffscreen`` or one ``-dx12`` and
 ``-graphicsadapter=N`` pair, or the prep commandlet carries any of them, or
-any launch lacks ``-UDPMESSAGING_TRANSPORT_ENABLE=0`` (#233), exactly one
+any launch lacks ``-UDPMESSAGING_TRANSPORT_ENABLE=0`` (#233), one
+``-RCWebControlDisable``, ``-NoStormSyncServerAutoStart`` and
+``RCWebInterface.AutoStart=0`` (no remote control servers), exactly one
 ``-DisablePlugins=SethlansUnreal`` (UP-MW-1) or the crash report switch with
 ``-unattended`` (#730), so every
 passing test also proves the launches are headless, quiet and on the chosen
@@ -148,6 +150,10 @@ if '-run=pythonscript' not in args and args.count('-RenderOffscreen') != 1:
     sys.exit(3)
 if args.count('-UDPMESSAGING_TRANSPORT_ENABLE=0') != 1:
     say('LogWindows: Error: === Critical error: === UdpMessaging would listen on 0.0.0.0:6666')
+    sys.exit(3)
+if [args.count('-RCWebControlDisable'), args.count('-NoStormSyncServerAutoStart'),
+        cvars.count(['RCWebInterface.AutoStart', '0'])] != [1, 1, 1]:
+    say('LogWindows: Error: === Critical error: === a remote control server would start')
     sys.exit(3)
 # UP-MW-1: every launch keeps the farm off the editor plugin (the literal; this script runs as a separate process).
 if args.count('-DisablePlugins=SethlansUnreal') != 1:
