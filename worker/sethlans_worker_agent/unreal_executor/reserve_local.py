@@ -18,6 +18,9 @@ holds a claim (Unreal or Blender). A job alone is never held (today's behaviour,
 * **Measured figures** (FR-MT-G-3): the ``ram`` of the result the gate
   chose for the job's card (``gate.result``, the same record and card kind as the gate's peak); a pilot,
   a ``shots`` job or a result without RAM figures uses the defaults (``job_ram.need``).
+* **What launches really used** (``ram_seen``, #803) raises the phase it belongs to, measured or default.
+* **After a job was stopped for low main memory** (``ram_ledger.second_held``, #803) no second Unreal job is
+  taken for a while, whatever its need: with the stopped job gone its memory looks free again.
 * **Card size** for the commit default: the gated card's ``total_mb`` (``gate.summary['vram_mb']``);
   ``shots`` 0 (its prep commandlet uses no GPU). A gated job without the figure is declined.
 * **Physical:** ``need_ws <= available - ram_reserve - outstanding_ws``, ``available`` =
@@ -37,7 +40,7 @@ import logging
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from sethlans_worker_agent.unreal_executor import cvars, job_ram, warmup
+from sethlans_worker_agent.unreal_executor import cvars, job_ram, ram_seen, warmup
 from sethlans_worker_agent.unreal_executor.ram_ledger import UNAVAILABLE_REASON
 
 logger = logging.getLogger(__name__)
@@ -49,6 +52,8 @@ BLENDER_PHYSICAL = ("needs {own} MB of physical RAM beside {out} MB the running 
                     "above the {reserve} MB reserve.")
 BLENDER_COMMIT = ("needs {own} MB of commit beside {out} MB the running jobs may still take; {free} MB commit headroom "
                   "above the {reserve} MB reserve.")
+HELD_MESSAGE = ("waits for the other Unreal job: this computer ran low on main memory with two of them, so it takes no "
+                "second one for now.")
 NO_CARD_SIZE = "the size of its graphics card is not known, so its RAM need cannot be worked out."
 
 
@@ -170,10 +175,12 @@ def ram_gate(params, gate, slot: int, deps, ledger) -> RamDecision:
     except ValueError as exc:
         return RamDecision(False, None, str(exc))
     need = job_ram.need(measured_ram(gate), warmup_planned(params, entry_dir, slot), total,
-                        settings.default_ws_mb, settings.default_commit_mb)
+                        settings.default_ws_mb, settings.default_commit_mb, ram_seen.figures(params, gate))
     capacity = deps.capacity() if deps.capacity is not None else None
     if not others_running(capacity, ledger):
         return RamDecision(True, need)
+    if ledger.second_held():
+        return RamDecision(False, need, HELD_MESSAGE, True)
     return check(need, ledger, deps.ram_readers or default_readers(), settings)
 
 

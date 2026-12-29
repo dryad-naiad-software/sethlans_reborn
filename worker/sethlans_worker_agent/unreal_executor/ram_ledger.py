@@ -27,15 +27,25 @@ current_x)``, plus ``blender_mb`` for each Blender claim made in the window. It 
 ``UNAVAILABLE_REASON``, when another claim is ``failed`` or is in a launch and has not published in
 the last ``STALE_SECONDS`` (FR-PC-RAM-6).
 
+**Low main memory** (#803). The *younger* job is the last registered claim that is in a launch (the
+entries keep their registration order), and it counts as beside another only while an earlier one in a
+launch has published in the last ``BESIDE_SECONDS``: a launch being ended publishes no more, and its
+memory is on its way back. ``claim_stop(claim_id)`` is the one decision to stop it: checked again and
+noted under the lock, so two jobs never go at once. From then on ``second_held()`` refuses a second
+Unreal job while a claim that ran beside it is registered, and for ``HOLD_SECONDS`` at least; a job
+with no other Unreal claim is never held.
+
 ``_lock`` is a leaf lock (NF-1): nothing else is called while it is held.
 """
 import threading
 import time
 from dataclasses import dataclass, replace
-from typing import Callable, Dict, NamedTuple, Optional
+from typing import Callable, Dict, FrozenSet, NamedTuple, Optional
 
 STALE_SECONDS = 10.0
 BLENDER_WINDOW_SECONDS = 300.0
+BESIDE_SECONDS = 5.0      # another launch's figures are younger than this while it runs (#803)
+HOLD_SECONDS = 30 * 60.0  # estimate: no second Unreal job for this long after one was stopped (#803)
 UNAVAILABLE_REASON = "RAM figures of a running job are not available; waiting."
 
 
@@ -71,6 +81,8 @@ class RamLedger:
         self._lock = threading.Lock()
         self._claims: Dict[str, Entry] = {}
         self._blender: Dict[int, float] = {}
+        self._held_by: FrozenSet[str] = frozenset()
+        self._held_until = 0.0
 
     # -- Unreal claims ------------------------------------------------------
     def register(self, claim_id: str, need_ws: int, need_commit: int) -> None:
@@ -124,6 +136,34 @@ class RamLedger:
         with self._lock:
             self._blender.pop(job_id, None)
 
+    # -- low main memory (#803) ---------------------------------------------
+    def _is_younger(self, claim_id: str) -> bool:
+        launched = [key for key, entry in self._claims.items() if entry.in_launch]
+        if not launched or launched[-1] != claim_id:
+            return False
+        since = self._clock() - BESIDE_SECONDS
+        return any(self._claims[key].published_at >= since for key in launched[:-1])
+
+    def is_younger(self, claim_id: str) -> bool:
+        """``claim_id`` runs Unreal beside an older claim that does too."""
+        with self._lock:
+            return self._is_younger(claim_id)
+
+    def claim_stop(self, claim_id: str) -> bool:
+        """Decide to stop ``claim_id``: True when it is still the younger one; the hold starts with it."""
+        with self._lock:
+            if not self._is_younger(claim_id):
+                return False
+            self._held_by |= self._claims.keys() - {claim_id}
+            self._held_until = self._clock() + HOLD_SECONDS
+            return True
+
+    def second_held(self) -> bool:
+        """No second Unreal job now; never True while no Unreal claim is registered (a Blender job does not count)."""
+        with self._lock:
+            self._held_by &= self._claims.keys()
+            return bool(self._claims) and (bool(self._held_by) or self._clock() < self._held_until)
+
     # -- reading ------------------------------------------------------------
     def snapshot(self) -> Dict[str, Entry]:
         with self._lock:
@@ -157,3 +197,4 @@ def reset_for_tests() -> None:
     with ledger._lock:
         ledger._claims.clear()
         ledger._blender.clear()
+        ledger._held_by, ledger._held_until = frozenset(), 0.0

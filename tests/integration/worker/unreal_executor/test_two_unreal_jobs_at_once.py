@@ -10,7 +10,9 @@ job's gate skip that card and take the next free card it fits. Both jobs then
 run in their own threads through the real executor with the fake engine. A
 watcher sees the two fake renders alive at the same time, each launched with
 its own ``-graphicsadapter`` and its own slot's Zen port, and each claim's
-card choice is kept under its own claim id until its job ends.
+card choice is kept under its own claim id until its job ends. On a computer
+that runs low on main memory the younger of the two goes back to the queue
+and is not taken again beside the older one (#803).
 """
 import sys
 import threading
@@ -19,7 +21,7 @@ import psutil
 import pytest
 
 from sethlans_worker_agent.capacity import WorkerCapacity
-from sethlans_worker_agent.unreal_executor import adapter_choice
+from sethlans_worker_agent.unreal_executor import adapter_choice, memory_watch, reserve_local
 from tests.integration.worker.unreal_executor._harness import summary
 from tests.integration.worker.unreal_executor._two_cards import FIRST, SECOND, TwoCardHarness
 from tests.unit.worker.executors._fakes import profile
@@ -119,3 +121,37 @@ def test_two_jobs_render_at_once_each_on_its_own_card_and_slot(tmp_path, monkeyp
     assert seen_claims == {91: {a.claim_id}, 92: {b.claim_id}}
     assert adapter_choice.all_current() == ()
     assert h.token_free() and cap.holds_snapshot() == {}
+
+
+def test_low_main_memory_hands_back_the_younger_job_and_keeps_it_away(tmp_path, monkeypatch):
+    """#803: the older job finishes; the younger one is released once, and not claimed again beside the older."""
+    monkeypatch.setattr(reserve_local, 'available_mb', lambda: 100)   # what the watch reads; the gate has its own readers
+    monkeypatch.setattr(memory_watch, 'LOW_SECONDS', 0.0)             # three readings in a row are enough here
+    h = TwoCardHarness(tmp_path, monkeypatch, opts={'render_sleep': 12, 'phase_sleep': 1})
+    cap = WorkerCapacity(profile(gpu_slot_count=0))
+    h.executor._reserver.deps.capacity = lambda: cap
+    first, second = h.job(91), h.job(92)
+    a, b = _hold(cap, h, first), _hold(cap, h, second)
+    results, again = {}, []
+
+    def run(job, reservation, taken_again):
+        try:
+            results[job['id']] = h.run(job, reservation)
+        finally:
+            cap.release_slot(job['id'])
+        if taken_again:
+            again.append((set(h.executor._reserver.ram.snapshot()), h.executor.try_reserve(h.job(92))))
+    threads = [threading.Thread(target=run, args=args) for args in ((first, a, False), (second, b, True))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(120)
+    assert not any(thread.is_alive() for thread in threads)
+
+    assert results[92].released and not results[92].success and h.manager.releases == [(92, 'main_memory_low')]
+    assert summary(results[92])['pristine_integrity'] == 'ok'   # its cache is kept, not quarantined
+    assert results[91].success and not results[91].released, results[91].error_message
+    assert again == [({a.claim_id}, None)]                      # beside the older job: not taken
+    alone = h.executor.try_reserve(h.job(92))                   # alone: taken at once
+    assert alone is not None
+    alone.release()

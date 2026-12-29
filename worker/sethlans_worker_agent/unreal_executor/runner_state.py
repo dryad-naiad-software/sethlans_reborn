@@ -5,13 +5,14 @@
 Decision state of the UE process runner's monitor loop (Unreal foundation
 FR-UE-11): fatal log rules, the D3D12 adapter rule (card selection
 FR-CU-3), the success marker and quit grace, log flood, per-tick conflicts,
-cancel causes, shutdown, the wall timeout and hang.
+cancel causes, shutdown, the wall timeout, hang and low main memory beside
+another job (``memory_watch``, #803).
 
 Each round of the loop (``process_runner``) asks in this order: the new log
 lines (``lines``: a fatal line, a wrong card), the card by the memory reading
 (``card_sample``), then ``decide``. The look into the system's log for a
 silent render (``silence_watch``, #756) is the last thing ``decide`` does
-before the quit grace, and a stop that comes during it wins.
+before the memory watch and the quit grace, and a stop that comes during it wins.
 """
 import threading
 from typing import FrozenSet, List, Optional, Set
@@ -20,12 +21,13 @@ from sethlans_worker_agent.unreal_executor import silence_watch, system_table
 from sethlans_worker_agent.unreal_executor.adapter_log import MISMATCH, AdapterWatch
 from sethlans_worker_agent.unreal_executor.log_validation import LOG_FLOOD, LogScan, scan_line
 from sethlans_worker_agent.unreal_executor.runner_monitor import CpuTracker, FloodTracker
-from sethlans_worker_agent.unreal_executor.runner_types import HANG_CPU_SECONDS, HANG_CPU_WINDOW_SECONDS, RunSpec
+from sethlans_worker_agent.unreal_executor.runner_types import (
+    HANG_CPU_SECONDS, HANG_CPU_WINDOW_SECONDS, MAIN_MEMORY_LOW, RunSpec)
 
 
 class MonitorState:
     """Per-launch decisions of the monitor loop (FR-UE-11 order: fatal, flood, conflict, cancel,
-    shutdown, timeout, hang, quit grace)."""
+    shutdown, timeout, hang, low main memory, quit grace)."""
 
     def __init__(self, spec: RunSpec, started: float):
         self.spec = spec
@@ -103,6 +105,14 @@ class MonitorState:
                        f"in the last {int(HANG_CPU_WINDOW_SECONDS)} s")
         return True
 
+    def _memory_low(self, now: float) -> bool:
+        """#803: this job must give its main memory back. Not once its work is done: it ends by itself then."""
+        if self.spec.memory_watch is None or self.marker_at is not None:
+            return False
+        message = self.spec.memory_watch.low(now)
+        self.detail = message or self.detail
+        return bool(message)
+
     def decide(self, now: float, pids: Optional[FrozenSet[int]] = None) -> Optional[str]:
         """The reason to end the launch, or ``None``; ``pids``: its live processes, ``None`` when not known."""
         spec = self.spec
@@ -123,6 +133,8 @@ class MonitorState:
             return 'timeout'
         if self._hang(now, pids):
             return self._stop_cause() or 'hang'  # asked again: the look into the log takes time
+        if self._memory_low(now):
+            return MAIN_MEMORY_LOW
         if self.marker_at is not None and now - self.marker_at >= spec.quit_grace_s:
             return 'exited_after_grace'
         return None

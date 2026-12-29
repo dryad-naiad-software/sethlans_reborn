@@ -63,7 +63,8 @@ from sethlans_worker_agent.project_archive.abort import NEVER, Abort
 from sethlans_worker_agent.project_archive.errors import CacheUnavailableError
 from sethlans_worker_agent.project_archive.workspace import ArchiveRequest
 from sethlans_worker_agent.unreal_executor import adapter_choice, exit_fault, job_dir, job_outcome, job_run_summary
-from sethlans_worker_agent.unreal_executor import memory_report, pin_mismatch, project_check, refused_projects, spill, warmup
+from sethlans_worker_agent.unreal_executor import memory_report, pin_mismatch, project_check, ram_seen, refused_projects
+from sethlans_worker_agent.unreal_executor import spill, warmup
 from sethlans_worker_agent.unreal_executor import slot as slots
 from sethlans_worker_agent.unreal_executor.audio_flow import AudioFlow
 from sethlans_worker_agent.unreal_executor.cancel_watch import CancelCause, CancelWatcher
@@ -204,6 +205,7 @@ class JobRun:
         try:
             return flow.run()
         finally:
+            ram_seen.note(self.params, gate, runner.runs)  # also of a job that was stopped (#803)
             job_run_summary.from_runner(self.summary, runner)
 
     def _attempt(self) -> Outcome:
