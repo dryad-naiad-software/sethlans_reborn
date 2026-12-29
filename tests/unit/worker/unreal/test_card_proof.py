@@ -63,12 +63,28 @@ def test_a_render_is_proven_before_its_only_file():
 
 
 def test_a_wrong_sample_counts_from_the_first_file_on():
-    """UL-CARD-6, UL-CARD-7: ignored before, and the same reading again is not a new one; inside, it stops the
-    render also after a right sample."""
-    proof = judged(BAD, window=False)[0]
-    assert not proof.add(BAD, 0.0, running=True, window=True) and proof.verdict() == MISSING
+    """UL-CARD-6, UL-CARD-7: before, it never stops the render, and the same reading again is not a new one; inside,
+    it stops the render also after a right sample."""
+    proof, stops = judged(BAD, window=False)
+    assert stops == [False] and proof.verdict() == WRONG
+    assert not proof.add(BAD, 0.0, running=True, window=True) and not proof.problem
     proof = judged(GOOD, window=False)[0]
     assert proof.add(BAD, 1.0, running=True, window=True) and proof.verdict() == WRONG
+
+
+@pytest.mark.parametrize('samples, verdict', [
+    (({FIRST: 255, CARD: 0},), MISSING),
+    (({FIRST: 256, CARD: 0},), WRONG),
+    (({FIRST: 256, CARD: None},), WRONG),
+    ((BAD, GOOD), RIGHT),
+    ((BAD, {FIRST: 0, CARD: 20}), WRONG),       # the memory given back at the end says nothing
+    (({FIRST: 500, CARD: 9000},), MISSING),     # on both cards
+], ids=['255 MB', '256 MB', 'no figure for its card', 'right later', 'nothing later', 'both cards'])
+def test_a_render_that_is_over_before_its_file_was_seen(samples, verdict):
+    """#812: a still or a sound render ends before a sample can count; its memory on another card is no missing proof."""
+    proof, stops = judged(*samples, window=False)
+    assert proof.verdict() == verdict and not any(stops)
+    assert ('0000:03:00.0' in proof.early) is (samples[0] is BAD or verdict == WRONG)
 
 
 @pytest.mark.parametrize('sample', [GOOD, BAD])

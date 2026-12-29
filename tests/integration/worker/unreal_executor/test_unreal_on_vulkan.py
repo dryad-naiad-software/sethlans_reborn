@@ -12,7 +12,7 @@ import sys
 import pytest
 
 from sethlans_worker_agent.cards import unreal_cards, vulkan_state
-from sethlans_worker_agent.unreal_executor import adapter_log, refused_projects
+from sethlans_worker_agent.unreal_executor import adapter_log, refused_projects, warmup
 from tests.integration.worker.unreal_executor._harness import summary
 from tests.integration.worker.unreal_executor._two_cards import FIRST, SECOND
 from tests.integration.worker.unreal_executor._vulkan_world import RIGHT, World
@@ -57,6 +57,19 @@ def test_a_start_on_another_card_ends_the_job(tmp_path, monkeypatch, use, vulkan
     alert, = world.alerts
     assert alert[:2] == ('adapter_mismatch', FIRST.key) and words in alert[3]
     assert refused_projects.count(refused_projects.ADAPTER) == 1 and 'render.1.log' not in world.logs()
+    assert not vulkan_state.why_not(FIRST.key) and summary(result)['card_proof'] == 'missing'
+
+
+def test_a_render_with_its_memory_on_the_other_card_is_ended_at_its_first_file(tmp_path, monkeypatch):
+    """UL-CARD-6, UL-CARD-7, #812: the render itself, not its warm-up; Unreal would run on for minutes."""
+    monkeypatch.setattr(warmup, 'needs_warmup', lambda *args, **options: False)  # an earlier job warmed the sequence up
+    world = World(tmp_path, monkeypatch, {FIRST.key: 4, SECOND.key: 2000}, opts={'frame_sleep': 300})
+    result = world.run(world.h.job(37))
+    assert result.released and world.h.manager.releases == [(37, 'local_conflict')] and not world.h.manager.uploads
+    assert 'warmup.1.log' not in world.logs() and 'Render completed' not in world.h.log('render.1.log')
+    alert, = world.alerts
+    assert alert[:2] == ('adapter_mismatch', FIRST.key) and '0000:2c:00.0' in alert[3]
+    assert refused_projects.count(refused_projects.ADAPTER) == 1
     assert not vulkan_state.why_not(FIRST.key) and summary(result)['card_proof'] == 'missing'
 
 

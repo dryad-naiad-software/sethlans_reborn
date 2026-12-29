@@ -22,9 +22,12 @@ job's card:
 A render's right sample counts at any time, because a sound render or one of a
 single frame writes its only file at the very end. A wrong one counts from the
 first output file on (``window``), and is then a mismatch at once, also after a
-right one; before that it is ignored. A warm-up has no output file: all its
-samples count, and its **last** right or wrong one decides at its end. A sample
-taken after the editor ended (``running`` false) never counts: an ended process
+right one. Before that it never ends the render, and one right sample at any
+time outweighs it; but a render can be over before its file was seen (#812), so
+without any right sample it is a mismatch too, if it showed at least ``HELD_MB``
+on the other card and less than that on the chosen one. A warm-up has no output
+file: all its samples count, and its **last** right or wrong one decides at its
+end. A sample taken after the editor ended (``running`` false) never counts: an ended process
 holds 0. No right sample by the end is ``MISSING``, and the result is not
 accepted: no proof, no result. One reading is judged once, at its first sight.
 """
@@ -46,6 +49,7 @@ class MemoryProof:
     def __init__(self, key: str, is_render: bool):
         self.key, self.is_render = key, is_render
         self.problem = ''                 # what a wrong sample showed
+        self.early = ''                   # what one before a render's first file showed; counts without a right one
         self.held_mb: Optional[int] = None    # the most a counted sample showed on the card
         self._address = key_address(key)
         self._last_at: Optional[float] = None
@@ -64,26 +68,32 @@ class MemoryProof:
         by_address = {key_address(key): used for key, used in vram_mb.items() if used is not None}
         by_address.pop(None, None)  # no address, so no card to compare with
         held = by_address.pop(self._address, None)
-        if self.is_render and not window and max(by_address.values(), default=0) > OTHER_MB:
+        most = max(by_address.values(), default=0)
+        if self.is_render and not window and most > OTHER_MB:
+            if most >= HELD_MB and (held or 0) < HELD_MB:  # not when it is on both cards
+                self.early = self._elsewhere(by_address)
             return False
         if held is not None:
             self.held_mb = max(self.held_mb or 0, held)
         self._judge(held, by_address)
         return self.is_render and bool(self.problem)
 
+    @staticmethod
+    def _elsewhere(others: Dict) -> str:
+        address, most = max(others.items(), key=lambda item: item[1])
+        return (f"unknown ({most} MB of its graphics memory are on the card "
+                f"{'{:04x}:{:02x}:{:02x}.{:x}'.format(*address)})")
+
     def _judge(self, held: Optional[int], others: Dict) -> None:
-        most = max(others.values(), default=0)
-        if most > OTHER_MB:
-            address = next(address for address, used in others.items() if used == most)
-            self.problem = (f"unknown ({most} MB of its graphics memory are on the card "
-                            f"{'{:04x}:{:02x}:{:02x}.{:x}'.format(*address)})")
+        if max(others.values(), default=0) > OTHER_MB:
+            self.problem = self._elsewhere(others)
             self._right = False
         elif held is not None and held >= HELD_MB:
             self._right, self.problem = True, ''
 
     def verdict(self) -> str:
         """``RIGHT``, ``WRONG`` or ``MISSING``; final once the start has ended."""
-        if self.problem:
+        if self.problem or (self.early and not self._right):
             return WRONG
         return RIGHT if self._right else MISSING
 
