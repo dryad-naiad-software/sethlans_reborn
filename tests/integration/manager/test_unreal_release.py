@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 Integration tests: ``POST /api/jobs/{id}/release/`` (Unreal foundation
-FR-RT-11, FR-RT-13, FR-T-3, AC-22; ``shutdown`` is uncounted, #695).
+FR-RT-11, FR-RT-13, FR-T-3, AC-22; ``shutdown`` is uncounted, #695, and so is
+``main_memory_low``, #803).
 """
 
 import json
@@ -18,6 +19,8 @@ from workers.views.job_release_actions import RELEASE_REASONS
 from .unreal_helpers import unreal_asset
 
 COUNTED_REASONS = ('dispatch_failed', 'share_unavailable', 'local_conflict', 'worker_hardware_changed')
+UNCOUNTED = {'shutdown': 'Interrupted: worker_shutdown',
+             'main_memory_low': 'Interrupted: the computer ran low on main memory'}
 
 pytestmark = pytest.mark.usefixtures('holds_first_claim')
 
@@ -41,7 +44,7 @@ class TestRelease:
 
     def test_every_reason_is_covered_here(self):
         """#695: a new release reason must be sorted into counted or uncounted."""
-        assert sorted(RELEASE_REASONS) == sorted(('shutdown', *COUNTED_REASONS))
+        assert sorted(RELEASE_REASONS) == sorted((*UNCOUNTED, *COUNTED_REASONS))
 
     @pytest.mark.parametrize('reason', COUNTED_REASONS)
     def test_assigned_worker_requeues(self, worker_with_token, reason):
@@ -67,20 +70,23 @@ class TestRelease:
         assert (job.status, job.error_message, job.yield_requeue_count) == (
             JobStatus.ERROR, "Max auto-requeue attempts exceeded (3)", 0)
 
+    @pytest.mark.parametrize('reason', UNCOUNTED)
     @pytest.mark.parametrize('failed_tries', [0, 3], ids=['fresh', 'at the limit'])
-    def test_normal_stops_never_fail_the_job(self, worker_with_token, failed_tries):
-        """#695: the worker was quit, signed out or restarted; no number of these is a failed try."""
+    def test_normal_stops_never_fail_the_job(self, worker_with_token, failed_tries, reason):
+        """#695: the worker was quit, signed out or restarted; #803: or it ran low on main memory with two Unreal
+        jobs. No number of these is a failed try, and the job keeps its place in the queue."""
         worker, client = worker_with_token
         job = _rendering(unreal_asset(), worker)
         Job.objects.filter(pk=job.pk).update(auto_requeue_count=failed_tries)
+        queued_at = Job.objects.get(pk=job.pk).queued_at
         for stops in range(1, 6):
             Job.objects.filter(pk=job.pk).update(started_at=timezone.now())
-            resp = _release(client, job.pk)
+            resp = _release(client, job.pk, reason)
             assert (resp.status_code, resp.data) == (200, {'status': 'QUEUED', 'auto_requeue_count': failed_tries})
             job.refresh_from_db()
             assert (job.status, job.assigned_worker_id, job.started_at) == (JobStatus.QUEUED, None, None)
             assert (job.auto_requeue_count, job.yield_requeue_count) == (failed_tries, stops)
-            assert job.error_message == 'Interrupted: worker_shutdown'
+            assert (job.error_message, job.queued_at) == (UNCOUNTED[reason], queued_at)
             _claim_again(job, worker)
 
     def test_a_normal_stop_clears_completed_at(self, worker_with_token):

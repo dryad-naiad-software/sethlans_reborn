@@ -21,6 +21,8 @@ Inputs and outputs of the UE process runner (Unreal foundation FR-UE-11).
 * ``fatal``: a fatal log rule (``fatal_rule``; ``log_flood`` included);
 * ``local_conflict``: a per-tick check (``tick_check``, e.g. the farm
   zenserver's loopback rule, FR-UE-26) asked to end the phase;
+* ``main_memory_low``: two Unreal jobs run and this is the younger one, with the
+  computer's main memory low for seconds (``memory_watch``, #803);
 * ``adapter_mismatch``: the log named another D3D12 adapter than
   ``expected_adapter`` (``adapter_log``, FR-CU-3). ``adapter_chosen`` and
   ``adapter_found`` report the adapter lines of every launch that has one.
@@ -35,8 +37,9 @@ from sethlans_worker_agent.cards.identity import key_address
 from sethlans_worker_agent.unreal_executor.command import UeLaunch
 from sethlans_worker_agent.unreal_executor.log_validation import CLEAN_EXIT, LogRule
 
+MAIN_MEMORY_LOW = 'main_memory_low'  # also the reason of the release (#803)
 REASONS = ('exited', 'exited_after_grace', 'canceled', 'shutdown', 'reassigned', 'timeout', 'hang', 'fatal',
-           'local_conflict', 'adapter_mismatch')
+           'local_conflict', 'adapter_mismatch', MAIN_MEMORY_LOW)
 CANCEL_CAUSES = ('canceled', 'shutdown', 'reassigned')
 HANG_CPU_SECONDS = 5.0           # tree CPU below this over HANG_CPU_WINDOW_SECONDS ... (S1, S3)
 HANG_CPU_WINDOW_SECONDS = 60.0   # ... once the log has been silent for hang_s (0.9 CPU-s/min idle)
@@ -91,6 +94,7 @@ class RunSpec:
     #                                                   (FR-PC-SU-1)
     spill: Optional[object] = None                    # a render launch's spill.SpillWatch
     card_watch: Optional[object] = None               # Linux: card_watch.CardWatch of a warm-up or render
+    memory_watch: Optional[object] = None             # memory_watch.MemoryWatch: the younger of two jobs (#803)
     card_key: Optional[str] = None                    # the card of a warm-up or render (silence_watch, #756)
 
     @property

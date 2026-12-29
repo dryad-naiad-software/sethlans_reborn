@@ -52,11 +52,11 @@ from typing import Callable, Dict, List, Optional
 
 from sethlans_worker_agent.blender_job_stop import WORKER_HARDWARE_CHANGED
 from sethlans_worker_agent.unreal_executor import (
-    adapter_log, card_watch, exit_fault, log_validation, missing_plugin, not_offered, refused_projects, vram, zen_log,
-    zen_port)
+    adapter_log, card_watch, exit_fault, log_validation, memory_watch, missing_plugin, not_offered, refused_projects,
+    vram, zen_log, zen_port)
 from sethlans_worker_agent.unreal_executor.outcomes import Cancelled, IsolationFailure, LocalConflict, SurvivorsLeft
 from sethlans_worker_agent.unreal_executor.process_runner import phase_vram_sample
-from sethlans_worker_agent.unreal_executor.runner_types import CANCEL_CAUSES, MB, RunSpec
+from sethlans_worker_agent.unreal_executor.runner_types import CANCEL_CAUSES, MAIN_MEMORY_LOW, MB, RunSpec
 
 logger = logging.getLogger(__name__)
 
@@ -163,7 +163,8 @@ class PhaseRunner:
     def used(reading) -> Optional[Dict[int, int]]:
         return None if reading is None else {gpu.index: gpu.used_mb for gpu in reading.gpus}
 
-    def _spec(self, launch, phase, attempt, success_marker, success_check, sample, baseline, adapter) -> RunSpec:
+    def _spec(self, launch, phase, attempt, success_marker, success_check, sample, baseline, adapter,
+              watch_memory: bool = True) -> RunSpec:
         cfg = self.config
         sampled = phase_vram_sample(self.sampler) if sample and self.sampler is not None else None
         key = self._key(adapter)
@@ -181,12 +182,16 @@ class PhaseRunner:
             expected_ids=adapter_log.ids_of(adapter), ram_target=self.ram_target,
             first_output_dir=self.job_dir.output if phase == 'render' else None,
             on_first_output=self.startup_done if phase == 'render' else None,
+            memory_watch=memory_watch.for_launch(self.ram_target) if watch_memory else None,
             spill=self.spill() if self.spill is not None and sampled is not None and phase == 'render' else None,
             card_watch=card_watch.for_start(adapter, phase), card_key=adapter.key if adapter is not None else None)
 
     def launch(self, phase: str, attempt: int, launch, *, success_marker=None, success_check=None,
-               sample: bool = False, adapter=None) -> PhaseRun:
-        """``adapter``: the ``adapter_choice.Choice`` of a warm-up or render (its index is on the command line)."""
+               sample: bool = False, adapter=None, watch_memory: bool = True) -> PhaseRun:
+        """``adapter``: the ``adapter_choice.Choice`` of a warm-up or render (its index is on the command line).
+
+        ``watch_memory``: this launch may be ended for low main memory (#803); only where the job ends with it.
+        """
         self.check_stop()
         self._guard()
         self._prelaunch()
@@ -195,7 +200,7 @@ class PhaseRunner:
         pre_reading = self.reading(self._key(adapter)) if sample else None
         pre = self.used(pre_reading)
         spec = self._spec(launch, phase, attempt, success_marker, success_check, sample,
-                          pre or ({} if sample else None), adapter)
+                          pre or ({} if sample else None), adapter, watch_memory)
         self.launched.append(phase)   # before the process starts: a monitor failure later still leaves it
         outcome = self.run(spec, self.registry)
         run = PhaseRun(phase, attempt, outcome, spec.log_path, pre=pre, pre_reading=pre_reading,
@@ -215,6 +220,8 @@ class PhaseRunner:
         if outcome.reason == 'local_conflict':
             self.disable_until_restart(zen_port.LOOPBACK_DISABLE_REASON)
             raise LocalConflict('local_conflict', outcome.detail or zen_port.LOOPBACK_DISABLE_REASON)
+        if outcome.reason == MAIN_MEMORY_LOW:
+            raise LocalConflict(MAIN_MEMORY_LOW, outcome.detail)  # handed back, not a failed try (#803)
         if outcome.reason in CANCEL_CAUSES or outcome.reason == WORKER_HARDWARE_CHANGED:
             raise Cancelled(outcome.reason)  # the job's own card stop mid-launch ends it like a shutdown (C-24 m)
         run.zen_ok = self._verify_zen(run)

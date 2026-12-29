@@ -138,6 +138,9 @@ key_file =
 # job without a measurement needs ram_default_ws_mb of RAM and the larger of
 # ram_default_commit_mb and ram_default_ws_mb + its card's memory of commit.
 # A Blender job claimed in the last 5 minutes counts ram_blender_mb.
+# While two Unreal jobs run, the younger one is handed back when less than
+# half of ram_reserve_mb or a quarter of commit_reserve_mb (2048 MB at most)
+# stays free for 10 seconds; 0 switches that check off for its figure.
 # ram_reserve_mb = 4096
 # commit_reserve_mb = 8192
 # ram_default_ws_mb = 16384

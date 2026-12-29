@@ -1281,15 +1281,17 @@ export interface paths {
         /**
          * @description Return the caller's RENDERING job to the queue.
          *
-         *     ``shutdown`` (a normal stop of the worker) does not count as a
-         *     failed try: the job is QUEUED again and ``auto_requeue_count``
-         *     stays.  Every other reason raises ``auto_requeue_count``.
+         *     ``shutdown`` (a normal stop of the worker) and ``main_memory_low``
+         *     (the worker ran low on main memory with two Unreal jobs) do not
+         *     count as a failed try: the job is QUEUED again and
+         *     ``auto_requeue_count`` stays.  Every other reason raises ``auto_requeue_count``.
          *
          *     Returns:
          *         200 ``{"status": "QUEUED" | "ERROR", "auto_requeue_count": n}``;
          *             ERROR means the auto-requeue limit was exceeded.
          *         400 for a ``reason`` other than shutdown, dispatch_failed,
-         *             share_unavailable, local_conflict or worker_hardware_changed.
+         *             share_unavailable, local_conflict, worker_hardware_changed
+         *             or main_memory_low.
          *         404 if the job does not exist.
          *         409 if the job is not RENDERING on this worker (checked first),
          *             or its renderer does not support release.  A repeated
@@ -3352,9 +3354,10 @@ export interface components {
          *     * `share_unavailable` - share_unavailable
          *     * `local_conflict` - local_conflict
          *     * `worker_hardware_changed` - worker_hardware_changed
+         *     * `main_memory_low` - main_memory_low
          * @enum {string}
          */
-        JobReleaseReasonEnum: "shutdown" | "dispatch_failed" | "share_unavailable" | "local_conflict" | "worker_hardware_changed";
+        JobReleaseReasonEnum: "shutdown" | "dispatch_failed" | "share_unavailable" | "local_conflict" | "worker_hardware_changed" | "main_memory_low";
         /** @description Body of ``POST /api/jobs/{id}/release/``. */
         JobReleaseRequest: {
             reason: components["schemas"]["JobReleaseReasonEnum"];
