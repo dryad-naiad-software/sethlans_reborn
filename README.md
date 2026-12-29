@@ -71,7 +71,7 @@ A Linux worker renders the same project archives as a Windows worker, and both c
 
 **What to know**
 
-- **Which cards were tested.** On Linux so far only NVIDIA cards. AMD cards have not been tested there yet; for projects with ray tracing they need the Mesa driver, version 26 or newer.
+- **Which cards were tested.** On Linux so far one NVIDIA model, the GeForce RTX 5080 with driver 615.71.10, one card at a time. It rendered small test scenes and, from one complete sample project, the memory test and one shot; the pictures look the same as those from Windows. Rendering on several cards at once has not been tested yet. AMD cards have not been tested there yet; for projects with ray tracing they need the Mesa driver, version 26 or newer.
 - **Not as root.** Unreal Engine refuses to run as root. Run the worker under an ordinary user account.
 - **Memory size.** `SETHLANS_UNREAL_VRAM_MB` cannot be used on Linux. The worker needs the measured memory to show that a render ran on the ticked card; with the setting, Unreal stays off.
 - **Network.** While it runs, Unreal Engine opens a network port without a password (1985/tcp, or another one when that is taken), on Windows too. Keep it closed to other networks with the computer's firewall; the worker itself needs only the ports listed under [Linux](#linux). On Windows the Sethlans installer adds a rule that lets this port in, so that Windows does not ask; limit the rule "Sethlans Unreal Editor (...)" to your local network, as shown for the other rules under [Windows](#windows).
@@ -80,6 +80,7 @@ A Linux worker renders the same project archives as a Windows worker, and both c
 - **Rights on the graphics card.** A worker that runs with nobody signed in may need its account in the groups `render` and `video`.
 - **A graphics card that stops answering.** The render ends, and another computer takes it. If the card hung, or this happened three times in a row, this computer stops using that card for Unreal, refuses that project, or both, until the worker restarts, and the worker's page says so. Restart the worker to try again, and the computer if that does not help.
 - **A full graphics card.** When a render fills the graphics card's memory and texture streaming can help, it goes back to the queue, once per computer, and waits for a new memory test with streaming on. Otherwise it counts as a failed try, and another computer takes it.
+- **Plugins that need Python packages.** When a project turns on such plugins, Unreal downloads the packages again for every job, on Windows too, so the computer needs internet; on Linux a proxy is not used. Without a connection the plugin may not work, and the job shows only a warning.
 - **Disk space and first render.** Project copies may use up to 200 GB, and 20 GB stay free (`SETHLANS_UNREAL_CACHE_MAX_GB`, `SETHLANS_UNREAL_MIN_FREE_GB`). The first render of a project takes longer, because Unreal prepares its shaders for this computer.
 
 **What is different from Windows**
