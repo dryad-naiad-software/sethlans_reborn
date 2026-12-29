@@ -80,7 +80,7 @@ A Linux worker renders the same project archives as a Windows worker, and both c
 - **Rights on the graphics card.** A worker that runs with nobody signed in may need its account in the groups `render` and `video`.
 - **A graphics card that stops answering.** The render ends, and another computer takes it. If the card hung, or this happened three times in a row, this computer stops using that card for Unreal, refuses that project, or both, until the worker restarts, and the worker's page says so. Restart the worker to try again, and the computer if that does not help.
 - **A full graphics card.** When a render fills the graphics card's memory and texture streaming can help, it goes back to the queue, once per computer, and waits for a new memory test with streaming on. Otherwise it counts as a failed try, and another computer takes it.
-- **Plugins that need Python packages.** When a project turns on such plugins, Unreal downloads the packages again for every job, on Windows too, so the computer needs internet; on Linux a proxy is not used. Without a connection the plugin may not work, and the job shows only a warning.
+- **Plugins that need Python packages.** When a project turns on such plugins, Unreal downloads the packages again for every job, on Windows too, so the computer needs internet; on Linux a proxy is not used. Without a connection the plugin may not work, and the job does not say so clearly.
 - **Disk space and first render.** Project copies may use up to 200 GB, and 20 GB stay free (`SETHLANS_UNREAL_CACHE_MAX_GB`, `SETHLANS_UNREAL_MIN_FREE_GB`). The first render of a project takes longer, because Unreal prepares its shaders for this computer.
 
 **What is different from Windows**
