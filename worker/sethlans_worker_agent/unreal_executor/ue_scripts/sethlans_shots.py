@@ -74,14 +74,17 @@ def in_shot_cut(shot, frame):
 
 
 def cut_starts(seq):
-    """Edit frames at which a camera cut begins (own cuts, else via the shots)."""
-    cuts = cuts_of(seq)
-    if cuts:
-        return sorted({s for s, _e in cuts})
-    starts = set()
-    for start, _end, sub, inner_start, offset, ratio in shot_sections(seq):
-        for cs, _ce in cuts_of(sub):
-            starts.add(int(round(max(start, start + (cs - inner_start - offset) / ratio))))
+    """Edit frames at which a camera cut begins: the sequence's own cuts and those inside its shots, for the warm-up.
+
+    Beside cuts of its own, a shot's cut counts only where the shot section shows it (#802).
+    """
+    own = {start for start, _end in cuts_of(seq)}
+    starts = set(own)
+    for start, end, sub, inner_start, offset, ratio in shot_sections(seq):
+        for cs, ce in cuts_of(sub):
+            frame = int(round(max(start, start + (cs - inner_start - offset) / ratio)))
+            if not own or (frame < end and ce > inner_start + offset):
+                starts.add(frame)
     return sorted(starts)
 
 
