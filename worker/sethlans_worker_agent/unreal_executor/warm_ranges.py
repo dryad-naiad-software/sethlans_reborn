@@ -2,24 +2,41 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Which frames a warm-up visits, and the frame ranges a warm-up mark is made of (#802).
+Which frames a warm-up visits, and the frame ranges a warm-up mark is made of (#802, #806).
 
 A range is ``(first, last, warm_at)``: both ends inclusive, ``warm_at`` in epoch seconds. ``warmup`` stores the
-ranges and decides which are recent enough; the functions here take only ranges that are.
+ranges and decides which are recent enough; the functions that take ranges take only those that are.
 
-``plan`` is for a job with a frame range (a sequence piece, a sound render). It gives the frames the warm-up visits,
-the first one the job renders in each shot, and the frames it may then mark: all the job renders, or, with more than
-``MAX_VISITS`` shots, those up to the first shot that was left out.
+``plan`` is for a job with a frame range (a sequence piece, a sound render). It visits the first frame of every shot
+of the **whole sequence** when these are ``WHOLE_VISITS`` or fewer, so the next job of the sequence needs no warm-up
+of its own. With more shots, or when the prep found no camera cut, it visits the shots of the job's own frames, and
+counts for those frames only. Shots beyond ``MAX_VISITS`` are left out, and the mark then ends before the first of
+them.
+
+``steps`` is for a memory test or a one-frame job: the job's own frames, every shot start and a stride over the whole
+sequence. The stride widens until all of it is ``MAX_STEPS`` visits at most, so that a long sequence ends inside the
+warm-up's time limit. When not even the shot starts fit, some are chosen evenly over the sequence, and the warm-up
+counts only for the shots it visited.
 """
-from typing import List, Sequence, Tuple
+from typing import List, NamedTuple, Optional, Sequence, Tuple
 
 Frames = Tuple[int, int]
 Range = Tuple[int, int, float]
 
-MAX_VISITS = 64            # sethlans_warm_up.py visits no more for such a job
+# At the default 4 s a visit and 240 s hold, inside the default limit of 3600 s for the whole warm-up:
+WHOLE_VISITS = 64          # plan, the whole sequence: about 8 minutes
+MAX_VISITS = 256           # plan, the job's own frames: about 21 minutes; sethlans_warm_up.py visits no more
+MAX_STEPS = 512            # steps: about 38 minutes, which leaves 22 for the start and for slower visits
 WHOLE: Frames = (-2 ** 31, 2 ** 31 - 1)  # every frame a sequence can have (Unreal's frame numbers are 32 bit)
 MERGE_SECONDS = 24 * 3600  # neighbours this close in age become one range, with the older time
-MAX_RANGES = 256           # per sequence; the oldest go first and warm up again
+MAX_RANGES = 512           # per sequence; the oldest go first and warm up again
+
+
+class Plan(NamedTuple):
+    counts_for: Tuple[Frames, ...]      # the frames the warm-up may mark
+    frames: Optional[List[int]] = None  # the only frames to visit; None: the job's own, the cuts and the stride
+    step: int = 1                       # the stride and the cuts for that
+    cuts: Tuple[int, ...] = ()
 
 
 def rendered(piece) -> Frames:
@@ -27,16 +44,55 @@ def rendered(piece) -> Frames:
     return piece.first, piece.end
 
 
-def _shot_starts(piece, cut_starts: Sequence[int]) -> List[int]:
-    starts = {piece.first} | {start for _index, start, _end in piece.shots}
-    return sorted(starts | {cut for cut in cut_starts if piece.first <= cut <= piece.end})
+def _starts(playback: Frames, cut_starts: Sequence[int]) -> List[int]:
+    """The first frame of every shot of the playback range (its end is exclusive)."""
+    first, end = playback
+    return sorted({first} | {cut for cut in cut_starts if first <= cut < end})
 
 
-def plan(piece, cut_starts: Sequence[int]) -> Tuple[List[int], Frames]:
-    """``(frames to visit, frames the warm-up then counts for)``."""
-    starts = _shot_starts(piece, cut_starts)
+def plan(piece, cut_starts: Sequence[int], playback: Frames) -> Plan:
+    own = {piece.first} | {start for _index, start, _end in piece.shots}
+    if any(playback[0] <= cut < playback[1] for cut in cut_starts):
+        everything = own | set(_starts(playback, cut_starts))
+        if len(everything) <= WHOLE_VISITS:
+            return Plan((WHOLE,), sorted(everything))
+    starts = sorted(own | {cut for cut in cut_starts if piece.first <= cut <= piece.end})
     last = starts[MAX_VISITS] - 1 if len(starts) > MAX_VISITS else piece.end
-    return starts[:MAX_VISITS], (piece.first, last)
+    return Plan(((piece.first, last),), starts[:MAX_VISITS])
+
+
+def _evenly(values: Sequence[int], count: int) -> List[int]:
+    """``count`` (2 or more) of the values, evenly spread, the first and the last included."""
+    if len(values) <= count:
+        return list(values)
+    return [values[round(i * (len(values) - 1) / (count - 1))] for i in range(count)]
+
+
+def _visited_shots(starts: Sequence[int], visits: set, end: int) -> Tuple[Frames, ...]:
+    """The shots (neighbours as one) with a visited frame."""
+    found: List[Frames] = []
+    ordered, at = sorted(visits), 0
+    for start, following in zip(starts, [*starts[1:], end]):
+        while at < len(ordered) and ordered[at] < start:
+            at += 1
+        if at < len(ordered) and ordered[at] < following:
+            if found and found[-1][1] == start - 1:
+                start = found.pop()[0]
+            found.append((start, following - 1))
+    return tuple(found)
+
+
+def steps(own: Sequence[int], cut_starts: Sequence[int], playback: Frames, step: int) -> Plan:
+    (first, end), starts = playback, _starts(playback, cut_starts)
+    kept = set(own) | set(starts)
+    if len(kept) > MAX_STEPS:  # a stride as long as the sequence visits its first frame only
+        chosen = _evenly([start for start in starts if start not in own], MAX_STEPS - len(own) - 1)
+        shots = _visited_shots(starts, {first, *own, *chosen}, end)
+        return Plan(shots, step=max(1, end - first), cuts=tuple(chosen))
+    if len(kept | set(range(first, end, step))) > MAX_STEPS:
+        room = MAX_STEPS - len(kept)
+        step = -(-(end - first) // room) if room else end - first
+    return Plan((WHOLE,), step=step, cuts=tuple(cut_starts))
 
 
 def _is_number(value, kinds) -> bool:

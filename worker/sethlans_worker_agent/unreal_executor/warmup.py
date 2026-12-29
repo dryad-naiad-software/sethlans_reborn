@@ -25,11 +25,13 @@ that the marks were wrong. The marker directory sits beside ``tree/`` (the
 integrity check walks ``tree/`` only). An unreadable or oversized marker
 reads as empty.
 
-**Frames (#802).** A warm-up counts for what it visited. A sequence piece and a
-sound render visit the shots of their own frames, so they mark those frames only
-(``warm_ranges.plan``); the ranges of several jobs add up. The warm-up of a pilot
-and of a one-frame job steps through the whole sequence and marks
-``warm_ranges.WHOLE``. A pair without ``ranges`` (a marker from before this rule)
+**Frames (#802).** A warm-up counts for what it visited (``warm_ranges``). A
+sequence piece and a sound render visit every shot of a sequence with few shots
+and mark ``warm_ranges.WHOLE``; of a longer one they visit and mark their own
+frames only, and the ranges of several jobs add up. A pilot and a one-frame job
+step through the whole sequence and mark it, or, when it has more shots than
+fit (#806), the shots they visited. What was not warmed may still be compiling
+when a render needs it. A pair without ``ranges`` (a marker from before this rule)
 does not count: nobody knows which frames it was for.
 
 **Age (#726).** A range's time is when the cache was last known warm for its
@@ -181,8 +183,10 @@ def needs_warmup(path, map_path: str, sequence: str, cvars_sha: str,
 
 
 def record_success(path, map_path: str, sequence: str, cvars_sha: str,
-                   frames: warm_ranges.Frames = warm_ranges.WHOLE) -> None:
-    """The cache is warm for these frames of the pair **now** (replacing a stale list).
+                   *frames: warm_ranges.Frames) -> None:
+    """The cache is warm for these ranges of frames of the pair **now**, by default for the whole sequence.
+
+    A stale list is replaced.
 
     Failures are logged, never raised."""
     path = Path(path)
@@ -191,8 +195,10 @@ def record_success(path, map_path: str, sequence: str, cvars_sha: str,
             data = _read(path)
             at, known = now(), _current(data, cvars_sha)
             pairs = _others(data, map_path, sequence) if known else []
-            before = _recent(data, map_path, sequence, at) if known else []
-            pairs.append({'map': map_path, 'sequence': sequence, 'ranges': warm_ranges.add(before, frames, at)})
+            ranges = _recent(data, map_path, sequence, at) if known else []
+            for part in frames or (warm_ranges.WHOLE,):
+                ranges = warm_ranges.add(ranges, part, at)
+            pairs.append({'map': map_path, 'sequence': sequence, 'ranges': ranges})
             _write(path, {'warmed': pairs[-MAX_PAIRS:], 'farm_defaults_version': farm_defaults.FARM_DEFAULTS_VERSION,
                           'cvars_sha256': cvars_sha})
     except OSError as exc:

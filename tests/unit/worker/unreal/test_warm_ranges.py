@@ -30,19 +30,52 @@ def _ranges(path):
     return [tuple(entry) for pair in pairs for entry in pair['ranges']]
 
 
+PLAYBACK = (0, 1000)
+WHOLE = (warm_ranges.WHOLE,)
+
+
 class TestPlan:
 
-    def test_the_lead_in_start_the_shot_starts_and_the_cuts_inside_the_range(self):
-        """FR-SW-6; #802: the lead-in's frames were visited too, so they are marked."""
-        piece = piece_params(start=100, end=129, lead=30, shots=[[3, 100, 115], [4, 115, 130]]).piece
-        assert warm_ranges.plan(piece, [0, 50, 80, 115, 130, 500]) == ([70, 80, 100, 115], (70, 129))
+    @pytest.fixture
+    def piece(self):
+        return piece_params(start=100, end=129, lead=30, shots=[[3, 100, 115], [4, 115, 130]]).piece
 
-    @pytest.mark.parametrize('shots,marked', [(64, (0, 639)), (65, (0, 639)), (100, (0, 639))])
-    def test_shots_beyond_the_64_visits_are_not_marked(self, shots, marked):
-        """#802: the warm-up visits 64 frames at most; what it leaves out stays cold."""
+    def test_a_sequence_with_few_shots_is_warmed_whole(self, piece):
+        """#802: the piece's own visits, the first frame and every cut that renders."""
+        plan = warm_ranges.plan(piece, [-10, 50, 80, 115, 130, 500, 1000], PLAYBACK)
+        assert (plan.frames, plan.counts_for) == ([0, 50, 70, 80, 100, 115, 130, 500], WHOLE)
+
+    @pytest.mark.parametrize('cuts', [[], [1000]])
+    def test_without_a_cut_only_the_own_frames_are_known(self, piece, cuts):
+        """#802: nobody knows then whether other shots exist."""
+        plan = warm_ranges.plan(piece, cuts, PLAYBACK)
+        assert (plan.frames, plan.counts_for) == ([70, 100, 115], ((70, 129),))
+
+    @pytest.mark.parametrize('visits,whole', [(64, True), (65, False)])
+    def test_the_whole_sequence_takes_64_visits_at_most(self, piece, visits, whole):
+        """#802: the piece alone needs 4 visits (its lead-in, 80, 100, 115); the first frame is one more."""
+        cuts = [80, 115, *range(200, 200 + visits - 5)]
+        plan = warm_ranges.plan(piece, cuts, PLAYBACK)
+        assert plan.counts_for == (WHOLE if whole else ((70, 129),))
+        assert (len(plan.frames) == visits) if whole else (plan.frames == [70, 80, 100, 115])
+
+    @pytest.mark.parametrize('shots', [65, 256, 257])
+    def test_a_piece_of_many_shots_becomes_warm_up_to_256(self, shots):
+        """#802: with 64 visits at most, such a piece warmed up again every time."""
         rows = [[i + 1, i * 10, i * 10 + 10] for i in range(shots)]
         piece = piece_params(start=0, end=shots * 10 - 1, lead=0, shots=rows).piece
-        assert warm_ranges.plan(piece, []) == (list(range(0, 640, 10)), marked)
+        plan = warm_ranges.plan(piece, [], (0, 5000))
+        assert plan.frames == list(range(0, min(shots, 256) * 10, 10))
+        assert plan.counts_for == ((0, min(shots, 256) * 10 - 1),)
+
+
+def test_a_sequence_with_too_many_shots_counts_for_the_visited_ones():
+    """#806: 1,000 shots of 10 frames; the job's own frame 5005 lies in the shot at 5000."""
+    plan = warm_ranges.steps([5005], range(0, 10000, 10), (0, 10000), 24)
+    assert len(plan.cuts) == 510 and (plan.cuts[0], plan.cuts[-1]) == (0, 9990)
+    marked = {frame // 10 for first, last in plan.counts_for for frame in range(first, last + 1)}
+    assert marked == {cut // 10 for cut in plan.cuts} | {500}
+    assert all(first % 10 == 0 and last % 10 == 9 for first, last in plan.counts_for)
 
 
 class TestMarks:
@@ -94,6 +127,11 @@ class TestMarks:
             warmup.record_success(path, '/m', f'/s{n}', 'sha', (0, 9))
             assert path.stat().st_size <= 700
         assert not warmup.needs_warmup(path, '/m', '/s19', 'sha', (0, 9))
+
+    def test_one_warm_up_can_mark_several_ranges(self, path, clock):
+        """#806: the shots a warm-up of a very long sequence visited."""
+        warmup.record_success(path, '/m', '/s', 'sha', (0, 9), (20, 29), (30, 39))
+        assert _ranges(path) == [(0, 9, NOW), (20, 39, NOW)]
 
     @pytest.mark.parametrize('ranges', [None, 'x', [[0, 9]], [[9, 0, NOW]], [['0', 9, NOW]], [[True, 9, NOW]],
                                         [[0, 9.5, NOW]], [None]])

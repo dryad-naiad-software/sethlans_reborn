@@ -27,12 +27,13 @@ with four hooks replaced:
 * the prep runs in mode ``prepare_range`` (one duplicate over ``[start -
   lead, end + 1)``); the preset's own draft CVars (``draft_conflicts``)
   become summary warnings (FR-SW-5);
-* the warm-up visits the frames the piece renders first in each shot
-  (FR-SW-6, at most 64): the lead-in's first frame (the shot the lead-in
+* the warm-up visits the first frame of every shot of the sequence and counts
+  for all of it, when these are few; else only the frames the piece renders
+  first in each shot, and it counts for the piece's own frames
+  (``warm_ranges.plan``, FR-SW-6, #802): the lead-in's first frame (the shot the lead-in
   starts in is not in ``unreal.piece_shots``, so the worker takes it from
   the range), each covered shot's first kept frame, and every camera-cut
-  start inside the rendered range (from the prep); it then counts for the
-  piece's own frames only (``warm_ranges.plan``, #802);
+  start inside the rendered range (from the prep);
 * a piece that renders the whole sequence (``_covers_sequence``) renews the warm-up mark's age;
 * the render check accepts FR-SW-8's loads-in-flight exit;
 * the output step checks every rendered frame, deletes the lead-in files
@@ -147,8 +148,8 @@ class RangeFlow(UeFlow):
         job = self.job
         return sequence_prep.range_params(self.params, job.output, job.prep_result, job.scripts)
 
-    def _warm_plan(self, prep) -> tuple:
-        return warm_ranges.plan(self.params.piece, prep.camera_cut_starts)
+    def _warm_plan(self, prep) -> warm_ranges.Plan:
+        return warm_ranges.plan(self.params.piece, prep.camera_cut_starts, prep.playback_range)
 
     def _covers_sequence(self, prep) -> bool:
         first, last = prep.playback_range  # last is exclusive

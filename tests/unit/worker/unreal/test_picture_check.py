@@ -50,7 +50,7 @@ def start(tmp_path, monkeypatch):
     def run(phase, lines, values=VALUES, kind='render', check=None, **result):
         flow = _flow(None, None, kind='render', tmp_path=tmp_path)
         flow.params = SimpleNamespace(is_audio=kind == 'audio', is_pilot=False, map='/Game/M', sequence='/Game/S',
-                                      merged=[], job_id=42)
+                                      merged=[], job_id=42, frame=0)
         flow.choice, flow.values = SimpleNamespace(key='pci:0000:01:00.0'), values
         flow._adapter_ctx = lambda: None
         flow.builders = SimpleNamespace(build_warmup=lambda *a, **k: None, build_render=lambda *a, **k: None)
@@ -58,7 +58,7 @@ def start(tmp_path, monkeypatch):
         flow.config = SimpleNamespace(step_frames=1, step_seconds=1, hold_seconds=1, profile=None, log_max_bytes=1 << 20)
         flow.runner = Runner(tmp_path, lines, outcome(**result))
         if phase == 'warmup':
-            flow.warm_up(SimpleNamespace(), 1)
+            flow.warm_up(SimpleNamespace(playback_range=(0, 1), camera_cut_starts=()), 1)
         else:
             flow._check_render = lambda run, prep: _judged(run, check)
             flow.render(SimpleNamespace(queue_asset='/Game/Q'), 1)

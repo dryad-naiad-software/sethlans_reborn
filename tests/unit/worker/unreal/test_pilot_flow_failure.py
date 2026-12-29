@@ -213,7 +213,7 @@ class TestDriver:
         monkeypatch.setattr(job_flow.queue_prep, 'warmup_params', lambda *args, **kwargs: {})
         monkeypatch.setattr(job_flow.queue_prep, 'write_json', lambda path, data: None)
         with pytest.raises(_Stop):
-            flow.warm_up(SimpleNamespace(pilot_frames=(0,)), 1)
+            flow.warm_up(SimpleNamespace(playback_range=(0, 1), camera_cut_starts=(), pilot_frames=(0,)), 1)
         assert flow.warmup_logs == [(IDLE_KEY, tmp_path / 'warmup.1.log')]
 
 

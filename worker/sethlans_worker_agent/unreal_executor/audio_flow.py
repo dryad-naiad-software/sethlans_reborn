@@ -54,8 +54,8 @@ class AudioFlow(UeFlow):
         job = self.job
         return sequence_prep.audio_params(self.params, job.output, job.prep_result, job.scripts)
 
-    def _warm_plan(self, prep) -> tuple:
-        return warm_ranges.plan(self.params.audio, prep.camera_cut_starts)
+    def _warm_plan(self, prep) -> warm_ranges.Plan:
+        return warm_ranges.plan(self.params.audio, prep.camera_cut_starts, prep.playback_range)
 
     def prep(self) -> queue_prep.PrepResult:
         run = self.params.audio
