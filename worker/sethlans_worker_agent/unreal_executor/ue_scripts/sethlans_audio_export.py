@@ -24,14 +24,15 @@ open range, a sound cue, a MetaSound or another non-wave source, a sound attache
 ``max_sections`` rows, or exports above ``max_export_bytes``, fail the step. Errors carry fixed text or a class
 name, never a path. Track mute state is not readable from Python in 5.8.4 (probe): muted tracks are read.
 """
-import importlib.util
-import json
-import math
-import os
 import sys
-import time
+sys.dont_write_bytecode = True  # no cache file in the Unreal install; before every other import (#797)
+import importlib.util  # noqa: E402
+import json  # noqa: E402
+import math  # noqa: E402
+import os  # noqa: E402
+import time  # noqa: E402
 
-import unreal
+import unreal  # noqa: E402
 
 T0 = time.time()
 RES = {"ok": False, "warnings": [], "sections": []}
