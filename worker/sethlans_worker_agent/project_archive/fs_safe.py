@@ -84,8 +84,10 @@ def lexists(path) -> bool:
     return os.path.lexists(long_path(path))
 
 
-def walk_tree(root) -> TreeListing:
-    """List ``root`` without following links. Raises on any reparse point or special file."""
+def walk_tree(root, unopened: str = '') -> TreeListing:
+    """List ``root`` without following links. Raises on any reparse point or special file.
+
+    ``unopened``: the relpath of one real folder that is listed but not looked into (a link there still raises)."""
     listing = TreeListing()
     pending = ['']
     while pending:
@@ -100,7 +102,8 @@ def walk_tree(root) -> TreeListing:
                 raise ReparsePointError(f"reparse point at {rel}")
             if stat.S_ISDIR(st.st_mode):
                 listing.dirs.append(rel)
-                pending.append(rel)
+                if rel != unopened:
+                    pending.append(rel)
             elif stat.S_ISREG(st.st_mode):
                 listing.files[rel] = st
             else:
