@@ -27,13 +27,14 @@ MERGED = [('gc.TimeBetweenPurgingPendingKillObjects', '4'), ('r.Streaming.PoolSi
 INPUT = ('-ini:Input:[/Script/Engine.InputSettings]:bCaptureMouseOnLaunch=False,'
          '[/Script/Engine.InputSettings]:DefaultViewportMouseCaptureMode=NoCapture,'
          '[/Script/Engine.InputSettings]:DefaultViewportMouseLockMode=DoNotLock')
-EVERY = ['-UDPMESSAGING_TRANSPORT_ENABLE=0', '-DisablePlugins=SethlansUnreal',
+EVERY = ['-UDPMESSAGING_TRANSPORT_ENABLE=0', '-RCWebControlDisable', '-NoStormSyncServerAutoStart',
+         '-DisablePlugins=SethlansUnreal',
          '-ini:EditorSettings:[/Script/UnrealEd.CrashReportsPrivacySettings]:bSendUnattendedBugReports=False']
 CARD = ['-dx12', '-graphicsadapter=1']
 CSV = ['-csvCaptureFrames=5000000', '-csvGpuStats']
 TAIL = [r'-ZenDataPath=D:\uecache\zen\data', r'-LocalDataCachePath=D:\uecache\zen\fs', '-SharedDataCachePath=None',
         '-ini:Engine:[Zen.AutoLaunch]:DesiredPort=8668,[Zen.AutoLaunch]:RemoteNetworkService=None', '-notraceserver',
-        '-DPCVars=gc.TimeBetweenPurgingPendingKillObjects=4,r.Streaming.PoolSize=9000']
+        '-DPCVars=gc.TimeBetweenPurgingPendingKillObjects=4,r.Streaming.PoolSize=9000,RCWebInterface.AutoStart=0']
 RENDER = [EDITOR, UPROJECT, MAP, '-game', f'-MoviePipelineConfig={QUEUE}', '-windowed', '-resx=1280', '-resy=720',
           '-unattended', '-nosplash', '-NoLoadingScreen', '-log', INPUT]
 AUDIO = ['-deterministicaudio', '-audiomixer', '-AudioCallbackBufferFrameSize=32', '-AudioNumBuffersToEnqueue=2']
