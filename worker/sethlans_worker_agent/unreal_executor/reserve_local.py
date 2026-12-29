@@ -11,8 +11,8 @@ only when another job runs on the machine: the capacity holds a reservation, or 
 holds a claim (Unreal or Blender). A job alone is never held (today's behaviour, no starvation).
 
 * **Warm-up planned** (FR-PC-RAM-4): the same test the job's flow makes (``warmup.decide`` on the
-  slot's marker with the warm-up CVar hash): a pilot always warms up; a normal job when its pair is
-  absent **or** the marker is stale (other farm defaults or shader-relevant CVars). Without the
+  slot's marker with the warm-up CVar hash): a pilot always warms up; a normal job when a frame of it is not
+  marked **or** the marker is stale (other farm defaults or shader-relevant CVars). Without the
   archive's cache entry (``ReserveDeps.entry_dir`` gives ``None``) the marker is absent, so a
   warm-up is planned. A ``shots`` job runs the prep only: no warm-up.
 * **Measured figures** (FR-MT-G-3): the ``ram`` of the result the gate

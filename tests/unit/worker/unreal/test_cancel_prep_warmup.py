@@ -191,11 +191,11 @@ class TestWarmupMarker:
     def test_old_farm_defaults_and_garbage_need_warmup(self, tmp_path):
         path = warmup.marker_path(tmp_path, '', 'b')
         path.parent.mkdir(parents=True)
-        path.write_text(json.dumps({'warmed': [{'map': '/m', 'sequence': '/s', 'warm_at': warmup.now()}],
+        path.write_text(json.dumps({'warmed': [{'map': '/m', 'sequence': '/s', 'ranges': [[0, 9, warmup.now()]]}],
                                     'farm_defaults_version': 1, 'cvars_sha256': 'sha'}))
-        assert warmup.needs_warmup(path, '/m', '/s', 'sha')
+        assert warmup.needs_warmup(path, '/m', '/s', 'sha', (0, 9))
         path.write_text('garbage')
-        assert warmup.needs_warmup(path, '/m', '/s', 'sha')
+        assert warmup.needs_warmup(path, '/m', '/s', 'sha', (0, 9))
 
     def test_decide(self, tmp_path):
         path = warmup.marker_path(tmp_path, '', 'b')

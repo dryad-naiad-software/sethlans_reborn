@@ -106,7 +106,7 @@ class TestRun:
             ('prep', 1), ('warmup', 1), ('render', 1), ('prep', 2)]
         prep = _json(job.params)
         assert (prep['mode'], prep['range'], prep['start']) == ('prepare_audio', [92, 280], 100)
-        assert _json(job.warmup_params)['frames'] == [92, 95, 190]  # FR-SW-6: r0 and the cuts it renders through
+        assert _json(job.warmup_params)['frames'] == [0, 92, 95, 100, 190, 500]  # r0, the shot parts, every cut (#802)
         render_launch = runner.launches[2][2]
         assert render_launch[0] == 'render' and render_launch[2] == {'pilot_launch': False, 'audio': True}
         export_launch = runner.launches[3][2]

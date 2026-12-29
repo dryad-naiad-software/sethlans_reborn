@@ -104,7 +104,7 @@ class TestRun:
         assert params_file['draft'] == {'motion_blur': False, 'screen_percentage': 50} and 'frame' not in params_file
         assert params_file['draft_cvars'] == ['r.ScreenPercentage', 'r.MotionBlurQuality']
         assert 'resolution' not in params_file
-        assert _json(job.warmup_params)['frames'] == [70, 80, 100, 115]  # FR-SW-6: the lead-in's shot (cut at 80)
+        assert _json(job.warmup_params)['frames'] == [0, 70, 80, 100, 115, 500]  # its own and every cut (#802)
         assert [path.name for path in result.outputs] == [f'sethlans_42.{n:04d}.png' for n in range(100, 130)]
         assert sorted(os.listdir(job.output)) == [f'sethlans_42.{n:04d}.png' for n in range(100, 130)]
         piece = result.piece
@@ -168,8 +168,10 @@ class TestRun:
         assert flow.summary.get('motion_blur_off') == 'unknown'
 
     def test_a_pieces_warm_up_visits_only_its_own_frames(self, tmp_path):
-        """By-hand finding: the warm-up stepped the whole sequence (101 visits) for a 3-frame piece."""
-        flow, _runner, job = _flow(tmp_path, piece_params(start=150, end=152, lead=0, shots=[[2, 150, 153]]))
+        """By-hand finding: the warm-up stepped the whole sequence (101 visits) for a 3-frame piece.
+        #802: it still does not where no cut tells the shots."""
+        flow, _runner, job = _flow(tmp_path, piece_params(start=150, end=152, lead=0, shots=[[2, 150, 153]]),
+                                   prep_extra={'camera_cut_starts': []})
         flow.warm_up(flow.prep(), 1)
         data = _json(job.warmup_params)
         assert data['only_frames'] is True and data['frames'] == [150]
@@ -250,18 +252,6 @@ class TestDisk:
         with pytest.raises(LocalConflict):
             flow.run()
         assert runner.launches == [] and ledger.snapshot()['mine'].need == 0
-
-
-class TestWarmFrames:
-
-    def test_the_lead_in_start_the_shot_starts_and_the_cuts_inside_the_range(self):
-        piece = piece_params(start=100, end=129, lead=30, shots=[[3, 100, 115], [4, 115, 130]]).piece
-        assert sequence_flow.warm_frames(piece, [0, 50, 80, 115, 130, 500]) == [70, 80, 100, 115]
-
-    def test_at_most_64(self):
-        shots = [[i + 1, i, i + 1] for i in range(100)]
-        piece = piece_params(start=0, end=99, lead=0, shots=shots).piece
-        assert sequence_flow.warm_frames(piece, []) == list(range(64))
 
 
 class TestPilotAndStandaloneParams:
