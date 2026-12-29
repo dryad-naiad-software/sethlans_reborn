@@ -109,7 +109,7 @@ def _read(path: Path) -> dict:
             return {}
         with open(fs_safe.long_path(path), 'r', encoding='utf-8') as handle:
             data = json.load(handle)
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         return {}
     return data if isinstance(data, dict) else {}
 

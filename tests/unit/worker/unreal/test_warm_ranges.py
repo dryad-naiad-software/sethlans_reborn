@@ -128,6 +128,12 @@ class TestMarks:
             assert path.stat().st_size <= 700
         assert not warmup.needs_warmup(path, '/m', '/s19', 'sha', (0, 9))
 
+    def test_a_deeply_nested_file_does_not_count(self, path):
+        """#802: the parser gives up on it with an error of its own kind."""
+        path.parent.mkdir(parents=True)
+        path.write_text('[' * 50000, encoding='utf-8')
+        assert warmup.needs_warmup(path, '/m', '/s', 'sha')
+
     def test_one_warm_up_can_mark_several_ranges(self, path, clock):
         """#806: the shots a warm-up of a very long sequence visited."""
         warmup.record_success(path, '/m', '/s', 'sha', (0, 9), (20, 29), (30, 39))

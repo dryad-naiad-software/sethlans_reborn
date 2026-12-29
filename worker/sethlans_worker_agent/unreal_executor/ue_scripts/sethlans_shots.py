@@ -74,7 +74,8 @@ def in_shot_cut(shot, frame):
 
 
 def cut_starts(seq):
-    """Edit frames at which a camera cut begins: the sequence's own cuts and those inside its shots, for the warm-up.
+    """Edit frames at which new content begins, for the warm-up: the sequence's own camera cuts, those inside its
+    shots, and, when there is a cut at all, the start of every shot and subsequence section.
 
     Beside cuts of its own, a shot's cut counts only where the shot section shows it (#802).
     """
@@ -85,6 +86,8 @@ def cut_starts(seq):
             frame = int(round(max(start, start + (cs - inner_start - offset) / ratio)))
             if not own or (frame < end and ce > inner_start + offset):
                 starts.add(frame)
+    if starts:  # a shot or subsequence without cuts of its own brings new content too (#802)
+        starts.update(shot[0] for shot in shot_sections(seq))
     return sorted(starts)
 
 

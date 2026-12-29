@@ -37,7 +37,13 @@ def test_the_cuts_of_the_sequence_and_of_its_shots_are_both_known(tmp_path, monk
                    ue.shot(100, 200, [(0, 10), (10, 400)], offset_frames=10),     # the first ended before the section
                    ue.shot(200, 300, []), ue.shot(300, 400, [(0, 100)], active=False)])
     cuts, _playback = _prep(tmp_path, monkeypatch, _own((0, 500), (500, 1000)), shots)
-    assert cuts == [0, 60, 100, 500]
+    assert cuts == [0, 60, 100, 200, 500]
+
+
+def test_a_subsequence_without_cuts_counts_from_its_start(tmp_path, monkeypatch):
+    """#802: it brings new content in the middle of the sequence's one cut."""
+    subsequence = ue.MovieSceneSubTrack([ue.shot(300, 400, [])])
+    assert _prep(tmp_path, monkeypatch, _own((0, 1000)), subsequence)[0] == [0, 300]
 
 
 @pytest.mark.parametrize('tracks,expected', [
