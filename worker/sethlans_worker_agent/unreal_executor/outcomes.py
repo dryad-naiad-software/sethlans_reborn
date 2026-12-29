@@ -23,7 +23,8 @@ The phases raise one of these; ``job_run`` maps them:
   foreign listener on the Zen port, a failed known-folder check, the
   pilot's freed-memory, sampling-gap or other-programs rule) -> ``release/`` with
   ``reason`` (``dispatch_failed`` before the first launch, else
-  ``local_conflict``), ``released=True``;
+  ``local_conflict``; ``main_memory_low``: the younger of two Unreal jobs
+  on a computer short of main memory, #803), ``released=True``;
 * ``Cancelled(cause)``: ``'canceled'`` -> ``CANCELED``; ``'shutdown'`` ->
   ``release/`` with ``shutdown``; ``'reassigned'`` -> nothing reported;
 * ``SurvivorsLeft(survivors)``: UE processes did not exit (FR-UE-11).

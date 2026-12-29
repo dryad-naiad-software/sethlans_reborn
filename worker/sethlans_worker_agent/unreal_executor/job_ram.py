@@ -26,9 +26,13 @@ about the working set plus the process's GPU memory, so a larger card needs more
 ``render_ws_mb``/``render_commit_mb`` are the render phase's figure (measured, else the default): the
 claim's need once its warm-up's process tree has exited (``runner_ram``), so a cold warm-up's peak does
 not hold back a second job for the whole render.
+
+``seen`` (``ram_seen``, #803): the figures real launches reached, by phase. Each raises its phase's
+figure, the default one too; it never lowers one.
 """
 from dataclasses import dataclass
-from typing import Optional
+from types import MappingProxyType
+from typing import Mapping, Optional
 
 from shared.unreal.vram_gate import MAX_PEAK_MB
 
@@ -94,19 +98,27 @@ def parse_measured(raw) -> Optional[MeasuredRam]:
     return MeasuredRam(_phase(raw['prep'], 'prep'), warmup, cold, _phase(raw['render'], 'render'))
 
 
+def _raised(figure: PhaseRam, seen: Optional[PhaseRam]) -> PhaseRam:
+    if seen is None:
+        return figure
+    return PhaseRam(max(figure.ws_mb, seen.ws_mb), max(figure.commit_mb, seen.commit_mb))
+
+
 def need(measured: Optional[MeasuredRam], warmup_planned: bool, card_total_mb: int, default_ws_mb: int,
-         default_commit_mb: int) -> RamNeed:
+         default_commit_mb: int, seen: Mapping[str, PhaseRam] = MappingProxyType({})) -> RamNeed:
     """FR-PC-RAM-4: the job's physical and commit need in MB."""
     if isinstance(card_total_mb, bool) or not isinstance(card_total_mb, int) or card_total_mb < 0:
         raise ValueError(f"a card size must be a non-negative integer, not {card_total_mb!r}")
     default = PhaseRam(default_ws_mb, max(default_commit_mb, default_ws_mb + card_total_mb))
     if measured is None:
-        return RamNeed(default.ws_mb, default.commit_mb, 'default', warmup_planned, default.ws_mb, default.commit_mb)
-    phases = [measured.prep, measured.render]
-    source = 'measured'
-    if warmup_planned:
+        prep, render, warmup, source = default, default, default, 'default'
+    else:
         cold = measured.warmup is not None and measured.warmup_cold
-        phases.append(measured.warmup if cold else default)
-        source = 'measured' if cold else 'measured+default'
+        prep, render, warmup = measured.prep, measured.render, measured.warmup if cold else default
+        source = 'measured' if cold or not warmup_planned else 'measured+default'
+    render = _raised(render, seen.get('render'))
+    phases = [_raised(prep, seen.get('prep')), render]
+    if warmup_planned:
+        phases.append(_raised(warmup, seen.get('warmup')))
     return RamNeed(max(p.ws_mb for p in phases), max(p.commit_mb for p in phases), source, warmup_planned,
-                   measured.render.ws_mb, measured.render.commit_mb)
+                   render.ws_mb, render.commit_mb)

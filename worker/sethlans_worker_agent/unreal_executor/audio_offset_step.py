@@ -12,7 +12,9 @@ FR-SA-10), run after the render passed FR-SA-5.
    ``export_params.json``, its result in ``audio_sources.json``, the raw
    sources in the job's ``audio_src\\`` (created owner-only), the phase
    ``prep`` attempt 2 (``logs\\prep.2.log``, ``PREP_TIMEOUT_SECONDS``),
-   through ``PhaseRunner.launch`` like every launch;
+   through ``PhaseRunner.launch`` like every launch, but never ended for
+   low main memory (#803): the sound is already rendered, and a stop would
+   only lose its offset;
 2. the strict parse (``sequence_prep.parse_sources``); every ``.wav`` (the
    sources and the render) is opened with ``fs_safe.open_output_file`` and
    read by ``sound_mix.Source``; a source's header rate must equal its
@@ -94,7 +96,8 @@ def _export(flow, root: Path, export_dir: Path):
     launch = flow.builders.build_prep(flow.ctx, flow.uproject, flow.job.script(job_dir.EXPORT_SCRIPT),
                                       flow.job.log(EXPORT_PHASE, EXPORT_ATTEMPT), params_path, flow.params.merged)
     run = flow.runner.launch(EXPORT_PHASE, EXPORT_ATTEMPT, launch,
-                             success_check=lambda: queue_prep.result_ok(result_path), sample=False)
+                             success_check=lambda: queue_prep.result_ok(result_path), sample=False,
+                             watch_memory=False)
     render_check.check_prep(run.outcome)
     return queue_prep.load(result_path), run.outcome.wall_s
 
