@@ -13,11 +13,11 @@ not bind them. Then one ``ticked_drives_screen`` (key = the card) per ticked
 inventory card whose ``screen`` mark is ``True``, in PCI address order,
 naming the main screen when ``primary_screen`` is ``True``; none for an
 unticked card or an unknown (``None``) mark. Then one ``unreal_memory_unread``
-per card Unreal could use but is not offered for, because its memory use per
+per card Unreal could use, of a make it was tested on, but is not offered for, because its memory use per
 process cannot be read (``unreal_memory``, UL-CARD-8), and one
 ``unreal_card_left_out`` per other such card that Vulkan does not list rightly or
 whose last start could not be shown to run on it (``vulkan_state``, UL-CARD-3,
-UL-CARD-6). A text over 200 characters
+UL-CARD-6), and per card of another make while Unreal is switched on. A text over 200 characters
 names the card as ``PCI <address>`` instead of ``<name> (PCI <bus:dev.fn>)``.
 ``log_screen_warnings`` logs each such text once at WARNING when it first
 appears at a check, again after it went away.
@@ -32,9 +32,9 @@ the engine condition does not need it). It never raises. ``_lock`` is a leaf.
 import logging
 import threading
 from collections import deque
-from typing import FrozenSet, List, Optional
+from typing import Dict, FrozenSet, List, Optional
 
-from sethlans_worker_agent.cards import unreal_memory, vulkan_state
+from sethlans_worker_agent.cards import unreal_cards, unreal_memory, vulkan_state
 from sethlans_worker_agent.cards.identity import KEY_PREFIX, key_address
 
 logger = logging.getLogger(__name__)
@@ -92,16 +92,29 @@ def screen_warnings(inventory, result) -> List[dict]:
 
 def unreal_memory_warnings(result) -> List[dict]:
     """UL-CARD-8: one per card Unreal could use whose memory use per process cannot be read."""
+    refused = _untested(result)
     return [{'code': UNREAL_MEMORY_CODE, 'key': card.key, 'text': _named(unreal_memory.CARD_TEXT, card)}
-            for card in result.unreal_cards if unreal_memory.cannot_be_read(card.key)]
+            for card in result.unreal_cards if card.key not in refused and unreal_memory.cannot_be_read(card.key)]
+
+
+def _untested(result) -> Dict[str, str]:
+    """The reason per card of a make Unreal was not tested on here; nobody has to know while Unreal is switched off."""
+    if not result.unreal_cards:
+        return {}
+    from sethlans_worker_agent import config_unreal
+    return unreal_cards.untested(result.unreal_cards) if config_unreal.ENABLED else {}
+
+
+def _left_out(card) -> str:
+    return vulkan_state.left_out(card.key) if card.by_vulkan and not unreal_memory.cannot_be_read(card.key) else ''
 
 
 def unreal_card_warnings(result) -> List[dict]:
     """UL-CARD-3, UL-CARD-6: one per readable card Unreal takes no work on, with the reason (shortened to fit)."""
-    left_out = ((card, vulkan_state.left_out(card.key)) for card in result.unreal_cards
-                if card.by_vulkan and not unreal_memory.cannot_be_read(card.key))
+    refused = _untested(result)
+    reasons = ((card, refused.get(card.key) or _left_out(card)) for card in result.unreal_cards)
     return [{'code': UNREAL_CARD_CODE, 'key': card.key,
-             'text': (_named(UNREAL_CARD_TEXT, card) + reason)[:MAX_TEXT]} for card, reason in left_out if reason]
+             'text': (_named(UNREAL_CARD_TEXT, card) + reason)[:MAX_TEXT]} for card, reason in reasons if reason]
 
 
 def build(inventory, result) -> List[dict]:

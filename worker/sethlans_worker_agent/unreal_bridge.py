@@ -128,6 +128,18 @@ def page_notes() -> List[dict]:
         return []
 
 
+def untested_make(card) -> str:
+    """Why Unreal takes no work on the inventory ``card`` because of its make, or ``''`` (UL-CARD-3).
+
+    Fallback ``''``: without the Unreal code nothing renders on any card, and the report says so."""
+    try:
+        from sethlans_worker_agent.unreal_executor import tested_makes
+        return tested_makes.refusal(card)
+    except Exception as exc:
+        _log_failure_once('untested_make', exc)
+        return ''
+
+
 def startup() -> None:
     """Agent startup hook: run the Unreal startup checks once (FR-WD-6).
 

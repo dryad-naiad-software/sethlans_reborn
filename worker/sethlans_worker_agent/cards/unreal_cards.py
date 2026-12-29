@@ -13,7 +13,8 @@ than one brand (``env_brands``, FR-PC-BR-3); the OS probe failed (the
 inventory came from Blender, FR-CI-6); ticked cards, none usable.
 
 ``evaluate(section, inv)`` is what claims are **offered**: those cards without
-the ones whose memory use per process cannot be read (``unreal_memory``,
+the ones of a make Unreal was not tested on here (``untested``, UL-CARD-3), the
+ones whose memory use per process cannot be read (``unreal_memory``,
 UL-CARD-8) and, on Linux, the ones ``vulkan_state`` leaves out (UL-CARD-1,
 UL-CARD-3), with a reason when none is left. ``startable`` is the same without
 the Vulkan part, for a start on the card a job already holds: that start makes
@@ -38,7 +39,7 @@ decide, the last decided reason stands ('' until one was decided).
 ``_last_lock`` is a leaf lock.
 """
 import threading
-from typing import Callable, Optional, Tuple
+from typing import Callable, Dict, Optional, Tuple
 
 from sethlans_worker_agent.cards import env_brands, matching, unreal_memory, vulkan_state
 from sethlans_worker_agent.cards.identity import key_address
@@ -64,11 +65,22 @@ def usable(section, inv) -> Tuple[tuple, str]:
     return cards, '' if cards else NONE_USABLE_REASON
 
 
+def untested(cards) -> Dict[str, str]:
+    """``{key: reason}`` of the ``cards`` whose make Unreal was not tested on, on this system."""
+    from sethlans_worker_agent import unreal_bridge
+    reasons = {card.key: unreal_bridge.untested_make(card) for card in cards}
+    return {key: reason for key, reason in reasons.items() if reason}
+
+
 def startable(section, inv) -> Tuple[tuple, str]:
-    """``(cards, reason)``: ``usable`` without the unreadable ones; '' when there is a card."""
-    cards, reason = usable(section, inv)
-    if not cards:
+    """``(cards, reason)``: ``usable`` without the untested and unreadable ones; '' when there is a card."""
+    found, reason = usable(section, inv)
+    if not found:
         return (), reason
+    refused = untested(found)
+    cards = tuple(card for card in found if card.key not in refused)
+    if not cards:
+        return (), refused[found[0].key]
     readable = tuple(card for card in cards if not unreal_memory.cannot_be_read(card.key))
     return readable, '' if readable else unreal_memory.REASON
 

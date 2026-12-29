@@ -27,7 +27,8 @@ from sethlans_worker_agent import config_unreal, unreal_share
 from sethlans_worker_agent.cards import env_brands, unreal_cards, unreal_memory, vulkan_map, vulkan_state
 from sethlans_worker_agent.project_archive import owner_lock
 from sethlans_worker_agent.unreal_executor import (
-    adapter_log, detection, refused_projects, runtime, runner_types, system_gate, system_table, zen_start, zen_table)
+    adapter_log, detection, refused_projects, runtime, runner_types, system_gate, system_table, tested_makes, zen_start,
+    zen_table)
 from sethlans_worker_agent.unreal_executor.windows_values import ray_tracing
 from shared.unreal.worker_report import MAX_REFUSED_ASSETS
 
@@ -96,6 +97,8 @@ _OFF: Texts = (
     (vulkan_map.NO_DRIVER, "Unreal finds no graphics card it can use. " + _NO_CARD_HELP),
     (unreal_cards.VULKAN_REASON.partition('{')[0], "it cannot use any of the ticked graphics cards. The notes at the cards "
                                                    "above say why."),
+    (tested_makes.NOT_TESTED.partition('}')[2].partition('{')[0], "it has not been tested yet on the make of the ticked "
+     "graphics cards with this operating system. The notes at the cards above name them. Blender can still use them."),
     ('Unreal would leave its own folders', "it would write into the folders of this computer's user instead of the farm's "
                                            "own. The worker log says which folder."),
     (zen_table.FOREIGN, "another account on this computer started an Unreal program first, and only one account at a time "
@@ -166,8 +169,9 @@ def _projects() -> List[Tuple[str, str]]:
 def _drivers() -> List[Tuple[str, str]]:
     """From the cached card probe: the page must not wait for another one."""
     found = unreal_cards.current_usable(cached_only=True)
+    refused = tested_makes.refused_cards()
     said = ((card.name or 'Graphics card', ray_tracing.driver_note(vulkan_state.entry(card.key)))
-            for card in (found[0] if found is not None else ()))
+            for card in (found[0] if found is not None else ()) if card.key not in refused)
     return [(INFO, text) for text in dict.fromkeys(f"{name}: {note}" for name, note in said if note)]
 
 
