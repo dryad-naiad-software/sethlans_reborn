@@ -15,7 +15,8 @@ params file named by ``SETHLANS_UE_JOB_PARAMS`` (mode ``warmup``).
    project does not have finds none: zero deformers);
 3. loads the map, opens the sequence and visits every ``step_frames`` stride
    frame, the first frame of every camera cut and the job's own frame(s)
-   (a sequence piece, ``only_frames``: its own frames alone, at most 64),
+   (a sequence piece, ``only_frames``: the frames it is given alone, at most
+   256; the worker keeps the stride's visits within the time limit, #806),
    holding each ``step_seconds`` (time is set with ``set_global_position``,
    the 5.8 replacement of the deprecated ``set_current_time``, which is
    never used: a missing name fails the warm-up, #283);
@@ -92,8 +93,8 @@ def load_deformers():
 
 
 def visit_list(first, last):
-    if P.get("only_frames"):  # a sequence piece (FR-SW-6): its own frames only, at most 64; no stride, no other cut
-        return sorted({int(f) for f in P.get("frames", []) if first <= int(f) < last})[:64]
+    if P.get("only_frames"):  # a sequence piece (FR-SW-6): the given frames only; no stride, no other cut
+        return sorted({int(f) for f in P.get("frames", []) if first <= int(f) < last})[:256]
     step = max(1, int(P.get("step_frames", 24)))
     visits = set(range(first, last, step))
     for key in ("camera_cut_starts", "frames"):

@@ -9,7 +9,7 @@ import json
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import farm_defaults, warmup
+from sethlans_worker_agent.unreal_executor import farm_defaults, warm_ranges, warmup
 from tests.unit.worker.unreal._executor_fakes import params
 
 NOW = 1_800_000_000.0
@@ -28,10 +28,10 @@ def path(tmp_path):
     return warmup.marker_path(tmp_path, '', 'b')
 
 
-def _write(path, *pairs, **extra):
+def _write(path, *pairs):
     path.parent.mkdir(parents=True)
     path.write_text(json.dumps({'warmed': list(pairs), 'farm_defaults_version': farm_defaults.FARM_DEFAULTS_VERSION,
-                                'cvars_sha256': 'sha', **extra}), encoding='utf-8')
+                                'cvars_sha256': 'sha'}), encoding='utf-8')
 
 
 @pytest.mark.parametrize('later,needed', [(10 * DAY, False), (10 * DAY + 1, True), (-1, True)])
@@ -44,8 +44,8 @@ def test_a_mark_counts_for_ten_days_and_never_from_the_future(path, clock, later
 
 
 def test_a_mark_from_before_the_rule_expires_once(path, clock):
-    """#726: the old marker's one time was the last warm-up of any pair, so it proves nothing for this one."""
-    _write(path, {'map': '/m', 'sequence': '/s'}, completed_at=NOW)
+    """#726, #802: an old marker's time does not say which frames were warmed, so it proves nothing."""
+    _write(path, {'map': '/m', 'sequence': '/s', 'warm_at': NOW})
     assert warmup.needs_warmup(path, '/m', '/s', 'sha')
     warmup.record_success(path, '/m', '/s', 'sha')
     assert not warmup.needs_warmup(path, '/m', '/s', 'sha')
@@ -54,7 +54,7 @@ def test_a_mark_from_before_the_rule_expires_once(path, clock):
 @pytest.mark.parametrize('warm_at', [None, 'yesterday', True, float('nan'), 10 ** 400, -10 ** 400])
 def test_an_unusable_time_does_not_count(path, clock, warm_at):
     """#726: the marker is a file; whatever number it holds, the answer is a warm-up and not a crash."""
-    _write(path, {'map': '/m', 'sequence': '/s', 'warm_at': warm_at})
+    _write(path, {'map': '/m', 'sequence': '/s', 'ranges': [[*warm_ranges.WHOLE, warm_at]]})
     assert warmup.needs_warmup(path, '/m', '/s', 'sha')
 
 

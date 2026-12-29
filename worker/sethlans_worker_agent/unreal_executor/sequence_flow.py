@@ -27,8 +27,10 @@ with four hooks replaced:
 * the prep runs in mode ``prepare_range`` (one duplicate over ``[start -
   lead, end + 1)``); the preset's own draft CVars (``draft_conflicts``)
   become summary warnings (FR-SW-5);
-* the warm-up visits the frames the piece renders first in each shot
-  (FR-SW-6, at most 64): the lead-in's first frame (the shot the lead-in
+* the warm-up visits the first frame of every shot of the sequence and counts
+  for all of it, when these are few; else only the frames the piece renders
+  first in each shot, and it counts for the piece's own frames
+  (``warm_ranges.plan``, FR-SW-6, #802): the lead-in's first frame (the shot the lead-in
   starts in is not in ``unreal.piece_shots``, so the worker takes it from
   the range), each covered shot's first kept frame, and every camera-cut
   start inside the rendered range (from the prep);
@@ -41,15 +43,15 @@ with four hooks replaced:
 import time
 import uuid
 from dataclasses import dataclass
-from typing import List, Optional, Sequence
+from typing import Optional
 
 from sethlans_worker_agent.unreal_executor import (
-    disk_ledger, frame_timing, job_dir, missing_plugin, output, pilot, queue_prep, render_check, sequence_prep)
+    disk_ledger, frame_timing, job_dir, missing_plugin, output, pilot, queue_prep, render_check, sequence_prep,
+    warm_ranges)
 from sethlans_worker_agent.unreal_executor.disk_ledger import GIB
 from sethlans_worker_agent.unreal_executor.job_flow import FlowResult, UeFlow
 from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure
 
-MAX_WARM_FRAMES = 64
 DRAFT_CONFLICT = "The preset sets {name} itself; the draft could not change it."
 MOTION_BLUR_PATHS = ('samples1_pp_off',)
 
@@ -99,13 +101,6 @@ class ShotsFlow(UeFlow):
         return ShotsResult(discovery, self.prep_s)
 
 
-def warm_frames(piece, cut_starts: Sequence[int]) -> List[int]:
-    """FR-SW-6: the first frame the piece renders in each shot it touches, lead-in included; at most 64."""
-    frames = {piece.first} | {start for _index, start, _end in piece.shots}
-    frames |= {cut for cut in cut_starts if piece.first <= cut <= piece.end}
-    return sorted(frames)[:MAX_WARM_FRAMES]
-
-
 def disk_need(piece, ext: str) -> Optional[int]:
     """FR-SW-11: the bytes a piece's frames can take (uncompressed RGBA), or None without an output size."""
     if piece.output_size is None:
@@ -153,8 +148,8 @@ class RangeFlow(UeFlow):
         job = self.job
         return sequence_prep.range_params(self.params, job.output, job.prep_result, job.scripts)
 
-    def _warm_frames(self, prep) -> List[int]:
-        return warm_frames(self.params.piece, prep.camera_cut_starts)
+    def _warm_plan(self, prep) -> warm_ranges.Plan:
+        return warm_ranges.plan(self.params.piece, prep.camera_cut_starts, prep.playback_range)
 
     def _covers_sequence(self, prep) -> bool:
         first, last = prep.playback_range  # last is exclusive
