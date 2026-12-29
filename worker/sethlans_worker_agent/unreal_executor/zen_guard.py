@@ -14,7 +14,8 @@ deleted."
 materialization and before any UE launch (FR-UE-2 step 4a). It reads
 **every** ``*.ini`` anywhere in the working copy (``Config/**``,
 ``Saved/Config/**``, ``Plugins/**/Config``, ``Platforms/**/Config``, ...),
-walking without following links. Each file is UTF-8 (optional BOM), or
+walking without following links; only the folder of the Python packages that
+Unreal installs is left out (``pip_packages``, #799). Each file is UTF-8 (optional BOM), or
 UTF-16 when a BOM says so. The guard **fails closed** on a file that
 cannot be decoded, that contains NUL, or that contains a character
 Python treats as a line break but UE does not (``\\x0b``, ``\\x0c``,
@@ -62,7 +63,7 @@ from pathlib import Path
 from typing import List, Tuple
 
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import adapter_marker, ini_text
+from sethlans_worker_agent.unreal_executor import adapter_marker, ini_text, pip_packages
 from sethlans_worker_agent.unreal_executor.ini_text import decode_ini
 from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, PROJECT
 
@@ -227,7 +228,7 @@ def scan_project_config(project_dir) -> ZenGuardResult:
     """FR-UE-24 over every ``*.ini`` under ``project_dir``."""
     project_dir = Path(project_dir)
     try:
-        listing = fs_safe.walk_tree(project_dir)
+        listing = pip_packages.walk_project(project_dir)
     except OSError as exc:
         return ZenGuardResult(error=f"Project config could not be checked for Zen/DDC paths ({exc}).", kind=MACHINE)
     files = sorted(rel for rel in listing.files if rel.lower().endswith('.ini'))
