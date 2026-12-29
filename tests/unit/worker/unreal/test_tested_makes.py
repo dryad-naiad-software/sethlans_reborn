@@ -13,9 +13,11 @@ from sethlans_worker_agent.cards import warnings as card_warnings
 from sethlans_worker_agent.cards.os_probe import OsCard
 from sethlans_worker_agent.cards.vulkan_map import VulkanDevice, VulkanMap
 from sethlans_worker_agent.gpu_memory.types import Asked, GpuMemoryReading, make_gpu
-from sethlans_worker_agent.unreal_executor import capabilities, runtime, vram, vulkan_refresh
+from sethlans_worker_agent.unreal_executor import capabilities, posix_facts, runtime, vram, vulkan_refresh
 from tests._unreal_system import LINUX, WINDOWS, pin_system
 from tests._unreal_worker_state import enable_unreal, unreal_runtime_reset  # noqa: F401
+
+from ._posix_fakes import WORKER, FakeFacts
 
 pytestmark = pytest.mark.usefixtures('unreal_runtime_reset')
 
@@ -35,6 +37,7 @@ def computer(monkeypatch):
         enable_unreal(monkeypatch)
         monkeypatch.setattr(unreal_cards, 'disabled_reason', decided)
         pin_system(monkeypatch, system)
+        monkeypatch.setattr(posix_facts, 'current', FakeFacts(uid=WORKER))   # whoever runs the tests, also root
         monkeypatch.delenv('SETHLANS_UNREAL_LINUX_TEST', raising=False)
         monkeypatch.setattr(os_probe, '_logged', set())
         keys = (FIRST, SECOND)[:len(makes)]
