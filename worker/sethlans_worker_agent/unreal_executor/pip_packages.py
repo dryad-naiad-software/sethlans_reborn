@@ -29,7 +29,9 @@ FOLDER = 'Intermediate/PipInstall'
 
 
 def _holds_a_plugin(folder: str) -> bool:
-    """Whether a ``.uplugin`` file is anywhere below ``folder``; no link is followed."""
+    """Whether a ``.uplugin`` file is anywhere below ``folder``; no link is followed.
+
+    Unreal follows folder links here on Linux; the venv's only one, lib64, leads to lib, which is searched."""
     pending = [folder]
     while pending:
         with os.scandir(fs_safe.long_path(pending.pop())) as entries:

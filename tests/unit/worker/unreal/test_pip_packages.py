@@ -57,7 +57,8 @@ def _environment(folder, engine_python):
     try:
         os.symlink(engine_python, folder / 'bin' / 'python3')
     except OSError:
-        pass   # Windows without the right to make file links
+        if os.name != 'nt':   # Windows needs a right to make file links
+            raise
     return packages
 
 
@@ -94,6 +95,15 @@ def test_a_folder_with_a_plugin_in_it_is_checked_like_the_rest_799(project):
     ini = _file(plugin / 'Config' / 'DefaultP.ini', BAD_INI)
     hits = zen_guard.scan_project_config(project).hits
     assert [hit.relpath for hit in hits] == [ini.relative_to(project).as_posix()]
+
+
+def test_a_plugin_beside_the_links_brings_the_refusal_back_799(project, engine_python):
+    """On purpose: a folder that is checked like the rest may hold no link either."""
+    folder = project / 'Intermediate' / 'PipInstall'
+    _file(folder / 'P' / 'P.uplugin', b'{}')
+    _file(folder / 'lib' / 'a.py')
+    _folder_link(folder / 'lib64', folder / 'lib')
+    assert 'reparse point at Intermediate/PipInstall/lib64' in zen_guard.scan_project_config(project).message
 
 
 def test_every_other_walk_still_refuses_the_links_799(project, engine_python):
