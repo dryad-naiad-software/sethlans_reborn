@@ -252,18 +252,6 @@ class TestDisk:
         assert runner.launches == [] and ledger.snapshot()['mine'].need == 0
 
 
-class TestWarmFrames:
-
-    def test_the_lead_in_start_the_shot_starts_and_the_cuts_inside_the_range(self):
-        piece = piece_params(start=100, end=129, lead=30, shots=[[3, 100, 115], [4, 115, 130]]).piece
-        assert sequence_flow.warm_frames(piece, [0, 50, 80, 115, 130, 500]) == [70, 80, 100, 115]
-
-    def test_at_most_64(self):
-        shots = [[i + 1, i, i + 1] for i in range(100)]
-        piece = piece_params(start=0, end=99, lead=0, shots=shots).piece
-        assert sequence_flow.warm_frames(piece, []) == list(range(64))
-
-
 class TestPilotAndStandaloneParams:
 
     def test_a_sequence_pilot_asks_for_its_frames_and_resolution(self, tmp_path):

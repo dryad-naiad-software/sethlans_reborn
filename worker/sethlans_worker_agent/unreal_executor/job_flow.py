@@ -53,8 +53,8 @@ from typing import List, Optional
 
 from sethlans_worker_agent.unreal_executor import (  # output, pilot, pilot_csv: tests patch them through here
     adapter_choice, card_watch, cvars, job_dir, log_summary, log_validation, missing_plugin, output, pilot, pilot_csv,
-    picture_check, pilot_flow, queue_prep, render_check, texture_streaming, vulkan_launch, warmup,
-    warmup_frame_limit)
+    picture_check, pilot_flow, queue_prep, render_check, texture_streaming, vulkan_launch, warm_ranges,
+    warmup, warmup_frame_limit)
 from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure, LocalConflict
 from sethlans_worker_agent.unreal_executor.pilot_flow import NO_ADAPTER_LINE_MESSAGE, require_adapter_lines
 from sethlans_worker_agent.unreal_executor.runner_types import RENDER_SUCCESS, WARMUP_SUCCESS
@@ -127,8 +127,8 @@ class UeFlow:
     def _prep_params(self) -> dict:
         return queue_prep.prep_params(self.params, self.job.output, self.job.prep_result, self.job.scripts)
 
-    def _warm_frames(self, prep) -> Optional[List[int]]:
-        return None  # the pilot's frames, or the job's one frame (queue_prep.warmup_params)
+    def _warm_plan(self, prep) -> tuple:  # (frames to visit, frames it then counts for: warm_ranges.plan, #802)
+        return None, warm_ranges.WHOLE  # the pilot's frames or the job's one, and steps through the whole sequence
 
     def _check_render(self, run, prep):
         return render_check.check_render(run.outcome, run.log_path, prep.queue_jobs, self.config.log_max_bytes)
@@ -182,8 +182,9 @@ class UeFlow:
     # -- warm-up --------------------------------------------------------
     def warm_up(self, prep, attempt: int):
         params, job, cfg = self.params, self.job, self.config
+        frames, counts_for = self._warm_plan(prep)
         data = queue_prep.warmup_params(params, prep, job.warmup_result, cfg.step_frames, cfg.step_seconds,
-                                        cfg.hold_seconds, frames=self._warm_frames(prep),
+                                        cfg.hold_seconds, frames=frames,
                                         max_fps=warmup_frame_limit.limit())
         queue_prep.write_json(job.warmup_params, data)
         warmup_frame_limit.forget(data, job.warmup_result)
@@ -199,7 +200,7 @@ class UeFlow:
         warmup_frame_limit.note(data, job.warmup_result, self.summary)
         card_watch.accept(run, self.choice, self.runner)
         picture_check.accept(self.values, run, self.summary, params.is_audio)
-        warmup.record_success(self.marker, params.map, params.sequence, self.cvars_sha)
+        warmup.record_success(self.marker, params.map, params.sequence, self.cvars_sha, counts_for)
         return run
 
     # -- render ---------------------------------------------------------

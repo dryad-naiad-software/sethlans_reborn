@@ -8,8 +8,8 @@ The UE phases of an audio-only job (sequence rendering FR-SA-2..10).
 * the prep runs in mode ``prepare_audio`` (one duplicate over ``[r0, end +
   1)``: image outputs off, the audio output kept, 128x72, 2 temporal
   samples) and must report the sequence's ``frame_rate``;
-* the warm-up visits the run's first rendered frame and every camera-cut
-  start inside the rendered range (FR-SW-6, at most 64);
+* the warm-up visits and marks what a piece of the same frames would
+  (``warm_ranges.plan``; FR-SW-6, #802);
 * the render is the normal render on the job's card with the audio flags
   (``_render_extra``, FR-SA-4); its log is scanned for the streaming fault
   (fails the job) and MRG's skipped latency compensation (information)
@@ -25,14 +25,13 @@ uploads to ``sound-result/``; the summary carries ``audio_samples``,
 """
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List
 
 from sethlans_worker_agent.project_archive import fs_safe
-from sethlans_worker_agent.unreal_executor import audio_offset_step, queue_prep, render_check, sequence_prep, wav_check
+from sethlans_worker_agent.unreal_executor import (
+    audio_offset_step, queue_prep, render_check, sequence_prep, warm_ranges, wav_check)
 from sethlans_worker_agent.unreal_executor.job_flow import FlowResult, UeFlow
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
 
-MAX_WARM_FRAMES = 64
 UNSAFE = "The sound render's .wav failed the output safety checks ({cls})."
 
 
@@ -46,11 +45,6 @@ class SoundOutput:
     latency_skipped: bool
 
 
-def warm_frames(run, cut_starts) -> List[int]:
-    """FR-SW-6 for an audio run: its first rendered frame and the cut starts it renders through; at most 64."""
-    return sorted({run.first} | {cut for cut in cut_starts if run.first <= cut <= run.end})[:MAX_WARM_FRAMES]
-
-
 class AudioFlow(UeFlow):
     _render_extra = {'audio': True}
     rate_fraction = (0, 1)
@@ -60,8 +54,8 @@ class AudioFlow(UeFlow):
         job = self.job
         return sequence_prep.audio_params(self.params, job.output, job.prep_result, job.scripts)
 
-    def _warm_frames(self, prep) -> List[int]:
-        return warm_frames(self.params.audio, prep.camera_cut_starts)
+    def _warm_plan(self, prep) -> tuple:
+        return warm_ranges.plan(self.params.audio, prep.camera_cut_starts)
 
     def prep(self) -> queue_prep.PrepResult:
         run = self.params.audio
