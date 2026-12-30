@@ -9,6 +9,9 @@ address exactly once and its last start did not end without the memory proof.
 ``why_not(key)`` is '' then, else the reason for the worker page. Before the
 first map no card is offered.
 
+Graphics built into a processor are left out by Vulkan's device type, whatever
+their make: they share the computer's memory, and no render was tried on them.
+
 Every map is noted here, also the one made for a start, so a card whose start
 found no right entry is not offered until a new map is right. That map comes
 from ``refresh_due``: a minute after the last one while a ticked card is
@@ -42,6 +45,7 @@ logger = logging.getLogger(__name__)
 REFRESH_SECONDS = 60.0
 NO_MAP = "the worker has not yet asked Vulkan for its graphics cards"
 STUCK = "a graphics driver does not answer; restart the worker, and this computer if that does not help"
+BUILT_IN = "it is built into the processor, and Unreal work goes to graphics cards of their own only"
 UNPROVEN = ("the last Unreal start on this graphics card could not be shown to run on it; restart the worker to try "
             "it again")
 STOPPED = "it stopped answering (driver report: {fault}); restart the worker, and this computer if that does not help"
@@ -80,7 +84,10 @@ def why_not(key: str) -> str:
         return dead_reason or STUCK
     if newest is None:
         return NO_MAP
-    return vulkan_map.find(newest, key)[1] or unproven_reason
+    found, reason = vulkan_map.find(newest, key)
+    if found is not None and found.type == vulkan_map.BUILT_IN:
+        return BUILT_IN
+    return reason or unproven_reason
 
 
 def entry(key: str) -> Optional[vulkan_map.VulkanDevice]:

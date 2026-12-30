@@ -23,7 +23,8 @@ failed. Otherwise, exactly once per process:
    first known-folder check, and the profile housekeeping runs, for slot
    0's profile and for every other slot's profile that already exists
    (render per card FR-PC-SLOT-2; a slot's folders are created on its
-   first launch, FR-PC-SLOT-5).
+   first launch, FR-PC-SLOT-5). A slot's own file cache from before the
+   slots shared one (``zen-s<n>/fs``, #809) is removed.
 
 A failed recovery (or ``CacheUnavailableError``) calls
 ``runtime.disable_until_restart``. ``ready()`` is True only after a
@@ -103,6 +104,17 @@ def _step_1b(cache_dir: Path) -> None:
         other = Path(user_state.profile_dir(cache_dir, n))
         if _is_real_dir(other):  # a link is never followed (housekeeping checks below it)
             user_state.housekeeping(other)
+    _remove_own_file_caches(cache_dir, trash)
+
+
+def _remove_own_file_caches(cache_dir: Path, trash: Path) -> None:
+    """Free the space of file caches no slot uses any more (#809); the sweep has ended every Unreal before."""
+    for path in map(Path, zen_private.own_fs_dirs(cache_dir)):
+        if not _is_real_dir(path.parent) or not fs_safe.lexists(path):  # below a link nothing is ours
+            continue
+        moved = fs_safe.move_aside(path, trash)
+        if moved is None or not fs_safe.remove_tree(moved):  # what is left in trash/ goes at the next start
+            logger.warning("The unused Unreal file cache %s could not be removed completely.", path)
 
 
 def _is_real_dir(path: Path) -> bool:

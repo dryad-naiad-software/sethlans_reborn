@@ -177,8 +177,9 @@ class TestPrelaunchSlot:
         profile = cache / 'ueprofile-s2'
         assert result.ok and seen == {'known': profile, 'config': profile, 'port': (8670, 2)}
         assert user_state.missing_folders(profile) == ()
-        assert (cache / 'zen-s2' / 'data').is_dir() and (cache / 'zen-s2' / 'fs').is_dir()
-        assert not (cache / 'ueprofile').exists() and not (cache / 'zen').exists()
+        assert (cache / 'zen-s2' / 'data').is_dir() and (cache / 'zen' / 'fs').is_dir()  # the shared file cache (#809)
+        assert not (cache / 'ueprofile').exists()
+        assert not (cache / 'zen' / 'data').exists() and not (cache / 'zen-s2' / 'fs').exists()
 
 
 class TestKnownFolderCheckPerSlot:
