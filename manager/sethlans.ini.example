@@ -216,7 +216,8 @@ port = 8080
 
 # [ffmpeg]
 # Optional: path to your own FFmpeg program, version 8 or newer. When set,
-# only this one is used. Useful for custom builds, for example with a
+# only this one is used. Useful for example for a newer version. Sethlans
+# encodes with libx264, libx265, libvpx-vp9 and prores_ks, never with a
 # hardware encoder. When unset, the manager uses the first that works:
 # the FFmpeg that came with the Sethlans installer, one on the PATH
 # (version 8 or newer), one it downloads itself.

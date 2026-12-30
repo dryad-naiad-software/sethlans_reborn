@@ -333,7 +333,7 @@ The **Plugins** page of the web app is where editor add-ons are downloaded. The 
 - **Where.** Open a finished job on the project page; the result dialog holds the videos and the frames download.
 - **FFmpeg.** The Windows, macOS and Linux installers bring FFmpeg along, so an installed Sethlans needs no internet connection for it. The manager uses its own copy even when the computer has another FFmpeg. Only if that copy is missing or broken does it look further, as from source; installing Sethlans again restores the copy.
 - **FFmpeg from source and in Docker.** Nothing is brought along. The manager uses the FFmpeg on the `PATH` if it is version 8 or newer. Otherwise it downloads a pinned build when it starts, which needs internet, checks it by SHA-256 and keeps it in its data folder (a failed download is retried).
-- **Another FFmpeg.** To use your own, for example one with a hardware encoder, set `path` in the `[ffmpeg]` section of `sethlans.ini` to the full path of the program, and restart Sethlans. It must be version 8 or newer. Then only that one is used, and videos are unavailable when it does not work. The System status page shows which FFmpeg is in use.
+- **Another FFmpeg.** To use your own, for example a newer version, set `path` in the `[ffmpeg]` section of `sethlans.ini` to the full path of the program, and restart Sethlans. It must be version 8 or newer and include the encoders libx264, libx265, libvpx-vp9 and prores_ks. Then only that one is used, and videos are unavailable when it does not work. Admins see which FFmpeg is in use on the System Status page (`/admin/system-status`).
 
 ---
 
