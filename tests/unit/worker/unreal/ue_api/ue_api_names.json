@@ -30,7 +30,7 @@
    },
    "AutomationLibrary": {
     "source": "UAutomationBlueprintFunctionLibrary Source/Developer/FunctionalTesting/Public/AutomationBlueprintFunctionLibrary.h:73",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: AutomationLibrary",
     "used_by": [
      "scripts"
     ]
@@ -702,7 +702,7 @@
    },
    "AutomationLibrary.finish_loading_before_screenshot": {
     "source": "function on AutomationLibrary Source/Developer/FunctionalTesting/Public/AutomationBlueprintFunctionLibrary.h:79",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: builtin_function_or_method_with_closure",
     "used_by": [
      "scripts"
     ]
