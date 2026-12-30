@@ -32,6 +32,8 @@ import unreal
 # Grass: without the wait Unreal adds one patch per tick (LandscapeGrass.cpp:3129), so how much stands in a picture
 # depends on how long that Unreal has run: pieces of a shot would differ, and a memory test of single frames would
 # measure less grass than a long render has.
+# Streamed data: this wait loads every texture detail the view wants, without the limit of the texture pool, and keeps
+# what is loaded (StreamingManagerTexture.cpp:794-805). A render can need more graphics memory than without it.
 WAITS = ("flush_level_streaming", "flush_asset_compiler", "flush_shader_compiler", "flush_streaming_managers",
          "flush_grass_streaming")
 
