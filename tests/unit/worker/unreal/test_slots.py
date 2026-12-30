@@ -31,7 +31,7 @@ class TestSlotPaths:
     def test_paths_and_port(self, n, profile, zen, port):
         slot = slots.slot_for(CACHE, 8668, n)
         assert (slot.n, slot.cache_dir, slot.profile, slot.zen_port) == (n, CACHE, profile, port)
-        assert (slot.zen_data, slot.zen_fs) == (zen + r'\data', zen + r'\fs')
+        assert (slot.zen_data, slot.zen_fs) == (zen + r'\data', r'D:\uecache\zen\fs')
 
     def test_slot_0_is_todays_paths(self):
         slot = slots.slot_for(CACHE, 8668, 0)
@@ -45,11 +45,12 @@ class TestSlotPaths:
         names = [layout.work_base_name('a' * 64, 'b' * 64, n) for n in (0, 1)]
         assert names[0].endswith('-s0') and names[1].endswith('-s1') and names[0][:-1] == names[1][:-1]
 
-    def test_all_slots_are_distinct(self):
+    def test_all_slots_are_distinct_but_for_the_shared_file_cache(self):
+        """#809: every slot finds the shaders another one finished; nothing else is shared."""
         every = slots.all_slots(CACHE, 8668)
         assert [slot.n for slot in every] == list(range(16))
-        for field in ('profile', 'zen_data', 'zen_fs', 'zen_port'):
-            assert len({getattr(slot, field) for slot in every}) == 16
+        for field, count in (('profile', 16), ('zen_data', 16), ('zen_port', 16), ('zen_fs', 1)):
+            assert len({getattr(slot, field) for slot in every}) == count, field
 
     @pytest.mark.parametrize('n', [-1, 16, True, 1.0, '1'])
     def test_a_slot_outside_the_range_is_refused(self, n):
@@ -85,7 +86,7 @@ class TestZenFlagsAndLaunch:
 
     def test_slot_flags(self):
         assert zen_private.zen_flags(CACHE, 8669, 1) == (
-            r'-ZenDataPath=D:\uecache\zen-s1\data', r'-LocalDataCachePath=D:\uecache\zen-s1\fs',
+            r'-ZenDataPath=D:\uecache\zen-s1\data', r'-LocalDataCachePath=D:\uecache\zen\fs',
             '-SharedDataCachePath=None',
             '-ini:Engine:[Zen.AutoLaunch]:DesiredPort=8669,[Zen.AutoLaunch]:RemoteNetworkService=None')
 
@@ -99,7 +100,7 @@ class TestZenFlagsAndLaunch:
         assert (launch.profile, launch.cwd) == (today.profile, today.cwd)
 
     def test_slot_1_launch_names_its_profile_zen_folders_and_port(self):
-        """AC-4: all seven isolation variables, zen-s1\\data, zen-s1\\fs and zen_port + 1."""
+        """AC-4: all seven isolation variables, zen-s1\\data and zen_port + 1; the file cache is the shared one (#809)."""
         ctx = command.context_for_slot(EDITOR, slots.slot_for(CACHE, 8668, 1), graphics_adapter=1)
         launch = command.build_render(ctx, UPROJECT, MAP, QUEUE, LOG, MERGED)
         profile = r'D:\uecache\ueprofile-s1'
@@ -109,7 +110,7 @@ class TestZenFlagsAndLaunch:
             assert value == 'D:' if name == 'HOMEDRIVE' else ('ueprofile-s1' in value), name
         assert launch.env['TEMP'] == launch.env['TMP'] == profile + r'\Temp'
         assert r'-ZenDataPath=D:\uecache\zen-s1\data' in launch.args
-        assert r'-LocalDataCachePath=D:\uecache\zen-s1\fs' in launch.args
+        assert r'-LocalDataCachePath=D:\uecache\zen\fs' in launch.args
         assert '-ini:Engine:[Zen.AutoLaunch]:DesiredPort=8669,[Zen.AutoLaunch]:RemoteNetworkService=None' in launch.args
         assert not any(r'\zen\data' in arg or 'DesiredPort=8668' in arg for arg in launch.args)
 
