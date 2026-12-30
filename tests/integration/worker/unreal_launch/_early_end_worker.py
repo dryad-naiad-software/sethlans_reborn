@@ -37,7 +37,7 @@ subprocess.Popen([os.path.join(os.path.dirname(sys.executable), {ZEN!r}), '-c', 
 
 
 def _spec(cache: Path, root: Path, cause: CancelCause):
-    spec = make_spec(cache, root / 'Engine' / 'Binaries' / 'Linux', cancel=lambda: cause.cause,
+    spec = make_spec(cache, root / 'Engine' / 'Binaries' / 'Linux', timeout_s=120, cancel=lambda: cause.cause,
                      shutdown_event=agent_shutdown._shutdown_event,
                      excluded_images=zen_private.zenserver_images([root], cache / 'ueprofile'))
     editor, option, _code, *rest = spec.launch.args

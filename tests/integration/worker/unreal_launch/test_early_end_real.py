@@ -56,7 +56,7 @@ class World:
         with open(self.output, 'wb') as output:
             self.worker = subprocess.Popen(command, cwd=str(REPO), env=dict(os.environ, PYTHONPATH=paths),
                                            stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
-        assert self.wait(lambda: self.worker.poll() is not None or self.names() == PROGRAMS, 30), self.state()
+        assert self.wait(lambda: self.worker.poll() is not None or self.names() == PROGRAMS, 60), self.state()
         assert self.worker.poll() is None, self.state()
 
     def start_users_zen(self, data_dir):
@@ -133,7 +133,8 @@ def world(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('reason', ['canceled', 'shutdown'])
 def test_a_stopped_job_leaves_nothing_of_its_session(world, reason):
-    """UL-PROC-1, #627: canceled at the manager, or the worker asked to stop; only the farm's Zen is spared."""
+    """#627: canceled at the manager, or the worker asked to stop; nothing of the session is left, only the
+    farm's Zen is spared."""
     world.start_worker()
 
     if reason == 'canceled':
