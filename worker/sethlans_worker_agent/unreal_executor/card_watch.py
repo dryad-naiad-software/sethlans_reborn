@@ -67,7 +67,7 @@ def check_run(outcome, choice, runner, watch: Optional[CardWatch]) -> Optional[L
     """After one start: the ``LocalConflict`` to raise when it was on another card (alert and refusal done), or None."""
     conflict = adapter_log.check_run(outcome, choice, runner)
     if conflict is None and watch is not None and watch.memory.verdict() == card_proof.WRONG:
-        conflict = _mismatch(watch.memory.problem, choice, runner)
+        conflict = _mismatch(watch.memory.problem or watch.memory.early, choice, runner)
     return conflict
 
 
