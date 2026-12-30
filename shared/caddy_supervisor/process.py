@@ -20,6 +20,7 @@ from pathlib import Path
 
 from shared import win_job
 from shared.caddy_supervisor import win_console
+from shared.outside_env import outside_env
 
 logger = logging.getLogger(__name__)
 
@@ -110,8 +111,9 @@ def spawn(
     dies abnormally (issue #108).
 
     :param env: optional environment mapping passed to the child. When
-        ``None`` the child inherits the parent environment. When a dict
-        is supplied, it is merged **on top of** the parent environment
+        ``None`` the child gets the parent environment, without what our
+        bundle put there (``shared.outside_env``, #831). When a dict
+        is supplied, it is merged **on top of** that environment
         so Caddy still sees ``PATH`` / ``HOME`` / etc. while picking up
         the Sethlans-specific ``{$VAR}`` placeholder substitutions the
         Docker Caddyfile depends on.
@@ -125,11 +127,8 @@ def spawn(
     kwargs: dict = {
         "stdin": subprocess.DEVNULL,
         "close_fds": True,
+        "env": {**outside_env(), **(env or {})},
     }
-    if env is not None:
-        merged = dict(os.environ)
-        merged.update(env)
-        kwargs["env"] = merged
     logger.info("Spawning Caddy: %s", " ".join(argv))
     if platform.system() == "Windows":
         # The launcher is a windowed (no-console) app: there Caddy gets

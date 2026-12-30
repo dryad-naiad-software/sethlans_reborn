@@ -55,7 +55,7 @@ from PySide6.QtWidgets import QApplication, QSystemTrayIcon
 
 from shared.loopback_port import internal_port
 from shared.settings_file import get_settings_dir, settings_path
-from shared import launcher_watch
+from shared import launcher_watch, outside_env
 from shared.tray import app_phase, clipboard, mac_accessory, notifications, worker_state
 from shared.tray import launcher_state as ls
 from shared.tray.menu_section import Section
@@ -176,6 +176,7 @@ def main() -> None:
 
     mac_accessory.before_qapplication()
     app = QApplication(sys.argv)
+    outside_env.clean_this_process()  # #831: Qt has read its paths; the browser must not get them
     mac_accessory.after_qapplication(app.platformName())  # before any icon, menu or dialog (#368)
     # Brand Qt so taskbar/Alt+Tab read "Sethlans" (issue #106).
     app.setApplicationName("Sethlans")

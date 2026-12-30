@@ -89,6 +89,7 @@ hiddenimports = [
     # The setup mode's manager / worker test (has_manager, has_worker).
     'shared.topology',
     'shared.frozen_paths',
+    'shared.outside_env',
     # The version in the About item (reads the bundled VERSION file).
     'shared.version',
     # The tray's manager poll port and worker page port.

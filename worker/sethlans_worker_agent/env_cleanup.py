@@ -25,6 +25,8 @@ import platform
 import re
 import sys
 
+from shared.outside_env import LIBRARY_PATH_VARS, drop_entries
+
 logger = logging.getLogger(__name__)
 
 # Keys whose presence anywhere in the variable name marks a
@@ -45,13 +47,6 @@ _KEYS_TO_REMOVE = frozenset({
 # or API tokens via the subprocess environment.
 _SETHLANS_PREFIX = 'SETHLANS_'
 
-# Library path variables that need PyInstaller entries stripped (not
-# removed entirely — system entries are preserved).
-_LIB_PATH_VARS_BY_PLATFORM = {
-    'Linux': ('LD_LIBRARY_PATH',),
-    'Darwin': ('DYLD_LIBRARY_PATH', 'DYLD_FALLBACK_LIBRARY_PATH'),
-}
-
 
 def _is_frozen() -> bool:
     """Return True when running inside a PyInstaller bundle."""
@@ -66,15 +61,12 @@ def _should_remove_key(key: str) -> bool:
 
 def _strip_internal_paths(path_string: str) -> str:
     """Remove entries containing ``_internal`` from a PATH-style string."""
-    sep = os.pathsep
-    entries = path_string.split(sep)
-    cleaned = [e for e in entries if '_internal' not in e]
-    return sep.join(cleaned)
+    return drop_entries(path_string, lambda entry: '_internal' in entry, os.pathsep)
 
 
 def _strip_lib_path_vars(env: dict) -> None:
     """Strip ``_internal`` entries from platform library path variables."""
-    lib_vars = _LIB_PATH_VARS_BY_PLATFORM.get(platform.system(), ())
+    lib_vars = LIBRARY_PATH_VARS.get(platform.system(), ())
     for var in lib_vars:
         if var in env:
             original = env[var]
