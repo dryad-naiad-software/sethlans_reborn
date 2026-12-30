@@ -110,13 +110,18 @@ def _exposes(node, name):
 
 
 def _add_overrides_node(dup):
-    """A Global Game Overrides node on Globals, next to the Outputs node. It overrides nothing yet, and Unreal uses the
-    same class defaults for a graph without one, so only what the farm sets on it changes. The chain is read again:
-    one that came apart would lose the output folder and the frame range too."""
+    """A Global Game Overrides node on Globals, next to the Outputs node. The chain is read again: one that came apart
+    would lose the output folder and the frame range too. The node overrides no other value, and Unreal uses the class
+    defaults of its values for a graph without one, but for the game mode: any such node brings Movie Render Queue's own,
+    a graph without one keeps the map's (MovieGraphGlobalGameOverrides.cpp:267-273). "None" here keeps the map's too."""
     before = list(dup.get_nodes_for_branch(unreal.MovieGraphNode, "Globals", False))
     node = dup.insert_before(dup.get_output_node(), unreal.MovieGraphGlobalGameOverridesNode, "Globals")
     if node is None or list(dup.get_nodes_for_branch(unreal.MovieGraphNode, "Globals", False)) != [node] + before:
         raise CopiesError("Could not add a Global Game Overrides node to the farm's copy of the preset.")
+    node.set_editor_property("override_soft_game_mode_override", True)
+    node.set_editor_property("soft_game_mode_override", None)
+    if not node.get_editor_property("override_soft_game_mode_override") or node.get_editor_property("soft_game_mode_override"):
+        raise CopiesError("Unreal did not keep the map's game mode on the farm's copy of the preset.")
     return node
 
 

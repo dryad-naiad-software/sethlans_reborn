@@ -83,7 +83,8 @@ def test_the_added_node_leaves_the_rest_of_globals_as_it_was(tmp_path, monkeypat
     assert output.props['output_directory'].path == 'D:\\c\\j\\42-x\\output'
     assert output.props['custom_playback_range_start'].value == 1000 and world['saved'][0] is dup
     assert {name for name, value in added.props.items() if name.startswith('override_') and value} == {
-        'override_' + name for name in NAMES}
+        'override_soft_game_mode_override', *('override_' + name for name in NAMES)}
+    assert added.props['soft_game_mode_override'] is None  # the map keeps its own game mode, as without the node
 
 
 def failed(tmp_path, monkeypatch, *nodes):
@@ -127,3 +128,11 @@ def test_a_value_unreal_does_not_keep_ends_the_prep(tmp_path, monkeypatch, lost)
     monkeypatch.setattr(Node, 'set_editor_property', lambda self, name, value: keep(self, name, value and name != lost))
     said = f"Unreal did not keep {lost.removeprefix('override_')} on the farm's copy of the preset."
     assert failed(tmp_path, monkeypatch, Node()) == said
+
+
+@pytest.mark.parametrize('lost', ['soft_game_mode_override', 'override_soft_game_mode_override'])
+def test_an_added_node_that_would_change_the_game_mode_ends_the_prep(tmp_path, monkeypatch, lost):
+    """#808: Movie Render Queue's game mode in place of the map's can change the picture."""
+    keep = Node.set_editor_property
+    monkeypatch.setattr(Node, 'set_editor_property', lambda self, name, value: name == lost or keep(self, name, value))
+    assert failed(tmp_path, monkeypatch) == "Unreal did not keep the map's game mode on the farm's copy of the preset."

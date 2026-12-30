@@ -1303,6 +1303,14 @@
      "stubs"
     ]
    },
+   "override_soft_game_mode_override": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:70",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
    "override_spatial_sample_count": {
     "source": "property on MovieGraphDeferredPanoramicNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/Graph/Nodes/MovieGraphDeferredPanoramicPassNode.h:77; property on MovieGraphDeferredRenderPassNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/Graph/Nodes/MovieGraphDeferredPassNode.h:106; property on MovieGraphPathTracerRenderPassNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/Graph/Nodes/MovieGraphPathTracerPassNode.h:88",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphDeferredRenderPassNode",
@@ -1374,6 +1382,14 @@
     "source": "property on MoviePipelineCameraSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineCameraSetting.h:56; property on MovieGraphCameraSettingNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphCameraNode.h:69",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphCameraSettingNode, MoviePipelineCameraSetting",
     "used_by": [
+     "stubs"
+    ]
+   },
+   "soft_game_mode_override": {
+    "source": "property on MoviePipelineGameOverrideSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineGameOverrideSetting.h:82; property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:119",
+    "unreal": "",
+    "used_by": [
+     "scripts",
      "stubs"
     ]
    },
