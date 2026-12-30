@@ -58,7 +58,10 @@ class MovieGraphGlobalGameOverridesNode(_Strict, MovieGraphNode):
                 'override_scalability_quality_level': False, 'scalability_quality_level': types.SimpleNamespace(value=4),
                 'override_disable_texture_streaming': False, 'disable_texture_streaming': False,
                 'override_flush_asset_compiler': False, 'flush_asset_compiler': False,
-                'override_flush_shader_compiler': False, 'flush_shader_compiler': False}
+                'override_flush_shader_compiler': False, 'flush_shader_compiler': False,
+                'override_flush_level_streaming': False, 'flush_level_streaming': False,
+                'override_flush_streaming_managers': False, 'flush_streaming_managers': False,
+                'override_flush_grass_streaming': False, 'flush_grass_streaming': False}
 
 
 class MovieGraphFileOutputNode(MovieGraphNode):
