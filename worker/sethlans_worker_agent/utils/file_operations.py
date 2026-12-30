@@ -23,6 +23,7 @@ import zipfile
 from tqdm import tqdm
 
 from shared.http_redirects import open_download
+from shared.outside_env import outside_env
 
 logger = logging.getLogger(__name__)
 
@@ -167,7 +168,7 @@ def handle_dmg_extraction_on_mac(dmg_path, extract_to):
     hdiutil_command = ["hdiutil", "attach", dmg_path, "-mountpoint", mount_point, "-nobrowse"]
 
     try:
-        process = subprocess.run(hdiutil_command, check=True, capture_output=True, text=True)
+        process = subprocess.run(hdiutil_command, check=True, capture_output=True, text=True, env=outside_env())
         logger.debug(f"hdiutil attach stdout:\n{process.stdout}")
 
         app_dir = next((d for d in os.listdir(mount_point) if d.endswith(".app")), None)
@@ -201,7 +202,7 @@ def handle_dmg_extraction_on_mac(dmg_path, extract_to):
     finally:
         if os.path.exists(mount_point):
             logger.info(f"Unmounting {mount_point}...")
-            subprocess.run(["hdiutil", "detach", mount_point, "-quiet"], check=False)
+            subprocess.run(["hdiutil", "detach", mount_point, "-quiet"], check=False, env=outside_env())
 
 
 def _win_long_path(path_str):

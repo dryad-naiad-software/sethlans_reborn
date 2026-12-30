@@ -26,7 +26,7 @@ class WorkerBenchmarkItemSerializer(serializers.Serializer):
     status = serializers.ChoiceField(
         choices=BenchmarkStatus.choices, allow_null=True,
         help_text="Null when the device has no current row (not run yet).")
-    seconds = serializers.FloatField(allow_null=True, help_text="Frame time in the 4096-sample unit.")
+    seconds = serializers.FloatField(allow_null=True, help_text="Frame time in seconds, a CPU's scaled to a card's samples.")
     relative = serializers.FloatField(
         allow_null=True,
         help_text="seconds / the fastest current seconds of the same class (GPU or CPU) over online "

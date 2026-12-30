@@ -56,6 +56,18 @@ def test_main_starts_the_poller_and_state_timer_in_every_mode(main_deps, setting
     main_deps["shutdown"].assert_called_once()
 
 
+def test_the_browser_environment_is_made_once_qt_has_read_its_paths(main_deps, mocker):
+    """#831: the bundle's Qt and library paths leave the tray's environment after the application is
+    made (Qt needs them then) and before a menu can open a browser or a poller thread runs."""
+    order = mocker.Mock()
+    order.attach_mock(main_deps["qapp"], "application")
+    order.attach_mock(mocker.patch.object(app.outside_env, "clean_this_process"), "clean")
+    order.attach_mock(main_deps["poller"], "poller")
+    app.main()
+    assert [c[0] for c in order.mock_calls if c[0] in ("application", "clean", "poller")] == [
+        "application", "clean", "poller"]
+
+
 def test_the_mac_steps_go_around_the_application_before_anything_is_shown(main_deps, mac_steps, mocker):
     """#368: Qt reads its variable while it creates the application, and the policy must be in
     force before the first icon and menu, or the tray shows a Dock icon."""

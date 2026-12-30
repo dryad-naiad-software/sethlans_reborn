@@ -6,6 +6,8 @@ The ``nvidia-smi`` backend of the GPU memory reader (moved from the Unreal
 ``vram`` tests; new column order with ``pci.bus_id``; System32 only on
 Windows; attribution from ``-q -d PIDS`` by card key off Windows).
 """
+import os
+
 import pytest
 
 from sethlans_worker_agent.gpu_memory import nvidia_smi
@@ -200,7 +202,7 @@ class TestExecutable:
         big = ONE_GPU + 'x' * nvidia_smi.MAX_STDOUT_CHARS
         run = mocker.patch.object(helper_process, 'run', return_value=answer(ONE_GPU))
         nvidia_smi.run_nvidia_smi(nvidia_smi.QUERY_GPU)
-        assert run.call_args.kwargs == {'max_output': nvidia_smi.MAX_STDOUT_CHARS}
+        assert run.call_args.kwargs == {'max_output': nvidia_smi.MAX_STDOUT_CHARS, 'env': dict(os.environ)}
         source, _run = backend({QUERY_GPU_FLAG: big})
         assert source.sample(frozenset()) is None  # never a truncated parse
         exact = ONE_GPU.ljust(nvidia_smi.MAX_STDOUT_CHARS)

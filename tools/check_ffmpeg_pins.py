@@ -55,8 +55,8 @@ SHA256_RE = re.compile(r"^[0-9a-fA-F]{64}$")
 
 MAX_BYTES = 512 * 1024 * 1024      # refuse anything larger than 512 MiB
 # Time budget: the deadline is checked between chunks, so one URL can take
-# up to DOWNLOAD_DEADLINE_S + SOCKET_TIMEOUT_S (270 s).  Four distinct URLs
-# is 18 min worst case, inside the workflow's 20-minute job timeout, so a
+# up to DOWNLOAD_DEADLINE_S + SOCKET_TIMEOUT_S (270 s).  Five distinct URLs
+# is 22.5 min worst case, inside the workflow's 25-minute job timeout, so a
 # slow run still ends with ERROR lines and a summary instead of a cancel.
 SOCKET_TIMEOUT_S = 30              # per blocking socket operation
 DOWNLOAD_DEADLINE_S = 240          # whole-download wall clock per URL

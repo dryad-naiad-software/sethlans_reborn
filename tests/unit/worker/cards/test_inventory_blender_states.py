@@ -68,7 +68,8 @@ class TestPcBlenderStates:
     def test_each_state_keeps_its_own_note(self, platform_name, blender_cards, expected_note):
         inv = inventory.build(two_xt_os_cards(), blender_cards, '4.5.3', platform_name=platform_name)
 
-        assert [card.note for card in inv.cards] == [expected_note] * 2
+        # On Linux a sentence about this computer may follow for an AMD card (#827, test_hip_needs.py).
+        assert [card.note.split(';')[0] for card in inv.cards] == [expected_note.split(';')[0]] * 2
 
     def test_failed_check_is_not_an_empty_list(self):
         assert BLENDER_CHECK_FAILED != []

@@ -7,8 +7,8 @@ The worker's benchmark report: ``POST /api/heartbeat/benchmark/`` (BM-9, BM-12, 
 A worker token only (``IsWorker``), JSON only.  A list-level action, so it
 never meets the ``{uuid}`` detail routes.  The shape is checked here; the
 device, identity, backend and epoch against the caller's own locked Worker
-row in ``services/benchmarks.store_report``.  Seconds are already in the
-4096-sample unit: nothing is scaled.
+row in ``services/benchmarks.store_report``.  The worker has already
+scaled a CPU's seconds to a card's samples: nothing is scaled here.
 """
 
 import logging
@@ -50,7 +50,7 @@ class BenchmarkReportSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=BenchmarkStatus.choices)
     seconds = serializers.FloatField(
         required=False, allow_null=True, min_value=MIN_SECONDS, max_value=MAX_SECONDS,
-        help_text="Frame time in the 4096-sample unit; null when failed.",
+        help_text="Frame time in seconds, a CPU's scaled to a card's samples; null when failed.",
     )
     threads = serializers.IntegerField(required=False, allow_null=True, min_value=1, max_value=1024)
     blender_version = serializers.RegexField(_VERSION, max_length=16)

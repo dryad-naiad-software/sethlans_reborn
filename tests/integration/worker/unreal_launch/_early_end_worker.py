@@ -28,11 +28,14 @@ from tests.integration.worker.unreal_launch._linux_engine import EDITOR_CODE, ID
 from tests.integration.worker.unreal_launch.test_linux_editor_real import make_spec
 
 ZEN = 'zenserver'
-# The editor of the other tests, which first starts its cache server in a session of its own. argv[4]: the data folder.
+# Unreal runs the farm's cache server from a copy it puts into the farm's profile, below the farm's cache folder.
+INSTALLED_ZEN = f'ueprofile/home/.config/Epic/UnrealEngine/Common/Zen/Install/{ZEN}'
+# The editor of the other tests, which first starts its cache server as Unreal does: as a child that stays in its
+# session. argv[4]: the cache server's data folder, argv[5]: its program.
 EDITOR_WITH_ZEN = f'''
 import os, subprocess, sys
-subprocess.Popen([os.path.join(os.path.dirname(sys.executable), {ZEN!r}), '-c', {IDLE!r}, '--data-dir', sys.argv[4]],
-                 start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+subprocess.Popen([sys.argv[5], '-c', {IDLE!r}, '--data-dir', sys.argv[4]],
+                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
 {EDITOR_CODE}'''
 
 
@@ -41,7 +44,7 @@ def _spec(cache: Path, root: Path, cause: CancelCause):
                      shutdown_event=agent_shutdown._shutdown_event,
                      excluded_images=zen_private.zenserver_images([root], cache / 'ueprofile'))
     editor, option, _code, *rest = spec.launch.args
-    args = (editor, option, EDITOR_WITH_ZEN, *rest, zen_private.zen_data_dir(str(cache)))
+    args = (editor, option, EDITOR_WITH_ZEN, *rest, zen_private.zen_data_dir(str(cache)), str(cache / INSTALLED_ZEN))
     return dataclasses.replace(spec, launch=dataclasses.replace(spec.launch, args=args))
 
 

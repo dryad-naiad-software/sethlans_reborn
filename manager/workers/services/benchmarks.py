@@ -4,8 +4,8 @@
 """
 Benchmark rows on the manager: the heartbeat answer and the report (BM-9, BM-13, BM-14).
 
-Seconds arrive already in the 4096-sample unit (the worker scales its CPU
-time), so nothing here scales.
+The worker has already scaled a CPU's seconds to the samples a card renders,
+so nothing here scales.
 """
 
 from django.db import transaction

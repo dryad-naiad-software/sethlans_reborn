@@ -22,6 +22,7 @@ from typing import Optional, Tuple
 
 from sethlans_worker_agent.cards.identity import clean_name
 from sethlans_worker_agent.cards.os_probe import OsCard
+from shared.outside_env import outside_env
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,8 @@ def _run() -> Optional[bytes]:
     with tempfile.TemporaryFile() as output:
         try:
             completed = subprocess.run(list(COMMAND), stdout=output, stderr=subprocess.DEVNULL,
-                                       stdin=subprocess.DEVNULL, shell=False, timeout=TIMEOUT_SECONDS, check=False)
+                                       stdin=subprocess.DEVNULL, shell=False, timeout=TIMEOUT_SECONDS, check=False,
+                                       env=outside_env())
         except (OSError, subprocess.SubprocessError) as exc:
             logger.debug("system_profiler could not run: %s", exc)
             return None

@@ -8,12 +8,28 @@ location", FR-UE-27 "Pilot CSV captures"; Dom R3-10).
 The capture lives in the farm profile's
 ``P\\Profile\\AppData\\Local\\UnrealEngine\\5.8\\Saved\\Profiling\\CSV\\``.
 
+**A short render leaves the file empty or cut (#826).** A pilot's capture
+(``-csvCaptureFrames=5000000``) never ends: Unreal quits first. While it
+renders, a row is written only once 128 later frames exist
+(``csv.FramesToBuffer``, ``CsvProfiler.cpp:209``), and it then waits in a
+128 KB buffer (``csv.WriteBufferSize``, ``:201``). At exit Unreal stops the
+writing thread and drops what is left (``~FCsvProfiler``, ``:3835``). So a
+render of fewer than about 130 frames gives a file of 0 bytes, a longer one
+a file without its last 128 frames or more. No figure is then ``None``, never
+0, and the pilot's peak is the card's own.
+
+The farm does not end the capture itself. ``csvprofile stop`` needs the frame
+after the one it is asked in (``TryEndCaptureInternal``, ``:4223``). The last
+moment the farm can ask is the end of the last queue job, and Movie Render
+Queue asks Unreal to quit in that same frame
+(``MovieRenderPipelineCommandLine.cpp:82``). Asked earlier it would leave out
+frames. The two settings above are read when the capture starts (``:3950``,
+``:3986``), before the engine reads a console variable the farm could send.
+
 **Location.** 5.8.4 logs the file
 name only when a capture ends normally: ``CsvProfiler.cpp:4533``
-``"Capture Ended. Writing CSV to file : %ls"``. A capture that runs until
-UE exits (``-csvCaptureFrames=5000000``) is written during shutdown after
-the log closed, so that line is absent from a pilot's render log (S6's
-render logs never contain it). The file is therefore found by, in order:
+``"Capture Ended. Writing CSV to file : %ls"``, so that line is absent from a
+pilot's render log. The file is therefore found by, in order:
 
 1. the ``Writing CSV to file`` line when present (its path must lie in the
    farm CSV directory);
@@ -26,9 +42,12 @@ render logs never contain it). The file is therefore found by, in order:
 The chosen file must be a regular file (no reparse point), at most 256 MB,
 inside that directory; it is moved into ``j/<...>/logs/``. Any failure
 gives ``csv_local_used_peak_mb = None`` (the pilot still succeeds on the
-card term). ``GPUMem/LocalUsedMB`` and ``TextureStreaming/StreamingPool`` (the
+card term). ``GPUMem/LocalUsedMB`` exists on Windows only (``RHIStats.cpp:92``,
+inside ``PLATFORM_MICROSOFT``), so on Linux it is always ``None``. ``TextureStreaming/StreamingPool`` (the
 texture streaming budget in MB, 0 on every row when streaming is off:
-``StreamingManagerTexture.cpp``) are parsed one physical line at a time; an
+``StreamingManagerTexture.cpp``) is for the summary only; whether streaming was
+on comes from the render log (``texture_streaming.seen``). Both are parsed one
+physical line at a time; an
 over-limit row (UE 5.8's huge first ``EVENTS`` row, #232) or a truncated
 last row is skipped; only finite values in ``[0, MAX_PEAK_MB]`` count. The folder
 chain from ``P`` down is ``lstat``-checked (no link, all directories) before
@@ -52,7 +71,7 @@ logger = logging.getLogger(__name__)
 
 MAX_CSV_BYTES = 256 * 1024 * 1024
 MAX_LINE_CHARS = 16 * 1024 * 1024  # a longer line is skipped without parsing
-COLUMN = 'GPUMem/LocalUsedMB'
+COLUMN = 'GPUMem/LocalUsedMB'  # Windows only
 POOL_COLUMN = 'TextureStreaming/StreamingPool'
 WRITING_LINE = re.compile(r'LogCsvProfiler: (?:\w+: )?Capture Ended\. Writing CSV to file : (.{1,1024})$')
 

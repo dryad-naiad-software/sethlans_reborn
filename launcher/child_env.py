@@ -14,6 +14,9 @@ The environment the launcher gives its children (FR-LN-7, FR-SF-1).
   would make every first start fail with exit 11), plus the tray's
   ``SETHLANS_TRAY_IPC_SECRET``, which only the tray gets, through
   ``extra``;
+* it takes out what the launcher's own bundle put there (``shared.outside_env``,
+  #831), so the browser starts with the system's libraries; our packed
+  children set their own when they start;
 * it exports the absolute ``SETHLANS_SETTINGS_FILE`` and
   ``SETHLANS_SETTINGS_DIR``, so every child resolves the same
   ``sethlans.ini`` and settings folder as the launcher. Before it exports, it
@@ -41,7 +44,7 @@ from __future__ import annotations
 import os
 from typing import Mapping, MutableMapping, Optional
 
-from shared import proxy_trust, settings_file, start_failure
+from shared import outside_env, proxy_trust, settings_file, start_failure
 from shared.launcher_names import LAUNCHER_PID_ENV
 
 SETUP_PREFIX = "SETHLANS_SETUP_"
@@ -85,6 +88,7 @@ def prepare_launcher_environment() -> dict:
     global _launched_with_custom
     _launched_with_custom = any(os.environ.get(name) for name in _LOCATION_NAMES)
     removed = scrub(os.environ)
+    outside_env.clean_this_process()
     os.environ.update(settings_location())
     return removed
 

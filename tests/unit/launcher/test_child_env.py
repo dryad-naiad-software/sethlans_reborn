@@ -10,6 +10,7 @@ from pathlib import Path
 
 from launcher import child_env
 from shared import start_failure
+from tests.unit._packed_program import packed_linux  # noqa: F401 - fixture
 
 SECRETS = {
     "SETHLANS_SETUP_ADMIN_PASSWORD": "pw",
@@ -79,6 +80,13 @@ def test_caddy_inherits_the_scrubbed_environment(monkeypatch, mocker, settings_d
     env = popen.call_args.kwargs["env"]
     assert not _secret_names(env)
     assert env["SETHLANS_MANAGER_CADDY_PUBLIC_TLS_PORT"] == "8080"
+
+
+def test_the_launcher_takes_its_bundle_out_of_its_environment(packed_linux, settings_dir):  # noqa: F811
+    """#831: ``webbrowser`` hands the launcher's own environment to the browser."""
+    child_env.prepare_launcher_environment()
+
+    assert os.environ["LD_LIBRARY_PATH"] == packed_linux.user
 
 
 def test_the_proxy_secret_reaches_the_manager_and_caddy_but_no_other_child(monkeypatch, mocker, tmp_path, settings_dir):

@@ -22,8 +22,14 @@ BLEND_SHA256 = '4f0a12eee016342507a672b66c3c0d317925ecef493d42250191c16864878ea9
 
 # BM-6: a card renders GPU_SAMPLES; the CPU renders CPU_SAMPLES and its second-frame time is multiplied by
 # CPU_SAMPLE_SCALE before it is reported, so every figure is the time of GPU_SAMPLES samples.
-GPU_SAMPLES = 4096
-CPU_SAMPLES = 512
+#
+# A large picture with few samples, not a small one with many (#843): Cycles puts many samples into one step
+# when a picture is quick, and splits it into 4x4 pixel tiles when the step holds more than the card can work
+# on at once. That took a 20 GB AMD card 19.9 s at 480x270 with 4096 samples and 9.6 s for the same work here.
+# Its limit was about 3,058 samples a step; on AMD cards it falls with the number of compute units.
+RESOLUTION = (960, 540)
+GPU_SAMPLES = 1024
+CPU_SAMPLES = 128
 CPU_SAMPLE_SCALE = GPU_SAMPLES // CPU_SAMPLES
 
 BENCHMARK_TIMEOUT_SECONDS = 600  # the backstop of BM-8

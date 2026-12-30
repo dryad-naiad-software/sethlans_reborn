@@ -37,7 +37,8 @@ class Migration(migrations.Migration):
                     help_text="The worker's compute settings signature at the run.", max_length=64)),
                 ('backend', models.CharField(help_text="CPU, or the card's Cycles backend. Recorded only.", max_length=16)),
                 ('status', models.CharField(choices=[('done', 'Done'), ('failed', 'Failed')], max_length=8)),
-                ('seconds', models.FloatField(blank=True, help_text='Frame time in the 4096-sample unit.', null=True)),
+                ('seconds', models.FloatField(
+                    blank=True, help_text="Frame time in seconds, a CPU's scaled to a card's samples.", null=True)),
                 ('threads', models.PositiveSmallIntegerField(
                     blank=True, help_text='CPU threads of the run (cpu only).', null=True)),
                 ('blender_version', models.CharField(max_length=16)),

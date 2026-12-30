@@ -7,10 +7,12 @@ Pinned FFmpeg version, download URLs, and SHA-256 digests.
 These constants are the single source of truth for which FFmpeg build
 the manager bundles.  Updating means changing **all** of:
 
-    FFMPEG_VERSION            (the major.minor pin)
+    FFMPEG_VERSION            (the major.minor pin, the same series on
+                               every platform; names the install folder)
     FFMPEG_URLS[platform_id]  (the exact upstream URL; the BtbN ones
                                are built from BTBN_RELEASE_TAG and
-                               BTBN_ASSETS)
+                               BTBN_ASSETS, the macOS ones from
+                               MACOS_BUILDS)
     FFMPEG_SHA256[platform_id] (the SHA-256 of that URL's payload)
 
 There is no per-job version selection.  There is no runtime fallback
@@ -20,7 +22,8 @@ re-pinning is a release-process action, not a runtime decision.
 Sources (carried forward from spec FR §40-44):
     - BtbN/FFmpeg-Builds (Windows, Linux x86_64, Linux ARM64), pinned
       to one dated month-end ``autobuild-*`` release (see below)
-    - evermeet.cx (macOS x86_64 and ARM64 — same universal-2 build)
+    - ffmpeg.martin-riedl.de (macOS), one native build per kind of
+      Mac: arm64 for Apple Silicon, x86_64 for Intel (#836)
 
 Why a dated month-end BtbN release, not ``latest``
 --------------------------------------------------
@@ -47,6 +50,24 @@ Re-pinning the BtbN builds
 4. Run ``tools/check_ffmpeg_pins.py``, which downloads every pinned
    URL and checks its digest.
 
+Re-pinning the macOS builds
+---------------------------
+1. Pick a release of the ``FFMPEG_VERSION`` series from the history
+   pages, one per architecture:
+   https://ffmpeg.martin-riedl.de/info/history/macos/arm64/release
+   https://ffmpeg.martin-riedl.de/info/history/macos/amd64/release
+   Never a ``/redirect/latest/`` URL.
+2. Set both ``MACOS_BUILDS`` entries, compute both digests from the
+   downloaded files and compare them with the ``ffmpeg.zip.sha256``
+   beside each.
+3. Run ``tools/check_ffmpeg_pins.py``. The ``ffmpeg-pins`` workflow
+   then checks on a Mac of each kind that the build is native and
+   encodes every video preset.
+
+The provider has announced that it makes no Intel release builds from
+January 2027 on; older releases were still there on 2026-12-30. A newer
+``macos-x64`` pin may then need another source.
+
 The bundled build is the **GPL** FFmpeg with libx264 / libx265 /
 libvpx / prores_ks.  License-compatible with our GPL-2.0-or-later
 project.
@@ -58,8 +79,9 @@ import platform
 from typing import Optional
 
 
-# Pinned FFmpeg version.  Bumping this constant means bumping the
-# checksum constants below in lock-step.
+# Pinned FFmpeg series.  Bumping this constant means bumping the
+# checksum constants below in lock-step.  The patch release may differ
+# per platform (it is in each URL below).
 FFMPEG_VERSION = "8.1"
 
 
@@ -75,10 +97,12 @@ PLACEHOLDER_SENTINEL = "PLACEHOLDER_FILL_AT_RELEASE"
 # kept about two years).  Never ``latest``: it is rebuilt daily.  We
 # pin the n8.1 GPL static builds.
 #
-# evermeet.cx is single-maintainer; the documented fallback is to
-# mirror to a project-owned GitHub release.  Mirror migration is a
-# release-process action, never a runtime fallback.  The evermeet.cx
-# pin (taken 2026-04-30) was re-checked on 2026-11-23 and still matched.
+# macOS: ffmpeg.martin-riedl.de keeps every release under its own
+# ``<build time>_<version>`` folder.  Each file holds one architecture,
+# so the two kinds of Mac have different files (#836).  The site is
+# single-maintainer; the documented fallback is to mirror to a
+# project-owned GitHub release.  Mirror migration is a release-process
+# action, never a runtime fallback.
 
 BTBN_RELEASE_TAG = "autobuild-2026-10-31-12-59"
 
@@ -93,10 +117,22 @@ BTBN_ASSETS: dict[str, str] = {
     "linux-arm64": "ffmpeg-n8.1.3-27-g8dca1586f4-linuxarm64-gpl-8.1.tar.xz",
 }
 
+MACOS_DOWNLOAD_BASE = "https://ffmpeg.martin-riedl.de/download/macos/"
+
+MACOS_BUILDS: dict[str, str] = {
+    "macos-arm64": "arm64/1783011502_8.1.2",
+    "macos-x64": "amd64/1783018342_8.1.2",
+}
+
+# The Apple Developer team that signs both builds (Martin Riedl).  The
+# published checksums come from the same server as the files, so the
+# signature is the only independent sign of their origin.  Checked on a
+# Mac by ``tools/ci/check_mac_ffmpeg.py``, not by the manager.
+MACOS_SIGNER_TEAM_ID = "KU3N25YGLU"
+
 FFMPEG_URLS: dict[str, str] = {
     **{pid: BTBN_DOWNLOAD_BASE + asset for pid, asset in BTBN_ASSETS.items()},
-    "macos-arm64": "https://evermeet.cx/ffmpeg/ffmpeg-8.1.zip",
-    "macos-x64": "https://evermeet.cx/ffmpeg/ffmpeg-8.1.zip",
+    **{pid: f"{MACOS_DOWNLOAD_BASE}{build}/ffmpeg.zip" for pid, build in MACOS_BUILDS.items()},
 }
 
 
@@ -109,8 +145,8 @@ FFMPEG_URLS: dict[str, str] = {
 # release's own ``checksums.sha256``:
 #   https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/checksums.sha256
 #
-# evermeet.cx digest: computed 2026-04-30 by downloading the URL and
-# running sha256sum; re-checked 2026-11-23.
+# macOS digests: computed 2026-12-30 from the downloaded files; both
+# equal the ``ffmpeg.zip.sha256`` the site publishes beside each file.
 #
 # A mismatch at runtime is a hard failure (error="checksum_mismatch").
 # An empty string / None / PLACEHOLDER_SENTINEL value is a hard failure
@@ -126,11 +162,12 @@ FFMPEG_SHA256: dict[str, str] = {
     # BTBN_DOWNLOAD_BASE + ffmpeg-n8.1.3-27-g8dca1586f4-linuxarm64-gpl-8.1.tar.xz
     "linux-arm64":
         "a08c0ee6e1c4e02139344b303002dcc7c37cf125d639f1fbd15dabee40fcb525",
-    # https://evermeet.cx/ffmpeg/ffmpeg-8.1.zip — universal-2 (x86_64 + arm64)
+    # MACOS_DOWNLOAD_BASE + arm64/1783011502_8.1.2/ffmpeg.zip (arm64 only)
     "macos-arm64":
-        "d67db25908eff64b7d0eaa73784f0c55728d9e036a96931095fcf8e8968eefab",
+        "ef1aa60006c7b77ce170c1608c08d8e4ba1c30c5746f2ac986ded932d0ac2c3c",
+    # MACOS_DOWNLOAD_BASE + amd64/1783018342_8.1.2/ffmpeg.zip (x86_64 only)
     "macos-x64":
-        "d67db25908eff64b7d0eaa73784f0c55728d9e036a96931095fcf8e8968eefab",
+        "a52ef43883f44c219766d4b3bdde4e635b35465d0b704c01c3a0566b59775df9",
 }
 
 

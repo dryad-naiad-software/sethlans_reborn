@@ -7,7 +7,7 @@ Traversal-safe archive extraction.
 Two formats only — matching what the upstream sources publish:
 
     .tar.xz  — Linux (BtbN)
-    .zip     — Windows (BtbN) and macOS (evermeet.cx)
+    .zip     — Windows (BtbN) and macOS (ffmpeg.martin-riedl.de)
 
 Both branches validate every member **before** the bytes hit disk:
 

@@ -2,8 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A graph preset waits for materials that Unreal still prepares (#808): the prep switches "Flush Asset Compiler" and
-"Flush Shader Compiler" on in the farm's copy, only where the preset leaves them unset, and logs what the copy has.
+A graph preset waits for materials that Unreal still prepares (#808) and for levels, streamed textures and grass that it
+still loads (#816): the prep switches the "Flush ..." settings on in the farm's copy, only where the preset leaves them
+unset, and logs what the copy has.
 A copy without the node that holds them gets one.
 """
 import pytest
@@ -11,7 +12,9 @@ import pytest
 from tests.unit.worker.unreal import _ue_stub as ue
 from tests.unit.worker.unreal.test_ue_scripts import PRESET, poc_assets, run
 
-ASSETS, SHADERS = NAMES = ('flush_asset_compiler', 'flush_shader_compiler')
+LEVELS, ASSETS, SHADERS, STREAMED, GRASS = NAMES = (
+    'flush_level_streaming', 'flush_asset_compiler', 'flush_shader_compiler', 'flush_streaming_managers',
+    'flush_grass_streaming')
 FARM = 'True (set by the farm)'
 DUP = '/Game/_SethlansFarm/Job42/MRG_Job42_0'
 Node = ue.MovieGraphGlobalGameOverridesNode
@@ -30,47 +33,57 @@ def prepared(tmp_path, monkeypatch, *nodes, mode='prepare'):
 
 
 ON, UNSET = (True, True), (False, False)
+ALL_ON, ALL_UNSET, ALL_FARM = [ON] * len(NAMES), [UNSET] * len(NAMES), [FARM] * len(NAMES)
+
+
+def but(usual, name, other):
+    """``usual``, a list in the order of ``NAMES``, with ``other`` for ``name``."""
+    return [other if each == name else value for each, value in zip(NAMES, usual)]
 
 
 @pytest.mark.parametrize('mode', ['prepare', 'prepare_pilot'])
 def test_what_the_preset_leaves_unset_is_switched_on(tmp_path, monkeypatch, mode):
-    """#808: in the farm's copy only; the preset is never written. A memory test renders with the same settings."""
-    assert prepared(tmp_path, monkeypatch, Node(), mode=mode) == ([[ON, ON]], [FARM, FARM])
+    """#808, #816: in the farm's copy only; the preset is never written. A memory test renders with the same settings, which
+    matters most for grass."""
+    assert prepared(tmp_path, monkeypatch, Node(), mode=mode) == ([ALL_ON], ALL_FARM)
 
 
 def test_a_value_without_its_override_flag_is_unset(tmp_path, monkeypatch):
     """#808: Unreal does not use such a value."""
-    assert prepared(tmp_path, monkeypatch, Node(**{SHADERS: True})) == ([[ON, ON]], [FARM, FARM])
+    assert prepared(tmp_path, monkeypatch, Node(**{SHADERS: True})) == ([ALL_ON], ALL_FARM)
 
 
-@pytest.mark.parametrize('value', [False, True])
-def test_a_setting_of_the_preset_is_respected(tmp_path, monkeypatch, value):
-    """#808: each setting by itself; one node that sets it is enough, on whichever node Unreal asks first."""
-    first, second = Node(), Node(**{'override_' + ASSETS: True, ASSETS: value})
+@pytest.mark.parametrize('name,value', [(ASSETS, True), *((name, False) for name in NAMES)])
+def test_a_setting_of_the_preset_is_respected(tmp_path, monkeypatch, name, value):
+    """#808, #816: each setting by itself, so a preset that switched the wait for grass off to save graphics memory keeps
+    that; one node that sets it is enough, on whichever node Unreal asks first."""
+    first, second = Node(), Node(**{'override_' + name: True, name: value})
     nodes, said = prepared(tmp_path, monkeypatch, first, second)
-    assert nodes == [[UNSET, ON], [(True, value), ON]] and said == [f"{value} (the preset's own)", FARM]
+    assert nodes == [but(ALL_ON, name, UNSET), but(ALL_ON, name, (True, value))]
+    assert said == but(ALL_FARM, name, f"{value} (the preset's own)")
 
 
 def test_a_disabled_node_sets_nothing_and_is_not_changed(tmp_path, monkeypatch):
     """#808: Unreal skips it, so the setting counts as unset."""
     off = Node(disabled=True, **{'override_' + ASSETS: True, ASSETS: False})
-    assert prepared(tmp_path, monkeypatch, off, Node()) == ([[(True, False), UNSET], [ON, ON]], [FARM, FARM])
+    assert prepared(tmp_path, monkeypatch, off, Node()) == ([but(ALL_UNSET, ASSETS, (True, False)), ALL_ON], ALL_FARM)
 
 
-def test_a_setting_shown_as_a_pin_is_left_alone(tmp_path, monkeypatch):
-    """#808: what is wired to the pin decides."""
+@pytest.mark.parametrize('name,pin', [(ASSETS, 'bFlushAssetCompiler'), (GRASS, 'bFlushGrassStreaming')])
+def test_a_setting_shown_as_a_pin_is_left_alone(tmp_path, monkeypatch, name, pin):
+    """#808, #816: what is wired to the pin decides."""
     node = Node()
-    node.pins = {'bFlushAssetCompiler': None}
+    node.pins = {pin: None}
     nodes, said = prepared(tmp_path, monkeypatch, node)
-    assert nodes == [[UNSET, ON]] and said == ['a pin of the preset, left as it is', FARM]
+    assert nodes == [but(ALL_ON, name, UNSET)] and said == but(ALL_FARM, name, 'a pin of the preset, left as it is')
 
 
 @pytest.mark.parametrize('nodes', [(), (Node(disabled=True),)], ids=['none', 'only a disabled one'])
 def test_a_graph_without_an_enabled_node_gets_one_in_the_copy(tmp_path, monkeypatch, nodes):
-    """#808: a graph built from an empty one has no such node. The new one overrides the two settings and nothing else,
+    """#808: a graph built from an empty one has no such node. The new one overrides these settings and nothing else,
     and what was on Globals is still connected, with the farm's output folder and frame range."""
     copies, said = prepared(tmp_path, monkeypatch, *nodes)
-    assert copies == [[ON, ON]] + [[UNSET, UNSET]] * len(nodes) and said == ['True (node added by the farm)'] * 2
+    assert copies == [ALL_ON] + [ALL_UNSET] * len(nodes) and said == ['True (node added by the farm)'] * len(NAMES)
 
 
 def test_the_added_node_leaves_the_rest_of_globals_as_it_was(tmp_path, monkeypatch):
@@ -121,7 +134,7 @@ def test_a_name_unreal_does_not_have_ends_the_prep(tmp_path, monkeypatch, name):
     assert 'AttributeError' in failed(tmp_path, monkeypatch, Node())
 
 
-@pytest.mark.parametrize('lost', [ASSETS, 'override_' + SHADERS])
+@pytest.mark.parametrize('lost', [ASSETS, 'override_' + GRASS])
 def test_a_value_unreal_does_not_keep_ends_the_prep(tmp_path, monkeypatch, lost):
     """#808: a value or its override flag that reads back as off."""
     keep = Node.set_editor_property

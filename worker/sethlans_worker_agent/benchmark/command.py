@@ -20,7 +20,7 @@ from typing import List, Optional, Tuple
 import psutil
 
 from sethlans_worker_agent import blender_failure, blender_process, blender_stop, config, env_cleanup
-from sethlans_worker_agent.benchmark import BENCHMARK_TIMEOUT_SECONDS, CPU_KEY, CPU_SAMPLES, GPU_SAMPLES
+from sethlans_worker_agent.benchmark import BENCHMARK_TIMEOUT_SECONDS, CPU_KEY, CPU_SAMPLES, GPU_SAMPLES, RESOLUTION
 from sethlans_worker_agent.blender_run import _stream_reader
 from sethlans_worker_agent.blender_yield import terminate_process_tree
 from sethlans_worker_agent.capacity.bench_hold import BENCH_OWNER
@@ -36,7 +36,8 @@ _clock = time.monotonic  # injectable (tests)
 
 def settings_for(device_key: str) -> dict:
     """BM-6: the fixed settings, so devices compare; only the sample count differs for the CPU."""
-    return {'render.resolution_x': 960, 'render.resolution_y': 540, 'render.resolution_percentage': 50,
+    width, height = RESOLUTION
+    return {'render.resolution_x': width, 'render.resolution_y': height, 'render.resolution_percentage': 100,
             'render.use_persistent_data': True,
             'cycles.samples': CPU_SAMPLES if device_key == CPU_KEY else GPU_SAMPLES,
             'cycles.use_adaptive_sampling': False, 'cycles.use_denoising': False}
