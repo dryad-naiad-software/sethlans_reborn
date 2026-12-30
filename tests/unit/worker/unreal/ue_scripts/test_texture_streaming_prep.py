@@ -43,6 +43,12 @@ def cvar_setting(*names, enabled=True):
     return ue.MoviePipelineConsoleVariableSetting([(name, 1.0, enabled) for name in names])
 
 
+def asked(world, path):
+    """The start commands of the copy's enabled console variable settings, in the order Unreal runs them."""
+    return [command for s in world['assets'][path].settings if isinstance(s, ue.MoviePipelineConsoleVariableSetting)
+            and s.is_enabled() for command in s.props['start_console_commands']]
+
+
 def pilot():
     return params(kind='pilot')
 
@@ -121,6 +127,48 @@ class TestForced:
         preset = legacy(overrides(), cvar_setting('r.TextureStreamingOther'))
         _result, error, _world = run(tmp_path, monkeypatch, preset, pilot())
         assert error is None
+
+
+class TestAsked:
+    """#826: every copy of a memory test lets Unreal print whether streaming is on, after the preset's own settings."""
+
+    def test_a_preset_without_console_variables(self, tmp_path, monkeypatch):
+        preset = legacy(overrides())
+        _result, error, world = run(tmp_path, monkeypatch, preset, pilot())
+        assert error is None
+        assert [asked(world, path) for path in PILOT_COPIES] == [['r.TextureStreaming']] * 4  # a bare name only prints
+        assert preset.find_setting_by_class(ue.MoviePipelineConsoleVariableSetting, True) is None
+
+    def test_it_comes_after_the_presets_own_commands_and_keeps_them(self, tmp_path, monkeypatch):
+        setting = ue.MoviePipelineConsoleVariableSetting([('r.Other', 1.0, True)],
+                                                         start_console_commands=['r.TextureStreaming 0', 'stat none'])
+        _result, error, world = run(tmp_path, monkeypatch, legacy(overrides(), setting), pilot())
+        assert error is None
+        assert asked(world, PILOT_COPIES[3]) == ['r.TextureStreaming 0', 'stat none', 'r.TextureStreaming']
+        assert setting.props['start_console_commands'] == ['r.TextureStreaming 0', 'stat none']  # the artist's preset
+
+    def test_a_switched_off_setting_stays_off(self, tmp_path, monkeypatch):
+        """Switching it on would apply its values to the render."""
+        off = ue.MoviePipelineConsoleVariableSetting([('r.Other', 1.0, True)], disabled=True)
+        _result, error, world = run(tmp_path, monkeypatch, legacy(overrides(), off), pilot())
+        assert error is None and asked(world, PILOT_COPIES[0]) == ['r.TextureStreaming']
+        found = [s for s in world['assets'][PILOT_COPIES[0]].settings
+                 if isinstance(s, ue.MoviePipelineConsoleVariableSetting)]
+        assert [(s.is_enabled(), len(s.entries), len(s.props['start_console_commands'])) for s in found] == \
+            [(False, 1, 0), (True, 0, 1)]
+
+    @pytest.mark.parametrize('p,forced', [(piece_params, True), (audio_params, True), (pilot, False)],
+                             ids=['piece', 'sound', 'ordinary-test'])
+    def test_no_other_job_gets_it(self, tmp_path, monkeypatch, p, forced):
+        _result, error, world = run(tmp_path, monkeypatch, legacy(overrides()), p(), forced=forced)
+        assert error is None and asked(world, PILOT_COPIES[0]) == []
+
+    def test_a_command_that_does_not_hold(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(ue.MoviePipelineConsoleVariableSetting, 'set_editor_property', lambda self, name, value: None)
+        result, error, world = run(tmp_path, monkeypatch, legacy(overrides()), pilot())
+        assert error is not None and world['at_save'] == []
+        assert result['error'] == ("The farm's copy of the preset did not keep the command that shows whether texture "
+                                   "streaming is on.")
 
 
 class TestRefused:

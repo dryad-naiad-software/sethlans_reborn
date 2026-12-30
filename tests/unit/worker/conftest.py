@@ -42,7 +42,7 @@ def _reset_job_processor_state():
     check's remembered Blender list.
     """
     from sethlans_worker_agent import job_processor, worker_pause
-    from sethlans_worker_agent import blender_stop
+    from sethlans_worker_agent import blender_output, blender_stop
     from sethlans_worker_agent import capacity as capacity_module
     from sethlans_worker_agent.capacity import card_check, rebuild
     with job_processor._active_jobs_lock:
@@ -57,6 +57,7 @@ def _reset_job_processor_state():
     blender_stop.reset_for_tests()
     rebuild.reset_for_tests()
     card_check.reset_for_tests()
+    blender_output.reset_for_tests()
     _reset_unreal_card_state()
     yield
     job_processor._capacity = None

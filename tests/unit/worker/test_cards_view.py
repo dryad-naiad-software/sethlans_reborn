@@ -62,7 +62,8 @@ class TestNotes:
 
     def test_done_check_without_the_card_says_not_offered(self):
         [only] = _view([])['cards']
-        assert only['note'] == 'not offered by Blender 4.5.0'
+        # On Linux a sentence about this computer may follow for an AMD card (#827, test_hip_needs.py).
+        assert only['note'].split(';')[0] == 'not offered by Blender 4.5.0'
 
     def test_done_check_with_the_card_has_no_note(self):
         [only] = _view([{'id': XT_23_ID, 'type': 'HIP', 'name': 'x'}])['cards']

@@ -6,7 +6,8 @@ Pilot render metrics, worker side (Unreal foundation FR-UE-25;
 Dom R3-1..4, Conc R3-M7, R3-L6, Sec R3-F1).
 
 ``PILOT_CSV_CAPTURE_FRAMES`` is a frame count far above any pilot's
-length, so the CSV capture covers the whole render and ends when UE exits.
+length, so the CSV capture never ends before UE quits; what the file then
+lacks is in ``pilot_csv``.
 
 ``measure(runs, csv_peak)`` turns the card samples of every pilot phase
 into the measurement. Every trace holds the job's card only
