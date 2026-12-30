@@ -1,11 +1,12 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""One silence of a render: when the system log is read, once, and what ends the silence (#756 UL-HANG-1, 2)."""
+"""One silence of a render: when the system log is read and what ends the silence (#756 UL-HANG-1, 2, #842)."""
 import os
 
 import pytest
 
+from sethlans_worker_agent.unreal_executor.card_fault import Standing
 from sethlans_worker_agent.unreal_executor.silence_watch import CHECK_SECONDS, SilenceWatch, for_launch, is_progress
 
 HANG = 900.0
@@ -15,8 +16,13 @@ BUSY, IDLE = False, True
 
 class FakeReader:
 
-    def __init__(self, *answers):
+    def __init__(self, *answers, early=()):
         self.answers, self.looks = list(answers), []
+        self.early, self.early_looks = list(early), []
+
+    def standing(self, pids, since):
+        self.early_looks.append((pids, since))
+        return self.early.pop(0) if self.early else None
 
     def fault(self, pids, since):
         self.looks.append((pids, since))
@@ -33,7 +39,47 @@ def test_a_fault_ends_a_busy_render_after_the_whole_silence():
     assert reader.looks == [({5}, 100.0)]
 
 
-def test_the_log_is_read_once_per_silence_and_a_new_line_starts_another():
+def looks(watch, until, last_line=0.0, start=0):
+    """The seconds at which the log was read, and the answer that ended the render."""
+    at = []
+    for now in range(start, until):
+        before = len(watch._reader.early_looks)
+        said = watch.check(float(now), last_line, None, {5})
+        at += [now] * (len(watch._reader.early_looks) - before)
+        if said:
+            return at, said
+    return at, ''
+
+
+def test_the_log_is_read_after_a_minute_and_each_time_the_silence_doubled():
+    """#842: and a healthy render goes on; a new line starts the times again."""
+    reader = FakeReader('')
+    watch = SilenceWatch(HANG, 0.0, reader)
+    assert looks(watch, 900) == ([60, 120, 240, 480], '') and reader.looks == []
+    assert watch.check(900.0, 0.0, BUSY, ()) == '' and len(reader.looks) == 1
+    assert looks(watch, 1100, last_line=950.0, start=951) == ([1010, 1070], '')
+
+
+@pytest.mark.parametrize('early, expected', [
+    ([Standing('Xid 109', final=True)], ([60], 'Xid 109')),
+    ([None, Standing('GPU reset', since_us=5, resetting_us=5), Standing('GPU reset', since_us=5, resetting_us=5)],
+     ([60, 120, 180], 'GPU reset')),
+    ([Standing('GPU reset', since_us=5, resetting_us=5)], ([60, 120, 240, 480], '')),  # the card came back
+])
+def test_a_fault_ends_the_render_as_soon_as_it_is_no_recovery_in_progress(early, expected):
+    """#842: what may still be a recovery is asked for again a minute later."""
+    assert looks(SilenceWatch(HANG, 0.0, FakeReader(early=early)), 900) == expected
+
+
+def test_what_an_earlier_silence_showed_confirms_nothing():
+    """#842: the render wrote a line in between, so it had got over it."""
+    begun = Standing('GPU reset', since_us=5, resetting_us=5)
+    watch = SilenceWatch(HANG, 0.0, FakeReader(early=[begun, begun]))
+    watch.check(60.0, 0.0, None, ())
+    assert watch.check(130.0, 70.0, None, ()) == ''
+
+
+def test_after_the_whole_silence_the_log_is_read_once_and_a_new_line_starts_another():
     reader = FakeReader('', 'Xid 109')
     watch = SilenceWatch(HANG, 0.0, reader)
     assert [watch.check(now, 100.0, BUSY, ()) for now in (1000.0, 1002.0, 5000.0)] == ['', '', '']

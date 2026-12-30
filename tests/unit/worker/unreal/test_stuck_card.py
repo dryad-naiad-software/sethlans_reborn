@@ -5,6 +5,7 @@
 import dataclasses
 import json
 import os
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -13,7 +14,7 @@ from sethlans_worker_agent.cards import matching, unreal_cards, vulkan_state
 from sethlans_worker_agent.cards import warnings as card_warnings
 from sethlans_worker_agent.unreal_executor import (
     adapter_log, capabilities, card_fault, kernel_log, launch_env, not_offered, refused_projects,
-    render_check)
+    render_check, silence_watch)
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
 from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, Cancelled, CardStopped, SurvivorsLeft
 from sethlans_worker_agent.utils.helper_process import HelperResult
@@ -39,7 +40,7 @@ class Machine:
         self.world, self.on_look, self.looks, self.log_lines = World(tmp_path), on_look, [], ()
         self.output = ''.join(json.dumps({'_BOOT_ID': BOOT, '_TRANSPORT': 'kernel', 'MESSAGE': message,
                                           '__MONOTONIC_TIMESTAMP': '150000000'}) + '\n' for message in messages).encode()
-        self.cpu = cpu_per_tick
+        self.cpu, self.on_tick = cpu_per_tick, {}
         self.world.steps = SimpleNamespace(get=self._step)
         monkeypatch.setattr(os, 'getsid', lambda pid: ROOT_PID, raising=False)
         monkeypatch.setattr(card_fault.process_mark, 'start_mark', lambda _pid: card_fault.process_mark.StartMark(1, BOOT))
@@ -49,6 +50,7 @@ class Machine:
 
     def _step(self, tick):
         self.world.root.cpu += self.cpu
+        self.on_tick.get(tick, lambda: None)()
         if self.log_lines and tick % 30 == 0:
             self.world.log(*self.log_lines)
 
@@ -67,26 +69,48 @@ class Machine:
         return self.world.run(spec, windows=False, exit_wait_s=0)
 
 
-@pytest.mark.parametrize('message, report', [(OURS, 'Xid 109'), (AMD, 'GPU reset')])
-def test_a_silent_busy_render_whose_card_stopped_is_ended(tmp_path, monkeypatch, message, report):
-    """UL-HANG-2: one look after the whole silence, with the render's own processes; then the tree is ended."""
-    machine = Machine(tmp_path, monkeypatch, message)
+@pytest.mark.parametrize('cpu_per_tick', [0.0, 2.0])
+@pytest.mark.parametrize('phase', ['render', 'warmup'])
+@pytest.mark.parametrize('message, report, ends', [
+    (OURS, 'Xid 109', 60), (AMD, 'GPU reset', 120), (OURS.replace(f' pid={ROOT_PID},', ''), 'Xid 109', HANG)])
+def test_a_silent_render_whose_card_stopped_is_ended(tmp_path, monkeypatch, message, report, ends, phase, cpu_per_tick):
+    """#842, UL-HANG-2: after a minute, or when a second look a minute later says the same; busy or idle."""
+    machine = Machine(tmp_path, monkeypatch, message, cpu_per_tick=cpu_per_tick)
+    result = machine.render(tmp_path, phase=phase)
+    assert (result.reason, result.card_report, result.wall_s) == ('hang', report, ends)
+    assert machine.looks[0] == ('journalctl', STARTED + 60, False) and machine.world.root.killed
+    assert f'for {int(ends)} s' in result.detail
+
+
+def test_the_reason_names_the_silence_since_the_last_picture(tmp_path, monkeypatch):
+    """#842: no log line was ever written, but a picture came 40 s after the start."""
+    machine = Machine(tmp_path, monkeypatch, OURS)
+    machine.on_tick = {20: lambda: (tmp_path / 'output' / 'frame.0001.png').write_bytes(b'x')}
     result = machine.render(tmp_path)
-    assert (result.reason, result.card_report) == ('hang', report)
-    assert machine.looks == [('journalctl', STARTED + HANG, False)] and machine.world.root.killed
+    assert result.reason == 'hang' and 100 <= result.wall_s <= 100 + 2 * silence_watch.CHECK_SECONDS
+    assert result.detail == ("no log output or new picture for 60 s, and the system's log reports a graphics card fault "
+                             "(Xid 109)")
+
+
+def test_a_render_whose_work_is_done_is_not_looked_at_early(tmp_path, monkeypatch):
+    """#842: it is silent while it closes, and a fault then must not turn a finished render into a failed one."""
+    machine = Machine(tmp_path, monkeypatch, OURS)
+    machine.on_tick = {2: lambda: machine.world.log('all done')}
+    result = machine.render(tmp_path, success_marker=re.compile('all done'), quit_grace_s=200)
+    assert (result.reason, result.card_report, machine.looks) == ('exited_after_grace', '', [])
 
 
 @pytest.mark.parametrize('messages', [
     (), ('usb 1-2: new high-speed USB device',), (OURS.replace('0000:23', '0000:03'),),
     (OURS.replace(f'pid={ROOT_PID}', 'pid=77'),)], ids=['empty', 'nothing', 'another card', 'another program'])
 def test_a_silent_busy_render_goes_on_when_the_log_says_nothing_about_it(tmp_path, monkeypatch, messages):
-    """UL-HANG-2: up to its usual time limit, without a second look."""
+    """UL-HANG-2, #842: up to its usual time limit; the log is read four times early and once after the whole silence."""
     machine = Machine(tmp_path, monkeypatch, *messages)
     result = machine.render(tmp_path)
-    assert (result.reason, result.card_report, len(machine.looks)) == ('timeout', '', 1) and result.wall_s >= 3600
+    assert (result.reason, result.card_report, len(machine.looks)) == ('timeout', '', 5) and result.wall_s >= 3600
 
 
-@pytest.mark.parametrize('messages, report', [((), ''), ((OURS,), 'Xid 109')])
+@pytest.mark.parametrize('messages, report', [((), ''), ((OURS.replace(f' pid={ROOT_PID},', ''),), 'Xid 109')])
 def test_an_idle_render_ends_with_or_without_the_log(tmp_path, monkeypatch, messages, report):
     """UL-HANG-1: although it repeats the line about its disk; the log only words the reason."""
     machine = Machine(tmp_path, monkeypatch, *messages, cpu_per_tick=0.0)
