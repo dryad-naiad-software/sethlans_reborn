@@ -28,8 +28,8 @@ LEAD_24 = 14_000
 PRESET = '/Game/P.P'
 HEAD = "Sound for shots sh010–sh010 could not be lined up automatically (low_confidence: shots disagree); "
 MOVED = "it was moved 292 ms later, because Unreal leaves out the first 7 frames of this part's sound. "
-REMAINS = ("Sounds may still start up to about one frame late, on a very busy computer two. To correct that, set a sound "
-           "offset for preset /Game/P.P; a negative number moves the sound earlier.")
+REMAINS = ("Sounds may still start a few hundredths of a second late. To correct that, set a sound offset for preset "
+           "/Game/P.P; a negative number moves the sound earlier.")
 
 
 def _offset(status='low_confidence', samples=None):

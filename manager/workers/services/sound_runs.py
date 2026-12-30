@@ -59,8 +59,8 @@ LEAD_USED = (
     "it was moved {ms} ms later, because Unreal leaves out the first {frames} frames of this part's sound. ")
 OVERRIDE_ADDED = "The preset's sound offset of {ms} ms was added. "
 MAY_REMAIN = (
-    "Sounds may still start up to about one frame late, on a very busy computer two. To correct that, set a sound "
-    "offset for preset {preset}; a negative number moves the sound earlier.")
+    "Sounds may still start a few hundredths of a second late. To correct that, set a sound offset for preset "
+    "{preset}; a negative number moves the sound earlier.")
 DISAGREEING = "Sound offset: shots {names} differ from the run's offset by up to {ms} ms; check the sound there."
 SILENT = "The sound render is silent."
 
