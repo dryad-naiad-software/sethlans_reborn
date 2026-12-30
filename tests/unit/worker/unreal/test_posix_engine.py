@@ -110,10 +110,9 @@ def test_a_path_that_is_not_a_full_plain_path_is_refused_untouched(facts, path):
 
 
 def _snapshot(monkeypatch, installs):
-    """The worker's report on an opened Linux worker that found ``installs``."""
+    """The report of a Linux worker that found ``installs``."""
     enable_unreal(monkeypatch, installs=installs)
     pin_system(monkeypatch, LINUX)
-    monkeypatch.setenv(system_table.LINUX.test_variable, '1')
     return capabilities.snapshot()
 
 

@@ -92,9 +92,10 @@ def test_a_start_with_both_proofs_counts_and_brings_its_card_back():
     ((), (ON_CARD,), 'render', adapter_log.UNKNOWN),
     (LINES[1:], (ON_CARD,), 'warmup', adapter_log.UNKNOWN),
     (LINES, (ON_CARD, ON_FIRST), 'warmup', '0000:03:00.0'),
-], ids=['wrong line', 'no lines', 'no number', 'memory elsewhere'])
+    (LINES, (ON_FIRST,), 'render', '0000:03:00.0'),
+], ids=['wrong line', 'no lines', 'no number', 'memory elsewhere', 'memory elsewhere in a very short render'])
 def test_a_start_on_another_card_blames_the_project(lines, memory, phase, words):
-    """UL-CARD-4, UL-CARD-6, UL-CARD-7: alert, project refused; the card itself stays."""
+    """UL-CARD-4, UL-CARD-6, UL-CARD-7, #812: alert, project refused; the card itself stays."""
     run, runner = finished(lines, memory, phase)
     message = ended(run, runner)
     assert words in message and 'instead of 2' in message and runner.alerts[0][:3] == ('adapter_mismatch', CARD, NAME)

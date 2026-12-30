@@ -4,7 +4,7 @@
 """
 What differs between the operating systems Unreal renders on (#749).
 
-One frozen ``SystemRecord`` per system holds the paths, names, switches and
+One frozen ``SystemRecord`` (``system_record``) per system holds the paths, names, switches and
 texts; the modules read ``current()`` at call time instead of keeping their
 own constants. A system without a record cannot render Unreal: ``find()``
 gives ``None`` and the start-up check refuses it by name.
@@ -28,80 +28,19 @@ import ntpath
 import posixpath
 import re
 import sys
-from dataclasses import dataclass
-from types import ModuleType
-from typing import Callable, Dict, Optional, Pattern, Tuple
+from typing import Dict, Optional
 
 from sethlans_worker_agent import unreal_system
 from sethlans_worker_agent.unreal_executor import winpath
+from sethlans_worker_agent.unreal_executor.system_record import SystemRecord
 from sethlans_worker_agent.unreal_executor.windows_values.log_lines import LOG_CATEGORIES
 
-Parts = Tuple[str, ...]            # a path below a known folder, one item per component
-IniEntry = Tuple[str, str, str]    # (section, key, value); a key may start with '+' (add to an array)
 
 ENGINE_USER_VERSION = '5.8'        # the engine series in UE's per-user folder names
 
 
 class UnknownSystemError(RuntimeError):
     """Unreal work was asked for on a system without a record."""
-
-
-@dataclass(frozen=True)
-class SystemRecord:
-    name: str                              # 'windows' | 'linux', as reported to the manager (``unreal_system``)
-    label: str                             # for people
-
-    # -- paths and names --
-    paths: ModuleType                      # ntpath | posixpath: how this system writes a path
-    absolute_path: Pattern                 # full match for a path on a UE command line ('.'/'..' are refused too)
-    cache_path: Pattern                    # full match for the Unreal cache folder and every script in it
-    engine_path_separator: str             # between the folders of ``engine_paths``
-    editor: Parts                          # below the engine folder
-    engine_programs: Tuple[Parts, ...]     # programs whose file rights are checked before an engine is accepted
-    launcher_engines: bool                 # engines listed by the Epic launcher count too
-    posix_rights: bool                     # folders are judged by the mount table, owner and mode bits
-    engine_zen: Parts                      # where zenserver runs from: the engine ...
-    profile_zen: Parts                     # ... or Unreal's own copy in the farm profile
-
-    # -- running programs, by the file name of their image (``image_names``) --
-    editor_images: Tuple[str, ...]
-    shader_worker_image: str
-    crash_reporter_prefix: str             # CrashReportClient and CrashReportClientEditor
-    zen_image: str
-    zen_server_table: Optional[str]        # the file in which Unreal lists the running Zen servers
-
-    # -- the farm profile --
-    profile_folders: Tuple[Parts, ...]     # made owner-only before each start
-    profile_files: Tuple[Tuple[Parts, str], ...]  # and these files, with this text
-    config_layers: Tuple[Parts, Parts, Parts]     # engine-saved, then the two user layers
-    log_folders: Tuple[Parts, ...]         # trimmed by the housekeeping
-    csv_folder: Parts
-    temp_folder: Parts
-    left_behind: Tuple[Parts, ...]         # removed before each start; the last component may hold '*'
-    startup_sections: Pattern              # sections of the engine's ConsoleVariables.ini, folded to lower case
-    known_folders: Tuple[Tuple[str, Parts, str], ...]  # (probe key, expected folder, name for people)
-    redirected_reason: str                 # {folder} and {path}
-    not_checked_reason: str
-
-    # -- the environment --
-    isolation: Callable[[str], Dict[str, str]]    # the profile's variables
-    clean_environment: bool                # built from nothing (else: the worker's, with a list removed)
-    passed_variables: Optional[Pattern]    # with clean_environment: the worker's variables that are passed on
-
-    # -- the command line --
-    start_flags: Tuple[str, ...] = ()      # every start
-    card_flags: Tuple[str, ...] = ()       # every start that opens a card, before -graphicsadapter=N
-    vulkan_cards: bool = False             # N is the card's place in Vulkan's list, not its DXGI index
-    engine_settings: Tuple[IniEntry, ...] = ()    # in the one -ini:Engine: token of every start
-    needs_windows_values: bool = False     # Unreal does not read a project's Windows settings here (``project_check``)
-
-    # -- while a start runs --
-    warmup_max_fps: Optional[int] = None   # the warm-up's frame rate limit (``warmup_frame_limit``); None: none is set
-    kernel_log: Tuple[str, ...] = ()       # the command that prints what the graphics drivers reported (``kernel_log``)
-
-    # -- the start-up check --
-    refuses_root: bool = False
-    test_variable: str = ''                # this system is off unless the variable is '1'
 
 
 # --- Windows ---------------------------------------------------------------------------------
@@ -246,13 +185,15 @@ LINUX = SystemRecord(
     start_flags=('-nocore',),
     card_flags=('-vulkan', '-sm6', '-UseGlobalVulkanLoader', _LINUX_LOG),
     vulkan_cards=True,
+    tested_makes=('NVIDIA',),               # a make comes in here once real renders on it were right
+    open_makes_variable='SETHLANS_UNREAL_LINUX_TEST',
     engine_settings=((LINUX_TARGET_SETTINGS, '+TargetedRHIs', 'SF_VULKAN_SM6'),),
     needs_windows_values=True,
     warmup_max_fps=30,
     # The newest entries only; what the kernel itself wrote since this start of the computer.
     kernel_log=('journalctl', '-k', '-n', '2000', '-o', 'json', '--no-pager'),
     refuses_root=True,
-    test_variable='SETHLANS_UNREAL_LINUX_TEST',
+    page_notes=True,
 )
 
 _BY_NAME = {record.name: record for record in (WINDOWS, LINUX)}

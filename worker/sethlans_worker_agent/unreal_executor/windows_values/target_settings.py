@@ -13,7 +13,7 @@ entries: every start has it already.
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple
 
-from sethlans_worker_agent.unreal_executor.system_table import IniEntry
+from sethlans_worker_agent.unreal_executor.system_record import IniEntry
 from sethlans_worker_agent.unreal_executor.windows_values import key_table
 from sethlans_worker_agent.unreal_executor.windows_values.ini_layers import Branch, ConfigFiles, IniValue
 from sethlans_worker_agent.unreal_executor.windows_values.systems import WINDOWS, ConfigSystem

@@ -19,7 +19,7 @@ loop, the heartbeat or registration.
 import logging
 import sys
 import threading
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 from sethlans_worker_agent import unreal_system
 
@@ -110,6 +110,33 @@ def setting_note() -> str:
         return module.refused_setting() if module is not None else ''
     except Exception as exc:
         _log_failure_once('setting_note', exc)
+        return ''
+
+
+def page_notes() -> List[dict]:
+    """What else this worker's own page says about Unreal (UL-ENG-2): ``[{"level", "text"}]``, fallback ``[]``.
+
+    Nothing is imported for it before the first report to the manager has loaded the Unreal code.
+    """
+    try:
+        if 'sethlans_worker_agent.unreal_executor.capabilities' not in sys.modules:
+            return []
+        from sethlans_worker_agent.unreal_executor import page_notes as page
+        return page.notes()
+    except Exception as exc:
+        _log_failure_once('page_notes', exc)
+        return []
+
+
+def untested_make(card) -> str:
+    """Why Unreal takes no work on the inventory ``card`` because of its make, or ``''`` (UL-CARD-3).
+
+    Fallback ``''``: without the Unreal code nothing renders on any card, and the report says so."""
+    try:
+        from sethlans_worker_agent.unreal_executor import tested_makes
+        return tested_makes.refusal(card)
+    except Exception as exc:
+        _log_failure_once('untested_make', exc)
         return ''
 
 

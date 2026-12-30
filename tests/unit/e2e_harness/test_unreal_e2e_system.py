@@ -15,6 +15,7 @@ from types import SimpleNamespace
 import psutil
 import pytest
 
+from sethlans_worker_agent.unreal_executor import posix_facts, system_gate
 from shared.unreal.overlay_digest import compute_overlay_digest
 from tests._unreal_system import pin_system
 from tests.e2e import (
@@ -99,13 +100,15 @@ def test_pins_are_made_from_the_folder_that_stands_for_the_share(linux, monkeypa
 
 
 def test_a_system_the_worker_does_not_render_on_is_skipped_with_its_reason(monkeypatch):
-    """The gate decides, not the name of the system: an open Linux worker is tested, a closed one is not."""
+    """UL-ENG-4: the worker's own gate decides. macOS is closed, and so is Linux as root; any other Linux is open."""
     monkeypatch.setenv(unreal_e2e_config.OPT_IN_ENV, "1")
     monkeypatch.setattr(unreal_e2e_config, "SHARE", "")
+    pin_system(monkeypatch, "darwin")
+    assert "not available on macOS" in unreal_e2e_config.unreal_skip_reason()
     pin_system(monkeypatch, "linux")
-    monkeypatch.delenv("SETHLANS_UNREAL_LINUX_TEST", raising=False)
-    assert "not available on Linux" in unreal_e2e_config.unreal_skip_reason()
-    monkeypatch.setattr(unreal_e2e_config, "_closed_reason", lambda: "")
+    monkeypatch.setattr(posix_facts, "current", SimpleNamespace(euid=lambda: 0))
+    assert unreal_e2e_config.unreal_skip_reason() == system_gate.ROOT_REASON
+    monkeypatch.setattr(posix_facts, "current", SimpleNamespace(euid=lambda: 1000))
     assert unreal_e2e_config.SHARE_ENV in unreal_e2e_config.unreal_skip_reason()
 
 
