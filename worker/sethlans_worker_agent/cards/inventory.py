@@ -14,13 +14,17 @@ Linux, the cards come from Blender devices whose id carries an address, so the
 identity is still the address. On macOS the one GPU is the card ``apple-gpu``
 when Blender lists exactly one ``METAL`` device.
 
-``build`` is pure apart from once-only log lines; it holds no lock.
+``build`` holds no lock and keeps nothing. It logs, once per change, what
+Blender wrote when a card is not offered (``blender_output``), and on Linux
+looks up what Blender needs for an AMD card that is not (``hip_needs``, #827).
 """
 import logging
 import sys
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from sethlans_worker_agent import blender_output
+from sethlans_worker_agent.cards import hip_needs
 from sethlans_worker_agent.cards.identity import (
     APPLE_GPU_KEY, blender_pci, card_key, clean_name, key_address, key_sort_value,
 )
@@ -34,6 +38,7 @@ NOTE_BLENDER_FAILED = 'Blender could not list its devices; see the log'
 NOTE_SHARED_DEVICE = 'shares its PCI device with another card; Blender cannot tell them apart'
 NOTE_LISTED_TWICE = 'Blender lists this card twice; it cannot tell which entry is which'
 METAL = 'METAL'
+HIP = 'HIP'
 
 
 @dataclass(frozen=True)
@@ -114,13 +119,21 @@ def _shared_keys(by_device) -> set:
     return shared
 
 
-def _from_os(os_cards, blender_cards, blender_version) -> Inventory:
+def _not_offered(os_card, note: str, devices, platform_name: str) -> str:
+    """``note``, for an AMD card on Linux with what Blender needs; not when Blender offers another AMD card (HIP)."""
+    if not platform_name.startswith('linux') or os_card.vendor_id != hip_needs.AMD_VENDOR_ID \
+            or any(backend == HIP for _id, backend, _name in devices):
+        return note
+    return f'{note}; {hip_needs.note()}'
+
+
+def _from_os(os_cards, blender_cards, blender_version, platform_name) -> Inventory:
     devices = _blender_devices(blender_cards)
     by_device = _by_device(os_cards)
     shared = _shared_keys(by_device)
     matches = _join(by_device, devices) if blender_cards is not None else {}
     names = {device_id: name for device_id, _backend, name in devices}
-    cards = []
+    cards, not_offered = [], []
     for os_card in os_cards:
         match = matches.get(os_card.key)
         if blender_cards is None:
@@ -131,13 +144,17 @@ def _from_os(os_cards, blender_cards, blender_version) -> Inventory:
             note = NOTE_SHARED_DEVICE
         elif os_card.key in matches and match is None:
             note = NOTE_LISTED_TWICE
+        elif match:
+            note = ''
         else:
-            note = '' if match else not_offered_note(blender_version)
+            note = _not_offered(os_card, not_offered_note(blender_version), devices, platform_name)
+            not_offered.append(os_card.key)
         name = os_card.name or (names.get(match[0], '') if match else '') or os_card.key
         cards.append(Card(key=os_card.key, name=name, vendor_id=os_card.vendor_id, device_id=os_card.device_id,
                           dxgi_index=os_card.dxgi_index, dedicated_mib=os_card.dedicated_mib,
                           revision_id=os_card.revision_id, blender=match, note=note,
                           by_vulkan=os_card.by_vulkan))
+    blender_output.log_not_offered(not_offered)
     return Inventory(cards=tuple(cards), blender_version=blender_version)
 
 
@@ -184,6 +201,7 @@ def _macos(os_cards, blender_cards, blender_version) -> Inventory:
     if len(metal) != 1:
         log_once(logger, logging.WARNING, "Blender lists %d Metal devices; a card is offered only when there is "
                  "exactly one.", len(metal))
+        blender_output.log_not_offered(() if metal else (APPLE_GPU_KEY,))
         return Inventory(blender_version=blender_version)
     device_id, backend, name = metal[0]
     card = Card(key=APPLE_GPU_KEY, name=gpu.name or name, blender=(device_id, backend), **marks)
@@ -199,4 +217,4 @@ def build(os_cards, blender_cards, blender_version: Optional[str] = None,
     if os_cards is None:
         return _from_blender(blender_cards, blender_version)
     keyed = tuple(card for card in os_cards if card.key is not None)
-    return _from_os(keyed, blender_cards, blender_version)
+    return _from_os(keyed, blender_cards, blender_version, platform_name)
