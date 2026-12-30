@@ -3111,7 +3111,8 @@ export interface components {
         /**
          * @description The admin-only details block.
          *
-         *     ``source`` is one of: ``"system"`` (PATH or settings-file ``[ffmpeg] path`` override) /
+         *     ``source`` is one of: ``"installed"`` (came with the installer) /
+         *     ``"system"`` (PATH or settings-file ``[ffmpeg] path`` override) /
          *     ``"bundled"`` (downloaded by the manager) / ``""`` while installing.
          *
          *     ``status`` is one of: ``"installing"`` / ``"ready"`` / ``"failed"``.

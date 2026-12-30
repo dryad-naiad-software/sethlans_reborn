@@ -1,0 +1,51 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""
+Check the FFmpeg of the installed, running Sethlans (issue #835).
+
+Called by ``install_check_win_run.ps1`` and ``install_check_linux_run.sh``.
+On the installed files, so after signing and after the installer:
+
+- the licence text and the notice lie beside the program, and every account
+  can start it,
+- the manager uses that program and downloaded none,
+- that program makes a readable video with every preset.
+
+Needs ``manager/requirements.txt``. Exit 0 when all of it holds, else 1.
+"""
+
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from _install_smoke_ffmpeg import FFmpegCheckFailed, check_running_manager  # noqa: E402
+from check_bundled_ffmpeg import CheckFailed, check_files  # noqa: E402
+from check_ffmpeg_encodes import EncodeFailed  # noqa: E402
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.strip().splitlines()[0])
+    parser.add_argument("--url", required=True, help="the manager, e.g. https://127.0.0.1:8080")
+    parser.add_argument("--username", required=True)
+    parser.add_argument("--password-file", type=Path, required=True)
+    parser.add_argument("--bundle", type=Path, required=True, help="the installed bin/manager folder")
+    parser.add_argument("--manager-data", type=Path, required=True)
+    args = parser.parse_args(argv)
+    try:
+        check_files(args.bundle)
+        password = args.password_file.read_text(encoding="utf-8").strip("\r\n")
+        check_running_manager(args.url, args.username, password, args.bundle, args.manager_data)
+    except (CheckFailed, FFmpegCheckFailed, EncodeFailed, OSError, subprocess.SubprocessError) as exc:
+        print(f"ERROR    FFmpeg: {exc}")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

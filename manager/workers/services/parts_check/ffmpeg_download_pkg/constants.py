@@ -14,6 +14,8 @@ the manager bundles.  Updating means changing **all** of:
                                BTBN_ASSETS, the macOS ones from
                                MACOS_BUILDS)
     FFMPEG_SHA256[platform_id] (the SHA-256 of that URL's payload)
+    FFMPEG_SOURCES[release]   (where the source of that release is;
+                               goes into the installers' notice)
 
 There is no per-job version selection.  There is no runtime fallback
 to an older version on hash mismatch.  A mismatch is a hard failure;
@@ -47,7 +49,9 @@ Re-pinning the BtbN builds
 2. Set ``BTBN_RELEASE_TAG`` and the three ``BTBN_ASSETS`` names.
 3. Take the three digests from that release's ``checksums.sha256``
    and update ``FFMPEG_SHA256``.
-4. Run ``tools/check_ffmpeg_pins.py``, which downloads every pinned
+4. Give the new release its ``FFMPEG_SOURCES`` entry: the FFmpeg commit
+   of the asset names and the commit the release tag points at.
+5. Run ``tools/check_ffmpeg_pins.py``, which downloads every pinned
    URL and checks its digest.
 
 Re-pinning the macOS builds
@@ -60,7 +64,10 @@ Re-pinning the macOS builds
 2. Set both ``MACOS_BUILDS`` entries, compute both digests from the
    downloaded files and compare them with the ``ffmpeg.zip.sha256``
    beside each.
-3. Run ``tools/check_ffmpeg_pins.py``. The ``ffmpeg-pins`` workflow
+3. Give both releases their ``FFMPEG_SOURCES`` entry: the last build
+   script commit before the build whose ``version/`` files equal the
+   ``versions.txt`` beside each download.
+4. Run ``tools/check_ffmpeg_pins.py``. The ``ffmpeg-pins`` workflow
    then checks on a Mac of each kind that the build is native and
    encodes every video preset.
 
@@ -76,7 +83,7 @@ project.
 from __future__ import annotations
 
 import platform
-from typing import Optional
+from typing import NamedTuple, Optional
 
 
 # Pinned FFmpeg series.  Bumping this constant means bumping the
@@ -168,6 +175,48 @@ FFMPEG_SHA256: dict[str, str] = {
     # MACOS_DOWNLOAD_BASE + amd64/1783018342_8.1.2/ffmpeg.zip (x86_64 only)
     "macos-x64":
         "a52ef43883f44c219766d4b3bdde4e635b35465d0b704c01c3a0566b59775df9",
+}
+
+
+# ---- Source references (#835) --------------------------------------
+#
+# The installers hand out the program under the GPL, so they must say
+# where its source is (``tools/ffmpeg_notice.py`` writes the notice).
+# The keys are the release part of the pinned URLs, written out: a new
+# pin without its own entry then fails a test and stops the build.
+#
+# BtbN: the commit the release tag points at.  The repository now lives
+# under another owner name; the old address redirects.
+#
+# macOS: the site names no revision.  The commit is the last one before
+# the build stamps (2026-07-02 16:58 and 18:52 UTC), it raised FFmpeg to
+# 8.1.2, and its ``version/`` files equal every library version in the
+# ``versions.txt`` beside both downloads.  Only x264 has no version file.
+
+
+class SourceReference(NamedTuple):
+    """Where the source of one pinned release is."""
+
+    ffmpeg: str
+    build_scripts: str
+    remark: str = ""
+
+
+_BTBN_SOURCE = SourceReference(
+    ffmpeg="https://github.com/FFmpeg/FFmpeg, commit 8dca1586f468bfcbb78ae3ed618af1361d9f140a",
+    build_scripts="https://github.com/FFmpeg-Builds/FFmpeg-Builds, commit 5031c6f1082414e53688d39e521849905071070d",
+)
+_MACOS_SOURCE = SourceReference(
+    ffmpeg="https://ffmpeg.org/releases/ffmpeg-8.1.2.tar.bz2",
+    build_scripts="https://git.martin-riedl.de/ffmpeg/build-script, commit bb1d6db29cee948f9685bcd69e6caf17d960662b",
+    remark="These scripts take x264 from the master branch of https://code.videolan.org/videolan/x264\n"
+           "as it was on the day of the build, 2 July 2026.",
+)
+
+FFMPEG_SOURCES: dict[str, SourceReference] = {
+    "autobuild-2026-10-31-12-59": _BTBN_SOURCE,
+    "arm64/1783011502_8.1.2": _MACOS_SOURCE,
+    "amd64/1783018342_8.1.2": _MACOS_SOURCE,
 }
 
 

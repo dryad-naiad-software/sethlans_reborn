@@ -135,11 +135,13 @@ Var ExecCode
 ; Stop every Sethlans process so files can be replaced or removed; used by
 ; the upgrade path and the uninstaller. The launcher goes first, so it
 ; restarts nothing; /T also ends the Caddy children of the launcher and the
-; worker (caddy.exe is never stopped by name: other programs use it too).
+; worker, and the FFmpeg of a manager whose launcher is gone (issue #835: it
+; lies in bin\ and would keep its file locked). caddy.exe and ffmpeg.exe are
+; never stopped by name: other programs use them too.
 !macro SETHLANS_STOP_PROCESSES
   nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /T /IM run_launcher.exe'
   Pop $ExecCode
-  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /IM run_manager.exe'
+  nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /T /IM run_manager.exe'
   Pop $ExecCode
   nsExec::ExecToLog '"$SYSDIR\taskkill.exe" /F /T /IM run_worker.exe'
   Pop $ExecCode

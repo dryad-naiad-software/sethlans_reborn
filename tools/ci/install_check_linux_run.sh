@@ -4,9 +4,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # Real-install CI check, part 2 of 3 (Linux): the installed launcher runs
-# headless. CI runners only (see install_check_linux_common.sh),
-# after part 1.
+# headless and without a network. CI runners only (see
+# install_check_linux_common.sh), after part 1.
 #
+#   0. Starts itself again as the same account inside a network namespace that
+#      has only the loopback interface, and proves there that the outside
+#      cannot be reached (it can be from here). When the runner allows no such
+#      namespace the check fails and says so: it never passes as "offline"
+#      with a network. The namespace ends with the runner.
 #   1. Starts the installed `<prefix>/sethlans --no-browser` as the runner account,
 #      with no DISPLAY or WAYLAND_DISPLAY, so the no-tray path runs; its log
 #      must say so.
@@ -15,7 +20,9 @@
 #      probes only).
 #   3. The admin from the answers file logs in (POST /api/auth/login/); a
 #      wrong password is refused with 401.
-#   4. Stops the launcher with a stop signal to its PID and checks that
+#   4. FFmpeg (#835): the installed manager uses the one that came with it and
+#      downloaded none; that file makes every video preset.
+#   5. Stops the launcher with a stop signal to its PID and checks that
 #      nothing runs from the install folder any more.
 #
 # Usage: bash tools/ci/install_check_linux_run.sh
@@ -23,6 +30,39 @@
 # shellcheck source=install_check_linux_common.sh
 source "$(dirname "${BASH_SOURCE[0]}")/install_check_linux_common.sh"
 load_prefix
+
+NAMESPACE="sethlans-offline"
+OUTSIDE_URL="https://github.com"
+OUTSIDE_ADDRESS="1.1.1.1"
+
+# Replace this process by the same script inside the namespace. sudo drops the
+# environment, so what the checks need is handed over by name.
+enter_namespace() {
+    local not_shown="so nothing was shown about running without a network"
+    curl -sS -o /dev/null --retry 3 --max-time 30 "${OUTSIDE_URL}" \
+        || fail "${OUTSIDE_URL} cannot be reached even outside the namespace: the offline check would prove nothing"
+    sudo ip netns add "${NAMESPACE}" || fail "this runner allows no network namespace (ip netns add), ${not_shown}"
+    sudo ip -n "${NAMESPACE}" link set lo up || fail "the namespace has no loopback (ip link set lo up), ${not_shown}"
+    sudo ip netns exec "${NAMESPACE}" true || fail "this runner starts nothing in a network namespace, ${not_shown}"
+    exec sudo ip netns exec "${NAMESPACE}" sudo -u "${TARGET_USER}" \
+        env -u SUDO_USER -u SUDO_UID -u SUDO_GID -u SUDO_COMMAND \
+        RUNNER_ENVIRONMENT="${RUNNER_ENVIRONMENT}" RUNNER_TEMP="${RUNNER_TEMP}" PATH="${PATH}" \
+        ${LD_LIBRARY_PATH:+LD_LIBRARY_PATH="${LD_LIBRARY_PATH}"} \
+        bash "${CI_DIR}/install_check_linux_run.sh" --inside-namespace
+}
+
+prove_offline() {
+    if ip route get "${OUTSIDE_ADDRESS}" >/dev/null 2>&1; then
+        fail "there is a route to ${OUTSIDE_ADDRESS} inside the namespace: this check is not offline"
+    fi
+    if curl -sS -o /dev/null --max-time 10 "${OUTSIDE_URL}"; then
+        fail "${OUTSIDE_URL} can be reached inside the namespace: this check is not offline"
+    fi
+    pass "offline: no route to the outside, and ${OUTSIDE_URL} cannot be reached"
+}
+
+[ "${1:-}" = "--inside-namespace" ] || enter_namespace
+prove_offline
 
 READY_SECONDS=240
 STOP_SECONDS=30
@@ -112,6 +152,13 @@ check_login() {
     pass "the admin from the answers file logs in; a wrong password is refused"
 }
 
+check_ffmpeg() {
+    python "${CI_DIR}/install_check_ffmpeg.py" --url "${BASE_URL}" --username "${ADMIN_USER}" \
+        --password-file "${ADMIN_PASSWORD_FILE}" --bundle "${PREFIX}/bin/manager" \
+        --manager-data "${DATA_DIR}/manager" || fail "the installed FFmpeg check failed (see above)"
+    pass "without a network the installed manager uses the FFmpeg that came with it; it makes every video preset"
+}
+
 check_no_tray_line() {
     if grep -qF "${NO_TRAY_LINE}" "${LAUNCHER_LOG}" "${SETTINGS_DIR}"/logs/*.log 2>/dev/null; then
         pass "headless: the launcher runs without a tray and says so"
@@ -128,6 +175,7 @@ env -u DISPLAY -u WAYLAND_DISPLAY XDG_DATA_HOME="${LOGIN_DATA_HOME}" \
 LAUNCHER_PID=$!
 wait_for_health
 check_login
+check_ffmpeg
 check_no_tray_line
 stop_launcher
 echo "Install check part 2 passed."

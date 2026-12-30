@@ -128,6 +128,10 @@ class TestNsiUpgradeFlow:
                 f"Expected .onInit to taskkill /F /IM {exe} before running old uninstaller."
             )
 
+    def test_the_managers_children_end_with_it(self, on_init_body: str) -> None:
+        """#835: FFmpeg lies in bin; one left running by a manager without a launcher would lock its file."""
+        assert '"$SYSDIR\\taskkill.exe" /F /T /IM run_manager.exe' in on_init_body
+
     def test_on_init_messagebox_guarded_by_ifnot_silent(self, on_init_body: str) -> None:
         # MessageBox must live inside an ${IfNot} ${Silent} ... ${EndIf} guard.
         pattern = re.compile(

@@ -9,12 +9,19 @@
  * The shape mirrors the manager-side FFmpegStatusAdminSerializer.
  */
 export interface FFmpegDetails {
-  source: 'system' | 'bundled';
+  source: 'installed' | 'system' | 'bundled';
   version: string;
   path: string;
   status: 'ready' | 'installing' | 'failed';
   error: string | null;
 }
+
+/** What the page says for each `source`. */
+export const SOURCE_TEXTS: Readonly<Partial<Record<string, string>>> = {
+  installed: 'Came with Sethlans',
+  system: 'Found on this computer',
+  bundled: 'Downloaded by Sethlans',
+};
 
 /**
  * Generic "part" abstraction — today only FFmpeg is tracked, but the page is

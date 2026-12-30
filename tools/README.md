@@ -133,6 +133,14 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   keys. Run `python tools/check_ffmpeg_pins.py` (`--only <platform-id>`
   for one platform); exit 0 means all pins match. The `ffmpeg-pins`
   workflow runs it weekly and when the pins change.
+- `fetch_ffmpeg.py` — fetches the pinned FFmpeg for the installers, with
+  the manager's own download code, and writes its notice beside it:
+  `python tools/fetch_ffmpeg.py --target-dir .venv-build/ffmpeg`.
+- `ffmpeg_notice.py` — writes the text of that notice (version, licence,
+  source addresses) from the pins and the program's `-version` output.
+- `check_bundled_ffmpeg.py` — checks that a built manager bundle holds the
+  right FFmpeg with its licence and notice; the installer build scripts
+  run it.
 - `ci/check_mac_ffmpeg.py` — on a Mac: installs the pinned FFmpeg the way
   the manager does and checks that it is native, its signature is good
   and it encodes every video preset. The `ffmpeg-pins` workflow runs it on

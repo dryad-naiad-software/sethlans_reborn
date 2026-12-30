@@ -94,8 +94,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # The pinned FFmpeg for manager.spec, which stops without it (#835).
+      # Not cached: every build shows that the pinned address still answers
+      # with the pinned file.
+      - name: Fetch FFmpeg
+        run: python tools/fetch_ffmpeg.py --target-dir .venv-build/ffmpeg
+
       - name: Run PyInstaller — Manager
         run: pyinstaller packaging/pyinstaller/manager.spec --noconfirm
+
+      # Byte for byte the fetched program, with its licence and notice.
+      # Before anything is signed: that changes the file.
+      - name: Assert FFmpeg bundled
+        run: python tools/check_bundled_ffmpeg.py dist/manager --fetched .venv-build/ffmpeg
 
       - name: Run PyInstaller — Worker
         run: pyinstaller packaging/pyinstaller/worker.spec --noconfirm
@@ -351,6 +362,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # The pinned FFmpeg for manager.spec, which stops without it (#835).
+      # Not cached: every build shows that the pinned address still answers
+      # with the pinned file.
+      - name: Fetch FFmpeg
+        run: python tools/fetch_ffmpeg.py --target-dir .venv-build/ffmpeg
+
       - name: Run PyInstaller — Manager
         run: pyinstaller packaging/pyinstaller/manager.spec --noconfirm
 
@@ -485,6 +502,11 @@ jobs:
           done
           echo "SMOKE_APP=${SMOKE_APP}" >> "$GITHUB_ENV"
           echo "SMOKE_BIN=${SMOKE_BIN}" >> "$GITHUB_ENV"
+
+      # The FFmpeg of the shipped app (#835): licence and notice beside it,
+      # built for Apple Silicon only, signature intact.
+      - name: Assert FFmpeg bundled
+        run: python tools/check_bundled_ffmpeg.py "${SMOKE_BIN}/manager" --fetched .venv-build/ffmpeg
 
       # AC-21: the launcher has no window, so the shipped app is
       # menu-bar only (no Dock tile). Read from the app installed out of
@@ -680,8 +702,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # The pinned FFmpeg for manager.spec, which stops without it (#835).
+      # Not cached: every build shows that the pinned address still answers
+      # with the pinned file.
+      - name: Fetch FFmpeg
+        run: python tools/fetch_ffmpeg.py --target-dir .venv-build/ffmpeg
+
       - name: Run PyInstaller — Manager
         run: pyinstaller packaging/pyinstaller/manager.spec --noconfirm
+
+      # Byte for byte the fetched program, with its licence and notice.
+      # Before anything is signed: that changes the file.
+      - name: Assert FFmpeg bundled
+        run: python tools/check_bundled_ffmpeg.py dist/manager --fetched .venv-build/ffmpeg
 
       - name: Run PyInstaller — Worker
         run: pyinstaller packaging/pyinstaller/worker.spec --noconfirm
@@ -824,8 +857,9 @@ jobs:
   # firewall or the runner account's per-user Sethlans folder first. The
   # checks change the whole machine, so they live in tools/ci/ and run on
   # throwaway GitHub-hosted runners only. The scripts need the checkout
-  # and Python (stdlib only: tools/ci/install_check_files.py makes the
-  # owner-only answers files with shared.owner_only_acl).
+  # and Python: tools/ci/install_check_files.py makes the owner-only answers
+  # files with shared.owner_only_acl (stdlib only), and
+  # install_check_ffmpeg.py needs the manager's requirements.
   install-check-windows:
     name: Real install — Windows
     needs: build-windows
@@ -838,6 +872,10 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+
+      # tools/ci/install_check_ffmpeg.py encodes with the manager's own presets.
+      - name: Install Python dependencies
+        run: pip install -r manager/requirements.txt
 
       - name: Download Windows installer
         uses: actions/download-artifact@v8
@@ -868,10 +906,11 @@ jobs:
         run: ./tools/ci/install_check_win_install.ps1 -Installer $env:INSTALL_CHECK_INSTALLER
 
       # The installed launcher: health and the admin login through Caddy;
+      # the FFmpeg that came with the installer (#835);
       # the listeners on TCP 8080, TCP 8081 and UDP 8082 belong to the
       # programs of the Sethlans firewall rules; stopped by its PID tree.
       - name: Real install — the installed launcher runs
-        timeout-minutes: 10
+        timeout-minutes: 15
         shell: pwsh
         run: ./tools/ci/install_check_win_run.ps1
 
@@ -896,6 +935,10 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
+
+      # tools/ci/install_check_ffmpeg.py encodes with the manager's own presets.
+      - name: Install Python dependencies
+        run: pip install -r manager/requirements.txt
 
       - name: Download Linux installer
         uses: actions/download-artifact@v8
@@ -925,10 +968,12 @@ jobs:
         timeout-minutes: 20
         run: bash tools/ci/install_check_linux_install.sh "${INSTALL_CHECK_INSTALLER}"
 
-      # The installed launcher with no display (no tray): health and the
-      # admin login through Caddy; stopped with SIGTERM to its PID.
+      # The installed launcher with no display (no tray) and no network (a
+      # network namespace with only loopback; the step fails when the runner
+      # allows none): health and the admin login through Caddy; the FFmpeg
+      # that came with the installer (#835); stopped with SIGTERM to its PID.
       - name: Real install — the installed launcher runs
-        timeout-minutes: 10
+        timeout-minutes: 15
         run: bash tools/ci/install_check_linux_run.sh
 
       # uninstall.sh --remove-data --user=runner with a foreign file in the

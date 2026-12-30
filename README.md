@@ -332,7 +332,9 @@ The **Plugins** page of the web app is where editor add-ons are downloaded. The 
 - **More than one video.** Each video is its own record. Make another video of a finished animation with other settings, retry a failed one, download or delete one. One video is built per animation at a time; a build is stopped only when FFmpeg has made no progress for 10 minutes, not after a fixed time.
 - **Frames.** The finished frames of an animation download as one zip, streamed as it is made, with no limit on the number of frames.
 - **Where.** Open a finished job on the project page; the result dialog holds the videos and the frames download.
-- **FFmpeg.** The manager needs FFmpeg 8 or newer. If `sethlans.ini` names one, only that one is used, and videos are unavailable when it does not work. Otherwise the manager uses the one on the `PATH` if it is new enough, else a pinned build that it downloads once and checks by SHA-256 (a failed download is retried).
+- **FFmpeg.** The Windows, macOS and Linux installers bring FFmpeg along, so an installed Sethlans needs no internet connection for it. The manager uses its own copy even when the computer has another FFmpeg. Only if that copy is missing or broken does it look further, as from source; installing Sethlans again restores the copy.
+- **FFmpeg from source and in Docker.** Nothing is brought along. The manager uses the FFmpeg on the `PATH` if it is version 8 or newer. Otherwise it downloads a pinned build when it starts, which needs internet, checks it by SHA-256 and keeps it in its data folder (a failed download is retried).
+- **Another FFmpeg.** To use your own, for example a newer version, set `path` in the `[ffmpeg]` section of `sethlans.ini` to the full path of the program, and restart Sethlans. It must be version 8 or newer and include the encoders libx264, libx265, libvpx-vp9 and prores_ks. Then only that one is used, and videos are unavailable when it does not work. Admins see which FFmpeg is in use on the System Status page (`/admin/system-status`).
 
 ---
 
@@ -380,7 +382,7 @@ The API answers JSON. Every owned object is scoped: an admin sees everything, a 
 
 ### Option A: Native Installer
 
-No installers have been released yet while the project is in alpha; build one yourself (see [Building Native Installers](#building-native-installers)). Releases will appear on the [Releases](https://github.com/dryad-naiad-software/sethlans_reborn/releases) page. The installer bundles the launcher, manager, worker, and tray helper into a single app.
+No installers have been released yet while the project is in alpha; build one yourself (see [Building Native Installers](#building-native-installers)). Releases will appear on the [Releases](https://github.com/dryad-naiad-software/sethlans_reborn/releases) page. The installer bundles the launcher, manager, worker, tray helper and FFmpeg (for videos) into a single app.
 
 - **Windows:** run `sethlans-<version>-windows-x64.exe`, then start Sethlans from the Start Menu.
 - **Linux:** run `sudo ./sethlans-<version>-linux-x64.run`, then start Sethlans with `sethlans`.
@@ -895,7 +897,7 @@ python3.14 -m venv .venv-build   # Windows: py -3.14 -m venv .venv-build
 (cd manager/frontend && npm ci)
 ```
 
-Then run the script for your system:
+Then run the script for your system. It also fetches the pinned FFmpeg, and stops when it cannot:
 
 ```bash
 bash tools/build_windows_installer.sh   # packaging/windows/sethlans-<version>-windows-x64.exe
@@ -979,5 +981,7 @@ This project is licensed under the [GNU General Public License v2.0 or later](ht
 The tray helper links against Qt (PySide6, LGPLv3); the launcher does not use Qt. The combined binary distribution is licensed as GPL-3.0-or-later under the "or later" clause. Project SPDX tag remains `GPL-2.0-or-later`; Qt attribution is bundled in the installer's `licenses/` directory and surfaced via the tray's "About Sethlans" menu action.
 
 The worker's benchmark uses the BMW27 scene of Blender Benchmark 2.0 by Mike Pan and the Blender Foundation, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and shipped unchanged; its notice is in `packaging/licenses/bmw27-CC-BY-4.0.txt`.
+
+The installers also contain [FFmpeg](https://ffmpeg.org/), which makes the videos. It is a separate program, not a part of Sethlans, and is licensed under the GNU General Public License v3.0 or later. The licence text (`COPYING.GPLv3`) and a notice (`NOTICE.txt`) lie beside it, in `bin/manager/_internal/ffmpeg/` of the program folder (on macOS inside the app, under `Contents/Resources/`). The notice names the exact version, how it was built, and the addresses of its source code and build scripts.
 
 Copyright (c) 2025 Dryad and Naiad Software LLC

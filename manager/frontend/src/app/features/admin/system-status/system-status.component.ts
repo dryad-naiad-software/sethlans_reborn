@@ -11,7 +11,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { environment } from '../../../../environments/environment';
 import { FFmpegStatusResponse } from '../../../core/services/ffmpeg-status.service';
-import { Part } from './system-status.models';
+import { Part, SOURCE_TEXTS } from './system-status.models';
 
 /**
  * Admin "System status" page.
@@ -64,6 +64,11 @@ export class SystemStatusComponent implements OnInit {
           });
         },
       });
+  }
+
+  /** Plain text for a source; a value the page does not know is shown as it is. */
+  sourceText(source: string): string {
+    return SOURCE_TEXTS[source] ?? source;
   }
 
   statusColor(status: 'ready' | 'installing' | 'failed'): string {

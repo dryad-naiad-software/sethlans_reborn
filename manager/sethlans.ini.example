@@ -215,10 +215,12 @@ port = 8080
 # advertised_ip = 192.168.1.50
 
 # [ffmpeg]
-# Optional: path to a custom FFmpeg binary. When set, this overrides PATH
-# detection and the bundled download. Useful for power users with custom
-# builds (NVENC, VAAPI, or other exotic codecs) where a major version >= 8
-# is required.
+# Optional: path to your own FFmpeg program, version 8 or newer. When set,
+# only this one is used. Useful for example for a newer version. Sethlans
+# encodes with libx264, libx265, libvpx-vp9 and prores_ks, never with a
+# hardware encoder. When unset, the manager uses the first that works:
+# the FFmpeg that came with the Sethlans installer, one on the PATH
+# (version 8 or newer), one it downloads itself.
 # path = /usr/local/bin/ffmpeg
 
 # [first_admin]

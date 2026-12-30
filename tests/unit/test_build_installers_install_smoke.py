@@ -125,6 +125,28 @@ class TestInstallCheckJobs:
             assert (REPO_ROOT / "tools" / "ci" / script).is_file(), f"tools/ci/{script} is missing"
 
 
+@pytest.mark.parametrize("job", BUILD_JOBS)
+def test_ffmpeg_is_fetched_for_the_manager_bundle_and_checked_before_signing(workflow, job):
+    """#835 A-6, A-7: each build fetches the pinned FFmpeg before PyInstaller packs the manager and checks the
+    packed one: on macOS in the app from the DMG, elsewhere before signing changes the file."""
+    names = _names(workflow["jobs"][job]["steps"])
+    assert names.index("Fetch FFmpeg") < names.index("Run PyInstaller — Manager") < names.index("Assert FFmpeg bundled")
+    earlier, later = {"build-windows": ("Run PyInstaller — Manager", "Sign executables (Authenticode)"),
+                      "build-macos": (INSTALL_STEP, NOTARIZE_DMG_STEP),
+                      "build-linux": ("Run PyInstaller — Manager", "Build .run installer")}[job]
+    assert names.index(earlier) < names.index("Assert FFmpeg bundled") < names.index(later)
+
+
+def test_the_linux_check_runs_offline_or_fails():
+    """#835 A-1: the installed Sethlans starts only after the script proved that it has no network; a runner
+    without network namespaces fails the check instead of passing with a network."""
+    text = (REPO_ROOT / "tools" / "ci" / "install_check_linux_run.sh").read_text(encoding="utf-8")
+    main = [line for line in text.splitlines() if line and not line.startswith((" ", "#", "}"))]
+    enter = main.index('[ "${1:-}" = "--inside-namespace" ] || enter_namespace')
+    assert enter < main.index("prove_offline") < main.index("LAUNCHER_PID=$!") < main.index("check_ffmpeg")
+    assert re.search(r"ip netns add \S+ \|\| fail ", text)
+
+
 def test_release_waits_on_both_install_checks(workflow):
     """AC-12, AC-11: no release is cut unless the real Windows and Linux installs passed."""
     needs = _needs(workflow["jobs"]["release"])

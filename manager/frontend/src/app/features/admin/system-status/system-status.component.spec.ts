@@ -105,12 +105,6 @@ describe('SystemStatusComponent', () => {
       expect(title?.textContent).toContain('FFmpeg');
     });
 
-    it('renders the source field', () => {
-      const text = fixture.nativeElement.querySelector('.part-card')
-        .textContent as string;
-      expect(text).toContain('system');
-    });
-
     it('renders the version field', () => {
       const text = fixture.nativeElement.querySelector('.part-card')
         .textContent as string;
@@ -131,6 +125,27 @@ describe('SystemStatusComponent', () => {
     it('does not render an error string when error is null', () => {
       const errEl = fixture.nativeElement.querySelector('.error-text');
       expect(errEl).toBeNull();
+    });
+  });
+
+  describe('source in plain words (#835)', () => {
+    const cases = [
+      ['installed', 'Came with Sethlans'],
+      ['system', 'Found on this computer'],
+      ['bundled', 'Downloaded by Sethlans'],
+      ['another', 'another'],
+    ];
+    cases.forEach(([source, text]) => {
+      it(`shows "${text}" for ${source}`, () => {
+        fixture.detectChanges();
+        httpMock.expectOne(URL).flush({
+          ...ADMIN_PAYLOAD,
+          ffmpeg: { ...ADMIN_PAYLOAD.ffmpeg, source },
+        });
+        fixture.detectChanges();
+        const value = fixture.nativeElement.querySelector('.field-list dd');
+        expect(value.textContent.trim()).toBe(text);
+      });
     });
   });
 
