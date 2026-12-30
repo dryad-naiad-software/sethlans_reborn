@@ -8,6 +8,7 @@ import pytest
 
 from sethlans_worker_agent.unreal_executor import card_watch, job_flow, pilot, warmup
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure, LocalConflict, Refused
+from sethlans_worker_agent.unreal_executor.phases import PhaseRun
 from sethlans_worker_agent.unreal_executor.render_check import RenderCheck
 from sethlans_worker_agent.unreal_executor.windows_values import log_checks
 from sethlans_worker_agent.unreal_executor.windows_values.check import ProjectValues
@@ -35,7 +36,7 @@ class Runner:
             self.path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
     def launch(self, phase, attempt, launch, **options):
-        return SimpleNamespace(phase=phase, outcome=self.result, log_path=self.path, card_watch=None)
+        return PhaseRun(phase, 1, self.result, self.path)
 
 
 @pytest.fixture()
