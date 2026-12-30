@@ -21,7 +21,6 @@ from PyInstaller.utils.hooks import (
 SPEC_DIR = Path(SPECPATH)
 PROJECT_ROOT = SPEC_DIR.parent.parent
 MANAGER_DIR = PROJECT_ROOT / 'manager'
-FRONTEND_DIST = MANAGER_DIR / 'frontend' / 'dist'
 ICON_WIN = SPEC_DIR.parent / 'windows' / 'sethlans.ico'
 
 # Import the Windows VERSIONINFO helper (issue #109). The spec file
@@ -32,6 +31,8 @@ if str(SPEC_DIR) not in sys.path:
 from version_info import make_version_info  # noqa: E402
 from tray_filter import QT_EXCLUDES, not_tray  # noqa: E402
 from addon_datas import manager_addon_datas, unreal_plugin_datas  # noqa: E402
+from ffmpeg_files import ffmpeg_entries  # noqa: E402
+from manager_datas import manager_source_datas  # noqa: E402
 
 # collect_submodules spawns isolated subprocesses that import each module
 # to walk its package tree. Our workers app's views/urls import DRF, which
@@ -183,14 +184,8 @@ for app in [
     datas += collect_data_files(app, subdir='migrations',
                                 include_py_files=True)
 
-# Our in-tree 'workers' app lives at manager/workers/ and is only on
-# sys.path via our custom pathex. PyInstaller's collect_data_files runs
-# in an isolated subprocess that does NOT inherit pathex, so
-# `import workers` there fails and the helper silently skips the app
-# with "not a package". Bypass it by globbing migration files directly.
-_workers_migrations = MANAGER_DIR / 'workers' / 'migrations'
-for _py in _workers_migrations.glob('*.py'):
-    datas.append((str(_py), str(Path('workers') / 'migrations')))
+# Our own migrations and the built Angular web app
+datas += manager_source_datas(MANAGER_DIR)
 
 # Django and DRF template files
 datas += collect_data_files('rest_framework', subdir='templates')
@@ -229,9 +224,10 @@ datas += manager_addon_datas(PROJECT_ROOT)
 # The Unreal plugin source, its pins and any fetched build zips (UP-PKG-4).
 datas += unreal_plugin_datas(PROJECT_ROOT)
 
-# Angular frontend build output
-if FRONTEND_DIST.exists():
-    datas.append((str(FRONTEND_DIST), 'frontend/dist'))
+# FFmpeg with its licence text and notice (issue #835). Stops the build
+# unless tools/fetch_ffmpeg.py has put the pinned program in place.
+ffmpeg_binaries, ffmpeg_datas = ffmpeg_entries(PROJECT_ROOT)
+datas += ffmpeg_datas
 
 # --- Runtime hooks ---
 runtime_hooks = [
@@ -244,7 +240,7 @@ is_windows = sys.platform == 'win32'
 a = Analysis(
     [str(MANAGER_DIR / 'run_manager.py')],
     pathex=[str(MANAGER_DIR), str(PROJECT_ROOT)],
-    binaries=[],
+    binaries=ffmpeg_binaries,
     datas=datas,
     hiddenimports=hiddenimports,
     hookspath=[str(SPEC_DIR / 'hooks')],
@@ -295,6 +291,6 @@ coll = COLLECT(
     a.datas,
     strip=False,
     upx=True,
-    upx_exclude=[],
+    upx_exclude=[Path(source).name for source, _ in ffmpeg_binaries],
     name='manager',
 )

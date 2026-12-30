@@ -155,8 +155,15 @@ fi
 echo "=== 1/6 Angular build ==="
 ( cd manager/frontend && npm run build 2>&1 | tail -3 )
 
+# The pinned FFmpeg and its notice for manager.spec, which stops without them.
+echo "=== Fetch FFmpeg ==="
+.venv-build/bin/python tools/fetch_ffmpeg.py --target-dir .venv-build/ffmpeg
+
 echo "=== 2/6 PyInstaller: manager ==="
 "$VENV_PYI" packaging/pyinstaller/manager.spec --noconfirm --clean 2>&1 | tail -3
+
+# FFmpeg as fetched, with its licence and notice (before anything is signed).
+.venv-build/bin/python tools/check_bundled_ffmpeg.py "${DIST_ROOT}/manager" --fetched .venv-build/ffmpeg
 
 echo "=== 3/6 PyInstaller: worker ==="
 "$VENV_PYI" packaging/pyinstaller/worker.spec --noconfirm --clean 2>&1 | tail -3

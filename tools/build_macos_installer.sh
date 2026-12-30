@@ -127,6 +127,10 @@ fi
 echo "=== 1/6 Angular build ==="
 ( cd manager/frontend && npm run build 2>&1 | tail -3 )
 
+# The pinned FFmpeg and its notice for manager.spec, which stops without them.
+echo "=== Fetch FFmpeg ==="
+.venv-build/bin/python tools/fetch_ffmpeg.py --target-dir .venv-build/ffmpeg
+
 echo "=== 2/6 PyInstaller: manager ==="
 "$VENV_PYI" packaging/pyinstaller/manager.spec --noconfirm --clean 2>&1 | tail -3
 
@@ -167,6 +171,9 @@ trap 'hdiutil detach "$SMOKE_DIR/mnt" -force >/dev/null 2>&1 || true; rm -rf "$S
 hdiutil attach -nobrowse -noautoopen -readonly -mountpoint "$SMOKE_DIR/mnt" "$OUTPUT" >/dev/null
 ditto "$SMOKE_DIR/mnt/Sethlans.app" "$SMOKE_DIR/Sethlans.app"
 hdiutil detach "$SMOKE_DIR/mnt" -force >/dev/null
+# FFmpeg in the finished app: licence, notice, arm64 only, signature intact.
+.venv-build/bin/python tools/check_bundled_ffmpeg.py \
+  "$SMOKE_DIR/Sethlans.app/Contents/Resources/bin/manager" --fetched .venv-build/ffmpeg
 .venv-build/bin/python tools/setup_smoke.py \
   --bin-root "$SMOKE_DIR/Sethlans.app/Contents/Resources/bin" --launcher-dir dist/launcher
 
