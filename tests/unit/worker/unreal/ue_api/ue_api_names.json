@@ -1046,7 +1046,8 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:135",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
-     "scripts"
+     "scripts",
+     "stubs"
     ]
    },
    "duration": {
@@ -1066,6 +1067,22 @@
    "file_name_format_override": {
     "source": "property on MoviePipelineWaveOutput Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/MoviePipelineWaveOutput.h:34; property on MoviePipelineCommandLineEncoder Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineCommandLineEncoder.h:61; property on MoviePipelineFCPXMLExporter Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineFCPXMLExporterSetting.h:39",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineWaveOutput",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "flush_asset_compiler": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:172",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "flush_shader_compiler": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:181",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1189,7 +1206,8 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:76",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
-     "scripts"
+     "scripts",
+     "stubs"
     ]
    },
    "override_file_name_format": {
@@ -1197,6 +1215,22 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphAudioOutputNode, MovieGraphFileOutputNode, MovieGraphImageSequenceOutputNode_EXR",
     "used_by": [
      "scripts"
+    ]
+   },
+   "override_flush_asset_compiler": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:88",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "override_flush_shader_compiler": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:91",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
+    "used_by": [
+     "scripts",
+     "stubs"
     ]
    },
    "override_frame_count": {
@@ -1258,13 +1292,22 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:73",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
-     "scripts"
+     "scripts",
+     "stubs"
     ]
    },
    "override_shutter_timing": {
     "source": "property on MovieGraphCameraSettingNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphCameraNode.h:35",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphCameraSettingNode",
     "used_by": [
+     "stubs"
+    ]
+   },
+   "override_soft_game_mode_override": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:70",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
+    "used_by": [
+     "scripts",
      "stubs"
     ]
    },
@@ -1331,13 +1374,22 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:126",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
-     "scripts"
+     "scripts",
+     "stubs"
     ]
    },
    "shutter_timing": {
     "source": "property on MoviePipelineCameraSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineCameraSetting.h:56; property on MovieGraphCameraSettingNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphCameraNode.h:69",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphCameraSettingNode, MoviePipelineCameraSetting",
     "used_by": [
+     "stubs"
+    ]
+   },
+   "soft_game_mode_override": {
+    "source": "property on MoviePipelineGameOverrideSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineGameOverrideSetting.h:82; property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:119",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
+    "used_by": [
+     "scripts",
      "stubs"
     ]
    },
@@ -1723,6 +1775,8 @@
     "source": "function on MovieGraphConfig Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/MovieGraphConfig.h:737",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphConfig, MovieGraphConfig",
     "used_by": [
+     "scripts",
+     "stubs",
      "fixtures"
     ]
    },
@@ -1853,6 +1907,8 @@
     "source": "function on MovieGraphConfig Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/MovieGraphConfig.h:703; enum value on ShapeAddMode Source/Editor/ComponentVisualizers/Public/SplineGeneratorPanel.h:41",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphConfig, MovieGraphConfig",
     "used_by": [
+     "scripts",
+     "stubs",
      "fixtures"
     ]
    },

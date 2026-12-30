@@ -52,7 +52,7 @@ def legacy(*settings, png=True):
 
 
 def _globals(world):
-    return world['assets'][DUP].branches['Globals'][0].props
+    return world['assets'][DUP].branches['Globals'][1].props
 
 
 class TestGraphPiece:
@@ -130,7 +130,7 @@ class TestSizeAndDraft:
         result, error, world = run(tmp_path, monkeypatch, self._graph_samples(), piece_params(draft=draft))
         _ok(result, error)
         dup = world['assets'][DUP]
-        t_dup, o_dup, cam = dup.branches['Globals'][1:4]
+        t_dup, o_dup, cam = dup.branches['Globals'][2:5]
         assert (t_dup.props['temporal_sample_count'], o_dup.props['temporal_sample_count']) == (3, 8)
         assert dup.branches['DefaultLayer'][-1].props['spatial_sample_count'] == 2  # never raised above the preset
         assert cam.props == ue.MovieGraphCameraSettingNode().props and 'motion_blur_off' not in result
@@ -147,7 +147,7 @@ class TestSizeAndDraft:
         assert result['motion_blur_off'] == 'samples1_pp_off' and result['warnings'] == []
         dup = world['assets'][DUP]
         if kind == 'graph':
-            t_dup, o_dup, cam_dup = dup.branches['Globals'][1:4]
+            t_dup, o_dup, cam_dup = dup.branches['Globals'][2:5]
             assert (t_dup.props['temporal_sample_count'], o_dup.props['temporal_sample_count']) == (1, 8)
             assert dup.branches['DefaultLayer'][-1].props['spatial_sample_count'] == 2
         else:

@@ -165,7 +165,7 @@ class TestPilotFrames:
         assert error is None and result['pilot_frames'] == [0, 3, 10] and result['queue_jobs'] == 3
         (_name, queue), = world['queues']
         assert len(queue.jobs) == 3
-        starts = [world['assets'][f'/Game/_SethlansFarm/Job42/MRG_Job42_{i}'].branches['Globals'][0]
+        starts = [world['assets'][f'/Game/_SethlansFarm/Job42/MRG_Job42_{i}'].branches['Globals'][1]
                   .props['custom_playback_range_start'].value for i in range(3)]
         assert starts == [0, 3, 10]
 

@@ -13,10 +13,18 @@ preset, sets the frame range and the output directory on the copy, calls
 streaming on top where the job asks for it), checks that the copy renders one
 layer and saves it. The artist's preset is never changed.
 
+``wait_for_materials`` (#808) lets a graph copy wait for materials and other
+assets that Unreal still prepares, as a Movie Render Queue preset always does.
+
 ``graph_layers`` and ``legacy_passes`` count what a preset or copy renders;
 shot discovery uses them too.
 """
 import unreal
+
+# Unreal's "Flush Asset Compiler" and "Flush Shader Compiler", both off by default (MovieGraphGlobalGameOverrides.cpp:22).
+# Only both together wait: the shader one submits what is missing, the asset one waits for everything submitted
+# (MovieGraphDefaultRenderer.cpp:476-486; it runs first, so what is submitted now is waited for one step later).
+WAITS = ("flush_asset_compiler", "flush_shader_compiler")
 
 
 class CopiesError(RuntimeError):
@@ -96,6 +104,53 @@ def override_legacy(dup, start, end, params):
     out.set_editor_property("file_name_format", params["file_name_format"])
 
 
+def _exposes(node, name):
+    """Whether ``node`` shows ``name`` as a pin; Unreal's own name there is ``bFlushAssetCompiler``."""
+    return any(str(info.name).lower() == "b" + name.replace("_", "") for info in node.get_exposed_properties())
+
+
+def _add_overrides_node(dup):
+    """A Global Game Overrides node on Globals, next to the Outputs node. The chain is read again: one that came apart
+    would lose the output folder and the frame range too. The node overrides no other value, and Unreal uses the class
+    defaults of its values for a graph without one, but for the game mode: any such node brings Movie Render Queue's own,
+    a graph without one keeps the map's (MovieGraphGlobalGameOverrides.cpp:267-273). "None" here keeps the map's too."""
+    before = list(dup.get_nodes_for_branch(unreal.MovieGraphNode, "Globals", False))
+    node = dup.insert_before(dup.get_output_node(), unreal.MovieGraphGlobalGameOverridesNode, "Globals")
+    if node is None or list(dup.get_nodes_for_branch(unreal.MovieGraphNode, "Globals", False)) != [node] + before:
+        raise CopiesError("Could not add a Global Game Overrides node to the farm's copy of the preset.")
+    node.set_editor_property("override_soft_game_mode_override", True)
+    node.set_editor_property("soft_game_mode_override", None)
+    if not node.get_editor_property("override_soft_game_mode_override") or node.get_editor_property("soft_game_mode_override"):
+        raise CopiesError("Unreal did not keep the map's game mode on the farm's copy of the preset.")
+    return node
+
+
+def _wait(nodes, name, whose):
+    """Switch ``name`` on where the preset leaves it unset; what the copy then has, read back."""
+    if any(_exposes(node, name) for node in nodes):  # a value wired to the pin wins over the node's own
+        return "a pin of the preset, left as it is"
+    own = {bool(node.get_editor_property(name)) for node in nodes if node.get_editor_property("override_" + name)}
+    if own:
+        return f"{' and '.join(map(str, sorted(own)))} (the preset's own)"
+    for node in nodes:
+        node.set_editor_property("override_" + name, True)  # without it Unreal does not use the value
+        node.set_editor_property(name, True)
+        if not (node.get_editor_property("override_" + name) and node.get_editor_property(name)):
+            raise CopiesError(f"Unreal did not keep {name} on the farm's copy of the preset.")
+    return f"True ({whose})"
+
+
+def wait_for_materials(dup):
+    """#808: a graph renders the default material for one that is not ready, unless both ``WAITS`` are on. A preset that
+    sets one keeps it; one without an enabled Global Game Overrides node gets one in the farm's copy."""
+    nodes = [n for n in all_nodes(dup, unreal.MovieGraphGlobalGameOverridesNode) if not n.is_disabled()]
+    whose = "set by the farm"
+    if not nodes:
+        nodes, whose = [_add_overrides_node(dup)], "node added by the farm"
+    for name in WAITS:
+        unreal.log(f"[SethlansPrep] {name}: {_wait(nodes, name, whose)}")
+
+
 def duplicate(eal, edit, kind, job, params, warnings):
     """One farm copy for ``job`` ``(index, start, end)``, over ``[start, end)``: range and directory here, then ``edit``
     (FR-SW-3, FR-SA-2). Returns the copy and the facts ``edit`` reports."""
@@ -105,6 +160,8 @@ def duplicate(eal, edit, kind, job, params, warnings):
         raise CopiesError("Could not duplicate the preset.")
     (override_graph if kind == "graph" else override_legacy)(dup, start, end, params)
     facts = edit(dup, kind, params, warnings)  # format (or sound), output settings, size, draft; never the original
+    if kind == "graph":
+        wait_for_materials(dup)
     layers = graph_layers(dup) if kind == "graph" else legacy_passes(dup)
     if layers != 1 and (kind == "graph" or layers > 1):
         raise CopiesError(f"Preset renders {layers} layers; phase 1 supports one.", project=True)

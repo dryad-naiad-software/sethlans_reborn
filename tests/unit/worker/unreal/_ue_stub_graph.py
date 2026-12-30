@@ -91,6 +91,17 @@ class MovieGraphConfig:
         visit(_OUTPUTS)
         return found
 
+    def get_output_node(self):
+        return _OUTPUTS
+
+    def insert_before(self, target, cls, pin):
+        """``UMovieGraphConfig::InsertBefore`` (``MovieGraphConfig.cpp:885``): a new node between ``target``'s input pin
+        and what was connected there. Only the Outputs node is a target here."""
+        assert target is _OUTPUTS and pin in self.branches
+        node = cls()
+        self.branches[pin] = [node, *self.branches[pin]]
+        return node
+
     def get_all_contained_subgraphs(self):
         return self.subgraphs
 
