@@ -24,11 +24,6 @@ LINES = tuple(_STAMP + text for text in (
 WRONG_LINE = LINES[0].replace('index 2', 'index 0')
 
 
-def open_every_make(monkeypatch):
-    """The cards here are of a make Unreal was not tested on under Linux: open it, as for a test on a real one."""
-    monkeypatch.setenv('SETHLANS_UNREAL_LINUX_TEST', '1')
-
-
 def machine_inventory():
     return inventory.build(tuple(OsCard(key, NAME, 0x1002, 0x744C, revision_id=0xCC, by_vulkan=True)
                                  for key in (FIRST, CARD)), None, platform_name='linux')

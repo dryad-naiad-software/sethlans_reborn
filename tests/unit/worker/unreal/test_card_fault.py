@@ -29,6 +29,8 @@ RING_OK = AMD + 'Ring gfx_0.0.0 reset succeeded'
 BEGIN = AMD + 'GPU reset begin!'
 HALF_WAY = AMD + 'GPU reset succeeded, trying to resume'
 RESET_OK = AMD + 'GPU reset(1) succeeded!'
+RESET_FAILED = AMD + 'GPU reset(1) failed'
+RESET_ENDED = AMD + 'GPU reset end with ret = -19'
 WEDGED_OK = 'amdgpu 0000:03:00.0: [drm] device wedged, but recovered through reset'
 
 
@@ -99,6 +101,11 @@ def test_a_fault_the_render_has_long_got_over_does_not_count():
     ((BEGIN, WEDGED_OK.replace('but recovered through reset', 'needs recovery')), 'GPU reset'),
     ((BEGIN, RESET_OK.replace('0000:03:00.0', '0000:04:00.0')), 'GPU reset'),   # another card recovered
     ((BEGIN, RESET_OK, BEGIN), 'GPU reset'),
+    ((BEGIN, RESET_FAILED), 'GPU reset failed'),
+    ((RESET_FAILED + ' with error -110',), 'GPU reset failed'),     # 7.0; the beginning is no longer in the entries
+    ((BEGIN, RESET_ENDED), 'GPU reset failed'),                     # the card is gone from the bus
+    ((BEGIN, RESET_FAILED, RESET_ENDED, BEGIN, RESET_OK), ''),      # a later try went well
+    ((RESET_FAILED.replace('0000:03:00.0', '0000:04:00.0'),), ''),
 ])
 def test_an_amd_fault_lasts_until_the_card_recovered(messages, expected):
     assert fault(*messages) == expected

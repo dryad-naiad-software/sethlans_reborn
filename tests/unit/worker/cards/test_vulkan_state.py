@@ -41,6 +41,13 @@ def test_a_card_without_a_proof_needs_a_proof_not_a_map():
     assert not vulkan_state.why_not(CARD)
 
 
+def test_graphics_built_into_the_processor_are_left_out():
+    """UL-CARD-3: of a tested make too; no map can change that, so none is asked for."""
+    vulkan_state.note(VulkanMap((listing(CARD).devices[0]._replace(type=1), listing(CARD, OTHER).devices[1])), 0.0)
+    assert vulkan_state.why_not(CARD) == vulkan_state.left_out(CARD) == vulkan_state.BUILT_IN
+    assert not vulkan_state.why_not(OTHER) and not vulkan_state.refresh_due([CARD, OTHER], 999.0)
+
+
 def test_a_new_map_is_wanted_only_while_a_ticked_card_is_missing():
     """UL-CARD-3: once a minute; nothing is asked while all is well."""
     assert vulkan_state.refresh_due([CARD], 0.0)

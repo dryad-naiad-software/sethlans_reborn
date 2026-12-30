@@ -14,7 +14,6 @@ from sethlans_worker_agent.unreal_executor import (
 from tests._unreal_system import LINUX, MACOS, WINDOWS, pin_system
 from tests._unreal_worker_state import enable_unreal, reachable, unreal_runtime_reset  # noqa: F401
 
-from ._linux_cards import open_every_make
 from ._posix_fakes import ENGINE, ROOT, ROOT_DISK, STRANGER, WORKER, FakeFacts, engine_computer, mount_line
 
 pytestmark = pytest.mark.usefixtures('unreal_runtime_reset')
@@ -240,7 +239,6 @@ def test_too_many_refused_projects_switch_unreal_off(linux):
 def test_a_driver_without_ray_tracing_is_a_note_and_unreal_stays_on(linux, monkeypatch, driver_id, version, text):
     """UL-PIC-3: only projects with ray tracing go elsewhere; two cards of one kind are said once."""
     linux()
-    open_every_make(monkeypatch)
     monkeypatch.setattr(unreal_cards, 'current_usable', lambda cached_only: ((TICKED, TICKED), ''))
     _card_map(driver_id, version)
     found = _texts('info')
