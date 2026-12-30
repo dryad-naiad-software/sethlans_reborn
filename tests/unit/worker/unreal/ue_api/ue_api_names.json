@@ -1221,7 +1221,6 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:88",
     "unreal": "",
     "used_by": [
-     "scripts",
      "stubs"
     ]
    },
@@ -1229,7 +1228,6 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:91",
     "unreal": "",
     "used_by": [
-     "scripts",
      "stubs"
     ]
    },
@@ -1759,6 +1757,8 @@
     "source": "function on MovieGraphConfig Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/MovieGraphConfig.h:737",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphConfig, MovieGraphConfig",
     "used_by": [
+     "scripts",
+     "stubs",
      "fixtures"
     ]
    },
@@ -1889,6 +1889,8 @@
     "source": "function on MovieGraphConfig Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/MovieGraphConfig.h:703; enum value on ShapeAddMode Source/Editor/ComponentVisualizers/Public/SplineGeneratorPanel.h:41",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphConfig, MovieGraphConfig",
     "used_by": [
+     "scripts",
+     "stubs",
      "fixtures"
     ]
    },

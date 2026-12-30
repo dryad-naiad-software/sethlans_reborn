@@ -25,7 +25,7 @@ NOT_HELD = "The output size {w}x{h} did not hold on the farm's copy of the prese
 
 
 def _named(world):
-    return world['assets'][DUP].branches['Globals'][0].props['output_resolution']
+    return world['assets'][DUP].branches['Globals'][1].props['output_resolution']
 
 
 def _swap_library(monkeypatch, library):
@@ -40,7 +40,7 @@ class TestRenderedSize:
         result, error, world = run(tmp_path, monkeypatch, preset, piece_params(size=(640, 360), resolution=(640, 360)))
         assert error is None and result['ok'] is True, result
         named = _named(world)
-        assert world['assets'][DUP].branches['Globals'][0].props['override_output_resolution'] is True
+        assert world['assets'][DUP].branches['Globals'][1].props['override_output_resolution'] is True
         assert (named.profile_name, ue.resolved_size(named)) == ('Custom', (640, 360))
         assert world['saved'][0] is world['assets'][DUP]
         original = preset.branches['Globals'][0].props['output_resolution']  # the artist's preset is never touched
@@ -55,7 +55,7 @@ class TestRenderedSize:
     def test_without_a_resolution_the_preset_size_stays(self, tmp_path, monkeypatch):
         result, error, world = run(tmp_path, monkeypatch, ue.graph(), piece_params())
         assert error is None and result['ok'] is True, result
-        props = world['assets'][DUP].branches['Globals'][0].props
+        props = world['assets'][DUP].branches['Globals'][1].props
         assert props['override_output_resolution'] is False and ue.resolved_size(_named(world)) == (1920, 1080)
 
     def test_the_audio_job_renders_128x72(self, tmp_path, monkeypatch):

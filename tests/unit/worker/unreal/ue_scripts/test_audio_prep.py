@@ -64,7 +64,8 @@ class TestGraph:
         assert (audio.props['override_file_name_format'], audio.props['file_name_format']) == \
             (True, 'sethlans_42.{frame_number}')
         assert not dup.branches['DefaultLayer'][1].is_disabled()  # the render pass is kept: MRG needs image data
-        globals_, sampling = dup.branches['Globals'][:2]
+        waits, globals_, sampling = dup.branches['Globals'][:3]
+        assert waits.props['flush_asset_compiler'] and waits.props['flush_shader_compiler']  # sounds are assets too (#808)
         assert (globals_.props['custom_playback_range_start'].value, globals_.props['custom_playback_range_end'].value) \
             == (92, 280)
         size = globals_.props['output_resolution'].resolution

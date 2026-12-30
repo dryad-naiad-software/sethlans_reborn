@@ -109,31 +109,42 @@ def _exposes(node, name):
     return any(str(info.name).lower() == "b" + name.replace("_", "") for info in node.get_exposed_properties())
 
 
-def _wait(nodes, name):
+def _add_overrides_node(dup):
+    """A Global Game Overrides node on Globals, next to the Outputs node. It overrides nothing yet, and Unreal uses the
+    same class defaults for a graph without one, so only what the farm sets on it changes. The chain is read again:
+    one that came apart would lose the output folder and the frame range too."""
+    before = list(dup.get_nodes_for_branch(unreal.MovieGraphNode, "Globals", False))
+    node = dup.insert_before(dup.get_output_node(), unreal.MovieGraphGlobalGameOverridesNode, "Globals")
+    if node is None or list(dup.get_nodes_for_branch(unreal.MovieGraphNode, "Globals", False)) != [node] + before:
+        raise CopiesError("Could not add a Global Game Overrides node to the farm's copy of the preset.")
+    return node
+
+
+def _wait(nodes, name, whose):
     """Switch ``name`` on where the preset leaves it unset; what the copy then has, read back."""
     if any(_exposes(node, name) for node in nodes):  # a value wired to the pin wins over the node's own
         return "a pin of the preset, left as it is"
-    whose = "the preset's own"
-    if not any(node.get_editor_property("override_" + name) for node in nodes):
-        whose = "set by the farm"
-        for node in nodes:
-            node.set_editor_property(name, True)
-            node.set_editor_property("override_" + name, True)  # last: without it Unreal does not use the value
-    values = {bool(n.get_editor_property(name)) for n in nodes if n.get_editor_property("override_" + name)}
-    return f"{' and '.join(map(str, sorted(values))) or 'not held'} ({whose})"
+    flag = "override_" + name
+    own = {bool(node.get_editor_property(name)) for node in nodes if node.get_editor_property(flag)}
+    if own:
+        return f"{' and '.join(map(str, sorted(own)))} (the preset's own)"
+    for node in nodes:
+        node.set_editor_property(flag, True)  # without it Unreal does not use the value
+        node.set_editor_property(name, True)
+        if not (node.get_editor_property(flag) and node.get_editor_property(name)):
+            raise CopiesError(f"Unreal did not keep {name} on the farm's copy of the preset.")
+    return f"True ({whose})"
 
 
 def wait_for_materials(dup):
     """#808: a graph renders the default material for one that is not ready, unless both ``WAITS`` are on. A preset that
-    sets one keeps it. The job can render without them, so nothing here fails it: the log says what was not set. A
-    graph without an enabled Global Game Overrides node stays as it is."""
+    sets one keeps it; one without an enabled Global Game Overrides node gets one in the farm's copy."""
+    nodes = [n for n in all_nodes(dup, unreal.MovieGraphGlobalGameOverridesNode) if not n.is_disabled()]
+    whose = "set by the farm"
+    if not nodes:
+        nodes, whose = [_add_overrides_node(dup)], "node added by the farm"
     for name in WAITS:
-        try:
-            nodes = [n for n in all_nodes(dup, unreal.MovieGraphGlobalGameOverridesNode) if not n.is_disabled()]
-            said = _wait(nodes, name) if nodes else "not set, the preset has no enabled Global Game Overrides node"
-        except Exception as exc:
-            said = f"not set ({type(exc).__name__}); the render goes on without it"  # never the message: it can hold a path
-        unreal.log(f"[SethlansPrep] {name}: {said}")
+        unreal.log(f"[SethlansPrep] {name}: {_wait(nodes, name, whose)}")
 
 
 def duplicate(eal, edit, kind, job, params, warnings):

@@ -4,6 +4,7 @@
 """
 A graph preset waits for materials that Unreal still prepares (#808): the prep switches "Flush Asset Compiler" and
 "Flush Shader Compiler" on in the farm's copy, only where the preset leaves them unset, and logs what the copy has.
+A copy without the node that holds them gets one.
 """
 import pytest
 
@@ -12,6 +13,7 @@ from tests.unit.worker.unreal.test_ue_scripts import PRESET, poc_assets, run
 
 ASSETS, SHADERS = NAMES = ('flush_asset_compiler', 'flush_shader_compiler')
 FARM = 'True (set by the farm)'
+DUP = '/Game/_SethlansFarm/Job42/MRG_Job42_0'
 Node = ue.MovieGraphGlobalGameOverridesNode
 
 
@@ -21,7 +23,7 @@ def prepared(tmp_path, monkeypatch, *nodes, mode='prepare'):
     result, error, world = run(tmp_path, monkeypatch, poc_assets(overrides=nodes), mode=mode)
     assert error is None and result['ok'] is True and result['warnings'] == []
     assert [node.props for node in nodes] == before and world['assets'][PRESET].branches['Globals'][1:] == list(nodes)
-    dup = world['assets']['/Game/_SethlansFarm/Job42/MRG_Job42_0']
+    dup = world['assets'][DUP]
     copies = dup.get_nodes_for_branch(Node, 'Globals', False)
     said = [line.split(': ', 1)[1] for name in NAMES for line in world['logs'] if line.startswith(f'[SethlansPrep] {name}: ')]
     return [[(n.props.get('override_' + name), n.props.get(name)) for name in NAMES] for n in copies], said
@@ -63,16 +65,65 @@ def test_a_setting_shown_as_a_pin_is_left_alone(tmp_path, monkeypatch):
     assert nodes == [[UNSET, ON]] and said == ['a pin of the preset, left as it is', FARM]
 
 
-@pytest.mark.parametrize('nodes', [(), (Node(disabled=True),)], ids=['none', 'disabled'])
-def test_without_a_node_the_job_goes_on_and_the_log_says_so(tmp_path, monkeypatch, nodes):
-    """#808."""
+@pytest.mark.parametrize('nodes', [(), (Node(disabled=True),)], ids=['none', 'only a disabled one'])
+def test_a_graph_without_an_enabled_node_gets_one_in_the_copy(tmp_path, monkeypatch, nodes):
+    """#808: a graph built from an empty one has no such node. The new one overrides the two settings and nothing else,
+    and what was on Globals is still connected, with the farm's output folder and frame range."""
     copies, said = prepared(tmp_path, monkeypatch, *nodes)
-    assert copies == [[UNSET, UNSET]] * len(nodes)
-    assert said == ['not set, the preset has no enabled Global Game Overrides node'] * 2
+    assert copies == [[ON, ON]] + [[UNSET, UNSET]] * len(nodes) and said == ['True (node added by the farm)'] * 2
 
 
-def test_a_name_unreal_does_not_have_never_ends_the_job(tmp_path, monkeypatch):
-    """#808: the render goes on as before, the other setting is still made, and the log names what is missing."""
-    monkeypatch.setattr(Node, 'DEFAULTS', {k: v for k, v in Node.DEFAULTS.items() if ASSETS not in k})
-    nodes, said = prepared(tmp_path, monkeypatch, Node())
-    assert nodes == [[(None, None), ON]] and said == ['not set (AttributeError); the render goes on without it', FARM]
+def test_the_added_node_leaves_the_rest_of_globals_as_it_was(tmp_path, monkeypatch):
+    """#808."""
+    _result, _error, world = run(tmp_path, monkeypatch, poc_assets(overrides=[ue.MovieGraphSamplingMethodNode()]))
+    dup = world['assets'][DUP]
+    added, output, sampling = dup.get_nodes_for_branch(ue.MovieGraphNode, 'Globals', False)
+    assert [type(node) for node in (added, output, sampling)] == [
+        Node, ue.MovieGraphGlobalOutputSettingNode, ue.MovieGraphSamplingMethodNode]
+    assert output.props['output_directory'].path == 'D:\\c\\j\\42-x\\output'
+    assert output.props['custom_playback_range_start'].value == 1000 and world['saved'][0] is dup
+    assert {name for name, value in added.props.items() if name.startswith('override_') and value} == {
+        'override_' + name for name in NAMES}
+
+
+def failed(tmp_path, monkeypatch, *nodes):
+    result, error, world = run(tmp_path, monkeypatch, poc_assets(overrides=nodes))
+    assert error is not None and result['ok'] is False and 'kind' not in result and world['saved'] == []
+    return result['error']
+
+
+def _cut_off(self, _target, cls, pin):
+    self.branches[pin] = [cls()]
+    return self.branches[pin][0]
+
+
+@pytest.mark.parametrize('insert', [_cut_off, lambda *_args: None], ids=['the old chain is cut off', 'no node'])
+def test_a_failed_connection_ends_the_prep(tmp_path, monkeypatch, insert):
+    """#808: without the old chain the frames would go to another folder, over another range."""
+    monkeypatch.setattr(ue.MovieGraphConfig, 'insert_before', insert)
+    assert failed(tmp_path, monkeypatch) == "Could not add a Global Game Overrides node to the farm's copy of the preset."
+
+
+def test_nothing_on_globals_is_refused_before_a_node_is_added(tmp_path, monkeypatch):
+    """#808: such a graph has no Global Output Settings node, which the farm needs."""
+    assets = poc_assets()
+    assets[PRESET].branches['Globals'] = []
+    result, _error, world = run(tmp_path, monkeypatch, assets)
+    assert (result['error'], result['kind']) == ('Preset has no Global Output Settings node.', 'project')
+    assert world['assets'][DUP].branches['Globals'] == []
+
+
+@pytest.mark.parametrize('name', NAMES)
+def test_a_name_unreal_does_not_have_ends_the_prep(tmp_path, monkeypatch, name):
+    """#808: never a render that silently does not wait."""
+    monkeypatch.setattr(Node, 'DEFAULTS', {k: v for k, v in Node.DEFAULTS.items() if name not in k})
+    assert 'AttributeError' in failed(tmp_path, monkeypatch, Node())
+
+
+@pytest.mark.parametrize('lost', [ASSETS, 'override_' + SHADERS])
+def test_a_value_unreal_does_not_keep_ends_the_prep(tmp_path, monkeypatch, lost):
+    """#808: a value or its override flag that reads back as off."""
+    keep = Node.set_editor_property
+    monkeypatch.setattr(Node, 'set_editor_property', lambda self, name, value: keep(self, name, value and name != lost))
+    said = f"Unreal did not keep {lost.removeprefix('override_')} on the farm's copy of the preset."
+    assert failed(tmp_path, monkeypatch, Node()) == said
