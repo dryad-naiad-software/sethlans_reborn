@@ -151,6 +151,8 @@ def test_no_new_start_place_forgets_the_clean_environment():
     for pattern in ('launcher/**/*.py', 'shared/**/*.py', 'manager/*.py', 'manager/sethlans_manager/**/*.py',
                     'manager/workers/**/*.py', 'worker/**/*.py'):
         for path in REPO.glob(pattern):
+            if 'managed_tools' in path.relative_to(REPO).parts:  # programs a worker run from source downloaded
+                continue
             text = path.read_text(encoding='utf-8')
             if MAY_START.search(text) and not CLEAN.search(text) and _starts_programs(ast.parse(text)):
                 found.add(path.relative_to(REPO).as_posix())
