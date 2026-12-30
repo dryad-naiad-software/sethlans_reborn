@@ -7,16 +7,12 @@ May this computer render Unreal at all? (#749, UL-ENG-4)
 ``closed_reason()`` is empty when the system has a record in ``system_table``
 and the worker does not run as root where Unreal refuses that (it ends with
 "Refusing to run with the root privileges." before it writes a log,
-``UnixPlatformMemory.cpp:144``). A system whose record names a test variable
-is off unless that variable is ``1``; the variable is read here and nowhere
-else.
+``UnixPlatformMemory.cpp:144``).
 
-``refused_setting()`` names a setting that keeps Unreal off on an open system:
+``refused_setting()`` names a setting that keeps Unreal off on such a system:
 a made-up memory size has no figures per process, and without them no start on
 Vulkan can be shown to run on its card (UL-CARD-6).
 """
-import os
-
 from sethlans_worker_agent import config_unreal
 from sethlans_worker_agent.unreal_executor import posix_facts, system_table
 
@@ -28,7 +24,7 @@ VRAM_SETTING_REASON = ("SETHLANS_UNREAL_VRAM_MB cannot be used on {system}: Unre
 def closed_reason() -> str:
     """Why Unreal is off on this system, or ``''``."""
     record = system_table.find()
-    if record is None or (record.test_variable and os.environ.get(record.test_variable, '') != '1'):
+    if record is None:
         return f"Unreal rendering is not available on {system_table.label()} yet"
     if record.refuses_root and posix_facts.current.euid() == 0:
         return ROOT_REASON

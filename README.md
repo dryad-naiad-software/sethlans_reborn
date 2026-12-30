@@ -12,7 +12,7 @@
 
 Sethlans Reborn is a distributed rendering system that farms render jobs across a network of machines. It supports two renderers as equals: **Blender**, and **Unreal Engine** cinematic rendering through Movie Render Queue. A central Django manager orchestrates work while standalone Python worker agents handle the rendering. An installable launcher brings it all together on a single workstation with a first-run setup page served by the manager, a tray helper, and opinionated defaults — or you can deploy manager and workers independently across a network via Docker or native installers.
 
-> **Status: alpha.** Nothing has been released yet. The Blender pipeline is implemented and under active testing. Unreal Engine rendering (stills and Level Sequences through Movie Render Queue) is implemented on Windows workers with Unreal Engine 5.8 and is under testing; Unreal workers on Linux and macOS are not implemented yet. See [Project Direction](#project-direction-blender-and-unreal-engine).
+> **Status: alpha.** Nothing has been released yet. The Blender pipeline is implemented and under active testing. Unreal Engine rendering (stills and Level Sequences through Movie Render Queue) is implemented on Windows and Linux workers with Unreal Engine 5.8 and is under testing; Unreal workers on macOS are not implemented yet. See [Project Direction](#project-direction-blender-and-unreal-engine).
 
 ---
 
@@ -26,7 +26,7 @@ Sethlans started as a Blender render farm. It is becoming a farm for **both Blen
 |---|---|---|
 | **Project delivery** | Upload a `.blend` file, or a `.zip` with the `.blend` and its linked assets (both implemented; see [Scene uploads](#scene-uploads)) | The project is kept as a `.zip` on a shared network path (UNC). Workers copy it locally, extract it, and render from the local copy. Nothing is uploaded to the manager, since Unreal projects run to many gigabytes |
 | **Engine versions** | Workers install the registered Blender versions, from the manager first (see [Blender from the manager](#blender-from-the-manager)) | Unreal Engine 5.8 to start. Workers use a local install that must match the job's **exact** engine build (version and changelist) |
-| **Rendering** | Blender in background mode | `UnrealEditor-Cmd` running Movie Render Queue headless, one process per GPU (Windows workers for now) |
+| **Rendering** | Blender in background mode | `UnrealEditor-Cmd` running Movie Render Queue headless, one process per GPU (Windows and Linux workers for now) |
 | **Animations** | One job per frame (optionally tiled) | Whole shots packed into jobs balanced by frame count; long shots are split and short ones grouped |
 | **Audio** | n/a | Rendered by a separate audio job for each unbroken run of shots, then muxed into the assembled video |
 | **Tiled stills** | Tiles spread across workers, assembled with Pillow | Not implemented yet (planned: Movie Render Queue high-resolution tiling on a single worker) |
@@ -38,14 +38,60 @@ Sethlans started as a Blender render farm. It is becoming a farm for **both Blen
 - **The artist's project is never modified.** Sethlans never changes the archive on the share or anything in it. Everything the farm needs (render queue settings, console variables, warm-up, file overlays) is applied to the worker's local copy, and each job's changes stay separate from every other job's.
 - **Automatic warm-up.** The first render of each sequence on a node (on a machine with several cards, once for each job it runs at the same time) runs a warm-up pass over the shots of the sequence. When a sequence has many shots (more than about 60), a part of it warms up only its own shots, so a later part with other shots runs its own. The warm-up runs again after the sequence's console variables change, or when the last warm-up (or the last render of the whole sequence in one piece) is more than ten days old (Unreal forgets unused cache entries after two weeks), so that shaders and kernels are compiled before the render.
 - **Validation beyond exit codes.** Workers check render logs for cancelled compilations, memory-budget warnings, and GPU driver errors, and confirm the expected frame count before reporting success.
-- **Any GPU vendor.** Nodes render with whatever GPU they have. The cards a machine renders on must all be of one brand.
+- **Any GPU vendor.** Nodes render with whatever GPU they have; only on Linux, Unreal work goes to NVIDIA cards alone for now (see [Unreal on Linux](#unreal-on-linux)). The cards a machine renders on must all be of one brand.
 - **Several Unreal jobs on one computer.** A worker with more than one graphics card can run one Unreal job on each. It takes a further job only when the computer's main memory is enough for it beside the ones that run. If main memory runs low all the same, the worker stops the job it took last and gives it back to the queue, where it starts again from the beginning, here later or on another machine. This does not count as a failure. The worker then runs one Unreal job at a time for a while: at least half an hour, and until the job that stayed has ended. A job that runs alone is never stopped for this.
 - **Memory test before the first render.** Before a project renders on a card, a short test measures its peak graphics memory. The biggest card of each brand tests first; a smaller card of that brand skips its own test when the measured peak is under 60% of its memory. When a shot does not fit a card and texture streaming is off in its preset, the worker tests it once more with streaming on, which needs less graphics memory. If it then fits, that card renders the shot that way; the first frame after a cut can look slightly soft, and the render can be somewhat slower on some cards. The project's own settings are never changed, and this works for Movie Render Queue presets only. If a render turns out not to fit its card after all, Sethlans corrects the result and, where streaming can help, tests the shot once more with streaming on.
 - **Failures sorted by cause.** A worker reports whether a failed Unreal job was the machine's fault or the project's (for example a project that does not turn on Movie Render Queue). Only a machine failure is retried on another machine.
 - **No crash reports to Epic.** The worker starts Unreal with its automatic crash reports to Epic Games switched off. The log stays on the worker. Only a crash in the first moments of Unreal's start, before it has read its settings, can still be reported. The Unreal editor people use on the same computer keeps its own crash report setting.
 - **Per-shot timing records.** Render time per shot, node and GPU is recorded so later versions can balance jobs by measured cost instead of frame count.
 - **Who may send Unreal work.** Admins, and users an admin has given the Unreal permission (see [Users and roles](#users-and-roles)).
-- **What it needs for now.** The worker needs Windows and its own Unreal Engine 5.8 install. Unreal rendering is off on a new worker: turn it on at setup or on the worker's page, tick a graphics card, and restart the worker. Unreal jobs do not need Blender: the worker takes them even while no Blender version is installed on it. Set the share twice, to the same path: on the manager through the API (`PUT /api/sethlans-share/`), and on each worker with `SETHLANS_UNREAL_SHARE`. Unreal projects are created through the API; the web app cannot create them yet. Movie Render Graph presets that contain a Branch node, a Select node or a subgraph are refused for now; send a copy of the preset without them. If renders fail with a lost graphics device, see [Longer graphics timeout](#longer-graphics-timeout-windows).
+- **What it needs for now.** The worker needs Windows or Linux and its own Unreal Engine 5.8 install; Linux needs a few more steps (see [Unreal on Linux](#unreal-on-linux)). Unreal rendering is off on a new worker: turn it on at setup or on the worker's page, tick a graphics card, and restart the worker. Unreal jobs do not need Blender: the worker takes them even while no Blender version is installed on it, with at most a pause to install one. Set the share twice, to the same path: on the manager through the API (`PUT /api/sethlans-share/`), and on each worker with `SETHLANS_UNREAL_SHARE`. Unreal projects are created through the API; the web app cannot create them yet. Movie Render Graph presets that contain a Branch node, a Select node or a subgraph are refused for now; send a copy of the preset without them. If renders on Windows fail with a lost graphics device, see [Longer graphics timeout](#longer-graphics-timeout-windows).
+
+### Unreal on Linux
+
+A Linux worker renders the same project archives as a Windows worker, and both can work in one farm. Projects need no change for it unless they are among the cases below.
+
+**Setting it up**
+
+1. **Unreal Engine.** Download Unreal Engine 5.8 for Linux from Epic and unpack it on a disk of this computer. It must be the same build as the one the project was sent for. The folder, the folders above it and its programs must belong to root or to the account the worker runs under, and no other account may be able to change them.
+2. **The shared folder.** Connect ("mount") the share that holds the project archives as an SMB share for the whole system (type `cifs`, for example in `/etc/fstab`), under the same server name as in `share` below, so that the worker's account can read it. The worker then finds it by itself. A folder opened only in the file manager is not found. In every other case (NFS, another server name, mounting on demand, or this computer holds the share) name its folder in `share_folder`.
+3. **The worker's settings.** Add this to the worker's `config.json` (`~/.local/share/sethlans/worker/config.json`), inside the outer braces, with your own folder and address:
+
+   ```json
+   "unreal": {
+     "engine_paths": "/opt/UE_5.8",
+     "share": "\\\\server.example\\unreal",
+     "share_folder": "/mnt/unreal"
+   }
+   ```
+
+   If the file already has an `"unreal"` part (it has one once Unreal was turned on or off at setup or on the worker's page), add these lines to that part instead of adding a second one. Every entry but the last ends with a comma.
+
+   `share` is the same address as on the manager, with every backslash written twice. Leave `share_folder` out when the worker finds the share by itself. Put `:` between several engine folders. The environment variables `SETHLANS_UNREAL_ENGINE_PATHS`, `SETHLANS_UNREAL_SHARE` and `SETHLANS_UNREAL_SHARE_FOLDER` do the same.
+4. **One tick.** On the worker's page, tick an NVIDIA graphics card and turn on "Render Unreal jobs on the ticked card", then restart the worker. The page then says whether the shared folder was found and, if Unreal is off, why and what to do.
+
+**What to know**
+
+- **Which cards were tested.** On Linux so far one NVIDIA model, the GeForce RTX 5080 with driver 615.71.10. It rendered small test scenes and, from one complete sample project, the memory test and several shots with their sound; the pictures look the same as those from Windows. All of these used a classic Movie Render Queue preset; presets of the newer Movie Render Graph have not been tested on Linux yet. Two of these cards in one computer also rendered at the same time, without a fault, but both were drawing frames together for only about 11 seconds. Longer renders on two cards, and a job that starts while the other card is in the middle of a render, have not been tested yet. Cards of other makes, such as AMD, have not been tested with Unreal on Linux yet, so a Linux worker takes no Unreal work on them for now, and its page says so. Blender renders on them as before, and on Windows Unreal renders on AMD cards too.
+- **Not as root.** Unreal Engine refuses to run as root. Run the worker under an ordinary user account.
+- **Memory size.** `SETHLANS_UNREAL_VRAM_MB` cannot be used on Linux. The worker needs the measured memory to show that a render ran on the ticked card; with the setting, Unreal stays off.
+- **Network.** While it runs, Unreal Engine opens a network port without a password (1985/tcp, or another one when that is taken), on Windows too. Keep it closed to other networks with the computer's firewall; the worker itself needs only the ports listed under [Linux](#linux). On Windows the Sethlans installer adds a rule that lets this port in, so that Windows does not ask; limit the rule "Sethlans Unreal Editor (...)" to your local network, as shown for the other rules under [Windows](#windows).
+- **Signing out.** On many systems, signing out ends the programs you started, the worker and its render included. So stay signed in; a worker with nobody signed in has not been tested with Unreal.
+- **One account for Unreal.** If somebody also works in Unreal on this computer, run Sethlans under the same account. Two accounts cannot both use Unreal's cache until the computer restarts.
+- **Rights on the graphics card.** A worker that runs with nobody signed in may need its account in the groups `render` and `video`.
+- **A graphics card that stops answering.** The render ends, and another computer takes it. If the card hung, or this happened three times in a row, this computer stops using that card for Unreal, refuses that project, or both, until the worker restarts, and the worker's page says so. Restart the worker to try again, and the computer if that does not help.
+- **A full graphics card.** When a render fills the graphics card's memory and texture streaming can help, it goes back to the queue, once per computer, and waits for a new memory test with streaming on. Otherwise it counts as a failed try, and another computer takes it.
+- **Plugins that need Python packages.** When a project turns on such plugins, Unreal downloads the packages again for every job, on Windows too, so the computer needs internet; on Linux a proxy is not used. Without a connection the plugin may not work, and the job does not say so clearly.
+- **Disk space and first render.** Project copies may use up to 200 GB, and 20 GB stay free (`SETHLANS_UNREAL_CACHE_MAX_GB`, `SETHLANS_UNREAL_MIN_FREE_GB`). The first render of a project takes longer, because Unreal prepares its shaders for this computer.
+
+**What is different from Windows**
+
+- **The pictures can differ slightly.** So all frames of one shot are rendered on one system, Windows or Linux; different shots of a video may come from different systems. If no computer of a shot's system can go on, the others finish the shot after about 10 minutes, and the version carries a note that names it, so that you can look at it.
+- **Most videos inside a project do not play.** Unreal's usual video player exists on Windows only. The render finishes, and a warning names the first few files. Use an image sequence instead if it matters.
+- **A Linux computer leaves some projects to others, mostly to Windows:** those that use only the older shader model 5, those with their own code or a plugin that has no Linux build or is not installed in this computer's Unreal Engine, and those with a setting for Windows alone that changes the picture or the sound and cannot be carried over. The worker carries over the Windows settings it knows to matter, and warns about the others.
+- **Ray tracing** needs a graphics driver that has it in Unreal. A computer whose driver does not have it leaves such projects to others.
+
+**When a computer cannot do a job.** The worker checks a project before it renders it. If the picture or the sound would not be as on Windows, it hands the job back with the reason, and another computer takes it. That does not count as a failed try. A render that no other computer can take stays in the queue or ends in `ERROR`; the project's page shows the reason under "Memory tests". Once the cause is gone, restart that worker; an admin can then have the project tested again through the API (`POST /api/projects/<id>/unreal-measurement/retry/` with `{"job_id": <id of one of its render jobs>}`, once for each sequence and preset). A sound job or a search for shots that no computer can take ends in `ERROR` with the reason.
 
 ### Rollout
 
@@ -54,14 +100,15 @@ Done so far:
 1. **Proof of concept on Windows:** a local Unreal install renders a single still from a shared project, end to end through the manager.
 2. **Data model and API:** renderer field, Unreal job settings, shared-project delivery, exact-build routing, farm and per-project console variables.
 3. **Sequences:** shot discovery, shot-aware job packing, the audio job and muxing, and multiple GPUs per node.
+4. **Linux workers:** engine, graphics card and driver detection, and the share through the mount table (see [Unreal on Linux](#unreal-on-linux)).
 
 Still to come:
 
-4. **Linux and macOS together:** engine and GPU detection on both, plus network-share resolution through the mount table.
-5. **Tiled Unreal stills.**
-6. **Project archives:** Blender `.zip` project uploads are implemented; the manager packaging an Unreal project folder into a `.zip` on the right share is planned.
-7. **Dashboard:** sequence submissions, versions, downloads and memory-test status are in the web app; the renderer picker for new projects, the share setting and per-project console variables are not yet.
-8. **Documentation and helper scripts:** node setup, share mounting, warm-up.
+5. **macOS workers.**
+6. **Tiled Unreal stills.**
+7. **Project archives:** Blender `.zip` project uploads are implemented; the manager packaging an Unreal project folder into a `.zip` on the right share is planned.
+8. **Dashboard:** sequence submissions, versions, downloads and memory-test status are in the web app; the renderer picker for new projects, the share setting and per-project console variables are not yet.
+9. **Documentation and helper scripts:** node setup, warm-up.
 
 Later: Unreal workers in Docker, cost-based job balancing, splitting Unreal tiled stills across workers, Unreal versions other than 5.8, and other ways to deliver Unreal projects (live project directories, source control).
 
@@ -126,7 +173,7 @@ The central hub. Serves the REST API and the Angular dashboard, or, in setup mod
 
 ### Worker Agent (`worker/`)
 
-A standalone Python application that runs on each rendering machine. It enrolls with the manager via HMAC handshake, pins the manager's TLS certificate fingerprint, polls for available jobs once an admin has accepted it, benchmarks its render devices, manages local Blender installations, executes renders via subprocess, and uploads results. Supports idle detection, artist-return yielding, and scheduled rendering windows. An Unreal Engine executor sits beside the Blender one (Windows workers for now); the worker picks an executor by the job's renderer. Its own page (HTTPS on port 8081, behind the worker's own Caddy) shows its state and, with the page password, lets you control the worker (see [Managing workers](#managing-workers)).
+A standalone Python application that runs on each rendering machine. It enrolls with the manager via HMAC handshake, pins the manager's TLS certificate fingerprint, polls for available jobs once an admin has accepted it, benchmarks its render devices, manages local Blender installations, executes renders via subprocess, and uploads results. Supports idle detection, artist-return yielding, and scheduled rendering windows. An Unreal Engine executor sits beside the Blender one (Windows and Linux workers for now); the worker picks an executor by the job's renderer. Its own page (HTTPS on port 8081, behind the worker's own Caddy) shows its state and, with the page password, lets you control the worker (see [Managing workers](#managing-workers)).
 
 **Tech:** Python, Requests, psutil, cryptography
 
@@ -242,7 +289,7 @@ Admins manage workers on the **Workers** page.
 - **Status.** Each worker shows Rendering, Idle, Paused, Outside its hours, In use, Offline, Disabled or Waiting for approval, its Sethlans version (marked when it differs from the manager's), and its benchmark times. It also names the operating system the worker uses for Unreal, for example "Unreal: Windows". A worker that has sent nothing for 90 seconds is marked Offline and its jobs go back to the queue. A job sent back this way more than three times ends in `ERROR`.
 - **Add a worker.** The page's "Add a worker" panel shows the manager's address, the enrollment key and the certificate fingerprint, with Copy and Regenerate. After Regenerate, enrolled workers keep working and new ones need the new key; you can also remove the workers still waiting for approval.
 - **Alerts.** The bell in the top bar (admins only) lists workers going offline and coming back, workers waiting for approval, workers that renamed themselves, and people asking for an account.
-- **On the worker.** The worker's own page (`https://<worker>:8081/`) shows its state as the manager sees it (waiting, disabled, not enrolled). There you can pause, resume, rename or shut down the worker, choose its graphics cards, turn Unreal rendering on or off, and change the page password. Every action needs the worker page password; with no password set they are refused. A pause is saved and survives a restart.
+- **On the worker.** The worker's own page (`https://<worker>:8081/`) shows its state as the manager sees it (waiting, disabled, not enrolled). There you can pause, resume, rename or shut down the worker, choose its graphics cards, turn Unreal rendering on or off, and change the page password. On Linux it also says why Unreal is off and what to do about it. Every action needs the worker page password; with no password set they are refused. A pause is saved and survives a restart.
 
 ### Users and roles
 

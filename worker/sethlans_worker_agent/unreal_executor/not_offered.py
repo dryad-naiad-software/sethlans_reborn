@@ -10,6 +10,9 @@ here (:func:`stop_card`); the refused projects are read from ``refused_projects`
 (:func:`refused_assets`).  Kept in memory only: a restart
 starts with nothing.  ``_lock`` is a leaf.
 
+The ticked cards of a make Unreal was not tested on here (``tested_makes``) are
+stopped cards too; that never changes while the worker runs.
+
 The cards that Vulkan or their last start leave out (``vulkan_state``, Linux) are
 stopped cards too, read at each report: such a card is offered again as soon as
 a new card map or a right start allows it.
@@ -18,8 +21,8 @@ import logging
 import threading
 from typing import Optional, Set, Tuple
 
-from sethlans_worker_agent.cards import unreal_cards, vulkan_state
-from sethlans_worker_agent.unreal_executor import refused_projects, system_table
+from sethlans_worker_agent.cards import in_use, unreal_cards, vulkan_state
+from sethlans_worker_agent.unreal_executor import refused_projects, system_table, tested_makes
 from shared.unreal.worker_report import MAX_REFUSED_ASSETS
 
 logger = logging.getLogger(__name__)
@@ -81,7 +84,10 @@ def _left_out_cards() -> Set[str]:
 
 def add_to(report: dict) -> dict:
     """``report`` with ``stopped_cards`` and ``refused_assets``; off when there are too many refused assets."""
-    left_out = _left_out_cards()
+    untested = tested_makes.refused_cards()
+    for key, reason in untested.items():
+        in_use.log_once(logger, logging.WARNING, "Graphics card %s: %s", key, reason)
+    left_out = _left_out_cards() | set(untested)
     with _lock:
         cards = sorted(_cards | left_out)
     assets = list(refused_assets())
