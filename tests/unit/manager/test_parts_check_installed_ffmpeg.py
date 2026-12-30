@@ -111,6 +111,13 @@ def test_852_the_docker_image_names_its_own_copy_which_is_used_before_the_path(c
     computer.download.assert_not_called()
 
 
+def test_852_an_installed_sethlans_ignores_the_folder_named_for_the_image(computer, monkeypatch, tmp_path):
+    other = tmp_path / "other"
+    monkeypatch.setenv(installed.INSTALLED_FFMPEG_DIR_ENV, str(other))
+    computer.programs = {computer.installed: 0, str(other / ffmpeg_binary_name()): 0}
+    assert ffmpeg_part.check_ffmpeg().path == computer.installed
+
+
 def test_835_from_source_the_installed_step_is_skipped(computer, monkeypatch):
     monkeypatch.delattr(sys, "frozen")
     computer.which.return_value = ON_PATH

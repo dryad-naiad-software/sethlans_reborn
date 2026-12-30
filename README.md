@@ -758,7 +758,7 @@ Whichever host user has uid 1000 then has full access to the manager's state, in
 
 The manager keeps its state (database, media, the optional `sethlans.ini`, TLS certificate, logs) in its `/data` volume, so recreating the container (for example on an image upgrade) keeps it, including the certificate fingerprint workers have pinned. For another port, add `SETHLANS_MANAGER_PORT=<port>` to the manager's `environment:` in `docker-compose.yml`, publish the same port under `ports:`, and set `SETHLANS_MANAGER_PORT=<port>` in `.env` for the bundled worker. The manager then serves and health-checks on that port inside the container.
 
-The manager image contains FFmpeg for the videos, which makes it about 65 MB larger to download; a container without internet access can make videos too. A copy that an earlier image downloaded to `/data/bin/ffmpeg` is no longer used and is left alone; you can delete that folder.
+The manager image contains FFmpeg for the videos, which makes it about 65 to 70 MB larger to download; a container without internet access can make videos too. A copy that an earlier image downloaded to `/data/bin/ffmpeg` is no longer used and is left alone; you can delete that folder.
 
 The containers never enter setup mode. They are normally configured by their environment; the manager's `/data/sethlans.ini` is optional.
 

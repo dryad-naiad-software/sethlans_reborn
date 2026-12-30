@@ -33,7 +33,9 @@
 #      process ends the container (exit 137).
 #   C. Other port (#298): SETHLANS_MANAGER_PORT=9443 -> healthy, and
 #      HTTPS answers on the mapped 9443. Started as if the image had no
-#      FFmpeg: the manager downloads the pinned build into /data (#611).
+#      FFmpeg: the manager downloads the pinned build into /data, and
+#      after a restart uses that copy again (same file, no second
+#      download, #611).
 #   D. Root-owned bind mount (#297): /data on a host folder owned by
 #      root -> the container exits 3 with the chown fix, no traceback.
 #   E. No admin (FR-DK-4): a new data volume and no SETHLANS_ADMIN_*
@@ -337,6 +339,26 @@ check_stand_in_replaced() {
     echo "OK: stand-in refused and replaced by the pinned build: ${found}"
 }
 
+# Which file the downloaded FFmpeg is: a new download makes another one.
+ffmpeg_id() {
+    docker exec "${CUR}" find "${FFMPEG_DIR}" -type f -name ffmpeg -exec stat -c '%i %Y' {} +
+}
+
+# #611: after a restart the verified copy in /data is used again.
+check_download_reused() {
+    local before end
+    before=$(ffmpeg_id) || fail "could not read the FFmpeg in ${FFMPEG_DIR}"
+    docker restart -t 20 "${CUR}" >/dev/null || fail "docker restart failed"
+    wait_healthy
+    end=$((SECONDS + LOG_WAIT_S))
+    until [ "$(docker logs "${CUR}" 2>&1 | grep -c "parts_check: ffmpeg -> status=ready source=bundled ")" -ge 2 ]; do
+        [ "${SECONDS}" -lt "${end}" ] || fail "FFmpeg was not ready again after the restart"
+        sleep 2
+    done
+    [ -n "${before}" ] && [ "$(ffmpeg_id)" = "${before}" ] || fail "FFmpeg in /data was downloaded again"
+    echo "OK: the downloaded FFmpeg is used again after a restart, not downloaded again"
+}
+
 # Ask the manager's loopback-only status endpoint (internal Waitress
 # listener, reachable only from inside the container). The health
 # checks reach only the public listener through Caddy, so this is the
@@ -586,6 +608,7 @@ wait_healthy
 check_https
 check_ffmpeg_source bundled "${FFMPEG_DOWNLOAD_WAIT_S}"
 check_stand_in_replaced
+check_download_reused
 docker rm -fv "${CUR}" >/dev/null || fail "docker rm failed"
 
 # --- D. root-owned bind mount -------------------------------------------

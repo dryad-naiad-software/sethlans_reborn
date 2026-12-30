@@ -133,8 +133,9 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   keys. Run `python tools/check_ffmpeg_pins.py` (`--only <platform-id>`
   for one platform); exit 0 means all pins match. The `ffmpeg-pins`
   workflow runs it weekly and when the pins change.
-- `fetch_ffmpeg.py` — fetches the pinned FFmpeg for the installers, with
-  the manager's own download code, and writes its notice beside it:
+- `fetch_ffmpeg.py` — fetches the pinned FFmpeg for the installers and the
+  manager's Docker image, with the manager's own download code, and
+  writes its notice beside it:
   `python tools/fetch_ffmpeg.py --target-dir .venv-build/ffmpeg`.
 - `ffmpeg_notice.py` — writes the text of that notice (version, licence,
   source addresses) from the pins and the program's `-version` output.
