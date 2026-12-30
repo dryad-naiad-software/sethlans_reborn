@@ -1221,6 +1221,7 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:88",
     "unreal": "",
     "used_by": [
+     "scripts",
      "stubs"
     ]
    },
@@ -1228,6 +1229,7 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:91",
     "unreal": "",
     "used_by": [
+     "scripts",
      "stubs"
     ]
    },

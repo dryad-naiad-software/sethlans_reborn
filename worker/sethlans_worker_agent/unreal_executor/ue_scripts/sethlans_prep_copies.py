@@ -124,14 +124,13 @@ def _wait(nodes, name, whose):
     """Switch ``name`` on where the preset leaves it unset; what the copy then has, read back."""
     if any(_exposes(node, name) for node in nodes):  # a value wired to the pin wins over the node's own
         return "a pin of the preset, left as it is"
-    flag = "override_" + name
-    own = {bool(node.get_editor_property(name)) for node in nodes if node.get_editor_property(flag)}
+    own = {bool(node.get_editor_property(name)) for node in nodes if node.get_editor_property("override_" + name)}
     if own:
         return f"{' and '.join(map(str, sorted(own)))} (the preset's own)"
     for node in nodes:
-        node.set_editor_property(flag, True)  # without it Unreal does not use the value
+        node.set_editor_property("override_" + name, True)  # without it Unreal does not use the value
         node.set_editor_property(name, True)
-        if not (node.get_editor_property(flag) and node.get_editor_property(name)):
+        if not (node.get_editor_property("override_" + name) and node.get_editor_property(name)):
             raise CopiesError(f"Unreal did not keep {name} on the farm's copy of the preset.")
     return f"True ({whose})"
 
