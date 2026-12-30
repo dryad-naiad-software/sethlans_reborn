@@ -339,9 +339,10 @@ check_stand_in_replaced() {
     echo "OK: stand-in refused and replaced by the pinned build: ${found}"
 }
 
-# Which file the downloaded FFmpeg is: a new download makes another one.
+# Which file the downloaded FFmpeg is: inode and change time (the archive
+# sets the modification time, so that one is the same after a new download).
 ffmpeg_id() {
-    docker exec "${CUR}" find "${FFMPEG_DIR}" -type f -name ffmpeg -exec stat -c '%i %Y' {} +
+    docker exec "${CUR}" find "${FFMPEG_DIR}" -type f -name ffmpeg -exec stat -c '%i %Z' {} +
 }
 
 # #611: after a restart the verified copy in /data is used again.
