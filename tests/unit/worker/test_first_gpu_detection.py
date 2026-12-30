@@ -27,6 +27,11 @@ RAW = [{'index': 0, 'name': 'AMD Radeon', 'type': 'HIP', 'id': 'HIP_A'}]
 FAILED = 'no list'
 
 
+def _records(caplog):
+    """The lines of the detection itself; what Blender wrote is logged beside them (#827, test_blender_output.py)."""
+    return [record for record in caplog.records if record.name == hardware_detection.logger.name]
+
+
 @pytest.fixture
 def blenders(mocker, monkeypatch, tmp_path):
     """``blenders(version=stdout, ...)`` installs those versions, scanned in that order; ``.asked`` lists the runs,
@@ -80,7 +85,7 @@ def test_a_broken_newest_version_gives_way_to_the_next(blenders, caplog, broken)
 
     assert blenders.asked == ['5.1.0', '4.5.9']
     assert hardware_detection._gpu_details_blender_exe == blenders.path_of('4.5.9')
-    [record] = caplog.records
+    [record] = _records(caplog)
     assert record.levelno == logging.WARNING and 'Blender 5.1.0 failed' in record.getMessage()
 
 
@@ -97,7 +102,7 @@ def test_attempts_when_all_fail(blenders, caplog, installed, asked):
         assert hardware_detection.get_gpu_device_details() == []
 
     assert blenders.asked == asked
-    assert [r.levelno for r in caplog.records] == [logging.WARNING] * len(asked) + [logging.ERROR]
+    assert [r.levelno for r in _records(caplog)] == [logging.WARNING] * len(asked) + [logging.ERROR]
     assert hardware_detection._gpu_details_cache == [] and hardware_detection._gpu_details_blender_exe is None
 
 
@@ -130,7 +135,7 @@ def test_no_further_attempt_once_the_worker_is_stopping(blenders, monkeypatch, c
         assert hardware_detection.get_gpu_device_details() == []
 
     assert blenders.asked == ['5.1.0']
-    assert [r.levelno for r in caplog.records] == [logging.WARNING]
+    assert [r.levelno for r in _records(caplog)] == [logging.WARNING]
 
 
 @pytest.fixture

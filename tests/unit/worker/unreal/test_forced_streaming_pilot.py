@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-A pilot with texture streaming switched on by the farm (#732): what its capture says it rendered with, the
+A pilot with texture streaming switched on by the farm (#732): what its render log says it rendered with (#826), the
 reserve its peak gets, and what it reports.
 
 The reserve goes on a result that would fit, on the figure that set the peak, never past the card's own memory
@@ -12,7 +12,7 @@ import dataclasses
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import pilot, pilot_csv, pilot_flow
+from sethlans_worker_agent.unreal_executor import pilot, pilot_csv, pilot_flow, texture_streaming
 from sethlans_worker_agent.unreal_executor.delivery import Outcome
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
 from tests.unit.worker.unreal._executor_fakes import phase_run, trace
@@ -56,6 +56,43 @@ class TestCapture:
         assert pilot_csv.peaks(path) == expected
 
 
+def answer(value, frame=2):
+    """What Movie Render Queue and the console write for the farm's start command (UE 5.8.4)."""
+    at = f'[2026.12.30-00.14.41:361][{frame:3d}]'
+    return (f'{at}LogMovieRenderPipeline: Executing Console Command "r.TextureStreaming" before shot starts.\r\n'
+            f'{at}LogCsvProfiler: Display: CSVEvent "Cmd: r.TextureStreaming" [Frame {frame + 1}]\r\n'
+            f'{at}r.TextureStreaming = "{value}"      LastSetBy: Constructor\r\n')
+
+
+OVERRIDES = '[2026.12.30-00.14.40:844][  2]LogMovieRenderPipeline: Applying Game Override quality settings and cvars.\r\n'
+
+
+class TestSeen:
+    """#826: the live value of ``r.TextureStreaming``, printed at the start of every queue job."""
+
+    @pytest.mark.parametrize('text,word', [
+        (OVERRIDES + answer(1) + OVERRIDES + answer(1, 83), 'fully_load'),
+        (OVERRIDES + answer(0), 'off'),
+        (OVERRIDES + answer(1) + OVERRIDES + answer(0, 83), 'off'),        # one shot without it is enough
+        (OVERRIDES, 'unknown'),
+        ('', 'unknown'),
+        (OVERRIDES + answer(1).rsplit('[2026', 1)[0], 'unknown'),          # asked, and Unreal ended before the answer
+        ('[2026.12.30-00.14.41:361][  2]r.TextureStreaming = "0"\r\n', 'unknown'),  # a command that sets it
+        ('[2026.12.30-00.14.41:361][  2]LogBlueprintUserMessages: r.TextureStreaming = "1"      LastSetBy: Code\r\n',
+         'unknown'),
+        ('[2026.12.30-00.14.41:361][  2]r.TextureStreamingOther = "1"      LastSetBy: Code\r\n', 'unknown'),
+        ('r.TextureStreaming = "1"      LastSetBy: Constructor\n', 'fully_load'),
+    ], ids=['on', 'off', 'off-in-one-shot', 'not-asked', 'empty', 'no-answer', 'set', 'other-text', 'other-name',
+            'no-times'])
+    def test_the_logs_answer(self, tmp_path, text, word):
+        log = tmp_path / 'render.1.log'
+        log.write_bytes(text.encode('utf-8'))
+        assert texture_streaming.seen(log) == word
+
+    def test_no_log(self, tmp_path):
+        assert texture_streaming.seen(None) == texture_streaming.seen(tmp_path / 'none.log') == 'unknown'
+
+
 class TestReserve:
 
     @pytest.mark.parametrize('total,line,highest', [(16303, 15161, 14649), (20464, 19031, 18519), (24560, 22840, 22328)])
@@ -92,17 +129,22 @@ class TestReserve:
 
 class TestFlow:
 
-    def _run(self, monkeypatch, tmp_path, pool, used=22000, rise=0, forced=True):
-        """The 24,560 MB card at a 300 MB baseline; ``pool``: the capture's streaming pool column."""
+    def _run(self, monkeypatch, tmp_path, pool=None, used=22000, rise=0, forced=True, text=answer(1)):
+        """The 24,560 MB card at a 300 MB baseline; ``pool``: the capture's streaming pool column; ``text``: the log's
+        end."""
         flow = measuring_flow(monkeypatch, tmp_path, rise, used)
         monkeypatch.setattr(pilot_flow.pilot_csv, 'collect', lambda *args: pilot_csv.CsvPeaks(None, pool))
         flow.force_streaming = forced
+        render = flow.runner.runs[-1].log_path
+        render.write_text(render.read_text(encoding='utf-8') + text, encoding='utf-8')
         return flow, flow.run()
 
-    @pytest.mark.parametrize('pool,word,shown', [(2620.0, 'fully_load', '2620'), (0.0, 'off', '0'), (None, 'unknown', '')])
-    def test_it_reports_what_the_capture_shows(self, monkeypatch, tmp_path, pool, word, shown):
-        """#732: a project can keep streaming off by itself; the verdict counts all the same."""
-        flow, result = self._run(monkeypatch, tmp_path, pool)
+    @pytest.mark.parametrize('pool,shown', [(2620.0, '2620'), (None, '')], ids=['capture', 'empty-capture'])
+    @pytest.mark.parametrize('text,word', [(answer(1), 'fully_load'), (answer(0), 'off'), ('', 'unknown')])
+    def test_it_reports_what_the_log_shows(self, monkeypatch, tmp_path, text, word, pool, shown):
+        """#732: a project can keep streaming off by itself; the verdict counts all the same. #826: a short test's
+        capture is empty, and the word is still known."""
+        flow, result = self._run(monkeypatch, tmp_path, pool, text=text)
         assert result.texture_streaming == flow.summary.get('texture_streaming') == word
         assert flow.summary.get('pilot_streaming_pool_mb') == shown
         assert (result.metrics.verdict, result.metrics.peak_mb) == ('fits', 21700 + 512)
@@ -120,12 +162,17 @@ class TestFlow:
         assert result.texture_streaming == '' and result.metrics.peak_mb == 21700
         assert 'streaming' not in flow.summary.text()
 
-    def test_a_failure_after_a_full_card_has_no_capture(self, tmp_path):
-        flow = failing_flow(tmp_path, [launch(tmp_path, 'render', BIG_LINE)])
+    @pytest.mark.parametrize('phase,text,word', [('render', answer(1), 'fully_load'), ('render', '', 'unknown'),
+                                                 ('warmup', answer(1), 'unknown')])
+    def test_a_failure_after_a_full_card(self, tmp_path, phase, text, word):
+        """#826: the log of a render that failed says it too; a warm-up is no render."""
+        run = launch(tmp_path, phase, BIG_LINE)
+        run.log_path.write_text(run.log_path.read_text(encoding='utf-8') + text, encoding='utf-8')
+        flow = failing_flow(tmp_path, [run])
         flow.force_streaming = True
         result = flow.run()
         assert (result.metrics.verdict, result.metrics.streaming_reserve_mb) == ('does_not_fit', 0)
-        assert result.texture_streaming == 'unknown'
+        assert result.texture_streaming == word
 
 
 class TestReport:
@@ -137,7 +184,7 @@ class TestReport:
         return body
 
     def test_a_forced_pilot(self):
-        """The word is the capture's, not the prep's; a second test never asks for another."""
+        """The word is the render log's, not the prep's; a second test never asks for another."""
         flow = delivered_flow(KEY)
         metrics = dataclasses.replace(flow.metrics, streaming_reserve_mb=512)
         body = self._body(dataclasses.replace(flow, metrics=metrics, texture_streaming='off'))

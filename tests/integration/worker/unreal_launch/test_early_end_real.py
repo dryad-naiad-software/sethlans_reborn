@@ -5,10 +5,11 @@
 An Unreal job that ends early on Linux, with a real worker process and real stand-ins for Unreal's programs.
 
 The worker (``_early_end_worker``) runs an "editor" with a shader compiler in a process group of its own, a crash
-reporter whose parent has ended, and a cache server (Zen) in a session of its own.
+reporter whose parent has ended, and a cache server (Zen) from the copy in the farm's profile.
 """
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -27,7 +28,7 @@ from shared import owner_only_acl
 from tests._unreal_worker_state import unreal_runtime_reset  # noqa: F401 (used by name)
 
 from ._children import wait_until
-from ._early_end_worker import ZEN
+from ._early_end_worker import INSTALLED_ZEN, ZEN
 from ._linux_engine import CRASH_REPORTER, EDITOR, IDLE, SHADER_WORKER, engine, python_env, stand_in_rules
 
 pytestmark = [pytest.mark.skipif(not os.path.exists('/proc/self/status'),
@@ -39,7 +40,7 @@ PROGRAMS = sorted([EDITOR, SHADER_WORKER, CRASH_REPORTER, ZEN])
 
 
 class World:
-    """One stand-in worker and every process that runs from this test's own engine folder."""
+    """One stand-in worker and every process that runs from this test's own engine or its copy of Zen."""
 
     def __init__(self, tmp_path):
         tmp_path = Path(os.path.realpath(tmp_path))  # the paths are compared with those of the running images
@@ -47,6 +48,10 @@ class World:
         self.canceled, self.report, self.output = tmp_path / 'canceled', tmp_path / 'report', tmp_path / 'worker.txt'
         self.binaries = engine(self.root, *PROGRAMS)
         owner_only_acl.create_owner_only_dir(self.cache)
+        installed = self.cache / INSTALLED_ZEN
+        installed.parent.mkdir(parents=True)
+        shutil.copy(self.binaries / ZEN, installed)
+        self.folders = tuple(os.path.realpath(folder) + os.sep for folder in (self.binaries, installed.parent))
         self.worker = self.users_zen = None
 
     def start_worker(self):
@@ -66,10 +71,10 @@ class World:
 
     def running(self):
         """Told by the image's full path, so nobody else's process is ever in it. A finished one does not count."""
-        folder, found = os.path.realpath(self.binaries) + os.sep, []
+        found = []
         for proc in fresh_processes():
             try:
-                if (proc.exe() or '').startswith(folder) and proc.status() != psutil.STATUS_ZOMBIE:
+                if (proc.exe() or '').startswith(self.folders) and proc.status() != psutil.STATUS_ZOMBIE:
                     found.append(proc)
             except (psutil.Error, OSError):
                 continue
@@ -133,9 +138,10 @@ def world(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('reason', ['canceled', 'shutdown'])
 def test_a_stopped_job_leaves_nothing_of_its_session(world, reason):
-    """#627: canceled at the manager, or the worker asked to stop; nothing of the session is left, only the
-    farm's Zen is spared."""
+    """#627, #641: canceled at the manager, or the worker asked to stop; nothing of the session is left, only the
+    farm's Zen in it is spared. The user's Zen, the same program from the engine's folder, is not touched."""
     world.start_worker()
+    world.start_users_zen(world.cache.parent / 'users' / 'zen')
 
     if reason == 'canceled':
         world.canceled.touch()
@@ -146,6 +152,7 @@ def test_a_stopped_job_leaves_nothing_of_its_session(world, reason):
     assert world.report.exists(), world.state()
     assert json.loads(world.report.read_text()) == {'reason': reason, 'survivors': []}, world.state()
     assert world.names() == [ZEN], world.state()  # at once: the worker reports only after they are gone
+    assert world.users_zen.poll() is None, world.state()
     assert world.worker.wait(20) == 0, world.state()
 
 

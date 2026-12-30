@@ -29,7 +29,7 @@ def cvar_entries(entries):
 
 class MoviePipelineConsoleVariableSetting(_Strict, _Setting):
     """``entries``: ``(name, value, enabled)``; the ``cvars`` property is ``ScriptNoExport`` in 5.8.4, never read."""
-    DEFAULTS = {'console_variable_presets': []}
+    DEFAULTS = {'console_variable_presets': [], 'start_console_commands': []}
 
     def __init__(self, entries=(), **props):
         super().__init__(**props)
