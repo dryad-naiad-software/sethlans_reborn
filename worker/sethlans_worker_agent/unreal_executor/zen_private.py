@@ -48,9 +48,25 @@ The comma form is supported: ``FConfigFile::OverrideFromCommandline``
 applies **every** ``-ini:Engine:`` token, not only the first. The
 per-phase listener check (``zen_port.check_loopback``) stays in any case.
 
-**Slots (FR-PC-SLOT-2).** Slot 0 keeps
-``CACHE_DIR\\zen\\{data,fs}``; slot ``n >= 1`` uses ``CACHE_DIR\\zen-s<n>\\{data,fs}``
-(the ``slot`` argument below; ``slot.Slot`` pairs it with the slot's port).
+**Slots (FR-PC-SLOT-2).** Slot 0's Zen keeps its data in ``CACHE_DIR\\zen\\data``;
+slot ``n >= 1`` uses ``CACHE_DIR\\zen-s<n>\\data`` (the ``slot`` argument below;
+``slot.Slot`` pairs it with the slot's port).
+
+**One file cache for every slot (#809).** ``CACHE_DIR\\zen\\fs`` belongs to all
+slots, so a slot finds the shaders another one finished. UE writes a new entry
+to its Zen and to the file cache, asks the file cache when its Zen has none, and
+then stores the answer in its Zen (``DerivedDataCacheStoreHierarchy.cpp``,
+``TPutBatch``, ``TGetBatch::CompleteRequest``). Several UE processes may use the folder
+at once: it is the kind of store UE uses for a team's network folder.
+
+* A file is written under a name of its own (``Temp.<guid>``) and gets its real
+  name when it is complete (``FileSystemCacheStore.cpp`` ``SaveFile``), so a
+  reader finds the whole file or none. A hash at the end refuses a damaged one
+  (``LoadFileWithHash``). An entry that is missing is made again.
+* UE removes what nobody used for 34 days, from every process that runs; a file
+  or folder that goes away meanwhile is again only a missing entry.
+* Nothing in the worker empties this folder. A Zen folder of one slot can go
+  without touching it.
 
 ``is_farm_zenserver(proc, cache_dir)`` (FR-UE-23, Sec R3-W1, FR-PC-SLOT-3)
 is True only when the image is the system's zenserver (``image_names``), the owner equals
@@ -104,8 +120,14 @@ def zen_data_dir(cache_dir, slot: int = 0) -> str:
     return winpath.join(zen_dir(cache_dir, slot), ZEN_DATA)
 
 
-def zen_fs_dir(cache_dir, slot: int = 0) -> str:
-    return winpath.join(zen_dir(cache_dir, slot), ZEN_FS)
+def zen_fs_dir(cache_dir) -> str:
+    """The file cache every slot shares (#809)."""
+    return winpath.join(zen_dir(cache_dir), ZEN_FS)
+
+
+def own_fs_dirs(cache_dir) -> Tuple[str, ...]:
+    """Where slots 1 and up kept a file cache of their own before they shared one (#809)."""
+    return tuple(winpath.join(zen_dir(cache_dir, n), ZEN_FS) for n in range(1, ZEN_SLOTS))
 
 
 def _ini_entry(section: str, key: str, value: str) -> str:
@@ -130,14 +152,14 @@ def zen_flags(cache_dir, port: int, slot: int = 0,
     if int(port) == UE_DEFAULT_ZEN_PORT:
         raise ValueError(f"the farm Zen port must not be {UE_DEFAULT_ZEN_PORT}")
     return (f"-ZenDataPath={zen_data_dir(cache_dir, slot)}",
-            f"-LocalDataCachePath={zen_fs_dir(cache_dir, slot)}",
+            f"-LocalDataCachePath={zen_fs_dir(cache_dir)}",
             SHARED_DDC_DISABLED,
             zen_ini_token(port, entries))
 
 
 def ensure_zen_dirs(cache_dir, slot: int = 0) -> None:
-    """Create the slot's ``zen[-s<n>]/``, ``data`` and ``fs`` owner-only, or check them (no links)."""
-    for path in (zen_dir(cache_dir, slot), zen_data_dir(cache_dir, slot), zen_fs_dir(cache_dir, slot)):
+    """Create the slot's ``zen[-s<n>]/`` and ``data`` and the shared ``zen/fs`` owner-only, or check them (no links)."""
+    for path in (zen_dir(cache_dir, slot), zen_data_dir(cache_dir, slot), zen_dir(cache_dir), zen_fs_dir(cache_dir)):
         fs_safe.ensure_owned_dir(Path(path))
 
 

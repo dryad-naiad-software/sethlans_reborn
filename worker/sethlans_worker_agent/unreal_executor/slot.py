@@ -7,7 +7,7 @@ FR-PC-SLOT-2).
 
 Every Unreal job holds one **slot** ``n`` (``0..SLOT_COUNT-1``) for as long
 as its reservation lives. The slot decides every place two UE processes on
-one machine would otherwise share:
+one machine would otherwise share, and the one folder they do share:
 
 ========================  ==============================  =================================
 what                      slot 0 (today's paths)          slot ``n >= 1``
@@ -16,7 +16,7 @@ farm profile ``P``        ``CACHE_DIR\\ueprofile``         ``CACHE_DIR\\ueprofil
 (``USERPROFILE``,         (and its ``Temp``: ``TEMP``      (and its ``Temp``)
 ``LOCALAPPDATA`` ... )    and ``TMP``)
 Zen data                  ``CACHE_DIR\\zen\\data``          ``CACHE_DIR\\zen-s<n>\\data``
-Zen file-system DDC       ``CACHE_DIR\\zen\\fs``            ``CACHE_DIR\\zen-s<n>\\fs``
+Zen file-system DDC       ``CACHE_DIR\\zen\\fs``            the same folder (#809)
 Zen port                  ``unreal.zen_port``             ``unreal.zen_port + n``
 work copy                 ``w\\<key16><ov8>-s0``           ``w\\<key16><ov8>-s<n>``
 warm-up marker            ``<build>.json``                ``<build>-s<n>.json``
@@ -64,7 +64,7 @@ def slot_for(cache_dir, base_port: int, n: int) -> Slot:
     if port == zen_private.UE_DEFAULT_ZEN_PORT or not 1024 <= port <= 65535:
         raise ValueError(f"slot {n} would use Zen port {port}, which the farm must not use")
     return Slot(n=n, cache_dir=str(cache_dir), profile=user_state.profile_dir(cache_dir, n),
-                zen_data=zen_private.zen_data_dir(cache_dir, n), zen_fs=zen_private.zen_fs_dir(cache_dir, n),
+                zen_data=zen_private.zen_data_dir(cache_dir, n), zen_fs=zen_private.zen_fs_dir(cache_dir),
                 zen_port=port)
 
 

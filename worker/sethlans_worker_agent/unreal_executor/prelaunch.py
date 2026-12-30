@@ -23,7 +23,7 @@ warm-up, render, retry), in this order:
 
 ``P``, the Zen folders and the port are the job's slot's (render per card
 FR-PC-SLOT-2, FR-PC-SLOT-5): slot 0 is ``CACHE_DIR\\ueprofile`` and
-``zen/``; slot ``n`` is ``ueprofile-s<n>`` and ``zen-s<n>/``, created
+``zen/``; slot ``n`` is ``ueprofile-s<n>`` and ``zen-s<n>/`` (with slot 0's ``zen/fs``), created
 owner-only on the slot's first launch with the same link and owner checks.
 
 A failure is a **local conflict**, never a job ERROR: the result names the
