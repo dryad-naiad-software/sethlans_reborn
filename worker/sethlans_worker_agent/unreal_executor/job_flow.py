@@ -7,7 +7,7 @@ FR-UE-8, FR-UE-9, FR-UE-10, FR-UE-13, FR-UE-25).
 
 ``UeFlow.run()``: prep (PythonScript commandlet, result validation and the
 effective-CVar check) -> warm-up when the marker rule asks for it (a pilot
-always warms up) -> render -> on ``Compilation cancelled.`` or a forced
+always warms up; its second test: ``warmup_second_test``) -> render -> on ``Compilation cancelled.`` or a forced
 quit: drop the pair from the marker, warm up again (``warmup.2.log``) and
 re-render **once** (``render.2.log``) -> output collection. A clean render
 of the whole sequence renews the pair's age (``_covers_sequence``, #726). A pilot's
@@ -54,7 +54,7 @@ from typing import List, Optional
 from sethlans_worker_agent.unreal_executor import (  # output, pilot, pilot_csv: tests patch them through here
     adapter_choice, card_watch, cvars, job_dir, log_summary, log_validation, missing_plugin, output, pilot, pilot_csv,
     picture_check, pilot_flow, queue_prep, render_check, texture_streaming, vulkan_launch, warm_ranges,
-    warmup, warmup_end, warmup_frame_limit)
+    warmup, warmup_end, warmup_frame_limit, warmup_second_test)
 from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure, LocalConflict
 from sethlans_worker_agent.unreal_executor.pilot_proof import NO_ADAPTER_LINE_MESSAGE, require_adapter_lines
 from sethlans_worker_agent.unreal_executor.runner_types import RENDER_SUCCESS, WARMUP_SUCCESS
@@ -184,7 +184,7 @@ class UeFlow:
     # -- warm-up --------------------------------------------------------
     def warm_up(self, prep, attempt: int):
         params, job, cfg = self.params, self.job, self.config
-        plan = self._warm_plan(prep)
+        plan = warmup_second_test.plan(self, prep, self._warm_plan(prep), attempt)
         data = queue_prep.warmup_params(params, prep, job.warmup_result, plan.step, cfg.step_seconds, cfg.hold_seconds,
                                         frames=plan.frames, max_fps=warmup_frame_limit.limit(), cuts=plan.cuts,
                                         time_limit_s=cfg.warmup_limit_s)
@@ -203,7 +203,9 @@ class UeFlow:
         warmup_end.note(job.warmup_result, self.summary)
         card_watch.accept(run, self.choice, self.runner)
         picture_check.accept(self.values, run, self.summary, params.is_audio)
-        warmup.record_success(self.marker, params.map, params.sequence, self.cvars_sha, *plan.counts_for)
+        if plan.counts_for:  # the short one marks nothing (#828)
+            warmup.record_success(self.marker, params.map, params.sequence, self.cvars_sha, *plan.counts_for)
+        self.summary.set('warmup', 'ran' if plan.counts_for else 'ran(short)')
         return run
 
     # -- render ---------------------------------------------------------
@@ -238,7 +240,6 @@ class UeFlow:
             return False
         logger.info("Unreal job %s: warm-up runs (%s).", self.params.job_id, reason)
         self.warm_up(prep, 1)
-        self.summary.set('warmup', 'ran')
         return True
 
     def _render_with_retry(self, prep):
