@@ -20,10 +20,13 @@ params file named by ``SETHLANS_UE_JOB_PARAMS`` (mode ``warmup``).
    holding each ``step_seconds`` (time is set with ``set_global_position``,
    the 5.8 replacement of the deprecated ``set_current_time``, which is
    never used: a missing name fails the warm-up, #283). At the end of its
-   time every visited shot start, every given frame of a piece and the last
+   time every visited shot start, every frame of the job itself and the last
    visited frame has Unreal compile all shaders of what is loaded then: the
    editor compiles only those it draws, a render asks for all of them
-   (#820). Not covered: objects that exist only between those frames;
+   (#820). Not covered: objects that exist only between those frames. When
+   the calls and the visits still to come would take more than
+   ``CALLS_UNTIL`` of the worker's limit (``time_limit_s``), the calls are
+   left out and counted; every frame is still visited;
 4. asks Unreal to finish everything it still prepares (meshes, textures,
    shaders), which blocks until it is ready; then up to ``ROUNDS`` times draws
    for ``hold_seconds`` and asks again, until an answer comes at once (under
@@ -54,9 +57,10 @@ SG_GROUPS = ("ViewDistanceQuality", "AntiAliasingQuality", "ShadowQuality", "Glo
 FINISH_COMMAND = "Editor.AsyncAssetCompilationFinishAll"
 FINISH_VARIABLE = "Editor.AsyncAssetCompilation"  # registered together with the command (UE 5.8.4)
 QUIET_S = 1.0  # a finish that took less found nothing new
+CALLS_UNTIL = 0.75  # of the time limit; the rest is for the editor's start before this script and for the finishes
 ROUNDS = 5     # of drawing and finishing, after the first finish
 state = {"i": 0, "last": 0.0, "done": False, "handle": None, "visits": [], "deformers": 0,
-         "asking": False, "compile_all": None, "finishes": [], "quiet": False, "blocked_s": 0.0,
+         "asking": False, "compile_all": None, "left_out": 0, "finishes": [], "quiet": False, "blocked_s": 0.0,
          "ticks": 0, "first_tick": 0.0, "limit": {}}
 keep = []
 
@@ -158,7 +162,13 @@ def compile_all_shaders():
     if state["i"] == 0:
         return
     frame = state["visits"][state["i"] - 1]
-    if P.get("only_frames") or state["i"] == len(state["visits"]) or frame in P.get("camera_cut_starts", []):
+    if state["i"] == len(state["visits"]) or frame in (*P.get("camera_cut_starts", []), *P.get("frames", [])):
+        still = (len(state["visits"]) - state["i"]) * float(P.get("step_seconds", 4))
+        if time.time() - T0 + still > CALLS_UNTIL * float(P["time_limit_s"]):
+            state["left_out"] += 1
+            if state["left_out"] == 1:
+                warm_log(f"no time left to compile all shaders from frame {frame} on")
+            return
         blocking(f"all shaders of frame {frame}", state["compile_all"])
 
 
@@ -188,7 +198,8 @@ def write_result(ok, error=""):
         with open(P["result_path"], "w", encoding="utf-8") as handle:
             json.dump({"ok": ok, "error": error[:2048], "visits": len(state["visits"]), "deformers": state["deformers"],
                        "script_s": round(time.time() - T0, 1), "python": sys.version.split()[0],
-                       "finishes": state["finishes"], "quiet": state["quiet"], **state["limit"]}, handle)
+                       "finishes": state["finishes"], "quiet": state["quiet"],
+                       "shaders_left_out": state["left_out"], **state["limit"]}, handle)
     except Exception as exc:
         unreal.log_warning(f"[Warm] result write failed: {exc}")
 

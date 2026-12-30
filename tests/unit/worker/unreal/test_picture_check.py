@@ -56,7 +56,8 @@ def start(tmp_path, monkeypatch):
         flow.builders = SimpleNamespace(build_warmup=lambda *a, **k: None, build_render=lambda *a, **k: None)
         flow.job = SimpleNamespace(log=lambda *a: None, script=lambda name: None, warmup_params=None,
                                    warmup_result=tmp_path / 'warmup_result.json')
-        flow.config = SimpleNamespace(step_frames=1, step_seconds=1, hold_seconds=1, profile=None, log_max_bytes=1 << 20)
+        flow.config = SimpleNamespace(step_frames=1, step_seconds=1, hold_seconds=1, warmup_limit_s=3600, profile=None,
+                                      log_max_bytes=1 << 20)
         flow.runner = Runner(tmp_path, lines, outcome(**result))
         if phase == 'warmup':
             flow.warm_up(SimpleNamespace(playback_range=(0, 1), camera_cut_starts=()), 1)

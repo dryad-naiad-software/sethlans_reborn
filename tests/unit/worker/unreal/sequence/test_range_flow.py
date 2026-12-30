@@ -78,8 +78,8 @@ def _flow(tmp_path, p, **runner_kw):
     runner = Runner(job, p, **runner_kw)
     builders = SimpleNamespace(build_prep=lambda *a: ('prep', a), build_warmup=lambda *a: ('warmup', a),
                                build_render=lambda *a, **k: ('render', a))
-    config = FlowConfig(step_frames=24, step_seconds=1, hold_seconds=1, quit_grace_s=5.0, log_max_bytes=1 << 20,
-                        profile=str(tmp_path / 'profile'))
+    config = FlowConfig(step_frames=24, step_seconds=1, hold_seconds=1, warmup_limit_s=3600, quit_grace_s=5.0,
+                        log_max_bytes=1 << 20, profile=str(tmp_path / 'profile'))
     flow = sequence_flow.RangeFlow(p, Ctx(), job, runner, Summary(), builders, tmp_path / 'marker.json',
                                    'Demo.uproject', config, reading=reading(gpus=(CARD,)),
                                    choose=lambda job_id, key=None: Choice(job_id, KEY, CARD.name, 1), first_key=KEY)
@@ -175,7 +175,7 @@ class TestRun:
         flow.warm_up(flow.prep(), 1)
         data = _json(job.warmup_params)
         assert data['only_frames'] is True and data['frames'] == [150]
-        standalone = queue_prep.warmup_params(params(), flow.prep(), 'r', 24, 4, 240)
+        standalone = queue_prep.warmup_params(params(), flow.prep(), 'r', 24, 4, 240, time_limit_s=3600)
         assert standalone['only_frames'] is False and standalone['frames'] == [1000]
 
     def test_a_missing_frame_fails_the_output_step(self, tmp_path):

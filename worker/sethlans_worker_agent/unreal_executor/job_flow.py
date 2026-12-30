@@ -69,6 +69,7 @@ class FlowConfig:
     step_frames: int
     step_seconds: int
     hold_seconds: int
+    warmup_limit_s: int
     quit_grace_s: float
     log_max_bytes: int
     profile: str
@@ -185,7 +186,8 @@ class UeFlow:
         params, job, cfg = self.params, self.job, self.config
         plan = self._warm_plan(prep)
         data = queue_prep.warmup_params(params, prep, job.warmup_result, plan.step, cfg.step_seconds, cfg.hold_seconds,
-                                        frames=plan.frames, max_fps=warmup_frame_limit.limit(), cuts=plan.cuts)
+                                        frames=plan.frames, max_fps=warmup_frame_limit.limit(), cuts=plan.cuts,
+                                        time_limit_s=cfg.warmup_limit_s)
         queue_prep.write_json(job.warmup_params, data)
         warmup_end.forget(job.warmup_result)
         launch = self.builders.build_warmup(self._adapter_ctx(), self.uproject, job.script(job_dir.WARMUP_SCRIPT),

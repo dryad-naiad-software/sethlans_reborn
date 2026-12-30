@@ -10,7 +10,8 @@ its script asks Unreal to finish everything it prepares (``Editor.AsyncAssetComp
 ``warmup_hold_seconds`` and asks again, up to five times, until nothing new came up.
 
 Before a shot start is left, Unreal compiles all shaders of what is loaded (#820): the editor compiles only those it
-draws, so a render right after a warm-up still compiled about 1,200 of them.
+draws, so a render right after a warm-up still compiled about 1,200 of them. When the time gets short the script
+leaves out these calls; the warm-up still counts, and the summary has a warning with their number.
 
 A warm-up whose every round found new work still counts, because each round finished all that was known then; without
 that, every job of the sequence would warm up again. The job's summary then has a warning with the times. A warm-up
@@ -24,6 +25,7 @@ The project's own code can write the result file, so only plain numbers are take
 """
 import logging
 from pathlib import Path
+from typing import Iterator
 
 from sethlans_worker_agent.unreal_executor import queue_prep
 
@@ -45,12 +47,18 @@ def _times(result: dict) -> str:
     return ', '.join(f"{t:.1f}" for t in times)
 
 
+def _warnings(result: dict) -> Iterator[str]:
+    left_out = result.get('shaders_left_out')
+    if type(left_out) is int and 0 < left_out < 1e6:
+        yield (f"The warm-up had no time to compile all shaders at {left_out} shot starts; the render may compile some "
+               "itself. A higher warmup_timeout_seconds gives it more time.")
+    if result.get('quiet') is False:
+        yield (f"Unreal still found something new to prepare each time the warm-up asked it to finish "
+               f"(seconds: {_times(result)}). The render may have to prepare more itself.")
+
+
 def note(result_path, summary) -> None:
-    """Warn when Unreal had new work to finish after every round of drawing."""
-    result = queue_prep.load(result_path) or {}
-    if result.get('quiet') is not False:
-        return
-    text = (f"Unreal still found something new to prepare each time the warm-up asked it to finish "
-            f"(seconds: {_times(result)}). The render may have to prepare more itself.")
-    logger.warning("%s", text)
-    summary.warn(text)
+    """Warn when shaders were left out, and when Unreal had new work to finish after every round of drawing."""
+    for text in _warnings(queue_prep.load(result_path) or {}):
+        logger.warning("%s", text)
+        summary.warn(text)

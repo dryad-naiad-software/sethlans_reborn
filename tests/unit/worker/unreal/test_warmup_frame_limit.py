@@ -21,7 +21,7 @@ from tests.unit.worker.unreal.test_warmup_peak import ue_flow
 
 SCRIPT = job_dir.SCRIPTS_SOURCE / job_dir.WARMUP_SCRIPT
 PARAMS = {'map': '/Game/Map', 'sequence': '/Game/Seq', 'frames': [0], 'step_frames': 24, 'step_seconds': 1,
-          'hold_seconds': 2, 'scalability': 4}
+          'hold_seconds': 2, 'time_limit_s': 3600, 'scalability': 4}
 FRAME_S = 0.05
 ALL_SHADERS = 'all shaders'
 FINISH = 'Editor.AsyncAssetCompilationFinishAll'
@@ -33,6 +33,7 @@ class Editor:
     def __init__(self, monkeypatch, tmp_path, **extra):
         self.now, self.did, self.logs, self.cvar, self.callback = 1000.0, [], [], '0', None
         self.finishing, self.during, self.asset_cvar = [], None, '1'  # what each finish takes; what happens in it
+        self.end = 48        # the sequence's frames
         self.shown = []      # (frame, when, the calls for all shaders before it)
         self.compiling = []  # what each call for all shaders takes
         self.result = tmp_path / 'result.json'
@@ -65,7 +66,7 @@ class Editor:
     def module(self):
         space = types.SimpleNamespace
         registry = space(wait_for_completion=lambda: None, get_assets_by_class=lambda path, recursive: [])
-        sequence = space(get_playback_start=lambda: 0, get_playback_end=lambda: 48)
+        sequence = space(get_playback_start=lambda: 0, get_playback_end=lambda: self.end)
         return space(
             log=self.logs.append, log_error=self.logs.append, log_warning=self.logs.append,
             SystemLibrary=space(execute_console_command=self.console, quit_editor=lambda: self.did.append('quit'),
@@ -89,12 +90,12 @@ class Editor:
         exec(compile(SCRIPT.read_text(encoding='utf-8'), str(SCRIPT), 'exec'), {'__name__': 'warm'})  # noqa: S102
         return self
 
-    def finish(self):
-        for _ in range(400):
+    def finish(self, frame_s=FRAME_S, frames=400):
+        for _ in range(frames):
             if 'quit' in self.did:
                 return json.loads(self.result.read_text(encoding='utf-8'))
-            self.now += FRAME_S
-            self.callback(FRAME_S)
+            self.now += frame_s
+            self.callback(frame_s)
         raise AssertionError('the warm-up never ended')
 
 
@@ -123,13 +124,15 @@ def test_without_a_limit_the_script_does_logs_and_reports_nothing_of_it(monkeypa
     editor = Editor(monkeypatch, tmp_path).start()
     result = editor.finish()
     assert [text for text in editor.did if 'sg.' not in text] == ['Scalability 4', 'load the map', 'Scalability 4',
-                                                                  ALL_SHADERS, FINISH, FINISH, 'quit']
+                                                                  ALL_SHADERS, ALL_SHADERS, FINISH, FINISH, 'quit']
     assert editor.logs == [f'[Warm] {text}' for text in (
         'scalability 4', '0 deformers loaded', 'level loaded', 'scalability 4', 'stepping frames 0 to 48 (2 visits)',
-        'frame 0', 'frame 24', 'stepped through', 'all shaders of frame 24 began',
-        'all shaders of frame 24 took 0.0 s', 'finish 1 began', 'finish 1 took 0.0 s', 'finish 2 began',
+        'frame 0', 'all shaders of frame 0 began', 'all shaders of frame 0 took 0.0 s', 'frame 24', 'stepped through',
+        'all shaders of frame 24 began', 'all shaders of frame 24 took 0.0 s',
+        'finish 1 began', 'finish 1 took 0.0 s', 'finish 2 began',
         'finish 2 took 0.0 s', 'done, quitting')]
-    assert list(result) == ['ok', 'error', 'visits', 'deformers', 'script_s', 'python', 'finishes', 'quiet']
+    assert list(result) == ['ok', 'error', 'visits', 'deformers', 'script_s', 'python', 'finishes', 'quiet',
+                            'shaders_left_out']
 
 
 @pytest.mark.parametrize('platform, expected', [(LINUX, 30), (WINDOWS, None)])
@@ -195,5 +198,5 @@ def test_without_a_limit_the_parameters_and_the_summary_hold_nothing_new(monkeyp
     """#786: Windows."""
     params, summary = warm(monkeypatch, tmp_path, None, [{'ok': True}])
     assert list(params) == ['schema', 'job_id', 'mode', 'map', 'sequence', 'frames', 'camera_cut_starts', 'step_frames',
-                            'step_seconds', 'hold_seconds', 'scalability', 'result_path', 'only_frames']
+                            'step_seconds', 'hold_seconds', 'time_limit_s', 'scalability', 'result_path', 'only_frames']
     assert 'warmup_' not in summary.text() and not summary.warnings()

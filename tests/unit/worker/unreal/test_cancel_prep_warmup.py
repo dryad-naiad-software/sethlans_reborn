@@ -158,9 +158,9 @@ class TestPrepResult:
 
     def test_warmup_params_use_pilot_frames(self):
         prep = self.parse(_result(pilot_frames=[0, 99], queue_jobs=2), pilot=True)
-        data = queue_prep.warmup_params(params(kind='pilot'), prep, 'r.json', 24, 4, 240)
+        data = queue_prep.warmup_params(params(kind='pilot'), prep, 'r.json', 24, 4, 240, time_limit_s=3600)
         assert data['frames'] == [0, 99] and data['mode'] == 'warmup' and data['scalability'] == 4
-        assert data['camera_cut_starts'] == [0, 99] and data['hold_seconds'] == 240
+        assert data['camera_cut_starts'] == [0, 99] and data['hold_seconds'] == 240 and data['time_limit_s'] == 3600
 
 
 class TestWarmupMarker:

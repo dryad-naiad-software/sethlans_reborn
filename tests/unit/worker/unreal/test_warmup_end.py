@@ -86,7 +86,7 @@ def test_a_tick_that_comes_in_during_a_finish_does_nothing(monkeypatch, tmp_path
         asked.append((len(editor.did), len(editor.logs)) == before)
     editor.during = during
     result = editor.start().finish()
-    assert asked == [True, True, True] and result['ok'] is True and editor.did.count('quit') == 1
+    assert asked == [True] * 4 and result['ok'] is True and editor.did.count('quit') == 1
 
 
 def test_the_time_of_a_finish_does_not_count_as_slow_drawing(monkeypatch, tmp_path):
@@ -130,6 +130,8 @@ def test_a_finish_that_raises_fails_the_warm_up_once(monkeypatch, tmp_path):
 
 NEW_WORK = 'Unreal still found something new to prepare each time the warm-up asked it to finish (seconds: {}). ' \
            'The render may have to prepare more itself.'
+LEFT_OUT = 'The warm-up had no time to compile all shaders at {} shot starts; the render may compile some itself. ' \
+           'A higher warmup_timeout_seconds gives it more time.'
 
 
 @pytest.mark.parametrize('results, warnings', [
@@ -139,9 +141,13 @@ NEW_WORK = 'Unreal still found something new to prepare each time the warm-up as
     ([{'quiet': False, 'finishes': [1, 'made up']}], (NEW_WORK.format('unknown'),)),
     ([{'quiet': False, 'finishes': [1, 2.0]}, None], (NEW_WORK.format('2.0'),)),
     (['[' * 200000], ()), ([None], ()),
-], ids=['quiet', 'never quiet', 'only the first', 'made up', 'a second warm-up without a result', 'broken', 'none'])
-def test_a_warm_up_that_never_got_quiet_counts_and_is_named(monkeypatch, tmp_path, results, warnings):
-    """#818: without a mark every job of the sequence would warm up again."""
+    ([{'quiet': True, 'shaders_left_out': 3}], (LEFT_OUT.format(3),)),
+    ([{'quiet': False, 'finishes': [1, 2.0], 'shaders_left_out': 1}], (LEFT_OUT.format(1), NEW_WORK.format('2.0'))),
+    ([{'quiet': True, 'shaders_left_out': '3\nmade up'}], ()), ([{'quiet': True, 'shaders_left_out': True}], ()),
+], ids=['quiet', 'never quiet', 'only the first', 'made up', 'a second warm-up without a result', 'broken', 'none',
+        'no time for shaders', 'both', 'made up shaders', 'no number'])
+def test_what_a_warm_up_could_not_do_is_named_and_it_counts(monkeypatch, tmp_path, results, warnings):
+    """#818, #820: without a mark every job of the sequence would warm up again."""
     _params, summary = warm(monkeypatch, tmp_path, None, results)
     assert summary.warnings() == warnings and (tmp_path / 'marker.json').is_file()
 

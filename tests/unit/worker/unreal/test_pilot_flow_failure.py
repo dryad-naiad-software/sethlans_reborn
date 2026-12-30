@@ -207,7 +207,7 @@ class TestDriver:
         flow.job = SimpleNamespace(warmup_params=tmp_path / 'w.json', warmup_result=tmp_path / 'r.json',
                                    script=lambda name: tmp_path / name,
                                    log=lambda phase, attempt: tmp_path / f'{phase}.{attempt}.log')
-        flow.config = SimpleNamespace(step_frames=1, step_seconds=1, hold_seconds=1)
+        flow.config = SimpleNamespace(step_frames=1, step_seconds=1, hold_seconds=1, warmup_limit_s=3600)
         flow.builders = SimpleNamespace(build_warmup=lambda *args: 'launch')
         flow.runner = SimpleNamespace(launch=_stop)
         monkeypatch.setattr(job_flow.queue_prep, 'warmup_params', lambda *args, **kwargs: {})

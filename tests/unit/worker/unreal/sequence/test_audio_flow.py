@@ -85,8 +85,8 @@ def _flow(tmp_path, **runner_kw):
     runner = Runner(job, **runner_kw)
     builders = SimpleNamespace(build_prep=lambda *a: ('prep', a), build_warmup=lambda *a: ('warmup', a),
                                build_render=lambda *a, **k: ('render', a, k))
-    config = FlowConfig(step_frames=24, step_seconds=1, hold_seconds=1, quit_grace_s=5.0, log_max_bytes=1 << 20,
-                        profile=str(tmp_path / 'profile'))
+    config = FlowConfig(step_frames=24, step_seconds=1, hold_seconds=1, warmup_limit_s=3600, quit_grace_s=5.0,
+                        log_max_bytes=1 << 20, profile=str(tmp_path / 'profile'))
     flow = audio_flow.AudioFlow(audio_params(), Ctx(), job, runner, Summary(), builders, tmp_path / 'marker.json',
                                 'Demo.uproject', config, reading=reading(gpus=(CARD,)),
                                 choose=lambda job_id, key=None: Choice(job_id, KEY, CARD.name, 1), first_key=KEY)
