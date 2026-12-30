@@ -2829,7 +2829,7 @@ export interface components {
             status: components["schemas"]["WorkerBenchmarkStatusEnum"];
             /**
              * Format: double
-             * @description Frame time in the 4096-sample unit; null when failed.
+             * @description Frame time in seconds, a CPU's scaled to a card's samples; null when failed.
              */
             seconds?: number | null;
             threads?: number | null;
@@ -5145,7 +5145,7 @@ export interface components {
             status: (components["schemas"]["WorkerBenchmarkStatusEnum"] | components["schemas"]["NullEnum"]) | null;
             /**
              * Format: double
-             * @description Frame time in the 4096-sample unit.
+             * @description Frame time in seconds, a CPU's scaled to a card's samples.
              */
             seconds: number | null;
             /**

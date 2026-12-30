@@ -41,13 +41,13 @@ def test_the_packaged_scene_has_its_pinned_hash():
 
 
 def test_the_settings_script_sets_the_samples_of_the_device_class(monkeypatch):
-    """BM-6: 4096 samples for a card, 512 for the CPU; the fixed size and the persistent data for both."""
+    """BM-6, #843: 1024 samples for a card, 128 for the CPU; the fixed size and the persistent data for both."""
     profile, _ = live(monkeypatch, gpu_slot_count=1)
     card, cpu = _script(profile, key(0), 'GPU'), _script(profile, 'cpu', 'CPU')
-    assert 'scene.cycles.samples = 4096' in card and 'scene.cycles.samples = 512' in cpu
+    assert 'scene.cycles.samples = 1024' in card and 'scene.cycles.samples = 128' in cpu
     assert "bpy.context.scene.cycles.device = 'GPU'" in card and "bpy.context.scene.cycles.device = 'CPU'" in cpu
     for script in (card, cpu):
-        for setting in ('resolution_x = 960', 'resolution_y = 540', 'resolution_percentage = 50',
+        for setting in ('resolution_x = 960', 'resolution_y = 540', 'resolution_percentage = 100',
                         'use_persistent_data = True', 'use_adaptive_sampling = False', 'use_denoising = False'):
             assert setting in script
 
@@ -199,7 +199,7 @@ def test_every_backend_gets_its_own_card_selected_and_reported(monkeypatch, back
     card = CardInUse(card_key, 'Card', f'{backend}_Card_0000:01:00', backend)
     profile = dataclasses.replace(profile, cards=(card,))
     script = _script(profile, card_key, 'GPU')
-    assert 'scene.cycles.samples = 4096' in script and backend in script
+    assert 'scene.cycles.samples = 1024' in script and backend in script
     assert command.reservation_for(profile, card_key).card_keys == (card_key,)
     run = runner.Run(capacity=None, device={'device_key': card_key, 'identity': 'x', 'settings_sig': 'a' * 64},
                      profile=profile, exe='b', version='4.5.3', epoch=1, shutdown_event=threading.Event())

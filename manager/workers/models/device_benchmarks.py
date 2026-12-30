@@ -5,10 +5,11 @@
 One benchmark result of one device of a worker (BM-12).
 
 The worker renders a fixed Cycles scene once per device (the CPU and each
-Blender card) and reports the time of its second frame, in the unit of a
-4096-sample render.  The manager keeps the latest row per ``(worker,
-device_key)``; a row is *current* only while its device and the worker's
-compute settings still match it (BM-17, ``services/farm_speeds``).
+Blender card) and reports the time of its second frame; a CPU's is
+scaled to the samples a card renders.  The manager keeps the latest row
+per ``(worker, device_key)``; a row is *current* only while its device and
+the worker's compute settings still match it (BM-17,
+``services/farm_speeds``).
 """
 
 from django.db import models
@@ -33,7 +34,7 @@ class DeviceBenchmark(models.Model):
     settings_sig = models.CharField(max_length=64, help_text="The worker's compute settings signature at the run.")
     backend = models.CharField(max_length=16, help_text="CPU, or the card's Cycles backend. Recorded only.")
     status = models.CharField(max_length=8, choices=BenchmarkStatus.choices)
-    seconds = models.FloatField(null=True, blank=True, help_text="Frame time in the 4096-sample unit.")
+    seconds = models.FloatField(null=True, blank=True, help_text="Frame time in seconds, a CPU's scaled to a card's samples.")
     threads = models.PositiveSmallIntegerField(null=True, blank=True, help_text="CPU threads of the run (cpu only).")
     blender_version = models.CharField(max_length=16)
     error = models.CharField(max_length=500, blank=True, default='')

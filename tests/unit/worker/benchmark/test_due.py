@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """BM-1, BM-2, BM-3, BM-9: the live devices, the settings signature and which devices are due."""
 import dataclasses
+import hashlib
+import json
 
 import pytest
 
@@ -51,6 +53,17 @@ def test_a_new_signature_makes_every_device_due(monkeypatch):
     for change in ({'cpu_threads_effective': 3}, {'method': 'gpu'}, {'gpu_mode': 'combined'},
                    {'cards': prof.cards[:1]}, {'cards': (prof.cards[0]._replace(backend='OPTIX'), prof.cards[1])}):
         assert due.settings_signature(dataclasses.replace(prof, **change)) != due.settings_signature(prof)
+
+
+def test_a_result_of_the_old_test_is_due_again(monkeypatch):
+    """#843: the signature without the test's size and samples, as sent before they changed, no longer matches."""
+    prof, devices = live(monkeypatch)
+    body = {'method': prof.method, 'gpu_mode': prof.gpu_mode, 'cpu_threads': prof.cpu_threads_effective,
+            'cards': [[card.key, card.backend] for card in prof.cards]}
+    old = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(',', ':')).encode('ascii')).hexdigest()
+    due.record_answer([dict(row_of(device), settings_sig=old) for device in devices], 1)
+    assert due.due_devices(devices) == devices
+    assert due.cleared_keys(devices) == frozenset()
 
 
 def test_a_failed_row_is_due_once_per_process(monkeypatch):
