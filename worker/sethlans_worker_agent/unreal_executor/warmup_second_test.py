@@ -9,7 +9,9 @@ has just prepared the whole sequence, and streaming does not change what a warm-
 does not use the preset, and its console variables are the same). Repeating it costs minutes and compiles nothing.
 
 ``plan`` gives such a test its own frames only, and then the usual end of a warm-up. It still runs, because the
-memory of a warm-up is part of what a memory test measures.
+memory of a warm-up is part of what a memory test measures. It measures its own frames only. A full warm-up can need
+more memory at other shots. The result does not hold that, and the manager keeps no figure of the first test. A later
+job that warms up in full reports its own peak, and that raises the result.
 
 * Only when this place's mark (``warmup``: same engine build, overlay, farm defaults and console variables, ten days
   at most) covers all that the full warm-up would count for: the whole sequence, or, in one with more shots than fit
