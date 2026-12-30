@@ -4,6 +4,8 @@
 # Downloads every pinned FFmpeg URL and checks it against the pinned
 # SHA-256 in the manager's FFmpeg constants. The unit tests mock the
 # download, so this is what notices an upstream file that has changed.
+# The Mac jobs install the pin the way the manager does, on a Mac of each
+# kind, and check that it is native and encodes every video preset (#836).
 
 name: FFmpeg Pin Check
 
@@ -18,6 +20,7 @@ on:
       - 'manager/workers/services/parts_check/ffmpeg_download_pkg/constants.py'
       - 'tools/check_ffmpeg_pins.py'
       - 'tools/ffmpeg_pin_archive.py'
+      - 'tools/ci/check_mac_ffmpeg.py'
       - '.github/workflows/ffmpeg-pins.yml'
   pull_request:
     branches: [master]
@@ -25,6 +28,7 @@ on:
       - 'manager/workers/services/parts_check/ffmpeg_download_pkg/constants.py'
       - 'tools/check_ffmpeg_pins.py'
       - 'tools/ffmpeg_pin_archive.py'
+      - 'tools/ci/check_mac_ffmpeg.py'
       - '.github/workflows/ffmpeg-pins.yml'
 
 permissions:
@@ -34,7 +38,7 @@ jobs:
   check-pins:
     name: Verify pinned FFmpeg downloads
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
         with:
@@ -44,3 +48,24 @@ jobs:
           python-version: '3.14'
       - name: Download and verify every pinned FFmpeg URL
         run: python tools/check_ffmpeg_pins.py
+
+  check-mac-builds:
+    name: Native FFmpeg on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Apple Silicon and Intel.
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+      - name: Install the manager's dependencies
+        run: pip install -r manager/requirements.txt
+      - name: Install the pinned FFmpeg and check it
+        run: python tools/ci/check_mac_ffmpeg.py

@@ -20,7 +20,7 @@ helper accessors callers (``ffmpeg.py``) actually need.
 All HTTPS downloads use the system trust store (``verify=True``).
 ``verify=False`` is forbidden.
 
-Version is pinned to **8.1**.  Updating means bumping ``FFMPEG_VERSION``
+Version is pinned to the **8.1** series.  Updating means bumping ``FFMPEG_VERSION``
 plus the URLs and SHA-256 constants in ``constants.py`` together (its
 docstring has the re-pin steps).
 """
