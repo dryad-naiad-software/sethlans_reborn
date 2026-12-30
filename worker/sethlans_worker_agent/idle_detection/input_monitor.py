@@ -20,6 +20,8 @@ import sys
 import threading
 from typing import Optional
 
+from shared.outside_env import outside_env
+
 logger = logging.getLogger(__name__)
 
 # Module-level lock for Linux X11 Xlib thread safety (FR-1c).
@@ -165,7 +167,7 @@ def _get_idle_seconds_linux_dbus() -> Optional[float]:
                 "org.freedesktop.login1.Session",
                 "IdleHint",
             ],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True, timeout=5, env=outside_env(),
         )
         if result.returncode != 0:
             return None

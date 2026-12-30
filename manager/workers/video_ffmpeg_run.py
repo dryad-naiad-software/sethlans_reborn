@@ -37,6 +37,8 @@ import tempfile
 import threading
 import time
 
+from shared.outside_env import outside_env
+
 logger = logging.getLogger(__name__)
 
 # Progress must not stop for longer than this (VO-ENC-4).
@@ -196,7 +198,7 @@ def run_ffmpeg_output(cmd, subject, on_line=None, clock=time.monotonic, popen=su
     logger.info("Running ffmpeg for %s: %s", subject, ' '.join(cmd))
     with tempfile.TemporaryFile() as err:
         with popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=err,
-                   text=True, errors='replace', shell=False) as proc:
+                   text=True, errors='replace', shell=False, env=outside_env()) as proc:
             _PROCESSES.add(proc)
             watchdog = None
             try:

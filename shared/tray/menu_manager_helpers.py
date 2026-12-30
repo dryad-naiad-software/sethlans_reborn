@@ -27,6 +27,7 @@ import sys
 from pathlib import Path
 
 from shared.frozen_paths import get_data_dir
+from shared.outside_env import outside_env
 
 logger = logging.getLogger(__name__)
 
@@ -62,9 +63,9 @@ def open_path(path: Path) -> bool:
         if sys.platform == "win32":
             os.startfile(str(path))  # type: ignore[attr-defined]
         elif sys.platform == "darwin":
-            subprocess.run(["open", str(path)], check=False)
+            subprocess.run(["open", str(path)], check=False, env=outside_env())
         else:
-            subprocess.run(["xdg-open", str(path)], check=False)
+            subprocess.run(["xdg-open", str(path)], check=False, env=outside_env())
         return True
     except Exception as exc:  # noqa: BLE001
         logger.warning("Failed to open %s: %s", path, exc)

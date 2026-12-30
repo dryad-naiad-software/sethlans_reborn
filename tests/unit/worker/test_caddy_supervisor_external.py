@@ -132,7 +132,7 @@ def test_start_external_caddyfile_is_directory_raises(
 
 
 def test_start_without_env_uses_native_template(worker_tree, monkeypatch):
-    """Env var unset → legacy template-and-write branch runs."""
+    """Env var unset → legacy template-and-write branch runs; no value is added to Caddy's environment (#831)."""
     monkeypatch.delenv(CADDYFILE_PATH_ENV, raising=False)
 
     sv = make_supervisor(worker_tree)
@@ -152,8 +152,9 @@ def test_start_without_env_uses_native_template(worker_tree, monkeypatch):
     assert worker_tree.caddyfile.is_file()
     content = worker_tree.caddyfile.read_text()
     assert ':8443 {' in content
-    # No spawn-env overlay — the native branch inherits parent env
-    # because the static-Caddyfile {$VAR} substitutions aren't needed.
-    assert captured['kwargs'].get('env') is None
+    # No spawn-env overlay: the static-Caddyfile {$VAR} substitutions aren't
+    # needed, so Caddy gets the parent's environment and nothing more. From
+    # source ``shared.outside_env`` takes nothing out of it either (#831).
+    assert captured['kwargs']['env'] == dict(_os.environ)
 
     sv.stop(timeout=0.1)

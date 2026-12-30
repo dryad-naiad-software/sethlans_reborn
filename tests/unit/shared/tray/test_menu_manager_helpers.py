@@ -23,7 +23,7 @@ def test_open_path_uses_the_platform_viewer(tmp_path, mocker, monkeypatch, platf
     if call == "startfile":
         startfile.assert_called_once_with(str(tmp_path))
     else:
-        run.assert_called_once_with([call, str(tmp_path)], check=False)
+        run.assert_called_once_with([call, str(tmp_path)], check=False, env=mocker.ANY)
 
 
 def test_open_path_missing_or_failing_never_raises(tmp_path, mocker, monkeypatch):

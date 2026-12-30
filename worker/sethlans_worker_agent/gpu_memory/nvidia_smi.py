@@ -47,6 +47,7 @@ from sethlans_worker_agent.cards.identity import card_key, clean_name
 from sethlans_worker_agent.gpu_memory.nvidia_pids import parse_pids
 from sethlans_worker_agent.gpu_memory.types import MAX_REPORTED_GPUS, Asked, GpuMemoryReading, make_gpu
 from sethlans_worker_agent.utils import helper_process
+from shared.outside_env import outside_env
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +125,8 @@ def run_nvidia_smi(args: List[str]) -> Optional[str]:
             logger.debug("nvidia-smi is not installed in System32.")
             return None
         command = [executable] + list(args[1:])
-        result = helper_process.run(command, NVIDIA_SMI_TIMEOUT_SECONDS, max_output=MAX_STDOUT_CHARS)
+        result = helper_process.run(command, NVIDIA_SMI_TIMEOUT_SECONDS, env=outside_env(),
+                                    max_output=MAX_STDOUT_CHARS)
         if result.returncode is None:
             raise subprocess.TimeoutExpired(command, NVIDIA_SMI_TIMEOUT_SECONDS)
         text = io.TextIOWrapper(io.BytesIO(result.output)).read()  # as ``subprocess`` reads text

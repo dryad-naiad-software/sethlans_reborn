@@ -28,6 +28,8 @@ import subprocess
 from pathlib import Path
 from typing import Callable, Optional, Sequence, Union
 
+from shared.outside_env import outside_env
+
 logger = logging.getLogger(__name__)
 
 # Per-attempt limits, in seconds, for ``ffmpeg -version`` (issue #411).
@@ -72,6 +74,7 @@ def _run_version(
     ``VERIFY_ATTEMPT_TIMEOUTS``, both looked up at call time so tests
     can inject either.  ``subprocess.run`` kills the child when a limit
     passes.  ``FileNotFoundError`` / ``OSError`` propagate at once.
+    FFmpeg gets the environment without our bundle's libraries (#831).
     """
     run = runner if runner is not None else subprocess.run
     limits = tuple(timeouts if timeouts is not None else VERIFY_ATTEMPT_TIMEOUTS)
@@ -85,6 +88,7 @@ def _run_version(
                 timeout=limit,
                 shell=False,
                 text=text,
+                env=outside_env(),
             )
         except subprocess.TimeoutExpired:
             logger.warning(
