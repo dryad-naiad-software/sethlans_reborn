@@ -5,7 +5,8 @@
 Which devices of this worker are due for a benchmark (BM-1 to BM-3, BM-9, BM-19).
 
 A live device is ``{"device_key", "identity", "settings_sig"}`` (``devices.live_devices``). The settings signature
-is one value for the whole worker (any compute settings change makes every device due).
+is one value for the whole worker (any compute settings change makes every device due). It also covers the size
+and the samples of the benchmark itself, so a result of another test is never taken for one of this test (#843).
 
 A stored row matches a device when its key, identity and signature are all equal. A device is due when no row
 matches, or the matching row is ``failed`` and this process has not run the device yet; not while it is in the
@@ -18,6 +19,8 @@ import logging
 import threading
 import time
 from typing import Dict, FrozenSet, Iterable, List, Optional, Tuple
+
+from sethlans_worker_agent.benchmark import CPU_SAMPLES, GPU_SAMPLES, RESOLUTION
 
 logger = logging.getLogger(__name__)
 
@@ -39,12 +42,13 @@ _stuck = False  # a Blender that could not be stopped holds its device: no more 
 
 
 def settings_signature(profile) -> str:
-    """BM-2: the SHA-256 hex of the canonical JSON of the profile's compute settings (cached on the profile)."""
+    """BM-2: the SHA-256 hex of the canonical JSON of the compute settings and of the test (cached on the profile)."""
     cached = getattr(profile, '_benchmark_sig', None)
     if cached is not None:
         return cached
     body = {'method': profile.method, 'gpu_mode': profile.gpu_mode, 'cpu_threads': profile.cpu_threads_effective,
-            'cards': [[card.key, card.backend] for card in profile.cards]}
+            'cards': [[card.key, card.backend] for card in profile.cards],
+            'test': [*RESOLUTION, GPU_SAMPLES, CPU_SAMPLES]}
     sig = hashlib.sha256(json.dumps(body, sort_keys=True, separators=(',', ':')).encode('ascii')).hexdigest()
     object.__setattr__(profile, '_benchmark_sig', sig)  # a frozen dataclass: set once, never changed
     return sig
