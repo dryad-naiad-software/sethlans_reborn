@@ -41,7 +41,8 @@ logger = logging.getLogger(__name__)
 MAX_TIMES = 5
 CRASH_RULE = 'critical_error'
 CRASHED = "Unreal crashed while closing after the warm-up. The warm-up itself had finished and counts."
-_GRAPHICS_ERROR = re.compile(r'Log(?:D3D12|Vulkan)?RHI: (?:Error|Fatal)')  # also what no fatal rule knows
+# Also what no fatal rule knows. The second is Unreal's own line for a render thread that hangs, maybe on the card.
+_GRAPHICS_ERROR = re.compile(r'Log(?:D3D12|Vulkan)?RHI: (?:Error|Fatal)|GameThread timed out waiting for ')
 
 
 def forget(result_path) -> None:
@@ -70,6 +71,8 @@ def _crashed_while_closing(run, result_path, max_bytes: int) -> bool:
     crashed = (outcome.reason == 'fatal' and outcome.fatal_rule == CRASH_RULE
                or outcome.reason == 'exited' and outcome.exit_code not in (0, None))
     if not crashed or outcome.card_report or run.memory_ran_out or not run.zen_ok:
+        return False
+    if outcome.adapter_found and outcome.adapter_chosen is None:  # it never said which card it took
         return False
     if (queue_prep.load(result_path) or {}).get('ok') is not True:
         return False

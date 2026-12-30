@@ -27,6 +27,8 @@ LOST_VULKAN = 'LogVulkanRHI: Error: VulkanRHI::vkQueueSubmit(Queue) failed, VkRe
 LOST_D3D12 = 'LogD3D12RHI: Error: GPU crash detected: - Device 0 Removed: DXGI_ERROR_DEVICE_HUNG'
 OTHER_VULKAN = 'LogVulkanRHI: Error: VulkanRHI::vkAllocateMemory(Device) failed, VkResult=-2'
 
+HANGING = 'LogRendererCore: Error: GameThread timed out waiting for RenderThread after 120.00 secs'
+
 
 def ended(tmp_path, *chunks, exit_code=None, result='{"ok": true}', **spec):
     """A warm-up launch whose log grows by one of ``chunks`` a tick; with ``exit_code`` it then ends by itself."""
@@ -68,8 +70,9 @@ def test_a_crash_while_unreal_closes_leaves_a_good_warm_up_good(tmp_path, chunks
 @pytest.mark.parametrize('chunks', [
     [CRASH], [[*CRASH, DONE]], [[DONE, LOST_VULKAN, *CRASH]], [[DONE], [*CRASH, LOST_D3D12]],
     [[OTHER_VULKAN, DONE], CRASH], [[LOST_VULKAN, DONE, *CRASH]],
+    [[DONE, HANGING, *CRASH]],
 ], ids=['before the end', 'the end after the crash', 'a lost card on Linux', 'a lost card on Windows',
-        'another fault of the card before the end', 'a lost card before the end'])
+        'another fault of the card before the end', 'a lost card before the end', 'a hanging card'])
 def test_a_crash_before_the_end_or_of_the_card_fails(tmp_path, chunks):
     """#820."""
     with pytest.raises(JobFailure, match='fatal log line'):
@@ -84,12 +87,15 @@ def test_a_crash_without_a_good_result_fails(tmp_path, result):
         warnings_of(ended(tmp_path, [DONE], CRASH, result=result), tmp_path)
 
 
-@pytest.mark.parametrize('what', ['card_report', 'memory_ran_out', 'zen_ok', 'log'])
+@pytest.mark.parametrize('what', ['card_report', 'memory_ran_out', 'zen_ok', 'log', 'card'])
 def test_what_else_is_known_about_the_launch_still_fails_it(tmp_path, what):
-    """#820: the driver's report, a full card, another cache than the worker's own, a log that cannot be read."""
+    """#820: the driver's report, a full card, another cache than the worker's own, a log that cannot be read,
+    a card that Unreal never named."""
     run = ended(tmp_path, [DONE], CRASH)
     if what == 'card_report':
         run.outcome.card_report = 'Xid 109'
+    elif what == 'card':
+        run.outcome.adapter_found, run.outcome.adapter_chosen = True, None
     elif what == 'log':
         run.log_path = tmp_path / 'gone.log'
     else:
