@@ -52,8 +52,12 @@ class MovieGraphSamplingMethodNode(_Strict, MovieGraphNode):
     DEFAULTS = {'override_temporal_sample_count': False, 'temporal_sample_count': 1}
 
 
-class MovieGraphGlobalGameOverridesNode(MovieGraphNode):
-    pass
+class MovieGraphGlobalGameOverridesNode(_Strict, MovieGraphNode):
+    """``MovieGraphGlobalGameOverrides.h`` with the class defaults of ``MovieGraphGlobalGameOverrides.cpp``."""
+    DEFAULTS = {'override_scalability_quality_level': False, 'scalability_quality_level': types.SimpleNamespace(value=4),
+                'override_disable_texture_streaming': False, 'disable_texture_streaming': False,
+                'override_flush_asset_compiler': False, 'flush_asset_compiler': False,
+                'override_flush_shader_compiler': False, 'flush_shader_compiler': False}
 
 
 class MovieGraphFileOutputNode(MovieGraphNode):

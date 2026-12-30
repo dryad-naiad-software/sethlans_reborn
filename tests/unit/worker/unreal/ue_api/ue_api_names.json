@@ -1046,7 +1046,8 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:135",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
-     "scripts"
+     "scripts",
+     "stubs"
     ]
    },
    "duration": {
@@ -1066,6 +1067,22 @@
    "file_name_format_override": {
     "source": "property on MoviePipelineWaveOutput Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineRenderPasses/Public/MoviePipelineWaveOutput.h:34; property on MoviePipelineCommandLineEncoder Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineCommandLineEncoder.h:61; property on MoviePipelineFCPXMLExporter Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineFCPXMLExporterSetting.h:39",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineWaveOutput",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "flush_asset_compiler": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:172",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "flush_shader_compiler": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:181",
+    "unreal": "",
     "used_by": [
      "scripts",
      "stubs"
@@ -1189,7 +1206,8 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:76",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
-     "scripts"
+     "scripts",
+     "stubs"
     ]
    },
    "override_file_name_format": {
@@ -1197,6 +1215,22 @@
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphAudioOutputNode, MovieGraphFileOutputNode, MovieGraphImageSequenceOutputNode_EXR",
     "used_by": [
      "scripts"
+    ]
+   },
+   "override_flush_asset_compiler": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:88",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "override_flush_shader_compiler": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:91",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
     ]
    },
    "override_frame_count": {
@@ -1258,7 +1292,8 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:73",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
-     "scripts"
+     "scripts",
+     "stubs"
     ]
    },
    "override_shutter_timing": {
@@ -1331,7 +1366,8 @@
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:126",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
-     "scripts"
+     "scripts",
+     "stubs"
     ]
    },
    "shutter_timing": {
