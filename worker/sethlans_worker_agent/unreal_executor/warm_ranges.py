@@ -16,7 +16,7 @@ them.
 ``steps`` is for a memory test or a one-frame job: the job's own frames, every shot start and a stride over the whole
 sequence. The stride widens until all of it is ``MAX_STEPS`` visits at most, so that a long sequence ends inside the
 warm-up's time limit. When not even the shot starts fit, some are chosen evenly over the sequence, and the warm-up
-counts only for the shots it visited.
+counts only for the shots it visited. A second memory test can need less (``warmup_second_test``).
 """
 from typing import List, NamedTuple, Optional, Sequence, Tuple
 
@@ -35,7 +35,7 @@ MAX_RANGES = 512           # per sequence; the oldest go first and warm up again
 
 
 class Plan(NamedTuple):
-    counts_for: Tuple[Frames, ...]      # the frames the warm-up may mark
+    counts_for: Tuple[Frames, ...]      # the frames the warm-up may mark; none: it marks nothing
     frames: Optional[List[int]] = None  # the only frames to visit; None: the job's own, the cuts and the stride
     step: int = 1                       # the stride and the cuts for that
     cuts: Tuple[int, ...] = ()

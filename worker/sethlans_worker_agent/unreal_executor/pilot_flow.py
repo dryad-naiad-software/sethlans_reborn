@@ -19,8 +19,8 @@ render launch), which becomes the reference of the jobs' spill check.
 
 **Texture streaming switched on** (``flow.force_streaming``, #732). The prep changed the copies of the
 preset, but a project that has ``r.TextureStreaming`` at 0 renders without streaming all the same, and the
-capture shows it: ``texture_streaming.seen`` over its streaming pool is the word the pilot reports
-(``FlowResult.texture_streaming``; ``unknown`` without a capture). The verdict stands either way, with the
+render log shows it: ``texture_streaming.seen`` is the word the pilot reports (``FlowResult.texture_streaming``;
+``unknown`` when the log does not say, #826). The verdict stands either way, with the
 reserve ``pilot.measure`` adds to a result that fits.
 
 ``after_failure(flow, prep, failure)`` is the second case of the verdict: a pilot whose
@@ -219,13 +219,13 @@ def _adapter(flow, render_log, runs) -> str:
     return ''
 
 
-def _note_streaming(flow, result, pool_mb: Optional[float]) -> None:
+def _note_streaming(flow, result, render_log, pool_mb: Optional[float]) -> None:
     """#732: what a forced pilot rendered with, and the reserve in its peak, in the result and the summary."""
-    result.texture_streaming = texture_streaming.seen(pool_mb)
+    result.texture_streaming = texture_streaming.seen(render_log)
     reserve = result.metrics.streaming_reserve_mb
     flow.summary.update({'texture_streaming': result.texture_streaming, 'pilot_streaming_reserve_mb': reserve,
                          'pilot_streaming_pool_mb': '' if pool_mb is None else round(pool_mb)})
-    logger.info("Pilot job %s ran with texture streaming switched on; the render's capture says: %s. Reserve added to "
+    logger.info("Pilot job %s ran with texture streaming switched on; the render's log says: %s. Reserve added to "
                 "its peak: %s MB.", flow.params.job_id, result.texture_streaming, reserve)
 
 
@@ -239,7 +239,7 @@ def _measure(flow, result, prep, render_log, csv_peaks: pilot_csv.CsvPeaks, othe
     result.shared_peak_mb = spill.shared_peak(flow.runner.runs)  # the jobs' reference on this machine
     flow.summary.update(pilot.summary_values(result.metrics, list(prep.pilot_frames), result.adapter, flow.cvars_sha))
     if flow.force_streaming:
-        _note_streaming(flow, result, csv_peaks.streaming_pool_mb)
+        _note_streaming(flow, result, render_log, csv_peaks.streaming_pool_mb)
     return result
 
 

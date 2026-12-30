@@ -19,7 +19,9 @@ A normal job warms up iff not all of its frames are in recent ranges of its
 (map, sequence) pair, the ``farm_defaults_version`` differs, or
 ``cvars_sha256`` differs from the SHA-256 of the job's canonical merged CVar
 list; a mismatch replaces the ``warmed`` list. A pilot **always** warms up
-(FR-UE-25) and records its warm-up on success like a normal one. FR-UE-10's
+(FR-UE-25) and records its warm-up on success like a normal one; a second
+memory test on a warm place runs a short one that records nothing
+(``warmup_second_test``, #828). FR-UE-10's
 retry removes the pair first, all its ranges: a cancelled compilation shows
 that the marks were wrong. The marker directory sits beside ``tree/`` (the
 integrity check walks ``tree/`` only). An unreadable or oversized marker
@@ -172,14 +174,15 @@ def _write(path: Path, data: dict) -> None:
 
 
 def needs_warmup(path, map_path: str, sequence: str, cvars_sha: str,
-                 frames: warm_ranges.Frames = warm_ranges.WHOLE) -> bool:
-    """FR-UE-9 "When it runs" for a normal job that renders ``frames`` (first and last)."""
+                 *frames: warm_ranges.Frames) -> bool:
+    """FR-UE-9 "When it runs" for a job that needs these ranges of frames (first and last), by default all."""
     path = Path(path)
     with _lock_for(path):
         data = _read(path)
     if not _current(data, cvars_sha):
         return True
-    return not warm_ranges.covers(_recent(data, map_path, sequence, now()), frames)
+    ranges = _recent(data, map_path, sequence, now())
+    return not all(warm_ranges.covers(ranges, part) for part in frames or (warm_ranges.WHOLE,))
 
 
 def record_success(path, map_path: str, sequence: str, cvars_sha: str,
