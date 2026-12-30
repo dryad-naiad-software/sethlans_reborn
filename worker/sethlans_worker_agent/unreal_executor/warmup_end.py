@@ -50,7 +50,7 @@ def _times(result: dict) -> str:
 def _warnings(result: dict) -> Iterator[str]:
     left_out = result.get('shaders_left_out')
     if type(left_out) is int and 0 < left_out < 1e6:
-        yield (f"The warm-up had no time to compile all shaders at {left_out} shot starts; the render may compile some "
+        yield (f"The warm-up had no time to compile all shaders at {left_out} of its frames; the render may compile some "
                "itself. A higher warmup_timeout_seconds gives it more time.")
     if result.get('quiet') is False:
         yield (f"Unreal still found something new to prepare each time the warm-up asked it to finish "

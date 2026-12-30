@@ -35,7 +35,13 @@ params file named by ``SETHLANS_UE_JOB_PARAMS`` (mode ``warmup``).
    bring new work (#814, #818). There is no time limit in here: the worker's
    own limit for the warm-up ends one that never gets ready;
 5. logs ``[Warm] done, quitting`` (the success marker), writes
-   ``result_path`` and quits the editor (``quit_editor`` in a ``finally``).
+   ``result_path``, lets go of Unreal's objects and quits the editor
+   (``quit_editor`` in a ``finally``).
+
+Never keep one of Unreal's functions in a variable (``x = unreal.Class.function``):
+call it where it is named. In UE 5.8.4 such a function object has no room for
+the weak reference list its type claims to have, so Python can crash when it
+collects one that is still held at the editor's end (#820).
 
 With ``max_fps`` in the params (#786, Linux: ``warmup_frame_limit``) it first
 limits the editor's frame rate, and logs and reports the limit Unreal itself
@@ -60,7 +66,7 @@ QUIET_S = 1.0  # a finish that took less found nothing new
 CALLS_UNTIL = 0.75  # of the time limit; the rest is for the editor's start before this script and for the finishes
 ROUNDS = 5     # of drawing and finishing, after the first finish
 state = {"i": 0, "last": 0.0, "done": False, "handle": None, "visits": [], "deformers": 0,
-         "asking": False, "compile_all": None, "left_out": 0, "finishes": [], "quiet": False, "blocked_s": 0.0,
+         "asking": False, "left_out": 0, "finishes": [], "quiet": False, "blocked_s": 0.0,
          "ticks": 0, "first_tick": 0.0, "limit": {}}
 keep = []
 
@@ -136,6 +142,18 @@ def check_finish_command():
         raise RuntimeError(f"This Unreal has no console variable {FINISH_VARIABLE}, so {FINISH_COMMAND} cannot be used.")
 
 
+def check_shader_function():
+    """A missing name fails before the map is loaded. The function is looked up again for every call, never kept."""
+    if not callable(unreal.AutomationLibrary.finish_loading_before_screenshot):
+        raise RuntimeError("unreal.AutomationLibrary.finish_loading_before_screenshot is not a function.")
+
+
+def finish_all_shaders():
+    """Its name says screenshot; it submits every missing shader of the loaded worlds and waits for them. It also
+    waits for streamed textures, so it is not used to find out whether anything was left to finish."""
+    unreal.AutomationLibrary.finish_loading_before_screenshot()
+
+
 def ask_unreal_to_finish():
     """Everything Unreal is asked for in one finish; returns when it is ready."""
     command(FINISH_COMMAND)
@@ -169,7 +187,7 @@ def compile_all_shaders():
             if state["left_out"] == 1:
                 warm_log(f"no time left to compile all shaders from frame {frame} on")
             return
-        blocking(f"all shaders of frame {frame}", state["compile_all"])
+        blocking(f"all shaders of frame {frame}", finish_all_shaders)
 
 
 def finish_round():
@@ -217,6 +235,8 @@ def finish(ok, error=""):
             unreal.log_error(f"[Warm] failed: {error}")
         write_result(ok, error)
     finally:
+        state["handle"] = None  # nothing of Unreal's is held when it ends Python
+        keep.clear()
         unreal.SystemLibrary.quit_editor()
 
 
@@ -246,9 +266,7 @@ def main():
         with open(os.environ["SETHLANS_UE_JOB_PARAMS"], encoding="utf-8") as handle:
             P = json.load(handle)
         check_finish_command()
-        # Its name says screenshot; it submits every missing shader of the loaded worlds and waits for them. It also
-        # waits for streamed textures, so it is not used to find out whether anything was left to finish.
-        state["compile_all"] = unreal.AutomationLibrary.finish_loading_before_screenshot
+        check_shader_function()
         limit_frame_rate()
         set_scalability(P.get("scalability", 4))
         state["deformers"] = load_deformers()

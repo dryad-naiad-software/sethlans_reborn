@@ -130,7 +130,7 @@ def test_a_finish_that_raises_fails_the_warm_up_once(monkeypatch, tmp_path):
 
 NEW_WORK = 'Unreal still found something new to prepare each time the warm-up asked it to finish (seconds: {}). ' \
            'The render may have to prepare more itself.'
-LEFT_OUT = 'The warm-up had no time to compile all shaders at {} shot starts; the render may compile some itself. ' \
+LEFT_OUT = 'The warm-up had no time to compile all shaders at {} of its frames; the render may compile some itself. ' \
            'A higher warmup_timeout_seconds gives it more time.'
 
 
