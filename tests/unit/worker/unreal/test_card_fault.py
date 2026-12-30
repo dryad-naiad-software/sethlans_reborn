@@ -6,8 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from sethlans_worker_agent.unreal_executor import card_fault
-from sethlans_worker_agent.unreal_executor.card_fault import FAULT_LEAD_SECONDS, FaultReader, find
+from sethlans_worker_agent.unreal_executor import card_fault, kernel_log
+from sethlans_worker_agent.unreal_executor.card_fault import (
+    EARLY_LEAD_SECONDS, EARLY_TIMEOUT_SECONDS, FAULT_LEAD_SECONDS, FaultReader, find)
 from sethlans_worker_agent.unreal_executor.kernel_log import Entry
 
 BOOT = 'a' * 32
@@ -121,21 +122,62 @@ class TestFaultReader:
     def test_one_look_uses_the_render_s_card_processes_and_silence(self):
         calls = []
 
-        def read(*args):
-            calls.append(args)
+        def read(*args, timeout_s):
+            calls.append((*args, timeout_s))
             return [Entry(BOOT, 101_000_000, XID.format(pid=5408))]
 
         reader = self.reader(read)
         assert reader.fault([5408], 200.0) == 'Xid 109'
         assert reader.fault([1], 200.0) == ''
         assert reader.fault([5408], 900.0) == ''
-        assert calls == [(('journalctl',), {'PATH': '/usr/bin'}, 'stop asked')] * 3
+        assert calls == [(('journalctl',), {'PATH': '/usr/bin'}, 'stop asked', kernel_log.TIMEOUT_SECONDS)] * 3
 
     def test_without_a_boot_id_the_log_is_not_read(self):
         assert self.reader(lambda *_args: pytest.fail('read'), boot_id='').fault([5408], 200.0) == ''
 
     def test_an_unreadable_log_is_no_fault(self):
-        assert self.reader(lambda *_args: None).fault([5408], 200.0) == ''
+        reader = self.reader(lambda *_args, **_kwargs: None)
+        assert reader.fault([5408], 200.0) == '' and reader.standing([5408], 200.0) is None
+
+
+class TestAnEarlyLook:
+    """#842: before the whole no-progress limit the driver may still be bringing the card back."""
+
+    @staticmethod
+    def look(*lines, since=200.0):
+        """``lines``: (second, message), as far as the log goes at this look."""
+        def read(*_args, timeout_s):
+            assert timeout_s == EARLY_TIMEOUT_SECONDS
+            return [Entry(BOOT, at * 1_000_000, message) for at, message in lines]
+
+        return TestFaultReader.reader(read).standing([5408], since)
+
+    def test_only_an_xid_that_names_the_render_is_sure_at_once(self):
+        assert self.look((210, XID.format(pid=5408)), (211, XID_NO_PID)).lasts(None)
+        unnamed = self.look((210, XID_NO_PID))
+        assert unnamed.fault == 'Xid 109' and not unnamed.lasts(None) and not unnamed.lasts(unnamed)
+        assert self.look((210, XID.format(pid=77))) is None
+
+    @pytest.mark.parametrize('message', [RING_FAILED, NO_RECOVERY, BEGIN, RESET_FAILED, RESET_ENDED])
+    def test_an_amd_fault_needs_a_second_look_that_says_the_same(self, message):
+        first = self.look((210, message))
+        assert not first.lasts(None) and self.look((210, message)).lasts(first)
+
+    @pytest.mark.parametrize('first, second, lasts', [
+        ([(210, RING_FAILED)], [(211, BEGIN)], False),                      # the reset has just begun
+        ([(210, BEGIN)], [(212, RESET_OK), (300, BEGIN)], False),           # cured; this is another one
+        ([(210, BEGIN)], [(212, RESET_OK), (300, RING_FAILED)], False),     # cured; a new fault
+        ([(210, BEGIN)], [(212, RESET_FAILED), (300, BEGIN)], False),       # the next try is under way
+        ([(210, BEGIN)], [(212, RESET_FAILED)], True),
+        ([(210, NO_RECOVERY)], [(220, NO_RECOVERY), (230, NO_RECOVERY)], True),  # said again at each timeout
+    ])
+    def test_a_recovery_in_progress_at_the_second_look_is_waited_for(self, first, second, lasts):
+        assert self.look(*first, *second).lasts(self.look(*first)) is lasts
+
+    @pytest.mark.parametrize('message', [XID.format(pid=5408), BEGIN])
+    def test_a_fault_the_render_worked_on_after_waits_for_the_whole_limit(self, message):
+        assert self.look((210, message), since=210.0 + EARLY_LEAD_SECONDS) is None
+        assert self.look((210, message), since=209.0 + EARLY_LEAD_SECONDS) is not None
 
 
 @pytest.mark.parametrize('mark, expected', [

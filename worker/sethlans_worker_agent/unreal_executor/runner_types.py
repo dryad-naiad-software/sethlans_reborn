@@ -16,8 +16,9 @@ Inputs and outputs of the UE process runner (Unreal foundation FR-UE-11).
 * ``hang``: no new tailed bytes for ``hang_s`` **and** under
   ``HANG_CPU_SECONDS`` of tree CPU over the last ``HANG_CPU_WINDOW_SECONDS``
   (an idle UE uses about 0.9 CPU-s per minute, S3; comparing 5 CPU-s with a
-  900 s window could never fire); or silent for as long but busy, when the
-  system's log says that the card stopped answering (``card_report``, #756);
+  900 s window could never fire); or silent for a minute or more, when the
+  system's log says that the card stopped answering (``card_report``, #756, #842:
+  see ``silence_watch``);
 * ``fatal``: a fatal log rule (``fatal_rule``; ``log_flood`` included);
 * ``local_conflict``: a per-tick check (``tick_check``, e.g. the farm
   zenserver's loopback rule, FR-UE-26) asked to end the phase;

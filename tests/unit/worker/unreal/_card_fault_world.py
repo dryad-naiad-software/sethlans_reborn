@@ -68,7 +68,7 @@ class Machine:
             result.vram = trace({1: self.used}, total=24560)
         return result
 
-    def _read(self, command, _env, _stop_asked):
+    def _read(self, command, _env, _stop_asked, **_kwargs):
         self.looks.append((command[0], self.world.root.alive))
         self.on_look()
         return self.entries

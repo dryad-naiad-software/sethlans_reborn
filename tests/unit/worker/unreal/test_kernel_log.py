@@ -51,9 +51,9 @@ def _no_real_group(monkeypatch):
     helper_process.reset_for_tests()
 
 
-def read(program, stop_asked=lambda: False):
+def read(program, stop_asked=lambda: False, **values):
     # an existing program: the look-up in PATH is the real one
-    return kernel_log.read((sys.executable, '-k'), {'PATH': ''}, stop_asked, popen=program)
+    return kernel_log.read((sys.executable, '-k'), {'PATH': ''}, stop_asked, popen=program, **values)
 
 
 def test_entries_come_back_in_the_order_of_the_log():
@@ -96,10 +96,9 @@ def test_an_unreadable_log_is_none(program):
     assert not program.killed
 
 
-def test_a_slow_program_is_ended_and_its_output_not_used(monkeypatch):
-    monkeypatch.setattr(kernel_log, 'TIMEOUT_SECONDS', 0)
+def test_a_slow_program_is_ended_and_its_output_not_used():
     program = FakeProgram(line(), None)
-    assert read(program) is None and program.killed
+    assert read(program, timeout_s=0) is None and program.killed
 
 
 def test_a_stop_of_the_job_ends_the_look_early():

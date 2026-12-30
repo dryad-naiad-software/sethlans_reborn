@@ -96,14 +96,19 @@ class MonitorState:
         return 'shutdown' if spec.shutdown_event is not None and spec.shutdown_event.is_set() else None
 
     def _hang(self, now: float, pids: Optional[FrozenSet[int]]) -> bool:
-        """Silent for ``hang_s`` and either idle or, by the system's log, on a card that stopped answering."""
+        """Silent for ``hang_s`` and idle, or silent on a card that by the system's log stopped answering (#842: that
+        is asked long before ``hang_s``)."""
         silent_s = now - self.last_growth
         cpu = self.cpu.cpu_over(HANG_CPU_WINDOW_SECONDS, now) if silent_s >= self.spec.hang_s else None
         idle = None if cpu is None else cpu < HANG_CPU_SECONDS
-        if self.silence is not None:
+        if self.silence is not None and (self.marker_at is None or silent_s >= self.spec.hang_s):
+            # Its work done, a silent Unreal is closing: that has its own limit (``quit_grace_s``).
             self.card_report = self.silence.check(now, self.last_growth, idle, pids or ())
-        if not idle and not self.card_report:
-            return False
+        if not idle:
+            if self.card_report:
+                self.detail = (f"no log output or new picture for {int(now - self.silence.since)} s, and the system's log "
+                               f"reports a graphics card fault ({self.card_report})")
+            return bool(self.card_report)
         self.detail = (f"no log output for {int(silent_s)} s and {cpu:.1f} CPU-s "
                        f"in the last {int(HANG_CPU_WINDOW_SECONDS)} s")
         return True

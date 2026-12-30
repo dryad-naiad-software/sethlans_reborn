@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""A silent, busy render and a real program that prints a kernel log (#756 UL-HANG-2)."""
+"""A silent, busy render and a real program that prints a kernel log (#756 UL-HANG-2, #842)."""
 import json
 import os
 import shutil
@@ -37,16 +37,18 @@ def watch(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize('pid, expected', [(4242, STOPPED), (1, '')])
 def test_a_fault_of_the_render_s_own_process_ends_it(watch, pid, expected):
+    assert watch.check(105.0, 45.0, None, {pid}) == expected  # #842: after a minute
     assert watch.check(950.0, 45.0, False, {pid}) == expected
 
 
 @pytest.mark.parametrize('new_line, new_file', [(650.0, False), (45.0, True)])
 def test_a_fault_from_before_later_work_does_not_end_the_render(watch, tmp_path, new_line, new_file):
     """The render wrote a line or a file ten minutes after the fault, then went silent for another reason."""
-    watch.check(640.0, 45.0, None, {4242})
+    watch.check(75.0, 45.0, None, {4242})
     if new_file:
         (tmp_path / 'output' / 'frame.0001.png').write_bytes(b'x')
     watch.check(650.0, new_line, None, {4242})
+    assert watch.check(710.0, new_line, None, {4242}) == ''
     assert watch.check(1550.0, new_line, False, {4242}) == ''
     assert watch.check(1552.0, new_line, True, {4242}) == ''
 

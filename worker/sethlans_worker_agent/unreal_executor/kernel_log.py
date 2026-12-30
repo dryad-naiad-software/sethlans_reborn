@@ -7,7 +7,7 @@ One bounded look at the system's kernel log (#756 UL-HANG-2).
 ``read(command, env)`` runs ``command`` (``system_table``: journalctl) once and returns its entries,
 oldest first, or ``None`` when the log cannot be read: no such program, no
 right to the log (an ordinary user often has none), an error, more than
-``TIMEOUT_SECONDS``, more than ``MAX_BYTES``, no entry at all, or a stop of the
+``timeout_s``, more than ``MAX_BYTES``, no entry at all, or a stop of the
 job (``stop_asked``). Output over the limit is not used in part: the newest
 entries come last, so they are what a cut would lose. An unreadable log is an
 ordinary answer, said in the worker log, and changes nothing for the render.
@@ -74,14 +74,15 @@ def parse(output: bytes) -> List[Entry]:
     return [entry for entry in map(_entry, output.split(b'\n')) if entry is not None]
 
 
-def _run(command: Sequence[str], env: Mapping[str, str], stop_asked: Callable[[], bool], popen: Callable) -> bytes:
+def _run(command: Sequence[str], env: Mapping[str, str], stop_asked: Callable[[], bool], popen: Callable,
+         timeout_s: float) -> bytes:
     program = shutil.which(command[0], path=env.get('PATH', ''))
     if program is None:
         raise _Unreadable("the program was not found")
-    result = helper_process.run([program, *command[1:]], TIMEOUT_SECONDS, env=env, max_output=MAX_BYTES,
+    result = helper_process.run([program, *command[1:]], timeout_s, env=env, max_output=MAX_BYTES,
                                 popen=popen, stop_asked=stop_asked)
     if result.returncode is None:
-        raise _Unreadable(f"it took longer than {int(TIMEOUT_SECONDS)} s, or the job is being stopped")
+        raise _Unreadable(f"it took longer than {int(timeout_s)} s, or the job is being stopped")
     if result.returncode != 0:
         raise _Unreadable(f"it ended with exit code {result.returncode}")
     if result.truncated:
@@ -90,10 +91,10 @@ def _run(command: Sequence[str], env: Mapping[str, str], stop_asked: Callable[[]
 
 
 def read(command: Sequence[str], env: Mapping[str, str], stop_asked: Callable[[], bool] = lambda: False,
-         popen: Callable = subprocess.Popen) -> Optional[List[Entry]]:
+         popen: Callable = subprocess.Popen, timeout_s: float = TIMEOUT_SECONDS) -> Optional[List[Entry]]:
     """The kernel log's newest entries, oldest first; ``None`` when it cannot be read."""
     try:
-        entries = parse(_run(command, env, stop_asked, popen))
+        entries = parse(_run(command, env, stop_asked, popen, timeout_s))
         if not entries:
             raise _Unreadable("it gave no entry; this account may not be allowed to read it")
     except (_Unreadable, OSError) as exc:
