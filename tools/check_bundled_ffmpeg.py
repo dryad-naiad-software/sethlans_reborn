@@ -74,9 +74,8 @@ def bundled_program(bundle: Path) -> Path:
     return bundle / "_internal" / INSTALLED_FFMPEG_FOLDER / ffmpeg_binary_name()
 
 
-def check_files(bundle: Path) -> None:
+def check_files(program: Path) -> None:
     """Program, licence and notice are there, and every account can start the program."""
-    program = bundled_program(bundle)
     folder = program.parent
     for path in (program, folder / LICENCE_NAME, folder / NOTICE_NAME):
         if not path.is_file() or not path.stat().st_size:
@@ -86,8 +85,8 @@ def check_files(bundle: Path) -> None:
 
 
 def check(bundle: Path, fetched_dir: Path) -> None:
-    check_files(bundle)
     program = bundled_program(bundle)
+    check_files(program)
     if platform.system() == "Darwin":
         check_mac_program(program)
     else:

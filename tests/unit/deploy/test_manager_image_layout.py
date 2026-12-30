@@ -26,6 +26,9 @@ skipped inside the Docker test image, which does not copy ``deploy/``.
 from __future__ import annotations
 
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -95,6 +98,49 @@ def test_caddy_binary_where_source_mode_looks(dockerfile):
     assert copies.get(CADDY_IN_IMAGE) == ".tmp/caddy/linux-${TARGETARCH}/caddy"
     expected = get_caddy_path().parent.relative_to(get_app_dir()).as_posix()
     assert Path(CADDY_IN_IMAGE).parent.relative_to("/app").as_posix() == expected
+
+
+def _ffmpeg_stage() -> str:
+    return _text(DOCKERFILE).split("FROM base AS ffmpeg\n", 1)[1].split("\nFROM ", 1)[0]
+
+
+def test_ffmpeg_comes_from_its_own_stage_to_where_the_manager_looks():
+    """#852: only the program and its texts reach the image, in a folder outside the volumes."""
+    from workers.services.parts_check.ffmpeg_download_pkg.installed import INSTALLED_FFMPEG_DIR_ENV
+
+    text = _text(DOCKERFILE)
+    assert "COPY --from=ffmpeg /out/ /app/ffmpeg/\n" in text
+    assert text.count("--from=ffmpeg") == 1
+    assert f"ENV {INSTALLED_FFMPEG_DIR_ENV}=/app/ffmpeg\n" in text
+    # The stage is built for the image's platform: the fetch takes the pin of the system it runs on.
+    assert "FROM python:3.14-slim-bookworm AS base\n" in text
+    assert "python tools/fetch_ffmpeg.py --target-dir /fetched && " in _ffmpeg_stage()
+    assert "packaging/licenses/ffmpeg/COPYING.GPLv3 /out/" in _ffmpeg_stage()
+
+
+def test_the_ffmpeg_stage_copies_all_the_fetch_needs(tmp_path):
+    """#852: the stage copies a few files so that other changes keep it cached; the fetch must start with them."""
+    for line in re.findall(r"^COPY (.+)$", _ffmpeg_stage(), re.M):
+        *sources, dest = line.split()
+        folder = tmp_path / dest.strip("/")
+        for source in sources:
+            path = REPO_ROOT / source
+            if path.is_dir():
+                shutil.copytree(path, folder, ignore=shutil.ignore_patterns("__pycache__"))
+            else:
+                folder.mkdir(parents=True, exist_ok=True)
+                shutil.copy(path, folder)
+    result = subprocess.run([sys.executable, "tools/fetch_ffmpeg.py", "--help"], cwd=tmp_path,
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+
+
+def test_boot_smoke_checks_ffmpeg_without_a_network():
+    """#852: a container with no network uses the image's own FFmpeg, which makes the videos."""
+    step = _text(SMOKE_SCRIPT).split("# --- G. no network", 1)[1]
+    assert "--network none" in step
+    assert '--program "${IMAGE_FFMPEG}"' in step
+    assert "\nIMAGE_FFMPEG=/app/ffmpeg/ffmpeg\n" in _text(SMOKE_SCRIPT)
 
 
 @pytest.mark.parametrize("dockerfile", [DOCKERFILE, DOCKERFILE_DEV])

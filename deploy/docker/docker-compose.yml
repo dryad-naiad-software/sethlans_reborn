@@ -44,7 +44,7 @@ services:
     ports:
       - "8080:8080"
     # All manager state (database, media, the optional sethlans.ini,
-    # TLS cert, FFmpeg, static files, logs) lives in /data, so it
+    # TLS cert, static files, logs) lives in /data, so it
     # survives a new container.
     # The manager runs as uid 1000, gid 1000. On a Linux host Docker
     # creates a missing ./data/manager owned by root, and the manager

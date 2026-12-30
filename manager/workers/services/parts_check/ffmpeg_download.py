@@ -12,7 +12,7 @@ Layout:
     verify       — verify_runs subprocess + version parsing
     install      — orchestrator (download + verify + extract + promote)
     checksum_backoff — 24 h back-off marker after a checksum failure
-    installed    — the copy that came with the installer
+    installed    — the copy that came with Sethlans
     pinned_archive — installed binary vs. the kept, pinned archive
 
 This file is the public interface: re-exports the orchestrator and the

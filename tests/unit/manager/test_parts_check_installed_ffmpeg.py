@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The FFmpeg that came with the installer, and its place in the order (#835).
+"""The FFmpeg that came with Sethlans, and its place in the order (#835, #852).
 
 Only the start of a program is replaced: each path answers as the test
 says, and a path the test does not name does not exist.
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -97,6 +98,24 @@ def test_835_installed_copy_that_only_times_out_fails_without_a_download(compute
     status = ffmpeg_part.check_ffmpeg()
     assert (status.status, status.error) == ("failed", "verify_runs_timed_out")
     computer.download.assert_not_called()
+
+
+def test_852_the_docker_image_names_its_own_copy_which_is_used_before_the_path(computer, monkeypatch):
+    """The image runs from source; its environment names the folder."""
+    monkeypatch.delattr(sys, "frozen")
+    monkeypatch.setenv(installed.INSTALLED_FFMPEG_DIR_ENV, str(Path(computer.installed).parent))
+    computer.which.return_value = ON_PATH
+    computer.programs = {computer.installed: 0, ON_PATH: 0}
+    status = ffmpeg_part.check_ffmpeg()
+    assert (status.status, status.source, status.path) == ("ready", "installed", computer.installed)
+    computer.download.assert_not_called()
+
+
+def test_852_an_installed_sethlans_ignores_the_folder_named_for_the_image(computer, monkeypatch, tmp_path):
+    other = tmp_path / "other"
+    monkeypatch.setenv(installed.INSTALLED_FFMPEG_DIR_ENV, str(other))
+    computer.programs = {computer.installed: 0, str(other / ffmpeg_binary_name()): 0}
+    assert ffmpeg_part.check_ffmpeg().path == computer.installed
 
 
 def test_835_from_source_the_installed_step_is_skipped(computer, monkeypatch):

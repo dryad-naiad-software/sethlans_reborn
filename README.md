@@ -333,8 +333,8 @@ The **Plugins** page of the web app is where editor add-ons are downloaded. The 
 - **More than one video.** Each video is its own record. Make another video of a finished animation with other settings, retry a failed one, download or delete one. One video is built per animation at a time; a build is stopped only when FFmpeg has made no progress for 10 minutes, not after a fixed time.
 - **Frames.** The finished frames of an animation download as one zip, streamed as it is made, with no limit on the number of frames.
 - **Where.** Open a finished job on the project page; the result dialog holds the videos and the frames download.
-- **FFmpeg.** The Windows, macOS and Linux installers bring FFmpeg along, so an installed Sethlans needs no internet connection for it. The manager uses its own copy even when the computer has another FFmpeg. Only if that copy is missing or broken does it look further, as from source; installing Sethlans again restores the copy.
-- **FFmpeg from source and in Docker.** Nothing is brought along. The manager uses the FFmpeg on the `PATH` if it is version 8 or newer. Otherwise it downloads a pinned build when it starts, which needs internet, checks it by SHA-256 and keeps it in its data folder (a failed download is retried).
+- **FFmpeg.** The Windows, macOS and Linux installers and the manager's Docker image bring FFmpeg along, so Sethlans needs no internet connection for it. The manager uses its own copy even when the computer has another FFmpeg. Only if that copy is missing or broken does it look further, as from source; installing Sethlans again (with Docker, a new container) restores the copy.
+- **FFmpeg from source.** Nothing is brought along. The manager uses the FFmpeg on the `PATH` if it is version 8 or newer. Otherwise it downloads a pinned build when it starts, which needs internet, checks it by SHA-256 and keeps it in its data folder (a failed download is retried).
 - **Another FFmpeg.** To use your own, for example a newer version, set `path` in the `[ffmpeg]` section of `sethlans.ini` to the full path of the program, and restart Sethlans. It must be version 8 or newer and include the encoders libx264, libx265, libvpx-vp9 and prores_ks. Then only that one is used, and videos are unavailable when it does not work. Admins see which FFmpeg is in use on the System Status page (`/admin/system-status`).
 
 ---
@@ -757,7 +757,9 @@ mkdir -p ./data/manager ./data/worker ./config/manager ./config/worker && sudo c
 
 Whichever host user has uid 1000 then has full access to the manager's state, including its database and TLS private key.
 
-The manager keeps its state (database, media, the optional `sethlans.ini`, TLS certificate, downloaded FFmpeg, logs) in its `/data` volume, so recreating the container (for example on an image upgrade) keeps it, including the certificate fingerprint workers have pinned. For another port, add `SETHLANS_MANAGER_PORT=<port>` to the manager's `environment:` in `docker-compose.yml`, publish the same port under `ports:`, and set `SETHLANS_MANAGER_PORT=<port>` in `.env` for the bundled worker. The manager then serves and health-checks on that port inside the container.
+The manager keeps its state (database, media, the optional `sethlans.ini`, TLS certificate, logs) in its `/data` volume, so recreating the container (for example on an image upgrade) keeps it, including the certificate fingerprint workers have pinned. For another port, add `SETHLANS_MANAGER_PORT=<port>` to the manager's `environment:` in `docker-compose.yml`, publish the same port under `ports:`, and set `SETHLANS_MANAGER_PORT=<port>` in `.env` for the bundled worker. The manager then serves and health-checks on that port inside the container.
+
+The manager image contains FFmpeg for the videos, which makes it about 65 to 70 MB larger to download; a container without internet access can make videos too. A copy that an earlier image downloaded to `/data/bin/ffmpeg` is no longer used and is left alone; you can delete that folder.
 
 The containers never enter setup mode. They are normally configured by their environment; the manager's `/data/sethlans.ini` is optional.
 
@@ -983,6 +985,6 @@ The tray helper links against Qt (PySide6, LGPLv3); the launcher does not use Qt
 
 The worker's benchmark uses the BMW27 scene of Blender Benchmark 2.0 by Mike Pan and the Blender Foundation, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and shipped unchanged; its notice is in `packaging/licenses/bmw27-CC-BY-4.0.txt`.
 
-The installers also contain [FFmpeg](https://ffmpeg.org/), which makes the videos. It is a separate program, not a part of Sethlans, and is licensed under the GNU General Public License v3.0 or later. The licence text (`COPYING.GPLv3`) and a notice (`NOTICE.txt`) lie beside it, in `bin/manager/_internal/ffmpeg/` of the program folder (on macOS inside the app, under `Contents/Resources/`). The notice names the exact version, how it was built, and the addresses of its source code and build scripts.
+The installers and the manager's Docker image also contain [FFmpeg](https://ffmpeg.org/), which makes the videos. It is a separate program, not a part of Sethlans, and is licensed under the GNU General Public License v3.0 or later. The licence text (`COPYING.GPLv3`) and a notice (`NOTICE.txt`) lie beside it, in `bin/manager/_internal/ffmpeg/` of the program folder (on macOS inside the app, under `Contents/Resources/`), and in `/app/ffmpeg/` of the Docker image. The notice names the exact version, how it was built, and the addresses of its source code and build scripts.
 
 Copyright (c) 2025 Dryad and Naiad Software LLC

@@ -4,12 +4,13 @@
 
 """Check that a running, installed manager uses the FFmpeg that came with it (issue #835).
 
-Asks ``GET /api/ffmpeg-status/`` as the admin: the frozen manager started
-the program in its own bundle by itself and downloaded nothing. Then every
+Asks ``GET /api/ffmpeg-status/`` as the admin: the manager started the
+program that came with it by itself and downloaded nothing. Then every
 video preset is encoded with that same file (``check_ffmpeg_encodes``).
 
 Used by ``tools/install_smoke.py`` on the build and by
-``tools/ci/install_check_ffmpeg.py`` on the installed product.
+``tools/ci/install_check_ffmpeg.py`` on the installed product and in the
+Docker image (#852).
 """
 
 from __future__ import annotations
@@ -23,7 +24,6 @@ import urllib.error
 import urllib.request
 
 from _smoke_common import _insecure_context, _NoRedirect
-from check_bundled_ffmpeg import bundled_program
 from check_ffmpeg_encodes import check_presets
 
 READY_SECONDS = 150  # more than the manager's own tries on a slow first start (105 s)
@@ -73,13 +73,12 @@ def ffmpeg_block(answer: object) -> dict:
     return block if isinstance(block, dict) else {}
 
 
-def status_problems(block: dict, bundle: pathlib.Path) -> list[str]:
-    """The manager runs the program of ``bundle`` (its own program folder)."""
+def status_problems(block: dict, program: pathlib.Path) -> list[str]:
+    """The manager runs ``program``, the one that came with it."""
     problems = [f"{key} is {block.get(key)!r}, not {wanted!r} (error: {block.get('error')!r})"
                 for key, wanted in (("status", "ready"), ("source", "installed")) if block.get(key) != wanted]
-    expected = bundled_program(bundle)
-    if pathlib.Path(block.get("path") or "").resolve() != expected.resolve():
-        problems.append(f"path is {block.get('path')!r}, not {str(expected)!r}")
+    if pathlib.Path(block.get("path") or "").resolve() != program.resolve():
+        problems.append(f"path is {block.get('path')!r}, not {str(program)!r}")
     return problems
 
 
@@ -91,7 +90,7 @@ def download_problems(manager_data: pathlib.Path) -> list[str]:
             for path in sorted((manager_data / "bin" / "ffmpeg").rglob("*")) if path.is_file()]
 
 
-def check_running_manager(base_url: str, username: str, password: str, bundle: pathlib.Path,
+def check_running_manager(base_url: str, username: str, password: str, program: pathlib.Path,
                           manager_data: pathlib.Path) -> None:
     """Both checks; raises with every problem found."""
     session = AdminSession(base_url, username, password)
@@ -100,7 +99,7 @@ def check_running_manager(base_url: str, username: str, password: str, bundle: p
     while block.get("status") == "installing" and time.monotonic() < deadline:
         time.sleep(1)
         block = ffmpeg_block(session.call("/api/ffmpeg-status/"))
-    problems = status_problems(block, bundle) + download_problems(manager_data)
+    problems = status_problems(block, program) + download_problems(manager_data)
     if problems:
         raise FFmpegCheckFailed("; ".join(problems))
     print(f"OK       the manager uses the FFmpeg that came with it and downloaded none: {block['path']}")

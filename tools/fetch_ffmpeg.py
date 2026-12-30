@@ -2,15 +2,18 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Fetch the pinned FFmpeg that goes into the installers (issue #835).
+Fetch the pinned FFmpeg that goes into the installers and the manager's
+Docker image (issues #835, #852).
 
     python tools/fetch_ffmpeg.py --target-dir .venv-build/ffmpeg
 
-Run before ``packaging/pyinstaller/manager.spec``. It uses the manager's own
+Run before ``packaging/pyinstaller/manager.spec``, and in a build stage of
+``deploy/docker/manager/Dockerfile``. It uses the manager's own
 download code, so there is one list of pins, one downloader and one checksum
 check. A copy already there is kept only when it is still the program of the
-pinned archive. Always fetches for the computer it runs on: every installer
-is built on its own system.
+pinned archive. Always fetches for the system it runs on, and starts the
+program there: every installer is built on its own system, and the image's
+stage runs on the platform the image is for.
 
 Also writes ``NOTICE.txt`` beside it (``ffmpeg_notice``).
 

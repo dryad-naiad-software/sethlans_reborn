@@ -9,8 +9,8 @@ Detection priority (the order lives in ``check_ffmpeg``):
     1. ``sethlans.ini [ffmpeg] path =`` override (single argv element,
        resolved via ``os.path.realpath`` + ``os.path.isfile``, gated
        by ``verify_runs`` and major version >= 8).
-    2. The copy that came with the installer (installed Sethlans only,
-       issue #835): the version the tests run with, the same on every
+    2. The copy that came with the installer or the Docker image (not
+       from source, issues #835, #852): the version the tests run with, the same on every
        computer.
     3. ``shutil.which("ffmpeg")`` PATH lookup gated by major version
        >= 8.

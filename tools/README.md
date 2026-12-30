@@ -116,8 +116,8 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   saved).
 - `manager_boot_smoke.sh`, `worker_boot_smoke.sh` — boot smokes of the
   manager and worker Docker images (health, the first admin, the setup
-  routes answering 404 on the manager; the worker waiting for setup
-  when not enrolled).
+  routes answering 404 on the manager, its own FFmpeg making videos
+  without a network; the worker waiting for setup when not enrolled).
 - `run-manual-test.sh`, `run-manual-stress-test.{sh,ps1}` — scripts that
   submit a project and a set of jobs to a running manager for testing
   by hand.
@@ -133,8 +133,9 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   keys. Run `python tools/check_ffmpeg_pins.py` (`--only <platform-id>`
   for one platform); exit 0 means all pins match. The `ffmpeg-pins`
   workflow runs it weekly and when the pins change.
-- `fetch_ffmpeg.py` — fetches the pinned FFmpeg for the installers, with
-  the manager's own download code, and writes its notice beside it:
+- `fetch_ffmpeg.py` — fetches the pinned FFmpeg for the installers and the
+  manager's Docker image, with the manager's own download code, and
+  writes its notice beside it:
   `python tools/fetch_ffmpeg.py --target-dir .venv-build/ffmpeg`.
 - `ffmpeg_notice.py` — writes the text of that notice (version, licence,
   source addresses) from the pins and the program's `-version` output.
