@@ -35,7 +35,7 @@ offending field. Checks:
 The merged CVar list (FR-UE-5) is computed here once, so every later use
 (gate, command line, marker hash, pilot report) sees the same list; an
 audio job's farm tier also holds ``farm_defaults.AUDIO_CVARS`` (FR-SA-4), its
-critical tier ``AUDIO_CRITICAL_CVARS`` (#834).
+critical tier how MRG begins and ends the sound, by the lead-in (#834).
 """
 import dataclasses
 from dataclasses import dataclass
@@ -233,8 +233,9 @@ def validate_job_data(job_data: dict) -> JobParams:
     frame = _frame(job_data) if kind == 'render' and seq.piece is None else None
     overrides, audio = _overrides(asset_raw), kind == sequence.AUDIO
     try:
-        merged = tuple(cvars.merge(farm=cvars.farm_tier(audio), overrides=dict(overrides),
-                                   critical=cvars.critical_tier(audio), draft=dict(seq.draft_cvars)))
+        critical = cvars.critical_tier(seq.audio.lead if audio else None)
+        merged = tuple(cvars.merge(farm=cvars.farm_tier(audio), overrides=dict(overrides), critical=critical,
+                                   draft=dict(seq.draft_cvars)))
     except ValueError as exc:
         raise JobDataError('asset.project_details.unreal_cvar_overrides', str(exc)) from None
     return JobParams(job_id=job_id, kind=kind, engine_build=build, map=map_path, sequence=sequence_path,

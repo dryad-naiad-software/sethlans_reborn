@@ -11,7 +11,7 @@ a real manager, a real worker and UE 5.8.4: shot discovery; a submission
 at 640x360, PNG, ``web_h264``, sound on and merged, planned into three
 pieces with a lead-in each (one boundary inside a shot, one at a cut);
 the pilot measures; the pieces render and upload their kept frames only;
-the audio-only job measures the sound offset (about -4,582 samples on this
+the audio-only job measures the sound offset (about +9,418 samples on this
 preset, U-9); shot and whole videos are built with an exact frame count
 and constant frame duration; the merged copies, the sound and the frame
 zips download; the version ends DONE, isolated, with no orphans.
@@ -137,7 +137,7 @@ class TestUnrealSequence(UnrealChecks):
             assert_summary(parse_summary(job["last_output"]), {**COMMON_SUMMARY, **expected}, job["name"])
 
     def _assert_sound(self, version, audio):
-        """The audio job measured the offset near -4,582 samples (#834) and the cuts used it."""
+        """The audio job measured the offset near U-9's +9,418 samples and the cuts used it."""
         job = audio[0]
         assert job["status"] == "DONE", f"Audio job: {job['status']} {job.get('error_message')}"
         expected = {"kind": "audio", "vram_gate": "audio", "sound_offset": "measured"}

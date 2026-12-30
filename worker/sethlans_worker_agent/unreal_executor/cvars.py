@@ -16,7 +16,7 @@ FR-UE-8 step 4a).
   ``CVAR_NAME_RE`` and be in the merged set; values truncated to 64 characters, control characters stripped).
   Values are normalized (``true``/``false`` -> ``1``/``0``; two numbers compare numerically). A differing
   ``POOL_CVARS`` or ``FARM_CVARS`` value fails the job; any other is a ``cvar_overridden=<name>`` warning.
-* ``sound_start_error(effective)``: why a graph's sound would lose its beginning (#834), else ``''``.
+* ``sound_start_error(effective, merged)``: why a graph's sound would not be complete (#834), else ``''``.
 """
 import hashlib
 import re
@@ -33,7 +33,7 @@ DRAFT_CVARS = {'screen_percentage': 'r.ScreenPercentage', 'ray_traced_shadows': 
 # Shader-neutral, so left out of the warm-up key; the ray-tracing and Lumen switches change shaders and stay in.
 # The audio CVars change only the recorded sound, so an audio job shares its pieces' warm-up.
 WARMUP_NEUTRAL = frozenset({'r.screenpercentage', 'r.motionblurquality'}
-                           | {name.casefold() for name in farm_defaults.AUDIO_CVARS})
+                           | {name.casefold() for name in (*farm_defaults.AUDIO_CVARS, farm_defaults.SOUND_START_CVAR)})
 _NAME = re.compile(validation.CVAR_NAME_RE, re.ASCII)
 
 
@@ -42,9 +42,13 @@ def farm_tier(audio: bool = False) -> Optional[dict]:
     return {**farm_defaults.FARM_CVARS, **farm_defaults.AUDIO_CVARS} if audio else None
 
 
-def critical_tier(audio: bool = False) -> Optional[dict]:
-    """The farm-critical tier of a job: an audio job's also holds ``AUDIO_CRITICAL_CVARS``."""
-    return {**farm_defaults.FARM_CRITICAL_CVARS, **farm_defaults.AUDIO_CRITICAL_CVARS} if audio else None
+def critical_tier(audio_lead: Optional[int] = None) -> Optional[dict]:
+    """The farm-critical tier of a job. An audio job (``audio_lead``: its lead-in in frames) also sets ``SOUND_START_CVAR``:
+    Unreal's own value when the lead-in holds the frames it drops, else 0 (#834)."""
+    if audio_lead is None:
+        return None
+    frames = farm_defaults.SOUND_START_FRAMES if audio_lead >= farm_defaults.SOUND_START_FRAMES else 0
+    return {**farm_defaults.FARM_CRITICAL_CVARS, farm_defaults.SOUND_START_CVAR: str(frames)}
 
 
 def merge(farm: Optional[dict] = None, overrides: Optional[dict] = None,
@@ -151,11 +155,12 @@ def check_effective(effective, merged: Iterable[Tuple[str, str]]) -> Tuple[str, 
     return '', sorted(overridden)
 
 
-def sound_start_error(effective: dict) -> str:
-    """Why MRG would cut the beginning off the sound (#834), else ``''``. A value that was not read is an error too."""
-    name, want = farm_defaults.SOUND_START_CVAR, farm_defaults.AUDIO_CVARS[farm_defaults.SOUND_START_CVAR]
+def sound_start_error(effective: dict, merged: Iterable[Tuple[str, str]]) -> str:
+    """Why MRG would not record the whole sound (#834), else ``''``. A value that was not read is an error too."""
+    folded = farm_defaults.SOUND_START_CVAR.casefold()
+    name, want = next(pair for pair in merged if pair[0].casefold() == folded)  # as the project writes it, if it does
     got = sanitize_value(effective.get(name, ''))
     if same_value(want, got):
         return ''
-    return (f"The beginning of the sound would be missing: Unreal reports {name} as {got or 'unknown'}, not {want}. "
+    return (f"The sound would be incomplete: Unreal reports {name} as {got or 'unknown'}, not {want}. "
             "Remove it from Engine/Config/ConsoleVariables.ini on this computer.")

@@ -41,11 +41,12 @@ class Runner:
     """Prep (attempt 1), warm-up, render and the export step (prep attempt 2), each writing UE's files."""
 
     def __init__(self, job, samples=FRAMES * SPF, log_extra=(), manifest=None, export_error=None, sources=None,
-                 kind='legacy', effective=None, lag=LAG):
+                 kind='legacy', effective=None, lag=LAG, r0=R0):
         self.job, self.launches, self.runs = job, [], []
         self.samples, self.log_extra, self.manifest = samples, list(log_extra), manifest
         self.export_error, self.sources = export_error, sources
         self.kind, self.effective, self.lag = kind, effective or {}, lag
+        self.r0 = r0
 
     def launch(self, phase, attempt, launch, **kwargs):
         self.launches.append((phase, attempt, launch, kwargs))
@@ -56,7 +57,7 @@ class Runner:
                 'playback_range': [0, 1000], 'frame_rate': [30, 1], 'camera_cut_starts': [0, 95, 190, 500],
                 'effective_cvars': self.effective, 'queue_jobs': 1, 'warnings': []}), encoding='utf-8')
         elif phase == 'render':
-            render = [BED[R0 * SPF + p + self.lag] for p in range(self.samples)]
+            render = [BED[self.r0 * SPF + p + self.lag] for p in range(self.samples)]
             (self.job.output / WAV_NAME).write_bytes(wav_bytes(render))
             log.write_text('\n'.join(RENDER_LOG + self.log_extra) + '\n', encoding='utf-8')
         elif phase == 'prep':
@@ -77,7 +78,7 @@ class Runner:
             json.dump(manifest, handle)
 
 
-def _flow(tmp_path, **runner_kw):
+def _flow(tmp_path, params=None, **runner_kw):
     for name in ('output', 'logs', 'scripts'):
         (tmp_path / name).mkdir(exist_ok=True)
     job = SimpleNamespace(params=tmp_path / 'params.json', prep_result=tmp_path / 'prep_result.json',
@@ -90,7 +91,7 @@ def _flow(tmp_path, **runner_kw):
                                build_render=lambda *a, **k: ('render', a, k))
     config = FlowConfig(step_frames=24, step_seconds=1, hold_seconds=1, warmup_limit_s=3600, quit_grace_s=5.0,
                         log_max_bytes=1 << 20, profile=str(tmp_path / 'profile'))
-    flow = audio_flow.AudioFlow(audio_params(), Ctx(), job, runner, Summary(), builders, tmp_path / 'marker.json',
+    flow = audio_flow.AudioFlow(params or audio_params(), Ctx(), job, runner, Summary(), builders, tmp_path / 'marker.json',
                                 'Demo.uproject', config, reading=reading(gpus=(CARD,)),
                                 choose=lambda job_id, key=None: Choice(job_id, KEY, CARD.name, 1), first_key=KEY)
     return flow, runner, job
@@ -127,9 +128,10 @@ class TestRun:
                                                                     'measured')
         assert s.get('latency_compensation_skipped') == '0' and not sound.latency_skipped
 
-    def test_the_whole_sound_of_a_graph_is_measured_behind_the_picture(self, tmp_path):
+    def test_a_graph_without_lead_in_is_measured_behind_the_picture(self, tmp_path):
         """#834: nothing is cut off, so the sound is late by the mixer's delay: a negative offset."""
-        flow, _runner, _job = _flow(tmp_path, kind='graph', effective={SOUND_START: '0'}, lag=-4000)
+        flow, _runner, _job = _flow(tmp_path, params=audio_params(lead=0), kind='graph', effective={SOUND_START: '0'},
+                                    lag=-4000, r0=100, samples=180 * SPF)
         offset = flow.run().sound.offset
         assert offset['status'] == 'measured' and abs(offset['offset_samples'] + 4000) <= 32, offset
 
@@ -152,13 +154,13 @@ class TestRun:
 
 class TestFailures:
 
-    def test_a_graph_that_would_lose_the_beginning_of_the_sound_never_renders(self, tmp_path):
+    def test_a_graph_that_would_lose_a_part_of_the_sound_never_renders(self, tmp_path):
         """#834: Movie Render Queue does not read the variable, so its sound only gets the usual warning."""
-        flow, runner, _job = _flow(tmp_path, kind='graph', effective={SOUND_START: '7'})
-        with pytest.raises(JobFailure, match='The beginning of the sound would be missing'):
+        flow, runner, _job = _flow(tmp_path, kind='graph', effective={SOUND_START: '0'})
+        with pytest.raises(JobFailure, match='The sound would be incomplete: .* as 0, not 7'):
             flow.run()
         assert [launch[0] for launch in runner.launches] == ['prep']
-        flow, _runner, _job = _flow(tmp_path, effective={SOUND_START: '7'})
+        flow, _runner, _job = _flow(tmp_path, effective={SOUND_START: '0'})
         assert flow.run().sound is not None and flow.summary.get('cvar_overridden') == SOUND_START
 
     @pytest.mark.parametrize('word', ['LogAudio: Error: seektable is invalid', 'Decoder error on stream',

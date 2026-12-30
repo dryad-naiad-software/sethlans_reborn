@@ -17,7 +17,7 @@ from tests.unit.worker.unreal.sequence._pieces import audio_data, audio_params, 
 from tests.unit.worker.unreal.test_command import EDITOR, JOB, MAP, MERGED, QUEUE, UPROJECT
 
 SOUND_START = 'MovieRenderPipeline.AudioLatencyCompensationFrames'
-AUDIO_CVARS = {'au.NeverMuteNonRealtimeAudioDevices': '1', 'au.NeverDisableSubmixes': '1', SOUND_START: '0'}
+AUDIO_CVARS = {'au.NeverMuteNonRealtimeAudioDevices': '1', 'au.NeverDisableSubmixes': '1'}
 
 
 class TestPayload:
@@ -68,29 +68,39 @@ class TestCvars:
             assert not set(AUDIO_CVARS) & set(dict(other.merged))
         assert cvars.farm_tier(audio=False) is None
 
-    def test_a_projects_own_value_does_not_cut_off_the_beginning_of_the_sound(self):
-        """#834: the farm's 0 wins in the sound job, however the project writes the name; a piece keeps the project's."""
-        own = {SOUND_START.lower(): '7', 'au.NeverDisableSubmixes': '0'}
-        audio, piece = audio_data(), piece_data()
-        for data in (audio, piece):
-            data['asset']['project_details'] = {'unreal_cvar_overrides': own}
-        merged = dict(job_params.validate_job_data(audio).merged)
-        assert merged[SOUND_START] == '0' and SOUND_START.lower() not in merged
-        assert merged['au.NeverDisableSubmixes'] == '0'
-        assert dict(job_params.validate_job_data(piece).merged)[SOUND_START.lower()] == '7'
+    @pytest.mark.parametrize('lead,want', [(0, '0'), (6, '0'), (7, '7'), (8, '7'), (24, '7')])
+    @pytest.mark.parametrize('own', [None, SOUND_START, SOUND_START.lower()], ids=['none', 'same', 'lower'])
+    def test_the_lead_in_decides_how_the_sound_begins_and_ends(self, lead, want, own):
+        """#834: 7 only where the lead-in holds the frames that Unreal drops; a project's own value loses in both cases."""
+        data = audio_data(lead=lead)
+        data['asset']['project_details'] = {'unreal_cvar_overrides': {own: '3', 'au.NeverDisableSubmixes': '0'} if own else {}}
+        merged = job_params.validate_job_data(data).merged
+        assert [value for name, value in merged if name.casefold() == SOUND_START.casefold()] == [want]
+        assert dict(merged)['au.NeverDisableSubmixes'] == ('0' if own else '1')
+        assert cvars.sound_start_error({own or SOUND_START: want}, merged) == ''
 
-    @pytest.mark.parametrize('got', ['0', '0.0', 'false'])
-    def test_a_read_back_of_0_is_right(self, got):
-        assert cvars.sound_start_error({SOUND_START: got}) == ''
+    def test_a_piece_keeps_the_projects_own_value(self):
+        """#834: only the sound job needs the farm's; a pilot and a piece get none of it."""
+        data = piece_data()
+        data['asset']['project_details'] = {'unreal_cvar_overrides': {SOUND_START: '3'}}
+        assert dict(job_params.validate_job_data(data).merged)[SOUND_START] == '3'
+        assert all(SOUND_START not in dict(other.merged) for other in (piece_params(), params(), params(kind='pilot')))
 
-    @pytest.mark.parametrize('effective,told', [({SOUND_START: '7'}, '7'), ({SOUND_START: ''}, 'unknown'), ({}, 'unknown')])
-    def test_any_other_read_back_is_a_plain_reason(self, effective, told):
+    @pytest.mark.parametrize('lead,got', [(0, '0.0'), (0, 'false'), (8, '7.0')])
+    def test_the_same_number_read_back_is_right(self, lead, got):
+        assert cvars.sound_start_error({SOUND_START: got}, audio_params(lead=lead).merged) == ''
+
+    @pytest.mark.parametrize('lead,effective,told', [
+        (0, {SOUND_START: '7'}, 'as 7, not 0'), (8, {SOUND_START: '0'}, 'as 0, not 7'),
+        (0, {SOUND_START: ''}, 'as unknown, not 0'), (8, {}, 'as unknown, not 7')])
+    def test_any_other_read_back_is_a_plain_reason(self, lead, effective, told):
         """#834: also a value that was not read; unknown is not 0."""
-        error = cvars.sound_start_error(effective)
-        assert error.startswith('The beginning of the sound would be missing') and f'as {told}, not 0' in error
+        error = cvars.sound_start_error(effective, audio_params(lead=lead).merged)
+        assert error.startswith('The sound would be incomplete') and told in error
 
-    def test_an_audio_job_shares_its_pieces_warm_up(self):
-        audio, piece = audio_params(), piece_params()
+    @pytest.mark.parametrize('lead', [0, 8])
+    def test_an_audio_job_shares_its_pieces_warm_up(self, lead):
+        audio, piece = audio_params(lead=lead), piece_params()
         assert cvars.warmup_cvars_sha256(audio.merged) == cvars.warmup_cvars_sha256(piece.merged)
         assert cvars.cvars_sha256(audio.merged) != cvars.cvars_sha256(piece.merged)
 

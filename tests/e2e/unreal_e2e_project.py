@@ -61,9 +61,9 @@ POC = {
     # the first piece's lead-in and the audio lead-in reach into.
     "sequence_pilot_frames": [448, 518, 730],
     "sequence_size": [640, 360],
-    # On this sequence and preset the sound comes 4,582 samples at 48 kHz after
-    # the picture, the delay of Unreal's mixer (AC-50 tolerance; #834).
-    "sound_offset_samples": -4582,
+    # U-9 on this sequence and preset: the sound leads the picture by 9,418
+    # samples at 48 kHz (AC-50 tolerance).
+    "sound_offset_samples": 9418,
 }
 
 

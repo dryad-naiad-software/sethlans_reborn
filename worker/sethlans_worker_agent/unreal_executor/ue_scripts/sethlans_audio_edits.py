@@ -42,10 +42,10 @@ the sound export reads them before the render and cannot see that value.
    over the node's own (``UMovieGraphConfig::CopyOverriddenProperties``), so
    the copy's node stops exposing it first; one that still does fails.
 
-7. **The whole beginning** (#834), graphs only: the farm starts Unreal with
-   ``SOUND_START_CVAR`` 0, so no frames are cut off the recorded sound. A Set
-   Console Variable node that sets it would win during the render
-   (``FMovieGraphCVarManager::ApplyCVar``), so it is disabled on the copy.
+7. **The whole sound** (#834), graphs only: the farm starts Unreal with the
+   ``SOUND_START_CVAR`` that this job needs. A Set Console Variable node that
+   sets it would win during the render (``FMovieGraphCVarManager::ApplyCVar``),
+   so it is disabled on the copy.
 
 Everything else stays as the preset has it: engine and render warm-up
 counts, a graph's motion-blur emulation, spatial samples. Property names are
@@ -100,7 +100,7 @@ def _no_frames_after_a_shot(dup, edits):
         edits.override(node, "frame_count", 0)
 
 
-def _keep_the_beginning(dup, edits):
+def _keep_the_whole_sound(dup, edits):
     """No Set Console Variable node of the copy sets ``SOUND_START_CVAR`` (#834)."""
     for node in edits.graph_nodes(dup, unreal.MovieGraphSetCVarValueNode):
         if str(edits.prop(node, "name")).strip().casefold() == SOUND_START_CVAR.casefold():
@@ -125,7 +125,7 @@ def _graph(dup, params, edits):
     for node in sampling:
         edits.override(node, "temporal_sample_count", TEMPORAL)
     _no_frames_after_a_shot(dup, edits)
-    _keep_the_beginning(dup, edits)
+    _keep_the_whole_sound(dup, edits)
 
 
 def _legacy(dup, edits):

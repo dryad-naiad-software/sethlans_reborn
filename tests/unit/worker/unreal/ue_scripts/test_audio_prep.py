@@ -171,8 +171,8 @@ class TestSoundCvars:
         wanted = 'Sequencer.Audio.UsePlayUntilFinished' if 'Finished' in name else 'Sequencer.Audio.UseRepeating'
         assert error is not None and result['error'] == SETS.format(name=wanted) and world['saved'] == []
 
-    def test_a_node_that_cuts_off_the_beginning_is_disabled_on_the_copy_only(self, tmp_path, monkeypatch):
-        """#834: it would win over the farm's 0 during the render; the preset's other variables stay."""
+    def test_a_node_that_decides_how_the_sound_begins_is_disabled_on_the_copy_only(self, tmp_path, monkeypatch):
+        """#834: it would win over the farm's value during the render; the preset's other variables stay."""
         name = 'MovieRenderPipeline.AudioLatencyCompensationFrames'
         preset = audio_graph()
         preset.branches['Globals'] += [
