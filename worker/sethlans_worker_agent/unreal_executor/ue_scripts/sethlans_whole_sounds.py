@@ -68,7 +68,10 @@ def own_file(path, min_free):
         return "copy"
     finally:
         if made:
-            os.unlink(spare)
+            try:
+                os.unlink(spare)
+            except OSError as exc:  # it goes with the working copy; until then it only costs this folder's sounds
+                unreal.log(f"[SethlansPrep] a spare file stays ({type(exc).__name__})")
 
 
 def keep_whole(package, path, min_free, edits):
@@ -100,13 +103,14 @@ def prepare(params, search, edits):
     deadline = begun + TIME_LIMIT_S
     roots = list(dict.fromkeys(params[key].split(".")[0] for key in ("sequence", "map")))
     found, outside, incomplete = search.sounds(roots, params["project_dir"], deadline)
-    left, changed = [[package, "outside"] for package in outside], 0
+    left, changed = [], 0
     for package, path in found:
         reason = "time" if time.monotonic() > deadline else keep_whole(package, path, params["min_free_bytes"], edits)
         if reason:
             left.append([package, reason])
         else:
             changed += 1
+    left += [[package, "outside"] for package in outside]  # last, so they do not hide one of the project's own
     unreal.log(f"[SethlansPrep] {changed} sounds kept whole, {len(left)} not")
     return {"changed": changed, "left": left[:MAX_NAMED], "left_count": len(left), "incomplete": incomplete,
             "seconds": round(time.monotonic() - begun, 2)}

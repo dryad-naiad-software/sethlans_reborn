@@ -131,12 +131,9 @@ def _no_flush_graph(dup, warnings, edits):
 
 def _no_flush_legacy(dup, warnings, edits):
     """The copy's Game Overrides do not flush the streaming (#844); added with the class defaults, the values Unreal uses
-    without the setting, when the preset has none. The renderer asks for the exact class and adds its own, which
-    flushes, next to a derived one."""
+    without the setting, when the preset has none. The renderer takes the first enabled one, a class derived from it
+    included (``FindOrGetDefaultSettingForShot``, ``FindSettingByClass`` with ``bExactMatch`` false), as this does."""
     setting = dup.find_or_add_setting_by_class(unreal.MoviePipelineGameOverrideSetting)
-    if type(setting) is not unreal.MoviePipelineGameOverrideSetting:
-        warnings.append(FLUSHES)
-        return
     edits.prop(setting, FLUSH)  # a missing one fails here, by name
     setting.set_editor_property(FLUSH, False)
 

@@ -40,9 +40,9 @@ class TestLegacy:
         _result, _error, world = run(tmp_path, monkeypatch, legacy(Setting(disabled=True)))
         assert [(s.is_enabled(), s.props[FLUSH]) for s in _settings(world)] == [(False, True), (True, False)]
 
-    def test_a_derived_one_is_a_warning(self, tmp_path, monkeypatch):
-        result, _error, _world = run(tmp_path, monkeypatch, legacy(OwnSetting()))
-        assert result['ok'] is True and [WARNING in text for text in result['warnings']] == [True]
+    def test_a_derived_one_is_the_one_the_renderer_takes(self, tmp_path, monkeypatch):
+        result, _error, world = run(tmp_path, monkeypatch, legacy(OwnSetting()))
+        assert [(type(s), s.props[FLUSH]) for s in _settings(world)] == [(OwnSetting, False)] and result['warnings'] == []
 
     def test_a_missing_property_fails_by_name(self, tmp_path, monkeypatch):
         mine = Setting()

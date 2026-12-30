@@ -166,6 +166,8 @@ class TestFailures:
         assert flow.run().sound is not None and flow.summary.get('cvar_overridden') == SOUND_START
 
     @pytest.mark.parametrize('word', ["LogOutputDevice: Error: Failed to parse seektable in 'Voice', chunk=2",
+                                      "LogAudio: Error: 'Voice' requires a Seektable, but doesn't contain one",
+                                      'LogBinkAudioDecoder: Error: Invalid SeekTableSize',
                                       'Decoder error on stream',
                                       'Sound was preventing playback', 'Assertion failed: NumberOfLoadsInFlight == 0'])
     def test_ac16_a_streaming_fault_line_fails_the_job(self, tmp_path, word):

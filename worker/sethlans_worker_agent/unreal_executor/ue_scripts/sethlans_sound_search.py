@@ -24,7 +24,9 @@ A sound is one the worker may change when its file lies in the project folder:
 the job's own working copy. Any other is only named (``outside``).
 ``incomplete`` says that something was not followed: the time was over, or
 Unreal does not know an actor file. A name that a Blueprint puts together while
-it plays is never found.
+it plays is never found, and neither is the sound of an actor in an External
+Data Layer of a Game Feature plugin: Unreal keeps those actor files below the
+plugin (``ExternalDataLayerHelper.cpp:394-422``), and ``incomplete`` does not tell.
 """
 import os
 import time

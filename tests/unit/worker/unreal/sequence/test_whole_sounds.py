@@ -38,7 +38,10 @@ class TestResult:
         None, [], result(more=1), {k: v for k, v in result().items() if k != 'left'}, result(changed=-1),
         result(changed=True), result(left_count='1'), result(left=[['/Game/A', 'other']], left_count=1),
         result(left=[['/Game/A']], left_count=1), result(left=[['/Game/A', 'disk']], left_count=0),
-        result(left=[['/Game/A', 'disk']] * 21, left_count=21), result(incomplete=0), result(seconds='1')])
+        result(left=[['/Game/A', 'disk']] * 21, left_count=21), result(left_count=3),
+        result(left=[['/Game/A', 'disk']] * 5, left_count=30), result(changed=10 ** 400), result(incomplete=0),
+        result(seconds='1'), result(seconds=float('nan')), result(seconds=float('inf')), result(seconds=-0.1),
+        result(seconds=10 ** 400)])
     def test_anything_else_fails_the_job(self, bad):
         with pytest.raises(JobFailure, match=r'invalid result \(whole_sounds\)'):
             whole_sounds.read({'whole_sounds': bad})
@@ -59,7 +62,7 @@ class TestWarnings:
         whole_sounds.note(whole_sounds.read({'whole_sounds': left('/Engine/A/Noise\n')}), one)
         assert one.warnings() == ("Sethlans could not prepare 1 sound, so it may start about 0.1 to 0.15 seconds late if it "
                                   "begins in the middle of the sound: Noise.",)
-        whole_sounds.note(whole_sounds.read({'whole_sounds': left(*[f'/X/S{i}' for i in range(7)], count=30)}), many)
+        whole_sounds.note(whole_sounds.read({'whole_sounds': left(*[f'/X/S{i}' for i in range(20)], count=30)}), many)
         assert many.warnings()[0].endswith("the middle of the sound: S0, S1, S2, S3, S4 and 25 more.")
 
     def test_a_search_that_did_not_end_is_told(self):

@@ -6,10 +6,11 @@ What a sound job says about sounds that may start late (#844).
 
 ``read(data)`` checks the prep result's ``whole_sounds``
 (``ue_scripts/sethlans_whole_sounds.py``), which a UE process running project
-code wrote, so it is **untrusted**: exactly the keys below, whole numbers not
-below 0, at most ``MAX_NAMED`` sounds with a known word for the reason. Anything
-else raises ``JobFailure``. A sound that could not be prepared never fails
-the job; ``note`` puts one warning for all of them into the job's summary.
+code wrote, so it is **untrusted**: exactly the keys below, numbers from 0 to
+``MAX_NUMBER``, the first ``MAX_NAMED`` of the ``left_count`` sounds, each with a
+known word for the reason. Anything else raises ``JobFailure``. A sound that
+could not be prepared never fails the job; ``note`` puts one warning for
+all of them into the job's summary.
 
 ``note_late`` warns about the sounds that Unreal itself reported as not
 loaded in time during the render (``wav_check.scan_log``). With every sound
@@ -25,6 +26,7 @@ from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
 KEYS = frozenset({'changed', 'left', 'left_count', 'incomplete', 'seconds'})
 REASONS = frozenset({'outside', 'time', 'disk', 'copy', 'load', 'set', 'save'})
 MAX_NAMED = 20
+MAX_NUMBER = 1_000_000
 SHOWN, NAME_CHARS = 5, 60
 NOT_PREPARED = ("Sethlans could not prepare {sounds}, so {they} may start about 0.1 to 0.15 seconds late if {they} "
                 "{begin} in the middle of the sound: {names}.")
@@ -42,7 +44,7 @@ class WholeSounds:
 
 
 def _count(value) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+    return isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_NUMBER
 
 
 def _left(rows) -> Optional[Tuple[Tuple[str, str], ...]]:
@@ -62,9 +64,10 @@ def read(data: Optional[dict]) -> WholeSounds:
     raw = (data or {}).get('whole_sounds')
     if isinstance(raw, dict) and set(raw) == KEYS:
         left, seconds = _left(raw['left']), raw['seconds']
-        if (left is not None and _count(raw['changed']) and _count(raw['left_count']) and raw['left_count'] >= len(left)
-                and isinstance(raw['incomplete'], bool) and isinstance(seconds, (int, float))
-                and not isinstance(seconds, bool)):
+        if (left is not None and _count(raw['changed']) and _count(raw['left_count'])
+                and len(left) == min(raw['left_count'], MAX_NAMED) and isinstance(raw['incomplete'], bool)
+                and isinstance(seconds, (int, float)) and not isinstance(seconds, bool)
+                and 0 <= seconds <= MAX_NUMBER):  # refuses NaN too
             return WholeSounds(raw['changed'], left, raw['left_count'], raw['incomplete'], seconds)
     raise JobFailure(str(queue_prep.invalid('whole_sounds')))
 

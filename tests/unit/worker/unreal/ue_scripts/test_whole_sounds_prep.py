@@ -242,8 +242,7 @@ class TestWhatFails:
     def test_a_missing_name_fails_the_job_by_name(self, tmp_path, monkeypatch, owner, name):
         result, _world = run(two_sounds(tmp_path), monkeypatch,
                              change=lambda module: delattr(getattr(module, owner) if owner else module, name))
-        assert result['ok'] is False
-        assert name in result['error'] or result['error'].startswith('Unreal prep pass failed (AttributeError')
+        assert result['ok'] is False and f'no {name}' in result['error']
 
     def test_a_missing_property_fails_the_job_by_name(self, tmp_path, monkeypatch):
         def gone(self, name):
@@ -256,6 +255,24 @@ class TestWhatFails:
         result, _world = run(two_sounds(tmp_path), monkeypatch, save_fails=['/Game/A/Music'])
         found = whole_sounds.read(result)
         assert result['ok'] is True and (found.changed, found.left) == (1, (('Music', 'save'),))
+
+    def test_a_spare_file_that_cannot_be_removed_costs_only_a_warning(self, tmp_path, monkeypatch):
+        """Another program holds the sound and the copy, as a virus scanner does."""
+        def held(*_args):
+            raise PermissionError
+        project = two_sounds(tmp_path)
+        monkeypatch.setattr(os, 'replace', held)
+        with monkeypatch.context() as patch:
+            patch.setattr(os, 'unlink', held)
+            result, _world = run(project, patch)
+        assert result['ok'] is True and whole_sounds.read(result).left == (('Music', 'copy'), ('Voice', 'copy'))
+        assert project.bytes_of('/Game/A/Music').startswith(b'as sent')
+
+    def test_the_projects_own_are_named_before_the_engines(self, tmp_path, monkeypatch):
+        packages = {SEQ: ('LevelSequence', ['/Engine/Noise', '/Game/A/Music']), '/Engine/Noise': ('SoundWave', []),
+                    '/Game/A/Music': ('SoundWave', [])}
+        result, _world = run(Project(tmp_path, packages), monkeypatch, save_fails=['/Game/A/Music'])
+        assert whole_sounds.read(result).left == (('Music', 'save'), ('Noise', 'outside'))
 
     def test_too_little_disk_leaves_the_file_as_it_is(self, tmp_path, monkeypatch):
         project = two_sounds(tmp_path)

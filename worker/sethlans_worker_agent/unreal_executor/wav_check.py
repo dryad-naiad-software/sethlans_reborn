@@ -15,7 +15,8 @@ An audio job's output and log checks (sequence rendering FR-SA-5, U-4).
   skipped its head compensation: it still drains the tail); the header's length
   must fit in the file. Anything else raises ``JobFailure`` with fixed text.
 * ``scan_log(log_path, max_bytes)``: the render log's audio streaming fault
-  lines (``failed to parse seektable``, ``Decoder error``, ``preventing playback``,
+  lines (``failed to parse seektable``, ``requires a Seektable``, ``Invalid
+  SeekTableSize``, ``Decoder error``, ``preventing playback``,
   ``NumberOfLoadsInFlight``; any one fails the job with ``FAULT_MESSAGE``)
   and MRG's "Skipping compensation" warning
   (``MovieGraphDefaultAudioRenderer.cpp:156``: the first segment was shorter
@@ -41,7 +42,8 @@ from shared.unreal.sound_result import SoundResultError, check_wav_params, expec
 logger = logging.getLogger(__name__)
 
 FAULT_MESSAGE = "The sound render hit Unreal's audio streaming fault; retry the sound."
-FAULT_WORDS = ('failed to parse seektable', 'decoder error', 'preventing playback', 'numberofloadsinflight')
+FAULT_WORDS = ('failed to parse seektable', 'requires a seektable', 'invalid seektablesize', 'decoder error',
+               'preventing playback', 'numberofloadsinflight')
 LATE_WORDS = (' of SoundWave ', ' when audio was not loaded yet')  # the sound's name is between them
 MAX_LATE, MAX_NAME = 256, 128
 LATENCY_WORDS = ('audio latency compensation', 'skipping compensation')  # in this order, on one line
