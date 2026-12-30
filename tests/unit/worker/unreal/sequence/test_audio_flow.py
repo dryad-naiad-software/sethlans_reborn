@@ -25,6 +25,7 @@ from tests.unit.worker.unreal.sequence._signals import RATE, SPF, program, wav_b
 from tests.unit.worker.unreal.sequence.test_range_flow import CARD, KEY, RENDER_LOG
 
 LAG = 9418
+SOUND_START = 'MovieRenderPipeline.AudioLatencyCompensationFrames'
 R0 = 92                         # audio_params(): run 100-279 after an 8-frame audio lead-in
 FRAMES = 188
 BED = program((R0 + FRAMES) * SPF + 2 * RATE, seed=4)
@@ -39,21 +40,23 @@ class Ctx:
 class Runner:
     """Prep (attempt 1), warm-up, render and the export step (prep attempt 2), each writing UE's files."""
 
-    def __init__(self, job, samples=FRAMES * SPF, log_extra=(), manifest=None, export_error=None, sources=None):
+    def __init__(self, job, samples=FRAMES * SPF, log_extra=(), manifest=None, export_error=None, sources=None,
+                 kind='legacy', effective=None, lag=LAG):
         self.job, self.launches, self.runs = job, [], []
         self.samples, self.log_extra, self.manifest = samples, list(log_extra), manifest
         self.export_error, self.sources = export_error, sources
+        self.kind, self.effective, self.lag = kind, effective or {}, lag
 
     def launch(self, phase, attempt, launch, **kwargs):
         self.launches.append((phase, attempt, launch, kwargs))
         log = self.job.log(phase, attempt)
         if phase == 'prep' and attempt == 1:
             self.job.prep_result.write_text(json.dumps({
-                'ok': True, 'queue_asset': '/Game/_SethlansFarm/Job42/Q_Job42', 'preset_kind': 'legacy',
+                'ok': True, 'queue_asset': '/Game/_SethlansFarm/Job42/Q_Job42', 'preset_kind': self.kind,
                 'playback_range': [0, 1000], 'frame_rate': [30, 1], 'camera_cut_starts': [0, 95, 190, 500],
-                'effective_cvars': {}, 'queue_jobs': 1, 'warnings': []}), encoding='utf-8')
+                'effective_cvars': self.effective, 'queue_jobs': 1, 'warnings': []}), encoding='utf-8')
         elif phase == 'render':
-            render = [BED[R0 * SPF + p + LAG] for p in range(self.samples)]
+            render = [BED[R0 * SPF + p + self.lag] for p in range(self.samples)]
             (self.job.output / WAV_NAME).write_bytes(wav_bytes(render))
             log.write_text('\n'.join(RENDER_LOG + self.log_extra) + '\n', encoding='utf-8')
         elif phase == 'prep':
@@ -124,6 +127,12 @@ class TestRun:
                                                                     'measured')
         assert s.get('latency_compensation_skipped') == '0' and not sound.latency_skipped
 
+    def test_the_whole_sound_of_a_graph_is_measured_behind_the_picture(self, tmp_path):
+        """#834: nothing is cut off, so the sound is late by the mixer's delay: a negative offset."""
+        flow, _runner, _job = _flow(tmp_path, kind='graph', effective={SOUND_START: '0'}, lag=-4000)
+        offset = flow.run().sound.offset
+        assert offset['status'] == 'measured' and abs(offset['offset_samples'] + 4000) <= 32, offset
+
     def test_the_skipped_latency_compensation_is_reported(self, tmp_path):
         line = ('[2026.11.20-10.00.00:000][  0]LogMovieRenderPipeline: Warning: Audio latency compensation (7 frames '
                 '= 22400 samples) exceeds shot 0 segment size (8000 samples). Skipping compensation.')
@@ -142,6 +151,15 @@ class TestRun:
 
 
 class TestFailures:
+
+    def test_a_graph_that_would_lose_the_beginning_of_the_sound_never_renders(self, tmp_path):
+        """#834: Movie Render Queue does not read the variable, so its sound only gets the usual warning."""
+        flow, runner, _job = _flow(tmp_path, kind='graph', effective={SOUND_START: '7'})
+        with pytest.raises(JobFailure, match='The beginning of the sound would be missing'):
+            flow.run()
+        assert [launch[0] for launch in runner.launches] == ['prep']
+        flow, _runner, _job = _flow(tmp_path, effective={SOUND_START: '7'})
+        assert flow.run().sound is not None and flow.summary.get('cvar_overridden') == SOUND_START
 
     @pytest.mark.parametrize('word', ['LogAudio: Error: seektable is invalid', 'Decoder error on stream',
                                       'Sound was preventing playback', 'Assertion failed: NumberOfLoadsInFlight == 0'])

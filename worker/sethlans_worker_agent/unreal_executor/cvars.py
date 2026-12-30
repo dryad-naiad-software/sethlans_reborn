@@ -7,7 +7,7 @@ FR-UE-8 step 4a).
 
 * ``merge(farm, overrides, critical, draft)``: farm defaults (``farm_tier``: an audio job adds
   ``AUDIO_CVARS``, FR-SA-4) < project overrides < a piece's draft CVars
-  (a draft value only ever lowers, ``draft_tier``) < farm-critical, names compared
+  (a draft value only ever lowers, ``draft_tier``) < farm-critical (``critical_tier``), names compared
   case-insensitively (UE treats them as one). Farm keys first in declared order, then the rest sorted; every
   name and value re-validated with ``shared.unreal.validation``.
 * ``cvars_sha256(merged)``: SHA-256 of the ``-DPCVars`` string; ``warmup_cvars_sha256``, the warm-up marker
@@ -16,6 +16,7 @@ FR-UE-8 step 4a).
   ``CVAR_NAME_RE`` and be in the merged set; values truncated to 64 characters, control characters stripped).
   Values are normalized (``true``/``false`` -> ``1``/``0``; two numbers compare numerically). A differing
   ``POOL_CVARS`` or ``FARM_CVARS`` value fails the job; any other is a ``cvar_overridden=<name>`` warning.
+* ``sound_start_error(effective)``: why a graph's sound would lose its beginning (#834), else ``''``.
 """
 import hashlib
 import re
@@ -30,7 +31,7 @@ _CONTROL = re.compile(r'[\x00-\x1f\x7f]')
 DRAFT_CVARS = {'screen_percentage': 'r.ScreenPercentage', 'ray_traced_shadows': 'r.RayTracing.Shadows',
                'ray_traced_reflections': 'r.Lumen.Reflections.HardwareRayTracing', 'motion_blur': 'r.MotionBlurQuality'}
 # Shader-neutral, so left out of the warm-up key; the ray-tracing and Lumen switches change shaders and stay in.
-# The audio CVars only keep the non-realtime mixer audible, so an audio job shares its pieces' warm-up.
+# The audio CVars change only the recorded sound, so an audio job shares its pieces' warm-up.
 WARMUP_NEUTRAL = frozenset({'r.screenpercentage', 'r.motionblurquality'}
                            | {name.casefold() for name in farm_defaults.AUDIO_CVARS})
 _NAME = re.compile(validation.CVAR_NAME_RE, re.ASCII)
@@ -39,6 +40,11 @@ _NAME = re.compile(validation.CVAR_NAME_RE, re.ASCII)
 def farm_tier(audio: bool = False) -> Optional[dict]:
     """The farm tier of a job: ``None`` (the farm defaults), or with ``AUDIO_CVARS`` for an audio job."""
     return {**farm_defaults.FARM_CVARS, **farm_defaults.AUDIO_CVARS} if audio else None
+
+
+def critical_tier(audio: bool = False) -> Optional[dict]:
+    """The farm-critical tier of a job: an audio job's also holds ``AUDIO_CRITICAL_CVARS``."""
+    return {**farm_defaults.FARM_CRITICAL_CVARS, **farm_defaults.AUDIO_CRITICAL_CVARS} if audio else None
 
 
 def merge(farm: Optional[dict] = None, overrides: Optional[dict] = None,
@@ -143,3 +149,13 @@ def check_effective(effective, merged: Iterable[Tuple[str, str]]) -> Tuple[str, 
                     "(Engine/Config/ConsoleVariables.ini or -cvarsini) is in effect."), overridden
         overridden.append(name)
     return '', sorted(overridden)
+
+
+def sound_start_error(effective: dict) -> str:
+    """Why MRG would cut the beginning off the sound (#834), else ``''``. A value that was not read is an error too."""
+    name, want = farm_defaults.SOUND_START_CVAR, farm_defaults.AUDIO_CVARS[farm_defaults.SOUND_START_CVAR]
+    got = sanitize_value(effective.get(name, ''))
+    if same_value(want, got):
+        return ''
+    return (f"The beginning of the sound would be missing: Unreal reports {name} as {got or 'unknown'}, not {want}. "
+            "Remove it from Engine/Config/ConsoleVariables.ini on this computer.")

@@ -22,7 +22,13 @@ FARM_CVARS = {"gc.TimeBetweenPurgingPendingKillObjects": "4"}
 FARM_CRITICAL_CVARS: dict = {}
 
 # Audio-only jobs only (sequence rendering FR-SA-4): the farm tier of their CVars and their render flags.
-AUDIO_CVARS = {"au.NeverMuteNonRealtimeAudioDevices": "1", "au.NeverDisableSubmixes": "1"}
+# MRG throws away this many output frames (default 7) at the beginning of the recorded sound, more than its mixer is
+# late, so the video began in silence (MovieGraphDefaultAudioRenderer.cpp:30-37, 143-153; #834). Read when a shot's
+# recording stops. Movie Render Queue never reads it (MoviePipelineAudioRendering.cpp).
+SOUND_START_CVAR = "MovieRenderPipeline.AudioLatencyCompensationFrames"
+AUDIO_CVARS = {"au.NeverMuteNonRealtimeAudioDevices": "1", "au.NeverDisableSubmixes": "1", SOUND_START_CVAR: "0"}
+# Above a project's own CVar overrides: the sound job is the farm's own, and its sound has to be complete.
+AUDIO_CRITICAL_CVARS = {SOUND_START_CVAR: AUDIO_CVARS[SOUND_START_CVAR]}
 AUDIO_FLAGS = ["-deterministicaudio", "-audiomixer", "-AudioCallbackBufferFrameSize=32",
                "-AudioNumBuffersToEnqueue=2"]
 

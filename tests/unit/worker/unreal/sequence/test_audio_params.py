@@ -13,10 +13,11 @@ from sethlans_worker_agent.unreal_executor import command, cvars, farm_defaults,
 from sethlans_worker_agent.unreal_executor import vram_gate_check
 from sethlans_worker_agent.unreal_executor.command import CommandError
 from tests.unit.worker.unreal._executor_fakes import params, reading
-from tests.unit.worker.unreal.sequence._pieces import audio_data, audio_params, piece_params
+from tests.unit.worker.unreal.sequence._pieces import audio_data, audio_params, piece_data, piece_params
 from tests.unit.worker.unreal.test_command import EDITOR, JOB, MAP, MERGED, QUEUE, UPROJECT
 
-AUDIO_CVARS = {'au.NeverMuteNonRealtimeAudioDevices': '1', 'au.NeverDisableSubmixes': '1'}
+SOUND_START = 'MovieRenderPipeline.AudioLatencyCompensationFrames'
+AUDIO_CVARS = {'au.NeverMuteNonRealtimeAudioDevices': '1', 'au.NeverDisableSubmixes': '1', SOUND_START: '0'}
 
 
 class TestPayload:
@@ -66,6 +67,27 @@ class TestCvars:
         for other in (piece_params(), params(), params(kind='pilot')):
             assert not set(AUDIO_CVARS) & set(dict(other.merged))
         assert cvars.farm_tier(audio=False) is None
+
+    def test_a_projects_own_value_does_not_cut_off_the_beginning_of_the_sound(self):
+        """#834: the farm's 0 wins in the sound job, however the project writes the name; a piece keeps the project's."""
+        own = {SOUND_START.lower(): '7', 'au.NeverDisableSubmixes': '0'}
+        audio, piece = audio_data(), piece_data()
+        for data in (audio, piece):
+            data['asset']['project_details'] = {'unreal_cvar_overrides': own}
+        merged = dict(job_params.validate_job_data(audio).merged)
+        assert merged[SOUND_START] == '0' and SOUND_START.lower() not in merged
+        assert merged['au.NeverDisableSubmixes'] == '0'
+        assert dict(job_params.validate_job_data(piece).merged)[SOUND_START.lower()] == '7'
+
+    @pytest.mark.parametrize('got', ['0', '0.0', 'false'])
+    def test_a_read_back_of_0_is_right(self, got):
+        assert cvars.sound_start_error({SOUND_START: got}) == ''
+
+    @pytest.mark.parametrize('effective,told', [({SOUND_START: '7'}, '7'), ({SOUND_START: ''}, 'unknown'), ({}, 'unknown')])
+    def test_any_other_read_back_is_a_plain_reason(self, effective, told):
+        """#834: also a value that was not read; unknown is not 0."""
+        error = cvars.sound_start_error(effective)
+        assert error.startswith('The beginning of the sound would be missing') and f'as {told}, not 0' in error
 
     def test_an_audio_job_shares_its_pieces_warm_up(self):
         audio, piece = audio_params(), piece_params()

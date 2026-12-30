@@ -42,6 +42,11 @@ the sound export reads them before the render and cannot see that value.
    over the node's own (``UMovieGraphConfig::CopyOverriddenProperties``), so
    the copy's node stops exposing it first; one that still does fails.
 
+7. **The whole beginning** (#834), graphs only: the farm starts Unreal with
+   ``SOUND_START_CVAR`` 0, so no frames are cut off the recorded sound. A Set
+   Console Variable node that sets it would win during the render
+   (``FMovieGraphCVarManager::ApplyCVar``), so it is disabled on the copy.
+
 Everything else stays as the preset has it: engine and render warm-up
 counts, a graph's motion-blur emulation, spatial samples. Property names are
 U-4's to confirm on 5.8.4.
@@ -56,6 +61,7 @@ NO_SAMPLING = "The preset has no enabled sampling node to set 2 temporal samples
 SOUND_CVARS = ("Sequencer.Audio.UsePlayUntilFinished", "Sequencer.Audio.UseRepeating")
 SETS_SOUND_CVAR = ("The preset sets {name}, which changes how sounds end and repeat; the sound job cannot see the "
                    "preset's value. Remove it from the preset to render sound.")
+SOUND_START_CVAR = "MovieRenderPipeline.AudioLatencyCompensationFrames"
 FRAME_COUNT_EXPOSED = ("The preset's path tracer still exposes Frame Count as a pin on the sound job's copy, so the sound "
                        "could be too long. Stop exposing it in the preset to render sound.")
 CVAR_PRESETS = "The preset uses console variable presets; a sound setting they change is not detected."
@@ -94,6 +100,13 @@ def _no_frames_after_a_shot(dup, edits):
         edits.override(node, "frame_count", 0)
 
 
+def _keep_the_beginning(dup, edits):
+    """No Set Console Variable node of the copy sets ``SOUND_START_CVAR`` (#834)."""
+    for node in edits.graph_nodes(dup, unreal.MovieGraphSetCVarValueNode):
+        if str(edits.prop(node, "name")).strip().casefold() == SOUND_START_CVAR.casefold():
+            node.set_disabled(True)
+
+
 def _graph(dup, params, edits):
     nodes = edits.graph_nodes(dup, unreal.MovieGraphNode)
     keep = _audio_node(nodes)
@@ -112,6 +125,7 @@ def _graph(dup, params, edits):
     for node in sampling:
         edits.override(node, "temporal_sample_count", TEMPORAL)
     _no_frames_after_a_shot(dup, edits)
+    _keep_the_beginning(dup, edits)
 
 
 def _legacy(dup, edits):
