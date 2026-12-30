@@ -21,46 +21,47 @@ def _cache(root, *names):
     (root / 'etc' / 'ld.so.cache').write_bytes(b'\0'.join([b'glibc-ld.so.cache1.1', *names, b'']))
 
 
-def _rocm(root, name):
-    (root / 'opt' / 'rocm' / 'lib').mkdir(parents=True)
-    (root / 'opt' / 'rocm' / 'lib' / name).write_bytes(b'')
-
-
 class TestLibrary:
-    """#827: looked for where Blender's loader looks, without loading it."""
+    """#827: looked for where Blender's loader looks, under the names this Blender asks for, without loading it."""
 
-    def test_not_there(self, tmp_path):
-        _cache(tmp_path, b'libc.so.6', b'/usr/lib/libc.so.6')
+    @pytest.mark.parametrize('version, names', [
+        ('4.2.8', ('.5', '')), ('4.2.9', ('.5',)), ('4.3.2', ('.5', '')), ('4.4.0', ('.6',)), ('4.5.2', ('.6',)),
+        ('4.5.3', ('.6', '.7')), ('5.0.0', ('.6', '.7', '')), ('4.1.1', ()), (None, ()),
+    ])
+    def test_names_by_blender_version(self, version, names):
+        assert hip_needs.library_names(version) == tuple('libamdhip64.so' + name for name in names)
 
-        assert hip_needs.library_found(root=str(tmp_path)) is False
+    @pytest.mark.parametrize('name, blender_version, expected', [
+        (b'libamdhip64.so.7', '4.5.8', True), (b'libamdhip64.so.7', '4.5.2', False),
+        (b'libamdhip64.so.6', '4.5.2', True), (b'libamdhip64.so', '4.5.8', False), (b'libamdhip64.so', '5.0.0', True),
+        (b'libc.so.6', '4.5.8', False), (b'libamdhip64.so.6', None, None),
+    ])
+    def test_known_to_the_loader(self, tmp_path, name, blender_version, expected):
+        _cache(tmp_path, name, b'/somewhere/' + name)
 
-    @pytest.mark.parametrize('version', [b'6', b'7'])
-    def test_known_to_the_loader(self, tmp_path, version):
-        _cache(tmp_path, b'libamdhip64.so.' + version, b'/somewhere/libamdhip64.so.' + version)
+        assert hip_needs.library_found(blender_version, root=str(tmp_path)) is expected
 
-        assert hip_needs.library_found(root=str(tmp_path)) is True
+    @pytest.mark.parametrize('folder', ['opt/rocm/lib', 'opt/rocm/hip/lib'])
+    def test_in_a_rocm_folder(self, tmp_path, folder):
+        (tmp_path / folder).mkdir(parents=True)
+        (tmp_path / folder / 'libamdhip64.so.7').write_bytes(b'')
 
-    def test_in_the_rocm_folder(self, tmp_path):
-        _rocm(tmp_path, 'libamdhip64.so.7')
+        assert hip_needs.library_found('4.5.8', root=str(tmp_path)) is True
 
-        assert hip_needs.library_found(root=str(tmp_path)) is True
-
-    def test_another_version_or_no_cache_is_not_certain(self, tmp_path):
-        assert hip_needs.library_found(root=str(tmp_path)) is None  # no loader cache to read
-        _cache(tmp_path, b'libamdhip64.so.5')
-        assert hip_needs.library_found(root=str(tmp_path)) is None
+    def test_no_loader_cache_is_not_certain(self, tmp_path):
+        assert hip_needs.library_found('4.5.8', root=str(tmp_path)) is None
 
 
 class TestKfd:
 
     @pytest.mark.parametrize('exists, allowed, expected', [
-        (False, False, 'missing'), (True, False, 'refused'), (True, True, 'works')])
+        (False, False, None), (True, False, False), (True, True, True)])
     def test_state(self, mocker, exists, allowed, expected):
         """#827: missing, not readable and writable by this user, or fine."""
         mocker.patch.object(hip_needs.os.path, 'exists', return_value=exists)
         access = mocker.patch.object(hip_needs.os, 'access', return_value=allowed)
 
-        assert expected in hip_needs._kfd_text(hip_needs.KFD)
+        assert hip_needs._kfd_works(hip_needs.KFD) is expected
         if exists:
             access.assert_called_once_with(hip_needs.KFD, hip_needs.os.R_OK | hip_needs.os.W_OK)
 
@@ -70,7 +71,7 @@ class TestNote:
     @pytest.fixture(autouse=True)
     def _machine(self, mocker):
         self.library = mocker.patch.object(hip_needs, 'library_found', return_value=False)
-        self.kfd = mocker.patch.object(hip_needs, '_kfd_text', return_value='refused here')
+        self.kfd = mocker.patch.object(hip_needs, '_kfd_works', return_value=False)
 
     @staticmethod
     def _note(os_cards, blender_cards, platform_name='linux'):
@@ -84,11 +85,19 @@ class TestNote:
         for part in ('HIP library', 'not found here', '/dev/kfd', 'render and video', 'refused here'):
             assert part in note
 
+    def test_says_so_when_both_are_there(self):
+        """#827: then neither is the reason."""
+        self.library.return_value = self.kfd.return_value = True
+
+        note = self._note((AMD,), [])
+
+        assert note.startswith(PLAIN) and 'are met here' in note and 'missing' not in note
+
     @pytest.mark.parametrize('library', [True, False, None])
-    def test_fits_the_report_to_the_manager(self, library):
+    @pytest.mark.parametrize('kfd', [True, False, None])
+    def test_fits_the_report_to_the_manager(self, library, kfd):
         """#827: the manager keeps 200 printable ASCII characters of a note."""
-        self.library.return_value = library
-        self.kfd.return_value = 'the device is missing here'  # the longest text
+        self.library.return_value, self.kfd.return_value = library, kfd
         note = inventory.build((AMD,), [], '10.10.10', platform_name='linux').cards[0].note
 
         assert text(note, MAX_TEXT) == note
@@ -97,15 +106,9 @@ class TestNote:
         ((AMD,), [], 'win32'),
         ((NVIDIA,), [], 'linux'),
         ((AMD_2, AMD), [blender(RX_7900_XT_03, 'HIP', 'x')], 'linux'),  # HIP works: another reason
-    ], ids=['windows', 'nvidia', 'another-amd-card-works'])
+        ((AMD, NVIDIA), [blender(RTX_5090_OPTIX, 'OPTIX', 'x')], 'linux'),  # graphics in the processor
+    ], ids=['windows', 'nvidia', 'another-amd-card-works', 'an-nvidia-card-works'])
     def test_other_notes_are_unchanged(self, os_cards, blender_cards, platform_name):
-        """#827: only an AMD card on Linux, and only while HIP may be what is missing."""
+        """#827: only an AMD card on Linux, and only while no AMD or NVIDIA card works."""
         assert self._note(os_cards, blender_cards, platform_name) == PLAIN
         self.library.assert_not_called()
-
-    def test_an_nvidia_card_that_works_says_nothing_about_hip(self):
-        """#827: the AMD card beside it still gets its note."""
-        cards = inventory.build((NVIDIA, AMD), [blender(RTX_5090_OPTIX, 'OPTIX', 'x')], '4.5.8',
-                                platform_name='linux').cards
-
-        assert cards[0].note == '' and '/dev/kfd' in cards[1].note

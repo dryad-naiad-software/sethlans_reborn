@@ -77,5 +77,5 @@ def detect(executable):
     devices = _parse(result)
     if not all(_is_device(record) for record in devices):
         raise _failed('detect_gpus.py returned an unusable device list', result)
-    blender_output.remember(result.stderr)
+    blender_output.remember(result.stdout, result.stderr)
     return devices

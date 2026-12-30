@@ -28,8 +28,8 @@ def _warnings(caplog):
             if record.name == blender_output.__name__ and record.levelno == logging.WARNING]
 
 
-def _worked(run, stderr):
-    run.return_value = SimpleNamespace(stdout='[]\n', stderr=stderr)
+def _worked(run, stderr, stdout=''):
+    run.return_value = SimpleNamespace(stdout=stdout + '[]\n', stderr=stderr)
     assert gpu_probe.detect('blender') == []
 
 
@@ -66,7 +66,7 @@ class TestLastLines:
 
     def test_bounded_and_the_last_ones(self):
         """#827: bounded in lines and in length, however much Blender wrote."""
-        lines = blender_output.last_lines('\n'.join(f'{n} ' + 'x' * 5000 for n in range(500)))
+        lines = blender_output.last_lines('ERROR x\n' * 50, '\n'.join(f'{n} ' + 'x' * 5000 for n in range(500)))
 
         assert len(lines) == blender_output.MAX_LINES
         assert lines[-1].startswith('499 ')
@@ -74,7 +74,7 @@ class TestLastLines:
 
     def test_no_control_characters(self):
         """#827: nothing in the output can colour, rewrite or forge the log."""
-        [line] = blender_output.last_lines('\x1b[31mbad\x1b[0m\x07 \x00\u202eend \u00e9\n\n \t\n')
+        [line] = blender_output.last_lines('', '\x1b[31mbad\x1b[0m\x07 \x00\u202eend \u00e9\n\n \t\n')
 
         assert line.split() == ['bad', 'end', '\\xe9'] and line.isprintable()
 
@@ -91,6 +91,16 @@ class TestCardNotOffered:
         [warning] = _warnings(caplog)
         assert HIP_ERROR in warning and KEY_5090 in warning
         assert 'Detection complete' not in warning
+
+    def test_blender_5_writes_its_faults_to_stdout(self, run, caplog):
+        """#827: only the lines about a fault are taken from there."""
+        fault = 'WARNING HIPEW initialization failed: Error opening HIP dynamic library'
+        _worked(run, '', f'Blender 5.0.1\n00:00.312  cycles           | {fault}\nBlender quit\n')
+        inventory.build(CARDS, [], '5.0.1', platform_name='win32')
+
+        [warning] = _warnings(caplog)
+        assert fault in warning
+        assert 'Blender quit' not in warning and '[]' not in warning
 
     def test_other_lines_are_logged_again(self, run, caplog):
         """#827: another reason is news."""

@@ -15,7 +15,7 @@ identity is still the address. On macOS the one GPU is the card ``apple-gpu``
 when Blender lists exactly one ``METAL`` device.
 
 ``build`` holds no lock and keeps nothing. It logs, once per change, what
-Blender wrote when a card is not offered (``blender_output``), and on Linux
+Blender wrote when it offers no AMD or NVIDIA card (``blender_output``), and on Linux
 looks up what Blender needs for an AMD card that is not (``hip_needs``, #827).
 """
 import logging
@@ -38,7 +38,7 @@ NOTE_BLENDER_FAILED = 'Blender could not list its devices; see the log'
 NOTE_SHARED_DEVICE = 'shares its PCI device with another card; Blender cannot tell them apart'
 NOTE_LISTED_TWICE = 'Blender lists this card twice; it cannot tell which entry is which'
 METAL = 'METAL'
-HIP = 'HIP'
+AMD_OR_NVIDIA = frozenset({'HIP', 'CUDA', 'OPTIX'})
 
 
 @dataclass(frozen=True)
@@ -119,12 +119,17 @@ def _shared_keys(by_device) -> set:
     return shared
 
 
-def _not_offered(os_card, note: str, devices, platform_name: str) -> str:
-    """``note``, for an AMD card on Linux with what Blender needs; not when Blender offers another AMD card (HIP)."""
-    if not platform_name.startswith('linux') or os_card.vendor_id != hip_needs.AMD_VENDOR_ID \
-            or any(backend == HIP for _id, backend, _name in devices):
+def _one_works(devices) -> bool:
+    """Blender offers an AMD or NVIDIA card: one it does not is mostly graphics in the processor, no fault to explain."""
+    return any(backend in AMD_OR_NVIDIA for _id, backend, _name in devices)
+
+
+def _not_offered(os_card, blender_version, devices, platform_name: str) -> str:
+    """The note of a card not offered; for an AMD card on Linux with what Blender needs, while no card works."""
+    note = not_offered_note(blender_version)
+    if not platform_name.startswith('linux') or os_card.vendor_id != hip_needs.AMD_VENDOR_ID or _one_works(devices):
         return note
-    return f'{note}; {hip_needs.note()}'
+    return f'{note}; {hip_needs.note(blender_version)}'
 
 
 def _from_os(os_cards, blender_cards, blender_version, platform_name) -> Inventory:
@@ -147,14 +152,15 @@ def _from_os(os_cards, blender_cards, blender_version, platform_name) -> Invento
         elif match:
             note = ''
         else:
-            note = _not_offered(os_card, not_offered_note(blender_version), devices, platform_name)
+            note = _not_offered(os_card, blender_version, devices, platform_name)
             not_offered.append(os_card.key)
         name = os_card.name or (names.get(match[0], '') if match else '') or os_card.key
         cards.append(Card(key=os_card.key, name=name, vendor_id=os_card.vendor_id, device_id=os_card.device_id,
                           dxgi_index=os_card.dxgi_index, dedicated_mib=os_card.dedicated_mib,
                           revision_id=os_card.revision_id, blender=match, note=note,
                           by_vulkan=os_card.by_vulkan))
-    blender_output.log_not_offered(not_offered)
+    if not _one_works(devices):
+        blender_output.log_not_offered(not_offered)
     return Inventory(cards=tuple(cards), blender_version=blender_version)
 
 
