@@ -1094,9 +1094,33 @@
      "stubs"
     ]
    },
+   "flush_grass_streaming": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:189",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "flush_level_streaming": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:164",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
    "flush_shader_compiler": {
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:181",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "flush_streaming_managers": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:204",
+    "unreal": "",
     "used_by": [
      "scripts",
      "stubs"
@@ -1239,9 +1263,33 @@
      "stubs"
     ]
    },
+   "override_flush_grass_streaming": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:94",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "override_flush_level_streaming": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:85",
+    "unreal": "",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
    "override_flush_shader_compiler": {
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:91",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "override_flush_streaming_managers": {
+    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:97",
+    "unreal": "",
     "used_by": [
      "scripts",
      "stubs"

@@ -13,18 +13,27 @@ preset, sets the frame range and the output directory on the copy, calls
 streaming on top where the job asks for it), checks that the copy renders one
 layer and saves it. The artist's preset is never changed.
 
-``wait_for_materials`` (#808) lets a graph copy wait for materials and other
-assets that Unreal still prepares, as a Movie Render Queue preset always does.
+``wait_until_ready`` lets a graph copy wait for what Unreal still prepares
+(materials and other assets, #808) or still loads (levels, textures, grass,
+#816), as a Movie Render Queue preset does. Every render of the farm goes
+through ``duplicate``, so the memory test measures with the same settings.
 
 ``graph_layers`` and ``legacy_passes`` count what a preset or copy renders;
 shot discovery uses them too.
 """
 import unreal
 
-# Unreal's "Flush Asset Compiler" and "Flush Shader Compiler", both off by default (MovieGraphGlobalGameOverrides.cpp:22).
-# Only both together wait: the shader one submits what is missing, the asset one waits for everything submitted
-# (MovieGraphDefaultRenderer.cpp:476-486; it runs first, so what is submitted now is waited for one step later).
-WAITS = ("flush_asset_compiler", "flush_shader_compiler")
+# The "Flush ..." settings of a graph, all off by default (MovieGraphGlobalGameOverrides.cpp:21-25), in the order Unreal
+# asks them before every sample (MovieGraphDefaultRenderer.cpp:466-531).
+# The two compiler ones only wait together: the shader one submits what is missing, the asset one waits for everything
+# submitted (it runs first, so what is submitted now is waited for one step later).
+# The other three (#816): Movie Render Queue always waits for levels, and for streamed data and grass unless its preset
+# says otherwise (MoviePipelineRendering.cpp:641-677, MoviePipelineGameOverrideSetting.h:43-48).
+# Grass: without the wait Unreal adds one patch per tick (LandscapeGrass.cpp:3129), so how much stands in a picture
+# depends on how long that Unreal has run: pieces of a shot would differ, and a memory test of single frames would
+# measure less grass than a long render has.
+WAITS = ("flush_level_streaming", "flush_asset_compiler", "flush_shader_compiler", "flush_streaming_managers",
+         "flush_grass_streaming")
 
 
 class CopiesError(RuntimeError):
@@ -140,9 +149,9 @@ def _wait(nodes, name, whose):
     return f"True ({whose})"
 
 
-def wait_for_materials(dup):
-    """#808: a graph renders the default material for one that is not ready, unless both ``WAITS`` are on. A preset that
-    sets one keeps it; one without an enabled Global Game Overrides node gets one in the farm's copy."""
+def wait_until_ready(dup):
+    """#808, #816: a graph renders what is ready, complete or not, unless ``WAITS`` are on. A preset that sets one, on or
+    off, keeps it; one without an enabled Global Game Overrides node gets one in the farm's copy."""
     nodes = [n for n in all_nodes(dup, unreal.MovieGraphGlobalGameOverridesNode) if not n.is_disabled()]
     whose = "set by the farm"
     if not nodes:
@@ -161,7 +170,7 @@ def duplicate(eal, edit, kind, job, params, warnings):
     (override_graph if kind == "graph" else override_legacy)(dup, start, end, params)
     facts = edit(dup, kind, params, warnings)  # format (or sound), output settings, size, draft; never the original
     if kind == "graph":
-        wait_for_materials(dup)
+        wait_until_ready(dup)
     layers = graph_layers(dup) if kind == "graph" else legacy_passes(dup)
     if layers != 1 and (kind == "graph" or layers > 1):
         raise CopiesError(f"Preset renders {layers} layers; phase 1 supports one.", project=True)
