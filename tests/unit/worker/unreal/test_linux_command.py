@@ -20,6 +20,7 @@ LOG_SWITCH = ('-LogCmds=LogVulkanRHI Log, LogRendererCore Log, LogCsvProfiler Di
 CARD = ['-vulkan', '-sm6', '-UseGlobalVulkanLoader', LOG_SWITCH, '-graphicsadapter=2']
 ENGINE_TOKEN = ('-ini:Engine:[Zen.AutoLaunch]:DesiredPort=8668,[Zen.AutoLaunch]:RemoteNetworkService=None,'
                 '[/Script/LinuxTargetPlatform.LinuxTargetSettings]:+TargetedRHIs=SF_VULKAN_SM6')
+LATE_SOUNDS = ',[Core.Log]:LogAudioStreamCaching=Verbose'  # #844: the render of an audio job names its late sounds
 KINDS = ('prep', 'warmup', 'render', 'pilot', 'audio')
 
 
@@ -69,7 +70,8 @@ def test_every_start(ctx, kind):
     """UL-CMD-2: no core dump and the shader model 6 target always; the card switches only with a card."""
     launch = build(kind, ctx)
     args = list(launch.args)
-    assert args.count('-nocore') == 1 and [arg for arg in args if arg.startswith('-ini:Engine:')] == [ENGINE_TOKEN]
+    engine = ENGINE_TOKEN + (LATE_SOUNDS if kind == 'audio' else '')
+    assert args.count('-nocore') == 1 and [arg for arg in args if arg.startswith('-ini:Engine:')] == [engine]
     assert [arg for arg in args if arg in CARD] == ([] if kind == 'prep' else CARD)
     assert not [arg for arg in args if arg.lower() == '-dx12' or '\\' in arg]
     assert f'-ZenDataPath={CACHE}/zen/data' in args and f'-LocalDataCachePath={CACHE}/zen/fs' in args

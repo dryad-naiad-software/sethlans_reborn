@@ -17,6 +17,12 @@ layer and saves it. The artist's preset is never changed.
 (materials and other assets, #808) or still loads (levels, textures, grass,
 #816), as a Movie Render Queue preset does. Every render of the farm goes
 through ``duplicate``, so the memory test measures with the same settings.
+It runs before ``edit``, which has the last word. A sound job's copy does not
+wait for streamed data: that wait drops parts of a sound that still load
+(#844), and the audio edits keep it off, also on a node added here.
+
+``preset_kind`` tells a Movie Render Graph from a Movie Render Queue preset and
+refuses one the farm cannot change safely (#743).
 
 ``graph_layers`` and ``legacy_passes`` count what a preset or copy renders;
 shot discovery uses them too.
@@ -36,6 +42,8 @@ import unreal
 # what is loaded (StreamingManagerTexture.cpp:794-805). A render can need more graphics memory than without it.
 WAITS = ("flush_level_streaming", "flush_asset_compiler", "flush_shader_compiler", "flush_streaming_managers",
          "flush_grass_streaming")
+# Never for a sound job: the manager of the sound parts "waits" by cancelling its loads (AudioStreamingCache.cpp:489).
+STREAMED = "flush_streaming_managers"
 
 
 class CopiesError(RuntimeError):
@@ -45,6 +53,42 @@ class CopiesError(RuntimeError):
     def __init__(self, msg, project=False):
         super().__init__(msg)
         self.project = project
+
+
+# #743: ``get_nodes_for_branch`` stops listing once the first path through such a node reaches the graph's Inputs node.
+# The remedy comes first: a memory test's reason is cut at 200 characters.
+SWITCH_NODE = (
+    "The preset has a Branch or Select node ({found}), which the farm cannot use yet. In Unreal, save a copy of the preset "
+    "without any such node and send that copy. A disabled one counts too. Give the copy one render layer with one renderer "
+    "and only the settings this render needs. The reason: such a node switches between several paths, and Sethlans can read "
+    "and change the settings on the first path only, so the farm could render the wrong size, frames or files.")
+SUBGRAPHS = (
+    "The preset uses subgraphs, which the farm cannot use yet. In Unreal, save a copy of the preset without any subgraph "
+    "node and send that copy. A disabled or unconnected one counts too.")
+
+
+def refuse_switch_nodes(graph):
+    """#743: a Branch or Select node on any output of the graph is refused. The first one on each output is always
+    listed: the way from the Outputs node to it has no other path. A disabled one is refused too: Unreal then follows
+    its first connected pin only, but when that path never reaches the Inputs node the other paths are listed as well."""
+    kinds = (("Branch", unreal.MovieGraphBranchNode), ("Select", unreal.MovieGraphSelectNode))
+    branches = graph.get_branch_names()
+    found = [name for name, cls in kinds if any(graph.get_nodes_for_branch(cls, branch, False) for branch in branches)]
+    if found:
+        raise CopiesError(SWITCH_NODE.format(found=", ".join(found)), project=True)
+
+
+def preset_kind(preset):
+    """``graph`` or ``legacy``; a preset the farm cannot change safely fails here, before anything else reads it."""
+    if isinstance(preset, unreal.MovieGraphConfig):
+        if preset.get_all_contained_subgraphs():
+            raise CopiesError(SUBGRAPHS, project=True)
+        refuse_switch_nodes(preset)
+        return "graph"
+    if isinstance(preset, unreal.MoviePipelinePrimaryConfig):
+        return "legacy"
+    raise CopiesError(f"Preset class {preset.get_class().get_name()} is neither a Movie Render Graph nor an MRQ config.",
+                      project=True)
 
 
 def all_nodes(graph, cls):
@@ -151,15 +195,17 @@ def _wait(nodes, name, whose):
     return f"True ({whose})"
 
 
-def wait_until_ready(dup):
+def wait_until_ready(dup, sound):
     """#808, #816: a graph renders what is ready, complete or not, unless ``WAITS`` are on. A preset that sets one, on or
-    off, keeps it; one without an enabled Global Game Overrides node gets one in the farm's copy."""
+    off, keeps it; one without an enabled Global Game Overrides node gets one in the farm's copy. ``sound``: ``STREAMED``
+    is left to the audio edits, which switch it off and log it (#844)."""
     nodes = [n for n in all_nodes(dup, unreal.MovieGraphGlobalGameOverridesNode) if not n.is_disabled()]
     whose = "set by the farm"
     if not nodes:
         nodes, whose = [_add_overrides_node(dup)], "node added by the farm"
     for name in WAITS:
-        unreal.log(f"[SethlansPrep] {name}: {_wait(nodes, name, whose)}")
+        if not (sound and name == STREAMED):
+            unreal.log(f"[SethlansPrep] {name}: {_wait(nodes, name, whose)}")
 
 
 def duplicate(eal, edit, kind, job, params, warnings):
@@ -170,9 +216,9 @@ def duplicate(eal, edit, kind, job, params, warnings):
     if dup is None:
         raise CopiesError("Could not duplicate the preset.")
     (override_graph if kind == "graph" else override_legacy)(dup, start, end, params)
-    facts = edit(dup, kind, params, warnings)  # format (or sound), output settings, size, draft; never the original
     if kind == "graph":
-        wait_until_ready(dup)
+        wait_until_ready(dup, params["mode"] == "prepare_audio")
+    facts = edit(dup, kind, params, warnings)  # format (or sound), output settings, size, draft; never the original
     layers = graph_layers(dup) if kind == "graph" else legacy_passes(dup)
     if layers != 1 and (kind == "graph" or layers > 1):
         raise CopiesError(f"Preset renders {layers} layers; phase 1 supports one.", project=True)

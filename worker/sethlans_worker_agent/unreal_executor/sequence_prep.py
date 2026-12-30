@@ -47,6 +47,7 @@ import re
 from dataclasses import dataclass
 from typing import Any, Dict, Optional, Tuple
 
+from sethlans_worker_agent import config_unreal
 from sethlans_worker_agent.unreal_executor import queue_prep
 from sethlans_worker_agent.unreal_executor.outcomes import MACHINE, PROJECT, JobFailure
 from sethlans_worker_agent.unreal_executor.queue_prep import sent_draft_cvars  # re-exported: pieces use it here
@@ -82,12 +83,14 @@ def draft_conflicts(data: Optional[dict], sent) -> Tuple[str, ...]:
     return tuple(dict.fromkeys(names[item.casefold()] for item in raw))
 
 
-def audio_params(params, output_dir, result_path, scripts_dir) -> Dict[str, Any]:
-    """FR-SA-2: an audio job's prep params (one duplicate over ``[r0, end + 1)``), from ``JobParams`` only."""
+def audio_params(params, output_dir, result_path, scripts_dir, project_dir) -> Dict[str, Any]:
+    """FR-SA-2: an audio job's prep params (one duplicate over ``[r0, end + 1)``), from ``JobParams``, the folder of the
+    job's working copy and the space its sounds must leave free on the disk (#844)."""
     run = params.audio
     data = queue_prep.prep_params(params, output_dir, result_path, scripts_dir)
     data.pop('frame', None)
-    data.update(mode='prepare_audio', range=[run.first, run.end + 1], start=run.start)
+    data.update(mode='prepare_audio', range=[run.first, run.end + 1], start=run.start, project_dir=str(project_dir),
+                min_free_bytes=config_unreal.MIN_FREE_GB * GIB)
     return data
 
 

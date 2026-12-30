@@ -46,6 +46,13 @@ the sound export reads them before the render and cannot see that value.
    ``SOUND_START_CVAR`` that this job needs. A Set Console Variable node that
    sets it would win during the render (``FMovieGraphCVarManager::ApplyCVar``),
    so it is disabled on the copy.
+8. **No flush of the streaming** (#844): it also throws away the parts of a sound
+   that still wait to be loaded, and the sound is silent from there on. Movie
+   Render Queue flushes in every picture unless Game Overrides say otherwise, a
+   graph if its preset or the farm asks for it (``sethlans_prep_copies.WAITS``,
+   #816; run before these edits). It is off on the copy; where that cannot be
+   done the job goes on with a warning. The other waits stay: they load levels
+   and grass and prepare assets, and cancel no load of a sound.
 
 Everything else stays as the preset has it: engine and render warm-up
 counts, a graph's motion-blur emulation, spatial samples. Property names are
@@ -64,6 +71,10 @@ SETS_SOUND_CVAR = ("The preset sets {name}, which changes how sounds end and rep
 SOUND_START_CVAR = "MovieRenderPipeline.AudioLatencyCompensationFrames"
 FRAME_COUNT_EXPOSED = ("The preset's path tracer still exposes Frame Count as a pin on the sound job's copy, so the sound "
                        "could be too long. Stop exposing it in the preset to render sound.")
+FLUSH = "flush_streaming_managers"
+NOT_FOR_SOUND = "False (a sound job never waits for it)"
+FLUSHES = ("Sethlans could not switch off Flush Streaming Managers in its copy of the preset, so a sound may fall silent on "
+           "a busy computer.")
 CVAR_PRESETS = "The preset uses console variable presets; a sound setting they change is not detected."
 
 
@@ -84,18 +95,24 @@ def _audio_node(nodes):
     return (enabled or found)[0]
 
 
-def _exposed_frame_count(node):
-    """The names of ``node``'s pins that feed its Frame Count, as UE holds them (``FrameCount``)."""
+def _exposed(node, name):
+    """The names of ``node``'s pins that feed the property ``name``, as UE holds them (``FrameCount``, ``bFlush...``)."""
+    wanted = name.replace("_", "")
     return [info.name for info in node.get_exposed_properties()
-            if str(info.name).replace("_", "").lower() == "framecount"]
+            if str(info.name).replace("_", "").lower() in (wanted, "b" + wanted)]
+
+
+def _take_back(node, name):
+    """Stop exposing the property ``name``, whose wired value would win over the node's own; whether that worked."""
+    for pin in _exposed(node, name):  # UE raises for a property that is not exposed
+        node.unpromote_property_from_pin(pin)
+    return not _exposed(node, name)
 
 
 def _no_frames_after_a_shot(dup, edits):
     """Frame Count 0 on every path tracer node (#741), first un-exposed where it is a pin: a wired value would win."""
     for node in edits.graph_nodes(dup, unreal.MovieGraphPathTracerRenderPassNode):
-        for name in _exposed_frame_count(node):  # UE raises for a property that is not exposed
-            node.unpromote_property_from_pin(name)
-        if _exposed_frame_count(node):
+        if not _take_back(node, "frame_count"):
             raise AudioEditsError(FRAME_COUNT_EXPOSED)
         edits.override(node, "frame_count", 0)
 
@@ -107,7 +124,28 @@ def _keep_the_whole_sound(dup, edits):
             node.set_disabled(True)
 
 
-def _graph(dup, params, edits):
+def _no_flush_graph(dup, warnings, edits):
+    """No Game Overrides node of the copy flushes the streaming (#844), whoever asked for it."""
+    wired = False
+    for node in edits.graph_nodes(dup, unreal.MovieGraphGlobalGameOverridesNode):
+        wired = not _take_back(node, FLUSH) or wired
+        edits.override(node, FLUSH, False)
+    if wired and FLUSHES not in warnings:
+        warnings.append(FLUSHES)
+    unreal.log(f"[SethlansPrep] {FLUSH}: {'a pin of the preset, which could not be taken off' if wired else NOT_FOR_SOUND}")
+
+
+def _no_flush_legacy(dup, warnings, edits):
+    """The copy's Game Overrides do not flush the streaming (#844); added with the class defaults, the values Unreal uses
+    without the setting, when the preset has none. The renderer takes the first enabled one, a class derived from it
+    included (``FindOrGetDefaultSettingForShot``, ``FindSettingByClass`` with ``bExactMatch`` false), as this does."""
+    setting = dup.find_or_add_setting_by_class(unreal.MoviePipelineGameOverrideSetting)
+    edits.prop(setting, FLUSH)  # a missing one fails here, by name
+    setting.set_editor_property(FLUSH, False)
+    unreal.log(f"[SethlansPrep] {FLUSH}: {NOT_FOR_SOUND}")
+
+
+def _graph(dup, params, warnings, edits):
     nodes = edits.graph_nodes(dup, unreal.MovieGraphNode)
     keep = _audio_node(nodes)
     keep.set_disabled(False)
@@ -126,9 +164,10 @@ def _graph(dup, params, edits):
         edits.override(node, "temporal_sample_count", TEMPORAL)
     _no_frames_after_a_shot(dup, edits)
     _keep_the_whole_sound(dup, edits)
+    _no_flush_graph(dup, warnings, edits)
 
 
-def _legacy(dup, edits):
+def _legacy(dup, warnings, edits):
     wave = dup.find_or_add_setting_by_class(unreal.MoviePipelineWaveOutput, True)
     wave.set_is_enabled(True)
     edits.prop(wave, "file_name_format_override")  # present on UE 5.8.4's wave output; a missing one fails here
@@ -146,6 +185,7 @@ def _legacy(dup, edits):
     aa.set_editor_property("temporal_sample_count", TEMPORAL)
     edits.prop(aa, "use_camera_cut_for_warm_up")  # a missing one fails here, by name
     aa.set_editor_property("use_camera_cut_for_warm_up", False)  # #731: else the sound runs ahead at every cut
+    _no_flush_legacy(dup, warnings, edits)
 
 
 def _refuse_sound_cvars(dup, kind, warnings, edits):
@@ -163,9 +203,9 @@ def apply(dup, kind, params, warnings, edits):
     """FR-SA-2 on the duplicate ``dup`` of kind ``graph`` or ``legacy``; ``AudioEditsError`` when it cannot be made."""
     _refuse_sound_cvars(dup, kind, warnings, edits)
     if kind == "graph":
-        _graph(dup, params, edits)
+        _graph(dup, params, warnings, edits)
     else:
-        _legacy(dup, edits)
+        _legacy(dup, warnings, edits)
     return {}
 
 

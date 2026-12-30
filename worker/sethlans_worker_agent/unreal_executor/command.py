@@ -178,18 +178,20 @@ def _exactly_once(args: Sequence[str], value: str, prefix: Optional[str] = None)
     return found[0]
 
 
-def _zen_flags(ctx: LaunchContext) -> Tuple[str, str, str, str]:
-    """The slot's Zen tokens; the engine settings of the system and of this launch go into the one ini token."""
+def _zen_flags(ctx: LaunchContext, audio: bool = False) -> Tuple[str, str, str, str]:
+    """The slot's Zen tokens; the engine settings of the system and of this launch go into the one ini token, for an audio
+    render with those that name its late sounds (#844)."""
+    own = ctx.engine_settings + (farm_defaults.AUDIO_ENGINE_SETTINGS if audio else ())
     try:
         return zen_private.zen_flags(ctx.cache_dir, ctx.zen_port, ctx.slot,
-                                     system_table.current().engine_settings + ctx.engine_settings)
+                                     system_table.current().engine_settings + own)
     except ValueError as exc:
         raise CommandError(str(exc)) from exc
 
 
 def _check_order(args: Sequence[str], ctx: LaunchContext, pilot_launch: bool, phase: Optional[str] = None,
                  audio: bool = False) -> None:
-    data, fs, shared, ini = _zen_flags(ctx)
+    data, fs, shared, ini = _zen_flags(ctx, audio)
     zen = [_exactly_once(args, data, '-zendatapath='), _exactly_once(args, fs, '-localdatacachepath='),
            _exactly_once(args, shared, '-shareddatacachepath='), _exactly_once(args, ini, '-ini:engine:')]
     trace = _exactly_once(args, user_state.NOTRACESERVER)
@@ -241,7 +243,7 @@ def _finish(ctx: LaunchContext, phase: str, head: Sequence[str], merged, params_
         args += adapter_flags(ctx.graphics_adapter)
     if pilot_launch:
         args += list(pilot.PILOT_CSV_FLAGS)
-    args += list(_zen_flags(ctx))
+    args += list(_zen_flags(ctx, audio))
     args += list(user_state.isolation_args())
     args.append(dpcvars_token(merged))
     validate_args(args, ctx, pilot_launch, phase, audio)

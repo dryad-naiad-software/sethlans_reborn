@@ -15,7 +15,7 @@ import os
 import types
 from pathlib import Path
 
-from tests.unit.worker.unreal import _ue_stub_audio, _ue_stub_seq
+from tests.unit.worker.unreal import _ue_stub_audio, _ue_stub_seq, _ue_stub_whole
 from tests.unit.worker.unreal._ue_stub_mrq import (  # noqa: F401 - re-exported for the tests
     LEGACY_CLASSES, FrameRate, MovieGraphNode, MoviePipelineAntiAliasingSetting, MoviePipelineGameOverrideSetting,
     MoviePipelineImageSequenceOutput_PNG, MoviePipelineOutputBase, MoviePipelineOutputSetting,
@@ -198,6 +198,7 @@ def make_unreal(world):
     world.setdefault('saved', [])
     world.setdefault('logs', [])
     world.setdefault('queues', [])
+    world.setdefault('order', [])  # what was loaded, in this order
     module = types.ModuleType('unreal')
     for cls in (FrameRate, MovieGraphNode, MovieGraphGlobalOutputSettingNode, MovieGraphGlobalGameOverridesNode,
                 MovieGraphFileOutputNode, MovieGraphImageSequenceOutputNode_PNG, MovieGraphRenderLayerNode,
@@ -208,6 +209,7 @@ def make_unreal(world):
         setattr(module, cls.__name__, cls)
     _ue_stub_seq.install(module)
     _ue_stub_audio.install(module, world)
+    _ue_stub_whole.install(module, world)
     module.get_default_object = lambda cls: cls()  # a fresh instance holds the class defaults
     module.MoviePipelineTextureStreamingMethod = MoviePipelineTextureStreamingMethod
     module.log = world['logs'].append
@@ -224,10 +226,7 @@ def make_unreal(world):
     module.SoftObjectPath = lambda path: path
     module.MoviePipelineQueue = Queue
     module.MoviePipelineExecutorJob = object
-    module.load_asset = lambda path: world['assets'].get(path)
-    registry = types.SimpleNamespace(search_all_assets=lambda sync: world.__setitem__('searched', sync),
-                                     wait_for_completion=lambda: None)
-    module.AssetRegistryHelpers = types.SimpleNamespace(get_asset_registry=lambda: registry)
+    module.load_asset = lambda path: world['order'].append(path) or world['assets'].get(path)
 
     def duplicate(src, dst):
         if world.get('duplicate_fails'):
@@ -240,10 +239,16 @@ def make_unreal(world):
         queue = cls()
         world['queues'].append((f"{root}/{name}", queue))
         return queue
+
+    def save_loaded_asset(asset, only_if_is_dirty):
+        if isinstance(asset, _ue_stub_whole.Wave):
+            return _ue_stub_whole.save(world, asset, only_if_is_dirty)
+        world['saved'].append(asset)
+        return True
     module.EditorAssetLibrary = types.SimpleNamespace(
         does_directory_exist=lambda root: world.get('existing_root', False),
         list_assets=lambda root, recursive, folders: ['x'] if world.get('existing_root') else [],
-        duplicate_asset=duplicate, save_loaded_asset=lambda asset, only_dirty: world['saved'].append(asset))
+        duplicate_asset=duplicate, save_loaded_asset=save_loaded_asset)
     module.AssetToolsHelpers = types.SimpleNamespace(
         get_asset_tools=lambda: types.SimpleNamespace(create_asset=create_asset))
     module.SystemLibrary = types.SimpleNamespace(

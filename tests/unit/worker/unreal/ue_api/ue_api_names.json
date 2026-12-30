@@ -11,6 +11,14 @@
      "stubs"
     ]
    },
+   "AssetRegistryDependencyOptions": {
+    "source": "FAssetRegistryDependencyOptions Source/Runtime/AssetRegistry/Public/AssetRegistry/IAssetRegistry.h:145",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used to keep sounds whole, saved and read back by a second start, run 2026-12-30",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
    "AssetRegistryHelpers": {
     "source": "UAssetRegistryHelpers Source/Runtime/AssetRegistry/Public/AssetRegistry/AssetRegistryHelpers.h:59",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: AssetRegistryHelpers",
@@ -558,6 +566,14 @@
      "plugin"
     ]
    },
+   "PropertyAccessChangeNotifyMode": {
+    "source": "EPropertyAccessChangeNotifyMode Source/Runtime/CoreUObject/Public/UObject/PropertyAccessUtil.h:50",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used to keep sounds whole, saved and read back by a second start, run 2026-12-30",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
    "SethlansUnrealBuildInfo": {
     "source": "USethlansUnrealBuildInfo unreal_plugin/SethlansUnreal/Source/SethlansUnreal/Public/SethlansUnrealBuildInfo.h:13",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: SethlansUnrealBuildInfo",
@@ -577,6 +593,14 @@
    "SoundExporterWAV": {
     "source": "USoundExporterWAV Source/Editor/UnrealEd/Classes/Exporters/SoundExporterWAV.h:11",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: SoundExporterWAV",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "SoundWaveLoadingBehavior": {
+    "source": "ESoundWaveLoadingBehavior Source/Runtime/Engine/Classes/Sound/SoundWaveLoadingBehavior.h:22",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used to keep sounds whole, saved and read back by a second start, run 2026-12-30",
     "used_by": [
      "scripts",
      "stubs"
@@ -944,11 +968,27 @@
      "stubs"
     ]
    },
+   "PropertyAccessChangeNotifyMode.NEVER": {
+    "source": "enum value on PropertyAccessChangeNotifyMode Source/Runtime/CoreUObject/Public/UObject/PropertyAccessUtil.h:56",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used to keep sounds whole, saved and read back by a second start, run 2026-12-30",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
    "SethlansUnrealBuildInfo.get_build_stamp": {
     "source": "function on SethlansUnrealBuildInfo (GetBuildStamp) unreal_plugin/SethlansUnreal/Source/SethlansUnreal/Public/SethlansUnrealBuildInfo.h:20",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: SethlansUnrealBuildInfo.get_build_stamp",
     "used_by": [
      "plugin"
+    ]
+   },
+   "SoundWaveLoadingBehavior.FORCE_INLINE": {
+    "source": "enum value on SoundWaveLoadingBehavior Source/Runtime/Engine/Classes/Sound/SoundWaveLoadingBehavior.h:34",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used to keep sounds whole, saved and read back by a second start, run 2026-12-30",
+    "used_by": [
+     "scripts",
+     "stubs"
     ]
    },
    "SystemLibrary.execute_console_command": {
@@ -1119,8 +1159,8 @@
     ]
    },
    "flush_streaming_managers": {
-    "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:204",
-    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
+    "source": "property on MoviePipelineGameOverrideSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineGameOverrideSetting.h:142; property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:204",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: default read, set and read back, run 2026-12-30 on MoviePipelineGameOverrideSetting, MovieGraphGlobalGameOverridesNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1160,6 +1200,13 @@
    "is_enabled": {
     "source": "function on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:489; function on MoviePipelineSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineSetting.h:151; property on MoviePipelineConsoleVariableEntry Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MovieRenderPipelineDataTypes.h:168",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineConsoleVariableEntry",
+    "used_by": [
+     "scripts"
+    ]
+   },
+   "loading_behavior": {
+    "source": "property on SoundClassProperties Source/Runtime/Engine/Classes/Sound/SoundClass.h:134; property on SoundWave Source/Runtime/Engine/Classes/Sound/SoundWave.h:760",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used to keep sounds whole, saved and read back by a second start, run 2026-12-30",
     "used_by": [
      "scripts"
     ]
@@ -1289,7 +1336,7 @@
    },
    "override_flush_streaming_managers": {
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:97",
-    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: default read, set and read back, run 2026-12-30 on MovieGraphGlobalGameOverridesNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1572,6 +1619,20 @@
      "fixtures"
     ]
    },
+   "asset_class_path": {
+    "source": "property on AssetData Source/Runtime/CoreUObject/Public/AssetRegistry/AssetData.h:202",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used to keep sounds whole, saved and read back by a second start, run 2026-12-30",
+    "used_by": [
+     "scripts"
+    ]
+   },
+   "asset_name": {
+    "source": "property on AssetData Source/Runtime/CoreUObject/Public/AssetRegistry/AssetData.h:195; property on TopLevelAssetPath Source/Runtime/CoreUObject/Public/UObject/TopLevelAssetPath.h:184; property on AssetNamingConventionEntry Source/Developer/AssetTools/Public/AssetToolsSettings.h:57",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used to keep sounds whole, saved and read back by a second start, run 2026-12-30",
+    "used_by": [
+     "scripts"
+    ]
+   },
    "author": {
     "source": "property on MoviePipelineExecutorJob Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineQueue.h:699; property on MovieSceneMetaData Source/Runtime/MovieScene/Public/MovieSceneMetaData.h:111; property on SwarmReview Source/Developer/SubmitToolCore/Public/Models/SwarmReview.h:44",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MoviePipelineExecutorJob, MoviePipelineExecutorJob",
@@ -1699,6 +1760,14 @@
      "scripts"
     ]
    },
+   "get_assets_by_package_name": {
+    "source": "function on AssetRegistryDependencyOptions Source/Runtime/AssetRegistry/Public/AssetRegistry/IAssetRegistry.h:297",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used to keep sounds whole, saved and read back by a second start, run 2026-12-30",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
    "get_bindings": {
     "source": "function on MovieSceneSequenceExtensions Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Public/ExtensionLibraries/MovieSceneSequenceExtensions.h:382",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: LevelSequence",
@@ -1759,6 +1828,14 @@
    "get_default": {
     "source": "function on MovieSceneScriptingActorReferenceChannel Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Private/KeysAndChannels/MovieSceneScriptingActorReference.h:135; function on MovieSceneScriptingBoolChannel Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Private/KeysAndChannels/MovieSceneScriptingBool.h:161; function on MovieSceneScriptingByteChannel Plugins/MovieScene/SequencerScripting/Source/SequencerScripting/Private/KeysAndChannels/MovieSceneScriptingByte.h:133",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieSceneScriptingFloatChannel, MovieSceneScriptingActorReferenceChannel",
+    "used_by": [
+     "scripts",
+     "stubs"
+    ]
+   },
+   "get_dependencies": {
+    "source": "function K2_GetDependencies, ScriptName GetDependencies Source/Runtime/AssetRegistry/Public/AssetRegistry/IAssetRegistry.h:563-566",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: used to keep sounds whole, saved and read back by a second start, run 2026-12-30",
     "used_by": [
      "scripts",
      "stubs"
@@ -2136,7 +2213,8 @@
     "source": "function on AssetRegistryDependencyOptions Source/Runtime/AssetRegistry/Public/AssetRegistry/IAssetRegistry.h:808",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: AssetRegistry",
     "used_by": [
-     "scripts"
+     "scripts",
+     "stubs"
     ]
    },
    "sequence": {
@@ -2279,7 +2357,8 @@
     "source": "function on AssetRegistryDependencyOptions Source/Runtime/AssetRegistry/Public/AssetRegistry/IAssetRegistry.h:829",
     "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: AssetRegistry",
     "used_by": [
-     "scripts"
+     "scripts",
+     "stubs"
     ]
    },
    "x": {

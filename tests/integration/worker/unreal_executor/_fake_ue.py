@@ -220,6 +220,8 @@ if '-run=pythonscript' in args:
         result.update(streaming_possible=bool(OPTS.get('streaming_possible')))
     if params['mode'] in ('prepare_range', 'prepare_audio'):
         result.update(queue_jobs=1, draft_conflicts=OPTS.get('draft_conflicts', []), frame_rate=[30, 1])
+    if params['mode'] == 'prepare_audio':
+        result.update(whole_sounds={'changed': 1, 'left': [], 'left_count': 0, 'incomplete': False, 'seconds': 0.1})
     if params['mode'] == 'list_shots':
         result = shots_result(params)
     if OPTS.get('prep_error'):
@@ -258,7 +260,7 @@ if params['mode'] == 'prepare_audio':
               [src[first * 1600 + p + lag] for p in range((end - first) * 1600)])
     frames = []
     if OPTS.get('audio_fault'):
-        say('LogAudio: Error: seektable is corrupt')
+        say("LogOutputDevice: Error: Failed to parse seektable in 'Voice', chunk=2")
 for f in frames:
     if f != OPTS.get('skip_frame'):
         frame_file(os.path.join(job_dir, 'output', 'sethlans_' + str(params['job_id']) + '.' + '%04d' % f + '.' + ext), ext)

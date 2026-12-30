@@ -77,7 +77,7 @@ def test_a_refined_peak_on_the_window_edge_is_not_confident(monkeypatch):
 def test_a_line_without_a_newline_is_scanned_in_bounded_pieces(tmp_path):
     log = tmp_path / 'render.1.log'
     log.write_text('x' * (3 * 1024 * 1024) + ' Audio latency compensation (7 frames) ... Skipping compensation. '
-                   + 'y' * 100_000 + 'seek' + 'table', encoding='utf-8')
+                   + 'y' * 100_000 + 'failed to parse seek' + 'table', encoding='utf-8')
     facts = wav_check.scan_log(log, 8 * 1024 * 1024)
     assert facts.fault is True and facts.latency_skipped is True
     assert wav_check.CARRY_MAX == 64 * 1024

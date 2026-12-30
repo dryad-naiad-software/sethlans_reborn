@@ -38,8 +38,10 @@ EXPORT_SCRIPT = 'sethlans_audio_export.py'  # an audio job's sound-source export
 SOUND_RULES_SCRIPT = 'sethlans_sound_rules.py'  # how a sound loops and ends in UE, loaded by the export by file path
 COPIES_SCRIPT = 'sethlans_prep_copies.py'  # makes the farm's duplicates, loaded by the prep the same way (#732)
 STREAMING_SCRIPT = 'sethlans_texture_streaming.py'  # texture streaming on the duplicates, loaded the same way (#732)
+SEARCH_SCRIPT = 'sethlans_sound_search.py'  # finds an audio job's sounds, loaded the same way (#844)
+WHOLE_SCRIPT = 'sethlans_whole_sounds.py'  # keeps them whole in memory, loaded the same way (#844)
 UE_SCRIPTS = (PREP_SCRIPT, WARMUP_SCRIPT, FACTS_SCRIPT, SHOTS_SCRIPT, EDITS_SCRIPT, AUDIO_EDITS_SCRIPT, EXPORT_SCRIPT,
-              SOUND_RULES_SCRIPT, COPIES_SCRIPT, STREAMING_SCRIPT)
+              SOUND_RULES_SCRIPT, COPIES_SCRIPT, STREAMING_SCRIPT, SEARCH_SCRIPT, WHOLE_SCRIPT)
 
 _active_lock = threading.Lock()  # leaf lock
 _active: Set[str] = set()        # names of j/ dirs a job still uses (never pruned)

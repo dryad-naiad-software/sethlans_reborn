@@ -9,6 +9,7 @@ on its render only.
 """
 import pytest
 
+from sethlans_worker_agent import config_unreal
 from sethlans_worker_agent.unreal_executor import command, cvars, farm_defaults, job_params, sequence_prep
 from sethlans_worker_agent.unreal_executor import vram_gate_check
 from sethlans_worker_agent.unreal_executor.command import CommandError
@@ -160,7 +161,8 @@ class TestCommand:
 class TestPrepParams:
 
     def test_prepare_audio_renders_from_r0_and_names_the_first_kept_frame(self):
-        data = sequence_prep.audio_params(audio_params(), r'D:\c\j\42-x\output', 'res', 'scripts')
+        data = sequence_prep.audio_params(audio_params(), r'D:\c\j\42-x\output', 'res', 'scripts', 'D:\\c\\w\\Demo')
+        assert (data['project_dir'], data['min_free_bytes']) == ('D:\\c\\w\\Demo', config_unreal.MIN_FREE_GB * 1024 ** 3)
         assert (data['mode'], data['range'], data['start']) == ('prepare_audio', [92, 280], 100)
         assert 'frame' not in data and 'resolution' not in data and 'draft' not in data
 

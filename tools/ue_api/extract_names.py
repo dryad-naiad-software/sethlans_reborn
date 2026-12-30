@@ -38,7 +38,7 @@ FIXTURES_DIR = ROOT / "tests" / "unreal_plugin" / "in_editor"
 PLUGIN_DIR = ROOT / "unreal_plugin" / "SethlansUnreal" / "Content" / "Python"
 LOAD_CHECK = ROOT / "tools" / "unreal_plugin_builder" / "ue_load_check.py"
 DATA_FILE = ROOT / "tests" / "unit" / "worker" / "unreal" / "ue_api" / "ue_api_names.json"
-STDLIB = {"json", "os", "sys", "time", "math", "importlib", "re"}
+STDLIB = {"json", "os", "sys", "time", "math", "importlib", "re", "shutil"}
 PYTHON_NAMES = set().union(*(dir(t) for t in (str, list, dict, set, tuple))) | {"loader", "exec_module"}
 BASE_HELPERS = {"get_editor_property": {(0, "")}, "set_editor_property": {(0, "")}}
 
