@@ -171,6 +171,20 @@ class TestSoundCvars:
         wanted = 'Sequencer.Audio.UsePlayUntilFinished' if 'Finished' in name else 'Sequencer.Audio.UseRepeating'
         assert error is not None and result['error'] == SETS.format(name=wanted) and world['saved'] == []
 
+    def test_a_node_that_decides_how_the_sound_begins_is_disabled_on_the_copy_only(self, tmp_path, monkeypatch):
+        """#834: it would win over the farm's value during the render; the preset's other variables stay."""
+        name = 'MovieRenderPipeline.AudioLatencyCompensationFrames'
+        preset = audio_graph()
+        preset.branches['Globals'] += [
+            ue.MovieGraphSetCVarValueNode(override_name=True, name=text, override_value=True, value=7.0)
+            for text in (f' {name.lower()} ', 'r.Other.Thing')]
+        result, error, world = run(tmp_path, monkeypatch, preset)
+        assert error is None and result['ok'] is True, result
+
+        def disabled(graph):
+            return [n.is_disabled() for n in graph.branches['Globals'] if isinstance(n, ue.MovieGraphSetCVarValueNode)]
+        assert disabled(world['assets'][DUP]) == [True, False] and disabled(preset) == [False, False]
+
     def test_a_legacy_console_variable_refuses_and_a_disabled_one_does_not(self, tmp_path, monkeypatch):
         cv = ue.MoviePipelineConsoleVariableSetting(entries=[('Sequencer.Audio.UseRepeating', 0.0, True)])
         result, error, _world = run(tmp_path, monkeypatch, legacy(cv))

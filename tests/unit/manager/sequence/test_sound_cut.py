@@ -100,6 +100,14 @@ class TestEdges:
         assert samples[:100] == array.array('h', range(900, 1000))
         assert set(samples[100:]) == {0}
 
+    def test_a_whole_sound_keeps_its_beginning_and_ends_in_a_short_silence(self, tmp_path):
+        """#834: a sound late by the mixer's delay is moved forward: nothing in front, that much silence at the end."""
+        source = _write(tmp_path / 'run.wav', 30_000)
+        target = tmp_path / 'cut.wav'
+        assert cut_shot(source, str(target), (0, 15), 0, (24, 1), -4582) == 30_000
+        _params, samples = _read(target)
+        assert samples[:-4582] == array.array('h', range(4582, 30_000)) and set(samples[-4582:]) == {0}
+
     @pytest.mark.parametrize('first, last', [(-500, -100), (2000, 2300)], ids=['before', 'after'])
     def test_window_outside_the_file_is_silence(self, tmp_path, first, last):
         source = _write(tmp_path / 'run.wav', 1000)

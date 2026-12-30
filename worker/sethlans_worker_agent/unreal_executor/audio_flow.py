@@ -7,7 +7,8 @@ The UE phases of an audio-only job (sequence rendering FR-SA-2..10).
 
 * the prep runs in mode ``prepare_audio`` (one duplicate over ``[r0, end +
   1)``: image outputs off, the audio output kept, 128x72, 2 temporal
-  samples) and must report the sequence's ``frame_rate``;
+  samples) and must report the sequence's ``frame_rate``; a graph preset
+  also that Unreal records the whole sound (#834);
 * the warm-up visits and marks what a piece of the same frames would
   (``warm_ranges.plan``; FR-SW-6, #802);
 * the render is the normal render on the job's card with the audio flags
@@ -28,7 +29,7 @@ from pathlib import Path
 
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor import (
-    audio_offset_step, queue_prep, render_check, sequence_prep, warm_ranges, wav_check)
+    audio_offset_step, cvars, queue_prep, render_check, sequence_prep, warm_ranges, wav_check)
 from sethlans_worker_agent.unreal_executor.job_flow import FlowResult, UeFlow
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
 
@@ -61,6 +62,8 @@ class AudioFlow(UeFlow):
         run = self.params.audio
         self.summary.update({'audio_run': f"{run.start}-{run.end}", 'audio_lead_in': run.lead})
         prep = super().prep()
+        if prep.preset_kind == 'graph' and (error := cvars.sound_start_error(prep.effective_cvars, self.params.merged)):
+            raise JobFailure(error)
         self.rate_fraction = sequence_prep.frame_rate(queue_prep.load(self.job.prep_result))
         return prep
 

@@ -23,6 +23,12 @@ FARM_CRITICAL_CVARS: dict = {}
 
 # Audio-only jobs only (sequence rendering FR-SA-4): the farm tier of their CVars and their render flags.
 AUDIO_CVARS = {"au.NeverMuteNonRealtimeAudioDevices": "1", "au.NeverDisableSubmixes": "1"}
+# MRG drops this many frames at the beginning of the sound and, for the same number, lets the mixer run on at the end
+# (MovieGraphDefaultAudioRenderer.cpp:30-37, 101-153; #834). With enough lead-in the drop only takes lead-in, so both ends
+# are complete. Without it, 0 keeps the beginning; the mixer's delay is then missing at the end. Set above a project's own
+# value (``cvars.critical_tier``). Movie Render Queue never reads it (MoviePipelineAudioRendering.cpp).
+SOUND_START_CVAR = "MovieRenderPipeline.AudioLatencyCompensationFrames"
+SOUND_START_FRAMES = 7          # Unreal's own value, and the shortest lead-in that it fits in
 AUDIO_FLAGS = ["-deterministicaudio", "-audiomixer", "-AudioCallbackBufferFrameSize=32",
                "-AudioNumBuffersToEnqueue=2"]
 
