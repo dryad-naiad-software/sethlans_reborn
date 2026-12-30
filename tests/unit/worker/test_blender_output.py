@@ -10,7 +10,9 @@ import pytest
 
 from sethlans_worker_agent import blender_output, gpu_probe
 from sethlans_worker_agent.cards import inventory
-from tests.unit.worker.cards._card_ids import KEY_5090, KEY_XT_03, RTX_5090_OPTIX, blender, os_card
+from tests.unit.worker.cards._card_ids import (
+    KEY_5090, KEY_XT_03, KEY_XT_23, RTX_5090_OPTIX, RX_7900_XT_03, blender, os_card, two_xt_os_cards,
+)
 
 LOADER_ERROR = 'blender: error while loading shared libraries: libXi.so.6: cannot open shared object file'
 HIP_ERROR = 'HIP hipInit: no ROCm-capable device is detected'
@@ -116,6 +118,22 @@ class TestCardNotOffered:
         inventory.build(CARDS, [], '4.5.8', platform_name='win32')
         _worked(run, HIP_ERROR)
         inventory.build(CARDS, [blender(RTX_5090_OPTIX, 'OPTIX', 'a card')], '4.5.8', platform_name='win32')
+
+        assert _warnings(caplog) == []
+
+    def test_a_missing_twin_is_logged(self, run, caplog):
+        """#827: one of two AMD cards works; the other is a fault, and only it is named."""
+        _worked(run, HIP_ERROR)
+        inventory.build(two_xt_os_cards(), [blender(RX_7900_XT_03, 'HIP', 'x')], '4.5.8', platform_name='linux')
+
+        [warning] = _warnings(caplog)
+        assert HIP_ERROR in warning and KEY_XT_23 in warning and KEY_XT_03 not in warning
+
+    def test_an_amd_card_beside_a_working_nvidia_card_is_not(self, run, caplog):
+        """#827: mostly graphics in the processor, which nobody renders on."""
+        _worked(run, HIP_ERROR)
+        os_cards = (os_card(KEY_5090, 'NVIDIA GeForce', 0x10DE, 0x2B85), os_card(KEY_XT_03, 'AMD Radeon', 0x1002, 1))
+        inventory.build(os_cards, [blender(RTX_5090_OPTIX, 'OPTIX', 'x')], '4.5.8', platform_name='linux')
 
         assert _warnings(caplog) == []
 

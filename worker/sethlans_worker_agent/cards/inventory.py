@@ -15,8 +15,10 @@ identity is still the address. On macOS the one GPU is the card ``apple-gpu``
 when Blender lists exactly one ``METAL`` device.
 
 ``build`` holds no lock and keeps nothing. It logs, once per change, what
-Blender wrote when it offers no AMD or NVIDIA card (``blender_output``), and on Linux
-looks up what Blender needs for an AMD card that is not (``hip_needs``, #827).
+Blender wrote (``blender_output``) when it does not offer a card and either
+offers no AMD or NVIDIA card at all or offers another card of the same make.
+On Linux it looks up what Blender needs for an AMD card (``hip_needs``) while
+Blender offers no AMD or NVIDIA card (#827).
 """
 import logging
 import sys
@@ -159,8 +161,10 @@ def _from_os(os_cards, blender_cards, blender_version, platform_name) -> Invento
                           dxgi_index=os_card.dxgi_index, dedicated_mib=os_card.dedicated_mib,
                           revision_id=os_card.revision_id, blender=match, note=note,
                           by_vulkan=os_card.by_vulkan))
-    if not _one_works(devices):
-        blender_output.log_not_offered(not_offered)
+    makes = {os_card.vendor_id for os_card in os_cards if matches.get(os_card.key)}
+    blender_output.log_not_offered(
+        card.key for card in cards
+        if card.key in not_offered and (not _one_works(devices) or card.vendor_id in makes))
     return Inventory(cards=tuple(cards), blender_version=blender_version)
 
 
