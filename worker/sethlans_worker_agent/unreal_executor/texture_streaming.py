@@ -50,7 +50,10 @@ def project_off(merged: Iterable[Tuple[str, str]]) -> bool:
 
 
 def seen(render_log) -> str:
-    """The word a forced pilot reports: ``off`` when one queue job had it off, ``unknown`` without an answer (or log)."""
+    """The word a forced pilot reports: ``off`` when one queue job had it off, ``unknown`` without an answer (or log).
+
+    A console variable track in the sequence, or a second enabled console variable setting of the preset, can change
+    the value after the answer; then only the reported word is wrong, never the verdict."""
     if render_log is None:
         return render_context.UNKNOWN
     try:
