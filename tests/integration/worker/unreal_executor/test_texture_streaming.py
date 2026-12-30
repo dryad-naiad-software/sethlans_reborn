@@ -23,16 +23,18 @@ def _prep_params(h) -> dict:
     return json.loads((next(h.cache.layout.j.iterdir()) / 'params.json').read_text(encoding='utf-8'))
 
 
-def test_a_second_test_reports_what_its_capture_shows(tmp_path, monkeypatch):
-    """The prep says ``fully_load``; the capture has no streaming pool, so the project kept streaming off."""
-    h = Harness(tmp_path, monkeypatch, opts={**PILOT, 'csv_pool': [0, 0]})
+@pytest.mark.parametrize('value,word', [(0, 'off'), (1, 'fully_load')])
+def test_a_second_test_reports_what_its_render_log_shows(tmp_path, monkeypatch, value, word):
+    """The prep says ``fully_load``, but a project can keep streaming off. #826: the capture is empty, and the log says
+    which it was."""
+    h = Harness(tmp_path, monkeypatch, opts={**PILOT, 'streaming_cvar': value})
     job = h.job(77, kind='pilot')
     job['render_settings']['unreal.force_texture_streaming'] = True
     result = h.execute(job)
     assert result.success and result.released, result.error_message
     body, = h.manager.pilot_bodies
-    assert tuple(body[key] for key in REPORTED) == ('preset', 'off', False, 512, 2512, 'fits')
+    assert tuple(body[key] for key in REPORTED) == ('preset', word, False, 512, 2512, 'fits')
     assert _prep_params(h)['force_texture_streaming'] is True
     s = summary(result)
-    assert (s['streaming_forced'], s['texture_streaming'], s['pilot_streaming_reserve_mb']) == ('1', 'off', '512')
+    assert (s['streaming_forced'], s['texture_streaming'], s['pilot_streaming_reserve_mb']) == ('1', word, '512')
     assert queue_prep.IMPLICIT_WARNING not in result.stdout
