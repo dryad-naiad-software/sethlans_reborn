@@ -28,10 +28,10 @@ REASONS = frozenset({'outside', 'time', 'disk', 'copy', 'load', 'set', 'save'})
 MAX_NAMED = 20
 MAX_NUMBER = 1_000_000
 SHOWN, NAME_CHARS = 5, 60
-NOT_PREPARED = ("Sethlans could not prepare {sounds}, so {they} may start about 0.1 to 0.15 seconds late if {they} "
+NOT_PREPARED = ("Sethlans could not prepare {sounds}, so {they} may start about 0.1 to 0.2 seconds late if {they} "
                 "{begin} in the middle of the sound: {names}.")
 INCOMPLETE = "Sethlans could not look through everything this project uses for its sounds, so some may start slightly late."
-LATE = "{sounds} may start about 0.1 to 0.15 seconds late, because Unreal had not loaded {them} in time: {names}."
+LATE = "{sounds} may start about 0.1 to 0.2 seconds late, because Unreal had not loaded {them} in time: {names}."
 
 
 @dataclass(frozen=True)

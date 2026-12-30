@@ -60,7 +60,7 @@ class TestWarnings:
     def test_one_and_several_sounds_that_could_not_be_prepared(self):
         one, many = Summary(), Summary()
         whole_sounds.note(whole_sounds.read({'whole_sounds': left('/Engine/A/Noise\n')}), one)
-        assert one.warnings() == ("Sethlans could not prepare 1 sound, so it may start about 0.1 to 0.15 seconds late if it "
+        assert one.warnings() == ("Sethlans could not prepare 1 sound, so it may start about 0.1 to 0.2 seconds late if it "
                                   "begins in the middle of the sound: Noise.",)
         whole_sounds.note(whole_sounds.read({'whole_sounds': left(*[f'/X/S{i}' for i in range(20)], count=30)}), many)
         assert many.warnings()[0].endswith("the middle of the sound: S0, S1, S2, S3, S4 and 25 more.")
@@ -72,7 +72,7 @@ class TestWarnings:
 
     def test_a_sound_unreal_names_as_late_is_told_once(self, tmp_path):
         told, summary = warnings(tmp_path, log_extra=[LATE.format('Music')] * 3 + [LATE.format('My Voice')])
-        assert told == ("2 sounds may start about 0.1 to 0.15 seconds late, because Unreal had not loaded them in time: "
+        assert told == ("2 sounds may start about 0.1 to 0.2 seconds late, because Unreal had not loaded them in time: "
                         "Music, My Voice.",) and summary.get('late_sounds') == '2'
 
     def test_a_late_sound_the_first_warning_named_is_not_named_again(self, tmp_path):
