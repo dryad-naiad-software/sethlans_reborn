@@ -2,18 +2,21 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-FFmpeg part: PATH-first detection + version gate + bundled fallback.
+FFmpeg part: which FFmpeg the manager uses, and whether it works.
 
-Detection priority (per spec FR §34-39):
+Detection priority (the order lives in ``check_ffmpeg``):
 
     1. ``sethlans.ini [ffmpeg] path =`` override (single argv element,
        resolved via ``os.path.realpath`` + ``os.path.isfile``, gated
        by ``verify_runs`` and major version >= 8).
-    2. ``shutil.which("ffmpeg")`` PATH lookup gated by major version
+    2. The copy that came with the installer (installed Sethlans only,
+       issue #835): the version the tests run with, the same on every
+       computer.
+    3. ``shutil.which("ffmpeg")`` PATH lookup gated by major version
        >= 8.
-    3. ``<data_dir>/bin/ffmpeg/8.1/`` re-boot fast path (the binary
+    4. ``<data_dir>/bin/ffmpeg/8.1/`` re-boot fast path (the binary
        matches the pinned archive kept there, then verify_runs).
-    4. Atomic download + verify + extract pipeline.
+    5. Atomic download + verify + extract pipeline.
 
 This module registers the ``"ffmpeg"`` part on import.
 """
@@ -33,6 +36,7 @@ from .ffmpeg_download import (
     FFMPEG_VERSION,
     VERIFY_TIMED_OUT_ERROR,
     VerifyTimedOutError,
+    check_installed,
     cleanup_stale_partials,
     download_and_install_bundled,
     get_ffmpeg_binary,
@@ -198,7 +202,7 @@ def _check_bundled_present(data_dir: Path) -> Optional[registry.Status]:
 
 
 def check_ffmpeg() -> registry.Status:
-    """Resolve FFmpeg per spec FR §34-39.  See module docstring."""
+    """Resolve FFmpeg in the order of the module docstring."""
     data_dir = get_data_dir("manager")
 
     # Step 0: stale-partial sweep (pre-extraction, single-thread guard).
@@ -209,17 +213,17 @@ def check_ffmpeg() -> registry.Status:
     if override:
         return _check_override(override)
 
-    # Step 2: PATH lookup with version gate.
-    path_status = _check_path_lookup()
-    if path_status is not None:
-        return path_status
+    # Steps 2-4: the first one with an answer wins.
+    for check in (
+        check_installed,
+        _check_path_lookup,
+        lambda: _check_bundled_present(data_dir),
+    ):
+        status = check()
+        if status is not None:
+            return status
 
-    # Step 3: re-boot fast path (bundled already present).
-    bundled_status = _check_bundled_present(data_dir)
-    if bundled_status is not None:
-        return bundled_status
-
-    # Step 4: download + verify + extract + verify-runs.
+    # Step 5: download + verify + extract + verify-runs.
     install_dir = get_ffmpeg_dir(data_dir)
     return download_and_install_bundled(install_dir)
 

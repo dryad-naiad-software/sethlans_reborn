@@ -60,7 +60,7 @@ class TestFFmpegDetailsTypeAlignment:
         matching JSON-side primitive.
 
         TS declares:
-            source: 'system' | 'bundled';
+            source: 'installed' | 'system' | 'bundled';
             version: string;
             path: string;
             status: 'ready' | 'installing' | 'failed';

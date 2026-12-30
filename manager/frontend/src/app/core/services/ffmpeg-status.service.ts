@@ -12,7 +12,7 @@ import { environment } from '../../../environments/environment';
  * Mirrors the manager-side FFmpegStatusAdminSerializer output.
  */
 export interface FFmpegDetails {
-  source: 'system' | 'bundled';
+  source: 'installed' | 'system' | 'bundled';
   version: string;
   path: string;
   status: 'ready' | 'installing' | 'failed';
