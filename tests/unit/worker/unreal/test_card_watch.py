@@ -81,6 +81,7 @@ def ended(run, runner):
 def test_a_start_with_both_proofs_counts_and_brings_its_card_back():
     """UL-CARD-6: a card that was out for a missing proof is offered again."""
     vulkan_state.unproven(CARD)
+    vulkan_state.unproven(CARD)
     run, runner = finished()
     assert ended(run, runner) == '' and not runner.alerts and not vulkan_state.why_not(CARD)
     assert card_watch.summary_values([run]) == {'card_key': CARD, 'card_proof': 'log+memory'}
@@ -104,12 +105,22 @@ def test_a_start_on_another_card_blames_the_project(lines, memory, phase, words)
     assert card_watch.summary_values([run])['card_proof'] == 'missing'
 
 
-def test_a_start_whose_memory_was_never_seen_costs_the_card_not_the_project():
-    """UL-CARD-6: handed back; the card is out before that."""
-    run, runner = finished(memory=(NOWHERE,))
-    assert 'never seen' in ended(run, runner)
-    assert vulkan_state.why_not(CARD) == vulkan_state.UNPROVEN and runner.alerts
+def test_two_starts_whose_memory_was_never_seen_cost_the_card_not_the_project():
+    """UL-CARD-6, #824: handed back each time; only the second in a row takes the card out, before that."""
+    for memory, is_out in (((NOWHERE,), False), ((ON_CARD,), False), ((NOWHERE,), False), ((NOWHERE,), True)):
+        run, runner = finished(memory=memory)
+        assert ('never seen' in ended(run, runner)) is (memory == (NOWHERE,))
+        assert (vulkan_state.why_not(CARD) == vulkan_state.UNPROVEN) is is_out and len(runner.alerts) == is_out
     assert not refused_projects.count(refused_projects.ADAPTER)
+
+
+def test_a_very_short_render_on_its_card_counts():
+    """#824: its largest reading was 238 MB, and the good result was thrown away."""
+    run, runner = finished(memory=({CARD: 139, FIRST: 4}, {CARD: 238, FIRST: 4}))
+    assert ended(run, runner) == '' and not runner.alerts and not vulkan_state.why_not(CARD)
+    assert card_watch.summary_values([run])['card_proof'] == 'log+memory' and card_watch.all_proven([run])
+    run, runner = finished((), memory=({CARD: 238, FIRST: 4},))     # the log must still name the card
+    assert adapter_log.UNKNOWN in ended(run, runner) and not card_watch.all_proven([run])
 
 
 @pytest.mark.parametrize('values', [{'reason': 'canceled', 'exit_code': 1}, {'reason': 'exited', 'exit_code': 1}])

@@ -28,14 +28,26 @@ without any right sample it is a mismatch too, if it showed at least ``HELD_MB``
 on the other card and less than that on the chosen one. A warm-up has no output
 file: all its samples count, and its **last** right or wrong one decides at its
 end. A sample taken after the editor ended (``running`` false) never counts: an ended process
-holds 0. No right sample by the end is ``MISSING``, and the result is not
-accepted: no proof, no result. One reading is judged once, at its first sight.
+holds 0. One reading is judged once, at its first sight.
+
+A very short start can be over before a right sample was taken (#824). So at the
+end, and only without any right or wrong sample, one that showed at least
+``STARTED_MB`` on the chosen card is enough, if none at all showed more than
+``OTHER_MB`` on another card. On a card it does not render on, Unreal was seen
+with 4 MB (NVIDIA) and 0 (AMD). On its own, 110 to 112 MB (NVIDIA) and 49 to
+68 MB (AMD) are there in the first seconds, before it loads anything for the
+render; the next steps seen were about 139 and 186 MB. Such a sample never
+outweighs one that showed another card.
+
+Anything else by the end is ``MISSING``, and the result is not accepted: no
+proof, no result.
 """
 from typing import Dict, Mapping, Optional
 
 from sethlans_worker_agent.cards.identity import key_address
 
 HELD_MB = 256   # far below any render
+STARTED_MB = 128    # Unreal has begun to load for its render: four times OTHER_MB
 OTHER_MB = 32
 
 RIGHT, WRONG, MISSING = 'right', 'wrong', 'missing'
@@ -54,6 +66,13 @@ class MemoryProof:
         self._address = key_address(key)
         self._last_at: Optional[float] = None
         self._right = False
+        self._started = False             # a sample showed STARTED_MB on the card; counts only at the end
+        self._seen_elsewhere = False      # one of any kind showed more than OTHER_MB on another card
+
+    @property
+    def right(self) -> bool:
+        """The last sample that said something was right."""
+        return self._right
 
     def add(self, vram_mb: Optional[Mapping[str, Optional[int]]], taken_at: float, *, running: bool,
             window: bool) -> bool:
@@ -69,6 +88,8 @@ class MemoryProof:
         by_address.pop(None, None)  # no address, so no card to compare with
         held = by_address.pop(self._address, None)
         most = max(by_address.values(), default=0)
+        self._seen_elsewhere |= most > OTHER_MB
+        self._started |= (held or 0) >= STARTED_MB
         if self.is_render and not window and most > OTHER_MB:
             if most >= HELD_MB and (held or 0) < HELD_MB:  # not when it is on both cards
                 self.early = self._elsewhere(by_address)
@@ -95,7 +116,7 @@ class MemoryProof:
         """``RIGHT``, ``WRONG`` or ``MISSING``; final once the start has ended."""
         if self.problem or (self.early and not self._right):
             return WRONG
-        return RIGHT if self._right else MISSING
+        return RIGHT if self._right or (self._started and not self._seen_elsewhere) else MISSING
 
 
 def summary(key: str, log_proven: bool, memory: str) -> Dict[str, str]:

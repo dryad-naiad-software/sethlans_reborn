@@ -125,7 +125,7 @@ def gpu_memory_payload() -> Optional[dict]:
     not running (Unreal disabled at startup), or when there is no
     reading yet or the last sample failed. A card whose memory use per
     process cannot be read, or on Linux one that Vulkan does not list rightly
-    or whose last start could not be shown to run on it, is left out, None
+    or whose last two starts could not be shown to run on it, is left out, None
     when no other is left (UL-CARD-8, UL-CARD-3: the manager must not plan
     work for it). The card of a
     running claim stays in until its job is delivered: the manager takes a

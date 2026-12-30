@@ -5,7 +5,7 @@
 Which cards Vulkan and the last renders allow for Unreal (UL-CARD-1, UL-CARD-3, UL-CARD-6).
 
 A card is offered when the newest card map (``vulkan_map``) lists its PCI
-address exactly once and its last start did not end without the memory proof.
+address exactly once and its last two starts did not both end without the memory proof.
 ``why_not(key)`` is '' then, else the reason for the worker page. Before the
 first map no card is offered.
 
@@ -19,8 +19,11 @@ missing from it. A map child that could not be ended may hang the next one too,
 and the list has no single card to blame, so no map is made and no card is
 offered again until the worker restarts.
 
-A card without a proof (``unproven``) comes back with the next right proof on
-it (``proven``) or a restart of the worker.
+A start without a proof (``unproven``) only counts at first: a very short one can
+be over before its memory was read (#824). The second in a row takes the card
+out. A right proof on it (``proven``) or a restart of the worker ends the count
+and brings the card back. The same job cannot go round for ever: each of these
+returns counts as one of its tries at the manager.
 
 A card that stopped answering during an Unreal start (``stopped_answering``,
 #756) is out until the worker restarts, whatever Vulkan lists. A start that ended
@@ -46,10 +49,11 @@ REFRESH_SECONDS = 60.0
 NO_MAP = "the worker has not yet asked Vulkan for its graphics cards"
 STUCK = "a graphics driver does not answer; restart the worker, and this computer if that does not help"
 BUILT_IN = "it is built into the processor, and Unreal work goes to graphics cards of their own only"
-UNPROVEN = ("the last Unreal start on this graphics card could not be shown to run on it; restart the worker to try "
-            "it again")
+UNPROVEN = ("the last two Unreal starts on this graphics card could not be shown to run on it; restart the worker to "
+            "try it again")
 STOPPED = "it stopped answering (driver report: {fault}); restart the worker, and this computer if that does not help"
 
+UNPROVEN_IN_A_ROW = 2
 FAULTS_IN_A_ROW = 3  # one or two can be chance, on a card and with a project that are both sound
 BAD_CARD, BAD_PROJECT = 'card', 'project'
 
@@ -57,8 +61,8 @@ _lock = threading.Lock()
 _map: Optional[vulkan_map.VulkanMap] = None
 _made_at = 0.0
 _stuck = False
-_unproven: Dict[str, str] = {}   # card key -> reason
-_dead: Dict[str, str] = {}       # the same, for the cards that stopped answering
+_unproven: Dict[str, int] = {}   # card key -> its starts without a proof since the last one with it
+_dead: Dict[str, str] = {}       # card key -> reason, for the cards that stopped answering
 _faults: Dict[str, List[str]] = {}   # card key -> ids of the projects whose starts ended on its faults since a good job
 _rendered: Dict[str, Set[str]] = {}  # version -> the cards a job of it ended well on
 
@@ -79,7 +83,8 @@ def stuck() -> bool:
 def why_not(key: str) -> str:
     """'' when Unreal may take new work on the card ``key``, else why not."""
     with _lock:
-        newest, is_stuck, unproven_reason, dead_reason = _map, _stuck, _unproven.get(key, ''), _dead.get(key, '')
+        newest, is_stuck, dead_reason = _map, _stuck, _dead.get(key, '')
+        is_unproven = _unproven.get(key, 0) >= UNPROVEN_IN_A_ROW
     if is_stuck or dead_reason:
         return dead_reason or STUCK
     if newest is None:
@@ -87,7 +92,7 @@ def why_not(key: str) -> str:
     found, reason = vulkan_map.find(newest, key)
     if found is not None and found.type == vulkan_map.BUILT_IN:
         return BUILT_IN
-    return reason or unproven_reason
+    return reason or (UNPROVEN if is_unproven else '')
 
 
 def entry(key: str) -> Optional[vulkan_map.VulkanDevice]:
@@ -115,11 +120,18 @@ def refresh_due(keys: Iterable[str], now: float) -> bool:
     return now - made_at >= REFRESH_SECONDS and any(vulkan_map.find(newest, key)[0] is None for key in keys)
 
 
-def unproven(key: str) -> None:
-    """A start on ``key`` ended without the proof that it ran there: no new work on it. Call it before the release."""
+def unproven(key: str) -> bool:
+    """A start on ``key`` ended without the proof that it ran there; true when that was one too many in a row and
+    the card takes no new work. Call it before the release."""
     with _lock:
-        _unproven[key] = UNPROVEN
-    logger.error("Unreal takes no work on graphics card %s: %s.", key, UNPROVEN)
+        _unproven[key] = _unproven.get(key, 0) + 1
+        out = _unproven[key] >= UNPROVEN_IN_A_ROW
+    if out:
+        logger.error("Unreal takes no work on graphics card %s: %s.", key, UNPROVEN)
+    else:
+        logger.warning("An Unreal start on graphics card %s could not be shown to run on it; one more in a row, and "
+                       "the card takes no Unreal work.", key)
+    return out
 
 
 def proven(key: str) -> None:

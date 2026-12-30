@@ -73,9 +73,10 @@ def test_a_render_with_its_memory_on_the_other_card_is_ended_at_its_first_file(t
     assert not vulkan_state.why_not(FIRST.key) and summary(result)['card_proof'] == 'missing'
 
 
-def test_a_start_without_a_memory_figure_hands_the_job_back_and_the_card_is_out(tmp_path, monkeypatch):
-    """UL-CARD-6: no proof, no result; the project is not blamed."""
+def test_a_second_start_without_a_memory_figure_takes_the_card_out(tmp_path, monkeypatch):
+    """UL-CARD-6, #824: no proof, no result, and the job goes back; the project is not blamed, the card only now."""
     world = World(tmp_path, monkeypatch, {})
+    assert not vulkan_state.unproven(FIRST.key)     # the start before this one
     result = world.run(world.h.job(33))
     assert result.released and world.h.manager.releases == [(33, 'local_conflict')] and not world.h.manager.uploads
     assert vulkan_state.why_not(FIRST.key) == vulkan_state.UNPROVEN and not vulkan_state.why_not(SECOND.key)
