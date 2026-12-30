@@ -57,15 +57,16 @@ Re-pinning the macOS builds
    https://ffmpeg.martin-riedl.de/info/history/macos/arm64/release
    https://ffmpeg.martin-riedl.de/info/history/macos/amd64/release
    Never a ``/redirect/latest/`` URL.
-2. Set both ``MACOS_BUILDS`` entries, and both digests from the
-   ``ffmpeg.zip.sha256`` beside each file.
+2. Set both ``MACOS_BUILDS`` entries, compute both digests from the
+   downloaded files and compare them with the ``ffmpeg.zip.sha256``
+   beside each.
 3. Run ``tools/check_ffmpeg_pins.py``. The ``ffmpeg-pins`` workflow
    then checks on a Mac of each kind that the build is native and
    encodes every video preset.
 
 The provider has announced that it makes no Intel release builds from
-January 2027 on; published ones stay. A newer ``macos-x64`` pin may
-then need another source.
+January 2027 on; older releases were still there on 2026-12-30. A newer
+``macos-x64`` pin may then need another source.
 
 The bundled build is the **GPL** FFmpeg with libx264 / libx265 /
 libvpx / prores_ks.  License-compatible with our GPL-2.0-or-later
