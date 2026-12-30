@@ -17,13 +17,14 @@ from sethlans_worker_agent.unreal_executor import adapter_choice, capabilities, 
 from sethlans_worker_agent.unreal_executor.outcomes import LocalConflict
 from tests._unreal_system import LINUX, WINDOWS, pin_system
 
-from ._linux_cards import CARD, FIRST, GOOD_MAP, NAME, WITHOUT_CARD, machine_inventory, section
+from ._linux_cards import CARD, FIRST, GOOD_MAP, NAME, WITHOUT_CARD, machine_inventory, open_every_make, section
 
 CLAIM = 'a' * 32
 
 
 @pytest.fixture(autouse=True)
-def _clean():
+def _clean(monkeypatch):
+    open_every_make(monkeypatch)
     unreal_cards.reset_for_tests()
     adapter_choice.reset_for_tests()
     yield

@@ -19,7 +19,7 @@ import time
 from typing import Optional
 
 from sethlans_worker_agent.cards import unreal_cards, vulkan_map, vulkan_state
-from sethlans_worker_agent.unreal_executor import system_table, user_state, vulkan_launch
+from sethlans_worker_agent.unreal_executor import system_table, tested_makes, user_state, vulkan_launch
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +33,8 @@ _running: Optional['_Refresher'] = None
 
 def _ticked_keys() -> tuple:
     found = unreal_cards.current_usable(cached_only=True)
-    return tuple(card.key for card in found[0]) if found is not None else ()
+    refused = tested_makes.refused_cards()                  # no map helps those
+    return tuple(card.key for card in found[0] if card.key not in refused) if found is not None else ()
 
 
 def _new_map(cache_dir: str) -> vulkan_map.VulkanMap:

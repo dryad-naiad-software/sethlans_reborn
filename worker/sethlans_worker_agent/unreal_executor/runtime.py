@@ -67,6 +67,7 @@ _start_lock = threading.Lock()
 _lock = threading.Lock()  # leaf lock
 _started = False
 _static_reason = ''
+_last_reason = ''  # of the last status(), for the worker page
 _prepared: Optional[cache_dir.PreparedCacheDir] = None
 _sampler: Optional[VramSampler] = None
 _installs: Tuple[detection.EngineInstall, ...] = ()
@@ -189,6 +190,22 @@ def installs() -> Tuple[detection.EngineInstall, ...]:
 
 def status(current: Tuple[detection.EngineInstall, ...]) -> Tuple[bool, str]:
     """``(enabled, disabled_reason)`` for the given installs."""
+    global _last_reason
+    enabled, reason = _status(current)
+    with _lock:
+        _last_reason = reason
+    return enabled, reason
+
+
+def last_reason() -> str:
+    """The reason of the last ``status``, asked at least at every heartbeat; '' while Unreal is on.
+
+    For the worker page: that is readable without the password and must start no check of its own."""
+    with _lock:
+        return _last_reason
+
+
+def _status(current: Tuple[detection.EngineInstall, ...]) -> Tuple[bool, str]:
     with _lock:
         reason = _static_reason if _started else 'Unreal startup has not run'
         current_sampler = _sampler
@@ -235,10 +252,10 @@ def prepared_cache_dir() -> Optional[cache_dir.PreparedCacheDir]:
 
 def reset_for_tests() -> None:
     """Forget all state and stop threads (test isolation only)."""
-    global _started, _static_reason, _prepared, _sampler, _installs, _scanned_at, _scanning
+    global _started, _static_reason, _last_reason, _prepared, _sampler, _installs, _scanned_at, _scanning
     with _lock:
         old_sampler = _sampler
-        _started, _static_reason, _prepared, _sampler = False, '', None, None
+        _started, _static_reason, _last_reason, _prepared, _sampler = False, '', '', None, None
         _installs, _scanned_at, _scanning = (), None, False
     if old_sampler is not None and old_sampler.stop(timeout=5) is False:
         raise RuntimeError("the GPU memory sampler thread did not stop within 5 s")

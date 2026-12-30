@@ -17,7 +17,7 @@ import os
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, Tuple
 
-from sethlans_worker_agent.unreal_executor.system_table import IniEntry
+from sethlans_worker_agent.unreal_executor.system_record import IniEntry
 from sethlans_worker_agent.unreal_executor.windows_values import plugin_check, ray_tracing, target_settings, windows_only
 from sethlans_worker_agent.unreal_executor.windows_values.file_tree import FileTree, ProjectFileProblem
 from sethlans_worker_agent.unreal_executor.windows_values.ini_layers import ConfigFiles

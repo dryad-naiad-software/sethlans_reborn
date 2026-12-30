@@ -215,11 +215,13 @@ def without_unread(reading: Optional[GpuMemoryReading], keep: Iterable[str] = ()
     ``keep``: card keys that are never left out (the cards running jobs hold), compared by address.
     """
     from sethlans_worker_agent.cards import unreal_memory, vulkan_state
+    from sethlans_worker_agent.unreal_executor import tested_makes
     if reading is None or reading.asked is None:
         return reading
+    refused = {key_address(key) for key in tested_makes.refused_cards()}
     kept = {key_address(key) for key in keep} - {None}  # an unreadable key matches nothing
     addresses = {key_address(gpu.card_key) for gpu in reading.gpus
-                 if not unreal_memory.cannot_be_read(gpu.card_key) and not vulkan_state.left_out(gpu.card_key)}
+                 if not unreal_memory.cannot_be_read(gpu.card_key) and not vulkan_state.left_out(gpu.card_key)} - refused
     return cut_to_cards(reading, frozenset(addresses | kept))
 
 
