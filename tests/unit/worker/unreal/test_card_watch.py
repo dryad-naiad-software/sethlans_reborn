@@ -109,7 +109,7 @@ def test_two_starts_whose_memory_was_never_seen_cost_the_card_not_the_project():
     """UL-CARD-6, #824: handed back each time; only the second in a row takes the card out, before that."""
     for memory, is_out in (((NOWHERE,), False), ((ON_CARD,), False), ((NOWHERE,), False), ((NOWHERE,), True)):
         run, runner = finished(memory=memory)
-        assert ('never seen' in ended(run, runner)) is (memory == (NOWHERE,))
+        assert ('Too little of' in ended(run, runner)) is (memory == (NOWHERE,))
         assert (vulkan_state.why_not(CARD) == vulkan_state.UNPROVEN) is is_out and len(runner.alerts) == is_out
     assert not refused_projects.count(refused_projects.ADAPTER)
 

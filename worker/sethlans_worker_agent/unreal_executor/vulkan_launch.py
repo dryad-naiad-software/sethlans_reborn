@@ -35,7 +35,7 @@ from sethlans_worker_agent.unreal_executor.outcomes import LocalConflict
 logger = logging.getLogger(__name__)
 
 ALERT_KIND = 'adapter_mismatch'  # adapter_log.MISMATCH
-NO_PROOF = "Unreal's graphics memory was never seen on this card during the start"
+NO_PROOF = "Too little of Unreal's graphics memory was seen on this card to show that the start ran there"
 MAX_DRIVER_CHARS = 40
 _NOT_IN_A_DRIVER = re.compile(r'[^0-9A-Za-z.\-]+', re.ASCII)
 
