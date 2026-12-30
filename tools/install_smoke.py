@@ -75,6 +75,7 @@ from _setup_smoke_proc import ChildTracker, SmokeFailure  # noqa: E402
 from _smoke_common import (  # noqa: E402
     dump_logs, err, http_call, http_get_json, install_wall_clock_watchdog, login_call, redact_text,
 )
+from check_bundled_ffmpeg import bundled_program  # noqa: E402
 from setup_smoke import component_cmd  # noqa: E402
 
 WALL_CLOCK_SECONDS = 900
@@ -94,7 +95,7 @@ class InstallSmoke:
 
     def __init__(self, bin_root: pathlib.Path, launcher_dir: pathlib.Path, manager_port: int):
         self.manager = component_cmd(bin_root, "manager")
-        self.manager_bundle = bin_root / "manager"
+        self.ffmpeg = bundled_program(bin_root / "manager")
         self.launcher = launcher_cmd(launcher_dir, sys.platform)
         self.root = pathlib.Path(tempfile.mkdtemp(prefix="sethlans-install-smoke-",
                                                   dir=smoke_parent(os.environ, sys.platform)))
@@ -174,7 +175,7 @@ class InstallSmoke:
         for method, path, expected, piece in PAGES:
             status, _, body = http_call(self.base_url + path, method)
             _fail_on(page_problems(f"{method} {path}", status, body, expected=expected, piece=piece), "manager pages")
-        check_running_manager(self.base_url, ADMIN_USERNAME, self.password, self.manager_bundle,
+        check_running_manager(self.base_url, ADMIN_USERNAME, self.password, self.ffmpeg,
                               self.settings / "manager")
         text, _size = read_log_from(self.settings / "logs" / LOG_NAME, 0)
         completed_at, problems = finished_problems(self.settings / "sethlans.ini", MODE)

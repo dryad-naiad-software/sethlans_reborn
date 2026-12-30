@@ -6,7 +6,6 @@
 import pytest
 
 import _install_smoke_ffmpeg as smoke
-from check_bundled_ffmpeg import bundled_program
 from check_ffmpeg_encodes import frame_problems
 
 
@@ -18,8 +17,9 @@ from check_ffmpeg_encodes import frame_problems
 ], ids=["its own", "found on the computer", "failed", "outside the bundle"])
 def test_only_the_program_of_the_bundle_passes(tmp_path, change, problem):
     """#835 A-1: the manager itself says that it runs the FFmpeg that came with it."""
-    block = {"status": "ready", "source": "installed", "path": str(bundled_program(tmp_path)), "error": None, **change}
-    problems = smoke.status_problems(block, tmp_path)
+    program = tmp_path / "ffmpeg" / "ffmpeg"
+    block = {"status": "ready", "source": "installed", "path": str(program), "error": None, **change}
+    problems = smoke.status_problems(block, program)
     assert problems == [] if problem is None else problem in "; ".join(problems)
 
 

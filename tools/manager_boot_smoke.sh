@@ -13,7 +13,8 @@
 #      answers from the runner; `/` serves the web dashboard's index
 #      page and its script bundle (#299); nothing is logged at DEBUG
 #      (#300); Caddy serves /data/tls/cert.pem; the
-#      FFmpeg parts check uses the copy in /data and nothing lands in the
+#      manager uses the FFmpeg of the image, downloads none and leaves an
+#      old copy in /data alone (#852); nothing lands in the
 #      runtime user's home; /data is mode 700; the loopback-only status
 #      endpoint answers 200 with a JSON object; the Blender build cache
 #      runner started with its folder under /data (nothing in the image
@@ -26,12 +27,13 @@
 #      password -> 401); the setup routes are gone (GET
 #      /api/setup/form/ -> 404); `docker stop` exits 0.
 #   B. Recreate (#297): `docker rm`, then a new container on the same
-#      volumes. Healthy again, same cert fingerprint, same FFmpeg file
-#      (same inode: not downloaded again), state files still in /data,
+#      volumes. Healthy again, same cert fingerprint, the image's FFmpeg
+#      again, state files still in /data,
 #      loopback status endpoint answers again. Killing the manager
 #      process ends the container (exit 137).
 #   C. Other port (#298): SETHLANS_MANAGER_PORT=9443 -> healthy, and
-#      HTTPS answers on the mapped 9443.
+#      HTTPS answers on the mapped 9443. Started as if the image had no
+#      FFmpeg: the manager downloads the pinned build into /data (#611).
 #   D. Root-owned bind mount (#297): /data on a host folder owned by
 #      root -> the container exits 3 with the chown fix, no traceback.
 #   E. No admin (FR-DK-4): a new data volume and no SETHLANS_ADMIN_*
@@ -45,25 +47,28 @@
 #      /api/health/ answers, the admin from the password file logs in,
 #      no SQLite file appears in /data, and the admin's row is in the
 #      MariaDB database.
+#   G. No network (#852): `--network none` and a new data volume.
+#      Healthy; no connection to the outside opens; the manager says it
+#      uses the FFmpeg of the image, /data holds no download, and that
+#      program makes a readable video with every preset.
 #
-# Admin (FR-DK-3): containers A-C and F get the first admin the way the
+# Admin (FR-DK-3): containers A-C, F and G get the first admin the way the
 # compose file gives it: SETHLANS_ADMIN_USERNAME plus
 # SETHLANS_ADMIN_PASSWORD_FILE naming a read-only file mounted under
-# /run/secrets/ (as a Compose secret is). A and F create the account
+# /run/secrets/ (as a Compose secret is). A, F and G create the account
 # from it (logged by username, the password never logged); B and C
 # reuse A's database, where the account exists already. The login
 # checks send the password on curl's stdin, never in an argv.
 #
-# FFmpeg (#611): the manager runs a copy in /data only when it matches
-# the pinned archive kept next to it. Before the first start a stand-in
-# `ffmpeg` (a shell script) is put where the bundled copy lives: A
-# requires that it is refused and replaced by ONE real download of the
-# pinned build (~150 MB, so this needs the upstream release), the only
-# end-to-end check against a real pinned archive. B requires that the
-# verified copy is reused after a recreate (same inode, no download),
-# and that nothing appears under the runtime user's home. F gets a
-# stand-in on PATH instead (the admin's own FFmpeg, not checked), so it
-# downloads nothing.
+# FFmpeg: the image brings its own along (#852). Before the first start a
+# stand-in `ffmpeg` (a shell script) is put where an earlier image kept
+# its download: A and B require that it stays untouched, and nothing
+# appears under the runtime user's home. F gets a stand-in on PATH, which
+# must not win over the image's own. Without its own, the manager runs a
+# copy in /data only when it matches the pinned archive kept next to it
+# (#611): C requires that the stand-in is refused and replaced by ONE real
+# download of the pinned build (~150 MB, so this needs the upstream
+# release), which is also the check of that fallback.
 #
 # Containers, volumes, the network and the temporary host folder are
 # always removed; logs are printed on failure. Needs docker, curl,
@@ -93,7 +98,7 @@ FAST_HEALTH=(--health-interval 5s --health-start-period 60s)
 HTTPS_WAIT_S=90
 EXIT_WAIT_S=30
 LOG_WAIT_S=90
-FFMPEG_DOWNLOAD_WAIT_S=300  # step A: the real FFmpeg download
+FFMPEG_DOWNLOAD_WAIT_S=300  # step C: the real FFmpeg download
 HOME_STATE=/home/sethlans/.local/share/sethlans
 CUR=""        # container the helpers below act on
 CPORT=8080    # container port Caddy serves on for CUR
@@ -111,6 +116,9 @@ DB_USER=sethlans
 DB_SECRET_IN=/run/secrets/sethlans_db_password
 NETWORK="${PREFIX}-net"
 F_DATA_VOLUME="${PREFIX}-f-data"   # the step F manager's /data
+G_DATA_VOLUME="${PREFIX}-g-data"   # step G: no network
+IMAGE_FFMPEG=/app/ffmpeg/ffmpeg
+TOOLS_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 EXTRA_LOG_CTR=""  # a second container fail() also shows (step F: MariaDB)
 # Admin login checks: session cookies and the response body, kept in
 # the 700 folder.
@@ -131,13 +139,13 @@ remove_host_dir() {
 
 cleanup() {
     local n
-    for n in a b c d e f db; do
+    for n in a b c d e f g db; do
         # -v: also drop the anonymous volumes of image VOLUMEs left
         # unmounted (and MariaDB's /var/lib/mysql).
         docker rm -fv "${PREFIX}-${n}" >/dev/null 2>&1 || true
     done
     docker network rm "${NETWORK}" >/dev/null 2>&1 || true
-    docker volume rm "${VOLUMES[@]}" "${NOADMIN_VOLUME}" "${F_DATA_VOLUME}" >/dev/null 2>&1 || true
+    docker volume rm "${VOLUMES[@]}" "${NOADMIN_VOLUME}" "${F_DATA_VOLUME}" "${G_DATA_VOLUME}" >/dev/null 2>&1 || true
     remove_host_dir
     rm -rf "${SECRET_DIR}" || true
 }
@@ -247,10 +255,11 @@ wait_for_exit() {
     fail "$1"
 }
 
-# Wait up to $1 seconds (default LOG_WAIT_S) for this container's FFmpeg
-# parts-check result and require the bundled copy in /data.
-check_ffmpeg_from_data() {
-    local wait_s="${1:-${LOG_WAIT_S}}"
+# Wait up to $2 seconds for this container's FFmpeg parts-check result
+# and require the source $1 (installed: the image's own; bundled: the
+# download in /data).
+check_ffmpeg_source() {
+    local source="$1" wait_s="$2"
     local end=$((SECONDS + wait_s)) line=""
     while [ "${SECONDS}" -lt "${end}" ]; do
         line=$(docker logs "${CUR}" 2>&1 | grep -m 1 "parts_check: ffmpeg -> status=" || true)
@@ -258,11 +267,27 @@ check_ffmpeg_from_data() {
         sleep 2
     done
     [ -n "${line}" ] || fail "no FFmpeg parts-check result in the logs within ${wait_s}s"
-    grep -q "status=ready source=bundled" <<< "${line}" \
-        || fail "FFmpeg parts check did not use the copy in /data: ${line}"
+    grep -q "status=ready source=${source} " <<< "${line}" \
+        || fail "FFmpeg parts check: expected a ready one with source=${source}: ${line}"
     docker exec "${CUR}" test ! -e "${HOME_STATE}" \
         || fail "manager state was written under ${HOME_STATE} instead of /data"
-    echo "OK: FFmpeg ready from /data; nothing under the home folder"
+    echo "OK: FFmpeg ready, source=${source}; nothing under the home folder"
+}
+
+# #852: the image's own FFmpeg is used and the runtime user cannot change it.
+check_ffmpeg_from_image() {
+    check_ffmpeg_source installed "${LOG_WAIT_S}"
+    docker exec "${CUR}" sh -c "test ! -w ${IMAGE_FFMPEG} && test ! -w $(dirname "${IMAGE_FFMPEG}")" \
+        || fail "the runtime user can change ${IMAGE_FFMPEG}"
+}
+
+# #852: nothing was downloaded, and the older copy in /data is as it was.
+check_stand_in_untouched() {
+    local found
+    found=$(docker exec "${CUR}" find "$(dirname "${FFMPEG_DIR}")" -type f 2>/dev/null || true)
+    [ "${found}" = "${FFMPEG_PATH}" ] || fail "expected only ${FFMPEG_PATH}, found: ${found}"
+    docker exec "${CUR}" grep -q "smoke-stand-in" "${FFMPEG_PATH}" || fail "${FFMPEG_PATH} was changed"
+    echo "OK: no FFmpeg downloaded; the older copy in /data left alone"
 }
 
 # The Blender build cache runner must start like on a native manager,
@@ -295,7 +320,7 @@ check_broadcasting() {
 }
 
 # #611: the stand-in was refused, and the binary now in /data is another
-# file, installed with its archive. Sets FFMPEG_PATH to it.
+# file, installed with its archive.
 check_stand_in_replaced() {
     local logs found
     logs=$(docker logs "${CUR}" 2>&1 || true)
@@ -309,12 +334,7 @@ check_stand_in_replaced() {
     fi
     docker exec "${CUR}" test -s "${FFMPEG_DIR}/source-archive.tar.xz" \
         || fail "the pinned archive was not kept in ${FFMPEG_DIR}"
-    FFMPEG_PATH="${found}"
-    echo "OK: stand-in refused and replaced by the pinned build: ${FFMPEG_PATH}"
-}
-
-ffmpeg_inode() {
-    docker exec "${CUR}" stat -c %i "${FFMPEG_PATH}" 2>/dev/null || echo "missing"
+    echo "OK: stand-in refused and replaced by the pinned build: ${found}"
 }
 
 # Ask the manager's loopback-only status endpoint (internal Waitress
@@ -407,7 +427,7 @@ check_setup_routes_gone() {
     echo "OK: GET /api/setup/form/ -> 404 (no setup routes)"
 }
 
-# Put the FFmpeg stand-in where the image itself says the bundled copy
+# Put the FFmpeg stand-in where the image itself says a downloaded copy
 # lives, in the data volume $1 (so the path must resolve under /data).
 # Prints the path.
 place_ffmpeg_stand_in() {
@@ -471,7 +491,7 @@ fi
 FFMPEG_PATH=$(place_ffmpeg_stand_in "${VOLUMES[0]}") || fail "could not place the FFmpeg stand-in"
 case "${FFMPEG_PATH}" in
     /data/*) echo "FFmpeg stand-in: ${FFMPEG_PATH}" ;;
-    *) fail "image resolves the bundled FFmpeg outside /data: ${FFMPEG_PATH}" ;;
+    *) fail "image resolves the downloaded FFmpeg outside /data: ${FFMPEG_PATH}" ;;
 esac
 FFMPEG_DIR=$(dirname "${FFMPEG_PATH}")
 
@@ -515,9 +535,8 @@ echo "OK: admin '${ADMIN_USER}' created from the password file; password not log
 if grep -qF "] [DEBUG] [" <<< "${logs}"; then
     fail "DEBUG log lines in the production image: $(grep -m 3 -F "] [DEBUG] [" <<< "${logs}")"
 fi
-check_ffmpeg_from_data "${FFMPEG_DOWNLOAD_WAIT_S}"
-check_stand_in_replaced
-inode=$(ffmpeg_inode)
+check_ffmpeg_from_image
+check_stand_in_untouched
 mode=$(docker exec "${CUR}" stat -c %a /data 2>/dev/null || echo "?")
 [ "${mode}" = "700" ] || fail "/data has mode ${mode}, expected 700"
 echo "OK: /data is mode 700"
@@ -536,11 +555,11 @@ start_container b 8080 "${FAST_HEALTH[@]}"
 wait_healthy
 [ "$(served_fingerprint)" = "${fingerprint}" ] || fail "cert fingerprint changed in the new container"
 echo "OK: same cert fingerprint after recreate"
-check_ffmpeg_from_data
-[ "$(ffmpeg_inode)" = "${inode}" ] || fail "FFmpeg in /data was replaced (inode ${inode} -> $(ffmpeg_inode))"
+check_ffmpeg_from_image
+check_stand_in_untouched
 docker exec "${CUR}" sh -c 'test -s /data/db.sqlite3 && test -s /data/tls/key.pem && ls /data/logs/*.log >/dev/null' \
     || fail "state files missing from /data after recreate"
-echo "OK: FFmpeg not downloaded again; database, key and logs in /data"
+echo "OK: database, key and logs in /data"
 check_loopback_status
 killed=$(docker exec "${CUR}" python -c '
 import os, signal
@@ -560,11 +579,13 @@ rc=$(state_of '{{.State.ExitCode}}')
 echo "OK: manager killed -> container exited with code 137"
 docker rm -v "${CUR}" >/dev/null || fail "docker rm failed"
 
-# --- C. another port ----------------------------------------------------
-echo "== C: SETHLANS_MANAGER_PORT=9443"
-start_container c 9443 -e SETHLANS_MANAGER_PORT=9443 "${FAST_HEALTH[@]}"
+# --- C. another port, and the FFmpeg download ---------------------------
+echo "== C: SETHLANS_MANAGER_PORT=9443, without the image's FFmpeg"
+start_container c 9443 -e SETHLANS_MANAGER_PORT=9443 -e SETHLANS_MANAGER_INSTALLED_FFMPEG_DIR= "${FAST_HEALTH[@]}"
 wait_healthy
 check_https
+check_ffmpeg_source bundled "${FFMPEG_DOWNLOAD_WAIT_S}"
+check_stand_in_replaced
 docker rm -fv "${CUR}" >/dev/null || fail "docker rm failed"
 
 # --- D. root-owned bind mount -------------------------------------------
@@ -624,8 +645,7 @@ CUR="${DB_CTR}"
 wait_healthy
 EXTRA_LOG_CTR="${DB_CTR}"
 docker volume create "${F_DATA_VOLUME}" >/dev/null
-# A new /data has no FFmpeg: the stand-in on PATH keeps the start from
-# downloading a second copy.
+# The stand-in on PATH must not win over the image's own FFmpeg (#852).
 # The image's SETHLANS_DB_NAME default is the SQLite path, so the name
 # is always given. TLS off, said outright: the running manager's
 # [database] tls default is already false (db_tls.py), and this MariaDB
@@ -647,6 +667,7 @@ grep -q "Created the admin account '${ADMIN_USER}' from SETHLANS_ADMIN_USERNAME"
 if grep -qF -e "${ADMIN_PASSWORD}" -e "${DB_PASSWORD}" <<< "${logs}"; then
     fail "a password appears in the logs"
 fi
+check_ffmpeg_from_image
 docker exec "${CUR}" test ! -e /data/db.sqlite3 || fail "the manager made /data/db.sqlite3 instead of using MariaDB"
 # Ask MariaDB itself, over TCP as the manager's account (MYSQL_PWD
 # passed by name, so the password stays off the command line).
@@ -660,6 +681,32 @@ echo "OK: manager runs on MariaDB (admin row in ${DB_NAME}.auth_user, no SQLite 
 docker rm -fv "${CUR}" "${DB_CTR}" >/dev/null || fail "docker rm failed"
 CUR=""
 EXTRA_LOG_CTR=""
+
+# --- G. no network ------------------------------------------------------
+echo "== G: --network none, new data volume (#852)"
+docker volume create "${G_DATA_VOLUME}" >/dev/null
+CUR="${PREFIX}-g"
+# The checks come from this checkout's tools/; the image has none.
+docker run -d --name "${CUR}" --network none -e SETHLANS_SECURITY_SECRET_KEY "${ADMIN_ARGS[@]}" \
+    -v "${G_DATA_VOLUME}:/data" -v "${TOOLS_DIR}:/app/tools:ro" "${FAST_HEALTH[@]}" "${IMAGE}" >/dev/null \
+    || fail "docker run --network none failed"
+wait_healthy
+docker exec "${CUR}" python -c '
+import socket, sys
+try:
+    socket.create_connection(("1.1.1.1", 443), timeout=5).close()
+except OSError as exc:
+    print(f"OK: no way out of the container: {exc}")
+else:
+    sys.exit("the container reached the outside: this check is not offline")
+' || fail "step G has a network"
+docker exec "${CUR}" python /app/tools/ci/install_check_ffmpeg.py --url https://127.0.0.1:8080 \
+    --username "${ADMIN_USER}" --password-file "${ADMIN_SECRET_IN}" \
+    --program "${IMAGE_FFMPEG}" --manager-data /data \
+    || fail "the FFmpeg check without a network failed (see above)"
+echo "OK: without a network the image's own FFmpeg makes every video preset"
+docker rm -fv "${CUR}" >/dev/null || fail "docker rm failed"
+CUR=""
 
 echo
 echo "PASS: manager boot smoke"

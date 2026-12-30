@@ -116,8 +116,8 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   saved).
 - `manager_boot_smoke.sh`, `worker_boot_smoke.sh` — boot smokes of the
   manager and worker Docker images (health, the first admin, the setup
-  routes answering 404 on the manager; the worker waiting for setup
-  when not enrolled).
+  routes answering 404 on the manager, its own FFmpeg making videos
+  without a network; the worker waiting for setup when not enrolled).
 - `run-manual-test.sh`, `run-manual-stress-test.{sh,ps1}` — scripts that
   submit a project and a set of jobs to a running manager for testing
   by hand.

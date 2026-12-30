@@ -17,7 +17,7 @@ from rest_framework import serializers
 class FFmpegDetailsSerializer(serializers.Serializer):
     """The admin-only details block.
 
-    ``source`` is one of: ``"installed"`` (came with the installer) /
+    ``source`` is one of: ``"installed"`` (came with Sethlans) /
     ``"system"`` (PATH or settings-file ``[ffmpeg] path`` override) /
     ``"bundled"`` (downloaded by the manager) / ``""`` while installing.
 

@@ -13,7 +13,35 @@ RUN npm ci
 COPY manager/frontend/ ./
 RUN npm run build
 
-FROM python:3.14-slim-bookworm
+# What the FFmpeg stage and the image itself have in common.
+FROM python:3.14-slim-bookworm AS base
+
+# The import check fails the build if a database driver did not install
+# (PyMySQL for MySQL and MariaDB, psycopg for PostgreSQL).
+COPY manager/requirements.txt /tmp/manager-requirements.txt
+RUN pip install --no-cache-dir -r /tmp/manager-requirements.txt && \
+    python -c "import pymysql, psycopg"
+
+# The pinned FFmpeg with its licence and notice (#852). The manager's own
+# download code fetches it and stops the build when the checksum is not the
+# pinned one. This stage runs on the platform the image is for, natively or
+# under the emulation the package installs above need as well, so it takes
+# that platform's pin, and the program must start there. It copies only what
+# the fetch needs (the pins are in parts_check/): other changes keep it cached.
+FROM base AS ffmpeg
+WORKDIR /build
+COPY shared/__init__.py shared/frozen_paths.py shared/http_redirects.py shared/outside_env.py shared/
+COPY manager/workers/__init__.py manager/workers/
+COPY manager/workers/services/__init__.py manager/workers/services/
+COPY manager/workers/services/parts_check/ manager/workers/services/parts_check/
+COPY tools/fetch_ffmpeg.py tools/ffmpeg_notice.py tools/
+COPY packaging/licenses/ffmpeg/COPYING.GPLv3 /out/
+RUN python tools/fetch_ffmpeg.py --target-dir /fetched && \
+    install -m 0755 "$(find /fetched -type f -name ffmpeg)" /out/ffmpeg && \
+    install -m 0644 /fetched/NOTICE.txt /out/NOTICE.txt && \
+    chmod 0644 /out/COPYING.GPLv3
+
+FROM base
 
 # TARGETARCH is populated by BuildKit/buildx during multi-arch builds
 # (values: amd64, arm64). Used to select the correct pre-fetched Caddy
@@ -27,11 +55,12 @@ RUN apt-get update && \
 RUN groupadd -g 1000 sethlans && \
     useradd -u 1000 -g 1000 -m -s /bin/bash sethlans
 
-# The import check fails the build if a database driver did not install
-# (PyMySQL for MySQL and MariaDB, psycopg for PostgreSQL).
-COPY manager/requirements.txt /tmp/manager-requirements.txt
-RUN pip install --no-cache-dir -r /tmp/manager-requirements.txt && \
-    python -c "import pymysql, psycopg"
+# FFmpeg for the videos (#852): owned by root, outside the volumes, so the
+# runtime user can start it but not change it. The manager takes the folder
+# from this setting and uses it before any other FFmpeg, except one named in
+# sethlans.ini.
+COPY --from=ffmpeg /out/ /app/ffmpeg/
+ENV SETHLANS_MANAGER_INSTALLED_FFMPEG_DIR=/app/ffmpeg
 
 # Caddy is fetched before the build, in CI too.
 # TARGETARCH is BuildKit-provided. Placed where
@@ -86,10 +115,11 @@ ENV DJANGO_SETTINGS_MODULE=sethlans_manager.settings \
 
 # All manager state lives in /data (#297): the settings file
 # (/data/sethlans.ini, optional), the TLS cert (/data/tls, so the
-# fingerprint survives a new container), the secret key file, FFmpeg
-# (/data/bin/ffmpeg), the collected static files (/data/staticfiles) and
-# the logs (/data/logs). The manager resolves each of these through this
-# one setting. The entrypoint sets /data to 0700.
+# fingerprint survives a new container), the secret key file, the
+# collected static files (/data/staticfiles) and the logs (/data/logs).
+# FFmpeg is downloaded to /data/bin/ffmpeg only when the image's own copy
+# does not work; a copy already there is left alone. The manager resolves
+# each of these through this one setting. The entrypoint sets /data to 0700.
 ENV SETHLANS_MANAGER_DATA_DIR=/data
 
 # Caddy: path to the static Caddyfile (above). Its presence tells the

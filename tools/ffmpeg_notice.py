@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The notice that lies beside the FFmpeg program in our installers (issue #835).
+The notice that lies beside the FFmpeg program we pass on (issues #835, #852).
 
-The installers hand out FFmpeg under the GNU GPL version 3 or later, so they
-must say what it is and where its source is. :func:`notice_text` writes that
+The installers and the manager's Docker image hand out FFmpeg under the GNU
+GPL version 3 or later, so they must say what it is and where its source is. :func:`notice_text` writes that
 from the pin, its source reference (``FFMPEG_SOURCES``, beside the pins) and
 the program's own ``-version`` output, so it cannot go stale.
 """
@@ -30,6 +30,13 @@ NOTICE_NAME = "NOTICE.txt"
 # The licence below is only true for a program configured this way.
 NEEDED_FLAGS = {"--enable-gpl", "--enable-version3"}
 FORBIDDEN_FLAG = "--enable-nonfree"  # such a program may not be passed on
+
+# What our build changes in the program, by system.
+CHANGES = {
+    "windows": "unchanged except for signing",
+    "macos": "unchanged except for library paths in its header and signing",
+    "linux": "unchanged",
+}
 
 
 class NoticeError(Exception):
@@ -61,13 +68,13 @@ def notice_text(platform_id: str, version_output: str) -> str:
     url = FFMPEG_URLS[platform_id]
     source = source_of(url)
     version, copyright_line, configuration = _described(version_output)
-    changed = "library paths in its header and signing" if platform_id.startswith("macos") else "signing"
+    changes = CHANGES[platform_id.split("-")[0]]
     remark = f"{source.remark}\n" if source.remark else ""
     return f"""FFmpeg
 {copyright_line}
 
 Sethlans uses FFmpeg to make videos. It is a separate program, not a part of
-Sethlans, and is passed on here unchanged except for {changed}.
+Sethlans, and is passed on here {changes}.
 
 Licence: GNU General Public License, version 3 or later. The full text is in
 COPYING.GPLv3 beside this file. The libraries built into the program (see the

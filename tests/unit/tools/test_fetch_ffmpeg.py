@@ -52,6 +52,11 @@ def test_a_program_under_another_licence_stops_and_leaves_no_notice(target, monk
     assert not (target / "NOTICE.txt").exists()
 
 
+def test_the_notice_says_the_linux_program_is_unchanged():
+    """#852: nothing signs or changes it, neither in the installer nor in the Docker image."""
+    assert "is passed on here unchanged.\n" in notice_text("linux-arm64", VERSION_OUTPUT)
+
+
 @pytest.mark.parametrize("platform_id", sorted(FFMPEG_URLS))
 def test_the_notice_names_the_pin_and_its_source(platform_id):
     """#835 A-6: every pin has a source reference, and it is of the version in the pinned address."""
