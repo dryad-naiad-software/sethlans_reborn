@@ -49,8 +49,10 @@ the sound export reads them before the render and cannot see that value.
 8. **No flush of the streaming** (#844): it also throws away the parts of a sound
    that still wait to be loaded, and the sound is silent from there on. Movie
    Render Queue flushes in every picture unless Game Overrides say otherwise, a
-   graph only if its preset asks for it. It is off on the copy; where that
-   cannot be done the job goes on with a warning.
+   graph if its preset or the farm asks for it (``sethlans_prep_copies.WAITS``,
+   #816; run before these edits). It is off on the copy; where that cannot be
+   done the job goes on with a warning. The other waits stay: they load levels
+   and grass and prepare assets, and cancel no load of a sound.
 
 Everything else stays as the preset has it: engine and render warm-up
 counts, a graph's motion-blur emulation, spatial samples. Property names are
@@ -70,6 +72,7 @@ SOUND_START_CVAR = "MovieRenderPipeline.AudioLatencyCompensationFrames"
 FRAME_COUNT_EXPOSED = ("The preset's path tracer still exposes Frame Count as a pin on the sound job's copy, so the sound "
                        "could be too long. Stop exposing it in the preset to render sound.")
 FLUSH = "flush_streaming_managers"
+NOT_FOR_SOUND = "False (a sound job never waits for it)"
 FLUSHES = ("Sethlans could not switch off Flush Streaming Managers in its copy of the preset, so a sound may fall silent on "
            "a busy computer.")
 CVAR_PRESETS = "The preset uses console variable presets; a sound setting they change is not detected."
@@ -122,11 +125,14 @@ def _keep_the_whole_sound(dup, edits):
 
 
 def _no_flush_graph(dup, warnings, edits):
-    """No Game Overrides node of the copy flushes the streaming (#844); without one a graph does not."""
+    """No Game Overrides node of the copy flushes the streaming (#844), whoever asked for it."""
+    wired = False
     for node in edits.graph_nodes(dup, unreal.MovieGraphGlobalGameOverridesNode):
-        if not _take_back(node, FLUSH) and FLUSHES not in warnings:
-            warnings.append(FLUSHES)
+        wired = not _take_back(node, FLUSH) or wired
         edits.override(node, FLUSH, False)
+    if wired and FLUSHES not in warnings:
+        warnings.append(FLUSHES)
+    unreal.log(f"[SethlansPrep] {FLUSH}: {'a pin of the preset, which could not be taken off' if wired else NOT_FOR_SOUND}")
 
 
 def _no_flush_legacy(dup, warnings, edits):
@@ -136,6 +142,7 @@ def _no_flush_legacy(dup, warnings, edits):
     setting = dup.find_or_add_setting_by_class(unreal.MoviePipelineGameOverrideSetting)
     edits.prop(setting, FLUSH)  # a missing one fails here, by name
     setting.set_editor_property(FLUSH, False)
+    unreal.log(f"[SethlansPrep] {FLUSH}: {NOT_FOR_SOUND}")
 
 
 def _graph(dup, params, warnings, edits):

@@ -17,6 +17,9 @@ layer and saves it. The artist's preset is never changed.
 (materials and other assets, #808) or still loads (levels, textures, grass,
 #816), as a Movie Render Queue preset does. Every render of the farm goes
 through ``duplicate``, so the memory test measures with the same settings.
+It runs before ``edit``, which has the last word. A sound job's copy does not
+wait for streamed data: that wait drops parts of a sound that still load
+(#844), and the audio edits keep it off, also on a node added here.
 
 ``preset_kind`` tells a Movie Render Graph from a Movie Render Queue preset and
 refuses one the farm cannot change safely (#743).
@@ -39,6 +42,8 @@ import unreal
 # what is loaded (StreamingManagerTexture.cpp:794-805). A render can need more graphics memory than without it.
 WAITS = ("flush_level_streaming", "flush_asset_compiler", "flush_shader_compiler", "flush_streaming_managers",
          "flush_grass_streaming")
+# Never for a sound job: the manager of the sound parts "waits" by cancelling its loads (AudioStreamingCache.cpp:489).
+STREAMED = "flush_streaming_managers"
 
 
 class CopiesError(RuntimeError):
@@ -190,15 +195,17 @@ def _wait(nodes, name, whose):
     return f"True ({whose})"
 
 
-def wait_until_ready(dup):
+def wait_until_ready(dup, sound):
     """#808, #816: a graph renders what is ready, complete or not, unless ``WAITS`` are on. A preset that sets one, on or
-    off, keeps it; one without an enabled Global Game Overrides node gets one in the farm's copy."""
+    off, keeps it; one without an enabled Global Game Overrides node gets one in the farm's copy. ``sound``: ``STREAMED``
+    is left to the audio edits, which switch it off and log it (#844)."""
     nodes = [n for n in all_nodes(dup, unreal.MovieGraphGlobalGameOverridesNode) if not n.is_disabled()]
     whose = "set by the farm"
     if not nodes:
         nodes, whose = [_add_overrides_node(dup)], "node added by the farm"
     for name in WAITS:
-        unreal.log(f"[SethlansPrep] {name}: {_wait(nodes, name, whose)}")
+        if not (sound and name == STREAMED):
+            unreal.log(f"[SethlansPrep] {name}: {_wait(nodes, name, whose)}")
 
 
 def duplicate(eal, edit, kind, job, params, warnings):
@@ -209,9 +216,9 @@ def duplicate(eal, edit, kind, job, params, warnings):
     if dup is None:
         raise CopiesError("Could not duplicate the preset.")
     (override_graph if kind == "graph" else override_legacy)(dup, start, end, params)
-    facts = edit(dup, kind, params, warnings)  # format (or sound), output settings, size, draft; never the original
     if kind == "graph":
-        wait_until_ready(dup)
+        wait_until_ready(dup, params["mode"] == "prepare_audio")
+    facts = edit(dup, kind, params, warnings)  # format (or sound), output settings, size, draft; never the original
     layers = graph_layers(dup) if kind == "graph" else legacy_passes(dup)
     if layers != 1 and (kind == "graph" or layers > 1):
         raise CopiesError(f"Preset renders {layers} layers; phase 1 supports one.", project=True)

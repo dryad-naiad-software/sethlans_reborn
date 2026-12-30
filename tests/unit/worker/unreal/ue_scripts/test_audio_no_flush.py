@@ -77,3 +77,58 @@ class TestGraph:
         preset.branches['Globals'].append(node)
         result, _error, _world = run(tmp_path, monkeypatch, preset)
         assert result['ok'] is True and [WARNING in text for text in result['warnings']] == [True]
+
+
+Overrides = ue.MovieGraphGlobalGameOverridesNode
+OFF, ON = (True, False), (True, True)  # (its override flag, its value)
+OTHERS = ('flush_level_streaming', 'flush_asset_compiler', 'flush_shader_compiler', 'flush_grass_streaming')
+NOT_FOR_SOUND = 'False (a sound job never waits for it)'
+
+
+def _own(value):
+    return Overrides(override_flush_streaming_managers=True, flush_streaming_managers=value)
+
+
+def _copy(world, name):
+    return [(n.props['override_' + name], n.props[name])
+            for n in world['assets'][DUP].get_nodes_for_branch(Overrides, 'Globals', False)]
+
+
+def _said(world, name=FLUSH):
+    return [line.split(': ', 1)[1] for line in world['logs'] if line.startswith(f'[SethlansPrep] {name}: ')]
+
+
+class TestBesideTheWaitsOfAGraph:
+    """#844 with #816: the farm switches the waits of a graph copy on, for sound too, but never the one that drops parts of
+    a sound. The log names that setting once, with the value the copy has."""
+
+    @pytest.mark.parametrize('nodes', [(), (Overrides(),), (_own(True),), (_own(False),), (Overrides(), _own(True)),
+                                       (Overrides(disabled=True),)],
+                             ids=['no node', 'unset', 'on', 'off', 'two nodes', 'only a disabled one'])
+    def test_the_sound_copy_waits_for_all_but_streamed_data(self, tmp_path, monkeypatch, nodes):
+        preset = audio_graph()
+        preset.branches['Globals'].extend(nodes)
+        result, _error, world = run(tmp_path, monkeypatch, preset)
+        assert result['ok'] is True and result['warnings'] == []
+        assert set(_copy(world, FLUSH)) == {OFF} and _said(world) == [NOT_FOR_SOUND]
+        for name in OTHERS:
+            assert ON in _copy(world, name) and [text.split(' ')[0] for text in _said(world, name)] == ['True']
+
+    @pytest.mark.parametrize('nodes', [(), (Overrides(),)], ids=['no node', 'unset'])
+    def test_the_picture_copy_waits_for_streamed_data_too(self, tmp_path, monkeypatch, nodes):
+        result, _error, world = run_pictures(tmp_path, monkeypatch, ue.graph(overrides=nodes), piece_params())
+        assert result['ok'] is True and _copy(world, FLUSH) == [ON]
+        assert [text.split(' ')[0] for text in _said(world)] == ['True']
+
+    def test_a_pin_that_stays_is_named_in_the_log(self, tmp_path, monkeypatch):
+        node = Overrides()
+        node.pins = {'bFlushStreamingManagers': True}
+        monkeypatch.setattr(ue.MovieGraphNode, 'unpromote_property_from_pin', lambda self, name: None)
+        preset = audio_graph()
+        preset.branches['Globals'].append(node)
+        _result, _error, world = run(tmp_path, monkeypatch, preset)
+        assert _said(world) == ['a pin of the preset, which could not be taken off']
+
+    def test_a_movie_render_queue_preset_says_it_too(self, tmp_path, monkeypatch):
+        _result, _error, world = run(tmp_path, monkeypatch, legacy())
+        assert _said(world) == [NOT_FOR_SOUND]

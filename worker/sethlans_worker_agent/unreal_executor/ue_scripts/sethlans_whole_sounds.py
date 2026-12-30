@@ -10,8 +10,8 @@ are loaded. Data, not a worker module: it imports only ``unreal``, ``os``,
 ``shutil`` and ``time``.
 
 Unreal keeps a sound in parts and loads them while it plays. A sound that
-starts in the middle of its file begins 0.1 s late, as its part is not there
-yet. With ``Force Inline`` the sound is one piece, there from the start.
+starts in the middle of its file begins 0.1 to 0.2 s late, as its part is not
+there yet. With ``Force Inline`` the sound is one piece, there from the start.
 
 ``prepare(params, search, edits)`` sets it on every sound the search finds
 (``sethlans_sound_search.py``) and saves the sound, only ever in the job's own
