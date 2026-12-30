@@ -19,7 +19,11 @@ params file named by ``SETHLANS_UE_JOB_PARAMS`` (mode ``warmup``).
    256; the worker keeps the stride's visits within the time limit, #806),
    holding each ``step_seconds`` (time is set with ``set_global_position``,
    the 5.8 replacement of the deprecated ``set_current_time``, which is
-   never used: a missing name fails the warm-up, #283);
+   never used: a missing name fails the warm-up, #283). At the end of its
+   time every visited shot start, every given frame of a piece and the last
+   visited frame has Unreal compile all shaders of what is loaded then: the
+   editor compiles only those it draws, a render asks for all of them
+   (#820). Not covered: objects that exist only between those frames;
 4. asks Unreal to finish everything it still prepares (meshes, textures,
    shaders), which blocks until it is ready; then up to ``ROUNDS`` times draws
    for ``hold_seconds`` and asks again, until an answer comes at once (under
@@ -52,7 +56,7 @@ FINISH_VARIABLE = "Editor.AsyncAssetCompilation"  # registered together with the
 QUIET_S = 1.0  # a finish that took less found nothing new
 ROUNDS = 5     # of drawing and finishing, after the first finish
 state = {"i": 0, "last": 0.0, "done": False, "handle": None, "visits": [], "deformers": 0,
-         "asking": False, "finishes": [], "quiet": False, "blocked_s": 0.0,
+         "asking": False, "compile_all": None, "finishes": [], "quiet": False, "blocked_s": 0.0,
          "ticks": 0, "first_tick": 0.0, "limit": {}}
 keep = []
 
@@ -133,29 +137,44 @@ def ask_unreal_to_finish():
     command(FINISH_COMMAND)
 
 
+def blocking(name, call):
+    """Run a call that returns only when Unreal is ready; the seconds it took."""
+    warm_log(f"{name} began")
+    began = time.time()
+    state["asking"] = True  # Unreal can call ``tick`` from inside the call
+    try:
+        call()
+    finally:
+        state["asking"] = False
+    state["last"] = time.time()  # what is drawn next is timed from here
+    took = state["last"] - began
+    state["blocked_s"] += took
+    warm_log(f"{name} took {took:.1f} s")
+    return took
+
+
+def compile_all_shaders():
+    """Before the visited frame ``i - 1`` is left: a component exists only while its shot does, so not once for all."""
+    if state["i"] == 0:
+        return
+    frame = state["visits"][state["i"] - 1]
+    if P.get("only_frames") or state["i"] == len(state["visits"]) or frame in P.get("camera_cut_starts", []):
+        blocking(f"all shaders of frame {frame}", state["compile_all"])
+
+
 def finish_round():
     """One finish, timed; the last one ends the warm-up."""
     number = len(state["finishes"]) + 1
-    warm_log(f"finish {number} began")
-    began = time.time()
-    state["asking"] = True  # Unreal can call ``tick`` from inside the command
-    try:
-        ask_unreal_to_finish()
-    finally:
-        state["asking"] = False
-    state["last"] = time.time()  # drawing is timed from here
-    took = state["last"] - began
-    state["blocked_s"] += took
+    took = blocking(f"finish {number}", ask_unreal_to_finish)
     state["finishes"].append(round(took, 1))
-    warm_log(f"finish {number} took {took:.1f} s")
     state["quiet"] = number > 1 and took < QUIET_S
     if state["quiet"] or number > ROUNDS:
         report_frame_rate()
         finish(True)
 
 
-def visit(now):
-    state["last"] = now
+def visit():
+    state["last"] = time.time()  # read again: compiling the shaders of the frame before can take minutes
     frame = state["visits"][state["i"]]
     set_time(frame)
     warm_log(f"frame {frame}")
@@ -200,8 +219,10 @@ def tick(_delta):
         wait = P.get("hold_seconds", 60) if state["finishes"] else P.get("step_seconds", 4)
         if now - state["last"] < float(wait):
             return
+        if not state["finishes"]:
+            compile_all_shaders()
         if state["i"] < len(state["visits"]):
-            visit(now)
+            visit()
         else:
             finish_round()
     except Exception as exc:
@@ -214,6 +235,9 @@ def main():
         with open(os.environ["SETHLANS_UE_JOB_PARAMS"], encoding="utf-8") as handle:
             P = json.load(handle)
         check_finish_command()
+        # Its name says screenshot; it submits every missing shader of the loaded worlds and waits for them. It also
+        # waits for streamed textures, so it is not used to find out whether anything was left to finish.
+        state["compile_all"] = unreal.AutomationLibrary.finish_loading_before_screenshot
         limit_frame_rate()
         set_scalability(P.get("scalability", 4))
         state["deformers"] = load_deformers()

@@ -23,6 +23,7 @@ SCRIPT = job_dir.SCRIPTS_SOURCE / job_dir.WARMUP_SCRIPT
 PARAMS = {'map': '/Game/Map', 'sequence': '/Game/Seq', 'frames': [0], 'step_frames': 24, 'step_seconds': 1,
           'hold_seconds': 2, 'scalability': 4}
 FRAME_S = 0.05
+ALL_SHADERS = 'all shaders'
 FINISH = 'Editor.AsyncAssetCompilationFinishAll'
 
 
@@ -32,6 +33,8 @@ class Editor:
     def __init__(self, monkeypatch, tmp_path, **extra):
         self.now, self.did, self.logs, self.cvar, self.callback = 1000.0, [], [], '0', None
         self.finishing, self.during, self.asset_cvar = [], None, '1'  # what each finish takes; what happens in it
+        self.shown = []      # (frame, when, the calls for all shaders before it)
+        self.compiling = []  # what each call for all shaders takes
         self.result = tmp_path / 'result.json'
         params = tmp_path / 'params.json'
         params.write_text(json.dumps({**PARAMS, 'result_path': str(self.result), **extra}), encoding='utf-8')
@@ -47,6 +50,13 @@ class Editor:
             self.now += self.finishing.pop(0) if self.finishing else 0.0
             if self.during is not None:
                 self.during()
+
+    def compile_all(self):
+        """``AutomationLibrary.finish_loading_before_screenshot``: takes no argument and returns nothing."""
+        self.did.append(ALL_SHADERS)
+        self.now += self.compiling.pop(0) if self.compiling else 0.0
+        if self.during is not None:
+            self.during()
 
     def register(self, callback):
         self.callback = callback
@@ -65,11 +75,15 @@ class Editor:
             LevelEditorSubsystem='levels', load_asset=lambda path: sequence,
             get_editor_subsystem=lambda name: space(load_level=lambda path: self.did.append('load the map')),
             LevelSequenceEditorBlueprintLibrary=space(open_level_sequence=lambda asset: None,
-                                                      set_global_position=lambda params, unit: None),
+                                                      set_global_position=self.show),
+            AutomationLibrary=space(finish_loading_before_screenshot=self.compile_all),
             MovieSceneSequencePlaybackParams=space, FrameTime=lambda frame: frame, FrameNumber=lambda frame: frame,
             MovieScenePositionType=space(FRAME=0), UpdatePositionMethod=space(SCRUB=0),
             MovieSceneTimeUnit=space(DISPLAY_RATE=0), register_slate_post_tick_callback=self.register,
             unregister_slate_post_tick_callback=lambda handle: None)
+
+    def show(self, params, _unit):
+        self.shown.append((params.frame, self.now, self.did.count(ALL_SHADERS)))
 
     def start(self):
         exec(compile(SCRIPT.read_text(encoding='utf-8'), str(SCRIPT), 'exec'), {'__name__': 'warm'})  # noqa: S102
@@ -109,10 +123,11 @@ def test_without_a_limit_the_script_does_logs_and_reports_nothing_of_it(monkeypa
     editor = Editor(monkeypatch, tmp_path).start()
     result = editor.finish()
     assert [text for text in editor.did if 'sg.' not in text] == ['Scalability 4', 'load the map', 'Scalability 4',
-                                                                  FINISH, FINISH, 'quit']
+                                                                  ALL_SHADERS, FINISH, FINISH, 'quit']
     assert editor.logs == [f'[Warm] {text}' for text in (
         'scalability 4', '0 deformers loaded', 'level loaded', 'scalability 4', 'stepping frames 0 to 48 (2 visits)',
-        'frame 0', 'frame 24', 'stepped through', 'finish 1 began', 'finish 1 took 0.0 s', 'finish 2 began',
+        'frame 0', 'frame 24', 'stepped through', 'all shaders of frame 24 began',
+        'all shaders of frame 24 took 0.0 s', 'finish 1 began', 'finish 1 took 0.0 s', 'finish 2 began',
         'finish 2 took 0.0 s', 'done, quitting')]
     assert list(result) == ['ok', 'error', 'visits', 'deformers', 'script_s', 'python', 'finishes', 'quiet']
 

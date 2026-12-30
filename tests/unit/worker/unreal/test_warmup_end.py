@@ -78,18 +78,22 @@ def test_a_tick_that_comes_in_during_a_finish_does_nothing(monkeypatch, tmp_path
     editor = Editor(monkeypatch, tmp_path)
     editor.finishing, asked = [350.0, 0.0], []
 
+    editor.compiling = [60.0]
+
     def during():
         before = len(editor.did), len(editor.logs)
         editor.callback(FRAME_S)
         asked.append((len(editor.did), len(editor.logs)) == before)
     editor.during = during
     result = editor.start().finish()
-    assert asked == [True, True] and result['ok'] is True and editor.did.count('quit') == 1
+    assert asked == [True, True, True] and result['ok'] is True and editor.did.count('quit') == 1
 
 
 def test_the_time_of_a_finish_does_not_count_as_slow_drawing(monkeypatch, tmp_path):
     """#818: nothing is drawn while Unreal finishes."""
-    _editor, result, _times = run(monkeypatch, tmp_path, [350.0, 0.0], max_fps=30)
+    editor = Editor(monkeypatch, tmp_path, max_fps=30)
+    editor.finishing, editor.compiling = [350.0, 0.0], [60.0]
+    result = editor.start().finish()
     assert result['frames_per_second'] == pytest.approx(1 / FRAME_S, abs=0.5)
 
 
@@ -115,6 +119,8 @@ def test_a_finish_that_raises_fails_the_warm_up_once(monkeypatch, tmp_path):
 
     def broken():
         raise RuntimeError('no such call')
+    editor.compile_all = lambda: None
+    monkeypatch.setitem(sys.modules, 'unreal', editor.module())
     editor.during = broken
     result = editor.start().finish()
     editor.callback(FRAME_S)

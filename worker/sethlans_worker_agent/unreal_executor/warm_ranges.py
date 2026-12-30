@@ -24,10 +24,10 @@ Frames = Tuple[int, int]
 Range = Tuple[int, int, float]
 
 # At the default 4 s a visit and 60 s of drawing at the end, inside the default limit of 3600 s for the whole warm-up,
-# without the time Unreal needs to finish what it prepares (``warmup_end``):
+# without the time Unreal needs for all shaders at every shot start and to finish what it prepares (``warmup_end``):
 WHOLE_VISITS = 64          # plan, the whole sequence: about 5 minutes
 MAX_VISITS = 256           # plan, the job's own frames: about 18 minutes; sethlans_warm_up.py visits no more
-MAX_STEPS = 512            # steps: about 35 minutes, which leaves 25 for the start, for slower visits and for finishing
+MAX_STEPS = 512            # steps: about 35 minutes, which leaves 25 for the start and all that
 WHOLE: Frames = (-2 ** 31, 2 ** 31 - 1)  # every frame a sequence can have (Unreal's frame numbers are 32 bit)
 MERGE_SECONDS = 24 * 3600  # neighbours this close in age become one range, with the older time
 MAX_RANGES = 512           # per sequence; the oldest go first and warm up again

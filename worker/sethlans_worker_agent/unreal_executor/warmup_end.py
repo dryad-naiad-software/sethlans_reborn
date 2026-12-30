@@ -9,6 +9,9 @@ build (the render then built them again, although the warm-up counted), and too 
 its script asks Unreal to finish everything it prepares (``Editor.AsyncAssetCompilationFinishAll``), draws for
 ``warmup_hold_seconds`` and asks again, up to five times, until nothing new came up.
 
+Before a shot start is left, Unreal compiles all shaders of what is loaded (#820): the editor compiles only those it
+draws, so a render right after a warm-up still compiled about 1,200 of them.
+
 A warm-up whose every round found new work still counts, because each round finished all that was known then; without
 that, every job of the sequence would warm up again. The job's summary then has a warning with the times. A warm-up
 that is still waiting when ``warmup_timeout_seconds`` have passed is ended by the worker and does not count
