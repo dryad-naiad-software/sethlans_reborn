@@ -1074,7 +1074,7 @@
    },
    "flush_asset_compiler": {
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:172",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1082,7 +1082,7 @@
    },
    "flush_shader_compiler": {
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:181",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1219,7 +1219,7 @@
    },
    "override_flush_asset_compiler": {
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:88",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1227,7 +1227,7 @@
    },
    "override_flush_shader_compiler": {
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:91",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1305,7 +1305,7 @@
    },
    "override_soft_game_mode_override": {
     "source": "property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:70",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
      "scripts",
      "stubs"
@@ -1387,7 +1387,7 @@
    },
    "soft_game_mode_override": {
     "source": "property on MoviePipelineGameOverrideSetting Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/MoviePipelineGameOverrideSetting.h:82; property on MovieGraphGlobalGameOverridesNode Plugins/MovieScene/MovieRenderPipeline/Source/MovieRenderPipelineCore/Public/Graph/Nodes/MovieGraphGlobalGameOverrides.h:119",
-    "unreal": "",
+    "unreal": "UE 5.8.4-58902052+++UE5+Release-5.8: MovieGraphGlobalGameOverridesNode",
     "used_by": [
      "scripts",
      "stubs"
