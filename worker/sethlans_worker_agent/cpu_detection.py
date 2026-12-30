@@ -15,6 +15,8 @@ Processor") using platform-specific methods:
 import platform
 import subprocess
 
+from shared.outside_env import outside_env
+
 
 def _get_cpu_name_windows():
     """Windows: read CPU brand from the registry."""
@@ -38,7 +40,7 @@ def _get_cpu_name_macos():
     try:
         result = subprocess.run(
             ['sysctl', '-n', 'machdep.cpu.brand_string'],
-            capture_output=True, text=True, timeout=5
+            capture_output=True, text=True, timeout=5, env=outside_env()
         )
         if result.returncode == 0 and result.stdout.strip():
             return result.stdout.strip()

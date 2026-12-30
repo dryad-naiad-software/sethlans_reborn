@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Every place that starts an outside program gives it an environment without our bundle's libraries (#831)."""
+"""Every place that starts an outside program gives it an environment without our bundle's libraries (#831, #832)."""
 import ast
 import io
 import os
@@ -83,6 +83,8 @@ OWN = 'starts our own program, which sets its library path itself'
 WINDOWS = 'icacls: Windows only, where nothing is changed'
 SOURCE = 'runs from source only'
 BROWSER = 'webbrowser: the process cleaned itself at its start'
+WRAPPER = 'passes on the environment its caller gives; the callers are checked here'
+UNREAL = 'gets the environment built for Unreal (unreal_executor/launch_env.py)'
 WITHOUT_CLEAN_ENV = {
     'launcher/components.py': OWN,
     'manager/sethlans_manager/setup_mode/worker_cli.py': OWN,
@@ -98,14 +100,28 @@ WITHOUT_CLEAN_ENV = {
     'manager/setup.py': SOURCE,
     'launcher/browser_launch.py': BROWSER,
     'shared/tray/menu_section.py': BROWSER,
+    'worker/sethlans_worker_agent/child_guard.py': OWN,
+    'worker/sethlans_worker_agent/blender_process.py': WRAPPER,
+    'worker/sethlans_worker_agent/utils/helper_process.py': WRAPPER,
+    'worker/sethlans_worker_agent/unreal_executor/process_start.py': WRAPPER,
+    'worker/sethlans_worker_agent/cards/vulkan_map.py': UNREAL,
+    'worker/sethlans_worker_agent/unreal_executor/kernel_log.py': UNREAL,
+    'worker/sethlans_worker_agent/unreal_executor/known_folder_probe.py': UNREAL,
+    'worker/sethlans_worker_agent/unreal_executor/process_runner.py': UNREAL,
+    'worker/sethlans_worker_agent/unreal_executor/user_state.py': UNREAL,
 }
 STARTS = {
     'subprocess': ('run', 'Popen', 'call', 'check_call', 'check_output', 'getoutput', 'getstatusoutput'),
     'os': ('system', 'popen', 'posix_spawn', 'posix_spawnp', 'execv', 'execve', 'execvp', 'execvpe', 'spawnv', 'spawnve'),
     'asyncio': ('create_subprocess_exec', 'create_subprocess_shell'),
+    'helper_process': ('run',),  # the worker's own wrappers
+    'blender_process': ('run', 'popen'),
+    'process_start': ('popen',),
     'webbrowser': ('open', 'open_new', 'open_new_tab', 'get'),
 }
-MAY_START = re.compile(r'subprocess|webbrowser|os\.(?:system|popen|posix_spawn|exec|spawn)')  # else not parsed: fast
+MAY_START = re.compile(  # else not parsed: fast
+    r'subprocess|(?:helper|blender)_process|process_start|webbrowser|os\.(?:system|popen|posix_spawn|exec|spawn)')
+CLEAN = re.compile(r'\b(?:outside_env|clean_env_for_blender)\(')
 
 
 def _annotations(tree):
@@ -129,13 +145,13 @@ def _starts_programs(tree) -> bool:
 
 
 def test_no_new_start_place_forgets_the_clean_environment():
-    """#831: a file of the manager, the launcher or shared that starts a program uses ``shared.outside_env``,
-    or is listed above with the reason why it need not."""
+    """#831, #832: a file of the manager, the launcher, the worker or shared that starts a program uses
+    ``shared.outside_env`` (or the worker's ``clean_env_for_blender``), or is listed above with the reason why it need not."""
     found = set()
     for pattern in ('launcher/**/*.py', 'shared/**/*.py', 'manager/*.py', 'manager/sethlans_manager/**/*.py',
-                    'manager/workers/**/*.py'):
+                    'manager/workers/**/*.py', 'worker/**/*.py'):
         for path in REPO.glob(pattern):
             text = path.read_text(encoding='utf-8')
-            if MAY_START.search(text) and 'outside_env(' not in text and _starts_programs(ast.parse(text)):
+            if MAY_START.search(text) and not CLEAN.search(text) and _starts_programs(ast.parse(text)):
                 found.add(path.relative_to(REPO).as_posix())
     assert found == set(WITHOUT_CLEAN_ENV)

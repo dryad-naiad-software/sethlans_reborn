@@ -18,6 +18,8 @@ from typing import List, Optional
 
 import psutil
 
+from shared.outside_env import outside_env
+
 logger = logging.getLogger(__name__)
 
 # Rolling 3-sample CPU average for idle detection (30s at 10s intervals).
@@ -56,7 +58,7 @@ def _check_nvidia_gpu_contention(threshold_pct: int) -> Optional[bool]:
                 "--query-gpu=utilization.gpu",
                 "--format=csv,noheader,nounits",
             ],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True, timeout=5, env=outside_env(),
         )
         if result.returncode != 0:
             return None
@@ -80,7 +82,7 @@ def _check_amd_gpu_contention(threshold_pct: int) -> Optional[bool]:
     try:
         result = subprocess.run(
             ["rocm-smi", "--showuse"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True, timeout=5, env=outside_env(),
         )
         if result.returncode != 0:
             return None
@@ -139,7 +141,7 @@ def nvidia_compute_pids() -> Optional[List[int]]:
                 "--query-compute-apps=pid",
                 "--format=csv,noheader,nounits",
             ],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True, text=True, timeout=5, env=outside_env(),
         )
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         return None
