@@ -54,7 +54,8 @@ def start(tmp_path, monkeypatch):
         flow.choice, flow.values = SimpleNamespace(key='pci:0000:01:00.0'), values
         flow._adapter_ctx = lambda: None
         flow.builders = SimpleNamespace(build_warmup=lambda *a, **k: None, build_render=lambda *a, **k: None)
-        flow.job = SimpleNamespace(log=lambda *a: None, script=lambda name: None, warmup_params=None, warmup_result=None)
+        flow.job = SimpleNamespace(log=lambda *a: None, script=lambda name: None, warmup_params=None,
+                                   warmup_result=tmp_path / 'warmup_result.json')
         flow.config = SimpleNamespace(step_frames=1, step_seconds=1, hold_seconds=1, profile=None, log_max_bytes=1 << 20)
         flow.runner = Runner(tmp_path, lines, outcome(**result))
         if phase == 'warmup':

@@ -136,7 +136,13 @@ key_file =
 # on that machine; use a dedicated render account. On Linux HOME and the
 # XDG folders point into that profile instead.
 # keep_job_logs = 10
-# warmup_hold_seconds = 240
+# At the end of a warm-up Unreal is asked to finish everything it still
+# prepares, draws the last frame for this long, and is asked again (up to
+# five times, until nothing new came up).
+# warmup_hold_seconds = 60
+# The longest a whole warm-up may take; a big scene on a slow computer can
+# need more.
+# warmup_timeout_seconds = 3600
 # render_timeout_seconds = 14400
 # RAM gate (MB), applied only while another job runs on this worker: an
 # Unreal job starts when its peak private working set fits in the free

@@ -20,9 +20,15 @@ params file named by ``SETHLANS_UE_JOB_PARAMS`` (mode ``warmup``).
    holding each ``step_seconds`` (time is set with ``set_global_position``,
    the 5.8 replacement of the deprecated ``set_current_time``, which is
    never used: a missing name fails the warm-up, #283);
-4. holds ``hold_seconds``, logs ``[Warm] done, quitting`` (the success
-   marker), writes ``result_path`` and quits the editor (``quit_editor`` in a
-   ``finally``).
+4. asks Unreal to finish everything it still prepares (meshes, textures,
+   shaders), which blocks until it is ready; then up to ``ROUNDS`` times draws
+   for ``hold_seconds`` and asks again, until an answer comes at once (under
+   ``QUIET_S``). Drawing comes in between, because the graphics driver
+   prepares what it needs only for what is drawn, and because drawing can
+   bring new work (#814, #818). There is no time limit in here: the worker's
+   own limit for the warm-up ends one that never gets ready;
+5. logs ``[Warm] done, quitting`` (the success marker), writes
+   ``result_path`` and quits the editor (``quit_editor`` in a ``finally``).
 
 With ``max_fps`` in the params (#786, Linux: ``warmup_frame_limit``) it first
 limits the editor's frame rate, and logs and reports the limit Unreal itself
@@ -41,7 +47,12 @@ T0 = time.time()
 SG_GROUPS = ("ViewDistanceQuality", "AntiAliasingQuality", "ShadowQuality", "GlobalIlluminationQuality",
              "ReflectionQuality", "PostProcessQuality", "TextureQuality", "EffectsQuality", "FoliageQuality",
              "ShadingQuality", "LandscapeQuality")
-state = {"i": 0, "last": 0.0, "hold_from": None, "done": False, "handle": None, "visits": [], "deformers": 0,
+FINISH_COMMAND = "Editor.AsyncAssetCompilationFinishAll"
+FINISH_VARIABLE = "Editor.AsyncAssetCompilation"  # registered together with the command (UE 5.8.4)
+QUIET_S = 1.0  # a finish that took less found nothing new
+ROUNDS = 5     # of drawing and finishing, after the first finish
+state = {"i": 0, "last": 0.0, "done": False, "handle": None, "visits": [], "deformers": 0,
+         "asking": False, "finishes": [], "quiet": False, "blocked_s": 0.0,
          "ticks": 0, "first_tick": 0.0, "limit": {}}
 keep = []
 
@@ -75,7 +86,7 @@ def limit_frame_rate():
 
 def report_frame_rate():
     if "max_fps" in P:
-        seconds = time.time() - state["first_tick"]
+        seconds = time.time() - state["first_tick"] - state["blocked_s"]  # nothing is drawn while Unreal finishes
         rate = round(state["ticks"] / seconds, 1) if seconds > 0 else 0.0
         state["limit"] = {"max_fps": max_fps(), "frames_per_second": rate}
         warm_log(f"frame limit at the end: t.MaxFPS {state['limit']['max_fps']}, {rate} frames per second")
@@ -111,12 +122,54 @@ def set_time(frame):
     unreal.LevelSequenceEditorBlueprintLibrary.set_global_position(params, unreal.MovieSceneTimeUnit.DISPLAY_RATE)
 
 
+def check_finish_command():
+    """An unknown console command does nothing and says nothing, which would read as "everything is ready"."""
+    if not unreal.SystemLibrary.get_console_variable_string_value(FINISH_VARIABLE):  # "0" is a value
+        raise RuntimeError(f"This Unreal has no console variable {FINISH_VARIABLE}, so {FINISH_COMMAND} cannot be used.")
+
+
+def ask_unreal_to_finish():
+    """Everything Unreal is asked for in one finish; returns when it is ready."""
+    command(FINISH_COMMAND)
+
+
+def finish_round():
+    """One finish, timed; the last one ends the warm-up."""
+    number = len(state["finishes"]) + 1
+    warm_log(f"finish {number} began")
+    began = time.time()
+    state["asking"] = True  # Unreal can call ``tick`` from inside the command
+    try:
+        ask_unreal_to_finish()
+    finally:
+        state["asking"] = False
+    state["last"] = time.time()  # drawing is timed from here
+    took = state["last"] - began
+    state["blocked_s"] += took
+    state["finishes"].append(round(took, 1))
+    warm_log(f"finish {number} took {took:.1f} s")
+    state["quiet"] = number > 1 and took < QUIET_S
+    if state["quiet"] or number > ROUNDS:
+        report_frame_rate()
+        finish(True)
+
+
+def visit(now):
+    state["last"] = now
+    frame = state["visits"][state["i"]]
+    set_time(frame)
+    warm_log(f"frame {frame}")
+    state["i"] += 1
+    if state["i"] >= len(state["visits"]):
+        warm_log("stepped through")
+
+
 def write_result(ok, error=""):
     try:
         with open(P["result_path"], "w", encoding="utf-8") as handle:
             json.dump({"ok": ok, "error": error[:2048], "visits": len(state["visits"]), "deformers": state["deformers"],
-                       "script_s": round(time.time() - T0, 1), "python": sys.version.split()[0], **state["limit"]},
-                      handle)
+                       "script_s": round(time.time() - T0, 1), "python": sys.version.split()[0],
+                       "finishes": state["finishes"], "quiet": state["quiet"], **state["limit"]}, handle)
     except Exception as exc:
         unreal.log_warning(f"[Warm] result write failed: {exc}")
 
@@ -138,26 +191,19 @@ def finish(ok, error=""):
 
 
 def tick(_delta):
-    if state["done"]:
+    if state["done"] or state["asking"]:
         return
     try:
         now = time.time()
         state["first_tick"] = state["first_tick"] or now
         state["ticks"] += 1
-        if state["hold_from"] is None:
-            if now - state["last"] < float(P.get("step_seconds", 4)):
-                return
-            state["last"] = now
-            frame = state["visits"][state["i"]]
-            set_time(frame)
-            warm_log(f"frame {frame}")
-            state["i"] += 1
-            if state["i"] >= len(state["visits"]):
-                state["hold_from"] = now
-                warm_log("stepped through, holding")
-        elif now - state["hold_from"] > float(P.get("hold_seconds", 240)):
-            report_frame_rate()
-            finish(True)
+        wait = P.get("hold_seconds", 60) if state["finishes"] else P.get("step_seconds", 4)
+        if now - state["last"] < float(wait):
+            return
+        if state["i"] < len(state["visits"]):
+            visit(now)
+        else:
+            finish_round()
     except Exception as exc:
         finish(False, str(exc))
 
@@ -167,6 +213,7 @@ def main():
     try:
         with open(os.environ["SETHLANS_UE_JOB_PARAMS"], encoding="utf-8") as handle:
             P = json.load(handle)
+        check_finish_command()
         limit_frame_rate()
         set_scalability(P.get("scalability", 4))
         state["deformers"] = load_deformers()

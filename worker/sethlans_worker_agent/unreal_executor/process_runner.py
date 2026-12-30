@@ -234,7 +234,7 @@ class ProcessRunner:
             phase=self.spec.phase, success_marker_seen=state.marker_at is not None,
             quit_forced=reason == 'exited_after_grace', fatal_rule=state.fatal_rule, detail=state.detail,
             job_object='ok' if self.job is not None else 'none', vram=self.vram, card_report=state.card_report,
-            started=state.started, pids=frozenset(state.pids | {self.proc.pid}),
+            started=state.started, last_step=state.last_step, pids=frozenset(state.pids | {self.proc.pid}),
             adapter_chosen=state.adapter.chosen, adapter_found=state.adapter.found, adapter_problem=state.adapter.problem)
 
     # -- exit confirmation ---------------------------------------------

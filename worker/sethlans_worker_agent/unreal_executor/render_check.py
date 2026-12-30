@@ -35,8 +35,15 @@ RETRY_QUIT = ("Unreal did not exit within {grace} s after the render finished, t
               "cannot be ruled out (see render.2.log).")
 CARD_STOPPED = "Unreal {phase} {ended}. The graphics card stopped answering (driver report: {fault})."
 ENDED = {'hang': 'hung', 'timeout': 'timed out'}  # any other end: 'ended early'
+WARMUP = 'warm-up'
 LOADS_IN_FLIGHT = 'loads_in_flight_assert'
 ACCEPTED_WARNING = "Unreal exited {code} on its NumberOfLoadsInFlight assertion after every frame was written; frames kept."
+
+
+def _warmup_limit(outcome) -> str:
+    """#818: the limit is all that ends a wait for Unreal's own preparation, so say what it waited for."""
+    step = f" The last step in its log: {outcome.last_step.rstrip(' .')}." if outcome.last_step else ''
+    return f"{step} The worker setting warmup_timeout_seconds sets this limit."
 
 
 def _failure_text(phase: str, outcome) -> str:
@@ -45,7 +52,8 @@ def _failure_text(phase: str, outcome) -> str:
             return outcome.detail or f"Unreal {phase} log flood."
         return f"Unreal {phase} hit a fatal log line ({outcome.fatal_rule}): {outcome.detail[:300]}"
     if outcome.reason == 'timeout':
-        return f"Unreal {phase} timed out after {int(outcome.wall_s)} s."
+        text = f"Unreal {phase} timed out after {int(outcome.wall_s)} s."
+        return text + _warmup_limit(outcome) if phase == WARMUP else text
     if outcome.reason == 'hang':
         return f"Unreal {phase} hung ({outcome.detail})."
     return f"Unreal {phase} failed (exit code {outcome.exit_code}, {outcome.reason})."
@@ -75,11 +83,11 @@ def check_prep(outcome) -> None:
 
 def check_warmup(outcome) -> None:
     if outcome.card_report:
-        raise _failure('warm-up', outcome)
+        raise _failure(WARMUP, outcome)
     if outcome.reason == 'exited' and outcome.exit_code == 0 and not outcome.success_marker_seen:
         raise JobFailure("Unreal warm-up exited without its '[Warm] done, quitting' line.")
     if not phase_ok(outcome):
-        raise _failure('warm-up', outcome)
+        raise _failure(WARMUP, outcome)
 
 
 @dataclass

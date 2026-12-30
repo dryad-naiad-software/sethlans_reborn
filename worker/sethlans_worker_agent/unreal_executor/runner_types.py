@@ -53,6 +53,8 @@ MB = 1024 * 1024
 # Success markers (FR-UE-9, FR-UE-11, S3).
 WARMUP_SUCCESS = re.compile(r'\[Warm\] done, quitting')
 RENDER_SUCCESS = re.compile(CLEAN_EXIT)
+# What a warm-up was doing: its script's own lines, and Unreal's while it finishes meshes or textures (#818).
+WARMUP_STEP = re.compile(r'\[Warm\] .+|Waiting for .+ to be ready \d+/\d+.*')
 
 UNCONFINED_MESSAGE = "Could not place Unreal in a Windows Job Object; refusing to run unconfined."
 # FR-UE-11 survivors: execute() retains the reservation, disables Unreal and fails the job with these.
@@ -271,6 +273,7 @@ class RunOutcome:
     adapter_problem: str = ''              # what the log chose instead of the expected card ('' when it matched)
     ram: Optional[object] = None           # runner_ram.PhaseRam, set after the exit is confirmed (FR-PC-RAM-2)
     card_report: str = ''                  # the driver's fault when the card stopped answering, e.g. 'Xid 109' (#756, #783)
+    last_step: str = ''                    # the log's last WARMUP_STEP, for the message of a time-out
     started: float = 0.0                   # by the runner's clock (time.monotonic)
     pids: FrozenSet[int] = frozenset()     # every process the launch was seen with
     shader_workers: bool = False           # a ShaderCompileWorker was a member: the launch compiled shaders

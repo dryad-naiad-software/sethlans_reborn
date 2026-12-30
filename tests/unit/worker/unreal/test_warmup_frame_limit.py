@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The warm-up's frame rate limit (#786): on Linux the warm-up script limits Unreal to 30 frames per second before the
-map is loaded, and the job's summary says what Unreal itself had at the end. On Windows the parameters, what the
-script logs and does, its result and the summary stay as they were, key for key.
+map is loaded, and the job's summary says what Unreal itself had at the end. On Windows nothing of it is in the
+parameters, in what the script logs and does, in its result or in the summary.
 
 The script is run whole against a small ``unreal`` of the verified names it uses, with a clock of its own.
 """
@@ -23,6 +23,7 @@ SCRIPT = job_dir.SCRIPTS_SOURCE / job_dir.WARMUP_SCRIPT
 PARAMS = {'map': '/Game/Map', 'sequence': '/Game/Seq', 'frames': [0], 'step_frames': 24, 'step_seconds': 1,
           'hold_seconds': 2, 'scalability': 4}
 FRAME_S = 0.05
+FINISH = 'Editor.AsyncAssetCompilationFinishAll'
 
 
 class Editor:
@@ -30,6 +31,7 @@ class Editor:
 
     def __init__(self, monkeypatch, tmp_path, **extra):
         self.now, self.did, self.logs, self.cvar, self.callback = 1000.0, [], [], '0', None
+        self.finishing, self.during, self.asset_cvar = [], None, '1'  # what each finish takes; what happens in it
         self.result = tmp_path / 'result.json'
         params = tmp_path / 'params.json'
         params.write_text(json.dumps({**PARAMS, 'result_path': str(self.result), **extra}), encoding='utf-8')
@@ -41,6 +43,10 @@ class Editor:
         self.did.append(text)
         if text.startswith('t.MaxFPS '):
             self.cvar = text.split()[1]
+        if text == FINISH:
+            self.now += self.finishing.pop(0) if self.finishing else 0.0
+            if self.during is not None:
+                self.during()
 
     def register(self, callback):
         self.callback = callback
@@ -53,7 +59,8 @@ class Editor:
         return space(
             log=self.logs.append, log_error=self.logs.append, log_warning=self.logs.append,
             SystemLibrary=space(execute_console_command=self.console, quit_editor=lambda: self.did.append('quit'),
-                                get_console_variable_string_value=lambda name: {'t.MaxFPS': self.cvar}[name]),
+                                get_console_variable_string_value=lambda name: {
+                                    't.MaxFPS': self.cvar, 'Editor.AsyncAssetCompilation': self.asset_cvar}[name]),
             AssetRegistryHelpers=space(get_asset_registry=lambda: registry), TopLevelAssetPath=lambda *names: names,
             LevelEditorSubsystem='levels', load_asset=lambda path: sequence,
             get_editor_subsystem=lambda name: space(load_level=lambda path: self.did.append('load the map')),
@@ -69,7 +76,7 @@ class Editor:
         return self
 
     def finish(self):
-        for _ in range(200):
+        for _ in range(400):
             if 'quit' in self.did:
                 return json.loads(self.result.read_text(encoding='utf-8'))
             self.now += FRAME_S
@@ -97,16 +104,17 @@ def test_a_limit_something_else_removed_is_seen_at_the_end(monkeypatch, tmp_path
     assert editor.finish()['max_fps'] == '0'
 
 
-def test_without_a_limit_the_script_does_logs_and_reports_what_it_always_did(monkeypatch, tmp_path):
-    """#786: Windows. No console command, log line or result key is new."""
+def test_without_a_limit_the_script_does_logs_and_reports_nothing_of_it(monkeypatch, tmp_path):
+    """#786: Windows. No console command, log line or result key is about a limit."""
     editor = Editor(monkeypatch, tmp_path).start()
     result = editor.finish()
     assert [text for text in editor.did if 'sg.' not in text] == ['Scalability 4', 'load the map', 'Scalability 4',
-                                                                  'quit']
+                                                                  FINISH, FINISH, 'quit']
     assert editor.logs == [f'[Warm] {text}' for text in (
         'scalability 4', '0 deformers loaded', 'level loaded', 'scalability 4', 'stepping frames 0 to 48 (2 visits)',
-        'frame 0', 'frame 24', 'stepped through, holding', 'done, quitting')]
-    assert list(result) == ['ok', 'error', 'visits', 'deformers', 'script_s', 'python']
+        'frame 0', 'frame 24', 'stepped through', 'finish 1 began', 'finish 1 took 0.0 s', 'finish 2 began',
+        'finish 2 took 0.0 s', 'done, quitting')]
+    assert list(result) == ['ok', 'error', 'visits', 'deformers', 'script_s', 'python', 'finishes', 'quiet']
 
 
 @pytest.mark.parametrize('platform, expected', [(LINUX, 30), (WINDOWS, None)])
