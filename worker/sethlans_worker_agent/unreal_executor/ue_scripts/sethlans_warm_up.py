@@ -19,10 +19,29 @@ params file named by ``SETHLANS_UE_JOB_PARAMS`` (mode ``warmup``).
    256; the worker keeps the stride's visits within the time limit, #806),
    holding each ``step_seconds`` (time is set with ``set_global_position``,
    the 5.8 replacement of the deprecated ``set_current_time``, which is
-   never used: a missing name fails the warm-up, #283);
-4. holds ``hold_seconds``, logs ``[Warm] done, quitting`` (the success
-   marker), writes ``result_path`` and quits the editor (``quit_editor`` in a
-   ``finally``).
+   never used: a missing name fails the warm-up, #283). At the end of its
+   time every visited shot start, every frame of the job itself and the last
+   visited frame has Unreal compile all shaders of what is loaded then: the
+   editor compiles only those it draws, a render asks for all of them
+   (#820). Not covered: objects that exist only between those frames. When
+   the calls and the visits still to come would take more than
+   ``CALLS_UNTIL`` of the worker's limit (``time_limit_s``), the calls are
+   left out and counted; every frame is still visited;
+4. asks Unreal to finish everything it still prepares (meshes, textures,
+   shaders), which blocks until it is ready; then up to ``ROUNDS`` times draws
+   for ``hold_seconds`` and asks again, until an answer comes at once (under
+   ``QUIET_S``). Drawing comes in between, because the graphics driver
+   prepares what it needs only for what is drawn, and because drawing can
+   bring new work (#814, #818). There is no time limit in here: the worker's
+   own limit for the warm-up ends one that never gets ready;
+5. logs ``[Warm] done, quitting`` (the success marker), writes
+   ``result_path``, lets go of Unreal's objects and quits the editor
+   (``quit_editor`` in a ``finally``).
+
+Never keep one of Unreal's functions in a variable (``x = unreal.Class.function``):
+call it where it is named. In UE 5.8.4 such a function object has no room for
+the weak reference list its type claims to have, so Python can crash when it
+collects one that is still held at the editor's end (#820).
 
 With ``max_fps`` in the params (#786, Linux: ``warmup_frame_limit``) it first
 limits the editor's frame rate, and logs and reports the limit Unreal itself
@@ -41,7 +60,13 @@ T0 = time.time()
 SG_GROUPS = ("ViewDistanceQuality", "AntiAliasingQuality", "ShadowQuality", "GlobalIlluminationQuality",
              "ReflectionQuality", "PostProcessQuality", "TextureQuality", "EffectsQuality", "FoliageQuality",
              "ShadingQuality", "LandscapeQuality")
-state = {"i": 0, "last": 0.0, "hold_from": None, "done": False, "handle": None, "visits": [], "deformers": 0,
+FINISH_COMMAND = "Editor.AsyncAssetCompilationFinishAll"
+FINISH_VARIABLE = "Editor.AsyncAssetCompilation"  # registered together with the command (UE 5.8.4)
+QUIET_S = 1.0  # a finish that took less found nothing new
+CALLS_UNTIL = 0.75  # of the time limit; the rest is for the editor's start before this script and for the finishes
+ROUNDS = 5     # of drawing and finishing, after the first finish
+state = {"i": 0, "last": 0.0, "done": False, "handle": None, "visits": [], "deformers": 0,
+         "asking": False, "left_out": 0, "finishes": [], "quiet": False, "blocked_s": 0.0,
          "ticks": 0, "first_tick": 0.0, "limit": {}}
 keep = []
 
@@ -75,7 +100,7 @@ def limit_frame_rate():
 
 def report_frame_rate():
     if "max_fps" in P:
-        seconds = time.time() - state["first_tick"]
+        seconds = time.time() - state["first_tick"] - state["blocked_s"]  # nothing is drawn while Unreal finishes
         rate = round(state["ticks"] / seconds, 1) if seconds > 0 else 0.0
         state["limit"] = {"max_fps": max_fps(), "frames_per_second": rate}
         warm_log(f"frame limit at the end: t.MaxFPS {state['limit']['max_fps']}, {rate} frames per second")
@@ -111,12 +136,88 @@ def set_time(frame):
     unreal.LevelSequenceEditorBlueprintLibrary.set_global_position(params, unreal.MovieSceneTimeUnit.DISPLAY_RATE)
 
 
+def check_finish_command():
+    """An unknown console command does nothing and says nothing, which would read as "everything is ready"."""
+    if not unreal.SystemLibrary.get_console_variable_string_value(FINISH_VARIABLE):  # "0" is a value
+        raise RuntimeError(f"This Unreal has no console variable {FINISH_VARIABLE}, so {FINISH_COMMAND} cannot be used.")
+
+
+def check_shader_function():
+    """A missing name fails before the map is loaded. The function is looked up again for every call, never kept."""
+    if not callable(unreal.AutomationLibrary.finish_loading_before_screenshot):
+        raise RuntimeError("unreal.AutomationLibrary.finish_loading_before_screenshot is not a function.")
+
+
+def finish_all_shaders():
+    """Its name says screenshot; it submits every missing shader of the loaded worlds and waits for them. It also
+    waits for streamed textures, so it is not used to find out whether anything was left to finish."""
+    unreal.AutomationLibrary.finish_loading_before_screenshot()
+
+
+def ask_unreal_to_finish():
+    """Everything Unreal is asked for in one finish; returns when it is ready."""
+    command(FINISH_COMMAND)
+
+
+def blocking(name, call):
+    """Run a call that returns only when Unreal is ready; the seconds it took."""
+    warm_log(f"{name} began")
+    began = time.time()
+    state["asking"] = True  # Unreal can call ``tick`` from inside the call
+    try:
+        call()
+    finally:
+        state["asking"] = False
+    state["last"] = time.time()  # what is drawn next is timed from here
+    took = state["last"] - began
+    state["blocked_s"] += took
+    warm_log(f"{name} took {took:.1f} s")
+    return took
+
+
+def compile_all_shaders():
+    """Before the visited frame ``i - 1`` is left: a component exists only while its shot does, so not once for all."""
+    if state["i"] == 0:
+        return
+    frame = state["visits"][state["i"] - 1]
+    if state["i"] == len(state["visits"]) or frame in (*P.get("camera_cut_starts", []), *P.get("frames", [])):
+        still = (len(state["visits"]) - state["i"]) * float(P.get("step_seconds", 4))
+        if time.time() - T0 + still > CALLS_UNTIL * float(P["time_limit_s"]):
+            state["left_out"] += 1
+            if state["left_out"] == 1:
+                warm_log(f"no time left to compile all shaders from frame {frame} on")
+            return
+        blocking(f"all shaders of frame {frame}", finish_all_shaders)
+
+
+def finish_round():
+    """One finish, timed; the last one ends the warm-up."""
+    number = len(state["finishes"]) + 1
+    took = blocking(f"finish {number}", ask_unreal_to_finish)
+    state["finishes"].append(round(took, 1))
+    state["quiet"] = number > 1 and took < QUIET_S
+    if state["quiet"] or number > ROUNDS:
+        report_frame_rate()
+        finish(True)
+
+
+def visit():
+    state["last"] = time.time()  # read again: compiling the shaders of the frame before can take minutes
+    frame = state["visits"][state["i"]]
+    set_time(frame)
+    warm_log(f"frame {frame}")
+    state["i"] += 1
+    if state["i"] >= len(state["visits"]):
+        warm_log("stepped through")
+
+
 def write_result(ok, error=""):
     try:
         with open(P["result_path"], "w", encoding="utf-8") as handle:
             json.dump({"ok": ok, "error": error[:2048], "visits": len(state["visits"]), "deformers": state["deformers"],
-                       "script_s": round(time.time() - T0, 1), "python": sys.version.split()[0], **state["limit"]},
-                      handle)
+                       "script_s": round(time.time() - T0, 1), "python": sys.version.split()[0],
+                       "finishes": state["finishes"], "quiet": state["quiet"],
+                       "shaders_left_out": state["left_out"], **state["limit"]}, handle)
     except Exception as exc:
         unreal.log_warning(f"[Warm] result write failed: {exc}")
 
@@ -134,30 +235,27 @@ def finish(ok, error=""):
             unreal.log_error(f"[Warm] failed: {error}")
         write_result(ok, error)
     finally:
+        state["handle"] = None  # nothing of Unreal's is held when it ends Python
+        keep.clear()
         unreal.SystemLibrary.quit_editor()
 
 
 def tick(_delta):
-    if state["done"]:
+    if state["done"] or state["asking"]:
         return
     try:
         now = time.time()
         state["first_tick"] = state["first_tick"] or now
         state["ticks"] += 1
-        if state["hold_from"] is None:
-            if now - state["last"] < float(P.get("step_seconds", 4)):
-                return
-            state["last"] = now
-            frame = state["visits"][state["i"]]
-            set_time(frame)
-            warm_log(f"frame {frame}")
-            state["i"] += 1
-            if state["i"] >= len(state["visits"]):
-                state["hold_from"] = now
-                warm_log("stepped through, holding")
-        elif now - state["hold_from"] > float(P.get("hold_seconds", 240)):
-            report_frame_rate()
-            finish(True)
+        wait = P.get("hold_seconds", 60) if state["finishes"] else P.get("step_seconds", 4)
+        if now - state["last"] < float(wait):
+            return
+        if not state["finishes"]:
+            compile_all_shaders()
+        if state["i"] < len(state["visits"]):
+            visit()
+        else:
+            finish_round()
     except Exception as exc:
         finish(False, str(exc))
 
@@ -167,6 +265,8 @@ def main():
     try:
         with open(os.environ["SETHLANS_UE_JOB_PARAMS"], encoding="utf-8") as handle:
             P = json.load(handle)
+        check_finish_command()
+        check_shader_function()
         limit_frame_rate()
         set_scalability(P.get("scalability", 4))
         state["deformers"] = load_deformers()

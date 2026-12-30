@@ -69,7 +69,7 @@ def ue_flow(tmp_path, kind='render'):
     prep = dict(PREP, pilot_frames=[0, 99], queue_jobs=2) if kind == 'pilot' else PREP
     runner = Runner(job, prep)
     builders = SimpleNamespace(build_prep=lambda *a: ('prep', a), build_warmup=lambda *a: ('warmup', a))
-    config = job_flow.FlowConfig(step_frames=24, step_seconds=1, hold_seconds=1, quit_grace_s=5.0,
+    config = job_flow.FlowConfig(step_frames=24, step_seconds=1, hold_seconds=1, warmup_limit_s=3600, quit_grace_s=5.0,
                                  log_max_bytes=1 << 20, profile=str(tmp_path / 'profile'))
     flow = job_flow.UeFlow(params(kind=kind), Ctx(), job, runner, Summary(), builders, tmp_path / 'marker.json',
                            'Demo.uproject', config, choose=lambda job_id, key=None: CHOICE, first_key=JOB_KEY)

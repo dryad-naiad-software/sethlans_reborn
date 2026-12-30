@@ -8,6 +8,7 @@ import pytest
 
 from sethlans_worker_agent.unreal_executor import card_watch, job_flow, pilot, warmup
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure, LocalConflict, Refused
+from sethlans_worker_agent.unreal_executor.phases import PhaseRun
 from sethlans_worker_agent.unreal_executor.render_check import RenderCheck
 from sethlans_worker_agent.unreal_executor.windows_values import log_checks
 from sethlans_worker_agent.unreal_executor.windows_values.check import ProjectValues
@@ -35,7 +36,7 @@ class Runner:
             self.path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
     def launch(self, phase, attempt, launch, **options):
-        return SimpleNamespace(phase=phase, outcome=self.result, log_path=self.path, card_watch=None)
+        return PhaseRun(phase, 1, self.result, self.path)
 
 
 @pytest.fixture()
@@ -54,8 +55,10 @@ def start(tmp_path, monkeypatch):
         flow.choice, flow.values = SimpleNamespace(key='pci:0000:01:00.0'), values
         flow._adapter_ctx = lambda: None
         flow.builders = SimpleNamespace(build_warmup=lambda *a, **k: None, build_render=lambda *a, **k: None)
-        flow.job = SimpleNamespace(log=lambda *a: None, script=lambda name: None, warmup_params=None, warmup_result=None)
-        flow.config = SimpleNamespace(step_frames=1, step_seconds=1, hold_seconds=1, profile=None, log_max_bytes=1 << 20)
+        flow.job = SimpleNamespace(log=lambda *a: None, script=lambda name: None, warmup_params=None,
+                                   warmup_result=tmp_path / 'warmup_result.json')
+        flow.config = SimpleNamespace(step_frames=1, step_seconds=1, hold_seconds=1, warmup_limit_s=3600, profile=None,
+                                      log_max_bytes=1 << 20)
         flow.runner = Runner(tmp_path, lines, outcome(**result))
         if phase == 'warmup':
             flow.warm_up(SimpleNamespace(playback_range=(0, 1), camera_cut_starts=()), 1)

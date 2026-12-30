@@ -54,7 +54,7 @@ from typing import List, Optional
 from sethlans_worker_agent.unreal_executor import (  # output, pilot, pilot_csv: tests patch them through here
     adapter_choice, card_watch, cvars, job_dir, log_summary, log_validation, missing_plugin, output, pilot, pilot_csv,
     picture_check, pilot_flow, queue_prep, render_check, texture_streaming, vulkan_launch, warm_ranges,
-    warmup, warmup_frame_limit)
+    warmup, warmup_end, warmup_frame_limit)
 from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure, LocalConflict
 from sethlans_worker_agent.unreal_executor.pilot_flow import NO_ADAPTER_LINE_MESSAGE, require_adapter_lines
 from sethlans_worker_agent.unreal_executor.runner_types import RENDER_SUCCESS, WARMUP_SUCCESS
@@ -69,6 +69,7 @@ class FlowConfig:
     step_frames: int
     step_seconds: int
     hold_seconds: int
+    warmup_limit_s: int
     quit_grace_s: float
     log_max_bytes: int
     profile: str
@@ -185,9 +186,10 @@ class UeFlow:
         params, job, cfg = self.params, self.job, self.config
         plan = self._warm_plan(prep)
         data = queue_prep.warmup_params(params, prep, job.warmup_result, plan.step, cfg.step_seconds, cfg.hold_seconds,
-                                        frames=plan.frames, max_fps=warmup_frame_limit.limit(), cuts=plan.cuts)
+                                        frames=plan.frames, max_fps=warmup_frame_limit.limit(), cuts=plan.cuts,
+                                        time_limit_s=cfg.warmup_limit_s)
         queue_prep.write_json(job.warmup_params, data)
-        warmup_frame_limit.forget(data, job.warmup_result)
+        warmup_end.forget(job.warmup_result)
         launch = self.builders.build_warmup(self._adapter_ctx(), self.uproject, job.script(job_dir.WARMUP_SCRIPT),
                                             job.log('warmup', attempt), job.warmup_params, params.merged)
         self.warmup_logs.append((self.choice.key, job.log('warmup', attempt)))
@@ -196,8 +198,9 @@ class UeFlow:
         self.warmup_s += run.outcome.wall_s
         self._note_quit(run, 'warmup')
         with picture_check.explains_failure(self.values, run):
-            render_check.check_warmup(run.outcome)
+            warmup_end.check(run, job.warmup_result, self.summary, cfg.log_max_bytes)
         warmup_frame_limit.note(data, job.warmup_result, self.summary)
+        warmup_end.note(job.warmup_result, self.summary)
         card_watch.accept(run, self.choice, self.runner)
         picture_check.accept(self.values, run, self.summary, params.is_audio)
         warmup.record_success(self.marker, params.map, params.sequence, self.cvars_sha, *plan.counts_for)

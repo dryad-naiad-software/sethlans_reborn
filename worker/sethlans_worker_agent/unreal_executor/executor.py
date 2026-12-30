@@ -156,8 +156,8 @@ def _flow_config(profile):
     from sethlans_worker_agent.unreal_executor.runner_types import MB
     c = config_unreal
     return FlowConfig(step_frames=c.WARMUP_STEP_FRAMES, step_seconds=c.WARMUP_STEP_SECONDS,
-                      hold_seconds=c.WARMUP_HOLD_SECONDS, quit_grace_s=c.QUIT_GRACE_SECONDS,
-                      log_max_bytes=c.LOG_MAX_MB * MB, profile=str(profile))
+                      hold_seconds=c.WARMUP_HOLD_SECONDS, warmup_limit_s=c.WARMUP_TIMEOUT_SECONDS,
+                      quit_grace_s=c.QUIT_GRACE_SECONDS, log_max_bytes=c.LOG_MAX_MB * MB, profile=str(profile))
 
 
 def default_run_deps():

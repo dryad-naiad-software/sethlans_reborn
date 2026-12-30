@@ -22,7 +22,7 @@ from sethlans_worker_agent.unreal_executor.adapter_log import MISMATCH, AdapterW
 from sethlans_worker_agent.unreal_executor.log_validation import LOG_FLOOD, LogScan, scan_line
 from sethlans_worker_agent.unreal_executor.runner_monitor import CpuTracker, FloodTracker
 from sethlans_worker_agent.unreal_executor.runner_types import (
-    HANG_CPU_SECONDS, HANG_CPU_WINDOW_SECONDS, MAIN_MEMORY_LOW, RunSpec)
+    HANG_CPU_SECONDS, HANG_CPU_WINDOW_SECONDS, MAIN_MEMORY_LOW, WARMUP_STEP, RunSpec)
 
 
 class MonitorState:
@@ -37,6 +37,7 @@ class MonitorState:
         self.marker_at: Optional[float] = None
         self.fatal_rule = ''
         self.detail = ''
+        self.last_step = ''
         self.scan = LogScan()
         self.rules = tuple(spec.fatal_rules) + tuple(r for r in spec.count_rules if r not in spec.fatal_rules)
         self.cpu = CpuTracker(spec.excluded_images)
@@ -55,6 +56,8 @@ class MonitorState:
         if any(map(silence_watch.is_progress, lines)):
             self.last_growth = now
         for text in lines:
+            step = WARMUP_STEP.search(text)
+            self.last_step = step.group(0)[:300] if step else self.last_step
             for rule in scan_line(text, self.scan, self.rules):
                 if rule.severity == 'fatal' and not self.fatal_rule:
                     self.fatal_rule, self.detail = rule.name, text[:500]

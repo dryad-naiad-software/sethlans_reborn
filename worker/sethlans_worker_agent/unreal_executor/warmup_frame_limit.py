@@ -12,8 +12,8 @@ yet shown on real hardware. So a system whose record names ``warmup_max_fps`` (L
 runs the warm-up with ``t.MaxFPS``; its pictures are thrown away. The visits
 of the warm-up are timed by the clock, not by frames, so it takes no longer.
 The main thread takes in finished shader maps for about 10 ms per frame, so a
-big cold project takes them in at about half the speed; the hold at the end of
-the warm-up is meant to cover that.
+big cold project takes them in at about half the speed; at its end the warm-up
+asks Unreal to finish them all (``warmup_end``).
 
 The warm-up script sets the limit, not the command line: every editor start
 applies the project's game user settings, whose own limit (none by default)
@@ -32,7 +32,6 @@ file, so only a plain number is taken from it.
 """
 import logging
 import re
-from pathlib import Path
 from typing import Optional
 
 from sethlans_worker_agent.unreal_executor import queue_prep, system_table
@@ -47,12 +46,6 @@ _VALUE = re.compile(r'[0-9.]{1,16}', re.ASCII)
 def limit() -> Optional[int]:
     """The frames per second the warm-up may draw on this system; ``None``: no limit is set."""
     return system_table.current().warmup_max_fps
-
-
-def forget(params: dict, result_path) -> None:
-    """Remove the result of an earlier warm-up of the job, so it cannot speak for the next one."""
-    if 'max_fps' in params:
-        Path(result_path).unlink(missing_ok=True)
 
 
 def _value(result: dict) -> str:
