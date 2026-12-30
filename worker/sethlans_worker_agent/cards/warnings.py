@@ -16,7 +16,7 @@ unticked card or an unknown (``None``) mark. Then one ``unreal_memory_unread``
 per card Unreal could use, of a make it was tested on, but is not offered for, because its memory use per
 process cannot be read (``unreal_memory``, UL-CARD-8), and one
 ``unreal_card_left_out`` per other such card that Vulkan does not list rightly or
-whose last start could not be shown to run on it (``vulkan_state``, UL-CARD-3,
+whose last two starts could not be shown to run on it (``vulkan_state``, UL-CARD-3,
 UL-CARD-6), and per card of another make while Unreal is switched on. A text over 200 characters
 names the card as ``PCI <address>`` instead of ``<name> (PCI <bus:dev.fn>)``.
 ``log_screen_warnings`` logs each such text once at WARNING when it first

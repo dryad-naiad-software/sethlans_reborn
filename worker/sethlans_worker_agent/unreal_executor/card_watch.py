@@ -15,8 +15,8 @@ or a wrong sample of a render, ends the start at once. Then:
 * ``accept``, only once the start is found good and its result would be used:
   every line must have been there, and the memory must have been seen on the
   card. A missing line counts as another card. Missing memory says nothing about
-  the project: the card is taken out and the job goes back. A start that failed
-  for its own reasons never costs the card.
+  the project: the job goes back, and the second such start in a row takes the
+  card out. A start that failed for its own reasons never costs the card.
 
 A start without a watch (Windows, and every prep) follows ``adapter_log`` alone.
 """
@@ -45,6 +45,11 @@ class CardWatch:
         if use is None:
             return False
         return self.memory.add(use.vram_mb, reading.taken_at, running=running, window=window)
+
+    @property
+    def unseen(self) -> bool:
+        """No right sample yet: ask for every reading anew (#824)."""
+        return not self.memory.right
 
     @property
     def proven(self) -> bool:

@@ -15,9 +15,10 @@ The number of a card for one Unreal start on Vulkan, and what follows when it or
   (``vulkan_state``), an alert names it, and the ``LocalConflict`` hands the
   job back. The map is noted before anything is raised, so the next claim
   already sees that the card is out.
-* ``without_proof`` (UL-CARD-6): the same end for a start whose memory never
-  showed that it ran on the card. That says nothing about the project, so no
-  project is refused; a start seen on another card is ``adapter_log.report``'s.
+* ``without_proof`` (UL-CARD-6): the job goes back when a start's memory never
+  showed that it ran on the card. One such start can be chance; the second in a
+  row takes the card out, with an alert (#824). It says nothing about the
+  project, so no project is refused; a start seen on another card is ``adapter_log.report``'s.
 * ``driver_text``, for the memory reports: the driver's own version text in
   the form the manager takes.
 """
@@ -34,7 +35,7 @@ from sethlans_worker_agent.unreal_executor.outcomes import LocalConflict
 logger = logging.getLogger(__name__)
 
 ALERT_KIND = 'adapter_mismatch'  # adapter_log.MISMATCH
-NO_PROOF = "Unreal's graphics memory was never seen on this card during the start"
+NO_PROOF = "Too little of Unreal's graphics memory was seen on this card to show that the start ran there"
 MAX_DRIVER_CHARS = 40
 _NOT_IN_A_DRIVER = re.compile(r'[^0-9A-Za-z.\-]+', re.ASCII)
 
@@ -98,9 +99,9 @@ def numbered(choice, ctx, runner=None, make: Callable = vulkan_map.make):
 
 
 def without_proof(key: str, name: str, add_alert: Optional[Callable] = None) -> LocalConflict:
-    """Take the card out, raise the alert; the ``LocalConflict`` that hands the job back."""
-    vulkan_state.unproven(key)
-    _alert(key, name, NO_PROOF, add_alert)
+    """The ``LocalConflict`` that hands the job back; the second in a row also takes the card out, with an alert."""
+    if vulkan_state.unproven(key):
+        _alert(key, name, NO_PROOF, add_alert)
     return LocalConflict('local_conflict', f"{NO_PROOF}; the job goes back to the queue.")
 
 

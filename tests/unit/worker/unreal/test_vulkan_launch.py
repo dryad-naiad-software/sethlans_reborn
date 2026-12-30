@@ -128,10 +128,12 @@ def test_a_windows_choice_keeps_its_number():
     assert vulkan_launch.numbered(choice, None, make=make) is choice and not make.asked
 
 
-def test_a_start_without_the_memory_proof_takes_the_card_out():
-    """UL-CARD-6: the job goes back; only the card is out."""
+def test_the_second_start_without_the_memory_proof_takes_the_card_out():
+    """UL-CARD-6, #824: the job goes back both times; the first one raises no alert."""
     vulkan_state.note(maker(CARD)(ENV, '/p'), 0.0)
     alerts = []
+    first = vulkan_launch.without_proof(CARD, 'Card', add_alert=lambda *args: alerts.append(args))
+    assert first.reason == 'local_conflict' and not alerts and not vulkan_state.why_not(CARD)
     conflict = vulkan_launch.without_proof(CARD, 'Card', add_alert=lambda *args: alerts.append(args))
     assert conflict.reason == 'local_conflict' and alerts[0][:2] == (adapter_log.MISMATCH, CARD)
     assert vulkan_state.why_not(CARD) == vulkan_state.UNPROVEN

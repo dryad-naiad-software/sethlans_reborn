@@ -71,6 +71,7 @@ def test_the_worker_page_says_why_a_card_is_out():
     assert not card_warnings.unreal_card_warnings(result)
     vulkan_state.note(WITHOUT_CARD, 0.0)
     vulkan_state.unproven(FIRST)
+    vulkan_state.unproven(FIRST)
     first, second = card_warnings.unreal_card_warnings(result)
     assert first['key'] == FIRST and vulkan_state.UNPROVEN in first['text'] and '03:00.0' in first['text']
     assert second['key'] == CARD and 'does not list' in second['text']
@@ -92,6 +93,7 @@ def test_the_heartbeat_leaves_the_card_out_unless_a_claim_holds_it(monkeypatch, 
         return [gpu['card_key'] for gpu in capabilities.gpu_memory_payload()['gpus']]
     vulkan_state.note(GOOD_MAP, 0.0)
     adapter_choice.choose(9, key=CARD, claim_id=CLAIM)
+    vulkan_state.unproven(CARD)
     vulkan_state.unproven(CARD)
     assert reported() == [FIRST, CARD]
     adapter_choice.forget(CLAIM)

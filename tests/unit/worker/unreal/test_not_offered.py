@@ -74,8 +74,9 @@ def test_stopped_cards_are_reported_until_the_restart(monkeypatch):
     (None, (), []),                               # before the first map nothing is known
     (GOOD_MAP, (), []),
     (WITHOUT_CARD, (), [SECOND]),
-    (GOOD_MAP, (FIRST,), [FIRST]),
-], ids=['no map', 'right', 'not in the list', 'no proof'])
+    (GOOD_MAP, (FIRST,), []),                     # #824: one start without a proof can be chance
+    (GOOD_MAP, (FIRST, FIRST), [FIRST]),
+], ids=['no map', 'right', 'not in the list', 'one without a proof', 'two without a proof'])
 def test_a_card_vulkan_or_its_last_start_leave_out_is_reported(monkeypatch, asked, unproven, expected):
     """UL-MGR-3, UL-CARD-3, UL-CARD-6: so the manager plans nothing for it; only while it is out."""
     enable_unreal(monkeypatch)

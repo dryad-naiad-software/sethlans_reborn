@@ -166,7 +166,9 @@ class PhaseRunner:
     def _spec(self, launch, phase, attempt, success_marker, success_check, sample, baseline, adapter,
               watch_memory: bool = True) -> RunSpec:
         cfg = self.config
-        sampled = phase_vram_sample(self.sampler) if sample and self.sampler is not None else None
+        watch = card_watch.for_start(adapter, phase)
+        sampled = (phase_vram_sample(self.sampler, (lambda: watch.unseen) if watch is not None else None)
+                   if sample and self.sampler is not None else None)
         key = self._key(adapter)
         return RunSpec(
             launch=launch, log_path=self.job_dir.log(phase, attempt), stdout_path=self.job_dir.stdout(phase, attempt),
@@ -184,7 +186,7 @@ class PhaseRunner:
             on_first_output=self.startup_done if phase == 'render' else None,
             memory_watch=memory_watch.for_launch(self.ram_target) if watch_memory else None,
             spill=self.spill() if self.spill is not None and sampled is not None and phase == 'render' else None,
-            card_watch=card_watch.for_start(adapter, phase), card_key=adapter.key if adapter is not None else None)
+            card_watch=watch, card_key=adapter.key if adapter is not None else None)
 
     def launch(self, phase: str, attempt: int, launch, *, success_marker=None, success_check=None,
                sample: bool = False, adapter=None, watch_memory: bool = True) -> PhaseRun:

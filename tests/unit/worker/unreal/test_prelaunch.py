@@ -2,10 +2,13 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Shared pre-launch check and the per-phase loopback watch (FR-UE-26, FR-UE-27; AC-52, AC-53)."""
+from types import SimpleNamespace
+
 import pytest
 
 from sethlans_worker_agent.unreal_executor import prelaunch, process_runner, user_state, zen_port
 from sethlans_worker_agent.unreal_executor.profile_config import ProfileConfigResult
+from sethlans_worker_agent.unreal_executor.vram_sampler import VramSampler
 
 OK_FOLDERS = user_state.KnownFolderResult(ok=True)
 BAD_FOLDERS = user_state.KnownFolderResult(ok=False, reason='Windows shell folders are redirected (Documents ...)')
@@ -112,3 +115,33 @@ def test_phase_vram_sample_asks_for_a_one_tick_old_reading():
     before = time.monotonic()
     assert process_runner.phase_vram_sample(Sampler())(1.5) == 'reading'
     assert seen['max_age_s'] == 1.0 and before + 1.5 <= seen['deadline'] <= time.monotonic() + 1.5
+
+
+def test_every_tick_gets_a_new_reading_until_the_start_was_seen_on_its_card():
+    """#824: the reading of the tick before is just under one tick old, so about every second one came twice."""
+    now, ages, unseen = [0.0], [], [True]
+    sampler = VramSampler(lambda: SimpleNamespace(taken_at=now[0]), 30, clock=lambda: now[0])
+
+    class Sampler:
+        """The real sampler; what its thread does when it is asked happens at once."""
+
+        def fresh(self, max_age_s, deadline):
+            latest = sampler.latest()
+            if latest is None or now[0] - latest.taken_at > max_age_s:
+                sampler.sample_once()
+            reading = sampler.fresh(max_age_s, deadline)
+            now[0] += 0.02
+            return reading
+
+    def ticks(sample):
+        ages.clear()
+        for tick in range(1, 7):
+            now[0] = ticks.start + tick - (0.01 if tick % 2 == 0 else 0.0)   # a wait ends a little early or late
+            ages.append(round(now[0] - sample(1.5).taken_at, 1))
+        ticks.start += 10
+        return list(ages)
+    ticks.start = 0
+    watched = process_runner.phase_vram_sample(Sampler(), lambda: unseen[0])
+    assert ticks(watched) == [0.0] * 6
+    unseen[0] = False
+    assert ticks(watched) == ticks(process_runner.phase_vram_sample(Sampler())) == [0.0, 1.0] * 3
