@@ -37,7 +37,9 @@ end, and only without any right or wrong sample, one that showed at least
 with 4 MB (NVIDIA) and 0 (AMD). On its own, 110 to 112 MB (NVIDIA) and 49 to
 68 MB (AMD) are there in the first seconds, before it loads anything for the
 render; the next steps seen were about 139 and 186 MB. Such a sample never
-outweighs one that showed another card.
+outweighs one that showed another card. A memory test needs a right sample of
+every start all the same (``pilot_proof``): its peak decides which cards later
+renders may use.
 
 Anything else by the end is ``MISSING``, and the result is not accepted: no
 proof, no result.

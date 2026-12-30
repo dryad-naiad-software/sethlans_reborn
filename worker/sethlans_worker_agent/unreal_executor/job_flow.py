@@ -56,7 +56,7 @@ from sethlans_worker_agent.unreal_executor import (  # output, pilot, pilot_csv:
     picture_check, pilot_flow, queue_prep, render_check, texture_streaming, vulkan_launch, warm_ranges,
     warmup, warmup_frame_limit)
 from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure, LocalConflict
-from sethlans_worker_agent.unreal_executor.pilot_flow import NO_ADAPTER_LINE_MESSAGE, require_adapter_lines
+from sethlans_worker_agent.unreal_executor.pilot_proof import NO_ADAPTER_LINE_MESSAGE, require_adapter_lines
 from sethlans_worker_agent.unreal_executor.runner_types import RENDER_SUCCESS, WARMUP_SUCCESS
 
 logger = logging.getLogger(__name__)

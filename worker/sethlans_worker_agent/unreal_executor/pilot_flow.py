@@ -8,7 +8,8 @@ FR-MT-V-1..3).
 
 ``collect(flow, result, prep, run, before)`` runs after a pilot's render
 succeeded: UE's chosen adapter name (summary), the rule that every warm-up
-and render log names the chosen adapter (``require_adapter_lines``), the
+and render log names the chosen adapter and, on Linux, each of these starts
+was clearly seen on the card (``pilot_proof.require_adapter_lines``), the
 card it rendered on (``pilot.check_card``), the CSV capture, the metrics and
 the pilot verdict (``pilot.measure``), the RAM figures, the driver version
 (``driver``) and ``shared_peak_mb`` (the largest summed shared usage of
@@ -34,7 +35,7 @@ did not come from a launch's run (an ``IsolationFailure``: the Zen/ini
 guard before a launch, the Zen log check),
 for a project this computer refuses (``Refused``, #755), for a card that
 stopped answering (``CardStopped``, #756),
-or when the figures cannot be tied to the card (no adapter line, no reading
+or when the figures cannot be tied to the card (no adapter line, no right sample, no reading
 of the card, no sample, an implausible peak), the original failure is raised
 again, so the job fails as before.
 
@@ -98,15 +99,14 @@ from typing import Optional, Tuple
 from sethlans_worker_agent import config_unreal
 from sethlans_worker_agent.cards.identity import key_address
 from sethlans_worker_agent.unreal_executor import (
-    card_watch, driver_log, job_memory, output, pilot, pilot_csv, pilot_others, spill,
+    driver_log, job_memory, output, pilot, pilot_csv, pilot_others, spill,
     texture_streaming, vulkan_launch, vulkan_memory)
 from sethlans_worker_agent.unreal_executor.outcomes import (
     CardStopped, IsolationFailure, JobFailure, LocalConflict, Refused)
+from sethlans_worker_agent.unreal_executor.pilot_proof import require_adapter_lines
 
 logger = logging.getLogger(__name__)
 
-NO_ADAPTER_LINE_MESSAGE = ("the Unreal log did not say which graphics card it rendered on, so the measured peak "
-                           "cannot be tied to the job's card; the job goes back to the queue.")
 _NO_MEASUREMENT = (IsolationFailure, Refused, CardStopped)
 UNKNOWN_DRIVER = 'unknown'
 VULKAN_SOURCE = 'vulkan'  # driver_source of the summary
@@ -168,13 +168,6 @@ def check_over_card(flow, metrics, gpu) -> None:
     if metrics.others_added_mb and metrics.card_delta_peak_mb + metrics.baseline_used_mb > gpu.total_mb:
         _release(flow, OVER_CARD_MESSAGE.format(added=metrics.others_added_mb, card=metrics.card_delta_peak_mb,
                                                 baseline=metrics.baseline_used_mb, total=gpu.total_mb))
-
-
-def require_adapter_lines(runs, adapter: str) -> None:
-    """A pilot's peak is tied to its card only when every warm-up and render log says which card UE chose."""
-    if not adapter or any(r.outcome.adapter_chosen is None for r in runs if r.phase in ('warmup', 'render')) \
-            or not card_watch.all_proven(runs):
-        raise LocalConflict('local_conflict', NO_ADAPTER_LINE_MESSAGE)
 
 
 def _same_card_warmup_log(flow):
