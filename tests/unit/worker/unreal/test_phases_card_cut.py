@@ -163,3 +163,25 @@ class TestAc22:
         metrics = _measure(ALLOCATES_DURING, JOB_KEY, CHOICE)
         values = pilot.summary_values(metrics, [0, 50], 'Radeon Test 24G', 'c' * 64)
         assert values['pilot_process_peak_mb'] == 1200
+
+
+def test_a_launch_asks_anew_only_while_its_card_watch_saw_nothing(monkeypatch):
+    """#824: the runner's readings follow the watch of this launch; without one (Windows) nothing changes."""
+    ages = []
+
+    class Asked(Sampler):
+        def fresh(self, max_age_s, deadline):
+            ages.append(max_age_s)
+            return super().fresh(max_age_s, deadline)
+
+    def asked(watch):
+        ages.clear()
+        monkeypatch.setattr(phases.card_watch, 'for_start', lambda adapter, phase: watch)
+        monkeypatch.setattr(phases.card_watch, 'check_run', lambda *args: None)
+        r, specs = runner(TWO_CARDS)
+        r.sampler = Asked(TWO_CARDS)
+        r.launch('render', 1, SimpleNamespace(), sample=True, adapter=CHOICE)
+        assert specs[0].card_watch is watch
+        return ages[1:-1]           # not the reading before the launch and the one after it
+    assert asked(SimpleNamespace(unseen=True)) == [0.5, 0.5]
+    assert asked(SimpleNamespace(unseen=False)) == asked(None) == [1.0, 1.0]

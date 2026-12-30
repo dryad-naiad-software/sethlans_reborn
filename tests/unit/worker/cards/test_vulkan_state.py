@@ -32,9 +32,14 @@ def test_a_card_is_offered_while_the_newest_map_lists_it_once():
 
 
 def test_a_card_without_a_proof_needs_a_proof_not_a_map():
-    """UL-CARD-6: a job handed back must not find the same card at once and use up its tries."""
+    """UL-CARD-6: a job handed back must not find the same card at once and use up its tries.
+
+    #824: one start without a proof can be chance, the second in a row takes the card out; each card counts alone."""
     vulkan_state.note(listing(CARD, OTHER), 0.0)
-    vulkan_state.unproven(CARD)
+    assert not vulkan_state.unproven(CARD) and not vulkan_state.unproven(OTHER) and not vulkan_state.why_not(CARD)
+    vulkan_state.proven(CARD)
+    assert not vulkan_state.unproven(CARD) and not vulkan_state.why_not(CARD)
+    assert vulkan_state.unproven(CARD)
     vulkan_state.note(listing(CARD, OTHER), 1.0)
     assert vulkan_state.why_not(CARD) == vulkan_state.UNPROVEN and not vulkan_state.why_not(OTHER)
     vulkan_state.proven(CARD)

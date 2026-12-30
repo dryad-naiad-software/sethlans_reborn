@@ -12,7 +12,7 @@ from sethlans_worker_agent.gpu_memory.types import Asked, GpuMemoryReading, make
 from sethlans_worker_agent.unreal_executor import (
     adapter_log, card_watch, job_run_summary, pilot_flow, refused_projects, vram)
 from sethlans_worker_agent.unreal_executor.adapter_choice import Choice
-from sethlans_worker_agent.unreal_executor.outcomes import LocalConflict
+from sethlans_worker_agent.unreal_executor.outcomes import JobFailure, LocalConflict
 from sethlans_worker_agent.unreal_executor.summary import Summary
 
 from ._executor_fakes import outcome
@@ -81,6 +81,7 @@ def ended(run, runner):
 def test_a_start_with_both_proofs_counts_and_brings_its_card_back():
     """UL-CARD-6: a card that was out for a missing proof is offered again."""
     vulkan_state.unproven(CARD)
+    vulkan_state.unproven(CARD)
     run, runner = finished()
     assert ended(run, runner) == '' and not runner.alerts and not vulkan_state.why_not(CARD)
     assert card_watch.summary_values([run]) == {'card_key': CARD, 'card_proof': 'log+memory'}
@@ -104,12 +105,22 @@ def test_a_start_on_another_card_blames_the_project(lines, memory, phase, words)
     assert card_watch.summary_values([run])['card_proof'] == 'missing'
 
 
-def test_a_start_whose_memory_was_never_seen_costs_the_card_not_the_project():
-    """UL-CARD-6: handed back; the card is out before that."""
-    run, runner = finished(memory=(NOWHERE,))
-    assert 'never seen' in ended(run, runner)
-    assert vulkan_state.why_not(CARD) == vulkan_state.UNPROVEN and runner.alerts
+def test_two_starts_whose_memory_was_never_seen_cost_the_card_not_the_project():
+    """UL-CARD-6, #824: handed back each time; only the second in a row takes the card out, before that."""
+    for memory, is_out in (((NOWHERE,), False), ((ON_CARD,), False), ((NOWHERE,), False), ((NOWHERE,), True)):
+        run, runner = finished(memory=memory)
+        assert ('Too little of' in ended(run, runner)) is (memory == (NOWHERE,))
+        assert (vulkan_state.why_not(CARD) == vulkan_state.UNPROVEN) is is_out and len(runner.alerts) == is_out
     assert not refused_projects.count(refused_projects.ADAPTER)
+
+
+def test_a_very_short_render_on_its_card_counts():
+    """#824: its largest reading was 238 MB, and the good result was thrown away."""
+    run, runner = finished(memory=({CARD: 139, FIRST: 4}, {CARD: 238, FIRST: 4}))
+    assert ended(run, runner) == '' and not runner.alerts and not vulkan_state.why_not(CARD)
+    assert card_watch.summary_values([run])['card_proof'] == 'log+memory' and card_watch.all_proven([run])
+    run, runner = finished((), memory=({CARD: 238, FIRST: 4},))     # the log must still name the card
+    assert adapter_log.UNKNOWN in ended(run, runner) and not card_watch.all_proven([run])
 
 
 @pytest.mark.parametrize('values', [{'reason': 'canceled', 'exit_code': 1}, {'reason': 'exited', 'exit_code': 1}])
@@ -190,6 +201,39 @@ class TestPilot:
                 pilot_flow.require_adapter_lines([run], VULKAN_NAME)
         else:
             pilot_flow.require_adapter_lines([run], VULKAN_NAME)
+
+    @pytest.mark.parametrize('failed', [False, True])
+    @pytest.mark.parametrize('warm, held, phase', [(1500, 186, 'render'), (186, 1500, 'warm-up')])
+    def test_a_memory_test_over_before_its_peak_was_seen_reports_nothing(self, monkeypatch, warm, held, phase, failed):
+        """#824: the peak decides which cards later renders may use. Neither the card nor the project is at fault, and
+        a start that failed on a full card keeps its own reason."""
+        runs = []
+        for name, used in (('warmup', warm), ('render', held)):
+            run, runner = finished(memory=({CARD: used, FIRST: 4},), phase=name)
+            assert ended(run, runner) == '' and not runner.alerts
+            runs.append(run)
+        flow = self.flow(runs[0])
+        flow.runner.runs, flow.params = runs, SimpleNamespace(is_pilot=True, job_id=1)
+        flow.job = SimpleNamespace(output=None)
+        monkeypatch.setattr(pilot_flow.output, 'collect_pilot', lambda *args: [])
+        monkeypatch.setattr(pilot_flow, '_measure', lambda *args: pytest.fail('it was measured'))
+        prep, result = SimpleNamespace(pilot_frames=()), SimpleNamespace()
+        if failed:
+            monkeypatch.setattr(pilot_flow.vulkan_memory, 'log_says_full', lambda path: True)
+            monkeypatch.setattr(pilot_flow.pilot, 'saturated', lambda runs: True)
+            monkeypatch.setattr(pilot_flow, 'check_others', lambda flow, runs: None)
+            failure = JobFailure('the card was full')
+            with pytest.raises(JobFailure) as error:
+                pilot_flow.after_failure(flow, prep, failure, result)
+            assert error.value is failure
+        else:
+            with pytest.raises(LocalConflict) as error:
+                pilot_flow.collect(flow, result, prep, runs[-1], frozenset())
+            text = error.value.message
+            assert error.value.reason == 'local_conflict' and f'the {phase} of the memory test was over' in text
+            assert 'log did not say' not in text and 'instead of' not in text
+        assert not vulkan_state.why_not(CARD) and not vulkan_state.unproven(CARD)     # nothing was counted before
+        assert not refused_projects.count(refused_projects.ADAPTER)
 
 
 def test_the_job_summary_carries_the_proof():
