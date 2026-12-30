@@ -2,9 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The worker's helper programs get an environment without the libraries of its own bundle (#832)."""
-import os
 import subprocess
-from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -15,22 +13,6 @@ from sethlans_worker_agent.gpu_memory import nvidia_smi
 from sethlans_worker_agent.idle_detection import contention, input_monitor
 from sethlans_worker_agent.utils import file_operations
 from tests.unit._packed_program import packed_linux  # noqa: F401 - fixture
-
-
-def _amd_machine(argv, env=None, **_kwargs):
-    """No ``nvidia-smi``; ``rocm-smi`` shows a busy card, but cannot start with a bundle's libraries."""
-    if argv[0] != 'rocm-smi':
-        raise FileNotFoundError(argv[0])
-    folders = (os.environ if env is None else env).get('LD_LIBRARY_PATH', '').split(os.pathsep)
-    broken = any(Path(folder).name == '_internal' for folder in folders)
-    return subprocess.CompletedProcess(argv, 1 if broken else 0, stdout='GPU[0] : GPU use (%): 95\n', stderr='')
-
-
-def test_a_busy_amd_card_is_seen_by_the_packed_worker(packed_linux, monkeypatch):  # noqa: F811
-    """#832: ``rocm-smi`` did not start, so a card somebody was using counted as free."""
-    monkeypatch.setattr(contention.sys, 'platform', 'linux')
-    monkeypatch.setattr(subprocess, 'run', _amd_machine)
-    assert contention.check_gpu_contention() is True
 
 
 def _mount_image(tmp_path):

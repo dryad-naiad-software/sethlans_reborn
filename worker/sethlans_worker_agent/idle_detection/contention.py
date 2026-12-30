@@ -18,6 +18,7 @@ from typing import List, Optional
 
 import psutil
 
+from sethlans_worker_agent.idle_detection import amd_load
 from shared.outside_env import outside_env
 
 logger = logging.getLogger(__name__)
@@ -30,10 +31,10 @@ def check_gpu_contention(threshold_pct: int = 20) -> bool:
     """Return True if any GPU is above threshold utilization.
 
     NVIDIA: calls nvidia-smi --query-gpu=utilization.gpu.
-    AMD: calls rocm-smi --showuse with a higher threshold (50%).
+    AMD: Linux only, the driver's own figure (amd_load) with a higher threshold (50%).
     macOS: skipped in v1 (no reliable cross-vendor CLI).
 
-    Returns False (no contention) if neither tool is available.
+    Returns False (no contention) if no load can be read.
     """
     if sys.platform == "darwin":
         return False
@@ -42,9 +43,8 @@ def check_gpu_contention(threshold_pct: int = 20) -> bool:
     if result is not None:
         return result
 
-    result = _check_amd_gpu_contention(max(threshold_pct, 50))
-    if result is not None:
-        return result
+    if sys.platform.startswith("linux"):
+        return bool(amd_load.any_above(max(threshold_pct, 50)))
 
     return False
 
@@ -72,33 +72,6 @@ def _check_nvidia_gpu_contention(threshold_pct: int) -> Optional[bool]:
                     return True
             except ValueError:
                 continue
-        return False
-    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-        return None
-
-
-def _check_amd_gpu_contention(threshold_pct: int) -> Optional[bool]:
-    """Check AMD GPU utilization via rocm-smi (aggregate only)."""
-    try:
-        result = subprocess.run(
-            ["rocm-smi", "--showuse"],
-            capture_output=True, text=True, timeout=5, env=outside_env(),
-        )
-        if result.returncode != 0:
-            return None
-        for line in result.stdout.strip().splitlines():
-            line = line.strip()
-            if "%" in line:
-                # Parse lines like "GPU[0] : GPU use(%): 25"
-                parts = line.split(":")
-                for part in reversed(parts):
-                    cleaned = part.strip().rstrip("%").strip()
-                    try:
-                        utilization = int(cleaned)
-                        if utilization > threshold_pct:
-                            return True
-                    except ValueError:
-                        continue
         return False
     except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
         return None

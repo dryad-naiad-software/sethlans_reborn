@@ -6,7 +6,7 @@
 Unit tests for worker/sethlans_worker_agent/idle_detection/contention.py.
 
 Covers GPU and CPU contention checks (FR-2):
-- NVIDIA nvidia-smi and AMD rocm-smi subprocess calls
+- NVIDIA nvidia-smi calls and the AMD driver's load in sysfs
 - CPU rolling 3-sample average via psutil
 - Threshold logic and graceful degradation
 """
@@ -15,13 +15,16 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from sethlans_worker_agent.cards import os_probe_linux
+from sethlans_worker_agent.idle_detection import contention
+from tests.unit.worker.gpu_memory._linux_fakes import AMD, NVIDIA, make_host
+
 MODULE = 'sethlans_worker_agent.idle_detection.contention'
 
 
 @pytest.fixture(autouse=True)
 def _reset_cpu_samples():
     """Clear the module-level _cpu_samples deque between tests."""
-    from sethlans_worker_agent.idle_detection import contention
     contention._cpu_samples.clear()
     yield
     contention._cpu_samples.clear()
@@ -78,39 +81,6 @@ class TestGpuContention:
         )
         assert check_gpu_contention(threshold_pct=20) is True
 
-    def test_nvidia_not_found_falls_through_to_amd(self, mocker):
-        """nvidia-smi not found -> tries rocm-smi."""
-        calls = []
-
-        def mock_run(cmd, **kwargs):
-            calls.append(cmd[0])
-            if cmd[0] == 'nvidia-smi':
-                raise FileNotFoundError
-            result = MagicMock()
-            result.returncode = 0
-            result.stdout = "GPU[0] : GPU use(%): 10\n"
-            return result
-
-        mocker.patch(f'{MODULE}.subprocess.run', side_effect=mock_run)
-        mocker.patch(f'{MODULE}.sys.platform', 'linux')
-        from sethlans_worker_agent.idle_detection.contention import (
-            check_gpu_contention,
-        )
-        assert check_gpu_contention(threshold_pct=20) is False
-        assert 'nvidia-smi' in calls
-        assert 'rocm-smi' in calls
-
-    def test_both_tools_unavailable_returns_false(self, mocker):
-        """Neither nvidia-smi nor rocm-smi available -> no contention."""
-        mocker.patch(
-            f'{MODULE}.subprocess.run', side_effect=FileNotFoundError,
-        )
-        mocker.patch(f'{MODULE}.sys.platform', 'linux')
-        from sethlans_worker_agent.idle_detection.contention import (
-            check_gpu_contention,
-        )
-        assert check_gpu_contention() is False
-
     def test_macos_skips_gpu_check(self, mocker):
         """macOS: GPU contention always returns False."""
         mocker.patch(f'{MODULE}.sys.platform', 'darwin')
@@ -119,27 +89,56 @@ class TestGpuContention:
         )
         assert check_gpu_contention() is False
 
-    def test_amd_uses_higher_threshold(self, mocker):
-        """AMD (rocm-smi) uses max(threshold, 50%)."""
-        nvidia_mock = MagicMock()
-        nvidia_mock.returncode = 1  # nvidia-smi fails
 
-        amd_mock = MagicMock()
-        amd_mock.returncode = 0
-        amd_mock.stdout = "GPU[0] : GPU use(%): 45\n"
+@pytest.fixture
+def linux_host(mocker, monkeypatch):
+    """A Linux computer with an in-memory sysfs, no ``nvidia-smi`` and no ``rocm-smi``."""
+    fake = make_host(mocker, monkeypatch)
+    mocker.patch.object(os_probe_linux, 'probe', side_effect=fake.probe)
+    mocker.patch(f'{MODULE}.subprocess.run', side_effect=FileNotFoundError)
+    mocker.patch(f'{MODULE}.sys.platform', 'linux')
+    return fake
 
-        def mock_run(cmd, **kwargs):
-            if cmd[0] == 'nvidia-smi':
-                return nvidia_mock
-            return amd_mock
 
-        mocker.patch(f'{MODULE}.subprocess.run', side_effect=mock_run)
-        mocker.patch(f'{MODULE}.sys.platform', 'linux')
-        from sethlans_worker_agent.idle_detection.contention import (
-            check_gpu_contention,
-        )
-        # 45% < 50% (AMD minimum) -> no contention
-        assert check_gpu_contention(threshold_pct=20) is False
+class TestAmdLoad:
+    """#839: the load of an AMD card comes from the driver, without ``rocm-smi``."""
+
+    @pytest.mark.parametrize('loads, busy', [
+        (['51'], True), (['50'], False),  # at least 50 % for AMD, although 20 is asked for
+        (['3', '100'], True),             # any card counts
+        ([None, '100'], True),            # one without the file does not hide the next
+        ([None], False), (['101'], False), (['n/a'], False), ([], False),  # not known
+    ])
+    def test_load_from_the_driver(self, linux_host, loads, busy):
+        """#839: a busy card is seen; a load that cannot be read counts as not busy."""
+        for number, load in enumerate(loads, start=1):
+            linux_host.card(f'0000:0{number}:00.0', AMD, files={'gpu_busy_percent': load} if load else {})
+        assert contention.check_gpu_contention(20) is busy
+
+    @pytest.mark.parametrize('status, busy', [('suspended', False), ('active', True)])
+    def test_a_sleeping_card_is_not_woken(self, linux_host, status, busy):
+        """#839: reading the load of a sleeping card can wake it, so it is not read."""
+        card = linux_host.card('0000:03:00.0', AMD, files={'power/runtime_status': status, 'gpu_busy_percent': '99'})
+        assert contention.check_gpu_contention(20) is busy
+        read = [call.args[0] for call in os_probe_linux.read_text.call_args_list]
+        assert (f'{card}/gpu_busy_percent' in read) is busy
+
+    def test_the_built_in_chip_beside_an_nvidia_card_does_not_count(self, linux_host):
+        """#839: also when ``nvidia-smi`` gives no answer, the computer looks no busier than before."""
+        linux_host.card('0000:01:00.0', NVIDIA)
+        linux_host.card('0000:0c:00.0', AMD, files={'gpu_busy_percent': '99'})
+        assert contention.check_gpu_contention(20) is False
+
+    def test_an_unreadable_card_list_is_not_busy(self, linux_host):
+        """#839: no card list, no answer and no crash."""
+        linux_host.listable = False
+        assert contention.check_gpu_contention(20) is False
+
+    def test_windows_does_not_look_for_amd_cards(self, linux_host, mocker):
+        """#839: there is no sysfs on Windows."""
+        mocker.patch(f'{MODULE}.sys.platform', 'win32')
+        assert contention.check_gpu_contention(20) is False
+        assert linux_host.probes == []
 
 
 class TestCpuContention:
