@@ -19,6 +19,7 @@ from .test_vulkan_failures import CARD_FULL
 
 KID = 1001
 CLEAN_UP = f'NVRM: Xid (PCI:0000:23:00): 45, pid={ROOT_PID}, name=UnrealEditor-Cm, Ch 00000004'
+RESET_FAILED = BEGIN.replace('GPU reset begin!', 'GPU reset(1) failed')
 pytestmark = pytest.mark.usefixtures('cards_in_use')
 
 
@@ -29,6 +30,7 @@ pytestmark = pytest.mark.usefixtures('cards_in_use')
     ((NO_PID,), LOST, 'Xid 109'),       # newer drivers leave the PID out
     ((RING, BEGIN), LOST, 'GPU reset'),
     ((RING, BEGIN, CURED), LOST, 'GPU reset'),  # the card is back, the program it was taken from is not
+    ((RING, BEGIN, RESET_FAILED), LOST, 'GPU reset failed'),
     ((RING,), LOST, 'ring timeout'),
 ])
 def test_a_start_whose_card_was_lost_says_so_and_the_card_stays(tmp_path, monkeypatch, messages, lines, fault):

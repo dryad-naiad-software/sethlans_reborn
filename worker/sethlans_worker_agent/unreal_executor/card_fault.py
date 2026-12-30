@@ -32,6 +32,8 @@ may appear once or twice, here it is left out)::
     Ring gfx_0.0.0 reset failed  (older: ``reset failure``)           a fault
     GPU recovery disabled.                                            a fault
     GPU reset begin!                                                  a fault
+    GPU reset(1) failed  (7.0: ``failed with error -110``)            a fault
+    GPU reset end with ret = -19  (written after an error only)       a fault
     Ring gfx_0.0.0 reset succeeded  (from 6.15)                       the fault is over
     GPU reset(1) succeeded!                                           the fault is over
     [drm] device wedged, but recovered through reset  (from 6.15)     the fault is over
@@ -75,6 +77,8 @@ _AMD_LINES = tuple((re.compile(text, re.ASCII), meaning) for text, meaning in (
     (r'Ring \S{1,32} reset fail(?:ed|ure)', 'ring reset failed'),
     (r'GPU recovery disabled', 'GPU recovery disabled'),
     (r'GPU reset begin', 'GPU reset'),
+    (r'GPU reset\([0-9]{1,10}\) failed', 'GPU reset failed'),
+    (r'GPU reset end with ret', 'GPU reset failed'),
     (r'Ring \S{1,32} reset succeeded', _OVER),
     (r'GPU reset\([0-9]{1,10}\) succeeded', _OVER),
     (r'\[drm\] device wedged[^,]{0,40}, (?:but recovered through reset|no recovery needed)', _OVER),

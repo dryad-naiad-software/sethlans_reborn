@@ -16,8 +16,9 @@ become a launch index (no ``-graphicsadapter``, no Vulkan device index).
   ``<sys>/devices/`` and be named by the card's address. Files are read with
   the probe's 4 KiB cap (``os_probe_linux.read_text``) and parsed as
   integers. Name from the probe. Attribution, on the card and outside it,
-  from ``/proc/<pid>/fdinfo`` of the given pids (``amd_fdinfo``). Untested
-  on real hardware.
+  from ``/proc/<pid>/fdinfo`` of the given pids (``amd_fdinfo``). Seen
+  right on two cards of 20 GB with Unreal: what the process held (0.3 to
+  15 GB) and what its card gained were at most 1 MB apart, with 0 on the other.
 * **NVIDIA** (vendor ``0x10DE``): one ``nvidia-smi`` card query per sample;
   rows are matched to cards by PCI address, compared as integers. Its
   driver exposes no ``mem_info_vram_*``. Attribution from

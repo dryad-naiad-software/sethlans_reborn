@@ -16,7 +16,7 @@ from tests._unreal_system import LINUX, pin_system
 from tests._unreal_worker_state import enable_unreal, unreal_runtime_reset  # noqa: F401
 from tests.unit.worker.unreal._executor_fakes import job, outcome, params
 from tests.unit.worker.unreal._linux_cards import CARD as SECOND
-from tests.unit.worker.unreal._linux_cards import FIRST, GOOD_MAP, WITHOUT_CARD, machine_inventory, open_every_make, section
+from tests.unit.worker.unreal._linux_cards import FIRST, GOOD_MAP, WITHOUT_CARD, machine_inventory, section
 
 pytestmark = pytest.mark.usefixtures('unreal_runtime_reset')
 
@@ -79,7 +79,6 @@ def test_stopped_cards_are_reported_until_the_restart(monkeypatch):
 def test_a_card_vulkan_or_its_last_start_leave_out_is_reported(monkeypatch, asked, unproven, expected):
     """UL-MGR-3, UL-CARD-3, UL-CARD-6: so the manager plans nothing for it; only while it is out."""
     enable_unreal(monkeypatch)
-    open_every_make(monkeypatch)
     pin_system(monkeypatch, LINUX)
     unreal_cards.reset_for_tests()
     monkeypatch.setattr(unreal_cards, 'current_usable',

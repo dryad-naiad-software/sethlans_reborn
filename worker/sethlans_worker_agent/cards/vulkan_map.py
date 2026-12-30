@@ -52,6 +52,7 @@ _READ_BYTES = 8192
 _left: List[object] = []  # children that could not be ended; dropping one would warn and lose its exit
 _said: Dict[str, str] = {}   # what was warned of last, until a check is right again
 
+BUILT_IN = 1  # VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU
 INCOMPATIBLE_DRIVER = -9  # VK_ERROR_INCOMPATIBLE_DRIVER
 NO_LIBRARY = "there is no Vulkan on this computer (the library libvulkan.so.1 cannot be loaded)"
 OLD_LIBRARY = "the Vulkan library of this computer is too old"
