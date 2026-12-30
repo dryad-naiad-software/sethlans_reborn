@@ -20,7 +20,7 @@ import re
 
 import pytest
 
-from workers.services.parts_check.ffmpeg_download_pkg import constants
+from workers.services.parts_check.ffmpeg_download_pkg import constants, install
 from workers.services.parts_check.ffmpeg_download_pkg.download import (
     ChecksumMismatchError,
     verify_sha256,
@@ -78,6 +78,28 @@ class TestBtbnPins:
         assert constants.FFMPEG_URLS["windows-x64"].endswith(".zip")
         assert constants.FFMPEG_URLS["linux-x64"].endswith(".tar.xz")
         assert constants.FFMPEG_URLS["linux-arm64"].endswith(".tar.xz")
+
+
+class TestMacPins:
+    @pytest.mark.parametrize("machine, pid, folder, foreign", [
+        ("arm64", "macos-arm64", "/macos/arm64/", "/macos/amd64/"),
+        ("x86_64", "macos-x64", "/macos/amd64/", "/macos/arm64/"),
+    ], ids=["apple_silicon", "intel"])
+    def test_each_kind_of_mac_downloads_its_own_build(self, mocker, tmp_path, machine, pid, folder, foreign):
+        """Issue #836: Apple Silicon got the Intel program."""
+        mocker.patch.object(constants.platform, "system", return_value="Darwin")
+        mocker.patch.object(constants.platform, "machine", return_value=machine)
+
+        _, archive, url, digest = install._resolve_paths(tmp_path / constants.FFMPEG_VERSION)
+
+        assert folder in url and foreign not in url
+        assert f"_{constants.FFMPEG_VERSION}." in url  # the series the status and the folder name
+        assert archive.suffix == ".zip"
+        assert digest == constants.FFMPEG_SHA256[pid]
+
+    def test_the_two_mac_builds_are_different_files(self):
+        """Issue #836: one digest for both means one of them is not native."""
+        assert constants.FFMPEG_SHA256["macos-arm64"] != constants.FFMPEG_SHA256["macos-x64"]
 
 
 class TestPinTables:

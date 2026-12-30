@@ -133,6 +133,10 @@ are NOT cleaned automatically on exit — use `dev_clean.py` for that.
   keys. Run `python tools/check_ffmpeg_pins.py` (`--only <platform-id>`
   for one platform); exit 0 means all pins match. The `ffmpeg-pins`
   workflow runs it weekly and when the pins change.
+- `ci/check_mac_ffmpeg.py` — on a Mac: installs the pinned FFmpeg the way
+  the manager does and checks that it is native, its signature is good
+  and it encodes every video preset. The `ffmpeg-pins` workflow runs it on
+  an Apple Silicon and an Intel Mac.
 - `check_launcher_no_qt.py` — fails if the launcher's own PyInstaller
   onedir output holds Qt or the tray (AC-21): a `PySide6`/`shiboken6`
   folder, a Qt library (`Qt6*`, `libQt6*`, `QtCore*`), `shared/tray`
