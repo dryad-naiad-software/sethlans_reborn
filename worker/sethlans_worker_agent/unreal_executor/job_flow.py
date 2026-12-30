@@ -198,7 +198,7 @@ class UeFlow:
         self.warmup_s += run.outcome.wall_s
         self._note_quit(run, 'warmup')
         with picture_check.explains_failure(self.values, run):
-            render_check.check_warmup(run.outcome)
+            warmup_end.check(run, job.warmup_result, self.summary, cfg.log_max_bytes)
         warmup_frame_limit.note(data, job.warmup_result, self.summary)
         warmup_end.note(job.warmup_result, self.summary)
         card_watch.accept(run, self.choice, self.runner)

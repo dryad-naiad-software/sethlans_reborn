@@ -21,21 +21,70 @@ that is still waiting when ``warmup_timeout_seconds`` have passed is ended by th
 Not covered by Unreal's command (UE 5.8.4): what the graphics driver prepares, textures and levels that are streamed
 in, and the Nanite meshes of landscapes (``LandscapeSubsystem.cpp`` builds them outside the asset compilers).
 
+Unreal can also crash after the warm-up, while it closes (#820: in the end of its Python). Everything the warm-up
+asked for is finished then, because its script waits for it before its last line. ``check`` lets such a warm-up count,
+with a warning. A cache entry that was still being written can be missing afterwards, and the render makes it again;
+in the file cache it is never half there, because Unreal writes it under another name and then renames it.
+
 The project's own code can write the result file, so only plain numbers are taken from it.
 """
 import logging
+import re
 from pathlib import Path
 from typing import Iterator
 
-from sethlans_worker_agent.unreal_executor import queue_prep
+from sethlans_worker_agent.unreal_executor import log_validation, queue_prep, render_check
+from sethlans_worker_agent.unreal_executor.log_tail import iter_log_lines
+from sethlans_worker_agent.unreal_executor.runner_types import WARMUP_SUCCESS
 
 logger = logging.getLogger(__name__)
 MAX_TIMES = 5
+CRASH_RULE = 'critical_error'
+CRASHED = "Unreal crashed while closing after the warm-up. The warm-up itself had finished and counts."
+_GRAPHICS_ERROR = re.compile(r'Log(?:D3D12|Vulkan)?RHI: (?:Error|Fatal)')  # also what no fatal rule knows
 
 
 def forget(result_path) -> None:
     """Remove the result of an earlier warm-up of the job, so it cannot speak for the next one."""
     Path(result_path).unlink(missing_ok=True)
+
+
+def _only_crashed_after_the_end(log_path, max_bytes: int) -> bool:
+    """The whole log: the script's last line comes before the first fatal one, and nothing but a crash is in it."""
+    scan, rules, finished = log_validation.LogScan(), log_validation.fatal_rules(), False
+    try:
+        if Path(log_path).stat().st_size > max_bytes:
+            return False
+        for text in iter_log_lines(log_path):
+            fatal = log_validation.scan_line(text, scan, rules)
+            if _GRAPHICS_ERROR.search(text) or (fatal and not finished):
+                return False
+            finished = finished or WARMUP_SUCCESS.search(text) is not None
+    except OSError:
+        return False
+    return scan.fatal_hits() == [CRASH_RULE]
+
+
+def _crashed_while_closing(run, result_path, max_bytes: int) -> bool:
+    outcome = run.outcome
+    crashed = (outcome.reason == 'fatal' and outcome.fatal_rule == CRASH_RULE
+               or outcome.reason == 'exited' and outcome.exit_code not in (0, None))
+    if not crashed or outcome.card_report or run.memory_ran_out or not run.zen_ok:
+        return False
+    if (queue_prep.load(result_path) or {}).get('ok') is not True:
+        return False
+    return _only_crashed_after_the_end(run.log_path, max_bytes)
+
+
+def check(run, result_path, summary, max_bytes: int) -> None:
+    """Raise ``JobFailure`` unless the warm-up counts. ``run``: its ``phases.PhaseRun``; ``result_path``: what its
+    script wrote (``forget`` removed an earlier one). A crash counts only after the script was done and when no line
+    is about the graphics card."""
+    if _crashed_while_closing(run, result_path, max_bytes):
+        logger.warning("%s", CRASHED)
+        summary.warn(CRASHED)
+        return
+    render_check.check_warmup(run.outcome)
 
 
 def _times(result: dict) -> str:
