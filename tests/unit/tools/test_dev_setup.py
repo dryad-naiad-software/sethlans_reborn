@@ -4,9 +4,8 @@
 """
 Unit tests for ``tools/dev_setup.py``.
 
-``dev_setup.main`` is a thin shim over ``caddy_fetch.cli.main`` and
-``fetch_ffmpeg.main`` — it builds an argv list for each, delegates, and
-returns the child's exit code.
+``dev_setup.main`` is a thin shim over ``caddy_fetch.cli.main`` — it
+builds an argv list, delegates, and returns the child's exit code.
 These tests pin the argv composition so future flag additions do not
 silently regress.
 """
@@ -19,12 +18,10 @@ import pytest
 
 
 @pytest.fixture
-def dev_setup(mocker):
+def dev_setup():
     # Imported lazily — the conftest.py inserts tools/ onto sys.path
     # before any tests run, so this just picks up the patched path.
-    module = importlib.import_module("dev_setup")
-    mocker.patch.object(module, "fetch_ffmpeg_main", return_value=0)  # never a real download
-    return module
+    return importlib.import_module("dev_setup")
 
 
 class TestDevSetupArgv:
@@ -92,14 +89,6 @@ class TestDevSetupReturnCode:
     def test_propagates_gpg_failure_rc(self, dev_setup, mocker):
         mocker.patch("dev_setup.fetch_caddy_main", return_value=3)
         assert dev_setup.main(["--verify-gpg"]) == 3
-
-    def test_ffmpeg_is_fetched_too_and_its_failure_counts(self, dev_setup, mocker):
-        """#835: manager.spec needs the pinned FFmpeg in .venv-build/ffmpeg."""
-        mocker.patch("dev_setup.fetch_caddy_main", return_value=0)
-        dev_setup.fetch_ffmpeg_main.return_value = 1
-        assert dev_setup.main([]) == 1
-        dev_setup.fetch_ffmpeg_main.assert_called_once_with(
-            ["--target-dir", str(dev_setup.REPO_ROOT / ".venv-build" / "ffmpeg")])
 
 
 class TestDevSetupIdempotence:

@@ -31,14 +31,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(REPO_ROOT), str(REPO_ROOT / "manager")]
 
-from PIL import Image  # noqa: E402
-
-from workers.constants_video import VIDEO_PRESETS  # noqa: E402
+from tools.check_ffmpeg_encodes import EncodeFailed, check_presets  # noqa: E402
 from workers.services.parts_check.ffmpeg_download_pkg.constants import MACOS_SIGNER_TEAM_ID  # noqa: E402
 from workers.services.parts_check.ffmpeg_download_pkg.install import download_and_install_bundled  # noqa: E402
-from workers.video_ffmpeg import build_ffmpeg_command, build_probe_command  # noqa: E402
 
-FRAMES = 3
 RUN_TIMEOUT_S = 120
 
 
@@ -63,21 +59,6 @@ def check_native(binary: str) -> None:
     print(f"OK       native ({archs[0]}), signed by {MACOS_SIGNER_TEAM_ID}")
 
 
-def check_presets(binary: str, folder: Path) -> None:
-    """Encode a few frames with every preset, with the manager's own commands."""
-    for number in range(1, FRAMES + 1):
-        Image.new("RGB", (64, 48), (number * 60, 40, 90)).save(folder / f"f_{number:04d}.png")
-    for name, preset in VIDEO_PRESETS.items():
-        video = str(folder / f"{name}.{preset['container']}")
-        encode = build_ffmpeg_command(str(folder / "f_%04d.png"), video, {**preset, "framerate": 24})
-        _run([binary, *encode[1:]])
-        packets = [line for line in _run([binary, *build_probe_command(video)[1:]]).splitlines()
-                   if line and not line.startswith("#")]
-        if len(packets) != FRAMES:
-            raise CheckFailed(f"{name}: {len(packets)} frames in the video, expected {FRAMES}")
-        print(f"OK       {name} ({preset['codec']})")
-
-
 def main() -> int:
     if platform.system() != "Darwin":
         print("ERROR    this check needs a Mac")
@@ -89,7 +70,7 @@ def main() -> int:
                 raise CheckFailed(f"the install failed: {status.error}")
             check_native(status.path)
             check_presets(status.path, Path(scratch))
-        except (CheckFailed, OSError, subprocess.TimeoutExpired) as exc:
+        except (CheckFailed, EncodeFailed, OSError, subprocess.TimeoutExpired) as exc:
             print(f"ERROR    {exc}")
             return 1
     print("The pinned FFmpeg is native here and makes every video preset.")

@@ -23,7 +23,9 @@ touched; every port is a free one.
    ``/api/health/`` answers ``mode: normal`` over HTTPS through Caddy and
    the worker page's health answers; the admin logs in
    (``POST /api/auth/login/``); the API documentation, the API schema and
-   a refused CSRF check answer their pages, not 500 (#724);
+   a refused CSRF check answer their pages, not 500 (#724); the manager
+   uses the FFmpeg of its own bundle, downloaded none, and that program
+   makes every video preset (#835);
    ``logs/unattended-setup.log`` reports the
    save; ``setup/answers_used`` lists the file's SHA-256 (FR-UA-6); the
    answers file is unchanged (FR-UA-4); setup is finished with no
@@ -62,6 +64,7 @@ from _install_smoke_checks import (  # noqa: E402
     PAGES, finished_problems, health_problems, leak_problems, log_problems, login_problems, old_file_problems,
     page_problems, read_log_from, read_result, read_state, state_problems, unchanged_problems,
 )
+from _install_smoke_ffmpeg import check_running_manager  # noqa: E402
 from _install_smoke_files import (  # noqa: E402
     MODE, WORKER_UI_PORT_ENV, answers_text, launcher_cmd, launcher_env, make_scratch, pick_ports, settings_folder,
 )
@@ -91,6 +94,7 @@ class InstallSmoke:
 
     def __init__(self, bin_root: pathlib.Path, launcher_dir: pathlib.Path, manager_port: int):
         self.manager = component_cmd(bin_root, "manager")
+        self.manager_bundle = bin_root / "manager"
         self.launcher = launcher_cmd(launcher_dir, sys.platform)
         self.root = pathlib.Path(tempfile.mkdtemp(prefix="sethlans-install-smoke-",
                                                   dir=smoke_parent(os.environ, sys.platform)))
@@ -170,6 +174,8 @@ class InstallSmoke:
         for method, path, expected, piece in PAGES:
             status, _, body = http_call(self.base_url + path, method)
             _fail_on(page_problems(f"{method} {path}", status, body, expected=expected, piece=piece), "manager pages")
+        check_running_manager(self.base_url, ADMIN_USERNAME, self.password, self.manager_bundle,
+                              self.settings / "manager")
         text, _size = read_log_from(self.settings / "logs" / LOG_NAME, 0)
         completed_at, problems = finished_problems(self.settings / "sethlans.ini", MODE)
         problems += (log_problems(text, self.answers, skipped=False, mode=MODE)
@@ -177,7 +183,8 @@ class InstallSmoke:
                      + unchanged_problems(self.answers, self.sha256) + old_file_problems(self.root, self.settings))
         _fail_on(problems, "after the first start")
         print("Step 2 passed: saved, RUNNING, manager and worker page health, the admin logs in, the API "
-              "documentation, schema and CSRF pages, the log and answers_used written, the answers file unchanged")
+              "documentation, schema and CSRF pages, its own FFmpeg makes every "
+              "video, the log and answers_used written, the answers file unchanged")
         self.stop_runs()
         _fail_on(leak_problems(self.root, {"admin password": self.password, "worker page password": self.ui_password},
                                {"worker page password": self.ui_file}), "leak scan")

@@ -44,7 +44,7 @@ def check_installed() -> Optional[registry.Status]:
     try:
         runs = verify_runs(binary)
     except VerifyTimedOutError:
-        logger.error("The installed FFmpeg at %s timed out.", binary)
+        logger.error("The installed FFmpeg at %s timed out. Restart Sethlans to try again.", binary)
         return registry.Status(status="failed", error=VERIFY_TIMED_OUT_ERROR)
     if not runs:
         logger.error(

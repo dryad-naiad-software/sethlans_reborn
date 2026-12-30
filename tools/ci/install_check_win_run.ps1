@@ -17,11 +17,14 @@
          loopback probes only) and for the worker page on 8081.
       3. The admin from the answers file logs in (POST /api/auth/login/);
          a wrong password is refused with 401.
-      4. Listener owners: the processes listening on manager TCP 8080 and
+      4. FFmpeg (#835): the installed manager uses the one that came with
+         it and downloaded none; that file, as installed, makes every
+         video preset (install_check_ffmpeg.py).
+      5. Listener owners: the processes listening on manager TCP 8080 and
          worker TCP 8081, and the one bound to UDP 8082 while the installed
          run_worker.exe --setup-discover listens, are exactly the programs
          of the matching Sethlans firewall rules.
-      5. Stops the launcher by its own PID tree and checks that nothing
+      6. Stops the launcher by its own PID tree and checks that nothing
          runs from the install folder any more.
 #>
 
@@ -105,6 +108,15 @@ function Test-AdminLogin {
     Write-Pass 'the admin from the answers file logs in; a wrong password is refused'
 }
 
+# The FFmpeg that came with the installer (#835).
+function Test-FFmpeg {
+    & python (Join-Path $PSScriptRoot 'install_check_ffmpeg.py') --url $Base --username $AdminUser `
+        --password-file $AdminPasswordFile --bundle (Join-Path $InstDir 'bin\manager') `
+        --manager-data (Join-Path $DataDir 'manager') | Out-Host
+    if ($LASTEXITCODE -ne 0) { Show-SethlansLogs; Fail 'the installed FFmpeg check failed (see above)' }
+    Write-Pass 'the installed manager uses the FFmpeg that came with it; it makes every video preset'
+}
+
 # UDP 8082 is bound only while the worker listens for managers (setup discovery), so run that from the install.
 function Test-DiscoveryOwner {
     $request = Join-Path $Work 'discover-request.json'
@@ -154,6 +166,7 @@ try {
     Write-Pass "$Base/api/health/ answers 200"
     Wait-Until { (Get-TcpListenerOwners $WorkerPagePort).Count -gt 0 } $ReadySeconds "the worker page on $WorkerPagePort" $launcher
     Test-AdminLogin
+    Test-FFmpeg
     Assert-Owners (Get-TcpListenerOwners $ManagerPort) $SethlansRules[0] "TCP $ManagerPort"
     Assert-Owners (Get-TcpListenerOwners $WorkerPagePort) $SethlansRules[2] "TCP $WorkerPagePort"
     Test-DiscoveryOwner

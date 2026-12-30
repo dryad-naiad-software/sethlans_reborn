@@ -20,6 +20,7 @@ on:
       - 'manager/workers/services/parts_check/ffmpeg_download_pkg/constants.py'
       - 'tools/check_ffmpeg_pins.py'
       - 'tools/ffmpeg_pin_archive.py'
+      - 'tools/check_ffmpeg_encodes.py'
       - 'tools/ci/check_mac_ffmpeg.py'
       - '.github/workflows/ffmpeg-pins.yml'
   pull_request:
@@ -28,6 +29,7 @@ on:
       - 'manager/workers/services/parts_check/ffmpeg_download_pkg/constants.py'
       - 'tools/check_ffmpeg_pins.py'
       - 'tools/ffmpeg_pin_archive.py'
+      - 'tools/check_ffmpeg_encodes.py'
       - 'tools/ci/check_mac_ffmpeg.py'
       - '.github/workflows/ffmpeg-pins.yml'
 

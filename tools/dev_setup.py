@@ -3,16 +3,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Developer setup helper — populate .venv-build/ for local frozen builds.
 
-It fetches the Caddy binary pinned in ``tools/caddy.lock`` into
-``.venv-build/caddy/``, where ``packaging/pyinstaller/launcher.spec``
-finds it, and the pinned FFmpeg into ``.venv-build/ffmpeg/`` for
-``packaging/pyinstaller/manager.spec`` (always for this computer;
-``--platform`` is about Caddy only).
+Currently this script does exactly one thing: fetch the Caddy binary
+pinned in ``tools/caddy.lock`` into ``.venv-build/caddy/`` so
+``packaging/pyinstaller/launcher.spec`` can find it. As future
+migration phases add more build-time assets, they are wired in here.
 
 Idempotent: :mod:`tools.caddy_fetch.download` skips re-downloading if
 the target binary already hashes to the ``binary_sha256`` pinned in
-``tools/caddy.lock``, and ``tools/fetch_ffmpeg.py`` keeps an FFmpeg that
-still matches its pin.
+``tools/caddy.lock``.
 
 Usage::
 
@@ -34,11 +32,9 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 from caddy_fetch.cli import main as fetch_caddy_main  # noqa: E402
-from fetch_ffmpeg import main as fetch_ffmpeg_main  # noqa: E402
 
 REPO_ROOT = _HERE.parent
 DEFAULT_CADDY_TARGET = REPO_ROOT / ".venv-build" / "caddy"
-DEFAULT_FFMPEG_TARGET = REPO_ROOT / ".venv-build" / "ffmpeg"
 
 
 def _build_fetch_argv(args: argparse.Namespace) -> list[str]:
@@ -57,13 +53,13 @@ def main(argv: list[str] | None = None) -> int:
         prog="dev_setup.py",
         description=(
             "Populate .venv-build/ with developer build prerequisites "
-            "(the Caddy and FFmpeg programs)."
+            "(currently: Caddy binary)."
         ),
     )
     parser.add_argument(
         "--platform",
         help=(
-            "Override the auto-detected platform for Caddy "
+            "Override auto-detected platform "
             "(e.g. linux-amd64, darwin-arm64, windows-amd64)."
         ),
     )
@@ -87,12 +83,6 @@ def main(argv: list[str] | None = None) -> int:
     rc = fetch_caddy_main(_build_fetch_argv(args))
     if rc != 0:
         logger.error("Caddy fetch failed with exit code %d", rc)
-        return rc
-
-    logger.info("Fetching FFmpeg into %s", DEFAULT_FFMPEG_TARGET)
-    rc = fetch_ffmpeg_main(["--target-dir", str(DEFAULT_FFMPEG_TARGET)])
-    if rc != 0:
-        logger.error("FFmpeg fetch failed with exit code %d", rc)
         return rc
 
     logger.info("Dev setup complete.")

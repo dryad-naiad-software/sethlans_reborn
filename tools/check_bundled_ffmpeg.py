@@ -69,14 +69,25 @@ def check_same_as_fetched(program: Path, fetched_dir: Path) -> None:
         raise CheckFailed(f"{program} is not the fetched {fetched}")
 
 
-def check(bundle: Path, fetched_dir: Path) -> None:
-    folder = bundle / "_internal" / INSTALLED_FFMPEG_FOLDER
-    program = folder / ffmpeg_binary_name()
+def bundled_program(bundle: Path) -> Path:
+    """Where FFmpeg lies in the manager's program folder ``bundle``."""
+    return bundle / "_internal" / INSTALLED_FFMPEG_FOLDER / ffmpeg_binary_name()
+
+
+def check_files(bundle: Path) -> None:
+    """Program, licence and notice are there, and every account can start the program."""
+    program = bundled_program(bundle)
+    folder = program.parent
     for path in (program, folder / LICENCE_NAME, folder / NOTICE_NAME):
         if not path.is_file() or not path.stat().st_size:
             raise CheckFailed(f"{path} is missing or empty")
     if os.name == "posix" and program.stat().st_mode & 0o555 != 0o555:
         raise CheckFailed(f"{program} cannot be started by every account")
+
+
+def check(bundle: Path, fetched_dir: Path) -> None:
+    check_files(bundle)
+    program = bundled_program(bundle)
     if platform.system() == "Darwin":
         check_mac_program(program)
     else:
