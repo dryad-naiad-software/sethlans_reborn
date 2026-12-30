@@ -94,7 +94,7 @@ class FlowResult:
     ram_process_commit_peak_mb: Optional[int] = None
     driver_version: Optional[str] = None  # pilot: the render launch's driver version (FR-MT-V-1); None unknown
     shared_peak_mb: Optional[int] = None  # pilot: its own largest shared usage over the render launch
-    texture_streaming: str = ''   # a pilot with streaming switched on: what its capture showed (#732)
+    texture_streaming: str = ''   # a pilot with streaming switched on: what its render log showed (#732)
 
 
 class UeFlow:

@@ -18,6 +18,13 @@ transient setting has when the preset has none) turns streaming off,
 * ``forcing(edit, preset, kind, facts, edits)``: ``edit`` with ``Fully Load``
   on top, for every copy. It checks the preset first, and each copy after; what
   it returns for a copy is read back from that copy.
+* ``ask(dup)`` (#826): the copies of a memory test also let Unreal print the
+  value of ``r.TextureStreaming`` into the render's log. Movie Render Queue
+  runs these commands when a queue job starts to render, after the preset's
+  own settings, Game Overrides included, are applied
+  (``MoviePipeline.cpp:217-222``, by ``GetPriority``;
+  ``MoviePipelineConsoleVariableSetting.cpp:270-276``). A variable's name
+  alone only prints it; nothing is changed. The worker reads the line.
 
 Only a legacy config (Movie Render Queue) is changed: a Movie Render Graph
 renders with streaming on unless its preset says otherwise. A preset whose
@@ -37,6 +44,7 @@ SETS_CVAR = "The preset sets r.TextureStreaming itself, so Sethlans cannot switc
 NO_SETTING = ("Sethlans could not switch texture streaming on: the preset's Game Overrides are missing, switched off or "
               "of another class.")
 NOT_HELD = "Texture streaming did not stay on in the farm's copy of the preset."
+NOT_ASKED = "The farm's copy of the preset did not keep the command that shows whether texture streaming is on."
 
 
 class StreamingError(RuntimeError):
@@ -72,8 +80,21 @@ def force(dup):
         raise StreamingError(NOT_HELD)
 
 
+def ask(dup):
+    """#826: print ``CVAR`` as the last start command, after any the preset has. A disabled setting is not found, so
+    a second, enabled one is added: switching on the preset's own would apply its values too."""
+    setting = dup.find_or_add_setting_by_class(unreal.MoviePipelineConsoleVariableSetting)
+    if setting is None:
+        raise StreamingError(NOT_ASKED)
+    commands = [str(command) for command in setting.get_editor_property("start_console_commands")] + [CVAR]
+    setting.set_editor_property("start_console_commands", commands)
+    if [str(command) for command in setting.get_editor_property("start_console_commands")] != commands:
+        raise StreamingError(NOT_ASKED)
+
+
 def forcing(edit, preset, kind, facts, edits):
-    """``edit`` as the prep calls it on every copy, then ``force``; each copy must read back as ``FORCED``."""
+    """``edit`` as the prep calls it on every copy, then ``force`` (and ``ask`` for a memory test); each copy must read
+    back as ``FORCED``."""
     if kind != "legacy":
         raise StreamingError(NOT_LEGACY)
     if _names_cvar(preset, kind, edits):
@@ -82,6 +103,8 @@ def forcing(edit, preset, kind, facts, edits):
     def forced(dup, kind, params, warnings):
         out = dict(edit(dup, kind, params, warnings))
         force(dup)
+        if params["mode"] == "prepare_pilot":
+            ask(dup)
         read = facts.game_overrides(dup, kind, warnings)
         if read != FORCED:
             raise StreamingError(NOT_HELD)
