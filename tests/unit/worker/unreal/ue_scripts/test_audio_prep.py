@@ -28,7 +28,7 @@ def run(tmp_path, monkeypatch, preset, scripts_dir=None):
     world = {'assets': {PRESET: preset, SEQ: ue.Sequence(0, 1000, [CUTS], rate=(30000, 1001))}}
     monkeypatch.setitem(sys.modules, 'unreal', ue.make_unreal(world))
     data = sequence_prep.audio_params(audio_params(), 'D:\\c\\j\\42-x\\output', str(tmp_path / 'result.json'),
-                                      scripts_dir or str(job_dir.SCRIPTS_SOURCE))
+                                      scripts_dir or str(job_dir.SCRIPTS_SOURCE), tmp_path / 'project')
     (tmp_path / 'params.json').write_text(json.dumps(data), encoding='utf-8')
     monkeypatch.setenv('SETHLANS_UE_JOB_PARAMS', str(tmp_path / 'params.json'))
     error = None
@@ -225,7 +225,7 @@ class TestLegacy:
         wave_dup, aa_dup = settings[3], settings[4]
         assert wave_dup.is_enabled() and wave_dup.props['file_name_format_override'] == ''
         assert (aa_dup.props['temporal_sample_count'], aa_dup.props['spatial_sample_count']) == (2, 4)
-        assert len(settings) == 5
+        assert len(settings) == 6 and isinstance(settings[5], ue.MoviePipelineGameOverrideSetting)  # added (#844)
 
     @pytest.mark.parametrize('disabled,used', [((False,), 0), ((True,), 0), ((True, False), 1)],
                              ids=['enabled', 'disabled-only', 'disabled-before-the-enabled-one'])

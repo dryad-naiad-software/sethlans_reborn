@@ -41,12 +41,13 @@ class Runner:
     """Prep (attempt 1), warm-up, render and the export step (prep attempt 2), each writing UE's files."""
 
     def __init__(self, job, samples=FRAMES * SPF, log_extra=(), manifest=None, export_error=None, sources=None,
-                 kind='legacy', effective=None, lag=LAG, r0=R0):
+                 kind='legacy', effective=None, lag=LAG, r0=R0, whole=None):
         self.job, self.launches, self.runs = job, [], []
         self.samples, self.log_extra, self.manifest = samples, list(log_extra), manifest
         self.export_error, self.sources = export_error, sources
         self.kind, self.effective, self.lag = kind, effective or {}, lag
         self.r0 = r0
+        self.whole = whole or {'changed': 2, 'left': [], 'left_count': 0, 'incomplete': False, 'seconds': 0.3}
 
     def launch(self, phase, attempt, launch, **kwargs):
         self.launches.append((phase, attempt, launch, kwargs))
@@ -55,7 +56,8 @@ class Runner:
             self.job.prep_result.write_text(json.dumps({
                 'ok': True, 'queue_asset': '/Game/_SethlansFarm/Job42/Q_Job42', 'preset_kind': self.kind,
                 'playback_range': [0, 1000], 'frame_rate': [30, 1], 'camera_cut_starts': [0, 95, 190, 500],
-                'effective_cvars': self.effective, 'queue_jobs': 1, 'warnings': []}), encoding='utf-8')
+                'effective_cvars': self.effective, 'queue_jobs': 1, 'warnings': [],
+                'whole_sounds': self.whole}), encoding='utf-8')
         elif phase == 'render':
             render = [BED[self.r0 * SPF + p + self.lag] for p in range(self.samples)]
             (self.job.output / WAV_NAME).write_bytes(wav_bytes(render))
@@ -163,7 +165,8 @@ class TestFailures:
         flow, _runner, _job = _flow(tmp_path, effective={SOUND_START: '0'})
         assert flow.run().sound is not None and flow.summary.get('cvar_overridden') == SOUND_START
 
-    @pytest.mark.parametrize('word', ['LogAudio: Error: seektable is invalid', 'Decoder error on stream',
+    @pytest.mark.parametrize('word', ["LogOutputDevice: Error: Failed to parse seektable in 'Voice', chunk=2",
+                                      'Decoder error on stream',
                                       'Sound was preventing playback', 'Assertion failed: NumberOfLoadsInFlight == 0'])
     def test_ac16_a_streaming_fault_line_fails_the_job(self, tmp_path, word):
         flow, runner, _job = _flow(tmp_path, log_extra=['[2026.11.20-10.00.00:000][  0]' + word])

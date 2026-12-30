@@ -31,6 +31,9 @@ SOUND_START_CVAR = "MovieRenderPipeline.AudioLatencyCompensationFrames"
 SOUND_START_FRAMES = 7          # Unreal's own value, and the shortest lead-in that it fits in
 AUDIO_FLAGS = ["-deterministicaudio", "-audiomixer", "-AudioCallbackBufferFrameSize=32",
                "-AudioNumBuffersToEnqueue=2"]
+# The render of an audio job: Unreal names a sound that was not loaded when it should start (AudioStreamingCache.cpp:613,
+# Verbose; #844). As an engine setting, because Linux allows no second -LogCmds= (LogSuppressionInterface.cpp:507-515).
+AUDIO_ENGINE_SETTINGS = (("Core.Log", "LogAudioStreamCaching", "Verbose"),)
 
 # bench.ps1's ``-ini:Input:`` token, verbatim (keeps a farm render from
 # capturing or locking the mouse on a shared workstation).

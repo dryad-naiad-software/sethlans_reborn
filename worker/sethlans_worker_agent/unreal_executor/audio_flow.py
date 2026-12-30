@@ -8,12 +8,14 @@ The UE phases of an audio-only job (sequence rendering FR-SA-2..10).
 * the prep runs in mode ``prepare_audio`` (one duplicate over ``[r0, end +
   1)``: image outputs off, the audio output kept, 128x72, 2 temporal
   samples) and must report the sequence's ``frame_rate``; a graph preset
-  also that Unreal records the whole sound (#834);
+  also that Unreal records the whole sound (#834). It keeps every sound of the
+  job whole in memory; one it could not is a warning (``whole_sounds``, #844);
 * the warm-up visits and marks what a piece of the same frames would
   (``warm_ranges.plan``; FR-SW-6, #802);
 * the render is the normal render on the job's card with the audio flags
   (``_render_extra``, FR-SA-4); its log is scanned for the streaming fault
   (fails the job) and MRG's skipped latency compensation (information)
+  and for sounds that were not loaded in time (a warning, #844)
   before the normal render check;
 * the output step (FR-SA-5): exactly one ``.wav`` and no image, opened with
   ``fs_safe.open_output_file`` and checked from that handle
@@ -29,7 +31,7 @@ from pathlib import Path
 
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor import (
-    audio_offset_step, cvars, queue_prep, render_check, sequence_prep, warm_ranges, wav_check)
+    audio_offset_step, cvars, queue_prep, render_check, sequence_prep, warm_ranges, wav_check, whole_sounds)
 from sethlans_worker_agent.unreal_executor.job_flow import FlowResult, UeFlow
 from sethlans_worker_agent.unreal_executor.outcomes import JobFailure
 
@@ -50,10 +52,12 @@ class AudioFlow(UeFlow):
     _render_extra = {'audio': True}
     rate_fraction = (0, 1)
     latency_skipped = False
+    whole: whole_sounds.WholeSounds = None  # what the prep did with the job's sounds
 
     def _prep_params(self) -> dict:
         job = self.job
-        return sequence_prep.audio_params(self.params, job.output, job.prep_result, job.scripts)
+        return sequence_prep.audio_params(self.params, job.output, job.prep_result, job.scripts,
+                                          Path(self.uproject).parent)
 
     def _warm_plan(self, prep) -> warm_ranges.Plan:
         return warm_ranges.plan(self.params.audio, prep.camera_cut_starts, prep.playback_range)
@@ -64,7 +68,10 @@ class AudioFlow(UeFlow):
         prep = super().prep()
         if prep.preset_kind == 'graph' and (error := cvars.sound_start_error(prep.effective_cvars, self.params.merged)):
             raise JobFailure(error)
-        self.rate_fraction = sequence_prep.frame_rate(queue_prep.load(self.job.prep_result))
+        data = queue_prep.load(self.job.prep_result)
+        self.rate_fraction = sequence_prep.frame_rate(data)
+        self.whole = whole_sounds.read(data)
+        whole_sounds.note(self.whole, self.summary)
         return prep
 
     def _check_render(self, run, prep):
@@ -72,6 +79,7 @@ class AudioFlow(UeFlow):
         if facts.fault:
             raise JobFailure(wav_check.FAULT_MESSAGE)
         self.latency_skipped = facts.latency_skipped
+        whole_sounds.note_late(facts.late, self.whole, self.summary)
         return render_check.check_render(run.outcome, run.log_path, prep.queue_jobs, self.config.log_max_bytes)
 
     def _collect(self, result: FlowResult, prep, run, before) -> FlowResult:

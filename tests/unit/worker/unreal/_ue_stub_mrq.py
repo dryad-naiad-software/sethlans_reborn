@@ -91,8 +91,9 @@ class _Setting(_Props):
 
 
 class MoviePipelineGameOverrideSetting(_Strict, _Setting):
-    """``TextureStreaming = Disabled`` is the class default (MoviePipelineGameOverrideSetting.h), so a new one has it."""
-    DEFAULTS = {'texture_streaming': 'DISABLED'}
+    """``TextureStreaming = Disabled`` and the flush are the class defaults (MoviePipelineGameOverrideSetting.h:48), so a
+    new one has them."""
+    DEFAULTS = {'texture_streaming': 'DISABLED', 'flush_streaming_managers': True}
 
 
 class MoviePipelineOutputSetting(_Strict, _Setting):

@@ -79,7 +79,7 @@ def _prep_file(tmp_path, flow_class, p, force=None):
 JOBS = [(job_flow.UeFlow, params, queue_prep.prep_params),
         (job_flow.UeFlow, lambda: params(kind='pilot'), queue_prep.prep_params),
         (sequence_flow.RangeFlow, piece_params, sequence_prep.range_params),
-        (audio_flow.AudioFlow, audio_params, sequence_prep.audio_params)]
+        (audio_flow.AudioFlow, audio_params, lambda *args: sequence_prep.audio_params(*args, '.'))]
 
 
 class TestParametersFile:

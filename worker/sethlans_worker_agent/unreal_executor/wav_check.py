@@ -15,7 +15,7 @@ An audio job's output and log checks (sequence rendering FR-SA-5, U-4).
   skipped its head compensation: it still drains the tail); the header's length
   must fit in the file. Anything else raises ``JobFailure`` with fixed text.
 * ``scan_log(log_path, max_bytes)``: the render log's audio streaming fault
-  lines (``seektable``, ``Decoder error``, ``preventing playback``,
+  lines (``failed to parse seektable``, ``Decoder error``, ``preventing playback``,
   ``NumberOfLoadsInFlight``; any one fails the job with ``FAULT_MESSAGE``)
   and MRG's "Skipping compensation" warning
   (``MovieGraphDefaultAudioRenderer.cpp:156``: the first segment was shorter
@@ -23,13 +23,16 @@ An audio job's output and log checks (sequence rendering FR-SA-5, U-4).
   longer. A line without a newline is scanned in pieces of at most 64 KiB
   (the tail of each piece is kept, so a word across two pieces is found), and
   the warning is two ordered plain ``find`` calls: no regular expression runs
-  over untrusted text.
+  over untrusted text. ``late`` are the sounds Unreal names as not loaded when
+  they should start (``LATE_WORDS``, ``AudioStreamingCache.cpp:613``; #844), each
+  once, at most ``MAX_LATE``: they start late, but the job does not fail.
 """
 import logging
 import os
 import wave
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Tuple
 
 from sethlans_worker_agent.project_archive import fs_safe
 from sethlans_worker_agent.unreal_executor.outcomes import PROJECT, JobFailure
@@ -38,7 +41,9 @@ from shared.unreal.sound_result import SoundResultError, check_wav_params, expec
 logger = logging.getLogger(__name__)
 
 FAULT_MESSAGE = "The sound render hit Unreal's audio streaming fault; retry the sound."
-FAULT_WORDS = ('seektable', 'decoder error', 'preventing playback', 'numberofloadsinflight')
+FAULT_WORDS = ('failed to parse seektable', 'decoder error', 'preventing playback', 'numberofloadsinflight')
+LATE_WORDS = (' of SoundWave ', ' when audio was not loaded yet')  # the sound's name is between them
+MAX_LATE, MAX_NAME = 256, 128
 LATENCY_WORDS = ('audio latency compensation', 'skipping compensation')  # in this order, on one line
 MEDIA = frozenset({'png', 'exr', 'jpg', 'jpeg', 'bmp', 'tga', 'tif', 'tiff', 'hdr', 'mp4', 'mov', 'avi', 'mkv',
                    'webm'})
@@ -58,6 +63,7 @@ class WavInfo:
 class LogFacts:
     fault: bool
     latency_skipped: bool
+    late: Tuple[str, ...] = ()
 
 
 def collect(output_dir) -> Path:
@@ -107,6 +113,7 @@ def check_handle(handle, frames: int, rate_fraction, latency_skipped: bool = Fal
 def scan_log(log_path, max_bytes: int) -> LogFacts:
     """The fault lines and the latency-compensation warning in at most ``max_bytes`` of the render log."""
     fault = skipped = False
+    late: dict = {}  # in the order of the log
     try:
         with open(log_path, 'r', encoding='utf-8', errors='replace') as log:
             read, carry = 0, ''
@@ -120,15 +127,25 @@ def scan_log(log_path, max_bytes: int) -> LogFacts:
                 if len(carry) > CARRY_MAX:  # a line with no newline: scan it now, keep only its tail
                     lines.append(carry)
                     carry = carry[-CARRY_KEEP:]
-                fault, skipped = _scan_lines(lines, fault, skipped)
-            fault, skipped = _scan_lines([carry], fault, skipped)
+                fault, skipped = _scan_lines(lines, fault, skipped, late)
+            fault, skipped = _scan_lines([carry], fault, skipped, late)
     except OSError as exc:
         raise JobFailure(f"Unreal render log could not be read ({type(exc).__name__}).") from exc
-    return LogFacts(fault=fault, latency_skipped=skipped)
+    return LogFacts(fault=fault, latency_skipped=skipped, late=tuple(late))
 
 
-def _scan_lines(lines, fault: bool, skipped: bool):
+def _late_sound(line: str) -> str:
+    """The sound of a ``LATE_WORDS`` line, else ``''``."""
+    end = line.find(LATE_WORDS[1])
+    at = line.rfind(LATE_WORDS[0], 0, end) if end >= 0 else -1
+    return line[at + len(LATE_WORDS[0]):end].strip()[:MAX_NAME] if at >= 0 else ''
+
+
+def _scan_lines(lines, fault: bool, skipped: bool, late: dict):
     for line in lines:
+        name = _late_sound(line)
+        if name and len(late) < MAX_LATE:
+            late[name] = True
         lowered = line.lower()
         fault = fault or any(word in lowered for word in FAULT_WORDS)
         at = lowered.find(LATENCY_WORDS[0])

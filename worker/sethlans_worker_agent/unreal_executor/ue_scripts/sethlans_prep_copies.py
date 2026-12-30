@@ -16,6 +16,9 @@ layer and saves it. The artist's preset is never changed.
 ``wait_for_materials`` (#808) lets a graph copy wait for materials and other
 assets that Unreal still prepares, as a Movie Render Queue preset always does.
 
+``preset_kind`` tells a Movie Render Graph from a Movie Render Queue preset and
+refuses one the farm cannot change safely (#743).
+
 ``graph_layers`` and ``legacy_passes`` count what a preset or copy renders;
 shot discovery uses them too.
 """
@@ -34,6 +37,42 @@ class CopiesError(RuntimeError):
     def __init__(self, msg, project=False):
         super().__init__(msg)
         self.project = project
+
+
+# #743: ``get_nodes_for_branch`` stops listing once the first path through such a node reaches the graph's Inputs node.
+# The remedy comes first: a memory test's reason is cut at 200 characters.
+SWITCH_NODE = (
+    "The preset has a Branch or Select node ({found}), which the farm cannot use yet. In Unreal, save a copy of the preset "
+    "without any such node and send that copy. A disabled one counts too. Give the copy one render layer with one renderer "
+    "and only the settings this render needs. The reason: such a node switches between several paths, and Sethlans can read "
+    "and change the settings on the first path only, so the farm could render the wrong size, frames or files.")
+SUBGRAPHS = (
+    "The preset uses subgraphs, which the farm cannot use yet. In Unreal, save a copy of the preset without any subgraph "
+    "node and send that copy. A disabled or unconnected one counts too.")
+
+
+def refuse_switch_nodes(graph):
+    """#743: a Branch or Select node on any output of the graph is refused. The first one on each output is always
+    listed: the way from the Outputs node to it has no other path. A disabled one is refused too: Unreal then follows
+    its first connected pin only, but when that path never reaches the Inputs node the other paths are listed as well."""
+    kinds = (("Branch", unreal.MovieGraphBranchNode), ("Select", unreal.MovieGraphSelectNode))
+    branches = graph.get_branch_names()
+    found = [name for name, cls in kinds if any(graph.get_nodes_for_branch(cls, branch, False) for branch in branches)]
+    if found:
+        raise CopiesError(SWITCH_NODE.format(found=", ".join(found)), project=True)
+
+
+def preset_kind(preset):
+    """``graph`` or ``legacy``; a preset the farm cannot change safely fails here, before anything else reads it."""
+    if isinstance(preset, unreal.MovieGraphConfig):
+        if preset.get_all_contained_subgraphs():
+            raise CopiesError(SUBGRAPHS, project=True)
+        refuse_switch_nodes(preset)
+        return "graph"
+    if isinstance(preset, unreal.MoviePipelinePrimaryConfig):
+        return "legacy"
+    raise CopiesError(f"Preset class {preset.get_class().get_name()} is neither a Movie Render Graph nor an MRQ config.",
+                      project=True)
 
 
 def all_nodes(graph, cls):

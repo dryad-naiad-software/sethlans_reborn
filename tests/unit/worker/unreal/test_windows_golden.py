@@ -38,6 +38,8 @@ TAIL = [r'-ZenDataPath=D:\uecache\zen\data', r'-LocalDataCachePath=D:\uecache\ze
 RENDER = [EDITOR, UPROJECT, MAP, '-game', f'-MoviePipelineConfig={QUEUE}', '-windowed', '-resx=1280', '-resy=720',
           '-unattended', '-nosplash', '-NoLoadingScreen', '-log', INPUT]
 AUDIO = ['-deterministicaudio', '-audiomixer', '-AudioCallbackBufferFrameSize=32', '-AudioNumBuffersToEnqueue=2']
+# #844: the render of an audio job names its late sounds, in the one engine token
+AUDIO_TAIL = [f'{arg},[Core.Log]:LogAudioStreamCaching=Verbose' if arg.startswith('-ini:Engine:') else arg for arg in TAIL]
 GOLDEN = {
     'prep': [EDITOR, UPROJECT, '-run=pythonscript', f'-script={SCRIPT}', '-unattended', '-nosplash', '-log',
              f'-abslog={LOG}'] + EVERY + TAIL,
@@ -45,7 +47,7 @@ GOLDEN = {
                '-RenderOffscreen'] + EVERY + CARD + TAIL,
     'render': RENDER + [f'-abslog={LOG}', '-RenderOffscreen'] + EVERY + CARD + TAIL,
     'pilot': RENDER + [f'-abslog={LOG}', '-RenderOffscreen'] + EVERY + CARD + CSV + TAIL,
-    'audio': RENDER + AUDIO + [f'-abslog={LOG}', '-RenderOffscreen'] + EVERY + CARD + TAIL,
+    'audio': RENDER + AUDIO + [f'-abslog={LOG}', '-RenderOffscreen'] + EVERY + CARD + AUDIO_TAIL,
 }
 
 WORKER_ENV = {

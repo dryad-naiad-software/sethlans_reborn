@@ -64,7 +64,9 @@ def run(tmp_path, monkeypatch, preset, p, forced=True, scripts_dir=None, change=
     monkeypatch.setitem(sys.modules, 'unreal', module)
     build = sequence_prep.range_params if p.is_piece else sequence_prep.audio_params if p.is_audio \
         else queue_prep.prep_params
-    data = build(p, 'D:\\c\\j\\42-x\\output', str(tmp_path / 'result.json'), scripts_dir or str(job_dir.SCRIPTS_SOURCE))
+    project = [tmp_path / 'project'] if p.is_audio else []
+    data = build(p, 'D:\\c\\j\\42-x\\output', str(tmp_path / 'result.json'), scripts_dir or str(job_dir.SCRIPTS_SOURCE),
+                 *project)
     if forced:
         data[texture_streaming.PREP_KEY] = True
     (tmp_path / 'params.json').write_text(json.dumps(data), encoding='utf-8')

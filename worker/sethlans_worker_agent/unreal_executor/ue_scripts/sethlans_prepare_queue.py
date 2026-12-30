@@ -6,7 +6,8 @@ sequence rendering FR-SW-4).
 
 Runs in UE 5.8's embedded Python (3.11) as the PythonScript commandlet (``-run=pythonscript -script=<this file>``);
 imports only unreal, importlib, json, os, sys and time; loads ``sethlans_shots.py``, ``sethlans_prep_copies.py``,
-``sethlans_sequence_edits.py`` (all required), ``sethlans_audio_edits.py`` (mode ``prepare_audio``, required there),
+``sethlans_sequence_edits.py`` (all required), ``sethlans_audio_edits.py`` (mode ``prepare_audio``, required there, as are
+``sethlans_sound_search.py`` and ``sethlans_whole_sounds.py``: the job's sounds are kept whole in memory, #844),
 ``sethlans_texture_streaming.py`` (required by a pilot, and with ``force_texture_streaming``: texture streaming switched
 on in every duplicate, #732) and ``sethlans_preset_facts.py`` from ``scripts_dir`` by file path, never through
 ``sys.path``.
@@ -34,6 +35,8 @@ SHOTS = "sethlans_shots"
 EDITS = "sethlans_sequence_edits"
 AUDIO = "sethlans_audio_edits"
 COPIES = "sethlans_prep_copies"
+SEARCH = "sethlans_sound_search"
+WHOLE = "sethlans_whole_sounds"
 STREAMING = "sethlans_texture_streaming"
 RANGE_MODES = ("prepare_range", "prepare_audio")
 
@@ -99,41 +102,6 @@ def read_facts(preset, kind):
     if kind == "graph":  # the duplicates keep the preset's Game Overrides nodes unchanged
         RES["scalability"] = facts.graph_scalability(preset, RES["warnings"])
     return facts
-
-
-# #743: ``get_nodes_for_branch`` stops listing once the first path through such a node reaches the graph's Inputs node.
-# The remedy comes first: a memory test's reason is cut at 200 characters.
-SWITCH_NODE = (
-    "The preset has a Branch or Select node ({found}), which the farm cannot use yet. In Unreal, save a copy of the preset "
-    "without any such node and send that copy. A disabled one counts too. Give the copy one render layer with one renderer "
-    "and only the settings this render needs. The reason: such a node switches between several paths, and Sethlans can read "
-    "and change the settings on the first path only, so the farm could render the wrong size, frames or files.")
-SUBGRAPHS = (
-    "The preset uses subgraphs, which the farm cannot use yet. In Unreal, save a copy of the preset without any subgraph "
-    "node and send that copy. A disabled or unconnected one counts too.")
-
-
-def refuse_switch_nodes(graph):
-    """#743: a Branch or Select node on any output of the graph is refused. The first one on each output is always
-    listed: the way from the Outputs node to it has no other path. A disabled one is refused too: Unreal then follows
-    its first connected pin only, but when that path never reaches the Inputs node the other paths are listed as well."""
-    kinds = (("Branch", unreal.MovieGraphBranchNode), ("Select", unreal.MovieGraphSelectNode))
-    branches = graph.get_branch_names()
-    found = [name for name, cls in kinds if any(graph.get_nodes_for_branch(cls, branch, False) for branch in branches)]
-    if found:
-        fail(SWITCH_NODE.format(found=", ".join(found)), project=True)
-
-
-def preset_kind(preset):
-    """``graph`` or ``legacy``; a preset the farm cannot change safely fails here, before anything else reads it."""
-    if isinstance(preset, unreal.MovieGraphConfig):
-        if preset.get_all_contained_subgraphs():
-            fail(SUBGRAPHS, project=True)
-        refuse_switch_nodes(preset)
-        return "graph"
-    if isinstance(preset, unreal.MoviePipelinePrimaryConfig):
-        return "legacy"
-    fail(f"Preset class {preset.get_class().get_name()} is neither a Movie Render Graph nor an MRQ config.", project=True)
 
 
 def in_cut(shots, seq, frame, first, last, what="Frame"):
@@ -221,11 +189,14 @@ def prepare():
     copies = load_required(COPIES, "copies", "CopiesError")
     eal = unreal.EditorAssetLibrary
     search_assets()
+    if P["mode"] == "prepare_audio":  # #844: before the preset and the sequence load, which load their sounds too
+        search = load_required(SEARCH, "sound search", "SearchError")
+        RES["whole_sounds"] = load_required(WHOLE, "whole sounds", "WholeSoundsError").prepare(P, search, edits)
     root = P["package_root"]
     if eal.does_directory_exist(root) and eal.list_assets(root, True, False):
         fail(f"Package root {root} already exists.")
     preset = load("Preset", P["preset"])
-    kind = preset_kind(preset)
+    kind = copies.preset_kind(preset)
     RES["preset_kind"] = kind
     edit = with_streaming(edit, edits, read_facts(preset, kind), preset, kind)
     seq = load("Sequence", P["sequence"])
@@ -258,7 +229,7 @@ def discover():
     copies = load_required(COPIES, "copies", "CopiesError")
     search_assets()
     preset = load("Preset", P["preset"])
-    kind = preset_kind(preset)
+    kind = copies.preset_kind(preset)
     RES["preset_kind"] = kind
     facts = read_facts(preset, kind)
     if facts is None:
