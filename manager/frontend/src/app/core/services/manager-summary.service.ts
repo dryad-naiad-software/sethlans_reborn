@@ -11,7 +11,7 @@ import { environment } from '../../../environments/environment';
 export type ManagerSummary = components['schemas']['ManagerSummaryResponse'];
 export type RegenerateKeyResponse = components['schemas']['RegenerateKeyResponse'];
 
-/** The "Add a worker" panel's data: the manager's address, certificate and enrollment key (WM-KEY-1, WM-KEY-2). */
+/** The "Add a machine" panel's data: the manager's address, certificate and enrollment key (WM-KEY-1, WM-KEY-2). */
 @Injectable({ providedIn: 'root' })
 export class ManagerSummaryService {
   private readonly http = inject(HttpClient);

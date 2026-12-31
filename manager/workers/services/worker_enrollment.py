@@ -47,7 +47,8 @@ from .worker_tokens import issue_fresh_token
 logger = logging.getLogger(__name__)
 
 ALREADY_ENROLLED_DETAIL = (
-    "This worker is already enrolled. To enroll it again, use Force re-enroll or Remove on the Machines page."
+    'This worker is already enrolled. To enroll it again, use "Make it join again" or "Remove" in the "..." menu '
+    'of the machine on the Machines page.'
 )
 TOO_MANY_PENDING_DETAIL = "Too many workers are waiting for approval."
 TOO_MANY_NEW_DETAIL = "Too many new workers from this address. Try again later."
@@ -117,7 +118,7 @@ def _reenroll_by_machine(user_model, request, row):
         # Fresh token, still pending, name kept, no name request, the open alert stays.
         Worker.objects.filter(pk=row.pk).update(**fields)
         return _finish(user_model, row)
-    # No live token (Force re-enroll, Revoke, or a deleted user): back to pending; name and disabled_* are kept.
+    # No live token (made to join again, key revoked, or a deleted user): back to pending; name and disabled_* are kept.
     Worker.objects.filter(pk=row.pk).update(
         approval=WorkerApproval.PENDING, accepted_at=None, accepted_by=None, **fields,
     )

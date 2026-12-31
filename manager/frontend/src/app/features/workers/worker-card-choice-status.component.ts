@@ -21,7 +21,7 @@ import { WorkerCardChoiceFormComponent } from './worker-card-choice-form.compone
 import { WorkerCardPatch } from './worker-row.util';
 
 export const WITHDRAWN_TEXT =
-  'Withdrawn. If the worker had already received it, its answer will still appear here.';
+  'Withdrawn. If the machine had already received it, its answer will still appear here.';
 
 /** A worker's card choice section (FR-CF-6, FR-CF-7): pending change, last outcome, Change or a read-only sentence. */
 @Component({
@@ -31,9 +31,9 @@ export const WITHDRAWN_TEXT =
   template: `
     <section class="choice-status" aria-label="Graphics card changes" tabindex="-1">
       @if (pending; as p) {
-        <p class="pending" tabindex="-1">Change sent {{ age(p) }} ago, waiting for the worker.</p>
+        <p class="pending" tabindex="-1">Change sent {{ age(p) }} ago, waiting for the machine.</p>
         @if (worker.status === 'OFFLINE') {
-          <p class="offline">The worker is offline; the change waits for its next heartbeat.</p>
+          <p class="offline">The machine is offline; the change waits until it is back.</p>
         }
         <button mat-stroked-button type="button" class="withdraw" [disabled]="withdrawing" (click)="withdraw()">
           Withdraw

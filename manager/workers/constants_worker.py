@@ -55,5 +55,5 @@ class NotificationKind(models.TextChoices):
 
 
 # The take-back messages of Disable and Remove (WM-ADM-3, WM-ADM-4).
-TAKEN_BACK_DISABLED = "Taken back: the worker was disabled."
-TAKEN_BACK_REMOVED = "Taken back: the worker was removed."
+TAKEN_BACK_DISABLED = "Taken back: the machine was turned off for Sethlans."
+TAKEN_BACK_REMOVED = "Taken back: the machine was removed."

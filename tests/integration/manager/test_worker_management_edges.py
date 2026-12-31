@@ -100,7 +100,7 @@ class TestRemoveLockOrderAndEnabledAgain:
         response = admin_client.delete(f'{HEARTBEAT_URL}{worker.uuid}/')
 
         assert response.status_code == 409
-        assert response.json() == {'detail': 'This worker was enabled again; try Remove again.'}
+        assert response.json() == {'detail': 'This machine was turned on for Sethlans again; try Remove again.'}
         assert Worker.objects.filter(pk=worker.pk).exists()
         assert Token.objects.filter(user_id=worker.user_id).exists()
 

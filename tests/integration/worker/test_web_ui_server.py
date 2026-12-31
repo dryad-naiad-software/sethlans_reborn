@@ -176,7 +176,7 @@ def test_the_tray_reads_the_real_status(web_ui, mocker):
 
     url = f"{web_ui['base_url']}/api/status"
     manager_state.set_state(manager_state.ACCEPTED)
-    assert tray_text() == 'Idle'
+    assert tray_text() == 'Ready'
     manager_state.set_state(manager_state.PENDING)
     assert tray_text() == 'Waiting for approval'
     mocker.patch.dict(job_processor._active_jobs, {7: {'job_id': 7, 'name': 'Shot'}})

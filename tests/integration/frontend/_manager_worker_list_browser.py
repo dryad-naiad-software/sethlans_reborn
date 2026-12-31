@@ -163,10 +163,10 @@ def log_in(page, base_url):
 
 
 def open_worker_list(page, base_url):
-    """Log in and open the worker list; waits for the table."""
+    """Log in and open the Machines page; waits for the first machine."""
     log_in(page, base_url)
     page.goto(f'{base_url}/workers')
-    page.wait_for_selector('tr.worker-row')
+    page.wait_for_selector('.machines > li')
 
 
 def skip_to_next_poll(page):
@@ -179,22 +179,24 @@ def skip_to_next_poll(page):
 
 
 def worker_row(page, hostname):
-    return page.locator('tr.worker-row', has_text=hostname)
+    """The card of a machine, or its box while it waits to join; its name is its host name here."""
+    return page.locator('.machines > li', has=page.locator('h2', has_text=hostname))
 
 
 def panel(page, hostname):
-    """The card panel in the detail row right after the worker's row."""
-    return worker_row(page, hostname).locator('xpath=following-sibling::tr[1]').locator('section.cards-panel')
+    """The graphics cards in the machine's open details."""
+    return worker_row(page, hostname).locator('section.cards-panel')
 
 
 def expand(page, hostname):
-    worker_row(page, hostname).locator('button.expand-toggle').click()
+    worker_row(page, hostname).get_by_role('button', name='Details of').click()
     panel(page, hostname).wait_for(state='visible')
 
 
-def border_cell(page, hostname):
-    """The row's first cell, whose ``box-shadow`` is the red border."""
-    return worker_row(page, hostname).locator('td').first
+def choose(page, name, entry):
+    """Pick ``entry`` in the "..." menu of the machine shown as ``name``."""
+    page.get_by_role('button', name=f'More for {name}').click()
+    page.get_by_role('menuitem', name=entry, exact=True).click()
 
 
 def wait_for_list_poll(page, action=None):

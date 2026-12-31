@@ -34,11 +34,11 @@ from tests.integration.manager._card_choice_trip_harness import HOST, trip_worke
 from . import _manager_worker_list_browser as lb
 
 # worker-card-choice-form.component.ts, worker-card-choice-status.component.ts, worker-card-choice.util.ts
-STALE_TEXT = "The worker's choice changed since you opened this form."
-WITHDRAWN_TEXT = 'Withdrawn. If the worker had already received it, its answer will still appear here.'
-PENDING_TEXT = 'Change sent less than a minute ago, waiting for the worker.'
-READ_ONLY_ENV = 'The card choice on this worker is set by environment variables.'
-READ_ONLY_NOT_ALLOWED = "This worker does not allow changes from the manager. Turn it on in the worker's own settings."
+STALE_TEXT = "The machine's choice changed since you opened this form."
+WITHDRAWN_TEXT = 'Withdrawn. If the machine had already received it, its answer will still appear here.'
+PENDING_TEXT = 'Change sent less than a minute ago, waiting for the machine.'
+READ_ONLY_ENV = 'The card choice on this machine is set by environment variables.'
+READ_ONLY_NOT_ALLOWED = "This machine does not allow changes from the manager. Turn it on in the machine's own settings."
 # Angular's 'medium' date in en-US, e.g. "Nov 19, 2026, 4:20:48 PM" (the space before PM may be U+202F).
 TIME = r'\w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2}:\d{2}\s[AP]M'
 SEND_WAIT_MS = 3000
@@ -142,17 +142,15 @@ def withdraw(page, panel, worker_uuid):
     assert deleted.value.status == 204
 
 
-def expect_sent_at_once(page, panel, hostname=HOST):
-    """The pending line, Withdraw and the chip, shown from the 202 body; the form is closed."""
+def expect_sent_at_once(panel):
+    """The pending line and Withdraw, shown from the 202 body; the form is closed."""
     expect(panel.locator('.pending')).to_have_text(PENDING_TEXT, timeout=SEND_WAIT_MS)
     expect(panel.locator('button.withdraw')).to_be_enabled()
-    expect(lb.worker_row(page, hostname).locator('.change-pending-chip')).to_have_text('Change pending')
     expect(panel.locator('section.choice-form')).to_have_count(0)
 
 
-def expect_nothing_pending(page, panel, hostname=HOST, timeout=SEND_WAIT_MS):
-    expect(lb.worker_row(page, hostname).locator('.change-pending-chip')).to_have_count(0, timeout=timeout)
-    expect(panel.locator('.pending')).to_have_count(0)
+def expect_nothing_pending(panel):
+    expect(panel.locator('.pending')).to_have_count(0, timeout=SEND_WAIT_MS)
     expect(panel.locator('button.withdraw')).to_have_count(0)
 
 

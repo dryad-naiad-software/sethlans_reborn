@@ -151,7 +151,7 @@ class TestManagerState:
                 manager_state.update_from_answer({'approval': 'pending'})
             manager_state.update_from_answer({'approval': 'accepted', 'disabled': True})
         lines = [r.getMessage() for r in caplog.records if "manager's view" in r.getMessage()]
-        assert len(lines) == 2 and 'Waiting for approval' in lines[0] and 'Disabled' in lines[1]
+        assert len(lines) == 2 and 'Waiting for approval' in lines[0] and 'Turned off for Sethlans' in lines[1]
 
     @pytest.mark.parametrize('state', ['pending', 'disabled'])
     def test_pending_or_disabled_does_not_poll_but_heartbeats(self, mocker, state):

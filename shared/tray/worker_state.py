@@ -26,7 +26,7 @@ NOT_ANSWERING = "not_answering"
 
 TEXTS = {
     STARTING: "Starting...",
-    IDLE: "Idle",
+    IDLE: "Ready",
     RENDERING: "Rendering",
     # A pause lets every running job finish and takes no new one (worker_pause).
     RENDERING_PAUSED: "Rendering (paused, takes no new jobs)",
@@ -34,7 +34,7 @@ TEXTS = {
     NOT_ENROLLED: "Not enrolled",
     ALREADY_ENROLLED: "Already enrolled on the manager",
     PENDING: "Waiting for approval",
-    DISABLED: "Disabled on the manager",
+    DISABLED: "Turned off for Sethlans on the manager",
     NOT_ANSWERING: "Not answering",
 }
 RENDERING_STATES = frozenset({RENDERING, RENDERING_PAUSED})

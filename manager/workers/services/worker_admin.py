@@ -46,9 +46,9 @@ from .worker_names import NAME_RULE_MESSAGE, clean_worker_name, name_key
 
 logger = logging.getLogger(__name__)
 
-NAME_TAKEN_DETAIL = "Another worker already uses this name."
-ENABLED_AGAIN_DETAIL = "This worker was enabled again; try Remove again."
-CODE_CHANGED_DETAIL = "The verify code changed. Compare the code on the worker again, then accept."
+NAME_TAKEN_DETAIL = "Another machine already uses this name."
+ENABLED_AGAIN_DETAIL = "This machine was turned on for Sethlans again; try Remove again."
+CODE_CHANGED_DETAIL = "The verify code changed. Compare the code on the machine again, then accept."
 
 
 class EnabledAgain(Exception):

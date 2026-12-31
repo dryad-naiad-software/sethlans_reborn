@@ -17,15 +17,15 @@ def status(manager_state="accepted", paused=False, jobs=()):
 
 
 @pytest.mark.parametrize(("answer", "text"), [
-    (status(), "Idle"),
-    (status("unknown"), "Idle"),
+    (status(), "Ready"),
+    (status("unknown"), "Ready"),
     (status(paused=True), "Paused"),
     (status("not_enrolled"), "Not enrolled"),
     (status("already_enrolled"), "Already enrolled on the manager"),
     (status("pending"), "Waiting for approval"),
-    (status("disabled"), "Disabled on the manager"),
+    (status("disabled"), "Turned off for Sethlans on the manager"),
     # Order: a running job, then the manager's word, then the pause.
-    (status("disabled", paused=True), "Disabled on the manager"),
+    (status("disabled", paused=True), "Turned off for Sethlans on the manager"),
     (status("disabled", jobs=[{"job_id": 1}]), "Rendering"),
     (status(paused=True, jobs=[{"job_id": 1}]), "Rendering (paused, takes no new jobs)"),
 ])

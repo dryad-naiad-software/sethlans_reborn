@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Machines page "Add a worker" panel, the Home page's link to it and the alert bell in a real
+The Machines page's "Add a machine" panel, the Home page's link to it and the alert bell in a real
 browser (worker management: WM-KEY-1, WM-KEY-2, WM-KEY-3, WM-AL-5).
 
 Chromium drives the built Angular app served by the real manager (see
@@ -59,7 +59,7 @@ def manager(_orm_beside_playwright, transactional_db, settings, tmp_path):
 def test_key_panel_shows_the_key_of_the_summary(manager, ui_page):
     """WM-KEY-1, WM-KEY-2: the panel's key is the one /api/manager/summary/ answers, in display form."""
     lb.log_in(ui_page, manager)
-    ui_page.goto(f'{manager}/workers')
+    ui_page.goto(f'{manager}/workers')  # no machine at all: the panel is open by itself
     shown = enrollment_key.format_display(TEST_ENROLLMENT_KEY_CANONICAL)
     expect(ui_page.locator('#add-worker code.key')).to_have_text(shown)
     answer = ui_page.context.request.get(f'{manager}{SUMMARY_PATH}').json()
@@ -72,6 +72,7 @@ def test_regenerate_can_remove_the_workers_waiting_for_approval(manager, ui_page
     lb.FakeWorker(manager, PENDING_HOST, approval='pending')
     lb.FakeWorker(manager, 'accepted-host', approval='accepted')
     lb.open_worker_list(ui_page, manager)
+    ui_page.get_by_role('button', name='Add a machine').click()
     key = ui_page.locator('#add-worker code.key')
     expect(key).to_have_text(re.compile(r'^(\w{4}-){3}\w{4}$'))  # loaded, so ``old`` is the real key
     old = key.inner_text()
@@ -88,7 +89,7 @@ def test_regenerate_can_remove_the_workers_waiting_for_approval(manager, ui_page
 
 
 def test_dashboard_link_lands_on_the_key_panel(manager, ui_page):
-    """WM-KEY-3: the dashboard notice's "Add a worker" link opens /workers#add-worker with the panel in view."""
+    """WM-KEY-3: the dashboard notice's "Add a machine" link opens /workers#add-worker with the panel in view."""
     lb.log_in(ui_page, manager)
     ui_page.locator('app-enrollment-key-notice a.add-worker-link').click()
     ui_page.wait_for_url(f'{manager}/workers#add-worker')
