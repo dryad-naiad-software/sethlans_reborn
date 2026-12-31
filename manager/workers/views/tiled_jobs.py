@@ -17,6 +17,7 @@ from ..models import Job, JobStatus, TiledJob
 from ..parent_dispatch import dispatch_tiled_job
 from ..permissions import IsPerson
 from ..serializers import TiledJobSerializer
+from ..serializers.name_checks import insert_child_jobs
 from ..serializers.validation_utils import blender_has_cycles_feature_set
 from ..services.assembly_recovery import retry_tiled_job
 from .cascade_actions import CascadeChildActionsMixin
@@ -130,5 +131,5 @@ class TiledJobViewSet(OwnedQuerysetMixin, PriorityActionsMixin, CascadeChildActi
                 )
                 jobs_to_create.append(job)
 
-        Job.objects.bulk_create(jobs_to_create)
+        insert_child_jobs(tiled_job.asset, jobs_to_create)
         logger.info(f"Successfully spawned {len(jobs_to_create)} tile jobs for TiledJob ID {tiled_job.id}.")

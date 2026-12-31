@@ -20,6 +20,7 @@ from ..models import Animation, AnimationFrame, AnimationFrameStatus, AnimationV
 from ..parent_dispatch import dispatch_animation
 from ..permissions import IsPerson
 from ..serializers import AnimationSerializer
+from ..serializers.name_checks import insert_child_jobs
 from ..serializers.validation_utils import blender_has_cycles_feature_set
 from ..services.animation_delete import delete_animation
 from ..services.assembly_recovery import retry_animation
@@ -195,5 +196,5 @@ class AnimationViewSet(
                         )
                         jobs_to_create.append(job)
 
-        Job.objects.bulk_create(jobs_to_create)
+        insert_child_jobs(animation.asset, jobs_to_create)
         logger.info(f"Successfully spawned {len(jobs_to_create)} jobs for animation ID {animation.id}.")

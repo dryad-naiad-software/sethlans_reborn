@@ -15,7 +15,7 @@ from .fixed_after_creation import FixedValuesMixin
 from .job_assignment_fields import JobAssignmentFieldsMixin
 from .job_renderer import JobRendererFieldsMixin, check_blender_scene
 from .machine_facts import JobMachineFactsMixin
-from .name_checks import TypedJobNameLength
+from .name_checks import TypedJobNameLength, UniqueNameMixin
 from .render_estimates import JobEstimateMixin
 # ``validate_output_pattern_extension`` is looked up here by the Blender
 # strategy at call time: tests patch it on this module (#217 races).
@@ -26,8 +26,8 @@ from .validation_utils import (  # noqa: F401
 
 
 class JobSerializer(
-    FixedValuesMixin, JobMachineFactsMixin, JobEstimateMixin, JobRendererFieldsMixin, JobAssignmentFieldsMixin,
-    serializers.ModelSerializer,
+    FixedValuesMixin, JobMachineFactsMixin, JobEstimateMixin, JobRendererFieldsMixin,
+    UniqueNameMixin, JobAssignmentFieldsMixin, serializers.ModelSerializer,
 ):
     """
     Serializer for the `Job` model.
@@ -38,6 +38,7 @@ class JobSerializer(
     `started_at`, `completed_at`, `last_output`, `error_message`) are now
     writable to allow status updates via PATCH requests.
     """
+    name_scope = 'asset'
     # #643: no ``max_length`` here; the column also holds the longer names of child jobs.
     name = serializers.CharField(
         min_length=4, validators=[TypedJobNameLength()],
@@ -116,6 +117,7 @@ class JobSerializer(
 
     class Meta:
         model = Job
+        validators = []  # the name rule is checked by ``UniqueNameMixin`` (#879)
         fields = [
             'id',
             'name',
