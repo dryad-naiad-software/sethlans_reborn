@@ -22,6 +22,7 @@ from .job_assignment_fields import PriorityFieldsMixin
 from .render_estimates import TimeLeftMixin
 from .output_pattern import validate_output_pattern_location
 from .job_renderer import check_blender_scene, ensure_feature_supported
+from .name_checks import UniqueNameMixin
 from .validation_utils import (
     validate_cycles_feature_set, validate_output_pattern_extension, validate_render_settings,
     validate_tiled_render,
@@ -58,7 +59,9 @@ class AnimationFrameSerializer(serializers.ModelSerializer):
         ]
 
 
-class AnimationSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, TimeLeftMixin, serializers.ModelSerializer):
+class AnimationSerializer(
+    FixedAfterCreationMixin, UniqueNameMixin, PriorityFieldsMixin, TimeLeftMixin, serializers.ModelSerializer,
+):
     """
     Serializer for the `Animation` model.
 
@@ -106,6 +109,7 @@ class AnimationSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, TimeLeft
 
     class Meta:
         model = Animation
+        validators = []  # the name rule is checked by ``UniqueNameMixin`` (#879)
         fields = [
             'id', 'name', 'status', 'progress', 'total_frames', 'completed_frames',
             'project', 'project_details', 'asset', 'asset_id', 'output_file_pattern',

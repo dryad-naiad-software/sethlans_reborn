@@ -24,6 +24,7 @@ from workers.services.project_delete import delete_project
 from workers.services.sequence_delete import delete_submission
 
 from ..accounts.helpers import make_user, sign_in
+from ..file_answers import close_file_answer
 from ..unreal_pilot_helpers import JOBS
 from .build_helpers import manual_queue
 from .submission_helpers import EXR_MAGIC, SIZE, SUBMISSIONS, claimed_piece, piece_body, png_file, post_piece, upload_frame
@@ -107,7 +108,7 @@ def test_who_may_see_it(finished, unreal, worker_with_token):
 
     def status(client):
         response = client.get(url)
-        response.close()
+        close_file_answer(response)
         return response.status_code
 
     people = (owner, make_user('boss', staff=True), make_user('bob'))

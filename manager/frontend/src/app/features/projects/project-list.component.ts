@@ -6,17 +6,15 @@ import {
   ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, inject, signal, viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Params, Router } from '@angular/router';
+import { ActivatedRoute, Params, Router, RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subject, distinctUntilChanged, filter, map, startWith, switchMap } from 'rxjs';
-import { Project, ProjectDetail, ProjectService } from '../../core/services/project.service';
+import { ProjectDetail, ProjectService } from '../../core/services/project.service';
 import { ViewportService } from '../../core/services/viewport.service';
 import { focusKeeper } from '../../shared/keep-focus.util';
 import { keepOrder } from '../../shared/keep-order.util';
 import { ProjectCardComponent } from '../../shared/project-card/project-card.component';
-import { CreateProjectDialogComponent } from './create-project-dialog.component';
 import { ProjectFilterComponent } from './project-filter.component';
 import { ListView, PAGE_SIZE, readView, sameChoice, sameView, toQuery } from './project-list-query.util';
 
@@ -24,7 +22,7 @@ import { ListView, PAGE_SIZE, readView, sameChoice, sameView, toQuery } from './
 @Component({
   selector: 'app-project-list',
   standalone: true,
-  imports: [MatButtonModule, MatProgressSpinnerModule, ProjectCardComponent, ProjectFilterComponent],
+  imports: [RouterLink, MatButtonModule, MatProgressSpinnerModule, ProjectCardComponent, ProjectFilterComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './project-list.component.html',
   styles: [`
@@ -40,7 +38,6 @@ import { ListView, PAGE_SIZE, readView, sameChoice, sameView, toQuery } from './
 })
 export class ProjectListComponent implements OnInit {
   private readonly service = inject(ProjectService);
-  private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
@@ -76,14 +73,10 @@ export class ProjectListComponent implements OnInit {
       next: ({ view, rows }) => this.show(view, rows),
       error: () => this.fail(), // 401 or 403: the interceptor says why
     });
-    // `?new=1` comes from the menu; it goes at once, so a reload or Back does not ask again.
+    // Old links carry `?new=1`: it leads to the page, and Back does not come here again for it.
     this.route.queryParamMap.pipe(
       filter(params => params.get('new') === '1'), takeUntilDestroyed(this.destroyRef),
-    ).subscribe(() => {
-      // What opened it has gone: the phone's menu with its entry, or the button on Home.
-      this.openCreateDialog(this.viewport.phone() ? '.menu-btn' : 'h1');
-      this.go({ new: null }, true);
-    });
+    ).subscribe(() => void this.router.navigate(['/projects/new'], { replaceUrl: true }));
   }
 
   private show(view: ListView, rows: ProjectDetail[]): void {
@@ -135,16 +128,5 @@ export class ProjectListComponent implements OnInit {
   protected afterDelete(): void {
     this.heading().nativeElement.focus();
     this.reload();
-  }
-
-  protected openCreateDialog(restoreFocus: boolean | string = true): void {
-    const ref = this.dialog.open(CreateProjectDialogComponent, {
-      disableClose: true,
-      width: '500px',
-      restoreFocus,
-    });
-    ref.afterClosed().subscribe((project: Project | undefined) => {
-      if (project) this.router.navigate(['/projects', project.id]);
-    });
   }
 }

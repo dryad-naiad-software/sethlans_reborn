@@ -5,6 +5,7 @@
 import { Component, computed, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
+import { MatRadioChange, MatRadioModule } from '@angular/material/radio';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '../../core/services/auth.service';
 import { accountReturnTree } from '../../core/services/account-redirect.util';
@@ -20,7 +21,7 @@ import { PasswordFormComponent } from './password-form.component';
 @Component({
   selector: 'app-account-page',
   standalone: true,
-  imports: [MatButtonModule, ConnectedComputersComponent, PasswordFormComponent],
+  imports: [MatButtonModule, MatRadioModule, ConnectedComputersComponent, PasswordFormComponent],
   template: `
     <h1>Account</h1>
     @if (mustChange()) {
@@ -31,6 +32,12 @@ import { PasswordFormComponent } from './password-form.component';
     @if (mustChange()) {
       <button mat-button type="button" class="signout-btn" (click)="signOut()">Sign out</button>
     } @else {
+      <h2 id="new-projects">New projects</h2>
+      <mat-radio-group class="start-mode" aria-labelledby="new-projects" [value]="startMode()" (change)="chooseMode($event)">
+        <span>Start new projects in:</span>
+        <mat-radio-button value="guided">Guided, step by step</mat-radio-button>
+        <mat-radio-button value="advanced">Advanced, everything on one page</mat-radio-button>
+      </mat-radio-group>
       <h2>Connected computers: Blender</h2>
       <app-connected-computers [clientKind]="'blender'" [ownOnly]="true" />
       <h2>Connected computers: Unreal</h2>
@@ -41,6 +48,7 @@ import { PasswordFormComponent } from './password-form.component';
     .notice { font-weight: 600; }
     .password { max-width: 402px; box-sizing: border-box; }
     .signout-btn { margin-top: 16px; }
+    .start-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; }
   `],
 })
 export class AccountPageComponent {
@@ -51,6 +59,8 @@ export class AccountPageComponent {
 
   /** Follows the user live (the page reads it again after the change). */
   readonly mustChange = computed(() => this.auth.user?.must_change_password ?? false);
+
+  protected readonly startMode = computed(() => this.auth.user?.new_project_mode ?? 'guided');
 
   /** After the 204: reload the user (the flag clears), then go on to the page asked for. */
   onChanged(): void {
@@ -65,6 +75,16 @@ export class AccountPageComponent {
         }
       },
       error: () => this.snackBar.open('Password changed. Reload the page.', 'Dismiss', { duration: 5000 }),
+    });
+  }
+
+  protected chooseMode(change: MatRadioChange): void {
+    const before = this.startMode();
+    this.auth.setNewProjectMode(change.value).subscribe({
+      error: () => {
+        change.source.radioGroup.value = before;
+        this.snackBar.open('The choice could not be saved', 'Dismiss', { duration: 5000 });
+      },
     });
   }
 

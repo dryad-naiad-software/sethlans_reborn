@@ -36,7 +36,8 @@ from .unreal_validation import validate_unreal_asset, validate_unreal_project
 # instead of) ``WORKER_PATCH_FIELDS`` (#217), which bounds every worker
 # PATCH.  An earlier set also listed ``started_at``; it is dropped because #217
 # does not allow it (the worker never sends it).  A unit test keeps this
-# a subset of ``WORKER_PATCH_FIELDS`` plus ``WORKER_REPORT_ONLY_FIELDS`` (RT-12 ``failure_kind``).
+# a subset of ``WORKER_PATCH_FIELDS`` plus ``WORKER_REPORT_ONLY_FIELDS``
+# (RT-12 ``failure_kind``, #858 ``completed_at``).
 UNREAL_WORKER_PATCH_FIELDS = frozenset({
     'status', 'last_output', 'error_message', 'completed_at',
     'render_time_seconds', 'failure_kind',

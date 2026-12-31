@@ -3386,8 +3386,9 @@ export interface components {
          *     This serializer is used by the API for creating, viewing, and updating jobs.
          *     It includes read-only fields for human-readable status and worker hostname.
          *     Fields updated by the worker agent during its lifecycle (e.g., `assigned_worker`,
-         *     `started_at`, `completed_at`, `last_output`, `error_message`) are now
-         *     writable to allow status updates via PATCH requests.
+         *     `started_at`, `last_output`, `error_message`) are now
+         *     writable to allow status updates via PATCH requests. `completed_at` is noted by
+         *     the manager when the job finishes; a value that is sent is ignored.
          */
         Job: {
             readonly id: number;
@@ -3447,8 +3448,11 @@ export interface components {
             readonly submitted_at: string;
             /** Format: date-time */
             started_at?: string | null;
-            /** Format: date-time */
-            completed_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the job finished, by the manager's clock; set by the manager.
+             */
+            readonly completed_at: string | null;
             blender_version?: number | null;
             readonly effective_blender_version: components["schemas"]["EffectiveBlenderVersion"] | null;
             render_engine?: components["schemas"]["RenderEngineEnum"];
@@ -4057,8 +4061,9 @@ export interface components {
          *     This serializer is used by the API for creating, viewing, and updating jobs.
          *     It includes read-only fields for human-readable status and worker hostname.
          *     Fields updated by the worker agent during its lifecycle (e.g., `assigned_worker`,
-         *     `started_at`, `completed_at`, `last_output`, `error_message`) are now
-         *     writable to allow status updates via PATCH requests.
+         *     `started_at`, `last_output`, `error_message`) are now
+         *     writable to allow status updates via PATCH requests. `completed_at` is noted by
+         *     the manager when the job finishes; a value that is sent is ignored.
          */
         PatchedJob: {
             readonly id?: number;
@@ -4118,8 +4123,11 @@ export interface components {
             readonly submitted_at?: string;
             /** Format: date-time */
             started_at?: string | null;
-            /** Format: date-time */
-            completed_at?: string | null;
+            /**
+             * Format: date-time
+             * @description When the job finished, by the manager's clock; set by the manager.
+             */
+            readonly completed_at?: string | null;
             blender_version?: number | null;
             readonly effective_blender_version?: components["schemas"]["EffectiveBlenderVersion"] | null;
             render_engine?: components["schemas"]["RenderEngineEnum"];

@@ -148,6 +148,7 @@ def test_dismiss_reaches_the_worker_and_the_pruned_alert_leaves_the_page(manager
     """AC-16, AC-17 and FR-CF-4 end to end: page -> manager -> worker -> manager -> page. #341."""
     worker, _report = _reporting(machine, manager)
     errors = lb.watch_page(ui_page)
+    ui_page.clock.install()
     lb.open_worker_list(ui_page, manager)
     lb.wait_for_list_poll(ui_page, lambda: lb.expand(ui_page, HOST))  # the next poll is now ~10 s away
     item = lb.panel(ui_page, HOST).locator('li.alert')
@@ -173,8 +174,9 @@ def test_dismiss_reaches_the_worker_and_the_pruned_alert_leaves_the_page(manager
     assert answer['dismissed_card_alerts'] == [] and answer['card_alert_dismissals'] == []
     assert worker.stored()[1] == []
 
+    lb.wait_for_list_poll(ui_page)
     panel = lb.panel(ui_page, HOST)
-    expect(panel.locator('li.alert')).to_have_count(0, timeout=lb.POLL_WAIT_MS)
+    expect(panel.locator('li.alert')).to_have_count(0)
     expect(panel.locator('.dismissal-sent')).to_have_count(0)
     held = panel.locator('tr.card').filter(has_text=_address(KEY_HELD))
     expect(held.locator('.card-state')).to_have_text('OK')  # O8: back in use once dismissed
@@ -185,6 +187,7 @@ def test_expansion_and_row_survive_a_list_poll(manager, machine, ui_page):
     """R1 / FR-CF-2: a poll with new objects keeps the open panel and the same row elements."""
     worker, _report = _reporting(machine, manager)
     errors = lb.watch_page(ui_page)
+    ui_page.clock.install()
     lb.open_worker_list(ui_page, manager)
     lb.expand(ui_page, HOST)
     panel = lb.panel(ui_page, HOST)
@@ -195,7 +198,8 @@ def test_expansion_and_row_survive_a_list_poll(manager, machine, ui_page):
     machine.seed(machine_compute(alerts=list(TWO_ALERTS)))
     worker.beat(machine.report())
 
-    expect(panel.locator('li.alert')).to_have_count(2, timeout=lb.POLL_WAIT_MS)
+    lb.wait_for_list_poll(ui_page)
+    expect(panel.locator('li.alert')).to_have_count(2)
     expect(row.locator('button.details-button')).to_have_attribute('aria-expanded', 'true')
     assert row.evaluate('el => el.__mark') == 'row'
     assert panel.evaluate('el => el.__mark') == 'panel'

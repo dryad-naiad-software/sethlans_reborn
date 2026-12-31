@@ -68,6 +68,14 @@ describe('Every frame of a render (#869)', () => {
     expect(api.asked).toEqual(['POST jobs/77/requeue/', `GET ${PIECES}?limit=25&offset=0`]);
   });
 
+  it('a canceled frame is tried again as a missing one', () => {
+    open([failedPiece(3, { job: 77, state: 'canceled', reason: null })], { state: 'canceled' });
+    const said = spyOn(TestBed.inject(MatSnackBar), 'open');
+    api.answers['jobs/77/requeue/'] = {};
+    click('.again');
+    expect(said.calls.mostRecent().args[0]).toBe('Missing parts wait to be rendered again');
+  });
+
   it('a frame whose tiles could not be joined has a reason but no button', () => {
     const page = open([failedPiece(3, { id: 'frame-9', job: null, actions: [], reason: 'The tiles could not be joined.' })]);
     expect(page.querySelector('tbody')!.textContent).toContain('The tiles could not be joined.');

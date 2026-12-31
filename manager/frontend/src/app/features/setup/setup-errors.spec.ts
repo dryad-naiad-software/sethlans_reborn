@@ -40,6 +40,12 @@ describe('setup-errors', () => {
     })).toEqual(['The worker program failed.', 'worker.gpu_split: Unknown option.']);
   });
 
+  it('#882 shows a refused start at login at its own field', () => {
+    const errors = { 'launcher.start_at_login': ['Send true or false.'] };
+    expect(sectionHasErrors(errors, 'mode')).toBeTrue();
+    expect(otherErrors(errors)).toEqual([]);
+  });
+
   /** FR-WZ-1: the form's notices hide those about the part the mode does not install. */
   const notices: [SetupMode, string[]][] = [
     ['manager', ['Database line', 'Settings line']],

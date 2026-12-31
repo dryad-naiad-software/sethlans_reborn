@@ -4,7 +4,8 @@
 
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { of } from 'rxjs';
+import { signal } from '@angular/core';
+import { Subject, of } from 'rxjs';
 import { Animation, AnimationService, AnimationVideo } from '../../core/services/animation.service';
 import { FFmpegStatusService } from '../../core/services/ffmpeg-status.service';
 import { AnimationVideosComponent } from './animation-videos.component';
@@ -18,11 +19,16 @@ describe('The focus in the list of videos (#869)', () => {
   let fixture: ComponentFixture<AnimationVideosComponent>;
   let page: HTMLElement;
   let videos: AnimationVideo[];
+  let ready = signal(true);
+  let created = new Subject<null>();
 
   function open(...list: AnimationVideo[]): void {
     videos = list;
+    ready = signal(true);
+    created = new Subject<null>();
     const service = {
       pollVideos: () => of(videos),
+      createVideo: () => created,
       retryVideo: (id: number) => { videos = videos.map(v => v.id === id ? video(id, 'ASSEMBLING') : v); return of(null); },
       deleteVideo: (id: number) => { videos = videos.filter(v => v.id !== id); return of(undefined); },
     };
@@ -30,7 +36,7 @@ describe('The focus in the list of videos (#869)', () => {
       providers: [
         { provide: AnimationService, useValue: service },
         { provide: MatDialog, useValue: { open: () => ({ afterClosed: () => of(true) }) } },
-        { provide: FFmpegStatusService, useValue: { videoAssemblyReady: () => true, loading: () => false, load: () => of(null) } },
+        { provide: FFmpegStatusService, useValue: { videoAssemblyReady: () => ready(), loading: () => !ready(), load: () => of(null) } },
       ],
     });
     fixture = TestBed.createComponent(AnimationVideosComponent);
@@ -67,8 +73,32 @@ describe('The focus in the list of videos (#869)', () => {
   it('the form takes the focus when it opens and gives it back', () => {
     open(video(1, 'DONE'));
     press('.make-video');
-    expect(page.querySelector('.make-form')!.contains(document.activeElement)).toBeTrue();
+    expect(document.activeElement).toBe(page.querySelector('.make-form'));
     press('.cancel-video');
+    expect(document.activeElement).toBe(page.querySelector('.make-video'));
+  });
+
+  it('the form keeps the focus while FFmpeg is asked for and when the answer is there', () => {
+    open(video(1, 'DONE'));
+    ready.set(false);
+    press('.make-video');
+    expect(document.activeElement).toBe(page.querySelector('.make-form'));
+    ready.set(true);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(page.querySelector('.make-form'));
+  });
+
+  it('"Create" keeps the focus until the answer is there, then "Make another video" has it', () => {
+    open(video(1, 'DONE'));
+    press('.make-video');
+    press('.create-video');
+    const create = page.querySelector<HTMLButtonElement>('.create-video')!;
+    expect(create.disabled).toBeFalse();
+    expect(create.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(create);
+    created.next(null);
+    fixture.detectChanges();
+    TestBed.tick();
     expect(document.activeElement).toBe(page.querySelector('.make-video'));
   });
 });

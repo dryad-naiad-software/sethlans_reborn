@@ -23,6 +23,15 @@ describe('SetupTokenComponent', () => {
     component = fixture.componentInstance;
   });
 
+  for (const notice of ['The setup session ended.', '']) {
+    it(`#882 ${notice ? 'goes on in the field when somebody was brought back' : 'leaves the focus alone at first'}`, () => {
+      fixture.componentRef.setInput('notice', notice);
+      fixture.detectChanges();
+      TestBed.tick();
+      expect(document.activeElement === fixture.nativeElement.querySelector('input')).toBe(notice !== '');
+    });
+  }
+
   /** FR-SEC-1: the trimmed token is sent; a good one moves on to the form. */
   it('sends the trimmed token and moves on when it is accepted', () => {
     api.auth.and.returnValue(of(undefined));

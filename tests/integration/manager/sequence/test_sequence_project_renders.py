@@ -9,6 +9,7 @@ from workers.models import Job, JobStatus, SequenceShot, SequenceSubmission
 from workers.services.sequence_status import refresh_submission
 
 from ..accounts.helpers import make_user, sign_in
+from ..file_answers import close_file_answer
 from ..render_action_helpers import checked_actions, listed
 from .submission_helpers import claimed_piece, pieces_of, piece_body, post_piece, submit, upload_all
 
@@ -66,7 +67,7 @@ def test_a_failed_piece(admin_client, unreal, worker_with_token):
     assert (strip['total'], strip['done'], [picture['frame'] for picture in strip['pictures']]) == (2, 1, [piece.end_frame])
     picture = admin_client.get(strip['pictures'][0]['image'])
     assert picture.status_code == 200 and b''.join(picture.streaming_content).startswith(b'\x89PNG')
-    picture.close()
+    close_file_answer(picture)
 
 
 @pytest.mark.parametrize('ticked, expected', [

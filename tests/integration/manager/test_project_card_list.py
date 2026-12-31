@@ -12,6 +12,7 @@ from workers.models import Job, JobStatus, Project
 
 from .accounts.helpers import client_token_client, make_project, make_user, sign_in
 from .estimate_helpers import ago, animation, done, plain_asset, rendering, tiled_job, waiting
+from .file_answers import close_file_answer
 from .test_project_cards import PROJECTS, put, single
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('fixed_clock')]
@@ -96,7 +97,7 @@ def test_the_picture_is_behind_the_media_check(settings, tmp_path):
     assert address == f'http://testserver/media/{name}'
     answer = client.get(address)
     assert answer.status_code == 200
-    answer.close()
+    close_file_answer(answer)
     assert sign_in(make_user('bob')).get(address).status_code == 404
 
 

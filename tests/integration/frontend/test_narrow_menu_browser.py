@@ -96,14 +96,15 @@ def test_a_window_made_narrow_has_no_hidden_menu_in_the_tab_order(manager, ui_pa
     assert _tab_stops_in_menu(ui_page) == 0
 
 
-def test_cancelling_a_new_project_from_the_menu_keeps_the_focus(manager, ui_page):
-    """#856: on the project list already, the menu entry that opened the dialog is gone at Cancel; its button is not."""
+def test_new_project_from_the_menu_opens_its_page_and_back_returns(manager, ui_page):
+    """#871: the menu entry leads to the page of a new project; the menu closes and gives the focus back."""
     lb.log_in(ui_page, manager)
     ui_page.goto(f'{manager}/projects')
     button = _open_menu(ui_page)
     ui_page.locator('#main-menu').get_by_role('link', name='New project').press('Enter')
-    dialog = ui_page.locator('mat-dialog-container')
-    expect(dialog.locator('input[formcontrolname=name]')).to_be_focused()
-    dialog.get_by_role('button', name='Cancel').click()
-    expect(dialog).to_have_count(0)
+    expect(ui_page).to_have_url(f'{manager}/projects/new')
+    expect(ui_page.get_by_role('heading', level=1)).to_have_text('New project')
+    expect(ui_page.locator('#main-menu')).to_be_hidden()
     expect(button).to_be_focused()
+    ui_page.go_back()
+    expect(ui_page).to_have_url(f'{manager}/projects')
