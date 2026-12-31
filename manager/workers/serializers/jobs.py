@@ -15,6 +15,7 @@ from .job_assignment_fields import JobAssignmentFieldsMixin
 from .job_renderer import JobRendererFieldsMixin, check_blender_scene
 from .machine_facts import JobMachineFactsMixin
 from .name_checks import TypedJobNameLength
+from .render_estimates import JobEstimateMixin
 # ``validate_output_pattern_extension`` is looked up here by the Blender
 # strategy at call time: tests patch it on this module (#217 races).
 from .validation_utils import (  # noqa: F401
@@ -33,7 +34,8 @@ VALID_STATUS_TRANSITIONS = {
 
 
 class JobSerializer(
-    FixedValuesMixin, JobMachineFactsMixin, JobRendererFieldsMixin, JobAssignmentFieldsMixin, serializers.ModelSerializer,
+    FixedValuesMixin, JobMachineFactsMixin, JobEstimateMixin, JobRendererFieldsMixin, JobAssignmentFieldsMixin,
+    serializers.ModelSerializer,
 ):
     """
     Serializer for the `Job` model.
@@ -164,6 +166,7 @@ class JobSerializer(
             'thumbnail',
             'scene_guard',
             'claim_generation',
+            'estimated_percent',
         ] + list(JobAssignmentFieldsMixin.FIELD_NAMES)
         read_only_fields = [
             'submitted_at',
