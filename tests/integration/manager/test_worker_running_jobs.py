@@ -91,6 +91,14 @@ def test_only_an_admin_gets_the_list(admin_client, worker_with_token, asset):
         assert caller.get(HEARTBEAT).status_code in (401, 403)
 
 
+def test_another_answer_about_a_machine_does_not_tell(admin_client, worker_with_token, asset):
+    """#868: null, not an empty list: a rename does not say that nothing runs."""
+    worker, _client = worker_with_token
+    add_pieces(asset, [rendering(500, assigned_worker=worker)])
+    answer = admin_client.post(f'{HEARTBEAT}{worker.uuid}/rename/', {'name': 'new-name'}, format='json')
+    assert answer.status_code == 200 and answer.data['running_jobs'] is None
+
+
 def test_the_schema_describes_the_list_and_keeps_it_out_of_the_heartbeat_answer():
     """#868: every field of an entry is documented and always there."""
     schemas = SchemaGenerator().get_schema(request=None, public=True)['components']['schemas']
