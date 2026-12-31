@@ -4,7 +4,7 @@
 """
 The estimate fields of the API (#857), read once per response for all its rows.
 
-Both classes subclass ``serializers.Serializer`` so that DRF collects their declared field.
+The mixins subclass ``serializers.Serializer`` so that DRF collects their declared field.
 """
 
 from rest_framework import serializers
@@ -41,6 +41,18 @@ class TimeLeftMixin(serializers.Serializer):
         column = self.time_left_column
         return _from_response(self, obj, f'_time_left_{column}',
                               lambda rows: seconds_left_of(column, [row.pk for row in rows]))
+
+
+class WorkerRunningJobSerializer(serializers.Serializer):
+    """One job a machine renders now, in the worker list (OpenAPI schema only)."""
+
+    id = serializers.IntegerField(help_text="The job's id; a card that holds it has it as job_id.")
+    project_id = serializers.UUIDField()
+    project_name = serializers.CharField()
+    estimated_percent = serializers.IntegerField(
+        allow_null=True, help_text="As on the job: 0 to 95, null without an estimate.")
+    is_render = serializers.BooleanField(
+        help_text="False for a memory test, a sound job or a shot discovery of an Unreal project.")
 
 
 class JobEstimateMixin(serializers.Serializer):

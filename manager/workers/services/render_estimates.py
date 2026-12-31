@@ -120,30 +120,33 @@ def percents_of(jobs, now=None):
     return percents
 
 
-def _reported_cards(worker):
-    status = worker.card_status if isinstance(worker.card_status, dict) else {}
-    return status.get('cards') or []
+def running_jobs(now=None):
+    """``{worker id: [job]}``: what each machine renders now, by job id, with the name of its project (#868).
 
-
-def held_job_percents(workers, now=None):
-    """``{(worker id, job id): estimated percent or None}`` of the jobs the workers' cards say they hold.
-
-    Only a job that renders on that same worker: a card report is the worker's own word and may be old.
+    From the farm's own rows, never from a card report: a render on the processor sits on no card.  A
+    machine that is offline keeps its job until the job is given back, so it is listed too.  ``is_render``
+    is false for a memory test, a sound job and a shot discovery.
     """
-    held = {card['job_id'] for worker in workers for card in _reported_cards(worker) if card.get('job_id')}
-    if not held:
-        return {}
-    jobs = list(Job.objects.filter(pk__in=sorted(held), status=JobStatus.RENDERING).only(
-        'status', 'unreal_kind', 'assigned_worker_id', 'started_at', *_SIZE_FIELDS, *RENDER_COLUMNS))
-    percents = percents_of(jobs, now)
-    return {(job.assigned_worker_id, job.pk): percents.get(job.pk) for job in jobs}
+    jobs = list(Job.objects.filter(status=JobStatus.RENDERING, assigned_worker__isnull=False).only(
+        'status', 'unreal_kind', 'assigned_worker_id', 'started_at', *_SIZE_FIELDS, *RENDER_COLUMNS,
+    ).annotate(project_id=F('asset__project_id'), project_name=F('asset__project__name')).order_by('pk'))
+    percents, running = percents_of(jobs, now), {}
+    for job in jobs:
+        running.setdefault(job.assigned_worker_id, []).append({
+            'id': job.pk, 'project_id': job.project_id, 'project_name': job.project_name,
+            'estimated_percent': percents.get(job.pk), 'is_render': job.unreal_kind == UnrealKind.RENDER,
+        })
+    return running
 
 
-def with_percents(card_status, worker_id, percents):
-    """A copy of ``card_status`` with ``estimated_percent`` beside each held job that renders on this worker."""
+def with_percents(card_status, jobs):
+    """A copy of ``card_status`` with ``estimated_percent`` beside each held job that is one of the worker's ``jobs``.
+
+    A card report is the worker's own word and may be old: any other job id gets nothing.
+    """
+    percents = {job['id']: job['estimated_percent'] for job in jobs}
     cards = [
-        {**card, 'estimated_percent': percents[worker_id, card['job_id']]}
-        if (worker_id, card.get('job_id')) in percents else card
+        {**card, 'estimated_percent': percents[card['job_id']]} if card.get('job_id') in percents else card
         for card in card_status.get('cards') or []
     ]
     return {**card_status, 'cards': cards}

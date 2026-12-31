@@ -5232,6 +5232,8 @@ export interface components {
             /** @description Sethlans version the worker reported in its heartbeat, '' when unknown. Self-reported. */
             readonly software_version: string;
             readonly version_status: components["schemas"]["VersionStatusEnum"];
+            /** @description What the machine renders now, by job id, whatever its cards report; [] when nothing runs. Worker list only; null in every other answer. */
+            readonly running_jobs: components["schemas"]["WorkerRunningJob"][] | null;
         };
         /** @description Body of ``accept/``: the verify code the admin saw next to the worker (WM-ADM-1, WM-ID-5). */
         WorkerAcceptRequest: {
@@ -5570,6 +5572,18 @@ export interface components {
         WorkerRenameRequest: {
             /** @description The new name (WM-NM-3). */
             name: string;
+        };
+        /** @description One job a machine renders now, in the worker list (OpenAPI schema only). */
+        WorkerRunningJob: {
+            /** @description The job's id; a card that holds it has it as job_id. */
+            id: number;
+            /** Format: uuid */
+            project_id: string;
+            project_name: string;
+            /** @description As on the job: 0 to 95, null without an estimate. */
+            estimated_percent: number | null;
+            /** @description False for a memory test, a sound job or a shot discovery of an Unreal project. */
+            is_render: boolean;
         };
         /**
          * @description * `PENDING` - Waiting for approval
