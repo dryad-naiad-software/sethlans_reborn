@@ -206,7 +206,7 @@ def wait_for_list_poll(page, action=None):
     def is_list_poll(response):
         return response.request.method == 'GET' and response.url.endswith(HEARTBEAT)
 
+    if action is not None:
+        action()
     with page.expect_response(is_list_poll, timeout=POLL_MS / 2):  # less than a poll that was not skipped to
-        if action is not None:
-            action()
         skip_to_next_poll(page)
