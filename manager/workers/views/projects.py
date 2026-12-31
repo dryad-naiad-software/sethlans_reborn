@@ -31,6 +31,7 @@ from ..services.sequence_discovery import settle_canceled_shots_jobs
 from ..services.streaming_retry import warn_failed_second_tests
 from .project_list import ProjectListMixin
 from .project_pause_actions import ProjectPauseActionsMixin
+from .project_renders import ProjectRendersMixin
 from .unreal_measurement import UnrealMeasurementActionsMixin
 
 logger = logging.getLogger(__name__)
@@ -82,7 +83,7 @@ def _lock_for_cancel(project, request):
 )
 class ProjectViewSet(
     ClientTokenScopeMixin, OwnedQuerysetMixin, ProjectListMixin, ProjectPauseActionsMixin,
-    UnrealMeasurementActionsMixin, viewsets.ModelViewSet,
+    ProjectRendersMixin, UnrealMeasurementActionsMixin, viewsets.ModelViewSet,
 ):
     """
     API endpoint for creating, retrieving, and managing rendering projects.

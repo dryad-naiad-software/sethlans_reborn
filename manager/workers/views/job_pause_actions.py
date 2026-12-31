@@ -14,7 +14,8 @@ from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
-from ..models import Job, JobStatus
+from ..models import Job
+from ..services.render_action_rules import job_pause_refusal
 
 logger = logging.getLogger(__name__)
 
@@ -40,16 +41,9 @@ class JobPauseActionsMixin:
             with transaction.atomic():
                 job = Job.objects.select_for_update().get(pk=pk)
                 self.recheck_visible(job)
-                if job.status != JobStatus.QUEUED:
-                    return Response(
-                        {"error": "Only QUEUED jobs can be paused."},
-                        status=status.HTTP_409_CONFLICT,
-                    )
-                if job.is_paused:
-                    return Response(
-                        {"error": "Job is already paused."},
-                        status=status.HTTP_409_CONFLICT,
-                    )
+                refusal = job_pause_refusal(job.status, job.is_paused)
+                if refusal is not None:
+                    return Response({"error": refusal}, status=status.HTTP_409_CONFLICT)
                 job.is_paused = True
                 job.save(update_fields=['is_paused'])
         except Job.DoesNotExist:

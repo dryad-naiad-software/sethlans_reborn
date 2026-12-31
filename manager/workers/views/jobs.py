@@ -14,6 +14,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ..client_token_scope import ClientTokenScopeMixin
+from ..job_transitions import may_become
 from ..models import Job, JobFailure, JobStatus, QueueSetting
 from ..permissions import IsAcceptedWorker, IsAdmin, IsPerson, IsWorker
 from ..worker_states import is_eligible
@@ -193,16 +194,13 @@ class JobViewSet(
         Returns:
             A Response containing the updated job data.
         """
-        from workers.serializers import VALID_STATUS_TRANSITIONS
-
         try:
             pk = self.visible_pk()  # the caller's scope first, then the lock
             with transaction.atomic():
                 job = Job.objects.select_for_update().get(pk=pk)
                 self.recheck_visible(job)
 
-                allowed = VALID_STATUS_TRANSITIONS.get(job.status, [])
-                if JobStatus.CANCELED not in allowed:
+                if not may_become(job.status, JobStatus.CANCELED):
                     return Response(
                         {"error": f"Cannot cancel a job in '{job.status}' status."},
                         status=status.HTTP_409_CONFLICT,
@@ -239,8 +237,6 @@ class JobViewSet(
             404 if job not found.
             409 if job status does not allow requeue.
         """
-        from workers.serializers import VALID_STATUS_TRANSITIONS
-
         try:
             pk = self.visible_pk()  # the caller's scope first, then the lock
             with transaction.atomic():
@@ -251,8 +247,7 @@ class JobViewSet(
                 if refusal is not None:
                     return Response({"error": refusal}, status=status.HTTP_409_CONFLICT)
 
-                allowed = VALID_STATUS_TRANSITIONS.get(job.status, [])
-                if JobStatus.QUEUED not in allowed:
+                if not may_become(job.status, JobStatus.QUEUED):
                     return Response(
                         {"error": f"Cannot requeue a job in '{job.status}' status."},
                         status=status.HTTP_409_CONFLICT,

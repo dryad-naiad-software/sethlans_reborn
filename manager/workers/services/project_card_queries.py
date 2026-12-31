@@ -30,10 +30,11 @@ from ..models import (
     SequenceSubmission, TiledJob,
 )
 from .project_card_rules import Pieces
+from .render_action_rules import PAUSABLE, RESUMABLE
 
 SINGLE = Q(unreal_kind=UnrealKind.RENDER, animation__isnull=True, tiled_job__isnull=True,
            sequence_submission__isnull=True)
-_RUNNING, _READY = Q(status=JobStatus.RENDERING), Q(status=JobStatus.QUEUED, is_paused=False)
+_RUNNING, _READY = Q(status=JobStatus.RENDERING), PAUSABLE
 _UNFINISHED = (JobStatus.QUEUED, JobStatus.RENDERING)
 _OPEN_STATUSES = (SequenceStatus.DISCOVERING, SequenceStatus.QUEUED, SequenceStatus.RENDERING, SequenceStatus.ASSEMBLING)
 _BASE_FIELDS = ('pk', 'name', 'status', 'completed_at', 'group', 'at')
@@ -80,13 +81,17 @@ def _nothing_left(kind):
     return Q(status__in=_UNFINISHED) & ~left
 
 
+def renders(kind):
+    """The renders of ``kind``: of the jobs only those that belong to no larger render."""
+    rows = SOURCES[kind].model.objects.order_by()
+    return rows.filter(SINGLE) if kind == RenderKind.SINGLE else rows
+
+
 def _ranked(kind, queue_paused):
     """The renders of ``kind`` with their ``group`` and the time ``at`` that orders them within it."""
-    source, rows = SOURCES[kind], SOURCES[kind].model.objects.order_by()
+    source, rows = SOURCES[kind], renders(kind)
     live = Q(status=JobStatus.RENDERING)
-    if kind == RenderKind.SINGLE:
-        rows = rows.filter(SINGLE)
-    else:
+    if kind != RenderKind.SINGLE:
         live &= _something_renders(source.column, queue_paused)
     whens = [When(live, then=Value(0)), When(status__in=_OPEN_STATUSES, then=Value(1))]
     if kind in (RenderKind.ANIMATION, RenderKind.TILED):
@@ -100,14 +105,21 @@ def _ranked(kind, queue_paused):
         at=Case(When(group=2, then=Coalesce('completed_at', 'submitted_at')), default=F('submitted_at')))
 
 
-def newest_per_project(project_ids, renders, order):
-    """``{key: [pk]}``: of each queryset of ``renders``, the first row in ``order`` of each project (one query)."""
+def render_rows(kind, render_ids, queue_paused, extra=(), expressions=None):
+    """What ``project_cards.shown_renders`` needs of these renders, and the ``extra`` columns (one query)."""
+    source = SOURCES[kind]
+    return list(_ranked(kind, queue_paused).filter(pk__in=render_ids).values(
+        *_BASE_FIELDS, *source.fields, *extra, **(expressions or {}), project_ref=F(f'{source.project}_id')))
+
+
+def newest_per_project(project_ids, newest_of, order):
+    """``{key: [pk]}``: of each queryset of ``newest_of``, the first row in ``order`` of each project (one query)."""
     picks = {
         f'_pick_{key}': Subquery(rows.filter(project=OuterRef('pk')).order_by(*order).values('pk')[:1])
-        for key, rows in renders.items()
+        for key, rows in newest_of.items()
     }
     found = list(Project.objects.filter(pk__in=project_ids).order_by().annotate(**picks).values(*picks))
-    return {key: [row[f'_pick_{key}'] for row in found if row[f'_pick_{key}'] is not None] for key in renders}
+    return {key: [row[f'_pick_{key}'] for row in found if row[f'_pick_{key}'] is not None] for key in newest_of}
 
 
 def newest_jobs(project_ids, jobs, order):
@@ -125,12 +137,8 @@ def current_renders(project_ids, queue_paused):
     picks = newest_per_project(project_ids, parents, order)
     picks[RenderKind.SINGLE] = newest_jobs(project_ids, ranked[RenderKind.SINGLE], order)
     chosen = {}
-    for kind, source in SOURCES.items():
-        if not picks[kind]:
-            continue
-        rows = ranked[kind].filter(pk__in=picks[kind]).values(
-            *_BASE_FIELDS, *source.fields, project_ref=F(f'{source.project}_id'))
-        for row in rows:
+    for kind in SOURCES:
+        for row in render_rows(kind, picks[kind], queue_paused) if picks[kind] else ():
             best = chosen.get(row['project_ref'])
             if best is None or _order(row) < _order(best[1]):
                 chosen[row['project_ref']] = (kind, row)
@@ -150,7 +158,7 @@ def piece_counts(column, render_ids):
 
     rows = Job.objects.filter(**{f'{column}__in': render_ids}).order_by().values(column).annotate(
         running=counted(render & _RUNNING), ready=counted(render & _READY),
-        held=counted(render & Q(status=JobStatus.QUEUED, is_paused=True)),
+        held=counted(render & RESUMABLE),
         done=counted(render & Q(status=JobStatus.DONE)), failed=counted(render & Q(status=JobStatus.ERROR)),
         canceled=counted(render & Q(status=JobStatus.CANCELED)),
         sound_runs=counted(sound & _RUNNING), sound_waits=counted(sound & Q(status=JobStatus.QUEUED)))

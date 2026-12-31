@@ -48,6 +48,15 @@ def items_assembling():
     return query
 
 
+def with_a_build(submission_ids):
+    """The ids among ``submission_ids`` with a video or sound file being built: such a version is not deleted."""
+    building = items_assembling()
+    whole = SequenceSubmission.objects.filter(building, pk__in=submission_ids).order_by().values_list('pk', flat=True)
+    shots = SequenceShot.objects.filter(building, submission__in=submission_ids).order_by().values_list(
+        'submission_id', flat=True)
+    return {*whole, *shots.distinct()}
+
+
 def _storage():
     return SequenceSubmission._meta.get_field('video_file').storage
 
@@ -163,9 +172,7 @@ def delete_submission(submission_id):
             raise SequenceSubmission.DoesNotExist
         if JobStatus.RENDERING in states:
             raise RetryRefused(409, STILL_RENDERING)
-        building = items_assembling()
-        if (SequenceSubmission.objects.filter(building, pk=submission.pk).exists()
-                or SequenceShot.objects.filter(building, submission=submission).exists()):
+        if with_a_build([submission.pk]):
             raise RetryRefused(409, STILL_BUILDING)
         project_id = submission.project_id
         SequenceSubmission.objects.filter(pk=submission.pk).delete()

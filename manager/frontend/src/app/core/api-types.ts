@@ -1730,6 +1730,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/renders/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Every render of the project in one shape: animations, tiled images, single images, Unreal sequences.
+         *
+         *     The current render of the project's card comes first, then the newest ones.
+         */
+        get: operations["projects_renders_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/renders/{kind}/{render_id}/pictures/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A few finished pictures of one render, evenly chosen, for a strip. */
+        get: operations["projects_renders_pictures_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/unpause/": {
         parameters: {
             query?: never;
@@ -4379,6 +4417,108 @@ export interface components {
              */
             readonly last_activity?: string;
         };
+        /** @description One render of the project: the fields of ``current_render``, and what its page shows besides. */
+        ProjectRender: {
+            /**
+             * @description An animation, a tiled image, a single image (a job of its own) or an Unreal sequence version.
+             *
+             *     * `animation` - Animation
+             *     * `tiled` - Tiled image
+             *     * `single` - Single image
+             *     * `sequence` - Unreal sequence
+             */
+            kind: components["schemas"]["ProjectRenderKindEnum"];
+            /** @description The id of that animation, tiled job, job or sequence submission, as text. */
+            id: string;
+            /** @description Its name. */
+            name: string;
+            /**
+             * @description rendering; waiting (nothing rendered yet); paused (the render, the project or the queue is paused and nothing of it renders); assembling (tiles are joined, or the sound or a video is made); failed (it ended with failed pieces, or could not be put together); canceled; done.
+             *
+             *     * `rendering` - Rendering
+             *     * `waiting` - Waiting
+             *     * `paused` - Paused
+             *     * `assembling` - Being put together
+             *     * `failed` - Failed
+             *     * `canceled` - Canceled
+             *     * `done` - Done
+             */
+            state: components["schemas"]["ProjectRenderStateEnum"];
+            /** @description Finished frames, tiles, images or shots. */
+            done: number;
+            /** @description All of them; 0 for an Unreal sequence whose shots are still being read. */
+            total: number;
+            /** @description Failed ones; canceled ones are not counted. */
+            failed: number;
+            /**
+             * @description What done, total and failed count.
+             *
+             *     * `frames` - Frames
+             *     * `tiles` - Tiles
+             *     * `image` - Image
+             *     * `shots` - Shots
+             */
+            unit: components["schemas"]["ProjectRenderUnitEnum"];
+            /** @description Address of the newest finished picture of this render that has a thumbnail; null when it has none. */
+            readonly thumbnail: string | null;
+            /** @description Estimated seconds until its pictures are rendered, as on the animation, tiled job or sequence itself; null for a single image and while there is no estimate. */
+            estimated_seconds_left: number | null;
+            /**
+             * Format: date-time
+             * @description When it ended; null while it is open, and for one that cannot finish because a piece was deleted.
+             */
+            finished_at: string | null;
+            /**
+             * Format: date-time
+             * @description When it was created.
+             */
+            submitted_at: string;
+            /**
+             * Format: date-time
+             * @description When its first frame, tile or piece started; null before that.
+             */
+            started_at: string | null;
+            /** @description Rendering time of its finished parts added together; null before the first one. */
+            render_time_seconds: number | null;
+            /**
+             * @description 0 Low, 1 Normal, 2 High, 3 Urgent.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            priority: components["schemas"]["JobPriorityEnum"];
+            /** @description Size of its pictures; null when neither the render nor its scene says it. */
+            readonly size: components["schemas"]["RenderSize"] | null;
+            /** @description Names of the machines that rendered or render its pictures; null for users who are not admins. */
+            machines: string[] | null;
+            /**
+             * @description none (no video was asked for); building (one is asked for and not there yet, also while the pictures still render); ready or failed (the newest one).
+             *
+             *     * `none` - No video
+             *     * `building` - Asked for and not there yet
+             *     * `ready` - Ready
+             *     * `failed` - Failed
+             */
+            videos: components["schemas"]["ProjectRenderVideosEnum"];
+            /** @description What this caller can do with it now, each one route of the animation, tiled job, job or sequence submission: pause (pause/); resume (unpause/); cancel (cancel/; single images and sequences only); retry (requeue/; for a sequence shots/{index}/rerender/ of each failed shot); retry_assembly (retry-assembly/, admins, when tiles could not be joined); delete (DELETE); download (download/ of an animation, download-frames/ of a sequence, for a tiled or single image the 'image' of pictures/); priority (priority/). The route decides again when it is called. */
+            actions: components["schemas"]["ProjectRenderActionEnum"][];
+            /** @description Why it failed, or why its video failed; null when nothing failed. */
+            reason: string | null;
+        };
+        /**
+         * @description * `pause` - Pause
+         *     * `resume` - Resume
+         *     * `cancel` - Cancel
+         *     * `retry` - Render the failed parts again
+         *     * `retry_assembly` - Join the tiles again
+         *     * `delete` - Delete
+         *     * `download` - Download
+         *     * `priority` - Change the priority
+         * @enum {string}
+         */
+        ProjectRenderActionEnum: "pause" | "resume" | "cancel" | "retry" | "retry_assembly" | "delete" | "download" | "priority";
         /**
          * @description * `animation` - Animation
          *     * `tiled` - Tiled image
@@ -4406,6 +4546,21 @@ export interface components {
          * @enum {string}
          */
         ProjectRenderUnitEnum: "frames" | "tiles" | "image" | "shots";
+        /**
+         * @description * `none` - No video
+         *     * `building` - Asked for and not there yet
+         *     * `ready` - Ready
+         *     * `failed` - Failed
+         * @enum {string}
+         */
+        ProjectRenderVideosEnum: "none" | "building" | "ready" | "failed";
+        /** @description The renders of a project, the one of its card first, then the newest. */
+        ProjectRenders: {
+            /** @description How many renders the project has, those beyond the limit included. */
+            count: number;
+            /** @description The renders. */
+            results: components["schemas"]["ProjectRender"][];
+        };
         /** @description The 400 of the rotation: field errors, and the key was not rotated. */
         RegenerateKeyBadRequest: {
             /** @description Why the option was refused. */
@@ -4440,6 +4595,31 @@ export interface components {
          * @enum {string}
          */
         RenderEngineEnum: "CYCLES" | "BLENDER_EEVEE_NEXT" | "WORKBENCH";
+        /** @description One finished picture. */
+        RenderPicture: {
+            /** @description Its frame number; null for a tiled or single image. */
+            frame: number | null;
+            /** @description Address of its small preview; null when it has none. */
+            readonly thumbnail: string | null;
+            /** @description Address of the picture in full size; null when it has no file. */
+            readonly image: string | null;
+        };
+        /** @description Pictures of one render, evenly chosen among the finished ones, in frame order. */
+        RenderPictures: {
+            /** @description How many pictures the render makes: its frames, 1 for a tiled or single image, for a sequence one for each piece it is rendered in (0 while its shots are being read). */
+            total: number;
+            /** @description How many of them are finished. */
+            done: number;
+            /** @description At most 'limit' of the finished ones, always the first and the one finished last (with a limit of 1 only that one). For a sequence, the last frame of each piece. */
+            pictures: components["schemas"]["RenderPicture"][];
+        };
+        /** @description A picture size in pixels. */
+        RenderSize: {
+            /** @description Pixels. */
+            width: number;
+            /** @description Pixels. */
+            height: number;
+        };
         /**
          * @description * `BLENDER` - Blender
          *     * `UNREAL` - Unreal Engine
@@ -9182,6 +9362,88 @@ export interface operations {
             };
             /** @description {"error": "Project is already paused."} or {"error": "Project is not paused."} */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    projects_renders_retrieve: {
+        parameters: {
+            query?: {
+                /** @description At most this many renders. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRenders"];
+                };
+            };
+            /** @description A wrong limit. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    projects_renders_pictures_retrieve: {
+        parameters: {
+            query?: {
+                /** @description At most this many pictures. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+                /** @description The kind of the render, as in the list. */
+                kind: "animation" | "sequence" | "single" | "tiled";
+                /** @description The id of the render, as in the list. */
+                render_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderPictures"];
+                };
+            };
+            /** @description A wrong limit. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such project, or no such render in it. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

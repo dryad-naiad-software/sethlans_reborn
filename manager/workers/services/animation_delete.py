@@ -32,6 +32,12 @@ from .row_locks import lock_own_rows
 VIDEO_BUILDING = "A video of this animation is still being built; delete the animation once the build has ended."
 
 
+def with_a_build(animation_ids):
+    """The ids among ``animation_ids`` with a video being built: such an animation is not deleted."""
+    return set(AnimationVideo.objects.filter(
+        animation__in=animation_ids, status=VideoStatus.ASSEMBLING).values_list('animation_id', flat=True))
+
+
 def _lock_ids(queryset):
     return list(lock_own_rows(queryset).order_by('pk').values_list('pk', flat=True))
 
@@ -43,7 +49,7 @@ def _delete(animation):
     _lock_ids(AnimationFrame.objects.filter(animation_id=animation.pk))
     if lock_parent(Animation, animation.pk) is None:
         return None
-    if AnimationVideo.objects.filter(animation_id=animation.pk, status=VideoStatus.ASSEMBLING).exists():
+    if with_a_build([animation.pk]):
         return Refused(409, VIDEO_BUILDING)
     animation.delete()
     return None

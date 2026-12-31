@@ -6,6 +6,7 @@ Serializers for the Job and TiledJob models, including status transition validat
 """
 
 from rest_framework import serializers
+from ..job_transitions import VALID_STATUS_TRANSITIONS
 from ..models import Job, JobStatus, Asset, SupportedBlenderVersion
 from ..ownership import OwnedRelatedField
 from .assets import JobAssetSerializer
@@ -22,15 +23,6 @@ from .validation_utils import (  # noqa: F401
     validate_cycles_feature_set, validate_output_pattern_extension, validate_render_settings,
     validate_tiled_render,
 )
-
-# Valid job status transitions: QUEUED->RENDERING->DONE/ERROR/CANCELED
-VALID_STATUS_TRANSITIONS = {
-    JobStatus.QUEUED: [JobStatus.RENDERING, JobStatus.CANCELED],
-    JobStatus.RENDERING: [JobStatus.DONE, JobStatus.ERROR, JobStatus.CANCELED],
-    JobStatus.ERROR: [JobStatus.QUEUED],
-    JobStatus.DONE: [],
-    JobStatus.CANCELED: [JobStatus.QUEUED],
-}
 
 
 class JobSerializer(

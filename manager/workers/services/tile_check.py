@@ -22,6 +22,7 @@ from ..models import AnimationFrame, AnimationFrameStatus, Job, JobStatus, Tiled
 from ..models.upload_paths import project_media_dir
 from ..parent_status_rules import AssemblyError, is_assembly_failure
 from ..tile_images import frame_resolution, read_tile, tile_position
+from .render_action_rules import lacks_places
 from .row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
@@ -61,9 +62,8 @@ def failed_assemblies(parent, lock=False):
 
 def lacks_tiles(tiled_job):
     """An unfinished tiled job with fewer tile rows than places in its grid: it can never be assembled."""
-    if tiled_job.status == TiledJobStatus.DONE:
-        return False
-    return Job.objects.filter(tiled_job_id=tiled_job.pk).count() < tiled_job.tile_count_x * tiled_job.tile_count_y
+    rows = Job.objects.filter(tiled_job_id=tiled_job.pk).count()
+    return lacks_places(tiled_job.status, rows, tiled_job.tile_count_x * tiled_job.tile_count_y)
 
 
 def frames_lacking_tiles(animation):
@@ -71,11 +71,13 @@ def frames_lacking_tiles(animation):
     if animation.tiling_config == TilingConfiguration.NONE:
         return set()
     tile_x, tile_y = animation.get_tile_counts()
-    frames = AnimationFrame.objects.filter(animation_id=animation.pk).exclude(status=AnimationFrameStatus.DONE)
-    return set(
-        frames.order_by().values('pk').annotate(tiles=Count('tile_jobs'))
-        .filter(tiles__lt=tile_x * tile_y).values_list('pk', flat=True)
-    )
+    return set(lacking_frames([animation.pk], tile_x * tile_y).values_list('pk', flat=True))
+
+
+def lacking_frames(animation_ids, places):
+    """The unfinished frames of these animations, all with ``places`` tiles a frame, that have fewer tile rows."""
+    frames = AnimationFrame.objects.filter(animation__in=animation_ids).exclude(status=AnimationFrameStatus.DONE)
+    return frames.order_by().values('pk').annotate(tiles=Count('tile_jobs')).filter(tiles__lt=places)
 
 
 def _grid_of(parent, row, done):

@@ -1,0 +1,105 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The renders of one project and the pictures of one of them, in the API (#867)."""
+
+from drf_spectacular.utils import extend_schema_field
+from rest_framework import serializers
+
+from ..constants import JobPriority
+from ..constants_project_cards import RenderAction, RenderVideos
+from .project_cards import CurrentRenderSerializer, media_address
+
+
+class ProjectRendersQuerySerializer(serializers.Serializer):
+    """The query of ``projects/<id>/renders/``."""
+
+    limit = serializers.IntegerField(
+        required=False, default=25, min_value=1, max_value=1000, help_text="At most this many renders.")
+
+
+class RenderPicturesQuerySerializer(serializers.Serializer):
+    """The query of a render's ``pictures/``."""
+
+    limit = serializers.IntegerField(
+        required=False, default=12, min_value=1, max_value=60, help_text="At most this many pictures.")
+
+
+class RenderSizeSerializer(serializers.Serializer):
+    """A picture size in pixels."""
+
+    width = serializers.IntegerField(help_text="Pixels.")
+    height = serializers.IntegerField(help_text="Pixels.")
+
+
+class ProjectRenderSerializer(CurrentRenderSerializer):
+    """One render of the project: the fields of ``current_render``, and what its page shows besides."""
+
+    thumbnail = serializers.SerializerMethodField(
+        help_text="Address of the newest finished picture of this render that has a thumbnail; null when it has none.")
+    submitted_at = serializers.DateTimeField(help_text="When it was created.")
+    started_at = serializers.DateTimeField(
+        allow_null=True, help_text="When its first frame, tile or piece started; null before that.")
+    render_time_seconds = serializers.IntegerField(
+        allow_null=True, help_text="Rendering time of its finished parts added together; null before the first one.")
+    priority = serializers.ChoiceField(choices=JobPriority.choices, help_text="0 Low, 1 Normal, 2 High, 3 Urgent.")
+    size = serializers.SerializerMethodField(
+        help_text="Size of its pictures; null when neither the render nor its scene says it.")
+    machines = serializers.ListField(
+        child=serializers.CharField(), allow_null=True,
+        help_text="Names of the machines that rendered or render its pictures; null for users who are not admins.")
+    videos = serializers.ChoiceField(
+        choices=RenderVideos.choices,
+        help_text="none (no video was asked for); building (one is asked for and not there yet, also while the "
+                  "pictures still render); ready or failed (the newest one).")
+    actions = serializers.ListField(
+        child=serializers.ChoiceField(choices=RenderAction.choices),
+        help_text=(
+            "What this caller can do with it now, each one route of the animation, tiled job, job or sequence "
+            "submission: pause (pause/); resume (unpause/); cancel (cancel/; single images and sequences only); "
+            "retry (requeue/; for a sequence shots/{index}/rerender/ of each failed shot); retry_assembly "
+            "(retry-assembly/, admins, when tiles could not be joined); delete (DELETE); download (download/ of an "
+            "animation, download-frames/ of a sequence, for a tiled or single image the 'image' of pictures/); "
+            "priority (priority/). The route decides again when it is called."
+        ))
+    reason = serializers.CharField(
+        allow_null=True, help_text="Why it failed, or why its video failed; null when nothing failed.")
+
+    @extend_schema_field(RenderSizeSerializer(allow_null=True))
+    def get_size(self, render):
+        size = render['size']
+        return None if size is None else {'width': size[0], 'height': size[1]}
+
+
+class ProjectRendersSerializer(serializers.Serializer):
+    """The renders of a project, the one of its card first, then the newest."""
+
+    count = serializers.IntegerField(help_text="How many renders the project has, those beyond the limit included.")
+    results = ProjectRenderSerializer(many=True, help_text="The renders.")
+
+
+class RenderPictureSerializer(serializers.Serializer):
+    """One finished picture."""
+
+    frame = serializers.IntegerField(
+        allow_null=True, help_text="Its frame number; null for a tiled or single image.")
+    thumbnail = serializers.SerializerMethodField(help_text="Address of its small preview; null when it has none.")
+    image = serializers.SerializerMethodField(help_text="Address of the picture in full size; null when it has no file.")
+
+    def get_thumbnail(self, picture) -> str | None:
+        return media_address(picture['thumbnail'], self.context)
+
+    def get_image(self, picture) -> str | None:
+        return media_address(picture['image'], self.context)
+
+
+class RenderPicturesSerializer(serializers.Serializer):
+    """Pictures of one render, evenly chosen among the finished ones, in frame order."""
+
+    total = serializers.IntegerField(
+        help_text="How many pictures the render makes: its frames, 1 for a tiled or single image, for a sequence one "
+                  "for each piece it is rendered in (0 while its shots are being read).")
+    done = serializers.IntegerField(help_text="How many of them are finished.")
+    pictures = RenderPictureSerializer(
+        many=True, help_text="At most 'limit' of the finished ones, always the first and the one finished last "
+                             "(with a limit of 1 only that one). For a sequence, the last frame of each piece.")

@@ -32,6 +32,10 @@ class Pieces:
     sound_runs: int = 0
     sound_waits: int = 0
 
+    @property
+    def total(self):
+        return self.running + self.ready + self.held + self.done + self.failed + self.canceled
+
 
 def _open_state(status, pieces, held_back):
     if pieces.running:

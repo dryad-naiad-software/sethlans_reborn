@@ -13,6 +13,7 @@ from django.db.models import Q
 
 from ..constants import UnrealKind
 from ..models import JobStatus, TiledJob
+from .render_action_rules import REQUEUEABLE
 from .row_locks import lock_own_rows
 from .tile_check import (
     TILE_DELETED_ANIMATION, TILE_DELETED_JOB, failed_assemblies, frames_lacking_tiles, lacks_tiles,
@@ -37,7 +38,7 @@ def lock_jobs_to_requeue(parent, children, unusable):
         RequeueRefused: a tile row of the tiled job is gone, or tile rows of an
             animation are gone and its other frames have nothing to requeue.
     """
-    wanted = Q(status__in=[JobStatus.ERROR, JobStatus.CANCELED])
+    wanted = REQUEUEABLE
     if unusable:
         wanted |= Q(status=JobStatus.DONE)
     rows = list(
