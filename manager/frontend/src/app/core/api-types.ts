@@ -1957,6 +1957,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/render-history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The tries that ended, newest first: an admin's of every project, a user's of their own existing projects. */
+        get: operations["render_history_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/sequence-discoveries/": {
         parameters: {
             query?: never;
@@ -4760,6 +4777,92 @@ export interface components {
          * @enum {string}
          */
         RenderEngineEnum: "CYCLES" | "BLENDER_EEVEE_NEXT" | "WORKBENCH";
+        /** @description A page of the history, the newest end first. */
+        RenderHistory: {
+            /**
+             * Format: date-time
+             * @description The start of the period that was read; send it with the next page.
+             */
+            since: string;
+            /** @description A try is removed from the history after this many days. */
+            kept_days: number;
+            /** @description 'cursor' of the next page; null on the last one. */
+            next: string | null;
+            /** @description The tries of this page. */
+            results: components["schemas"]["RenderHistoryEntry"][];
+        };
+        /** @description One try of an image, frame, tile or sequence piece that ended. */
+        RenderHistoryEntry: {
+            /** @description The graphics card or cards this try was claimed for, or 'Processor'; null when it cannot be said (see 'rendered_on_unknown') and for users who are not admins. */
+            rendered_on: string | null;
+            /**
+             * @description Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen card, or the machine never named the card) or 'not_recorded' (the machine did not say).
+             *
+             *     * `not_known` - Not known
+             *     * `not_recorded` - Not recorded
+             */
+            readonly rendered_on_unknown: (components["schemas"]["RenderedOnUnknownEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** @description Names the try. */
+            id: number;
+            /**
+             * Format: uuid
+             * @description Id of its project; null once that is deleted.
+             */
+            project: string | null;
+            /** @description The project's name when the try ended. */
+            project_name: string;
+            /**
+             * @description What the render is.
+             *
+             *     * `animation` - Animation
+             *     * `tiled` - Tiled image
+             *     * `single` - Single image
+             *     * `sequence` - Unreal sequence
+             */
+            render_kind: components["schemas"]["ProjectRenderKindEnum"];
+            /** @description Id of that animation, tiled job, job or sequence submission, as text; null once the piece is deleted. */
+            render: string | null;
+            /** @description The render's name when the try ended. */
+            render_name: string;
+            /** @description Id of the piece's job; null once that is deleted. */
+            job: number | null;
+            /** @description 'Frame 12', 'Tile 1, 2', 'Frame 12, tile 1, 2', 'Shot 3', 'Shots 3 to 5' or 'Part of shot 3'; a tile by its row and column, counted from 0. Null for a single image. */
+            piece: string | null;
+            /** @description Address of a small preview of what this try rendered; null when there is none (any more). */
+            readonly thumbnail: string | null;
+            /**
+             * @description done; failed; handed_back (the machine gave it back or was lost, and it waited for another one); canceled (also when it was deleted while it rendered).
+             *
+             *     * `done` - Done
+             *     * `failed` - Failed
+             *     * `handed_back` - Handed back
+             *     * `canceled` - Canceled
+             */
+            result: components["schemas"]["RenderRecordResultEnum"];
+            /** @description For a failed try: true when the piece went back into the queue afterwards, false when it stayed failed, or was deleted before its next try ended. Null for other results. */
+            tried_again: boolean | null;
+            /**
+             * @description The renderer.
+             *
+             *     * `BLENDER` - Blender
+             *     * `UNREAL` - Unreal Engine
+             */
+            renderer: components["schemas"]["RendererEnum"];
+            /**
+             * Format: date-time
+             * @description When a machine took it.
+             */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description When it ended.
+             */
+            ended_at: string;
+            /** @description The rendering time the machine reported; null when it reported none. */
+            render_time_seconds: number | null;
+            /** @description The machine's name when the try ended; null for users who are not admins. */
+            machine: string | null;
+        };
         /** @description One finished picture. */
         RenderPicture: {
             /** @description Its frame number; null for a tiled or single image. */
@@ -4831,6 +4934,14 @@ export interface components {
             /** @description The pieces of this page. */
             results: components["schemas"]["RenderPiece"][];
         };
+        /**
+         * @description * `done` - Done
+         *     * `failed` - Failed
+         *     * `handed_back` - Handed back
+         *     * `canceled` - Canceled
+         * @enum {string}
+         */
+        RenderRecordResultEnum: "done" | "failed" | "handed_back" | "canceled";
         /** @description A picture size in pixels. */
         RenderSize: {
             /** @description Pixels. */
@@ -10046,6 +10157,54 @@ export interface operations {
         responses: {
             /** @description No response body */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    render_history_retrieve: {
+        parameters: {
+            query?: {
+                /** @description 'next' of the page before; keep the other parameters the same. */
+                cursor?: string;
+                /** @description At most this many tries. */
+                limit?: number;
+                /** @description Only tries on the machine with this uuid; admins only. */
+                machine?: string;
+                /** @description Only tries of this project. */
+                project?: string;
+                /**
+                 * @description Only tries that ended like this.
+                 *
+                 *     * `done` - Done
+                 *     * `failed` - Failed
+                 *     * `handed_back` - Handed back
+                 *     * `canceled` - Canceled
+                 */
+                result?: "done" | "failed" | "handed_back" | "canceled";
+                /** @description Only tries with this text in the name of the project or the render; for admins also of the machine. */
+                search?: string;
+                /** @description Only tries that ended at this time or later; 7 days ago when left out, and never before the 90 days that are kept. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderHistory"];
+                };
+            };
+            /** @description A wrong value, a project or machine that does not exist, or a machine asked for by a user who is not an admin. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
