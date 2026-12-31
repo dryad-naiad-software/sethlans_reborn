@@ -109,11 +109,11 @@ def failure_reason(summary, noun, first_failure=None):
     Args:
         summary: ``ChildSummary`` of the children.
         noun: plural child noun, e.g. ``'tiles'`` or ``'frames'``.
-        first_failure: optional ``(label, message)`` of one failed child.
+        first_failure: optional ``(label, message)`` of one failed child, the label in plain words (``piece_names``).
 
     Example:
         ``1 of 4 tiles did not complete (1 failed). First failure:
-        Shot_Tile_0_1: CUDA out of memory``
+        Tile 0, 1: CUDA out of memory``
     """
     parts = []
     if summary.error:

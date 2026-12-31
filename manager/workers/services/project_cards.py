@@ -20,10 +20,11 @@ from .project_card_pictures import piece_pictures, project_pictures
 from .project_card_rules import Pieces, render_state
 from .render_estimates import seconds_left_of
 
-_ENDED = (RenderState.DONE, RenderState.FAILED, RenderState.CANCELED)
+ENDED = (RenderState.DONE, RenderState.FAILED, RenderState.CANCELED)
 
 
-def _single_pieces(row):
+def single_pieces(row):
+    """The ``Pieces`` of one job by itself."""
     waits = row['status'] == JobStatus.QUEUED
     return Pieces(
         running=row['status'] == JobStatus.RENDERING, ready=waits and not row['is_paused'],
@@ -41,7 +42,7 @@ def _by_kind(chosen):
 def count_renders(kind, rows):
     """``{render id: (Pieces, (total, done, failed, canceled))}`` of the chosen renders of one kind."""
     if kind == RenderKind.SINGLE:
-        pieces = {row['pk']: _single_pieces(row) for row in rows}
+        pieces = {row['pk']: single_pieces(row) for row in rows}
     else:
         pieces = queries.piece_counts(queries.SOURCES[kind].column, [row['pk'] for row in rows])
     if kind == RenderKind.SEQUENCE:
@@ -72,7 +73,7 @@ def _render(kind, row, counted, held_back):
     return {
         'kind': kind, 'id': str(row['pk']), 'name': row['name'], 'state': state, 'done': done, 'total': total,
         'failed': failed, 'unit': UNIT_OF_KIND[kind], 'thumbnail': row.get('thumbnail') or None,
-        'estimated_seconds_left': None, 'finished_at': row['completed_at'] if state in _ENDED else None,
+        'estimated_seconds_left': None, 'finished_at': row['completed_at'] if state in ENDED else None,
     }
 
 

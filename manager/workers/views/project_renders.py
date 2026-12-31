@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""The renders of one project, and the pictures of one of them (#867), also larger ones (#873)."""
+"""The renders of one project, the pictures of one of them (#867), also larger ones (#873), and its pieces (#875)."""
 
 from django.http import HttpResponse
 from django.utils.cache import get_conditional_response
@@ -17,31 +17,49 @@ from ..constants_project_cards import RenderKind
 from ..serializers.client_tokens import DetailSerializer
 from ..serializers.project_renders import (
     ProjectRendersQuerySerializer, ProjectRendersSerializer, RenderPicturesQuerySerializer, RenderPicturesSerializer,
+    RenderPiecesQuerySerializer, RenderPiecesSerializer,
 )
 from ..services import large_pictures
+from ..services.project_cards import queue_is_paused
 from ..services.project_renders import renders_of
 from ..services.render_actions import Caller
 from ..services.render_pictures import find_render, picture_file, pictures_of
+from ..services.render_pieces import KINDS as PIECE_KINDS
+from ..services.render_pieces import pieces_of
 from .blender_addon import JsonAnswersNegotiation
 
-_RENDER = rf"renders/(?P<kind>{'|'.join(RenderKind.values)})/(?P<render_id>[0-9a-f-]{{1,36}})/pictures"
+
+def _address(kinds):
+    return rf"renders/(?P<kind>{'|'.join(kinds)})/(?P<render_id>[0-9a-f-]{{1,36}})"
+
+
+_PICTURES = f'{_address(RenderKind.values)}/pictures'
+_RENDER_ID = OpenApiParameter(
+    'render_id', OpenApiTypes.STR, OpenApiParameter.PATH, description="The id of the render, as in the list.")
 _RENDER_PARAMETERS = [
     OpenApiParameter('kind', OpenApiTypes.STR, OpenApiParameter.PATH, enum=RenderKind.values,
                      description="The kind of the render, as in the list."),
-    OpenApiParameter('render_id', OpenApiTypes.STR, OpenApiParameter.PATH,
-                     description="The id of the render, as in the list."),
+    _RENDER_ID,
+]
+_PIECE_PARAMETERS = [
+    OpenApiParameter('kind', OpenApiTypes.STR, OpenApiParameter.PATH, enum=[str(kind) for kind in PIECE_KINDS],
+                     description="The kind of the render, as in the list; the others have no such pieces."),
+    _RENDER_ID,
 ]
 _NO_LARGE = "There is no large picture of this."
 _BUSY = "Another picture is being made; ask again in a moment."
 
 
 class ProjectRendersMixin:
-    """``renders/``, ``renders/<kind>/<id>/pictures/`` and its ``<picture id>/large/`` for ``ProjectViewSet``."""
+    """``renders/`` and, below ``renders/<kind>/<id>/``, ``pictures/``, ``pictures/<picture id>/large/`` and ``pieces/``."""
 
-    def _limit(self, query_class):
+    def _query(self, query_class):
         query = query_class(data=self.request.query_params)
         query.is_valid(raise_exception=True)
-        return query.validated_data['limit']
+        return query.validated_data
+
+    def _limit(self, query_class):
+        return self._query(query_class)['limit']
 
     @extend_schema(tags=['Management UI'], parameters=[ProjectRendersQuerySerializer], responses={
         200: ProjectRendersSerializer, 400: OpenApiResponse(description='A wrong limit.'),
@@ -63,7 +81,7 @@ class ProjectRendersMixin:
         parameters=[*_RENDER_PARAMETERS, RenderPicturesQuerySerializer],
         responses={200: RenderPicturesSerializer, 400: OpenApiResponse(description='A wrong limit.'),
                    404: OpenApiResponse(description='No such project, or no such render in it.')})
-    @action(detail=True, methods=['get'], url_path=_RENDER)
+    @action(detail=True, methods=['get'], url_path=_PICTURES)
     def render_pictures(self, request, pk=None, kind=None, render_id=None):
         """A few finished pictures of one render, evenly chosen, for a strip."""
         project, limit = self.get_object(), self._limit(RenderPicturesQuerySerializer)
@@ -77,6 +95,25 @@ class ProjectRendersMixin:
         return Response(RenderPicturesSerializer(
             pictures_of(kind, row, limit),
             context={**self.get_serializer_context(), 'large_address': large_address}).data)
+
+    @extend_schema(
+        tags=['Management UI'],
+        parameters=[*_PIECE_PARAMETERS, RenderPiecesQuerySerializer],
+        responses={200: RenderPiecesSerializer, 400: OpenApiResponse(description='A wrong limit, offset or state.'),
+                   404: OpenApiResponse(description='No such project, or no such animation or tiled image in it.')})
+    @action(detail=True, methods=['get'], url_path=f'{_address(PIECE_KINDS)}/pieces')
+    def render_pieces(self, request, pk=None, kind=None, render_id=None):
+        """The single frames or tiles of one render, a page at a time; also only the failed ones."""
+        project, query = self.get_object(), self._query(RenderPiecesQuerySerializer)
+        row = find_render(project.pk, kind, render_id)
+        if row is None:
+            raise NotFound()
+        count, pieces = pieces_of(
+            kind, row, query['offset'], query['limit'], failed_only='state' in query,
+            held_back=project.is_paused or queue_is_paused(), caller=Caller.of(request.user),
+            with_machines=roles.sees_machines(request.user))
+        return Response(RenderPiecesSerializer(
+            {'count': count, 'results': pieces}, context=self.get_serializer_context()).data)
 
     @extend_schema(
         tags=['Management UI'],
@@ -94,7 +131,7 @@ class ProjectRendersMixin:
             304: OpenApiResponse(description='The caller has it already.'),
             404: OpenApiResponse(DetailSerializer, description='No such picture, or none that a large one can be made of.'),
             503: OpenApiResponse(DetailSerializer, description='Another picture is being made.')})
-    @action(detail=True, methods=['get'], url_path=rf'{_RENDER}/(?P<picture_id>[0-9a-f-]{{1,36}})/large',
+    @action(detail=True, methods=['get'], url_path=rf'{_PICTURES}/(?P<picture_id>[0-9a-f-]{{1,36}})/large',
             content_negotiation_class=JsonAnswersNegotiation)
     def render_large_picture(self, request, pk=None, kind=None, render_id=None, picture_id=None):
         """A finished picture as a JPEG of at most 1280 pixels, made when it is asked for.

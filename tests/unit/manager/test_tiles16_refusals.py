@@ -66,13 +66,13 @@ def test_a_truncated_tile_is_reported_as_read_tile_does(tmp_path, first_depth):
         _png(3)(path)
         path.write_bytes(path.read_bytes()[:-40])
 
-    with pytest.raises(AssemblyError, match=r"^The image of tile 0_1 could not be read\.$"):
+    with pytest.raises(AssemblyError, match=r"^The image of tile 0, 1 could not be read\.$"):
         _join(tmp_path, [_png(3, first_depth), truncated])
 
 
 def test_a_tile_whose_reader_fails_with_another_error_is_unreadable(tmp_path):
     """#663, #642: Pillow raises a TypeError for this XMP tag; a requeue must render the tile again."""
-    with pytest.raises(AssemblyError, match=r"^The image of tile 0_0 could not be read\.$"):
+    with pytest.raises(AssemblyError, match=r"^The image of tile 0, 0 could not be read\.$"):
         _join(tmp_path, [_tiff(tags={700: (3, [1])})], "TIFF")
 
 

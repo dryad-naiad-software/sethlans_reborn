@@ -7,7 +7,7 @@ from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from ..constants import JobPriority
-from ..constants_project_cards import RenderAction, RenderVideos
+from ..constants_project_cards import RenderAction, RenderState, RenderVideos
 from .project_cards import CurrentRenderSerializer, media_address
 
 
@@ -23,6 +23,18 @@ class RenderPicturesQuerySerializer(serializers.Serializer):
 
     limit = serializers.IntegerField(
         required=False, default=12, min_value=1, max_value=60, help_text="At most this many pictures.")
+
+
+class RenderPiecesQuerySerializer(serializers.Serializer):
+    """The query of a render's ``pieces/``."""
+
+    limit = serializers.IntegerField(
+        required=False, default=25, min_value=1, max_value=100, help_text="At most this many pieces.")
+    offset = serializers.IntegerField(
+        required=False, default=0, min_value=0, max_value=1_000_000, help_text="How many pieces to pass over first.")
+    state = serializers.ChoiceField(
+        choices=[(RenderState.FAILED.value, RenderState.FAILED.label)], required=False,
+        help_text="failed: only the pieces that failed.")
 
 
 class RenderSizeSerializer(serializers.Serializer):
@@ -64,6 +76,9 @@ class ProjectRenderSerializer(CurrentRenderSerializer):
         ))
     reason = serializers.CharField(
         allow_null=True, help_text="Why it failed, or why its video failed; null when nothing failed.")
+    first_failure = serializers.CharField(
+        allow_null=True, help_text="While the render still goes on: its first frame, tile or shot that failed, and why "
+                                   "('Frame 12: ...'); null when none did, and once it has ended ('reason' says it then).")
 
     @extend_schema_field(RenderSizeSerializer(allow_null=True))
     def get_size(self, render):
@@ -109,3 +124,45 @@ class RenderPicturesSerializer(serializers.Serializer):
     pictures = RenderPictureSerializer(
         many=True, help_text="At most 'limit' of the finished ones, always the first and the one finished last "
                              "(with a limit of 1 only that one). For a sequence, the last frame of each piece.")
+
+
+class RenderPieceSerializer(serializers.Serializer):
+    """One frame or tile of a render; a frame whose finished tiles could not be joined is a piece too."""
+
+    id = serializers.CharField(help_text="Names the piece within its render.")
+    job = serializers.IntegerField(
+        allow_null=True, help_text="Id of its job, for the routes of 'actions'; null for a frame whose tiles could not "
+                                   "be joined: 'retry' and 'retry_assembly' of the render put that right.")
+    name = serializers.CharField(
+        help_text="'Frame 12', 'Tile 1, 2' or 'Frame 12, tile 1, 2'; a tile by its row and column, counted from 0.")
+    state = serializers.ChoiceField(
+        choices=RenderState.choices, help_text="What happens with it now, or how it ended; paused also while the "
+                                               "project or the whole queue is paused.")
+    thumbnail = serializers.SerializerMethodField(help_text="Address of its small preview; null when it has none.")
+    image = serializers.SerializerMethodField(help_text="Address of its picture in full size; null when it has none.")
+    render_time_seconds = serializers.IntegerField(
+        allow_null=True, help_text="How long it rendered; null before it is done.")
+    attempt_note = serializers.CharField(
+        allow_null=True, help_text="Earlier tries, for example 'Retry 1 of 2'; for admins also the machines it failed on. "
+                                   "Null when there were none to tell of.")
+    reason = serializers.CharField(allow_null=True, help_text="Why it failed; null unless it failed.")
+    machine = serializers.CharField(
+        allow_null=True, help_text="Name of the machine that renders or rendered it; null for users who are not admins.")
+    actions = serializers.ListField(
+        child=serializers.ChoiceField(choices=RenderAction.choices),
+        help_text="What this caller can do with it now: cancel (jobs/{job}/cancel/) or retry (jobs/{job}/requeue/). "
+                  "The route decides again when it is called.")
+
+    def get_thumbnail(self, piece) -> str | None:
+        return media_address(piece['thumbnail'], self.context)
+
+    def get_image(self, piece) -> str | None:
+        return media_address(piece['image'], self.context)
+
+
+class RenderPiecesSerializer(serializers.Serializer):
+    """A page of the frames or tiles of one render, in the order of frame and tile place."""
+
+    count = serializers.IntegerField(
+        help_text="How many there are on all pages; of the failed ones when only those are asked for.")
+    results = RenderPieceSerializer(many=True, help_text="The pieces of this page.")

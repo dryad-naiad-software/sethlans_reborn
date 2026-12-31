@@ -80,6 +80,16 @@ def test_without_permission_for_unreal_work(admin_client, unreal, worker_with_to
     assert listed(ann, unreal.project_id)['machines'] is None
 
 
+def test_a_version_that_goes_on_with_a_failed_shot(admin_client, unreal, worker_with_token):
+    """#875: which shot failed and why, while another piece renders."""
+    submission, piece = _half_done(admin_client, unreal, *worker_with_token)
+    Job.objects.filter(pk=piece.pk).update(status=JobStatus.RENDERING)
+    refresh_submission(submission.pk)
+    shown = listed(admin_client, unreal.project_id)
+    assert (shown['state'], shown['reason'], shown['first_failure']) == (
+        'rendering', None, 'sh030: The map is missing.')
+
+
 def test_a_file_being_built_keeps_the_version(admin_client, unreal, worker_with_token):
     """#867: no delete while the video of the version or of a shot is written."""
     submission, _piece = _half_done(admin_client, unreal, *worker_with_token)

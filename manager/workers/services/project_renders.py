@@ -19,8 +19,9 @@ from ..constants_sequence import FINAL_SEQUENCE_STATUSES, RESOLUTION_KEY
 from ..constants_video import VideoStatus
 from ..models import AnimationVideo, Job, JobStatus
 from . import project_card_queries as queries
-from .project_cards import queue_is_paused, shown_renders
+from .project_cards import ENDED, queue_is_paused, shown_renders
 from .render_actions import actions_of
+from .render_pieces import first_failures
 
 PIECE_DELETED = "A part of this render was deleted, so it cannot be finished; create it again."
 _COMMON = ('submitted_at', 'priority', 'error_message')
@@ -132,6 +133,15 @@ def _size(kind, row):
         return None
 
 
+def _open_failures(kind, renders, counted):
+    """``{render id: line}``: what failed already in the renders that still go on (#875)."""
+    if kind == RenderKind.SINGLE:
+        return {}
+    return first_failures(kind, [
+        pk for pk, (pieces, (_total, _done, failed, _canceled)) in counted.items()
+        if renders[kind, pk]['state'] not in ENDED and (pieces.failed or failed)])
+
+
 def _reason(row, render, video):
     """Why the render failed, else why its video did, else ``None``."""
     if render['state'] == RenderState.FAILED:
@@ -173,11 +183,13 @@ def renders_of(project, limit, caller, with_machines):
     for kind, counted in counts.items():
         rows = [row for of_kind, row in chosen.values() if of_kind == kind]
         more, actions = _more_of(kind, rows, with_machines), actions_of(kind, rows, counted, caller)
+        open_failures = _open_failures(kind, renders, counted)
         for row in rows:
             render, facts = renders[kind, row['pk']], more[row['pk']]
             render.update(
                 submitted_at=row['submitted_at'], started_at=facts['started_at'], priority=row['priority'],
                 render_time_seconds=facts['render_time_seconds'], size=_size(kind, row),
                 machines=facts['machines'] if with_machines else None, videos=facts['video'][0],
-                actions=actions[row['pk']], reason=_reason(row, render, facts['video']))
+                actions=actions[row['pk']], reason=_reason(row, render, facts['video']),
+                first_failure=open_failures.get(row['pk']))
     return count, list(renders.values())

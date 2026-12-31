@@ -66,7 +66,7 @@ class TestStitchTiles:
         """#392, VO-TILE-3: a 639 px tile where 1920 px in 3 columns expects 640; #644: 3x2 tiles fill a 3x2 grid."""
         jobs = [_tile_job("P_Tile_0_2", (639, 540), (0, 0, 0, 255)), *_grid(3, 2, (640, 540), (0, 2))]
 
-        with pytest.raises(ValueError, match=r"^Tile 0_2 is 639x540 px, expected 640x540\.$"):
+        with pytest.raises(ValueError, match=r"^Tile 0, 2 is 639x540 px, expected 640x540\.$"):
             _stitch_tiles(jobs, (1920, 1080), (3, 2), {})
 
     @pytest.mark.parametrize('names', [

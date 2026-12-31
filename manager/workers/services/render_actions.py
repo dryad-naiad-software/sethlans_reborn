@@ -15,14 +15,12 @@ A pause of the project or of the whole queue changes nothing here: it is no paus
 from collections import defaultdict
 from dataclasses import dataclass
 
-from django.db.models import Q
-
 from .. import roles
 from ..constants import Renderer
 from ..constants_project_cards import RenderAction, RenderKind
 from ..job_transitions import may_become
 from ..models import Animation, AnimationFrame, AnimationFrameStatus, Job, JobStatus
-from ..parent_status_rules import ASSEMBLY_FAILURE_PREFIXES, is_assembly_failure
+from ..parent_status_rules import is_assembly_failure
 from . import animation_delete, sequence_delete
 from . import render_action_rules as rules
 from .tile_check import lacking_frames
@@ -38,13 +36,6 @@ class Caller:
     @classmethod
     def of(cls, user):
         return cls(is_admin=roles.is_admin(user), may_send_unreal=roles.may_send_unreal(user))
-
-
-def _failed_joins():
-    failed = Q()
-    for prefix in ASSEMBLY_FAILURE_PREFIXES:
-        failed |= Q(error_message__startswith=prefix)
-    return failed
 
 
 def _animation_repairs(rows, counts):
@@ -64,7 +55,7 @@ def _animation_repairs(rows, counts):
         lacking = lacking_frames(pks, tiles_x * tiles_y)
         broken = set(AnimationFrame.objects.filter(pk__in=lacking.values('pk')).order_by().values_list(
             'animation_id', flat=True).distinct())
-        joins = AnimationFrame.objects.filter(_failed_joins(), animation__in=pks, status=AnimationFrameStatus.ERROR)
+        joins = AnimationFrame.objects.filter(rules.JOIN_FAILED, animation__in=pks, status=AnimationFrameStatus.ERROR)
         whole = set(joins.exclude(pk__in=lacking.values('pk')).order_by().values_list('animation_id', flat=True).distinct())
         jobs = Job.objects.filter(rules.REQUEUEABLE, animation__in=pks).exclude(animation_frame__in=lacking.values('pk'))
         retry.update(jobs.order_by().values_list('animation_id', flat=True).distinct(), whole - broken)
