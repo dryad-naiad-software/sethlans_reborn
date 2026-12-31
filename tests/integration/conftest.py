@@ -19,6 +19,7 @@ paths for the whole session.
 """
 import pytest
 
+from tests._no_real_shutdown import _no_real_shutdown  # noqa: F401 - autouse, #887
 from tests._worker_claim_state import reset_worker_claim_state
 
 from .manager.server_database_close import close_inside_a_transaction_breaks_it  # noqa: F401 - autouse
