@@ -26,11 +26,11 @@ records of the chosen keys (one query), the share and the active workers,
 and the jobs of keys without a record (one query, only when there are any).
 """
 
-from django.db.models import Count, IntegerField, Max, Min, OuterRef, Q, Subquery, Value
+from django.db.models import Case, Count, IntegerField, Max, Min, OuterRef, Q, Subquery, Value, When
 from django.db.models.functions import Coalesce
 
 from .. import roles
-from ..constants import UnrealKind
+from ..constants import Renderer, UnrealKind
 from ..models import Job, JobStatus, Project, UnrealMeasurement
 from .unreal_machine import JOB_KEY_REFS
 from .unreal_measured import FAILED, NONE, PENDING, key_aliases, key_state_case
@@ -54,8 +54,14 @@ def _held_count(state):
 
 
 def project_annotations():
-    """``annotate()`` kwargs for the held counts (all subqueries of the project query)."""
-    return {f'{_PREFIX}{key}': _held_count(state) for key, state in HELD_STATES}
+    """``annotate()`` kwargs for the held counts (all subqueries of the project query).
+
+    Counted for Unreal projects only: a Blender project has no summary, and its jobs can be many (#859).
+    """
+    return {
+        f'{_PREFIX}{key}': Case(When(renderer=Renderer.UNREAL, then=_held_count(state)), default=Value(0))
+        for key, state in HELD_STATES
+    }
 
 
 def _annotated(project):

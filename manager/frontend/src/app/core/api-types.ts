@@ -2964,6 +2964,58 @@ export interface components {
             /** @default false */
             may_send_unreal: boolean;
         };
+        /** @description The render a project shows: the newest that renders, else the newest open one, else the last to end. */
+        CurrentRender: {
+            /**
+             * @description An animation, a tiled image, a single image (a job of its own) or an Unreal sequence version.
+             *
+             *     * `animation` - Animation
+             *     * `tiled` - Tiled image
+             *     * `single` - Single image
+             *     * `sequence` - Unreal sequence
+             */
+            kind: components["schemas"]["ProjectRenderKindEnum"];
+            /** @description The id of that animation, tiled job, job or sequence submission, as text. */
+            id: string;
+            /** @description Its name. */
+            name: string;
+            /**
+             * @description rendering; waiting (nothing rendered yet); paused (the render, the project or the queue is paused and nothing of it renders); assembling (tiles are joined, or the sound or a video is made); failed (it ended with failed pieces, or could not be put together); canceled; done.
+             *
+             *     * `rendering` - Rendering
+             *     * `waiting` - Waiting
+             *     * `paused` - Paused
+             *     * `assembling` - Being put together
+             *     * `failed` - Failed
+             *     * `canceled` - Canceled
+             *     * `done` - Done
+             */
+            state: components["schemas"]["ProjectRenderStateEnum"];
+            /** @description Finished frames, tiles, images or shots. */
+            done: number;
+            /** @description All of them; 0 for an Unreal sequence whose shots are still being read. */
+            total: number;
+            /** @description Failed ones; canceled ones are not counted. */
+            failed: number;
+            /**
+             * @description What done, total and failed count.
+             *
+             *     * `frames` - Frames
+             *     * `tiles` - Tiles
+             *     * `image` - Image
+             *     * `shots` - Shots
+             */
+            unit: components["schemas"]["ProjectRenderUnitEnum"];
+            /** @description Address of the newest finished picture of this render that has a thumbnail, else of the project's newest one; null when there is none. */
+            readonly thumbnail: string | null;
+            /** @description Estimated seconds until its pictures are rendered, as on the animation, tiled job or sequence itself; null for a single image and while there is no estimate. */
+            estimated_seconds_left: number | null;
+            /**
+             * Format: date-time
+             * @description When it ended; null while it is open.
+             */
+            finished_at: string | null;
+        };
         /**
          * @description * `SUPPORTED` - Supported
          *     * `EXPERIMENTAL` - Experimental
@@ -3948,7 +4000,7 @@ export interface components {
             /** @description Whether the job's project is paused (PP-6); the job waits whatever its own pause flag says. */
             readonly project_paused?: boolean;
         };
-        /** @description ``ProjectSerializer`` plus ``unreal_measurement`` (``ProjectViewSet`` only). */
+        /** @description ``ProjectSerializer`` plus ``unreal_measurement`` and the project card (``ProjectViewSet`` only). */
         PatchedProjectDetail: {
             /** Format: uuid */
             readonly id?: string;
@@ -3987,6 +4039,15 @@ export interface components {
             readonly unreal_measurement?: components["schemas"]["MeasurementSummary"] | null;
             /** @description Admins only (the key is left out for anyone else, UR-OW-1): who owns the project; null for none. */
             readonly owner_username?: string | null;
+            /** @description The render that says how the project stands; null for a project without renders. Left out for connected computers. */
+            readonly current_render?: components["schemas"]["CurrentRender"] | null;
+            /** @description How many animations, tiled images, single images and Unreal sequence versions the project has. Left out for connected computers. */
+            readonly renders_total?: number;
+            /**
+             * Format: date-time
+             * @description When something was last created, started or ended in the project. Left out for connected computers.
+             */
+            readonly last_activity?: string;
         };
         /**
          * @description Serializer for ``SupportedBlenderVersion`` CRUD operations.
@@ -4269,7 +4330,7 @@ export interface components {
             /** Format: date-time */
             readonly created_at: string;
         };
-        /** @description ``ProjectSerializer`` plus ``unreal_measurement`` (``ProjectViewSet`` only). */
+        /** @description ``ProjectSerializer`` plus ``unreal_measurement`` and the project card (``ProjectViewSet`` only). */
         ProjectDetail: {
             /** Format: uuid */
             readonly id: string;
@@ -4308,7 +4369,43 @@ export interface components {
             readonly unreal_measurement: components["schemas"]["MeasurementSummary"] | null;
             /** @description Admins only (the key is left out for anyone else, UR-OW-1): who owns the project; null for none. */
             readonly owner_username?: string | null;
+            /** @description The render that says how the project stands; null for a project without renders. Left out for connected computers. */
+            readonly current_render?: components["schemas"]["CurrentRender"] | null;
+            /** @description How many animations, tiled images, single images and Unreal sequence versions the project has. Left out for connected computers. */
+            readonly renders_total?: number;
+            /**
+             * Format: date-time
+             * @description When something was last created, started or ended in the project. Left out for connected computers.
+             */
+            readonly last_activity?: string;
         };
+        /**
+         * @description * `animation` - Animation
+         *     * `tiled` - Tiled image
+         *     * `single` - Single image
+         *     * `sequence` - Unreal sequence
+         * @enum {string}
+         */
+        ProjectRenderKindEnum: "animation" | "tiled" | "single" | "sequence";
+        /**
+         * @description * `rendering` - Rendering
+         *     * `waiting` - Waiting
+         *     * `paused` - Paused
+         *     * `assembling` - Being put together
+         *     * `failed` - Failed
+         *     * `canceled` - Canceled
+         *     * `done` - Done
+         * @enum {string}
+         */
+        ProjectRenderStateEnum: "rendering" | "waiting" | "paused" | "assembling" | "failed" | "canceled" | "done";
+        /**
+         * @description * `frames` - Frames
+         *     * `tiles` - Tiles
+         *     * `image` - Image
+         *     * `shots` - Shots
+         * @enum {string}
+         */
+        ProjectRenderUnitEnum: "frames" | "tiles" | "image" | "shots";
         /** @description The 400 of the rotation: field errors, and the key was not rotated. */
         RegenerateKeyBadRequest: {
             /** @description Why the option was refused. */
@@ -8860,7 +8957,25 @@ export interface operations {
     };
     projects_list: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description At most this many projects, the first ones of the order. */
+                limit?: number;
+                /**
+                 * @description The order, a leading '-' for descending; newest created first when left out.
+                 *
+                 *     * `-last_activity` - -last_activity
+                 *     * `last_activity` - last_activity
+                 *     * `name` - name
+                 *     * `-name` - -name
+                 *     * `-created_at` - -created_at
+                 *     * `created_at` - created_at
+                 */
+                ordering?: "-last_activity" | "last_activity" | "name" | "-name" | "-created_at" | "created_at";
+                /** @description Only projects whose name contains this text. */
+                search?: string;
+                /** @description Only projects whose current render has this state; repeat it for several. A project without renders has no state. */
+                state?: ("rendering" | "waiting" | "paused" | "assembling" | "failed" | "canceled" | "done")[];
+            };
             header?: never;
             path?: never;
             cookie?: never;
