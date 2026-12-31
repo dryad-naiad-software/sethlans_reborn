@@ -15,6 +15,7 @@ from pathlib import Path
 from PIL import Image, UnidentifiedImageError
 from django.core.files.base import ContentFile
 
+from . import jpeg_work
 from .constants import PILLOW_OPEN_FORMATS
 
 logger = logging.getLogger(__name__)
@@ -52,7 +53,8 @@ def generate_thumbnail(source_file_field, formats=PILLOW_OPEN_FORMATS, max_pixel
     Returns:
         ContentFile or None: A new ContentFile containing the PNG thumbnail data,
                              or None if the source image cannot be processed or is
-                             more than MAX_HEIGHT_PER_WIDTH times as tall as wide.
+                             more than MAX_HEIGHT_PER_WIDTH times as tall as wide
+                             or a JPEG that asks for too much work (#891).
     """
     if not source_file_field:
         return None
@@ -67,6 +69,10 @@ def generate_thumbnail(source_file_field, formats=PILLOW_OPEN_FORMATS, max_pixel
             width, height = img.size
             if height > MAX_HEIGHT_PER_WIDTH * width:
                 logger.warning("No thumbnail for %s: %dx%d is too tall for its width.", source_file_field.name, width, height)
+                return None
+            refusal = jpeg_work.refusal(img)
+            if refusal:
+                logger.warning("No thumbnail for %s: %s.", source_file_field.name, refusal)
                 return None
             img = eight_bit_grey(img)
 

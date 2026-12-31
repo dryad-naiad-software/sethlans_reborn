@@ -1,0 +1,152 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""Unit tests for the limit on the work an uploaded JPEG may cause (#891); every file is made here."""
+
+import io
+import struct
+
+import pytest
+from django.core.files.storage import FileSystemStorage
+from django.db.models.fields.files import FieldFile
+from PIL import Image
+
+from workers import image_utils, jpeg_work, tile_images
+from workers.models import Job
+from workers.parent_status_rules import AssemblyError
+from workers.services import large_pictures
+
+SIZE = (64, 48)
+
+
+def _file(mode='RGB', size=SIZE, format='JPEG', **options):
+    data = io.BytesIO()
+    Image.linear_gradient('L').resize(size).convert(mode).save(data, format, **options)
+    return data.getvalue()
+
+
+def _segment(marker, body):
+    return bytes([0xFF, marker]) + struct.pack('>H', len(body) + 2) + body
+
+
+# A scan of the first channel that changes nothing.
+EMPTY_SCAN = _segment(0xDA, bytes([1, 1, 0, 1, 63, 0]))
+
+
+def _with_scans(number):
+    """A progressive grey picture with ``number`` scans in all; it has 6 of its own."""
+    return _file('L', progressive=True)[:-2] + EMPTY_SCAN * (number - 6) + b'\xff\xd9'
+
+
+def _before_the_picture(added, data=None):
+    data = data or _file()
+    return data[:2] + added + data[2:]
+
+
+def _refusal(data):
+    with Image.open(io.BytesIO(data), formats=('JPEG', 'TIFF', 'PNG')) as image:
+        return jpeg_work.refusal(image)
+
+
+@pytest.mark.parametrize('data, scans', [
+    pytest.param(_file(), 1, id='plain'),
+    pytest.param(_file('L', progressive=True), 6, id='progressive-grey'),
+    pytest.param(_file(progressive=True, quality=100, subsampling=0), 10, id='progressive-colour'),
+    pytest.param(_file('CMYK', progressive=True), 18, id='progressive-cmyk'),
+    # A preview inside the file, itself progressive, and a colour profile in several parts.
+    pytest.param(_file('CMYK', progressive=True, exif=b'Exif\0\0' + _file(progressive=True), icc_profile=bytes(200_000)),
+                 28, id='with-a-preview'),
+    pytest.param(_file(format='MPO', save_all=True, append_images=[Image.new('RGB', SIZE)] * 2), 3, id='three-pictures'),
+    pytest.param(_file(comment=b'x' * 60_000), 1, id='with-a-comment'),
+    pytest.param(_with_scans(jpeg_work.MAX_SCANS), jpeg_work.MAX_SCANS, id='at-the-limit'),
+])
+def test_an_ordinary_file_passes(data, scans):
+    """#891: and it can still be read afterwards."""
+    assert data.count(b'\xff\xda') == scans
+    with Image.open(io.BytesIO(data)) as image:
+        assert jpeg_work.refusal(image) is None
+        image.load()
+
+
+@pytest.mark.parametrize('data', [
+    pytest.param(_with_scans(jpeg_work.MAX_SCANS + 1), id='one-too-many'),
+    pytest.param(_with_scans(40)[:-2], id='no-end-marker'),
+    pytest.param(_with_scans(40).replace(EMPTY_SCAN, EMPTY_SCAN + b'\xff\xd0junk\xff\0'), id='restart-marker-and-junk'),
+    pytest.param(_with_scans(40).replace(EMPTY_SCAN, b'\xff\xff\xff' + EMPTY_SCAN), id='padded-markers'),
+    pytest.param(_with_scans(40).replace(EMPTY_SCAN, _segment(0xFE, b'x') + EMPTY_SCAN), id='comments-between'),
+    # A segment that claims the start of the next scan as its own.
+    pytest.param(_with_scans(40).replace(EMPTY_SCAN, _segment(0xE5, b'y' * 9)[:-4] + EMPTY_SCAN), id='scans-in-a-segment'),
+])
+def test_too_many_scans(data):
+    """#891: the count cannot be fooled by the structure of the file."""
+    assert _refusal(data) == 'the JPEG has more than 32 scans'
+
+
+def test_a_scan_on_the_edge_of_two_reads(monkeypatch):
+    """#891: whatever the size of the pieces the file is read in."""
+    monkeypatch.setattr(jpeg_work, '_CHUNK', 1)
+    assert _refusal(_with_scans(33)) and _refusal(_with_scans(32)) is None
+
+
+def test_more_data_than_the_picture_can_need(monkeypatch):
+    """#891: the decoder's work grows with the data too."""
+    monkeypatch.setattr(jpeg_work, 'METADATA_BYTES', 1000)
+    assert _refusal(_file()) is None
+    assert _refusal(_file() + bytes(6 * SIZE[0] * SIZE[1] + 1000)) == (
+        'the JPEG is far larger than a picture of its size needs')
+
+
+@pytest.mark.parametrize('data', [
+    pytest.param(_file().replace(b'\xff\xc0', b'\xff\xc9'), id='arithmetic'),
+    pytest.param(_before_the_picture(_segment(0xE5, b'\xff\xc0'), _file(progressive=True).replace(
+        b'\xff\xc2', b'\xff\xca')), id='arithmetic-behind-a-false-header'),
+    pytest.param(_before_the_picture(_segment(0xFE, b'') * jpeg_work.MAX_SEGMENTS), id='too-many-segments'),
+])
+def test_an_unusual_coding(data):
+    """#891: arithmetic coding makes much work from few bytes."""
+    assert _refusal(data) == 'the JPEG is coded in an unusual way'
+
+
+def test_a_tiff_with_jpeg_data():
+    """#891: each strip would have scans of its own; a TIFF as renderers write it passes, and so does a PNG."""
+    assert _refusal(_file(format='TIFF', compression='jpeg')) == 'the TIFF holds JPEG data'
+    for options in ({'format': 'TIFF'}, {'format': 'TIFF', 'compression': 'tiff_lzw'}, {'format': 'PNG'}):
+        assert _refusal(_file(**options)) is None
+
+
+@pytest.fixture
+def stored(tmp_path, settings):
+    settings.LARGE_PICTURE_ROOT = tmp_path / 'large'
+
+    def _stored(data):
+        (tmp_path / 'out.jpg').write_bytes(data)
+        file = FieldFile(Job(), Job._meta.get_field('output_file'), 'out.jpg')
+        file.storage = FileSystemStorage(tmp_path)
+        return file
+    return _stored
+
+
+@pytest.mark.parametrize('module, make, what', [
+    (image_utils, image_utils.generate_thumbnail, 'thumbnail for'),
+    (large_pictures, large_pictures.picture_of, 'large picture of'),
+])
+def test_no_preview_and_one_plain_line(stored, mocker, module, make, what):
+    """#891: the pixels are never read; the log says which file and why."""
+    assert make(stored(_with_scans(20))) is not None
+    log = mocker.patch.object(module, 'logger')
+    load = mocker.patch('PIL.ImageFile.ImageFile.load', side_effect=AssertionError)
+    file = stored(_with_scans(4000))
+    assert make(file) is None
+    load.assert_not_called()
+    (level, (text, *values), _options), = log.method_calls
+    assert (level, text % tuple(values)) == ('warning', f'No {what} out.jpg: the JPEG has more than 32 scans.')
+
+
+def test_a_tile(tmp_path):
+    """#891: it is not joined; the reason of the job is the one of any unreadable tile."""
+    path, edges = tmp_path / 'tile.jpg', ([0, SIZE[0]], [0, SIZE[1]])
+    path.write_bytes(_with_scans(20))
+    tile_images.read_tile(path, (0, 0), edges).close()
+    path.write_bytes(_with_scans(4000))
+    with pytest.raises(AssemblyError, match=r'^The image of tile 0, 0 could not be read\.$'):
+        tile_images.read_tile(path, (0, 0), edges)

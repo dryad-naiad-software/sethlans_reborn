@@ -9,13 +9,17 @@ judge a tile with :func:`read_tile`, so they cannot disagree;
 :func:`probe_tile` judges the same way without reading the pixels.
 """
 
+import logging
 import re
 import struct
 
 from PIL import Image
 
+from . import jpeg_work
 from .constants import PILLOW_OPEN_FORMATS, RenderSettings
 from .parent_status_rules import AssemblyError
+
+logger = logging.getLogger(__name__)
 
 # What Pillow's readers raise, besides OSError, for a damaged file.
 DAMAGED = (SyntaxError, ValueError, TypeError, LookupError, ArithmeticError, struct.error, Image.DecompressionBombError)
@@ -117,6 +121,10 @@ def _open(path, expected, label, use):
             raise AssemblyError(
                 f"Tile {label} is {image.size[0]}x{image.size[1]} px, expected {expected[0]}x{expected[1]}."
             )
+        refusal = jpeg_work.refusal(image)
+        if refusal:
+            logger.warning("The image of tile %s (%s) is not read: %s.", label, path, refusal)
+            raise AssemblyError(f"The image of tile {label} could not be read.")
         return use(image)
     except BaseException:
         image.close()

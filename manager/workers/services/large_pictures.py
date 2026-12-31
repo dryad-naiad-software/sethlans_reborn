@@ -7,8 +7,9 @@ A larger picture of a finished result, for the large place on the project page (
 A JPEG of at most :data:`LONG_SIDE` pixels, never larger than the result, made when it is asked for and
 kept in ``large_picture_cache``.  A result Pillow has no reader for (EXR, HDR), one of more than
 ``sequence_previews.MAX_PIXELS`` (#861) and one more than ``MAX_HEIGHT_PER_WIDTH`` times as tall as wide
-(#865) gets none.  Colours are those of the small preview; the result's own colour profile is kept, and
-transparent parts are grey.
+(#865) gets none, nor does a JPEG that asks for too much work (``jpeg_work``, #891; found out only when the
+picture is asked for, because the whole file is read for it).  Colours are those of the small preview; the
+result's own colour profile is kept, and transparent parts are grey.
 
 One picture is made at a time in the whole manager: an 8K result takes a few hundred MB of memory for a
 moment.  At most :data:`MAX_WAITING` more requests wait for their turn, each at most :data:`WAIT_SECONDS`;
@@ -26,6 +27,7 @@ from contextlib import contextmanager
 
 from PIL import Image
 
+from .. import jpeg_work
 from ..constants import PILLOW_OPEN_FORMATS
 from ..image_utils import MAX_HEIGHT_PER_WIDTH, eight_bit_grey
 from . import large_picture_cache as cache
@@ -145,7 +147,13 @@ def _make(file):
         with file.storage.open(file.name, 'rb') as source:
             key = key_of(file.name, os.fstat(source.fileno()))  # of the very file that is read
             with Image.open(source, formats=PILLOW_OPEN_FORMATS) as image:
-                return (key, _jpeg(image)) if _usable(image) else None
+                if not _usable(image):
+                    return None
+                refusal = jpeg_work.refusal(image)
+                if refusal:
+                    logger.warning("No large picture of %s: %s.", file.name, refusal)
+                    return None
+                return key, _jpeg(image)
     except FileNotFoundError:
         return None
     except Exception as error:  # Pillow raises many kinds for a broken file
