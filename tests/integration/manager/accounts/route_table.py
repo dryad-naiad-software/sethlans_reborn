@@ -42,6 +42,7 @@ ROUTES = _table([
     ('docs/', {'get': 'anyone'}),
     ('stats/', {'get': 'admin'}),
     ('farm-summary/', {'get': 'person'}),
+    ('render-history/', {'get': 'person'}),
     ('health/', {'get': 'anyone'}),
     ('system/shutdown/', {'post': 'admin'}),
     ('ffmpeg-status/', {'get': 'person worker'}),

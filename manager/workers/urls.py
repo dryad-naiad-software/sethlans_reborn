@@ -34,6 +34,7 @@ from .views.enrollment_key_notice import enrollment_key_notice_view
 from .views.manager_defaults import manager_defaults_view
 from .views.manager_summary import manager_summary_view
 from .views.notifications import NotificationViewSet
+from .views.render_history import render_history
 from .views.sequence_discoveries import SequenceDiscoveryViewSet
 from .views.sequence_submissions import SequenceSubmissionViewSet
 from .views.sethlans_share import SethlansShareView
@@ -67,6 +68,7 @@ router.register(r'notifications', NotificationViewSet, basename='notification')
 urlpatterns = [
     path('stats/', dashboard_stats, name='dashboard-stats'),
     path('farm-summary/', farm_summary, name='farm-summary'),
+    path('render-history/', render_history, name='render-history'),
     # System endpoints
     path('health/', health_view, name='health'),
     path('system/shutdown/', shutdown_view, name='system-shutdown'),

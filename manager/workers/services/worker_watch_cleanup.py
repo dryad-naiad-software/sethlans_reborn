@@ -29,6 +29,7 @@ from ..models import Job, JobStatus, Notification, RenderRecord, Worker
 from ..parent_status import take_write_lock
 from ..views.stuck_jobs import requeue_uncounted
 from . import worker_admin
+from .render_records import RECORDS_KEPT_DAYS
 from .row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
@@ -36,7 +37,6 @@ logger = logging.getLogger(__name__)
 STALE_PENDING_DAYS = 7
 OFFLINE_ALERT_CAP = 500
 PENDING_ALERT_CAP = 100
-RECORDS_KEPT_DAYS = 90
 RECORDS_PER_TICK = 1000
 _CAPPED_KINDS = (
     ((NotificationKind.WORKER_OFFLINE, NotificationKind.WORKER_ONLINE), OFFLINE_ALERT_CAP),

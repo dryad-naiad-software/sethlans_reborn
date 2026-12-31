@@ -12,7 +12,8 @@ memory test, shot reading or sound job).  So a caller may name jobs that wait or
 A second record of one claim is ignored by the database.  An error here is logged and the exit goes on; only when
 the error has already undone the caller's transaction is it raised, since the exit would be lost in silence.
 
-Locks: none but the caller's.  The reads are plain and the table has no constraint to another one.
+Locks: none but the caller's.  The reads are plain and the table has no constraint to another one.  Without the lock
+a bulk cancel and a finish of the same claim deadlock on the unique key.
 """
 
 import logging
@@ -30,6 +31,7 @@ from .row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
 
+RECORDS_KEPT_DAYS = 90
 _BATCH = 500
 # What a new status of a RENDERING job makes of its try; a job that is QUEUED again needs to be told.
 RESULT_OF = {

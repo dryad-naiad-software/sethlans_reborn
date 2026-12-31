@@ -78,7 +78,8 @@ class Migration(migrations.Migration):
                     models.Index(fields=['worker', 'ended_at', 'id'], name='renderrecord_worker_idx'),
                 ],
                 'constraints': [
-                    models.UniqueConstraint(fields=('job', 'claim_generation'), name='renderrecord_one_per_claim'),
+                    models.UniqueConstraint(
+                        fields=('job', 'claim_generation', 'started_at'), name='renderrecord_one_per_claim'),
                 ],
             },
         ),

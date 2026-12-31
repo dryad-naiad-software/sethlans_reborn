@@ -223,6 +223,8 @@ Spawns one Job per frame (or NxN tile Jobs per frame if tiling is enabled) → t
 
 **Estimates:** the API gives an estimated time left (`estimated_seconds_left`) for animations, tiled jobs and Unreal sequences, and an estimated progress (`estimated_percent`) for each frame, tile or sequence piece that renders right now. Both come from the time the finished pieces of the same render took, so there is no estimate before the first piece is finished, while nothing of it renders, or while a paused project or queue holds back waiting pieces. Failed, canceled and paused pieces do not count until they wait in the queue again. The estimates cover the pictures, not joining tiles, sound or video. For admins, the worker list also names the jobs each machine renders right now, with their project and estimated progress (`running_jobs`).
 
+**Render history:** the API keeps one line for each finished try of an image, frame, tile or Unreal sequence piece (`render-history/`): when it started and ended, whether it was done, failed, handed back or canceled, and for a failed try whether it was tried again. Users see the tries of their own projects, admins those of every project with the machine and the graphics card. Names stay as they were when the try ended, also after a project, render or machine is renamed or deleted; a user no longer sees the tries of a deleted project. Lines are kept for 90 days. Memory tests, speed tests and sound are not in it. The web app has no page for it yet.
+
 **Failed assembly:**
 If the tiles of a tiled job or an animation frame cannot be joined, it ends in `ERROR` with the reason. If the manager stops while joining them, this happens at its next start. The rendered tiles are kept.
 

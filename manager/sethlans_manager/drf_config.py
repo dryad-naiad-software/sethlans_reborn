@@ -86,6 +86,8 @@ SPECTACULAR_SETTINGS = {
         'ProjectRenderUnitEnum': 'workers.constants_project_cards.RenderUnit',
         'ProjectRenderVideosEnum': 'workers.constants_project_cards.RenderVideos',
         'ProjectRenderActionEnum': 'workers.constants_project_cards.RenderAction',
+        # The render history (#885).
+        'RenderRecordResultEnum': 'workers.models.render_records.RecordResult',
         # Worker management (WM-ST-5, WM-NM-6, WM-AL-1): each pin names the one choices
         # object its field uses.
         'WorkerStatusEnum': 'workers.constants_worker.WorkerShownStatus',

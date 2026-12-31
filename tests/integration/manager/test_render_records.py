@@ -128,8 +128,21 @@ def test_the_same_result_twice(job, holder):
     running(Job.objects.filter(pk=job.pk), worker)
     assert [_patch(status='DONE')(job, worker, client, None).status_code for _ in range(2)] == [200, 409]
     running(Job.objects.filter(pk=job.pk), worker)
+    Job.objects.filter(pk=job.pk).update(started_at=RenderRecord.objects.get().started_at)
     render_records.record_exits(job.pk, 'failed')
     assert results() == [(job.pk, 3, 'done', worker.name, None)]
+
+
+def test_the_id_of_a_deleted_job_given_out_again(job, holder):
+    """#885: SQLite can do that after a migration rebuilt the table; the new job's first try is kept too."""
+    worker, _client = holder
+    pk, asset = job.pk, job.asset
+    running(Job.objects.filter(pk=pk), worker, generation=1)
+    render_records.record_exits(pk, 'done')
+    Job.objects.filter(pk=pk).delete()
+    running(Job.objects.filter(pk=blender_job(asset, name='New', pk=pk).pk), worker, generation=1)
+    render_records.record_exits(pk, 'failed')
+    assert sorted(results()) == [(pk, 1, 'done', worker.name, None), (pk, 1, 'failed', worker.name, None)]
 
 
 def test_a_record_that_cannot_be_written(job, holder):

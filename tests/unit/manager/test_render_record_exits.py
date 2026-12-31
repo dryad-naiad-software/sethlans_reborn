@@ -7,6 +7,9 @@ Every place that takes a job out of RENDERING writes the render history (#885), 
 The search is broad on purpose: each function of the manager app that sets a ``status`` that may be a job's, sets
 fields by name, or deletes rows that may hold jobs, either calls the history **before** that write or stands in
 ``NO_RECORD`` with the reason.  A new one of either kind fails here until somebody has decided.
+
+Only the first write and the first history call of a function are compared: a second way out added to a function that
+already records is not noticed.
 """
 
 import ast
@@ -138,7 +141,10 @@ def test_every_way_out_of_rendering_writes_the_history_first():
     """#885: a new way out without a record fails here, and so does an exemption nobody needs any more."""
     writers = _functions()
     silent = {place for place, (write, record) in writers.items() if record is None or record > write}
-    assert silent == set(NO_RECORD)
+    assert silent == set(NO_RECORD), (
+        "Does this place take a job out of RENDERING?  Then call record_exits before the write; "
+        f"if not, add it to NO_RECORD with the reason.  New: {sorted(silent - set(NO_RECORD))}; "
+        f"no longer needed: {sorted(set(NO_RECORD) - silent)}")
     assert len(writers) > len(silent)
 
 

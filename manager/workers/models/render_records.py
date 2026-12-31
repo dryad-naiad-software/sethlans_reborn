@@ -8,10 +8,14 @@ A job knows only its last try, and nothing once it is deleted; a record keeps th
 and machine as they were.  Written by ``services/render_records.py`` only.
 
 ``project``, ``job`` and ``worker`` have no constraint in the database, and deleting one of those rows does not
-touch the records: an id whose row is gone means "deleted" (ids are never given out again).  With a constraint
-every record would lock its project and worker rows, against the lock order of the writers that take those
-first, and a delete would have to rewrite the whole history of a machine.  Read them with ``select_related`` or
-a filter, which leave a missing row out, never through the bare attribute.
+touch the records: an id whose row is gone means "deleted".  SQLite can give the id of a deleted job or machine
+out again after a migration rebuilt its table, so the start of the try is part of the unique rule, and a reader
+takes the job for the record's only when it is of the same project and was submitted before the try started; the
+machine's name is always the copied one.
+
+With a constraint every record would lock its project and worker rows, against the lock order of the writers that
+take those first, and a delete would have to rewrite the whole history of a machine.  Read them with
+``select_related`` or a filter, which leave a missing row out, never through the bare attribute.
 """
 
 from django.db import models
@@ -70,7 +74,8 @@ class RenderRecord(models.Model):
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=['job', 'claim_generation'], name='renderrecord_one_per_claim'),
+            models.UniqueConstraint(fields=['job', 'claim_generation', 'started_at'],
+                                    name='renderrecord_one_per_claim'),
         ]
         indexes = [
             models.Index(fields=['ended_at', 'id'], name='renderrecord_ended_idx'),
