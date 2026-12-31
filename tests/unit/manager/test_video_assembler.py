@@ -101,7 +101,9 @@ class TestFrameFiles:
     def test_vo_vid_12_a_missing_frame_fails_the_build(self, media, monkeypatch, names):
         (media / 'out' / 'f1.png').write_bytes(b'x')
         _done(monkeypatch, names)
-        with pytest.raises(VideoBuildError, match=r'^Frame 3 has no rendered file; render it again\.$'):
+        with pytest.raises(VideoBuildError, match=(
+                r'^Frame 3 has no rendered file; render it again, or create the animation again '
+                r'if its job was deleted\.$')):
             frame_files(_animation())
 
     def test_vo_enc_2_a_sibling_folder_sharing_the_prefix_is_outside(self, media, monkeypatch, tmp_path):

@@ -98,7 +98,8 @@ def frame_files(animation):
     names = _done_names(animation)
     paths = []
     for number in range(animation.start_frame, animation.end_frame + 1, animation.frame_step):
-        missing = VideoBuildError(f"Frame {number} has no rendered file; render it again.")
+        missing = VideoBuildError(f"Frame {number} has no rendered file; render it again, or create the animation "
+                                  "again if its job was deleted.")
         if not names.get(number):
             raise missing
         try:
