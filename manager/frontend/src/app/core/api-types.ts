@@ -4536,7 +4536,7 @@ export interface components {
             estimated_seconds_left: number | null;
             /**
              * Format: date-time
-             * @description When it ended; null while it is open, and for one that cannot finish because a piece was deleted.
+             * @description When it ended; null while it is open, and for an old one that lost a piece and never ended.
              */
             finished_at: string | null;
             /**
@@ -4692,7 +4692,7 @@ export interface components {
         RenderPiece: {
             /** @description Names the piece within its render. */
             id: string;
-            /** @description Id of its job, for the routes of 'actions'; null for a frame whose tiles could not be joined: 'retry' and 'retry_assembly' of the render put that right. */
+            /** @description Id of its job, for the routes of 'actions'; null for a frame whose tiles could not be joined: 'retry' and 'retry_assembly' of the render put that right, unless a tile was deleted. */
             job: number | null;
             /** @description 'Frame 12', 'Tile 1, 2' or 'Frame 12, tile 1, 2'; a tile by its row and column, counted from 0. */
             name: string;
