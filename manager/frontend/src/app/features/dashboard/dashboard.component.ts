@@ -2,7 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild,
+} from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
@@ -44,6 +46,9 @@ export class DashboardComponent {
   private readonly data = inject(HomeDataService);
   private readonly farm = inject(FarmSummaryService);
   private readonly notifications = inject(NotificationService);
+  private readonly injector = inject(Injector);
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
   protected readonly viewport = inject(ViewportService);
 
   protected readonly isAdmin = computed(() => this.auth.isAdmin);
@@ -80,6 +85,7 @@ export class DashboardComponent {
     ).subscribe({
       next: fresh => {
         this.failed.set(false);
+        this.keepFocus();
         this.projects.update(shown => ({ ...fresh, active: keepOrder(shown?.active ?? [], fresh.active) }));
       },
       error: () => this.failed.set(true), // 401 or 403: the interceptor says why
@@ -87,6 +93,23 @@ export class DashboardComponent {
   }
 
   protected reload(): void { this.refresh.next(); }
+
+  /** The card that had the focus goes, so the focus goes to the heading. */
+  protected afterDelete(): void {
+    this.heading().nativeElement.focus();
+    this.reload();
+  }
+
+  /**
+   * The card with the focus may go with this answer: a paused project leaves when its last running frame ends.
+   * The focus then goes to the heading, without scrolling a page that somebody reads.
+   */
+  private keepFocus(): void {
+    if (!this.host.contains(document.activeElement)) return;
+    afterNextRender(() => {
+      if (document.activeElement === document.body) this.heading().nativeElement.focus({ preventScroll: true });
+    }, { injector: this.injector });
+  }
 
   /** The latest answer of `source` while `wanted` holds, else null; a refusal ends it quietly. */
   private during<T>(wanted: () => boolean, source: () => Observable<T>) {

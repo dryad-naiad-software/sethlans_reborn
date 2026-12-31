@@ -2,19 +2,23 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import { NEVER, Subject, of } from 'rxjs';
+import { NEVER, Subject, of, throwError } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { ADMIN_USER, AuthStub, PERSON_USER } from '../../core/services/auth.fixtures';
 import { AuthService } from '../../core/services/auth.service';
 import { EnrollmentKeyNoticeService } from '../../core/services/enrollment-key-notice.service';
 import { FarmSummary, FarmSummaryService } from '../../core/services/farm-summary.service';
 import { AdminNotification, NotificationService } from '../../core/services/notification.service';
-import { PollErrorHandler } from '../../core/services/polling.util';
+import { PollErrorHandler, poll } from '../../core/services/polling.util';
 import { ProjectService } from '../../core/services/project.service';
 import { ViewportService } from '../../core/services/viewport.service';
 import { Worker } from '../../core/services/worker.service';
+import { ProjectCardComponent } from '../../shared/project-card/project-card.component';
 import { projectRow } from '../../shared/project-card/project-card.fixtures';
 import { DashboardComponent } from './dashboard.component';
 import { aheadText } from './farm-summary.util';
@@ -137,6 +141,57 @@ describe('DashboardComponent (#863)', () => {
     }
     expect(Array.from(page.querySelectorAll('.name')).map(name => name.textContent)).toEqual(['A', 'B']);
   });
+
+  /** The page with two cards, the focus on the second one's menu button. */
+  function onSecondCard(answers: Subject<HomeProjects>) {
+    data.pollProjects.and.returnValue(answers);
+    const page = render();
+    answers.next({ ...NOTHING, active: [projectRow('Kitchen'), projectRow('Harbour')] });
+    fixture.detectChanges();
+    const more = page.querySelectorAll<HTMLElement>('app-project-card-menu button')[1];
+    more.focus();
+    const card: ProjectCardComponent = fixture.debugElement.queryAll(By.directive(ProjectCardComponent))[1].componentInstance;
+    return { page, more, card };
+  }
+
+  it('#863: after Delete the focus is on the heading', () => {
+    const { page, card } = onSecondCard(new Subject());
+    card.deleted.emit();
+    expect(document.activeElement).toBe(page.querySelector('h1'));
+    expect(data.pollProjects).toHaveBeenCalledTimes(2);
+  });
+
+  it('#863: after Pause the focus goes to the heading only when the card has gone', () => {
+    const answers = new Subject<HomeProjects>();
+    const { page, more, card } = onSecondCard(answers);
+    card.changed.emit();
+    answers.next({ ...NOTHING, active: [projectRow('Kitchen'), projectRow('Harbour')] });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(more);
+
+    // Its last running frame ends later, so an ordinary refresh takes the card away.
+    answers.next({ ...NOTHING, active: [projectRow('Kitchen')] });
+    TestBed.tick();
+    fixture.detectChanges();
+    expect(more.isConnected).toBeFalse();
+    expect(document.activeElement).toBe(page.querySelector('h1'));
+  });
+
+  for (const status of [401, 403]) {
+    it(`#863: a ${status} ends the polling and says so`, fakeAsync(() => {
+      const refused = () => throwError(() => new HttpErrorResponse({ status }));
+      const projects = jasmine.createSpy().and.callFake(refused);
+      const machines = jasmine.createSpy().and.callFake(refused);
+      data.pollProjects.and.callFake(onError => poll<HomeProjects>(projects, onError));
+      data.pollFarm.and.callFake(() => poll<Farm>(machines));
+      const page = render();
+      tick(environment.pollingIntervalMs * 3);
+      fixture.detectChanges();
+      expect(projects).toHaveBeenCalledTimes(1);
+      expect(machines).toHaveBeenCalledTimes(1);
+      expect(page.querySelector('.sentence')!.textContent).toBe('Could not load the projects.');
+    }));
+  }
 
   it('#863: lists the failed projects and the unread alerts; looking at an alert reads it', () => {
     notifications.unread.set(2);

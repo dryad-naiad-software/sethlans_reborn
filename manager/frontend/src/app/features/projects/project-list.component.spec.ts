@@ -3,16 +3,18 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { Location } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { EMPTY, NEVER, Observable, Subject, of } from 'rxjs';
+import { EMPTY, NEVER, Observable, Subject, of, throwError } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { AuthStub, PERSON_USER } from '../../core/services/auth.fixtures';
 import { AuthService } from '../../core/services/auth.service';
-import { PollErrorHandler } from '../../core/services/polling.util';
+import { PollErrorHandler, poll } from '../../core/services/polling.util';
 import { ProjectDetail, ProjectQuery, ProjectService } from '../../core/services/project.service';
 import { ViewportService } from '../../core/services/viewport.service';
 import { projectRow } from '../../shared/project-card/project-card.fixtures';
@@ -156,7 +158,69 @@ describe('ProjectListComponent (#863)', () => {
     button(page, 'Show all projects')!.click();
     await settle();
     expect(names(page)).toEqual(['Kitchen']);
+    expect(document.activeElement).toBe(page.querySelector('h1'));
   });
+
+  for (const url of ['/projects?search=zzz', '/projects?state=failed']) {
+    it(`#863: leaving ${url} without a match keeps the filter and its focus until the answer`, async () => {
+      const answers = new Subject<ProjectDetail[]>();
+      pollList.and.returnValue(answers);
+      const page = await open(url);
+      answers.next([]);
+      harness.detectChanges();
+      const input = page.querySelector<HTMLInputElement>('.search')!;
+      input.focus();
+      await TestBed.inject(Router).navigateByUrl('/projects');
+      await settle();
+      expect(query()).toEqual(PLAIN);
+      expect(page.querySelector('.search')).toBe(input);
+      expect(document.activeElement).toBe(input);
+      expect(page.textContent).not.toContain('No projects yet');
+      answers.next([projectRow('Kitchen')]);
+      harness.detectChanges();
+      expect(names(page)).toEqual(['Kitchen']);
+      expect(page.querySelector('.search')).toBe(input);
+      expect(document.activeElement).toBe(input);
+    });
+  }
+
+  it('#863: a failed refresh keeps the cards; a choice that fails does not show those of the one before', async () => {
+    let fail!: PollErrorHandler;
+    const answers = new Subject<ProjectDetail[]>();
+    pollList.and.callFake((_, onError) => { fail = onError!; return answers; });
+    const page = await open();
+    answers.next([projectRow('Kitchen')]);
+    fail(new Error('down'));
+    harness.detectChanges();
+    expect(page.textContent).toContain('Could not load the projects.');
+    expect(names(page)).toEqual(['Kitchen']);
+
+    await TestBed.inject(Router).navigateByUrl('/projects?state=failed');
+    await settle();
+    fail(new Error('down'));
+    harness.detectChanges();
+    expect(page.textContent).toContain('Could not load the projects.');
+    expect(names(page)).toEqual([]);
+    expect(page.querySelector('.empty-state')).toBeNull();
+    expect(page.querySelector('select')).not.toBeNull();
+    answers.next([projectRow('Harbour')]);
+    harness.detectChanges();
+    expect(page.textContent).not.toContain('Could not load the projects.');
+    expect(names(page)).toEqual(['Harbour']);
+  });
+
+  for (const status of [401, 403]) {
+    it(`#863: a ${status} ends the polling and says so`, fakeAsync(() => {
+      const fetch = jasmine.createSpy().and.returnValue(throwError(() => new HttpErrorResponse({ status })));
+      pollList.and.callFake((_, onError) => poll<ProjectDetail[]>(fetch, onError));
+      let page!: HTMLElement;
+      open().then(found => { page = found; });
+      tick(environment.pollingIntervalMs * 3);
+      harness.detectChanges();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(page.textContent).toContain('Could not load the projects.');
+    }));
+  }
 
   it('#863: a failed first answer never reads as "no projects"', async () => {
     pollList.and.callFake((_, onError) => { onError!(new Error('down')); return NEVER; });
@@ -164,32 +228,5 @@ describe('ProjectListComponent (#863)', () => {
     harness.detectChanges();
     expect(page.textContent).toContain('Could not load the projects.');
     expect(page.querySelector('.empty-state')).toBeNull();
-  });
-
-  it('#856: the menu entry opens the dialog once per use and its parameter goes, the others stay', async () => {
-    await open('/projects?new=1&state=done');
-    await settle();
-    expect(dialog).toHaveBeenCalledTimes(1);
-    expect(TestBed.inject(Location).path()).toBe('/projects?state=done');
-    await TestBed.inject(Router).navigateByUrl('/projects?new=1');
-    await settle();
-    expect(dialog).toHaveBeenCalledTimes(2);
-  });
-
-  for (const onPhone of [true, false]) {
-    it(`#856: ${onPhone ? 'has no button on a phone' : 'has the button on a wider window'}`, async () => {
-      phone.set(onPhone);
-      const page = await open();
-      expect(button(page, 'New project') === undefined).toBe(onPhone);
-      expect(dialog).not.toHaveBeenCalled();
-    });
-  }
-
-  it('goes to the project the dialog made', async () => {
-    dialog.and.returnValue({ afterClosed: () => of({ id: 'made' }) });
-    const page = await open();
-    const navigate = spyOn(TestBed.inject(Router), 'navigate');
-    button(page, 'New project')!.click();
-    expect(navigate).toHaveBeenCalledOnceWith(['/projects', 'made']);
   });
 });

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import {
-  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild,
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, inject, signal, viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Params, Router } from '@angular/router';
@@ -55,21 +55,20 @@ export class ProjectListComponent implements OnInit {
   protected readonly failed = signal(false);
   /** The view the shown projects belong to. */
   private answered?: ListView;
-  protected readonly narrowed = computed(() => this.view().search !== '' || this.view().state !== '');
-  /** There is no project at all: nothing to search, and one button is enough. */
-  protected readonly none = computed(() => this.projects()?.length === 0 && !this.narrowed());
+  /** The last answer said there is no project at all: nothing to search, and one button is enough. */
+  protected readonly none = signal(false);
 
   ngOnInit(): void {
     this.view$.pipe(
       switchMap(view => this.refresh.pipe(
         startWith(undefined),
-        switchMap(() => this.service.pollList(toQuery(view), () => this.failed.set(true))),
+        switchMap(() => this.service.pollList(toQuery(view), () => this.fail())),
         map(rows => ({ view, rows })),
       )),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: ({ view, rows }) => this.show(view, rows),
-      error: () => this.failed.set(true), // 401 or 403: the interceptor says why
+      error: () => this.fail(), // 401 or 403: the interceptor says why
     });
     // `?new=1` comes from the menu; it goes at once, so a reload or Back does not ask again.
     this.route.queryParamMap.pipe(
@@ -83,11 +82,21 @@ export class ProjectListComponent implements OnInit {
 
   private show(view: ListView, rows: ProjectDetail[]): void {
     this.failed.set(false);
+    this.none.set(rows.length === 0 && view.search === '' && view.state === '');
     this.hasMore.set(rows.length > view.shown);
     const fresh = rows.slice(0, view.shown);
     const sameList = this.answered && sameChoice(this.answered, view);
     this.projects.update(shown => sameList && shown ? keepOrder(shown, fresh) : fresh);
     this.answered = view;
+  }
+
+  /** Cards of the same choice stay; those of an earlier one would read as the answer to the new one. */
+  private fail(): void {
+    this.failed.set(true);
+    if (this.answered && !sameChoice(this.answered, this.view())) {
+      this.projects.set(null);
+      this.none.set(false);
+    }
   }
 
   protected search(search: string): void {
@@ -99,7 +108,9 @@ export class ProjectListComponent implements OnInit {
     this.go({ state: state || null, show: null });
   }
 
+  /** Its button goes with the answer, so the focus goes to the heading. */
   protected showAll(): void {
+    this.heading().nativeElement.focus();
     this.go({ search: null, state: null, show: null });
   }
 

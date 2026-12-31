@@ -2,7 +2,7 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 <div class="header">
   <div>
-    <h1>Home</h1>
+    <h1 #heading tabindex="-1">Home</h1>
     @if (failed()) {
       <p class="sentence failed" role="status">Could not load the projects.</p>
     } @else {
@@ -33,7 +33,7 @@
           <h2 id="now-title">Rendering now</h2>
           <ul class="card-grid" role="list">
             @for (project of p.active; track project.id) {
-              <li><app-project-card [project]="project" [showPercent]="true" (changed)="reload()" (deleted)="reload()" /></li>
+              <li><app-project-card [project]="project" [showPercent]="true" (changed)="reload()" (deleted)="afterDelete()" /></li>
             }
           </ul>
         </section>

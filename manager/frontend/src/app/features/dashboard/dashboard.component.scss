@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 .header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
-h1 { margin: 0; }
+h1 { margin: 0; outline: none; }
 .sentence { min-height: 23px; margin: 0; color: var(--dim); font-size: 16px; }
 .failed { color: var(--bad); }
 

@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
 The Home and Projects pages in a real browser against the real manager (#863): the server's search and
-filter with Back, a refresh that disturbs nobody, the card menu by keyboard, and what a machine renders.
+filter with Back, a slow answer, a refresh that disturbs nobody, the card menu by keyboard, and what a machine renders.
 """
 from datetime import timedelta
 
@@ -86,6 +86,30 @@ def test_search_and_state_are_kept_in_the_address_and_back_returns_to_them(manag
     expect(_names(ui_page)).to_have_text(['Harbour day', 'Harbour night'])
 
 
+def test_clearing_a_search_without_a_match_keeps_the_field_while_the_answer_is_slow(manager, ui_page):
+    """#863: until the server answers, the page does not say that there are no projects."""
+    _project('Kitchen', JobStatus.DONE, 1)
+    lb.log_in(ui_page, manager)
+    ui_page.goto(f'{manager}/projects?search=zzz')
+    expect(ui_page.locator('.empty-state')).to_contain_text('No project matches.')
+    held = []
+    ui_page.route('**/api/projects/**', lambda route: held.append(route))
+
+    search = ui_page.get_by_role('searchbox', name='Search projects')
+    with ui_page.expect_request(lambda request: '/api/projects/' in request.url and 'zzz' not in request.url):
+        search.fill('')
+    expect(ui_page).to_have_url(f'{manager}/projects')
+    ui_page.wait_for_timeout(300)  # the request is held: the page has settled and still waits
+    expect(search).to_be_focused()
+    expect(ui_page.locator('.empty-state')).to_contain_text('No project matches.')
+
+    for route in held:
+        route.continue_()
+    ui_page.unroute('**/api/projects/**')
+    expect(_names(ui_page)).to_have_text(['Kitchen'])
+    expect(search).to_be_focused()
+
+
 def test_a_refresh_leaves_an_open_menu_and_the_order_alone(manager, ui_page):
     """#863: the poll brings a new state and another order of activity; the open menu and its focus stay.
     Then Delete by keyboard, after the question."""
@@ -132,3 +156,33 @@ def test_home_shows_what_renders_where_and_what_needs_a_look(manager, ui_page):
     expect(ui_page.locator('app-just-finished li')).to_contain_text(['Kitchen'])
     ui_page.get_by_role('link', name='Look at Harbour').click()
     ui_page.wait_for_url(f'{manager}/projects/{failed.pk}')
+
+
+def test_on_home_the_focus_goes_to_the_heading_when_the_card_goes(manager, ui_page):
+    """#863: Pause and Delete by keyboard take the card away, not the place of the keyboard."""
+    paused = _project('Lighthouse', JobStatus.RENDERING, 1)
+    deleted = _project('Kitchen', JobStatus.RENDERING, 2)
+    lb.log_in(ui_page, manager)
+    heading = ui_page.get_by_role('heading', name='Home', exact=True)
+    expect(_names(ui_page)).to_have_text(['Lighthouse', 'Kitchen'])
+
+    ui_page.get_by_role('button', name='More for Lighthouse').press('Enter')
+    expect(ui_page.get_by_role('menuitem', name='Pause')).to_be_focused()
+    with ui_page.expect_response(lambda response: response.url.endswith('/pause/')):
+        ui_page.keyboard.press('Enter')
+    more = ui_page.get_by_role('button', name='More for Lighthouse')
+    expect(more).to_be_focused()
+    expect(_names(ui_page)).to_have_text(['Lighthouse', 'Kitchen'])  # its frames still render
+    Job.objects.filter(asset__project=paused).update(status=JobStatus.QUEUED, assigned_worker=None)
+    expect(_names(ui_page)).to_have_text(['Kitchen'], timeout=lb.POLL_WAIT_MS)
+    expect(heading).to_be_focused()
+
+    ui_page.get_by_role('button', name='More for Kitchen').press('Enter')
+    ui_page.get_by_role('menuitem', name='Delete').press('Enter')
+    confirm = ui_page.locator('mat-dialog-container').get_by_role('button', name='Delete')
+    expect(confirm).to_be_visible()
+    Job.objects.filter(asset__project=deleted).update(status=JobStatus.QUEUED)  # a rendering project is refused
+    confirm.press('Enter')
+    expect(_names(ui_page)).to_have_count(0)
+    expect(heading).to_be_focused()
+    assert not Project.objects.filter(pk=deleted.pk).exists()
