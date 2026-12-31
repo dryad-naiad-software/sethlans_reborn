@@ -3,140 +3,130 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { Component, Input } from '@angular/core';
-import { FormsModule } from '@angular/forms';
-import { MatCheckboxModule } from '@angular/material/checkbox';
-import { MatRadioModule } from '@angular/material/radio';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
+import { Choice, ChoiceCardsComponent } from '../../../shared/choice-cards.component';
+import { brandsOn, cardsOn, forgetCard, missingCards, processorOn, switchCard, switchProcessor, unusedCardsText } from '../card-choice';
 import { SetupFieldErrorsComponent } from '../setup-field-errors.component';
 import { errorsFor } from '../setup-errors';
 import { FieldErrors, SetupCard, SetupForm } from '../setup.types';
 
+const TOGETHER: Choice<boolean>[] = [
+  { value: false, title: 'Each its own render', detail: 'The cards work on different pictures at the same time.' },
+  { value: true, title: 'All on one picture', detail: 'One Blender render uses all cards together.' },
+];
+
 /**
- * Compute method and cards (`worker-card-selection.md` O1, O10): one
- * checkbox per card, none ticked at first, GPU with no card refused,
- * Combine GPUs with two or more ticked. A ticked card that drives a screen
- * gets a warning; the person decides.
+ * What may render: a switch per card and one for the processor. No card is on at first. A card
+ * that is on and shows a screen gets a warning; the person decides.
  *
- * A saved card this machine no longer has (removed or swapped) is never
- * dropped quietly: it stays ticked with "not found on this machine" and a
- * warning, so the person unticks it. Counts and warnings use only the
- * cards that are here.
+ * A saved card this computer no longer has (removed or swapped) is never dropped quietly: it
+ * stays, switched on, until the person turns it off. Counts and warnings use only the cards
+ * that are here.
  */
 @Component({
   selector: 'app-setup-cards',
   standalone: true,
-  imports: [FormsModule, MatCheckboxModule, MatRadioModule, SetupFieldErrorsComponent],
+  imports: [MatSlideToggleModule, ChoiceCardsComponent, SetupFieldErrorsComponent],
   template: `
-    @let worker = form.worker;
-    @if (worker.compute_env_override) {
+    @let fixed = form.worker.compute_env_override;
+    <app-setup-field-errors [messages]="err('worker')" />
+    @if (fixed) {
       <p class="setup-note">
-        SETHLANS_COMPUTE_* environment variables set this worker's compute method and
-        cards, so the choice below is not saved.
+        SETHLANS_COMPUTE_* environment variables set what this computer renders with, so the
+        choice below is not saved.
       </p>
     }
-    <div class="setup-block">Render with</div>
-    <mat-radio-group class="setup-block" [(ngModel)]="worker.compute"
-                     [disabled]="worker.compute_env_override" aria-label="Render with">
-      <mat-radio-button value="cpu">CPU</mat-radio-button>
-      <mat-radio-button value="gpu">GPU</mat-radio-button>
-      <mat-radio-button value="cpu_gpu">CPU and GPU</mat-radio-button>
-    </mat-radio-group>
-    <app-setup-field-errors [messages]="err('worker.compute')" />
-
-    <div class="setup-block">Graphics cards to render on</div>
     @if (form.cards_os_probe_failed) {
       <p class="setup-warning">The operating system's list of graphics cards could not be read.</p>
     }
-    @if (missingCards().length) {
-      <p class="setup-warning">
-        A card chosen earlier was not found on this machine; untick it to continue.
-      </p>
+    @if (missing().length) {
+      <p class="setup-warning">A card chosen earlier was not found on this computer; turn it off to go on.</p>
     }
-    @for (address of missingCards(); track address) {
-      <mat-checkbox class="setup-block missing-card" [checked]="true"
-                    (change)="setAddress(address, $event.checked)">
-        <span class="setup-mono">{{ address }}</span> — not found on this machine
-      </mat-checkbox>
-    }
-    @for (card of form.cards; track card.address) {
-      <mat-checkbox class="setup-block" [checked]="isTicked(card)"
-                    [disabled]="worker.compute_env_override"
-                    (change)="setTicked(card, $event.checked)">
-        {{ card.name || 'Unnamed card' }}{{ card.brand ? ' (' + card.brand + ')' : '' }}
-        <span class="setup-note">
-          {{ card.address }}{{ card.primary_screen ? ', main screen'
-            : card.screen ? ', drives a screen' : '' }}
-        </span>
-      </mat-checkbox>
-    } @empty {
+    @if (!form.cards.length) {
       <p class="setup-note">No graphics cards were found.</p>
     }
-    @if (worker.compute !== 'cpu' && tickedCards().length === 0 && !err('worker.cards').length) {
-      <p class="setup-warning">GPU rendering needs at least one ticked graphics card.</p>
+    <ul class="setup-switches">
+      @for (address of missing(); track address) {
+        <li>
+          <mat-slide-toggle class="missing-card" labelPosition="before" [checked]="true" (change)="forget(address)">
+            <strong>{{ address }}</strong><span>not found on this computer</span>
+          </mat-slide-toggle>
+        </li>
+      }
+      @for (card of form.cards; track card.address) {
+        <li>
+          <mat-slide-toggle class="card" labelPosition="before" [checked]="on().includes(card)" [disabled]="fixed"
+                            (change)="setCard(card, $event.checked)">
+            <strong>{{ card.name || 'Unnamed card' }}</strong><span>{{ about(card) }}</span>
+          </mat-slide-toggle>
+        </li>
+      }
+      <li>
+        <mat-slide-toggle class="processor" labelPosition="before" [checked]="processor()" [disabled]="fixed"
+                          (change)="setProcessor($event.checked)">
+          <strong>Processor (CPU)</strong><span>works for most scenes, but much slower than a graphics card</span>
+        </mat-slide-toggle>
+      </li>
+    </ul>
+    <app-setup-field-errors [messages]="err('worker.compute').concat(err('worker.cards'))" />
+    @if (unused(); as text) {
+      <p class="setup-note unused-cards" role="note">{{ text }}</p>
     }
     @if (screenCard(); as card) {
       <p class="setup-warning">
-        {{ card.name }} drives {{ card.primary_screen ? 'the main screen' : 'a screen' }};
-        rendering on it can make the desktop slow.
+        {{ card.name }} shows {{ card.primary_screen ? 'your main screen' : 'a screen' }};
+        the desktop can be slow while it renders.
       </p>
     }
     @if (brands().length > 1 && !err('worker.cards').length) {
-      <p class="setup-warning">Cards of one brand only can be ticked together.</p>
+      <p class="setup-warning">Cards of different brands cannot render together on one computer.</p>
     }
-    <app-setup-field-errors [messages]="err('worker.cards')" />
-    @if (tickedCards().length >= 2) {
-      <mat-checkbox class="setup-block" [(ngModel)]="worker.combine"
-                    [disabled]="worker.compute_env_override">
-        Combine GPUs (one job uses all ticked cards)
-      </mat-checkbox>
+    @if (on().length >= 2 && form.worker.compute !== 'cpu') {
+      <h3>More than one card is on. How shall they work?</h3>
+      <app-choice-cards class="together" legend="How the cards work" [choices]="ways" [value]="form.worker.combine"
+                        [disabled]="fixed" (chosen)="form.worker.combine = $event" />
     }
     <app-setup-field-errors [messages]="err('worker.combine')" />
   `,
-  styles: [`mat-radio-button { margin-right: 16px; }`],
 })
 export class SetupCardsComponent {
   @Input({ required: true }) form!: SetupForm;
   @Input() errors: FieldErrors = {};
+  /** Brand and address of each card as well. */
+  @Input() details = false;
+
+  readonly ways = TOGETHER;
 
   err(key: string): string[] {
     return errorsFor(this.errors, key);
   }
 
-  isTicked(card: SetupCard): boolean {
-    return this.form.worker.cards.includes(card.address);
+  on(): SetupCard[] { return cardsOn(this.form); }
+  missing(): string[] { return missingCards(this.form); }
+  /** The hint about cards that are found but off; it blocks nothing. */
+  unused(): string {
+    const text = unusedCardsText(this.form);
+    return text && `${text} A graphics card usually renders much faster than the processor.`;
   }
 
-  setTicked(card: SetupCard, ticked: boolean): void {
-    this.setAddress(card.address, ticked);
+  processor(): boolean { return processorOn(this.form.worker); }
+  brands(): string[] { return brandsOn(this.form); }
+
+  setCard(card: SetupCard, on: boolean): void { switchCard(this.form, card.address, on); }
+  setProcessor(on: boolean): void { switchProcessor(this.form, on); }
+  forget(address: string): void { forgetCard(this.form, address); }
+
+  /** The second line of a card; its address tells two cards of the same name apart. */
+  about(card: SetupCard): string {
+    const twins = this.form.cards.filter(other => other.name === card.name).length > 1;
+    const screen = card.primary_screen ? 'shows your main screen' : card.screen ? 'shows a screen' : '';
+    return [this.details ? card.brand : '', this.details || twins ? card.address : '', screen]
+      .filter(text => text).join(', ');
   }
 
-  /** Ticked addresses that are not among this machine's cards, in saved order. */
-  missingCards(): string[] {
-    const here = new Set(this.form.cards.map(card => card.address));
-    return this.form.worker.cards.filter(address => !here.has(address));
-  }
-
-  /** The ticked cards that are on this machine. */
-  tickedCards(): SetupCard[] {
-    return this.form.cards.filter(card => this.isTicked(card));
-  }
-
-  /** Ticks or unticks an address; an unticked missing card leaves the list. */
-  setAddress(address: string, ticked: boolean): void {
-    const worker = this.form.worker;
-    const rest = worker.cards.filter(entry => entry !== address);
-    worker.cards = ticked ? [...rest, address] : rest;
-    if (this.tickedCards().length < 2) {
-      worker.combine = false;
-    }
-  }
-
-  /** The first ticked card that drives a screen, the main one first. */
+  /** The first card in use that shows a screen, the main one first. */
   screenCard(): SetupCard | null {
-    const ticked = this.tickedCards();
-    return ticked.find(card => card.primary_screen) ?? ticked.find(card => card.screen) ?? null;
-  }
-
-  brands(): string[] {
-    return [...new Set(this.tickedCards().map(card => card.brand).filter(brand => brand !== null))];
+    const on = this.on();
+    return on.find(card => card.primary_screen) ?? on.find(card => card.screen) ?? null;
   }
 }

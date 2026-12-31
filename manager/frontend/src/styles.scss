@@ -6,15 +6,5 @@
 @use 'styles/tokens';
 @use 'styles/theme';
 @use 'styles/base';
-
-// The setup page (features/setup): shared by its section components.
-.setup-page {
-  .full-width { width: 100%; }
-  .setup-error { color: var(--bad); font-size: 14px; margin: 0 0 8px; }
-  .setup-warning { color: var(--hold); font-size: 14px; margin: 0 0 8px; }
-  .setup-note { color: var(--dim); font-size: 14px; margin: 0 0 8px; }
-  .setup-block { display: block; margin: 0 0 8px; }
-  .setup-mono { font-family: monospace; word-break: break-all; }
-  section { margin: 0 0 24px; }
-  h2 { margin: 0 0 12px; }
-}
+@use 'styles/new-render';
+@use 'styles/setup';

@@ -23,13 +23,14 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
-from django.db import connections
 from django.http import StreamingHttpResponse
 
 from workers.models import Animation, AnimationFrame, Job, JobStatus
 from workers.views import animation_downloads, animations
 from workers.views import zip_stream
 from workers.views.zip_stream import SLOTS, ZIP_BUSY
+
+from .file_answers import close_file_answer
 
 pytestmark = pytest.mark.django_db
 URL = '/api/animations/{}/download/'
@@ -87,18 +88,9 @@ def _link_out_of_root(media):
     assert os.path.isfile(os.path.join(link, 'x.png'))
 
 
-def _close(resp):
-    """Close a streamed response as the WSGI server does, without closing the test's DB connection.
-
-    See ``tests/integration/manager/sequence/test_downloads.py::_close``.
-    """
-    with mock.patch.object(connections['default'], 'close_if_unusable_or_obsolete'):
-        resp.close()
-
-
 def _zip(resp):
     data = b''.join(resp.streaming_content)
-    _close(resp)
+    close_file_answer(resp)
     archive = zipfile.ZipFile(io.BytesIO(data))
     assert archive.testzip() is None
     return archive
@@ -198,7 +190,7 @@ class TestRefused:
         real = animation_downloads.readable_file
         with mock.patch.object(animation_downloads, 'readable_file',
                                side_effect=lambda path: seen.append(SLOTS.active) or real(path)):
-            _close(admin_client.get(URL.format(animation.pk)))
+            close_file_answer(admin_client.get(URL.format(animation.pk)))
         assert seen == [1]
 
     def test_worker_cannot_download(self, project, asset, worker_with_token):

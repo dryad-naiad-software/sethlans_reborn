@@ -15,7 +15,7 @@ from .fixed_after_creation import FixedValuesMixin
 from .job_assignment_fields import JobAssignmentFieldsMixin
 from .job_renderer import JobRendererFieldsMixin, check_blender_scene
 from .machine_facts import JobMachineFactsMixin
-from .name_checks import TypedJobNameLength
+from .name_checks import TypedJobNameLength, UniqueNameMixin
 from .render_estimates import JobEstimateMixin
 # ``validate_output_pattern_extension`` is looked up here by the Blender
 # strategy at call time: tests patch it on this module (#217 races).
@@ -26,8 +26,8 @@ from .validation_utils import (  # noqa: F401
 
 
 class JobSerializer(
-    FixedValuesMixin, JobMachineFactsMixin, JobEstimateMixin, JobRendererFieldsMixin, JobAssignmentFieldsMixin,
-    serializers.ModelSerializer,
+    FixedValuesMixin, JobMachineFactsMixin, JobEstimateMixin, JobRendererFieldsMixin,
+    UniqueNameMixin, JobAssignmentFieldsMixin, serializers.ModelSerializer,
 ):
     """
     Serializer for the `Job` model.
@@ -35,9 +35,11 @@ class JobSerializer(
     This serializer is used by the API for creating, viewing, and updating jobs.
     It includes read-only fields for human-readable status and worker hostname.
     Fields updated by the worker agent during its lifecycle (e.g., `assigned_worker`,
-    `started_at`, `completed_at`, `last_output`, `error_message`) are now
-    writable to allow status updates via PATCH requests.
+    `started_at`, `last_output`, `error_message`) are now
+    writable to allow status updates via PATCH requests. `completed_at` is noted by
+    the manager when the job finishes; a value that is sent is ignored.
     """
+    name_scope = 'asset'
     # #643: no ``max_length`` here; the column also holds the longer names of child jobs.
     name = serializers.CharField(
         min_length=4, validators=[TypedJobNameLength()],
@@ -116,6 +118,7 @@ class JobSerializer(
 
     class Meta:
         model = Job
+        validators = []  # the name rule is checked by ``UniqueNameMixin`` (#879)
         fields = [
             'id',
             'name',
@@ -161,6 +164,7 @@ class JobSerializer(
         ] + list(JobAssignmentFieldsMixin.FIELD_NAMES)
         read_only_fields = [
             'submitted_at',
+            'completed_at',
             'status_display',
             'is_paused',
             'assigned_worker_hostname',
@@ -182,7 +186,7 @@ class JobSerializer(
             'render_time_seconds': {'required': False},
             'render_settings': {'required': False},
             'started_at': {'required': False},
-            'completed_at': {'required': False},
+            'completed_at': {'help_text': "When the job finished, by the manager's clock; set by the manager."},
             'last_output': {'required': False},
             'error_message': {'required': False},
         }

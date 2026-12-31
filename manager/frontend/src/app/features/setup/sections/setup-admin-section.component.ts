@@ -14,15 +14,13 @@ import { FieldCodes, FieldErrors, PasswordConfirm, SetupForm } from '../setup.ty
 /** The server's code on `admin.username` when the account exists (`validate_admin.py`). */
 const ACCOUNT_EXISTS = 'account_exists';
 
-/** Admin (FR-WZ-3, FR-WZ-11): keep the database's admins, or the first admin. */
+/** The admin account: keep the database's admins, or the first admin. The fields only; the page gives the heading. */
 @Component({
   selector: 'app-setup-admin-section',
   standalone: true,
   imports: [FormsModule, MatCheckboxModule, MatFormFieldModule, MatInputModule,
     SetupFieldErrorsComponent],
   template: `
-    <section>
-      <h2>Admin</h2>
       <app-setup-field-errors [messages]="err('admin')" />
       @if (form.admin.accounts_exist) {
         <mat-checkbox class="setup-block" [ngModel]="form.admin.keep_existing"
@@ -62,7 +60,6 @@ const ACCOUNT_EXISTS = 'account_exists';
           <div class="setup-error" role="alert">The passwords are not the same.</div>
         }
       }
-    </section>
   `,
 })
 export class SetupAdminSectionComponent {

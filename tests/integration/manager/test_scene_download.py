@@ -13,6 +13,7 @@ from workers.models import Job, JobStatus
 from workers.serializers.assets import JobAssetSerializer
 from workers.storage import SceneStorage
 
+from .file_answers import close_file_answer
 from .scene_helpers import scene_asset
 from .unreal_helpers import unreal_asset
 
@@ -42,7 +43,7 @@ def test_a_worker_holding_a_rendering_job_gets_the_exact_bytes(held):
     resp = client.get(_url(asset))
     assert resp.status_code == 200
     body = b''.join(resp.streaming_content)
-    resp.close()
+    close_file_answer(resp)
     with open(asset.blend_file.path, 'rb') as stored:
         assert body == stored.read() and len(body) == 104
     assert resp['Content-Type'] == 'application/octet-stream'

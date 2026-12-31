@@ -66,6 +66,13 @@ class TestDoneOnlyAfterUpload:
         assert patch.call_args.args[1]['error_message'] == ''
         assert not out.exists()
 
+    def test_the_end_time_is_for_the_worker_page_only(self, mocker):
+        """#858: the manager notes the end by its own clock, so the report carries none."""
+        _up, patch = _report(mocker, make_result(output_path=None))
+
+        assert 'completed_at' not in patch.call_args.args[1]
+        assert job_processor.get_recent_jobs_snapshot()[-1]['completed_at']
+
     def test_multi_frame_job_without_single_output_keeps_done(self, mocker):
         """No single output path (an animation range in one job): unchanged, DONE."""
         up, patch = _report(mocker, make_result(output_path=None))

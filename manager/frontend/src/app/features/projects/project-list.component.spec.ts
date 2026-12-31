@@ -148,9 +148,9 @@ describe('ProjectListComponent (#863)', () => {
       pollList.and.returnValue(of([]));
       const page = await open();
       expect(page.querySelector('.empty-state p')!.textContent).toContain('No projects yet.');
-      expect(page.querySelectorAll('button').length).toBe(1);
-      button(page, 'New project')!.click();
-      expect(dialog).toHaveBeenCalledTimes(1);
+      // #871: the button is a link to the page; a phone has none, its menu has the entry.
+      expect(page.querySelectorAll('button').length).toBe(0);
+      expect(page.querySelector('a.first-project')?.getAttribute('href') ?? null).toBe(onPhone ? null : '/projects/new');
     });
   }
 

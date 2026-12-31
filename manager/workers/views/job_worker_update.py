@@ -28,11 +28,13 @@ run of a requeued or reassigned job) also gets 409, before validation and
 again under the lock, instead of the former 403.
 """
 
+from django.db import IntegrityError
 from rest_framework import status
 from rest_framework.exceptions import APIException, ValidationError
 
-from ..models import JobStatus
+from ..models import Job, JobStatus
 from ..renderers import get_strategy
+from ..serializers.name_checks import raise_if_name_taken
 from ..services.claim_generation import bind_claim, holds_claim
 from ..services.job_retry import failure_kind_of
 from ..services.worker_job_writes import (
@@ -137,8 +139,13 @@ class JobWorkerUpdateMixin:
         """
         strategy = get_strategy(instance.renderer)
         project = instance.asset.project
-        return apply_admin_patch(
-            instance.pk, changes,
-            before=lambda: strategy.lock_for_write(project),
-            after=lambda job: strategy.after_job_update(job, set(changes)),
-        )
+        try:
+            return apply_admin_patch(
+                instance.pk, changes,
+                before=lambda: strategy.lock_for_write(project),
+                after=lambda job: strategy.after_job_update(job, set(changes)),
+            )
+        except IntegrityError as exc:  # the name was taken after the check (#879)
+            raise_if_name_taken(exc, Job, Job.objects.filter(
+                asset=changes.get('asset', instance.asset), name=changes.get('name', instance.name),
+            ).exclude(pk=instance.pk))
