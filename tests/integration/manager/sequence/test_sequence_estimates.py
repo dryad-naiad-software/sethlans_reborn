@@ -85,6 +85,24 @@ def test_no_number_while_the_shots_are_read_or_the_memory_is_tested(admin_client
     assert _left(admin_client, early) is None
 
 
+def test_the_running_jobs_of_one_or_twenty_versions_cost_the_same(admin_client, discovered, make_worker_client):
+    """#878: one machine on a sequence piece or twenty, each of its own version: the same number of queries."""
+    counts = []
+    for upto in (1, 20):
+        for number in range(1 if upto == 20 else 0, upto):
+            worker, _client, _token = make_worker_client(f'host-{number}')
+            _long, short = _under_way(submit(admin_client, discovered)[0])
+            Job.objects.filter(pk=short.pk).update(assigned_worker=worker)
+        admin_client.get('/api/heartbeat/')
+        with CaptureQueriesContext(connection) as queries:
+            rows = admin_client.get('/api/heartbeat/').data
+        jobs = [job for row in rows for job in row['running_jobs']]
+        assert [job['estimated_percent'] for job in jobs] == [25] * upto
+        assert all(job['piece'] for job in jobs)
+        counts.append(len(queries))
+    assert counts[0] == counts[1]
+
+
 def test_a_list_costs_the_same_for_one_and_twenty(admin_client, discovered):
     """#857: one version or twenty, each rendering, the same number of queries."""
     counts = []

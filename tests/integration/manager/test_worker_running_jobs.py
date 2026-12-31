@@ -5,6 +5,7 @@
 Integration tests for ``running_jobs`` of the worker list: what each machine renders now, and for which project (#868).
 """
 
+from collections import Counter
 from datetime import timedelta
 
 import pytest
@@ -146,15 +147,19 @@ def test_the_worker_list_costs_the_same_for_one_and_twenty(admin_client, make_wo
             worker, _client, _token = make_worker_client(f'host-{number}')
             scene = plain_asset(make_project(None, name=f'Project{number:02}'))
             row = animation(scene, done(1000, thumbnail='done.png'), *[rendering(500, assigned_worker=worker)] * 2)
+            tiled_job(scene, rendering(500, assigned_worker=worker, name=f'Tiles{number:02}_Tile_0_1'),
+                      name=f'Tiles{number:02}')
             cards = [card(key=key, job_id=job.pk, renderer='BLENDER')
                      for key, job in zip((KEY, KEY_2), row.jobs.filter(status='RENDERING'))]
             Worker.objects.filter(pk=worker.pk).update(card_status=stored(cards=cards))
         admin_client.get(HEARTBEAT)
         with CaptureQueriesContext(connection) as queries:
             rows = admin_client.get(HEARTBEAT).data
-        assert {job['thumbnail'] for row in rows for job in row['running_jobs']} == {f'{MEDIA}done.png'}
-        jobs = [(job['project_name'], job['estimated_percent']) for row in rows for job in row['running_jobs']]
-        assert sorted(jobs) == [(f'Project{number:02}', 50) for number in range(upto) for _card in (KEY, KEY_2)]
+        # A tile has no finished tile beside it: no picture and no percentage.
+        assert {job['thumbnail'] for row in rows for job in row['running_jobs']} == {f'{MEDIA}done.png', None}
+        jobs = Counter((job['project_name'], job['estimated_percent']) for row in rows for job in row['running_jobs'])
+        assert jobs == {(f'Project{number:02}', percent): count
+                        for number in range(upto) for percent, count in ((50, 2), (None, 1))}
         assert {item['estimated_percent'] for row in rows for item in row['card_status']['cards']} == {50}
         counts.append(len(queries))
     assert counts[0] == counts[1]
