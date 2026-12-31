@@ -2,127 +2,52 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import { NgTemplateOutlet } from '@angular/common';
 import {
-  Component, ElementRef, EventEmitter, Injector, Input, Output, ViewChild,
+  Component, ElementRef, EventEmitter, Injector, Input, OnChanges, Output, SimpleChanges, ViewChild,
   afterNextRender, inject,
 } from '@angular/core';
-import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatRadioModule } from '@angular/material/radio';
+import { focusFirstRefused } from './focus-field.util';
+import { SetupAdvancedViewComponent } from './setup-advanced-view.component';
 import { SetupApiService } from './setup-api.service';
+import { otherErrors, sectionHasErrors, sectionsFor } from './setup-errors';
+import { SetupGuidedViewComponent } from './setup-guided-view.component';
+import { SetupIntroComponent } from './setup-intro.component';
+import { SetupPlace, SetupStepId, passwordMismatch, placeOfErrors, sharesPassword } from './setup-steps';
 import {
-  errorsFor, formNotices, otherErrors, sectionHasErrors, sectionsFor,
-} from './setup-errors';
-import { SetupFieldErrorsComponent } from './setup-field-errors.component';
-import {
-  FieldCodes, FieldErrors, FinishInfo, PasswordConfirm, SetupFailure, SetupForm, SetupMode,
+  FieldCodes, FieldErrors, FinishInfo, PasswordConfirm, SetupFailure, SetupForm, SetupProposed,
 } from './setup.types';
-import { SetupAdminSectionComponent } from './sections/setup-admin-section.component';
-import { SetupAdvancedSectionComponent } from './sections/setup-advanced-section.component';
-import { SetupDataFolderSectionComponent } from './sections/setup-data-folder-section.component';
-import { SetupManagerSectionComponent } from './sections/setup-manager-section.component';
-import { SetupWorkerSectionComponent } from './sections/setup-worker-section.component';
 
-const MODE_LABELS: Record<SetupMode, string> = {
-  manager: 'Manager only',
-  manager_worker: 'Manager and worker',
-  worker: 'Worker only',
-};
-
-/** The one setup form, sections by mode (FR-WZ-3, FR-WZ-10), sent once (FR-WZ-2). */
+/** The one form, in steps or all on one page, sent once: both ways change and send the same entries. */
 @Component({
   selector: 'app-setup-form',
   standalone: true,
-  imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatProgressSpinnerModule, MatRadioModule,
-    SetupFieldErrorsComponent, SetupAdminSectionComponent, SetupAdvancedSectionComponent,
-    SetupDataFolderSectionComponent, SetupManagerSectionComponent, SetupWorkerSectionComponent],
-  template: `
-    @if (form.last_failure) {
-      <!-- The full reason names what failed itself ("First start failed: ..."), #348. -->
-      <p class="setup-error" role="alert">
-        The last start ended with this error: {{ form.last_failure }}
-      </p>
-    }
-    @for (line of notices(); track $index) {
-      <p class="setup-warning">{{ line }}</p>
-    }
-    @if (form.leftovers.length) {
-      <p class="setup-note">Files of an earlier setup are still here; they are not used:</p>
-      <ul class="setup-note">
-        @for (path of form.leftovers; track path) {
-          <li class="setup-mono">{{ path }}</li>
-        }
-      </ul>
-    }
-
-    <section>
-      <h2>Mode</h2>
-      <mat-radio-group class="modes" [(ngModel)]="form.mode" aria-label="Mode">
-        @for (mode of form.modes; track mode) {
-          <mat-radio-button [value]="mode">{{ modeLabel(mode) }}</mat-radio-button>
-        }
-      </mat-radio-group>
-      <app-setup-field-errors [messages]="err('mode')" />
-      <p class="setup-note">This machine: {{ form.hostname }}
-        {{ form.addresses.length ? '(' + form.addresses.join(', ') + ')' : '' }}</p>
-    </section>
-
-    @if (shows('admin')) {
-      <app-setup-admin-section [form]="form" [errors]="errors" [codes]="codes"
-                               [confirm]="confirm" />
-    }
-    @if (shows('advanced')) {
-      <app-setup-advanced-section [form]="form" [errors]="errors"
-                                  [expanded]="hasErrors('advanced')" />
-    }
-    @if (shows('worker')) {
-      <app-setup-worker-section [form]="form" [errors]="errors" [confirm]="confirm" />
-    }
-    @if (shows('manager')) {
-      <app-setup-manager-section [form]="form" [errors]="errors" />
-    }
-    <app-setup-data-folder-section [form]="form" [errors]="errors" />
-
-    <section>
-      <mat-checkbox class="start-at-login" [(ngModel)]="form.launcher.start_at_login">
-        Start Sethlans when I log in
-      </mat-checkbox>
-    </section>
-
-    @if (message) {
-      <p #summary class="setup-error" role="alert" tabindex="-1">{{ message }}</p>
-    }
-    @for (line of others(); track $index) {
-      <p class="setup-error">{{ line }}</p>
-    }
-    @if (!message && (hasAnyErrors() || others().length)) {
-      <p #summary class="setup-error" role="alert" tabindex="-1">
-        Some fields need a change; see the messages above.
-      </p>
-    }
-    <button mat-raised-button color="primary" type="button" (click)="submit()"
-            [disabled]="submitting">
-      Save and start
-    </button>
-    @if (submitting) {
-      <p class="setup-note saving">
-        <mat-spinner diameter="20" />
-        Checking and saving; a database test or enrolling the worker can take a while.
-      </p>
-    }
-  `,
+  imports: [NgTemplateOutlet, MatButtonModule, MatProgressSpinnerModule,
+    SetupAdvancedViewComponent, SetupGuidedViewComponent, SetupIntroComponent],
+  templateUrl: './setup-form.component.html',
   styles: [`
-    .modes { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; }
-    .saving { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+    /* Beside the page's heading, which the page draws above this. */
+    .mode-row { display: flex; justify-content: flex-end; margin: -58px 0 24px; }
+    .saving { display: flex; align-items: center; gap: 8px; min-height: 24px; margin-top: 12px; }
   `],
 })
-export class SetupFormComponent {
+export class SetupFormComponent implements OnChanges {
   private readonly api = inject(SetupApiService);
   private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   @Input({ required: true }) form!: SetupForm;
+  @Input({ required: true }) confirm!: PasswordConfirm;
+  @Input({ required: true }) proposed!: SetupProposed;
+  /** The step the address names, or everything on one page. */
+  @Input({ required: true }) place!: SetupPlace;
+  /** Something to say above the place that is shown first. */
+  @Input() note = '';
+  @Output() placeChange = new EventEmitter<SetupPlace>();
+  /** Another step has to be shown than the address names. */
+  @Output() placeCorrected = new EventEmitter<SetupPlace>();
   @Output() finished = new EventEmitter<FinishInfo>();
   /** The session expired or was replaced: the page asks for the token again. */
   @Output() sessionLost = new EventEmitter<string>();
@@ -131,53 +56,70 @@ export class SetupFormComponent {
   codes: FieldCodes = {};
   message = '';
   submitting = false;
-  confirm: PasswordConfirm = { admin: '', worker: '' };
+  /** The advanced mode was opened for a refused field that no step has. */
+  forced = false;
+  /** The step to come back to from the advanced mode. */
+  step: SetupStepId = 'computer';
+  firstPlace?: SetupPlace;
+  readonly seen = new Set<SetupStepId>();
+  /** Where the focus goes once the next place is shown. */
+  private focusNext: 'heading' | 'field' | 'stay' = 'heading';
 
-  modeLabel(mode: SetupMode): string {
-    return MODE_LABELS[mode] ?? mode;
+  /** The one alert line after a failed submit: the message, or the "need a change" line. */
+  @ViewChild('summary') private summary?: ElementRef<HTMLElement>;
+  @ViewChild(SetupGuidedViewComponent) private guided?: SetupGuidedViewComponent;
+
+  get advanced(): boolean { return this.place === 'advanced'; }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!changes['place']) return;
+    this.firstPlace ??= this.place;
+    if (this.place !== 'advanced') {
+      this.step = this.place;
+      this.forced = false;
+    }
+    const focus = this.focusNext;
+    this.focusNext = 'heading';
+    if (focus === 'stay') return;
+    afterNextRender(() => {
+      if (focus === 'field' && focusFirstRefused(this.host)) return;
+      if (this.guided) this.guided.focusHeading();
+      else this.host.querySelector<HTMLElement>('.mode-switch')?.focus();
+    }, { injector: this.injector });
   }
 
-  shows(section: string): boolean {
-    return sectionsFor(this.form.mode).includes(section);
+  /** The button stays where it is and keeps the focus. */
+  switchMode(): void {
+    this.focusNext = 'stay';
+    this.placeChange.emit(this.advanced ? this.step : 'advanced');
   }
 
-  err(key: string): string[] {
-    return errorsFor(this.errors, key);
-  }
-
-  hasErrors(section: string): boolean {
-    return sectionHasErrors(this.errors, section);
-  }
-
-  /** Any message on a section this mode shows. */
-  hasAnyErrors(): boolean {
-    return sectionsFor(this.form.mode).some(section => this.hasErrors(section));
-  }
-
-  notices(): string[] {
-    return formNotices(this.form.errors, this.form.mode);
+  correct(step: SetupStepId): void {
+    if (this.firstPlace === this.place) this.firstPlace = step;
+    this.placeCorrected.emit(step);
   }
 
   others(): string[] {
     return otherErrors(this.errors);
   }
 
-  /** The one alert line after a failed submit: the message, or the "need a change" line. */
-  @ViewChild('summary') private summary?: ElementRef<HTMLElement>;
+  /** A refused field is among the ones shown now. */
+  refusedHere(): boolean {
+    if (this.advanced) return sectionsFor(this.form.mode).some(section => sectionHasErrors(this.errors, section));
+    return placeOfErrors(this.errors, this.form.mode) === this.place;
+  }
 
   submit(): void {
-    if (this.submitting) {
-      return;
-    }
-    this.message = this.mismatch();
+    if (this.submitting) return;
+    this.errors = {};
+    this.codes = {};
+    this.message = passwordMismatch(this.form, this.confirm);
     if (this.message) {
       this.focusSummary();
       return;
     }
     this.submitting = true;
-    this.errors = {};
-    this.codes = {};
-    this.api.submit(this.form).subscribe({
+    this.api.submit(this.answers()).subscribe({
       next: info => {
         this.submitting = false;
         this.finished.emit(info);
@@ -186,36 +128,40 @@ export class SetupFormComponent {
     });
   }
 
+  private answers(): SetupForm {
+    if (!sharesPassword(this.form, this.confirm)) return this.form;
+    return { ...this.form, worker: { ...this.form.worker, ui_password: this.form.admin.password } };
+  }
+
   private failed(failure: SetupFailure): void {
     this.submitting = false;
     if (failure.status === 403 && failure.code === 'not_authenticated') {
       this.api.clearSession();
-      this.sessionLost.emit('The setup session ended; enter the setup token again.');
+      this.sessionLost.emit('The setup session ended; enter the setup token again. What you entered is still here.');
       return;
     }
     this.errors = failure.fields;
     this.codes = failure.codes;
+    // The admin's password may be refused for the page only: then the page gets a field of its own.
+    if (failure.fields['worker.ui_password']?.length) this.confirm.same = false;
     // Field messages are shown on their fields (a worker refusal repeats its
     // message on one); 409, 500 and a field-less 400 show the message.
     const hasFields = Object.keys(failure.fields).length > 0;
     this.message = hasFields ? '' : failure.message;
-    this.focusSummary();
+    const place = this.advanced ? this.place : placeOfErrors(failure.fields, this.form.mode);
+    if (place && place !== this.place) {
+      this.forced = place === 'advanced';
+      this.focusNext = 'field';
+      this.placeChange.emit(place);
+    } else {
+      afterNextRender(() => {
+        if (!focusFirstRefused(this.host)) this.summary?.nativeElement.focus();
+      }, { injector: this.injector });
+    }
   }
 
   /** Moves the focus to the summary line once it is drawn. */
   private focusSummary(): void {
     afterNextRender(() => this.summary?.nativeElement.focus(), { injector: this.injector });
-  }
-
-  /** The "again" fields of the passwords shown in this mode. */
-  private mismatch(): string {
-    const adminShown = this.shows('admin') && !this.form.admin.keep_existing;
-    if (adminShown && this.confirm.admin !== this.form.admin.password) {
-      return 'The admin passwords are not the same.';
-    }
-    if (this.shows('worker') && this.confirm.worker !== this.form.worker.ui_password) {
-      return 'The worker page passwords are not the same.';
-    }
-    return '';
   }
 }

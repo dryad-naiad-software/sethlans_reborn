@@ -50,7 +50,7 @@ describe('SetupFinishComponent', () => {
         status: 'pending' },
     }));
 
-    expect(text()).toContain('This worker is enrolled with Studio manager.');
+    expect(text()).toContain('This computer has joined Studio manager.');
     expect(text()).toContain('https://studio.local:8080');
     expect(text()).toContain('AB:CD:EF');
     expect(text()).toContain('This page will now close');
@@ -71,17 +71,17 @@ describe('SetupFinishComponent', () => {
   it('WM-ID-5 pending with a verify code shows the line, the code and the hint', () => {
     start(workerInfo('pending', 'K7M2Q9XA'));
 
-    expect(text()).toContain('Waiting for approval on the manager.');
+    expect(text()).toContain('It waits until somebody accepts it on the manager.');
     expect(text()).not.toContain('Status pending');
     expect(text()).toContain('Verify code: K7M2Q9XA');
-    expect(text()).toContain("Compare it with the code on the manager's Machines page before you accept this worker.");
+    expect(text()).toContain("Compare it with the code on the manager's Machines page before you accept this computer.");
   });
 
   /** WM-ID-5: a missing code means no code line. */
   it('WM-ID-5 pending without a verify code shows only the waiting line', () => {
     start(workerInfo('pending'));
 
-    expect(text()).toContain('Waiting for approval on the manager.');
+    expect(text()).toContain('It waits until somebody accepts it on the manager.');
     expect(text()).not.toContain('Status pending');
     expect(text()).not.toContain('Verify code');
     expect(text()).not.toContain('Compare it with the code');

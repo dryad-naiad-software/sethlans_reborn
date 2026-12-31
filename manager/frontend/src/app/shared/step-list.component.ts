@@ -4,11 +4,6 @@
 
 import { Component, input, output } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
-import { STEP_TITLES, StepId } from './render-form.summary';
-
-const ICONS: Record<StepId, string> = {
-  scene: 'description', what: 'movie', quality: 'tune', video: 'videocam', check: 'flag',
-};
 
 /** The steps as a row of icons; a step that is done can be chosen. */
 @Component({
@@ -21,8 +16,8 @@ const ICONS: Record<StepId, string> = {
         <li [class.current]="step === current()" [class.done]="isDone(i)">
           <button type="button" [disabled]="step === current() || i > reached()"
             [attr.aria-current]="step === current() ? 'step' : null" (click)="chosen.emit(step)">
-            <span class="round"><mat-icon aria-hidden="true">{{ isDone(i) ? 'check' : icon(step) }}</mat-icon></span>
-            <span class="title">{{ title(step) }}</span>
+            <span class="round"><mat-icon aria-hidden="true">{{ isDone(i) ? 'check' : icons()[step] }}</mat-icon></span>
+            <span class="title">{{ titles()[step] }}</span>
             @if (isDone(i)) { <span class="cdk-visually-hidden">, done</span> }
           </button>
         </li>
@@ -38,6 +33,7 @@ const ICONS: Record<StepId, string> = {
     button:disabled { cursor: default; }
     .round { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px;
       border: 2px solid var(--line); border-radius: 50%; background: var(--card); box-sizing: border-box; }
+    .title { padding: 0 3px; }
     .done .round { border-color: var(--go); color: var(--go); }
     .done button { color: var(--go); }
     .current .round { border-color: var(--run); color: var(--run); }
@@ -49,15 +45,16 @@ const ICONS: Record<StepId, string> = {
     }
   `],
 })
-export class StepListComponent {
-  readonly steps = input.required<StepId[]>();
-  readonly current = input.required<StepId>();
+export class StepListComponent<T extends string> {
+  readonly steps = input.required<T[]>();
+  readonly titles = input.required<Record<T, string>>();
+  /** The name of each step's icon. */
+  readonly icons = input.required<Record<T, string>>();
+  readonly current = input.required<T>();
   /** The furthest step that may be chosen: one that was passed or shown, with no mistake before it. */
   readonly reached = input.required<number>();
-  readonly chosen = output<StepId>();
+  readonly chosen = output<T>();
 
-  protected icon(step: StepId): string { return ICONS[step]; }
-  protected title(step: StepId): string { return STEP_TITLES[step]; }
   protected isDone(index: number): boolean {
     return index <= this.reached() && this.steps()[index] !== this.current() && index < this.steps().length - 1;
   }

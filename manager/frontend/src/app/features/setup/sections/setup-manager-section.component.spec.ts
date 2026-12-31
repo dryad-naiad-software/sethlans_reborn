@@ -33,20 +33,20 @@ describe('SetupManagerSectionComponent', () => {
     return fixture.nativeElement.textContent;
   }
 
-  /** FR-RS-3: an enrolled worker is offered "Keep enrollment with <manager>", which hides URL and key. */
+  /** FR-RS-3: an enrolled worker is offered to stay with its manager, which hides address and key. */
   it('offers keeping the enrollment only when the worker is enrolled', () => {
-    expect(render()).not.toContain('Keep enrollment with');
+    expect(render()).not.toContain('Stay with');
     expect(render()).toContain('Enrollment key');
 
     form.enrollment = enrollment({ manager_name: 'Studio manager' });
     form.manager.keep_enrollment = true;
     const text = render();
-    expect(text).toContain('Keep enrollment with Studio manager');
+    expect(text).toContain('Stay with Studio manager');
     expect(text).not.toContain('Enrollment key');
   });
 
   /**
-   * FR-RS-3: the manager in "Keep enrollment with ..." is named by the
+   * FR-RS-3: the manager in "Stay with ..." is named by the
    * worker's saved name, then a manager found now with the same id, then
    * host:port, then the manager id.
    */
@@ -73,30 +73,47 @@ describe('SetupManagerSectionComponent', () => {
     });
   }
 
-  /** FR-WZ-3, FR-WZ-5: picking a found manager fills its URL and name; a typed URL has no name. */
-  it('fills URL and name from a picked manager and clears the name for a typed URL', () => {
+  const radios = (): HTMLInputElement[] => Array.from(fixture.nativeElement.querySelectorAll('.managers input[type=radio]'));
+  const address = (): HTMLInputElement | null => fixture.nativeElement.querySelector('input[placeholder="https://host:8080"]');
+
+  /** FR-WZ-3, FR-WZ-5, #882: a found manager fills address and name; "Another address" asks for one, without a name. */
+  it('fills address and name from a picked manager, and takes a typed address', () => {
     form.managers = [
       discoveredManager({ name: 'Unreachable', url: null, manager_id: 'x' }),
       discoveredManager(),
     ];
     render();
-    const radios: HTMLInputElement[] = Array.from(fixture.nativeElement.querySelectorAll('mat-radio-button input'));
-    expect(radios.map(radio => radio.disabled)).toEqual([true, false]);
+    expect(radios().map(radio => radio.disabled)).toEqual([true, false, false]);
+    expect(radios().some(radio => radio.checked)).toBeFalse();
+    expect(address()).toBeNull();
     // Security review N4: each found manager shows the address it would be contacted at.
-    const labels = Array.from(fixture.nativeElement.querySelectorAll('mat-radio-button'))
-      .map(node => (node as HTMLElement).textContent!);
+    const labels = Array.from(fixture.nativeElement.querySelectorAll('.managers label')).map(node => (node as HTMLElement).textContent!);
     expect(labels[0]).toContain('no address to contact');
     expect(labels[1]).toContain('https://studio.local:8080');
 
-    radios[1].click();
+    radios()[1].click();
     fixture.detectChanges();
     expect(form.manager.url).toBe('https://studio.local:8080');
     expect(form.manager.name).toBe('Studio manager');
 
-    const address = fixture.nativeElement.querySelector('input.mat-mdc-input-element') as HTMLInputElement;
-    address.value = 'https://other.local:8080';
-    address.dispatchEvent(new Event('input'));
+    radios()[2].click();
+    fixture.detectChanges();
+    expect(form.manager).toEqual(jasmine.objectContaining({ url: '', name: '' }));
+    address()!.value = 'https://other.local:8080';
+    address()!.dispatchEvent(new Event('input'));
     expect(form.manager.url).toBe('https://other.local:8080');
     expect(form.manager.name).toBe('');
+  });
+
+  it('#882 opens the address field when nothing was found, or for an address typed earlier', () => {
+    render();
+    expect(address()).not.toBeNull();
+    fixture.destroy();
+    fixture = TestBed.createComponent(SetupManagerSectionComponent);
+    form.managers = [discoveredManager()];
+    form.manager.url = 'https://other.local:8080';
+    render();
+    expect(address()).not.toBeNull();
+    expect(radios()[1].checked).toBeTrue();
   });
 });

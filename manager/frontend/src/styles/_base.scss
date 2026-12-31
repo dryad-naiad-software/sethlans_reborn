@@ -4,6 +4,11 @@
 
 // What every page shares: text, headings, links, focus, wide tables.
 
+@use '@angular/cdk';
+
+// Text for screen readers only. Material brings this class along only with some of its parts.
+@include cdk.a11y-visually-hidden();
+
 html {
   // Both are offered; the choice made in the menu narrows it (theme-init.js, ThemeService).
   color-scheme: light dark;

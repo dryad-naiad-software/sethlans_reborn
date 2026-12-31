@@ -9,9 +9,10 @@ import { ComputeMethod, FieldErrors, SetupCard, SetupForm } from '../setup.types
 import { SetupCardsComponent } from './setup-cards.component';
 
 const NVIDIA = setupCard();
-const NVIDIA_2 = setupCard({ address: 'gpu1', pci: '0000:02:00.0' });
+const NVIDIA_2 = setupCard({ address: 'gpu1', pci: '0000:02:00.0', name: 'GeForce RTX 3080' });
 const AMD_SCREEN = setupCard({ address: 'gpu2', name: 'Radeon RX 7900 XTX', brand: 'AMD', screen: true });
 const MAIN_SCREEN = setupCard({ address: 'gpu3', name: 'GeForce RTX 4070', screen: true, primary_screen: true });
+const PROCESSOR = 'Processor (CPU)';
 
 describe('SetupCardsComponent', () => {
   let fixture: ComponentFixture<SetupCardsComponent>;
@@ -25,83 +26,93 @@ describe('SetupCardsComponent', () => {
     form = setupForm();
   });
 
-  function render(cards: SetupCard[], errors: FieldErrors = {}): void {
+  function render(cards: SetupCard[], errors: FieldErrors = {}, details = false): void {
     form.cards = cards;
     fixture.componentRef.setInput('form', form);
     fixture.componentRef.setInput('errors', errors);
+    fixture.componentRef.setInput('details', details);
     fixture.detectChanges();
   }
 
-  function checkboxes(): HTMLInputElement[] {
-    return Array.from(fixture.nativeElement.querySelectorAll('mat-checkbox input'));
+  const texts = (selector: string): string[] => Array.from(fixture.nativeElement.querySelectorAll(selector))
+    .map(node => (node as HTMLElement).textContent!.trim().replace(/\s+/g, ' '));
+  const warnings = () => texts('.setup-warning');
+  const hasWays = () => fixture.nativeElement.querySelector('.together') !== null;
+
+  function toggle(name: string): HTMLButtonElement {
+    const rows: HTMLElement[] = Array.from(fixture.nativeElement.querySelectorAll('mat-slide-toggle'));
+    return rows.find(row => row.textContent!.includes(name))!.querySelector('button')!;
   }
 
-  function warnings(): string[] {
-    return Array.from(fixture.nativeElement.querySelectorAll('.setup-warning'))
-      .map(node => (node as HTMLElement).textContent!.trim().replace(/\s+/g, ' '));
+  function flip(name: string): void {
+    toggle(name).click();
+    fixture.detectChanges();
   }
 
-  function hasCombine(): boolean {
-    return fixture.nativeElement.textContent.includes('Combine GPUs');
-  }
+  const isOn = (name: string) => toggle(name).getAttribute('aria-checked') === 'true';
 
-  /** worker-card-selection O1: one checkbox per card, none ticked at first, no Combine. */
-  it('ticks no card on a fresh form', () => {
+  /** Owner rule: no card renders until somebody chose it. */
+  it('has only the processor on in a fresh form', () => {
     render([NVIDIA, NVIDIA_2]);
-    expect(checkboxes().length).toBe(2);
-    expect(checkboxes().some(box => box.checked)).toBeFalse();
-    expect(hasCombine()).toBeFalse();
+    expect([isOn(NVIDIA.name), isOn(NVIDIA_2.name), isOn(PROCESSOR)]).toEqual([false, false, true]);
+    expect(hasWays()).toBeFalse();
   });
 
-  /** O1: Combine GPUs appears with two or more ticked cards and is cleared below two. */
-  it('offers Combine only with two or more ticked cards', () => {
+  /** #882: the switches are the server's `compute` and ticked cards, in both directions. */
+  it('sends compute and cards as the switches stand', () => {
     render([NVIDIA, NVIDIA_2]);
-    checkboxes()[0].click();
-    fixture.detectChanges();
-    expect(form.worker.cards).toEqual(['gpu0']);
-    expect(hasCombine()).toBeFalse();
+    const sent = () => [form.worker.compute, form.worker.cards] as [ComputeMethod, string[]];
+    flip(NVIDIA_2.name);
+    expect(sent()).toEqual(['cpu_gpu', ['gpu1']]);
+    flip(PROCESSOR);
+    expect(sent()).toEqual(['gpu', ['gpu1']]);
+    flip(NVIDIA.name);
+    expect(sent()).toEqual(['gpu', ['gpu0', 'gpu1']]);
+    flip(NVIDIA.name);
+    flip(NVIDIA_2.name);
+    expect(sent()).toEqual(['gpu', []]);
+    flip(PROCESSOR);
+    expect(sent()).toEqual(['cpu', []]);
+  });
 
-    checkboxes()[1].click();
-    fixture.detectChanges();
-    expect(form.worker.cards).toEqual(['gpu0', 'gpu1']);
-    expect(hasCombine()).toBeTrue();
-
-    form.worker.combine = true;
-    checkboxes()[0].click();
-    fixture.detectChanges();
+  /** #882: cards ticked beside `cpu` do not render, so they are shown off and are not switched on unseen. */
+  it('does not bring back cards that were ticked for the processor only', () => {
+    form.worker.cards = ['gpu0'];
+    render([NVIDIA, NVIDIA_2]);
+    expect(isOn(NVIDIA.name)).toBeFalse();
+    flip(NVIDIA_2.name);
     expect(form.worker.cards).toEqual(['gpu1']);
-    expect(form.worker.combine).toBeFalse();
-    expect(hasCombine()).toBeFalse();
   });
 
-  /**
-   * O1, O10: GPU with no card is refused, a ticked screen card is warned
-   * about (main screen first), and brands are not mixed. A server message
-   * on worker.cards replaces the page's own warning.
-   */
+  /** O1: how several cards work is asked with two or more on, and forgotten below two. */
+  it('asks how the cards work only with two or more on', () => {
+    render([NVIDIA, NVIDIA_2]);
+    flip(NVIDIA.name);
+    expect(hasWays()).toBeFalse();
+    flip(NVIDIA_2.name);
+    const ways: HTMLInputElement[] = Array.from(fixture.nativeElement.querySelectorAll('.together input'));
+    expect(ways.map(way => way.checked)).toEqual([true, false]);
+    ways[1].click();
+    expect(form.worker.combine).toBeTrue();
+    flip(NVIDIA.name);
+    expect(form.worker.combine).toBeFalse();
+    expect(hasWays()).toBeFalse();
+  });
+
+  /** O1, O10: a card in use that shows a screen is warned about, main screen first; brands are not mixed. */
   const cases: { why: string; compute: ComputeMethod; cards: SetupCard[]; ticked: string[];
     errors?: FieldErrors; expected: string[] }[] = [
-    { why: 'CPU only, nothing ticked', compute: 'cpu', cards: [NVIDIA], ticked: [], expected: [] },
-    { why: 'GPU with no card', compute: 'gpu', cards: [NVIDIA], ticked: [],
-      expected: ['GPU rendering needs at least one ticked graphics card.'] },
-    { why: 'GPU with no card, the server said why', compute: 'cpu_gpu', cards: [NVIDIA], ticked: [],
-      errors: { 'worker.cards': ['Tick at least one card.'] }, expected: [] },
-    { why: 'a ticked card drives a screen', compute: 'gpu', cards: [NVIDIA, MAIN_SCREEN], ticked: ['gpu3'],
-      expected: ['GeForce RTX 4070 drives the main screen; rendering on it can make the desktop slow.'] },
-    { why: 'mixed brands', compute: 'gpu', cards: [NVIDIA, AMD_SCREEN], ticked: ['gpu0', 'gpu2'],
-      expected: [
-        'Radeon RX 7900 XTX drives a screen; rendering on it can make the desktop slow.',
-        'Cards of one brand only can be ticked together.',
-      ] },
-    // Review B1: a saved card not on this machine does not count as a ticked card.
-    { why: 'only a saved card that is not here', compute: 'gpu', cards: [NVIDIA], ticked: ['gpu9'],
-      expected: [
-        'A card chosen earlier was not found on this machine; untick it to continue.',
-        'GPU rendering needs at least one ticked graphics card.',
-      ] },
+    { why: 'the processor only', compute: 'cpu', cards: [MAIN_SCREEN], ticked: [], expected: [] },
+    { why: 'a card that shows a screen', compute: 'gpu', cards: [NVIDIA, MAIN_SCREEN], ticked: ['gpu3'],
+      expected: ['GeForce RTX 4070 shows your main screen; the desktop can be slow while it renders.'] },
+    { why: 'two brands', compute: 'gpu', cards: [NVIDIA, AMD_SCREEN], ticked: ['gpu0', 'gpu2'],
+      expected: ['Radeon RX 7900 XTX shows a screen; the desktop can be slow while it renders.',
+        'Cards of different brands cannot render together on one computer.'] },
+    { why: 'two brands, and the server said why', compute: 'gpu', cards: [NVIDIA, { ...AMD_SCREEN, screen: false }],
+      ticked: ['gpu0', 'gpu2'], errors: { 'worker.cards': ['One brand only.'] }, expected: [] },
   ];
   for (const c of cases) {
-    it(`warns per O1: ${c.why}`, () => {
+    it(`warns about ${c.why}`, () => {
       form.worker.compute = c.compute;
       form.worker.cards = c.ticked;
       render(c.cards, c.errors);
@@ -109,46 +120,41 @@ describe('SetupCardsComponent', () => {
     });
   }
 
+  it('#882 tells two cards of the same name apart by their address, and names all in the advanced mode', () => {
+    render([NVIDIA, setupCard({ address: 'gpu1' })]);
+    expect(texts('.card span span, .card label span')).toContain('gpu1');
+    render([NVIDIA], {}, true);
+    expect(texts('.card label span')).toContain('NVIDIA, gpu0');
+  });
+
   /** O1, FR-WZ-4: SETHLANS_COMPUTE_* env vars set the choice, so the page says so and locks it. */
-  it('notes and disables the controls under an environment override', async () => {
+  it('notes and disables the switches under an environment override', () => {
     form.worker.compute_env_override = true;
+    form.worker.compute = 'gpu';
     form.worker.cards = ['gpu0', 'gpu1'];
     render([NVIDIA, NVIDIA_2]);
-    // ngModel applies [disabled] after a resolved promise.
-    await fixture.whenStable();
-    fixture.detectChanges();
-
     expect(fixture.nativeElement.textContent).toContain('SETHLANS_COMPUTE_* environment variables');
-    const radios: HTMLInputElement[] = Array.from(fixture.nativeElement.querySelectorAll('mat-radio-button input'));
-    expect(radios.length).toBe(3);
-    expect(radios.every(radio => radio.disabled)).toBeTrue();
-    expect(checkboxes().length).toBe(3);
-    expect(checkboxes().every(box => box.disabled)).toBeTrue();
+    expect([NVIDIA.name, NVIDIA_2.name, PROCESSOR].map(name => toggle(name).disabled)).toEqual([true, true, true]);
+    expect(fixture.nativeElement.querySelector('.together fieldset').disabled).toBeTrue();
   });
 
   /**
-   * Review B1, owner rule "never trust a saved device list": a saved card
-   * this machine lacks keeps its own ticked box (usable even under an env
-   * override) until unticked, and does not count towards Combine.
+   * Review B1, owner rule "never trust a saved device list": a saved card this computer lacks
+   * keeps its own switch until it is turned off, and does not count as a card in use.
    */
-  it('shows a saved card that is not found until it is unticked', async () => {
+  it('shows a saved card that is not found until it is turned off', () => {
     form.worker.compute_env_override = true;
+    form.worker.compute = 'gpu';
     form.worker.cards = ['gpu9', 'gpu0'];
     render([NVIDIA]);
-    await fixture.whenStable();
-    fixture.detectChanges();
+    expect(warnings()).toEqual(['A card chosen earlier was not found on this computer; turn it off to go on.']);
+    expect(isOn('gpu9')).toBeTrue();
+    expect(toggle('gpu9').disabled).toBeFalse();
+    expect(hasWays()).toBeFalse();
 
-    const missing = fixture.nativeElement.querySelector('mat-checkbox.missing-card') as HTMLElement;
-    expect(missing.textContent!.replace(/\s+/g, ' ')).toContain('gpu9 — not found on this machine');
-    const box = missing.querySelector('input') as HTMLInputElement;
-    expect(box.checked).toBeTrue();
-    expect(box.disabled).toBeFalse();
-    expect(hasCombine()).toBeFalse();
-
-    box.click();
-    fixture.detectChanges();
+    flip('gpu9');
     expect(form.worker.cards).toEqual(['gpu0']);
-    expect(fixture.nativeElement.querySelector('mat-checkbox.missing-card')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.missing-card')).toBeNull();
     expect(warnings()).toEqual([]);
   });
 });

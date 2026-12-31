@@ -26,7 +26,6 @@ export const REDIRECT_SECONDS = 30;
   standalone: true,
   imports: [MatProgressSpinnerModule],
   template: `
-    <section>
       <h2>Setup is saved</h2>
       @if (info.first_admin) {
         <p>Admin account: {{ info.first_admin }}</p>
@@ -34,7 +33,7 @@ export const REDIRECT_SECONDS = 30;
       @if (info.worker; as worker) {
         @if (worker.enrolled || worker.kept_enrollment) {
           <p>
-            {{ worker.enrolled ? 'This worker is enrolled with' : 'This worker stays enrolled with' }}
+            {{ worker.enrolled ? 'This computer has joined' : 'This computer stays with' }}
             {{ worker.manager_name || worker.manager_url || 'the manager' }}.
           </p>
           <dl>
@@ -46,11 +45,11 @@ export const REDIRECT_SECONDS = 30;
             @if (worker.status && worker.status !== 'pending') { <dt>Status</dt><dd>{{ worker.status }}</dd> }
           </dl>
           @if (worker.status === 'pending') {
-            <p class="pending-line">Waiting for approval on the manager.</p>
+            <p class="pending-line">It waits until somebody accepts it on the manager.</p>
             @if (worker.verify_code) {
               <p>Verify code: <span class="setup-mono verify-code">{{ worker.verify_code }}</span></p>
               <p class="setup-note">
-                Compare it with the code on the manager's Machines page before you accept this worker.
+                Compare it with the code on the manager's Machines page before you accept this computer.
               </p>
             }
           }
@@ -61,7 +60,7 @@ export const REDIRECT_SECONDS = 30;
       }
 
       @if (!info.restarting) {
-        <p>The worker starts now. This page will now close; you can close this tab.</p>
+        <p>Sethlans starts now. This page will now close; you can close this tab.</p>
       } @else if (newAddress) {
         <p>Sethlans is restarting. The manager will answer at
           <a [href]="info.url" class="setup-mono">{{ info.url }}</a>.</p>
@@ -76,13 +75,12 @@ export const REDIRECT_SECONDS = 30;
           }
           @case ('timeout') {
             <p class="setup-error" role="alert">
-              The manager has not answered for 3 minutes. Check the launcher's window or log, then
+              The manager has not answered for 3 minutes. Look at the Sethlans icon's menu or the log, then
               open <a [href]="info.url">{{ info.url }}</a>.
             </p>
           }
         }
       }
-    </section>
   `,
   styles: [`
     .restarting { display: flex; align-items: center; gap: 8px; }
