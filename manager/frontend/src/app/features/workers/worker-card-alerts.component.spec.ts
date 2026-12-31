@@ -8,7 +8,7 @@ import { Subject, of, throwError } from 'rxjs';
 import { WorkerCardAlertsComponent } from './worker-card-alerts.component';
 import { WorkerService } from '../../core/services/worker.service';
 import { CardAlert, DismissCardAlertResponse } from '../../core/services/worker-cards.model';
-import { HOSTILE_TEXT, makeAlert, makeStatus } from './worker-cards.fixtures';
+import { HOSTILE_TEXT, makeAlert, makeCard, makeStatus } from './worker-cards.fixtures';
 
 describe('WorkerCardAlertsComponent', () => {
   let fixture: ComponentFixture<WorkerCardAlertsComponent>;
@@ -48,6 +48,13 @@ describe('WorkerCardAlertsComponent', () => {
     expect(text).toContain('NVIDIA GeForce RTX 5090');
     expect(text).toContain('missing from the card list');
     expect(el.querySelector('.alert-time')).not.toBeNull();
+  });
+
+  it('#893: says which of two equal cards the alert is about', () => {
+    const el = render([makeAlert({ key: 'pci:0000:02:00.0', name: 'RTX 5080' })]);
+    fixture.componentRef.setInput('cards', [makeCard({ key: 'pci:0000:01:00.0', name: 'RTX 5080' })]);
+    fixture.detectChanges();
+    expect(el.querySelector('.alert-card')!.textContent).toBe('RTX 5080 (PCI 02:00.0)');
   });
 
   it('shows no time when raised_at is null', () => {

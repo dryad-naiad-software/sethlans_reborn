@@ -59,6 +59,17 @@ def blender_pci(device_id) -> Optional[Tuple[int, int, int]]:
     return pci_slot(device_id.removesuffix(_OPTIX_SUFFIX).rsplit('_', 1)[-1])
 
 
+def blender_key(device_id) -> Optional[str]:
+    """The card key at a Blender device id's address (function 0, which Blender leaves out), else ``None``."""
+    address = blender_pci(device_id)
+    return card_key(f'{address[0]:04x}:{address[1]:02x}:{address[2]:02x}.0') if address else None
+
+
+def blender_name(name) -> str:
+    """Blender's name of a device without the mark it adds to a card that drives a screen (#893)."""
+    return clean_name(name).removesuffix(' (Display)')
+
+
 def _field(record: Any, name: str):
     if isinstance(record, dict):
         return record.get(name)

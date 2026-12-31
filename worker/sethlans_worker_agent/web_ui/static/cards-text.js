@@ -11,7 +11,14 @@
   var STATE_CLASS = { lost: 'gc-bad', changed: 'gc-bad', held: 'gc-bad', blender_lost: 'gc-amber' };
   var NOTICE_TEXT = { card_new: 'New card found: ', card_gone: 'Card no longer present: ' };
   function hasGpu(method) { return method === 'gpu' || method === 'cpu_gpu'; }
-  function cardLabel(c) { return c.pci ? c.name + ' (PCI ' + c.pci + ')' : c.name; }
+  // The name; with the PCI address when another of the machine's cards has the same name (#893).
+  function cardName(c, cards) {
+    return cards.some(function(o) { return o.key !== c.key && o.name === c.name; }) ? cardLabel(c) : c.name;
+  }
+  function cardLabel(c) {
+    var address = /^pci:[0-9a-f]+:([0-9a-f]{2}:[0-9a-f]{2}\.[0-7])$/.exec(c.key);
+    return address ? c.name + ' (PCI ' + address[1] + ')' : c.name;
+  }
   // The render holding a card (FR-PC-MGR-4); null when the card is free or the pair is not valid.
   var RENDERER_TEXT = { BLENDER: 'Blender', UNREAL: 'Unreal' };
   function jobText(c) {
@@ -53,7 +60,7 @@
   }
 
   S.cardText = {
-    STATE_TEXT: STATE_TEXT, STATE_CLASS: STATE_CLASS, NOTICE_TEXT: NOTICE_TEXT, hasGpu: hasGpu, cardLabel: cardLabel,
-    jobText: jobText, screenMarks: screenMarks, localTime: localTime, brandOf: brandOf, brandBlock: brandBlock, oneFamily: oneFamily
+    STATE_TEXT: STATE_TEXT, STATE_CLASS: STATE_CLASS, NOTICE_TEXT: NOTICE_TEXT, hasGpu: hasGpu,
+    cardLabel: cardLabel, cardName: cardName, jobText: jobText, screenMarks: screenMarks, localTime: localTime, brandOf: brandOf, brandBlock: brandBlock, oneFamily: oneFamily
   };
 })(window.Sethlans);

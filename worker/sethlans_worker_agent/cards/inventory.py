@@ -28,7 +28,7 @@ from typing import Dict, List, Optional, Tuple
 from sethlans_worker_agent import blender_output
 from sethlans_worker_agent.cards import hip_needs
 from sethlans_worker_agent.cards.identity import (
-    APPLE_GPU_KEY, blender_pci, card_key, clean_name, key_address, key_sort_value,
+    APPLE_GPU_KEY, blender_key, blender_name, blender_pci, key_address, key_sort_value,
 )
 from sethlans_worker_agent.cards.os_probe import MAX_CARDS, log_once
 
@@ -75,7 +75,7 @@ def _blender_devices(blender_cards) -> List[Tuple[str, str, str]]:
     devices = []
     for record in blender_cards if isinstance(blender_cards, (list, tuple)) else ():
         if isinstance(record, dict) and isinstance(record.get('id'), str) and isinstance(record.get('type'), str):
-            devices.append((record['id'], record['type'], clean_name(record.get('name') or '')))
+            devices.append((record['id'], record['type'], blender_name(record.get('name'))))
     return devices
 
 
@@ -156,7 +156,8 @@ def _from_os(os_cards, blender_cards, blender_version, platform_name) -> Invento
         else:
             note = _not_offered(os_card, blender_version, devices, platform_name)
             not_offered.append(os_card.key)
-        name = os_card.name or (names.get(match[0], '') if match else '') or os_card.key
+        own, blenders = os_card.name, names.get(match[0], '') if match else ''
+        name = (blenders or own if os_card.stand_in_name else own or blenders) or os_card.key
         cards.append(Card(key=os_card.key, name=name, vendor_id=os_card.vendor_id, device_id=os_card.device_id,
                           dxgi_index=os_card.dxgi_index, dedicated_mib=os_card.dedicated_mib,
                           revision_id=os_card.revision_id, blender=match, note=note,
@@ -174,8 +175,7 @@ def _from_blender(blender_cards, blender_version) -> Inventory:
              "the cards Blender reports at a PCI address.")
     by_key: Dict[str, List[Tuple[str, str, str]]] = {}
     for device_id, backend, name in _blender_devices(blender_cards):
-        address = blender_pci(device_id)
-        key = card_key(f'{address[0]:04x}:{address[1]:02x}:{address[2]:02x}.0') if address else None
+        key = blender_key(device_id)
         if key is None:
             _untied(device_id)
         else:

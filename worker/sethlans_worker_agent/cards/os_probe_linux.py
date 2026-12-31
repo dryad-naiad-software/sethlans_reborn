@@ -10,9 +10,9 @@ example NVIDIA's own driver without ``nvidia-drm``) is still found. Each entry
 must resolve under ``/sys/devices/`` to a directory named by a PCI address;
 ``vendor`` and ``device`` give the ids; every file is read with a 4 KiB cap;
 one card per address; ``revision`` gives the PCI revision id (kept, unused).
-The name is ``product_name`` when present and not empty, else
-``"<vendor> GPU <vendor_id>:<device_id>"``. Linux cards have no adapter index
-(Linux Unreal is on hold).
+The name is ``product_name`` when present and not empty, else the driver's
+(``linux_names``), else ``"<vendor> GPU <vendor_id>:<device_id>"``, which is
+marked as a stand-in. Linux cards have no adapter index.
 
 ``probe(sys_root)`` takes the sysfs root so tests can point it at a fake tree.
 """
@@ -20,6 +20,7 @@ import logging
 import os
 from typing import Optional, Tuple
 
+from sethlans_worker_agent.cards import linux_names
 from sethlans_worker_agent.cards.identity import card_key, clean_name
 from sethlans_worker_agent.cards.os_probe import OsCard
 
@@ -49,14 +50,17 @@ def _read_hex(path: str) -> Optional[int]:
         return None
 
 
-def _display_name(device_dir: str, vendor_id: int, device_id: int) -> str:
+def _real_name(device_dir: str, vendor_id: int, device_id: int, revision_id: Optional[int], root: str) -> str:
+    """The card's own name, else the driver's, else ``''``."""
     product = clean_name(read_text(os.path.join(device_dir, 'product_name')) or '')
     if product:
         return product
-    return f'{VENDOR_NAMES.get(vendor_id, "PCI")} GPU {vendor_id:04x}:{device_id:04x}'
+    board = (_read_hex(os.path.join(device_dir, 'subsystem_vendor')),
+             _read_hex(os.path.join(device_dir, 'subsystem_device')))
+    return linux_names.driver_name(os.path.basename(device_dir), vendor_id, device_id, revision_id, board, root)
 
 
-def _card(entry_path: str, devices_root: str) -> Optional[OsCard]:
+def _card(entry_path: str, devices_root: str, root: str) -> Optional[OsCard]:
     device_dir = os.path.realpath(entry_path)
     if not device_dir.startswith(devices_root):
         return None
@@ -72,9 +76,11 @@ def _card(entry_path: str, devices_root: str) -> Optional[OsCard]:
         logger.debug("PCI display device %s has unreadable ids; skipped.", ascii(device_dir))
         return None
     revision_id = _read_hex(os.path.join(device_dir, 'revision'))
-    return OsCard(key=key, name=_display_name(device_dir, vendor_id, device_id), vendor_id=vendor_id,
-                  device_id=device_id, by_vulkan=True,
-                  revision_id=revision_id if revision_id is not None and revision_id <= 0xFF else None)
+    revision_id = revision_id if revision_id is not None and revision_id <= 0xFF else None
+    name = _real_name(device_dir, vendor_id, device_id, revision_id, root)
+    stand_in = f'{VENDOR_NAMES.get(vendor_id, "PCI")} GPU {vendor_id:04x}:{device_id:04x}'
+    return OsCard(key=key, name=name or stand_in, vendor_id=vendor_id, device_id=device_id, by_vulkan=True,
+                  revision_id=revision_id, stand_in_name=not name)
 
 
 def probe(sys_root: str = '/sys') -> Optional[Tuple[OsCard, ...]]:
@@ -86,9 +92,10 @@ def probe(sys_root: str = '/sys') -> Optional[Tuple[OsCard, ...]]:
     except OSError as exc:
         logger.debug("Cannot list %s: %s", ascii(base), exc)
         return None
+    root = os.path.dirname(sys_root)  # the driver's files are read beside ``sys_root``, so a fake tree has its own
     cards = {}
     for entry in entries:
-        card = _card(os.path.join(base, entry), devices_root)
+        card = _card(os.path.join(base, entry), devices_root, root)
         if card is not None and card.key not in cards:
             cards[card.key] = card
     return tuple(cards.values())

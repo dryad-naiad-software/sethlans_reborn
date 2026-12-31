@@ -46,7 +46,7 @@ export function setupForm(): SetupForm {
 
 export function setupCard(overrides: Partial<SetupCard> = {}): SetupCard {
   return {
-    address: 'gpu0', key: '10de:2684:a1', pci: '0000:01:00.0', name: 'GeForce RTX 4090',
+    address: 'gpu0', key: 'pci:0000:01:00.0', pci: '01:00.0', name: 'GeForce RTX 4090',
     brand: 'NVIDIA', vendor_id: '10de', device_id: '2684', revision_id: 'a1',
     screen: false, primary_screen: false,
     ...overrides,
