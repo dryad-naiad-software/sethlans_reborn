@@ -125,7 +125,7 @@ describe('ProjectListComponent (#863)', () => {
     await settle();
     expect(names(page).length).toBe(30);
     expect(button(page, 'Show more projects')).toBeUndefined();
-    expect(document.activeElement).toBe(page.querySelector('h1'));
+    expect(document.activeElement).toBe(page.querySelectorAll('.name')[24]);
   });
 
   it('#863: a refresh keeps the cards, their places and the focus when the order of activity changes', async () => {

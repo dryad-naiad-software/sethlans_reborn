@@ -45,7 +45,11 @@ export class ProjectListComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
-  private readonly keepFocus = focusKeeper(this.heading);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** The place of the first card that "Show more projects" added; -1 for any other answer. */
+  private firstNew = -1;
+  private readonly keepFocus = focusKeeper(this.heading,
+    () => this.host.querySelectorAll<HTMLElement>('.card-grid .name')[this.firstNew]);
   private readonly refresh = new Subject<void>();
   protected readonly viewport = inject(ViewportService);
 
@@ -89,6 +93,7 @@ export class ProjectListComponent implements OnInit {
     this.hasMore.set(rows.length > view.shown);
     const fresh = rows.slice(0, view.shown);
     const sameList = this.answered && sameChoice(this.answered, view);
+    this.firstNew = sameList && this.answered && view.shown > this.answered.shown ? this.answered.shown : -1;
     this.projects.update(shown => sameList && shown ? keepOrder(shown, fresh) : fresh);
     this.answered = view;
   }
