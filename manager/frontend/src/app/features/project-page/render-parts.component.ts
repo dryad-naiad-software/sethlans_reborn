@@ -93,6 +93,11 @@ const PAGE = 25;
     .quiet { color: var(--dim); font-size: 13px; }
     .pages { display: flex; align-items: center; justify-content: center; gap: 12px; margin-top: 8px; font-size: 13px; }
     [aria-disabled='true'] { opacity: .5; }
+    /* Two buttons stand below each other where the machine needs the room. */
+    @media (max-width: 959.98px) {
+      .do { white-space: normal; }
+      .do > * { white-space: nowrap; }
+    }
     @media (max-width: 599.98px) {
       thead { display: none; }
       tr {
@@ -104,7 +109,7 @@ const PAGE = 25;
       .machine, .time { grid-row: 2; color: var(--dim); font-size: 13px; overflow-wrap: anywhere; }
       .time { grid-column: 1; }
       .machine { grid-column: 2 / 4; }
-      .do { grid-area: 1 / 4 / 3; }
+      .do { grid-area: 1 / 4 / 3; display: flex; flex-direction: column; align-items: flex-end; }
       .how app-job-error-message, .how .quiet { grid-area: 3 / 1 / auto / -1; }
     }
   `],

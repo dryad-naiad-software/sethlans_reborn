@@ -144,17 +144,23 @@ def _claimed(jobs, worker, *names):
 
 
 def test_an_admin_sees_the_card_beside_the_machine(manager, asset, ui_page):
-    """#881: in the list of frames; on a phone a long name wraps and pushes nothing out of the page."""
-    row = _animation(asset, 'Final', JobStatus.DONE, JobStatus.RENDERING, status=JobStatus.RENDERING)
+    """#881, #889: in the list of frames; a long name keeps its room beside two buttons and pushes nothing out."""
+    row = _animation(asset, 'Final', JobStatus.DONE, JobStatus.RENDERING, JobStatus.ERROR, status=JobStatus.RENDERING)
     worker = Worker.objects.create(hostname='ws1', name='Workstation-with-a-long-name-1')
     _claimed(row.jobs, worker, 'Radeon RX 7900 XT', 'Radeon RX 7900 XT')
     Job.objects.filter(animation=row, status=JobStatus.DONE).update(render_time_seconds=125)
+    Job.objects.filter(animation=row, status=JobStatus.ERROR).update(last_output='Error: out of memory')
     ui_page.set_viewport_size({'width': 360, 'height': 800})
     _open(ui_page, manager, asset)
     ui_page.get_by_role('button', name='Show every frame').click()
-    expect(ui_page.locator('app-render-parts .machine')).to_have_text([f'{worker.name}, 2 x Radeon RX 7900 XT'] * 2)
-    assert ui_page.locator('app-render-parts .table-scroll').evaluate('box => box.scrollWidth <= box.clientWidth')
-    assert ui_page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    expect(ui_page.locator('app-render-parts .machine')).to_have_text([f'{worker.name}, 2 x Radeon RX 7900 XT'] * 3)
+    failed = ui_page.locator('app-render-parts tbody tr').filter(has=ui_page.get_by_role('button', name='Show log'))
+    expect(failed.get_by_role('button', name='Try again')).to_be_visible()
+    assert failed.locator('.machine').bounding_box()['width'] > 100
+    for width in (360, 700):
+        ui_page.set_viewport_size({'width': width, 'height': 800})
+        assert ui_page.locator('app-render-parts .table-scroll').evaluate('box => box.scrollWidth <= box.clientWidth'), width
+        assert ui_page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
 
 
 def test_a_single_image_on_its_next_try_names_the_new_machine_and_card(manager, asset, ui_page):
