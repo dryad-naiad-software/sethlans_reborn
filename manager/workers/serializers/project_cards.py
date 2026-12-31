@@ -84,7 +84,7 @@ class CurrentRenderSerializer(serializers.Serializer):
                   "itself; null for a single image and while there is no estimate.")
     finished_at = serializers.DateTimeField(
         allow_null=True,
-        help_text="When it ended; null while it is open, and for one that cannot finish because a piece was deleted.")
+        help_text="When it ended; null while it is open, and for an old one that lost a piece and never ended.")
 
     def get_thumbnail(self, render) -> str | None:
         return media_address(render['thumbnail'], self.context)

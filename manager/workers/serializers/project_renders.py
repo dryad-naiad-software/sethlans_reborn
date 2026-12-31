@@ -133,7 +133,8 @@ class RenderPieceSerializer(serializers.Serializer):
     id = serializers.CharField(help_text="Names the piece within its render.")
     job = serializers.IntegerField(
         allow_null=True, help_text="Id of its job, for the routes of 'actions'; null for a frame whose tiles could not "
-                                   "be joined: 'retry' and 'retry_assembly' of the render put that right.")
+                                   "be joined: 'retry' and 'retry_assembly' of the render put that right, "
+                                   "unless a tile was deleted.")
     name = serializers.CharField(
         help_text="'Frame 12', 'Tile 1, 2' or 'Frame 12, tile 1, 2'; a tile by its row and column, counted from 0.")
     state = serializers.ChoiceField(

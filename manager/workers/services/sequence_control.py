@@ -42,7 +42,7 @@ from .render_action_rules import nothing_to_cancel, version_canceled
 from .requeue_files import clear_files_of
 from .row_locks import lock_own_rows
 from .sequence_sound import CANCELED_VERSION, RetryRefused
-from .sequence_status import covered_indexes, refresh_submission
+from .sequence_status import PIECE_DELETED, covered_indexes, refresh_submission
 
 ACTIVE_JOB_STATUSES = (JobStatus.QUEUED, JobStatus.RENDERING)
 FAILED_JOB_STATUSES = (JobStatus.ERROR, JobStatus.CANCELED)
@@ -105,7 +105,8 @@ def rerender_shot(submission_id, index):
 
     Raises:
         SequenceSubmission.DoesNotExist: no such submission or shot (404).
-        RetryRefused: a canceled version, or a shot that is not ERROR or CANCELED (409).
+        RetryRefused: a canceled version, a shot that is not ERROR or CANCELED, or one whose
+            pieces were deleted, so nothing is left to requeue (409).
     """
     with transaction.atomic():
         shot = SequenceShot.objects.filter(submission_id=submission_id, index=index).values(
@@ -122,6 +123,8 @@ def rerender_shot(submission_id, index):
         if state not in (ShotStatus.ERROR, ShotStatus.CANCELED):
             raise RetryRefused(409, SHOT_NOT_FAILED)
         failed = [piece for piece in pieces if piece.status in FAILED_JOB_STATUSES]
+        if not failed:
+            raise RetryRefused(409, PIECE_DELETED)  # #862
         ids = [piece.pk for piece in failed]
         Job.objects.filter(pk__in=ids).update(**clear_files_of(ids), **REQUEUED)
         clear_failures(ids)  # RT-7: the pieces were locked above

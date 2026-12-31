@@ -12,7 +12,7 @@ import pytest
 from workers.constants import TilingConfiguration
 from workers.models import AnimationFrame, AnimationVideo, Job, JobStatus, Project, QueueSetting, TiledJob
 
-from .estimate_helpers import add_pieces, ago, animation, done, rendering, tiled_job, waiting
+from .estimate_helpers import NOW, add_pieces, ago, animation, done, rendering, tiled_job, waiting
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('fixed_clock')]
 
@@ -182,12 +182,25 @@ def test_the_picture(admin_client, asset):
     assert TiledJob.objects.get() == tiles
 
 
-@pytest.mark.parametrize('make', [animation, tiled_job], ids=['animation', 'tiled-job'])
-def test_a_deleted_piece_leaves_a_render_that_cannot_finish(admin_client, asset, make):
-    """#859: the row stays open for ever; it reads as failed, never as being joined, and hides nothing newer."""
+@pytest.mark.parametrize('make, state, total', [(animation, 'done', 2), (tiled_job, 'failed', 4)],
+                         ids=['animation', 'tiled-job'])
+def test_a_deleted_piece_ends_its_render(admin_client, asset, make, state, total):
+    """#859 with #862: an animation is done with the frames that are left, a tiled image has failed; both have an end."""
     row = put(make(asset, done(10), *waiting(1)), 'RENDERING', submitted=900)
     assert render(admin_client, asset)['state'] == 'rendering'
     assert admin_client.delete(f"/api/jobs/{row.jobs.get(status=JobStatus.QUEUED).pk}/").status_code == 204
+    shown = render(admin_client, asset)
+    assert (shown['id'], shown['state'], shown['done'], shown['total']) == (str(row.pk), state, 1, total)
+    assert shown['finished_at'] == NOW.isoformat().replace('+00:00', 'Z')
+    image = single(asset, 'DONE', submitted=100, ended=-1)  # a second after the delete
+    assert render(admin_client, asset)['id'] == str(image.pk)
+
+
+@pytest.mark.parametrize('make', [animation, tiled_job], ids=['animation', 'tiled-job'])
+def test_an_old_render_that_lost_a_piece_and_never_ended(admin_client, asset, make):
+    """#859: a row left open before #862 reads as failed, never as being joined, and hides nothing newer."""
+    row = put(make(asset, done(10), *waiting(1)), 'RENDERING', submitted=900)
+    row.jobs.filter(status=JobStatus.QUEUED).delete()  # not through the route, which would settle the row
     row.refresh_from_db()
     assert row.status == 'RENDERING'
     shown = render(admin_client, asset)

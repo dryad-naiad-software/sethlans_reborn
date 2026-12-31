@@ -29,12 +29,14 @@ from rest_framework.response import Response
 
 from ..constants import UnrealKind
 from ..models import Job, JobStatus, UnrealMeasurement
+from ..parent_status import take_write_lock
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..serializers.pilot_ram import UnrealRamSerializer
 from ..serializers.unreal_measurement import (
     PilotGpuSerializer, PilotResultRequestSerializer, PilotResultResponseSerializer,
     PilotShotSerializer,
 )
+from ..services.deleted_piece import is_piece_of_parent, refresh_parent_of_deleted
 from ..services.job_kind_rules import (
     done_only_by_result, never_requeued, pilot_done_message, pilot_requeue_message,
 )
@@ -96,12 +98,17 @@ class JobPilotActionsMixin:
         ``pilot-result/`` locks the Job, then writes its UnrealMeasurement;
         the delete's ``SET_NULL`` of ``pilot_job`` writes the measurement
         too, so taking the Job lock first keeps one order (Job ->
-        UnrealMeasurement) and no deadlock.  Other renderers keep the
-        plain delete.
+        UnrealMeasurement) and no deadlock.
+
+        The parent of a piece (a tile, a frame, a piece of a version) is
+        refreshed in the same transaction, after the Job row is gone and so
+        in the order Job -> parent (#862).  A single job of another renderer
+        keeps the plain delete.
         """
-        if not measures_pilots(instance.renderer):
+        if not measures_pilots(instance.renderer) and not is_piece_of_parent(instance):
             return super().perform_destroy(instance)
         with transaction.atomic():
+            take_write_lock(Job.objects.filter(pk=instance.pk))  # SQLite: a write transaction from the start
             locked = lock_own_rows(Job.objects).filter(pk=instance.pk).first()
             if locked is not None:
                 if locked.unreal_kind == UnrealKind.SHOTS:
@@ -110,6 +117,7 @@ class JobPilotActionsMixin:
                 record = _open_pilot_record(locked)
                 remove_with_job(locked)  # #861
                 instance.delete()
+                refresh_parent_of_deleted(locked)
                 if record is not None:
                     warn_failed_second_tests(pk=record)
 

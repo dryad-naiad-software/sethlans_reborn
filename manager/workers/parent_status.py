@@ -4,8 +4,9 @@
 """
 Recompute TiledJob / Animation / AnimationFrame status from children.
 
-Issue #219.  The decision rules live in ``parent_status_rules.py``; this
-module applies them to the database.  Callers go through
+Issue #219.  The decision rules live in ``parent_status_rules.py``, the
+counting of the children in ``parent_summary.py``; this module applies the
+rules to the database.  Callers go through
 ``parent_dispatch.py``, which also runs whatever a ``True`` return asks
 for (assembly, video assembly).
 
@@ -31,7 +32,6 @@ the status that was read.
 import logging
 
 from django.db import transaction
-from django.db.models import Count, Q, Sum
 from django.utils import timezone
 
 from .job_cap import frame_count
@@ -40,10 +40,10 @@ from .models import (
     JobStatus, TiledJob, TiledJobStatus,
 )
 from .parent_status_rules import (
-    COMPLETE, FAILED, ChildSummary, failure_reason, is_assembly_failure,
-    next_parent_state, nothing_left_to_render,
+    COMPLETE, FAILED, FRAMES_DELETED, TILE_DELETED_ANIMATION, TILE_DELETED_JOB,
+    assembly_failure_reason, failure_reason, is_assembly_failure, next_parent_state, tiles_deleted,
 )
-from .piece_names import NAME_FIELDS, frame_name, piece_name
+from .parent_summary import first_failed_frame, first_failed_job, summarize_frames, summarize_jobs
 
 logger = logging.getLogger(__name__)
 
@@ -66,30 +66,6 @@ def lock_parent(model, pk):
     """Write-lock and return the parent row (``None`` if it is gone)."""
     take_write_lock(model.objects.filter(pk=pk))
     return model.objects.select_for_update().filter(pk=pk).first()
-
-
-def summarize_jobs(queryset):
-    """Return a ``ChildSummary`` for a ``Job`` queryset (one query)."""
-    agg = queryset.aggregate(
-        total=Count('id'),
-        queued=Count('id', filter=Q(status=JobStatus.QUEUED)),
-        done=Count('id', filter=Q(status=JobStatus.DONE)),
-        error=Count('id', filter=Q(status=JobStatus.ERROR)),
-        canceled=Count('id', filter=Q(status=JobStatus.CANCELED)),
-        render_time=Sum(
-            'render_time_seconds', filter=Q(status=JobStatus.DONE),
-        ),
-    )
-    agg['render_time'] = agg['render_time'] or 0
-    return ChildSummary(**agg)
-
-
-def _first_failed_job(queryset):
-    """Return ``(plain name, error_message)`` of the first failed job, or None (#875)."""
-    row = queryset.filter(
-        status=JobStatus.ERROR,
-    ).exclude(error_message='').order_by('start_frame', 'pk').values(*NAME_FIELDS, 'error_message').first()
-    return (piece_name(row, within_frame=True), row['error_message']) if row else None
 
 
 def _write(parent, fields):
@@ -134,6 +110,12 @@ def _settle(parent, state, summary, noun, first_failure, **fields):
         )
 
 
+def _fail_deleted(parent, reason, **fields):
+    """ERROR for a parent whose pieces were deleted (#862); a failed assembly keeps its own reason (#642)."""
+    if not is_assembly_failure(parent.error_message):
+        _write(parent, dict(fields, status=JobStatus.ERROR, error_message=reason))
+
+
 def _complete_animation(parent, render_time):
     _write(parent, {
         'status': JobStatus.DONE,
@@ -160,7 +142,11 @@ def refresh_tiled_job(tiled_job_id):
         tiles = parent.jobs.all()
         summary = summarize_jobs(tiles)
         expected = parent.tile_count_x * parent.tile_count_y
-        if nothing_left_to_render(summary, expected, parent.status):
+        if tiles_deleted(summary, expected):
+            _fail_deleted(
+                parent, assembly_failure_reason('Tile', TILE_DELETED_JOB),
+                total_render_time_seconds=summary.render_time, completed_at=parent.completed_at or timezone.now(),
+            )
             return False
         state = next_parent_state(summary, expected, parent.status)
         if state == COMPLETE:
@@ -169,7 +155,7 @@ def refresh_tiled_job(tiled_job_id):
                 total_render_time_seconds=summary.render_time,
             )
         _settle(
-            parent, state, summary, 'tiles', lambda: _first_failed_job(tiles),
+            parent, state, summary, 'tiles', lambda: first_failed_job(tiles),
             total_render_time_seconds=summary.render_time,
         )
     return False
@@ -189,13 +175,15 @@ def refresh_untiled_animation(animation_id):
         jobs = parent.jobs.all()
         summary = summarize_jobs(jobs)
         if summary.total == 0:
+            if parent.status != JobStatus.DONE:  # a finished animation stays finished
+                _fail_deleted(parent, FRAMES_DELETED, completed_at=parent.completed_at or timezone.now())
             return False
         state = next_parent_state(summary, summary.total, parent.status)
         if state == COMPLETE:
             _complete_animation(parent, summary.render_time)
             return True
         _settle(
-            parent, state, summary, 'frames', lambda: _first_failed_job(jobs),
+            parent, state, summary, 'frames', lambda: first_failed_job(jobs),
             total_render_time_seconds=summary.render_time,
         )
     return False
@@ -218,7 +206,8 @@ def refresh_animation_frame(frame_id):
         tiles = frame.tile_jobs.all()
         summary = summarize_jobs(tiles)
         tile_x, tile_y = frame.animation.get_tile_counts()  # lazy, unlocked
-        if nothing_left_to_render(summary, tile_x * tile_y, frame.status):
+        if tiles_deleted(summary, tile_x * tile_y):
+            _fail_deleted(frame, assembly_failure_reason('Frame', TILE_DELETED_ANIMATION))
             return False
         state = next_parent_state(summary, tile_x * tile_y, frame.status)
         if state == COMPLETE:
@@ -227,43 +216,12 @@ def refresh_animation_frame(frame_id):
             _write(frame, {
                 'status': AnimationFrameStatus.ERROR,
                 'error_message': failure_reason(
-                    summary, 'tiles', _first_failed_job(tiles),
+                    summary, 'tiles', first_failed_job(tiles),
                 ),
             })
         elif frame.status == AnimationFrameStatus.ERROR:
             _write(frame, {'status': AnimationFrameStatus.PENDING, 'error_message': ''})
     return False
-
-
-def _summarize_frames(animation):
-    """Return a frame-level ``ChildSummary`` for a tiled animation.
-
-    ``queued`` is either 0 (some tile job has started or a frame is DONE)
-    or ``total``; only ``started > 0`` matters to the rules.
-    """
-    agg = animation.frames.aggregate(
-        total=Count('id'),
-        done=Count('id', filter=Q(status=AnimationFrameStatus.DONE)),
-        error=Count('id', filter=Q(status=AnimationFrameStatus.ERROR)),
-        render_time=Sum(
-            'render_time_seconds', filter=Q(status=AnimationFrameStatus.DONE),
-        ),
-    )
-    started = agg['done'] > 0 or animation.jobs.exclude(
-        status=JobStatus.QUEUED,
-    ).exists()
-    agg['queued'] = 0 if started else agg['total']
-    agg['render_time'] = agg['render_time'] or 0
-    return ChildSummary(**agg)
-
-
-def _first_failed_frame(animation):
-    row = animation.frames.filter(
-        status=AnimationFrameStatus.ERROR,
-    ).exclude(error_message='').order_by('frame_number').values_list(
-        'frame_number', 'error_message',
-    ).first()
-    return (frame_name(row[0]), row[1]) if row else None
 
 
 def refresh_tiled_animation(animation_id):
@@ -278,14 +236,14 @@ def refresh_tiled_animation(animation_id):
         if parent is None:
             return False
         expected = frame_count(parent.start_frame, parent.end_frame, parent.frame_step)
-        summary = _summarize_frames(parent)
+        summary = summarize_frames(parent)
         state = next_parent_state(summary, expected, parent.status)
         if state == COMPLETE:
             _complete_animation(parent, summary.render_time)
             return True
         _settle(
             parent, state, summary, 'frames',
-            lambda: _first_failed_frame(parent),
+            lambda: first_failed_frame(parent),
             total_render_time_seconds=summary.render_time,
         )
     return False
