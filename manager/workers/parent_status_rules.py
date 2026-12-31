@@ -19,9 +19,10 @@ Rules
   is still QUEUED or RENDERING keeps the parent active, so the parent never
   flips to ERROR while siblings render.  Stuck-job auto-requeue only acts
   on RENDERING children (non-terminal), so a child that may still be
-  auto-requeued keeps the parent active too.  CANCELED counts like ERROR,
-  matching ``projects.cancel_all_jobs``.
-* **Canceled** — a parent its own ``cancel/`` ended (#874) keeps CANCELED
+  auto-requeued keeps the parent active too.  A child canceled on its
+  own (``jobs/<id>/cancel/``) counts like one in ERROR.
+* **Canceled** — a parent ended as a whole, by its own ``cancel/`` or the
+  project's ``cancel_all_jobs/`` (#874), keeps CANCELED
   until one of its jobs waits again (``parent_canceled.py``); these rules
   are not asked before.
 * **Active** — anything else.  ``RENDERING`` once any child has left

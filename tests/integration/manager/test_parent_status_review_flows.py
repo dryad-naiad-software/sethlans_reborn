@@ -9,9 +9,9 @@ Integration tests for the #219 concurrency-review fixes to parent status.
 * L1: the ASSEMBLING claim is a compare-and-set won exactly once.
 * An assembly failure is recognised by its reason, not inferred from
   "ERROR + every child DONE".
-* L2: project cancel-all refreshes only the parents of the jobs it
-  canceled, with the shared rules (no ERROR for an all-DONE or ASSEMBLING
-  parent; tiled-animation frames move to ERROR too).
+* L2: project cancel-all touches only the parents of the jobs it
+  canceled (an all-DONE or ASSEMBLING parent is left alone; how the others
+  end: ``test_cancel_all_renders.py``, #874).
 """
 
 from unittest.mock import patch
@@ -215,23 +215,3 @@ class TestCancelAllUsesSharedRules:
         assert self._cancel_all(admin_client, project) == 1
         tiled_job.refresh_from_db()
         assert tiled_job.status == TiledJobStatus.ASSEMBLING
-
-    def test_canceled_parent_gets_reason(self, admin_client, project, asset):
-        tiled_job = _tiled_job(admin_client, project, asset, 'TjL2Canc1')
-        assert self._cancel_all(admin_client, project) == 4
-        tiled_job.refresh_from_db()
-        assert tiled_job.status == TiledJobStatus.ERROR
-        assert tiled_job.error_message == '4 of 4 tiles did not complete (4 canceled).'
-
-    def test_tiled_animation_frames_and_animation_error(self, admin_client, project, asset):
-        anim, f1, f2 = _tiled_animation(admin_client, project, asset, 'TaL2Canc1')
-        Job.objects.filter(animation_frame=f1).update(status=JobStatus.DONE)
-        AnimationFrame.objects.filter(pk=f1.pk).update(status=AnimationFrameStatus.DONE)
-
-        assert self._cancel_all(admin_client, project) == 4
-        f2.refresh_from_db()
-        anim.refresh_from_db()
-        assert f2.status == AnimationFrameStatus.ERROR
-        assert '(4 canceled)' in f2.error_message
-        assert anim.status == JobStatus.ERROR
-        assert 'Frame 2' in anim.error_message

@@ -4,10 +4,14 @@
 """
 A canceled animation or tiled job stays canceled (#874).
 
-``cancel/`` (``services/cancel_render.py``) cancels every open piece and writes CANCELED on the parent.
+``cancel/`` and the project's ``cancel_all_jobs/`` (``services/cancel_render.py``) cancel every open piece and
+write CANCELED on the parent.
 Refreshes still come afterwards: of a piece that finished just before the cancel, of a frame whose tiles
 were being joined, of a piece that is deleted.  None of them may turn the render into DONE, ERROR or
 RENDERING.  Only a requeue lifts it: then one of its jobs waits again.
+
+An animation without tiles whose canceled frames are all deleted has nothing left to requeue, so it stays
+CANCELED for good: its finished frames can be downloaded, a video cannot be made.
 """
 
 from django.db.models import Sum
