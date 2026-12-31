@@ -240,6 +240,8 @@ def capture_claims(rec, admin, worker_client, worker_pk):
         job_url('JobGamma', 'claim/'), body, format='json'))
     rec.capture('claim_success', note_claim(worker_client, worker_client.post(
         job_url('JobAlpha', 'claim/'), body, format='json')), 'job')
+    # Documented change (#858): the manager notes the end itself, so ``completed_at`` of this job was edited by
+    # hand from ``null`` to ``<timestamp>`` in the two captures below; nothing else in the snapshot changed.
     rec.capture('worker_status_patch', worker_client.patch(job_url('JobAlpha'), {
         'status': 'DONE', 'render_time_seconds': 42,
         'last_output': 'Fra:1 Saved frame_0001.png',

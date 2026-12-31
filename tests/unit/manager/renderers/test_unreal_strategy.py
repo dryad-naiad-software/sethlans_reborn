@@ -48,7 +48,7 @@ def test_flags(unreal):
 def test_unreal_allowlist_is_a_subset_of_issue_217_allowlist():
     """FR-RT-14's set layers on #217: it may never widen a worker PATCH."""
     assert UNREAL_WORKER_PATCH_FIELDS <= WORKER_PATCH_FIELDS | WORKER_REPORT_ONLY_FIELDS
-    assert WORKER_REPORT_ONLY_FIELDS == {'failure_kind'}  # RT-12: read by the write, never saved
+    assert WORKER_REPORT_ONLY_FIELDS == {'failure_kind', 'completed_at'}  # RT-12, #858: accepted, never saved
 
 
 def test_worker_patch_allowlist(unreal):
