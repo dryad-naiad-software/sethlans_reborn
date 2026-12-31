@@ -38,6 +38,8 @@ export class LayoutComponent {
   protected readonly phone = this.viewport.phone;
   /** The menu slid over the page; without meaning on a wide window, where it always shows. */
   protected readonly menuOpen = signal(false);
+  /** Out of reach for the keyboard and screen readers at once; Material hides it only after it has slid out. */
+  protected readonly menuGone = computed(() => !this.wide() && !this.menuOpen());
 
   /** All follow the user live (a reload of `auth/user/` after a refusal). */
   protected readonly username = computed(() => this.authService.user?.username ?? '');
@@ -51,10 +53,6 @@ export class LayoutComponent {
       takeUntilDestroyed(),
     ).subscribe(() => this.menuOpen.set(false));
     effect(() => { if (this.wide()) this.menuOpen.set(false); });
-  }
-
-  protected drawerChanged(open: boolean): void {
-    this.menuOpen.set(open && !this.wide());
   }
 
   /** Not a plain `#content` link: `<base href>` would make it a navigation to Home. */

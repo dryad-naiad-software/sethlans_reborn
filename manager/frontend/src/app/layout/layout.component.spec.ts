@@ -102,6 +102,8 @@ describe('LayoutComponent menu (UR-WEB-1)', () => {
     fixture = TestBed.createComponent(LayoutComponent);
     fixture.detectChanges();
     expect(items().filter(t => t !== '')).toEqual(['Account']); // the logo, a picture, has no text
+    expect(find('a.logo')).toBeNull(); // Home is out of reach, so the logo is only a picture
+    expect(find('.logo img')).not.toBeNull();
     expect(find('.sign-out')).not.toBeNull();
     expect(find('app-theme-switch')).not.toBeNull();
   });

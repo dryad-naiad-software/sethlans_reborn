@@ -133,6 +133,8 @@ export class ProjectListComponent implements OnInit, OnDestroy {
     const ref = this.dialog.open(CreateProjectDialogComponent, {
       disableClose: true,
       width: '500px',
+      // On a phone the entry that opened it has gone with the menu (#856).
+      restoreFocus: this.viewport.phone() ? '.menu-btn' : true,
     });
     ref.afterClosed().subscribe((project: Project | undefined) => {
       if (project) {

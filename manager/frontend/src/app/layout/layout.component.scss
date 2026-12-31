@@ -90,7 +90,10 @@ main {
 }
 
 :host(.narrow) {
-  .side { width: min(300px, 84vw); }
+  // Slides in from the right, under its button. Not Material's `position="end"`: a change of sides moves
+  // the menu in the page without its focus trap, and the end of its sliding is never noticed.
+  .side { left: auto; right: 0; width: min(300px, 84vw); }
+  .side:not(.mat-drawer-opened) { transform: translate3d(100%, 0, 0); }
   nav { padding: 14px 16px; }
   .entry { padding: 11px 12px; font-size: 17px; }
   main { padding: 18px 16px; }

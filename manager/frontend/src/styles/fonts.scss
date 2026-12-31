@@ -8,7 +8,16 @@
 @use '@fontsource/fjalla-one/400.css' as fjalla-one;
 @use '@fontsource/source-sans-3/400.css' as source-sans-regular;
 @use '@fontsource/source-sans-3/600.css' as source-sans-bold;
-@use '@fontsource/material-icons/400.css' as icons;
+
+// Our own rule for the icons. The package's says `swap`, which shows the names while the font loads, and
+// limits the font to some characters without the space, so the browser places the icons by another font.
+@font-face {
+  font-family: 'Material Icons';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('@fontsource/material-icons/files/material-icons-icons-400-normal.woff2') format('woff2');
+}
 
 // An icon is written as its name; the font turns the name into the picture.
 .material-icons {
@@ -16,8 +25,7 @@
   font-weight: 400;
   font-style: normal;
   font-size: 24px;
-  // This build of the font sits a sixth of its size too high; the taller line moves it to the middle.
-  line-height: 1.33;
+  line-height: 1;
   letter-spacing: normal;
   text-transform: none;
   display: inline-block;
@@ -27,6 +35,3 @@
   font-feature-settings: 'liga';
   -webkit-font-smoothing: antialiased;
 }
-
-// A button would grow the icon's box to that taller line and push the icon up again.
-.mat-mdc-button-base .mat-icon.material-icons { min-height: 0; }

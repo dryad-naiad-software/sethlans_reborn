@@ -281,7 +281,7 @@ A worker can run on a computer that people also work at. It then renders only wh
 
 ### Managing workers
 
-Admins manage workers on the **Workers** page.
+Admins manage workers on the **Machines** page.
 
 - **Accept.** A newly enrolled worker shows as "Waiting for approval" with an 8-character verify code and the address it came from. It renders nothing until accepted. The worker's own page shows the same code while it waits: compare the two before you accept. The code changes on every enrollment, and an accept with an old code is refused. The worker set up together with the manager on the same machine is accepted at once. At most 20 workers may wait at a time; one that has sent nothing for 7 days is removed.
 - **Disable and Enable.** A disabled worker stays enrolled but takes no jobs; its running jobs stop and go back to the queue.
