@@ -50,7 +50,7 @@ def settings_ui_unknown(page, monkeypatch, mocker, tmp_path):
 def _open_settings(page, base_url):
     errors = ui.watch_page(page)
     page.add_init_script(f"sessionStorage.setItem('workerUIPassword', {ui.PASSWORD!r})")
-    page.goto(f'{base_url}/')
+    page.goto(f'{base_url}/#cards')
     page.wait_for_selector('#gc-form', state='visible')
     return errors
 
@@ -125,7 +125,7 @@ def test_settings_shows_the_refusal_of_a_mixed_choice(page, settings_ui):
     ticked = [i in (HIP_1, CUDA_1) for i in range(len(ui.CARDS))]
     ui.expect_boxes(page, 'gc-items', [(t, t) for t in ticked])
     page.click('#gc-save')
-    page.wait_for_function("document.getElementById('gc-result').textContent.indexOf('Graphics cards') === 0")
+    expect(page.locator('#gc-result')).to_have_text(re.compile('^' + re.escape('Graphics cards')))
     _expect_mixed_text(page.locator('#gc-result'))
     assert ui.compute_section(data_dir)['revision'] == 1  # nothing saved
     ui.card_box(page, 'gc-items', CUDA_1).uncheck()

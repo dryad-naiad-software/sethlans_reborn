@@ -23,7 +23,6 @@ from sethlans_worker_agent.web_ui.http_helpers_wsgi import (
     MAX_REQUEST_BODY,
     parse_json_body_wsgi,
     read_body_wsgi,
-    send_html_file_wsgi,
     send_json_wsgi,
 )
 
@@ -232,33 +231,3 @@ class TestStatusLines:
             'Status codes sent by web_ui/ with no entry in '
             f'http_helpers_wsgi._STATUS_LINES: {missing}'
         )
-
-
-# -------------------------------------------------------------------
-# send_html_file_wsgi
-# -------------------------------------------------------------------
-
-class TestSendHtmlFileWsgi:
-    def test_reads_file_and_sends_html(self, tmp_path):
-        html_file = tmp_path / 'test.html'
-        html_file.write_text(
-            '<html><body>Hello</body></html>', encoding='utf-8',
-        )
-
-        sr = StartResponseCapture()
-        body = b''.join(send_html_file_wsgi(sr, str(html_file)))
-
-        assert sr.status == '200 OK'
-        headers = sr.header_dict()
-        assert headers['content-type'] == 'text/html; charset=utf-8'
-        assert headers['content-length'] == str(len(body))
-        assert b'Hello' in body
-
-    def test_returns_404_json_for_missing_file(self):
-        sr = StartResponseCapture()
-        body = b''.join(
-            send_html_file_wsgi(sr, '/nonexistent/file.html'),
-        )
-        assert sr.status == '404 Not Found'
-        payload = json.loads(body)
-        assert payload == {'error': 'Not Found'}

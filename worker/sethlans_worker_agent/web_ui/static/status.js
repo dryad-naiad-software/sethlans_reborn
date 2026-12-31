@@ -1,0 +1,173 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// Draws GET /api/status, asked every few seconds. Every text from the worker goes in with textContent.
+// Nothing the person types in or has open is redrawn.
+(function(S) {
+  'use strict';
+  var byId = S.byId, show = S.show, setText = S.setText, createEl = S.createEl, clearChildren = S.clearChildren,
+    buildTable = S.buildTable;
+  var POLL_MS = 5000;
+  var NOTE_CLASS = { warn: 'status-warn', ok: 'status-ok' };  // an unknown level is plain text
+  var NAME_RESULT_TEXT = {
+    applied: 'The manager accepted the new name.',
+    taken: 'The manager refused the name: another worker already has it.',
+    invalid: 'The manager refused the name: it is not valid.',
+    stale: 'The name request was out of date and was ignored.'
+  };
+  var RESULT_TEXT = { DONE: ['Done', 'status-ok'], ERROR: ['Failed', 'status-err'] };
+  var bootId = null;
+
+  // --- The one sentence that says how things are ---
+  function stateText(w, rendering) {
+    var paused = w.paused ? (rendering ? ' Not taking new work. The render that is running will finish.' : ' Not taking work.')
+      : (rendering ? ' Rendering.' : '');
+    if (w.manager_state_text) return w.manager_state_text.replace(/\.$/, '') + '.' + paused;
+    if (w.manager_answers === false) return 'The manager cannot be reached.' + paused;
+    if (w.registration_status !== 'registered') return 'Connecting to the farm.' + paused;
+    return 'Connected to the farm.' + (paused || ' Nothing to render right now.');
+  }
+
+  function updateHead(w, rendering) {
+    var name = w.worker_name || w.hostname || '';
+    setText('w-name', name);
+    document.title = 'Sethlans: ' + (name || 'this machine');
+    var text = stateText(w, rendering);
+    if (byId('w-state').textContent !== text) setText('w-state', text);  // said again only when it changes
+    setText('w-renaming', w.renaming_to ? 'Renaming to ' + w.renaming_to : '');
+    show('w-renaming', !!w.renaming_to);
+    var result = w.name_result && !w.renaming_to ? (NAME_RESULT_TEXT[w.name_result.result] || '') : '';
+    setText('w-name-result', result);
+    byId('w-name-result').className = 'msg ' + (w.name_result && w.name_result.result === 'applied' ? 'status-ok' : 'status-err');
+    show('w-name-result', !!result);
+    show('btn-pause', !w.paused);
+    show('btn-resume', !!w.paused);
+    if (S.focusNext && !S.focusNext.hidden) { S.focusNext.focus(); S.focusNext = null; }
+    var pending = w.manager_state === 'pending' && !!w.verify_code;
+    show('w-verify', pending);
+    setText('w-verify-code', pending ? w.verify_code : '');
+  }
+
+  // --- The farm's address, offered only when it is one a browser can open ---
+  function isLoopback(host) { return host === 'localhost' || host === '[::1]' || host.indexOf('127.') === 0; }
+  function farmAddress(managerUrl) {
+    var url;
+    try { url = new URL(managerUrl); } catch (error) { return null; }
+    if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username || url.password) return null;
+    // A manager on the worker's own computer: the same computer, by the name this page was opened with.
+    if (isLoopback(url.hostname) && !isLoopback(window.location.hostname)) {
+      if (url.protocol !== 'https:') return null;
+      url.hostname = window.location.hostname;
+    }
+    return url.origin + '/';
+  }
+
+  function updateDetails(data) {
+    var w = data.worker || {}, hw = data.hardware || {};
+    setText('w-hostname', w.hostname);
+    setText('w-ip', w.ip_address);
+    setText('w-os', w.os);
+    setText('w-id', w.worker_id);
+    setText('w-reg', w.registration_status);
+    setText('w-manager', w.manager_url);
+    var farm = farmAddress(w.manager_url);
+    if (farm) byId('open-farm').setAttribute('href', farm); else byId('open-farm').removeAttribute('href');
+    show('farm', !!farm);
+    setText('hw-cpu', hw.cpu_threads);
+
+    var gpus = hw.gpus || [];
+    list('hw-gpus', gpus.map(function(g) { return g.name + ' (' + g.type + ')'; }), hw.gpus_known ? 'No GPUs detected' : 'Not known yet');
+    list('tools-list', data.tools || [], 'No Blender versions installed');
+
+    var parked = Array.isArray(data.benchmark_parked) ? data.benchmark_parked : [];
+    table('bm-parked-list', ['Device', 'Reason'], parked.map(function(p) { return [p.device_key, p.reason]; }), '');
+    show('bm-parked', parked.length > 0);
+
+    var alloc = data.gpu_allocation || {};
+    table('gpu-alloc', ['Graphics card', 'Job'],
+      Object.keys(alloc).map(function(k) { return [k, 'Job ' + alloc[k]]; }), 'No card is in use.');
+
+    [['unreal-setting-note', data.unreal_setting_note], ['unreal-share-note', data.unreal_share_note]].forEach(function(n) {
+      var note = typeof n[1] === 'string' ? n[1] : '';
+      setText(n[0], note);
+      show(n[0], !!note);
+    });
+    var notes = Array.isArray(data.unreal_notes) ? data.unreal_notes : [];
+    var notesEl = byId('unreal-notes');
+    clearChildren(notesEl);
+    notes.forEach(function(n) {
+      notesEl.appendChild(createEl('li', n.text, 'msg' + (NOTE_CLASS[n.level] ? ' ' + NOTE_CLASS[n.level] : '')));
+    });
+    show('unreal-notes', notes.length > 0);
+
+    var cfg = data.config || {};
+    if (document.activeElement !== byId('cfg-poll')) byId('cfg-poll').value = cfg.polling_interval;
+    if (document.activeElement !== byId('cfg-hb')) byId('cfg-hb').value = cfg.heartbeat_interval;
+  }
+
+  function list(id, texts, empty) {
+    var el = byId(id);
+    clearChildren(el);
+    if (!texts.length) el.appendChild(createEl('span', empty, 'dim'));
+    texts.forEach(function(t) { el.appendChild(createEl('div', t)); });
+  }
+
+  function table(id, headers, rows, empty) {
+    var el = byId(id);
+    clearChildren(el);
+    if (rows.length) el.appendChild(buildTable(headers, rows));
+    else if (empty) el.appendChild(createEl('p', empty, 'dim'));
+  }
+
+  // Today only the time; the date too for an older render.
+  function shortTime(iso) {
+    var t = new Date(iso || '');
+    if (isNaN(t.getTime())) return '';
+    var time = t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return t.toDateString() === new Date().toDateString() ? time : t.toLocaleDateString() + ' ' + time;
+  }
+
+  function updateRecent(recent) {
+    table('recent-jobs', ['ID', 'Name', 'Result', 'Time', 'Finished'], recent.slice().reverse().map(function(j) {
+      var known = RESULT_TEXT[j.status] || [j.status, ''];
+      return [j.job_id, j.name, createEl('span', known[0], known[1]),
+        j.render_time_seconds != null ? j.render_time_seconds + '\u00a0s' : '-',
+        shortTime(j.completed_at)];
+    }), 'Nothing finished since the worker started.');
+  }
+
+  function update(data) {
+    var w = data.worker || {}, jobs = data.active_jobs || [];
+    updateHead(w, jobs.length > 0);
+    S.drawNow(jobs, data);
+    updateDetails(data);
+    updateRecent(data.recent_jobs || []);
+    show('error-banner', false);
+    setText('status-line', 'Last updated: ' + new Date().toLocaleTimeString());
+    show('pw-banner', w.password_configured === false);
+    if (bootId !== null && w.boot_id !== bootId) {  // a restarted worker
+      byId('btn-shutdown').disabled = false;
+      S.reloadCards();
+    }
+    bootId = w.boot_id;
+  }
+
+  S.pollStatus = function() {
+    fetch('/api/status')
+      .then(function(r) {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      })
+      .then(update)
+      .catch(function(err) {
+        S.focusNext = null;
+        setText('error-banner', 'Connection lost: this page cannot reach the worker (' + err.message + '). It keeps trying.');
+        show('error-banner', true);
+      });
+  };
+  S.startStatus = function() {
+    S.pollStatus();
+    setInterval(S.pollStatus, POLL_MS);
+  };
+})(window.Sethlans);

@@ -6,7 +6,7 @@ Synchronous WSGI application for the worker web UI.
 
 Routes:
   GET  /               -- serve static HTML dashboard
-  GET  /index.html     -- serve static HTML dashboard
+  GET  /index.html     -- the same page; its other files are listed in static_files.py
   GET  /api/health/    -- anonymous health probe (boot_id, worker_id, version)
   GET  /api/status     -- legacy dashboard snapshot, also read by the tray
                          (DEPRECATED -- new probe consumers MUST use
@@ -24,17 +24,16 @@ answer 403 (FR-WK-4).
 
 import json
 import logging
-import os
 import socket
 import threading
 from typing import Callable, Iterable
 
 from sethlans_worker_agent import poll_wake
-from sethlans_worker_agent.web_ui import auth, password_rules
+from sethlans_worker_agent.web_ui import auth, password_rules, static_files
 from sethlans_worker_agent.web_ui.config_mutations import apply_config_change
 from sethlans_worker_agent.web_ui.http_helpers_wsgi import (
     MAX_REQUEST_BODY,
-    send_json_wsgi, send_html_file_wsgi, read_body_wsgi,
+    send_json_wsgi, read_body_wsgi,
 )
 from sethlans_worker_agent.web_ui.status import get_status_snapshot
 
@@ -51,10 +50,6 @@ _MUTABLE_CONFIG_KEYS = frozenset({
     'POLLING_INTERVAL',
     'HEARTBEAT_INTERVAL',
 })
-
-# Path to the static HTML dashboard
-_STATIC_DIR = os.path.join(os.path.dirname(__file__), 'static')
-_INDEX_PATH = os.path.join(_STATIC_DIR, 'index.html')
 
 
 def _get_shutdown_event():
@@ -96,8 +91,8 @@ def _handle_get(
 ) -> Iterable[bytes]:
     """Dispatch GET requests."""
     path = environ.get('PATH_INFO', '') or ''
-    if path in ('/', '/index.html'):
-        return send_html_file_wsgi(start_response, _INDEX_PATH)
+    if path in static_files.FILES:
+        return static_files.send_file(start_response, path)
     if path == '/api/health/':
         # Lazy import mirrors the existing _get_shutdown_event pattern
         # and keeps wsgi_app.py import-time-cheap.

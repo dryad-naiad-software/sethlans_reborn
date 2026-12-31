@@ -1,0 +1,179 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// The sections, the menu and the controls of the worker page. The status is drawn by status.js.
+(function(S) {
+  'use strict';
+  var byId = S.byId, show = S.show, setText = S.setText;
+  var SECTIONS = ['machine', 'cards', 'details'];
+
+  // --- Sections with their own address, so Back works ---
+  function showSection(focus) {
+    var name = window.location.hash.slice(1);
+    if (SECTIONS.indexOf(name) < 0) name = 'machine';
+    SECTIONS.forEach(function(s) { show('sec-' + s, s === name); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-section]'), function(a) {
+      var on = a.getAttribute('data-section') === name;
+      a.classList.toggle('on', on);
+      if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+    });
+    closeMenus();
+    if (focus) byId('sec-' + name).querySelector('h1').focus();
+  }
+
+  // --- The menu of a narrow screen and the "..." menu ---
+  function setOpen(button, open, apply) {
+    byId(button).setAttribute('aria-expanded', open ? 'true' : 'false');
+    apply(open);
+  }
+  function setMenu(open) { setOpen('btn-menu', open, function(on) { byId('menu').classList.toggle('open', on); }); }
+  function setMore(open) { setOpen('btn-more', open, function(on) { show('more-menu', on); }); }
+  function isOpen(button) { return byId(button).getAttribute('aria-expanded') === 'true'; }
+  function closeMenus() { setMenu(false); setMore(false); }
+
+  byId('btn-menu').addEventListener('click', function() { setMenu(!isOpen('btn-menu')); });
+  byId('btn-more').addEventListener('click', function() { setMore(!isOpen('btn-more')); });
+  document.addEventListener('click', function(event) {
+    if (!byId('btn-more').parentNode.contains(event.target)) setMore(false);
+  });
+  document.addEventListener('keydown', function(event) {
+    if (event.key !== 'Escape') return;
+    if (isOpen('btn-more')) { setMore(false); byId('btn-more').focus(); }
+    if (isOpen('btn-menu')) { setMenu(false); byId('btn-menu').focus(); }
+  });
+  window.addEventListener('hashchange', function() { showSection(true); });
+
+  // Skip to the content of the section shown: a change of the address would leave the section.
+  document.querySelector('.skip-link').addEventListener('click', function(event) {
+    event.preventDefault();
+    byId('content').focus();
+  });
+
+  // --- Light or dark ---
+  Array.prototype.forEach.call(document.querySelectorAll('input[name="theme"]'), function(radio) {
+    radio.checked = radio.value === window.SethlansTheme.stored();
+    radio.addEventListener('change', function() { window.SethlansTheme.choose(radio.value); });
+  });
+
+  // --- Password-gated actions ---
+  // onOk(answer) on 2xx, else the error text goes to errEl. A 401 forgets the stored password.
+  function controlPost(path, body, errEl, failText, onOk, btn) {
+    S.focusNext = null;
+    var password = S.getPassword();
+    if (!password) return;
+    errEl.textContent = '';
+    if (btn) btn.disabled = true;
+    S.control(path, password, body).then(function(r) {
+      return r.json().catch(function() { return {}; }).then(function(d) {
+        if (btn) btn.disabled = false;
+        if (r.ok) { onOk(d); S.pollStatus(); return; }
+        if (r.status === 401) { S.forgetPassword(); errEl.textContent = 'Wrong password. Try again.'; return; }
+        errEl.textContent = d.error || failText;
+      });
+    }).catch(function(err) { if (btn) btn.disabled = false; errEl.textContent = err.message; });
+  }
+
+  byId('btn-pause').addEventListener('click', function() {
+    controlPost('pause', {}, byId('w-pause-error'), 'The pause could not be saved.',
+      function() { S.focusNext = byId('btn-resume'); }, byId('btn-pause'));
+  });
+  byId('btn-resume').addEventListener('click', function() {
+    controlPost('resume', {}, byId('w-pause-error'), 'The resume could not be saved.',
+      function() { S.focusNext = byId('btn-pause'); }, byId('btn-resume'));
+  });
+
+  // --- Rename ---
+  function closeRename() {
+    show('rename-form', false);
+    setText('rename-error', '');
+    byId('btn-more').focus();
+  }
+  byId('btn-rename').addEventListener('click', function() {
+    setMore(false);
+    show('rename-form', true);
+    byId('rename-input').value = byId('w-name').textContent;
+    byId('rename-input').focus();
+  });
+  byId('rename-cancel').addEventListener('click', closeRename);
+  byId('rename-form').addEventListener('submit', function(event) {
+    event.preventDefault();
+    controlPost('rename', { name: byId('rename-input').value }, byId('rename-error'), 'The name could not be saved.',
+      closeRename, byId('rename-save'));
+  });
+
+  // --- Change password ---
+  var modal = byId('pw-modal');
+  byId('btn-password').addEventListener('click', function() {
+    setMore(false);
+    byId('pw-form').reset();
+    setText('pw-error', '');
+    modal.showModal();
+  });
+  byId('pw-cancel').addEventListener('click', function() { modal.close(); });
+  modal.addEventListener('close', function() { byId('btn-more').focus(); });
+  byId('pw-form').addEventListener('submit', function(event) {
+    event.preventDefault();
+    var current = byId('pw-current').value, pw = byId('pw-new').value, errEl = byId('pw-error');
+    if (!current) { errEl.textContent = 'Enter current password'; return; }
+    if (pw.length < 8) { errEl.textContent = 'At least 8 characters'; return; }
+    if (pw !== byId('pw-confirm').value) { errEl.textContent = 'Passwords do not match'; return; }
+    errEl.textContent = '';
+    S.control('set_password', current, { password: pw }).then(function(r) {
+      if (r.ok) {
+        S.keepPassword(pw);
+        modal.close();
+        show('pw-banner', false);
+      } else if (r.status === 401) { errEl.textContent = 'Wrong current password'; }
+      else {
+        r.json().then(function(d) { errEl.textContent = d.error || 'Failed to set password'; })
+          .catch(function() { errEl.textContent = 'Failed to set password'; });
+      }
+    }).catch(function(err) { errEl.textContent = err.message; });
+  });
+
+  // --- The two intervals ---
+  function updateConfig(el) {
+    var password = S.getPassword();
+    if (!password) return;
+    var statusEl = byId(el.id + '-status');
+    function say(text, cls) { statusEl.textContent = text; statusEl.className = 'cfg-status ' + cls; }
+    S.control('update', password, { key: el.getAttribute('data-key'), value: el.value }).then(function(r) {
+      if (r.ok) {
+        say('Saved', 'ok');
+        setTimeout(function() { statusEl.textContent = ''; }, 2000);
+        return;
+      }
+      if (r.status === 401) S.forgetPassword();
+      r.json().then(function(d) { say(d.error || 'Error', 'err'); });
+    }).catch(function(err) { say(err.message, 'err'); });
+  }
+  ['cfg-poll', 'cfg-hb'].forEach(function(id) {
+    byId(id).addEventListener('change', function() { updateConfig(byId(id)); });
+  });
+
+  // --- Shut down ---
+  var SHUT_DOWN_TEXT = 'Shut down the worker on this computer?\n\nThe computer keeps running, but Sethlans renders nothing ' +
+    'on it until the worker is started again. A render that is running is stopped and handed back to the farm.';
+  byId('btn-shutdown').addEventListener('click', function() {
+    setMore(false);
+    if (!window.confirm(SHUT_DOWN_TEXT)) return;
+    var password = S.getPassword();
+    if (!password) return;
+    var errEl = byId('w-shutdown-error');
+    errEl.textContent = '';
+    S.control('shutdown', password, {}).then(function(r) {
+      if (r.ok) {
+        setText('error-banner', 'The worker is shutting down...');
+        show('error-banner', true);
+        byId('btn-shutdown').disabled = true;
+      } else {
+        S.forgetPassword();
+        errEl.textContent = 'Shutdown failed: ' + r.status + ' ' + r.statusText;
+      }
+    }).catch(function(err) { errEl.textContent = 'Shutdown failed: ' + err.message; });
+  });
+
+  showSection(false);
+  S.startStatus();
+})(window.Sethlans);
