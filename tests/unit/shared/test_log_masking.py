@@ -81,6 +81,11 @@ def test_hostile_text_of_64_kb_is_masked_at_once(piece):
     assert time.process_time() - started < 0.4
 
 
+def test_a_masked_home_folder_is_not_masked_again():
+    """#889: a reason is masked twice; the second time must not take the words after the account name."""
+    assert mask('/home/[redacted]; failed in /tmp/x') == '/home/[redacted]; failed in /tmp/x'
+
+
 def test_colour_codes_go_and_what_cannot_be_seen_is_written_out():
     """#889: a name in a scene may not reorder what is read, steer a terminal, or split a password from its name."""
     esc, override = chr(27), chr(0x202e)

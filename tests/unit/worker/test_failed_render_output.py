@@ -78,6 +78,13 @@ def test_the_reason_begins_with_the_last_error_line(stdout, stderr, error):
     assert len(message) < 600
 
 
+def test_a_traceback_whose_exception_is_not_called_error_gives_the_reason():
+    """#889: an add-on names its exception as it likes; without an error output the traceback tells it."""
+    stdout = 'Traceback (most recent call last):\n  File "a.py", line 3, in f\n    check(x)\nMyBad: nope\n'
+    assert describe_blender_failure(1, '', stdout) == (
+        'Blender exited with code 1. Last error in its output: Failing line: check(x); MyBad: nope')
+
+
 def test_a_crash_after_an_early_error_does_not_call_it_the_cause():
     """#889: the worker cannot know the cause; it says only that this was the last error in the output."""
     early = 'Error: Add-on "foo" could not be loaded\n' + 'Fra:1 Sample\n' * 50

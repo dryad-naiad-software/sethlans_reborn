@@ -61,7 +61,7 @@ _UNC = re.compile(r"""((?:^|(?<=[\s"'=(\[,;<>|])|(?<=\w\w:))\\{2,4}(?:\?\\{1,2}U
 # ``..`` before it: Blender writes the path of a texture from the folder of the scene (``//../../home/...``).
 # An account name may hold spaces when the path goes on after it.
 _ACCOUNT = r"(?:[^\\/:*?\"'<>|\r\n]{1,64}(?=[\\/])|[^\\/:*?\"'<>|\s,;)]{1,64})"
-_SHARED_FOLDERS = r"(?!(?:Public|Shared|Default|All Users)(?![\w.-]))"
+_SHARED_FOLDERS = r"(?!(?:Public|Shared|Default|All Users)(?![\w.-])|\[redacted\])"
 _WINDOWS_HOME = re.compile(rf"(?i)((?:\b[A-Z]:|\[redacted\]|/[A-Z]|\.\.|/Volumes/[^/\r\n]{{1,64}})"
                            rf"[\\/]{{1,4}}Users[\\/]{{1,4}})"
                            rf"{_SHARED_FOLDERS}{_ACCOUNT}")

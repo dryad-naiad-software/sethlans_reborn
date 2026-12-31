@@ -53,7 +53,8 @@ SCENE_CHECK_MARKER = 'SETHLANS_SCENE_CHECK_FAILED: '
 # source line inside it (so the exception text always fits).
 _MAX_DETAIL_CHARS = 1000
 _MAX_SOURCE_CHARS = 200
-# Of a plain failure: together with the names of three machines before them, the manager keeps 500 characters.
+# Of a plain failure: the manager keeps 500 characters with "Failed on 3 machines: " before them, so the error
+# line comes first.
 _MAX_ERROR_LINE_CHARS = 200
 _MAX_END_CHARS = 300
 _MAX_LAST_LINES_CHARS = 500  # of a settings script that left no traceback
@@ -214,6 +215,8 @@ def describe_blender_failure(return_code, stderr_text, stdout_text='') -> str:
     """
     errors, normal = ((text or '')[-_LOOKED_AT_CHARS:] for text in (stderr_text, stdout_text))
     error_line = _error_line(errors) or _error_line(normal)
+    if not error_line and not errors.strip() and _TRACEBACK_LINE.search(normal):
+        error_line = mask(_traceback_tail(normal))
     message = (scene_check_failure_message(return_code, stderr_text)
                or gpu_check_failure_message(return_code, stderr_text)
                or settings_script_failure_message(
