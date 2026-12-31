@@ -137,9 +137,9 @@ def test_a_failed_frame_says_why_and_is_tried_again(manager, asset, ui_page):
     assert ui_page.evaluate('window.__xss') is None
 
 
-def _claimed(row, worker, *names):
+def _claimed(jobs, worker, *names):
     cards = [{'key': f'pci:0000:0{number}:00.0', 'card_kind': None, 'name': name} for number, name in enumerate(names, 1)]
-    Job.objects.filter(animation=row).update(
+    jobs.update(
         assigned_worker=worker, started_at=timezone.now(), claim_device={'kind': 'gpu', 'cards': cards})
 
 
@@ -147,7 +147,7 @@ def test_an_admin_sees_the_card_beside_the_machine(manager, asset, ui_page):
     """#881: in the list of frames; on a phone a long name wraps and pushes nothing out of the page."""
     row = _animation(asset, 'Final', JobStatus.DONE, JobStatus.RENDERING, status=JobStatus.RENDERING)
     worker = Worker.objects.create(hostname='ws1', name='Workstation-with-a-long-name-1')
-    _claimed(row, worker, 'Radeon RX 7900 XT', 'Radeon RX 7900 XT')
+    _claimed(row.jobs, worker, 'Radeon RX 7900 XT', 'Radeon RX 7900 XT')
     Job.objects.filter(animation=row, status=JobStatus.DONE).update(render_time_seconds=125)
     ui_page.set_viewport_size({'width': 360, 'height': 800})
     _open(ui_page, manager, asset)
@@ -155,6 +155,29 @@ def test_an_admin_sees_the_card_beside_the_machine(manager, asset, ui_page):
     expect(ui_page.locator('app-render-parts .machine')).to_have_text([f'{worker.name}, 2 x Radeon RX 7900 XT'] * 2)
     assert ui_page.locator('app-render-parts .table-scroll').evaluate('box => box.scrollWidth <= box.clientWidth')
     assert ui_page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+
+
+def test_a_single_image_on_its_next_try_names_the_new_machine_and_card(manager, asset, ui_page):
+    """#881: both tries only say "rendering"; a try that goes on does not ask for the job at every refresh."""
+    job = Job.objects.create(asset=asset, name='Still', output_file_pattern='//s_####.png', status=JobStatus.RENDERING)
+    jobs = Job.objects.filter(pk=job.pk)
+    first, second = (Worker.objects.create(hostname=name, name=name) for name in ('Machine A', 'Machine B'))
+    _claimed(jobs, first, 'Card A')
+    asked = []
+    ui_page.on('request', lambda request: request.url.endswith(f'/api/jobs/{job.pk}/') and asked.append(request.url))
+    ui_page.clock.install()
+    _open(ui_page, manager, asset)
+    ui_page.get_by_role('button', name='Settings', exact=True).click()
+    settings = ui_page.locator('app-render-settings')
+    expect(settings).to_contain_text('Machine A, Card A')
+    before = len(asked)
+    for claim in (None, second):
+        if claim:
+            _claimed(jobs, claim, 'Card B')
+        with ui_page.expect_response(lambda response: '/renders/?' in response.url):
+            lb.skip_to_next_poll(ui_page)
+    expect(settings).to_contain_text('Machine B, Card B')
+    assert len(asked) == before + 1
 
 
 def test_delete_by_keyboard_returns_the_focus(manager, asset, ui_page):
@@ -196,7 +219,7 @@ def test_a_person_sees_their_project_without_machines_and_nobody_elses(manager, 
     person = get_user_model().objects.create_user('ana', password=PERSON_PASSWORD)
     row = _animation(asset, 'Final', JobStatus.DONE, JobStatus.RENDERING, status=JobStatus.RENDERING)
     worker = Worker.objects.create(hostname='ws-secret', name='Workstation Secret')
-    _claimed(row, worker, 'Secret card')
+    _claimed(row.jobs, worker, 'Secret card')
     Project.objects.filter(pk=asset.project_id).update(owner=person)
     other = Project.objects.create(name='Not hers', blender_version=asset.project.blender_version)
     Asset.objects.create(name='other', project=other)

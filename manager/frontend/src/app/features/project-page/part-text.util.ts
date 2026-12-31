@@ -17,9 +17,9 @@ export function partTone({ status, is_paused }: Pick<Job, 'status' | 'is_paused'
   return status === 'QUEUED' && is_paused ? 'hold' : TONES[status] ?? 'dim';
 }
 
-/** "Workstation 1, Radeon RX 7900 XT"; what is not known is left out. */
+/** "Workstation 1, Radeon RX 7900 XT"; a machine that was removed has no name any more. */
 export function machineText(machine: string | null, renderedOn: string | null): string {
-  return [machine, renderedOn].filter(Boolean).join(', ');
+  return renderedOn ? `${machine || 'removed machine'}, ${renderedOn}` : machine ?? '';
 }
 
 /** "45 s", "2 min 5 s"; '' when it is not known. */

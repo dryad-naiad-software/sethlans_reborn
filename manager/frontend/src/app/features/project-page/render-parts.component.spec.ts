@@ -97,7 +97,7 @@ describe('Every frame of a render (#869)', () => {
       piece(3, { machine: null, rendered_on: 'Processor' }),
     ]);
     expect(Array.from(page.querySelectorAll('tbody .machine')).map(cell => cell.textContent))
-      .toEqual(['Workstation 1, 2 x Radeon RX 7900 XT', 'Workstation 1', 'Processor']);
+      .toEqual(['Workstation 1, 2 x Radeon RX 7900 XT', 'Workstation 1', 'removed machine, Processor']);
   });
 
   it('reads one page at a time, and at a refresh only the page that is shown', () => {

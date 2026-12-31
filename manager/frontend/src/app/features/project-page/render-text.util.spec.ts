@@ -103,12 +103,15 @@ describe('The words of a part, a picture and the settings (#869)', () => {
     expect(settingsOf(tiled).find(fact => fact.label === 'Samples')?.value).toBe('as in the scene');
   });
 
+  const NO_MACHINE = { assigned_worker_name: null, assigned_worker_hostname: null };
   const machines: [string, Partial<Job>, string | undefined][] = [
     ['the card', { rendered_on: 'Radeon RX 7900 XT' }, 'Workstation 1, Radeon RX 7900 XT'],
     ['that the card was not recorded', { rendered_on_unknown: 'not_recorded' }, 'Workstation 1, card not recorded'],
     ['that the card is not known', { rendered_on_unknown: 'not_known' }, 'Workstation 1, card not known'],
     ['only the machine before it starts', {}, 'Workstation 1'],
-    ['nothing to a person', { assigned_worker_name: null, assigned_worker_hostname: null }, undefined],
+    ['that the machine was removed', { ...NO_MACHINE, rendered_on: 'Radeon RX 7900 XT' }, 'removed machine, Radeon RX 7900 XT'],
+    ['nothing of a removed machine without a card', { ...NO_MACHINE, rendered_on_unknown: 'not_recorded' }, undefined],
+    ['nothing to a person', NO_MACHINE, undefined],
   ];
   for (const [what, patch, expected] of machines) {
     it(`#881: a single image says ${what}`, () => {
