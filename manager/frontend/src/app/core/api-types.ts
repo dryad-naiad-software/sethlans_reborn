@@ -1148,7 +1148,10 @@ export interface paths {
          *     Uses SELECT FOR UPDATE to lock the job row, preventing race
          *     conditions where multiple workers claim the same job.
          *
-         *     Expects a JSON body with `worker_id` (the Worker primary key).
+         *     Expects a JSON body with `worker_id` (the Worker primary key) and
+         *     `device`, what the worker reserved for the job (#881): `kind`
+         *     (`gpu` or `cpu`) and `card_keys`. An unusable device is not kept
+         *     and never refuses the claim.
          *
          *     The renderer strategy decides whether this worker may render the
          *     job (``claim_rejection``) and whether a repeated claim by the
@@ -3479,6 +3482,15 @@ export interface components {
             readonly claim_generation: number;
             /** @description Estimated progress (0 to 95) of a rendering frame, tile or sequence piece, from the time the finished pieces of the same render took. Null for any other job and before the first piece is finished. Left out for a worker's own requests. */
             readonly estimated_percent?: number | null;
+            /** @description The graphics card or cards it renders or rendered on, for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. */
+            readonly rendered_on: string | null;
+            /**
+             * @description Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen card, or the machine never named the card) or 'not_recorded' (the machine did not say).
+             *
+             *     * `not_known` - Not known
+             *     * `not_recorded` - Not recorded
+             */
+            readonly rendered_on_unknown: (components["schemas"]["RenderedOnUnknownEnum"] | components["schemas"]["NullEnum"]) | null;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -4150,6 +4162,15 @@ export interface components {
             readonly claim_generation?: number;
             /** @description Estimated progress (0 to 95) of a rendering frame, tile or sequence piece, from the time the finished pieces of the same render took. Null for any other job and before the first piece is finished. Left out for a worker's own requests. */
             readonly estimated_percent?: number | null;
+            /** @description The graphics card or cards it renders or rendered on, for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. */
+            readonly rendered_on?: string | null;
+            /**
+             * @description Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen card, or the machine never named the card) or 'not_recorded' (the machine did not say).
+             *
+             *     * `not_known` - Not known
+             *     * `not_recorded` - Not recorded
+             */
+            readonly rendered_on_unknown?: (components["schemas"]["RenderedOnUnknownEnum"] | components["schemas"]["NullEnum"]) | null;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -4752,6 +4773,15 @@ export interface components {
         };
         /** @description One frame or tile of a render; a frame whose finished tiles could not be joined is a piece too. */
         RenderPiece: {
+            /** @description The graphics card or cards it renders or rendered on, for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. */
+            readonly rendered_on: string | null;
+            /**
+             * @description Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen card, or the machine never named the card) or 'not_recorded' (the machine did not say).
+             *
+             *     * `not_known` - Not known
+             *     * `not_recorded` - Not recorded
+             */
+            readonly rendered_on_unknown: (components["schemas"]["RenderedOnUnknownEnum"] | components["schemas"]["NullEnum"]) | null;
             /** @description Names the piece within its render. */
             id: string;
             /** @description Id of its job, for the routes of 'actions'; null for a frame whose tiles could not be joined: 'retry' and 'retry_assembly' of the render put that right, unless a tile was deleted. */
@@ -4799,6 +4829,12 @@ export interface components {
             /** @description Pixels. */
             height: number;
         };
+        /**
+         * @description * `not_known` - Not known
+         *     * `not_recorded` - Not recorded
+         * @enum {string}
+         */
+        RenderedOnUnknownEnum: "not_known" | "not_recorded";
         /**
          * @description * `BLENDER` - Blender
          *     * `UNREAL` - Unreal Engine
