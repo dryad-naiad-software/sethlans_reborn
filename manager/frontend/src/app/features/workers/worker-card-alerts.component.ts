@@ -71,7 +71,7 @@ export class WorkerCardAlertsComponent {
   @Input({ required: true }) workerUuid!: string;
   @Input() alerts: CardAlert[] = [];
   /** The machine's cards: an alert for one of two alike names its address. */
-  @Input() cards: CardEntry[] = [];
+  @Input({ required: true }) cards!: CardEntry[];
   @Input() dismissals: string[] = [];
   /** The 200 body of a dismissal, applied to the worker row at once. */
   @Output() dismissed = new EventEmitter<DismissCardAlertResponse>();

@@ -98,11 +98,12 @@ def test_an_error_is_no_name(files, monkeypatch):
 
 
 @pytest.mark.parametrize('product, name, stand_in', [
-    ('From the card', 'From the card', False), (None, 'AMD Radeon RX 7900 XT', False)])
+    ('From the card', 'From the card', False), (None, 'Board Name RX 7900 XT', False)])
 def test_the_probe_takes_the_name_of_the_card_then_of_the_driver(files, monkeypatch, product, name, stand_in):
     """#893: with the ids as sysfs gives them (``0xcc`` against ``CC``)."""
     files[AMD_IDS] = IDS
-    sysfs = {'class': '0x030000', 'vendor': '0x1002', 'device': '0x744c', 'revision': '0xcc', 'product_name': product}
+    sysfs = {'class': '0x030000', 'vendor': '0x1002', 'device': '0x744c', 'revision': '0xcc',
+             'subsystem_vendor': '0x1da2', 'subsystem_device': '0xe471', 'product_name': product}
     monkeypatch.setattr(os_probe_linux, 'read_text', lambda path: sysfs.get(posixpath.basename(path.replace('\\', '/'))))
     monkeypatch.setattr(os_probe_linux.os.path, 'realpath', lambda path: path)
     card = os_probe_linux._card('/sys/devices/0000:03:00.0', '/sys/devices/', '/')

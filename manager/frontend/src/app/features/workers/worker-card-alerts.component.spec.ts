@@ -28,6 +28,7 @@ describe('WorkerCardAlertsComponent', () => {
     component = fixture.componentInstance;
     fixture.componentRef.setInput('workerUuid', 'uuid-4');
     fixture.componentRef.setInput('alerts', alerts);
+    fixture.componentRef.setInput('cards', []);
     fixture.componentRef.setInput('dismissals', dismissals);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;

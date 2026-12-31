@@ -9,7 +9,8 @@ Lists ``/sys/bus/pci/devices/*`` entries whose ``class`` file has base class
 example NVIDIA's own driver without ``nvidia-drm``) is still found. Each entry
 must resolve under ``/sys/devices/`` to a directory named by a PCI address;
 ``vendor`` and ``device`` give the ids; every file is read with a 4 KiB cap;
-one card per address; ``revision`` gives the PCI revision id (kept, unused).
+one card per address; ``revision`` gives the PCI revision id (the driver's
+name of an AMD card needs it).
 The name is ``product_name`` when present and not empty, else the driver's
 (``linux_names``), else ``"<vendor> GPU <vendor_id>:<device_id>"``, which is
 marked as a stand-in. Linux cards have no adapter index.
