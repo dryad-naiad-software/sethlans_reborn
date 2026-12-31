@@ -63,7 +63,9 @@ export class UserActionsService {
   makePerson(user: UserRow): void {
     this.change(user, { is_admin: false }, {
       title: 'Make person', confirmText: 'Make person',
-      message: `Take the admin role from ${user.username}? They then see only their own projects and none of the admin pages.`,
+      message: `Take the admin role from ${user.username}? They then see only their own projects and none of the admin pages.`
+        // An admin needs no permission for Unreal, a person does: the farm holds their queued work without it.
+        + (user.may_send_unreal ? '' : ' Their Unreal renders wait until you let them use Unreal.'),
     });
   }
 
@@ -74,7 +76,8 @@ export class UserActionsService {
   stopUnreal(user: UserRow): void {
     this.change(user, { may_send_unreal: false }, {
       title: 'Stop Unreal', confirmText: 'Stop Unreal',
-      message: `Stop ${user.username} from using Unreal? They can start no new Unreal renders. What they started already goes on.`,
+      message: `Stop ${user.username} from using Unreal? They can start no new Unreal renders. Pieces that machines are working on `
+        + 'are finished; the rest waits until you let them use Unreal again.',
     });
   }
 

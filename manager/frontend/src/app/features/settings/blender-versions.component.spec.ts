@@ -117,7 +117,7 @@ describe('BlenderVersionsComponent (#883)', () => {
     http.expectOne(SERIES_URL).flush({ series: [], cache_ready: true });
     answerList([NEW, OLD, versionRow({ id: 3, series: '5.3' })]);
     expect(rows().length).toBe(3);
-    expect(el.querySelector('.hint')!.textContent).toContain('no other version to add');
+    expect(el.querySelector('.hint')!.textContent).toContain("check the manager's internet connection");
   });
 
   it('asks again while the manager is still fetching the list of versions', fakeAsync(() => {
@@ -131,6 +131,26 @@ describe('BlenderVersionsComponent (#883)', () => {
     expect(el.querySelector('.hint')!.textContent).toContain('newest version of the series');
     discardPeriodicTasks();
   }));
+
+  it('leaves the keyboard at "Add a version" when "Try again" has done its work', async () => {
+    render();
+    fixture = TestBed.createComponent(BlenderVersionsComponent);
+    fixture.detectChanges();
+    answerList([OLD]);
+    http.expectOne(SERIES_URL).flush(null, { status: 500, statusText: 'x' });
+    fixture.detectChanges();
+    el = fixture.nativeElement;
+    document.body.appendChild(el);
+    const again = el.querySelector('app-add-version .again') as HTMLElement;
+    again.focus();
+    again.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(again);
+    http.expectOne(SERIES_URL).flush({ series: ['5.3'], cache_ready: true });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(el.querySelector('app-add-version h2'));
+  });
 
   it('says in plain words what a removal changes', () => {
     expect(removeText(OLD, PREVIEW)).toBe('2 projects move to Blender 5.2 (5.2.3). Their pictures may look different, because Blender '

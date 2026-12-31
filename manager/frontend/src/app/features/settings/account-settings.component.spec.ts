@@ -112,6 +112,40 @@ describe('AccountSettingsComponent (UR-WEB-5, #883)', () => {
     expect(dialog.open).toHaveBeenCalledTimes(1);
   });
 
+  it('asks also when only the fresh read shows that the change lets everybody in', () => {
+    render();
+    const closed = new Subject<boolean>();
+    dialog.open.and.returnValue({ afterClosed: () => closed } as never);
+    press(toggle('signup'));
+    expect(dialog.open).not.toHaveBeenCalled();
+    answerRead({ signup_needs_approval: false }); // another admin turned it off meanwhile
+    expect(dialog.open).toHaveBeenCalledTimes(1);
+    closed.next(false);
+    closed.complete();
+    fixture.detectChanges();
+    http.expectNone({ url: SETTINGS_URL, method: 'PUT' });
+    expect(isOn('signup')).toBeFalse();
+    expect(saved()).toEqual(['', '', '']);
+
+    dialog.open.and.returnValue({ afterClosed: () => of(true) } as never);
+    press(toggle('signup')); // the page knows it now: one question, before the read
+    answerRead({ signup_needs_approval: false });
+    expect(dialog.open).toHaveBeenCalledTimes(2);
+    put().flush({ ...NEW_SETTINGS, signup_enabled: true, signup_needs_approval: false });
+  });
+
+  it('keeps what was typed while the limit before it was being saved', () => {
+    render();
+    type('20');
+    press(el.querySelector('.save')!);
+    answerRead({});
+    type('200');
+    put().flush({ ...NEW_SETTINGS, user_scene_limit_gb: 20 });
+    fixture.detectChanges();
+    expect((el.querySelector('#scene-limit-field') as HTMLInputElement).value).toBe('200');
+    expect(el.querySelector('.save')).not.toBeNull();
+  });
+
   it('offers Save only for a changed limit, and refuses what is no limit instead of removing it', () => {
     render({ user_scene_limit_gb: 20 });
     expect(el.querySelector('.save')).toBeNull();
@@ -132,7 +166,7 @@ describe('AccountSettingsComponent (UR-WEB-5, #883)', () => {
     expect(saved()).toEqual(['', '', 'Saved']);
   });
 
-  it('shows no switch while the settings are unknown, and reads them again when asked', () => {
+  it('shows no switch while the settings are unknown, and reads them again when asked', async () => {
     render();
     fixture = TestBed.createComponent(AccountSettingsComponent);
     fixture.detectChanges();
@@ -140,8 +174,12 @@ describe('AccountSettingsComponent (UR-WEB-5, #883)', () => {
     fixture.detectChanges();
     el = fixture.nativeElement;
     expect(el.querySelector('mat-slide-toggle')).toBeNull();
+    document.body.appendChild(el);
+    (el.querySelector('.again') as HTMLElement).focus();
     press(el.querySelector('.again')!);
     answerRead({});
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(el.querySelector('#sign-up-title')); // the button has gone
     expect(el.querySelectorAll('mat-slide-toggle').length).toBe(2);
   });
 });

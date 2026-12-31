@@ -66,8 +66,10 @@ export class SettingFieldComponent {
   protected readonly changed = computed(() => this.shown().trim() !== this.value());
   protected readonly wrong = computed(() => this.changed() ? this.check()(this.shown().trim()) : '');
 
-  /** The typed text was saved: the field shows the saved one again. */
-  done(): void { this.draft.set(null); }
+  /** The text `sent` was saved: the field shows the saved one again, unless something else was typed meanwhile. */
+  done(sent: string): void {
+    if (this.draft()?.trim() === sent) this.draft.set(null);
+  }
 
   protected submit(): void {
     if (!this.changed() || this.wrong() || this.busy()) return;

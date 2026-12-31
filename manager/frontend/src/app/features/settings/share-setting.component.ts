@@ -68,7 +68,7 @@ export class ShareSettingComponent implements OnInit {
       next: answer => {
         this.folder.set(answer.sethlans_share);
         this.warnings.set(answer.warnings ?? []);
-        field.done();
+        field.done(folder);
       },
       error: () => undefined, // the row says why; the typed text stays
     });

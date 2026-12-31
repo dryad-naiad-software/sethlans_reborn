@@ -145,9 +145,11 @@ def test_a_redeem_that_waits_for_the_lock_sees_the_deactivation(mocker):
 
 
 def test_a_pending_account_is_409_for_a_change(admin):
-    """UR-MG-3: PATCH on a pending account is 409; approve is the way."""
+    """UR-MG-3: PATCH on a pending account is 409; the refusal names the buttons of the Users page (#883)."""
     waiting = make_user('waiting', active=False, approval=AccountApproval.PENDING)
-    assert admin.patch(f'/api/users/{waiting.pk}/', {'email': 'a@example.org'}, format='json').status_code == 409
+    answer = admin.patch(f'/api/users/{waiting.pk}/', {'email': 'a@example.org'}, format='json')
+    assert answer.status_code == 409
+    assert answer.json()['detail'] == "This account is waiting for approval. Accept or refuse it first."
 
 
 def test_approve_lets_a_pending_account_in_once(admin, boss):

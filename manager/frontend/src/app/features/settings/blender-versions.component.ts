@@ -61,7 +61,6 @@ import { removeText } from './remove-text.util';
           <li class="none">No version yet. Add one, or no Blender render can start.</li>
         }
       </ul>
-      <h2>Add a version</h2>
       <app-add-version (added)="added($event)" />
     }
   `,

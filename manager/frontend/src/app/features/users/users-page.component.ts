@@ -118,10 +118,11 @@ export class UsersPageComponent implements OnInit {
   }
 
   private apply(change: UserChange): void {
-    if ('reload' in change) return this.load();
+    const users = this.users();
+    // While the list is not there yet, or could not be read, one account would look like all of them.
+    if ('reload' in change || !users) return this.load();
     // An answer that is still on its way may be older than this change.
     const readAgain = this.reading && !this.reading.closed;
-    const users = this.users() ?? [];
     if ('gone' in change) this.show(users.filter(user => user.id !== change.gone));
     else if (users.some(user => user.id === change.row.id)) this.show(users.map(user => user.id === change.row.id ? change.row : user));
     else this.show([...users, change.row]);
