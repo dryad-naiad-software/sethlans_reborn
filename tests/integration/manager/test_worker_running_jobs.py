@@ -35,6 +35,7 @@ def _entry(job, percent=None, is_render=True):
             'estimated_percent': percent, 'is_render': is_render}
 
 
+@pytest.mark.usefixtures('fixed_clock')
 def test_each_machine_lists_its_own_running_jobs(admin_client, worker_with_token, make_worker_client, asset):
     """#868: two jobs of one project by id, the other machine's job, and nothing for a machine that has only finished."""
     worker, _client = worker_with_token
@@ -110,6 +111,7 @@ def test_the_schema_describes_the_list_and_keeps_it_out_of_the_heartbeat_answer(
     assert 'project_name' not in schemas['WorkerCard']['properties']
 
 
+@pytest.mark.usefixtures('fixed_clock')
 def test_the_worker_list_costs_the_same_for_one_and_twenty(admin_client, make_worker_client):
     """#857, #868: twenty machines of two cards each, every one in its own project, cost the queries of one."""
     counts = []
