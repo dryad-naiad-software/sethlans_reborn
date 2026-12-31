@@ -594,7 +594,7 @@
           "assigned_worker": "<worker:invariance-host>",
           "assigned_worker_hostname": "invariance-host",
           "blender_version": null,
-          "completed_at": null,
+          "completed_at": "<timestamp>",
           "cycles_feature_set": "SCENE",
           "effective_blender_version": {
             "resolved_version": "4.2.19",
@@ -2255,7 +2255,7 @@
         "assigned_worker": "<worker:invariance-host>",
         "assigned_worker_hostname": "invariance-host",
         "blender_version": null,
-        "completed_at": null,
+        "completed_at": "<timestamp>",
         "cycles_feature_set": "SCENE",
         "effective_blender_version": {
           "resolved_version": "4.2.19",
