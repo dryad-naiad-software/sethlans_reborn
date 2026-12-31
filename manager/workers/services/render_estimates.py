@@ -8,9 +8,9 @@ A *render* is an animation, a tiled job or an Unreal sequence version; its *piec
 linked by one of :data:`RENDER_COLUMNS`.  Memory tests, shot discovery and sound jobs are never pieces.
 Every tile of a render is the same share of a frame, so a tile counts as one unit of work: the
 size of the unit cancels out.  Only ``started_at`` and ``completed_at`` are read: ``render_time_seconds``
-may be left over from an earlier try.  A Blender job's ``completed_at`` comes from its worker's clock and
-``started_at`` from the manager's, so a worker clock that is wrong bends the estimate; an end that is not
-after its start is left out.
+may be left over from an earlier try.  Both times are the manager's (#858), and a Blender job's end comes after
+its picture was uploaded.  Jobs that finished before #858 may have an end by their worker's clock, so an end
+that is not after its start is left out.
 
 The rules are in ``estimate_rules``.  Read-only, and the number of queries never depends on the number of
 rows: :func:`seconds_left_of` needs one while nothing of the rows renders, else four; :func:`percents_of`
