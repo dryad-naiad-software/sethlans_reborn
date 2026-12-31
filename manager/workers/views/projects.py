@@ -13,6 +13,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from ..client_token_scope import ClientTokenScopeMixin
+from ..job_transitions import canceled_fields
 from ..models import Asset, Job, JobStatus, Project
 from ..parent_dispatch import dispatch_parents
 from ..parent_status import take_write_lock
@@ -25,6 +26,7 @@ from ..serializers.project_cards import ProjectListQuerySerializer
 from ..serializers.unreal_measurement import ProjectDetailSerializer
 from ..services.accounts import lock_active_person
 from ..services.animation_video_writes import Refused
+from ..services.cancel_render import end_parents
 from ..services.project_delete import delete_project
 from ..services.row_locks import lock_own_rows
 from ..services.sequence_discovery import settle_canceled_shots_jobs
@@ -145,10 +147,10 @@ class ProjectViewSet(
         Cancel all QUEUED and RENDERING jobs for this project.
 
         Uses a single bulk update for efficiency and wraps the entire
-        operation in a transaction. After canceling jobs, refreshes the
-        parent TiledJob / AnimationFrame / Animation of each canceled job
-        with the shared parent-status rules (ERROR once all children are
-        terminal and one did not finish).
+        operation in a transaction. The TiledJobs and Animations of the
+        canceled jobs become CANCELED with the same end time, as with
+        their own cancel/; one whose tiles are being joined is finished.
+        Unreal sequence versions are refreshed with their own rules.
 
         Returns:
             {"canceled": <count>} with the number of jobs affected.
@@ -170,13 +172,7 @@ class ProjectViewSet(
             count = Job.objects.filter(
                 asset_id__in=Asset.objects.filter(project=project).values('pk'),
                 status__in=[JobStatus.QUEUED, JobStatus.RENDERING],
-            ).update(
-                status=JobStatus.CANCELED,
-                completed_at=canceled_at,
-                assigned_worker=None,
-                is_paused=False,
-                unreal_memory_report=None,
-            )
+            ).update(**canceled_fields(canceled_at))
             if count > 0 and locked is not None:
                 # The UPDATE fires no signal: fail the discoveries of the
                 # shots jobs canceled here (FR-SD-9, FR-SS-8), before any
@@ -185,17 +181,18 @@ class ProjectViewSet(
                 settle_canceled_shots_jobs(project, canceled_at)
                 warn_failed_second_tests(project=project, pilot_job__completed_at=canceled_at)
             if count > 0:
-                # Refresh only the parents of the jobs canceled here, with
-                # the shared rules (issue #219), sequence submissions
-                # included (FR-SS-8).  Child rows are already locked by the
-                # UPDATE, so lock order (child -> parent) holds.
-                dispatch_parents(Job.objects.filter(
+                # Only the parents of the jobs canceled here: the renders end
+                # as CANCELED (#874), what is left is refreshed with the shared
+                # rules (issue #219), sequence submissions included (FR-SS-8).
+                # Child rows are already locked by the UPDATE, so lock order
+                # (child -> parent) holds.
+                dispatch_parents(end_parents(Job.objects.filter(
                     asset__project=project,
                     status=JobStatus.CANCELED,
                     completed_at=canceled_at,
                 ).values_list(
                     'tiled_job_id', 'animation_id', 'animation_frame_id', 'sequence_submission_id',
-                ).distinct())
+                ).distinct(), canceled_at))
 
         logger.info(
             f"Canceled {count} jobs for project '{project.name}' "

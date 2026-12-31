@@ -46,16 +46,33 @@ def test_a_finished_single_image_can_be_downloaded(ann, scene):
 
 @pytest.mark.parametrize('make', [animation, tiled_job], ids=['animation', 'tiled'])
 @pytest.mark.parametrize('pieces, expected', [
-    ([rendering(5), *waiting(2), *waiting(1, is_paused=True)], {'pause', 'resume'}),
-    ([done(5), ERROR, CANCELED, rendering(5)], {'retry'}),
-    ([rendering(5)] * 4, set()),
+    ([rendering(5), *waiting(2), *waiting(1, is_paused=True)], {'pause', 'resume', 'cancel'}),
+    ([done(5), ERROR, CANCELED, rendering(5)], {'retry', 'cancel'}),
+    ([rendering(5)] * 4, {'cancel'}),
 ], ids=['waiting-and-paused', 'failed', 'rendering'])
 def test_a_render_of_several_pieces(ann, scene, make, pieces, expected):
-    """#867: what at least one of its pieces allows; it has no cancel of its own."""
+    """#867: what at least one of its pieces allows."""
     row = make(scene, *pieces)
     finish_tiles(row.jobs.filter(status=JobStatus.DONE))
     download = {'download'} if make is animation and done(5)['status'] in [piece['status'] for piece in pieces] else set()
     assert checked_actions(sign_in(ann), scene.project_id) == expected | download | ALWAYS
+
+
+@pytest.mark.parametrize('make, download', [(animation, {'download'}), (tiled_job, set())], ids=['animation', 'tiled'])
+def test_a_canceled_render_of_several_pieces(ann, scene, make, download):
+    """#874: once canceled it can be taken up again or deleted, and the frames so far downloaded."""
+    row = make(scene, done(5), rendering(5), *waiting(2))
+    finish_tiles(row.jobs.filter(status=JobStatus.DONE))
+    kind = 'animations' if make is animation else 'tiled-jobs'
+    assert sign_in(ann).post(f'/api/{kind}/{row.pk}/cancel/').status_code == 200
+    assert checked_actions(sign_in(ann), scene.project_id) == {'retry'} | download | ALWAYS
+
+
+def test_joining_can_not_be_canceled(ann, scene):
+    """#874: with every tile finished nothing is left to cancel."""
+    row = tiled_job(scene, *[done(5)] * 4)
+    TiledJob.objects.filter(pk=row.pk).update(status='ASSEMBLING')
+    assert checked_actions(sign_in(ann), scene.project_id) == ALWAYS
 
 
 @pytest.mark.parametrize('priority', [1, 2], ids=['normal', 'high'])

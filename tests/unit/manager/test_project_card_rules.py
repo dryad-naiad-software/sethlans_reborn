@@ -42,7 +42,11 @@ def test_an_open_render(status, pieces, held_back, expected):
     ('ERROR', Pieces(done=4), False, 'failed'),
     ('PARTLY_DONE', Pieces(done=2, failed=1), False, 'failed'),
     ('CANCELED', Pieces(failed=1, canceled=1), False, 'canceled'),
-], ids=['done', 'video', 'failed', 'only-canceled', 'joining-failed', 'some-shots-failed', 'canceled-version'])
+    ('CANCELED', Pieces(done=2, canceled=2), True, 'canceled'),
+    ('ERROR', Pieces(done=2, failed=2), True, 'failed'),
+], ids=['done', 'video', 'failed', 'only-canceled', 'joining-failed', 'some-shots-failed', 'canceled-version',
+        'canceled-video-waits', 'failed-video-waits'])
 def test_an_ended_render(status, pieces, video_open, expected):
-    """#859: failed with failed pieces or a failed joining; canceled when nothing failed."""
+    """#859: failed with failed pieces or a failed joining; canceled when nothing failed; a video that waits for
+    frames that never come changes neither (#874)."""
     assert render_state(status, pieces, video_open=video_open) == expected

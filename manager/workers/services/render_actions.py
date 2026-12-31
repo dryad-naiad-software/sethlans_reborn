@@ -66,9 +66,11 @@ def _animation_repairs(rows, counts):
     return retry, join
 
 
-def _of_pieces(pieces):
-    """Pause and resume of an animation or tiled job: whether any piece would change."""
-    return {RenderAction.PAUSE: pieces.ready, RenderAction.RESUME: pieces.held}
+def _of_pieces(status, pieces):
+    """Pause, resume and cancel of an animation or tiled job in ``status``."""
+    still_open = pieces.running + pieces.ready + pieces.held
+    return {RenderAction.PAUSE: pieces.ready, RenderAction.RESUME: pieces.held,
+            RenderAction.CANCEL: rules.render_cancel_refusal(status, still_open) is None}
 
 
 def _animations(rows, counts, caller):
@@ -79,7 +81,7 @@ def _animations(rows, counts, caller):
         pieces, (_, done, *_) = counts[pk]
         plain_retry = row['tiling_config'] == 'NONE' and (pieces.failed or pieces.canceled)
         yield pk, {
-            **_of_pieces(pieces), RenderAction.RETRY: plain_retry or pk in in_tiles,
+            **_of_pieces(row['status'], pieces), RenderAction.RETRY: plain_retry or pk in in_tiles,
             RenderAction.RETRY_ASSEMBLY: caller.is_admin and pk in joins,
             RenderAction.DELETE: pk not in building, RenderAction.DOWNLOAD: done,
             RenderAction.PRIORITY: caller.is_admin or not rules.priority_is_admins(row['priority']),
@@ -92,7 +94,7 @@ def _tiled_jobs(rows, counts, caller):
         whole = not rules.lacks_places(row['status'], pieces.total, places)
         join_failed = row['status'] == JobStatus.ERROR and is_assembly_failure(row['error_message'])
         yield row['pk'], {
-            **_of_pieces(pieces),
+            **_of_pieces(row['status'], pieces),
             RenderAction.RETRY: whole and (pieces.failed or pieces.canceled or join_failed),
             RenderAction.RETRY_ASSEMBLY: caller.is_admin and whole and join_failed and pieces.done >= places,
             RenderAction.DELETE: True, RenderAction.DOWNLOAD: _has_file(row),
