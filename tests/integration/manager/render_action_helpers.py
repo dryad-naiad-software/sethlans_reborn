@@ -7,6 +7,8 @@ from django.db import transaction
 
 from workers.constants_project_cards import RenderAction
 
+from .file_answers import close_file_answer
+
 ROUTES = {'animation': '/api/animations/', 'tiled': '/api/tiled-jobs/', 'single': '/api/jobs/',
           'sequence': '/api/sequence-submissions/'}
 _POSTS = {'pause': 'pause', 'resume': 'unpause', 'cancel': 'cancel', 'retry': 'requeue',
@@ -28,7 +30,7 @@ def _download(client, render, project_id, url):
     else:
         url += 'download-frames/' if render['kind'] == 'sequence' else 'download/'
     answer = client.get(url)
-    answer.close()
+    close_file_answer(answer)
     return answer.status_code == 200
 
 
