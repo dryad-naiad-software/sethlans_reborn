@@ -173,8 +173,9 @@ export class SetupPageComponent implements OnInit, OnDestroy {
     this.confirm = { admin: '', worker: '', same: !form.worker.ui_password_set };
     this.proposed = { workerName: form.worker.name, dataPath: form.data_folder.path };
     const draft = this.kept?.bootId === this.bootId ? this.kept : readDraft(this.bootId);
+    if (draft) this.note = draft.secrets ? '' : 'What you entered is still here. Only passwords and keys have to be entered again.';
+    else this.note = this.kept ? 'Setup was started again in the meantime, so please enter everything once more.' : '';
     this.kept = null;
-    this.note = draft && !draft.secrets ? 'What you entered is still here. Only passwords and keys have to be entered again.' : '';
     if (draft) applyDraft(form, this.confirm, draft);
     else dropDraft();
     this.form = form;

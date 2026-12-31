@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { cardsOn, processorOn, unusedCardsText } from './card-choice';
+import { cardsOn, onlyUnrealUsesCards, processorOn, unrealWithoutCard, unusedCardsText } from './card-choice';
 import { SetupStepId, sharesPassword, stepsFor } from './setup-steps';
 import { PasswordConfirm, SetupForm, SetupMode, SetupProposed } from './setup.types';
 
@@ -31,9 +31,11 @@ export function enrolledName(form: SetupForm): string {
 
 function cardsText(form: SetupForm): string {
   const worker = form.worker;
-  const unreal = worker.unreal_enabled ? ' Renders Unreal Engine work too.' : '';
+  const unreal = unrealWithoutCard(form) ? ' Unreal Engine work cannot run: no graphics card is on.'
+    : worker.unreal_enabled ? ' Renders Unreal Engine work too.' : '';
   if (worker.compute_env_override) return `Set by environment variables of this computer.${unreal}`;
   const cards = cardsOn(form).map(card => card.name || card.address);
+  if (onlyUnrealUsesCards(form)) return `Blender: only the processor. Unreal Engine: ${cards.join(', ')}.`;
   const together = cards.length > 1 ? (worker.combine ? ', all on one picture' : ', each its own render') : '';
   const processor = processorOn(worker) ? (cards.length ? ', and the processor' : 'Only the processor') : '';
   const unused = unusedCardsText(form, 'A graphics card');

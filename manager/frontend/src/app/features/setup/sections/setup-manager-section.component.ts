@@ -48,10 +48,10 @@ const OTHER = 'other';
         </mat-form-field>
       }
       <app-setup-field-errors [messages]="err('manager.url').concat(err('manager.name'))" />
-      <mat-form-field class="full-width">
+      <mat-form-field class="full-width" subscriptSizing="dynamic">
         <mat-label>Enrollment key</mat-label>
         <input matInput [(ngModel)]="manager.enrollment_key" autocomplete="off" spellcheck="false" />
-        <mat-hint>Shown on the manager; 16 letters and digits.</mat-hint>
+        <mat-hint>On the manager, open Machines and choose "Add a machine" to find it: 16 letters and digits.</mat-hint>
       </mat-form-field>
       <app-setup-field-errors [messages]="err('manager.enrollment_key')" />
     }

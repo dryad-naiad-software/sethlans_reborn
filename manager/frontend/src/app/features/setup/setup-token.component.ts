@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Injector, Input, OnInit, Output, ViewChild, afterNextRender, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -29,7 +29,7 @@ import { SetupFailure } from './setup.types';
       <form (ngSubmit)="send()">
         <mat-form-field class="full-width">
           <mat-label>Setup token</mat-label>
-          <input matInput name="token" [(ngModel)]="token" autocomplete="off"
+          <input #field matInput name="token" [(ngModel)]="token" autocomplete="off"
                  spellcheck="false" required />
         </mat-form-field>
         @if (error) {
@@ -46,8 +46,10 @@ import { SetupFailure } from './setup.types';
       </form>
   `,
 })
-export class SetupTokenComponent {
+export class SetupTokenComponent implements OnInit {
   private readonly api = inject(SetupApiService);
+  private readonly injector = inject(Injector);
+  @ViewChild('field') private readonly field!: ElementRef<HTMLInputElement>;
 
   /** A message from the page, e.g. "the session expired". */
   @Input() notice = '';
@@ -56,6 +58,11 @@ export class SetupTokenComponent {
   token = '';
   error = '';
   sending = false;
+
+  /** Whoever was brought back here goes on in the field. */
+  ngOnInit(): void {
+    if (this.notice) afterNextRender(() => this.field.nativeElement.focus(), { injector: this.injector });
+  }
 
   send(): void {
     const token = this.token.trim();

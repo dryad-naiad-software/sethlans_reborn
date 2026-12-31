@@ -25,7 +25,10 @@ describe('setup-summary (#882)', () => {
     Object.assign(form.worker, { compute: 'cpu_gpu', combine: true, unreal_enabled: true });
     expect(line('cards')).toBe('Card A, Card B, all on one picture, and the processor. Renders Unreal Engine work too.');
     form.worker.compute = 'cpu';
+    expect(line('cards')).toBe('Blender: only the processor. Unreal Engine: Card A, Card B.');
+    form.worker.cards = [];
     expect(line('cards')).toContain('Only the processor.');
+    expect(line('cards')).toContain('Unreal Engine work cannot run: no graphics card is on.');
     form.worker.ui_password_set = true;
     form.admin.keep_existing = true;
     expect(line('account')).toBe("The admin accounts stay as they are. This computer's page keeps its password.");

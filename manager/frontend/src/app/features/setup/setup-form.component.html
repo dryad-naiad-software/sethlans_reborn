@@ -37,8 +37,12 @@
   }
   @if (!message && (refusedHere() || others().length)) {
     <p #summary class="setup-error" role="alert" tabindex="-1">
-      {{ forced ? 'Setup needs another look at a setting that only the advanced mode has, so it is open now.' : '' }}
-      Some fields need a change; see the messages at the fields.
+      @if (refusedHere()) {
+        {{ forced ? 'Setup needs another look at a setting that only the advanced mode has, so it is open now.' : '' }}
+        Some fields need a change; see the messages at the fields.
+      } @else {
+        Nothing was finished. The reason is above.
+      }
     </p>
   }
 </ng-template>

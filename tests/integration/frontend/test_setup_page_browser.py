@@ -130,7 +130,8 @@ def test_manage_and_render_in_steps_sends_the_switches_and_one_password(browser,
 def test_only_render_in_steps_after_a_refused_key(browser, tmp_path, data_root):  # noqa: F811
     """#882, FR-RS-3, FR-WZ-8, FR-WZ-2: the found managers show name, host, id and port; a refused
     key opens its step with the message and the focus at the field, and a second submit is taken;
-    the finish page shows the manager's name, id and fingerprint and that the page is done."""
+    the finish page shows the manager's name, id and fingerprint and that the page is done,
+    with the focus on its heading."""
     answers = ((1, sp.INVALID_KEY), (0, sp.ENROLLED))
     with sp.setup_server(tmp_path, answers) as (proc, fake), sp.phone_page(browser) as page:
         sp.open_form(page, proc)
@@ -157,7 +158,8 @@ def test_only_render_in_steps_after_a_refused_key(browser, tmp_path, data_root):
         sp.save(page)
         finish = page.locator('app-setup-finish')
         expect(finish).to_contain_text(f"This computer has joined {sp.FARM['name']}.", timeout=sp.SUBMIT_WAIT_MS)
-        for text in (sp.FARM['manager_id'], sp.FINGERPRINT, 'This page will now close'):
+        expect(sp.heading(page, 'Setup is saved')).to_be_focused()
+        for text in (sp.FARM['manager_id'], sp.FINGERPRINT, 'You can close this tab'):
             expect(finish).to_contain_text(text)
 
         assert _saved_mode(proc) == 'worker'
@@ -229,7 +231,7 @@ def test_saved_card_not_on_this_machine_must_be_turned_off(browser, tmp_path, da
         gone.click()
         expect(gone).to_have_count(0)
         sp.save(page)
-        expect(page.locator('app-setup-finish')).to_contain_text('This page will now close',
+        expect(page.locator('app-setup-finish')).to_contain_text('You can close this tab',
                                                                  timeout=sp.SUBMIT_WAIT_MS)
         [payload] = fake.applied()
         assert payload['cards'] == [sp.CARD_A['address']]

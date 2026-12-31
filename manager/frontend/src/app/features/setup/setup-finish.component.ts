@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import {
-  Component, DOCUMENT, EventEmitter, Input, OnDestroy, OnInit, Output, inject,
+  Component, DOCUMENT, ElementRef, EventEmitter, Input, OnDestroy, OnInit, Output, ViewChild, afterNextRender, inject,
 } from '@angular/core';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subscription, interval, take } from 'rxjs';
@@ -26,61 +26,66 @@ export const REDIRECT_SECONDS = 30;
   standalone: true,
   imports: [MatProgressSpinnerModule],
   template: `
-      <h2>Setup is saved</h2>
-      @if (info.first_admin) {
-        <p>Admin account: {{ info.first_admin }}</p>
-      }
-      @if (info.worker; as worker) {
-        @if (worker.enrolled || worker.kept_enrollment) {
-          <p>
-            {{ worker.enrolled ? 'This computer has joined' : 'This computer stays with' }}
-            {{ worker.manager_name || worker.manager_url || 'the manager' }}.
-          </p>
-          <dl>
-            @if (worker.manager_url) { <dt>Manager</dt><dd class="setup-mono">{{ worker.manager_url }}</dd> }
-            @if (worker.manager_id) { <dt>Manager id</dt><dd class="setup-mono">{{ worker.manager_id }}</dd> }
-            @if (worker.cert_fingerprint) {
-              <dt>Certificate fingerprint</dt><dd class="setup-mono">{{ worker.cert_fingerprint }}</dd>
-            }
-            @if (worker.status && worker.status !== 'pending') { <dt>Status</dt><dd>{{ worker.status }}</dd> }
-          </dl>
-          @if (worker.status === 'pending') {
-            <p class="pending-line">It waits until somebody accepts it on the manager.</p>
-            @if (worker.verify_code) {
-              <p>Verify code: <span class="setup-mono verify-code">{{ worker.verify_code }}</span></p>
-              <p class="setup-note">
-                Compare it with the code on the manager's Machines page before you accept this computer.
-              </p>
-            }
+    <h2 #heading tabindex="-1">Setup is saved</h2>
+    @if (info.first_admin) {
+      <p>Admin account: {{ info.first_admin }}</p>
+    }
+    @if (info.worker; as worker) {
+      @if (worker.enrolled || worker.kept_enrollment) {
+        <p>
+          {{ worker.enrolled ? 'This computer has joined' : 'This computer stays with' }}
+          {{ worker.manager_name || worker.manager_url || 'the manager' }}.
+        </p>
+        <dl>
+          @if (worker.manager_url) { <dt>Manager</dt><dd class="setup-mono">{{ worker.manager_url }}</dd> }
+          @if (worker.manager_id) { <dt>Manager id</dt><dd class="setup-mono">{{ worker.manager_id }}</dd> }
+          @if (worker.cert_fingerprint) {
+            <dt>Certificate fingerprint</dt><dd class="setup-mono">{{ worker.cert_fingerprint }}</dd>
+          }
+          @if (worker.status && worker.status !== 'pending') { <dt>Status</dt><dd>{{ worker.status }}</dd> }
+        </dl>
+        @if (worker.status === 'pending') {
+          <p class="pending-line">It waits until somebody accepts it on the manager.</p>
+          @if (worker.verify_code) {
+            <p>Verify code: <span class="setup-mono verify-code">{{ worker.verify_code }}</span></p>
+            <p class="setup-note">
+              Compare it with the code on the manager's Machines page before you accept this computer.
+            </p>
           }
         }
       }
-      @for (line of info.warnings; track $index) {
-        <p class="setup-warning">{{ line }}</p>
-      }
+    }
+    @for (line of info.warnings; track $index) {
+      <p class="setup-warning">{{ line }}</p>
+    }
 
+    <div role="status">
       @if (!info.restarting) {
-        <p>Sethlans starts now. This page will now close; you can close this tab.</p>
+        <p>Sethlans starts now. You can close this tab.</p>
       } @else if (newAddress) {
         <p>Sethlans is restarting. The manager will answer at
           <a [href]="info.url" class="setup-mono">{{ info.url }}</a>.</p>
-        <p class="setup-note">This page goes there in {{ countdown }} s.</p>
       } @else {
         @switch (state.kind) {
           @case ('waiting') {
-            <p class="restarting"><mat-spinner diameter="20" /> Sethlans is restarting…</p>
+            <p class="restarting"><mat-spinner diameter="20" aria-hidden="true" /> Sethlans is restarting…</p>
           }
           @case ('done') {
             <p>The manager is running; opening the login page.</p>
           }
           @case ('timeout') {
-            <p class="setup-error" role="alert">
+            <p class="setup-error">
               The manager has not answered for 3 minutes. Look at the Sethlans icon's menu or the log, then
               open <a [href]="info.url">{{ info.url }}</a>.
             </p>
           }
         }
       }
+    </div>
+    @if (newAddress) {
+      <!-- Outside the status: a screen reader would else read every second. -->
+      <p class="setup-note">This page goes there in {{ countdown }} s.</p>
+    }
   `,
   styles: [`
     .restarting { display: flex; align-items: center; gap: 8px; }
@@ -102,6 +107,11 @@ export class SetupFinishComponent implements OnInit, OnDestroy {
   newAddress = false;
   countdown = REDIRECT_SECONDS;
   private subscription?: Subscription;
+  @ViewChild('heading', { static: true }) private readonly heading!: ElementRef<HTMLElement>;
+
+  constructor() {
+    afterNextRender(() => this.heading.nativeElement.focus());
+  }
 
   ngOnInit(): void {
     if (!this.info.restarting) {

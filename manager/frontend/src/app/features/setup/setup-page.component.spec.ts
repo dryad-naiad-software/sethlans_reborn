@@ -196,6 +196,13 @@ describe('SetupPageComponent', () => {
     expect(address()).toBe('/setup?step=computer');
   });
 
+  it('#882 says why everything is gone when the setup program was started again during a lost session', async () => {
+    (await open()).admin.username = 'ada';
+    page.lost('The setup session ended.');
+    expect((await open(setupForm(), 'other')).admin.username).toBe('');
+    expect(page.note).toBe('Setup was started again in the meantime, so please enter everything once more.');
+  });
+
   it('#882 forgets the entries at the end', async () => {
     await open();
     page.keepEntries();

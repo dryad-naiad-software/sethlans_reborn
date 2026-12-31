@@ -60,9 +60,9 @@ describe('SetupCardsComponent', () => {
 
   /** #882: no card is switched on by itself, so the page says that one is there. */
   const hints: { why: string; cards: SetupCard[]; edit?: () => void; hint: string[] }[] = [
-    { why: 'one card', cards: [NVIDIA], hint: ['GeForce RTX 4090 was found but is off. Switch it on to render much faster.'] },
+    { why: 'one card', cards: [NVIDIA], hint: ['GeForce RTX 4090 was found but is off. A graphics card usually renders much faster than the processor.'] },
     { why: 'two cards', cards: [NVIDIA, NVIDIA_2],
-      hint: ['2 graphics cards were found but are off. Switch them on to render much faster.'] },
+      hint: ['2 graphics cards were found but are off. A graphics card usually renders much faster than the processor.'] },
     { why: 'no card', cards: [], hint: [] },
     { why: 'a card of an unknown brand', cards: [setupCard({ brand: null })], hint: [] },
     { why: 'a card chosen earlier, processor only now', cards: [NVIDIA], edit: () => { form.worker.cards = ['gpu0']; }, hint: [] },
@@ -107,6 +107,25 @@ describe('SetupCardsComponent', () => {
     expect(isOn(NVIDIA.name)).toBeFalse();
     flip(NVIDIA_2.name);
     expect(form.worker.cards).toEqual(['gpu1']);
+  });
+
+  /** #882: with `cpu`, ticked cards still render Unreal work: a choice of its own, which no other switch may lose. */
+  it('keeps cards that are for Unreal only through the other switches', () => {
+    Object.assign(form.worker, { compute: 'cpu', cards: ['gpu0'], unreal_enabled: true });
+    render([NVIDIA, NVIDIA_2]);
+    const sent = () => [form.worker.compute, form.worker.cards] as [ComputeMethod, string[]];
+    expect([isOn(NVIDIA.name), isOn(NVIDIA_2.name), isOn(PROCESSOR)]).toEqual([true, false, true]);
+    flip(PROCESSOR);
+    expect(sent()).toEqual(['gpu', ['gpu0']]);
+    flip(PROCESSOR);
+    expect(sent()).toEqual(['cpu', ['gpu0']]);
+    flip(NVIDIA_2.name);
+    expect(sent()).toEqual(['cpu', ['gpu0', 'gpu1']]);
+    expect(hasWays()).toBeFalse(); // about Blender only
+    flip(NVIDIA_2.name);
+    flip(NVIDIA.name);
+    flip(NVIDIA.name);
+    expect(sent()).toEqual(['cpu', ['gpu0']]);
   });
 
   /** O1: how several cards work is asked with two or more on, and forgotten below two. */

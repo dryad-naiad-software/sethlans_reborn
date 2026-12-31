@@ -67,6 +67,15 @@ describe('SetupFormComponent, the submit', () => {
     });
   }
 
+  it('#882 does not send anybody to a field when the reason belongs to none', () => {
+    api.submit.and.returnValue(throwError(() => failure(400, 'invalid', '', { non_field_errors: ['The disk is full.'] })));
+    h.show('check');
+    h.click('.next-step');
+    expect(h.text('[role=alert]').trim()).toBe('Nothing was finished. The reason is above.');
+    expect(h.fixture.nativeElement.textContent).toContain('The disk is full.');
+    expect(document.activeElement).toBe(h.find('[role=alert]'));
+  });
+
   /** FR-WZ-3: errors left from a section the mode now hides are not shown. */
   it('does not show stale errors of a hidden section', () => {
     api.submit.and.returnValue(throwError(() => failure(400, 'invalid', '', {

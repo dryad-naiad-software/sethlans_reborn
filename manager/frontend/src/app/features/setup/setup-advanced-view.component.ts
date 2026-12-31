@@ -46,7 +46,7 @@ import { SetupUnrealSectionComponent } from './sections/setup-unreal-section.com
         </mat-form-field>
         <app-setup-field-errors [messages]="err('worker.name')" />
         <app-setup-cards [form]="form" [errors]="errors" [details]="true" />
-        <app-setup-unreal-section [form]="form" [errors]="errors" />
+        <app-setup-unreal-section [form]="form" [errors]="errors" [details]="true" />
       </section>
     }
     @if (shows('admin')) {

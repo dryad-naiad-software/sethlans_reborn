@@ -5,14 +5,14 @@
 import { Component, Input } from '@angular/core';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { Choice, ChoiceCardsComponent } from '../../../shared/choice-cards.component';
-import { brandsOn, cardsOn, forgetCard, missingCards, processorOn, switchCard, switchProcessor, unusedCards, unusedCardsText } from '../card-choice';
+import { brandsOn, cardsOn, forgetCard, missingCards, processorOn, switchCard, switchProcessor, unusedCardsText } from '../card-choice';
 import { SetupFieldErrorsComponent } from '../setup-field-errors.component';
 import { errorsFor } from '../setup-errors';
 import { FieldErrors, SetupCard, SetupForm } from '../setup.types';
 
 const TOGETHER: Choice<boolean>[] = [
   { value: false, title: 'Each its own render', detail: 'The cards work on different pictures at the same time.' },
-  { value: true, title: 'All on one picture', detail: 'One Blender render uses all cards together (Combine GPUs).' },
+  { value: true, title: 'All on one picture', detail: 'One Blender render uses all cards together.' },
 ];
 
 /**
@@ -81,7 +81,7 @@ const TOGETHER: Choice<boolean>[] = [
     @if (brands().length > 1 && !err('worker.cards').length) {
       <p class="setup-warning">Cards of different brands cannot render together on one computer.</p>
     }
-    @if (on().length >= 2) {
+    @if (on().length >= 2 && form.worker.compute !== 'cpu') {
       <h3>More than one card is on. How shall they work?</h3>
       <app-choice-cards class="together" legend="How the cards work" [choices]="ways" [value]="form.worker.combine"
                         [disabled]="fixed" (chosen)="form.worker.combine = $event" />
@@ -106,7 +106,7 @@ export class SetupCardsComponent {
   /** The hint about cards that are found but off; it blocks nothing. */
   unused(): string {
     const text = unusedCardsText(this.form);
-    return text && `${text} Switch ${unusedCards(this.form).length === 1 ? 'it' : 'them'} on to render much faster.`;
+    return text && `${text} A graphics card usually renders much faster than the processor.`;
   }
 
   processor(): boolean { return processorOn(this.form.worker); }

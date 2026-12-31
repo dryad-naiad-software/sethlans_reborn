@@ -53,7 +53,10 @@ describe('SetupFinishComponent', () => {
     expect(text()).toContain('This computer has joined Studio manager.');
     expect(text()).toContain('https://studio.local:8080');
     expect(text()).toContain('AB:CD:EF');
-    expect(text()).toContain('This page will now close');
+    expect(text()).toContain('Sethlans starts now. You can close this tab.');
+    expect(fixture.nativeElement.querySelector('[role=status]').textContent).toContain('You can close this tab.');
+    TestBed.tick();
+    expect(document.activeElement!.textContent).toBe('Setup is saved'); // the button that was pressed is gone
     expect(api.health).not.toHaveBeenCalled();
     expect(assign).not.toHaveBeenCalled();
   });
