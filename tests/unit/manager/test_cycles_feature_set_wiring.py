@@ -162,13 +162,14 @@ def _parent(series, engine=RenderEngine.CYCLES, feature_set=SUP, settings=None, 
 def _spawn(module, view_class, parent, mocker):
     """Run perform_create for ``parent``; return the kwargs of every child Job."""
     job_class = mocker.patch.object(module, 'Job')
+    insert = mocker.patch.object(module, 'insert_child_jobs')  # the database part (#879)
     if hasattr(module, 'AnimationFrame'):
         mocker.patch.object(module, 'AnimationFrame').objects.create.return_value = SimpleNamespace(id=3)
     serializer = MagicMock()
     serializer.validated_data = {}  # as a real serializer without video settings (no AnimationVideo row)
     serializer.save.return_value = parent
     view_class.perform_create.__wrapped__(view_class(), serializer)
-    job_class.objects.bulk_create.assert_called_once()
+    insert.assert_called_once()
     children = [call.kwargs for call in job_class.call_args_list]
     assert children
     return children
