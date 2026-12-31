@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, DestroyRef, OnInit, inject, output, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, OnInit, inject, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -10,6 +10,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { Subscription, repeat, takeWhile } from 'rxjs';
 import { SupportedVersion, SupportedVersionService } from '../../core/services/supported-version.service';
+import { focusKeeper } from '../../shared/keep-focus.util';
 import { SaveState } from './save-state';
 
 const ASK_AGAIN_MS = 3000;
@@ -20,6 +21,7 @@ const ASK_AGAIN_MS = 3000;
   standalone: true,
   imports: [FormsModule, MatButtonModule, MatFormFieldModule, MatSelectModule],
   template: `
+    <h2 #heading tabindex="-1">Add a version</h2>
     <form class="panel add-form" (ngSubmit)="add()">
       <mat-form-field subscriptSizing="dynamic">
         <mat-label>Series</mat-label>
@@ -32,7 +34,7 @@ const ASK_AGAIN_MS = 3000;
       <p class="hint" role="status">
         @if (state.saving()) { Adding Blender {{ picked() }}. }
         @else if (reading()) { The list of versions is being fetched. }
-        @else if (!unread() && !series().length) { There is no other version to add. }
+        @else if (!unread() && !series().length) { No other version was found. If you expect one, check the manager's internet connection and open this page again. }
         @else { The farm gets the newest version of the series. }
       </p>
       <p class="problem" role="alert">
@@ -43,6 +45,7 @@ const ASK_AGAIN_MS = 3000;
     </form>
   `,
   styles: [`
+    h2 { outline: none; }
     .add-form { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 16px 20px; }
     mat-form-field { width: 200px; }
     .hint { flex: 1 1 200px; margin: 0; color: var(--dim); font-size: 13px; }
@@ -53,6 +56,8 @@ const ASK_AGAIN_MS = 3000;
 export class AddVersionComponent implements OnInit {
   private readonly service = inject(SupportedVersionService);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly keepFocus = focusKeeper(this.heading);
   private asking?: Subscription;
 
   readonly added = output<SupportedVersion>();
@@ -69,13 +74,14 @@ export class AddVersionComponent implements OnInit {
   /** Reads the series that can be added; asks again while the manager is still fetching them. */
   load(): void {
     this.asking?.unsubscribe();
-    this.unread.set(false);
     this.asking = this.service.availableSeries().pipe(
       repeat({ delay: ASK_AGAIN_MS }),
       takeWhile(answer => !answer.cache_ready, true),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
       next: answer => {
+        this.keepFocus(); // "Try again" goes
+        this.unread.set(false);
         this.series.set(answer.series);
         this.reading.set(!answer.cache_ready);
         if (!answer.series.includes(this.picked())) this.picked.set('');

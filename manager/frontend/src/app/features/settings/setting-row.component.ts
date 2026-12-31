@@ -2,8 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, effect, input, output, untracked, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { focusKeeper } from '../../shared/keep-focus.util';
 import { SaveState } from './save-state';
 
 /**
@@ -18,7 +19,7 @@ import { SaveState } from './save-state';
   template: `
     <div class="row" [class.wide]="wide()">
       <div class="about">
-        <h3 class="title" [id]="key() + '-title'">{{ title() }}</h3>
+        <h3 #name class="title" tabindex="-1" [id]="key() + '-title'">{{ title() }}</h3>
         <p class="text" [id]="key() + '-text'">{{ text() }}</p>
         <ng-content select="[more]" />
         <p class="problem" role="alert">
@@ -36,7 +37,7 @@ import { SaveState } from './save-state';
   styles: [`
     :host { display: block; }
     .row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 20px; }
-    .title { margin: 0; }
+    .title { margin: 0; outline: none; }
     .text { margin: 0; color: var(--dim); font-size: 13px; }
     .problem { margin: 0; color: var(--bad); font-size: 13px; overflow-wrap: anywhere; }
     .control { display: flex; align-items: center; justify-content: flex-end; gap: 14px; min-width: 0; }
@@ -57,4 +58,12 @@ export class SettingRowComponent {
   /** The setting could not be read, so there is nothing to change yet. */
   readonly unread = input(false);
   readonly again = output<void>();
+
+  private readonly name = viewChild.required<ElementRef<HTMLElement>>('name');
+  private readonly keepFocus = focusKeeper(this.name);
+
+  constructor() {
+    // Runs before the row is drawn anew: "Try again" may have the focus and goes once the setting is read.
+    effect(() => { if (!this.unread()) untracked(() => this.keepFocus()); });
+  }
 }

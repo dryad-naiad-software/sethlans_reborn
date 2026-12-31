@@ -6,9 +6,10 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { switchMap, tap } from 'rxjs';
+import { of, switchMap, tap } from 'rxjs';
 import { AccountSettings, UserAdminService } from '../../core/services/user-admin.service';
-import { ConfirmDialogComponent } from '../../shared/confirm-dialog.component';
+import { asked } from '../../shared/ask.util';
+import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 import { SaveState } from './save-state';
 import { SettingFieldComponent } from './setting-field.component';
 import { SettingRowComponent } from './setting-row.component';
@@ -17,7 +18,16 @@ import { SettingRowComponent } from './setting-row.component';
 export const NO_APPROVAL_WARNING = 'With approval off, anyone who signs up can send scenes. Scenes from people you do not know'
   + " are checked, not sandboxed, and run as the render machines' own account.";
 
+const QUESTION: ConfirmDialogData = {
+  title: 'Let people in without an admin?', message: NO_APPROVAL_WARNING, confirmText: 'Let them in',
+};
+
 const MAX_LIMIT = 1_000_000;
+
+/** Anybody can make an account and is in at once. */
+function open(settings: AccountSettings): boolean {
+  return settings.signup_enabled && !settings.signup_needs_approval;
+}
 
 /** Sign-up on or off, whether an admin accepts new accounts, and the scene space of each person (UR-WEB-5). */
 @Component({
@@ -93,7 +103,7 @@ export class AccountSettingsComponent implements OnInit {
   }
 
   protected saveLimit(text: string, field: SettingFieldComponent): void {
-    this.save({ user_scene_limit_gb: text ? Number(text) : null }, this.space, () => field.done());
+    this.save({ user_scene_limit_gb: text ? Number(text) : null }, this.space, { done: () => field.done(text) });
   }
 
   protected limitText(settings: AccountSettings): string { return settings.user_scene_limit_gb?.toString() ?? ''; }
@@ -106,23 +116,29 @@ export class AccountSettingsComponent implements OnInit {
     this.wanted.set(change);
     if (!ask) return this.save(change, state);
     state.clear();
-    this.dialog.open(ConfirmDialogComponent, { data: {
-      title: 'Let people in without an admin?', message: this.warning, confirmText: 'Let them in',
-    } }).afterClosed().subscribe((sure: unknown) => {
-      if (sure === true) this.save(change, state);
+    this.dialog.open(ConfirmDialogComponent, { data: QUESTION }).afterClosed().subscribe((sure: unknown) => {
+      if (sure === true) this.save(change, state, { sure: true });
       else this.wanted.set({});
     });
   }
 
-  /** Reads the settings first, so that only this change differs from what another admin may have set meanwhile. */
-  private save(change: Partial<AccountSettings>, state: SaveState, done?: () => void): void {
+  /**
+   * Reads the settings first, so that only this change differs from what another admin may have set meanwhile.
+   * When it opens the farm to everybody only because of that, it asks now, unless `sure`: the question was answered.
+   */
+  private save(change: Partial<AccountSettings>, state: SaveState, { sure = false, done = (): void => undefined } = {}): void {
     this.service.settings().pipe(
       tap(now => this.saved.set(now)),
-      switchMap(now => this.service.saveSettings({ ...now, ...change })),
+      switchMap(now => {
+        const next = { ...now, ...change };
+        const agreed = sure || !open(next) || open(now) ? of(true) : asked(this.dialog, QUESTION);
+        return agreed.pipe(switchMap(() => this.service.saveSettings(next)));
+      }),
       state.follow(),
     ).subscribe({
-      next: settings => { this.saved.set(settings); this.wanted.set({}); done?.(); },
+      next: settings => { this.saved.set(settings); done(); },
       error: () => this.wanted.set({}),
+      complete: () => this.wanted.set({}), // saved, or the question was answered with Cancel
     });
   }
 }

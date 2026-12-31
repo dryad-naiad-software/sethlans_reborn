@@ -62,9 +62,10 @@ describe('UsersPageComponent (UR-WEB-5, #883)', () => {
     (rowOf(name)!.querySelector('.more-button') as HTMLElement).click();
     fixture.detectChanges();
   };
+  // From the end: a menu used just before may still be closing.
   const choose = (name: string, entry: string): void => {
     openMenu(name);
-    menuItems().find(item => item.textContent!.trim() === entry)!.click();
+    menuItems().reverse().find(item => item.textContent!.trim() === entry)!.click();
     fixture.detectChanges();
   };
   const answer = (sure: unknown): void => { dialog.open.and.returnValue({ afterClosed: () => of(sure) } as never); };
@@ -129,6 +130,39 @@ describe('UsersPageComponent (UR-WEB-5, #883)', () => {
       fixture.detectChanges();
       expect(rowOf(name)!.querySelector('.projects-cell')!.textContent).toContain('77');
     });
+  });
+
+  it('says before taking Unreal away, or the role of an admin without the permission, that queued renders wait', () => {
+    const others = [{ ...ROWS[1], may_send_unreal: true }, { ...ROWS[3], role: 'admin' }, { ...ROWS[0], id: 5, username: 'boss', may_send_unreal: true }];
+    fixture = TestBed.createComponent(UsersPageComponent);
+    fixture.detectChanges();
+    http.expectOne(SETTINGS_URL).flush(NEW_SETTINGS);
+    http.expectOne(USERS_URL).flush(others);
+    fixture.detectChanges();
+    el = fixture.nativeElement;
+    answer(false);
+    choose('ana', 'Stop Unreal');
+    expect(question()).toContain('the rest waits until you let them use Unreal again');
+    choose('old', 'Make person');
+    expect(question()).toContain('Their Unreal renders wait until you let them use Unreal.');
+    choose('boss', 'Make person');
+    expect(question()).not.toContain('Unreal');
+  });
+
+  it('reads the list after adding a person while it was not there, instead of showing one person as all', () => {
+    fixture = TestBed.createComponent(UsersPageComponent);
+    fixture.detectChanges();
+    http.expectOne(SETTINGS_URL).flush(NEW_SETTINGS);
+    http.expectOne(USERS_URL).flush(null, { status: 500, statusText: 'x' });
+    fixture.detectChanges();
+    el = fixture.nativeElement;
+    const fresh = userRow({ id: 9, username: 'fresh' });
+    answer(fresh);
+    press('.add-person');
+    expect(rowOf('fresh')).toBeNull();
+    http.expectOne(USERS_URL).flush([...ROWS, fresh]);
+    fixture.detectChanges();
+    expect(el.querySelectorAll('tr.user').length).toBe(4);
   });
 
   it('keeps you from taking away your own role or account, and says who can', () => {
