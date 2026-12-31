@@ -12,12 +12,26 @@ from django.db.models import Q
 
 from ..constants import JobPriority
 from ..constants_sequence import FINAL_SEQUENCE_STATUSES, SequenceStatus
-from ..models import JobStatus
+from ..models import JobStatus, TiledJobStatus
 
 # Which jobs of an animation or tiled job its ``pause/``, ``unpause/`` and ``requeue/`` change.
 PAUSABLE = Q(status=JobStatus.QUEUED, is_paused=False)
 RESUMABLE = Q(status=JobStatus.QUEUED, is_paused=True)
 REQUEUEABLE = Q(status__in=(JobStatus.ERROR, JobStatus.CANCELED))
+
+
+OPEN_STATUSES = (JobStatus.QUEUED, JobStatus.RENDERING)
+
+
+def render_cancel_refusal(status, open_pieces):
+    """Why an animation or tiled job with ``open_pieces`` waiting, paused or running jobs cannot be canceled, or ``None``."""
+    if status not in (JobStatus.DONE, TiledJobStatus.ASSEMBLING) and open_pieces:
+        return None
+    if status == JobStatus.CANCELED:
+        return "This render is already canceled."
+    if status in (JobStatus.DONE, JobStatus.ERROR):
+        return "This render has already finished."
+    return "Nothing of this render waits or renders any more; its last pictures are being put together."
 
 
 def job_pause_refusal(status, is_paused):

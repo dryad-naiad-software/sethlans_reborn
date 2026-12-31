@@ -105,6 +105,13 @@ def _animation_videos(pks):
     return videos
 
 
+def _animation_video(row, videos):
+    """``videos[id]``; the video of a canceled animation is not made unless the animation is taken up again."""
+    state, error = videos.get(row['pk'], (RenderVideos.NONE, ''))
+    never = row['status'] == JobStatus.CANCELED and state == RenderVideos.BUILDING
+    return (RenderVideos.NONE, '') if never else (state, error)
+
+
 def _version_video(row):
     if row['video_settings'] is None or (row['video_status'] is None and row['status'] in FINAL_SEQUENCE_STATUSES):
         return RenderVideos.NONE, ''
@@ -152,7 +159,10 @@ def _more_of(kind, rows, with_machines):
             'machines': [row['machine']] if row['machine'] else [],
         } for row in rows}
     starts, machines = _starts(kind, pks), _machines(kind, pks) if with_machines else {}
-    videos = _animation_videos(pks) if kind == RenderKind.ANIMATION else {}
+    videos = {}
+    if kind == RenderKind.ANIMATION:
+        found = _animation_videos(pks)
+        videos = {row['pk']: _animation_video(row, found) for row in rows}
     if kind == RenderKind.SEQUENCE:
         videos = {row['pk']: _version_video(row) for row in rows}
     return {row['pk']: {

@@ -13,6 +13,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from ..client_token_scope import ClientTokenScopeMixin
+from ..job_transitions import canceled_fields
 from ..models import Asset, Job, JobStatus, Project
 from ..parent_dispatch import dispatch_parents
 from ..parent_status import take_write_lock
@@ -170,13 +171,7 @@ class ProjectViewSet(
             count = Job.objects.filter(
                 asset_id__in=Asset.objects.filter(project=project).values('pk'),
                 status__in=[JobStatus.QUEUED, JobStatus.RENDERING],
-            ).update(
-                status=JobStatus.CANCELED,
-                completed_at=canceled_at,
-                assigned_worker=None,
-                is_paused=False,
-                unreal_memory_report=None,
-            )
+            ).update(**canceled_fields(canceled_at))
             if count > 0 and locked is not None:
                 # The UPDATE fires no signal: fail the discoveries of the
                 # shots jobs canceled here (FR-SD-9, FR-SS-8), before any

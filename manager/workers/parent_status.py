@@ -39,6 +39,7 @@ from .models import (
     Animation, AnimationFrame, AnimationFrameStatus,
     JobStatus, TiledJob, TiledJobStatus,
 )
+from .parent_canceled import stays_canceled
 from .parent_status_rules import (
     COMPLETE, FAILED, ChildSummary, failure_reason, is_assembly_failure,
     next_parent_state, nothing_left_to_render,
@@ -155,7 +156,7 @@ def refresh_tiled_job(tiled_job_id):
         parent = lock_parent(TiledJob, tiled_job_id)
         if parent is None or parent.status in (
             TiledJobStatus.ASSEMBLING, TiledJobStatus.DONE,
-        ):
+        ) or stays_canceled(parent):
             return False
         tiles = parent.jobs.all()
         summary = summarize_jobs(tiles)
@@ -184,7 +185,7 @@ def refresh_untiled_animation(animation_id):
     """
     with transaction.atomic():
         parent = lock_parent(Animation, animation_id)
-        if parent is None:
+        if parent is None or stays_canceled(parent):
             return False
         jobs = parent.jobs.all()
         summary = summarize_jobs(jobs)
@@ -275,7 +276,7 @@ def refresh_tiled_animation(animation_id):
     """
     with transaction.atomic():
         parent = lock_parent(Animation, animation_id)
-        if parent is None:
+        if parent is None or stays_canceled(parent):
             return False
         expected = frame_count(parent.start_frame, parent.end_frame, parent.frame_step)
         summary = _summarize_frames(parent)
