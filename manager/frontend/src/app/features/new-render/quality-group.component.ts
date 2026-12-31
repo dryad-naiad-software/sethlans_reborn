@@ -18,7 +18,7 @@ import {
   chooseSamples, chooseSize, finalSizeText, ownSamples, samplesChoice, sceneSize, sizeChoice, sizeText,
 } from './size-choice.util';
 
-/** The Cycles feature set choices (SC-FM-2); `SCENE` sends no `cycles.feature_set` key. */
+/** The Cycles feature set choices; `SCENE` sends no `cycles.feature_set` key. */
 const FEATURE_SETS: { value: CyclesFeatureSet; label: string }[] = [
   { value: 'SCENE', label: "Scene's own" },
   { value: 'SUPPORTED', label: 'Supported' },

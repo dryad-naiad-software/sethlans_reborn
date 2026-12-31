@@ -82,7 +82,7 @@ export class NewRenderPageComponent {
       this.starter.refusal.set(null);
     }
     this.loaded = key;
-    const draft = projectId ? readDraft(projectId) : {};
+    const draft = projectId ? readDraft(projectId, this.auth.user?.username) : {};
     // Only for the same start: another "render again" opens in the usual way.
     if (draft.mode && (draft.from ?? '') === from) this.mode.set(draft.mode);
     this.store.load(projectId, !this.routeId, from);
@@ -94,6 +94,9 @@ export class NewRenderPageComponent {
     if (project?.renderer === 'UNREAL') {
       // People without the right to send Unreal work are not offered it.
       if (!this.auth.canSendUnreal) void this.router.navigate(['/projects', project.id], { replaceUrl: true });
+    } else if (!this.routeId && project && !this.store.newProject) {
+      // Back after the start: the project is not being made any more.
+      void this.router.navigate(['/projects', project.id], { replaceUrl: true });
     } else if (this.routeId && this.step() === null) {
       this.go('what', true);
     }
@@ -171,7 +174,11 @@ export class NewRenderPageComponent {
       if (!yes) return;
       const id = this.store.project()!.id;
       this.store.remove().subscribe({
-        next: () => { dropDraft(id); void this.router.navigate(['/projects']); },
+        next: removed => {
+          if (!removed) return;
+          dropDraft(id);
+          void this.router.navigate(['/projects']);
+        },
         error: () => this.store.error.set('The project could not be removed.'),
       });
     });
@@ -198,8 +205,10 @@ export class NewRenderPageComponent {
   keep(): void {
     const model = this.store.model(), project = this.store.project(), asset = this.store.asset();
     if (!model || !project || !asset || this.started) return;
+    const user = this.auth.user?.username;
+    if (!user) return;
     writeDraft(project.id, {
-      mode: this.mode(), assetId: asset.id, from: this.store.from, renderType: model.renderType,
+      user, mode: this.mode(), assetId: asset.id, from: this.store.from, renderType: model.renderType,
       values: model.form.getRawValue(), sizeOther: model.sizeOther, samplesOther: model.samplesOther,
     });
   }

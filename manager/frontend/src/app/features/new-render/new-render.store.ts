@@ -6,6 +6,7 @@ import { Injectable, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
 import { Observable, Subject, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { Asset, AssetService } from '../../core/services/asset.service';
+import { AuthService } from '../../core/services/auth.service';
 import { Project, ProjectService } from '../../core/services/project.service';
 import { SupportedVersion, SupportedVersionService } from '../../core/services/supported-version.service';
 import { JobPrefillData } from '../projects/job-create-form.types';
@@ -28,6 +29,7 @@ export class NewRenderStore {
   private readonly versionService = inject(SupportedVersionService);
   private readonly earlier = inject(EarlierRender);
   private readonly renders = inject(ProjectRendersService);
+  private readonly auth = inject(AuthService);
   /** The project's renders: a new one does not start with a name that is taken. */
   private taken: ProjectRender[] = [];
 
@@ -85,7 +87,7 @@ export class NewRenderStore {
           project: this.projects.get(projectId), assets: this.assets.list({ project: projectId }),
           prefill: this.earlier.prefill(from),
           renders: this.renders.list(projectId, MAX_RENDERS).pipe(
-            map(answer => answer.results), catchError(() => of([] as ProjectRender[]))),
+            map(answer => answer.results), catchError(() => of(null))),
         });
       }),
     ).subscribe({
@@ -96,10 +98,12 @@ export class NewRenderStore {
           return;
         }
         this.prefill = found.prefill;
-        this.taken = found.renders;
+        this.taken = found.renders ?? [];
+        // A project with renders is not being made any more; neither is one whose renders are unknown.
+        this.newProject = newProject && found.renders?.length === 0;
         this.setProject(found.project);
         this.assetList.set(found.assets);
-        this.setAsset(found.assets[0] ?? null);
+        this.setAsset(found.assets[0] ?? null, false);
         this.ready.next();
       },
       error: err => {
@@ -148,10 +152,19 @@ export class NewRenderStore {
     });
   }
 
-  remove(): Observable<void> {
+  /** Removes the project this page made, unless it has renders by now; `false` then. */
+  remove(): Observable<boolean> {
     const project = this.project()!;
-    return this.projects.delete(project.id).pipe(map(() => {
-      this.project.set(null);
+    return this.renders.list(project.id, 1).pipe(switchMap(answer => {
+      if (answer.results.length) {
+        this.newProject = false;
+        this.error.set('The project has renders by now, so it was not removed.');
+        return of(false);
+      }
+      return this.projects.delete(project.id).pipe(map(() => {
+        this.project.set(null);
+        return true;
+      }));
     }));
   }
 
@@ -162,7 +175,7 @@ export class NewRenderStore {
   }
 
   /** The render's form opens once the scene's read has ended, with the scene's values when it went well. */
-  setAsset(asset: Asset | null): void {
+  setAsset(asset: Asset | null, justRead = true): void {
     this.asset.set(asset);
     if (!asset || asset.scene_status === 'choose' || this.project()?.renderer === 'UNREAL') return;
     const scene = asset.scene_status === 'ready' ? asset.scene_info : null;
@@ -176,11 +189,11 @@ export class NewRenderStore {
       name: old?.form.controls.name.value ?? this.startName(project.name),
     });
     if (!old) {
-      applyDraft(model, readDraft(project.id), asset.id, this.from);
+      applyDraft(model, readDraft(project.id, this.auth.user?.username), asset.id, this.from);
       dropDraft(project.id); // one reload, one restore
     }
     this.model.set(model);
-    const match = this.newProject ? matchingVersion(scene, project, this.versions()) : null;
+    const match = justRead && this.newProject ? matchingVersion(scene, project, this.versions()) : null;
     if (match !== null && !this.sceneForm.controls.version.dirty) {
       this.sceneForm.controls.version.setValue(match);
       this.saveProject();

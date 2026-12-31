@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import { DRAFT_PREFIX } from '../../core/services/render-drafts.util';
+
 /** What was entered for a sequence render, kept for this tab so a reload loses nothing. */
 export interface SequenceKept {
   /** Who entered it; another user does not get it. */
@@ -12,7 +14,7 @@ export interface SequenceKept {
   shots: string[];
 }
 
-const key = (project: string) => `sethlans.new-sequence.${project}`;
+const key = (project: string) => `${DRAFT_PREFIX}sequence.${project}`;
 
 /** What was kept for this start, once; `null` when there is nothing. */
 export function takeKept(project: string, from: string, user: string | undefined): SequenceKept | null {

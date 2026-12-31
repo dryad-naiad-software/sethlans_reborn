@@ -1,6 +1,6 @@
 <!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
-<section class="form-card scene-group" aria-label="Scene">
+<section #card class="form-card scene-group" aria-label="Scene" tabindex="-1">
   @if (store.error(); as error) {
     <p class="bad-text" role="alert">{{ error }}</p>
   }
@@ -22,7 +22,7 @@
     } @else {
       <app-scene-read-panel [asset]="asset" [busy]="store.busy()"
         [blenderSeries]="store.project()?.blender_version_details?.series ?? null"
-        (chooseBlend)="store.chooseBlend($event)" (readAgain)="store.readAgain()" />
+        (chooseBlend)="card.focus(); store.chooseBlend($event)" (readAgain)="card.focus(); store.readAgain()" />
     }
     @if (store.busy()) {
       <p role="status">Reading the scene…</p>
@@ -69,7 +69,7 @@
     <mat-progress-bar [mode]="uploads.progress()! < 100 ? 'determinate' : 'indeterminate'" [value]="uploads.progress()!"
       aria-label="The upload of the scene" />
   } @else if (!store.asset()) {
-    <button mat-flat-button type="button" class="send-scene" (click)="uploadAsked.emit()"
+    <button mat-flat-button type="button" class="send-scene" (click)="card.focus(); uploadAsked.emit()"
       [disabled]="!uploads.file() || (!store.project() && store.sceneForm.invalid)">Upload scene</button>
   }
 

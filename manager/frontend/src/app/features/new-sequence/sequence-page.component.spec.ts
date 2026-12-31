@@ -5,8 +5,11 @@
 import { TestBed } from '@angular/core/testing';
 import { Subject, of, throwError } from 'rxjs';
 import { PERSON_USER } from '../../core/services/auth.fixtures';
+import { AuthService } from '../../core/services/auth.service';
 import { SequenceDiscovery } from '../../core/services/sequence.types';
+import { FakeApi } from '../project-page/fake-api.fixtures';
 import { HOSTILE, discovery, text, version } from '../projects/sequence.fixtures';
+import { keep, takeKept } from './sequence-draft.util';
 import { PATHS, Page } from './sequence-page.harness.spec';
 
 describe('A new sequence render (#880)', () => {
@@ -167,14 +170,17 @@ describe('A new sequence render (#880)', () => {
     expect(page.find<HTMLInputElement>('input[name=map]').value).toBe('/Game/Maps/Night.Night');
   });
 
-  it('does not show the entries of one user to another', async () => {
-    await page.open();
-    await page.type('map', '/Game/Maps/Night.Night');
-    page.fixture.componentInstance.keep();
-    TestBed.resetTestingModule();
-    page.auth.user = PERSON_USER;
-    await page.open();
-    expect(page.find<HTMLInputElement>('input[name=map]').value).toBe(PATHS.map);
+  it('drops the kept entries at sign-out and for another user', () => {
+    const kept = { user: 'ana', from: '', values: {}, shots: [] };
+    keep('p', kept);
+    expect(takeKept('p', '', 'somebody else')).toBeNull();
+    expect(takeKept('p', '', 'ana')).toBeNull();
+
+    keep('p', kept);
+    const api = new FakeApi({ 'auth/logout/': {} });
+    TestBed.configureTestingModule({ providers: [api.provide()] });
+    TestBed.inject(AuthService).logout().subscribe();
+    expect(takeKept('p', '', 'ana')).toBeNull();
   });
 
   it('says so when the project has no Unreal project file', async () => {

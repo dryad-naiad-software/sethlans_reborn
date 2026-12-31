@@ -99,8 +99,9 @@ export class SequencePageComponent implements OnInit {
   @HostListener('window:pagehide')
   keep(): void {
     const model = this.model();
-    if (model && !this.started) {
-      keep(this.project().id, { user: this.auth.user?.username, from: this.from, values: model.form.getRawValue(), shots: model.shots });
+    const user = this.auth.user?.username;
+    if (model && user && !this.started) {
+      keep(this.project().id, { user, from: this.from, values: model.form.getRawValue(), shots: model.shots });
     }
   }
 
