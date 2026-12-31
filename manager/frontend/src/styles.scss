@@ -6,6 +6,7 @@
 @use 'styles/tokens';
 @use 'styles/theme';
 @use 'styles/base';
+@use 'styles/new-render';
 
 // The setup page (features/setup): shared by its section components.
 .setup-page {

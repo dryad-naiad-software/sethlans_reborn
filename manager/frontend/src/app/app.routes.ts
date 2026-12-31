@@ -5,6 +5,7 @@
 import { Routes } from '@angular/router';
 import { adminGuard } from './core/guards/admin.guard';
 import { authChildGuard, authGuard } from './core/guards/auth.guard';
+import { leaveUploadGuard } from './features/new-render/leave-upload.guard';
 
 export const routes: Routes = [
   {
@@ -32,6 +33,21 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/projects/project-list.component')
             .then(m => m.ProjectListComponent),
+      },
+      {
+        // A new project: the scene first, then its first render.
+        path: 'projects/new',
+        canDeactivate: [leaveUploadGuard],
+        loadComponent: () =>
+          import('./features/new-render/new-render-page.component')
+            .then(m => m.NewRenderPageComponent),
+      },
+      {
+        path: 'projects/:id/new-render',
+        canDeactivate: [leaveUploadGuard],
+        loadComponent: () =>
+          import('./features/new-render/new-render-page.component')
+            .then(m => m.NewRenderPageComponent),
       },
       {
         path: 'projects/:id',

@@ -22,11 +22,9 @@ import { OtherRendersComponent } from '../project-page/other-renders.component';
 import { ProjectAboutComponent, sceneNeedsAnswer } from '../project-page/project-about.component';
 import { ProjectMenuComponent } from '../project-page/project-menu.component';
 import { ProjectPageStore, renderKey } from '../project-page/project-page.store';
-import { prefillOf } from '../project-page/render-again.util';
 import { ShotRequest, TopRenderComponent } from '../project-page/top-render.component';
 import { BlenderRecord } from '../project-page/top-render.data';
-import { JobCreateFormComponent } from './job-create-form.component';
-import { JobCreateDialogData } from './job-create-form.types';
+import { earlierKey } from '../new-render/earlier-render.service';
 import { SequenceSubmitDialogComponent, SequenceSubmitDialogData } from './sequence-submit-dialog.component';
 
 /** The page of a project: the render that matters now, large, and its other renders below. */
@@ -143,25 +141,21 @@ export class ProjectDetailComponent {
   protected leave(): void { void this.router.navigate(['/projects']); }
 
   protected newRender(): void {
-    if (this.unreal()) this.openSequence(); else this.openForm();
+    if (this.unreal()) this.openSequence(); else this.openPage();
   }
 
-  protected renderAgain(record: BlenderRecord): void { this.openForm(record); }
+  protected renderAgain(record: BlenderRecord): void { this.openPage(record); }
 
   protected newShotVersion({ version, shot }: ShotRequest): void {
     const { asset, map: level, sequence, preset } = version;
     this.openSequence({ asset, map: level, sequence, preset, shots: [shot] });
   }
 
-  private openForm(record?: BlenderRecord): void {
+  private openPage(record?: BlenderRecord): void {
     const project = this.store.project();
-    const asset = this.asset();
-    if (!project || !asset || this.unreal() || !this.canRender()) return;
-    const data: JobCreateDialogData = {
-      projectId: project.id, assetId: asset.id, sceneInfo: asset.scene_status === 'ready' ? asset.scene_info : null,
-      blenderSeries: project.blender_version_details?.series ?? null, ...(record ? { prefill: prefillOf(record) } : {}),
-    };
-    this.showResult(this.dialog.open(JobCreateFormComponent, { width: '700px', data }).afterClosed());
+    if (!project || this.unreal() || !this.canRender()) return;
+    const queryParams = record ? { from: earlierKey(record) } : {};
+    void this.router.navigate(['/projects', project.id, 'new-render'], { queryParams });
   }
 
   private openSequence(prefill?: SequenceSubmitDialogData['prefill']): void {

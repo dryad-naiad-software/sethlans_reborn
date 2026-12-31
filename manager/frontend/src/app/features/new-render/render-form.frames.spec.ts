@@ -8,8 +8,8 @@ import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
-import { JobCreateFormComponent } from './job-create-form.component';
-import { JobCreateDialogData, RenderType } from './job-create-form.types';
+import { RenderFormHarness } from './render-form.harness.spec';
+import { JobCreateDialogData, RenderType } from '../projects/job-create-form.types';
 import { Job, JobService } from '../../core/services/job.service';
 import { TiledJob, TiledJobService } from '../../core/services/tiled-job.service';
 import { Animation, AnimationService } from '../../core/services/animation.service';
@@ -17,7 +17,7 @@ import { SceneInfo } from '../../core/services/scene-info.types';
 import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
 import { AuthService } from '../../core/services/auth.service';
 import { AuthStub } from '../../core/services/auth.fixtures';
-import { FRAME_TOO_HIGH_ERROR } from './scene-prefill.util';
+import { FRAME_TOO_HIGH_ERROR } from '../projects/scene-prefill.util';
 
 /**
  * Blender scenes SC-FM-5: only the frame fields the render type shows are
@@ -26,9 +26,9 @@ import { FRAME_TOO_HIGH_ERROR } from './scene-prefill.util';
  * validators follow the engine. The validator rules themselves are in
  * job-create-form.validators.spec.ts.
  */
-describe('JobCreateFormComponent frame fields and samples validators', () => {
-  let fixture: ComponentFixture<JobCreateFormComponent>;
-  let component: JobCreateFormComponent;
+describe('Render form frame fields and samples validators', () => {
+  let fixture: ComponentFixture<RenderFormHarness>;
+  let component: RenderFormHarness;
   let jobs: jasmine.SpyObj<JobService>;
   let tiled: jasmine.SpyObj<TiledJobService>;
   let animations: jasmine.SpyObj<AnimationService>;
@@ -42,7 +42,7 @@ describe('JobCreateFormComponent frame fields and samples validators', () => {
     animations.create.and.returnValue(of({ name: 'Shot 010' } as Animation));
     const data: JobCreateDialogData = { projectId: 'proj-uuid', assetId: 42, sceneInfo, blenderSeries: '4.5' };
     await TestBed.configureTestingModule({
-      imports: [JobCreateFormComponent, NoopAnimationsModule],
+      imports: [RenderFormHarness, NoopAnimationsModule],
       providers: [
         { provide: AuthService, useValue: new AuthStub() },
         provideHttpClient(), provideHttpClientTesting(),
@@ -53,7 +53,7 @@ describe('JobCreateFormComponent frame fields and samples validators', () => {
         { provide: MAT_DIALOG_DATA, useValue: data },
       ],
     }).compileComponents();
-    fixture = TestBed.createComponent(JobCreateFormComponent);
+    fixture = TestBed.createComponent(RenderFormHarness);
     component = fixture.componentInstance;
     component.form.controls.name.setValue('Shot 010');
     fixture.detectChanges();
@@ -120,7 +120,7 @@ describe('JobCreateFormComponent frame fields and samples validators', () => {
     expect(fixture.nativeElement.textContent).toContain(FRAME_TOO_HIGH_ERROR);
   });
 
-  const RANGE_ERROR = 'End frame must be >= start frame';
+  const RANGE_ERROR = 'The last frame must not be before the first';
 
   /** Types into the rendered field and leaves it, as a person does. */
   function type(field: 'startFrame' | 'endFrame', value: number): void {

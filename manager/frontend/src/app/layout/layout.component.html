@@ -40,7 +40,7 @@
            [routerLinkActiveOptions]="{ exact: true }">Home</a>
         <a class="entry" routerLink="/projects" routerLinkActive="on" ariaCurrentWhenActive="page">Projects</a>
         @if (phone()) {
-          <a class="entry new-project" routerLink="/projects" [queryParams]="{ new: 1 }">New project</a>
+          <a class="entry new-project" routerLink="/projects/new">New project</a>
         }
         <a class="entry" routerLink="/plugins" routerLinkActive="on" ariaCurrentWhenActive="page">Plugins</a>
       }

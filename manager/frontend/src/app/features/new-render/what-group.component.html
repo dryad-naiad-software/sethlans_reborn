@@ -1,0 +1,69 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<form [formGroup]="model().form" (submit)="$event.preventDefault()">
+  @if (showName() || model().form.controls.name.invalid) {
+    <mat-form-field class="field-wide">
+      <mat-label>Render name</mat-label>
+      <input matInput formControlName="name" />
+      <mat-hint>4 to 40 characters</mat-hint>
+      @if (model().form.controls.name.errors; as errors) {
+        <mat-error>{{ errors['server'] ?? '4 to 40 characters' }}</mat-error>
+      }
+    </mat-form-field>
+  }
+  <fieldset>
+    <legend class="cdk-visually-hidden">What to render</legend>
+    @for (kind of kinds; track kind.value) {
+      <label class="kind" [class.chosen]="model().renderType === kind.value">
+        <input type="radio" name="render-kind" [value]="kind.value" [checked]="model().renderType === kind.value"
+          (change)="model().setRenderType(kind.value)" />
+        <strong>{{ kind.title }}</strong><span>{{ kind.detail }}</span>
+      </label>
+    }
+  </fieldset>
+  <div class="field-row">
+    @if (model().renderType === 'single') {
+      <mat-form-field><mat-label>Frame</mat-label>
+        <input matInput type="number" formControlName="frame" />
+        @if (model().form.controls.frame.hasError('min')) { <mat-error>{{ negativeFrameError }}</mat-error> }
+        @if (model().form.controls.frame.hasError('max')) { <mat-error>{{ frameTooHighError }}</mat-error> }
+      </mat-form-field>
+    }
+    @if (model().renderType === 'tiled') {
+      <mat-form-field><mat-label>Split into</mat-label>
+        <mat-select formControlName="tilingConfig">
+          @for (t of tilingOptions; track t.value) { <mat-option [value]="t.value">{{ t.label }}</mat-option> }
+        </mat-select></mat-form-field>
+    }
+    @if (model().renderType === 'animation') {
+      <mat-form-field><mat-label>First frame</mat-label>
+        <input matInput type="number" formControlName="startFrame" />
+        @if (model().form.controls.startFrame.hasError('min')) { <mat-error>{{ negativeFrameError }}</mat-error> }
+        @if (model().form.controls.startFrame.hasError('max')) { <mat-error>{{ frameTooHighError }}</mat-error> }
+      </mat-form-field>
+      <mat-form-field><mat-label>Last frame</mat-label>
+        <input matInput type="number" formControlName="endFrame" [errorStateMatcher]="endFrameMatcher" />
+        @if (model().form.controls.endFrame.hasError('min')) {
+          <mat-error>{{ negativeFrameError }}</mat-error>
+        } @else if (model().form.controls.endFrame.hasError('max')) {
+          <mat-error>{{ frameTooHighError }}</mat-error>
+        } @else if (model().form.hasError('endFrameBeforeStart')) {
+          <mat-error>The last frame must not be before the first</mat-error>
+        }
+      </mat-form-field>
+      <mat-form-field><mat-label>Every</mat-label>
+        <input matInput type="number" formControlName="frameStep" />
+        <span matTextSuffix>{{ model().form.controls.frameStep.value === 1 ? 'frame' : 'frames' }}</span>
+        @if (model().form.controls.frameStep.invalid) { <mat-error>At least 1</mat-error> }
+      </mat-form-field>
+      @if (advanced()) {
+        <mat-form-field><mat-label>Split each frame</mat-label>
+          <mat-select formControlName="animTilingConfig" (selectionChange)="model().resetFormatIfNeeded()">
+            @for (t of animTilingOptions; track t.value) { <mat-option [value]="t.value">{{ t.label }}</mat-option> }
+          </mat-select></mat-form-field>
+      }
+    }
+  </div>
+</form>
+@if (model().scene) { <p class="hint from-scene">The numbers come from your scene. Change them only if you want something else.</p> }
+<app-render-warnings [model]="model()" />

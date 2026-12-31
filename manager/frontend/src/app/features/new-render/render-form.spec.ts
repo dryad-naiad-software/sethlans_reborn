@@ -12,7 +12,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { of, throwError } from 'rxjs';
-import { JobCreateFormComponent } from './job-create-form.component';
+import { RenderFormHarness } from './render-form.harness.spec';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
@@ -22,13 +22,13 @@ import { AuthStub } from '../../core/services/auth.fixtures';
 
 const FFMPEG_URL = '/api/ffmpeg-status/';
 
-describe('JobCreateFormComponent', () => {
-  let component: JobCreateFormComponent;
-  let fixture: ComponentFixture<JobCreateFormComponent>;
+describe('Render form', () => {
+  let component: RenderFormHarness;
+  let fixture: ComponentFixture<RenderFormHarness>;
   let mockJobService: jasmine.SpyObj<JobService>;
   let mockTiledJobService: jasmine.SpyObj<TiledJobService>;
   let mockAnimationService: jasmine.SpyObj<AnimationService>;
-  let mockDialogRef: jasmine.SpyObj<MatDialogRef<JobCreateFormComponent>>;
+  let mockDialogRef: jasmine.SpyObj<MatDialogRef<RenderFormHarness>>;
   let httpMock: HttpTestingController;
   let snackBar: MatSnackBar;
 
@@ -38,7 +38,7 @@ describe('JobCreateFormComponent', () => {
     mockAnimationService = jasmine.createSpyObj('AnimationService', ['create']);
     mockDialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
     await TestBed.configureTestingModule({
-      imports: [JobCreateFormComponent, NoopAnimationsModule],
+      imports: [RenderFormHarness, NoopAnimationsModule],
       providers: [
         { provide: AuthService, useValue: new AuthStub() },
         provideHttpClient(),
@@ -52,7 +52,7 @@ describe('JobCreateFormComponent', () => {
     }).compileComponents();
 
     httpMock = TestBed.inject(HttpTestingController);
-    fixture = TestBed.createComponent(JobCreateFormComponent);
+    fixture = TestBed.createComponent(RenderFormHarness);
     component = fixture.componentInstance;
     snackBar = fixture.debugElement.injector.get(MatSnackBar);
     spyOn(snackBar, 'open');

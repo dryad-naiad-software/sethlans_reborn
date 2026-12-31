@@ -9,18 +9,18 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { of } from 'rxjs';
-import { JobCreateFormComponent } from './job-create-form.component';
+import { RenderFormHarness } from './render-form.harness.spec';
 import { JobService } from '../../core/services/job.service';
 import { TiledJob, TiledJobService } from '../../core/services/tiled-job.service';
 import { Animation, AnimationService } from '../../core/services/animation.service';
-import { EEVEE_TILING_WARNING, COMPOSITOR_TILING_WARNING } from './tiling-warning.component';
+import { EEVEE_TILING_WARNING, COMPOSITOR_TILING_WARNING } from '../projects/tiling-warning.component';
 import { AuthService } from '../../core/services/auth.service';
 import { AuthStub } from '../../core/services/auth.fixtures';
 
 /** VO-TILE-5 in the create form: the warning follows the grid and never blocks submit. */
-describe('JobCreateFormComponent — tiling warning', () => {
-  let fixture: ComponentFixture<JobCreateFormComponent>;
-  let component: JobCreateFormComponent;
+describe('Render form — tiling warning', () => {
+  let fixture: ComponentFixture<RenderFormHarness>;
+  let component: RenderFormHarness;
   let tiled: jasmine.SpyObj<TiledJobService>;
   let animation: jasmine.SpyObj<AnimationService>;
 
@@ -28,7 +28,7 @@ describe('JobCreateFormComponent — tiling warning', () => {
     tiled = jasmine.createSpyObj('TiledJobService', ['create']);
     animation = jasmine.createSpyObj('AnimationService', ['create']);
     await TestBed.configureTestingModule({
-      imports: [JobCreateFormComponent, NoopAnimationsModule],
+      imports: [RenderFormHarness, NoopAnimationsModule],
       providers: [
         { provide: AuthService, useValue: new AuthStub() },
         provideHttpClient(), provideHttpClientTesting(),
@@ -39,7 +39,7 @@ describe('JobCreateFormComponent — tiling warning', () => {
         { provide: MAT_DIALOG_DATA, useValue: { projectId: 'proj-uuid', assetId: 42 } },
       ],
     }).compileComponents();
-    fixture = TestBed.createComponent(JobCreateFormComponent);
+    fixture = TestBed.createComponent(RenderFormHarness);
     component = fixture.componentInstance;
     spyOn(fixture.debugElement.injector.get(MatSnackBar), 'open');
     fixture.detectChanges();
@@ -51,7 +51,7 @@ describe('JobCreateFormComponent — tiling warning', () => {
   }
 
   function submitButton(): HTMLButtonElement {
-    return fixture.nativeElement.querySelector('mat-dialog-actions button[color="primary"]');
+    return fixture.nativeElement.querySelector('button.start-render');
   }
 
   it('shows no warning for a single render', () => {

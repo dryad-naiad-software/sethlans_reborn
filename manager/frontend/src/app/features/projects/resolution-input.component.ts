@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, Input, OnInit, OnDestroy } from '@angular/core';
+import { Component, Input, OnInit, OnDestroy, output } from '@angular/core';
 import { ReactiveFormsModule, FormGroup, FormControl } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -89,6 +89,10 @@ export class ResolutionInputComponent implements OnInit, OnDestroy {
   @Input() parentForm!: FormGroup;
   /** Start in custom mode even when X/Y match a preset (the scene's own size, SC-FM-2). */
   @Input() startCustom = false;
+  /** The fields were shown before: the form's preset or custom choice stays as it is. */
+  @Input() keepMode = false;
+  /** The fields are taken away; showing them again should pass `keepMode`. */
+  readonly left = output<void>();
   /** Show the final size `floor(x × % / 100)` × `floor(y × % / 100)` (tiled renders, SC-FM-2). */
   @Input() showFinalSize = false;
 
@@ -131,6 +135,11 @@ export class ResolutionInputComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    if (!this.keepMode) this.chooseMode();
+    this.watch();
+  }
+
+  private chooseMode(): void {
     const x = this.resolutionXCtrl.value;
     const y = this.resolutionYCtrl.value;
     const match = (!this.startCustom && typeof x === 'number' && typeof y === 'number')
@@ -143,7 +152,9 @@ export class ResolutionInputComponent implements OnInit, OnDestroy {
     } else {
       this.modeCtrl.setValue('custom', { emitEvent: false });
     }
+  }
 
+  private watch(): void {
     this.updatePresetSelectDisabledState();
     this.updateResolutionXYDisabledState();
 
@@ -162,6 +173,7 @@ export class ResolutionInputComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.left.emit();
     this.subs.forEach(s => s.unsubscribe());
   }
 

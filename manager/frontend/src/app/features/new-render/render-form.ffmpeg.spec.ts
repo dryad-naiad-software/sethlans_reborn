@@ -11,7 +11,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { By } from '@angular/platform-browser';
-import { JobCreateFormComponent } from './job-create-form.component';
+import { RenderFormHarness } from './render-form.harness.spec';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
@@ -25,7 +25,7 @@ import { AuthStub } from '../../core/services/auth.fixtures';
 const FFMPEG_URL = '/api/ffmpeg-status/';
 
 /**
- * FFmpeg-status integration tests for JobCreateFormComponent.
+ * FFmpeg-status integration tests for RenderFormHarness.
  *
  * Split from `job-create-form.component.spec.ts` so the base spec stays
  * under the 250-line cap (CLAUDE.md). Karma autoloads sibling specs that
@@ -43,9 +43,9 @@ const FFMPEG_URL = '/api/ffmpeg-status/';
  *    and the prepare hint is visible (FR §106).
  *  - Ready: the checkbox is enabled and the hint is hidden (FR §108).
  */
-describe('JobCreateFormComponent — FFmpeg video-assembly integration', () => {
-  let component: JobCreateFormComponent;
-  let fixture: ComponentFixture<JobCreateFormComponent>;
+describe('Render form — FFmpeg video-assembly integration', () => {
+  let component: RenderFormHarness;
+  let fixture: ComponentFixture<RenderFormHarness>;
   let httpMock: HttpTestingController;
   let svc: FFmpegStatusService;
 
@@ -56,7 +56,7 @@ describe('JobCreateFormComponent — FFmpeg video-assembly integration', () => {
     const mockDialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
 
     await TestBed.configureTestingModule({
-      imports: [JobCreateFormComponent, NoopAnimationsModule],
+      imports: [RenderFormHarness, NoopAnimationsModule],
       providers: [
         { provide: AuthService, useValue: new AuthStub() },
         provideHttpClient(),
@@ -82,7 +82,7 @@ describe('JobCreateFormComponent — FFmpeg video-assembly integration', () => {
     internal.readyState.set(false);
     internal.detailsState.set(undefined);
 
-    fixture = TestBed.createComponent(JobCreateFormComponent);
+    fixture = TestBed.createComponent(RenderFormHarness);
     component = fixture.componentInstance;
     fixture.detectChanges();
   });

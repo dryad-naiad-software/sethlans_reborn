@@ -1,0 +1,30 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<app-step-list [steps]="steps" [current]="current" [reached]="seen" (chosen)="stepChange.emit($event)" />
+<h2 #heading tabindex="-1" class="cdk-visually-hidden step-heading">{{ titles[current] }}</h2>
+@if (refusal(); as refusal) { <p class="bad-text refusal" role="alert">{{ refusal.message }}</p> }
+
+@if (current === 'scene') {
+  <ng-content />
+} @else {
+  <section class="form-card" [attr.aria-label]="titles[current]">
+    @switch (current) {
+      @case ('what') { <app-what-group [model]="model()!" [showName]="showName()" /> }
+      @case ('quality') { <app-quality-group [model]="model()!" /> }
+      @case ('video') { <app-files-group [model]="model()!" /> }
+      @case ('check') {
+        <app-check-step [model]="model()!" [sceneText]="sceneText()" [blenderSeries]="blenderSeries()" (change)="change($event)" />
+      }
+    }
+  </section>
+}
+
+<div class="form-foot">
+  @if (current !== 'scene') { <button mat-stroked-button type="button" class="back-step first" (click)="back()">Back</button> }
+  @if (current === 'check') {
+    <button mat-flat-button type="button" class="start-render" [disabled]="model()!.form.invalid || submitting()"
+      (click)="start.emit()">{{ startText }}</button>
+  } @else if (model()) {
+    <button mat-flat-button type="button" class="next-step" (click)="next()">{{ nextText }}</button>
+  }
+</div>

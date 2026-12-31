@@ -8,7 +8,6 @@ import { PERSON_USER } from '../../core/services/auth.fixtures';
 import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
 import { projectRow } from '../../shared/project-card/project-card.fixtures';
 import { job, render } from '../project-page/project-page.fixtures';
-import { JobCreateFormComponent } from './job-create-form.component';
 import { ProjectPage, UNREAL } from './project-detail.harness.spec';
 import { SequenceSubmitDialogComponent } from './sequence-submit-dialog.component';
 import { shot, version } from './sequence.fixtures';
@@ -20,40 +19,16 @@ const TICKED = { ...PERSON_USER, may_send_unreal: true };
 
 describe('A new render from the project page (#869)', () => {
   const opened = (page: ProjectPage) => page.dialog.calls.mostRecent().args;
+  const PAGE = ['/projects', 'p1', 'new-render'];
 
-  it('without renders one sentence and a button say how to start', () => {
+  it('#871: without renders one sentence and a button lead to the page of a new render', () => {
     const page = new ProjectPage([], [scene()]);
     expect(page.text('.nothing')).toContain('Nothing was rendered yet.');
     page.click('.first-render');
-    expect(opened(page)[0]).toBe(JobCreateFormComponent);
+    expect(page.navigate).toHaveBeenCalledOnceWith(PAGE, { queryParams: {} });
   });
 
-  it('the form starts from the settings of the scene, once it was read', () => {
-    const page = new ProjectPage([render()], [scene()]);
-    page.click('.new-render');
-    expect(opened(page)[1]!.data).toEqual({ projectId: 'p1', assetId: 1, sceneInfo: s45SceneInfo(), blenderSeries: '4.5' });
-    const failed = scene({ scene_status: 'failed', scene_info: s45SceneInfo() });
-    page.api.answers['assets/'] = [failed];
-    (page.fixture.componentInstance as unknown as { readAssets(): void }).readAssets();
-    page.settle();
-    page.click('.new-render');
-    expect(opened(page)[1]!.data.sceneInfo).toBeNull();
-  });
-
-  it('a sent render: the page starts over with what is current; a closed form changes nothing', () => {
-    const page = new ProjectPage([render()], [scene()]);
-    page.click('.new-render');
-    page.api.since();
-    page.closed.next(undefined);
-    page.settle();
-    expect(page.api.since()).toEqual([]);
-    page.renders([render({ id: '2', name: 'New one' }), render({ state: 'done' })]);
-    page.closed.next('New one');
-    page.settle();
-    expect(page.text('app-top-render h2')).toBe('New one');
-  });
-
-  it('a render can be sent again with changes: the form is filled with its settings', () => {
+  it('a render can be sent again with changes: its page is told which render to start from (#871)', () => {
     const single = render({ kind: 'single', id: '7', unit: 'image', state: 'done', done: 1, total: 1 });
     const page = new ProjectPage([], [scene()]);
     page.api.answers['jobs/7/'] = job({ id: 7 });
@@ -61,7 +36,8 @@ describe('A new render from the project page (#869)', () => {
     page.refresh();
     expect(page.menu('app-top-render .more-button')[0]).toBe('Render again with changes');
     page.click('.extra');
-    expect(opened(page)[1]!.data.prefill).toEqual(jasmine.objectContaining({ renderType: 'single', frame: 3, samples: 64 }));
+    expect(page.navigate).toHaveBeenCalledOnceWith(PAGE, { queryParams: { from: 'single-7' } });
+    expect(page.dialog).not.toHaveBeenCalled();
   });
 
   it('a render of an Unreal project does not offer that: the form is for Blender', () => {

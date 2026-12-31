@@ -8,7 +8,7 @@ import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
-import { JobCreateFormComponent } from './job-create-form.component';
+import { RenderFormHarness } from './render-form.harness.spec';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { Animation, AnimationService } from '../../core/services/animation.service';
@@ -20,15 +20,15 @@ import { Animation, AnimationService } from '../../core/services/animation.servi
  * max validator would read [60000, 1001] as 60000 and block the submit).
  */
 describe('Video frame rate select (VO-RATE-5)', () => {
-  let fixture: ComponentFixture<JobCreateFormComponent>;
-  let component: JobCreateFormComponent;
+  let fixture: ComponentFixture<RenderFormHarness>;
+  let component: RenderFormHarness;
   let animationService: jasmine.SpyObj<AnimationService>;
 
   beforeEach(async () => {
     animationService = jasmine.createSpyObj('AnimationService', ['create']);
     animationService.create.and.returnValue(of({ name: 'Walk' } as Animation));
     await TestBed.configureTestingModule({
-      imports: [JobCreateFormComponent, NoopAnimationsModule],
+      imports: [RenderFormHarness, NoopAnimationsModule],
       providers: [
         provideHttpClient(), provideHttpClientTesting(),
         { provide: JobService, useValue: jasmine.createSpyObj('JobService', ['create']) },
@@ -38,7 +38,7 @@ describe('Video frame rate select (VO-RATE-5)', () => {
         { provide: MAT_DIALOG_DATA, useValue: { projectId: 'p', assetId: 1 } },
       ],
     }).compileComponents();
-    fixture = TestBed.createComponent(JobCreateFormComponent);
+    fixture = TestBed.createComponent(RenderFormHarness);
     component = fixture.componentInstance;
     component.renderType = 'animation';
     component.form.patchValue({ name: 'Walk', generateVideo: true });

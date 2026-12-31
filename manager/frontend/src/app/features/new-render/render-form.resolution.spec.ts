@@ -9,20 +9,20 @@ import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
-import { JobCreateFormComponent } from './job-create-form.component';
+import { RenderFormHarness } from './render-form.harness.spec';
 import { JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
 import { AuthService } from '../../core/services/auth.service';
 import { AuthStub } from '../../core/services/auth.fixtures';
 
-describe('JobCreateFormComponent — resolution preset coverage', () => {
+describe('Render form — resolution preset coverage', () => {
   describe('resolution preset submission', () => {
-    let component: JobCreateFormComponent;
+    let component: RenderFormHarness;
     let mockJobService: jasmine.SpyObj<JobService>;
     let mockTiledJobService: jasmine.SpyObj<TiledJobService>;
     let mockAnimationService: jasmine.SpyObj<AnimationService>;
-    let mockDialogRef: jasmine.SpyObj<MatDialogRef<JobCreateFormComponent>>;
+    let mockDialogRef: jasmine.SpyObj<MatDialogRef<RenderFormHarness>>;
 
     beforeEach(async () => {
       mockJobService = jasmine.createSpyObj('JobService', ['create']);
@@ -30,7 +30,7 @@ describe('JobCreateFormComponent — resolution preset coverage', () => {
       mockAnimationService = jasmine.createSpyObj('AnimationService', ['create']);
       mockDialogRef = jasmine.createSpyObj('MatDialogRef', ['close']);
       await TestBed.configureTestingModule({
-        imports: [JobCreateFormComponent, NoopAnimationsModule],
+        imports: [RenderFormHarness, NoopAnimationsModule],
         providers: [
         { provide: AuthService, useValue: new AuthStub() },
           provideHttpClient(),
@@ -43,7 +43,7 @@ describe('JobCreateFormComponent — resolution preset coverage', () => {
         ],
       }).compileComponents();
 
-      const fixture = TestBed.createComponent(JobCreateFormComponent);
+      const fixture = TestBed.createComponent(RenderFormHarness);
       component = fixture.componentInstance;
       const snackBar = fixture.debugElement.injector.get(MatSnackBar);
       spyOn(snackBar, 'open');
@@ -85,16 +85,16 @@ describe('JobCreateFormComponent — resolution preset coverage', () => {
   describe('dialog re-open with different prefill (S8)', () => {
     async function createFixtureWithPrefill(
       resolutionX: number, resolutionY: number,
-    ): Promise<JobCreateFormComponent> {
+    ): Promise<RenderFormHarness> {
       const localJobService = jasmine.createSpyObj<JobService>('JobService', ['create']);
       const localTiledJobService = jasmine.createSpyObj<TiledJobService>('TiledJobService', ['create']);
       const localAnimationService = jasmine.createSpyObj<AnimationService>('AnimationService', ['create']);
-      const localDialogRef = jasmine.createSpyObj<MatDialogRef<JobCreateFormComponent>>(
+      const localDialogRef = jasmine.createSpyObj<MatDialogRef<RenderFormHarness>>(
         'MatDialogRef', ['close'],
       );
       TestBed.resetTestingModule();
       await TestBed.configureTestingModule({
-        imports: [JobCreateFormComponent, NoopAnimationsModule],
+        imports: [RenderFormHarness, NoopAnimationsModule],
         providers: [
         { provide: AuthService, useValue: new AuthStub() },
           provideHttpClient(),
@@ -113,7 +113,7 @@ describe('JobCreateFormComponent — resolution preset coverage', () => {
           },
         ],
       }).compileComponents();
-      const localFixture = TestBed.createComponent(JobCreateFormComponent);
+      const localFixture = TestBed.createComponent(RenderFormHarness);
       const localSnackBar = localFixture.debugElement.injector.get(MatSnackBar);
       spyOn(localSnackBar, 'open');
       localFixture.detectChanges();

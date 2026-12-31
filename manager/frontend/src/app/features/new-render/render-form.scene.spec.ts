@@ -8,9 +8,9 @@ import { MatDialogRef, MAT_DIALOG_DATA } from '@angular/material/dialog';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
-import { JobCreateFormComponent } from './job-create-form.component';
-import { JobCreateDialogData } from './job-create-form.types';
-import { NEGATIVE_FRAME_ERROR, NO_SCENE_NOTICE, SCENE_DEFAULT_HINT } from './scene-prefill.util';
+import { RenderFormHarness } from './render-form.harness.spec';
+import { JobCreateDialogData } from '../projects/job-create-form.types';
+import { NEGATIVE_FRAME_ERROR, NO_SCENE_NOTICE, SCENE_DEFAULT_HINT } from '../projects/scene-prefill.util';
 import { Job, JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
@@ -23,16 +23,16 @@ import { AuthStub } from '../../core/services/auth.fixtures';
  * Blender scenes SC-FM-2..5: how the create form shows the scene's values.
  * The prefill and diff rules themselves are unit-tested in scene-prefill.util.spec.ts.
  */
-describe('JobCreateFormComponent with scene values', () => {
-  let fixture: ComponentFixture<JobCreateFormComponent>;
-  let component: JobCreateFormComponent;
+describe('Render form with scene values', () => {
+  let fixture: ComponentFixture<RenderFormHarness>;
+  let component: RenderFormHarness;
   let jobService: jasmine.SpyObj<JobService>;
 
   async function setup(sceneInfo: SceneInfo | null, blenderSeries = '4.5'): Promise<void> {
     jobService = jasmine.createSpyObj<JobService>('JobService', ['create']);
     const data: JobCreateDialogData = { projectId: 'proj-uuid', assetId: 42, sceneInfo, blenderSeries };
     await TestBed.configureTestingModule({
-      imports: [JobCreateFormComponent, NoopAnimationsModule],
+      imports: [RenderFormHarness, NoopAnimationsModule],
       providers: [
         { provide: AuthService, useValue: new AuthStub() },
         provideHttpClient(), provideHttpClientTesting(),
@@ -43,7 +43,7 @@ describe('JobCreateFormComponent with scene values', () => {
         { provide: MAT_DIALOG_DATA, useValue: data },
       ],
     }).compileComponents();
-    fixture = TestBed.createComponent(JobCreateFormComponent);
+    fixture = TestBed.createComponent(RenderFormHarness);
     component = fixture.componentInstance;
     fixture.detectChanges();
     TestBed.inject(HttpTestingController).match('/api/ffmpeg-status/')

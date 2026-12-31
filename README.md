@@ -249,7 +249,7 @@ A Blender scene is uploaded when you create a project: a `.blend` file, or a `.z
   - names Windows cannot store, or that look like a Windows short name (`~` and a digit, as in `tex~1.png`);
   - more than 200,000 entries, 64 GiB unpacked or 100 `.blend` files.
 - **Reading the scene.** The manager reads the scene at upload: engine, samples, resolution, frame range and frame rate. The job forms open with these values. Samples, resolution and similar settings are sent only when you change them; the rest come from the scene itself. A failed read never fails the upload: the forms then use fixed defaults and send every value, and the project's owner or an admin can read the scene again. For a user who is not an admin, a scene that could not be read cannot be rendered (see [Scene checks](#scene-checks)).
-- **Several `.blend` files.** A zip with more than one `.blend` asks you to choose the scene to render, in the upload dialog or later on the project page. Jobs are refused until one is chosen.
+- **Several `.blend` files.** A zip with more than one `.blend` asks you to choose the scene to render, on the upload page or later on the project page. Jobs are refused until one is chosen.
 - **On the worker.** A worker downloads each scene once, checks its SHA-256 and keeps it in a scene cache. Each render works on its own copy; the cached files stay read-only. By default the scene cache and the Unreal project cache share one disk. When space runs short, the cache that needs room first removes its own unused entries, oldest first. If that is not enough, and removing unused entries of the other cache would cover the rest, those go too. Nothing in use is removed. Scenes unused for a number of days are also removed (see the `SETHLANS_SCENES_*` settings under [Running the worker directly](#running-the-worker-directly)).
 
 ### Job assignment
@@ -310,11 +310,21 @@ Admins manage workers on the **Machines** page.
 
 - **Home** says in one sentence what renders and what waits. Below it are the projects that render now with their progress and the estimated time left, the last four that finished, and what needs a look: failed renders and, for admins, unread alerts. Admins also see their machines with the project each one works on.
 - **Projects** shows each project as a card with its newest picture, what it renders, its state and its progress. You can search by name and filter by state; the project with the newest activity comes first. The "..." of a card pauses, resumes or deletes the project. An admin sees whose project it is.
-- **The page of a project** shows one render large: the one that runs now, or the newest. Beside the newest picture are its progress, the estimated time left and the usual next steps, for example Pause, or the frames finished so far; "..." holds everything else, such as the priority, delete, or a new render with the same settings to change. A strip shows some of the finished pictures; a click or the arrow keys choose one, and a click on the large picture opens it in full size.
+- **The page of a project** shows one render large: the one that runs now, or the newest. Beside the newest picture are its progress, the estimated time left and the usual next steps, for example Pause, or the frames finished so far; "..." holds everything else, such as the priority, delete, or a new render with the same settings to change (the Unreal ones open in a dialog, the Blender ones on the page below). A strip shows some of the finished pictures; a click or the arrow keys choose one, and a click on the large picture opens it in full size.
 - Below it, "Show every frame" (or tile) lists each part with its state, its render time, why it failed and "Try again" (failure texts name a tile by its row and column, counted from 0: "Tile 1, 2"); "Videos" and "Settings" are there too. A sequence has "Shots, video and sound" instead, with the downloads of each shot and "New version" for one shot.
 - **Other renders** of the project follow. A click brings one to the top, and its address can be kept or sent. The "..." beside the project's name pauses the project, cancels all its open renders, shows the scene's details or deletes it. When the scene needs an answer, for example which `.blend` of a zip to render, the page asks for it by itself.
 - **Larger pictures.** The API also gives a finished picture as a JPEG of at most 1,280 pixels (`large` in the pictures of a render), made when it is asked for; EXR and HDR results have none. The manager keeps up to 1 GB of them in `large-pictures` in its data folder, which you may delete at any time.
 - On a phone, Home leaves the machines to their own page, and **New project** is in the menu.
+
+### New project and new render
+
+**New project** and **New render** are pages of their own, with two ways through the same form.
+
+- **Guided** goes step by step: Scene, What to render, Quality, Video (for an animation) and Check and start. Steps you have passed can be chosen again, and the browser's Back goes one step back. The last step lists the settings, each with "Change", and names what was set in advanced mode.
+- **Advanced mode** shows everything on one page: the scene, the name and what to render are open, the other groups show their values in one line until you choose "Change". It also holds the settings the steps leave out, such as the engine, the device, the priority, the output format and splitting each frame of an animation.
+- The button at the top switches between them and keeps what you entered. **Always start here** stores the way that is shown; the Account page holds the same choice, "Start new projects in".
+- Choose or drop the scene file first. A new project is named after it and is saved with the upload; if you leave after that, it stays, and the page offers to remove it. Leaving during the upload asks first. When the farm has the Blender the scene was made with, the project uses it; otherwise the page says which one renders it. A reload keeps what you entered.
+- Unreal projects are not made here; they are sent with the Unreal plugin.
 
 ### Users and roles
 
