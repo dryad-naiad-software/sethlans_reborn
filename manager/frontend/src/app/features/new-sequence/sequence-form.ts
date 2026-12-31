@@ -23,6 +23,8 @@ export class SequenceForm {
   readonly refuse: Record<'map' | 'sequence' | 'preset', (message: string) => void>;
   discovery: SequenceDiscovery | null = null;
   shots: string[] = [];
+  /** The ticks of a finished reading that is being made again. */
+  private earlier: { key: string; shots: string[] } | null = null;
 
   constructor(start: SequenceStart) {
     this.form = new FormGroup({
@@ -30,7 +32,8 @@ export class SequenceForm {
       map: new FormControl(start.map ?? '', { nonNullable: true, validators: Validators.required }),
       sequence: new FormControl(start.sequence ?? '', { nonNullable: true, validators: Validators.required }),
       preset: new FormControl(start.preset ?? '', { nonNullable: true, validators: Validators.required }),
-      selection: new FormControl<SequenceFormValues['selection']>('all', { nonNullable: true }),
+      // '': nothing is chosen for the user, who has to say which frames.
+      selection: new FormControl<SequenceFormValues['selection'] | ''>('all', { nonNullable: true }),
       frameStart: new FormControl<number | null>(null, Validators.min(0)),
       frameEnd: new FormControl<number | null>(null, Validators.min(0)),
       resolutionX: new FormControl<number | null>(null, SIZE),
@@ -56,7 +59,7 @@ export class SequenceForm {
     });
   }
 
-  values(): SequenceFormValues { return this.form.getRawValue(); }
+  values(): SequenceFormValues { return this.form.getRawValue() as SequenceFormValues; }
 
   key(): DiscoveryKey | null {
     const v = this.values();
@@ -64,7 +67,20 @@ export class SequenceForm {
     return { asset: v.asset, map: v.map.trim(), sequence: v.sequence.trim(), preset: v.preset.trim() };
   }
 
+  /** The ticks of the last finished reading of these values; `null` when a newer one has finished, or none. */
+  get ticksBefore(): string[] | null {
+    const key = this.key();
+    return key && this.earlier?.key === JSON.stringify(key) ? this.earlier.shots : null;
+  }
+
   setDiscovery(discovery: SequenceDiscovery | null): void {
+    const old = this.discovery;
+    if (discovery?.status === 'DONE') this.earlier = null;
+    else if (old?.status === 'DONE') {
+      // Told before the ticks are cleared: keep them for the next reading of the same values.
+      const { asset, map, sequence, preset } = old;
+      this.earlier = { key: JSON.stringify({ asset, map, sequence, preset }), shots: this.shots };
+    }
     this.discovery = discovery;
     if (this.facts()?.can_exr === false && this.form.controls.frameFormat.value === 'EXR') {
       this.form.controls.frameFormat.setValue('PNG');
@@ -94,6 +110,7 @@ export class SequenceForm {
     const v = this.values();
     if (this.form.invalid || this.key() === null || this.problems().length > 0) return false;
     if ((v.resolutionX === null) !== (v.resolutionY === null)) return false;
+    if ((v.selection as string) === '') return false;
     if (v.selection === 'shots') return this.shots.length > 0;
     if (v.selection === 'range') return v.frameStart !== null && v.frameEnd !== null && v.frameStart <= v.frameEnd;
     return true;

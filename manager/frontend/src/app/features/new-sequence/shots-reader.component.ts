@@ -21,7 +21,7 @@ import { DiscoveryKey, SequenceDiscovery } from '../../core/services/sequence.ty
   standalone: true,
   imports: [MatButtonModule, MatCheckboxModule, MatProgressBarModule],
   template: `
-    <button mat-stroked-button type="button" class="read-shots" (click)="read()"
+    <button mat-stroked-button type="button" class="read-shots" disabledInteractive (click)="read()"
       [disabled]="!key() || reading">Read shots</button>
     <p class="hint">A machine reads the shots from your project; then you can choose single shots.</p>
     <div role="status">
@@ -101,7 +101,7 @@ export class ShotsReaderComponent implements OnInit, OnChanges, OnDestroy {
 
   read(): void {
     const key = this.key();
-    if (!key) return;
+    if (!key || this.reading) return;
     this.reset();
     this.reading = true;
     const failed = (error: unknown): void => { this.problem = sequenceErrorText(error, 'The shots could not be read'); };

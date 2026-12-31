@@ -78,6 +78,7 @@ export function needsText(model: SequenceForm): string {
     if (!control.value.trim()) needed.push(name);
     else if (control.invalid) needed.push(`another value for ${name}`);
   }
+  if ((v.selection as string) === '') needed.push('which frames');
   if (v.selection === 'shots' && !model.shots.length) needed.push('at least one ticked shot');
   if (v.selection === 'range') {
     if (v.frameStart === null || v.frameEnd === null || c.frameStart.invalid || c.frameEnd.invalid) {

@@ -2,7 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, HostListener, OnInit, inject, input, signal } from '@angular/core';
+import {
+  Component, ElementRef, HostListener, Injector, OnInit, afterNextRender, inject, input, signal,
+} from '@angular/core';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -42,6 +44,8 @@ export class SequencePageComponent implements OnInit {
   private readonly router = inject(Router);
   private readonly snackBar = inject(MatSnackBar);
   private readonly auth = inject(AuthService);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   readonly project = input.required<Project>();
   readonly assets = input.required<Asset[]>();
@@ -71,7 +75,10 @@ export class SequencePageComponent implements OnInit {
     ) : of(null);
     earlier.subscribe(found => {
       if (found) this.open(found, shot ? [shot] : null);
-      else this.lastOfProject().subscribe(start => this.open(start, null));
+      else this.lastOfProject().subscribe(start => {
+        this.open(start, null);
+        if (version) this.unreadable();
+      });
     });
   }
 
@@ -89,6 +96,12 @@ export class SequencePageComponent implements OnInit {
       error: (error: unknown) => {
         this.submitting.set(false);
         this.refusal.set(placeSequenceRefusal(model, error));
+        // The start button is at the bottom and lost the focus: go to what says why.
+        afterNextRender(() => {
+          const page = this.element.nativeElement;
+          (page.querySelector<HTMLElement>('.mat-form-field-invalid input')
+            ?? page.querySelector<HTMLElement>('.refusal'))?.focus();
+        }, { injector: this.injector });
       },
     });
   }
@@ -101,8 +114,19 @@ export class SequencePageComponent implements OnInit {
     const model = this.model();
     const user = this.auth.user?.username;
     if (model && user && !this.started) {
-      keep(this.project().id, { user, from: this.from, values: model.form.getRawValue(), shots: model.shots });
+      // While shots are still being read, the ticks are not there yet: keep what they will be.
+      const shots = model.discovery?.status === 'DONE' ? model.shots : model.ticksBefore ?? this.preselect ?? [];
+      keep(this.project().id, { user, from: this.from, values: model.form.getRawValue(), shots });
     }
+  }
+
+  /** A "new version" of a version that cannot be read: no frames are chosen for the user. */
+  private unreadable(): void {
+    this.model()!.form.controls.selection.setValue('');
+    this.refusal.set({
+      group: 'what',
+      message: 'The earlier version could not be read, so its shot is not chosen. Check what to render.',
+    });
   }
 
   /** FR-SU-2: map, sequence and preset from the project's last render, else its last reading of shots. */
@@ -123,6 +147,7 @@ export class SequencePageComponent implements OnInit {
     const asset = this.assets().some(a => a.id === start.asset) ? start.asset : first;
     const model = new SequenceForm({ ...start, asset, sound: this.project().unreal_sound ?? false });
     if (values) model.form.patchValue(values);
+    model.form.valueChanges.subscribe(() => this.refusal.set(null));
     if (shots) {
       model.form.controls.selection.setValue('shots');
       this.preselect = shots;
