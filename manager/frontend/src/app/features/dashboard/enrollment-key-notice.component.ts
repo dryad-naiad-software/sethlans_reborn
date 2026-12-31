@@ -44,7 +44,7 @@ import { EnrollmentKeyNoticeService } from '../../core/services/enrollment-key-n
     .notice { margin-top: 16px; max-width: 600px; }
     .key {
       display: block; padding: 8px; font-family: monospace; font-size: 18px;
-      background: rgba(0, 0, 0, 0.05); word-break: break-all; user-select: all;
+      background: var(--track); word-break: break-all; user-select: all;
     }
   `],
 })

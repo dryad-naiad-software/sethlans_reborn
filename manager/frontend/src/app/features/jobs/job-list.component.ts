@@ -63,6 +63,7 @@ import { QueueSettingService, QueueStatus } from '../../core/services/queue-sett
     @if (loading) {
       <mat-spinner diameter="40" />
     } @else {
+      <div class="table-scroll">
       <table mat-table [dataSource]="jobs" class="full-width">
         <ng-container matColumnDef="id">
           <th mat-header-cell *matHeaderCellDef>ID</th>
@@ -89,6 +90,7 @@ import { QueueSettingService, QueueStatus } from '../../core/services/queue-sett
         <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
         <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
       </table>
+      </div>
     }
   `,
   styles: [`
@@ -99,11 +101,11 @@ import { QueueSettingService, QueueStatus } from '../../core/services/queue-sett
     .page-header h1 { margin: 0; }
     .queue-controls { display: flex; gap: 8px; }
     .queue-status {
-      font-size: 14px; font-weight: 500; margin-bottom: 16px;
+      font-size: 14px; font-weight: 600; margin-bottom: 16px;
       padding: 4px 12px; border-radius: 4px; display: inline-block;
     }
-    .queue-status.active { color: #2e7d32; background: #e8f5e9; }
-    .queue-status.paused { color: #e65100; background: #fff3e0; }
+    .queue-status.active { color: var(--go); border: 1px solid; }
+    .queue-status.paused { color: var(--hold); border: 1px solid; }
     .filters { margin-bottom: 16px; }
     .full-width { width: 100%; }
   `],

@@ -13,13 +13,11 @@
 
   h1 {
     margin: 0 0 8px;
-    font-size: 24px;
-    font-weight: 500;
   }
 
   .page-subtitle {
     margin: 0;
-    color: rgba(0, 0, 0, 0.6);
+    color: var(--dim);
     font-size: 14px;
   }
 }
@@ -29,7 +27,7 @@
   align-items: center;
   gap: 12px;
   padding: 24px;
-  color: rgba(0, 0, 0, 0.6);
+  color: var(--dim);
 }
 
 .error-card,
@@ -63,8 +61,8 @@
   margin: 0;
 
   dt {
-    font-weight: 500;
-    color: rgba(0, 0, 0, 0.6);
+    font-weight: 600;
+    color: var(--dim);
   }
 
   dd {
@@ -73,15 +71,15 @@
   }
 
   .path-value {
-    font-family: 'Roboto Mono', monospace;
+    font-family: monospace;
     font-size: 12px;
   }
 
   .error-text {
-    color: #d32f2f;
+    color: var(--bad);
   }
 
   .muted {
-    color: rgba(0, 0, 0, 0.4);
+    color: var(--dim);
   }
 }

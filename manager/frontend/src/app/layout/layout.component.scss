@@ -1,0 +1,113 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+:host { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+
+// The bar and the menu are dark in both modes: `color-scheme` makes every token inside them the
+// dark one. The backgrounds stand on elements outside of it, to keep their own light value.
+.side {
+  width: 216px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bar);
+}
+
+nav {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 24px 14px 14px;
+  color-scheme: dark;
+  color: var(--ink);
+
+  .logo { margin: 0 8px 26px; }
+  h2 { margin: 18px 12px 4px; font-size: 13px; color: var(--dim); overflow-wrap: anywhere; }
+}
+
+.own { margin-top: auto; }
+
+.logo {
+  align-self: flex-start;
+  border-radius: 4px;
+
+  img { display: block; }
+}
+
+.entry {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover { background: color-mix(in srgb, var(--line) 50%, transparent); }
+  &.on { background: var(--line); }
+}
+
+.frame { flex: 1; min-height: 0; }
+
+main {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 28px 34px;
+  outline: none;
+}
+
+.top-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 54px;
+  padding: 0 8px 0 16px;
+  background: var(--bar);
+
+  .logo { align-self: center; margin-right: auto; }
+
+  > * { color-scheme: dark; }
+}
+
+.menu-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+:host(.narrow) {
+  // Slides in from the right, under its button. Not Material's `position="end"`: a change of sides moves
+  // the menu in the page without its focus trap, and the end of its sliding is never noticed.
+  .side { left: auto; right: 0; width: min(300px, 84vw); }
+  .side:not(.mat-drawer-opened) { transform: translate3d(100%, 0, 0); }
+  nav { padding: 14px 16px; }
+  .entry { padding: 11px 12px; font-size: 17px; }
+  main { padding: 18px 16px; }
+}
+
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: 8px;
+  z-index: 10;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+
+  &:focus { top: 8px; }
+}

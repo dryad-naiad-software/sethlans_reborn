@@ -26,7 +26,7 @@ from .conftest import TEST_ENROLLMENT_KEY_CANONICAL, reply_token
 
 ENROLL_URL = '/api/enroll/'
 ALREADY = ("This worker is already enrolled. To enroll it again, use Force re-enroll or Remove on the "
-           "Workers page.")
+           "Machines page.")
 
 
 def enroll_body(key=TEST_ENROLLMENT_KEY_CANONICAL, hostname='integration-host', nonce=None, **proof_fields):

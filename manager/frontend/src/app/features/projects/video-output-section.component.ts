@@ -99,7 +99,7 @@ import { VIDEO_PRESETS, HDR_FORMATS, VIDEO_FRAMERATES, sameFramerate } from './r
   styles: [`
     .video-section { margin-top: 8px; }
     .video-section h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; }
-    .hdr-hint { color: rgba(0,0,0,0.6); font-size: 13px; margin: 0 0 8px; }
+    .hdr-hint { color: var(--dim); font-size: 13px; margin: 0 0 8px; }
     .video-controls { margin-top: 8px; }
     .form-row { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
     .form-row mat-form-field { flex: 1; min-width: 120px; }

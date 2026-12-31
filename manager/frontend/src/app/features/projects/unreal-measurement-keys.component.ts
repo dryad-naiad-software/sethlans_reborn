@@ -30,7 +30,7 @@ import { MachineRowsComponent } from '../../shared/machine-rows.component';
     }
   `,
   styles: [`.measurement-keys h3 { margin: 8px 0 4px; } .measurement-key { margin-bottom: 8px; }
-    .key-name { color: rgba(0,0,0,0.6); }`],
+    .key-name { color: var(--dim); }`],
 })
 export class UnrealMeasurementKeysComponent {
   @Input() keys: UnrealMeasurementKey[] | null | undefined = null;

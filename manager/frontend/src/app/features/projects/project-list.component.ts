@@ -4,7 +4,7 @@
 
 import { Component, inject, OnInit, OnDestroy } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatTableModule } from '@angular/material/table';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -13,6 +13,7 @@ import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { MatDialog, MatDialogModule } from '@angular/material/dialog';
 import { Subscription, filter, switchMap } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
+import { ViewportService } from '../../core/services/viewport.service';
 import { ProjectService, Project } from '../../core/services/project.service';
 import { serverErrorText } from '../../core/services/server-error-text.util';
 import { CreateProjectDialogComponent } from './create-project-dialog.component';
@@ -29,16 +30,20 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-
   template: `
     <div class="header">
       <h1>Projects</h1>
-      <button mat-raised-button color="primary" (click)="openCreateDialog()">
-        <mat-icon>add</mat-icon> New Project
-      </button>
+      <!-- Not on a phone: there it is an entry of the menu. -->
+      @if (!viewport.phone()) {
+        <button mat-raised-button color="primary" class="new-project" (click)="openCreateDialog()">
+          <mat-icon>add</mat-icon> New project
+        </button>
+      }
     </div>
 
     @if (loading) {
       <mat-spinner diameter="40" />
     } @else if (projects.length === 0) {
-      <p class="empty-state">No projects yet. Click 'New Project' to get started.</p>
+      <p class="empty-state">No projects yet. {{ viewport.phone() ? 'Choose New project in the menu' : "Click 'New project'" }} to get started.</p>
     } @else {
+      <div class="table-scroll">
       <table mat-table [dataSource]="projects" class="full-width">
         <ng-container matColumnDef="name">
           <th mat-header-cell *matHeaderCellDef>Name</th>
@@ -75,21 +80,26 @@ import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-
         <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
         <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
       </table>
+      </div>
     }
   `,
   styles: [`
-    .header { display: flex; justify-content: space-between; align-items: center; }
+    .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .header h1 { margin: 0; }
     .full-width { width: 100%; }
-    .empty-state { color: rgba(0,0,0,0.6); text-align: center; padding: 48px 0; }
+    .empty-state { color: var(--dim); text-align: center; padding: 48px 0; }
   `],
 })
 export class ProjectListComponent implements OnInit, OnDestroy {
   private readonly projectService = inject(ProjectService);
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  protected readonly viewport = inject(ViewportService);
   private readonly snackBar = inject(MatSnackBar);
   private readonly auth = inject(AuthService);
   private sub?: Subscription;
+  private newSub?: Subscription;
 
   projects: Project[] = [];
   loading = true;
@@ -108,14 +118,23 @@ export class ProjectListComponent implements OnInit, OnDestroy {
       next: (projects) => { this.projects = projects; this.loading = false; },
       error: failed,
     });
+    // `?new=1` comes from the menu; it goes at once, so a reload or Back does not ask again.
+    this.newSub = this.route.queryParamMap.pipe(filter(params => params.get('new') === '1')).subscribe(() => {
+      this.openCreateDialog();
+      this.router.navigate([], {
+        relativeTo: this.route, queryParams: { new: null }, queryParamsHandling: 'merge', replaceUrl: true,
+      });
+    });
   }
 
-  ngOnDestroy(): void { this.sub?.unsubscribe(); }
+  ngOnDestroy(): void { this.sub?.unsubscribe(); this.newSub?.unsubscribe(); }
 
   openCreateDialog(): void {
     const ref = this.dialog.open(CreateProjectDialogComponent, {
       disableClose: true,
       width: '500px',
+      // On a phone the entry that opened it has gone with the menu (#856).
+      restoreFocus: this.viewport.phone() ? '.menu-btn' : true,
     });
     ref.afterClosed().subscribe((project: Project | undefined) => {
       if (project) {

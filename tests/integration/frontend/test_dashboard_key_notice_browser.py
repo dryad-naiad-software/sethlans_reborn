@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The dashboard's one-time enrollment key notice in a real browser (setup-rebuild FR-WZ-9).
+The Home page's one-time enrollment key notice in a real browser (setup-rebuild FR-WZ-9).
 
 Chromium drives the built Angular app served by the real manager
 (``_manager_worker_list_browser``) over a WAL file database; the notice view
@@ -79,7 +79,7 @@ def test_admin_copies_and_dismisses_the_key_notice_for_good(manager, ui_page):
 
     with ui_page.expect_response(_notice_get):
         ui_page.reload()
-    expect(ui_page.get_by_role('heading', name='Dashboard')).to_be_visible()
+    expect(ui_page.get_by_role('heading', name='Home')).to_be_visible()
     expect(notice).to_have_count(0)
 
 
@@ -98,7 +98,7 @@ def test_non_admin_gets_no_notice_and_no_permission_snackbar(manager, ui_page):
     ui_page.locator('button[type=submit]').click()
     ui_page.wait_for_url(f'{manager}/')
 
-    expect(ui_page.get_by_role('heading', name='Dashboard')).to_be_visible()
+    expect(ui_page.get_by_role('heading', name='Home')).to_be_visible()
     expect(ui_page.locator('app-dashboard mat-spinner')).to_have_count(0)
     expect(ui_page.locator('app-enrollment-key-notice mat-card')).to_have_count(0)
     assert asked == []

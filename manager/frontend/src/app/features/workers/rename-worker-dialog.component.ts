@@ -36,7 +36,7 @@ import { actionErrorText } from './worker-cards.util';
   `,
   styles: [`
     .name-field { width: 100%; }
-    .rename-error { color: #c62828; margin: 0; }
+    .rename-error { color: var(--bad); margin: 0; }
   `],
 })
 export class RenameWorkerDialogComponent {

@@ -59,12 +59,12 @@ import { actionErrorText, alertLabel, cardName, validTime } from './worker-cards
     .alerts { list-style: none; margin: 0 0 8px; padding: 0; }
     .alert {
       display: flex; align-items: center; gap: 8px; padding: 4px 0;
-      color: #b71c1c;
+      color: var(--bad);
     }
     .alert-icon { flex: none; }
     .alert-text { flex: 1; }
-    .dismissal-sent { color: #666; font-style: italic; }
-    .action-error { color: #b71c1c; margin: 0 0 8px; }
+    .dismissal-sent { color: var(--dim); font-style: italic; }
+    .action-error { color: var(--bad); margin: 0 0 8px; }
   `],
 })
 export class WorkerCardAlertsComponent {

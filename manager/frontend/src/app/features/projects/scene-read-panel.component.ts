@@ -59,7 +59,7 @@ export function sceneCallErrorText(err: { error?: Record<string, unknown> } | nu
   `,
   styles: [`
     .candidates { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; overflow-wrap: anywhere; }
-    .scene-error { display: flex; gap: 6px; align-items: flex-start; color: #b00020; }
+    .scene-error { display: flex; gap: 6px; align-items: flex-start; color: var(--bad); }
   `],
 })
 export class SceneReadPanelComponent {

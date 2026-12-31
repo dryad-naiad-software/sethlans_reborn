@@ -61,9 +61,9 @@ export const WITHDRAWN_TEXT =
   `,
   styles: [`
     .choice-status { margin-top: 8px; } .choice-status p { margin: 4px 0; }
-    .pending { color: #0d47a1; } .outcome { color: #1b5e20; }
-    .offline, .withdrawn, .requested, .read-only { color: #555; }
-    .outcome.refused, .action-error { color: #b71c1c; }
+    .withdraw { margin-right: 8px; } .pending { color: var(--run); } .outcome { color: var(--go); }
+    .offline, .withdrawn, .requested, .read-only { color: var(--dim); }
+    .outcome.refused, .action-error { color: var(--bad); }
   `],
 })
 export class WorkerCardChoiceStatusComponent implements OnChanges {

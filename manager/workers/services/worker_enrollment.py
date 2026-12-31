@@ -47,7 +47,7 @@ from .worker_tokens import issue_fresh_token
 logger = logging.getLogger(__name__)
 
 ALREADY_ENROLLED_DETAIL = (
-    "This worker is already enrolled. To enroll it again, use Force re-enroll or Remove on the Workers page."
+    "This worker is already enrolled. To enroll it again, use Force re-enroll or Remove on the Machines page."
 )
 TOO_MANY_PENDING_DETAIL = "Too many workers are waiting for approval."
 TOO_MANY_NEW_DETAIL = "Too many new workers from this address. Try again later."

@@ -115,13 +115,13 @@ export interface JobResultDialogData {
     .dialog-header h2 { margin: 0; }
     .image-container { text-align: center; margin-bottom: 12px; }
     .image-container img { max-width: 100%; max-height: 60vh; border-radius: 4px; }
-    .no-image { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 200px; color: rgba(0,0,0,0.3); }
+    .no-image { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 200px; color: var(--dim); }
     .no-image mat-icon { font-size: 48px; width: 48px; height: 48px; }
     .loading-frames { display: flex; justify-content: center; padding: 24px; }
-    .frame-info { text-align: center; font-size: 14px; color: rgba(0,0,0,0.7); margin-bottom: 8px; }
+    .frame-info { text-align: center; font-size: 14px; color: var(--dim); margin-bottom: 8px; }
     .details { margin: 12px 0; }
     .details h3 { margin: 0 0 8px; font-size: 15px; }
-    .detail-grid { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 14px; color: rgba(0,0,0,0.7); }
+    .detail-grid { display: flex; flex-wrap: wrap; gap: 8px 24px; font-size: 14px; color: var(--dim); }
     @media (max-width: 600px) {
       .image-container img { max-height: 40vh; }
     }

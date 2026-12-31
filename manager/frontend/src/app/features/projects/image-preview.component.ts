@@ -57,11 +57,11 @@ const NATIVE_FORMATS = new Set(['PNG', 'JPEG', 'BMP']);
     .preview-canvas.hidden { display: none; }
     .no-image {
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      height: 200px; color: rgba(0,0,0,0.3);
+      height: 200px; color: var(--dim);
     }
     .no-image mat-icon { font-size: 48px; width: 48px; height: 48px; }
     .preview-fallback { text-align: center; }
-    .decode-error { font-size: 13px; color: rgba(0,0,0,0.6); margin-top: 8px; }
+    .decode-error { font-size: 13px; color: var(--dim); margin-top: 8px; }
   `],
 })
 export class ImagePreviewComponent {

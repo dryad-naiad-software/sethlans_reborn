@@ -5,8 +5,6 @@
 import { Component, OnDestroy, computed, effect, inject } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
-import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '../core/services/auth.service';
@@ -17,16 +15,16 @@ export function safeLink(link: string): string {
   return /^\/(?!\/)/.test(link) ? link : '/workers';
 }
 
-/** The bell in the top bar (WM-AL-5): unread count, the latest alerts, Mark all read, Clear all. */
+/** The admins' alerts, an entry of the menu or, on a narrow window, of the top bar (WM-AL-5): unread count, the latest alerts, Mark all read, Clear all. */
 @Component({
   selector: 'app-notification-bell',
   standalone: true,
-  imports: [DatePipe, RouterLink, MatButtonModule, MatIconModule, MatMenuModule],
+  imports: [DatePipe, RouterLink, MatMenuModule],
   template: `
     @if (isAdmin()) {
-      <button mat-icon-button type="button" class="bell-btn" [matMenuTriggerFor]="menu"
-              (menuOpened)="load()" [attr.aria-label]="'Notifications, ' + notifications.unread() + ' unread'">
-        <mat-icon>notifications</mat-icon>
+      <button type="button" class="bell-btn" [matMenuTriggerFor]="menu"
+              (menuOpened)="load()" [attr.aria-label]="'Alerts, ' + notifications.unread() + ' unread'">
+        Alerts
         @if (notifications.unread() > 0) {
           <span class="unread-count">{{ notifications.unread() }}</span>
         }
@@ -58,14 +56,19 @@ export function safeLink(link: string): string {
     }
   `,
   styles: [`
-    .bell-btn { position: relative; }
+    .bell-btn {
+      display: flex; align-items: center; gap: 6px; box-sizing: border-box; height: 44px; padding: 0 10px;
+      border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; cursor: pointer;
+    }
+    :host(.in-menu) .bell-btn { width: 100%; height: auto; padding: 9px 12px; }
+    :host(.in-menu) .bell-btn:hover { background: color-mix(in srgb, var(--line) 50%, transparent); }
     .unread-count {
-      position: absolute; top: 4px; right: 2px; min-width: 16px; padding: 0 4px; border-radius: 8px;
-      background: #c62828; color: #fff; font-size: 11px; line-height: 16px;
+      min-width: 8px; padding: 0 6px; border-radius: 9px; text-align: center;
+      background: var(--alert); color: var(--alert-ink); font-size: 12px; line-height: 18px;
     }
     .alert-line { display: block; }
-    .alert-time { display: block; color: #666; }
-    .unread .alert-line { font-weight: 500; }
+    .alert-time { display: block; color: var(--dim); }
+    .unread .alert-line { font-weight: 600; }
     .no-alerts { display: block; padding: 8px 16px; }
   `],
 })

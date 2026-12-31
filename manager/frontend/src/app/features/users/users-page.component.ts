@@ -34,6 +34,7 @@ import { UserRowActionsComponent } from './user-row-actions.component';
     @if (loading) {
       <mat-spinner diameter="32" class="loading" />
     }
+    <div class="table-scroll">
     <table mat-table [dataSource]="rows" class="users-table">
       <ng-container matColumnDef="username">
         <th mat-header-cell *matHeaderCellDef>Username</th>
@@ -73,11 +74,13 @@ import { UserRowActionsComponent } from './user-row-actions.component';
       <tr mat-header-row *matHeaderRowDef="columns"></tr>
       <tr mat-row *matRowDef="let row; columns: columns"></tr>
     </table>
+    </div>
   `,
   styles: [`
-    .page-header { display: flex; justify-content: space-between; align-items: center; }
+    .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .page-header h1 { margin: 0; }
     .users-table { width: 100%; }
-    .error { color: #f44336; }
+    .error { color: var(--bad); }
     .loading { margin: 16px 0; }
   `],
 })

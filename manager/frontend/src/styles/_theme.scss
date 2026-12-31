@@ -1,0 +1,135 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// Angular Material in the colours of _tokens.scss.
+//
+// `mat.theme` needs a palette, but every colour it makes is replaced right after, so Material
+// and our own styles follow the same tokens and the same `color-scheme`.
+
+@use '@angular/material' as mat;
+
+$text-font: "'Source Sans 3', 'Segoe UI', sans-serif";
+
+html {
+  @include mat.theme((
+    color: mat.$azure-palette,
+    typography: (
+      plain-family: #{$text-font},
+      brand-family: #{$text-font},
+      bold-weight: 600,
+      medium-weight: 600,
+      regular-weight: 400,
+    ),
+    density: 0,
+  ));
+  @include mat.theme-overrides((
+    background: var(--page),
+    on-background: var(--ink),
+    surface: var(--card),
+    surface-bright: var(--card),
+    surface-dim: var(--page),
+    surface-container-lowest: var(--card),
+    surface-container-low: var(--card),
+    surface-container: var(--card),
+    surface-container-high: var(--card),
+    surface-container-highest: var(--track),
+    surface-variant: var(--track),
+    surface-tint: var(--ink),
+    on-surface: var(--ink),
+    on-surface-variant: var(--dim),
+    outline: var(--edge),
+    outline-variant: var(--line),
+    inverse-surface: var(--ink),
+    inverse-on-surface: var(--card),
+    inverse-primary: var(--card),
+    primary: var(--ink),
+    on-primary: var(--card),
+    primary-container: var(--track),
+    on-primary-container: var(--ink),
+    primary-fixed: var(--track),
+    primary-fixed-dim: var(--track),
+    on-primary-fixed: var(--ink),
+    on-primary-fixed-variant: var(--ink),
+    secondary: var(--dim),
+    on-secondary: var(--card),
+    secondary-container: var(--track),
+    on-secondary-container: var(--ink),
+    secondary-fixed: var(--track),
+    secondary-fixed-dim: var(--track),
+    on-secondary-fixed: var(--ink),
+    on-secondary-fixed-variant: var(--ink),
+    tertiary: var(--run),
+    on-tertiary: var(--card),
+    tertiary-container: var(--track),
+    on-tertiary-container: var(--ink),
+    tertiary-fixed: var(--track),
+    tertiary-fixed-dim: var(--track),
+    on-tertiary-fixed: var(--ink),
+    on-tertiary-fixed-variant: var(--ink),
+    error: var(--bad),
+    on-error: var(--card),
+    error-container: var(--track),
+    on-error-container: var(--bad),
+    corner-extra-small: 6px,
+    corner-small: 6px,
+    corner-medium: 8px,
+    corner-large: 8px,
+    corner-extra-large: 10px,
+  ));
+
+  @include mat.button-overrides((
+    text-container-shape: 6px,
+    filled-container-shape: 6px,
+    outlined-container-shape: 6px,
+    protected-container-shape: 6px,
+    outlined-outline-color: currentColor,
+    outlined-label-text-color: var(--ink),
+    // An ordinary button is an outline; the main action of a page is filled (below).
+    protected-container-color: transparent,
+    protected-label-text-color: var(--ink),
+    protected-container-elevation-shadow: inset 0 0 0 1px currentColor,
+    protected-hover-container-elevation-shadow: inset 0 0 0 1px currentColor,
+    protected-focus-container-elevation-shadow: inset 0 0 0 1px currentColor,
+    protected-pressed-container-elevation-shadow: inset 0 0 0 1px currentColor,
+    protected-disabled-container-elevation-shadow: inset 0 0 0 1px var(--line),
+  ));
+  @include mat.table-overrides((row-item-outline-color: var(--line)));
+  @include mat.expansion-overrides((
+    container-shape: 8px,
+    container-elevation-shadow: 0 0 0 1px var(--line),
+  ));
+  @include mat.sidenav-overrides((container-shape: 0));
+  @include mat.progress-bar-overrides((active-indicator-color: var(--run)));
+  @include mat.progress-spinner-overrides((active-indicator-color: var(--run)));
+  @include mat.card-overrides((
+    elevated-container-elevation: 0 0 0 1px var(--line),
+    title-text-weight: 600,
+  ));
+}
+
+// `color="primary"` and `color="warn"` have no effect of their own in this Material version.
+.mat-mdc-raised-button.mat-primary {
+  @include mat.button-overrides((
+    protected-container-color: var(--ink),
+    protected-label-text-color: var(--card),
+    protected-state-layer-color: var(--card),
+    protected-container-elevation-shadow: none,
+    protected-hover-container-elevation-shadow: none,
+    protected-focus-container-elevation-shadow: none,
+    protected-pressed-container-elevation-shadow: none,
+  ));
+}
+
+.mat-warn {
+  @include mat.button-overrides((
+    text-label-text-color: var(--bad),
+    outlined-label-text-color: var(--bad),
+    protected-label-text-color: var(--bad),
+    filled-container-color: var(--bad),
+    filled-label-text-color: var(--card),
+  ));
+  @include mat.icon-button-overrides((icon-color: var(--bad)));
+
+  &.mat-icon { color: var(--bad); }
+}

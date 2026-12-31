@@ -24,7 +24,7 @@ def _manager_id(monkeypatch):
 
 
 def test_the_list_and_the_answer_show_the_code_of_the_current_token(admin_client, make_worker_client):
-    """WM-ID-5: the same code on the Workers page and in the worker's own answer."""
+    """WM-ID-5: the same code on the Machines page and in the worker's own answer."""
     worker, client, token = make_worker_client('code-host')
     expected = verify_code_for(token.key, runtime_state.manager_id)
 

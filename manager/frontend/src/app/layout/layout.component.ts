@@ -2,122 +2,67 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, computed, inject } from '@angular/core';
-import { AsyncPipe } from '@angular/common';
-import { RouterOutlet, RouterLink, RouterLinkActive, Router } from '@angular/router';
-import { MatToolbarModule } from '@angular/material/toolbar';
-import { MatSidenavModule } from '@angular/material/sidenav';
-import { MatListModule } from '@angular/material/list';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationSkipped, NavigationStart, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { MatIconModule } from '@angular/material/icon';
-import { MatButtonModule } from '@angular/material/button';
-import { NotificationBellComponent } from './notification-bell.component';
+import { MatSidenavModule } from '@angular/material/sidenav';
+import { filter } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
+import { ViewportService } from '../core/services/viewport.service';
+import { NotificationBellComponent } from './notification-bell.component';
+import { ThemeSwitchComponent } from './theme-switch.component';
 
+/**
+ * The frame around every page of a signed-in person: a dark menu beside the page, or, on a
+ * narrow window, a bar on top with a button that slides the menu over the page.
+ */
 @Component({
   selector: 'app-layout',
   standalone: true,
   imports: [
-    AsyncPipe,
-    RouterOutlet,
-    RouterLink,
-    RouterLinkActive,
-    MatToolbarModule,
-    MatSidenavModule,
-    MatListModule,
-    MatIconModule,
-    MatButtonModule,
-    NotificationBellComponent,
+    RouterOutlet, RouterLink, RouterLinkActive, MatIconModule, MatSidenavModule,
+    NotificationBellComponent, ThemeSwitchComponent,
   ],
-  template: `
-    <mat-toolbar color="primary">
-      <button mat-icon-button (click)="sidenav.toggle()">
-        <mat-icon>menu</mat-icon>
-      </button>
-      <span>Sethlans Manager</span>
-      <span class="toolbar-spacer"></span>
-      @if (authService.isAuthenticated$ | async) {
-        @if (!mustChange()) {
-          <app-notification-bell />
-        }
-        <a mat-button routerLink="/account" class="account-link">{{ authService.user?.username }}</a>
-        <button mat-icon-button (click)="onLogout()" aria-label="Logout">
-          <mat-icon>logout</mat-icon>
-        </button>
-      }
-    </mat-toolbar>
-
-    <mat-sidenav-container class="sidenav-container">
-      <mat-sidenav #sidenav mode="side" opened class="sidenav">
-        <mat-nav-list>
-          @if (!mustChange()) {
-            <a mat-list-item routerLink="/" routerLinkActive="active"
-               [routerLinkActiveOptions]="{exact: true}">
-              <mat-icon matListItemIcon>dashboard</mat-icon>
-              <span matListItemTitle>Dashboard</span>
-            </a>
-            <a mat-list-item routerLink="/projects" routerLinkActive="active">
-              <mat-icon matListItemIcon>folder</mat-icon>
-              <span matListItemTitle>Projects</span>
-            </a>
-            @if (isAdmin()) {
-              <a mat-list-item routerLink="/workers" routerLinkActive="active">
-                <mat-icon matListItemIcon>computer</mat-icon>
-                <span matListItemTitle>Workers</span>
-              </a>
-              <a mat-list-item routerLink="/users" routerLinkActive="active">
-                <mat-icon matListItemIcon>group</mat-icon>
-                <span matListItemTitle>Users</span>
-              </a>
-            }
-            <a mat-list-item routerLink="/plugins" routerLinkActive="active">
-              <mat-icon matListItemIcon>extension</mat-icon>
-              <span matListItemTitle>Plugins</span>
-            </a>
-            @if (isAdmin()) {
-              <a mat-list-item routerLink="/settings" routerLinkActive="active">
-                <mat-icon matListItemIcon>settings</mat-icon>
-                <span matListItemTitle>Settings</span>
-              </a>
-            }
-          }
-        </mat-nav-list>
-      </mat-sidenav>
-
-      <mat-sidenav-content class="content">
-        <router-outlet />
-      </mat-sidenav-content>
-    </mat-sidenav-container>
-  `,
-  styles: [`
-    .sidenav-container {
-      height: calc(100vh - 64px);
-    }
-    .sidenav {
-      width: 220px;
-    }
-    .content {
-      padding: 24px;
-    }
-    .active {
-      background-color: rgba(0, 0, 0, 0.04);
-    }
-    .toolbar-spacer {
-      flex: 1 1 auto;
-    }
-  `],
+  templateUrl: './layout.component.html',
+  styleUrl: './layout.component.scss',
+  host: { '[class.narrow]': '!wide()' },
 })
 export class LayoutComponent {
-  readonly authService = inject(AuthService);
+  private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly viewport = inject(ViewportService);
+  private readonly content = viewChild.required<ElementRef<HTMLElement>>('content');
 
-  /** Both follow the user live (a reload of `auth/user/` after a refusal). */
-  readonly isAdmin = computed(() => this.authService.user?.is_admin ?? false);
-  readonly mustChange = computed(() => this.authService.user?.must_change_password ?? false);
+  protected readonly wide = this.viewport.wide;
+  protected readonly phone = this.viewport.phone;
+  /** The menu slid over the page; without meaning on a wide window, where it always shows. */
+  protected readonly menuOpen = signal(false);
+  /** Out of reach for the keyboard and screen readers at once; Material hides it only after it has slid out. */
+  protected readonly menuGone = computed(() => !this.wide() && !this.menuOpen());
 
-  onLogout(): void {
-    this.authService.logout().subscribe({
-      next: () => this.router.navigate(['/login']),
-      error: () => this.router.navigate(['/login']),
-    });
+  /** All follow the user live (a reload of `auth/user/` after a refusal). */
+  protected readonly username = computed(() => this.authService.user?.username ?? '');
+  protected readonly isAdmin = computed(() => this.authService.user?.is_admin ?? false);
+  protected readonly mustChange = computed(() => this.authService.user?.must_change_password ?? false);
+
+  constructor() {
+    // At the start of a navigation, not its end: a page may open a dialog, which must keep the focus.
+    this.router.events.pipe(
+      filter(event => event instanceof NavigationStart || event instanceof NavigationSkipped),
+      takeUntilDestroyed(),
+    ).subscribe(() => this.menuOpen.set(false));
+    effect(() => { if (this.wide()) this.menuOpen.set(false); });
+  }
+
+  /** Not a plain `#content` link: `<base href>` would make it a navigation to Home. */
+  protected skipToContent(event: Event): void {
+    event.preventDefault();
+    this.content().nativeElement.focus();
+  }
+
+  protected signOut(): void {
+    const toLogin = (): void => { this.router.navigate(['/login']); };
+    this.authService.logout().subscribe({ next: toLogin, error: toLogin });
   }
 }

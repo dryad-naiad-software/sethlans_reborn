@@ -77,9 +77,9 @@ export interface SequenceShotRequest {
       </div>
     }
   `,
-  styles: [`.version { border-top: 1px solid rgba(0,0,0,0.12); padding: 8px 0; }
+  styles: [`.version { border-top: 1px solid var(--line); padding: 8px 0; }
     .line { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-    .version-error { color: #b00020; } .routing-note, .version-warning { color: rgba(0,0,0,0.6); }`],
+    .version-error { color: var(--bad); } .routing-note, .version-warning { color: var(--dim); }`],
 })
 export class SequenceVersionsComponent implements OnInit, OnDestroy {
   readonly sequences = inject(SequenceService);

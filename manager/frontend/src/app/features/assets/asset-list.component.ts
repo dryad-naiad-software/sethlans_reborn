@@ -30,6 +30,7 @@ import { AssetService, Asset } from '../../core/services/asset.service';
     @if (loading) {
       <mat-spinner diameter="40" />
     } @else {
+      <div class="table-scroll">
       <table mat-table [dataSource]="assets" class="full-width">
         <ng-container matColumnDef="name">
           <th mat-header-cell *matHeaderCellDef>Name</th>
@@ -46,10 +47,12 @@ import { AssetService, Asset } from '../../core/services/asset.service';
         <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
         <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
       </table>
+      </div>
     }
   `,
   styles: [`
-    .header { display: flex; justify-content: space-between; align-items: center; }
+    .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .header h1 { margin: 0; }
     .full-width { width: 100%; }
   `],
 })

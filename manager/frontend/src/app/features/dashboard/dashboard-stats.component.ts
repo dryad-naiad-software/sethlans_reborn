@@ -66,6 +66,8 @@ import { StatsService, DashboardStats } from '../../core/services/stats.service'
     }
   `,
   styles: [`
+    mat-card-header { padding-bottom: 16px; }
+    .mat-mdc-card-avatar { border-radius: 0; }
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));

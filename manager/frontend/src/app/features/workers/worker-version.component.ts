@@ -31,8 +31,8 @@ import { ManagerVersionService } from '../../core/services/manager-version.servi
     }
   `,
   styles: [`
-    :host { display: block; font-size: 12px; color: #555; }
-    .version-mark { color: #bf360c; margin-left: 6px; }
+    :host { display: block; font-size: 12px; color: var(--dim); }
+    .version-mark { color: var(--hold); margin-left: 6px; }
     .version-icon { font-size: 14px; width: 14px; height: 14px; vertical-align: text-bottom; }
   `],
 })

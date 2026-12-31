@@ -16,6 +16,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
+import { AppLogoComponent } from '../../shared/app-logo.component';
 import { AuthService } from '../../core/services/auth.service';
 import {
   RETURN_URL_PARAM,
@@ -26,6 +27,7 @@ import {
   selector: 'app-login',
   standalone: true,
   imports: [
+    AppLogoComponent,
     ReactiveFormsModule,
     RouterLink,
     MatCardModule,
@@ -37,8 +39,9 @@ import {
   template: `
     <div class="login-container">
       <mat-card class="login-card">
+        <app-logo />
         <mat-card-header>
-          <mat-card-title>Sethlans Manager Login</mat-card-title>
+          <mat-card-title>Sign in</mat-card-title>
         </mat-card-header>
         <mat-card-content>
           <form [formGroup]="form" (ngSubmit)="onLogin()">
@@ -85,12 +88,15 @@ import {
     }
     .login-card {
       width: 400px;
+      max-width: 100%;
+      box-sizing: border-box;
       padding: 24px;
     }
+    app-logo { margin: 0 16px 12px; }
     .full-width { width: 100%; }
     .signup-row { margin: 16px 0 0; text-align: center; }
     .error-message {
-      color: #f44336;
+      color: var(--bad);
       font-size: 14px;
       margin: 0 0 16px;
     }

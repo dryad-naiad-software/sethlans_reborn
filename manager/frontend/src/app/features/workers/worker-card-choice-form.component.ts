@@ -107,14 +107,14 @@ export const STALE_TEXT = 'The worker\'s choice changed since you opened this fo
     </section>
   `,
   styles: [`
-    .choice-form { border-top: 1px solid #e0e0e0; margin-top: 8px; padding-top: 8px; }
+    .choice-form { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 8px; }
     .method { width: 220px; }
     .choice-cards { list-style: none; margin: 8px 0; padding: 0; }
     .choice-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-    .card-address, .screen-mark { color: #555; }
-    .held-note { color: #b71c1c; }
-    .help, .missing-note, .needs-tick, .replaces-note { color: #555; margin: 4px 0; }
-    .stale, .action-error { color: #b71c1c; margin: 4px 0; }
+    .card-address, .screen-mark { color: var(--dim); }
+    .held-note { color: var(--bad); }
+    .help, .missing-note, .needs-tick, .replaces-note { color: var(--dim); margin: 4px 0; }
+    .stale, .action-error { color: var(--bad); margin: 4px 0; }
     .actions { display: flex; gap: 8px; margin-top: 8px; }
   `],
 })

@@ -84,11 +84,11 @@ export function sceneSummaryRows(info: SceneInfo): SceneSummaryRow[] {
   `,
   styles: [`
     .summary { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0; }
-    .summary dt { font-weight: 500; }
+    .summary dt { font-weight: 600; }
     .summary dd { margin: 0; overflow-wrap: anywhere; }
     .warnings { list-style: none; padding: 0; margin: 8px 0; font-size: 13px; }
     .warnings li, .scene-error { display: flex; gap: 6px; align-items: flex-start; }
-    .scene-error { color: #b00020; margin: 8px 0; }
+    .scene-error { color: var(--bad); margin: 8px 0; }
     .missing ul { margin: 0; padding-left: 16px; font-size: 13px; overflow-wrap: anywhere; }
   `],
 })

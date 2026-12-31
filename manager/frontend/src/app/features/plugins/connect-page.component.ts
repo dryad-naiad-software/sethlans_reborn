@@ -70,10 +70,10 @@ import {
   styles: [`
     .get-code { margin: 8px 0 16px; }
     .pairing { margin-bottom: 16px; }
-    .code { font-family: monospace; font-size: 40px; font-weight: 500; letter-spacing: 4px; margin: 8px 0; }
+    .code { font-family: monospace; font-size: 40px; font-weight: 600; letter-spacing: 4px; margin: 8px 0; }
     .fingerprint { font-family: monospace; font-size: 15px; line-height: 1.5; margin-bottom: 8px; }
-    .expired { color: #c62828; }
-    .connected { color: #2e7d32; font-weight: 500; }
+    .expired { color: var(--bad); }
+    .connected { color: var(--go); font-weight: 600; }
   `],
 })
 export class ConnectPageComponent implements OnDestroy {

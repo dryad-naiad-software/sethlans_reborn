@@ -1,0 +1,70 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+
+<a class="skip-link" href="#content" (click)="skipToContent($event)">Skip to content</a>
+
+<!-- Both places of the alerts stay in this template, neither inside another block or component:
+     the one that goes is then destroyed before the other starts asking for the count. -->
+@if (!wide()) {
+  <header class="top-bar">
+    @if (mustChange()) {
+      <span class="logo"><img src="logo-white.png" alt="Sethlans" width="100" height="20" /></span>
+    } @else {
+      <a routerLink="/" class="logo"><img src="logo-white.png" alt="Sethlans" width="100" height="20" /></a>
+    }
+    @if (!mustChange()) {
+      <app-notification-bell />
+    }
+    <button type="button" class="menu-btn" aria-label="Menu" aria-controls="main-menu"
+            [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">
+      <mat-icon>menu</mat-icon>
+    </button>
+  </header>
+}
+
+<mat-sidenav-container class="frame">
+  <mat-sidenav id="main-menu" class="side" [mode]="wide() ? 'side' : 'over'"
+               [disableClose]="wide()" [opened]="wide() || menuOpen()"
+               [attr.inert]="menuGone() ? '' : null"
+               (closedStart)="menuOpen.set(false)">
+    <nav aria-label="Main">
+      @if (wide()) {
+        @if (mustChange()) {
+          <span class="logo"><img src="logo-white.png" alt="Sethlans" width="120" height="24" /></span>
+        } @else {
+          <a routerLink="/" class="logo"><img src="logo-white.png" alt="Sethlans" width="120" height="24" /></a>
+        }
+      }
+      @if (!mustChange()) {
+        <a class="entry" routerLink="/" routerLinkActive="on" ariaCurrentWhenActive="page"
+           [routerLinkActiveOptions]="{ exact: true }">Home</a>
+        <a class="entry" routerLink="/projects" routerLinkActive="on" ariaCurrentWhenActive="page">Projects</a>
+        @if (phone()) {
+          <a class="entry new-project" routerLink="/projects" [queryParams]="{ new: 1 }">New project</a>
+        }
+        <a class="entry" routerLink="/plugins" routerLinkActive="on" ariaCurrentWhenActive="page">Plugins</a>
+      }
+      @if (wide() && !mustChange()) {
+        <app-notification-bell class="in-menu" />
+      }
+      @if (isAdmin() && !mustChange()) {
+        <h2>Admin</h2>
+        <a class="entry" routerLink="/workers" routerLinkActive="on" ariaCurrentWhenActive="page">Machines</a>
+        <a class="entry" routerLink="/users" routerLinkActive="on" ariaCurrentWhenActive="page">Users</a>
+        <a class="entry" routerLink="/settings" routerLinkActive="on" ariaCurrentWhenActive="page">Settings</a>
+      }
+      <div class="own">
+        <h2 class="username">{{ username() }}</h2>
+        <a class="entry account" routerLink="/account" routerLinkActive="on" ariaCurrentWhenActive="page">Account</a>
+        <app-theme-switch />
+        <button type="button" class="entry sign-out" (click)="signOut()">Sign out</button>
+      </div>
+    </nav>
+  </mat-sidenav>
+
+  <mat-sidenav-content>
+    <main #content id="content" tabindex="-1">
+      <router-outlet />
+    </main>
+  </mat-sidenav-content>
+</mat-sidenav-container>

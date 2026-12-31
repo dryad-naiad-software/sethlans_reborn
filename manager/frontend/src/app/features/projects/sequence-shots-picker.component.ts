@@ -50,7 +50,7 @@ import { DiscoveryKey, SequenceDiscovery } from '../../core/services/sequence.ty
   styles: [`
     .picker { display: flex; gap: 12px; align-items: center; }
     .shots { list-style: none; padding: 0; margin: 4px 0; max-height: 200px; overflow: auto; }
-    .discovery-error { color: #b00020; }
+    .discovery-error { color: var(--bad); }
   `],
 })
 export class SequenceShotsPickerComponent implements OnDestroy {

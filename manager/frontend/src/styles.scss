@@ -2,20 +2,19 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-html, body {
-  height: 100%;
-  margin: 0;
-  font-family: Roboto, "Helvetica Neue", sans-serif;
-}
+// The fonts are an entry of their own in angular.json (styles/fonts.scss): the unit tests need none.
+@use 'styles/tokens';
+@use 'styles/theme';
+@use 'styles/base';
 
 // The setup page (features/setup): shared by its section components.
 .setup-page {
   .full-width { width: 100%; }
-  .setup-error { color: #b00020; font-size: 14px; margin: 0 0 8px; }
-  .setup-warning { color: #8a5300; font-size: 14px; margin: 0 0 8px; }
-  .setup-note { color: rgba(0, 0, 0, 0.6); font-size: 14px; margin: 0 0 8px; }
+  .setup-error { color: var(--bad); font-size: 14px; margin: 0 0 8px; }
+  .setup-warning { color: var(--hold); font-size: 14px; margin: 0 0 8px; }
+  .setup-note { color: var(--dim); font-size: 14px; margin: 0 0 8px; }
   .setup-block { display: block; margin: 0 0 8px; }
   .setup-mono { font-family: monospace; word-break: break-all; }
   section { margin: 0 0 24px; }
-  h2 { font-size: 18px; font-weight: 500; margin: 0 0 12px; }
+  h2 { margin: 0 0 12px; }
 }

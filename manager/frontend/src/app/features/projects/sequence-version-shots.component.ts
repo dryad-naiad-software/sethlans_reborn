@@ -29,6 +29,7 @@ import { MachineRowsComponent } from '../../shared/machine-rows.component';
     @if (!detail) {
       <p>Loading shots...</p>
     } @else {
+      <div class="table-scroll">
       <table class="shots">
         <thead><tr><th>Shot</th><th>Frames</th><th>Status</th><th>Downloads</th><th></th></tr></thead>
         <tbody>
@@ -56,11 +57,12 @@ import { MachineRowsComponent } from '../../shared/machine-rows.component';
           }
         </tbody>
       </table>
+      </div>
       <app-machine-rows [machines]="detail.machines" />
     }
   `,
   styles: [`.shots { width: 100%; border-collapse: collapse; } .shots td, .shots th { text-align: left; padding: 2px 6px; }
-    .shot-error { color: #b00020; font-size: 12px; }`],
+    .shot-error { color: var(--bad); font-size: 12px; }`],
 })
 export class SequenceVersionShotsComponent implements OnInit, OnDestroy {
   protected readonly auth = inject(AuthService);

@@ -38,7 +38,7 @@ import { UserAdminService, UserRow } from '../../core/services/user-admin.servic
   `,
   styles: [`
     .full-width { width: 100%; }
-    .error { color: #f44336; font-size: 14px; }
+    .error { color: var(--bad); font-size: 14px; }
   `],
 })
 export class ResetPasswordDialogComponent {

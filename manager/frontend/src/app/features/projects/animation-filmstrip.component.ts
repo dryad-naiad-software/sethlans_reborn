@@ -49,17 +49,17 @@ const FRAMES_PER_PAGE = 5;
       cursor: pointer; text-align: center; border: 2px solid transparent;
       border-radius: 6px; padding: 2px; transition: border-color 0.2s;
     }
-    .frame-slot.selected { border-color: #1976d2; }
+    .frame-slot.selected { border-color: var(--run); }
     .frame-slot img {
       width: 80px; height: 80px; object-fit: cover; border-radius: 4px; display: block;
     }
     .placeholder {
       width: 80px; height: 80px; display: flex; align-items: center;
-      justify-content: center; background: #f5f5f5; border-radius: 4px;
+      justify-content: center; background: var(--track); border-radius: 4px;
     }
-    .placeholder mat-icon { color: rgba(0,0,0,0.3); }
-    .frame-label { font-size: 12px; color: rgba(0,0,0,0.6); margin-top: 2px; display: block; }
-    .page-info { text-align: center; font-size: 13px; color: rgba(0,0,0,0.6); margin-top: 4px; }
+    .placeholder mat-icon { color: var(--dim); }
+    .frame-label { font-size: 12px; color: var(--dim); margin-top: 2px; display: block; }
+    .page-info { text-align: center; font-size: 13px; color: var(--dim); margin-top: 4px; }
   `],
 })
 export class AnimationFilmstripComponent implements OnChanges {

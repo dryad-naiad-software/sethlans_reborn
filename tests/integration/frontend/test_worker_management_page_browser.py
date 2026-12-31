@@ -216,7 +216,7 @@ def test_pending_state_shows_the_verify_code(page, worker_ui):
 
     expect(page.locator('#w-mgr-state')).to_have_text('Waiting for approval on the manager')
     expect(page.locator('#w-verify')).to_contain_text('Verify code: ABCD2345')
-    expect(page.locator('#w-verify')).to_contain_text("manager's Workers page")
+    expect(page.locator('#w-verify')).to_contain_text("manager's Machines page")
 
 
 def test_no_state_line_when_text_is_null(page, worker_ui):

@@ -69,7 +69,7 @@ def _enroll_once(hostname, machine_hash, name_request):
     """One transaction: match or create, mark the row local, issue the fresh token; return ``(row, token)``."""
     with transaction.atomic():
         worker = _match_or_create(hostname, machine_hash, name_request)
-        # The row this process set up for its own co-located worker (the Workers page tells it apart).
+        # The row this process set up for its own co-located worker (the Machines page tells it apart).
         Worker.objects.filter(pk=worker.pk).update(hostname=hostname, set_up_with_manager=True)
         token = issue_fresh_token(ensure_worker_user(User, worker))
         return Worker.objects.get(pk=worker.pk), token

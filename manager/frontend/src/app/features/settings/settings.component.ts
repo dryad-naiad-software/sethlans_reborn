@@ -80,14 +80,13 @@ import { VersionTableComponent } from './version-table.component';
     </button>
   `,
   styles: [`
-    h2 { margin-top: 24px; }
     .loading { display: flex; justify-content: center; padding: 48px; }
     app-add-version-form { display: block; margin-bottom: 24px; }
     .shutdown-divider { margin-top: 32px; }
-    .shutdown-description { color: rgba(0, 0, 0, 0.6); margin-bottom: 16px; }
-    .queue-badge { font-size: 14px; font-weight: 500; padding: 4px 12px; border-radius: 4px; margin-right: 12px; }
-    .queue-badge.active { color: #2e7d32; background: #e8f5e9; }
-    .queue-badge.paused { color: #e65100; background: #fff3e0; }
+    .shutdown-description { color: var(--dim); margin-bottom: 16px; }
+    .queue-badge { font-size: 14px; font-weight: 600; padding: 4px 12px; border-radius: 4px; margin-right: 12px; }
+    .queue-badge.active { color: var(--go); border: 1px solid; }
+    .queue-badge.paused { color: var(--hold); border: 1px solid; }
   `],
 })
 export class SettingsComponent implements OnInit {

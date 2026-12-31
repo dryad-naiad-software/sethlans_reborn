@@ -43,6 +43,7 @@ export { JobTableRow } from './project-jobs-table.util';
     } @else if (rows.length === 0) {
       <p class="empty">No jobs yet. Click "Create Job" to get started.</p>
     } @else {
+      <div class="table-scroll">
       <table mat-table [dataSource]="rows" [trackBy]="trackRow" class="full-width">
         <ng-container matColumnDef="thumbnail">
           <th mat-header-cell *matHeaderCellDef></th>
@@ -111,6 +112,7 @@ export { JobTableRow } from './project-jobs-table.util';
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
         <tr mat-row *matRowDef="let row; columns: columns"></tr>
       </table>
+      </div>
       <div class="table-footer">
         <span>Showing {{ rows.length }} items</span>
         <span class="refresh-indicator"><mat-icon>sync</mat-icon> Auto-refreshing</span>
@@ -119,27 +121,25 @@ export { JobTableRow } from './project-jobs-table.util';
   `,
   styles: [`
     .full-width { width: 100%; } .attempt-note { font-size: 12px; }
-    .empty { color: rgba(0,0,0,0.6); text-align: center; padding: 24px; }
+    .empty { color: var(--dim); text-align: center; padding: 24px; }
     .type-icon, .status-icon { font-size: 18px; vertical-align: middle; margin-right: 4px; }
-    .status-DONE { color: #2e7d32; }
-    .status-ERROR { color: #c62828; }
-    .status-RENDERING { color: #1565c0; }
-    .status-QUEUED { color: #9e9e9e; }
-    .status-PAUSED { color: #e65100; }
+    .status-DONE { color: var(--go); }
+    .status-ERROR { color: var(--bad); }
+    .status-RENDERING { color: var(--run); }
+    .status-QUEUED, .progress-text, .progress-empty, .thumb-placeholder mat-icon { color: var(--dim); }
+    .status-PAUSED { color: var(--hold); }
     .thumb-img {
       width: 48px; height: 48px; object-fit: cover; border-radius: 4px; cursor: pointer;
     }
     .thumb-placeholder {
       width: 48px; height: 48px; display: flex; align-items: center; justify-content: center;
     }
-    .thumb-placeholder mat-icon { color: rgba(0,0,0,0.3); }
     .progress-cell { display: flex; flex-direction: column; gap: 2px; min-width: 120px; }
     .progress-cell mat-progress-bar { height: 4px; border-radius: 2px; }
-    .progress-text { font-size: 12px; color: rgba(0,0,0,0.6); }
-    .progress-empty { color: rgba(0,0,0,0.4); }
+    .progress-text { font-size: 12px; }
     .table-footer {
       display: flex; justify-content: space-between; padding: 8px 0;
-      font-size: 13px; color: rgba(0,0,0,0.6);
+      font-size: 13px; color: var(--dim);
     }
     .refresh-indicator { display: flex; align-items: center; gap: 4px; }
     .refresh-indicator mat-icon { font-size: 16px; width: 16px; height: 16px; }

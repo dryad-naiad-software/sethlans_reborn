@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-The Workers page "Add a worker" panel, the dashboard link to it and the alert bell in a real
+The Machines page "Add a worker" panel, the Home page's link to it and the alert bell in a real
 browser (worker management: WM-KEY-1, WM-KEY-2, WM-KEY-3, WM-AL-5).
 
 Chromium drives the built Angular app served by the real manager (see
@@ -97,7 +97,7 @@ def test_dashboard_link_lands_on_the_key_panel(manager, ui_page):
 
 def test_bell_shows_unread_alert_with_worker_link_and_mark_all_read(manager, ui_page):
     """WM-AL-5: the bell counts an unread alert, lists it with the worker's name as a link to the
-    Workers page, and Mark all read clears the count."""
+    Machines page, and Mark all read clears the count."""
     Notification.objects.create(kind=NotificationKind.WORKER_PENDING, worker_name=PENDING_HOST, link='/workers',
                                 message=f'{PENDING_HOST} is waiting for approval')
     lb.log_in(ui_page, manager)

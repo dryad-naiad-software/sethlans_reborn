@@ -47,6 +47,7 @@ import {
           </p>
         }
         @if (cards.length > 0) {
+          <div class="table-scroll">
           <table class="cards">
             <thead>
               <tr>
@@ -73,6 +74,7 @@ import {
               }
             </tbody>
           </table>
+          </div>
         } @else {
           <p class="no-cards">This worker reported no graphics cards.</p>
         }
@@ -93,22 +95,22 @@ import {
   `,
   styles: [`
     .cards-panel { padding: 8px 16px 16px; }
-    .problem { color: #b71c1c; font-weight: 500; }
-    .rebuild-waiting { color: #555; font-style: italic; }
+    .problem { color: var(--bad); font-weight: 600; }
+    .rebuild-waiting { color: var(--dim); font-style: italic; }
     .warning {
       display: flex; align-items: center; gap: 8px;
-      color: #8a5300; background: #fff4e0; padding: 4px 8px; border-radius: 4px;
+      color: var(--hold); border: 1px solid; padding: 4px 8px; border-radius: 4px;
     }
-    .notice { color: #0d47a1; }
+    .notice { color: var(--run); }
     .cards { border-collapse: collapse; margin: 8px 0; }
     .cards th, .cards td { text-align: left; padding: 4px 12px 4px 0; }
-    .tone-good { color: #1b5e20; }
-    .tone-bad { color: #b71c1c; }
-    .tone-amber { color: #8a5300; }
-    .card-note { color: #555; }
+    .tone-good { color: var(--go); }
+    .tone-bad { color: var(--bad); }
+    .tone-amber { color: var(--hold); }
+    .card-note { color: var(--dim); }
     .screen-mark { margin-right: 8px; white-space: nowrap; }
     .sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    .no-cards { color: #666; }
+    .no-cards { color: var(--dim); }
   `],
 })
 export class WorkerCardsComponent {

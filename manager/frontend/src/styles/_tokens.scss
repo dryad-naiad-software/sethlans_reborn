@@ -1,0 +1,36 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// The colours of the web interface, the only place where they are written.
+//
+// Each token holds its light and its dark value; which one applies follows `color-scheme`
+// of the element: the system's setting, the choice made in the menu, or `dark` for the menu.
+// Neutral greys for the surfaces and the text; the four status colours carry meaning only.
+// Text and status colours stay at 4.5:1 or better on page, card and track (tokens.spec.ts).
+
+html {
+  // Surfaces
+  --page: light-dark(#e9ebee, #17191c);
+  --card: light-dark(#ffffff, #212428);
+  --line: light-dark(#dfe2e6, #33383e);
+  --track: light-dark(#e4e7ea, #363b41);
+  --bar: light-dark(#16181b, #0e0f11);
+
+  // Text
+  --ink: light-dark(#1d2024, #eceef0);
+  --dim: light-dark(#5a6169, #a3abb4);
+
+  // Edge of an input field: visible on the card (3:1), stronger than --line
+  --edge: light-dark(#81888f, #7d858e);
+
+  // Status: done, rendering, paused or waiting for someone, failed
+  --go: light-dark(#1c7039, #6fcf8c);
+  --run: light-dark(#1f63b5, #7db4f5);
+  --hold: light-dark(#865400, #e6b04f);
+  --bad: light-dark(#b3261e, #f28b82);
+
+  // The count of unread alerts
+  --alert: #c8372d;
+  --alert-ink: #ffffff;
+}

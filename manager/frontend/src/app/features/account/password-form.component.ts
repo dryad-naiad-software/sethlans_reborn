@@ -53,7 +53,7 @@ export function passwordsMatch(group: AbstractControl): ValidationErrors | null 
   `,
   styles: [`
     .password-form { display: flex; flex-direction: column; max-width: 360px; }
-    .error { color: #f44336; font-size: 14px; margin: 0 0 12px; }
+    .error { color: var(--bad); font-size: 14px; margin: 0 0 12px; }
   `],
 })
 export class PasswordFormComponent {
