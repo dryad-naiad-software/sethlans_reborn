@@ -11,6 +11,8 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { SceneReadPanelComponent } from '../projects/scene-read-panel.component';
+import { sceneVersionError } from '../projects/scene-prefill.util';
+import { SceneFactsComponent } from './scene-facts.component';
 import { NewRenderStore } from './new-render.store';
 import { SceneUpload } from './scene-upload.service';
 
@@ -27,7 +29,7 @@ export const PACKING_RULES =
   standalone: true,
   imports: [
     ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule,
-    MatProgressBarModule, SceneReadPanelComponent,
+    MatProgressBarModule, SceneReadPanelComponent, SceneFactsComponent,
   ],
   templateUrl: './scene-group.component.html',
   styles: [`
@@ -75,6 +77,14 @@ export class SceneGroupComponent {
     const size = asset.scene_size;
     const text = size === null ? '' : size >= 1024 ** 2 ? `${Math.round(size / 1024 ** 2)} MB` : `${Math.ceil(size / 1024)} KB`;
     return [made && `made with Blender ${made}`, text].filter(Boolean).join(', ');
+  }
+
+  /** Something about the scene to read, besides missing files. */
+  protected warned(): boolean {
+    const info = this.store.asset()?.scene_info;
+    const series = this.store.project()?.blender_version_details?.series;
+    return !!info && !!(info.warnings.length || info.outside_files.length || info.outside_unchecked
+      || sceneVersionError(info, series));
   }
 
   protected missingCount(): number {

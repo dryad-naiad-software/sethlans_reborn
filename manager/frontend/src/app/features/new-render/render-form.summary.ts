@@ -10,6 +10,7 @@ import {
 } from '../projects/render-payload.util';
 import { parseJobCreateError } from '../projects/job-create-form.errors';
 import { RenderForm } from './render-form';
+import { finalSizeText, ownSamples } from './size-choice.util';
 
 export type GroupId = 'scene' | 'what' | 'quality' | 'files' | 'machines';
 export type StepId = 'scene' | 'what' | 'quality' | 'video' | 'check';
@@ -62,11 +63,9 @@ function whatText(model: RenderForm): string {
 
 function qualityText(model: RenderForm): string {
   const v = model.form.getRawValue();
-  const scale = v.resolutionPercentage === 100 ? '' : ` at ${v.resolutionPercentage} %`;
-  const samples = v.renderEngine === 'WORKBENCH' ? []
-    : [v.samples == null || (model.scene && v.samples === model.start.samples)
-      ? 'samples as in the scene' : `${v.samples} samples`];
-  return [`${v.resolutionX} x ${v.resolutionY}${scale}`, ...samples, label(RENDER_ENGINES, v.renderEngine)].join(', ');
+  const own = v.samples == null || (model.scene && v.samples === ownSamples(model));
+  const samples = v.renderEngine === 'WORKBENCH' ? [] : [own ? 'samples as in the scene' : `${v.samples} samples`];
+  return [finalSizeText(model), ...samples, label(RENDER_ENGINES, v.renderEngine)].join(', ');
 }
 
 function filesText(model: RenderForm): string {
@@ -125,4 +124,27 @@ export function placeRefusal(body: Record<string, unknown> | undefined): Refusal
         : has('render_settings', 'cycles_feature_set', 'render_engine', 'final_resolution_x', 'final_resolution_y')
           ? 'quality' : 'what';
   return { group, message };
+}
+
+const FIELD_NAMES: Record<string, string> = {
+  name: 'a render name of 4 to 40 characters', frame: 'a frame number', startFrame: 'the first frame',
+  endFrame: 'the last frame', frameStep: 'a step of at least 1 frame', samples: 'the number of samples',
+  resolutionX: 'the width', resolutionY: 'the height', resolutionPercentage: 'the scale',
+  jpegQuality: 'a JPEG quality from 1 to 100', videoCrf: 'a video quality (CRF) from 0 to 51',
+  renderEngine: 'the engine',
+};
+
+/** What a group still needs, in words; '' when nothing does. */
+export function missingText(model: RenderForm, group: Exclude<GroupId, 'scene'>): string {
+  const names = GROUP_CONTROLS[group].filter(name => model.form.get(name)?.invalid).map(name => {
+    const refused = model.form.get(name)?.errors?.['server'] as string | undefined;
+    return refused ? `another ${name === 'name' ? 'render name' : 'value'}` : FIELD_NAMES[name] ?? name;
+  });
+  if (group === 'what' && model.form.hasError('endFrameBeforeStart')) names.push('a last frame that is not before the first');
+  return names.length ? `Still needed: ${names.join(', ')}.` : '';
+}
+
+export function formMissingText(model: RenderForm): string {
+  return (['what', 'quality', 'files', 'machines'] as const).map(group => missingText(model, group)).filter(Boolean)
+    .join(' ').replace(/\. Still needed: /g, ', ');
 }

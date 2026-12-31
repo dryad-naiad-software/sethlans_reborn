@@ -10,7 +10,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { of } from 'rxjs';
 import { RenderFormHarness } from './render-form.harness.spec';
 import { JobCreateDialogData } from '../projects/job-create-form.types';
-import { NEGATIVE_FRAME_ERROR, NO_SCENE_NOTICE, SCENE_DEFAULT_HINT } from '../projects/scene-prefill.util';
+import { NEGATIVE_FRAME_ERROR, NO_SCENE_NOTICE } from '../projects/scene-prefill.util';
 import { Job, JobService } from '../../core/services/job.service';
 import { TiledJobService } from '../../core/services/tiled-job.service';
 import { AnimationService } from '../../core/services/animation.service';
@@ -60,10 +60,10 @@ describe('Render form with scene values', () => {
     fixture.detectChanges();
   }
 
-  it('opens with the s45 values, the scene size in custom mode and its NTSC frame rate', async () => {
+  it('opens with the s45 values and its NTSC frame rate', async () => {
     await setup(s45SceneInfo());
     expect(component.form.getRawValue()).toEqual(jasmine.objectContaining({
-      renderEngine: 'CYCLES', samples: 37, featureSet: 'EXPERIMENTAL', resolutionMode: 'custom',
+      renderEngine: 'CYCLES', samples: 37, featureSet: 'EXPERIMENTAL',
       resolutionX: 1280, resolutionY: 720, resolutionPercentage: 50,
       startFrame: 0, endFrame: 48, frameStep: 2, videoFramerate: [30000, 1001],
     }));
@@ -112,29 +112,17 @@ describe('Render form with scene values', () => {
     expect(component.form.controls.samples.value).toBe(64);
   });
 
-  it('leaves unread samples empty with the "Scene default" hint, not required', async () => {
+  it('takes unread samples as in the scene: empty, not required', async () => {
     await setup(s45SceneInfo({ cycles_samples: null }));
     expect(component.form.controls.samples.value).toBeNull();
     expect(component.form.controls.samples.valid).toBeTrue();
-    expect(page()).toContain(SCENE_DEFAULT_HINT);
+    expect(page()).toContain('As in the scene');
   });
 
   it('selects no engine for an unknown scene engine and shows the warning', async () => {
     await setup(s45SceneInfo({ engine: 'OCTANE', engine_choice: null }));
     expect(component.form.controls.renderEngine.value).toBeNull();
     expect(page()).toContain("render engine 'OCTANE'");
-  });
-
-  it('shows the final size for tiled jobs and tiled animations only', async () => {
-    await setup(s45SceneInfo());
-    const finalSize = (): string | undefined => fixture.nativeElement.querySelector('.final-size')?.textContent;
-    expect(finalSize()).toBeUndefined();
-    rerender(() => (component.renderType = 'tiled'));
-    expect(finalSize()).toContain('640×360');
-    rerender(() => (component.renderType = 'animation'));
-    expect(finalSize()).toBeUndefined();
-    rerender(() => component.form.controls.animTilingConfig.setValue('2x2'));
-    expect(finalSize()).toContain('640×360');
   });
 
   it('shows the frame-rate note for an unlisted scene rate while a video is on', async () => {

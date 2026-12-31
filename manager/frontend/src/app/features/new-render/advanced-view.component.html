@@ -26,6 +26,7 @@
 <app-render-warnings [model]="model()" />
 <div class="form-foot">
   <button mat-stroked-button type="button" class="cancel" (click)="cancelled.emit()">Cancel</button>
-  <button mat-flat-button type="button" class="start-render" [disabled]="model().form.invalid || submitting()"
+  <p class="needs bad-text" id="advanced-needs" role="status">{{ needs }}</p>
+  <button mat-flat-button type="button" class="start-render" aria-describedby="advanced-needs" [disabled]="model().form.invalid || submitting()"
     (click)="start.emit()">{{ startText }}</button>
 </div>

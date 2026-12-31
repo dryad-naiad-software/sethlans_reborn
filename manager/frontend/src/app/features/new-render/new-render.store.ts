@@ -4,7 +4,7 @@
 
 import { Injectable, inject, signal } from '@angular/core';
 import { FormControl, FormGroup, Validators } from '@angular/forms';
-import { Observable, Subject, forkJoin, map, of, switchMap } from 'rxjs';
+import { Observable, Subject, catchError, forkJoin, map, of, switchMap } from 'rxjs';
 import { Asset, AssetService } from '../../core/services/asset.service';
 import { Project, ProjectService } from '../../core/services/project.service';
 import { SupportedVersion, SupportedVersionService } from '../../core/services/supported-version.service';
@@ -12,6 +12,8 @@ import { JobPrefillData } from '../projects/job-create-form.types';
 import { sceneCallErrorText } from '../projects/scene-read-panel.component';
 import { RenderForm } from './render-form';
 import { refusable } from './refusable.util';
+import { ProjectRender, ProjectRendersService, MAX_RENDERS } from '../../core/services/project-renders.service';
+import { freeName } from './scene-values.util';
 import { applyDraft, dropDraft, readDraft } from './render-draft.util';
 import { EarlierRender } from './earlier-render.service';
 import { matchingVersion, versionSentence } from './scene-values.util';
@@ -25,6 +27,9 @@ export class NewRenderStore {
   private readonly assets = inject(AssetService);
   private readonly versionService = inject(SupportedVersionService);
   private readonly earlier = inject(EarlierRender);
+  private readonly renders = inject(ProjectRendersService);
+  /** The project's renders: a new one does not start with a name that is taken. */
+  private taken: ProjectRender[] = [];
 
   readonly sceneForm = new FormGroup({
     name: new FormControl('', { nonNullable: true, validators: NAME_RULES }),
@@ -59,6 +64,7 @@ export class NewRenderStore {
     this.asset.set(null);
     this.model.set(null);
     this.prefill = undefined;
+    this.taken = [];
     this.error.set('');
     this.missing.set(false);
   }
@@ -75,6 +81,8 @@ export class NewRenderStore {
         return forkJoin({
           project: this.projects.get(projectId), assets: this.assets.list({ project: projectId }),
           prefill: this.earlier.prefill(from),
+          renders: this.renders.list(projectId, MAX_RENDERS).pipe(
+            map(answer => answer.results), catchError(() => of([] as ProjectRender[]))),
         });
       }),
     ).subscribe({
@@ -85,6 +93,7 @@ export class NewRenderStore {
           return;
         }
         this.prefill = found.prefill;
+        this.taken = found.renders;
         this.setProject(found.project);
         this.setAsset(found.assets[0] ?? null);
         this.ready.next();
@@ -160,7 +169,7 @@ export class NewRenderStore {
     const model = new RenderForm({
       scene, blenderSeries: project.blender_version_details?.series ?? null, prefill: this.prefill,
       renderType: this.prefill?.renderType ?? (animated ? 'animation' : 'single'),
-      name: old?.form.controls.name.value ?? (this.newProject ? project.name : ''),
+      name: old?.form.controls.name.value ?? this.startName(project.name),
     });
     if (!old) {
       applyDraft(model, readDraft(project.id), asset.id, this.from);
@@ -172,6 +181,12 @@ export class NewRenderStore {
       this.sceneForm.controls.version.setValue(match);
       this.saveProject();
     }
+  }
+
+  /** A free name: the earlier render's when the form starts from one, else the project's. */
+  private startName(projectName: string): string {
+    const earlier = this.taken.find(render => `${render.kind}-${render.id}` === this.from);
+    return freeName(earlier?.name ?? projectName, this.taken.map(render => render.name));
   }
 
   private sceneCall(call: Observable<Asset>): void {

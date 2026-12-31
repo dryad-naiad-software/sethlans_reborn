@@ -11,7 +11,7 @@ import { FilesGroupComponent } from './files-group.component';
 import { QualityGroupComponent } from './quality-group.component';
 import { RenderForm } from './render-form';
 import {
-  GroupId, Refusal, STEP_GROUPS, STEP_TITLES, StepId, groupInvalid, startText, stepsFor, touchGroup,
+  GroupId, Refusal, STEP_GROUPS, STEP_TITLES, StepId, formMissingText, groupInvalid, missingText, startText, stepsFor, touchGroup,
 } from './render-form.summary';
 import { StepListComponent } from './step-list.component';
 import { WhatGroupComponent } from './what-group.component';
@@ -31,6 +31,8 @@ export class GuidedViewComponent implements OnChanges {
   /** The step the address names; `null` for none. */
   readonly step = input.required<StepId | null>();
   readonly showName = input(true);
+  /** What the scene step still needs, before there is a render to set up. */
+  readonly sceneNeeds = input('');
   readonly sceneText = input('');
   readonly blenderSeries = input<string | null>(null);
   readonly refusal = input<Refusal | null>(null);
@@ -79,6 +81,15 @@ export class GuidedViewComponent implements OnChanges {
   get nextText(): string {
     const next = this.steps[this.steps.indexOf(this.current) + 1];
     return next === 'check' ? 'Next: check and start' : `Next: ${STEP_TITLES[next].toLowerCase()}`;
+  }
+
+  /** What keeps this step, or the start, from going on. */
+  get needs(): string {
+    const model = this.model();
+    if (!model) return this.sceneNeeds();
+    const current = this.current;
+    if (current === 'scene') return '';
+    return current === 'check' ? formMissingText(model) : missingText(model, STEP_GROUPS[current]);
   }
 
   get startText(): string { return startText(this.model()!); }

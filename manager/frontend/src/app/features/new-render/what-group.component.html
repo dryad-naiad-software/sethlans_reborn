@@ -21,7 +21,7 @@
       </label>
     }
   </fieldset>
-  <div class="field-row">
+  <div class="field-row" [class.frames]="model().renderType === 'animation'">
     @if (model().renderType === 'single') {
       <mat-form-field><mat-label>Frame</mat-label>
         <input matInput type="number" formControlName="frame" />
@@ -57,7 +57,7 @@
         @if (model().form.controls.frameStep.invalid) { <mat-error>At least 1</mat-error> }
       </mat-form-field>
       @if (advanced()) {
-        <mat-form-field><mat-label>Split each frame</mat-label>
+        <mat-form-field class="split"><mat-label>Split each frame</mat-label>
           <mat-select formControlName="animTilingConfig" (selectionChange)="model().resetFormatIfNeeded()">
             @for (t of animTilingOptions; track t.value) { <mat-option [value]="t.value">{{ t.label }}</mat-option> }
           </mat-select></mat-form-field>

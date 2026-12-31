@@ -8,7 +8,7 @@ import { FilesGroupComponent } from './files-group.component';
 import { MachinesGroupComponent } from './machines-group.component';
 import { QualityGroupComponent } from './quality-group.component';
 import { RenderForm } from './render-form';
-import { GROUP_TITLES, GroupId, Refusal, groupInvalid, groupText, startText } from './render-form.summary';
+import { GROUP_TITLES, GroupId, Refusal, formMissingText, groupInvalid, groupText, startText } from './render-form.summary';
 import { RenderWarningsComponent } from './render-warnings.component';
 import { WhatGroupComponent } from './what-group.component';
 
@@ -52,4 +52,5 @@ export class AdvancedViewComponent {
   text(group: Folded): string { return groupText(this.model(), group); }
 
   get startText(): string { return startText(this.model()); }
+  get needs(): string { return formMissingText(this.model()); }
 }

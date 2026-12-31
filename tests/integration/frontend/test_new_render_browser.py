@@ -104,6 +104,8 @@ def test_a_new_project_step_by_step_with_back_and_reload(manager, ui_page):
     row = Animation.objects.get()
     assert (row.name, row.start_frame, row.end_frame, row.frame_step) == ('lighthouse dusk', 0, 10, 2)
     assert Asset.objects.get().scene_status == 'ready'
+    # Size and samples "as in the scene": neither is sent.
+    assert row.render_settings == {'render.image_settings.file_format': 'PNG'}
 
 
 def test_advanced_on_one_page_and_render_again(manager, ui_page):
@@ -124,6 +126,7 @@ def test_advanced_on_one_page_and_render_again(manager, ui_page):
     ui_page.get_by_role('button', name='New render', exact=True).click()
     expect(ui_page).to_have_url(f'{manager}/projects/{project.pk}/new-render?step=what')
     _button(ui_page, 'Advanced mode').click()
+    expect(ui_page.locator('input[formcontrolname=name]')).to_have_value('lighthouse dusk 2')  # a free name
     ui_page.locator('input[formcontrolname=name]').fill('lighthouse dusk')
     ui_page.locator('button.start-render').click()
     expect(ui_page.locator('p.refusal')).to_contain_text('name')
@@ -179,6 +182,9 @@ def test_a_person_on_a_phone_makes_a_picture_and_may_not_raise_the_priority(mana
     expect(ui_page.locator('mat-select[formcontrolname=version]')).to_contain_text('4.5')
     assert fits()
     _button(ui_page, 'Next: what to render').click()
+    tops = [ui_page.locator(f'input[formcontrolname={name}]').bounding_box()['y']
+            for name in ('startFrame', 'endFrame', 'frameStep')]
+    assert len(set(tops)) == 1, 'first, last and every stand side by side at 390 px'
     ui_page.get_by_text('One picture', exact=True).click()
     ui_page.locator('input[formcontrolname=frame]').fill('4')
     assert fits()

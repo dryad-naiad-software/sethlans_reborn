@@ -18,7 +18,8 @@ export interface RenderDraft {
   from?: string;
   renderType?: RenderType;
   values?: Record<string, unknown>;
-  resolutionShown?: boolean;
+  sizeOther?: boolean;
+  samplesOther?: boolean;
 }
 
 export type DraftProject = JobCreateDialogData['projectId'];
@@ -50,7 +51,8 @@ export function applyDraft(model: RenderForm, draft: RenderDraft, assetId: numbe
   if (!draft.values || !draft.renderType || draft.assetId !== assetId || (draft.from ?? '') !== from) return;
   model.renderType = draft.renderType;
   model.form.patchValue(draft.values);
-  model.resolutionShown = draft.resolutionShown === true;
+  model.sizeOther = draft.sizeOther === true;
+  model.samplesOther = draft.samplesOther === true;
   model.syncSamples();
   model.syncFrames();
 }

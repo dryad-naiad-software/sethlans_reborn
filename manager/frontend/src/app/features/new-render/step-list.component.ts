@@ -7,7 +7,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { STEP_TITLES, StepId } from './render-form.summary';
 
 const ICONS: Record<StepId, string> = {
-  scene: 'description', what: 'movie', quality: 'tune', video: 'videocam', check: 'check',
+  scene: 'description', what: 'movie', quality: 'tune', video: 'videocam', check: 'flag',
 };
 
 /** The steps as a row of icons; a step that is done can be chosen. */

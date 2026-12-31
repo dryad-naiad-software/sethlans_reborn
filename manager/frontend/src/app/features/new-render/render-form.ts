@@ -47,8 +47,9 @@ export class RenderForm {
   renderType: RenderType;
   /** Set when a change of one field had to change another one. */
   notice = '';
-  /** The resolution fields were shown once, so their preset/custom choice is kept. */
-  resolutionShown = false;
+  /** "Other size" or other samples were chosen: their fields stay open whatever the numbers are. */
+  sizeOther = false;
+  samplesOther = false;
   /** The values the form opened with, to name what was changed. */
   readonly start: ReturnType<typeof scenePrefill>;
   readonly form;
@@ -74,8 +75,6 @@ export class RenderForm {
       resolutionX: new FormControl<number | null>(initial.resolutionX, RESOLUTION_VALIDATORS),
       resolutionY: new FormControl<number | null>(initial.resolutionY, RESOLUTION_VALIDATORS),
       resolutionPercentage: new FormControl<number | null>(initial.resolutionPercentage, PERCENTAGE_VALIDATORS),
-      resolutionMode: new FormControl<'preset' | 'custom' | null>('preset', Validators.required),
-      resolutionPreset: new FormControl<string | null>('fhd1080', Validators.required),
       outputFormat: new FormControl('PNG', Validators.required),
       jpegQuality: new FormControl(90, [Validators.required, Validators.min(1), Validators.max(100)]),
       colorDepth: new FormControl('16', Validators.required),
@@ -149,6 +148,7 @@ export class RenderForm {
 
   /** The engine changed: show the scene's samples for it (SC-FM-2); Workbench has none. */
   onEngineChange(): void {
+    this.samplesOther = false;
     if (this.scene) {
       this.form.controls.samples.setValue(sceneSamples(this.scene, this.form.controls.renderEngine.value));
     }

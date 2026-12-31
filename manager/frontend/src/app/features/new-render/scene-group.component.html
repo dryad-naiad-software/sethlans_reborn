@@ -10,14 +10,20 @@
       @if (asset.scene_status === 'ready') {
         @if (missingCount()) {
           <span class="lacking">{{ missingCount() }} {{ missingCount() === 1 ? 'file is' : 'files are' }} missing</span>
+        } @else if (warned()) {
+          <span class="lacking">Read the warnings below</span>
         } @else {
           <span class="fine">Scene is fine, no files missing</span>
         }
       }
     </div>
-    <app-scene-read-panel [asset]="asset" [busy]="store.busy()"
-      [blenderSeries]="store.project()?.blender_version_details?.series ?? null"
-      (chooseBlend)="store.chooseBlend($event)" (readAgain)="store.readAgain()" />
+    @if (asset.scene_status === 'ready' && asset.scene_info; as info) {
+      <app-scene-facts [info]="info" [blenderSeries]="store.project()?.blender_version_details?.series ?? null" />
+    } @else {
+      <app-scene-read-panel [asset]="asset" [busy]="store.busy()"
+        [blenderSeries]="store.project()?.blender_version_details?.series ?? null"
+        (chooseBlend)="store.chooseBlend($event)" (readAgain)="store.readAgain()" />
+    }
     @if (store.busy()) {
       <p role="status">Reading the scene…</p>
       <mat-progress-bar mode="indeterminate" aria-label="Reading the scene" />

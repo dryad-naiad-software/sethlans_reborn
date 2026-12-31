@@ -324,6 +324,8 @@ Admins manage workers on the **Machines** page.
 - **Advanced mode** shows everything on one page: the scene, the name and what to render are open, the other groups show their values in one line until you choose "Change". It also holds the settings the steps leave out, such as the engine, the device, the priority, the output format and splitting each frame of an animation.
 - The button at the top switches between them and keeps what you entered. **Always start here** stores the way that is shown; the Account page holds the same choice, "Start new projects in".
 - Choose or drop the scene file first. A new project is named after it and is saved with the upload; if you leave after that, it stays, and the page offers to remove it. Leaving during the upload asks first. When the farm has the Blender the scene was made with, the project uses it; otherwise the page says which one renders it. A reload keeps what you entered.
+- The scene shows in one line what it holds, with its warnings; the rest is under "Scene details". Size and samples are "As in the scene" until you pick another.
+- A new render starts with a name the project does not have yet, such as "Lighthouse 2".
 - Unreal projects are not made here; they are sent with the Unreal plugin.
 
 ### Users and roles

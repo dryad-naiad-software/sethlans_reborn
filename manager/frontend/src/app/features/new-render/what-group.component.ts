@@ -35,6 +35,14 @@ const KINDS: { value: RenderType; title: string; detail: string }[] = [
     .kind.chosen { border-color: var(--run); box-shadow: 0 0 0 1px var(--run); }
     .kind:focus-within { outline: 2px solid var(--run); outline-offset: 2px; }
     .kind input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+    .frames [matTextSuffix] { white-space: nowrap; }
+    .field-wide { margin-bottom: 8px; }
+    @media (max-width: 599.98px) {
+      .frames { gap: 4px 8px; }
+      .frames > * { flex: 1 1 0; }
+      .frames > .split { flex-basis: 100%; }
+      .frames [matTextSuffix] { display: none; }
+    }
   `],
 })
 export class WhatGroupComponent {

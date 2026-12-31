@@ -28,8 +28,10 @@ describe('New render, step by step (#871)', () => {
   });
 
   it('a step with a mistake is not left forwards, and the address cannot skip it', async () => {
-    const page = await new NewRender().open(`${RENDER}?step=check`);
-    expect(page.text('.step-heading')).toBe('What to render'); // the name is missing
+    const page = await new NewRender().open(RENDER);
+    await page.type('input[formControlName=name]', '');
+    await TestBed.inject(Router).navigateByUrl(`${RENDER}?step=check`);
+    await page.settle();
     await page.click('.next-step');
     expect(path()).toBe(`${RENDER}?step=check`);
     expect(page.text('.step-heading')).toBe('What to render');
@@ -76,6 +78,24 @@ describe('New render, step by step (#871)', () => {
     expect(page.find<HTMLInputElement>('input[formControlName=name]')!.value).toBe('Final');
     for (let i = 0; i < 3; i++) await page.click('.next-step');
     expect(page.text('.kept')).toContain('device GPU Only');
+  });
+
+  it('says beside "Next" what a step still needs', async () => {
+    const page = await new NewRender().open(RENDER);
+    await page.type('input[formControlName=name]', '');
+    await page.type('input[formControlName=endFrame]', '');
+    expect(page.text('.needs')).toBe('Still needed: a render name of 4 to 40 characters, the last frame.');
+    expect(page.find('.next-step')!.getAttribute('aria-describedby')).toBe('guided-needs');
+    expect(page.find('#guided-needs')!.getAttribute('role')).toBe('status');
+  });
+
+  it('a new render starts with a name no render of the project has', async () => {
+    const taken = new NewRender();
+    taken.api.answers['projects/p1/renders/'] = {
+      count: 2, results: [{ kind: 'animation', id: '1', name: 'Lighthouse' }, { kind: 'single', id: '2', name: 'lighthouse 2' }],
+    };
+    const page = await taken.open(RENDER);
+    expect(page.find<HTMLInputElement>('input[formControlName=name]')!.value).toBe('Lighthouse 3');
   });
 
   it('a refusal of the server stands at its step', async () => {

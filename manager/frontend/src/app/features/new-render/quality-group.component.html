@@ -1,0 +1,68 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+@if (!model().scene) { <p class="hint scene-note" role="note">{{ noSceneNotice }}</p> }
+@if (model().engineNote; as note) { <p class="hint scene-note" role="note">{{ note }}</p> }
+<form [formGroup]="model().form" (submit)="$event.preventDefault()">
+  <div class="field-row">
+    <mat-form-field class="size-choice">
+      <mat-label>Size</mat-label>
+      <mat-select [value]="size" (selectionChange)="pickSize($event.value)">
+        @if (sceneSizeText; as text) { <mat-option value="scene">As in the scene ({{ text }})</mat-option> }
+        @for (group of groups; track group.label) {
+          <mat-optgroup [label]="group.label">
+            @for (preset of group.presets; track preset.id) {
+              <mat-option [value]="preset.id">{{ preset.label }} ({{ preset.x }} x {{ preset.y }})</mat-option>
+            }
+          </mat-optgroup>
+        }
+        <mat-option value="other">Other size</mat-option>
+      </mat-select>
+    </mat-form-field>
+    @if (advanced()) {
+      <mat-form-field><mat-label>Engine</mat-label>
+        <mat-select formControlName="renderEngine" (selectionChange)="model().onEngineChange()">
+          @for (e of engines; track e.value) { <mat-option [value]="e.value">{{ e.label }}</mat-option> }
+        </mat-select></mat-form-field>
+      @if (model().featureSetShown) {
+        <mat-form-field><mat-label>Cycles Feature Set</mat-label>
+          <mat-select formControlName="featureSet">
+            @for (f of featureSets; track f.value) { <mat-option [value]="f.value">{{ f.label }}</mat-option> }
+          </mat-select></mat-form-field>
+      }
+    }
+  </div>
+  @if (size === 'other') {
+    <div class="field-row three">
+      <mat-form-field><mat-label>Width</mat-label>
+        <input matInput type="number" formControlName="resolutionX" />
+        <mat-error>{{ numberErrorText(model().form.controls.resolutionX) }}</mat-error>
+      </mat-form-field>
+      <mat-form-field><mat-label>Height</mat-label>
+        <input matInput type="number" formControlName="resolutionY" />
+        <mat-error>{{ numberErrorText(model().form.controls.resolutionY) }}</mat-error>
+      </mat-form-field>
+      <mat-form-field><mat-label>Scale %</mat-label>
+        <input matInput type="number" formControlName="resolutionPercentage" />
+        <mat-error>{{ numberErrorText(model().form.controls.resolutionPercentage) }}</mat-error>
+      </mat-form-field>
+    </div>
+  }
+  @if (finalSize; as text) { <p class="final-size">Final size: {{ text }} pixels.</p> }
+  @if (model().form.controls.renderEngine.value !== 'WORKBENCH') {
+    @if (model().scene) {
+      <fieldset class="samples-choice">
+        <legend>Samples</legend>
+        <mat-radio-group [value]="samples" (change)="pickSamples($event.value)">
+          <mat-radio-button value="scene">{{ sceneSamplesLabel }}</mat-radio-button>
+          <mat-radio-button value="other">Other</mat-radio-button>
+        </mat-radio-group>
+      </fieldset>
+    }
+    @if (!model().scene || samples === 'other') {
+      <mat-form-field class="samples"><mat-label>{{ model().scene ? 'Number of samples' : 'Samples' }}</mat-label>
+        <input matInput type="number" formControlName="samples" />
+        <mat-error>{{ numberErrorText(model().form.controls.samples) }}</mat-error>
+      </mat-form-field>
+    }
+  }
+</form>

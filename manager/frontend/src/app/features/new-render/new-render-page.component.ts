@@ -99,6 +99,14 @@ export class NewRenderPageComponent {
 
   protected get title(): string { return this.routeId ? 'New render' : 'New project'; }
 
+  /** What is missing before the render can be set up. */
+  protected get sceneNeeds(): string {
+    if (this.uploads.uploading() || this.store.busy()) return '';
+    const asset = this.store.asset();
+    if (asset) return asset.scene_status === 'choose' ? 'Still needed: which .blend to render.' : '';
+    return this.uploads.file() ? 'Still needed: the upload of the scene.' : 'Still needed: your scene file.';
+  }
+
   protected get subtitle(): string {
     const project = this.store.project();
     const file = this.store.asset()?.file_name;
@@ -184,7 +192,7 @@ export class NewRenderPageComponent {
     if (!model || !project || !asset || this.started) return;
     writeDraft(project.id, {
       mode: this.mode(), assetId: asset.id, from: this.store.from, renderType: model.renderType,
-      values: model.form.getRawValue(), resolutionShown: model.resolutionShown,
+      values: model.form.getRawValue(), sizeOther: model.sizeOther, samplesOther: model.samplesOther,
     });
   }
 }

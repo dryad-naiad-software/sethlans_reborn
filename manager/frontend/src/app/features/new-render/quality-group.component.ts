@@ -6,13 +6,17 @@ import { Component, input } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { CyclesFeatureSet } from '../../core/services/scene-info.types';
 import { RENDER_ENGINES } from '../projects/render-payload.util';
 import { numberErrorText } from '../projects/job-create-form.validators';
-import { NO_SCENE_NOTICE, SCENE_DEFAULT_HINT } from '../projects/scene-prefill.util';
-import { ResolutionInputComponent } from '../projects/resolution-input.component';
+import { NO_SCENE_NOTICE } from '../projects/scene-prefill.util';
+import { PRESET_GROUP_LABELS, RESOLUTION_PRESETS, ResolutionGroup } from '../projects/resolution-presets';
 import { RenderForm } from './render-form';
+import {
+  chooseSamples, chooseSize, finalSizeText, ownSamples, samplesChoice, sceneSize, sizeChoice, sizeText,
+} from './size-choice.util';
 
 /** The Cycles feature set choices (SC-FM-2); `SCENE` sends no `cycles.feature_set` key. */
 const FEATURE_SETS: { value: CyclesFeatureSet; label: string }[] = [
@@ -21,47 +25,46 @@ const FEATURE_SETS: { value: CyclesFeatureSet; label: string }[] = [
   { value: 'EXPERIMENTAL', label: 'Experimental' },
 ];
 
-/** Size and quality: size and samples; engine and feature set in advanced. */
+const SIZE_GROUPS = (Object.keys(PRESET_GROUP_LABELS) as ResolutionGroup[]).map(group => ({
+  label: PRESET_GROUP_LABELS[group], presets: RESOLUTION_PRESETS.filter(p => p.group === group),
+}));
+
+/** Size and quality: size and samples as choices; engine and feature set in advanced. */
 @Component({
   selector: 'app-quality-group',
   standalone: true,
-  imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatSelectModule, ResolutionInputComponent],
-  template: `
-    @if (!model().scene) { <p class="hint scene-note" role="note">{{ noSceneNotice }}</p> }
-    @if (model().engineNote; as note) { <p class="hint scene-note" role="note">{{ note }}</p> }
-    <form [formGroup]="model().form" (submit)="$event.preventDefault()">
-      <app-resolution-input [parentForm]="model().form" [startCustom]="!!model().scene" [showFinalSize]="model().isTiled"
-        [keepMode]="model().resolutionShown" (left)="model().resolutionShown = true" />
-      <div class="field-row">
-        @if (model().form.controls.renderEngine.value !== 'WORKBENCH') {
-          <mat-form-field><mat-label>Samples</mat-label>
-            <input matInput type="number" formControlName="samples" />
-            @if (model().scene && model().form.controls.samples.value == null) { <mat-hint>{{ sceneDefaultHint }}</mat-hint> }
-            <mat-error>{{ numberErrorText(model().form.controls.samples) }}</mat-error>
-          </mat-form-field>
-        }
-        @if (advanced()) {
-          <mat-form-field><mat-label>Engine</mat-label>
-            <mat-select formControlName="renderEngine" (selectionChange)="model().onEngineChange()">
-              @for (e of engines; track e.value) { <mat-option [value]="e.value">{{ e.label }}</mat-option> }
-            </mat-select></mat-form-field>
-          @if (model().featureSetShown) {
-            <mat-form-field><mat-label>Cycles Feature Set</mat-label>
-              <mat-select formControlName="featureSet">
-                @for (f of featureSets; track f.value) { <mat-option [value]="f.value">{{ f.label }}</mat-option> }
-              </mat-select></mat-form-field>
-          }
-        }
-      </div>
-    </form>
-  `,
+  imports: [ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatRadioModule, MatSelectModule],
+  templateUrl: './quality-group.component.html',
+  styles: [`
+    .final-size { margin: 0 0 14px; font-weight: 600; }
+    .samples-choice { margin: 0 0 10px; padding: 0; border: 0; }
+    legend { padding: 0; font-weight: 600; }
+    mat-radio-group { display: flex; flex-wrap: wrap; gap: 0 14px; }
+  `],
 })
 export class QualityGroupComponent {
   readonly model = input.required<RenderForm>();
   readonly advanced = input(false);
   readonly engines = RENDER_ENGINES;
   readonly featureSets = FEATURE_SETS;
+  readonly groups = SIZE_GROUPS;
   readonly noSceneNotice = NO_SCENE_NOTICE;
-  readonly sceneDefaultHint = SCENE_DEFAULT_HINT;
   readonly numberErrorText = numberErrorText;
+
+  get size(): string { return sizeChoice(this.model()); }
+  get samples(): 'scene' | 'other' { return samplesChoice(this.model()); }
+  get finalSize(): string { return finalSizeText(this.model()); }
+
+  get sceneSizeText(): string {
+    const own = sceneSize(this.model());
+    return own ? sizeText(own.x, own.y, own.percentage) : '';
+  }
+
+  get sceneSamplesLabel(): string {
+    const own = ownSamples(this.model());
+    return own === null ? 'As in the scene' : `As in the scene (${own})`;
+  }
+
+  pickSize(choice: string): void { chooseSize(this.model(), choice); }
+  pickSamples(choice: 'scene' | 'other'): void { chooseSamples(this.model(), choice); }
 }

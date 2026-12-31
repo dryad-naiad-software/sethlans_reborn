@@ -32,3 +32,18 @@ export function versionSentence(
   return has ? `The scene was made with Blender ${made}; it renders with ${used}.`
     : `The scene was made with Blender ${made}, which this farm does not have; it renders with ${used}.`;
 }
+
+const NAME_LENGTH = 40;
+
+/** `base` when no render has it, else the next free "base 2", "base 3", ... within a name's 40 characters. */
+export function freeName(base: string, taken: readonly string[]): string {
+  const used = new Set(taken.map(name => name.toLowerCase()));
+  const short = base.slice(0, NAME_LENGTH).trimEnd();
+  if (!used.has(short.toLowerCase())) return short;
+  const stem = short.replace(/ \d+$/, '');
+  for (let n = 2; ; n++) {
+    const number = ` ${n}`;
+    const name = stem.slice(0, NAME_LENGTH - number.length).trimEnd() + number;
+    if (!used.has(name.toLowerCase())) return name;
+  }
+}
