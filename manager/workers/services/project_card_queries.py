@@ -34,6 +34,7 @@ from .project_card_rules import Pieces
 SINGLE = Q(unreal_kind=UnrealKind.RENDER, animation__isnull=True, tiled_job__isnull=True,
            sequence_submission__isnull=True)
 _RUNNING, _READY = Q(status=JobStatus.RENDERING), Q(status=JobStatus.QUEUED, is_paused=False)
+_UNFINISHED = (JobStatus.QUEUED, JobStatus.RENDERING)
 _OPEN_STATUSES = (SequenceStatus.DISCOVERING, SequenceStatus.QUEUED, SequenceStatus.RENDERING, SequenceStatus.ASSEMBLING)
 _BASE_FIELDS = ('pk', 'name', 'status', 'completed_at', 'group', 'at')
 
@@ -66,6 +67,19 @@ def _something_renders(column, queue_paused):
     return Q(project__is_paused=False) & Exists(pieces.filter(_RUNNING | _READY)) | running
 
 
+def _nothing_left(kind):
+    """Of an animation or tiled job that is still open: no piece can run and no frame is being joined.
+
+    Only a deleted piece leaves its parent like this.  A piece that ends, a frame that is joined and the
+    spawning of the pieces each write the parent in their own transaction, so none of them looks like it.
+    """
+    left = Q(Exists(Job.objects.filter(status__in=_UNFINISHED, **{SOURCES[kind].column: OuterRef('pk')})))
+    if kind == RenderKind.ANIMATION:
+        left |= Q(Exists(AnimationFrame.objects.filter(
+            animation=OuterRef('pk'), status=AnimationFrameStatus.ASSEMBLING)))
+    return Q(status__in=_UNFINISHED) & ~left
+
+
 def _ranked(kind, queue_paused):
     """The renders of ``kind`` with their ``group`` and the time ``at`` that orders them within it."""
     source, rows = SOURCES[kind], SOURCES[kind].model.objects.order_by()
@@ -75,6 +89,8 @@ def _ranked(kind, queue_paused):
     else:
         live &= _something_renders(source.column, queue_paused)
     whens = [When(live, then=Value(0)), When(status__in=_OPEN_STATUSES, then=Value(1))]
+    if kind in (RenderKind.ANIMATION, RenderKind.TILED):
+        whens.insert(1, When(_nothing_left(kind), then=Value(2)))
     if kind == RenderKind.ANIMATION:
         videos = AnimationVideo.objects.filter(
             animation=OuterRef('pk'), status__in=(VideoStatus.PENDING, VideoStatus.ASSEMBLING))

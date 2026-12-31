@@ -3012,7 +3012,7 @@ export interface components {
             estimated_seconds_left: number | null;
             /**
              * Format: date-time
-             * @description When it ended; null while it is open.
+             * @description When it ended; null while it is open, and for one that cannot finish because a piece was deleted.
              */
             finished_at: string | null;
         };

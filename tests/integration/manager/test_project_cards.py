@@ -7,24 +7,16 @@ Integration tests for the render a project shows (#859): which one, its counts, 
 The state rules are tested in ``tests/unit/manager/test_project_card_rules.py``.
 """
 
-from datetime import timedelta
-
 import pytest
-from django.utils import timezone
 
 from workers.constants import TilingConfiguration
 from workers.models import AnimationFrame, AnimationVideo, Job, JobStatus, Project, QueueSetting, TiledJob
 
-from .estimate_helpers import add_pieces, animation, done, rendering, tiled_job, waiting
+from .estimate_helpers import add_pieces, ago, animation, done, rendering, tiled_job, waiting
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('fixed_clock')]
 
 PROJECTS = '/api/projects/'
-NOW = timezone.now().replace(microsecond=0)
-
-
-def ago(seconds):
-    return NOW - timedelta(seconds=seconds)
 
 
 def put(row, status, submitted=1000, ended=None, **fields):
@@ -54,6 +46,7 @@ def render(client, asset):
 
 def test_a_project_without_renders(admin_client, asset):
     """#859: no render, no state; the last activity is the newest thing made in it, here its scene."""
+    Project.objects.filter(pk=asset.project_id).update(created_at=ago(100))
     shown = card(admin_client, asset)
     assert (shown['current_render'], shown['renders_total']) == (None, 0)
     assert shown['last_activity'] == asset.created_at.isoformat().replace('+00:00', 'Z')
@@ -187,3 +180,27 @@ def test_the_picture(admin_client, asset):
     assert render(admin_client, asset)['thumbnail'].endswith('/media/newest.png')
     old.delete()
     assert TiledJob.objects.get() == tiles
+
+
+@pytest.mark.parametrize('make', [animation, tiled_job], ids=['animation', 'tiled-job'])
+def test_a_deleted_piece_leaves_a_render_that_cannot_finish(admin_client, asset, make):
+    """#859: the row stays open for ever; it reads as failed, never as being joined, and hides nothing newer."""
+    row = put(make(asset, done(10), *waiting(1)), 'RENDERING', submitted=900)
+    assert render(admin_client, asset)['state'] == 'rendering'
+    assert admin_client.delete(f"/api/jobs/{row.jobs.get(status=JobStatus.QUEUED).pk}/").status_code == 204
+    row.refresh_from_db()
+    assert row.status == 'RENDERING'
+    shown = render(admin_client, asset)
+    assert (shown['id'], shown['state'], shown['finished_at']) == (str(row.pk), 'failed', None)
+    image = single(asset, 'DONE', submitted=100, ended=50)
+    assert render(admin_client, asset)['id'] == str(image.pk)
+
+
+def test_the_last_frame_being_joined(admin_client, asset):
+    """#859: every tile is done and one frame is joined: assembling, ahead of an image that has ended."""
+    row = put(animation(asset, tiling_config=TilingConfiguration.TILE_2X2), 'RENDERING', submitted=900)
+    frame = AnimationFrame.objects.create(animation=row, frame_number=1, status='ASSEMBLING')
+    add_pieces(asset, [done(10, animation_frame=frame)] * 4, animation=row)
+    single(asset, 'DONE', submitted=100, ended=50)
+    shown = render(admin_client, asset)
+    assert (shown['id'], shown['state']) == (str(row.pk), 'assembling')

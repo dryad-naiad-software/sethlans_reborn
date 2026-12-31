@@ -67,6 +67,8 @@ def _render(kind, row, counted, held_back):
     pieces, (total, done, failed, canceled) = counted
     pieces = replace(pieces, failed=failed, canceled=canceled)  # frames and shots, not jobs, say how it ended
     state = render_state(row['status'], pieces, held_back, row.get('video_open', False))
+    if row['group'] == 2 and row['status'] in (JobStatus.QUEUED, JobStatus.RENDERING):
+        state = RenderState.FAILED  # a piece was deleted: nothing is left that could finish it
     return {
         'kind': kind, 'id': str(row['pk']), 'name': row['name'], 'state': state, 'done': done, 'total': total,
         'failed': failed, 'unit': UNIT_OF_KIND[kind], 'thumbnail': row.get('thumbnail') or None,

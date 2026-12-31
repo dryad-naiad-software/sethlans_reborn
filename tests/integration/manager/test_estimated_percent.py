@@ -16,7 +16,7 @@ from workers.models import Job, Worker
 from .accounts.helpers import make_project, make_user, sign_in
 from .estimate_helpers import add_pieces, animation, done, plain_asset, rendering, tiled_job, waiting
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('fixed_clock')]
 
 JOBS, HEARTBEAT = '/api/jobs/', '/api/heartbeat/'
 POLL = {'status': 'QUEUED', 'assigned_worker__isnull': 'true', 'available_versions': '4.2.19'}

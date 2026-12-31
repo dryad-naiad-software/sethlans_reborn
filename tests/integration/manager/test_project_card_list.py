@@ -11,10 +11,10 @@ from drf_spectacular.generators import SchemaGenerator
 from workers.models import Job, JobStatus, Project
 
 from .accounts.helpers import client_token_client, make_project, make_user, sign_in
-from .estimate_helpers import animation, done, plain_asset, rendering, tiled_job, waiting
-from .test_project_cards import PROJECTS, ago, put, single
+from .estimate_helpers import ago, animation, done, plain_asset, rendering, tiled_job, waiting
+from .test_project_cards import PROJECTS, put, single
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('fixed_clock')]
 
 CARD = {'current_render', 'renders_total', 'last_activity'}
 
@@ -61,7 +61,8 @@ def test_search_filter_order_and_limit(admin_client, farm, query, names):
 
 
 @pytest.mark.parametrize('query, field', [
-    ('?state=busy', 'state'), ('?ordering=owner', 'ordering'), ('?limit=0', 'limit'), ('?search=%00', 'search'),
+    ('?state=busy', 'state'), ('?ordering=owner', 'ordering'), ('?limit=0', 'limit'),
+    ('?limit=1000000000000000000000', 'limit'), ('?search=%00', 'search'),
 ])
 def test_a_wrong_query_is_refused(admin_client, query, field):
     """#859: 400 under the name of the parameter, never a silent full list."""

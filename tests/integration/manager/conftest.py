@@ -22,6 +22,7 @@ from tests._benchmark_gate_open import _open_benchmark_gate  # noqa: F401 - auto
 from tests._blender_cache_platforms import _forget_reported_platforms  # noqa: F401 - autouse, #326
 from .scene_helpers import csrf_client, scene_roots  # noqa: F401 - Blender scenes fixtures
 from .client_token_helpers import fresh_client_limiters, pairing_clock  # noqa: F401 - Blender add-on BA-MGR fixtures
+from .estimate_helpers import fixed_clock  # noqa: F401 - estimates and project cards, #857, #859
 from .split_shot_sweep import _split_shot_sweep_every_time  # noqa: F401 - autouse, #751
 from workers import enrollment_key
 from workers.models import SupportedBlenderVersion, Project, Asset, Worker
@@ -29,9 +30,8 @@ from .claim_client import holds_first_claim  # noqa: F401  (fixture)
 
 User = get_user_model()
 
-# Canonical test enrollment key (16-char Crockford base32 form).  Mirrors the
-# value pinned in ``tests/unit/manager/test_enroll_view.py`` so tests that
-# cross the unit/integration boundary stay in lock-step.
+# Canonical test enrollment key (16-char Crockford base32 form).  Mirrors the value pinned in
+# ``tests/unit/manager/test_enroll_view.py``: unit and integration tests stay in lock-step.
 TEST_ENROLLMENT_KEY_CANONICAL = "4F9XK2PBQ7M3N8RT"
 
 

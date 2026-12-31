@@ -28,7 +28,7 @@ def piece_pictures(kind, render_ids):
     source = SOURCES[kind]
     pieces = Job.objects.filter(
         _HAS_PICTURE, animation_frame__isnull=True, status=JobStatus.DONE, **{source.column: OuterRef('pk')},
-    ).order_by(F('completed_at').desc(), '-pk').values('thumbnail')[:1]
+    ).order_by(F('completed_at').desc(nulls_last=True), '-pk').values('thumbnail')[:1]
     rows = source.model.objects.filter(pk__in=render_ids).order_by().values_list('pk', Subquery(pieces))
     return {pk: name for pk, name in rows if name}
 
@@ -37,7 +37,7 @@ def project_pictures(project_ids):
     """``{project id: name}``: the newest picture of each project (at most five queries)."""
     ended = Coalesce('completed_at', 'submitted_at')
     last_tile = Job.objects.filter(animation=OuterRef('pk'), status=JobStatus.DONE).order_by(
-        F('completed_at').desc()).values('completed_at')[:1]
+        F('completed_at').desc(nulls_last=True)).values('completed_at')[:1]
     pictures = {
         # A frame, an image of its own, or a sequence piece.
         'job': (Job.objects.filter(
