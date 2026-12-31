@@ -12,10 +12,14 @@ Covers time-window claim gate logic (FR-8):
 - Disabled window returns True
 - Timezone handling
 """
-from datetime import time as dt_time
+import logging
+import sys
+import zoneinfo
+from datetime import datetime, time as dt_time
 
 import pytest
 
+from sethlans_worker_agent.idle_detection import schedule
 from sethlans_worker_agent.idle_detection.schedule import (
     _check_time_in_window,
     _parse_time,
@@ -196,3 +200,61 @@ class TestIsInsideClaimWindow:
             "end": "07:00",
         }
         assert is_inside_claim_window(config) is True
+
+
+@pytest.fixture
+def no_system_zones():
+    """As on Windows: Python finds no time zone data of the system's."""
+    before = zoneinfo.TZPATH
+    zoneinfo.reset_tzpath(to=())
+    zoneinfo.ZoneInfo.clear_cache()
+    schedule._unusable_zones.clear()
+    yield
+    zoneinfo.reset_tzpath(to=before)
+    zoneinfo.ZoneInfo.clear_cache()
+    schedule._unusable_zones.clear()
+
+
+def test_a_named_time_zone_works_where_the_system_has_no_data(no_system_zones):
+    """#888: the data comes from the worker's own requirements."""
+    assert schedule.timezone_name({'timezone': 'Europe/Berlin'}) == 'Europe/Berlin'
+    assert schedule.unusable_timezone({'timezone': 'Europe/Berlin'}) is None
+
+
+def test_a_time_zone_without_data_counts_as_local_time_and_is_logged_once(no_system_zones, monkeypatch, caplog):
+    """#888: it was used silently, or logged at every look."""
+    for name in [name for name in sys.modules if name.split('.')[0] == 'tzdata']:
+        monkeypatch.delitem(sys.modules, name)
+    monkeypatch.setitem(sys.modules, 'tzdata', None)
+    window = {'enabled': True, 'start': '00:00', 'end': '00:00', 'timezone': 'Europe/Berlin'}
+    with caplog.at_level(logging.WARNING):
+        assert is_inside_claim_window(window) and is_inside_claim_window(window)
+    assert schedule.unusable_timezone(window) == 'Europe/Berlin' and schedule.timezone_name(window) is None
+    assert [record.levelname for record in caplog.records] == ['WARNING'] and 'Europe/Berlin' in caplog.text
+
+
+def test_times_that_cannot_be_read_are_logged_once_per_value(monkeypatch, caplog):
+    """#886: anybody may ask the worker page, and each answer looks at the hours; it must not fill the log."""
+    monkeypatch.setattr(schedule, '_unreadable_times', set())
+    with caplog.at_level(logging.WARNING):
+        for start in (8, 8, 'soon', 'soon', 8):
+            assert schedule.next_opening({'enabled': True, 'start': start, 'end': '17:00'}) is None
+    assert len(caplog.records) == 2
+
+
+@pytest.mark.parametrize('moment, inside', [
+    (datetime(2026, 1, 2, 23, 59, 59, 999999), False),  # Friday
+    (datetime(2026, 1, 3, 0, 0), True),
+    (datetime(2026, 1, 3, 23, 59, 59, 999999), True),
+    (datetime(2026, 1, 4, 0, 0), True),
+    (datetime(2026, 1, 4, 23, 59, 59, 999999), True),
+    (datetime(2026, 1, 5, 0, 0), False),
+])
+def test_equal_times_are_the_whole_of_each_day_without_a_gap_at_midnight(monkeypatch, moment, inside):
+    """#886: weekends all day; a gap would stop a running render, for its monitor asks this too."""
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return moment.replace(tzinfo=tz)
+    monkeypatch.setattr(schedule, 'datetime', Clock)
+    assert is_inside_claim_window({'enabled': True, 'days': ['sat', 'sun'], 'start': '08:00', 'end': '08:00'}) is inside

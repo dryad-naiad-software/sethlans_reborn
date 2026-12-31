@@ -19,7 +19,7 @@ import logging
 import threading
 from typing import Any, Dict
 
-from sethlans_worker_agent import api_handler, config, executors, job_resources, own_load, scene_cache
+from sethlans_worker_agent import api_handler, executors, job_resources, own_load, scene_cache
 from sethlans_worker_agent.job_report import report_result as _report_result
 from sethlans_worker_agent.executors import ExecutionContext, UnsupportedRendererError
 
@@ -27,13 +27,11 @@ logger = logging.getLogger(__name__)
 
 
 def _make_yield_monitor_factory(job_data, manual_stop, shutdown_event):
-    """Return a factory callable(blender_pid) -> YieldMonitor or None.
+    """Return a factory callable(blender_pid) -> YieldMonitor.
 
-    On a machine with no desktop the monitor only watches the working hours (#705).
+    On a machine with no desktop the monitor only watches the working hours (#705). With idle
+    detection off it stops nothing, but sees when it is turned on during the render (#886).
     """
-    if not config.IDLE_DETECTION_ENABLED:
-        return None
-
     render_engine = job_data.get('render_engine', 'CYCLES')
     job_id = job_data.get('id')
 

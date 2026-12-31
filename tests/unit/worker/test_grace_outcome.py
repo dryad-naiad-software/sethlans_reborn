@@ -5,6 +5,8 @@
 import threading
 from unittest.mock import MagicMock
 
+from sethlans_worker_agent.render_rules import RenderRules
+
 MODULE = 'sethlans_worker_agent.blender_yield'
 
 
@@ -69,7 +71,7 @@ def _grace_watch(mocker, fire='own', refuse_with=None):
     stop = blender_stop.JobStop(shutdown, own)
     mocker.patch('sethlans_worker_agent.idle_detection.progress_parser.parse_blender_progress', return_value=0.9)
     mocker.patch('sethlans_worker_agent.blender_executor.get_last_output_line', return_value="x")
-    mocker.patch('sethlans_worker_agent.config.IDLE_GRACE_PERIOD_CAP_SECONDS', 5)
+    mocker.patch('sethlans_worker_agent.render_rules.current', return_value=RenderRules(grace_cap_seconds=5))
     mocker.patch.object(blender_stop, 'check_manager', return_value=None)
     if refuse_with is None:
         mocker.patch(f'{MODULE}.terminate_process_tree')

@@ -12,6 +12,8 @@ running value (``config_unreal.ENABLED``) is off unless a test says otherwise;
 ``SETHLANS_UNREAL_ENABLED`` is unset unless a test sets it.
 """
 
+import re
+
 import pytest
 from playwright.sync_api import expect
 
@@ -35,7 +37,7 @@ def worker_ui(page, monkeypatch, mocker, tmp_path):
 def _open_settings(page, base_url):
     errors = ui.watch_page(page)
     page.add_init_script(f"sessionStorage.setItem('workerUIPassword', {ui.PASSWORD!r})")
-    page.goto(f'{base_url}/')
+    page.goto(f'{base_url}/#cards')
     page.wait_for_selector('#gc-unreal', state='visible')
     return errors
 
@@ -52,7 +54,7 @@ def _flip(page):
 
 
 def _wait_unreal_result(page, start):
-    page.wait_for_function(f"document.getElementById('gc-unreal-result').textContent.indexOf({start!r}) === 0")
+    expect(page.locator('#gc-unreal-result')).to_have_text(re.compile('^' + re.escape(start)))
 
 
 def test_switch_on_and_save_writes_config_json(page, worker_ui):

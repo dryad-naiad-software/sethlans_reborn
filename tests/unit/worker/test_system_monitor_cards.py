@@ -114,6 +114,15 @@ class TestDismissals:
 
         apply.assert_not_called()
 
+    def test_failed_registration_counts_as_unanswered(self, mocker, monkeypatch):
+        """#884: a manager that cannot be reached at the start is said on the worker's page."""
+        monkeypatch.setattr(system_monitor, '_last_heartbeat_answered', None)
+        _sender(mocker, None)
+
+        assert system_monitor.register_with_manager() is None
+
+        assert system_monitor.heartbeat_answered() is False
+
     def test_registration_answer_without_an_id_applies_nothing(self, mocker, monkeypatch):
         state, _writes = fake_saved(monkeypatch, {'revision': 0, 'alerts': [ALERT]})
         _sender(mocker, {'dismissed_card_alerts': [OPEN]})

@@ -26,8 +26,8 @@ def worker_ui(page, monkeypatch, mocker, tmp_path):
 
 def _open(page, base_url):
     errors = ui.watch_page(page)
-    page.goto(f'{base_url}/')
-    page.wait_for_selector('#w-hostname:not(:empty)')
+    page.goto(f'{base_url}/#details')
+    expect(page.locator('#w-hostname')).not_to_be_empty()
     return errors
 
 

@@ -130,6 +130,7 @@ def get_status_snapshot():
             'registration_status': registration_status,
             'manager_url': config.MANAGER_API_URL,
             'paused': paused,
+            'manager_answers': system_monitor.heartbeat_answered(),
             'password_configured': is_password_configured(),
             **worker_view.fields(),  # name, renaming_to, name_result, manager state, verify code
         },

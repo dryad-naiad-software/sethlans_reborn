@@ -52,7 +52,7 @@ def worker_ui(page, monkeypatch, mocker, tmp_path):
 def _open_settings(page, base_url, password):
     errors = ui.watch_page(page)
     page.add_init_script(f"sessionStorage.setItem('workerUIPassword', {password!r})")
-    page.goto(f'{base_url}/')
+    page.goto(f'{base_url}/#cards')
     page.wait_for_selector('#gc-form', state='visible')
     return errors
 
@@ -67,7 +67,7 @@ def _row(page, index):
 
 
 def _wait_result(page, start):
-    page.wait_for_function(f"document.getElementById('gc-result').textContent.indexOf({start!r}) === 0")
+    expect(page.locator('#gc-result')).to_have_text(re.compile('^' + re.escape(start)))
 
 
 def test_settings_save_with_bearer_password_writes_config_json(page, worker_ui):
@@ -92,7 +92,7 @@ def test_settings_save_with_bearer_password_writes_config_json(page, worker_ui):
     assert (compute['method'], compute['gpu_mode'], compute['revision']) == ('gpu', 'combined', 1)
     assert ui.ticked_keys(compute) == [ui.key_of(HIP_1), ui.key_of(HIP_2)]
     # The page reloads the saved choice; a second save goes on from the new revision.
-    page.wait_for_function("document.getElementById('gc-save').disabled === false")
+    expect(page.locator('#gc-save')).to_be_enabled()
     expect(ui.card_box(page, 'gc-items', HIP_1)).to_be_checked()
     expect(page.locator('#gc-combine')).to_be_checked()
     # #498: the page is still reloading the saved choice, so wait for the notices to hide.
@@ -193,7 +193,7 @@ def test_settings_lost_ticked_card_is_listed_but_never_sent(page, worker_ui):
     _wait_result(page, 'Saved')
     sent = posts[0][0]
     assert sent['cards'] == [ui.address_of(CUDA_1)] and '0000:51:00.0' not in sent['shown']
-    page.wait_for_function("document.querySelectorAll('#gc-missing .gc-opt').length === 0")
+    expect(page.locator('#gc-missing .gc-opt')).to_have_count(0, timeout=30000)
     assert ui.ticked_keys(ui.compute_section(data_dir)) == [ui.key_of(CUDA_1)]
     assert errors == []
 
