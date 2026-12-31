@@ -17,22 +17,24 @@ from tests.unit.manager.card_report_helpers import KEY, KEY_2, card, stored
 from workers.models import Worker
 
 from .accounts.helpers import client_token_client, make_project, make_user, sign_in
-from .estimate_helpers import add_pieces, animation, done, plain_asset, rendering, waiting
+from .estimate_helpers import add_pieces, animation, done, plain_asset, rendering, tiled_job, waiting
 from .unreal_helpers import BUILD, unreal_asset, unreal_project
 
 pytestmark = pytest.mark.django_db
 
 HEARTBEAT = '/api/heartbeat/'
+MEDIA = 'http://testserver/media/'
 
 
 def _row(client, worker):
     return next(row for row in client.get(HEARTBEAT).json() if row['id'] == worker.pk)
 
 
-def _entry(job, percent=None, is_render=True):
+def _entry(job, percent=None, is_render=True, piece=None, thumbnail=None):
     project = job.asset.project
     return {'id': job.pk, 'project_id': str(project.pk), 'project_name': project.name,
-            'estimated_percent': percent, 'is_render': is_render}
+            'estimated_percent': percent, 'is_render': is_render,
+            'piece': piece, 'thumbnail': thumbnail}
 
 
 @pytest.mark.usefixtures('fixed_clock')
@@ -46,9 +48,32 @@ def test_each_machine_lists_its_own_running_jobs(admin_client, worker_with_token
     single, = add_pieces(asset, [rendering(500, assigned_worker=worker)])
     theirs, = add_pieces(scene, [rendering(500, assigned_worker=other)])
 
-    assert _row(admin_client, worker)['running_jobs'] == [_entry(row.jobs.get(status='RENDERING'), 50), _entry(single)]
+    assert _row(admin_client, worker)['running_jobs'] == [
+        _entry(row.jobs.get(status='RENDERING'), 50, piece='Frame 1'), _entry(single)]
     assert _row(admin_client, other)['running_jobs'] == [_entry(theirs)]
     assert _row(admin_client, free)['running_jobs'] == []
+
+
+def test_the_piece_and_the_picture_of_a_blender_render(admin_client, worker_with_token, asset):
+    """#878: the plain name of the piece; the render's own picture, else its newest finished frame, never a tile."""
+    worker, _client = worker_with_token
+    mine = {'assigned_worker': worker}
+    frames = animation(asset, done(5, 90, thumbnail='old.png'), done(5, 10, thumbnail='new.png'),
+                       rendering(5, start_frame=155, end_frame=155, **mine), name='Frames')
+    grid = animation(asset, name='Grid', tiling_config='2x2')
+    frame = grid.frames.create(frame_number=12)
+    add_pieces(asset, [done(5, thumbnail='tile.png', animation_frame=frame), rendering(
+        5, name='Grid_Frame_0012_Tile_1_2', start_frame=12, end_frame=12, animation_frame=frame, **mine)], animation=grid)
+    tiles = tiled_job(asset, rendering(5, name='Tiles_Tile_0_1', **mine))
+    add_pieces(asset, [rendering(5, **mine)])  # an image of its own
+
+    def shown():
+        return [(job['piece'], job['thumbnail']) for job in _row(admin_client, worker)['running_jobs']]
+    names = ['Frame 155', 'Frame 12, tile 1, 2', 'Tile 0, 1', None]
+    assert shown() == list(zip(names, [f'{MEDIA}new.png', None, None, None]))
+    for row in (frames, grid, tiles):
+        type(row).objects.filter(pk=row.pk).update(thumbnail=f'{row.name}.png')
+    assert shown() == list(zip(names, [f'{MEDIA}Frames.png', f'{MEDIA}Grid.png', f'{MEDIA}EstimateTiles.png', None]))
 
 
 @pytest.mark.parametrize('cards', [{}, stored(cards=[card()])], ids=['no-card-report', 'on-the-processor'])
@@ -62,13 +87,14 @@ def test_a_render_that_is_on_no_card(admin_client, worker_with_token, asset, car
     assert row['card_status'] == (cards or None)
 
 
-@pytest.mark.parametrize('kind, is_render', [('render', True), ('pilot', False), ('audio', False), ('shots', False)])
-def test_unreal_work_that_is_no_render(admin_client, worker_with_token, kind, is_render):
-    """#868: a memory test, a sound job and a shot discovery are listed, and marked as no render."""
+@pytest.mark.parametrize('kind, is_render, piece', [
+    ('render', True, None), ('pilot', False, 'Memory test'), ('audio', False, 'Sound'), ('shots', False, 'Reading the shots')])
+def test_unreal_work_that_is_no_render(admin_client, worker_with_token, kind, is_render, piece):
+    """#868, #878: a memory test, a sound job and a shot discovery are listed, marked as no render and named."""
     worker, _client = worker_with_token
     job, = add_pieces(unreal_asset(project=unreal_project(name='ShowOne')), [rendering(
         500, assigned_worker=worker, renderer='UNREAL', engine_build=BUILD, unreal_kind=kind)])
-    assert _row(admin_client, worker)['running_jobs'] == [_entry(job, is_render=is_render)]
+    assert _row(admin_client, worker)['running_jobs'] == [_entry(job, is_render=is_render, piece=piece)]
 
 
 def test_an_offline_machine_keeps_its_job(admin_client, worker_with_token, asset):
@@ -103,7 +129,7 @@ def test_another_answer_about_a_machine_does_not_tell(admin_client, worker_with_
 def test_the_schema_describes_the_list_and_keeps_it_out_of_the_heartbeat_answer():
     """#868: every field of an entry is documented and always there."""
     schemas = SchemaGenerator().get_schema(request=None, public=True)['components']['schemas']
-    fields = {'id', 'project_id', 'project_name', 'estimated_percent', 'is_render'}
+    fields = {'id', 'project_id', 'project_name', 'estimated_percent', 'is_render', 'piece', 'thumbnail'}
     entry = schemas['WorkerRunningJob']
     assert set(entry['properties']) == set(entry['required']) == fields
     assert schemas['Worker']['properties']['running_jobs']['items'] == {'$ref': '#/components/schemas/WorkerRunningJob'}
@@ -113,19 +139,20 @@ def test_the_schema_describes_the_list_and_keeps_it_out_of_the_heartbeat_answer(
 
 @pytest.mark.usefixtures('fixed_clock')
 def test_the_worker_list_costs_the_same_for_one_and_twenty(admin_client, make_worker_client):
-    """#857, #868: twenty machines of two cards each, every one in its own project, cost the queries of one."""
+    """#857, #868, #878: twenty machines of two cards each, every one in its own project, cost the queries of one."""
     counts = []
     for upto in (1, 20):
         for number in range(1 if upto == 20 else 0, upto):
             worker, _client, _token = make_worker_client(f'host-{number}')
             scene = plain_asset(make_project(None, name=f'Project{number:02}'))
-            row = animation(scene, done(1000), *[rendering(500, assigned_worker=worker)] * 2)
+            row = animation(scene, done(1000, thumbnail='done.png'), *[rendering(500, assigned_worker=worker)] * 2)
             cards = [card(key=key, job_id=job.pk, renderer='BLENDER')
                      for key, job in zip((KEY, KEY_2), row.jobs.filter(status='RENDERING'))]
             Worker.objects.filter(pk=worker.pk).update(card_status=stored(cards=cards))
         admin_client.get(HEARTBEAT)
         with CaptureQueriesContext(connection) as queries:
             rows = admin_client.get(HEARTBEAT).data
+        assert {job['thumbnail'] for row in rows for job in row['running_jobs']} == {f'{MEDIA}done.png'}
         jobs = [(job['project_name'], job['estimated_percent']) for row in rows for job in row['running_jobs']]
         assert sorted(jobs) == [(f'Project{number:02}', 50) for number in range(upto) for _card in (KEY, KEY_2)]
         assert {item['estimated_percent'] for row in rows for item in row['card_status']['cards']} == {50}

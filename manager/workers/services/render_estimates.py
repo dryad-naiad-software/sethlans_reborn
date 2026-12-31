@@ -27,7 +27,7 @@ from . import estimate_rules as rules
 
 NEWEST_PIECES = 50
 RENDER_COLUMNS = ('animation_id', 'tiled_job_id', 'sequence_submission_id')
-_SIZE_FIELDS = ('start_frame', 'end_frame', 'unreal_lead_in_frames')
+SIZE_FIELDS = ('start_frame', 'end_frame', 'unreal_lead_in_frames')
 _WORK = F('end_frame') - F('start_frame') + 1 + F('unreal_lead_in_frames')
 
 
@@ -49,7 +49,7 @@ def _paces(column, render_ids):
     rows = _pieces().filter(
         status=JobStatus.DONE, completed_at__gt=F('started_at'), **{f'{column}__in': sorted(render_ids)},
     ).annotate(_newest=newest).filter(_newest__lte=NEWEST_PIECES).values_list(
-        column, 'started_at', 'completed_at', *_SIZE_FIELDS)
+        column, 'started_at', 'completed_at', *SIZE_FIELDS)
     finished = {}
     for render_id, started_at, completed_at, *size in rows:
         finished.setdefault(render_id, []).append((_work(*size), (completed_at - started_at).total_seconds()))
@@ -64,7 +64,7 @@ def _running(column, render_ids):
     """
     running = {}
     rows = _pieces().filter(status=JobStatus.RENDERING, **{f'{column}__isnull': False}).values_list(
-        column, 'started_at', *_SIZE_FIELDS)
+        column, 'started_at', *SIZE_FIELDS)
     for render_id, started_at, *size in rows:
         if render_id in render_ids:
             running.setdefault(render_id, []).append((_work(*size), started_at))
@@ -115,28 +115,9 @@ def percents_of(jobs, now=None):
         for job in pieces:
             pace = paces.get(getattr(job, column))
             if pace:
-                work = _work(*(getattr(job, field) for field in _SIZE_FIELDS))
+                work = _work(*(getattr(job, field) for field in SIZE_FIELDS))
                 percents[job.pk] = rules.percent_done(work, job.started_at, pace, now)
     return percents
-
-
-def running_jobs(now=None):
-    """``{worker id: [job]}``: what each machine renders now, by job id, with the name of its project (#868).
-
-    From the farm's own rows, never from a card report: a render on the processor sits on no card.  A
-    machine that is offline keeps its job until the job is given back, so it is listed too.  ``is_render``
-    is false for a memory test, a sound job and a shot discovery.
-    """
-    jobs = list(Job.objects.filter(status=JobStatus.RENDERING, assigned_worker__isnull=False).only(
-        'status', 'unreal_kind', 'assigned_worker_id', 'started_at', *_SIZE_FIELDS, *RENDER_COLUMNS,
-    ).annotate(project_id=F('asset__project_id'), project_name=F('asset__project__name')).order_by('pk'))
-    percents, running = percents_of(jobs, now), {}
-    for job in jobs:
-        running.setdefault(job.assigned_worker_id, []).append({
-            'id': job.pk, 'project_id': job.project_id, 'project_name': job.project_name,
-            'estimated_percent': percents.get(job.pk), 'is_render': job.unreal_kind == UnrealKind.RENDER,
-        })
-    return running
 
 
 def with_percents(card_status, jobs):

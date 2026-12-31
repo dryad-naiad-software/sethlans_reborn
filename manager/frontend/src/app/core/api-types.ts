@@ -5951,6 +5951,13 @@ export interface components {
             estimated_percent: number | null;
             /** @description False for a memory test, a sound job or a shot discovery of an Unreal project. */
             is_render: boolean;
+            /** @description Which part of its render it is: 'Frame 12', 'Tile 1, 2' (row and column, counted from 0), 'Frame 12, tile 1, 2', or for a sequence the shot, 'first to last' when the piece covers several. 'Memory test', 'Sound' or 'Reading the shots' when it is no render; null for an image of its own. */
+            piece: string | null;
+            /**
+             * Format: uri
+             * @description Address of the newest finished picture of the same render; null when it has none.
+             */
+            thumbnail: string | null;
         };
         /**
          * @description * `PENDING` - Waiting for approval
