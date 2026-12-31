@@ -91,10 +91,12 @@ import { renderText, resultText, resultTone, tookText } from './history-text.uti
 })
 export class HistoryTableComponent {
   readonly entries = input.required<readonly HistoryEntry[]>();
+  /** The day it is, as `Date.toDateString()`: "today" becomes "yesterday" on a page that stays open. */
+  readonly today = input.required<string>();
 
   protected readonly what = renderText;
   protected readonly took = tookText;
   protected readonly result = resultText;
   protected readonly tone = resultTone;
-  protected ended({ ended_at }: HistoryEntry): string { return dayAndTime(ended_at); }
+  protected ended({ ended_at }: HistoryEntry): string { return dayAndTime(ended_at, new Date(this.today())); }
 }

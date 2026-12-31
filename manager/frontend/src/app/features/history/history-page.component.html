@@ -5,31 +5,34 @@
     <h1 #heading tabindex="-1">History</h1>
     <p class="sentence">{{ keptText() }}</p>
   </div>
+  <!-- Lower than the title with its sentence, so nothing moves when it appears. -->
+  <div role="status">
+    @if (somethingNew() && !problem()) {
+      <button mat-stroked-button type="button" class="show-new" (click)="load()">Show new renders</button>
+    }
+  </div>
 </div>
 <app-history-filter [view]="view()" [projects]="projects()" [machines]="machines()"
                     (searchChange)="search($event)" (chosen)="choose($event)" />
 
-<!-- Always as high as a button, so that the list does not move when something appears here. -->
-<div class="above">
-  <p class="problem" role="alert">
-    @if (problem()) {
-      {{ problem() }} @if (outdated()) { The list below is from before. }
-      <button mat-button type="button" class="again" (click)="again()">Try again</button>
+<p class="problem" role="alert">
+  @if (problem()) {
+    {{ problem() }} @if (outdated()) { The list below is from before. }
+    @if (gone(); as what) {
+      <button mat-button type="button" class="drop-choice" (click)="choose({ name: what, value: '' })">Show all {{ what }}s</button>
+    } @else {
+      <button mat-button type="button" class="again" (click)="load()">Try again</button>
     }
-  </p>
-  <div role="status">
-    @if (somethingNew() && !problem()) {
-      <button mat-stroked-button type="button" class="show-new" (click)="load()">New renders, show them</button>
-    }
-  </div>
-</div>
+  }
+</p>
 
 @if (history(); as shown) {
-  <div [class.old]="outdated()" [attr.aria-busy]="busy()">
+  <div class="list" [class.old]="outdated()" [attr.aria-busy]="busy()">
     @if (shown.results.length) {
-      <app-history-table [entries]="shown.results" />
+      <app-history-table [entries]="shown.results" [today]="today()" />
       @if (shown.next && !outdated()) {
         <div class="below">
+          <p class="problem" role="alert">@if (moreFailed()) { More could not be read. }</p>
           <button mat-stroked-button type="button" class="show-more" disabledInteractive [disabled]="busy()" (click)="showMore()">Show more</button>
         </div>
       }
@@ -39,7 +42,7 @@
       </div>
     } @else {
       <div class="empty-state">
-        <p>No render matches.</p>
+        <p>{{ nothingText() }}</p>
         <button mat-stroked-button type="button" class="show-all" (click)="showAll()">Show all that is kept</button>
       </div>
     }

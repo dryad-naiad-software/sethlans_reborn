@@ -18,10 +18,11 @@ import { focusKeeper } from '../../shared/keep-focus.util';
 import { Chosen, HistoryFilterComponent, NamedChoice } from './history-filter.component';
 import { DEFAULT_PERIOD, FROM_THE_START, readView, sameView, toQuery } from './history-query.util';
 import { HistoryTableComponent } from './history-table.component';
+import { projectChoices } from './history-text.util';
 
 /**
  * What the farm rendered, one line for each try, newest first. The list stands still while somebody reads it:
- * a line above it says when there is something newer. What is searched and chosen stays in the address.
+ * a button beside the title says when there is something newer. What is searched and chosen stays in the address.
  */
 @Component({
   selector: 'app-history-page',
@@ -31,12 +32,13 @@ import { HistoryTableComponent } from './history-table.component';
   templateUrl: './history-page.component.html',
   styles: [`
     app-history-filter { margin-top: 18px; }
-    .above { display: flex; flex-wrap: wrap; align-items: center; min-height: 48px; }
     .problem { margin: 0; color: var(--bad); }
+    .problem:has(button) { margin-top: 10px; }
+    .list { margin-top: 18px; }
     .old { opacity: .6; }
     .empty-state { padding: 48px 0; color: var(--dim); text-align: center; }
     .empty-state p { margin: 0 0 16px; }
-    .below { display: flex; justify-content: center; margin-top: 24px; }
+    .below { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-top: 24px; }
   `],
 })
 export class HistoryPageComponent implements OnInit {
@@ -62,19 +64,25 @@ export class HistoryPageComponent implements OnInit {
   protected readonly history = signal<HistoryPage | null>(null);
   protected readonly busy = signal(false);
   protected readonly problem = signal('');
+  /** The chosen one that is gone; asking again cannot help then. */
+  protected readonly gone = signal<'project' | 'machine' | null>(null);
+  protected readonly moreFailed = signal(false);
   /** The shown list belongs to an earlier choice. */
   protected readonly outdated = signal(false);
   protected readonly somethingNew = signal(false);
+  protected readonly today = signal(new Date().toDateString());
   /** Nothing at all was recorded yet, whatever is chosen; null while that is not known. */
   protected readonly neverAny = signal<boolean | null>(null);
   protected readonly keptText = computed(() => {
     const days = this.history()?.kept_days;
     return days ? `Kept for ${days} days.` : '';
   });
+  protected readonly nothingText = computed(() => {
+    const { search, project, machine, result } = this.view();
+    return search || project || machine || result ? 'No render matches.' : 'Nothing ended in this period.';
+  });
   protected readonly projects = signal<readonly NamedChoice[]>([]);
   protected readonly machines = signal<readonly NamedChoice[]>([]);
-  /** What the last failed answer was asked for with. */
-  protected again: () => void = () => undefined;
 
   constructor() { this.destroyRef.onDestroy(() => this.reading?.unsubscribe()); }
 
@@ -83,7 +91,7 @@ export class HistoryPageComponent implements OnInit {
       rows.pipe(map(list => list.sort((a, b) => a.label.localeCompare(b.label))), takeUntilDestroyed(this.destroyRef))
         .subscribe({ next: list => target.set(list), error: () => undefined }); // the other choices still work
     };
-    names(this.projectService.list().pipe(map(list => list.map(({ id, name }) => ({ value: id, label: name })))), this.projects);
+    names(this.projectService.list().pipe(map(projectChoices)), this.projects);
     names(this.workerService.list().pipe(map(list => list.filter(({ approval }) => approval === 'accepted')
       .map(({ uuid, name }) => ({ value: uuid, label: name })))), this.machines);
     this.view$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
@@ -106,7 +114,12 @@ export class HistoryPageComponent implements OnInit {
       this.firstNew = -1;
       this.somethingNew.set(false);
       return page;
-    }, () => this.load());
+    }, (error: unknown) => {
+      const { project, machine } = fieldErrors(error);
+      this.firstNew = -1;
+      this.gone.set(project ? 'project' : machine ? 'machine' : null);
+      this.problem.set(this.gone() ? `This ${this.gone()} does not exist any more.` : 'The history could not be read.');
+    });
   }
 
   protected showMore(): void {
@@ -116,26 +129,27 @@ export class HistoryPageComponent implements OnInit {
     this.read(this.service.list(query), page => {
       this.firstNew = shown.results.length;
       return { ...page, results: [...shown.results, ...page.results] };
-    }, () => this.showMore());
+    }, () => this.moreFailed.set(true));
   }
 
-  private read(answer: Observable<HistoryPage>, merge: (page: HistoryPage) => HistoryPage, again: () => void): void {
+  private read(answer: Observable<HistoryPage>, merge: (page: HistoryPage) => HistoryPage, fail: (error: unknown) => void): void {
     this.reading?.unsubscribe();
+    this.moreFailed.set(false);
     this.busy.set(true);
     this.reading = answer.subscribe({
       next: page => {
         const merged = merge(page);
         this.keepFocus();
+        // The button may stay, below the lines it added; the focus is to go to the first of them all the same.
+        if (this.firstNew >= 0) this.host.querySelector<HTMLElement>('.show-more')?.blur();
         this.history.set(merged);
         this.outdated.set(false);
         this.problem.set('');
         this.busy.set(false);
       },
       error: (error: unknown) => {
-        const { project, machine } = fieldErrors(error);
-        this.problem.set(project ? 'This project does not exist any more.'
-          : machine ? 'This machine does not exist any more.' : 'The history could not be read.');
-        this.again = again;
+        this.keepFocus();
+        fail(error);
         this.busy.set(false);
       },
     });
@@ -152,6 +166,7 @@ export class HistoryPageComponent implements OnInit {
 
   /** The newest try that ended with or after the first one shown; null while that is of no use. */
   private newerQuery(): HistoryQuery | null {
+    this.today.set(new Date().toDateString());
     const shown = this.history();
     if (!shown || this.busy() || this.outdated() || this.somethingNew()) return null;
     this.lookedFrom = shown;

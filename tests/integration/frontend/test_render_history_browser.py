@@ -96,25 +96,55 @@ def test_the_choices_stand_in_the_address_and_survive_reload_and_back(manager, p
 
 
 def test_more_is_shown_by_keyboard_and_a_new_render_moves_nothing(manager, project, ui_page):
-    """#885: a render that ends meanwhile neither moves the list nor doubles a line; a button shows it."""
-    for frame in range(1, 61):
+    """#885: a render that ends meanwhile neither moves the list nor doubles a line; more is read on from its first line."""
+    for frame in range(1, 121):
         _record(project, frame, frame)
+    ui_page.set_viewport_size({'width': 360, 'height': 800})
     ui_page.clock.install()
     _open(ui_page, manager)
     expect(_tries(ui_page)).to_have_count(50)
     first = ui_page.locator('.try').first
     top = first.bounding_box()['y']
-    _record(project, 99, 0)
+    _record(project, 999, 0)
     ui_page.clock.fast_forward(LOOK_MS)
-    show = ui_page.get_by_role('button', name='New renders, show them')
+    show = ui_page.get_by_role('button', name='Show new renders')
     expect(show).to_be_visible()
     assert first.bounding_box()['y'] == top
-    ui_page.get_by_role('button', name='Show more').press('Enter')
-    expect(_tries(ui_page)).to_have_text([f'Walk, Frame {frame}' for frame in range(1, 61)])
+
+    more = ui_page.get_by_role('button', name='Show more')
+    ui_page.route('**/api/render-history/?**cursor=**', lambda route: route.abort())
+    more.press('Enter')
+    expect(ui_page.get_by_text('More could not be read.')).to_be_in_viewport()
+    expect(more).to_be_focused()
+    ui_page.unroute('**/api/render-history/?**cursor=**')
+    more.press('Enter')
+    expect(_tries(ui_page)).to_have_text([f'Walk, Frame {frame}' for frame in range(1, 101)])
     expect(ui_page.locator('.try .what').nth(50)).to_be_focused()
+    expect(more).to_be_visible()  # there is still more
+
+    ui_page.route('**/api/render-history/**', lambda route: route.abort())
     show.press('Enter')
-    expect(_tries(ui_page).first).to_have_text('Walk, Frame 99')
+    expect(ui_page.get_by_role('button', name='Try again')).to_be_visible()
     expect(ui_page.get_by_role('heading', name='History')).to_be_focused()
+    ui_page.unroute('**/api/render-history/**')
+    ui_page.get_by_role('button', name='Try again').press('Enter')
+    expect(_tries(ui_page).first).to_have_text('Walk, Frame 999')
+    expect(ui_page.get_by_role('heading', name='History')).to_be_focused()
+
+
+def test_a_page_left_open_over_midnight_and_projects_of_one_name(manager, project, ui_page):
+    """#885: "today" becomes "yesterday" without a reload; the owner tells two projects of one name apart."""
+    _record(project, 1, 0)
+    for name in ('ana', 'ben'):
+        Project.objects.create(name='Harbour', blender_version=project.blender_version,
+                               owner=User.objects.create_user(name, password='a-pw-3f9b2c'))
+    ui_page.clock.install()
+    _open(ui_page, manager)
+    expect(ui_page.locator('.ended')).to_contain_text('today')
+    expect(ui_page.get_by_role('combobox', name='Project').locator('option')).to_have_text(
+        ['All projects', 'Harbour (ana)', 'Harbour (ben)', 'Lighthouse'])
+    ui_page.clock.fast_forward(24 * 60 * 60 * 1000)
+    expect(ui_page.locator('.ended')).to_contain_text('yesterday')
 
 
 def test_a_refused_answer_keeps_the_list(manager, project, ui_page):
