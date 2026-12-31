@@ -9,9 +9,8 @@ import logging
 import os
 import re
 
-from PIL import Image
-
 from ..constants import FORMAT_EXTENSIONS, PILLOW_OPEN_FORMATS
+from ..jpeg_work import open_picture
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +60,7 @@ def validate_upload(file_obj):
     Validate that the uploaded file is within size limits and is a
     genuine image file.
 
-    For Pillow-readable formats, validates via ``Image.open().verify()``.
+    For Pillow-readable formats, validates via ``open_picture().verify()``.
     For EXR and HDR files, validates via magic bytes instead (Pillow
     cannot read these formats).
 
@@ -102,7 +101,7 @@ def validate_upload(file_obj):
     # Verify the file is a valid image using Pillow
     try:
         file_obj.seek(0)
-        with Image.open(file_obj, formats=PILLOW_OPEN_FORMATS) as img:
+        with open_picture(file_obj, PILLOW_OPEN_FORMATS) as img:
             img.verify()
         file_obj.seek(0)
     except Exception:
