@@ -16,6 +16,7 @@ import pytest
 from launcher import components
 from shared import owner_only_acl, start_failure
 from shared.launcher_names import LAUNCHER_PID_ENV
+from shared.manager_shutdown import REQUEST_FILE_ENV
 
 LOG = ("logs", "manager-start.log")
 WATCH = {LAUNCHER_PID_ENV: str(os.getpid())}  # #610
@@ -49,6 +50,9 @@ def test_every_child_gets_child_env_with_its_own_extra(mocker, tmp_path, start, 
 
     passed = dict(env.call_args.args[0])
     passed.pop(start_failure.REASON_FILE_ENV, None)  # #359, tested below
+    request_file = passed.pop(REQUEST_FILE_ENV, None)  # #887: the manager alone, in the owner-only folder of its log
+    assert (request_file is not None) is ("SETHLANS_CONSOLE_LOG_LEVEL" in extra)
+    assert request_file is None or Path(request_file).parent == tmp_path / LOG[0]
     env.assert_called_once()
     assert passed == extra
     assert popen.call_args.kwargs["env"] == {"FROM_CHILD_ENV": "1"}

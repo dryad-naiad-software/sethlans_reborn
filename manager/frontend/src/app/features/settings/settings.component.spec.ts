@@ -10,10 +10,12 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { NEW_SETTINGS, SETTINGS_URL } from '../users/users.fixtures';
+import { AboutSettingsComponent } from './about-settings.component';
 import { SettingsComponent } from './settings.component';
 import { versionRow } from './versions.fixtures';
 
 const SHARE_URL = '/api/sethlans-share/';
+const SHUTDOWN_URL = '/api/system/shutdown/';
 
 describe('SettingsComponent (#883)', () => {
   let fixture: ComponentFixture<SettingsComponent>;
@@ -35,6 +37,7 @@ describe('SettingsComponent (#883)', () => {
     http.expectOne(SETTINGS_URL).flush(NEW_SETTINGS);
     http.expectOne(SHARE_URL).flush({ sethlans_share: '\\\\nas.example.lan\\old' });
     http.expectOne('/api/health/').flush({ version: '1.2.3' });
+    http.expectOne(SHUTDOWN_URL).flush({ available: true });
     fixture.detectChanges();
     el = fixture.nativeElement;
   });
@@ -94,18 +97,32 @@ describe('SettingsComponent (#883)', () => {
     expect(el.querySelector('app-share-setting .save')).toBeNull();
   });
 
-  it('asks before shutting down and does not promise that it stays off', () => {
+  it('asks before shutting down and says that somebody has to start it again (#887)', () => {
     answer(false);
     press('.shut-down');
-    expect(question()).toContain('The machines keep running and wait');
-    expect(question()).toContain('starts again by itself');
-    http.expectNone('/api/system/shutdown/');
+    expect(question()).toContain('The other machines keep running and wait');
+    expect(question()).toContain('start Sethlans again');
+    http.expectNone(SHUTDOWN_URL);
     answer(true);
     press('.shut-down');
-    http.expectOne('/api/system/shutdown/').flush({ status: 'shutting_down' });
+    http.expectOne({ method: 'POST', url: SHUTDOWN_URL }).flush({ status: 'shutting_down' });
     fixture.detectChanges();
     expect(text('.stopping')).toContain('is shutting down');
     press('.shut-down');
     expect(dialog.open).toHaveBeenCalledTimes(2); // no third question
+  });
+
+  it('offers no button in Docker but says how to stop it, and asks again when it could not be read (#887)', () => {
+    const again = TestBed.createComponent(AboutSettingsComponent);
+    el = again.nativeElement;
+    again.detectChanges();
+    http.expectOne(SHUTDOWN_URL).flush(null, { status: 500, statusText: 'x' });
+    again.detectChanges();
+    expect(el.querySelector('.shut-down')).toBeNull();
+    (el.querySelector('.again') as HTMLElement).click();
+    http.expectOne(SHUTDOWN_URL).flush({ available: false });
+    again.detectChanges();
+    expect(el.querySelector('.shut-down')).toBeNull();
+    expect(text('.docker')).toContain('docker compose stop');
   });
 });

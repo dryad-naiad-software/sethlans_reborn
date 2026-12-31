@@ -12,6 +12,11 @@ export class ShutdownService {
   private readonly http = inject(HttpClient);
   private readonly apiBase = environment.apiBaseUrl;
 
+  /** Whether Sethlans can be shut down from here; in Docker it cannot. */
+  info(): Observable<{ available: boolean }> {
+    return this.http.get<{ available: boolean }>(`${this.apiBase}/system/shutdown/`);
+  }
+
   shutdown(): Observable<{ status: string }> {
     return this.http.post<{ status: string }>(
       `${this.apiBase}/system/shutdown/`,

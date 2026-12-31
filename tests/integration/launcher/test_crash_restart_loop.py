@@ -199,3 +199,30 @@ def test_manager_exit_12_waits_for_the_children_before_setup(world):
     assert tick == 6 and (manager, worker) == (None, None)
     assert w.spawned["worker"][0].terminated and len(w.spawned["worker"]) == 1 and len(w.spawned["manager"]) == 1
     assert decision.state == ld.SETUP and decision.token == ld.TOKEN_FRESH and decision.last_failure
+
+
+@pytest.mark.parametrize("while_restarting", [False, True], ids=["running", "during-a-tray-restart"])
+def test_a_manager_shut_down_in_the_web_app_ends_sethlans(world, while_restarting):
+    """#887: the manager's own code for a shutdown by a person is a quit: the worker stops too, nothing
+    starts again and the tray is told of no failure; also when the tray had just asked for a restart."""
+    w = world("manager_worker")
+
+    def on_tick(world_):
+        manager = world_.spawned["manager"][0]
+        if world_.tick == 2:
+            if while_restarting:
+                manager.obeys = False  # it is asked, and ends a little later
+                world_.markers[2] = (None, None, "manager", None)
+            else:
+                manager.end(14)
+        elif world_.tick == 4 and while_restarting:
+            assert manager.terminated
+            manager.end(14)
+        assert world_.tick < 40, "Sethlans did not end"
+    w.on_tick = on_tick
+
+    assert w.run() == 0
+
+    assert (len(w.spawned["manager"]), len(w.spawned["worker"])) == (1, 1)
+    assert w.spawned["worker"][0].poll() is not None
+    assert w.states() == ["STARTING", "RUNNING", "STOPPING"] and w.reasons("RUNNING") == [None]

@@ -63,6 +63,7 @@ class LoopRun:
         self.error = None
         self.procs = set()
         self._thread = None
+        self._poll_thread = None
         self._stopped = False
         self._environment(monkeypatch)
         self._seed_settings()
@@ -101,6 +102,7 @@ class LoopRun:
     def start(self) -> "LoopRun":
         self.ctx = LoopContext(settings_dir=self.settings_dir, secret=SECRET, tray_pid_override=os.getpid(),
                                params_dir=self.manager_data, no_browser=True)
+        self._poll_thread = supervision.start_ipc_poll_thread(self.settings_dir, params_dir=self.manager_data)
         self._thread = threading.Thread(target=self._run, name="test-launcher-loop", daemon=True)
         self._thread.start()
         return self
@@ -154,6 +156,8 @@ class LoopRun:
         for proc in leaked:
             end_tree(proc)
         supervision.shutdown_supervisors()
+        if self._poll_thread is not None:
+            self._poll_thread.join(timeout=STOP_S)
         supervision._reset_for_tests()
         caddy_wiring._reset_for_tests()
         assert not alive, "the loop did not stop after a quit"
@@ -161,6 +165,14 @@ class LoopRun:
         if self.error is not None:
             raise self.error
         return self.rc
+
+    def wait_ended(self, timeout: float = STOP_S) -> None:
+        """Wait until the loop ended on its own; an assertion error with the logs when it does not."""
+        deadline = time.monotonic() + timeout
+        while self._thread.is_alive() and time.monotonic() < deadline:
+            self._note_pids()
+            self._thread.join(timeout=POLL_S)
+        assert not self._thread.is_alive(), f"the loop still runs; state {self.state()}\n{self.logs()}"
 
     # --- what the test reads and sends ----------------------------------------------------
 

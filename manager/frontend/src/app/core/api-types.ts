@@ -2400,14 +2400,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** @description Whether Sethlans can be shut down from the web app. */
+        get: operations["system_shutdown_retrieve"];
         put?: never;
         /**
-         * @description Trigger a graceful shutdown of the Django manager process.
+         * @description Stop Sethlans on the manager's computer until a person starts it again.
          *
-         *     Sends SIGINT to the current process after a short delay so the
-         *     HTTP response can be delivered to the client first.  This is
-         *     equivalent to the user pressing Ctrl+C in the terminal.
+         *     The answer comes first; then the manager stops in order. An installed
+         *     Sethlans stops this computer's worker as well, which hands its render
+         *     back. In Docker this is refused (409 ``runs_in_docker``).
          */
         post: operations["system_shutdown_create"];
         delete?: never;
@@ -5243,6 +5244,13 @@ export interface components {
             discovery: number;
             /** @description How many shots were stored. */
             shots: number;
+        };
+        ShutdownInfo: {
+            /** @description False in Docker, where the container has to be stopped. */
+            available: boolean;
+        };
+        ShutdownStarted: {
+            status: string;
         };
         /** @description Body of ``POST /api/auth/signup/``. */
         SignUpRequest: {
@@ -10895,6 +10903,25 @@ export interface operations {
             };
         };
     };
+    system_shutdown_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShutdownInfo"];
+                };
+            };
+        };
+    };
     system_shutdown_create: {
         parameters: {
             query?: never;
@@ -10904,12 +10931,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ShutdownStarted"];
+                };
             };
         };
     };

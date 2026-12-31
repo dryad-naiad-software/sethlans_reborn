@@ -279,7 +279,8 @@ def test_spawn_manager_runs_run_manager_with_args(monkeypatch):
     assert kwargs["cwd"] == str(ce.MANAGER_DIR)
     # #416: the manager inherits the container's env and is not told to
     # skip publishing broadcaster_params.json (it goes to /data).
-    assert "env" not in kwargs
+    # #887: it is told that it runs in a container.
+    assert kwargs["env"] == {**os.environ, "SETHLANS_MANAGER_IN_CONTAINER": "1"}
     assert ce.RUN_MANAGER_PY.is_file()
     assert ce.RUN_MANAGER_PY.parent.name == "manager"
 

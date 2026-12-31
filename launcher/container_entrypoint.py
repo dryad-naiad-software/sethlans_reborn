@@ -113,6 +113,7 @@ from sethlans_manager.waitress_config import (  # noqa: E402
 )
 from shared.cert_utils import CertificateError  # noqa: E402
 from shared import proxy_trust, public_host  # noqa: E402
+from shared.manager_shutdown import IN_CONTAINER_ENV  # noqa: E402
 from shared.public_port import manager_public_port  # noqa: E402
 
 logger = logging.getLogger("sethlans.container")
@@ -179,11 +180,12 @@ def spawn_manager(args: List[str]) -> subprocess.Popen:
     """Start ``run_manager.py`` with the container's stdio and env.
 
     The manager publishes ``broadcaster_params.json`` into the data
-    folder (``/data``), where the entrypoint picks it up (#416).
+    folder (``/data``), where the entrypoint picks it up (#416). It is
+    told that it runs in a container (#887).
     """
     cmd = [sys.executable, str(RUN_MANAGER_PY), *args]
     logger.info("Starting manager: %s", " ".join(cmd))
-    return subprocess.Popen(cmd, cwd=str(MANAGER_DIR))
+    return subprocess.Popen(cmd, cwd=str(MANAGER_DIR), env={**os.environ, IN_CONTAINER_ENV: "1"})
 
 
 def stop_all(

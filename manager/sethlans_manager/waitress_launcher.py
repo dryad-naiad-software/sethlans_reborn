@@ -43,6 +43,7 @@ from pathlib import Path
 
 import waitress
 
+from sethlans_manager import waitress_connections
 from sethlans_manager.waitress_body_limits import limit_request_bodies
 from sethlans_manager.waitress_config import get_waitress_tuning
 from shared.start_failure import report
@@ -105,6 +106,12 @@ def launcher_gone() -> None:
     _shutdown_event.set()
 
 
+def stop_asked() -> None:
+    """An admin shut Sethlans down in the web app (#887): the same event a stop signal sets."""
+    logger.info("Shut down in the web app; stopping the manager.")
+    _shutdown_event.set()
+
+
 def stop_waitress_listeners(join_timeout: float = 10.0) -> None:
     """Close both Waitress listeners and join their threads.
 
@@ -113,12 +120,14 @@ def stop_waitress_listeners(join_timeout: float = 10.0) -> None:
     """
     for srv in _servers:
         try:
+            waitress_connections.close_idle_now(srv)
             srv.close()
         except Exception as exc:  # pragma: no cover - defensive
             print(
                 f"[WARNING] Error closing Waitress server: {exc}",
                 file=sys.stderr,
             )
+    waitress_connections.finish(_servers, join_timeout)  # #887: Caddy keeps its connections open
     for th in _threads:
         th.join(timeout=join_timeout)
         if th.is_alive():

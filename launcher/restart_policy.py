@@ -18,6 +18,8 @@ By exit code:
 * worker 4 or 5, manager 11 or 13: ``NOT_RESTARTABLE``, a restart cannot
   help until the person changes something;
 * manager 12 (no usable admin): ``NO_ADMIN``, the loop goes back to setup;
+* manager 14 (a person shut Sethlans down in the web app, #887):
+  ``SHUT_DOWN``, the launcher quits;
 * anything else, including ``None`` (no code: it did not start, or it was
   stopped for not answering) and a Windows 1 from Task Manager: an
   unexpected stop.
@@ -34,7 +36,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Optional, Sequence
 
-from shared.manager_exit_codes import EXIT_DATA_FOLDER, EXIT_FIRST_START_FAILED, EXIT_NO_ADMIN
+from shared.manager_exit_codes import EXIT_DATA_FOLDER, EXIT_FIRST_START_FAILED, EXIT_NO_ADMIN, EXIT_SHUT_DOWN
 
 MANAGER = "manager"
 WORKER = "worker"
@@ -54,6 +56,7 @@ PAUSE = "pause"
 STOPPED = "stopped"
 NOT_RESTARTABLE = "not_restartable"
 NO_ADMIN = "no_admin"
+SHUT_DOWN = "shut_down"
 
 LABELS = {MANAGER: "The manager", WORKER: "The worker", FRONT_DOOR: "The front door"}
 _NOT_RESTARTABLE_CODES = {
@@ -101,6 +104,8 @@ def decide(component: str, exit_code: Optional[int], stop_times: Sequence[float]
         return Decision(STOPPED, stop_times=tuple(stop_times))
     if component == MANAGER and exit_code == EXIT_NO_ADMIN:
         return Decision(NO_ADMIN, stop_times=tuple(stop_times))
+    if component == MANAGER and exit_code == EXIT_SHUT_DOWN:
+        return Decision(SHUT_DOWN, stop_times=tuple(stop_times))
     if exit_code in _NOT_RESTARTABLE_CODES.get(component, ()):
         return Decision(NOT_RESTARTABLE, stop_times=tuple(stop_times))
     return _unexpected(stop_times, now, up_at)
