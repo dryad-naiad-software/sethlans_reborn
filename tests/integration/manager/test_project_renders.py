@@ -8,7 +8,7 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from drf_spectacular.generators import SchemaGenerator
 
-from workers.models import AnimationVideo, Asset, JobStatus, TiledJob
+from workers.models import Animation, AnimationVideo, Asset, Job, JobStatus, TiledJob
 
 from .accounts.helpers import client_token_client, make_project, make_user, sign_in
 from .estimate_helpers import add_pieces, animation, done, plain_asset, rendering, tiled_job, waiting
@@ -72,6 +72,35 @@ def test_the_size(admin_client, asset):
     TiledJob.objects.filter(pk=row.pk).update(render_settings={'render.resolution_percentage': 50})
     sizes = {row['name']: row['size'] for row in _renders(admin_client, asset)['results']}
     assert sizes == {'Image': {'width': 800, 'height': 600}, 'Unknown': None, 'Tiles': {'width': 32, 'height': 32}}
+
+
+X, Y, PERCENT = 'render.resolution_x', 'render.resolution_y', 'render.resolution_percentage'
+SCENE = {'resolution_x': 1920, 'resolution_y': 1080, 'resolution_percentage': 50}
+
+
+@pytest.mark.parametrize('scene, settings', [
+    *((None, {'unreal.resolution': value}) for value in (5, None, [1])),
+    (SCENE, {X: '800'}), (SCENE, {X: None}), (SCENE, {Y: [600]}), (SCENE, {X: 800.5}), (SCENE, {X: True}),
+    (SCENE, {PERCENT: '50'}), (SCENE, {PERCENT: {}}), (SCENE, {X: 10, Y: 10, PERCENT: 1}),
+    (SCENE, [1]), ({**SCENE, 'resolution_x': 'wide'}, {}), ({**SCENE, 'resolution_percentage': 0}, {}), ([1], {}), ('x', {}),
+], ids=str)
+def test_a_size_of_an_odd_type(admin_client, asset, scene, settings):
+    """#867: values nobody checked, and a side that rounds down to 0: no size, and the list still answers."""
+    Asset.objects.filter(pk=asset.pk).update(scene_info=scene)
+    single(asset, 'QUEUED', name='Image', render_settings=settings)
+    Animation.objects.filter(pk=animation(asset, name='Film').pk).update(render_settings=settings)
+    sizes = {row['name']: row['size'] for row in _renders(admin_client, asset)['results']}
+    without = None if settings != [1] else {'width': 960, 'height': 540}  # settings that are no object say nothing
+    assert sizes == {'Image': without, 'Film': without}
+
+
+def test_the_size_of_an_unreal_image(admin_client, asset):
+    """#867: Unreal's own setting counts for an Unreal job only, and only as two positive numbers."""
+    for name, value in (('Good', [64, 36]), ('Odd', 5), ('Zero', [0, 36]), ('Blender', [64, 36])):
+        single(asset, 'QUEUED', name=name, render_settings={'unreal.resolution': value})
+    Job.objects.exclude(name='Blender').update(renderer='UNREAL', engine_build='5.8.4-58902052')
+    sizes = {row['name']: row['size'] for row in _renders(admin_client, asset)['results']}
+    assert sizes == {'Good': {'width': 64, 'height': 36}, 'Odd': None, 'Zero': None, 'Blender': None}
 
 
 def test_the_reason(admin_client, asset):

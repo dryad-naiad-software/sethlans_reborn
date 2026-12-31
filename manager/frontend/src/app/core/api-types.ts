@@ -4502,7 +4502,7 @@ export interface components {
              *     * `failed` - Failed
              */
             videos: components["schemas"]["ProjectRenderVideosEnum"];
-            /** @description What this caller can do with it now, each one route of the animation, tiled job, job or sequence submission: pause (pause/); resume (unpause/); cancel (cancel/; single images and sequences only); retry (requeue/; for a sequence shots/{index}/rerender/ of each failed shot); retry_assembly (retry-assembly/, admins, when tiles could not be joined); delete (DELETE); download (download/ of an animation, download-frames/ of a sequence, for a tiled or single image the 'image' of pictures/); priority (priority/). The route decides again when it is called. */
+            /** @description What this caller can do with it now, each one route of the animation, tiled job, job or sequence submission: pause (pause/); resume (unpause/); cancel (cancel/; single images and sequences only); retry (requeue/: render the failed or missing parts again, it answers 'requeued' 0 when it finds none; for a sequence shots/{index}/rerender/ of each failed shot); retry_assembly (retry-assembly/, admins, when tiles could not be joined); delete (DELETE); download (download/ of an animation, download-frames/ of a sequence, for a tiled or single image the 'image' of pictures/); priority (priority/). The route decides again when it is called. */
             actions: components["schemas"]["ProjectRenderActionEnum"][];
             /** @description Why it failed, or why its video failed; null when nothing failed. */
             reason: string | null;
@@ -4511,7 +4511,7 @@ export interface components {
          * @description * `pause` - Pause
          *     * `resume` - Resume
          *     * `cancel` - Cancel
-         *     * `retry` - Render the failed parts again
+         *     * `retry` - Render the failed or missing parts again
          *     * `retry_assembly` - Join the tiles again
          *     * `delete` - Delete
          *     * `download` - Download
