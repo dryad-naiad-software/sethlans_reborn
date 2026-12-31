@@ -79,8 +79,7 @@ class TestWorkerPatchFields:
     def test_allowlist_matches_worker_agent_payloads(self):
         """The fields the worker agent sends (job_lifecycle, job_processor)."""
         assert WORKER_PATCH_FIELDS == {
-            'status', 'completed_at', 'last_output', 'error_message',
-            'render_time_seconds',
+            'status', 'last_output', 'error_message', 'render_time_seconds',
         }
 
     @pytest.mark.parametrize('field', [

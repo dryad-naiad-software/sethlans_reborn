@@ -148,7 +148,9 @@ class TestPatch:
             'completed_at': '2026-11-14T00:00:00Z', 'error_message': '',
         }, format='json')
         assert resp.status_code == 200, resp.data
-        assert Job.objects.get(pk=job.pk).status == JobStatus.DONE
+        job.refresh_from_db()
+        assert job.status == JobStatus.DONE
+        assert job.completed_at > job.submitted_at  # #858: the manager's time, not the one that was sent
 
 
 @pytest.mark.django_db
