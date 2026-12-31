@@ -2,189 +2,248 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { Location } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
+import { signal } from '@angular/core';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import { MatSnackBar } from '@angular/material/snack-bar';
-import { of, throwError, Subject } from 'rxjs';
-import { ProjectListComponent } from './project-list.component';
-import { ProjectService, Project } from '../../core/services/project.service';
-import { AuthService } from '../../core/services/auth.service';
+import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { EMPTY, NEVER, Observable, Subject, of, throwError } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { AuthStub, PERSON_USER } from '../../core/services/auth.fixtures';
+import { AuthService } from '../../core/services/auth.service';
+import { PollErrorHandler, poll } from '../../core/services/polling.util';
+import { ProjectDetail, ProjectQuery, ProjectService } from '../../core/services/project.service';
+import { ViewportService } from '../../core/services/viewport.service';
+import { projectRow } from '../../shared/project-card/project-card.fixtures';
+import { TYPING_MS } from './project-filter.component';
+import { ProjectListComponent } from './project-list.component';
 
-const MOCK_VERSION = {
-  id: 1, major: 4, minor: 2, series: '4.2',
-  resolved_version: '4.2.1', is_default: true,
-  added_at: '2025-01-01T00:00:00Z', last_patch_check: null,
-};
+const PLAIN: ProjectQuery = { states: [], search: '', ordering: '-last_activity', limit: 25 };
 
-const MOCK_PROJECTS: Project[] = [
-  { id: 'uuid-1', name: 'Project A', blender_version: 1,
-    blender_version_details: MOCK_VERSION,
-    renderer: 'BLENDER', engine_build: '',
-    created_at: '2025-06-01T00:00:00Z' },
-  { id: 'uuid-2', name: 'Project B', blender_version: 1,
-    blender_version_details: MOCK_VERSION,
-    renderer: 'BLENDER', engine_build: '',
-    created_at: '2025-06-02T00:00:00Z' },
-];
+describe('ProjectListComponent (#863)', () => {
+  const phone = signal(false);
+  let dialog: jasmine.Spy;
+  let pollList: jasmine.Spy<(query?: ProjectQuery, onError?: PollErrorHandler) => Observable<ProjectDetail[]>>;
+  let harness: RouterTestingHarness;
 
-describe('ProjectListComponent', () => {
-  let component: ProjectListComponent;
-  let fixture: ComponentFixture<ProjectListComponent>;
-  let mockProjectService: jasmine.SpyObj<ProjectService>;
-  let mockRouter: jasmine.SpyObj<Router>;
-  let dialog: MatDialog;
-  let snackBar: MatSnackBar;
-
-  beforeEach(async () => {
-    mockProjectService = jasmine.createSpyObj('ProjectService',
-      ['pollList', 'delete']);
-    mockRouter = jasmine.createSpyObj('Router', ['navigate']);
-
-    mockProjectService.pollList.and.returnValue(of(MOCK_PROJECTS));
-
-    await TestBed.configureTestingModule({
-      imports: [ProjectListComponent, NoopAnimationsModule],
+  beforeEach(() => {
+    phone.set(false);
+    dialog = jasmine.createSpy('open').and.returnValue({ afterClosed: () => EMPTY });
+    pollList = jasmine.createSpy('pollList').and.returnValue(of([projectRow('Kitchen'), projectRow('Harbour')]));
+    TestBed.configureTestingModule({
+      imports: [NoopAnimationsModule],
       providers: [
+        provideRouter([{ path: 'projects', component: ProjectListComponent }]),
         { provide: AuthService, useValue: new AuthStub(PERSON_USER) },
-        { provide: ProjectService, useValue: mockProjectService },
-        { provide: Router, useValue: mockRouter },
-        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
+        { provide: ProjectService, useValue: { pollList } },
+        { provide: ViewportService, useValue: { phone, wide: signal(true) } },
+        { provide: MatDialog, useValue: { open: dialog } },
       ],
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(ProjectListComponent);
-    component = fixture.componentInstance;
-    snackBar = fixture.debugElement.injector.get(MatSnackBar);
-    dialog = fixture.debugElement.injector.get(MatDialog);
-    spyOn(snackBar, 'open');
-  });
-
-  it('should create', () => {
-    expect(component).toBeTruthy();
-  });
-
-  it('should show loading spinner initially', () => {
-    expect(component.loading).toBeTrue();
-  });
-
-  it('should load projects on init and set loading to false', () => {
-    fixture.detectChanges();
-    expect(component.loading).toBeFalse();
-    expect(component.projects.length).toBe(2);
-  });
-
-  it('should display correct columns', () => {
-    expect(component.displayedColumns).toEqual(
-      ['name', 'blender_version', 'created_at', 'actions']
-    );
-  });
-
-  describe('empty state', () => {
-    beforeEach(() => {
-      mockProjectService.pollList.and.returnValue(of([]));
-      fixture = TestBed.createComponent(ProjectListComponent);
-      component = fixture.componentInstance;
-      fixture.detectChanges();
-    });
-
-    it('should show empty state message when no projects', () => {
-      const el = fixture.nativeElement as HTMLElement;
-      expect(el.querySelector('.empty-state')?.textContent)
-        .toContain("No projects yet. Click 'New project' to get started.");
     });
   });
 
-  describe('error handling', () => {
-    beforeEach(() => {
-      mockProjectService.pollList.and.returnValue(throwError(() => new Error('fail')));
-      fixture = TestBed.createComponent(ProjectListComponent);
-      component = fixture.componentInstance;
-      snackBar = fixture.debugElement.injector.get(MatSnackBar);
-      (snackBar.open as jasmine.Spy).calls.reset();
-      fixture.detectChanges();
-    });
+  async function open(url = '/projects'): Promise<HTMLElement> {
+    harness = await RouterTestingHarness.create(url);
+    return harness.routeNativeElement!;
+  }
 
-    it('should show snackbar on load error', () => {
-      expect(snackBar.open).toHaveBeenCalledWith(
-        'Failed to load projects', 'Dismiss', { duration: 5000 }
-      );
-    });
+  /** The navigation has ended and the page shows it. */
+  async function settle(): Promise<void> {
+    await harness.fixture.whenStable();
+    harness.detectChanges();
+  }
 
-    it('should set loading to false on error', () => {
-      expect(component.loading).toBeFalse();
-    });
+  const query = (): ProjectQuery => pollList.calls.mostRecent().args[0]!;
+  const names = (page: HTMLElement): string[] => Array.from(page.querySelectorAll('.name')).map(name => name.textContent!);
+  const button = (page: HTMLElement, text: string): HTMLButtonElement | undefined =>
+    Array.from(page.querySelectorAll('button')).find(found => found.textContent!.trim() === text);
+
+  it('#863: asks for the newest activity first and shows a card for each project', async () => {
+    const page = await open();
+    expect(query()).toEqual(PLAIN);
+    expect(names(page)).toEqual(['Kitchen', 'Harbour']);
+    expect(button(page, 'Show more projects')).toBeUndefined();
   });
 
-  describe('confirmDelete', () => {
-    it('should open confirm dialog and delete on confirm', () => {
-      const afterClosed$ = new Subject<boolean>();
-      spyOn(dialog, 'open').and.returnValue({ afterClosed: () => afterClosed$ } as any);
-      mockProjectService.delete.and.returnValue(of(undefined as any));
-      component.confirmDelete(MOCK_PROJECTS[0]);
-      expect(dialog.open).toHaveBeenCalled();
-      afterClosed$.next(true);
-      expect(mockProjectService.delete).toHaveBeenCalledWith('uuid-1');
-      expect(snackBar.open).toHaveBeenCalledWith(
-        'Project deleted', 'Dismiss', { duration: 3000 }
-      );
-    });
-
-    it('should show the server error text on a refused delete (409)', () => {
-      const busy = 'A render of this project is still running; cancel its jobs first.';
-      spyOn(dialog, 'open').and.returnValue({ afterClosed: () => of(true) } as any);
-      mockProjectService.delete.and.returnValue(throwError(() =>
-        new HttpErrorResponse({ status: 409, error: { error: busy } })));
-      component.confirmDelete(MOCK_PROJECTS[0]);
-      expect(snackBar.open).toHaveBeenCalledWith(busy, 'Dismiss', { duration: 5000 });
-    });
-
-    it('should show the generic message when the body has no error', () => {
-      spyOn(dialog, 'open').and.returnValue({ afterClosed: () => of(true) } as any);
-      mockProjectService.delete.and.returnValue(throwError(() =>
-        new HttpErrorResponse({ status: 404, error: { detail: 'Not found.' } })));
-      component.confirmDelete(MOCK_PROJECTS[0]);
-      expect(snackBar.open).toHaveBeenCalledWith(
-        'Failed to delete project', 'Dismiss', { duration: 5000 });
-    });
-
-    it('should not delete when dialog is dismissed', () => {
-      const afterClosed$ = new Subject<boolean>();
-      spyOn(dialog, 'open').and.returnValue({ afterClosed: () => afterClosed$ } as any);
-      component.confirmDelete(MOCK_PROJECTS[0]);
-      afterClosed$.next(false);
-      afterClosed$.complete();
-      expect(mockProjectService.delete).not.toHaveBeenCalled();
-    });
+  it('#863: takes search, state and length from the address', async () => {
+    const page = await open('/projects?search=kit&state=rendering&show=48');
+    expect(query()).toEqual({ states: ['rendering', 'assembling'], search: 'kit', ordering: '-last_activity', limit: 49 });
+    expect(page.querySelector<HTMLInputElement>('.search')!.value).toBe('kit');
+    expect(page.querySelector<HTMLSelectElement>('select')!.value).toBe('rendering');
   });
 
-  describe('openCreateDialog', () => {
-    it('should open the dialog and navigate on result', () => {
-      const afterClosed$ = new Subject<Project | undefined>();
-      spyOn(dialog, 'open').and.returnValue({ afterClosed: () => afterClosed$ } as any);
-      component.openCreateDialog();
-      expect(dialog.open).toHaveBeenCalled();
-
-      afterClosed$.next(MOCK_PROJECTS[0]);
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/projects', 'uuid-1']);
-    });
-
-    it('should not navigate when dialog is cancelled', () => {
-      const afterClosed$ = new Subject<Project | undefined>();
-      spyOn(dialog, 'open').and.returnValue({ afterClosed: () => afterClosed$ } as any);
-      component.openCreateDialog();
-      afterClosed$.next(undefined);
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
-    });
+  it('#863: an address nobody could have chosen asks for the plain list', async () => {
+    await open('/projects?state=nonsense&show=-5');
+    expect(query()).toEqual(PLAIN);
   });
 
-  it('should unsubscribe on destroy', () => {
-    fixture.detectChanges();
-    expect((component as any).sub).toBeTruthy();
-    component.ngOnDestroy();
-    // No error thrown = subscription cleaned up
+  it('#863: a chosen state goes to the address, and Back takes it out again', async () => {
+    const page = await open();
+    const select = page.querySelector<HTMLSelectElement>('select')!;
+    select.value = 'failed';
+    select.dispatchEvent(new Event('change'));
+    await settle();
+    expect(TestBed.inject(Location).path()).toBe('/projects?state=failed');
+    expect(query().states).toEqual(['failed']);
+
+    await TestBed.inject(Router).navigateByUrl('/projects');
+    await settle();
+    expect(select.value).toBe('');
+    expect(query()).toEqual(PLAIN);
+  });
+
+  it('#863: asks once when the typing pauses, and drops the longer list', fakeAsync(() => {
+    let page!: HTMLElement;
+    open('/projects?show=48').then(found => { page = found; });
+    tick();
+    const input = page.querySelector<HTMLInputElement>('.search')!;
+    const before = pollList.calls.count();
+    for (const text of ['k', 'ki', 'kit ']) {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      tick(TYPING_MS / 2);
+    }
+    tick(TYPING_MS);
+    harness.detectChanges();
+    expect(pollList.calls.count()).toBe(before + 1);
+    expect(query()).toEqual({ ...PLAIN, search: 'kit' });
+    expect(TestBed.inject(Location).path()).toBe('/projects?search=kit');
+    expect(input.value).toBe('kit ');
+  }));
+
+  it('#863: shows more with a larger limit while there are more', async () => {
+    const rows = Array.from({ length: 30 }, (_, i) => projectRow(`P${i}`));
+    pollList.and.callFake(asked => of(rows.slice(0, asked!.limit)));
+    const page = await open();
+    expect(names(page).length).toBe(24);
+    const more = button(page, 'Show more projects')!;
+    more.focus();
+    more.click();
+    await settle();
+    expect(names(page).length).toBe(30);
+    expect(button(page, 'Show more projects')).toBeUndefined();
+    expect(document.activeElement).toBe(page.querySelectorAll('.name')[24]);
+  });
+
+  it('#863: a refresh keeps the cards, their places and the focus when the order of activity changes', async () => {
+    const answers = new Subject<ProjectDetail[]>();
+    pollList.and.returnValue(answers);
+    const page = await open();
+    answers.next([projectRow('Kitchen'), projectRow('Harbour')]);
+    harness.detectChanges();
+    const focused = page.querySelectorAll<HTMLElement>('.name')[1];
+    focused.focus();
+    answers.next([projectRow('Newest'), projectRow('Harbour', { done: 200 }), projectRow('Kitchen')]);
+    harness.detectChanges();
+    expect(names(page)).toEqual(['Newest', 'Kitchen', 'Harbour']);
+    expect(document.activeElement).toBe(focused);
+  });
+
+  for (const onPhone of [false, true]) {
+    it(`#863: without projects there is one sentence and one button (${onPhone ? 'phone' : 'wide'})`, async () => {
+      phone.set(onPhone);
+      pollList.and.returnValue(of([]));
+      const page = await open();
+      expect(page.querySelector('.empty-state p')!.textContent).toContain('No projects yet.');
+      expect(page.querySelectorAll('button').length).toBe(1);
+      button(page, 'New project')!.click();
+      expect(dialog).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  it('#863: a search without a match offers the way back', async () => {
+    pollList.and.callFake(asked => of(asked!.search ? [] : [projectRow('Kitchen')]));
+    const page = await open('/projects?search=zzz');
+    expect(page.querySelector('.empty-state')!.textContent).toContain('No project matches.');
+    button(page, 'Show all projects')!.focus();
+    button(page, 'Show all projects')!.click();
+    await settle();
+    expect(names(page)).toEqual(['Kitchen']);
+    expect(document.activeElement).toBe(page.querySelector('h1'));
+  });
+
+  for (const url of ['/projects?search=zzz', '/projects?state=failed']) {
+    it(`#863: leaving ${url} without a match keeps the filter and its focus until the answer`, async () => {
+      const answers = new Subject<ProjectDetail[]>();
+      pollList.and.returnValue(answers);
+      const page = await open(url);
+      answers.next([]);
+      harness.detectChanges();
+      const input = page.querySelector<HTMLInputElement>('.search')!;
+      input.focus();
+      await TestBed.inject(Router).navigateByUrl('/projects');
+      await settle();
+      expect(query()).toEqual(PLAIN);
+      expect(page.querySelector('.search')).toBe(input);
+      expect(document.activeElement).toBe(input);
+      expect(page.textContent).not.toContain('No projects yet');
+      answers.next([projectRow('Kitchen')]);
+      harness.detectChanges();
+      expect(names(page)).toEqual(['Kitchen']);
+      expect(page.querySelector('.search')).toBe(input);
+      expect(document.activeElement).toBe(input);
+    });
+  }
+
+  it('#863: when the card with the focus leaves the chosen state, the focus goes to the heading', async () => {
+    const answers = new Subject<ProjectDetail[]>();
+    pollList.and.returnValue(answers);
+    const page = await open('/projects?state=rendering');
+    answers.next([projectRow('Kitchen'), projectRow('Harbour')]);
+    harness.detectChanges();
+    page.querySelectorAll<HTMLElement>('app-project-card-menu button')[1].focus();
+    answers.next([projectRow('Kitchen')]);
+    await settle();
+    expect(names(page)).toEqual(['Kitchen']);
+    expect(document.activeElement).toBe(page.querySelector('h1'));
+  });
+
+  it('#863: a failed refresh keeps the cards; a choice that fails does not show those of the one before', async () => {
+    let fail!: PollErrorHandler;
+    const answers = new Subject<ProjectDetail[]>();
+    pollList.and.callFake((_, onError) => { fail = onError!; return answers; });
+    const page = await open();
+    answers.next([projectRow('Kitchen')]);
+    fail(new Error('down'));
+    harness.detectChanges();
+    expect(page.textContent).toContain('Could not load the projects.');
+    expect(names(page)).toEqual(['Kitchen']);
+
+    await TestBed.inject(Router).navigateByUrl('/projects?state=failed');
+    await settle();
+    fail(new Error('down'));
+    harness.detectChanges();
+    expect(page.textContent).toContain('Could not load the projects.');
+    expect(names(page)).toEqual([]);
+    expect(page.querySelector('.empty-state')).toBeNull();
+    expect(page.querySelector('select')).not.toBeNull();
+    answers.next([projectRow('Harbour')]);
+    harness.detectChanges();
+    expect(page.textContent).not.toContain('Could not load the projects.');
+    expect(names(page)).toEqual(['Harbour']);
+  });
+
+  for (const status of [401, 403]) {
+    it(`#863: a ${status} ends the polling and says so`, fakeAsync(() => {
+      const fetch = jasmine.createSpy().and.returnValue(throwError(() => new HttpErrorResponse({ status })));
+      pollList.and.callFake((_, onError) => poll<ProjectDetail[]>(fetch, onError));
+      let page!: HTMLElement;
+      open().then(found => { page = found; });
+      tick(environment.pollingIntervalMs * 3);
+      harness.detectChanges();
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(page.textContent).toContain('Could not load the projects.');
+    }));
+  }
+
+  it('#863: a failed first answer never reads as "no projects"', async () => {
+    pollList.and.callFake((_, onError) => { onError!(new Error('down')); return NEVER; });
+    const page = await open();
+    harness.detectChanges();
+    expect(page.textContent).toContain('Could not load the projects.');
+    expect(page.querySelector('.empty-state')).toBeNull();
   });
 });

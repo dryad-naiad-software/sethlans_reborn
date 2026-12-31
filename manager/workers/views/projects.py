@@ -21,6 +21,7 @@ from ..permissions import IsPerson
 from ..unreal_gate import require_unreal_for
 from ..renderers import get_strategy
 from ..renderers.unreal_project_measurement import project_annotations
+from ..serializers.project_cards import ProjectListQuerySerializer
 from ..serializers.unreal_measurement import ProjectDetailSerializer
 from ..services.accounts import lock_active_person
 from ..services.animation_video_writes import Refused
@@ -28,6 +29,7 @@ from ..services.project_delete import delete_project
 from ..services.row_locks import lock_own_rows
 from ..services.sequence_discovery import settle_canceled_shots_jobs
 from ..services.streaming_retry import warn_failed_second_tests
+from .project_list import ProjectListMixin
 from .project_pause_actions import ProjectPauseActionsMixin
 from .unreal_measurement import UnrealMeasurementActionsMixin
 
@@ -65,7 +67,7 @@ def _lock_for_cancel(project, request):
 
 
 @extend_schema_view(
-    list=extend_schema(tags=['Management UI']),
+    list=extend_schema(tags=['Management UI'], parameters=[ProjectListQuerySerializer]),
     retrieve=extend_schema(tags=['Management UI']),
     create=extend_schema(tags=['Management UI']),
     update=extend_schema(tags=['Management UI']),
@@ -79,8 +81,8 @@ def _lock_for_cancel(project, request):
     cancel_all_jobs=extend_schema(tags=['Management UI']),
 )
 class ProjectViewSet(
-    ClientTokenScopeMixin, OwnedQuerysetMixin, ProjectPauseActionsMixin, UnrealMeasurementActionsMixin,
-    viewsets.ModelViewSet,
+    ClientTokenScopeMixin, OwnedQuerysetMixin, ProjectListMixin, ProjectPauseActionsMixin,
+    UnrealMeasurementActionsMixin, viewsets.ModelViewSet,
 ):
     """
     API endpoint for creating, retrieving, and managing rendering projects.
@@ -91,8 +93,8 @@ class ProjectViewSet(
     the renderer strategy and run from ``ProjectSerializer.create``.
     """
     permission_classes = [IsPerson]
-    queryset = Project.objects.select_related('blender_version', 'owner').order_by('-created_at')
-    # Adds ``unreal_measurement``; nested ``project_details`` keep ProjectSerializer.
+    queryset = Project.objects.select_related('blender_version', 'owner').order_by('-created_at', 'pk')
+    # Adds ``unreal_measurement`` and the project card (#859); nested ``project_details`` keep ProjectSerializer.
     serializer_class = ProjectDetailSerializer
 
     def get_queryset(self):

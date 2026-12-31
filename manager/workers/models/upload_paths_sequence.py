@@ -6,8 +6,8 @@ Storage paths of Unreal sequence results (spec FR-SV-1).
 
 ``sequences/<project id>/<submission id>/`` holds ``shots/<index, 4 digits>/``
 per shot (frames as ``<frame, 7 digits>.<ext>``, later the shot's video and
-sound), ``whole/`` for the whole-submission files and ``runs/`` for the
-audio jobs' ``.wav`` files.  Folders are named by shot index, never by shot
+sound), ``whole/`` for the whole-submission files, ``runs/`` for the
+audio jobs' ``.wav`` files and ``previews/`` for the pieces' small pictures.  Folders are named by shot index, never by shot
 name (FR-SD-6).  Every name is made by the manager; :func:`checked_path`
 refuses one that would resolve outside ``MEDIA_ROOT``.
 """
@@ -34,6 +34,11 @@ def frame_name(project_id, submission_id, index, frame_number, extension):
 def run_sound_name(project_id, submission_id, job_id):
     """``.../runs/<job id>.wav``: an audio job's rendered run (FR-SA-6), never the worker's name."""
     return f'{submission_dir(project_id, submission_id)}/runs/{int(job_id)}.wav'
+
+
+def preview_name(project_id, submission_id, job_id):
+    """``.../previews/<job id>.png``: the small preview picture of a finished piece (#861)."""
+    return f'{submission_dir(project_id, submission_id)}/previews/{int(job_id)}.png'
 
 
 # Built results (FR-SV-3..6): the file stem of each item; the extension is a container or ``wav``.

@@ -1,0 +1,133 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""
+Integration tests for ``running_jobs`` of the worker list: what each machine renders now, and for which project (#868).
+"""
+
+from datetime import timedelta
+
+import pytest
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+from drf_spectacular.generators import SchemaGenerator
+
+from tests.unit.manager.card_report_helpers import KEY, KEY_2, card, stored
+from workers.models import Worker
+
+from .accounts.helpers import client_token_client, make_project, make_user, sign_in
+from .estimate_helpers import add_pieces, animation, done, plain_asset, rendering, waiting
+from .unreal_helpers import BUILD, unreal_asset, unreal_project
+
+pytestmark = pytest.mark.django_db
+
+HEARTBEAT = '/api/heartbeat/'
+
+
+def _row(client, worker):
+    return next(row for row in client.get(HEARTBEAT).json() if row['id'] == worker.pk)
+
+
+def _entry(job, percent=None, is_render=True):
+    project = job.asset.project
+    return {'id': job.pk, 'project_id': str(project.pk), 'project_name': project.name,
+            'estimated_percent': percent, 'is_render': is_render}
+
+
+@pytest.mark.usefixtures('fixed_clock')
+def test_each_machine_lists_its_own_running_jobs(admin_client, worker_with_token, make_worker_client, asset):
+    """#868: two jobs of one project by id, the other machine's job, and nothing for a machine that has only finished."""
+    worker, _client = worker_with_token
+    other, _client, _token = make_worker_client('other-host')
+    free, _client, _token = make_worker_client('free-host')
+    scene = plain_asset(make_project(None, name='OtherProject'))
+    row = animation(asset, done(1000, assigned_worker=free), rendering(500, assigned_worker=worker), *waiting(1))
+    single, = add_pieces(asset, [rendering(500, assigned_worker=worker)])
+    theirs, = add_pieces(scene, [rendering(500, assigned_worker=other)])
+
+    assert _row(admin_client, worker)['running_jobs'] == [_entry(row.jobs.get(status='RENDERING'), 50), _entry(single)]
+    assert _row(admin_client, other)['running_jobs'] == [_entry(theirs)]
+    assert _row(admin_client, free)['running_jobs'] == []
+
+
+@pytest.mark.parametrize('cards', [{}, stored(cards=[card()])], ids=['no-card-report', 'on-the-processor'])
+def test_a_render_that_is_on_no_card(admin_client, worker_with_token, asset, cards):
+    """#868: a machine without a card report, or with a free card while its processor renders, names its job too."""
+    worker, _client = worker_with_token
+    Worker.objects.filter(pk=worker.pk).update(card_status=cards)
+    job, = add_pieces(asset, [rendering(500, assigned_worker=worker, render_device='CPU')])
+    row = _row(admin_client, worker)
+    assert row['running_jobs'] == [_entry(job)]
+    assert row['card_status'] == (cards or None)
+
+
+@pytest.mark.parametrize('kind, is_render', [('render', True), ('pilot', False), ('audio', False), ('shots', False)])
+def test_unreal_work_that_is_no_render(admin_client, worker_with_token, kind, is_render):
+    """#868: a memory test, a sound job and a shot discovery are listed, and marked as no render."""
+    worker, _client = worker_with_token
+    job, = add_pieces(unreal_asset(project=unreal_project(name='ShowOne')), [rendering(
+        500, assigned_worker=worker, renderer='UNREAL', engine_build=BUILD, unreal_kind=kind)])
+    assert _row(admin_client, worker)['running_jobs'] == [_entry(job, is_render=is_render)]
+
+
+def test_an_offline_machine_keeps_its_job(admin_client, worker_with_token, asset):
+    """#868: until the job is given back it is still that machine's."""
+    worker, _client = worker_with_token
+    Worker.objects.filter(pk=worker.pk).update(last_seen=timezone.now() - timedelta(days=1), status='RENDERING')
+    job, = add_pieces(asset, [rendering(500, assigned_worker=worker)])
+    row = _row(admin_client, worker)
+    assert (row['status'], row['running_jobs']) == ('OFFLINE', [_entry(job)])
+
+
+def test_only_an_admin_gets_the_list(admin_client, worker_with_token, asset):
+    """#868: not the worker's own heartbeat answer, nor a worker, a person or a connected editor asking for the list."""
+    worker, client = worker_with_token
+    add_pieces(asset, [rendering(500, assigned_worker=worker)])
+    for body in ({}, {'os': 'Linux'}):
+        answer = client.post(HEARTBEAT, {'hostname': worker.hostname, **body}, format='json')
+        assert answer.status_code == 200 and 'running_jobs' not in answer.data
+    person = make_user('ann', may_send_unreal=True)
+    for caller in (client, sign_in(person), *(client_token_client(person, kind) for kind in ('blender', 'unreal'))):
+        assert caller.get(HEARTBEAT).status_code in (401, 403)
+
+
+def test_another_answer_about_a_machine_does_not_tell(admin_client, worker_with_token, asset):
+    """#868: null, not an empty list: a rename does not say that nothing runs."""
+    worker, _client = worker_with_token
+    add_pieces(asset, [rendering(500, assigned_worker=worker)])
+    answer = admin_client.post(f'{HEARTBEAT}{worker.uuid}/rename/', {'name': 'new-name'}, format='json')
+    assert answer.status_code == 200 and answer.data['running_jobs'] is None
+
+
+def test_the_schema_describes_the_list_and_keeps_it_out_of_the_heartbeat_answer():
+    """#868: every field of an entry is documented and always there."""
+    schemas = SchemaGenerator().get_schema(request=None, public=True)['components']['schemas']
+    fields = {'id', 'project_id', 'project_name', 'estimated_percent', 'is_render'}
+    entry = schemas['WorkerRunningJob']
+    assert set(entry['properties']) == set(entry['required']) == fields
+    assert schemas['Worker']['properties']['running_jobs']['items'] == {'$ref': '#/components/schemas/WorkerRunningJob'}
+    assert 'running_jobs' not in schemas['WorkerHeartbeatResponse']['properties']
+    assert 'project_name' not in schemas['WorkerCard']['properties']
+
+
+@pytest.mark.usefixtures('fixed_clock')
+def test_the_worker_list_costs_the_same_for_one_and_twenty(admin_client, make_worker_client):
+    """#857, #868: twenty machines of two cards each, every one in its own project, cost the queries of one."""
+    counts = []
+    for upto in (1, 20):
+        for number in range(1 if upto == 20 else 0, upto):
+            worker, _client, _token = make_worker_client(f'host-{number}')
+            scene = plain_asset(make_project(None, name=f'Project{number:02}'))
+            row = animation(scene, done(1000), *[rendering(500, assigned_worker=worker)] * 2)
+            cards = [card(key=key, job_id=job.pk, renderer='BLENDER')
+                     for key, job in zip((KEY, KEY_2), row.jobs.filter(status='RENDERING'))]
+            Worker.objects.filter(pk=worker.pk).update(card_status=stored(cards=cards))
+        admin_client.get(HEARTBEAT)
+        with CaptureQueriesContext(connection) as queries:
+            rows = admin_client.get(HEARTBEAT).data
+        jobs = [(job['project_name'], job['estimated_percent']) for row in rows for job in row['running_jobs']]
+        assert sorted(jobs) == [(f'Project{number:02}', 50) for number in range(upto) for _card in (KEY, KEY_2)]
+        assert {item['estimated_percent'] for row in rows for item in row['card_status']['cards']} == {50}
+        counts.append(len(queries))
+    assert counts[0] == counts[1]

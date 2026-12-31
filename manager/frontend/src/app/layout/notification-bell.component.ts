@@ -7,13 +7,9 @@ import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSnackBar } from '@angular/material/snack-bar';
+import { safeLink } from '../core/services/alert-text.util';
 import { AuthService } from '../core/services/auth.service';
 import { AdminNotification, NotificationService } from '../core/services/notification.service';
-
-/** A server link is used only as an in-app path: one leading slash, never `//` or a scheme. */
-export function safeLink(link: string): string {
-  return /^\/(?!\/)/.test(link) ? link : '/workers';
-}
 
 /** The admins' alerts, an entry of the menu or, on a narrow window, of the top bar (WM-AL-5): unread count, the latest alerts, Mark all read, Clear all. */
 @Component({

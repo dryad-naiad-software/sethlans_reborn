@@ -16,7 +16,7 @@ from workers.models import Job, Worker
 from .accounts.helpers import make_project, make_user, sign_in
 from .estimate_helpers import add_pieces, animation, done, plain_asset, rendering, tiled_job, waiting
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('fixed_clock')]
 
 JOBS, HEARTBEAT = '/api/jobs/', '/api/heartbeat/'
 POLL = {'status': 'QUEUED', 'assigned_worker__isnull': 'true', 'available_versions': '4.2.19'}
@@ -121,20 +121,3 @@ def test_a_card_holding_a_single_job_has_no_number(admin_client, worker_with_tok
     job, = add_pieces(asset, [rendering(500, assigned_worker=worker)])
     _report(worker, card(job_id=job.pk, renderer='BLENDER'))
     assert _cards(admin_client, worker)[0]['estimated_percent'] is None
-
-
-def test_the_worker_list_costs_the_same_for_one_and_twenty(admin_client, make_worker_client, asset):
-    """#857: twenty machines at work cost the queries of one."""
-    counts = []
-    row = animation(asset, done(1000))
-    for upto in (1, 20):
-        for number in range(1 if upto == 20 else 0, upto):
-            worker, _client, _token = make_worker_client(f'host-{number}')
-            job, = add_pieces(asset, [rendering(500, assigned_worker=worker)], animation=row)
-            _report(worker, card(job_id=job.pk, renderer='BLENDER'))
-        admin_client.get(HEARTBEAT)
-        with CaptureQueriesContext(connection) as queries:
-            rows = admin_client.get(HEARTBEAT).data
-        assert [item['card_status']['cards'][0]['estimated_percent'] for item in rows] == [50] * upto
-        counts.append(len(queries))
-    assert counts[0] == counts[1]

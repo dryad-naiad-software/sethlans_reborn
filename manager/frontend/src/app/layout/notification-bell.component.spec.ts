@@ -10,7 +10,8 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, throwError } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
 import { AdminNotification, NotificationService } from '../core/services/notification.service';
-import { NotificationBellComponent, safeLink } from './notification-bell.component';
+import { safeLink } from '../core/services/alert-text.util';
+import { NotificationBellComponent } from './notification-bell.component';
 
 function alert(over: Partial<AdminNotification> = {}): AdminNotification {
   return {

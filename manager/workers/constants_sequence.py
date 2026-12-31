@@ -111,6 +111,7 @@ SOUND_FLAG_VALUES = ('true', 'false')
 SOUND_RENDER_PREFIX = "The sound render "
 SOUND_RENDER_FAILED = SOUND_RENDER_PREFIX + "failed: {reason}."
 SOUND_RENDER_CANCELED = SOUND_RENDER_PREFIX + "was canceled."
+SOUND_RENDER_DELETED = SOUND_RENDER_PREFIX + "was deleted; send the sequence again."
 
 
 def shots_job_name(discovery_id):

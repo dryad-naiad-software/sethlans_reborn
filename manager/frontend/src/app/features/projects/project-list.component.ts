@@ -2,160 +2,149 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, inject, OnInit, OnDestroy } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { MatTableModule } from '@angular/material/table';
+import {
+  ChangeDetectionStrategy, Component, DestroyRef, ElementRef, OnInit, inject, signal, viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Params, Router } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
+import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
-import { MatDialog, MatDialogModule } from '@angular/material/dialog';
-import { Subscription, filter, switchMap } from 'rxjs';
-import { AuthService } from '../../core/services/auth.service';
+import { Subject, distinctUntilChanged, filter, map, startWith, switchMap } from 'rxjs';
+import { Project, ProjectDetail, ProjectService } from '../../core/services/project.service';
 import { ViewportService } from '../../core/services/viewport.service';
-import { ProjectService, Project } from '../../core/services/project.service';
-import { serverErrorText } from '../../core/services/server-error-text.util';
+import { focusKeeper } from '../../shared/keep-focus.util';
+import { keepOrder } from '../../shared/keep-order.util';
+import { ProjectCardComponent } from '../../shared/project-card/project-card.component';
 import { CreateProjectDialogComponent } from './create-project-dialog.component';
-import { deleteProjectMessage } from '../../shared/owner-text.util';
-import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
+import { ProjectFilterComponent } from './project-filter.component';
+import { ListView, PAGE_SIZE, readView, sameChoice, sameView, toQuery } from './project-list-query.util';
 
+/** The projects as cards, newest activity first. What is searched and shown stays in the address. */
 @Component({
   selector: 'app-project-list',
   standalone: true,
-  imports: [
-    DatePipe, RouterLink, MatTableModule, MatButtonModule,
-    MatIconModule, MatProgressSpinnerModule, MatSnackBarModule, MatDialogModule,
-  ],
-  template: `
-    <div class="header">
-      <h1>Projects</h1>
-      <!-- Not on a phone: there it is an entry of the menu. -->
-      @if (!viewport.phone()) {
-        <button mat-raised-button color="primary" class="new-project" (click)="openCreateDialog()">
-          <mat-icon>add</mat-icon> New project
-        </button>
-      }
-    </div>
-
-    @if (loading) {
-      <mat-spinner diameter="40" />
-    } @else if (projects.length === 0) {
-      <p class="empty-state">No projects yet. {{ viewport.phone() ? 'Choose New project in the menu' : "Click 'New project'" }} to get started.</p>
-    } @else {
-      <div class="table-scroll">
-      <table mat-table [dataSource]="projects" class="full-width">
-        <ng-container matColumnDef="name">
-          <th mat-header-cell *matHeaderCellDef>Name</th>
-          <td mat-cell *matCellDef="let p">
-            <a [routerLink]="['/projects', p.id]">{{ p.name }}</a>
-          </td>
-        </ng-container>
-        <ng-container matColumnDef="blender_version">
-          <th mat-header-cell *matHeaderCellDef>Renderer</th>
-          <td mat-cell *matCellDef="let p">
-            @if (p.blender_version_details) {
-              {{ p.blender_version_details.series }}
-              ({{ p.blender_version_details.resolved_version }})
-            } @else { Unreal {{ p.engine_build }} }
-          </td>
-        </ng-container>
-        <ng-container matColumnDef="owner">
-          <th mat-header-cell *matHeaderCellDef>Owner</th>
-          <td mat-cell *matCellDef="let p" class="owner">{{ p.owner_username || '--' }}</td>
-        </ng-container>
-        <ng-container matColumnDef="created_at">
-          <th mat-header-cell *matHeaderCellDef>Created</th>
-          <td mat-cell *matCellDef="let p">{{ p.created_at | date:'mediumDate' }}</td>
-        </ng-container>
-        <ng-container matColumnDef="actions">
-          <th mat-header-cell *matHeaderCellDef>Actions</th>
-          <td mat-cell *matCellDef="let p">
-            <button mat-icon-button color="warn"
-                    (click)="confirmDelete(p)" title="Delete">
-              <mat-icon>delete</mat-icon>
-            </button>
-          </td>
-        </ng-container>
-        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-      </table>
-      </div>
-    }
-  `,
+  imports: [MatButtonModule, MatProgressSpinnerModule, ProjectCardComponent, ProjectFilterComponent],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  templateUrl: './project-list.component.html',
   styles: [`
-    .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-    .header h1 { margin: 0; }
-    .full-width { width: 100%; }
-    .empty-state { color: var(--dim); text-align: center; padding: 48px 0; }
+    .header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 22px; }
+    h1 { flex: 1 1 auto; margin: 0; outline: none; }
+    app-project-filter { flex: 0 1 350px; }
+    .empty-state { padding: 48px 0; color: var(--dim); text-align: center; }
+    .empty-state p { margin: 0 0 16px; }
+    .failed { margin: 0 0 16px; color: var(--bad); }
+    .more { display: flex; justify-content: center; margin-top: 24px; }
+    @media (max-width: 599.98px) { h1, app-project-filter { flex: 1 1 100%; } }
   `],
 })
-export class ProjectListComponent implements OnInit, OnDestroy {
-  private readonly projectService = inject(ProjectService);
+export class ProjectListComponent implements OnInit {
+  private readonly service = inject(ProjectService);
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** The place of the first card that "Show more projects" added; -1 for any other answer. */
+  private firstNew = -1;
+  private readonly keepFocus = focusKeeper(this.heading,
+    () => this.host.querySelectorAll<HTMLElement>('.card-grid .name')[this.firstNew]);
+  private readonly refresh = new Subject<void>();
   protected readonly viewport = inject(ViewportService);
-  private readonly snackBar = inject(MatSnackBar);
-  private readonly auth = inject(AuthService);
-  private sub?: Subscription;
-  private newSub?: Subscription;
 
-  projects: Project[] = [];
-  loading = true;
-  /** The owner column is for admins (UR-WEB-6); read live. */
-  get displayedColumns(): string[] {
-    return this.auth.isAdmin ? ['name', 'blender_version', 'owner', 'created_at', 'actions']
-      : ['name', 'blender_version', 'created_at', 'actions'];
-  }
+  private readonly view$ = this.route.queryParamMap.pipe(map(readView), distinctUntilChanged(sameView));
+  protected readonly view = toSignal(this.view$, { requireSync: true });
+  /** Null until the first answer. */
+  protected readonly projects = signal<ProjectDetail[] | null>(null);
+  protected readonly hasMore = signal(false);
+  protected readonly failed = signal(false);
+  /** The view the shown projects belong to. */
+  private answered?: ListView;
+  /** The last answer said there is no project at all: nothing to search, and one button is enough. */
+  protected readonly none = signal(false);
 
   ngOnInit(): void {
-    const failed = (): void => {
-      this.loading = false;
-      this.snackBar.open('Failed to load projects', 'Dismiss', { duration: 5000 });
-    };
-    this.sub = this.projectService.pollList(failed).subscribe({
-      next: (projects) => { this.projects = projects; this.loading = false; },
-      error: failed,
+    this.view$.pipe(
+      switchMap(view => this.refresh.pipe(
+        startWith(undefined),
+        switchMap(() => this.service.pollList(toQuery(view), () => this.fail())),
+        map(rows => ({ view, rows })),
+      )),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe({
+      next: ({ view, rows }) => this.show(view, rows),
+      error: () => this.fail(), // 401 or 403: the interceptor says why
     });
     // `?new=1` comes from the menu; it goes at once, so a reload or Back does not ask again.
-    this.newSub = this.route.queryParamMap.pipe(filter(params => params.get('new') === '1')).subscribe(() => {
-      this.openCreateDialog();
-      this.router.navigate([], {
-        relativeTo: this.route, queryParams: { new: null }, queryParamsHandling: 'merge', replaceUrl: true,
-      });
+    this.route.queryParamMap.pipe(
+      filter(params => params.get('new') === '1'), takeUntilDestroyed(this.destroyRef),
+    ).subscribe(() => {
+      // What opened it has gone: the phone's menu with its entry, or the button on Home.
+      this.openCreateDialog(this.viewport.phone() ? '.menu-btn' : 'h1');
+      this.go({ new: null }, true);
     });
   }
 
-  ngOnDestroy(): void { this.sub?.unsubscribe(); this.newSub?.unsubscribe(); }
+  private show(view: ListView, rows: ProjectDetail[]): void {
+    this.keepFocus();
+    this.failed.set(false);
+    this.none.set(rows.length === 0 && view.search === '' && view.state === '');
+    this.hasMore.set(rows.length > view.shown);
+    const fresh = rows.slice(0, view.shown);
+    const sameList = this.answered && sameChoice(this.answered, view);
+    this.firstNew = sameList && this.answered && view.shown > this.answered.shown ? this.answered.shown : -1;
+    this.projects.update(shown => sameList && shown ? keepOrder(shown, fresh) : fresh);
+    this.answered = view;
+  }
 
-  openCreateDialog(): void {
+  /** Cards of the same choice stay; those of an earlier one would read as the answer to the new one. */
+  private fail(): void {
+    this.failed.set(true);
+    if (this.answered && !sameChoice(this.answered, this.view())) {
+      this.keepFocus();
+      this.projects.set(null);
+      this.none.set(false);
+    }
+  }
+
+  protected search(search: string): void {
+    // One entry in the history for the page, not one per typed letter.
+    this.go({ search: search || null, show: null }, true);
+  }
+
+  protected chooseState(state: string): void {
+    this.go({ state: state || null, show: null });
+  }
+
+  protected showAll(): void {
+    this.go({ search: null, state: null, show: null });
+  }
+
+  protected showMore(): void {
+    this.go({ show: this.view().shown + PAGE_SIZE }, true);
+  }
+
+  private go(queryParams: Params, replaceUrl = false): void {
+    this.router.navigate([], { relativeTo: this.route, queryParams, queryParamsHandling: 'merge', replaceUrl });
+  }
+
+  protected reload(): void { this.refresh.next(); }
+
+  /** The card that had the focus goes, so the focus goes to the heading. */
+  protected afterDelete(): void {
+    this.heading().nativeElement.focus();
+    this.reload();
+  }
+
+  protected openCreateDialog(restoreFocus: boolean | string = true): void {
     const ref = this.dialog.open(CreateProjectDialogComponent, {
       disableClose: true,
       width: '500px',
-      // On a phone the entry that opened it has gone with the menu (#856).
-      restoreFocus: this.viewport.phone() ? '.menu-btn' : true,
+      restoreFocus,
     });
     ref.afterClosed().subscribe((project: Project | undefined) => {
-      if (project) {
-        this.router.navigate(['/projects', project.id]);
-      }
-    });
-  }
-
-  confirmDelete(project: Project): void {
-    const data: ConfirmDialogData = {
-      title: 'Delete Project',
-      message: deleteProjectMessage(project.name, this.auth.isAdmin, project.owner_username),
-      confirmText: 'Delete',
-    };
-    this.dialog.open(ConfirmDialogComponent, { data }).afterClosed().pipe(
-      filter((confirmed: boolean) => confirmed === true),
-      switchMap(() => this.projectService.delete(project.id)),
-    ).subscribe({
-      next: () => this.snackBar.open('Project deleted', 'Dismiss', { duration: 3000 }),
-      error: (err: unknown) =>
-        this.snackBar.open(serverErrorText(err, 'Failed to delete project'), 'Dismiss', { duration: 5000 }),
+      if (project) this.router.navigate(['/projects', project.id]);
     });
   }
 }

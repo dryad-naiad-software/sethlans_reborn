@@ -164,7 +164,8 @@ class TestBuild:
         fake = FakeRun()
         with mock.patch(RUN_FFMPEG, fake):
             video = assemble(video_of(animation))
-        assert (video.status, video.error) == ('ERROR', 'Frame 2 has no rendered file; render it again.')
+        assert (video.status, video.error) == (
+            'ERROR', 'Frame 2 has no rendered file; render it again, or create the animation again if its job was deleted.')
         assert fake.commands == [] and os.listdir(media / '.video-build') == []
 
     def test_vo_enc_3_a_failed_rename_fails_the_build(self, built, media):

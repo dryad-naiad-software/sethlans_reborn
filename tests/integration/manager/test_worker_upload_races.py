@@ -115,6 +115,26 @@ class TestUploadNormalPath:
         assert first_save.kwargs['update_fields'] == ['output_file']
         assert len(stored_render_files(media_root)) == 2
 
+    def test_a_very_tall_picture_gets_no_thumbnail(
+        self, mocker, media_root, admin_client, worker_with_token, asset,
+    ):
+        """#865: 1 x 2,000 pixels: no thumbnail, one log line, and the upload itself is kept."""
+        worker, worker_client = worker_with_token
+        job_id = create_claimed_job(
+            admin_client, worker, worker_client, asset, 'UploadTall',
+        )
+        log = mocker.patch('workers.image_utils.logger')
+
+        resp = worker_client.post(
+            f'{JOBS_URL}{job_id}/upload_output/',
+            data={'output_file': png_upload(size=(1, 2000))}, format='multipart',
+        )
+
+        assert resp.status_code == 200, resp.data
+        job = Job.objects.get(pk=job_id)
+        assert job.output_file.name and not job.thumbnail
+        assert len(log.method_calls) == 1
+
     def test_worker_thumbnail_is_saved_with_output(
         self, mocker, media_root, admin_client, worker_with_token, asset,
     ):

@@ -10,7 +10,8 @@ against the piece's ``unreal.piece_shots`` (400), every kept frame stored
 :func:`sequence_status.refresh_submission`, which appends one R7 timing
 per covered shot after taking the submission lock.  A piece rendered with
 texture streaming on adds its note to the version (#732), so does a version
-rendered on two operating systems (#751).  Lock order: Job ->
+rendered on two operating systems (#751).  Its preview picture is queued for
+after the commit (#861).  Lock order: Job ->
 SequenceSubmission -> SequenceShot.  A piece becomes DONE only here.
 """
 
@@ -25,6 +26,7 @@ from ..models import Job, JobStatus, SequenceFrame, SequenceShot
 from .memory_report_effects import note_streaming, note_two_systems
 from .row_locks import lock_own_rows
 from .sequence_frames import FrameRefused, owned_piece, piece_shots
+from .sequence_previews import request_preview
 from .sequence_status import refresh_submission
 
 logger = logging.getLogger(__name__)
@@ -97,6 +99,7 @@ def record_piece_result(job_pk, worker, body):
             status=JobStatus.DONE, completed_at=now, render_time_seconds=round(body['render_s']),
             last_output=_last_output(body),
         )
+        request_preview(job)  # before the refresh: the builds it queues take longer
         indexes = [row[0] for row in piece_shots(job)]
         refresh_submission(job.sequence_submission_id, indexes, timings=_timings(job, worker, body, now))
         note_streaming(job, worker)

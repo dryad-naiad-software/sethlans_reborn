@@ -20,6 +20,8 @@ from .constants import PILLOW_OPEN_FORMATS
 logger = logging.getLogger(__name__)
 
 THUMBNAIL_WIDTH = 256
+# A taller shape gets no thumbnail: at this fixed width it would be far too large (#865).
+MAX_HEIGHT_PER_WIDTH = 16
 
 
 def eight_bit_grey(image):
@@ -33,7 +35,7 @@ def eight_bit_grey(image):
     return image.convert('I').point([value >> 8 for value in range(65536)], 'L')
 
 
-def generate_thumbnail(source_file_field):
+def generate_thumbnail(source_file_field, formats=PILLOW_OPEN_FORMATS, max_pixels=None):
     """
     Generates a thumbnail with a fixed width, preserving the aspect ratio.
 
@@ -44,10 +46,13 @@ def generate_thumbnail(source_file_field):
     Args:
         source_file_field (django.db.models.fields.files.FieldFile): The source
             image file field from a Django model instance (e.g., job.output_file).
+        formats (tuple): The only Pillow readers tried on the file (#660).
+        max_pixels (int or None): A picture with more pixels is not read (#861).
 
     Returns:
         ContentFile or None: A new ContentFile containing the PNG thumbnail data,
-                             or None if the source image cannot be processed.
+                             or None if the source image cannot be processed or is
+                             more than MAX_HEIGHT_PER_WIDTH times as tall as wide.
     """
     if not source_file_field:
         return None
@@ -55,15 +60,22 @@ def generate_thumbnail(source_file_field):
     try:
         # Open the source image using a context manager
         with source_file_field.open(mode='rb') as f:
-            img = eight_bit_grey(Image.open(f, formats=PILLOW_OPEN_FORMATS))
+            img = Image.open(f, formats=formats)
+            if max_pixels and img.size[0] * img.size[1] > max_pixels:
+                logger.warning("No thumbnail for %s: %dx%d pixels are too many.", source_file_field.name, *img.size)
+                return None
+            width, height = img.size
+            if height > MAX_HEIGHT_PER_WIDTH * width:
+                logger.warning("No thumbnail for %s: %dx%d is too tall for its width.", source_file_field.name, width, height)
+                return None
+            img = eight_bit_grey(img)
 
             # Calculate the new height to maintain aspect ratio
-            width, height = img.size
             if width == 0:
                 return None  # Avoid division by zero
 
             aspect_ratio = height / width
-            new_height = int(THUMBNAIL_WIDTH * aspect_ratio)
+            new_height = max(1, int(THUMBNAIL_WIDTH * aspect_ratio))
 
             # Resize using a high-quality downsampling filter
             img = img.resize((THUMBNAIL_WIDTH, new_height), Image.Resampling.LANCZOS)

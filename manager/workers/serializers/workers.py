@@ -19,6 +19,7 @@ from ..constants_worker import WorkerApproval, WorkerShownStatus
 from ..models import Worker
 from ..services.render_estimates import with_percents
 from ..services.verify_code import worker_verify_code
+from .render_estimates import WorkerRunningJobSerializer
 from .worker_benchmarks import WorkerBenchmarkItemSerializer, display_items
 from .worker_card_schemas import (
     CardChoiceOutcomeField, CardChoiceRequestField, CardStatusField,
@@ -112,6 +113,9 @@ class WorkerSerializer(serializers.ModelSerializer):
     card_choice_outcome = CardChoiceOutcomeField()
     benchmark_display = serializers.SerializerMethodField()
     version_status = serializers.SerializerMethodField()
+    running_jobs = serializers.SerializerMethodField(help_text=(
+        "What the machine renders now, by job id, whatever its cards report; [] when nothing runs. "
+        "Worker list only; null in every other answer."))
 
     class Meta:
         model = Worker
@@ -126,7 +130,7 @@ class WorkerSerializer(serializers.ModelSerializer):
             'blender_platform',
             'approval', 'accepted_at', 'accepted_by', 'disabled', 'disabled_at', 'disabled_by',
             'offline_since', 'hold', 'first_seen', 'enroll_ip', 'verify_code', 'set_up_with_manager',
-            'benchmark_display', 'software_version', 'version_status',
+            'benchmark_display', 'software_version', 'version_status', 'running_jobs',
         ]
         read_only_fields = [
             'uuid', 'name', 'hostname', 'approval', 'hold', 'accepted_at', 'disabled_at',
@@ -173,6 +177,12 @@ class WorkerSerializer(serializers.ModelSerializer):
         farm_speeds = self.context.get('farm_speeds')
         return None if farm_speeds is None else display_items(obj, farm_speeds)
 
+    @extend_schema_field(WorkerRunningJobSerializer(many=True, allow_null=True))
+    def get_running_jobs(self, obj):
+        """Return the machine's running jobs (#868); ``None`` unless the list passes ``running_jobs`` in the context."""
+        running = self.context.get('running_jobs')
+        return None if running is None else running.get(obj.pk, [])
+
     def get_verify_code(self, obj) -> str | None:
         """Return the verify code (WM-ID-5); the answer gives the caller's token in the context."""
         return worker_verify_code(obj, self.context.get('token_key'))
@@ -184,12 +194,11 @@ class WorkerSerializer(serializers.ModelSerializer):
     def to_representation(self, instance):
         """A worker waiting for approval shows no ``ui_url`` (WM-ST-5).
 
-        The worker list passes ``held_job_percents``: its cards show their job's estimated progress (#857).
+        The worker list's cards show the estimated progress of the job they hold (#857).
         """
         data = super().to_representation(instance)
-        percents = self.context.get('held_job_percents')
-        if percents and data.get('card_status'):
-            data['card_status'] = with_percents(data['card_status'], instance.pk, percents)
+        if data.get('running_jobs') and data.get('card_status'):
+            data['card_status'] = with_percents(data['card_status'], data['running_jobs'])
         if instance.approval == WorkerApproval.PENDING:
             data['ui_url'] = None
         return data
@@ -208,15 +217,15 @@ class WorkerAnswerSerializer(WorkerSerializer):
     """The worker as the heartbeat answers it: the row loaded at bind time, no joins.
 
     Leaves out ``accepted_by`` and ``disabled_by`` (usernames would cost a query
-    per heartbeat), and ``software_version`` and ``version_status`` (the answer goes to the worker,
-    which does not need them).
+    per heartbeat), and ``software_version``, ``version_status`` and ``running_jobs`` (the answer goes to the
+    worker, which does not need them).
     """
 
     class Meta(WorkerSerializer.Meta):
         fields = [
             name for name in WorkerSerializer.Meta.fields
             if name not in ('accepted_by', 'disabled_by', 'set_up_with_manager', 'benchmark_display',
-                            'software_version', 'version_status')
+                            'software_version', 'version_status', 'running_jobs')
         ]
         read_only_fields = [
             name for name in WorkerSerializer.Meta.read_only_fields if name != 'set_up_with_manager'

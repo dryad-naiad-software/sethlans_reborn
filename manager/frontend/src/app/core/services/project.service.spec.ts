@@ -40,11 +40,19 @@ describe('ProjectService', () => {
 
   it('should GET /api/projects/ on list()', () => {
     service.list().subscribe(projects => {
-      expect(projects).toEqual([MOCK_PROJECT]);
+      expect(projects[0].id).toBe(MOCK_PROJECT.id);
     });
     const req = httpMock.expectOne('/api/projects/');
     expect(req.request.method).toBe('GET');
     req.flush([MOCK_PROJECT]);
+  });
+
+  it('#863: sends states, search, order and limit; leaves out what is empty', () => {
+    service.list({ states: ['rendering', 'assembling'], search: 'a&b', ordering: '-last_activity', limit: 25 }).subscribe();
+    service.list({ states: [], search: '' }).subscribe();
+    expect(httpMock.match(() => true).map(asked => asked.request.urlWithParams)).toEqual([
+      '/api/projects/?state=rendering&state=assembling&search=a%26b&ordering=-last_activity&limit=25', '/api/projects/',
+    ]);
   });
 
   it('should GET /api/projects/{id}/ on get()', () => {

@@ -17,7 +17,7 @@ import { WorkerActionsComponent } from './worker-actions.component';
 import { WorkerBenchmarksComponent } from './worker-benchmarks.component';
 import { EnrollmentKeyPanelComponent } from './enrollment-key-panel.component';
 import { WorkerVersionComponent } from './worker-version.component';
-import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
+import { WorkerCardPatch, WorkerRow, toRow, withAnswer } from './worker-row.util';
 
 @Component({
   selector: 'app-worker-list',
@@ -227,11 +227,9 @@ export class WorkerListComponent implements OnInit, OnDestroy {
     this.workers = this.workers.map(w => w.id === id ? toRow({ ...w, ...patch }) : w);
   }
 
-  /** Replaces a row with an admin action's answer; keeps the benchmark lines, as the answers carry null for them. */
+  /** Replaces a row with an admin action's answer. */
   applyWorker(answer: Worker): void {
-    this.workers = this.workers.map(w => w.uuid === answer.uuid
-      ? toRow({ ...w, ...answer, benchmark_display: answer.benchmark_display ?? w.benchmark_display })
-      : w);
+    this.workers = this.workers.map(w => w.uuid === answer.uuid ? withAnswer(w, answer) : w);
   }
 
   removeWorker(uuid: string): void {

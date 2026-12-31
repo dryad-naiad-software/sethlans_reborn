@@ -18,6 +18,7 @@ type BenchmarkRerun = components['schemas']['BenchmarkRerun'];
 
 /** One live device of a worker and its current benchmark row (BM-16). */
 export type WorkerBenchmarkItem = components['schemas']['WorkerBenchmarkItem'];
+export type WorkerRunningJob = components['schemas']['WorkerRunningJob'];
 
 /** The status the manager shows for a worker (WM-ST-5). */
 export type WorkerStatus =
@@ -69,6 +70,8 @@ export interface Worker {
   card_choice_outcome: CardChoiceOutcome | null;
   /** One item per live device (BM-16); `null` or absent when the answer does not carry it. */
   benchmark_display?: WorkerBenchmarkItem[] | null;
+  /** What it works on now, `[]` when nothing runs; only the list has it, every other answer carries `null`. */
+  running_jobs?: WorkerRunningJob[] | null;
 }
 
 @Injectable({ providedIn: 'root' })

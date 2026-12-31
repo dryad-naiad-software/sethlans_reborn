@@ -80,6 +80,10 @@ SPECTACULAR_SETTINGS = {
         # answer and the machine lists (FR-MT-U-1) share one value set, so one pinned name.
         'SpillCauseEnum': 'workers.serializers.memory_report.SPILL_CAUSES',
         'MachineStateEnum': 'workers.renderers.unreal_machine.PAIR_STATES',
+        # A project's current render (#859): pinned beside the job status names.
+        'ProjectRenderKindEnum': 'workers.constants_project_cards.RenderKind',
+        'ProjectRenderStateEnum': 'workers.constants_project_cards.RenderState',
+        'ProjectRenderUnitEnum': 'workers.constants_project_cards.RenderUnit',
         # Worker management (WM-ST-5, WM-NM-6, WM-AL-1): each pin names the one choices
         # object its field uses.
         'WorkerStatusEnum': 'workers.constants_worker.WorkerShownStatus',
