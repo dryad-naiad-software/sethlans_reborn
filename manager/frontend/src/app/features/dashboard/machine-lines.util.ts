@@ -2,9 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Job } from '../../core/services/job.service';
-import { CurrentRender, ProjectDetail } from '../../core/services/project.service';
-import { Worker, WorkerStatus } from '../../core/services/worker.service';
+import { Worker, WorkerRunningJob, WorkerStatus } from '../../core/services/worker.service';
 import { CardTone } from '../../shared/project-card/project-card.util';
 import { shortTime } from '../../shared/time-text.util';
 import { cardsOf, hasCardStatus } from '../workers/worker-cards.util';
@@ -18,7 +16,7 @@ export interface MachineLine {
   cards: string;
   state: string;
   tone: CardTone;
-  /** What it renders, or why it does not; '' for nothing to add. */
+  /** What it works on, or why it does not; '' for nothing to add. */
   detail: string;
   rendering: boolean;
 }
@@ -43,9 +41,16 @@ function cardsText(worker: Worker): string {
   return count === 1 ? '1 graphics card' : `${count} graphics cards`;
 }
 
-function detailText(worker: Worker, projects: readonly string[], now: Date): string {
+/** Each project once; work that makes no pictures (a memory test, sound, a list of shots) is said to be that. */
+function workText(jobs: readonly WorkerRunningJob[]): string {
+  const rendered = new Set(jobs.filter(job => job.is_render).map(job => job.project_name));
+  const other = new Set(jobs.map(job => job.project_name).filter(name => !rendered.has(name)));
+  return [...rendered, ...[...other].map(name => `other work for ${name}`)].join(', ');
+}
+
+function detailText(worker: Worker, now: Date): string {
   switch (worker.status) {
-    case 'RENDERING': return projects.join(', ');
+    case 'RENDERING': return workText(worker.running_jobs ?? []);
     case 'IN_USE': return 'someone is using it';
     case 'IDLE': return 'nothing to do';
     case 'OFFLINE': return `last seen ${shortTime(worker.last_heartbeat, now)}`;
@@ -53,40 +58,24 @@ function detailText(worker: Worker, projects: readonly string[], now: Date): str
   }
 }
 
-/** The machines and the jobs that run on them. */
-export interface Farm {
-  workers: readonly Worker[];
-  running: readonly Job[];
+/** Busy, but with nothing that makes pictures: neither "Rendering" nor counted as a machine that renders. */
+function onlyOtherWork(worker: Worker): boolean {
+  const jobs = worker.running_jobs ?? [];
+  return worker.status === 'RENDERING' && jobs.length > 0 && jobs.every(job => !job.is_render);
 }
 
-function renderKey(kind: CurrentRender['kind'], id: string | number): string { return `${kind} ${id}`; }
-
-/** Which render a job is a piece of; a job of none is a render of its own. */
-function renderOf(job: Job): string {
-  if (job.animation) return renderKey('animation', job.animation);
-  if (job.tiled_job) return renderKey('tiled', job.tiled_job);
-  return job.sequence_submission ? renderKey('sequence', job.sequence_submission) : renderKey('single', job.id);
+function stateText(worker: Worker): string {
+  if (worker.status === 'IDLE') return 'Free';
+  return onlyOtherWork(worker) ? 'Working' : statusLabel(worker.status);
 }
 
-/**
- * The machines, the rendering ones first, then by name. A Blender job does not name its project, so it is
- * looked up among the `active` ones; a second render of the same project is named after its scene.
- */
-export function machineLines(farm: Farm, active: readonly ProjectDetail[], now = new Date()): MachineLine[] {
-  const known = new Map(active.map(({ current_render: render, name }) => [render ? renderKey(render.kind, render.id) : '', name]));
-  const projects = new Map<number, Set<string>>();
-  for (const job of farm.running) {
-    const name = job.asset.project_details?.name ?? known.get(renderOf(job)) ?? job.asset.name;
-    if (job.assigned_worker === null) continue;
-    projects.set(job.assigned_worker, (projects.get(job.assigned_worker) ?? new Set()).add(name));
-  }
-  return [...farm.workers]
+/** The machines, the busy ones first, then by name. */
+export function machineLines(workers: readonly Worker[], now = new Date()): MachineLine[] {
+  return [...workers]
     .sort((a, b) => rank(a.status) - rank(b.status) || a.name.localeCompare(b.name))
     .map(worker => ({
-      uuid: worker.uuid, name: worker.name, cards: cardsText(worker),
-      state: worker.status === 'IDLE' ? 'Free' : statusLabel(worker.status),
-      tone: TONES[rank(worker.status)]?.[1] ?? 'dim',
-      detail: detailText(worker, [...projects.get(worker.id) ?? []], now),
-      rendering: worker.status === 'RENDERING',
+      uuid: worker.uuid, name: worker.name, cards: cardsText(worker), state: stateText(worker),
+      tone: TONES[rank(worker.status)]?.[1] ?? 'dim', detail: detailText(worker, now),
+      rendering: worker.status === 'RENDERING' && !onlyOtherWork(worker),
     }));
 }

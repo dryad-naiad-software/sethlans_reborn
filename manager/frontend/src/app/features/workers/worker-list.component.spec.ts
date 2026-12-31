@@ -233,4 +233,13 @@ describe('WorkerListComponent', () => {
     expect(fixture.componentInstance.workers[0].disabled).toBeTrue();
     expect(fixture.nativeElement.querySelector('.benchmark-lines li')).not.toBeNull();
   });
+
+  it('#863: keeps what the machine works on when an action answer carries null for it, and takes a new list', () => {
+    const running = [{ id: 7, project_id: 'p', project_name: 'Kitchen', estimated_percent: null, is_render: true }];
+    emit([makeWorker({ running_jobs: running })]);
+    fixture.componentInstance.applyWorker(makeWorker({ disabled: true, running_jobs: null }));
+    expect(fixture.componentInstance.workers[0].running_jobs).toEqual(running);
+    fixture.componentInstance.applyWorker(makeWorker({ running_jobs: [] }));
+    expect(fixture.componentInstance.workers[0].running_jobs).toEqual([]);
+  });
 });

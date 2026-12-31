@@ -8,7 +8,6 @@ import { TestBed } from '@angular/core/testing';
 import { projectRow } from '../../shared/project-card/project-card.fixtures';
 import { HomeDataService, HomeProjects } from './home-data.service';
 import { homeSentence } from './home-sentence.util';
-import { Farm } from './machine-lines.util';
 
 describe('HomeDataService (#863)', () => {
   let service: HomeDataService;
@@ -33,20 +32,6 @@ describe('HomeDataService (#863)', () => {
     expect(seen.map(home => [home.active.map(p => p.name), home.waiting, home.done.length])).toEqual([[['A', 'C'], 1, 1]]);
     sub.unsubscribe();
   });
-
-  for (const status of ['RENDERING', 'IDLE']) {
-    it(`#863: asks for the running renders ${status === 'IDLE' ? 'not at all while no machine renders' : 'once'}`, () => {
-      let farm!: Farm;
-      const sub = service.pollFarm().subscribe(found => { farm = found; });
-      http.expectOne('/api/heartbeat/').flush([{ id: 1, uuid: 'u', name: 'M', status, card_status: null, gpu_name: '' }]);
-      if (status === 'RENDERING') {
-        // A failure here leaves only the project's name out.
-        http.expectOne('/api/jobs/?status=RENDERING').flush(null, { status: 500, statusText: 'no' });
-      }
-      expect([farm.workers.length, farm.running.length]).toEqual([1, 0]);
-      sub.unsubscribe();
-    });
-  }
 });
 
 describe('The sentence on Home (#863)', () => {

@@ -146,6 +146,8 @@ def test_home_shows_what_renders_where_and_what_needs_a_look(manager, ui_page):
     _project('Lighthouse', JobStatus.RENDERING, 1, worker=worker.row)
     failed = _project('Harbour', JobStatus.ERROR, 5)
     _project('Kitchen', JobStatus.DONE, 9)
+    asked = []
+    ui_page.on('request', lambda request: asked.append(request.url))
     lb.log_in(ui_page, manager)
 
     expect(ui_page.locator('.sentence')).to_have_text('1 project is rendering on 1 machine.')
@@ -153,6 +155,7 @@ def test_home_shows_what_renders_where_and_what_needs_a_look(manager, ui_page):
     expect(bar).to_have_attribute('aria-valuenow', '50')
     expect(ui_page.locator('app-machines-panel li')).to_contain_text(['studio-pc'])
     expect(ui_page.locator('app-machines-panel li')).to_contain_text(['Lighthouse'])
+    assert not [url for url in asked if '/api/jobs/' in url]  # the machine list alone says it
     expect(ui_page.locator('app-just-finished li')).to_contain_text(['Kitchen'])
     ui_page.get_by_role('link', name='Look at Harbour').click()
     ui_page.wait_for_url(f'{manager}/projects/{failed.pk}')

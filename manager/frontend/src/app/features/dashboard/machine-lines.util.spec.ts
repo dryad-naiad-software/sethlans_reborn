@@ -2,10 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Job } from '../../core/services/job.service';
-import { CurrentRender } from '../../core/services/project.service';
-import { Worker } from '../../core/services/worker.service';
-import { projectRow } from '../../shared/project-card/project-card.fixtures';
+import { Worker, WorkerRunningJob } from '../../core/services/worker.service';
 import { machineLines } from './machine-lines.util';
 
 const NOW = new Date(2026, 5, 15, 14, 0);
@@ -18,18 +15,15 @@ function worker(id: number, name: string, status: string, patch: object = {}): W
     last_heartbeat: new Date(2026, 5, 15, 7, 55).toISOString(), ...patch,
   } as Worker;
 }
-/** Only an Unreal job names its project itself. */
-const job = (machine: number, project: string | null, piece: Partial<Job> = {}) => ({
-  id: 7, assigned_worker: machine, ...piece,
-  asset: { name: 'the scene', ...(project && { project_details: { name: project } }) },
-}) as Job;
+const job = (project: string, is_render = true): WorkerRunningJob =>
+  ({ id: 7, project_id: project, project_name: project, estimated_percent: null, is_render });
 
 describe('The machines on Home (#863)', () => {
   it('#863: rendering ones first, each with what it does', () => {
-    const lines = machineLines({ workers: [
+    const lines = machineLines([
       worker(1, 'Old laptop', 'OFFLINE'), worker(2, 'Box', 'IDLE'), worker(3, 'Studio', 'IN_USE'),
-      worker(4, 'Zeta', 'RENDERING'), worker(5, 'Attic', 'PENDING'),
-    ], running: [job(4, 'Kitchen'), job(4, 'Kitchen'), job(4, 'Harbour'), job(9, 'Elsewhere')] }, [], NOW);
+      worker(4, 'Zeta', 'RENDERING', { running_jobs: [job('Kitchen'), job('Harbour')] }), worker(5, 'Attic', 'PENDING'),
+    ], NOW);
     expect(lines.map(line => [line.name, line.state, line.tone, line.detail])).toEqual([
       ['Zeta', 'Rendering', 'run', 'Kitchen, Harbour'],
       ['Studio', 'In use', 'hold', 'someone is using it'],
@@ -39,16 +33,18 @@ describe('The machines on Home (#863)', () => {
     ]);
   });
 
-  const pieces: [string, Partial<Job>, Partial<CurrentRender>, string][] = [
-    ['a frame', { animation: 3 }, { kind: 'animation', id: '3' }, 'Kitchen'],
-    ['a tile', { tiled_job: 'uuid' }, { kind: 'tiled', id: 'uuid' }, 'Kitchen'],
-    ['a single image', {}, { kind: 'single', id: '7' }, 'Kitchen'],
-    ['a frame of another animation', { animation: 7 }, { kind: 'single', id: '7' }, 'the scene'],
+  const work: [string, WorkerRunningJob[], string, string, boolean][] = [
+    ['two jobs of one project name it once', [job('Kitchen'), job('Kitchen')], 'Rendering', 'Kitchen', true],
+    ['a test beside a render of the same project adds nothing', [job('Kitchen', false), job('Kitchen')], 'Rendering', 'Kitchen', true],
+    ['a test beside a render of another project', [job('Kitchen', false), job('Harbour')],
+      'Rendering', 'Harbour, other work for Kitchen', true],
+    ['a test alone is not a render', [job('Kitchen', false)], 'Working', 'other work for Kitchen', false],
+    ['nothing named yet', [], 'Rendering', '', true],
   ];
-  for (const [what, piece, render, expected] of pieces) {
-    it(`#863: names the project of ${what}, else the scene`, () => {
-      const farm = { workers: [worker(1, 'M', 'RENDERING')], running: [job(1, null, piece)] };
-      expect(machineLines(farm, [projectRow('Kitchen', render)])[0].detail).toBe(expected);
+  for (const [what, running_jobs, state, detail, rendering] of work) {
+    it(`#863: ${what}`, () => {
+      const [line] = machineLines([worker(1, 'M', 'RENDERING', { running_jobs })]);
+      expect([line.state, line.detail, line.rendering]).toEqual([state, detail, rendering]);
     });
   }
 
@@ -61,7 +57,7 @@ describe('The machines on Home (#863)', () => {
   ];
   for (const [what, patch, expected] of cards) {
     it(`#863: ${what}`, () => {
-      expect(machineLines({ workers: [worker(1, 'M', 'IDLE', patch)], running: [] }, [])[0].cards).toBe(expected);
+      expect(machineLines([worker(1, 'M', 'IDLE', patch)])[0].cards).toBe(expected);
     });
   }
 });

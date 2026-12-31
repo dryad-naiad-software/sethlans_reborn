@@ -13,6 +13,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subject, distinctUntilChanged, filter, map, startWith, switchMap } from 'rxjs';
 import { Project, ProjectDetail, ProjectService } from '../../core/services/project.service';
 import { ViewportService } from '../../core/services/viewport.service';
+import { focusKeeper } from '../../shared/keep-focus.util';
 import { keepOrder } from '../../shared/keep-order.util';
 import { ProjectCardComponent } from '../../shared/project-card/project-card.component';
 import { CreateProjectDialogComponent } from './create-project-dialog.component';
@@ -44,6 +45,7 @@ export class ProjectListComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly keepFocus = focusKeeper(this.heading);
   private readonly refresh = new Subject<void>();
   protected readonly viewport = inject(ViewportService);
 
@@ -81,6 +83,7 @@ export class ProjectListComponent implements OnInit {
   }
 
   private show(view: ListView, rows: ProjectDetail[]): void {
+    this.keepFocus();
     this.failed.set(false);
     this.none.set(rows.length === 0 && view.search === '' && view.state === '');
     this.hasMore.set(rows.length > view.shown);
@@ -94,6 +97,7 @@ export class ProjectListComponent implements OnInit {
   private fail(): void {
     this.failed.set(true);
     if (this.answered && !sameChoice(this.answered, this.view())) {
+      this.keepFocus();
       this.projects.set(null);
       this.none.set(false);
     }
@@ -108,9 +112,7 @@ export class ProjectListComponent implements OnInit {
     this.go({ state: state || null, show: null });
   }
 
-  /** Its button goes with the answer, so the focus goes to the heading. */
   protected showAll(): void {
-    this.heading().nativeElement.focus();
     this.go({ search: null, state: null, show: null });
   }
 

@@ -119,10 +119,13 @@ describe('ProjectListComponent (#863)', () => {
     pollList.and.callFake(asked => of(rows.slice(0, asked!.limit)));
     const page = await open();
     expect(names(page).length).toBe(24);
-    button(page, 'Show more projects')!.click();
+    const more = button(page, 'Show more projects')!;
+    more.focus();
+    more.click();
     await settle();
     expect(names(page).length).toBe(30);
     expect(button(page, 'Show more projects')).toBeUndefined();
+    expect(document.activeElement).toBe(page.querySelector('h1'));
   });
 
   it('#863: a refresh keeps the cards, their places and the focus when the order of activity changes', async () => {
@@ -155,6 +158,7 @@ describe('ProjectListComponent (#863)', () => {
     pollList.and.callFake(asked => of(asked!.search ? [] : [projectRow('Kitchen')]));
     const page = await open('/projects?search=zzz');
     expect(page.querySelector('.empty-state')!.textContent).toContain('No project matches.');
+    button(page, 'Show all projects')!.focus();
     button(page, 'Show all projects')!.click();
     await settle();
     expect(names(page)).toEqual(['Kitchen']);
@@ -183,6 +187,19 @@ describe('ProjectListComponent (#863)', () => {
       expect(document.activeElement).toBe(input);
     });
   }
+
+  it('#863: when the card with the focus leaves the chosen state, the focus goes to the heading', async () => {
+    const answers = new Subject<ProjectDetail[]>();
+    pollList.and.returnValue(answers);
+    const page = await open('/projects?state=rendering');
+    answers.next([projectRow('Kitchen'), projectRow('Harbour')]);
+    harness.detectChanges();
+    page.querySelectorAll<HTMLElement>('app-project-card-menu button')[1].focus();
+    answers.next([projectRow('Kitchen')]);
+    await settle();
+    expect(names(page)).toEqual(['Kitchen']);
+    expect(document.activeElement).toBe(page.querySelector('h1'));
+  });
 
   it('#863: a failed refresh keeps the cards; a choice that fails does not show those of the one before', async () => {
     let fail!: PollErrorHandler;

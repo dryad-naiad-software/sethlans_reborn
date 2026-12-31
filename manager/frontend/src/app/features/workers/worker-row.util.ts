@@ -34,6 +34,15 @@ export function toRow(w: Worker): WorkerRow {
   };
 }
 
+/** The row after an admin action; the answers carry null for what only the list has, so that stays. */
+export function withAnswer(row: WorkerRow, answer: Worker): WorkerRow {
+  return toRow({
+    ...row, ...answer,
+    benchmark_display: answer.benchmark_display ?? row.benchmark_display,
+    running_jobs: answer.running_jobs ?? row.running_jobs,
+  });
+}
+
 function unrealText(capabilities: Worker['unreal_capabilities']): string {
   if (capabilities?.enabled !== true) return '';
   const { system } = capabilities;

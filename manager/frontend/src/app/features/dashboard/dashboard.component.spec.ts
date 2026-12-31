@@ -17,13 +17,12 @@ import { AdminNotification, NotificationService } from '../../core/services/noti
 import { PollErrorHandler, poll } from '../../core/services/polling.util';
 import { ProjectService } from '../../core/services/project.service';
 import { ViewportService } from '../../core/services/viewport.service';
-import { Worker } from '../../core/services/worker.service';
+import { Worker, WorkerService } from '../../core/services/worker.service';
 import { ProjectCardComponent } from '../../shared/project-card/project-card.component';
 import { projectRow } from '../../shared/project-card/project-card.fixtures';
 import { DashboardComponent } from './dashboard.component';
 import { aheadText } from './farm-summary.util';
 import { HomeDataService, HomeProjects } from './home-data.service';
-import { Farm } from './machine-lines.util';
 
 const SUMMARY: FarmSummary = { machines_online: 4, machines_busy: 3, jobs_ahead: 12, queue_paused: false };
 const HOME: HomeProjects = {
@@ -32,10 +31,8 @@ const HOME: HomeProjects = {
 };
 const NOTHING: HomeProjects = { active: [], waiting: 0, done: [], failed: [] };
 /** A farm of so many machines that render. */
-const farmOf = (count: number): Farm => ({
-  workers: Array.from({ length: count }, (_, i) => ({ id: i, uuid: `u${i}`, name: 'Box', status: 'RENDERING' }) as Worker),
-  running: [],
-});
+const farmOf = (count: number): Worker[] =>
+  Array.from({ length: count }, (_, i) => ({ id: i, uuid: `u${i}`, name: 'Box', status: 'RENDERING' }) as Worker);
 const alert = (id: number, patch: Partial<AdminNotification> = {}): AdminNotification => ({
   id, kind: 'worker_pending', message: '', worker_name: 'Attic PC', user_name: '', previous_name: null, link: '/workers/x',
   worker_uuid: null, created_at: '2026-01-01T00:00:00Z', acknowledged_at: null, acknowledged: false, ...patch,
@@ -46,15 +43,17 @@ describe('DashboardComponent (#863)', () => {
   let fixture: ComponentFixture<DashboardComponent>;
   let auth: AuthStub;
   let data: jasmine.SpyObj<HomeDataService>;
+  let workers: jasmine.SpyObj<WorkerService>;
   let farm: jasmine.SpyObj<FarmSummaryService>;
   let notifications: { unread: ReturnType<typeof signal<number>>; latest: jasmine.Spy; acknowledge: jasmine.Spy; refresh: jasmine.Spy };
 
   beforeEach(() => {
     phone.set(false);
     auth = new AuthStub(ADMIN_USER);
-    data = jasmine.createSpyObj('HomeDataService', ['pollProjects', 'pollFarm']);
+    data = jasmine.createSpyObj('HomeDataService', ['pollProjects']);
+    workers = jasmine.createSpyObj('WorkerService', ['pollList']);
     data.pollProjects.and.returnValue(of(HOME));
-    data.pollFarm.and.returnValue(of(farmOf(1)));
+    workers.pollList.and.returnValue(of(farmOf(1)));
     farm = jasmine.createSpyObj('FarmSummaryService', ['pollSummary']);
     farm.pollSummary.and.returnValue(of(SUMMARY));
     notifications = {
@@ -66,6 +65,7 @@ describe('DashboardComponent (#863)', () => {
       providers: [
         provideRouter([{ path: '**', component: DashboardComponent }]),
         { provide: AuthService, useValue: auth }, { provide: HomeDataService, useValue: data },
+        { provide: WorkerService, useValue: workers },
         { provide: FarmSummaryService, useValue: farm }, { provide: NotificationService, useValue: notifications },
         { provide: ProjectService, useValue: {} }, { provide: ViewportService, useValue: { phone, wide: signal(true) } },
         { provide: EnrollmentKeyNoticeService, useValue: { get: () => of({ show: true, enrollment_key: 'KEY' }) } },
@@ -97,7 +97,7 @@ describe('DashboardComponent (#863)', () => {
     expect(titles(page)).toEqual(['Needs a look', 'Rendering now', 'Just finished', 'The farm']);
     expect(page.querySelector('app-farm-summary')!.textContent).toContain('3 of 4 machines busy');
     expect(page.querySelector('.sentence')!.textContent).toBe('1 of your projects is rendering.');
-    expect(data.pollFarm).not.toHaveBeenCalled();
+    expect(workers.pollList).not.toHaveBeenCalled();
     expect(notifications.latest).not.toHaveBeenCalled();
     expect(page.querySelector('mat-card')).toBeNull();
   });
@@ -106,14 +106,14 @@ describe('DashboardComponent (#863)', () => {
     phone.set(true);
     const page = render();
     expect(titles(page)).toEqual(['Needs a look', 'Rendering now', 'Just finished']);
-    expect(data.pollFarm).not.toHaveBeenCalled();
+    expect(workers.pollList).not.toHaveBeenCalled();
     expect(page.querySelector('.sentence')!.textContent).toBe('1 project is rendering on 3 machines.');
     expect(page.querySelector('.new-project')).toBeNull();
   });
 
   it('#863: a section with nothing in it is not shown', () => {
     data.pollProjects.and.returnValue(of(NOTHING));
-    data.pollFarm.and.returnValue(of(farmOf(0)));
+    workers.pollList.and.returnValue(of(farmOf(0)));
     const page = render();
     expect(titles(page)).toEqual([]);
     expect(page.querySelector('.sentence')!.textContent).toBe('Nothing is rendering.');
@@ -183,7 +183,7 @@ describe('DashboardComponent (#863)', () => {
       const projects = jasmine.createSpy().and.callFake(refused);
       const machines = jasmine.createSpy().and.callFake(refused);
       data.pollProjects.and.callFake(onError => poll<HomeProjects>(projects, onError));
-      data.pollFarm.and.callFake(() => poll<Farm>(machines));
+      workers.pollList.and.callFake(() => poll<Worker[]>(machines));
       const page = render();
       tick(environment.pollingIntervalMs * 3);
       fixture.detectChanges();
@@ -214,7 +214,7 @@ describe('DashboardComponent (#863)', () => {
 
   it('#863: long lists end with the way to the rest', () => {
     data.pollProjects.and.returnValue(of({ ...NOTHING, failed: 'ABCDEF'.split('').map(name => projectRow(name, { state: 'failed' })) }));
-    data.pollFarm.and.returnValue(of(farmOf(12)));
+    workers.pollList.and.returnValue(of(farmOf(12)));
     const page = render();
     expect(page.querySelectorAll('app-needs-a-look .look').length).toBe(5);
     expect(page.querySelector('.all-failed')!.getAttribute('href')).toBe('/projects?state=failed');

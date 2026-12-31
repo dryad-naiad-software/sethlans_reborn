@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import {
-  ChangeDetectionStrategy, Component, ElementRef, Injector, afterNextRender, computed, inject, signal, viewChild,
+  ChangeDetectionStrategy, Component, ElementRef, computed, inject, signal, viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -15,6 +15,8 @@ import { FarmSummaryService } from '../../core/services/farm-summary.service';
 import { NotificationService, UNREAD_POLL_MS } from '../../core/services/notification.service';
 import { poll } from '../../core/services/polling.util';
 import { ViewportService } from '../../core/services/viewport.service';
+import { WorkerService } from '../../core/services/worker.service';
+import { focusKeeper } from '../../shared/keep-focus.util';
 import { keepOrder } from '../../shared/keep-order.util';
 import { ProjectCardComponent } from '../../shared/project-card/project-card.component';
 import { EnrollmentKeyNoticeComponent } from './enrollment-key-notice.component';
@@ -44,11 +46,12 @@ import { NeedsALookComponent } from './needs-a-look.component';
 export class DashboardComponent {
   private readonly auth = inject(AuthService);
   private readonly data = inject(HomeDataService);
+  private readonly workers = inject(WorkerService);
   private readonly farm = inject(FarmSummaryService);
   private readonly notifications = inject(NotificationService);
-  private readonly injector = inject(Injector);
-  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  /** A paused project leaves "Rendering now" when its last running frame ends, at any refresh. */
+  private readonly keepFocus = focusKeeper(this.heading);
   protected readonly viewport = inject(ViewportService);
 
   protected readonly isAdmin = computed(() => this.auth.isAdmin);
@@ -58,10 +61,10 @@ export class DashboardComponent {
 
   /** The machines have a page of their own; a phone shows only how many render. */
   private readonly showsMachines = computed(() => this.isAdmin() && !this.viewport.phone());
-  private readonly farmNow = this.during(this.showsMachines, () => this.data.pollFarm());
+  private readonly machinesNow = this.during(this.showsMachines, () => this.workers.pollList());
   protected readonly machines = computed(() => {
-    const farm = this.farmNow();
-    return farm && machineLines(farm, this.projects()?.active ?? []);
+    const machines = this.machinesNow();
+    return machines && machineLines(machines);
   });
   protected readonly summary = this.during(computed(() => !this.showsMachines()), () => this.farm.pollSummary());
 
@@ -98,17 +101,6 @@ export class DashboardComponent {
   protected afterDelete(): void {
     this.heading().nativeElement.focus();
     this.reload();
-  }
-
-  /**
-   * The card with the focus may go with this answer: a paused project leaves when its last running frame ends.
-   * The focus then goes to the heading, without scrolling a page that somebody reads.
-   */
-  private keepFocus(): void {
-    if (!this.host.contains(document.activeElement)) return;
-    afterNextRender(() => {
-      if (document.activeElement === document.body) this.heading().nativeElement.focus({ preventScroll: true });
-    }, { injector: this.injector });
   }
 
   /** The latest answer of `source` while `wanted` holds, else null; a refusal ends it quietly. */
