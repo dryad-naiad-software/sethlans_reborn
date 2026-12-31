@@ -130,6 +130,9 @@ export class RenderForm {
   }
 
   onRenderTypeChange(): void {
+    // Without an animation there is no video field to put a wrong quality right in.
+    const crf = this.form.controls.videoCrf;
+    if (this.renderType !== 'animation' && crf.invalid) crf.setValue(23);
     this.syncFrames();
     this.resetFormatIfNeeded();
   }
