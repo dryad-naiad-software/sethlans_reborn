@@ -156,7 +156,7 @@ class TestCancelAllJobs:
     def test_cancel_all_updates_parent_tiled_job(
         self, admin_client, asset, project,
     ):
-        """AC-4a: Parent TiledJob set to ERROR when children all terminal."""
+        """AC-4a, #874: the parent TiledJob is CANCELED, as with its own cancel."""
         tiled = TiledJob.objects.create(
             project=project,
             name='TileCancel01',
@@ -181,13 +181,13 @@ class TestCancelAllJobs:
         assert resp.data['canceled'] == 4
 
         tiled.refresh_from_db()
-        assert tiled.status == TiledJobStatus.ERROR
+        assert tiled.status == TiledJobStatus.CANCELED
         assert tiled.completed_at is not None
 
     def test_cancel_all_updates_parent_animation(
         self, admin_client, asset, project,
     ):
-        """AC-4b: Parent Animation set to ERROR when children all terminal."""
+        """AC-4b, #874: the parent Animation is CANCELED, as with its own cancel."""
         anim = Animation.objects.create(
             project=project,
             name='AnimCancel1',
@@ -212,7 +212,7 @@ class TestCancelAllJobs:
         assert resp.data['canceled'] == 3
 
         anim.refresh_from_db()
-        assert anim.status == JobStatus.ERROR
+        assert anim.status == JobStatus.CANCELED
         assert anim.completed_at is not None
 
     def test_cancel_all_skips_already_done_tiled_parent(

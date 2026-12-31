@@ -22,6 +22,7 @@ class TiledJobStatus(models.TextChoices):
     ASSEMBLING = 'ASSEMBLING', 'Assembling'
     DONE = 'DONE', 'Done'
     ERROR = 'ERROR', 'Error'
+    CANCELED = 'CANCELED', 'Canceled'
 
 
 class TiledJob(models.Model):

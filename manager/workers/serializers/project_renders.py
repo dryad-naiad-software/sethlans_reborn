@@ -63,14 +63,14 @@ class ProjectRenderSerializer(CurrentRenderSerializer):
     videos = serializers.ChoiceField(
         choices=RenderVideos.choices,
         help_text="none (no video was asked for); building (one is asked for and not there yet, also while the "
-                  "pictures still render); ready or failed (the newest one).")
+                  "pictures still render); ready or failed (the newest one). A canceled animation gets none.")
     actions = serializers.ListField(
         child=serializers.ChoiceField(choices=RenderAction.choices),
         help_text=(
             "What this caller can do with it now, each one route of the animation, tiled job, job or sequence "
-            "submission: pause (pause/); resume (unpause/); cancel (cancel/; single images and sequences only); "
-            "retry (requeue/: render the failed or missing parts again, it answers 'requeued' 0 when it finds none; "
-            "for a sequence shots/{index}/rerender/ of each failed shot); retry_assembly "
+            "submission: pause (pause/); resume (unpause/); cancel (cancel/: what waits or renders ends, what is "
+            "finished stays); retry (requeue/: render the failed or missing parts again, it answers 'requeued' 0 when "
+            "it finds none; for a sequence shots/{index}/rerender/ of each failed shot); retry_assembly "
             "(retry-assembly/, admins, when tiles could not be joined); delete (DELETE); download (download/ of an "
             "animation, download-frames/ of a sequence, for a tiled or single image the 'image' of pictures/); "
             "priority (priority/). The route decides again when it is called."
