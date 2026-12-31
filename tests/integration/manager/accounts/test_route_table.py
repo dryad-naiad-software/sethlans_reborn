@@ -25,6 +25,7 @@ _CONVERTED = re.compile(r'<\w+:(\w+)>')
 SAMPLES = {
     'pk': '1', 'uuid': str(uuid.UUID(int=1)), 'version': '4.2.19', 'platform': sorted(PLATFORM_EXTENSIONS)[0],
     'series': '5.8', 'os': 'windows', 'index': '1',
+    'kind': 'animation', 'render_id': '1',
 }
 REFUSED = (401, 403)
 # A caller with no sign-in is refused before the body's type matters, whichever type it is.

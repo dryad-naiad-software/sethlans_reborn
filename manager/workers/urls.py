@@ -13,6 +13,7 @@ from .views.blender_addon import blender_addon_view
 from .views.blender_builds import BlenderBuildArchiveView, BlenderBuildView
 from .views.client_pairing import client_pairing_view
 from .views.client_pairing_redeem import client_pairing_redeem_view
+from .views.auth_new_project_mode import new_project_mode_view
 from .views.auth_password import own_password_view
 from .views.account_settings import account_settings_view
 from .views.client_tokens import ClientTokenViewSet
@@ -81,6 +82,7 @@ urlpatterns = [
     path('auth/logout/', logout_view, name='auth-logout'),
     path('auth/user/', user_view, name='auth-user'),
     path('auth/password/', own_password_view, name='auth-password'),
+    path('auth/new-project-mode/', new_project_mode_view, name='auth-new-project-mode'),
     path('auth/signup/', sign_up_view, name='auth-signup'),
     # Managing accounts (admin session only)
     path('users/', users_view, name='users'),

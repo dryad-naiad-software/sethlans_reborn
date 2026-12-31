@@ -479,6 +479,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/new-project-mode/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description The signed-in user's own choice; GET /api/auth/user/ carries it. Session only (JSON, CSRF token required). 403 password_change_required while the account must change its password. */
+        put: operations["auth_new_project_mode_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/password/": {
         parameters: {
             query?: never;
@@ -3634,6 +3651,22 @@ export interface components {
         MovedProjectsResponse: {
             moved_projects: number;
         };
+        /** @description Body and answer of ``PUT /api/auth/new-project-mode/`` (#870). */
+        NewProjectModeBody: {
+            /**
+             * @description How this user's new projects start: guided (step by step) or advanced (everything on one page).
+             *
+             *     * `guided` - Guided
+             *     * `advanced` - Advanced
+             */
+            new_project_mode: components["schemas"]["NewProjectModeEnum"];
+        };
+        /**
+         * @description * `guided` - Guided
+         *     * `advanced` - Advanced
+         * @enum {string}
+         */
+        NewProjectModeEnum: "guided" | "advanced";
         /** @description One alert; the worker is named by its uuid when it still exists. */
         Notification: {
             readonly id: number;
@@ -4993,6 +5026,13 @@ export interface components {
             may_send_unreal: boolean;
             /** @description True until the own-password change; every other route answers 403 password_change_required. */
             must_change_password: boolean;
+            /**
+             * @description How this user's new projects start: guided (step by step) or advanced (everything on one page).
+             *
+             *     * `guided` - Guided
+             *     * `advanced` - Advanced
+             */
+            new_project_mode: components["schemas"]["NewProjectModeEnum"];
         };
         /**
          * @description The manager's Sethlans share root, in canonical UNC form or ``''``.
@@ -6815,6 +6855,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    auth_new_project_mode_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProjectModeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProjectModeBody"];
+                };
+            };
+            /** @description Another value, a missing or an unknown key: the field's errors. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
             };
         };
     };
