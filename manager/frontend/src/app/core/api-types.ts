@@ -3967,7 +3967,7 @@ export interface components {
             unreal_lead_in_ms?: number;
             /** @description Unreal sequences: sound on by default; each submission sets it. */
             unreal_sound?: boolean;
-            /** @description Unreal sequences: manual sound offsets {"<preset object path>@<num>/<den>": ms} (at most 64, -10000 to 10000), used only when a run's offset cannot be measured; null for none. */
+            /** @description Unreal sequences: manual sound offsets {"<preset object path>@<num>/<den>": ms} (at most 64, -10000 to 10000), used only when a run's offset cannot be measured; null for none. Positive moves the sound later, negative earlier. Do not include the 7 frames of sound that Unreal drops at the start of a Movie Render Graph run with lead-in: they are corrected separately and this offset is added. */
             unreal_sound_offsets?: {
                 [key: string]: number;
             } | null;
@@ -4250,7 +4250,7 @@ export interface components {
             unreal_lead_in_ms?: number;
             /** @description Unreal sequences: sound on by default; each submission sets it. */
             unreal_sound?: boolean;
-            /** @description Unreal sequences: manual sound offsets {"<preset object path>@<num>/<den>": ms} (at most 64, -10000 to 10000), used only when a run's offset cannot be measured; null for none. */
+            /** @description Unreal sequences: manual sound offsets {"<preset object path>@<num>/<den>": ms} (at most 64, -10000 to 10000), used only when a run's offset cannot be measured; null for none. Positive moves the sound later, negative earlier. Do not include the 7 frames of sound that Unreal drops at the start of a Movie Render Graph run with lead-in: they are corrected separately and this offset is added. */
             unreal_sound_offsets?: {
                 [key: string]: number;
             } | null;
@@ -4286,7 +4286,7 @@ export interface components {
             unreal_lead_in_ms?: number;
             /** @description Unreal sequences: sound on by default; each submission sets it. */
             unreal_sound?: boolean;
-            /** @description Unreal sequences: manual sound offsets {"<preset object path>@<num>/<den>": ms} (at most 64, -10000 to 10000), used only when a run's offset cannot be measured; null for none. */
+            /** @description Unreal sequences: manual sound offsets {"<preset object path>@<num>/<den>": ms} (at most 64, -10000 to 10000), used only when a run's offset cannot be measured; null for none. Positive moves the sound later, negative earlier. Do not include the 7 frames of sound that Unreal drops at the start of a Movie Render Graph run with lead-in: they are corrected separately and this offset is added. */
             unreal_sound_offsets?: {
                 [key: string]: number;
             } | null;
@@ -4670,7 +4670,7 @@ export interface components {
             readonly pieces_total: number;
             readonly pieces_done: number;
             readonly pilot_frames: number[];
-            /** @description One entry per audio job (FR-SA-11): job, start, end (exclusive), r0, rate, the measured offset object, applied_samples and applied_source (measured, override or none). */
+            /** @description One entry per audio job (FR-SA-11): job, start, end (exclusive), r0, rate, the measured offset object, applied_samples, known_lead_samples (the part of them that takes back the frames Unreal drops) and applied_source (measured, override, known_lead or none). */
             readonly sound_runs: unknown;
             readonly shots: components["schemas"]["SequenceShot"][];
             /** @description Every machine and card kind of the version's piece key with its memory test state (per-machine memory test FR-MT-U-1); null before the version has pieces. */
@@ -4785,10 +4785,11 @@ export interface components {
         /**
          * @description * `measured` - measured
          *     * `override` - override
+         *     * `known_lead` - known_lead
          *     * `none` - none
          * @enum {string}
          */
-        SoundAppliedSourceEnum: "measured" | "override" | "none";
+        SoundAppliedSourceEnum: "measured" | "override" | "known_lead" | "none";
         /**
          * @description * `true` - true
          *     * `false` - false
@@ -4826,10 +4827,11 @@ export interface components {
             /** @description The correction the run's sound cuts use, in samples (positive: the sound leads the picture). */
             applied_samples: number;
             /**
-             * @description measured, the preset's override (when the measurement was not usable), or none.
+             * @description measured; when the measurement was not usable, the preset's override or known_lead (the 7 frames of sound Unreal drops at the start of a Movie Render Graph run with lead-in, which an override is added to); or none.
              *
              *     * `measured` - measured
              *     * `override` - override
+             *     * `known_lead` - known_lead
              *     * `none` - none
              */
             applied_source: components["schemas"]["SoundAppliedSourceEnum"];

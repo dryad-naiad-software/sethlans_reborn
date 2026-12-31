@@ -81,12 +81,12 @@ def post_sound(client, job, file_obj=None, offset_value=None, skipped='false', *
     return client.post(f'{JOBS}{job.pk}/sound-result/', data, format='multipart')
 
 
-def claimed_audio(admin_client, asset, worker, worker_client, index=0, **submit_overrides):
-    """Read the shots, submit with sound and claim one audio job.
+def claimed_audio(admin_client, asset, worker, worker_client, index=0, body=None, **submit_overrides):
+    """Read the shots (``body``: the shots result, default the small one), submit with sound and claim one audio job.
 
     The worker needs a live card and a fits result of the piece key.
     """
-    done_discovery(admin_client, asset, worker, worker_client)
+    done_discovery(admin_client, asset, worker, worker_client, body)
     submission, _ = submit(admin_client, asset, sound=True, **submit_overrides)
     ready_worker(worker)
     measure_submission(asset, worker=worker, submission=submission)

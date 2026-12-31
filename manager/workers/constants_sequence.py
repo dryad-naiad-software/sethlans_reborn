@@ -104,7 +104,7 @@ SHOTS_JOB_DONE_WITHOUT_RESULT = "The shots job finished without a result."
 SHOTS_JOB_FAILED = "The shots job failed."
 
 # FR-SA-11: where a run's applied correction came from; the form flag's values (FR-SA-6).
-SOUND_APPLIED_SOURCES = ('measured', 'override', 'none')
+SOUND_APPLIED_SOURCES = ('measured', 'override', 'known_lead', 'none')
 SOUND_FLAG_VALUES = ('true', 'false')
 
 # FR-SA-8: a failed audio job's sound items; the prefix marks an item the sound render failed.

@@ -78,7 +78,8 @@ class TestEnums:
         offset = _offset([_row(1, 9418)])
         sources = {sound_runs.applied(offset, RATE, None)[1],
                    sound_runs.applied(dict(offset, status='unavailable', offset_samples=None), RATE, 5)[1],
-                   sound_runs.applied(dict(offset, status='unavailable', offset_samples=None), RATE, None)[1]}
+                   sound_runs.applied(dict(offset, status='unavailable', offset_samples=None), RATE, None)[1],
+                   sound_runs.applied(dict(offset, status='unavailable', offset_samples=None), RATE, None, 11_200)[1]}
         assert sources == set(SOUND_APPLIED_SOURCES)
 
 
@@ -87,7 +88,7 @@ class TestSharedRules:
         calls = []
         monkeypatch.setattr(sound_runs, 'applied_offset', lambda *args: calls.append(args) or (7, 'measured'))
         assert sound_runs.applied(_offset([]), RATE, 10_001) == (7, 'measured')
-        assert calls == [(_offset([]), None, RATE)]
+        assert calls == [(_offset([]), None, RATE, 0)]
 
     def test_disagreement_names_the_shared_rules_shots(self, monkeypatch):
         rows = [_row(1, 9418), _row(2, 9418 + 4800)]

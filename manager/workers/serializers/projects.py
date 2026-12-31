@@ -78,7 +78,9 @@ class ProjectSerializer(serializers.ModelSerializer):
         required=False, allow_null=True,
         help_text=(
             'Unreal sequences: manual sound offsets {"<preset object path>@<num>/<den>": ms} (at most 64, '
-            "-10000 to 10000), used only when a run's offset cannot be measured; null for none."
+            "-10000 to 10000), used only when a run's offset cannot be measured; null for none. Positive moves the "
+            "sound later, negative earlier. Do not include the 7 frames of sound that Unreal drops at the start of a "
+            "Movie Render Graph run with lead-in: they are corrected separately and this offset is added."
         ),
     )
 
