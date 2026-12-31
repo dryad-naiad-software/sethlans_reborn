@@ -102,6 +102,7 @@ describe('SettingsComponent (#883)', () => {
     press('.shut-down');
     expect(question()).toContain('The other machines keep running and wait');
     expect(question()).toContain('start Sethlans again');
+    expect(question()).toContain('or log in there if it starts at login');
     http.expectNone(SHUTDOWN_URL);
     answer(true);
     press('.shut-down');

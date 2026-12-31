@@ -12,7 +12,11 @@ it only when an admin asked for the shutdown (``shared.manager_shutdown``).
   stops, whatever state the loop is in.
 * When the manager's turn comes, :func:`let_stop` removes the file, and the
   manager stops by itself. A request that came just before the launcher
-  stopped the manager for another reason (a restart) becomes a quit there.
+  stopped the manager for another reason (a restart) becomes a quit there, or
+  when the next manager is about to start.
+
+A Quit in the tray while this stop runs counts as the second click: everything
+is killed at once, and a render is not handed back.
 """
 from __future__ import annotations
 
@@ -34,6 +38,8 @@ _current: Optional[Path] = None  # the running manager's file; replaced whole, s
 def new_request_file(folder: Path) -> Path:
     """The request file of the manager about to start, in the owner-only ``folder``; old ones go."""
     global _current
+    if _current is not None and _current.exists():  # asked after the stop for a restart had looked
+        _quit("Shut down was asked in the web app")
     for old in Path(folder).glob(_PATTERN):
         try:
             old.unlink()

@@ -62,7 +62,7 @@ export class AboutSettingsComponent implements OnInit {
   protected readonly canShutDown = signal<boolean | null>(null);
   protected readonly unread = signal(false);
   protected readonly shutDownText = computed(() => this.canShutDown() === false
-    ? '' : "Stops Sethlans on the manager's computer until somebody starts it again there.");
+    ? '' : "Stops Sethlans on the manager's computer until somebody starts it again there, or logs in if it starts at login.");
 
   ngOnInit(): void { this.load(); }
 
@@ -79,7 +79,8 @@ export class AboutSettingsComponent implements OnInit {
       title: 'Shut down Sethlans?', confirmText: 'Shut down',
       message: "This page stops working for everybody. Whatever the manager's computer renders itself is rendered again later. "
         + 'The other machines keep running and wait; a picture they finish meanwhile may have to be rendered again. '
-        + "To go on, somebody has to start Sethlans again on the manager's computer.",
+        + "To go on, somebody has to start Sethlans again on the manager's computer, or log in there "
+        + 'if it starts at login.',
     }).subscribe(() => {
       this.service.shutdown().pipe(this.state.follow()).subscribe({
         next: () => this.stopping.set(true),

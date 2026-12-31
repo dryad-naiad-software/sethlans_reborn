@@ -14,9 +14,10 @@ from tests.unit.launcher._loop_fakes import FakeProc, make_ctx
 
 
 def test_only_the_running_managers_own_file_is_a_quit(tmp_path):
-    """#887: what an earlier manager or launcher left is deleted and means nothing; the new file does."""
+    """#887: what an earlier launcher left is deleted and means nothing; the new file does."""
     old = web_shutdown.new_request_file(tmp_path)
     old.touch()
+    web_shutdown.reset_for_tests()  # another launcher starts
     current = web_shutdown.new_request_file(tmp_path)
     web_shutdown.observe()
     assert not old.exists() and not quit_state.quit_requested()
@@ -27,6 +28,15 @@ def test_only_the_running_managers_own_file_is_a_quit(tmp_path):
 
     current.touch()
     web_shutdown.observe()
+    assert quit_state.quit_requested()
+
+
+def test_a_shutdown_asked_while_a_restart_ends_the_manager_is_seen_before_the_next_start(tmp_path):
+    """#887: the file came after the stop for the restart had looked; the next start must not delete it unread."""
+    web_shutdown.new_request_file(tmp_path).touch()
+
+    web_shutdown.new_request_file(tmp_path)
+
     assert quit_state.quit_requested()
 
 

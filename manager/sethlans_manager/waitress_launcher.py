@@ -24,8 +24,8 @@ Threading model:
 * The main thread blocks on a ``threading.Event`` that is set by
   ``SIGINT`` / ``SIGTERM`` handlers, by a listener-thread crash, or by
   an explicit call to :func:`stop_waitress_listeners` (tests).
-* On shutdown, ``server.close()`` is called on both listeners and each
-  thread is joined with a bounded timeout.
+* On shutdown both servers stop in order (``waitress_connections``) and
+  each thread is joined, all within one time limit.
 
 Waitress itself is started with ``install_signal_handlers=False``
 (launcher owns signals) and ``trusted_proxy`` left unset (explicit —
@@ -39,6 +39,7 @@ import logging
 import signal
 import sys
 import threading
+import time
 from pathlib import Path
 
 import waitress
@@ -113,29 +114,22 @@ def stop_asked() -> None:
 
 
 def stop_waitress_listeners(join_timeout: float = 10.0) -> None:
-    """Close both Waitress listeners and join their threads.
+    """Stop both Waitress listeners in order (``waitress_connections``) and join their threads.
 
-    Safe to call multiple times — subsequent calls are no-ops against
-    the already-drained module-level lists.
+    ``join_timeout`` is for all of it together. Safe to call multiple times:
+    subsequent calls are no-ops against the already-drained module-level lists.
     """
-    for srv in _servers:
-        try:
-            waitress_connections.close_idle_now(srv)
-            srv.close()
-        except Exception as exc:  # pragma: no cover - defensive
-            print(
-                f"[WARNING] Error closing Waitress server: {exc}",
-                file=sys.stderr,
-            )
-    waitress_connections.finish(_servers, join_timeout)  # #887: Caddy keeps its connections open
-    for th in _threads:
-        th.join(timeout=join_timeout)
-        if th.is_alive():
-            print(
-                f"[WARNING] Waitress thread {th.name!r} did not exit "
-                f"within {join_timeout}s; continuing shutdown.",
-                file=sys.stderr,
-            )
+    try:
+        busy = waitress_connections.stop(_servers, _threads, time.monotonic() + join_timeout)
+    except Exception as exc:  # pragma: no cover - defensive
+        print(f"[WARNING] Error closing the Waitress servers: {exc}", file=sys.stderr)
+        busy = []
+    for th in busy:
+        print(
+            f"[WARNING] Waitress thread {th.name!r} did not exit "
+            f"within {join_timeout}s; continuing shutdown.",
+            file=sys.stderr,
+        )
     _servers.clear()
     _threads.clear()
 
@@ -269,11 +263,12 @@ def launch(
         _shutdown_event.wait()
     finally:
         try:
-            stop_waitress_listeners()
+            # VO-ENC-9: no ffmpeg run outlives the manager. First, because it takes no time and the
+            # listeners may (#887). No request waits for ffmpeg: builds run on threads of their own.
+            stop_ffmpeg_runs()
         finally:
             try:
-                # VO-ENC-9: no ffmpeg run outlives the manager.
-                stop_ffmpeg_runs()
+                stop_waitress_listeners()
             finally:
                 # A download in progress stops between chunks and goes back to
                 # QUEUED before the process ends (BS-MGR-6).

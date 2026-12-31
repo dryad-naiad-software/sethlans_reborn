@@ -39,8 +39,9 @@ class TestStopWaitressListeners:
         waitress_launcher.stop_waitress_listeners()
 
     def test_close_and_join_all(self, mocker):
-        srv_a = mocker.MagicMock()
-        srv_b = mocker.MagicMock()
+        idle = {"active_channels": {}, "task_dispatcher.queue": [], "task_dispatcher.active_count": 0}
+        srv_a = mocker.MagicMock(**idle)
+        srv_b = mocker.MagicMock(**idle)
         th_a = mocker.MagicMock()
         th_a.is_alive.return_value = False
         th_a.name = "manager-waitress-public"
@@ -54,8 +55,8 @@ class TestStopWaitressListeners:
 
         srv_a.close.assert_called_once()
         srv_b.close.assert_called_once()
-        th_a.join.assert_called_once_with(timeout=2.0)
-        th_b.join.assert_called_once_with(timeout=2.0)
+        th_a.join.assert_called_once_with(timeout=pytest.approx(2.0, abs=0.5))
+        th_b.join.assert_called_once_with(timeout=pytest.approx(2.0, abs=0.5))
         assert waitress_launcher._servers == []
         assert waitress_launcher._threads == []
 
