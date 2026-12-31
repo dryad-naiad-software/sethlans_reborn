@@ -8,9 +8,12 @@ PIL Image operations are mocked to avoid real image I/O.
 """
 
 import io
+import struct
+import zlib
 from unittest.mock import MagicMock, patch
 
 from django.core.files.base import ContentFile
+from PIL import Image
 
 from workers.image_utils import generate_thumbnail, THUMBNAIL_WIDTH
 
@@ -120,3 +123,23 @@ class TestGenerateThumbnail:
 
     def test_thumbnail_width_constant(self):
         assert THUMBNAIL_WIDTH == 256
+
+
+def _png_16_bit_rgba(width, height, pixel):
+    """A 16-bit RGBA PNG of one colour (Pillow cannot write one)."""
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+
+    row = b'\0' + struct.pack('>4H', *pixel) * width
+    return (b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', width, height, 16, 6, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(row * height)) + chunk(b'IEND', b''))
+
+
+def test_16_bit_with_transparency():
+    """#861: a 16-bit frame keeps its colour and its transparency in the 8-bit thumbnail."""
+    field = MagicMock()
+    field.name = 'frame.png'
+    field.open.return_value = io.BytesIO(_png_16_bit_rgba(512, 288, (0x8000, 0x4000, 0xFFFF, 0x8000)))
+    with Image.open(generate_thumbnail(field, formats=('PNG',))) as image:
+        assert (image.mode, image.size) == ('RGBA', (256, 144))
+        assert all(abs(got - want) <= 1 for got, want in zip(image.getpixel((9, 9)), (0x80, 0x40, 0xFF, 0x80)))

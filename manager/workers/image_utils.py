@@ -33,7 +33,7 @@ def eight_bit_grey(image):
     return image.convert('I').point([value >> 8 for value in range(65536)], 'L')
 
 
-def generate_thumbnail(source_file_field):
+def generate_thumbnail(source_file_field, formats=PILLOW_OPEN_FORMATS, max_pixels=None):
     """
     Generates a thumbnail with a fixed width, preserving the aspect ratio.
 
@@ -44,6 +44,8 @@ def generate_thumbnail(source_file_field):
     Args:
         source_file_field (django.db.models.fields.files.FieldFile): The source
             image file field from a Django model instance (e.g., job.output_file).
+        formats (tuple): The only Pillow readers tried on the file (#660).
+        max_pixels (int or None): A picture with more pixels is not read (#861).
 
     Returns:
         ContentFile or None: A new ContentFile containing the PNG thumbnail data,
@@ -55,7 +57,11 @@ def generate_thumbnail(source_file_field):
     try:
         # Open the source image using a context manager
         with source_file_field.open(mode='rb') as f:
-            img = eight_bit_grey(Image.open(f, formats=PILLOW_OPEN_FORMATS))
+            img = Image.open(f, formats=formats)
+            if max_pixels and img.size[0] * img.size[1] > max_pixels:
+                logger.warning("No thumbnail for %s: %dx%d pixels are too many.", source_file_field.name, *img.size)
+                return None
+            img = eight_bit_grey(img)
 
             # Calculate the new height to maintain aspect ratio
             width, height = img.size

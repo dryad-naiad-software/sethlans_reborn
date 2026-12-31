@@ -4,8 +4,8 @@
 """
 The picture of a project card (#859): storage names of thumbnails that already exist, none is made here.
 
-A tile's own picture is never used, it is only a part of one.  An Unreal sequence has no thumbnails, so its
-project shows its newest other picture, or none.
+A tile's own picture is never used, it is only a part of one.  A finished piece of an Unreal sequence has a
+thumbnail of its own (#861) and counts like any other job.
 """
 
 from django.db.models import F, OuterRef, Q, Subquery
@@ -37,7 +37,7 @@ def project_pictures(project_ids):
     last_tile = Job.objects.filter(animation=OuterRef('pk'), status=JobStatus.DONE).order_by(
         F('completed_at').desc()).values('completed_at')[:1]
     pictures = {
-        # A frame or an image of its own.
+        # A frame, an image of its own, or a sequence piece.
         'job': (Job.objects.filter(
             _HAS_PICTURE, unreal_kind=UnrealKind.RENDER, tiled_job__isnull=True, animation_frame__isnull=True,
             status=JobStatus.DONE).order_by().annotate(at=ended), 'asset__project'),

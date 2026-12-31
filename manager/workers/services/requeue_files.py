@@ -20,9 +20,8 @@ helpers here, inside its own ``transaction.atomic()``:
 Both clear the two fields and delete the stored files only on commit
 (``on_commit``, robust), so a rolled-back requeue keeps them.
 
-``retry_sound`` and ``rerender_shot`` need no clean-up: a job's ``output_file`` is
-written together with DONE (audio) or never (Unreal pieces deliver to the share), so
-the jobs they requeue (ERROR or CANCELED audio jobs, shot pieces) hold no upload.
+``retry_sound`` needs no clean-up: an audio job's ``output_file`` is written together
+with DONE, so the ERROR or CANCELED ones it requeues hold no upload.
 """
 
 import logging
