@@ -8,7 +8,9 @@ sequence rendering, FR-SV-7).
 One daemon thread in the serving process takes keys from a
 ``queue.Queue`` and runs one task per key
 (``video_sequence.run_task``).  A key is ``(submission id, shot index or
-None for the whole submission, item)``, item one of :data:`ITEMS`.  Keys
+None for the whole submission, item)``, item one of :data:`ITEMS`, or
+``(PREVIEW, job id)`` for the small preview picture of a finished piece
+(``services.sequence_previews``, #861).  Keys
 are queued after commit (:func:`enqueue_on_commit`) and a key already
 waiting is not queued twice.  Nothing in one iteration can end the thread;
 should it die anyway, the next :func:`enqueue` starts a new one; the task's compare-and-set claim (PENDING ->
@@ -34,6 +36,7 @@ from django.db import close_old_connections, connections, transaction
 logger = logging.getLogger(__name__)
 
 ITEMS = ('video', 'sound', 'sound_video')
+PREVIEW = 'preview'
 THREAD_NAME = 'sethlans-build-queue'
 _STOP = object()
 _lock = threading.Lock()
@@ -102,6 +105,10 @@ def _take(block=True):
 
 def _run(key):
     try:
+        if key[0] == PREVIEW:
+            from .services.sequence_previews import make_preview
+            make_preview(key[1])
+            return
         from .video_sequence import run_task
         run_task(key, _state['boot'])
     except Exception:  # noqa: BLE001 -- one failed task must not stop the queue

@@ -41,6 +41,7 @@ from ..services.job_kind_rules import (
 from ..services.pilot_result import record_pilot_result
 from ..services.row_locks import lock_own_rows
 from ..services.sequence_discovery import before_shots_job_delete
+from ..services.sequence_previews import remove_with_job
 from ..services.streaming_retry import warn_failed_second_tests
 from ..strict_json import unknown_keys
 
@@ -107,6 +108,7 @@ class JobPilotActionsMixin:
                     # FR-SD-9: its discovery fails after commit.
                     before_shots_job_delete(locked)
                 record = _open_pilot_record(locked)
+                remove_with_job(locked)  # #861
                 instance.delete()
                 if record is not None:
                     warn_failed_second_tests(pk=record)

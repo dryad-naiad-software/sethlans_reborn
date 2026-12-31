@@ -19,7 +19,7 @@ from workers.models import Job, JobStatus
 
 from .submission_helpers import SUBMISSIONS, done_discovery, finish_discovery, pieces_of, submit
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('fixed_clock')]
 
 
 @pytest.fixture

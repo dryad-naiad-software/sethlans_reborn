@@ -26,6 +26,7 @@ from ..services.assembly_recovery import RetryRefused
 from ..services.cascade_requeue import RequeueRefused, lock_jobs_to_requeue
 from ..services.job_retry import clear_failures
 from ..services.id_slices import id_slices
+from ..services.render_action_rules import PAUSABLE, RESUMABLE
 from ..services.requeue_files import clear_files_of
 from ..services.row_locks import lock_own_rows
 from ..services.tile_check import StorageAway, find_unusable_tiles
@@ -99,7 +100,7 @@ class CascadeChildActionsMixin:
         """Cascade pause: pause all QUEUED child jobs."""
         parent = self.get_object()
         with transaction.atomic():
-            ids = self._lock_ids(self._children(parent).filter(status=JobStatus.QUEUED, is_paused=False))
+            ids = self._lock_ids(self._children(parent).filter(PAUSABLE))
             count = sum(Job.objects.filter(pk__in=chunk).update(is_paused=True) for chunk in id_slices(ids))
         self._log_cascade('paused', count, parent)
         return Response({"paused": count})
@@ -109,7 +110,7 @@ class CascadeChildActionsMixin:
         """Cascade unpause: unpause all paused QUEUED child jobs."""
         parent = self.get_object()
         with transaction.atomic():
-            ids = self._lock_ids(self._children(parent).filter(status=JobStatus.QUEUED, is_paused=True))
+            ids = self._lock_ids(self._children(parent).filter(RESUMABLE))
             count = sum(Job.objects.filter(pk__in=chunk).update(is_paused=False) for chunk in id_slices(ids))
         self._log_cascade('unpaused', count, parent)
         return Response({"unpaused": count})

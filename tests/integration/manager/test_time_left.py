@@ -18,7 +18,7 @@ from workers.models import AnimationFrame, Job, JobStatus, Project, QueueSetting
 from .accounts.helpers import make_project, make_user, sign_in
 from .estimate_helpers import add_pieces, animation, done, plain_asset, rendering, tiled_job, waiting
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('fixed_clock')]
 
 ANIMATIONS, TILED = '/api/animations/', '/api/tiled-jobs/'
 
@@ -47,12 +47,12 @@ def test_a_tiled_animation_counts_its_tiles(admin_client, asset):
 
 
 @pytest.mark.parametrize('pieces', [
-    [rendering(50), *waiting(3)], [done(100), *waiting(3)], [done(100), done(100)],
-    [done(100), {'status': JobStatus.ERROR}],
+    lambda: [rendering(50), *waiting(3)], lambda: [done(100), *waiting(3)], lambda: [done(100), done(100)],
+    lambda: [done(100), {'status': JobStatus.ERROR}],
 ], ids=['nothing-finished', 'only-waiting', 'all-finished', 'failed'])
 def test_no_number(admin_client, asset, pieces):
     """#857: null before the first finished piece and while nothing renders."""
-    assert _left(admin_client, ANIMATIONS, animation(asset, *pieces)) is None
+    assert _left(admin_client, ANIMATIONS, animation(asset, *pieces())) is None
 
 
 @pytest.mark.parametrize('level', ['project', 'queue'])

@@ -36,7 +36,7 @@ from rest_framework.response import Response
 from sethlans_manager.parsers import FiniteJSONParser
 
 from .. import roles
-from ..constants import JobPriority, UnrealKind
+from ..constants import UnrealKind
 from ..models import Animation, Job, Project, SequenceSubmission, TiledJob
 from ..ownership import still_visible
 from ..parent_status import lock_parent
@@ -44,6 +44,7 @@ from ..refusals import Refusal
 from ..serializers.job_assignment_fields import PriorityField
 from ..unreal_gate import require_unreal, require_unreal_for
 from ..services.id_slices import id_slices
+from ..services.render_action_rules import priority_is_admins
 from ..services.row_locks import lock_own_rows
 from ..services.unreal_pilot import lock_project
 
@@ -78,7 +79,7 @@ _RESPONSES = {
 
 def _admin_only_refusal(request, priority):
     """UR-DO-3: a user who is not an admin may not change work that is at High or Urgent; call under the row lock."""
-    if priority > JobPriority.NORMAL and not roles.is_admin(request.user):
+    if priority_is_admins(priority) and not roles.is_admin(request.user):
         raise Refusal(403, 'priority_admin_only', "Work at High or Urgent priority can only be changed by an admin.")
 
 

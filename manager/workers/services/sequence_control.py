@@ -34,10 +34,12 @@ from django.db import transaction
 from django.utils import timezone
 
 from ..constants import UnrealKind
-from ..constants_sequence import FINAL_SEQUENCE_STATUSES, SequenceStatus, ShotStatus
+from ..constants_sequence import SequenceStatus, ShotStatus
 from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
 from ..parent_status import lock_parent, take_write_lock
 from .job_retry import clear_failures
+from .render_action_rules import nothing_to_cancel, version_canceled
+from .requeue_files import clear_files_of
 from .row_locks import lock_own_rows
 from .sequence_sound import CANCELED_VERSION, RetryRefused
 from .sequence_status import covered_indexes, refresh_submission
@@ -80,7 +82,7 @@ def cancel_submission(submission_id):
             status=JobStatus.CANCELED, completed_at=timezone.now(), assigned_worker=None, is_paused=False,
             unreal_memory_report=None)
         submission = _locked(submission_id)
-        if submission.status in FINAL_SEQUENCE_STATUSES and not count:
+        if nothing_to_cancel(submission.status, count):
             raise RetryRefused(409, FINISHED_VERSION)
         if submission.status == SequenceStatus.DISCOVERING:
             SequenceSubmission.objects.filter(pk=submission.pk, status=SequenceStatus.DISCOVERING).update(
@@ -113,15 +115,16 @@ def rerender_shot(submission_id, index):
         take_write_lock(Job.objects.filter(sequence_submission_id=submission_id))
         pieces = _covering_pieces(submission_id, shot)
         submission = _locked(submission_id)
-        if submission.cancel_requested or submission.status == SequenceStatus.CANCELED:
+        if version_canceled(submission.status, submission.cancel_requested):
             raise RetryRefused(409, CANCELED_VERSION)
         # Shot rows are written under the submission lock, so this read is current.
         state = SequenceShot.objects.filter(pk=shot['pk']).values_list('status', flat=True).first()
         if state not in (ShotStatus.ERROR, ShotStatus.CANCELED):
             raise RetryRefused(409, SHOT_NOT_FAILED)
         failed = [piece for piece in pieces if piece.status in FAILED_JOB_STATUSES]
-        Job.objects.filter(pk__in=[piece.pk for piece in failed]).update(**REQUEUED)
-        clear_failures([piece.pk for piece in failed])  # RT-7: the pieces were locked above
+        ids = [piece.pk for piece in failed]
+        Job.objects.filter(pk__in=ids).update(**clear_files_of(ids), **REQUEUED)
+        clear_failures(ids)  # RT-7: the pieces were locked above
         SequenceShot.objects.filter(pk=shot['pk']).update(status=ShotStatus.PENDING, error_message='')
         indexes = {index}
         for piece in failed:

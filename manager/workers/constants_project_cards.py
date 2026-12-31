@@ -37,3 +37,23 @@ UNIT_OF_KIND = {
     RenderKind.ANIMATION: RenderUnit.FRAMES, RenderKind.TILED: RenderUnit.TILES,
     RenderKind.SINGLE: RenderUnit.IMAGE, RenderKind.SEQUENCE: RenderUnit.SHOTS,
 }
+
+
+class RenderVideos(models.TextChoices):
+    """How the video of a render stands (#867)."""
+    NONE = 'none', 'No video'
+    BUILDING = 'building', 'Asked for and not there yet'
+    READY = 'ready', 'Ready'
+    FAILED = 'failed', 'Failed'
+
+
+class RenderAction(models.TextChoices):
+    """What the caller can do with a render now (#867)."""
+    PAUSE = 'pause', 'Pause'
+    RESUME = 'resume', 'Resume'
+    CANCEL = 'cancel', 'Cancel'
+    RETRY = 'retry', 'Render the failed parts again'
+    RETRY_ASSEMBLY = 'retry_assembly', 'Join the tiles again'
+    DELETE = 'delete', 'Delete'
+    DOWNLOAD = 'download', 'Download'
+    PRIORITY = 'priority', 'Change the priority'
