@@ -132,9 +132,56 @@ def test_a_value_of_an_environment_variable_is_shown_fixed(page, worker_ui, monk
     expect(page.locator('#when-minutes')).to_be_disabled()
     expect(page.locator('#when-minutes')).to_have_value('10')
     expect(page.locator('[data-fixed="idle_minutes"]')).to_have_text(
-        'Set by an environment variable of this worker.')
+        'Set by an environment variable of this worker, so it cannot be changed here.')
     expect(page.locator('#when-idle')).to_be_enabled()
     expect(page.locator('[data-fixed="idle_detection"]')).to_be_hidden()
+
+
+def test_a_value_that_became_fixed_is_shown_as_the_workers(page, worker_ui, monkeypatch):
+    """#886: the worker was restarted with the variable while the page was open; the form does not stick."""
+    _open(page, worker_ui[0])
+    page.fill('#when-minutes', '34')
+    monkeypatch.setenv('SETHLANS_IDLE_DETECTION_IDLE_THRESHOLD_SECONDS', '600')
+    page.click('#when-save')
+
+    expect(page.locator('#when-error')).to_have_text(
+        'Nothing was saved: idle minutes can only be changed in the environment variables of this worker.')
+    expect(page.locator('#when-minutes')).to_have_value('10')
+    expect(page.locator('#when-minutes')).to_be_disabled()
+    expect(page.locator('#when-save')).to_be_disabled()
+
+
+@pytest.mark.parametrize('start, end, line', [
+    ('09:00', '09:00', 'The same time twice means all day.'),
+    ('22:00', '00:00', 'Until midnight.'),
+])
+def test_equal_times_and_midnight_are_said_before_saving(page, worker_ui, start, end, line):
+    """#886: two equal times become "All day"; midnight is not "the next morning"."""
+    _open(page, worker_ui[0])
+    _turn_on_hours(page)
+    page.fill('#when-from', start)
+    page.fill('#when-to', end)
+
+    expect(page.locator('#when-night')).to_have_text(line)
+    page.check('#when-override')
+    expect(page.locator('#when-idle-back')).to_be_hidden()
+
+
+def test_refusals_stand_at_the_hours_and_go_when_something_is_changed(page, worker_ui):
+    """#886: hours without times, and no day chosen."""
+    _open(page, worker_ui[0])
+    _turn_on_hours(page)
+    error = page.locator('#when-hours-error')
+    page.click('#when-save')
+    expect(error).to_have_text('Say from when until when this machine may render.')
+
+    for day in ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'):
+        page.get_by_role('checkbox', name=day).click()
+    expect(error).to_be_empty()
+    page.click('#when-save')
+    expect(error).to_have_text('Choose at least one day.')
+    page.get_by_role('checkbox', name='Monday').click()
+    expect(error).to_be_empty()
 
 
 def test_without_a_desktop_the_page_says_it_does_not_wait(page, worker_ui, mocker):

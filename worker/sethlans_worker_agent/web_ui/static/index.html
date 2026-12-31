@@ -153,19 +153,20 @@
           <div class="when-part">
             <label class="when-switch"><span>Only when nobody uses this computer</span>
               <span class="toggle"><input type="checkbox" role="switch" id="when-idle"><span class="slider"></span></span></label>
-            <p class="gc-note" data-fixed="idle_detection" hidden>Set by an environment variable of this worker.</p>
+            <p class="gc-note" data-fixed="idle_detection" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
             <p class="msg status-hold" id="when-idle-note" hidden></p>
             <div id="when-idle-more">
               <p class="when-line"><label for="when-minutes">Minutes without mouse or keyboard</label>
                 <input type="number" class="cfg-input" id="when-minutes" min="1" max="1440" step="1"></p>
-              <p class="gc-note" data-fixed="idle_minutes" hidden>Set by an environment variable of this worker.</p>
+              <p class="gc-note" data-fixed="idle_minutes" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
+              <p class="gc-note" id="when-idle-back">When somebody comes back and keeps using it, a running Blender render is stopped and handed back to the farm. An Unreal render finishes.</p>
             </div>
             <p class="msg status-err" id="when-idle-error" role="alert"></p>
           </div>
           <div class="when-part">
             <label class="when-switch"><span>Only at certain hours</span>
               <span class="toggle"><input type="checkbox" role="switch" id="when-hours"><span class="slider"></span></span></label>
-            <p class="gc-note" data-fixed="hours_enabled" hidden>Set by an environment variable of this worker.</p>
+            <p class="gc-note" data-fixed="hours_enabled" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
             <p class="msg status-hold" id="when-hours-note" hidden></p>
             <div id="when-hours-more">
               <fieldset class="when-days"><legend>Days</legend>
@@ -177,20 +178,20 @@
             <label><input type="checkbox" name="when-day" value="sat" aria-label="Saturday"><span aria-hidden="true">Sat</span></label>
             <label><input type="checkbox" name="when-day" value="sun" aria-label="Sunday"><span aria-hidden="true">Sun</span></label>
               </fieldset>
-              <p class="gc-note" data-fixed="hours_days" hidden>Set by an environment variable of this worker.</p>
+              <p class="gc-note" data-fixed="hours_days" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
               <p class="when-line"><label><input type="checkbox" id="when-all-day"> All day</label></p>
               <div class="when-line" id="when-times">
                 <label for="when-from">From</label> <input type="time" id="when-from">
                 <label for="when-to">to</label> <input type="time" id="when-to">
                 <span class="dim" id="when-night" hidden></span>
               </div>
-              <p class="gc-note" data-fixed="hours_from" hidden>Set by an environment variable of this worker.</p>
-              <p class="gc-note" data-fixed="hours_to" hidden>Set by an environment variable of this worker.</p>
+              <p class="gc-note" data-fixed="hours_from" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
+              <p class="gc-note" data-fixed="hours_to" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
               <p class="gc-note" id="when-zone" hidden></p>
               <p class="gc-note" id="when-hours-end"></p>
               <div id="when-override-row">
                 <p class="when-line"><label><input type="checkbox" id="when-override"> At these hours render even while somebody uses this computer</label></p>
-                <p class="gc-note" data-fixed="hours_override_idle" hidden>Set by an environment variable of this worker.</p>
+                <p class="gc-note" data-fixed="hours_override_idle" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
               </div>
             </div>
             <p class="msg status-err" id="when-hours-error" role="alert"></p>

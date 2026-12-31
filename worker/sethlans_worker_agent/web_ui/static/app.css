@@ -193,5 +193,7 @@ dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top
   main { padding: 18px 16px; }
   .btn, .more-menu button { min-height: 44px; }
   .when-days span { min-height: 30px; line-height: 30px; }
+  .when-switch, .when-line label { min-height: 44px; display: flex; align-items: center; gap: 6px; }
+  #when-minutes { min-height: 44px; }
   th, td { padding: 8px 7px; }
 }

@@ -70,10 +70,15 @@
     show('when-hours-more', hours);
     show('when-times', !allDay);
     show('when-override-row', idle && hours);
-    var night = !allDay && !!from && !!to && from > to;
-    setText('when-night', night ? 'Until ' + to + (to < '12:00' ? ' the next morning.' : ' the next day.') : '');
+    // Rendering through somebody: within the hours nothing stops for them, and outside the machine is closed.
+    show('when-idle-back', !!saved && saved.input_time_known && !(hours && byId('when-override').checked));
+    var both = !allDay && !!from && !!to, night = both && from >= to;
+    setText('when-night', !night ? '' : from === to ? 'The same time twice means all day.'
+      : to === '00:00' ? 'Until midnight.' : 'Until ' + to + (to < '12:00' ? ' the next morning.' : ' the next day.'));
     show('when-night', night);
-    setText('when-hours-end', idle ? 'A render still running when the hours end is stopped and handed back to the farm.'
+    setText('when-hours-end', idle
+      ? 'A Blender render still running when the hours end is stopped and handed back to the farm. '
+        + 'The same happens after Save if it is now outside the new hours. An Unreal render finishes.'
       : 'A render still running when the hours end finishes.');
     byId('when-save').disabled = busy || Object.keys(changes()).length === 0;
   }
@@ -81,6 +86,8 @@
   // Shows the answer. A field the person changed keeps what is in it.
   function apply(answer) {
     saved = answer;
+    Object.keys(answer.settings).forEach(function(name) { if (fixed(name)) touched[name] = false; });
+    if (fixed('hours_from') || fixed('hours_to')) touched.hours_all_day = false;
     Object.keys(SWITCHES).forEach(function(name) {
       var box = byId(SWITCHES[name]);
       if (!touched[name]) box.checked = !!value(name);
@@ -137,7 +144,8 @@
   function refused(text) {
     var name = String(text).split(' ')[0];
     if (LABELS.hasOwnProperty(name)) text = LABELS[name] + text.slice(name.length);
-    var at = name.indexOf('idle_') === 0 ? 'when-idle-error' : name.indexOf('hours_') === 0 ? 'when-hours-error' : 'when-error';
+    var at = name.indexOf('idle_') === 0 ? 'when-idle-error'
+      : name.indexOf('hours_') === 0 || name === 'Say' ? 'when-hours-error' : 'when-error';
     if (name === 'hours_days') text = 'Choose at least one day.';
     setText(at, text);
   }
@@ -172,8 +180,9 @@
         }
         if (r.status === 401) { S.forgetPassword(); failed('Wrong password. Try again.'); return; }
         failed(d.error || 'The settings could not be saved.');
+        if (r.status === 409) load();  // a value became fixed: show the worker's
       });
-    }).catch(function(err) { failed(err.message); });
+    }).catch(function() { failed('The worker does not answer. Nothing is known to be saved; try again.'); });
   }
 
   var FIELDS = { 'when-idle': 'idle_detection', 'when-minutes': 'idle_minutes', 'when-hours': 'hours_enabled',
@@ -182,6 +191,7 @@
     touched[name] = differs(name);
     if (busy) later[name] = true;
     setText('when-result', '');
+    if (!busy) clearErrors();
     draw();
   }
   Object.keys(FIELDS).forEach(function(id) {
