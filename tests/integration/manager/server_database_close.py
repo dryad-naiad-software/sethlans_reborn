@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """Not a test module.  Makes SQLite fail as MySQL, MariaDB and PostgreSQL do when a test closes a file answer."""
 
+import threading
+
 import pytest
 from django.db.backends.base.base import BaseDatabaseWrapper
 
@@ -20,7 +22,9 @@ def close_inside_a_transaction_breaks_it(monkeypatch):
 
     def close_and_remember(connection):
         original(connection)
-        if connection.in_atomic_block and connection.connection is not None \
+        # A live server's request threads share the in-memory connection: their close is not the test's.
+        if connection._thread_ident == threading.get_ident() \
+                and connection.in_atomic_block and connection.connection is not None \
                 and connection.get_autocommit() != connection.settings_dict['AUTOCOMMIT']:
             connection.needs_rollback = True
 
