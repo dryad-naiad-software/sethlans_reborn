@@ -2,12 +2,19 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import { ConfirmDialogData } from './confirm-dialog.component';
+
 /**
- * The text of the delete-project dialog. Only an admin sees the owner named (UR-WEB-6);
- * a person's text has no owner part.
+ * The question before a project is deleted, the same wherever it is asked. Only an admin sees
+ * the owner named; a person's text has no owner part.
  */
-export function deleteProjectMessage(name: string, isAdmin: boolean, owner: string | null | undefined): string {
-  const who = isAdmin && owner ? ` (owner: ${owner})` : '';
-  return `Are you sure you want to delete "${name}"${who}? `
-    + 'This will permanently remove the project, all assets, and all jobs.';
+export function deleteProjectDialog(
+  project: { name: string; owner_username?: string | null }, isAdmin: boolean,
+): ConfirmDialogData {
+  const who = isAdmin && project.owner_username ? ` (owner: ${project.owner_username})` : '';
+  return {
+    title: 'Delete Project', confirmText: 'Delete',
+    message: `Are you sure you want to delete "${project.name}"${who}? `
+      + 'This will permanently remove the project, all assets, and all jobs.',
+  };
 }

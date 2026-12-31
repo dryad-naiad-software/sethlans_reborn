@@ -297,11 +297,17 @@ Admins manage workers on the **Machines** page.
 - **Alerts.** "Alerts" in the menu, or in the top bar on a narrow window (admins only), lists workers going offline and coming back, workers waiting for approval, workers that renamed themselves, and people asking for an account.
 - **On the worker.** The worker's own page (`https://<worker>:8081/`) shows its state as the manager sees it (waiting, disabled, not enrolled). There you can pause, resume, rename or shut down the worker, choose its graphics cards, turn Unreal rendering on or off, and change the page password. On Linux it also says why Unreal is off and what to do about it. Every action needs the worker page password; with no password set they are refused. A pause is saved and survives a restart.
 
+### Home and Projects
+
+- **Home** says in one sentence what renders and what waits. Below it are the projects that render now with their progress and the estimated time left, the last four that finished, and what needs a look: failed renders and, for admins, unread alerts. Admins also see their machines with what each one renders.
+- **Projects** shows each project as a card with its newest picture, what it renders, its state and its progress. You can search by name and filter by state; the project with the newest activity comes first. The "..." of a card pauses, resumes or deletes the project. An admin sees whose project it is.
+- On a phone, Home leaves the machines to their own page, and **New project** is in the menu.
+
 ### Users and roles
 
 There are two roles. **Admins** see and manage everything. **Users** (accounts that are not admins) create and manage their own projects, scenes, jobs, tiled jobs, animations and videos, can pause and resume their own projects, and see nothing of anyone else's: another user's project answers as if it did not exist.
 
-- **What users do not see.** Machine names, host names and graphics cards are left out of every answer to a user. The Machines, Users, Settings and System Status pages are for admins (System Status has no menu entry yet; open `/admin/system-status`). A user's Home page shows how many machines are online and busy, how many jobs are ahead of theirs, and whether the queue is paused.
+- **What users do not see.** Machine names, host names and graphics cards are left out of every answer to a user. The Machines, Users, Settings and System Status pages are for admins (System Status has no menu entry yet; open `/admin/system-status`). A user's Home page shows how many machines are online and busy, about how many pictures are ahead of theirs in the queue, and whether the queue is paused.
 - **Limits for users.** Priority Low or Normal only. Unreal work needs the Unreal permission an admin gives per user; without it a user cannot create Unreal projects, send sequences or download the Unreal plugin. A user may have one open Unreal shot discovery at a time. Every request, an admin's too, may create at most 100,000 jobs.
 - **Scene limit.** An admin may set a limit, in GB, on the total size of the scenes a user has uploaded (no limit by default; admins are exempt). An upload over the limit is refused.
 - **Managing accounts.** Admins have a **Users** page in the web app. It lists each account with its role, state, number of projects, total scene size, creation date and last sign-in. From there an admin can create an account, approve or reject a sign-up, make a user an admin or an admin a user, give or take the Unreal permission (admins always have it), deactivate or activate an account, reset a password and delete an account (its projects move to the admin who deletes it). You cannot demote, deactivate or delete your own account, and the last admin cannot be removed in any of these ways.

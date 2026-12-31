@@ -2,112 +2,185 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { NEVER, of } from 'rxjs';
-import { AuthService } from '../../core/services/auth.service';
+import { NEVER, Subject, of } from 'rxjs';
 import { ADMIN_USER, AuthStub, PERSON_USER } from '../../core/services/auth.fixtures';
+import { AuthService } from '../../core/services/auth.service';
 import { EnrollmentKeyNoticeService } from '../../core/services/enrollment-key-notice.service';
 import { FarmSummary, FarmSummaryService } from '../../core/services/farm-summary.service';
-import { Project, ProjectService } from '../../core/services/project.service';
-import { StatsService } from '../../core/services/stats.service';
+import { AdminNotification, NotificationService } from '../../core/services/notification.service';
+import { PollErrorHandler } from '../../core/services/polling.util';
+import { ProjectService } from '../../core/services/project.service';
+import { ViewportService } from '../../core/services/viewport.service';
+import { Worker } from '../../core/services/worker.service';
+import { projectRow } from '../../shared/project-card/project-card.fixtures';
 import { DashboardComponent } from './dashboard.component';
-import { jobsAheadText } from './farm-summary.util';
+import { aheadText } from './farm-summary.util';
+import { HomeDataService, HomeProjects } from './home-data.service';
+import { Farm } from './machine-lines.util';
 
 const SUMMARY: FarmSummary = { machines_online: 4, machines_busy: 3, jobs_ahead: 12, queue_paused: false };
-const PROJECT = { id: 'p1', name: 'Kitchen', renderer: 'BLENDER' } as Project;
-const STATS = {
-  totalProjects: 2, queuedJobs: 1, activeJobs: 1, completedJobs: 3, errorJobs: 0, totalWorkers: 2, activeWorkers: 1,
+const HOME: HomeProjects = {
+  active: [projectRow('Kitchen')], waiting: 0, done: [projectRow('Bottles', { state: 'done' })],
+  failed: [projectRow('Harbour', { state: 'failed', failed: 3, total: 480 })],
 };
+const NOTHING: HomeProjects = { active: [], waiting: 0, done: [], failed: [] };
+/** A farm of so many machines that render. */
+const farmOf = (count: number): Farm => ({
+  workers: Array.from({ length: count }, (_, i) => ({ id: i, uuid: `u${i}`, name: 'Box', status: 'RENDERING' }) as Worker),
+  running: [],
+});
+const alert = (id: number, patch: Partial<AdminNotification> = {}): AdminNotification => ({
+  id, kind: 'worker_pending', message: '', worker_name: 'Attic PC', user_name: '', previous_name: null, link: '/workers/x',
+  worker_uuid: null, created_at: '2026-01-01T00:00:00Z', acknowledged_at: null, acknowledged: false, ...patch,
+});
 
-describe('DashboardComponent', () => {
+describe('DashboardComponent (#863)', () => {
+  const phone = signal(false);
   let fixture: ComponentFixture<DashboardComponent>;
   let auth: AuthStub;
-  let stats: jasmine.SpyObj<StatsService>;
-  let summary: jasmine.SpyObj<FarmSummaryService>;
-  let projects: jasmine.SpyObj<ProjectService>;
+  let data: jasmine.SpyObj<HomeDataService>;
+  let farm: jasmine.SpyObj<FarmSummaryService>;
+  let notifications: { unread: ReturnType<typeof signal<number>>; latest: jasmine.Spy; acknowledge: jasmine.Spy; refresh: jasmine.Spy };
 
   beforeEach(() => {
-    auth = new AuthStub(PERSON_USER);
-    stats = jasmine.createSpyObj('StatsService', ['pollStats']);
-    stats.pollStats.and.returnValue(of(STATS));
-    summary = jasmine.createSpyObj('FarmSummaryService', ['pollSummary']);
-    summary.pollSummary.and.returnValue(of(SUMMARY));
-    projects = jasmine.createSpyObj('ProjectService', ['pollList']);
-    projects.pollList.and.returnValue(of([PROJECT]));
-    const notices = jasmine.createSpyObj('EnrollmentKeyNoticeService', ['get', 'dismiss']);
-    notices.get.and.returnValue(NEVER);
+    phone.set(false);
+    auth = new AuthStub(ADMIN_USER);
+    data = jasmine.createSpyObj('HomeDataService', ['pollProjects', 'pollFarm']);
+    data.pollProjects.and.returnValue(of(HOME));
+    data.pollFarm.and.returnValue(of(farmOf(1)));
+    farm = jasmine.createSpyObj('FarmSummaryService', ['pollSummary']);
+    farm.pollSummary.and.returnValue(of(SUMMARY));
+    notifications = {
+      unread: signal(0), latest: jasmine.createSpy().and.returnValue(of([])),
+      acknowledge: jasmine.createSpy().and.returnValue(of({})), refresh: jasmine.createSpy(),
+    };
     TestBed.configureTestingModule({
       imports: [DashboardComponent],
       providers: [
-        provideRouter([]),
-        { provide: AuthService, useValue: auth },
-        { provide: StatsService, useValue: stats },
-        { provide: FarmSummaryService, useValue: summary },
-        { provide: ProjectService, useValue: projects },
-        { provide: EnrollmentKeyNoticeService, useValue: notices },
+        provideRouter([{ path: '**', component: DashboardComponent }]),
+        { provide: AuthService, useValue: auth }, { provide: HomeDataService, useValue: data },
+        { provide: FarmSummaryService, useValue: farm }, { provide: NotificationService, useValue: notifications },
+        { provide: ProjectService, useValue: {} }, { provide: ViewportService, useValue: { phone, wide: signal(true) } },
+        { provide: EnrollmentKeyNoticeService, useValue: { get: () => of({ show: true, enrollment_key: 'KEY' }) } },
       ],
     });
   });
 
-  function render(): string {
+  function render(): HTMLElement {
     fixture = TestBed.createComponent(DashboardComponent);
     fixture.detectChanges();
-    return fixture.nativeElement.textContent;
+    fixture.detectChanges();
+    return fixture.nativeElement;
   }
+  const titles = (page: HTMLElement): string[] => Array.from(page.querySelectorAll('h2')).map(title => title.textContent!);
 
-  function withSummary(patch: Partial<FarmSummary>): string {
-    summary.pollSummary.and.returnValue(of({ ...SUMMARY, ...patch }));
-    return render();
+  it('#863: an admin sees every section, the key notice below what needs a look, and one request for machines', () => {
+    const page = render();
+    expect(titles(page)).toEqual(['Needs a look', 'Rendering now', 'Just finished', 'Machines']);
+    expect(page.querySelector('.sentence')!.textContent).toBe('1 project is rendering on 1 machine.');
+    const look = page.querySelector('app-needs-a-look')!;
+    expect(look.compareDocumentPosition(page.querySelector('mat-card')!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(farm.pollSummary).not.toHaveBeenCalled();
+  });
+
+  it('#863: a person gets the farm summary and never asks for machines or alerts', () => {
+    auth.user = PERSON_USER;
+    notifications.unread.set(3);
+    const page = render();
+    expect(titles(page)).toEqual(['Needs a look', 'Rendering now', 'Just finished', 'The farm']);
+    expect(page.querySelector('app-farm-summary')!.textContent).toContain('3 of 4 machines busy');
+    expect(page.querySelector('.sentence')!.textContent).toBe('1 of your projects is rendering.');
+    expect(data.pollFarm).not.toHaveBeenCalled();
+    expect(notifications.latest).not.toHaveBeenCalled();
+    expect(page.querySelector('mat-card')).toBeNull();
+  });
+
+  it('#863: a phone leaves the machines to their own page and has no button for a new project', () => {
+    phone.set(true);
+    const page = render();
+    expect(titles(page)).toEqual(['Needs a look', 'Rendering now', 'Just finished']);
+    expect(data.pollFarm).not.toHaveBeenCalled();
+    expect(page.querySelector('.sentence')!.textContent).toBe('1 project is rendering on 3 machines.');
+    expect(page.querySelector('.new-project')).toBeNull();
+  });
+
+  it('#863: a section with nothing in it is not shown', () => {
+    data.pollProjects.and.returnValue(of(NOTHING));
+    data.pollFarm.and.returnValue(of(farmOf(0)));
+    const page = render();
+    expect(titles(page)).toEqual([]);
+    expect(page.querySelector('.sentence')!.textContent).toBe('Nothing is rendering.');
+  });
+
+  it('#863: waits for the first answer, and says when it fails', () => {
+    let fail!: PollErrorHandler;
+    data.pollProjects.and.callFake(onError => { fail = onError!; return NEVER; });
+    const page = render();
+    expect(page.querySelector('mat-spinner')).not.toBeNull();
+    expect(page.querySelector('.sentence')!.textContent).toBe('');
+    fail(new Error('down'));
+    fixture.detectChanges();
+    expect(page.querySelector('mat-spinner')).toBeNull();
+    expect(page.querySelector('.sentence')!.textContent).toBe('Could not load the projects.');
+  });
+
+  it('#863: a refresh keeps the cards that render in their places', () => {
+    const answers = new Subject<HomeProjects>();
+    data.pollProjects.and.returnValue(answers);
+    const page = render();
+    for (const names of [['A', 'B'], ['B', 'A']]) {
+      answers.next({ ...NOTHING, active: names.map(name => projectRow(name)) });
+      fixture.detectChanges();
+    }
+    expect(Array.from(page.querySelectorAll('.name')).map(name => name.textContent)).toEqual(['A', 'B']);
+  });
+
+  it('#863: lists the failed projects and the unread alerts; looking at an alert reads it', () => {
+    notifications.unread.set(2);
+    notifications.latest.and.returnValue(of([
+      alert(1), alert(2, { acknowledged: true, worker_name: 'Read one' }),
+      alert(3, { kind: 'user_pending', user_name: '<b>newbie</b>', worker_name: '', link: '//evil.example' }),
+    ]));
+    const page = render();
+    const rows = Array.from(page.querySelectorAll('app-needs-a-look li'));
+    expect(rows.map(row => Array.from(row.querySelectorAll('div > div')).map(part => part.textContent))).toEqual([
+      ['Harbour', '3 of 480 frames failed'], ['Attic PC', 'waiting for approval'], ['<b>newbie</b>', 'asks for an account'],
+    ]);
+    const looks = Array.from(page.querySelectorAll<HTMLAnchorElement>('a.look'));
+    expect(looks.map(look => look.getAttribute('href'))).toEqual(['/projects/harbour', '/workers/x', '/workers']);
+    expect(looks[1].getAttribute('aria-label')).toBe('Look at Attic PC');
+    looks[1].click();
+    expect(notifications.acknowledge).toHaveBeenCalledOnceWith(1);
+    expect(notifications.refresh).toHaveBeenCalled();
+  });
+
+  it('#863: long lists end with the way to the rest', () => {
+    data.pollProjects.and.returnValue(of({ ...NOTHING, failed: 'ABCDEF'.split('').map(name => projectRow(name, { state: 'failed' })) }));
+    data.pollFarm.and.returnValue(of(farmOf(12)));
+    const page = render();
+    expect(page.querySelectorAll('app-needs-a-look .look').length).toBe(5);
+    expect(page.querySelector('.all-failed')!.getAttribute('href')).toBe('/projects?state=failed');
+    expect(page.querySelector('app-machines-panel a')!.textContent).toBe('All 12 machines');
+  });
+
+  it('#863: says so when the whole queue is paused or no machine is online', () => {
+    auth.user = PERSON_USER;
+    farm.pollSummary.and.returnValue(of({ ...SUMMARY, machines_online: 0, queue_paused: true }));
+    const text = render().querySelector('app-farm-summary')!.textContent;
+    expect(text).toContain('No machine is online');
+    expect(text).toContain('The whole queue is paused');
+  });
+
+  const ahead: [number | null, string][] = [
+    [null, 'Nothing of yours is waiting.'], [0, 'Yours is next.'], [1, 'About 1 picture ahead of yours'],
+    [1000, 'About 1,000 pictures ahead of yours'], [1001, 'More than 1,000 pictures ahead of yours'],
+  ];
+  for (const [jobs, text] of ahead) {
+    it(`#863: the place in the queue: "${text}"`, () => {
+      expect(aheadText({ ...SUMMARY, jobs_ahead: jobs })).toBe(text);
+    });
   }
-
-  it('UR-WEB-2: a person gets the farm summary and their own projects, and no stats call', () => {
-    const text = render();
-    expect(stats.pollStats).not.toHaveBeenCalled();
-    expect(summary.pollSummary).toHaveBeenCalled();
-    expect(text).toContain('3 / 4');
-    expect(text).not.toContain('paused');
-    expect(fixture.nativeElement.querySelector('.project-link').textContent).toContain('Kitchen');
-  });
-
-  it('UR-WEB-2: an admin keeps the stats dashboard and the stats call', () => {
-    auth.user = ADMIN_USER;
-    const text = render();
-    expect(stats.pollStats).toHaveBeenCalled();
-    expect(summary.pollSummary).not.toHaveBeenCalled();
-    expect(text).toContain('Workers Online');
-  });
-
-  it('UR-FS-2: says "about N jobs ahead"', () => {
-    expect(withSummary({ jobs_ahead: 12 })).toContain('About 12 jobs ahead of yours');
-  });
-
-  it('UR-FS-2: says "more than 1,000" at the stop', () => {
-    expect(withSummary({ jobs_ahead: 1001 })).toContain('More than 1,000 jobs ahead of yours');
-    expect(jobsAheadText({ ...SUMMARY, jobs_ahead: 1000 })).toBe('About 1,000 jobs ahead of yours');
-  });
-
-  it('UR-FS-2: says "Yours is next." at zero jobs ahead and "About 1 job" at one', () => {
-    expect(withSummary({ jobs_ahead: 0 })).toContain('Yours is next.');
-    expect(jobsAheadText({ ...SUMMARY, jobs_ahead: 1 })).toBe('About 1 job ahead of yours');
-  });
-
-  it('UR-WEB-2: shows a loading state, not "No projects yet.", before the first answers', () => {
-    summary.pollSummary.and.returnValue(NEVER);
-    projects.pollList.and.returnValue(NEVER);
-    const text = render();
-    expect(fixture.nativeElement.querySelectorAll('mat-spinner').length).toBe(2);
-    expect(text).not.toContain('No projects yet.');
-    expect(text).not.toContain('No work queued.');
-  });
-
-  it('UR-FS-2: says no work queued when jobs_ahead is null', () => {
-    const text = withSummary({ jobs_ahead: null });
-    expect(text).toContain('No work queued.');
-    expect(text).not.toContain('ahead');
-  });
-
-  it('UR-FS-2: says so when the whole queue is paused', () => {
-    expect(withSummary({ queue_paused: true })).toContain('The whole queue is paused');
-  });
 });

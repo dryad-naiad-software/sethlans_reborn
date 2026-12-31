@@ -5,10 +5,9 @@
 import { Component, EventEmitter, Input, Output, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { MatSnackBar } from '@angular/material/snack-bar';
-import { HttpErrorResponse } from '@angular/common/http';
-import { serverErrorText } from '../../core/services/server-error-text.util';
-import { ProjectDetail, ProjectService } from '../../core/services/project.service';
+import { finalize } from 'rxjs';
+import { ProjectDetail } from '../../core/services/project.service';
+import { ProjectActionsService } from '../../shared/project-card/project-actions.service';
 
 /**
  * PP-6: the project's Pause / Resume button (one button, its label follows `is_paused`).
@@ -39,20 +38,11 @@ export class ProjectPauseButtonComponent {
   @Output() reload = new EventEmitter<void>();
 
   busy = false;
-  private readonly projects = inject(ProjectService);
-  private readonly snackBar = inject(MatSnackBar);
+  private readonly actions = inject(ProjectActionsService);
 
   toggle(): void {
     this.busy = true;
-    const call = this.paused ? this.projects.unpauseProject(this.projectId) : this.projects.pauseProject(this.projectId);
-    call.subscribe({
-      next: (project) => { this.busy = false; this.projectChange.emit(project); },
-      error: (err: unknown) => {
-        this.busy = false;
-        const fallback = this.paused ? 'Failed to resume project' : 'Failed to pause project';
-        this.snackBar.open(serverErrorText(err, fallback), 'Dismiss', { duration: 5000 });
-        if ((err as HttpErrorResponse | null)?.status === 409) this.reload.emit();
-      },
-    });
+    this.actions.togglePause(this.projectId, this.paused).pipe(finalize(() => { this.busy = false; }))
+      .subscribe(project => project ? this.projectChange.emit(project) : this.reload.emit());
   }
 }

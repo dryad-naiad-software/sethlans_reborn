@@ -1,0 +1,67 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<div class="header">
+  <div>
+    <h1>Home</h1>
+    @if (failed()) {
+      <p class="sentence failed" role="status">Could not load the projects.</p>
+    } @else {
+      <p class="sentence">{{ sentence() }}</p>
+    }
+  </div>
+  <!-- Not on a phone: there it is an entry of the menu. -->
+  @if (!viewport.phone()) {
+    <a mat-raised-button color="primary" class="new-project" routerLink="/projects" [queryParams]="{ new: 1 }">New project</a>
+  }
+</div>
+
+<div class="home">
+  <div class="look">
+    @if (projects()?.failed?.length || alerts()?.length) {
+      <section aria-labelledby="look-title">
+        <h2 id="look-title">Needs a look</h2>
+        <app-needs-a-look [failed]="projects()?.failed ?? []" [alerts]="alerts() ?? []" />
+      </section>
+    }
+    <app-enrollment-key-notice />
+  </div>
+
+  <div class="renders">
+    @if (projects(); as p) {
+      @if (p.active.length) {
+        <section aria-labelledby="now-title">
+          <h2 id="now-title">Rendering now</h2>
+          <ul class="card-grid" role="list">
+            @for (project of p.active; track project.id) {
+              <li><app-project-card [project]="project" [showPercent]="true" (changed)="reload()" (deleted)="reload()" /></li>
+            }
+          </ul>
+        </section>
+      }
+      @if (p.done.length) {
+        <section aria-labelledby="done-title">
+          <h2 id="done-title">Just finished</h2>
+          <app-just-finished [projects]="p.done" />
+        </section>
+      }
+    } @else if (!failed()) {
+      <mat-spinner diameter="40" />
+    }
+  </div>
+
+  <div class="farm">
+    @if (machines(); as list) {
+      @if (list.length) {
+        <section aria-labelledby="machines-title">
+          <h2 id="machines-title">Machines</h2>
+          <app-machines-panel [machines]="list" />
+        </section>
+      }
+    } @else if (!isAdmin() && summary(); as farm) {
+      <section aria-labelledby="farm-title">
+        <h2 id="farm-title">The farm</h2>
+        <app-farm-summary [summary]="farm" />
+      </section>
+    }
+  </div>
+</div>

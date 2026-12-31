@@ -20,7 +20,7 @@ import { serverErrorText } from '../../core/services/server-error-text.util';
 import { JobCreateFormComponent } from './job-create-form.component';
 import { JobCreateDialogData, JobPrefillData } from './job-create-form.types';
 import { ProjectJobsTableComponent } from './project-jobs-table.component';
-import { deleteProjectMessage } from '../../shared/owner-text.util';
+import { deleteProjectDialog } from '../../shared/owner-text.util';
 import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
 import { SequenceSubmitDialogComponent, SequenceSubmitDialogData } from './sequence-submit-dialog.component';
 import { SequenceShotRequest, SequenceVersionsComponent } from './sequence-versions.component';
@@ -166,10 +166,7 @@ export class ProjectDetailComponent implements OnInit, OnDestroy {
   /** The delete dialog; an admin sees the owner named (UR-WEB-6). */
   confirmDelete(): void {
     if (!this.project) return;
-    const data: ConfirmDialogData = {
-      title: 'Delete Project', confirmText: 'Delete',
-      message: deleteProjectMessage(this.project.name, this.auth.isAdmin, this.project.owner_username),
-    };
+    const data = deleteProjectDialog(this.project, this.auth.isAdmin);
     this.dialog.open(ConfirmDialogComponent, { data }).afterClosed().pipe(
       filter((confirmed: boolean) => confirmed === true),
     ).subscribe(() => this.deleteProject());

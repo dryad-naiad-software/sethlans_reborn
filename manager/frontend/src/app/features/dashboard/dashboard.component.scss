@@ -1,0 +1,20 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+.header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 22px; }
+h1 { margin: 0; }
+.sentence { min-height: 23px; margin: 0; color: var(--dim); font-size: 16px; }
+.failed { color: var(--bad); }
+
+// In the page's order the renders stand between the two; on a wide window those form the column beside them.
+.home { --card-width: 270px; display: grid; column-gap: 26px; grid-template-columns: minmax(0, 1fr); }
+section { margin-bottom: 26px; }
+h2 { margin: 0 0 12px; font-size: 16px; }
+.card-grid { gap: 18px; }
+
+@media (min-width: 1180px) {
+  .home { grid-template-columns: minmax(0, 1fr) 372px; grid-template-rows: auto 1fr; }
+  .renders { grid-column: 1; grid-row: 1 / span 2; }
+  .look, .farm { grid-column: 2; }
+}

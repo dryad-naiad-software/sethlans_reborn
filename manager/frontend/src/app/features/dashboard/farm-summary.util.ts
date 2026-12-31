@@ -7,11 +7,11 @@ import { FarmSummary } from '../../core/services/farm-summary.service';
 /** The server stops counting at 1,000 and answers 1001 for "more". */
 export const JOBS_AHEAD_STOP = 1000;
 
-/** The line about the caller's place in the queue (UR-FS-2); null when there is no queued work. */
-export function jobsAheadText(summary: FarmSummary): string | null {
+/** The caller's place in the queue. The server counts single pictures (frames, tiles), not whole renders. */
+export function aheadText(summary: FarmSummary): string {
   const ahead = summary.jobs_ahead;
-  if (ahead === null || ahead === undefined) return null;
-  if (ahead > JOBS_AHEAD_STOP) return 'More than 1,000 jobs ahead of yours';
+  if (ahead === null || ahead === undefined) return 'Nothing of yours is waiting.';
+  if (ahead > JOBS_AHEAD_STOP) return 'More than 1,000 pictures ahead of yours';
   if (ahead === 0) return 'Yours is next.';
-  return `About ${ahead.toLocaleString('en-US')} ${ahead === 1 ? 'job' : 'jobs'} ahead of yours`;
+  return `About ${ahead.toLocaleString('en-US')} ${ahead === 1 ? 'picture' : 'pictures'} ahead of yours`;
 }
