@@ -8,16 +8,22 @@ The action routes decide with these rules under their locks, and the list of a p
 uses the same ones to say what is possible, so the two cannot drift apart.
 """
 
+from functools import reduce
+from operator import or_
+
 from django.db.models import Q
 
 from ..constants import JobPriority
 from ..constants_sequence import FINAL_SEQUENCE_STATUSES, SequenceStatus
 from ..models import JobStatus
+from ..parent_status_rules import ASSEMBLY_FAILURE_PREFIXES
 
 # Which jobs of an animation or tiled job its ``pause/``, ``unpause/`` and ``requeue/`` change.
 PAUSABLE = Q(status=JobStatus.QUEUED, is_paused=False)
 RESUMABLE = Q(status=JobStatus.QUEUED, is_paused=True)
 REQUEUEABLE = Q(status__in=(JobStatus.ERROR, JobStatus.CANCELED))
+# Of rows in ERROR: their tiles could not be joined (``parent_status_rules.is_assembly_failure`` for the database).
+JOIN_FAILED = reduce(or_, (Q(error_message__startswith=prefix) for prefix in ASSEMBLY_FAILURE_PREFIXES))
 
 
 def job_pause_refusal(status, is_paused):

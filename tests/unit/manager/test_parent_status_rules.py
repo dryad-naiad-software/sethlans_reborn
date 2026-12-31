@@ -94,10 +94,10 @@ class TestFailureReason:
 
     def test_counts_and_first_failure(self):
         s = ChildSummary(total=4, done=2, error=1, canceled=1)
-        reason = failure_reason(s, 'tiles', ('Shot_Tile_0_1', 'CUDA out of memory'))
+        reason = failure_reason(s, 'tiles', ('Tile 0, 1', 'CUDA out of memory'))
         assert reason == (
             '2 of 4 tiles did not complete (1 failed, 1 canceled). '
-            'First failure: Shot_Tile_0_1: CUDA out of memory'
+            'First failure: Tile 0, 1: CUDA out of memory'
         )
 
     def test_without_detail(self):

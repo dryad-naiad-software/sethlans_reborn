@@ -246,8 +246,8 @@ def test_the_reason_names_no_path_the_log_does_and_the_job_can_be_retried(
 
 @pytest.mark.django_db
 @pytest.mark.parametrize('content, reason', [
-    pytest.param(None, 'The image of tile 0_0 is missing.', id='missing'),
-    pytest.param(b'not an image', 'The image of tile 0_0 could not be read.', id='unreadable'),
+    pytest.param(None, 'The image of tile 0, 0 is missing.', id='missing'),
+    pytest.param(b'not an image', 'The image of tile 0, 0 could not be read.', id='unreadable'),
 ])
 def test_a_bad_tile_file_gives_a_name_free_reason(tiled_job, content, reason):
     """UR-OW-7: Pillow's and the OS's texts quote the tile's full path; the stored reason does not."""

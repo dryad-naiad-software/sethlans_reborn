@@ -5,6 +5,11 @@
 
 from rest_framework import serializers
 
+from ..models.accounts import NewProjectMode
+from ..serializers.users import StrictBody
+
+NEW_PROJECT_MODE_HELP = "How this user's new projects start: guided (step by step) or advanced (everything on one page)."
+
 
 class RegenerateKeyRequest(serializers.Serializer):
     """Body of ``POST /api/auth/regenerate_enrollment_key/`` (optional)."""
@@ -54,6 +59,8 @@ class SessionUserResponse(serializers.Serializer):
     must_change_password = serializers.BooleanField(
         help_text="True until the own-password change; every other route answers 403 password_change_required.",
     )
+    new_project_mode = serializers.ChoiceField(
+        choices=NewProjectMode.choices, help_text=NEW_PROJECT_MODE_HELP)
 
 
 class CodedRefusal(serializers.Serializer):
@@ -68,3 +75,10 @@ class OwnPasswordRequest(serializers.Serializer):
 
     current_password = serializers.CharField(trim_whitespace=False, write_only=True)
     new_password = serializers.CharField(trim_whitespace=False, write_only=True)
+
+
+class NewProjectModeBody(StrictBody):
+    """Body and answer of ``PUT /api/auth/new-project-mode/`` (#870)."""
+
+    new_project_mode = serializers.ChoiceField(
+        choices=NewProjectMode.choices, help_text=NEW_PROJECT_MODE_HELP)

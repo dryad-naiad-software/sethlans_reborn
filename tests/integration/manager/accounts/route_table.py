@@ -50,6 +50,7 @@ ROUTES = _table([
     ('auth/logout/', {'post': 'person'}),
     ('auth/user/', {'get': 'person worker'}),
     ('auth/password/', {'post': 'person'}),
+    ('auth/new-project-mode/', {'put': 'person'}),
     ('auth/signup/', {'get': 'anyone', 'post': 'anyone'}),
     ('users/', {'get': 'admin', 'post': 'admin'}),
     ('users/<pk>/', {'patch': 'admin', 'delete': 'admin'}),
@@ -74,7 +75,11 @@ ROUTES = _table([
     ('projects/<pk>/cancel_all_jobs/', {'post': 'person'}),
     ('projects/<pk>/pause/', {'post': 'person'}),
     ('projects/<pk>/unpause/', {'post': 'person'}),
+    ('projects/<pk>/renders/', {'get': 'person'}),
+    ('projects/<pk>/renders/<kind>/<render_id>/pictures/', {'get': 'person'}),
     ('projects/<pk>/unreal-measurement/retry/', {'post': 'admin'}),
+    ('projects/<pk>/renders/<kind>/<render_id>/pieces/', {'get': 'person'}),  # #875
+    ('projects/<pk>/renders/<kind>/<render_id>/pictures/<picture_id>/large/', {'get': 'person'}),
     # Jobs: a person creates, cancels, requeues, pauses and deletes; PUT and PATCH stay with admins and workers.
     ('jobs/', {'get': 'person worker', 'post': 'person blender'}),
     ('jobs/<pk>/', {'get': 'person worker', 'put': 'admin', 'patch': 'admin worker', 'delete': 'person'}),

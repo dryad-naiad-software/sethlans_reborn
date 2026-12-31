@@ -230,6 +230,13 @@ If the tiles of a tiled job or an animation frame cannot be joined, it ends in `
 - **A tile image is missing or damaged:** requeue the tiled job or animation. Only the tiles that cannot be used are rendered again.
 - **A tile's job was deleted:** create the tiled job or animation again.
 
+**Deleting one piece:**
+You can delete a single job of a larger render. The larger render then goes on with what is left:
+
+- **A tile:** the image can no longer be joined. The other tiles still render, then the tiled job or the frame ends in `ERROR` with the reason.
+- **A frame of an animation without tiles:** the animation is `DONE` when all the frames that are left are done. Its video needs every frame, so the video ends in `ERROR`. If you delete every frame before the animation is done, it ends in `ERROR`.
+- **A piece of an Unreal version:** if its frames were not all rendered, its shots end in `ERROR`; send the sequence again. If you delete a sound render that is still needed, the sound of its shots ends in `ERROR`.
+
 ### Scene uploads
 
 A Blender scene is uploaded when you create a project: a `.blend` file, or a `.zip` that holds one, up to 10 GiB.
@@ -303,8 +310,9 @@ Admins manage workers on the **Machines** page.
 - **Home** says in one sentence what renders and what waits. Below it are the projects that render now with their progress and the estimated time left, the last four that finished, and what needs a look: failed renders and, for admins, unread alerts. Admins also see their machines with the project each one works on.
 - **Projects** shows each project as a card with its newest picture, what it renders, its state and its progress. You can search by name and filter by state; the project with the newest activity comes first. The "..." of a card pauses, resumes or deletes the project. An admin sees whose project it is.
 - **The page of a project** shows one render large: the one that runs now, or the newest. Beside the newest picture are its progress, the estimated time left and the usual next steps, for example Pause, or the frames finished so far; "..." holds everything else, such as the priority, delete, or a new render with the same settings to change. A strip shows some of the finished pictures; a click or the arrow keys choose one, and a click on the large picture opens it in full size.
-- Below it, "Show every frame" (or tile) lists each part with its state, its render time, why it failed and "Try again"; "Videos" and "Settings" are there too. A sequence has "Shots, video and sound" instead, with the downloads of each shot and "New version" for one shot.
+- Below it, "Show every frame" (or tile) lists each part with its state, its render time, why it failed and "Try again" (failure texts name a tile by its row and column, counted from 0: "Tile 1, 2"); "Videos" and "Settings" are there too. A sequence has "Shots, video and sound" instead, with the downloads of each shot and "New version" for one shot.
 - **Other renders** of the project follow. A click brings one to the top, and its address can be kept or sent. The "..." beside the project's name pauses the project, cancels all its open renders, shows the scene's details or deletes it. When the scene needs an answer, for example which `.blend` of a zip to render, the page asks for it by itself.
+- **Larger pictures.** The API also gives a finished picture as a JPEG of at most 1,280 pixels (`large` in the pictures of a render), made when it is asked for; EXR and HDR results have none. The manager keeps up to 1 GB of them in `large-pictures` in its data folder, which you may delete at any time.
 - On a phone, Home leaves the machines to their own page, and **New project** is in the menu.
 
 ### Users and roles

@@ -13,14 +13,15 @@ from collections import defaultdict
 from django.db.models import F, Min
 
 from .. import tiling
-from ..constants import RenderSettings, UnrealKind
+from ..constants import Renderer, RenderSettings, UnrealKind
 from ..constants_project_cards import RenderKind, RenderState, RenderVideos
 from ..constants_sequence import FINAL_SEQUENCE_STATUSES, RESOLUTION_KEY
 from ..constants_video import VideoStatus
 from ..models import AnimationVideo, Job, JobStatus
 from . import project_card_queries as queries
-from .project_cards import queue_is_paused, shown_renders
+from .project_cards import ENDED, queue_is_paused, shown_renders
 from .render_actions import actions_of
+from .render_pieces import first_failures
 
 PIECE_DELETED = "A part of this render was deleted, so it cannot be finished; create it again."
 _COMMON = ('submitted_at', 'priority', 'error_message')
@@ -111,25 +112,43 @@ def _version_video(row):
     return _video_state(row['video_status']), row['video_error']
 
 
+def _stored_size(value):
+    """``value`` as ``(width, height)`` when it is a list of two positive whole numbers, else ``None``."""
+    if not isinstance(value, (list, tuple)) or len(value) != 2:
+        return None
+    return tuple(value) if all(type(side) is int and side > 0 for side in value) else None  # True is no size
+
+
 def _size(kind, row):
-    """``(width, height)`` of the pictures, or ``None`` when nothing says it."""
+    """``(width, height)`` of the pictures, or ``None`` when nothing usable says it.
+
+    Render settings are free-form: a value of an odd type gives ``None``, never an error.
+    """
     if kind == RenderKind.SEQUENCE:
-        size = (row['resolution_x'], row['resolution_y']) if row['resolution_x'] else row['preset_size']
-        return tuple(size) if size else None
-    settings = row['render_settings'] or {}
+        return _stored_size((row['resolution_x'], row['resolution_y']) if row['resolution_x'] else row['preset_size'])
+    settings = row['render_settings'] if isinstance(row['render_settings'], dict) else {}
     if kind == RenderKind.TILED:
         width, height = row['final_resolution_x'], row['final_resolution_y']
-    elif RESOLUTION_KEY in settings:
-        return tuple(settings[RESOLUTION_KEY])
+    elif row.get('renderer') == Renderer.UNREAL and RESOLUTION_KEY in settings:
+        return _stored_size(settings[RESOLUTION_KEY])
     else:
         width = settings.get(RenderSettings.RESOLUTION_X, row['scene_x'])
         height = settings.get(RenderSettings.RESOLUTION_Y, row['scene_y'])
-        if row['scene_percentage']:
+        if row['scene_percentage'] is not None:
             settings = {RenderSettings.RESOLUTION_PERCENTAGE: row['scene_percentage'], **settings}
     try:
-        return tiling.tiled_render_size(width, height, settings)
+        return _stored_size(tiling.tiled_render_size(width, height, settings))  # a side can round down to 0
     except ValueError:
         return None
+
+
+def _open_failures(kind, renders, counted):
+    """``{render id: line}``: what failed already in the renders that still go on (#875)."""
+    if kind == RenderKind.SINGLE:
+        return {}
+    return first_failures(kind, [
+        pk for pk, (pieces, (_total, _done, failed, _canceled)) in counted.items()
+        if renders[kind, pk]['state'] not in ENDED and (pieces.failed or failed)])
 
 
 def _reason(row, render, video):
@@ -173,11 +192,13 @@ def renders_of(project, limit, caller, with_machines):
     for kind, counted in counts.items():
         rows = [row for of_kind, row in chosen.values() if of_kind == kind]
         more, actions = _more_of(kind, rows, with_machines), actions_of(kind, rows, counted, caller)
+        open_failures = _open_failures(kind, renders, counted)
         for row in rows:
             render, facts = renders[kind, row['pk']], more[row['pk']]
             render.update(
                 submitted_at=row['submitted_at'], started_at=facts['started_at'], priority=row['priority'],
                 render_time_seconds=facts['render_time_seconds'], size=_size(kind, row),
                 machines=facts['machines'] if with_machines else None, videos=facts['video'][0],
-                actions=actions[row['pk']], reason=_reason(row, render, facts['video']))
+                actions=actions[row['pk']], reason=_reason(row, render, facts['video']),
+                first_failure=open_failures.get(row['pk']))
     return count, list(renders.values())

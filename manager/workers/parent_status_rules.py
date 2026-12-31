@@ -26,8 +26,9 @@ Rules
   QUEUED (or the parent was already RENDERING), else ``QUEUED``.  A parent
   in ERROR returns to an active state as soon as a failed child is
   requeued, so the retry can still complete it.
-  Exception: a tile parent in ERROR with a deleted tile row and every other
-  tile DONE stays in ERROR (``nothing_left_to_render``, issue #642).
+* **Deleted tile** (``tiles_deleted``, issues #642, #862): a tile parent with
+  fewer tile rows than places can never be assembled.  While other tiles are
+  open it stays active; after that it goes to ERROR with a fixed reason.
 """
 
 from dataclasses import dataclass
@@ -86,14 +87,13 @@ def next_parent_state(summary, expected, current_status):
     return QUEUED
 
 
-def nothing_left_to_render(summary, expected, current_status):
-    """True for a tile parent in ERROR that no child can bring to DONE (issue #642).
+def tiles_deleted(summary, expected):
+    """True for a tile parent that no tile can bring to DONE any more (issues #642, #862).
 
-    Every child row is DONE but there are fewer than ``expected``: a tile row
-    was deleted.  A refresh must leave such a parent in ERROR with its reason.
+    There are fewer tile rows than ``expected`` places, so a tile was deleted,
+    and none of the others is still open.
     """
-    return (current_status == 'ERROR' and summary.active == 0 and summary.failed == 0
-            and summary.done < expected)
+    return summary.active == 0 and summary.total < expected
 
 
 def _truncate(text, limit):
@@ -109,11 +109,11 @@ def failure_reason(summary, noun, first_failure=None):
     Args:
         summary: ``ChildSummary`` of the children.
         noun: plural child noun, e.g. ``'tiles'`` or ``'frames'``.
-        first_failure: optional ``(label, message)`` of one failed child.
+        first_failure: optional ``(label, message)`` of one failed child, the label in plain words (``piece_names``).
 
     Example:
         ``1 of 4 tiles did not complete (1 failed). First failure:
-        Shot_Tile_0_1: CUDA out of memory``
+        Tile 0, 1: CUDA out of memory``
     """
     parts = []
     if summary.error:
@@ -131,6 +131,11 @@ def failure_reason(summary, noun, first_failure=None):
             reason += f" First failure: {label}: {detail}"
     return _truncate(reason, REASON_MAX)
 
+
+# Why a parent with deleted pieces ends in ERROR.
+TILE_DELETED_JOB = "A tile of this job was deleted; create the job again."
+TILE_DELETED_ANIMATION = "A tile of this animation was deleted; create the animation again."
+FRAMES_DELETED = "Every frame of this animation was deleted; create the animation again."
 
 ASSEMBLY_FAILURE_PREFIXES = ('Tile assembly failed: ', 'Frame assembly failed: ')
 
@@ -162,7 +167,7 @@ def assembly_failure_reason(what, error):
 def is_assembly_failure(error_message):
     """True when an ERROR reason was written by a failed image assembly.
 
-    A parent in that state has every child DONE; it must not be claimed
-    for assembly again by a later child refresh.
+    A parent in that state has every child DONE, or a tile of it was deleted;
+    it must not be claimed for assembly again by a later child refresh.
     """
     return (error_message or '').startswith(ASSEMBLY_FAILURE_PREFIXES)

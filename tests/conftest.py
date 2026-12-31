@@ -67,12 +67,13 @@ def _scene_folders(tmp_path_factory):
     from django.conf import settings
     root = tmp_path_factory.mktemp('scene-roots')
     (root / 'upload-tmp').mkdir()  # the settings make it at import; Django needs it to exist
-    saved = settings.SCENE_ROOT, settings.FILE_UPLOAD_TEMP_DIR
+    saved = settings.SCENE_ROOT, settings.FILE_UPLOAD_TEMP_DIR, settings.LARGE_PICTURE_ROOT
     settings.SCENE_ROOT, settings.FILE_UPLOAD_TEMP_DIR = root / 'scenes', str(root / 'upload-tmp')
+    settings.LARGE_PICTURE_ROOT = root / 'large-pictures'  # #873
     try:
         yield
     finally:
-        settings.SCENE_ROOT, settings.FILE_UPLOAD_TEMP_DIR = saved
+        settings.SCENE_ROOT, settings.FILE_UPLOAD_TEMP_DIR, settings.LARGE_PICTURE_ROOT = saved
 
 
 @pytest.fixture

@@ -87,6 +87,17 @@ def test_the_last_kept_frame_after_the_answer(finished, admin_client, unreal):
     assert card['thumbnail'].endswith(f'/previews/{finished[1].pk}.png')
 
 
+def test_a_larger_picture_of_the_piece(finished, admin_client, unreal, settings, tmp_path):
+    """#873: the same frame as the preview, its last one, before the preview is there too."""
+    settings.LARGE_PICTURE_ROOT = tmp_path / 'large'
+    url = f'/api/projects/{unreal.project_id}/renders/sequence/{finished[0].pk}/pictures/'
+    picture, = admin_client.get(url).data['pictures']
+    answer = admin_client.get(picture['large'])
+    assert (answer.status_code, picture['frame'], picture['thumbnail']) == (200, finished[1].end_frame, None)
+    with Image.open(io.BytesIO(answer.content)) as image:
+        assert image.size == tuple(SIZE) and image.getpixel((5, 5))[2] > 190 > 20 > image.getpixel((5, 5))[0]
+
+
 def test_who_may_see_it(finished, unreal, worker_with_token):
     """#861: the project's owner and admins, as every other file under /media/."""
     _make()

@@ -18,6 +18,7 @@ from sethlans_manager.parsers import FiniteJSONParser
 
 from .. import roles
 from ..csrf_check import enforce_csrf
+from ..models.accounts import NewProjectMode
 from ..refusals import Refusal
 from ..services import login_limits
 from ..services.accounts import ensure_account
@@ -44,6 +45,7 @@ def session_payload(user, account=None) -> dict:
         "is_admin": roles.is_admin(user),
         "may_send_unreal": bool(account and account.may_send_unreal),
         "must_change_password": bool(account and account.must_change_password),
+        "new_project_mode": account.new_project_mode if account else NewProjectMode.GUIDED,
     }
 
 

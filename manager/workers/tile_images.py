@@ -34,6 +34,11 @@ def tile_position(name):
     return tile_x, tile_y
 
 
+def tile_place(tile_x, tile_y):
+    """The place of a tile for people: row, then column, as in its name."""
+    return f"{tile_y}, {tile_x}"
+
+
 def tile_positions(names, tile_counts):
     """The ``(x, y)`` of each tile name, in order (issue #644).
 
@@ -88,7 +93,7 @@ def _judged(path, position, edges, use):
     """``use`` the opened tile of the right size; every failure as :func:`read_tile` words it."""
     tile_x, tile_y = position
     edges_x, edges_y = edges
-    label = f"{tile_y}_{tile_x}"
+    label = tile_place(tile_x, tile_y)
     expected = (edges_x[tile_x + 1] - edges_x[tile_x], edges_y[tile_y + 1] - edges_y[tile_y])
     try:
         return _open(path, expected, label, use)
