@@ -46,6 +46,7 @@ from typing import Mapping, MutableMapping, Optional
 
 from shared import outside_env, proxy_trust, settings_file, start_failure
 from shared.launcher_names import LAUNCHER_PID_ENV
+from shared.manager_shutdown import REQUEST_FILE_ENV
 
 SETUP_PREFIX = "SETHLANS_SETUP_"
 SCRUB_PREFIXES = (SETUP_PREFIX, "SETHLANS_ADMIN_")
@@ -53,7 +54,9 @@ TRAY_SECRET_ENV = "SETHLANS_TRAY_IPC_SECRET"
 # The proxy secret (issues #420, #561) reaches only Caddy (it inherits os.environ) and the manager or setup mode (extra).
 # The start reason file is set per child by the launcher alone (#359).
 # The launcher's PID is given to the children that watch it, never to Caddy (#610).
-SCRUB_NAMES = frozenset({TRAY_SECRET_ENV, proxy_trust.SECRET_ENV, start_failure.REASON_FILE_ENV, LAUNCHER_PID_ENV})
+# The shutdown request file is the running manager's alone (#887).
+SCRUB_NAMES = frozenset({TRAY_SECRET_ENV, proxy_trust.SECRET_ENV, start_failure.REASON_FILE_ENV, LAUNCHER_PID_ENV,
+                         REQUEST_FILE_ENV})
 _LOCATION_NAMES = (settings_file.SETTINGS_FILE_ENV, settings_file.SETTINGS_DIR_ENV)
 _launched_with_custom = False  # set once by prepare_launcher_environment, before it exports
 

@@ -167,19 +167,19 @@ class TestWithKey:
         warnings = [r.getMessage() for r in records if r.levelno == logging.WARNING]
         assert len(warnings) == 5 and all('could not be saved' in line for line in warnings)
         assert keyed.enroll.call_count == 1  # WM-PA-5 (B1): only the save is tried again, never the enrollment
-        assert 'Force re-enroll' in caplog.text
+        assert 'Make it join again' in caplog.text
         assert all(r.exc_info is None for r in records)
         keyed.reload.assert_not_called()
 
     def test_a_409_is_logged_clearly_saves_nothing_and_is_not_retried(self, keyed, caplog):
         """WM-ID-3, WM-PA-4: "already enrolled" will not change by waiting: one try, exit 4, an ERROR that says what to do."""
-        keyed.enroll.side_effect = enrollment_client.AlreadyEnrolledError('This worker is already enrolled. Force re-enroll.')
+        keyed.enroll.side_effect = enrollment_client.AlreadyEnrolledError('Already enrolled. Make it join again.')
         event = FakeEvent()
         with caplog.at_level(logging.ERROR, logger=enrollment_start.__name__):
             assert enrollment_start.wait_until_enrolled(event) == enrollment_start.ENROLL_FAILED
         assert keyed.enroll.call_count == 1 and event.waits == []
         keyed.set_many.assert_not_called()
-        assert 'Force re-enroll' in caplog.text
+        assert 'Make it join again' in caplog.text
 
     def test_shutdown_during_the_back_off_stops_at_once(self, keyed):
         """FR-WK-6: a shutdown while waiting between tries ends the start without another try."""

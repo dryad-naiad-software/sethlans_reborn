@@ -16,6 +16,7 @@ import json
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import expect
 
 from tests.integration.manager.setup_mode import setup_process
 from tests.integration.manager.setup_mode.setup_process import SetupProcess
@@ -23,6 +24,7 @@ from tests.integration.manager.setup_mode.setup_process import SetupProcess
 STARTER = Path(__file__).with_name('_setup_mode_fake_worker.py')
 PHONE = {'width': 390, 'height': 844}
 FORM_WAIT_MS = 30_000
+FIRST_STEP = 'What shall this computer do?'
 SUBMIT_WAIT_MS = 60_000
 # The form's default port; a setup port equal to it is never probed (no Caddy runs here).
 FORM_PORT = 8080
@@ -102,13 +104,43 @@ def enter_token(page, token: str) -> None:
     page.get_by_role('button', name='Continue').click()
 
 
-def open_form(page, proc, mode_label=None) -> None:
-    """Open the page, enter the token, wait for the form, pick the mode by its label."""
+def open_form(page, proc) -> None:
+    """Open the page, enter the token, wait for the first step."""
     page.goto(setup_url(proc))
     enter_token(page, proc.token)
-    page.get_by_role('heading', name='Mode').wait_for(timeout=FORM_WAIT_MS)
-    if mode_label:
-        page.get_by_role('radio', name=mode_label).check()
+    heading(page, FIRST_STEP).wait_for(timeout=FORM_WAIT_MS)
+
+
+def heading(page, text: str):
+    return page.get_by_role('heading', name=text, exact=True)
+
+
+def choose(page, title: str) -> None:
+    """One of the cards that offer a choice, by its name."""
+    page.get_by_role('radio', name=title).check()
+
+
+def next_step(page, then: str) -> None:
+    """Press "Next" and wait for the step with this heading, which takes the focus."""
+    page.get_by_role('button', name='Next:').click()
+    expect(heading(page, then)).to_be_focused()
+
+
+def advanced(page) -> None:
+    page.get_by_role('button', name='Advanced mode', exact=True).click()
+    heading(page, 'Data folder').wait_for()
+
+
+def guided(page) -> None:
+    page.get_by_role('button', name='Guided', exact=True).click()
+    page.get_by_role('list', name='Steps').wait_for()
+
+
+def data_folder_in_advanced(page, path: Path) -> None:
+    """The one field every run must set that the steps only name: over to the advanced mode and back."""
+    page.get_by_role('button', name='Change: where files go, in advanced mode').click()
+    fill_data_folder(page, path)
+    guided(page)
 
 
 def fill_admin(page) -> None:
@@ -117,9 +149,9 @@ def fill_admin(page) -> None:
     page.get_by_label('Password again', exact=True).fill(ADMIN_PASSWORD)
 
 
-def fill_worker_password(page) -> None:
-    page.get_by_label('Worker page password', exact=True).fill(WORKER_PASSWORD)
-    page.get_by_label('Worker page password again', exact=True).fill(WORKER_PASSWORD)
+def fill_page_password(page) -> None:
+    page.get_by_label('Page password', exact=True).fill(WORKER_PASSWORD)
+    page.get_by_label('Page password again', exact=True).fill(WORKER_PASSWORD)
 
 
 def fill_data_folder(page, path: Path) -> None:
@@ -127,7 +159,7 @@ def fill_data_folder(page, path: Path) -> None:
 
 
 def save(page) -> None:
-    page.get_by_role('button', name='Save and start').click()
+    page.get_by_role('button', name='Finish setup').click()
 
 
 def logs_and_console(proc) -> str:

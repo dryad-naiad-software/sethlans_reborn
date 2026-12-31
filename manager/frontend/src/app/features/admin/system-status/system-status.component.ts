@@ -5,13 +5,12 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { MatCardModule } from '@angular/material/card';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar, MatSnackBarModule } from '@angular/material/snack-bar';
 import { environment } from '../../../../environments/environment';
 import { FFmpegStatusResponse } from '../../../core/services/ffmpeg-status.service';
-import { Part, SOURCE_TEXTS } from './system-status.models';
+import { Part, SOURCE_TEXTS, STATUS_TEXTS } from './system-status.models';
 
 /**
  * Admin "System status" page.
@@ -28,7 +27,6 @@ import { Part, SOURCE_TEXTS } from './system-status.models';
   standalone: true,
   imports: [
     MatCardModule,
-    MatChipsModule,
     MatIconModule,
     MatProgressSpinnerModule,
     MatSnackBarModule,
@@ -71,9 +69,7 @@ export class SystemStatusComponent implements OnInit {
     return SOURCE_TEXTS[source] ?? source;
   }
 
-  statusColor(status: 'ready' | 'installing' | 'failed'): string {
-    if (status === 'ready') return 'primary';
-    if (status === 'installing') return 'accent';
-    return 'warn';
+  statusText(status: string): string {
+    return STATUS_TEXTS[status] ?? status;
   }
 }

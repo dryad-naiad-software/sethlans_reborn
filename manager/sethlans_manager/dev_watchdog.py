@@ -172,6 +172,9 @@ class _ChildSupervisor:
                 continue
             if self._shutdown_event.is_set():
                 return rc
+            if rc == 0:  # a stop asked for, such as Shut down in the web app (#887)
+                logger.info("dev watchdog: the manager stopped; stopping too")
+                return 0
             logger.error(
                 "dev watchdog: child exited unexpectedly with rc=%s", rc,
             )

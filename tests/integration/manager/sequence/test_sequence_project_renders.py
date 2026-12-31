@@ -9,6 +9,7 @@ from workers.models import Job, JobStatus, SequenceShot, SequenceSubmission
 from workers.services.sequence_status import refresh_submission
 
 from ..accounts.helpers import make_user, sign_in
+from ..file_answers import close_file_answer
 from ..render_action_helpers import checked_actions, listed
 from .submission_helpers import claimed_piece, pieces_of, piece_body, post_piece, submit, upload_all
 
@@ -66,7 +67,7 @@ def test_a_failed_piece(admin_client, unreal, worker_with_token):
     assert (strip['total'], strip['done'], [picture['frame'] for picture in strip['pictures']]) == (2, 1, [piece.end_frame])
     picture = admin_client.get(strip['pictures'][0]['image'])
     assert picture.status_code == 200 and b''.join(picture.streaming_content).startswith(b'\x89PNG')
-    picture.close()
+    close_file_answer(picture)
 
 
 @pytest.mark.parametrize('ticked, expected', [
@@ -106,3 +107,23 @@ def test_the_video_of_a_version(admin_client, unreal, status, video, shown):
     SequenceSubmission.objects.filter(pk=submission.pk).update(
         status=status, video_settings={'container': 'mp4'}, video_status=video)
     assert listed(admin_client, unreal.project_id)['videos'] == shown
+
+
+def test_what_the_machine_list_says_of_a_piece(admin_client, unreal, worker_with_token):
+    """#878: the shot a piece renders, the first and the last of several, and the newest finished picture."""
+    worker, client = worker_with_token
+    submission, piece = claimed_piece(admin_client, unreal, worker, client)
+    shots = list(SequenceShot.objects.filter(submission=submission).order_by('index'))
+
+    def shown():
+        row = next(row for row in admin_client.get('/api/heartbeat/').data if row['id'] == worker.pk)
+        return [(job['piece'], job['thumbnail']) for job in row['running_jobs']]
+
+    def renders(start, end):
+        Job.objects.filter(pk=piece.pk).update(start_frame=start, end_frame=end)
+    renders(shots[1].start_frame, shots[1].end_frame - 1)
+    assert shown() == [(shots[1].name, None)]
+    renders(shots[0].start_frame, shots[2].start_frame)
+    other = pieces_of(submission)[1]
+    Job.objects.filter(pk=other.pk).update(status=JobStatus.DONE, thumbnail='piece.png')
+    assert shown() == [(f'{shots[0].name} to {shots[2].name}', 'http://testserver/media/piece.png')]

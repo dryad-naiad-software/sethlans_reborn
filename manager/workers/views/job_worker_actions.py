@@ -32,7 +32,7 @@ logger = logging.getLogger(__name__)
 # ``_claim_outcome`` result: the assignee re-claimed its own job.
 _RECLAIM = object()
 PENDING_WORKER_MESSAGE = "This worker is waiting for approval."
-DISABLED_WORKER_MESSAGE = "This worker is disabled."
+DISABLED_WORKER_MESSAGE = "This machine is turned off for Sethlans."
 GONE_WORKER_MESSAGE = "This worker is no longer enrolled."
 OTHER_MACHINE_MESSAGE = "This memory test is for another machine."
 NO_MACHINE_MESSAGE = "This memory test has no machine."

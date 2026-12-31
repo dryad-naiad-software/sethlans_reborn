@@ -49,7 +49,7 @@ from waitress.parser import HTTPRequestParser
 from waitress.server import BaseWSGIServer
 from waitress.utilities import RequestEntityTooLarge
 
-from sethlans_manager import body_limits
+from sethlans_manager import body_limits, waitress_connections
 from sethlans_manager.body_limits import body_limit_for_path, SMALL_BODY_LIMIT
 from sethlans_manager.upload_channel import GatedChannel, GatedParser
 from sethlans_manager.upload_gate import UploadGate
@@ -174,6 +174,7 @@ def _check_internals(server) -> None:
         )
     if not callable(getattr(server, 'pull_trigger', None)):
         raise RuntimeError("Waitress has no pull_trigger any more; the upload check cannot be installed.")
+    waitress_connections.check_internals(server)  # what the stop relies on (#887)
 
 
 def _refused(channel_class, adj, request) -> bool:

@@ -50,8 +50,11 @@ def _env_var_name(section, key):
     return f"SETHLANS_{section.upper()}_{key.upper()}"
 
 
-def get_config_value(section, key, default, is_int=False):
-    """Read a config value: env var > JSON config_store > INI > default."""
+def get_config_value(section, key, default, is_int=False, stored=None):
+    """Read a config value: env var > JSON config_store > INI > default.
+
+    ``stored`` is a JSON config just read; without it the one read at the start counts.
+    """
     env_var_name = _env_var_name(section, key)
     env_blocked = (
         section == "manager"
@@ -68,7 +71,7 @@ def get_config_value(section, key, default, is_int=False):
         if value is not None:
             return int(value) if is_int else value
     # The launcher and the tray look the page's port up with the same function (#697).
-    return stored_value(_json_config, config_parser, section, key, default, is_int)
+    return stored_value(_json_config if stored is None else stored, config_parser, section, key, default, is_int)
 
 
 def _validate_int(name, value, default, min_val=None, max_val=None):
@@ -154,25 +157,16 @@ from sethlans_worker_agent.config_caddy_ports import load_caddy_port_config  # n
 globals().update(load_caddy_port_config(UI_PORT, get_config_value, _validate_int))
 
 # --- Idle Detection & Scheduling Configuration (FR-1 through FR-8) ---
-from sethlans_worker_agent.config_idle import (  # noqa: E402
-    load_idle_config, load_schedule_config, get_schedule_config_live,
-)
-
-_idle_cfg = load_idle_config(get_config_value, _validate_int)
-IDLE_DETECTION_ENABLED = _idle_cfg['IDLE_DETECTION_ENABLED']
-IDLE_THRESHOLD_SECONDS = _idle_cfg['IDLE_THRESHOLD_SECONDS']
-IDLE_GPU_UTILIZATION_THRESHOLD = _idle_cfg['IDLE_GPU_UTILIZATION_THRESHOLD']
-IDLE_CPU_UTILIZATION_THRESHOLD = _idle_cfg['IDLE_CPU_UTILIZATION_THRESHOLD']
-IDLE_SLOW_PATH_THRESHOLD_SECONDS = _idle_cfg['IDLE_SLOW_PATH_THRESHOLD_SECONDS']
-IDLE_GRACE_PERIOD_CAP_SECONDS = _idle_cfg['IDLE_GRACE_PERIOD_CAP_SECONDS']
-IDLE_CREATIVE_APP_NAMES = _idle_cfg['IDLE_CREATIVE_APP_NAMES']
-
-_INITIAL_SCHEDULE = load_schedule_config(_json_config)
+# Read through ``render_rules.current()`` only: a save on the worker page is in effect at once, so
+# there are no constants here. This first read stops a start with a variable that is no number.
+from sethlans_worker_agent.config_idle import load_idle_config  # noqa: E402
+load_idle_config(get_config_value, _validate_int)
 
 
 def get_schedule_config():
-    """Return the claim_window config, re-reading from the store."""
-    return get_schedule_config_live(config_store)
+    """The claim window as the config file has it now ({} when none is set); the caller's own copy."""
+    from sethlans_worker_agent import render_rules
+    return render_rules.current().window_copy()
 
 
 # --- Worker Agent Paths ---

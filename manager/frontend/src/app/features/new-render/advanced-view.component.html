@@ -1,0 +1,32 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+@if (refusal(); as refusal) { <p class="bad-text refusal" role="alert">{{ refusal.message }}</p> }
+<section class="form-card what-card" [attr.aria-label]="titles.what">
+  <h2>{{ titles.what }}</h2>
+  <app-what-group [model]="model()" [advanced]="true" [showName]="showName()" />
+</section>
+@for (group of folded; track group) {
+  <section class="form-card" [class]="'group-' + group" [attr.aria-label]="titles[group]">
+    @if (isOpen(group)) {
+      <h2>{{ titles[group] }}</h2>
+      @switch (group) {
+        @case ('quality') { <app-quality-group [model]="model()" [advanced]="true" /> }
+        @case ('files') { <app-files-group [model]="model()" [advanced]="true" /> }
+        @case ('machines') { <app-machines-group [model]="model()" /> }
+      }
+    } @else {
+      <div class="group-line">
+        <h2>{{ titles[group] }}</h2>
+        <span class="values">{{ text(group) }}</span>
+        <button mat-button type="button" class="open-group" [attr.aria-label]="'Change: ' + titles[group]" (click)="open(group)">Change</button>
+      </div>
+    }
+  </section>
+}
+<app-render-warnings [model]="model()" />
+<div class="form-foot">
+  <button mat-stroked-button type="button" class="cancel" (click)="cancelled.emit()">Cancel</button>
+  <p class="needs bad-text" id="advanced-needs" role="status">{{ needs }}</p>
+  <button mat-flat-button type="button" class="start-render" aria-describedby="advanced-needs" [disabled]="model().form.invalid || submitting()"
+    (click)="start.emit()">{{ startText }}</button>
+</div>

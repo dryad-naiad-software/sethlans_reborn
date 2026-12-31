@@ -51,7 +51,7 @@ needs_built_frontend = pytest.mark.skipif(
 ADMIN_NAME = 'list-admin'
 ADMIN_PASSWORD = 'list-admin-pw-7d1c'
 HEARTBEAT = '/api/heartbeat/'
-POLL_WAIT_MS = 15_000  # the production build polls the list every 10 s
+POLL_MS = 10_000  # how often the production build asks the manager again
 
 
 class FakeWorker:
@@ -163,39 +163,52 @@ def log_in(page, base_url):
 
 
 def open_worker_list(page, base_url):
-    """Log in and open the worker list; waits for the table."""
+    """Log in and open the Machines page; waits for the first machine."""
     log_in(page, base_url)
     page.goto(f'{base_url}/workers')
-    page.wait_for_selector('tr.worker-row')
+    page.wait_for_selector('.machines > li')
+
+
+def skip_to_next_poll(page):
+    """Move the page's clock on, so that its next poll is due now; the poll itself and its answer are real.
+
+    The page needs ``page.clock.install()`` before it is opened. Its clock then runs as usual, and the poll
+    after this one is again :data:`POLL_MS` away.
+    """
+    page.clock.fast_forward(POLL_MS)
 
 
 def worker_row(page, hostname):
-    return page.locator('tr.worker-row', has_text=hostname)
+    """The card of a machine, or its box while it waits to join; its name is its host name here."""
+    return page.locator('.machines > li', has=page.locator('h2', has_text=hostname))
 
 
 def panel(page, hostname):
-    """The card panel in the detail row right after the worker's row."""
-    return worker_row(page, hostname).locator('xpath=following-sibling::tr[1]').locator('section.cards-panel')
+    """The graphics cards in the machine's open details."""
+    return worker_row(page, hostname).locator('section.cards-panel')
 
 
 def expand(page, hostname):
-    worker_row(page, hostname).locator('button.expand-toggle').click()
+    worker_row(page, hostname).get_by_role('button', name='Details of').click()
     panel(page, hostname).wait_for(state='visible')
 
 
-def border_cell(page, hostname):
-    """The row's first cell, whose ``box-shadow`` is the red border."""
-    return worker_row(page, hostname).locator('td').first
+def choose(page, name, entry):
+    """Pick ``entry`` in the "..." menu of the machine shown as ``name``."""
+    page.get_by_role('button', name=f'More for {name}').click()
+    page.get_by_role('menuitem', name=entry, exact=True).click()
 
 
 def wait_for_list_poll(page, action=None):
-    """Run ``action`` (if any), then wait for the next answered ``GET /api/heartbeat/`` of the page.
+    """Run ``action`` (if any), then skip to the next ``GET /api/heartbeat/`` of the page and wait for its answer.
 
+    The page needs ``page.clock.install()``, see :func:`skip_to_next_poll`.
     The page renders the answer right after; callers assert with Playwright's retrying ``expect``.
     """
     def is_list_poll(response):
         return response.request.method == 'GET' and response.url.endswith(HEARTBEAT)
 
-    with page.expect_response(is_list_poll, timeout=POLL_WAIT_MS):
-        if action is not None:
-            action()
+    if action is not None:
+        action()
+    with page.expect_response(is_list_poll, timeout=POLL_MS / 2):  # less than a poll that was not skipped to
+        skip_to_next_poll(page)

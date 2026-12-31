@@ -35,7 +35,7 @@ import { EnrollmentKeyNoticeService } from '../../core/services/enrollment-key-n
         </mat-card-content>
         <mat-card-actions>
           <button mat-button type="button" (click)="copy()">{{ copied() ? 'Copied' : 'Copy' }}</button>
-          <a mat-button class="add-worker-link" routerLink="/workers" fragment="add-worker">Add a worker</a>
+          <a mat-button class="add-worker-link" routerLink="/workers" fragment="add-worker">Add a machine</a>
           <button mat-button type="button" (click)="dismiss()" [disabled]="dismissing()">Dismiss</button>
         </mat-card-actions>
       </mat-card>

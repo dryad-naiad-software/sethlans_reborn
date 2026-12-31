@@ -1,0 +1,44 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<header class="setup-bar"><app-logo /></header>
+<main class="setup-page">
+  <h1>Set up Sethlans</h1>
+  @switch (step) {
+    @case ('starting') { <mat-spinner diameter="32" class="starting" aria-label="Loading" /> }
+    @case ('normal') {
+      <section class="form-card">
+        <p>Sethlans is already set up. To change the setup, use Reset setup in the launcher.</p>
+        <a mat-flat-button href="/login/">Go to the login page</a>
+      </section>
+    }
+    @case ('token') {
+      <section class="form-card"><app-setup-token [notice]="notice" (authenticated)="loadForm()" /></section>
+    }
+    @case ('loading') {
+      <section class="form-card loading" role="status">
+        <mat-spinner diameter="24" aria-hidden="true" />
+        <p>Looking at this computer, its graphics cards and the managers in your network. This takes about 5 seconds.</p>
+      </section>
+    }
+    @case ('form') {
+      @if (form) {
+        <app-setup-form [form]="form" [confirm]="confirm" [proposed]="proposed" [place]="place" [note]="note"
+                        (placeChange)="go($event)" (placeCorrected)="go($event, true)"
+                        (finished)="finished($event)" (sessionLost)="lost($event)" />
+      }
+    }
+    @case ('finish') {
+      @if (finish) {
+        <section class="form-card">
+          <app-setup-finish [info]="finish" [bootId]="bootId" (setupAgain)="setupAgain($event)" />
+        </section>
+      }
+    }
+    @case ('broken') {
+      <section class="form-card">
+        <p class="setup-error" role="alert">{{ notice }}</p>
+        <button mat-stroked-button type="button" (click)="reload()">Try again</button>
+      </section>
+    }
+  }
+</main>

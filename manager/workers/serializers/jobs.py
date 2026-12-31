@@ -36,8 +36,9 @@ class JobSerializer(
     This serializer is used by the API for creating, viewing, and updating jobs.
     It includes read-only fields for human-readable status and worker hostname.
     Fields updated by the worker agent during its lifecycle (e.g., `assigned_worker`,
-    `started_at`, `completed_at`, `last_output`, `error_message`) are now
-    writable to allow status updates via PATCH requests.
+    `started_at`, `last_output`, `error_message`) are now
+    writable to allow status updates via PATCH requests. `completed_at` is noted by
+    the manager when the job finishes; a value that is sent is ignored.
     """
     name_scope = 'asset'
     # #643: no ``max_length`` here; the column also holds the longer names of child jobs.
@@ -165,6 +166,7 @@ class JobSerializer(
         ] + list(JobAssignmentFieldsMixin.FIELD_NAMES)
         read_only_fields = [
             'submitted_at',
+            'completed_at',
             'status_display',
             'is_paused',
             'assigned_worker_hostname',
@@ -186,7 +188,7 @@ class JobSerializer(
             'render_time_seconds': {'required': False},
             'render_settings': {'required': False},
             'started_at': {'required': False},
-            'completed_at': {'required': False},
+            'completed_at': {'help_text': "When the job finished, by the manager's clock; set by the manager."},
             'last_output': {'required': False},
             'error_message': {'required': False},
         }

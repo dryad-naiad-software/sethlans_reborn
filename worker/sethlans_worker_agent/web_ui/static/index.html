@@ -5,964 +5,259 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sethlans Worker Dashboard</title>
-<style>
-  :root { --bg: #1a1a2e; --card: #16213e; --accent: #0f3460; --text: #e0e0e0; --ok: #4ecca3; --err: #e74c3c; --warn: #f39c12; }
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 1rem; }
-  h1 { color: var(--ok); margin-bottom: 0.5rem; font-size: 1.4rem; }
-  h2 { color: var(--ok); font-size: 1rem; margin-bottom: 0.5rem; border-bottom: 1px solid var(--accent); padding-bottom: 0.25rem; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; margin-top: 1rem; }
-  .card { background: var(--card); border-radius: 8px; padding: 1rem; border: 1px solid var(--accent); }
-  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-  th, td { text-align: left; padding: 0.3rem 0.5rem; border-bottom: 1px solid var(--accent); }
-  th { color: var(--ok); }
-  .status-ok { color: var(--ok); }
-  .status-err { color: var(--err); }
-  .status-warn { color: var(--warn); }
-  #error-banner { display: none; background: var(--err); color: #fff; padding: 0.5rem 1rem; border-radius: 4px; margin-bottom: 1rem; }
-  .badge { display: inline-block; padding: 0.1rem 0.5rem; border-radius: 4px; font-size: 0.75rem; font-weight: bold; }
-  .badge-paused { background: var(--warn); color: #000; }
-  .badge-active { background: var(--ok); color: #000; }
-  .mono { font-family: monospace; font-size: 0.8rem; word-break: break-all; }
-  .empty { color: #666; font-style: italic; }
-  .btn { padding: 0.3rem 0.8rem; border: 1px solid var(--accent); border-radius: 4px; cursor: pointer; font-size: 0.8rem; font-weight: bold; }
-  .btn-danger { background: var(--err); color: #fff; border-color: var(--err); }
-  .btn-danger:hover { opacity: 0.85; }
-  .btn-ok { background: var(--ok); color: #000; border-color: var(--ok); }
-  .btn-ok:hover { opacity: 0.85; }
-  .btn-secondary { background: transparent; color: var(--text); border-color: var(--accent); }
-  .top-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.5rem; }
-  #pw-banner { display: none; background: var(--warn); color: #000; padding: 0.75rem 1rem; border-radius: 4px; margin-bottom: 1rem; display: none; align-items: center; justify-content: space-between; }
-  #pw-banner .btn { margin-left: 1rem; }
-  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: center; justify-content: center; }
-  .modal-overlay.open { display: flex; }
-  .modal { background: var(--card); border: 1px solid var(--accent); border-radius: 8px; padding: 1.5rem; width: 340px; }
-  .modal h2 { color: var(--ok); font-size: 1.1rem; margin-bottom: 1rem; border: none; }
-  .modal label { display: block; color: var(--text); font-size: 0.85rem; margin-bottom: 0.25rem; margin-top: 0.75rem; }
-  .modal input { width: 100%; padding: 0.4rem 0.5rem; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 0.85rem; box-sizing: border-box; }
-  .modal-buttons { margin-top: 1.25rem; display: flex; gap: 0.5rem; justify-content: flex-end; }
-  .modal-error { color: var(--err); font-size: 0.8rem; margin-top: 0.5rem; min-height: 1rem; }
-  .cfg-input { width: 60px; padding: 0.2rem 0.4rem; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 0.85rem; text-align: right; }
-  .cfg-input:focus { outline: 1px solid var(--ok); }
-  .toggle { position: relative; display: inline-block; width: 36px; height: 20px; vertical-align: middle; }
-  .toggle input { opacity: 0; width: 0; height: 0; }
-  .toggle .slider { position: absolute; inset: 0; background: var(--accent); border-radius: 10px; cursor: pointer; transition: background 0.2s; }
-  .toggle .slider::before { content: ''; position: absolute; height: 14px; width: 14px; left: 3px; bottom: 3px; background: var(--text); border-radius: 50%; transition: transform 0.2s; }
-  .toggle input:checked + .slider { background: var(--ok); }
-  .toggle input:checked + .slider::before { transform: translateX(16px); }
-  .toggle input:focus-visible + .slider { outline: 2px solid var(--ok); outline-offset: 2px; }
-  .toggle input:disabled + .slider { opacity: 0.5; cursor: default; }
-  .cfg-status { font-size: 0.75rem; margin-left: 0.5rem; }
-  .cfg-status.ok { color: var(--ok); }
-  .cfg-status.err { color: var(--err); }
-  .gc-msg { font-size: 0.85rem; margin: 0.5rem 0; line-height: 1.4; }
-  .gc-select { padding: 0.2rem 0.4rem; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--text); font-size: 0.85rem; }
-  .gc-select:focus { outline: 1px solid var(--ok); }
-  .gc-list { border: none; margin-top: 0.5rem; }
-  .gc-list legend { color: var(--ok); font-size: 0.85rem; font-weight: bold; margin-bottom: 0.25rem; }
-  .gc-opt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; padding: 0.25rem 0; font-size: 0.85rem; cursor: pointer; }
-  .gc-opt input { accent-color: var(--ok); }
-  .gc-note { flex-basis: 100%; padding-left: 1.4rem; font-size: 0.75rem; opacity: 0.7; }
-  .gc-warnings, .gc-notes { list-style: none; }
-  .gc-actions { margin-top: 0.75rem; }
-  .gc-fixed { cursor: default; }
-  .gc-state, .gc-tag { font-size: 0.75rem; font-weight: bold; }
-  .gc-job { font-size: 0.75rem; color: var(--ok); }
-  .gc-tag { opacity: 0.7; }
-  .gc-screen { font-size: 0.7rem; padding: 0 0.35rem; border: 1px solid currentColor; border-radius: 3px; opacity: 0.7; }
-  .gc-bad, .gc-amber { border-left: 3px solid var(--err); padding-left: 0.4rem; }
-  .gc-amber { border-left-color: var(--warn); }
-  .gc-bad .gc-state { color: var(--err); }
-  .gc-amber .gc-state { color: var(--warn); }
-  .gc-alerts { border: 1px solid var(--err); background: rgba(231, 76, 60, 0.15); border-radius: 4px; padding: 0.5rem; margin: 0.5rem 0; font-size: 0.85rem; }
-  .gc-alerts h3 { color: var(--err); font-size: 0.85rem; margin-bottom: 0.25rem; }
-  .gc-alerts ul { list-style: none; }
-  .gc-alerts li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.25rem 0.5rem; padding: 0.25rem 0; }
-  .gc-time { font-size: 0.75rem; opacity: 0.7; }
-  .gc-unreal { margin-top: 0.75rem; padding-top: 0.5rem; border-top: 1px solid var(--accent); }
-  .gc-unreal .gc-opt { align-items: center; }
-</style>
+<title>Sethlans: this machine</title>
+<link rel="stylesheet" href="app.css">
+<script src="theme.js"></script>
 </head>
 <body>
-<div class="top-bar">
-  <h1>Sethlans Worker Dashboard</h1>
-  <span>
-    <button class="btn btn-secondary" onclick="openPasswordModal()">Change Password</button>
-    <button class="btn btn-danger" id="btn-shutdown" onclick="shutdownWorker()">Shutdown</button>
-  </span>
-</div>
-<div id="status-line"></div>
-<div id="pw-banner">
-  <span>No worker page password is set, so this page's controls are refused. Run Reset setup to set one.</span>
-</div>
-<div id="error-banner"></div>
-<div class="modal-overlay" id="pw-modal">
-  <div class="modal">
-    <h2>Change Password</h2>
-    <label for="pw-current">Current password</label>
-    <input type="password" id="pw-current" />
-    <label for="pw-new">New password</label>
-    <input type="password" id="pw-new" />
-    <label for="pw-confirm">Confirm new password</label>
-    <input type="password" id="pw-confirm" />
-    <div class="modal-error" id="pw-error"></div>
-    <div class="modal-buttons">
-      <button class="btn btn-secondary" onclick="closePasswordModal()">Cancel</button>
-      <button class="btn btn-ok" onclick="setNewPassword()">Save</button>
+<a class="skip-link" href="#content">Skip to the content</a>
+<header class="top-bar">
+  <img src="logo-white.png" alt="Sethlans" width="100" height="20">
+  <button type="button" class="menu-btn" id="btn-menu" aria-expanded="false" aria-controls="menu" aria-label="Menu">&#9776;</button>
+</header>
+<div class="frame">
+  <nav class="side" id="menu" aria-label="Main">
+    <img class="logo" src="logo-white.png" alt="Sethlans" width="120" height="24">
+    <a class="entry" href="#machine" data-section="machine">This machine</a>
+    <a class="entry" href="#cards" data-section="cards">Graphics cards</a>
+    <a class="entry" href="#when" data-section="when">When to render</a>
+    <a class="entry" href="#details" data-section="details">Details</a>
+    <div class="farm" id="farm" hidden>
+      <h2>Farm</h2>
+      <a class="entry" id="open-farm" target="_blank" rel="noopener noreferrer">Open the farm</a>
     </div>
-  </div>
-</div>
-<div class="grid">
-  <div class="card">
-    <h2>System Info</h2>
-    <table>
-      <tr><th>Hostname</th><td id="w-hostname"></td></tr>
-      <tr><th>IP Address</th><td id="w-ip"></td></tr>
-      <tr><th>OS</th><td id="w-os"></td></tr>
-      <tr><th>Worker ID</th><td id="w-id"></td></tr>
-      <tr><th>Registration</th><td id="w-reg"></td></tr>
-      <tr><th>Manager</th><td id="w-manager"></td></tr>
-      <tr><th>Name</th><td>
-        <span id="w-name"></span>
-        <button class="btn btn-secondary" id="btn-rename" onclick="openRename()">Rename</button>
-        <div id="w-renaming" class="gc-msg status-warn" style="display:none"></div>
-        <div id="w-name-result" class="gc-msg" style="display:none"></div>
-        <form id="rename-form" style="display:none" onsubmit="saveRename(); return false;">
-          <label for="rename-input">New name</label>
-          <input type="text" id="rename-input" maxlength="63" autocomplete="off" />
-          <button type="submit" class="btn btn-ok" id="rename-save">Save</button>
-          <button type="button" class="btn btn-secondary" onclick="closeRename()">Cancel</button>
-          <div id="rename-error" class="gc-msg status-err" role="alert"></div>
-        </form>
-      </td></tr>
-      <tr><th>Status</th><td>
-        <span id="w-paused"></span>
-        <button class="btn btn-secondary" id="btn-pause" onclick="pauseWorker()">Pause</button>
-        <button class="btn btn-secondary" id="btn-resume" onclick="resumeWorker()">Resume</button>
-        <div id="w-pause-error" class="gc-msg status-err" role="alert"></div>
-      </td></tr>
-      <tr id="w-mgr-row" style="display:none"><th>Manager state</th><td>
-        <div id="w-mgr-state"></div>
-        <div id="w-verify" style="display:none"><strong>Verify code: <span id="w-verify-code" class="mono"></span></strong>
-          <div class="gc-msg">Compare it with the code on the manager's Machines page.</div></div>
-      </td></tr>
-    </table>
-  </div>
-  <div class="card">
-    <h2>Hardware</h2>
-    <table>
-      <tr><th>CPU Threads</th><td id="hw-cpu"></td></tr>
-    </table>
-    <h2 style="margin-top:0.5rem">GPUs</h2>
-    <div id="hw-gpus"></div>
-    <!-- BM-3a: devices due for a benchmark that cannot run it yet, with the reason; hidden when there are none -->
-    <div id="bm-parked" style="display:none">
-      <h2 style="margin-top:0.5rem">Benchmarks waiting</h2>
-      <div id="bm-parked-list"></div>
-    </div>
-  </div>
-  <div class="card">
-    <h2>Configuration</h2>
-    <table>
-      <tr><th>Polling Interval</th><td><input type="number" class="cfg-input" id="cfg-poll" min="1" max="3600" onchange="updateConfig('POLLING_INTERVAL',this.value,this)"> s<span class="cfg-status" id="cfg-poll-status"></span></td></tr>
-      <tr><th>Heartbeat Interval</th><td><input type="number" class="cfg-input" id="cfg-hb" min="1" max="3600" onchange="updateConfig('HEARTBEAT_INTERVAL',this.value,this)"> s<span class="cfg-status" id="cfg-hb-status"></span></td></tr>
-    </table>
-  </div>
-  <div class="card">
-    <h2>Graphics Cards</h2>
-    <p class="gc-msg empty" id="gc-loading">Loading graphics cards...</p>
-    <div id="gc-form" style="display:none">
-      <p class="gc-msg" id="gc-env" style="display:none">The graphics card choice is set by environment variables on this worker.</p>
-      <p class="gc-msg status-warn" id="gc-probe-failed" style="display:none">The operating system could not list the graphics cards; the cards below come from Blender.</p>
-      <p class="gc-msg empty" id="gc-none" style="display:none">No graphics card was found on this machine.</p>
-      <p class="gc-msg status-err" id="gc-read-failed" style="display:none"></p>
-      <section class="gc-alerts" id="gc-alerts" style="display:none" aria-labelledby="gc-alerts-title">
+    <fieldset class="own" id="theme">
+      <legend>Light or dark</legend>
+      <div class="row">
+        <label><input type="radio" name="theme" value="system"><span>System</span></label>
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+      </div>
+    </fieldset>
+  </nav>
+  <main id="content" tabindex="-1">
+    <noscript><p class="banner">This page needs JavaScript.</p></noscript>
+    <p class="banner warn" id="pw-banner" hidden>No worker page password is set, so this page's controls are refused. Run Reset setup to set one.</p>
+    <p class="banner bad" id="error-banner" role="alert" hidden></p>
+
+    <section id="sec-machine" aria-labelledby="w-name">
+      <div class="head">
+        <div class="head-text">
+          <h1 id="w-name" tabindex="-1"></h1>
+          <p class="state" id="w-state" role="status"></p>
+        </div>
+        <div class="head-actions">
+          <button type="button" class="btn btn-hold" id="btn-pause" hidden>Stop taking work</button>
+          <button type="button" class="btn btn-main" id="btn-resume" hidden>Take work again</button>
+          <div class="more">
+            <button type="button" class="btn" id="btn-more" aria-expanded="false" aria-controls="more-menu" aria-label="More actions">&hellip;</button>
+            <ul class="more-menu" id="more-menu" hidden>
+              <li><button type="button" id="btn-rename">Rename</button></li>
+              <li><button type="button" id="btn-password">Change password</button></li>
+              <li><button type="button" class="danger" id="btn-shutdown">Shut down the worker</button></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <p class="msg status-err" id="w-pause-error" role="alert"></p>
+      <p class="msg status-err" id="w-shutdown-error" role="alert"></p>
+      <div class="verify" id="w-verify" hidden>
+        <p>Verify code: <strong class="code" id="w-verify-code"></strong></p>
+        <p class="dim">Compare it with the code on the manager's Machines page.</p>
+      </div>
+      <p class="msg status-hold" id="w-renaming" hidden></p>
+      <p class="msg" id="w-name-result" hidden></p>
+      <form class="panel pad" id="rename-form" hidden>
+        <label for="rename-input">New name</label>
+        <input type="text" id="rename-input" maxlength="63" autocomplete="off">
+        <button type="submit" class="btn btn-main" id="rename-save">Save</button>
+        <button type="button" class="btn" id="rename-cancel">Cancel</button>
+        <p class="msg status-err" id="rename-error" role="alert"></p>
+      </form>
+      <h2>Now</h2>
+      <ul class="panel" id="now-rows"></ul>
+      <h2>Last finished</h2>
+      <div class="table-scroll" id="recent-jobs"></div>
+      <p class="dim small" id="status-line"></p>
+    </section>
+
+    <section id="sec-cards" aria-labelledby="cards-title" hidden>
+      <h1 id="cards-title" tabindex="-1">Graphics cards</h1>
+      <div class="panel pad">
+    <p class="msg empty" id="gc-loading">Loading graphics cards...</p>
+    <div id="gc-form" hidden>
+      <p class="msg" id="gc-env" hidden>The graphics card choice is set by environment variables on this worker.</p>
+      <p class="msg status-warn" id="gc-probe-failed" hidden>The operating system could not list the graphics cards; the cards below come from Blender.</p>
+      <p class="msg empty" id="gc-none" hidden>No graphics card was found on this machine.</p>
+      <p class="msg status-err" id="gc-read-failed" hidden></p>
+      <section class="gc-alerts" id="gc-alerts" hidden aria-labelledby="gc-alerts-title">
         <h3 id="gc-alerts-title">Open alerts</h3><ul id="gc-alert-list"></ul></section>
-      <p class="gc-msg status-warn" id="gc-problem" style="display:none"></p>
-      <p class="gc-msg status-warn" id="gc-rebuild" style="display:none">Waiting for running GPU jobs to finish before using the new card list.</p>
-      <table>
-        <tr><th><label for="gc-method">Compute Method</label></th><td>
-          <select class="gc-select" id="gc-method">
+      <p class="msg status-warn" id="gc-problem" hidden></p>
+      <p class="msg status-warn" id="gc-rebuild" hidden>Waiting for running GPU jobs to finish before using the new card list.</p>
+      <div class="gc-method">
+        <label for="gc-method">Compute method</label>
+        <select class="gc-select" id="gc-method">
             <option value="cpu">CPU</option>
             <option value="gpu">GPU</option>
             <option value="cpu_gpu">CPU and GPU</option>
-          </select></td></tr>
-      </table>
-      <p class="gc-msg empty" id="gc-checking" style="display:none">Checking which cards Blender can use...</p>
-      <fieldset class="gc-list" id="gc-list" style="display:none"><legend>Graphics cards to use</legend><div id="gc-items"></div><div id="gc-missing"></div>
-        <p class="gc-note" id="gc-help" style="padding-left:0;margin-top:0.25rem">Unreal renders on a ticked card when it is switched on below. Blender uses the ticked cards only when the method includes GPU.</p></fieldset>
-      <label class="gc-opt" id="gc-combine-row" style="display:none"><input type="checkbox" id="gc-combine"> Combine GPUs</label>
+          </select>
+      </div>
+      <p class="msg empty" id="gc-checking" hidden>Checking which cards Blender can use...</p>
+      <fieldset class="gc-list" id="gc-list" hidden><legend>Graphics cards to use</legend><div id="gc-items"></div><div id="gc-missing"></div>
+        <p class="gc-note" id="gc-help">Unreal renders on a ticked card when it is switched on below. Blender uses the ticked cards only when the method includes GPU.</p></fieldset>
+      <label class="gc-opt" id="gc-combine-row" hidden><input type="checkbox" id="gc-combine"> Combine GPUs</label>
       <ul class="gc-warnings" id="gc-warnings"></ul>
-      <div id="gc-notices" style="display:none"><ul class="gc-warnings" id="gc-notice-list"></ul>
-        <p class="gc-note" style="padding-left:0">These notes go away when you save the card choice.</p></div>
-      <div class="gc-actions" id="gc-actions"><button class="btn btn-ok" id="gc-save" disabled onclick="saveCards()">Save</button></div>
+      <div id="gc-notices" hidden><ul class="gc-warnings" id="gc-notice-list"></ul>
+        <p class="gc-note">These notes go away when you save the card choice.</p></div>
+      <div class="gc-actions" id="gc-actions"><button class="btn btn-main" id="gc-save" disabled>Save</button></div>
     </div>
-    <p class="gc-msg" id="gc-result" role="status"></p>
-    <button class="btn btn-secondary" id="gc-retry" style="display:none" onclick="loadCards(false)">Retry</button>
+    <p class="msg" id="gc-result" role="status"></p>
+    <button class="btn" id="gc-retry" hidden>Retry</button>
     <!-- The Unreal switch (O14): saved on its own, separate from the card choice; used from the next worker start. -->
-    <div class="gc-unreal" id="gc-unreal" style="display:none">
+    <div class="gc-unreal" id="gc-unreal" hidden>
       <label class="gc-opt" for="gc-unreal-on"><span class="toggle"><input type="checkbox" role="switch" id="gc-unreal-on"
         aria-describedby="gc-unreal-env gc-unreal-restart"><span class="slider"></span></span>
         <span>Render Unreal jobs on the ticked card</span></label>
-      <p class="gc-note" id="gc-unreal-env" style="display:none;padding-left:0">This switch is set by an environment variable on this worker.</p>
-      <p class="gc-msg status-warn" id="gc-unreal-restart" style="display:none">Restart the worker for this change to take effect.</p>
-      <div class="gc-actions" id="gc-unreal-actions"><button class="btn btn-ok" id="gc-unreal-save" disabled
-        aria-label="Save the Unreal switch" onclick="saveUnreal()">Save</button></div>
-      <p class="gc-msg" id="gc-unreal-result" role="status"></p>
+      <p class="gc-note" id="gc-unreal-env" hidden>This switch is set by an environment variable on this worker.</p>
+      <p class="msg status-warn" id="gc-unreal-restart" hidden>Restart the worker for this change to take effect.</p>
+      <div class="gc-actions" id="gc-unreal-actions"><button class="btn btn-main" id="gc-unreal-save" disabled
+        aria-label="Save the Unreal switch">Save</button></div>
+      <p class="msg" id="gc-unreal-result" role="status"></p>
     </div>
-    <!-- Why Unreal is off on this computer, the shared folder, projects left to others, old drivers; empty without notes. -->
-    <ul class="gc-notes" id="unreal-notes" style="display:none"></ul>
-    <!-- The setting that keeps Unreal off on this computer; hidden when there is none. -->
-    <p class="gc-msg status-warn" id="unreal-setting-note" style="display:none"></p>
-    <!-- Why the Unreal project share cannot be used on this computer; hidden when it can. -->
-    <p class="gc-msg status-warn" id="unreal-share-note" style="display:none"></p>
     <!-- The manager-changes switch: saved on its own, separate from the card choice and the Unreal switch. -->
-    <div class="gc-unreal" id="gc-mgr" style="display:none">
+    <div class="gc-unreal" id="gc-mgr" hidden>
       <label class="gc-opt" for="gc-mgr-on"><span class="toggle"><input type="checkbox" role="switch" id="gc-mgr-on"
         aria-describedby="gc-mgr-help gc-mgr-env"><span class="slider"></span></span>
         <span>Let the manager change this choice</span></label>
-      <p class="gc-note" id="gc-mgr-help" style="padding-left:0">Alerts can still be dismissed from the manager.</p>
-      <p class="gc-note" id="gc-mgr-env" style="display:none;padding-left:0">This switch is set by an environment variable on this worker.</p>
-      <div class="gc-actions" id="gc-mgr-actions"><button class="btn btn-ok" id="gc-mgr-save" disabled
-        aria-label="Save the manager changes switch" onclick="saveMgr()">Save</button></div>
-      <p class="gc-msg" id="gc-mgr-result" role="status"></p>
-      <p class="gc-msg" id="gc-mgr-last" style="display:none"></p>
+      <p class="gc-note" id="gc-mgr-help">Alerts can still be dismissed from the manager.</p>
+      <p class="gc-note" id="gc-mgr-env" hidden>This switch is set by an environment variable on this worker.</p>
+      <div class="gc-actions" id="gc-mgr-actions"><button class="btn btn-main" id="gc-mgr-save" disabled
+        aria-label="Save the manager changes switch">Save</button></div>
+      <p class="msg" id="gc-mgr-result" role="status"></p>
+      <p class="msg" id="gc-mgr-last" hidden></p>
     </div>
-  </div>
-  <div class="card">
-    <h2>Blender Tools</h2>
-    <div id="tools-list"></div>
-  </div>
-  <div class="card" style="grid-column: 1 / -1">
-    <h2>Active Jobs</h2>
-    <div id="active-jobs"></div>
-  </div>
-  <div class="card">
-    <h2>GPU Allocation</h2>
-    <div id="gpu-alloc"></div>
-  </div>
-  <div class="card">
-    <h2>Recent Completed Jobs</h2>
-    <div id="recent-jobs"></div>
-  </div>
+      </div>
+      <!-- Why Unreal is off on this computer, the shared folder, projects left to others, old drivers; empty without notes. -->
+      <ul class="notes" id="unreal-notes" hidden></ul>
+      <!-- The setting that keeps Unreal off on this computer; hidden when there is none. -->
+      <p class="msg status-hold" id="unreal-setting-note" hidden></p>
+    </section>
+
+    <section id="sec-when" aria-labelledby="when-title" hidden>
+      <h1 id="when-title" tabindex="-1">When to render</h1>
+      <p id="when-loading" class="dim">Loading...</p>
+      <form id="when-form" novalidate hidden>
+        <p class="when-rule" id="when-rule"></p>
+        <p class="msg status-hold" id="when-state" hidden></p>
+        <div class="panel">
+          <div class="when-part">
+            <label class="when-switch"><span>Only when nobody uses this computer</span>
+              <span class="toggle"><input type="checkbox" role="switch" id="when-idle"><span class="slider"></span></span></label>
+            <p class="gc-note" data-fixed="idle_detection" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
+            <p class="msg status-hold" id="when-idle-note" hidden></p>
+            <div id="when-idle-more">
+              <p class="when-line"><label for="when-minutes">Minutes without mouse or keyboard</label>
+                <input type="number" class="cfg-input" id="when-minutes" min="1" max="1440" step="1"></p>
+              <p class="gc-note" data-fixed="idle_minutes" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
+              <p class="gc-note" id="when-idle-back">When somebody comes back and keeps using it, a running Blender render is stopped and handed back to the farm. An Unreal render finishes.</p>
+            </div>
+            <p class="msg status-err" id="when-idle-error" role="alert"></p>
+          </div>
+          <div class="when-part">
+            <label class="when-switch"><span>Only at certain hours</span>
+              <span class="toggle"><input type="checkbox" role="switch" id="when-hours"><span class="slider"></span></span></label>
+            <p class="gc-note" data-fixed="hours_enabled" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
+            <p class="msg status-hold" id="when-hours-note" hidden></p>
+            <div id="when-hours-more">
+              <fieldset class="when-days"><legend>Days</legend>
+            <label><input type="checkbox" name="when-day" value="mon" aria-label="Monday"><span aria-hidden="true">Mon</span></label>
+            <label><input type="checkbox" name="when-day" value="tue" aria-label="Tuesday"><span aria-hidden="true">Tue</span></label>
+            <label><input type="checkbox" name="when-day" value="wed" aria-label="Wednesday"><span aria-hidden="true">Wed</span></label>
+            <label><input type="checkbox" name="when-day" value="thu" aria-label="Thursday"><span aria-hidden="true">Thu</span></label>
+            <label><input type="checkbox" name="when-day" value="fri" aria-label="Friday"><span aria-hidden="true">Fri</span></label>
+            <label><input type="checkbox" name="when-day" value="sat" aria-label="Saturday"><span aria-hidden="true">Sat</span></label>
+            <label><input type="checkbox" name="when-day" value="sun" aria-label="Sunday"><span aria-hidden="true">Sun</span></label>
+              </fieldset>
+              <p class="gc-note" data-fixed="hours_days" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
+              <p class="when-line"><label><input type="checkbox" id="when-all-day"> All day</label></p>
+              <div class="when-line" id="when-times">
+                <label for="when-from">From</label> <input type="time" id="when-from">
+                <label for="when-to">to</label> <input type="time" id="when-to">
+                <span class="dim" id="when-night" hidden></span>
+              </div>
+              <p class="gc-note" data-fixed="hours_from" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
+              <p class="gc-note" data-fixed="hours_to" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
+              <p class="gc-note" id="when-zone" hidden></p>
+              <p class="gc-note" id="when-hours-end"></p>
+              <div id="when-override-row">
+                <p class="when-line"><label><input type="checkbox" id="when-override"> At these hours render even while somebody uses this computer</label></p>
+                <p class="gc-note" data-fixed="hours_override_idle" hidden>Set by an environment variable of this worker, so it cannot be changed here.</p>
+              </div>
+            </div>
+            <p class="msg status-err" id="when-hours-error" role="alert"></p>
+          </div>
+        </div>
+        <p class="gc-note">A change counts within seconds, without a restart.</p>
+        <p class="msg status-err" id="when-error" role="alert"></p>
+        <div class="gc-actions"><button type="submit" class="btn btn-main" id="when-save" disabled>Save</button></div>
+        <p class="msg status-ok" id="when-result" role="status" tabindex="-1"></p>
+      </form>
+    </section>
+
+    <section id="sec-details" aria-labelledby="details-title" hidden>
+      <h1 id="details-title" tabindex="-1">Details</h1>
+      <!-- Why the Unreal project share cannot be used on this computer; hidden when it can. -->
+      <p class="msg status-hold" id="unreal-share-note" hidden></p>
+      <h2>This computer</h2>
+      <dl class="panel facts">
+        <div><dt>Hostname</dt><dd id="w-hostname"></dd></div>
+        <div><dt>IP address</dt><dd id="w-ip"></dd></div>
+        <div><dt>System</dt><dd id="w-os"></dd></div>
+        <div><dt>Processor threads</dt><dd id="hw-cpu"></dd></div>
+        <div><dt>Graphics cards</dt><dd id="hw-gpus"></dd></div>
+        <div><dt>Blender versions</dt><dd id="tools-list"></dd></div>
+      </dl>
+      <h2>Farm</h2>
+      <dl class="panel facts">
+        <div><dt>Manager</dt><dd id="w-manager"></dd></div>
+        <div><dt>Worker ID</dt><dd id="w-id"></dd></div>
+        <div><dt>Registration</dt><dd id="w-reg"></dd></div>
+        <div><dt><label for="cfg-poll">Asks for work every</label></dt><dd><input type="number" class="cfg-input" id="cfg-poll" min="1" max="3600" data-key="POLLING_INTERVAL"> s <span class="cfg-status" id="cfg-poll-status" role="status"></span></dd></div>
+        <div><dt><label for="cfg-hb">Reports to the manager every</label></dt><dd><input type="number" class="cfg-input" id="cfg-hb" min="1" max="3600" data-key="HEARTBEAT_INTERVAL"> s <span class="cfg-status" id="cfg-hb-status" role="status"></span></dd></div>
+      </dl>
+      <!-- BM-3a: devices due for a benchmark that cannot run it yet, with the reason; hidden when there are none -->
+      <div id="bm-parked" hidden>
+        <h2>Speed tests waiting</h2>
+        <div class="table-scroll" id="bm-parked-list"></div>
+      </div>
+      <h2>Cards in use</h2>
+      <div class="table-scroll" id="gpu-alloc"></div>
+    </section>
+  </main>
 </div>
-<script>
-(function() {
-  'use strict';
-  var POLL_MS = 5000;
-  var NOTE_CLASS = { warn: 'status-warn', ok: 'status-ok' };  // an unknown level is plain text
-
-  function setText(id, val) {
-    var el = document.getElementById(id);
-    if (el) el.textContent = val != null ? String(val) : '';
-  }
-
-  function clearChildren(el) {
-    while (el.firstChild) el.removeChild(el.firstChild);
-  }
-
-  function createEl(tag, text, cls) {
-    var el = document.createElement(tag);
-    if (text != null) el.textContent = String(text);
-    if (cls) el.className = cls;
-    return el;
-  }
-
-  function buildTable(headers, rows) {
-    var tbl = document.createElement('table');
-    var thead = document.createElement('thead');
-    var tr = document.createElement('tr');
-    headers.forEach(function(h) { tr.appendChild(createEl('th', h)); });
-    thead.appendChild(tr);
-    tbl.appendChild(thead);
-    var tbody = document.createElement('tbody');
-    rows.forEach(function(row) {
-      var rtr = document.createElement('tr');
-      row.forEach(function(cell) {
-        var td = document.createElement('td');
-        if (typeof cell === 'object' && cell.nodeType) {
-          td.appendChild(cell);
-        } else {
-          td.textContent = cell != null ? String(cell) : '';
-        }
-        rtr.appendChild(td);
-      });
-      tbody.appendChild(rtr);
-    });
-    tbl.appendChild(tbody);
-    return tbl;
-  }
-
-  function updateDashboard(data) {
-    var w = data.worker || {};
-    setText('w-hostname', w.hostname);
-    setText('w-ip', w.ip_address);
-    setText('w-os', w.os);
-    setText('w-id', w.worker_id);
-    setText('w-reg', w.registration_status);
-    setText('w-manager', w.manager_url);
-
-    var pausedEl = document.getElementById('w-paused');
-    clearChildren(pausedEl);
-    if (w.paused) {
-      pausedEl.appendChild(createEl('span', 'PAUSED', 'badge badge-paused'));
-    } else {
-      pausedEl.appendChild(createEl('span', 'ACTIVE', 'badge badge-active'));
-    }
-
-    updateManagement(w);
-
-    var hw = data.hardware || {};
-    setText('hw-cpu', hw.cpu_threads);
-
-    var gpuDiv = document.getElementById('hw-gpus');
-    clearChildren(gpuDiv);
-    var gpus = hw.gpus || [];
-    if (gpus.length === 0) {
-      gpuDiv.appendChild(createEl('p', hw.gpus_known ? 'No GPUs detected' : 'Not known yet', 'empty'));
-    } else {
-      var rows = gpus.map(function(g) {
-        return [g.name, g.type];
-      });
-      gpuDiv.appendChild(buildTable(['Name', 'Backend'], rows));
-    }
-
-    var parked = Array.isArray(data.benchmark_parked) ? data.benchmark_parked : [];
-    var parkedDiv = document.getElementById('bm-parked-list');
-    clearChildren(parkedDiv);
-    if (parked.length > 0) {
-      parkedDiv.appendChild(buildTable(['Device', 'Reason'], parked.map(function(p) {
-        return [p.device_key, p.reason];
-      })));
-    }
-    document.getElementById('bm-parked').style.display = parked.length > 0 ? '' : 'none';
-
-    [['unreal-setting-note', data.unreal_setting_note], ['unreal-share-note', data.unreal_share_note]].forEach(function(n) {
-      var note = typeof n[1] === 'string' ? n[1] : '';
-      setText(n[0], note);
-      document.getElementById(n[0]).style.display = note ? '' : 'none';
-    });
-
-    var notes = Array.isArray(data.unreal_notes) ? data.unreal_notes : [];
-    var notesEl = document.getElementById('unreal-notes');
-    clearChildren(notesEl);
-    notes.forEach(function(n) {
-      notesEl.appendChild(createEl('li', n.text, 'gc-msg' + (NOTE_CLASS[n.level] ? ' ' + NOTE_CLASS[n.level] : '')));
-    });
-    notesEl.style.display = notes.length > 0 ? '' : 'none';
-
-    var cfg = data.config || {};
-    var pollEl = document.getElementById('cfg-poll');
-    var hbEl = document.getElementById('cfg-hb');
-    if (pollEl && document.activeElement !== pollEl) pollEl.value = cfg.polling_interval;
-    if (hbEl && document.activeElement !== hbEl) hbEl.value = cfg.heartbeat_interval;
-
-    var toolsDiv = document.getElementById('tools-list');
-    clearChildren(toolsDiv);
-    var tools = data.tools || [];
-    if (tools.length === 0) {
-      toolsDiv.appendChild(createEl('p', 'No Blender versions installed', 'empty'));
-    } else {
-      tools.forEach(function(v) {
-        toolsDiv.appendChild(createEl('div', v, 'mono'));
-      });
-    }
-
-    var ajDiv = document.getElementById('active-jobs');
-    clearChildren(ajDiv);
-    var jobs = data.active_jobs || [];
-    if (jobs.length === 0) {
-      ajDiv.appendChild(createEl('p', 'No active jobs', 'empty'));
-    } else {
-      var jrows = jobs.map(function(j) {
-        var output = createEl('span', j.last_output_line || '', 'mono');
-        return [j.job_id, j.name, j.render_engine, j.device_used, j.gpu_cards || '-', j.start_time, output];
-      });
-      ajDiv.appendChild(buildTable(['ID', 'Name', 'Engine', 'Device', 'GPU', 'Started', 'Output'], jrows));
-    }
-
-    var allocDiv = document.getElementById('gpu-alloc');
-    clearChildren(allocDiv);
-    var alloc = data.gpu_allocation || {};
-    var allocKeys = Object.keys(alloc);
-    if (allocKeys.length === 0) {
-      allocDiv.appendChild(createEl('p', 'No GPU assignments', 'empty'));
-    } else {
-      var arows = allocKeys.map(function(k) { return [k, 'Job ' + alloc[k]]; });
-      allocDiv.appendChild(buildTable(['Graphics Card', 'Job ID'], arows));
-    }
-
-    var rjDiv = document.getElementById('recent-jobs');
-    clearChildren(rjDiv);
-    var recent = data.recent_jobs || [];
-    if (recent.length === 0) {
-      rjDiv.appendChild(createEl('p', 'No completed jobs', 'empty'));
-    } else {
-      var rrows = recent.map(function(j) {
-        var statusEl = createEl('span', j.status);
-        statusEl.className = j.status === 'DONE' ? 'status-ok' : j.status === 'ERROR' ? 'status-err' : '';
-        return [j.job_id, j.name, statusEl, j.render_time_seconds != null ? j.render_time_seconds + 's' : '-', j.completed_at || ''];
-      });
-      rjDiv.appendChild(buildTable(['ID', 'Name', 'Status', 'Time', 'Completed'], rrows));
-    }
-
-    document.getElementById('error-banner').style.display = 'none';
-    setText('status-line', 'Last updated: ' + new Date().toLocaleTimeString());
-    checkPasswordSetup(data);
-  }
-
-  function pollStatus() {
-    fetch('/api/status')
-      .then(function(r) { return r.json(); })
-      .then(updateDashboard)
-      .catch(function(err) {
-        focusNext = null;
-        var banner = document.getElementById('error-banner');
-        banner.textContent = 'Connection lost: ' + err.message;
-        banner.style.display = 'block';
-      });
-  }
-
-  function checkPasswordSetup(data) {
-    var w = data.worker || {};
-    var el = document.getElementById('pw-banner');
-    if (el) el.style.display = w.password_configured === false ? 'flex' : 'none';
-  }
-
-  function openPasswordModal() {
-    document.getElementById('pw-current').value = '';
-    document.getElementById('pw-new').value = '';
-    document.getElementById('pw-confirm').value = '';
-    document.getElementById('pw-error').textContent = '';
-    document.getElementById('pw-modal').classList.add('open');
-  }
-  window.openPasswordModal = openPasswordModal;
-
-  function closePasswordModal() {
-    document.getElementById('pw-modal').classList.remove('open');
-  }
-  window.closePasswordModal = closePasswordModal;
-
-  function setNewPassword() {
-    var current = document.getElementById('pw-current').value;
-    var pw = document.getElementById('pw-new').value;
-    var confirm = document.getElementById('pw-confirm').value;
-    var errEl = document.getElementById('pw-error');
-    if (!current) { errEl.textContent = 'Enter current password'; return; }
-    if (pw.length < 8) { errEl.textContent = 'At least 8 characters'; return; }
-    if (pw !== confirm) { errEl.textContent = 'Passwords do not match'; return; }
-    errEl.textContent = '';
-    fetch('/api/control/set_password', {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + current, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password: pw })
-    }).then(function(r) {
-      if (r.ok) {
-        sessionStorage.setItem('workerUIPassword', pw);
-        closePasswordModal();
-        document.getElementById('pw-banner').style.display = 'none';
-      } else if (r.status === 401) { errEl.textContent = 'Wrong current password'; }
-      else { r.json().then(function(d) { errEl.textContent = d.error || 'Failed to set password'; })
-        .catch(function() { errEl.textContent = 'Failed to set password'; }); }
-    }).catch(function(err) { errEl.textContent = err.message; });
-  }
-  window.setNewPassword = setNewPassword;
-
-  // --- Pause, rename and the manager state (every server text goes in with textContent) ---
-  var NAME_RESULT_TEXT = {
-    applied: 'The manager accepted the new name.',
-    taken: 'The manager refused the name: another worker already has it.',
-    invalid: 'The manager refused the name: it is not valid.',
-    stale: 'The name request was out of date and was ignored.'
-  };
-
-  var focusNext = null;  // the counterpart button to focus once the poll has swapped Pause and Resume
-
-  function updateManagement(w) {
-    document.getElementById('w-name').textContent = w.worker_name || w.hostname || '';
-    var ren = document.getElementById('w-renaming');
-    ren.textContent = w.renaming_to ? 'Renaming to ' + w.renaming_to : '';
-    ren.style.display = w.renaming_to ? '' : 'none';
-    var res = document.getElementById('w-name-result');
-    var text = w.name_result && !w.renaming_to ? (NAME_RESULT_TEXT[w.name_result.result] || '') : '';
-    res.textContent = text;
-    res.className = 'gc-msg ' + (w.name_result && w.name_result.result === 'applied' ? 'status-ok' : 'status-err');
-    res.style.display = text ? '' : 'none';
-    var pb = document.getElementById('btn-pause'), rb = document.getElementById('btn-resume');
-    pb.style.display = w.paused ? 'none' : '';
-    rb.style.display = w.paused ? '' : 'none';
-    if (focusNext && focusNext.offsetParent !== null) { focusNext.focus(); focusNext = null; }
-    var state = w.manager_state_text;
-    document.getElementById('w-mgr-row').style.display = state ? '' : 'none';
-    document.getElementById('w-mgr-state').textContent = state || '';
-    var pending = w.manager_state === 'pending' && !!w.verify_code;
-    document.getElementById('w-verify').style.display = pending ? '' : 'none';
-    document.getElementById('w-verify-code').textContent = pending ? w.verify_code : '';
-  }
-
-  // POST a password-gated control action; onOk(answer) on 2xx, else the error text goes to errEl.
-  function controlPost(path, body, errEl, failText, onOk, btn) {
-    focusNext = null;
-    var password = getPassword();
-    if (!password) return;
-    errEl.textContent = '';
-    if (btn) btn.disabled = true;
-    fetch('/api/control/' + path, {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + password, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    }).then(function(r) {
-      return r.json().catch(function() { return {}; }).then(function(d) {
-        if (btn) btn.disabled = false;
-        if (r.ok) { onOk(d); pollStatus(); return; }
-        if (r.status === 401) { sessionStorage.removeItem('workerUIPassword'); errEl.textContent = 'Wrong password. Try again.'; return; }
-        errEl.textContent = d.error || failText;
-      });
-    }).catch(function(err) { if (btn) btn.disabled = false; errEl.textContent = err.message; });
-  }
-
-  function pauseWorker() {
-    controlPost('pause', {}, document.getElementById('w-pause-error'), 'The pause could not be saved.',
-      function() { focusNext = document.getElementById('btn-resume'); }, document.getElementById('btn-pause'));
-  }
-  window.pauseWorker = pauseWorker;
-  function resumeWorker() {
-    controlPost('resume', {}, document.getElementById('w-pause-error'), 'The resume could not be saved.',
-      function() { focusNext = document.getElementById('btn-pause'); }, document.getElementById('btn-resume'));
-  }
-  window.resumeWorker = resumeWorker;
-
-  function openRename() {
-    document.getElementById('rename-form').style.display = '';
-    document.getElementById('rename-input').value = document.getElementById('w-name').textContent;
-    document.getElementById('rename-input').focus();
-  }
-  window.openRename = openRename;
-  function closeRename() {
-    document.getElementById('rename-form').style.display = 'none';
-    document.getElementById('rename-error').textContent = '';
-    document.getElementById('btn-rename').focus();
-  }
-  window.closeRename = closeRename;
-  function saveRename() {
-    controlPost('rename', { name: document.getElementById('rename-input').value },
-      document.getElementById('rename-error'), 'The name could not be saved.',
-      closeRename, document.getElementById('rename-save'));
-  }
-  window.saveRename = saveRename;
-
-  function getPassword() {
-    var pw = sessionStorage.getItem('workerUIPassword');
-    if (pw) return pw;
-    pw = prompt('Enter worker UI password:');
-    if (pw) sessionStorage.setItem('workerUIPassword', pw);
-    return pw;
-  }
-
-  function updateConfig(key, value, el) {
-    var password = getPassword();
-    if (!password) return;
-    var statusId = el.id + '-status';
-    var statusEl = document.getElementById(statusId);
-    fetch('/api/control/update', {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + password, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ key: key, value: value })
-    }).then(function(r) {
-      if (r.ok) {
-        if (statusEl) { statusEl.textContent = 'Saved'; statusEl.className = 'cfg-status ok'; }
-        setTimeout(function() { if (statusEl) statusEl.textContent = ''; }, 2000);
-      } else {
-        if (r.status === 401) { sessionStorage.removeItem('workerUIPassword'); }
-        r.json().then(function(d) {
-          if (statusEl) { statusEl.textContent = d.error || 'Error'; statusEl.className = 'cfg-status err'; }
-        });
-      }
-    }).catch(function(err) {
-      if (statusEl) { statusEl.textContent = err.message; statusEl.className = 'cfg-status err'; }
-    });
-  }
-  window.updateConfig = updateConfig;
-
-  function shutdownWorker() {
-    if (!confirm('Are you sure you want to shut down this worker?')) return;
-    var password = getPassword();
-    if (!password) return;
-    fetch('/api/control/shutdown', {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + password, 'Content-Type': 'application/json' },
-      body: '{}'
-    }).then(function(r) {
-      if (r.ok) {
-        document.getElementById('error-banner').textContent = 'Worker is shutting down...';
-        document.getElementById('error-banner').style.display = 'block';
-        document.getElementById('btn-shutdown').disabled = true;
-      } else {
-        sessionStorage.removeItem('workerUIPassword');
-        alert('Shutdown failed: ' + r.status + ' ' + r.statusText);
-      }
-    }).catch(function(err) { alert('Shutdown failed: ' + err.message); });
-  }
-  window.shutdownWorker = shutdownWorker;
-
-  // --- Graphics cards (every server text goes in with textContent) ---
-  var CARDS_POLL_MS = 2000, CARDS_SLOW_MS = 15000;
-  var STATE_TEXT = { lost: 'missing', changed: 'a different card is in this slot', held: 'held until its alert is dismissed',
-    blender_lost: 'Blender no longer offers it (Unreal may still use it)', unknown: 'cannot be checked right now' };
-  var STATE_CLASS = { lost: 'gc-bad', changed: 'gc-bad', held: 'gc-bad', blender_lost: 'gc-amber' };
-  var NOTICE_TEXT = { card_new: 'New card found: ', card_gone: 'Card no longer present: ' };
-  // dirty: the person changed the form since the saved choice was loaded; busy: a save or dismissal is in
-  // flight; full: a full load is in flight; seq: only the newest GET is applied; sig: what is drawn now.
-  var cards = { data: null, shown: [], ticked: {}, timer: null, dirty: false, busy: false, full: false, seq: 0, sig: {}, rows: [] };
-
-  function byId(id) { return document.getElementById(id); }
-  function show(id, on) { byId(id).style.display = on ? '' : 'none'; }
-  function setLine(id, text) { setText(id, text); show(id, !!text); }
-  function hasGpu(method) { return method === 'gpu' || method === 'cpu_gpu'; }
-  function cardLabel(c) { return c.pci ? c.name + ' (PCI ' + c.pci + ')' : c.name; }
-  // The render holding a card (FR-PC-MGR-4); null when the card is free or the pair is not valid.
-  var RENDERER_TEXT = { BLENDER: 'Blender', UNREAL: 'Unreal' };
-  function jobText(c) {
-    var ok = typeof c.job_id === 'number' && c.job_id > 0 && Math.floor(c.job_id) === c.job_id;
-    return ok && Object.prototype.hasOwnProperty.call(RENDERER_TEXT, c.renderer) ? 'Rendering job ' + c.job_id + ' (' + RENDERER_TEXT[c.renderer] + ')' : null;
-  }
-  function tickedCards() { return cards.data.cards.filter(function(c) { return cards.ticked[c.address]; }); }
-  // Screen marks (FR-CS-4): shown only; they never change a tick or an enabled state.
-  function screenMarks(c) {
-    if (c.screen === null) return ['screen: unknown'];
-    if (c.screen !== true) return [];
-    return c.primary_screen === true ? ['drives a screen', 'main screen'] : ['drives a screen'];
-  }
-  function setMsg(id, text, cls) { var el = byId(id); el.textContent = text || ''; el.className = 'gc-msg' + (cls ? ' ' + cls : ''); }
-  function setResult(text, cls) { setMsg('gc-result', text, cls); }
-  function setUnrealResult(text, cls) { setMsg('gc-unreal-result', text, cls); }
-  function localTime(iso) { var t = new Date(iso); return isNaN(t.getTime()) ? String(iso || '') : t.toLocaleString(); }
-  function changed() { cards.dirty = true; refreshCards(); }
-
-  // Brand rule: the PCI vendor id, else the Blender backend family; null when neither is known.
-  var VENDOR_BRAND = { 0x10de: 'NVIDIA', 0x1002: 'AMD', 0x8086: 'Intel' };
-  var BACKEND_BRAND = { CUDA: 'NVIDIA', OPTIX: 'NVIDIA', HIP: 'AMD', ONEAPI: 'Intel', METAL: 'Apple' };
-  function brandOf(c) {
-    if (typeof c.vendor_id === 'number') return VENDOR_BRAND[c.vendor_id] || 'PCI ' + ('000' + c.vendor_id.toString(16)).slice(-4);
-    return BACKEND_BRAND[c.backend] || null;
-  }
-  // Why an unticked card cannot be ticked now, or null. A ticked card is never blocked, so it can always be
-  // unticked; a card of unknown brand may be ticked only on its own (FR-PC-BR-4).
-  function brandBlock(c, ticked) {
-    if (cards.ticked[c.address] || ticked.length === 0) return null;
-    var own = brandOf(c);
-    var unknown = own === null || ticked.some(function(t) { return brandOf(t) === null; });
-    if (unknown) return 'Not supported together with other cards.';
-    for (var i = 0; i < ticked.length; i++) {
-      var b = brandOf(ticked[i]);
-      if (b !== own) return 'Not supported together with ' + b + ' cards.';
-    }
-    return null;
-  }
-
-  // One-family rule: two or more ticked cards with a Blender family, all the same family.
-  function oneFamily(list) {
-    var fams = list.map(function(c) { return c.family; }).filter(function(f) { return f; });
-    return fams.length >= 2 && fams.every(function(f) { return f === fams[0]; });
-  }
-
-  // keep: a refresh (Blender still checking, the slow poll, after a dismissal); the person's form stays as it is.
-  function loadCards(keep) {
-    clearTimeout(cards.timer);
-    if (keep && (cards.busy || cards.full)) { cards.timer = setTimeout(function() { loadCards(true); }, CARDS_POLL_MS); return; }
-    show('gc-retry', false);
-    var seq = ++cards.seq;
-    if (!keep) cards.full = true;
-    fetch('/api/cards/')
-      .then(function(r) { return r.json().catch(function() { return null; }).then(function(d) { return { ok: r.ok, data: d }; }); })
-      .then(function(r) {
-        if (seq !== cards.seq) return;
-        cards.full = false;
-        if (!r.ok || !r.data || !r.data.cards) throw new Error((r.data && r.data.error) || 'The graphics cards could not be loaded.');
-        applyCards(r.data, keep);
-        if (r.data.blender_check === 'running') cards.timer = setTimeout(function() { loadCards(true); }, CARDS_POLL_MS);
-      })
-      .catch(function(err) {
-        if (seq !== cards.seq) return;
-        cards.full = false;
-        if (keep) {
-          if (cards.data && cards.data.blender_check === 'running') cards.timer = setTimeout(function() { loadCards(true); }, CARDS_POLL_MS);
-          return;
-        }
-        show('gc-loading', false);
-        setResult(err.message, 'status-err');
-        show('gc-retry', true);
-      });
-  }
-  window.loadCards = loadCards;
-
-  function applyCards(d, keep) {
-    var old = cards.data;
-    if (keep && old && d.config_read_failed) return;  // keep the last good answer on the page
-    // A refresh replaces only the read-only parts; the form and the revision it is based on stay,
-    // unless the person changed nothing and the saved choice moved on (then the new one is shown).
-    if (keep && old && !old.config_read_failed && (cards.dirty || d.revision === old.revision)) {
-      d = Object.assign({}, d, { method: old.method, gpu_mode: old.gpu_mode, revision: old.revision, env_override: old.env_override });
-    } else {
-      cards.ticked = {}; cards.dirty = false;
-      d.cards.forEach(function(c) { if (c.ticked) cards.ticked[c.address] = true; });
-      byId('gc-method').value = d.method || '';
-      byId('gc-combine').checked = d.gpu_mode === 'combined';
-    }
-    cards.data = d;
-    cards.shown = d.cards.map(function(c) { return c.address; });
-    Object.keys(cards.ticked).forEach(function(a) { if (cards.shown.indexOf(a) < 0) delete cards.ticked[a]; });
-    renderCards();
-    applyUnreal(d);
-    applyMgr(d);
-    show('gc-loading', false); show('gc-form', true);
-  }
-
-  function renderCards() {
-    var d = cards.data, failed = d.config_read_failed, locked = d.env_override || failed, gpuOk = d.cards.length > 0;
-    var sel = byId('gc-method');
-    Array.prototype.forEach.call(sel.options, function(o) { o.disabled = o.value !== 'cpu' && !gpuOk; });
-    if (!gpuOk && !failed) sel.value = 'cpu';
-    sel.disabled = locked;
-    byId('gc-combine').disabled = locked;
-    show('gc-env', d.env_override);
-    setLine('gc-read-failed', failed ? d.error || 'The saved card choice could not be read.' : '');
-    show('gc-actions', !locked);
-    show('gc-probe-failed', d.os_probe_failed);
-    show('gc-none', !gpuOk);
-    show('gc-checking', d.blender_check === 'running');
-    setLine('gc-problem', d.problem);
-    show('gc-rebuild', !!d.rebuild_waiting);
-    renderRows(d, locked);
-    renderMissing(d.missing || []);
-    renderAlerts(d.alerts || []);
-    renderList('gc-warnings', (d.warnings || []).map(function(w) { return w.text; }), 'gc-msg status-warn');
-    renderList('gc-notice-list', (d.notices || []).map(function(n) { return (NOTICE_TEXT[n.kind] || '') + n.name; }), 'gc-msg');
-    show('gc-notices', (d.notices || []).length > 0);
-    refreshCards();
-  }
-
-  function renderList(id, texts, cls) {
-    var el = byId(id);
-    clearChildren(el);
-    texts.forEach(function(t) { el.appendChild(createEl('li', t, cls)); });
-  }
-
-  // Redrawn only when something in it changed, so the slow poll does not take the keyboard focus away.
-  function renderRows(d, locked) {
-    var sig = JSON.stringify([locked, Object.keys(cards.ticked).sort(), d.cards.map(function(c) {
-      return [c.address, c.name, c.pci, c.note, c.family, c.state, c.screen, c.primary_screen, c.vendor_id, c.backend, c.job_id, c.renderer];
-    })]);
-    if (sig === cards.sig.rows) return;
-    cards.sig.rows = sig;
-    var items = byId('gc-items'), focused = document.activeElement;
-    var focusAt = focused && items.contains(focused) ? focused.getAttribute('data-address') : null;
-    clearChildren(items);
-    cards.rows = [];
-    d.cards.forEach(function(c) {
-      var row = createEl('label', null, 'gc-opt' + (STATE_CLASS[c.state] ? ' ' + STATE_CLASS[c.state] : ''));
-      var box = document.createElement('input');
-      box.type = 'checkbox'; box.checked = !!cards.ticked[c.address]; box.disabled = locked;
-      box.setAttribute('data-address', c.address);
-      box.addEventListener('change', function() {
-        if (box.checked) cards.ticked[c.address] = true; else delete cards.ticked[c.address];
-        changed();
-      });
-      row.appendChild(box);
-      row.appendChild(createEl('span', cardLabel(c)));
-      if (STATE_TEXT[c.state]) row.appendChild(createEl('span', STATE_TEXT[c.state], 'gc-state'));
-      if (jobText(c)) row.appendChild(createEl('span', jobText(c), 'gc-job'));
-      screenMarks(c).forEach(function(t) { row.appendChild(createEl('span', t, 'gc-screen')); });
-      if (c.note) row.appendChild(createEl('span', c.note, 'gc-note'));
-      var clash = createEl('span', null, 'gc-note gc-brand');
-      clash.style.display = 'none';
-      row.appendChild(clash);
-      cards.rows.push({ card: c, box: box, clash: clash, locked: locked });
-      items.appendChild(row);
-      if (focusAt === c.address) box.focus();
-    });
-  }
-
-  // Ticked cards that are not on the machine now: shown, never sent (a save keeps only cards it can see).
-  function renderMissing(list) {
-    var box = byId('gc-missing');
-    clearChildren(box);
-    list.forEach(function(m) {
-      var row = createEl('div', null, 'gc-opt gc-fixed' + (STATE_CLASS[m.state] ? ' ' + STATE_CLASS[m.state] : ''));
-      row.appendChild(createEl('span', 'Ticked', 'gc-tag'));
-      row.appendChild(createEl('span', cardLabel(m)));
-      row.appendChild(createEl('span', STATE_TEXT[m.state] || STATE_TEXT.lost, 'gc-state'));
-      row.appendChild(createEl('span', 'Not on this machine now; saving removes it from the ticked cards.', 'gc-note'));
-      box.appendChild(row);
-    });
-  }
-
-  function renderAlerts(list) {
-    show('gc-alerts', list.length > 0);
-    var sig = JSON.stringify(list.map(function(a) { return a.id; }));
-    if (sig === cards.sig.alerts) return;
-    cards.sig.alerts = sig;
-    var ul = byId('gc-alert-list');
-    clearChildren(ul);
-    list.forEach(function(a) {
-      var li = createEl('li');
-      li.appendChild(createEl('strong', a.name));
-      li.appendChild(createEl('span', a.detail));
-      li.appendChild(createEl('span', 'raised ' + localTime(a.raised_at), 'gc-time'));
-      var btn = createEl('button', 'Dismiss', 'btn btn-secondary');
-      btn.type = 'button'; btn.disabled = cards.busy;
-      btn.setAttribute('aria-label', 'Dismiss the alert for ' + a.name);
-      btn.addEventListener('click', function() { dismissAlert(a.id); });
-      li.appendChild(btn);
-      ul.appendChild(li);
-    });
-  }
-
-  function refreshCards() {
-    var d = cards.data, gpu = hasGpu(byId('gc-method').value), ticked = tickedCards();
-    show('gc-list', d.cards.length > 0 || (d.missing || []).length > 0);
-    cards.rows.forEach(function(r) {
-      var why = brandBlock(r.card, ticked);
-      r.box.disabled = r.locked || why !== null;
-      r.clash.textContent = why || '';
-      r.clash.style.display = why === null ? 'none' : '';
-    });
-    var family = gpu && oneFamily(ticked);
-    if (!family) byId('gc-combine').checked = false;
-    show('gc-combine-row', family);
-    byId('gc-save').disabled = cards.busy || d.env_override || d.config_read_failed || (gpu && ticked.length === 0);
-  }
-
-  function setBusy(on) {
-    cards.busy = on;
-    Array.prototype.forEach.call(byId('gc-alert-list').querySelectorAll('button'), function(b) { b.disabled = on; });
-    refreshCards();
-    refreshUnreal();
-    refreshMgr();
-  }
-
-  // POST to /api/control/<path>; done(ok, answer) after the result line (out, default gc-result) is set.
-  // A 401 forgets the stored password.
-  function postCards(path, body, failText, done, out) {
-    out = out || setResult;
-    var password = getPassword();
-    if (!password) return;
-    out('');
-    setBusy(true);
-    fetch('/api/control/' + path, {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + password, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    }).then(function(r) {
-      return r.json().catch(function() { return {}; }).then(function(data) {
-        setBusy(false);
-        if (r.ok) { out(data.message || 'Done.', 'status-ok'); done(true, data); return; }
-        if (r.status === 401) { sessionStorage.removeItem('workerUIPassword'); out('Wrong password. Try again.', 'status-err'); return; }
-        out(data.error || failText, 'status-err');
-        done(false, data);
-      });
-    }).catch(function(err) { setBusy(false); out(err.message, 'status-err'); });
-  }
-
-  function dismissAlert(id) {
-    if (cards.busy) return;
-    postCards('cards/dismiss', { alert_id: id }, 'The alert could not be dismissed.', function() { loadCards(true); });
-  }
-
-  function saveCards() {
-    var d = cards.data;
-    if (!d || d.env_override || d.config_read_failed || cards.busy) return;
-    var method = byId('gc-method').value;
-    var ticked = tickedCards().map(function(c) { return c.address; });
-    var body = {
-      method: method, gpu_mode: hasGpu(method) && ticked.length >= 2 && byId('gc-combine').checked ? 'combined' : 'split',
-      cards: ticked, shown: cards.shown, revision: d.revision
-    };
-    postCards('cards', body, 'The graphics card choice could not be saved.', function(ok) { if (ok) loadCards(false); });
-  }
-  window.saveCards = saveCards;
-
-  // --- The Unreal switch (O14): saved on its own; a refresh never overwrites a change not yet saved. ---
-  var unrealSaved = null;  // the value the next worker start will use, from the last answer
-
-  function applyUnreal(d) {
-    if (typeof d.unreal_enabled !== 'boolean') return;
-    var box = byId('gc-unreal-on'), env = d.unreal_enabled_env === true;
-    if (env || unrealSaved === null || box.checked === unrealSaved) box.checked = d.unreal_enabled;
-    unrealSaved = d.unreal_enabled;
-    box.disabled = env;
-    show('gc-unreal-env', env);
-    show('gc-unreal-actions', !env);
-    show('gc-unreal-restart', d.unreal_restart_needed === true);
-    show('gc-unreal', true);
-    refreshUnreal();
-  }
-
-  function refreshUnreal() {
-    byId('gc-unreal-save').disabled = cards.busy || unrealSaved === null || byId('gc-unreal-on').checked === unrealSaved;
-  }
-
-  function saveUnreal() {
-    if (cards.busy || unrealSaved === null || byId('gc-unreal-on').disabled) return;
-    postCards('cards/unreal', { enabled: byId('gc-unreal-on').checked }, 'The Unreal switch could not be saved.',
-      function(ok, data) { if (ok) applyUnreal(data); else loadCards(true); }, setUnrealResult);
-  }
-  window.saveUnreal = saveUnreal;
-
-  // --- The manager-changes switch: saved on its own; a refresh never overwrites a change not yet saved. ---
-  var mgrSaved = null;  // the saved value from the last answer; null while config.json cannot be read
-  function setMgrResult(text, cls) { setMsg('gc-mgr-result', text, cls); }
-
-  // "Last change from the manager: applied | refused: <reason>[, requested by user id=<pk>][ at <local time>]"
-  function lastRequestText(q) {
-    if (!q) return '';
-    var reason = String(q.reason || '').replace(/\.$/, '');  // a sentence's full stop would read ".," below
-    var text = 'Last change from the manager: ' + (q.result === 'refused' ? 'refused' + (reason ? ': ' + reason : '') : q.result);
-    if (q.requested_by) text += ', requested by ' + q.requested_by;
-    if (q.requested_at) text += ' at ' + localTime(q.requested_at);
-    return text;
-  }
-
-  function applyMgr(d) {
-    if (!('allow_manager_changes' in d)) return;
-    var box = byId('gc-mgr-on'), env = d.allow_manager_changes_env === true, v = d.allow_manager_changes;
-    if (typeof v === 'boolean') {
-      if (env || mgrSaved === null || box.checked === mgrSaved) box.checked = v;
-      mgrSaved = v;
-    } else {
-      mgrSaved = null;
-    }
-    box.disabled = env || mgrSaved === null;
-    show('gc-mgr-env', env);
-    show('gc-mgr-actions', !env && mgrSaved !== null);
-    var last = lastRequestText(d.last_request);
-    if (byId('gc-mgr-last').textContent !== last) setLine('gc-mgr-last', last);
-    show('gc-mgr', true);
-    refreshMgr();
-  }
-
-  function refreshMgr() {
-    byId('gc-mgr-save').disabled = cards.busy || mgrSaved === null || byId('gc-mgr-on').checked === mgrSaved;
-  }
-
-  function saveMgr() {
-    if (cards.busy || mgrSaved === null || byId('gc-mgr-on').disabled) return;
-    postCards('cards/manager-changes', { allow: byId('gc-mgr-on').checked }, 'The switch could not be saved.',
-      function(ok, data) { if (ok) applyMgr(data); else loadCards(true); }, setMgrResult);
-  }
-  window.saveMgr = saveMgr;
-
-  byId('gc-method').addEventListener('change', changed);
-  byId('gc-combine').addEventListener('change', function() { cards.dirty = true; });
-  byId('gc-unreal-on').addEventListener('change', refreshUnreal);
-  byId('gc-mgr-on').addEventListener('change', refreshMgr);
-  loadCards(false);
-  setInterval(function() { if (cards.data) loadCards(true); }, CARDS_SLOW_MS);
-
-  pollStatus();
-  setInterval(pollStatus, POLL_MS);
-})();
-</script>
+<dialog id="pw-modal" aria-labelledby="pw-title">
+  <form id="pw-form">
+    <h2 id="pw-title">Change password</h2>
+    <label for="pw-current">Current password</label>
+    <input type="password" id="pw-current" autocomplete="current-password">
+    <label for="pw-new">New password</label>
+    <input type="password" id="pw-new" autocomplete="new-password">
+    <label for="pw-confirm">Confirm new password</label>
+    <input type="password" id="pw-confirm" autocomplete="new-password">
+    <p class="msg status-err" id="pw-error" role="alert"></p>
+    <div class="buttons">
+      <button type="button" class="btn" id="pw-cancel">Cancel</button>
+      <button type="submit" class="btn btn-main">Save</button>
+    </div>
+  </form>
+</dialog>
+<script src="core.js"></script>
+<script src="cards-text.js"></script>
+<script src="cards-switches.js"></script>
+<script src="cards.js"></script>
+<script src="now.js"></script>
+<script src="status.js"></script>
+<script src="when.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

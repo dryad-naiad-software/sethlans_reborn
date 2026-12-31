@@ -26,6 +26,7 @@ def test_no_gpus_is_said_only_after_a_detection(page, worker_ui, monkeypatch, mo
     errors = ui.watch_page(page)
     for cached, text in ((None, 'Not known yet'), ([], 'No GPUs detected')):
         monkeypatch.setattr(hardware_detection, '_gpu_details_cache', cached)
-        page.goto(f'{worker_ui[0]}/')
+        page.goto(f'{worker_ui[0]}/#details')
+        page.reload()  # the second round: the address alone is no new load
         expect(page.locator('#hw-gpus')).to_have_text(text)
     assert errors == []

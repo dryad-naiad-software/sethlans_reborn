@@ -23,6 +23,13 @@ export const SOURCE_TEXTS: Readonly<Partial<Record<string, string>>> = {
   bundled: 'Downloaded by Sethlans',
 };
 
+/** What the page says for each `status`. */
+export const STATUS_TEXTS: Readonly<Partial<Record<string, string>>> = {
+  ready: 'Ready',
+  installing: 'Being fetched',
+  failed: 'Failed',
+};
+
 /**
  * Generic "part" abstraction — today only FFmpeg is tracked, but the page is
  * designed to render N parts as a list of `<mat-card>`s.

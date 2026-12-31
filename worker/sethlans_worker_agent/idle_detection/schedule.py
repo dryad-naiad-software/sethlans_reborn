@@ -10,7 +10,7 @@ midnight windows, and IANA timezone specifications.
 """
 import logging
 from datetime import datetime, time as dt_time
-from typing import Dict, Any
+from typing import Any, Dict, List, Optional, Set, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -23,6 +23,15 @@ _DAY_MAP = {
 
 _ALL_DAYS = list(_DAY_MAP.keys())
 
+# What the log already names: the hours are looked at every few seconds, and at every look at the worker page.
+_unusable_zones: Set[str] = set()
+_unreadable_times: Set[str] = set()
+
+DEFAULT_TIMES = {"start": "00:00", "end": "23:59"}
+
+# What a time or time zone of any JSON type can raise.
+_TIME_ERRORS = (ValueError, TypeError, AttributeError)
+
 
 def _parse_time(time_str: str) -> dt_time:
     """Parse an HH:MM string to a datetime.time object."""
@@ -32,24 +41,30 @@ def _parse_time(time_str: str) -> dt_time:
     return dt_time(int(parts[0]), int(parts[1]))
 
 
-def _get_timezone(tz_name: str) -> ZoneInfo:
-    """Resolve a timezone string. 'local' returns the system timezone."""
-    if not tz_name or tz_name.lower() == "local":
-        # Use the system local timezone by constructing from
-        # the local UTC offset. This respects DST at call time.
-        return datetime.now().astimezone().tzinfo
+def _named_zone(window_config: Dict[str, Any]) -> Tuple[str, Optional[ZoneInfo]]:
+    """The time zone the config names, "" for the computer's own, and the zone when it can be used here."""
+    name = str(window_config.get("timezone") or "")
+    if name.lower() in ("", "local"):
+        return "", None
     try:
-        return ZoneInfo(tz_name)
-    except (ZoneInfoNotFoundError, KeyError):
-        logger.warning(
-            "Unknown timezone %r, falling back to system local.", tz_name
-        )
-        return datetime.now().astimezone().tzinfo
+        return name, ZoneInfo(name)
+    except (ZoneInfoNotFoundError, KeyError, ValueError, OSError):  # the last two: a name that is a path or folder
+        if name not in _unusable_zones:
+            _unusable_zones.add(name)
+            logger.warning("The time zone %r of the working hours cannot be used on this computer; "
+                           "the hours count in the computer's own time.", name)
+        return name, None
+
+
+def _now(window_config: Dict[str, Any]) -> datetime:
+    """The current time in the zone of the hours; without a usable one the computer's own, DST respected."""
+    _name, zone = _named_zone(window_config)
+    return datetime.now(tz=zone or datetime.now().astimezone().tzinfo)
 
 
 def _parse_allowed_days(days_cfg):
     """Parse day-of-week config into a set of weekday ints."""
-    if not days_cfg:
+    if not days_cfg or not isinstance(days_cfg, (list, tuple, set)):
         return set(_DAY_MAP.values())
     allowed = set()
     for d in days_cfg:
@@ -60,7 +75,9 @@ def _parse_allowed_days(days_cfg):
 
 
 def _check_time_in_window(current_time, start, end, weekday, allowed_days):
-    """Check if current_time is inside the start-end window."""
+    """Check if current_time is inside the start-end window; equal times mean the whole of each allowed day."""
+    if start == end:
+        return weekday in allowed_days
     if start <= end:
         # Same-day window: e.g. 09:00 - 17:00
         return weekday in allowed_days and start <= current_time <= end
@@ -82,6 +99,29 @@ def overrides_idle_detection(window_config: Dict[str, Any]) -> bool:
     )
 
 
+def _closed_now(window_config: Dict[str, Any]):
+    """``(now, start, allowed days)`` when a window is in force and the current time is outside it, else None.
+
+    ``start`` is midnight where the hours are the whole day.
+    """
+    if not isinstance(window_config, dict) or not window_config.get("enabled", False):
+        return None
+    try:
+        start = _parse_time(window_config.get("start", DEFAULT_TIMES["start"]))
+        end = _parse_time(window_config.get("end", DEFAULT_TIMES["end"]))
+    except _TIME_ERRORS as exc:
+        times = repr((window_config.get("start"), window_config.get("end")))
+        if times not in _unreadable_times:
+            _unreadable_times.add(times)
+            logger.warning("Invalid claim_window time config %s: %s", times, exc)
+        return None
+    now = _now(window_config)
+    allowed_days = _parse_allowed_days(window_config.get("days"))
+    if _check_time_in_window(now.time(), start, end, now.weekday(), allowed_days):
+        return None
+    return now, dt_time(0, 0) if start == end else start, allowed_days
+
+
 def is_inside_claim_window(window_config: Dict[str, Any]) -> bool:
     """Check if the current time falls inside the configured claim window.
 
@@ -90,22 +130,43 @@ def is_inside_claim_window(window_config: Dict[str, Any]) -> bool:
 
     Returns True if no window is configured (enabled=false).
     """
-    if not isinstance(window_config, dict):
-        return True
-    if not window_config.get("enabled", False):
-        return True
+    return _closed_now(window_config) is None
 
-    try:
-        start = _parse_time(window_config.get("start", "00:00"))
-        end = _parse_time(window_config.get("end", "23:59"))
-    except (ValueError, TypeError) as exc:
-        logger.warning("Invalid claim_window time config: %s", exc)
-        return True
 
-    tz = _get_timezone(window_config.get("timezone", "local"))
-    now = datetime.now(tz=tz)
+def next_opening(window_config: Dict[str, Any]) -> Optional[Tuple[int, int, str]]:
+    """Outside the hours: when they begin next, as ``(days from today, weekday, "HH:MM")``; else None."""
+    closed = _closed_now(window_config)
+    if closed is None:
+        return None
+    now, start, allowed_days = closed
+    ahead = next(days for days in range(8)
+                 if (now.weekday() + days) % 7 in allowed_days and (days or start > now.time()))
+    return ahead, (now.weekday() + ahead) % 7, start.strftime("%H:%M")
+
+
+def day_names(window_config: Dict[str, Any]) -> List[str]:
+    """The days that count, Monday first, as ``mon`` to ``sun``."""
     allowed_days = _parse_allowed_days(window_config.get("days"))
+    return [name for name in _ALL_DAYS if _DAY_MAP[name] in allowed_days]
 
-    return _check_time_in_window(
-        now.time(), start, end, now.weekday(), allowed_days,
-    )
+
+def time_text(window_config: Dict[str, Any], key: str) -> Optional[str]:
+    """``start`` or ``end`` as "HH:MM"; None when it cannot be read, or is not set while the hours are off."""
+    if key not in window_config and not window_config.get("enabled", False):
+        return None
+    try:
+        return _parse_time(window_config.get(key, DEFAULT_TIMES[key])).strftime("%H:%M")
+    except _TIME_ERRORS:
+        return None
+
+
+def timezone_name(window_config: Dict[str, Any]) -> Optional[str]:
+    """The named time zone the hours are in; None for the computer's own time."""
+    name, zone = _named_zone(window_config)
+    return name if zone is not None else None
+
+
+def unusable_timezone(window_config: Dict[str, Any]) -> Optional[str]:
+    """The configured time zone that cannot be used on this computer, else None."""
+    name, zone = _named_zone(window_config)
+    return name if name and zone is None else None

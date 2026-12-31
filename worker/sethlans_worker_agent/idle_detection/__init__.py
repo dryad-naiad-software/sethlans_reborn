@@ -19,9 +19,9 @@ Initializes the appropriate platform backend at first call.
 import logging
 import threading
 import time
-from typing import Optional
+from typing import Optional, Tuple
 
-from sethlans_worker_agent import own_load
+from sethlans_worker_agent import own_load, render_rules
 from sethlans_worker_agent.idle_detection.headless import is_headless
 from sethlans_worker_agent.idle_detection.input_monitor import (
     get_seconds_since_last_input,
@@ -56,6 +56,11 @@ _cooldown_until: float = 0.0
 _headless_result: Optional[bool] = None
 _headless_lock = threading.Lock()
 
+# When ``input_time_known`` last looked, and what it found.
+_INPUT_KNOWN_SECONDS = 30
+_input_known: Optional[Tuple[float, bool]] = None
+_input_known_lock = threading.Lock()
+
 # Track idle gate state for transition logging (FR-11c).
 _last_idle_result: Optional[bool] = None
 
@@ -87,7 +92,7 @@ def machine_is_headless() -> bool:
         return _headless_result
 
 
-def is_idle() -> bool:
+def is_idle(rules: Optional[render_rules.RenderRules] = None) -> bool:
     """Return True if the machine is idle and no contention is detected.
 
     Checks (all must pass):
@@ -98,18 +103,20 @@ def is_idle() -> bool:
     5. No CPU contention (likewise)
 
     Returns True immediately on headless hosts or when idle detection
-    is explicitly disabled.
+    is explicitly disabled. ``rules`` is the set the caller already used
+    for the hours; without it the one in effect now.
     """
     global _last_idle_result
 
-    from sethlans_worker_agent import config
+    if rules is None:
+        rules = render_rules.current()
 
     # Headless hosts: always idle (FR-3b)
     if machine_is_headless():
         return True
 
     # Config disabled: always idle (FR-3d)
-    if not config.IDLE_DETECTION_ENABLED:
+    if not rules.idle_enabled:
         return True
 
     # Post-yield cooldown: NOT idle
@@ -124,7 +131,7 @@ def is_idle() -> bool:
         logger.debug("Input idle detection unavailable, treating as idle.")
         return True
 
-    threshold = config.IDLE_THRESHOLD_SECONDS
+    threshold = rules.idle_seconds
     if idle_seconds < threshold:
         _log_transition(False, f"input {idle_seconds:.0f}s < threshold {threshold}s")
         return False
@@ -135,17 +142,30 @@ def is_idle() -> bool:
         return True
 
     # GPU contention check
-    if check_gpu_contention(config.IDLE_GPU_UTILIZATION_THRESHOLD):
+    if check_gpu_contention(rules.gpu_limit):
         _log_transition(False, "GPU contention detected")
         return False
 
     # CPU contention check
-    if check_cpu_contention(config.IDLE_CPU_UTILIZATION_THRESHOLD):
+    if check_cpu_contention(rules.cpu_limit):
         _log_transition(False, "CPU contention detected")
         return False
 
     _log_transition(True, "machine idle")
     return True
+
+
+def input_time_known() -> bool:
+    """Whether the system tells when the keyboard or mouse was last used; looked up at most twice a minute.
+
+    For the worker page, which anybody on the network may ask: on some systems each look starts a program.
+    """
+    global _input_known
+    now = time.monotonic()
+    with _input_known_lock:
+        if _input_known is None or now - _input_known[0] >= _INPUT_KNOWN_SECONDS:
+            _input_known = (now, get_seconds_since_last_input() is not None)
+        return _input_known[1]
 
 
 def _log_transition(current: bool, reason: str) -> None:
@@ -164,11 +184,11 @@ def get_worker_runtime_state() -> str:
     Returns one of: 'idle_available', 'idle_waiting', 'headless',
     'disabled', 'contention', 'active'.
     """
-    from sethlans_worker_agent import config
+    rules = render_rules.current()
 
     if machine_is_headless():
         return "headless"
-    if not config.IDLE_DETECTION_ENABLED:
+    if not rules.idle_enabled:
         return "disabled"
     if _is_in_cooldown():
         return "idle_waiting"
@@ -177,14 +197,14 @@ def get_worker_runtime_state() -> str:
     if idle_seconds is None:
         return "disabled"
 
-    if idle_seconds < config.IDLE_THRESHOLD_SECONDS:
+    if idle_seconds < rules.idle_seconds:
         return "active"
 
     if own_load.is_present():
         return "idle_available"
-    if check_gpu_contention(config.IDLE_GPU_UTILIZATION_THRESHOLD):
+    if check_gpu_contention(rules.gpu_limit):
         return "contention"
-    if check_cpu_contention(config.IDLE_CPU_UTILIZATION_THRESHOLD):
+    if check_cpu_contention(rules.cpu_limit):
         return "contention"
 
     return "idle_available"

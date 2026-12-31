@@ -198,4 +198,16 @@ describe('AccountPageComponent (UR-WEB-4)', () => {
     http.expectOne('/api/auth/logout/').flush(null);
     expect(navSpy).toHaveBeenCalledWith(['/login']);
   });
+
+  it('#871: "Start new projects in" shows the stored way and saves another one', () => {
+    const el = render(user({ new_project_mode: 'advanced' }));
+    http.match(r => r.url.startsWith(TOKENS_URL)).forEach(r => r.flush([]));
+    const radios = el.querySelectorAll<HTMLInputElement>('.start-mode input');
+    expect(radios[1].checked).toBeTrue();
+    radios[0].click();
+    const put = http.expectOne('/api/auth/new-project-mode/');
+    expect(put.request.body).toEqual({ new_project_mode: 'guided' });
+    put.flush({ new_project_mode: 'guided' });
+    expect(auth.user!.new_project_mode).toBe('guided');
+  });
 });

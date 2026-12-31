@@ -47,13 +47,14 @@ import sys
 from pathlib import Path
 from typing import BinaryIO, Mapping, Optional, Sequence
 
-from launcher import child_stop, children_record
+from launcher import child_stop, children_record, web_shutdown
 from launcher.child_env import TRAY_SECRET_ENV, child_env
 from launcher.component_paths import find_component_exe, popen_kwargs_for_component
 from launcher.setup_state import clean_reason
 from shared import owner_only_acl, proxy_trust, start_failure
 from shared.frozen_paths import is_frozen
 from shared.launcher_names import LAUNCHER_PID_ENV, WORKER_STOP_FILE_ENV, WORKER_STOP_FILE_NAME
+from shared.manager_shutdown import REQUEST_FILE_ENV
 from shared.settings_file_io import SettingsPermissionError, ensure_owner_only_dir
 
 MANAGER_START_LOG = "manager-start.log"
@@ -164,12 +165,18 @@ def start_unattended_setup(answers: Path, setup_env: Mapping[str, str], stderr_p
 
 
 def start_manager(stderr_path: Path) -> subprocess.Popen:
-    """``run_manager``, its stderr in ``stderr_path``."""
-    extra = {CONSOLE_LOG_LEVEL_ENV: MANAGER_CONSOLE_LOG_LEVEL, **_watched_env()}
+    """``run_manager``, its stderr in ``stderr_path``.
+
+    It is told the file that says it was shut down in the web app (#887, ``launcher.web_shutdown``).
+    """
+    request_file = web_shutdown.new_request_file(Path(stderr_path).parent)
+    extra = {CONSOLE_LOG_LEVEL_ENV: MANAGER_CONSOLE_LOG_LEVEL, REQUEST_FILE_ENV: str(request_file), **_watched_env()}
     secret = proxy_trust.configured_secret()
     if secret:  # only the manager and Caddy get it (issue #420)
         extra[proxy_trust.SECRET_ENV] = secret
-    return start_component("manager", extra_env=extra, stderr_path=stderr_path)
+    proc = start_component("manager", extra_env=extra, stderr_path=stderr_path)
+    web_shutdown.mark_manager(proc, request_file)
+    return proc
 
 
 def start_worker(stderr_path: Path) -> subprocess.Popen:

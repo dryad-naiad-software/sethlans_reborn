@@ -1,0 +1,45 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<app-step-list [steps]="steps" [titles]="titles" [icons]="icons" [current]="current" [reached]="reached"
+               (chosen)="placeChange.emit($event)" />
+<form novalidate (submit)="$event.preventDefault(); next()">
+  <section class="form-card">
+    <h2 #heading tabindex="-1">{{ headings[current] }}</h2>
+    @switch (current) {
+      @case ('computer') {
+        <app-setup-mode-section [form]="form" [errors]="errors" />
+        <p class="setup-note files">
+          Files go to <span class="setup-mono">{{ form.data_folder.path }}</span>
+          <button type="button" class="change" aria-label="Change: where files go, in advanced mode"
+                  (click)="placeChange.emit('advanced')">Change</button>
+        </p>
+        @if (form.data_folder.low_space && form.data_folder.path === proposed.dataPath) {
+          <p class="setup-warning">There is little space left on that drive; renders and programs need 20 GB or more.</p>
+        }
+      }
+      @case ('manager') { <app-setup-manager-section [form]="form" [errors]="errors" /> }
+      @case ('cards') {
+        <app-setup-cards [form]="form" [errors]="errors" />
+        <app-setup-unreal-section [form]="form" [errors]="errors" />
+        <p class="setup-note">You can change this later.</p>
+      }
+      @case ('account') {
+        <p class="setup-note">You sign in to Sethlans with it. It can change everything.</p>
+        <app-setup-admin-section [form]="form" [errors]="errors" [codes]="codes" [confirm]="confirm" />
+        @if (form.mode === 'manager_worker') {
+          <app-setup-page-password [form]="form" [errors]="errors" [confirm]="confirm" />
+        }
+      }
+      @case ('password') { <app-setup-page-password [form]="form" [errors]="errors" [confirm]="confirm" /> }
+      @case ('check') {
+        <app-setup-summary [form]="form" [confirm]="confirm" [proposed]="proposed" (placeChange)="placeChange.emit($event)" />
+      }
+    }
+  </section>
+  <ng-content />
+  <div class="form-foot">
+    @if (current !== 'computer') { <button mat-stroked-button type="button" class="back-step first" (click)="back()">Back</button> }
+    <p class="needs bad-text" role="status">{{ needs }}</p>
+    <button mat-flat-button type="submit" class="next-step" [disabled]="submitting">{{ current === 'check' ? 'Finish setup' : nextText }}</button>
+  </div>
+</form>

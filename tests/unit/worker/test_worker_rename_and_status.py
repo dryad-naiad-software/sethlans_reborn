@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from sethlans_worker_agent import config_store, hardware_detection, manager_state
+from sethlans_worker_agent import config_store, hardware_detection, manager_state, system_monitor
 from sethlans_worker_agent.identity import heartbeat as identity_heartbeat
 from sethlans_worker_agent.identity import verify_code
 from sethlans_worker_agent.web_ui import status, worker_view
@@ -121,3 +121,13 @@ def test_status_carries_what_else_the_page_says_about_unreal(monkeypatch, mocker
     notes = [{'level': 'warn', 'text': 'Unreal is off.'}]
     mocker.patch('sethlans_worker_agent.unreal_executor.page_notes.notes', return_value=notes)
     assert status.get_status_snapshot()['unreal_notes'] == notes
+
+
+@pytest.mark.parametrize('answered', [None, False])
+def test_status_says_whether_the_manager_answers(mocker, answered):
+    """#884: the page says when the manager cannot be reached; before the first heartbeat it is not known."""
+    mocker.patch.object(system_monitor, '_last_heartbeat_answered', answered)
+    mocker.patch.object(hardware_detection.tool_manager_instance, 'usable_blenders', return_value=[])
+    mocker.patch.object(hardware_detection, '_gpu_details_cache', [])
+
+    assert status.get_status_snapshot()['worker']['manager_answers'] is answered

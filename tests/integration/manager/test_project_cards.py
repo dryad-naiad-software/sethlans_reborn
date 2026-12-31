@@ -27,7 +27,8 @@ def put(row, status, submitted=1000, ended=None, **fields):
 
 
 def single(asset, status, submitted=1000, ended=None, name='SingleImage', **fields):
-    row, = Job.objects.bulk_create([Job(asset=asset, name=name, output_file_pattern='//f_####.png')])
+    Job.objects.bulk_create([Job(asset=asset, name=name, output_file_pattern='//f_####.png')])  # no signals
+    row = Job.objects.latest('pk')  # MySQL gives a bulk-created row no pk
     return put(row, status, submitted, ended, **fields)
 
 

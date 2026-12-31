@@ -231,7 +231,7 @@ class TestDisabledSafetyNet:
             job.refresh_from_db()
             assert job.status == JobStatus.QUEUED
             assert job.auto_requeue_count == 0
-            assert job.error_message == "Taken back: the worker was disabled."
+            assert job.error_message == "Taken back: the machine was turned off for Sethlans."
 
     def test_a_stale_disabled_workers_leftover_is_taken_back_uncounted_before_the_offline_sweep(
         self, make_worker_client, asset,

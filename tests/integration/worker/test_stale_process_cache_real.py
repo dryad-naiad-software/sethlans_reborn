@@ -11,6 +11,7 @@ import psutil
 import pytest
 
 from sethlans_worker_agent.idle_detection import headless, started_programs, yield_monitor
+from sethlans_worker_agent.render_rules import RenderRules
 from sethlans_worker_agent.unreal_executor import process_runner, process_tree
 
 # Not the venv redirector, which would put a second process between a test and its interpreter.
@@ -98,7 +99,7 @@ def test_a_child_of_a_stranger_on_a_reused_parent_pid_is_left_alone(tree, monkey
 def test_the_yield_monitor_ignores_a_creative_app_name_cached_for_a_reused_pid(tree, monkeypatch):
     """#606: the cached name kept the monitor reporting an application that had closed."""
     _parent, child = tree
-    monkeypatch.setattr('sethlans_worker_agent.config.IDLE_CREATIVE_APP_NAMES', ['sethlans606app'])
+    monkeypatch.setattr('sethlans_worker_agent.render_rules.current', lambda: RenderRules(art_programs=('sethlans606app',)))
     monitor = yield_monitor.YieldMonitor(blender_pid=0, job_id=606, render_engine='CYCLES',
                                          manual_stop_event=threading.Event(), shutdown_event=threading.Event())
     monitor._started._running_before = set()  # the child was started during the render,

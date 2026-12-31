@@ -42,7 +42,7 @@ import {
       </button>
 
       @if (code) {
-        <div class="pairing">
+        <div class="pairing panel padded">
           <div class="code">{{ code.code }}</div>
           <p class="countdown">Expires in {{ countdown }}</p>
           <p>Manager address: <code class="origin">{{ origin }}</code></p>
@@ -69,9 +69,9 @@ import {
   `,
   styles: [`
     .get-code { margin: 8px 0 16px; }
-    .pairing { margin-bottom: 16px; }
-    .code { font-family: monospace; font-size: 40px; font-weight: 600; letter-spacing: 4px; margin: 8px 0; }
-    .fingerprint { font-family: monospace; font-size: 15px; line-height: 1.5; margin-bottom: 8px; }
+    .pairing { max-width: 820px; box-sizing: border-box; margin-bottom: 16px; }
+    .code { font-family: Consolas, 'Courier New', monospace; font-size: 40px; font-weight: 600; letter-spacing: 4px; margin: 8px 0; }
+    .fingerprint { font-family: Consolas, 'Courier New', monospace; font-size: 15px; line-height: 1.5; margin-bottom: 8px; }
     .expired { color: var(--bad); }
     .connected { color: var(--go); font-weight: 600; }
   `],
