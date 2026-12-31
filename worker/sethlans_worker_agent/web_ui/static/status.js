@@ -40,14 +40,23 @@
       return 'The manager cannot be reached or does not accept this worker; the worker log says why.' + paused;
     }
     if (w.registration_status !== 'registered') return 'Connecting to the farm.' + paused;
-    return 'Connected to the farm.' + (paused || ' Rendering nothing right now.');
+    var outside = S.whenOutside();
+    return 'Connected to the farm.' + (paused || (outside ? ' ' + outside : ' Rendering nothing right now.'));
   }
 
   function sayState(text) {
     if (byId('w-state').textContent !== text) setText('w-state', text);  // said again only when it changes
   }
 
+  var shown = null;  // the worker and whether it renders, as last drawn: "When to render" changes the sentence too
+  S.whenChanged = function() {
+    if (!shown || byId('w-state').textContent !== lastState) return;  // not while the worker is lost
+    lastState = stateText(shown.w, shown.rendering);
+    sayState(lastState);
+  };
+
   function updateHead(w, rendering) {
+    shown = { w: w, rendering: rendering };
     var name = w.worker_name || w.hostname || '';
     setText('w-name', name);
     document.title = 'Sethlans: ' + (name || 'this machine');
@@ -165,6 +174,7 @@
       byId('btn-shutdown').disabled = false;
       S.shutDown = false;
       S.reloadCards();
+      S.loadWhen();
     }
     bootId = w.boot_id;
     banner(S.shutDown ? SHUT_DOWN_DONE : '');

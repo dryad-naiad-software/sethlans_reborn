@@ -6,7 +6,7 @@
 (function(S) {
   'use strict';
   var byId = S.byId, show = S.show, setText = S.setText;
-  var SECTIONS = ['machine', 'cards', 'details'];
+  var SECTIONS = ['machine', 'cards', 'when', 'details'];
 
   // --- Sections with their own address, so Back works ---
   function showSection(focus) {
@@ -51,7 +51,10 @@
     if (isOpen('btn-more')) { setMore(false); byId('btn-more').focus(); }
     if (isOpen('btn-menu')) { setMenu(false); byId('btn-menu').focus(); }
   });
-  window.addEventListener('hashchange', function() { showSection(true); });
+  window.addEventListener('hashchange', function() {
+    showSection(true);
+    if (window.location.hash === '#when') S.loadWhen();
+  });
   Array.prototype.forEach.call(document.querySelectorAll('[data-section]'), function(a) {
     a.addEventListener('click', function() {
       setMenu(false);
@@ -82,7 +85,7 @@
     // A disabled button has lost the focus: a refusal gives it back.
     function refused(text) {
       errEl.textContent = text;
-      if (btn) btn.focus();
+      if (btn && document.activeElement === document.body) btn.focus();  // only when the disabled button lost it
     }
     S.control(path, password, body).then(function(r) {
       return r.json().catch(function() { return {}; }).then(function(d) {
@@ -196,4 +199,5 @@
 
   showSection(false);
   S.startStatus();
+  S.startWhen();
 })(window.Sethlans);

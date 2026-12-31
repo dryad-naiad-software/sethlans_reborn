@@ -44,6 +44,7 @@ FILES = {
     '/cards.js': ('cards.js', _SCRIPT),
     '/now.js': ('now.js', _SCRIPT),
     '/status.js': ('status.js', _SCRIPT),
+    '/when.js': ('when.js', _SCRIPT),
     '/app.js': ('app.js', _SCRIPT),
     '/logo-white.png': ('logo-white.png', 'image/png'),
     '/fonts/LICENSE.txt': ('fonts/LICENSE.txt', 'text/plain; charset=utf-8'),

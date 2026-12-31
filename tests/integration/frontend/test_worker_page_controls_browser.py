@@ -130,3 +130,18 @@ def test_the_keyboard_keeps_its_place(page, worker_ui):
     page.keyboard.press('Escape')
     expect(page.locator('#rename-form')).to_be_hidden()
     expect(more).to_be_focused()
+
+
+def test_a_name_refused_after_enter_leaves_the_focus_in_the_field(page, worker_ui):
+    """#884: a refusal never moves somebody who is typing."""
+    _fake_status(page, {'paused': False})
+    page.route('**/api/control/rename',
+               lambda route: route.fulfill(status=400, json={'error': 'That name is taken.'}))
+    _open(page, worker_ui[0])
+    page.click('#btn-more')
+    page.click('#btn-rename')
+    page.fill('#rename-input', 'Workstation')
+    page.keyboard.press('Enter')
+
+    expect(page.locator('#rename-error')).to_have_text('That name is taken.')
+    expect(page.locator('#rename-input')).to_be_focused()

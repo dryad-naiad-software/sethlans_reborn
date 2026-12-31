@@ -110,6 +110,24 @@ section { max-width: 920px; }
 .now-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; }
 .row-name { font-weight: 600; }
 
+/* --- When to render --- */
+.when-rule { font-size: 17px; margin: 0 0 10px; }
+.when-part { padding: 14px 16px; }
+.when-part + .when-part { border-top: 1px solid var(--line); }
+.when-switch { display: flex; align-items: center; justify-content: space-between; gap: 16px; font-weight: 600; cursor: pointer; }
+.when-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+input[type='time'] { font: inherit; min-height: 34px; padding: 4px 8px; border: 1px solid var(--edge); border-radius: 6px; background: var(--card); color: var(--ink); }
+.when-days { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; padding: 0; border: 0; min-width: 0; }
+.when-days legend { padding: 0 0 6px; }
+.when-days label { position: relative; cursor: pointer; }
+.when-days input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.when-days span { display: block; min-width: 46px; padding: 6px 4px; border: 1px solid var(--edge); border-radius: 6px; text-align: center; color: var(--dim); }
+.when-days input:checked + span { border-color: var(--ink); background: var(--ink); color: var(--card); font-weight: 600; }
+.when-days input:focus-visible + span { outline: 2px solid var(--run); outline-offset: 2px; }
+.when-days input:disabled + span { opacity: 0.5; cursor: default; }
+
+#when-minutes:disabled, #when-from:disabled, #when-to:disabled { opacity: 0.55; cursor: default; }
+
 /* --- Details --- */
 .facts > div { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 10px 16px; }
 .facts > div + div { border-top: 1px solid var(--line); }
@@ -174,5 +192,6 @@ dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; margin-top
   fieldset.own { margin-top: 12px; }
   main { padding: 18px 16px; }
   .btn, .more-menu button { min-height: 44px; }
+  .when-days span { min-height: 30px; line-height: 30px; }
   th, td { padding: 8px 7px; }
 }
