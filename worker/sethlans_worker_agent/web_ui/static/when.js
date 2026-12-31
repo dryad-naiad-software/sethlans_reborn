@@ -120,7 +120,9 @@
     show('when-zone', !!answer.timezone);
     show('when-loading', false);
     show('when-form', true);
+    var onSave = document.activeElement === byId('when-save');
     draw();
+    if (onSave && byId('when-save').disabled) byId('when-title').focus();
     S.whenChanged();
   }
 
@@ -173,9 +175,11 @@
         if (r.ok) {
           busy = false;
           touched = later;
+          // Read before apply(): not every browser takes the focus from a button that was disabled.
+          var ours = document.activeElement === document.body || document.activeElement === byId('when-save');
           apply(d);
           setText('when-result', 'Saved.');
-          if (document.activeElement === document.body) byId('when-result').focus();  // Save is off again
+          if (ours) byId('when-result').focus();  // Save is off again
           return;
         }
         if (r.status === 401) { S.forgetPassword(); failed('Wrong password. Try again.'); return; }

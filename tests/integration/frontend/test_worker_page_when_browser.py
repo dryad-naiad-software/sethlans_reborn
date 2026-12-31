@@ -144,6 +144,7 @@ def test_a_value_that_became_fixed_is_shown_as_the_workers(page, worker_ui, monk
     monkeypatch.setenv('SETHLANS_IDLE_DETECTION_IDLE_THRESHOLD_SECONDS', '600')
     page.click('#when-save')
 
+    expect(page.locator('#when-title')).to_be_focused()
     expect(page.locator('#when-error')).to_have_text(
         'Nothing was saved: idle minutes can only be changed in the environment variables of this worker.')
     expect(page.locator('#when-minutes')).to_have_value('10')
