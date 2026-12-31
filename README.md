@@ -230,6 +230,13 @@ If the tiles of a tiled job or an animation frame cannot be joined, it ends in `
 - **A tile image is missing or damaged:** requeue the tiled job or animation. Only the tiles that cannot be used are rendered again.
 - **A tile's job was deleted:** create the tiled job or animation again.
 
+**Deleting one piece:**
+You can delete a single job of a larger render. The larger render then goes on with what is left:
+
+- **A tile:** the image can no longer be joined. The other tiles still render, then the tiled job or the frame ends in `ERROR` with the reason.
+- **A frame of an animation without tiles:** the animation is `DONE` when all the frames that are left are done. Its video needs every frame, so the video ends in `ERROR`. If you delete every frame before the animation is done, it ends in `ERROR`.
+- **A piece of an Unreal version:** if its frames were not all rendered, its shots end in `ERROR`; send the sequence again. If you delete a sound render that is still needed, the sound of its shots ends in `ERROR`.
+
 ### Scene uploads
 
 A Blender scene is uploaded when you create a project: a `.blend` file, or a `.zip` that holds one, up to 10 GiB.

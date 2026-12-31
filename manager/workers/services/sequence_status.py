@@ -19,7 +19,9 @@ the submission from aggregate counts (``sequence_status_rules``).  Writes
 are ``QuerySet.update()``, skipped when nothing changed; no ``save()``,
 so no signal recursion.  For an audio job's change (and for a full
 refresh) the sound items follow the audio jobs (``sequence_sound``,
-FR-SA-8), so a failed sound render leaves them final.  Then the result
+FR-SA-8), so a failed sound render leaves them final.  A shot whose piece
+was deleted is DONE only when the frames of that piece are stored, else it
+ends ERROR once its other pieces have ended (#862).  Then the result
 items that became possible are marked PENDING and queued after commit
 (``sequence_items.open_items``, FR-SV-7 (a) and (b)); this refresh never
 calls ``sequence_assembly.advance``, so there is no recursion.
@@ -35,7 +37,7 @@ from ..constants import UnrealKind
 from ..constants_sequence import (
     FINAL_SEQUENCE_STATUSES, MAX_TIMINGS, PIECE_SHOTS_KEY, SequenceStatus, ShotStatus,
 )
-from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
+from ..models import Job, JobStatus, SequenceFrame, SequenceShot, SequenceSubmission
 from ..parent_status import lock_parent
 from .job_kind_rules import is_piece
 from .sequence_items import open_items
@@ -46,19 +48,37 @@ from .sequence_status_rules import (
 )
 
 MAX_SHOT_ERROR = 500
+PIECE_DELETED = "A render of this shot was deleted; send the sequence again."
 _ITEM_FIELDS = ('video_status', 'sound_status', 'sound_video_status')
 
 
-def _covering(pieces, starts, row):
+def _covering(pieces, starts, row, canceled):
     """Statuses (and the first error) of the disjoint, sorted ``pieces`` that overlap ``row``."""
-    statuses, error = [], ''
+    statuses, error, covered = [], '', 0
     i = bisect_right(starts, row['end_frame'] - 1) - 1
     while i >= 0 and pieces[i][1] >= row['start_frame']:
-        statuses.append(pieces[i][2])
-        if pieces[i][2] == JobStatus.ERROR and pieces[i][3]:
-            error = pieces[i][3]
+        start, end, status, message = pieces[i]
+        statuses.append(status)
+        covered += min(end + 1, row['end_frame']) - max(start, row['start_frame'])
+        if status == JobStatus.ERROR and message:
+            error = message
         i -= 1
+    if covered < row['end_frame'] - row['start_frame']:
+        status = _deleted_status(pieces, row, canceled)
+        statuses.append(status)
+        error = PIECE_DELETED if status == JobStatus.ERROR else error
     return statuses, error
+
+
+def _deleted_status(pieces, row, canceled):
+    """What a deleted piece of ``row`` counts as (#862): DONE when all the frames no piece covers are stored."""
+    left = set(range(row['start_frame'], row['end_frame']))
+    for start, end, _status, _message in pieces:
+        left.difference_update(range(max(start, row['start_frame']), min(end + 1, row['end_frame'])))
+    left.difference_update(SequenceFrame.objects.filter(shot_id=row['pk']).values_list('frame_number', flat=True))
+    if not left:
+        return JobStatus.DONE
+    return JobStatus.CANCELED if canceled else JobStatus.ERROR
 
 
 def _refresh_shots(submission, shot_indexes):
@@ -77,7 +97,7 @@ def _refresh_shots(submission, shot_indexes):
     starts = [piece[0] for piece in pieces]
     changes = {}
     for row in rows:
-        statuses, error = _covering(pieces, starts, row)
+        statuses, error = _covering(pieces, starts, row, submission.cancel_requested)
         state = shot_state(statuses)
         message = error[:MAX_SHOT_ERROR] if state == ShotStatus.ERROR else ''
         if (state, message) != (row['status'], row['error_message']):
