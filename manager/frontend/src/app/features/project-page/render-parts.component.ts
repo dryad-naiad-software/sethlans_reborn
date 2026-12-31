@@ -17,6 +17,7 @@ import { formatTime } from './part-text.util';
 import { PictureDialogComponent, PictureDialogData } from './picture-dialog.component';
 import { RenderActionsService } from './render-actions.service';
 import { rowFocusKeeper } from './row-focus.util';
+import { ShowLogComponent } from './show-log.component';
 
 const PAGE = 25;
 
@@ -28,7 +29,7 @@ const PAGE = 25;
 @Component({
   selector: 'app-render-parts',
   standalone: true,
-  imports: [MatButtonModule, MatCheckboxModule, JobErrorMessageComponent],
+  imports: [MatButtonModule, MatCheckboxModule, JobErrorMessageComponent, ShowLogComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <mat-checkbox class="only-failed" [checked]="onlyFailed()" (change)="onlyFailed.set($event.checked); page.set(0)">Only failed</mat-checkbox>
@@ -59,6 +60,9 @@ const PAGE = 25;
                 @if (auth.isAdmin) { <td class="machine">{{ part.machine }}</td> }
                 <td class="time">{{ time(part.render_time_seconds) }}</td>
                 <td class="do">
+                  @if (part.job !== null && part.state === 'failed') {
+                    <app-show-log [job]="part.job" [name]="part.name" [title]="titleOf(part)" />
+                  }
                   @if (part.job !== null && part.actions.includes('retry')) {
                     <button mat-button type="button" class="again" [attr.aria-label]="'Try again: ' + part.name" (click)="retry(part)">Try again</button>
                   } @else if (part.image) {
@@ -170,10 +174,11 @@ export class RenderPartsComponent {
     });
   }
 
+  /** "Final animation, frame 154". */
+  protected titleOf(part: RenderPiece): string { return `${this.render().name}, ${part.name.toLowerCase()}`; }
+
   protected view(part: RenderPiece): void {
-    const data: PictureDialogData = {
-      title: `${this.render().name}, ${part.name.toLowerCase()}`, image: part.image!, thumbnail: part.thumbnail,
-    };
+    const data: PictureDialogData = { title: this.titleOf(part), image: part.image!, thumbnail: part.thumbnail };
     this.dialog.open(PictureDialogComponent, { data, maxWidth: '95vw' });
   }
 }

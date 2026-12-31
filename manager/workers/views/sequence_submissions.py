@@ -20,7 +20,7 @@ API: no ``PUT`` or ``PATCH`` (FR-SQ-10).  The actions live in
 ``sequence_downloads.py`` (FR-SL).
 """
 
-from django.db.models import Count, IntegerField, OuterRef, Subquery, Value
+from django.db.models import Case, Count, IntegerField, OuterRef, Prefetch, Subquery, Value, When
 from django.db.models.functions import Coalesce
 from ..ownership import OwnedFilterBackend, OwnedQuerysetMixin
 from drf_spectacular.utils import OpenApiResponse, extend_schema, extend_schema_view, inline_serializer
@@ -75,6 +75,16 @@ def submission_counts():
     }
 
 
+def _shots_with_failures():
+    """``shots`` with ``failed_piece``: the job of the first failed piece of each failed shot (#889)."""
+    failed = Job.objects.filter(
+        sequence_submission=OuterRef('submission'), unreal_kind=UnrealKind.RENDER, status=JobStatus.ERROR,
+        start_frame__lt=OuterRef('end_frame'), end_frame__gte=OuterRef('start_frame'),
+    ).order_by('start_frame', 'pk').values('pk')[:1]
+    return Prefetch('shots', queryset=SequenceShot.objects.annotate(failed_piece=Case(
+        When(status=ShotStatus.ERROR, then=Subquery(failed)), default=None, output_field=IntegerField())))
+
+
 @extend_schema_view(
     list=extend_schema(tags=_TAGS),
     retrieve=extend_schema(tags=_TAGS),
@@ -104,7 +114,7 @@ class SequenceSubmissionViewSet(
             return queryset
         queryset = queryset.annotate(**submission_counts(), **routing_job_annotation())
         if self.action == 'retrieve':
-            queryset = queryset.prefetch_related('shots')
+            queryset = queryset.prefetch_related(_shots_with_failures())
         return queryset
 
     def _with_routing(self, rows):

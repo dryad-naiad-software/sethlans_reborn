@@ -1193,6 +1193,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/jobs/{id}/last-output/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The output of the job's last finished try, masked, with the machine and the try it comes from.
+         *
+         *     Admins only: it tells about machines.  A person gets 404 for somebody else's job, as everywhere.
+         */
+        get: operations["jobs_last_output_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/jobs/{id}/memory-report/": {
         parameters: {
             query?: never;
@@ -3460,6 +3481,7 @@ export interface components {
             cycles_feature_set?: components["schemas"]["CyclesFeatureSetEnum"];
             /** @description Blender render settings overrides, e.g., {'cycles.samples': 128, 'resolution_x': 1920} */
             render_settings?: unknown;
+            /** @description The end of what the renderer wrote in the last finished try, up to 64 KB, with account names, secrets and share hosts masked. Not in lists, nor in what a worker reads: see last-output/. Null for people who are not admins. */
             last_output?: string;
             error_message?: string;
             /**
@@ -3552,6 +3574,24 @@ export interface components {
             /** @description Overlay digest (mandatory whenever overlay_path is set). */
             overlay_sha256?: string;
             project_details?: components["schemas"]["Project"];
+        };
+        /** @description ``GET jobs/{id}/last-output/``. */
+        JobLastOutput: {
+            /**
+             * @description BLENDER: the end of Blender's output, then of its error output. UNREAL: a summary of the render; the full log is only on the machine.
+             *
+             *     * `BLENDER` - Blender
+             *     * `UNREAL` - Unreal Engine
+             */
+            renderer: components["schemas"]["RendererEnum"];
+            /** @description The machine it comes from; null when it is not known. */
+            machine: string | null;
+            /** @description Which try it comes from, counted from 1; null when the machine gave the job back without a try, or when it is not known. */
+            attempt: number | null;
+            /** @description Whether the beginning was left out. */
+            cut: boolean;
+            /** @description Plain text; '' when nothing was stored. */
+            text: string;
         };
         /**
          * @description * `0` - Low
@@ -4135,6 +4175,7 @@ export interface components {
             cycles_feature_set?: components["schemas"]["CyclesFeatureSetEnum"];
             /** @description Blender render settings overrides, e.g., {'cycles.samples': 128, 'resolution_x': 1920} */
             render_settings?: unknown;
+            /** @description The end of what the renderer wrote in the last finished try, up to 64 KB, with account names, secrets and share hosts masked. Not in lists, nor in what a worker reads: see last-output/. Null for people who are not admins. */
             last_output?: string;
             error_message?: string;
             /**
@@ -4965,6 +5006,8 @@ export interface components {
             readonly sound_video_status: (components["schemas"]["VideoStatusEnum"] | components["schemas"]["NullEnum"]) | null;
             readonly sound_video_error: string;
             readonly downloads: components["schemas"]["Downloads"];
+            /** @description The job of the first piece of a failed shot that failed, for jobs/<id>/last-output/; else null. */
+            readonly failed_piece: number | null;
         };
         /**
          * @description * `camera_cuts` - camera_cuts
@@ -8705,6 +8748,42 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SequenceResultError"];
                 };
+            };
+        };
+    };
+    jobs_last_output_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Render Job. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLastOutput"];
+                };
+            };
+            /** @description {"code": "admin_only", "detail": "..."} for the owner of the job. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such job, or one of somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

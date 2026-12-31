@@ -1,0 +1,67 @@
+# SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+#
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""The one masking of logs and program output: no secret, account name or share host gets through (#889)."""
+import time
+
+import pytest
+
+from shared.log_masking import MASK, mask
+
+B = chr(92)
+
+
+@pytest.mark.parametrize('text, masked', [
+    ('password=hunter2 next', f'password={MASK} next'),
+    ('{"api_token": "my secret, long", "frame": 3}', f'{{"api_token": "{MASK}", "frame": 3}}'),
+    ('--password hunter2 --frames 1..9', f'--password {MASK} --frames 1..9'),
+    ('Authorization: Bearer abc.def', f'Authorization: {MASK}'),
+    ('token sbt_AbC-123x', f'token {MASK}'),
+    ('sent ' + '0a' * 20, f'sent {MASK}'),
+    ('key K7Q2-M9XT-4HBN-WZ3R', f'key {MASK}'),
+    ('pairing code: AB12-WXYZ', f'pairing code: {MASK}'),
+    ('-----BEGIN PRIVATE KEY-----\nMII\n-----END PRIVATE KEY-----', MASK),
+], ids=['name', 'json', 'option', 'header', 'client-token', 'worker-token', 'enrollment-key', 'code', 'private-key'])
+def test_tokens_keys_passwords_and_codes_are_masked(text, masked):
+    """#889: a log an admin copies into a mail holds nothing that opens the farm."""
+    assert mask(text) == masked
+    assert mask(masked) == masked
+
+
+@pytest.mark.parametrize('text, masked', [
+    (f'C:{B}Users{B}John Smith{B}a.blend', f'C:{B}Users{B}{MASK}{B}a.blend'),
+    (f"'C:{B * 2}Users{B * 2}john{B * 2}a.blend'", f"'C:{B * 2}Users{B * 2}{MASK}{B * 2}a.blend'"),
+    ('/Users/ann/a.blend and /home/bob: not found', f'/Users/{MASK}/a.blend and /home/{MASK}: not found'),
+    (f'{B * 2}nas01{B}films{B}a.zip', f'{B * 2}{MASK}{B}films{B}a.zip'),
+    ('smb://ann:pw@nas01/films', f'smb://{MASK}/films'),
+    ('https://ann:pw@farm.example:8080/a', f'https://{MASK}/a'),
+], ids=['windows', 'windows-repr', 'macos-linux', 'unc', 'smb', 'login-url'])
+def test_account_names_and_share_hosts_are_masked_and_the_rest_of_the_path_stays(text, masked):
+    """#889: home folders of the three systems, UNC hosts and addresses with a login."""
+    assert mask(text) == masked
+
+
+@pytest.mark.parametrize('text', [
+    'Fra:154 Mem:812.40M (Peak 1024.00M) | Time:00:03.12 | Sample 64/1024',
+    'Error: Cannot read file "//textures/secret_door.png": No such file or directory',
+    'Blender 5.2.1 (hash 0a1b2c3d4e5f built 2026-11-03), driver 32.0.15.7652, NVIDIA A100-SXM4',
+    'Exception Code: EXCEPTION_ACCESS_VIOLATION at 0x00007FF6A1B2C3D4, module 0123456789ABCDEF',
+    "SyntaxError: unexpected token '('",
+    'invalid token: ConnectionRefusedError',
+    f'Saved: D:{B}renders{B}Users.png and C:{B}Users{B}Public{B}frame_0154.exr',
+], ids=['progress', 'missing-file', 'versions', 'crash', 'syntax', 'reason', 'paths'])
+def test_what_an_admin_needs_stays_readable(text):
+    """#889: file names, frame numbers, Blender's messages, versions and addresses of a crash."""
+    assert mask(text) == text
+
+
+@pytest.mark.parametrize('piece', [
+    'token=', '"password="', 'password="' + B, '-token ', 'Token a', '://a@', f' {B * 2}a', f'C:{B}Users{B}a', '/home/',
+    'ABCD-', '-----BEGIN PRIVATE KEY-----', 'code: ', 'enrollment ', 'a', B, ' ',
+], ids=lambda piece: f'{piece!r}'.replace('\\', 'b'))
+def test_hostile_text_of_64_kb_is_masked_at_once(piece):
+    """#889: the text comes from a scene; no pattern may take more than linear time (it takes some milliseconds)."""
+    text = (piece * (65536 // len(piece) + 1))[:65536] + 'Error'
+    started = time.process_time()
+    mask(text)
+    assert time.process_time() - started < 0.4

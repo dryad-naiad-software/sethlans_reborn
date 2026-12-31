@@ -135,6 +135,7 @@ class TestSubmissionShapes:
         assert [(s["index"], s["status"]) for s in detail["shots"]] == [(1, "DONE"), (2, "DONE"), (3, "ERROR")]
         assert [s["end_frame"] for s in detail["shots"]] == [4, 10, 24]  # exclusive, as the TS says
         assert detail["shots"][2]["error_message"]
+        assert [s["failed_piece"] is None for s in detail["shots"]] == [True, True, False]
         _assert_machine_rows(ts, detail, worker=worker_with_token[0].pk)
 
     def test_downloads_flags_follow_the_results(self, admin_client, ts, partly_done):

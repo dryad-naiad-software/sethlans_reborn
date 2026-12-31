@@ -7,7 +7,7 @@ Worker agent logging setup.
 Extracted from ``agent.py`` to keep that module under the 300-line
 ceiling. Invoked once from ``agent.main`` at startup; writes to
 ``config.WORKER_LOG_DIR / 'worker.log'`` via a rotating file handler
-plus stdout.
+plus stdout. The file is UTF-8 on every system (#889).
 """
 
 from __future__ import annotations
@@ -40,6 +40,8 @@ def configure_logging(level_name: str) -> None:
         log_file_path,
         maxBytes=5 * 1024 * 1024,
         backupCount=3,
+        encoding='utf-8',
+        errors='backslashreplace',  # Blender's output may hold bytes that are no text
     )
     file_handler.setFormatter(formatter)
     root_logger.addHandler(file_handler)

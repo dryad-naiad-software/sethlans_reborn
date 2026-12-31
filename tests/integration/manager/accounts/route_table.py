@@ -88,6 +88,7 @@ ROUTES = _table([
     ('jobs/<pk>/pause/', {'post': 'person'}),
     ('jobs/<pk>/unpause/', {'post': 'person'}),
     ('jobs/<pk>/priority/', {'post': 'person'}),
+    ('jobs/<pk>/last-output/', {'get': 'admin'}),
     *[(f'jobs/<pk>/{name}/', {'post': 'worker'}) for name in (
         'claim', 'frames', 'memory-report', 'piece-result', 'pilot-result', 'release', 'shots-result',
         'sound-result', 'upload_output', 'yield-requeue')],

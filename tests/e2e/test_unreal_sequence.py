@@ -109,9 +109,9 @@ class TestUnrealSequence(UnrealChecks):
         return version
 
     def _jobs(self, version_id):
-        """``(pieces, audio jobs)`` of the version, in edit order."""
+        """``(pieces, audio jobs)`` of the version, in edit order; each read alone, as no list holds ``last_output``."""
         rows = _rows(self._get(f"/api/jobs/?asset__project={self.project_id}"))
-        mine = sorted((job for job in rows if job["sequence_submission"] == version_id),
+        mine = sorted((self._get(f"/api/jobs/{job['id']}/") for job in rows if job["sequence_submission"] == version_id),
                       key=lambda job: job["start_frame"])
         return ([job for job in mine if job["unreal_kind"] == "render"],
                 [job for job in mine if job["unreal_kind"] == "audio"])

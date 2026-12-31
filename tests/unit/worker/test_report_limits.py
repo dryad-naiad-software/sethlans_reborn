@@ -17,7 +17,7 @@ import requests
 from sethlans_worker_agent import job_processor, job_report, report_limits
 from sethlans_worker_agent.report_limits import (
     ERROR_MESSAGE_MAX_BYTES, LAST_OUTPUT_MAX_BYTES, OMITTED_HEAD_MARKER, OMITTED_TAIL_MARKER,
-    bounded_head, bounded_tail, json_size,
+    bounded_head, bounded_tail, json_size, storable,
 )
 from tests.unit.worker.executors._fakes import make_result
 
@@ -71,6 +71,7 @@ class TestStatusReportSize:
         assert sent.startswith(OMITTED_HEAD_MARKER)
         tail = sent[len(OMITTED_HEAD_MARKER):]
         assert tail.endswith("Saved: 'frame_0001.png'\n")
+        stdout = storable(stdout)  # NUL and undecodable bytes are written out (#889)
         assert stdout.endswith(tail)
         assert stdout[-len(tail) - 1] == '\n'  # whole lines only
         # Longest tail: one more line would not fit.

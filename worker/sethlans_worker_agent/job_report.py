@@ -20,7 +20,8 @@ start-up sweep removes older ones, #552). Multi-frame jobs have no single
 output path and keep the earlier behaviour (DONE after a successful exit).
 
 The status report's ``last_output`` and ``error_message`` are bounded by
-``report_limits`` (#260): the manager rejects larger request bodies.
+``report_limits`` (#260): the manager rejects larger request bodies. A failed
+Blender job sends the end of its error output as well (#889).
 """
 import datetime
 import logging
@@ -161,8 +162,7 @@ def report_result(job_data, result, job_processor):
     # For the worker page only: the manager notes the end time by its own clock (#858).
     completed_at = datetime.datetime.now(
         datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
-    payload = {  # bounded to fit the manager's request body limit (#260); the log keeps it all
-        "last_output": report_limits.bounded_tail(result.stdout),
+    payload = {  # bounded to fit the manager's request body limit (#260)
         "error_message": report_limits.bounded_head(result.error_message),
     }
     render_time = _render_time(result)  # parsed from the full stdout
@@ -179,6 +179,9 @@ def report_result(job_data, result, job_processor):
         )
         return
     payload["status"] = final_status
+    # Only Blender has an error output of its own here; that of a finished or cancelled job says nothing.
+    payload["last_output"] = report_limits.output_with_errors(
+        result.stdout, result.stderr if final_status == "ERROR" else '')
     if output_error:
         payload["error_message"] = output_error
     _add_failure_kind(payload, result, output_error)

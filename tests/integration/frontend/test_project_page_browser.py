@@ -136,6 +136,28 @@ def test_a_failed_frame_says_why_and_is_tried_again(manager, asset, ui_page):
     assert ui_page.evaluate('window.__xss') is None
 
 
+def test_an_admin_reads_the_log_of_a_failed_frame(manager, asset, ui_page):
+    """#889: opened at its end, as text and masked; Esc gives the focus back to the button."""
+    row = _animation(asset, 'Final', JobStatus.DONE, JobStatus.ERROR, status=JobStatus.ERROR)
+    text = 'Fra:2 Sample\n' * 300 + f'Error: /home/ann/a.blend {HOSTILE}\n'
+    Job.objects.filter(animation=row, status=JobStatus.ERROR).update(last_output=text)
+    _open(ui_page, manager, asset)
+    ui_page.get_by_role('button', name='Show every frame').click()
+    button = ui_page.get_by_role('button', name='Show log')
+    expect(button).to_have_count(1)
+    button.press('Enter')
+    log = ui_page.get_by_role('region', name='Log')
+    expect(log).to_contain_text(f'Error: /home/[redacted]/a.blend {HOSTILE}')
+    assert log.evaluate('box => box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 1')
+    with ui_page.expect_download() as download:
+        ui_page.get_by_role('button', name='Download').click()
+    assert 'redacted' in open(download.value.path(), encoding='utf-8').read()
+    assert download.value.suggested_filename.endswith('-log.txt')
+    ui_page.keyboard.press('Escape')
+    expect(button).to_be_focused()
+    assert ui_page.evaluate('window.__xss') is None
+
+
 def test_delete_by_keyboard_returns_the_focus(manager, asset, ui_page):
     """#869: "No" gives the focus back to the "..." the question came from; after "Yes" it is on the heading."""
     _animation(asset, 'Draft', JobStatus.DONE, status=JobStatus.DONE)
