@@ -31,7 +31,7 @@ describe('BlenderVersionsComponent (#883)', () => {
   let snack: jasmine.SpyObj<MatSnackBar>;
   let el: HTMLElement;
 
-  function render(rows: SupportedVersion[] = [NEW, OLD], ready = true): void {
+  beforeEach(() => {
     dialog = jasmine.createSpyObj('MatDialog', ['open']);
     snack = jasmine.createSpyObj('MatSnackBar', ['open']);
     TestBed.configureTestingModule({
@@ -42,6 +42,9 @@ describe('BlenderVersionsComponent (#883)', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+  });
+
+  function render(rows: SupportedVersion[] = [NEW, OLD], ready = true): void {
     fixture = TestBed.createComponent(BlenderVersionsComponent);
     fixture.detectChanges();
     answerList(rows);

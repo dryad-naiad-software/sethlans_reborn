@@ -15,7 +15,7 @@ describe('user dialogs (UR-WEB-5)', () => {
   let http: HttpTestingController;
   let ref: jasmine.SpyObj<MatDialogRef<unknown>>;
 
-  function configure(): void {
+  beforeEach(() => {
     ref = jasmine.createSpyObj('MatDialogRef', ['close']);
     TestBed.configureTestingModule({
       imports: [NoopAnimationsModule],
@@ -26,12 +26,11 @@ describe('user dialogs (UR-WEB-5)', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
-  }
+  });
 
   afterEach(() => http.verify());
 
   it('UR-WEB-5: create posts the form (admin and Unreal ticks) and closes with the new row', () => {
-    configure();
     const fixture = TestBed.createComponent(UserCreateDialogComponent);
     fixture.detectChanges();
     fixture.componentInstance.form.setValue({
@@ -47,7 +46,6 @@ describe('user dialogs (UR-WEB-5)', () => {
   });
 
   it('UR-WEB-5: create shows field errors and a coded refusal, keeps the input and stays open', () => {
-    configure();
     const fixture = TestBed.createComponent(UserCreateDialogComponent);
     fixture.detectChanges();
     fixture.componentInstance.form.patchValue({ username: 'ana', password: 'x' });
@@ -72,7 +70,6 @@ describe('user dialogs (UR-WEB-5)', () => {
   });
 
   it('UR-WEB-5: reset posts the password to reset-password/ and closes with the row', () => {
-    configure();
     const fixture = TestBed.createComponent(ResetPasswordDialogComponent);
     fixture.detectChanges();
     fixture.componentInstance.form.setValue({ password: 'another-good-1' });
@@ -85,7 +82,6 @@ describe('user dialogs (UR-WEB-5)', () => {
   });
 
   it('UR-WEB-5: a refused reset shows the password errors and keeps the dialog open', () => {
-    configure();
     const fixture = TestBed.createComponent(ResetPasswordDialogComponent);
     fixture.detectChanges();
     fixture.componentInstance.form.setValue({ password: 'short' });

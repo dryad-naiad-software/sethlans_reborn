@@ -18,13 +18,16 @@ describe('AccountSettingsComponent (UR-WEB-5, #883)', () => {
   let dialog: jasmine.SpyObj<MatDialog>;
   let el: HTMLElement;
 
-  function render(settings: Partial<AccountSettings> = {}): void {
+  beforeEach(() => {
     dialog = jasmine.createSpyObj('MatDialog', ['open']);
     TestBed.configureTestingModule({
       imports: [AccountSettingsComponent, NoopAnimationsModule],
       providers: [provideHttpClient(), provideHttpClientTesting(), { provide: MatDialog, useValue: dialog }],
     });
     http = TestBed.inject(HttpTestingController);
+  });
+
+  function render(settings: Partial<AccountSettings> = {}): void {
     fixture = TestBed.createComponent(AccountSettingsComponent);
     fixture.detectChanges();
     answerRead(settings);
