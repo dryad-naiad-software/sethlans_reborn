@@ -23,7 +23,9 @@ _DAY_MAP = {
 
 _ALL_DAYS = list(_DAY_MAP.keys())
 
-_unusable_zones: Set[str] = set()  # the ones the log already names
+# What the log already names: the hours are looked at every few seconds, and at every look at the worker page.
+_unusable_zones: Set[str] = set()
+_unreadable_times: Set[str] = set()
 
 DEFAULT_TIMES = {"start": "00:00", "end": "23:59"}
 
@@ -47,7 +49,7 @@ def _named_zone(window_config: Dict[str, Any]) -> Tuple[str, Optional[ZoneInfo]]
     try:
         return name, ZoneInfo(name)
     except (ZoneInfoNotFoundError, KeyError, ValueError, OSError):  # the last two: a name that is a path or folder
-        if name not in _unusable_zones:  # one line per name: the hours are looked at every few seconds
+        if name not in _unusable_zones:
             _unusable_zones.add(name)
             logger.warning("The time zone %r of the working hours cannot be used on this computer; "
                            "the hours count in the computer's own time.", name)
@@ -108,7 +110,10 @@ def _closed_now(window_config: Dict[str, Any]):
         start = _parse_time(window_config.get("start", DEFAULT_TIMES["start"]))
         end = _parse_time(window_config.get("end", DEFAULT_TIMES["end"]))
     except _TIME_ERRORS as exc:
-        logger.warning("Invalid claim_window time config: %s", exc)
+        times = repr((window_config.get("start"), window_config.get("end")))
+        if times not in _unreadable_times:
+            _unreadable_times.add(times)
+            logger.warning("Invalid claim_window time config %s: %s", times, exc)
         return None
     now = _now(window_config)
     allowed_days = _parse_allowed_days(window_config.get("days"))

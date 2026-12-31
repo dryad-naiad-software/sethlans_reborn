@@ -290,13 +290,13 @@ A worker can run on a computer that people also work at. It then renders only wh
   The file is `%LOCALAPPDATA%\Sethlans\worker\config.json` on Windows, `~/Library/Application Support/Sethlans/worker/config.json` on macOS and `~/.local/share/sethlans/worker/config.json` on Linux. It already holds other settings: add only the `"scheduling"` part, inside the outer braces. The end may be earlier than the start: the hours then go over midnight and belong to the day they start on. The same start and end, such as `"00:00"` twice, mean the whole of each of the days.
 
   Outside these hours the worker takes no jobs and the Machines page shows "Outside its hours". When the hours end, a running Blender render stops as described above, but with idle detection turned off, as in the Docker images, it finishes. Without `days`, every day counts; `timezone` takes a name such as `Europe/Berlin` (default: the computer's own time; one that cannot be used counts as that too, and the worker's log says so). With `"overrides_idle_detection": true` the worker renders during these hours even while somebody uses the computer.
-- **Changing it while the worker runs.** Changes to idle detection and working hours in `config.json` count within seconds, without a restart. Changed environment variables, and an old `config.ini`, need one. Scripts can use the worker page's own address: `GET https://<worker>:8081/api/when/` shows the settings, where each comes from (`environment`, `config_file` or `default`) and the rule in one sentence, and `POST /api/control/when` with the page password as `Authorization: Bearer <password>` saves one or more of them:
+- **Changing it while the worker runs.** Changes to idle detection and working hours in `config.json` count within seconds, without a restart; only the list of art programs and the 90 seconds of activity count from the next render on. Changed environment variables, and an old `config.ini`, need one. Scripts can use the worker page's own address: `GET https://<worker>:8081/api/when/` shows the settings, where each comes from (`environment`, `config_file` or `default`) and the rule in one sentence, and `POST /api/control/when` with the page password as `Authorization: Bearer <password>` saves one or more of them:
 
   ```json
   {"idle_detection": true, "idle_minutes": 10, "hours_enabled": true, "hours_days": ["mon", "tue"], "hours_from": "20:00", "hours_to": "07:00", "hours_override_idle": false}
   ```
 
-  A setting that an environment variable sets cannot be changed there. When idle detection is turned on during a render, only what somebody does from then on can stop that render; new hours that shut the worker out stop it as the end of the hours does.
+  A setting that an environment variable sets cannot be changed there. When idle detection is turned on during a render, what somebody did before that does not stop the render, only what they do from then on; outside the working hours the render stops at once, because the hours stop a render only while idle detection is on. New hours that shut the worker out stop it as the end of the hours does.
 
 ### Managing workers
 

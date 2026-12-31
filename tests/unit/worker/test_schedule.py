@@ -233,6 +233,15 @@ def test_a_time_zone_without_data_counts_as_local_time_and_is_logged_once(no_sys
     assert [record.levelname for record in caplog.records] == ['WARNING'] and 'Europe/Berlin' in caplog.text
 
 
+def test_times_that_cannot_be_read_are_logged_once_per_value(monkeypatch, caplog):
+    """#886: anybody may ask the worker page, and each answer looks at the hours; it must not fill the log."""
+    monkeypatch.setattr(schedule, '_unreadable_times', set())
+    with caplog.at_level(logging.WARNING):
+        for start in (8, 8, 'soon', 'soon', 8):
+            assert schedule.next_opening({'enabled': True, 'start': start, 'end': '17:00'}) is None
+    assert len(caplog.records) == 2
+
+
 @pytest.mark.parametrize('moment, inside', [
     (datetime(2026, 1, 2, 23, 59, 59, 999999), False),  # Friday
     (datetime(2026, 1, 3, 0, 0), True),
