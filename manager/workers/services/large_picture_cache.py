@@ -7,14 +7,16 @@ The folder of the large pictures that were made (#873): ``settings.LARGE_PICTURE
 One ``<key>.jpg`` for each picture; the key (64 hex digits) names one state of one result file
 (``large_pictures.key_of``), so a file is never changed, only added and removed.  Reading one marks it as
 used (its modification time); when the folder holds more than :data:`LIMIT_BYTES` the ones not used for
-longest go.  Everything here can be made again: the folder may be deleted at any time, and a file that
-cannot be written or removed is only a line in the log.
+longest go.  Files with other names are left alone, apart from old ``.part`` leftovers.  Everything here can be
+made again: the folder may be deleted at any time, and a file that cannot be written or removed is only a
+line in the log.
 
 :func:`put` runs for one picture at a time (``large_pictures``); :func:`get` at any time.
 """
 
 import logging
 import os
+import re
 import tempfile
 import time
 from pathlib import Path
@@ -26,6 +28,7 @@ logger = logging.getLogger(__name__)
 LIMIT_BYTES = 1024 ** 3
 # After a clean-up, so that not every new picture needs one.
 KEPT_BYTES = LIMIT_BYTES * 9 // 10
+_PICTURE_NAME = re.compile(r'[0-9a-f]{64}\.jpg')
 _PART = '.part'
 _PART_SECONDS = 3600  # a leftover of a manager that was stopped while writing
 
@@ -39,12 +42,15 @@ def get(key):
     path = _path(key)
     try:
         data = path.read_bytes()
-        os.utime(path)
     except FileNotFoundError:
         return None
     except OSError as error:
         logger.warning("Could not read a large picture: %s", error.__class__.__name__)
         return None
+    try:
+        os.utime(path)
+    except OSError:  # not marked as used; what was read is good
+        pass
     return data
 
 
@@ -79,7 +85,7 @@ def _files(folder):
     with os.scandir(folder) as entries:
         for entry in entries:
             status = entry.stat(follow_symlinks=False)
-            if entry.name.endswith('.jpg'):
+            if _PICTURE_NAME.fullmatch(entry.name):
                 found.append((status.st_mtime, status.st_size, entry.name))
             elif entry.name.endswith(_PART) and status.st_mtime < old:
                 _remove(entry.path)

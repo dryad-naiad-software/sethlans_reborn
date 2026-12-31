@@ -76,10 +76,10 @@ def _header_is_usable(path, _key):
     try:
         with Image.open(path, formats=PILLOW_OPEN_FORMATS) as image:
             return _usable(image)
-    except FileNotFoundError:
-        raise
-    except Exception:  # not an image Pillow reads, or a broken one
-        return False
+    except Exception as error:
+        if isinstance(error, MemoryError) or getattr(error, 'errno', None) is not None:
+            raise  # the disk or the computer, not the picture: not remembered
+        return False  # not an image Pillow reads, or a broken one
 
 
 def can_make(file):
@@ -87,7 +87,7 @@ def can_make(file):
     key = current_key(file) if file else None
     try:
         return key is not None and _header_is_usable(file.path, key)
-    except FileNotFoundError:
+    except (OSError, MemoryError):
         return False
 
 
@@ -134,7 +134,8 @@ def _jpeg(image):
         flat.paste(small, mask=small.getchannel('A'))
         small = flat
     buffer = io.BytesIO()
-    small.save(buffer, format='JPEG', quality=_QUALITY, icc_profile=_profile(image, small.mode))
+    # Without comment='' Pillow copies the result's own, and fails on a PNG's or a long one.
+    small.save(buffer, format='JPEG', quality=_QUALITY, icc_profile=_profile(image, small.mode), comment='')
     return buffer.getvalue()
 
 

@@ -1789,6 +1789,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/renders/{kind}/{render_id}/pieces/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The single frames or tiles of one render, a page at a time; also only the failed ones. */
+        get: operations["projects_renders_pieces_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/unpause/": {
         parameters: {
             query?: never;
@@ -4527,6 +4544,8 @@ export interface components {
             actions: components["schemas"]["ProjectRenderActionEnum"][];
             /** @description Why it failed, or why its video failed; null when nothing failed. */
             reason: string | null;
+            /** @description While the render still goes on: its first frame, tile or shot that failed, and why ('Frame 12: ...'); null when none did, and once it has ended ('reason' says it then). */
+            first_failure: string | null;
         };
         /**
          * @description * `pause` - Pause
@@ -4635,6 +4654,48 @@ export interface components {
             done: number;
             /** @description At most 'limit' of the finished ones, always the first and the one finished last (with a limit of 1 only that one). For a sequence, the last frame of each piece. */
             pictures: components["schemas"]["RenderPicture"][];
+        };
+        /** @description One frame or tile of a render; a frame whose finished tiles could not be joined is a piece too. */
+        RenderPiece: {
+            /** @description Names the piece within its render. */
+            id: string;
+            /** @description Id of its job, for the routes of 'actions'; null for a frame whose tiles could not be joined: 'retry' and 'retry_assembly' of the render put that right. */
+            job: number | null;
+            /** @description 'Frame 12', 'Tile 1, 2' or 'Frame 12, tile 1, 2'; a tile by its row and column, counted from 0. */
+            name: string;
+            /**
+             * @description What happens with it now, or how it ended; paused also while the project or the whole queue is paused.
+             *
+             *     * `rendering` - Rendering
+             *     * `waiting` - Waiting
+             *     * `paused` - Paused
+             *     * `assembling` - Being put together
+             *     * `failed` - Failed
+             *     * `canceled` - Canceled
+             *     * `done` - Done
+             */
+            state: components["schemas"]["ProjectRenderStateEnum"];
+            /** @description Address of its small preview; null when it has none. */
+            readonly thumbnail: string | null;
+            /** @description Address of its picture in full size; null when it has none. */
+            readonly image: string | null;
+            /** @description How long it rendered; null before it is done. */
+            render_time_seconds: number | null;
+            /** @description Earlier tries, for example 'Retry 1 of 2'; for admins also the machines it failed on. Null when there were none to tell of. */
+            attempt_note: string | null;
+            /** @description Why it failed; null unless it failed. */
+            reason: string | null;
+            /** @description Name of the machine that renders or rendered it; null for users who are not admins. */
+            machine: string | null;
+            /** @description What this caller can do with it now: cancel (jobs/{job}/cancel/) or retry (jobs/{job}/requeue/). The route decides again when it is called. */
+            actions: components["schemas"]["ProjectRenderActionEnum"][];
+        };
+        /** @description A page of the frames or tiles of one render, in the order of frame and tile place. */
+        RenderPieces: {
+            /** @description How many there are on all pages; of the failed ones when only those are asked for. */
+            count: number;
+            /** @description The pieces of this page. */
+            results: components["schemas"]["RenderPiece"][];
         };
         /** @description A picture size in pixels. */
         RenderSize: {
@@ -9544,6 +9605,57 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Detail"];
                 };
+            };
+        };
+    };
+    projects_renders_pieces_retrieve: {
+        parameters: {
+            query?: {
+                /** @description At most this many pieces. */
+                limit?: number;
+                /** @description How many pieces to pass over first. */
+                offset?: number;
+                /**
+                 * @description failed: only the pieces that failed.
+                 *
+                 *     * `failed` - Failed
+                 */
+                state?: "failed";
+            };
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+                /** @description The kind of the render, as in the list; the others have no such pieces. */
+                kind: "animation" | "tiled";
+                /** @description The id of the render, as in the list. */
+                render_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderPieces"];
+                };
+            };
+            /** @description A wrong limit, offset or state. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such project, or no such animation or tiled image in it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

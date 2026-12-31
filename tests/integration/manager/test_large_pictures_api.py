@@ -93,6 +93,19 @@ def test_none_for_what_cannot_be_read(admin_client, asset):
         assert (answer.status_code, answer['Cache-Control']) == (404, 'private, no-cache')
 
 
+def test_a_result_that_cannot_be_opened_for_a_moment(admin_client, asset, frame, mocker):
+    """#873: 404 without a path, no address in the strip, and the picture as soon as the file opens again."""
+    job, address = frame
+    large_pictures._header_is_usable.cache_clear()
+    path = job.output_file.path
+    opened = mocker.patch.object(large_pictures.Image, 'open', side_effect=PermissionError(13, 'busy', path))
+    answer = admin_client.get(address)
+    assert (answer.status_code, answer.json()) == (404, {'detail': 'There is no large picture of this.'})
+    assert _strip(admin_client, asset, 'animation', job.animation) == [None]
+    mocker.stop(opened)
+    assert _is(_colour(admin_client.get(address)), RED)
+
+
 def test_only_pictures_of_that_render(admin_client, asset, frame):
     """#873: another render's frame, one not finished, a tile, a wrong id: 404."""
     job, _address = frame
