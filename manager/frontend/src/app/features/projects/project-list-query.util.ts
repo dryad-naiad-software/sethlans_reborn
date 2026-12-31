@@ -6,6 +6,7 @@
 
 import { ParamMap } from '@angular/router';
 import { MAX_PROJECTS, ProjectQuery, RenderState } from '../../core/services/project.service';
+import { MAX_SEARCH } from '../../shared/search-field.component';
 
 /** How many more projects each "Show more" brings: whole rows of one, two and three cards. */
 export const PAGE_SIZE = 24;
@@ -28,9 +29,6 @@ export const STATE_FILTERS: readonly { value: StateFilter; label: string }[] = [
   { value: 'done', label: 'Done' },
   { value: 'canceled', label: 'Canceled' },
 ];
-
-/** The server takes a longer search as an error. */
-export const MAX_SEARCH = 100;
 
 export function readView(params: ParamMap): ListView {
   const state = params.get('state') ?? '';

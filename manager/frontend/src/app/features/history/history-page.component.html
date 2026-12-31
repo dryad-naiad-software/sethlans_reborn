@@ -1,0 +1,49 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<div class="page-head">
+  <div>
+    <h1 #heading tabindex="-1">History</h1>
+    <p class="sentence">{{ keptText() }}</p>
+  </div>
+</div>
+<app-history-filter [view]="view()" [projects]="projects()" [machines]="machines()"
+                    (searchChange)="search($event)" (chosen)="choose($event)" />
+
+<!-- Always as high as a button, so that the list does not move when something appears here. -->
+<div class="above">
+  <p class="problem" role="alert">
+    @if (problem()) {
+      {{ problem() }} @if (outdated()) { The list below is from before. }
+      <button mat-button type="button" class="again" (click)="again()">Try again</button>
+    }
+  </p>
+  <div role="status">
+    @if (somethingNew() && !problem()) {
+      <button mat-stroked-button type="button" class="show-new" (click)="load()">New renders, show them</button>
+    }
+  </div>
+</div>
+
+@if (history(); as shown) {
+  <div [class.old]="outdated()" [attr.aria-busy]="busy()">
+    @if (shown.results.length) {
+      <app-history-table [entries]="shown.results" />
+      @if (shown.next && !outdated()) {
+        <div class="below">
+          <button mat-stroked-button type="button" class="show-more" disabledInteractive [disabled]="busy()" (click)="showMore()">Show more</button>
+        </div>
+      }
+    } @else if (neverAny()) {
+      <div class="empty-state">
+        <p>Nothing is recorded yet. The history starts with the first render after this version was installed.</p>
+      </div>
+    } @else {
+      <div class="empty-state">
+        <p>No render matches.</p>
+        <button mat-stroked-button type="button" class="show-all" (click)="showAll()">Show all that is kept</button>
+      </div>
+    }
+  </div>
+} @else if (!problem()) {
+  <mat-spinner diameter="40" />
+}

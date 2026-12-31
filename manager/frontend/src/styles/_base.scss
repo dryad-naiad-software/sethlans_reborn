@@ -60,6 +60,22 @@ a { color: var(--run); }
   > li { min-width: 0; }
 }
 
+// A search field or a choice above a list.
+.filter-field {
+  box-sizing: border-box;
+  height: 38px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+  font: inherit;
+
+  @media (max-width: 599.98px) { height: 44px; font-size: 16px; }
+}
+select.filter-field { padding: 0 8px; }
+
 // The "..." that opens a menu.
 .more-button {
   display: flex;

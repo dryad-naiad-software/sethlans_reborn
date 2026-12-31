@@ -18,7 +18,7 @@ import { PollErrorHandler, poll } from '../../core/services/polling.util';
 import { ProjectDetail, ProjectQuery, ProjectService } from '../../core/services/project.service';
 import { ViewportService } from '../../core/services/viewport.service';
 import { projectRow } from '../../shared/project-card/project-card.fixtures';
-import { TYPING_MS } from './project-filter.component';
+import { TYPING_MS } from '../../shared/search-field.component';
 import { ProjectListComponent } from './project-list.component';
 
 const PLAIN: ProjectQuery = { states: [], search: '', ordering: '-last_activity', limit: 25 };

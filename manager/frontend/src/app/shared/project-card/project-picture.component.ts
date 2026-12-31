@@ -14,7 +14,7 @@ import { CurrentRender } from '../../core/services/project.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (address(); as src) {
-      <img [src]="src" [alt]="'Newest picture of ' + name()" loading="lazy" decoding="async"
+      <img [src]="src" [alt]="alt() ?? 'Newest picture of ' + name()" loading="lazy" decoding="async"
            (error)="broken.set(src)">
     } @else {
       <mat-icon aria-hidden="true">{{ icon() }}</mat-icon>
@@ -30,9 +30,11 @@ import { CurrentRender } from '../../core/services/project.service';
   `],
 })
 export class ProjectPictureComponent {
-  readonly render = input.required<CurrentRender | null | undefined>();
+  readonly render = input.required<Pick<CurrentRender, 'kind' | 'thumbnail'> | null | undefined>();
   /** Whose picture it is, for people who cannot see it. */
   readonly name = input.required<string>();
+  /** Instead of "Newest picture of" its name, where it is another one. */
+  readonly alt = input<string>();
   /** The address that could not be loaded; a newer picture has another one. */
   protected readonly broken = signal<string | null>(null);
 

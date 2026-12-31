@@ -108,6 +108,13 @@ export const routes: Routes = [
             .then(m => m.UsersPageComponent),
       },
       {
+        path: 'history',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/history/history-page.component')
+            .then(m => m.HistoryPageComponent),
+      },
+      {
         path: 'settings',
         canActivate: [adminGuard],
         loadComponent: () =>
