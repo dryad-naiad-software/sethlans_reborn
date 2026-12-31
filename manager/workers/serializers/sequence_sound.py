@@ -87,5 +87,8 @@ class SoundResultResponseSerializer(serializers.Serializer):
     )
     applied_source = serializers.ChoiceField(
         choices=list(SOUND_APPLIED_SOURCES),
-        help_text="measured, the preset's override (when the measurement was not usable), or none.",
+        help_text=(
+            "measured; when the measurement was not usable, the preset's override or known_lead (the 7 frames of sound "
+            "Unreal drops at the start of a Movie Render Graph run with lead-in, which an override is added to); or none."
+        ),
     )
