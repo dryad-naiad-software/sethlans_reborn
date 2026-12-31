@@ -150,7 +150,7 @@ def _map_http_error(resp: requests.Response) -> EnrollmentError:
     if code == 409:
         return AlreadyEnrolledError(
             "This worker is already enrolled on the manager. Ask the admin to use Force re-enroll or Remove "
-            "on the Workers page, then enroll again."
+            "on the Machines page, then enroll again."
         )
     if code == 429:
         return RateLimitedError(

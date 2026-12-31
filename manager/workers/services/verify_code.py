@@ -4,7 +4,7 @@
 """
 The verify code of a worker (worker management WM-ID-5).
 
-The admin compares it on the Workers page with the one the worker shows
+The admin compares it on the Machines page with the one the worker shows
 before pressing Accept.  It is the first 8 Crockford base32 characters of
 ``HMAC-SHA256(key=SHA-256(token), msg="sethlans-verify\n" + manager_id)``:
 the first 40 bits of the digest, 5 bits per character, most significant

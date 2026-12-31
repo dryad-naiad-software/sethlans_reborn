@@ -77,7 +77,7 @@ import { numberErrorText } from './job-create-form.validators';
   styles: [`
     .resolution-input { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
     .resolution-header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-    .resolution-label { font-weight: 500; }
+    .resolution-label { font-weight: 600; }
     .resolution-mode { display: flex; gap: 16px; }
     .preset-select { width: 100%; }
     .resolution-xy { display: flex; flex-direction: column; gap: 8px; }

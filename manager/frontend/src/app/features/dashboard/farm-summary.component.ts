@@ -40,7 +40,7 @@ import { jobsAheadText } from './farm-summary.util';
   `,
   styles: [`
     .stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 16px; margin: 16px 0; }
-    .queue-paused { color: #e65100; font-weight: 500; }
+    .queue-paused { color: var(--hold); font-weight: 600; }
   `],
 })
 export class FarmSummaryComponent implements OnInit, OnDestroy {

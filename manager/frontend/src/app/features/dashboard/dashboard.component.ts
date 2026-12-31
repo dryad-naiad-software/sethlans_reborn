@@ -19,7 +19,7 @@ import { UserProjectsComponent } from './user-projects.component';
   standalone: true,
   imports: [EnrollmentKeyNoticeComponent, DashboardStatsComponent, FarmSummaryComponent, UserProjectsComponent],
   template: `
-    <h1>Dashboard</h1>
+    <h1>Home</h1>
     <app-enrollment-key-notice />
     @if (auth.isAdmin) {
       <app-dashboard-stats />

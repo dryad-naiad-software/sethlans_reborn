@@ -14,7 +14,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { ManagerSummary, ManagerSummaryService } from '../../core/services/manager-summary.service';
 import { RegenerateKeyDialogComponent } from './regenerate-key-dialog.component';
 
-/** The "Add a worker" panel of the Workers page (WM-KEY-1): key with Copy and Regenerate, address, certificate. */
+/** The "Add a worker" panel of the Machines page (WM-KEY-1): key with Copy and Regenerate, address, certificate. */
 @Component({
   selector: 'app-enrollment-key-panel',
   standalone: true,
@@ -40,11 +40,11 @@ import { RegenerateKeyDialogComponent } from './regenerate-key-dialog.component'
   `,
   styles: [`
     .panel { margin-bottom: 16px; max-width: 700px; }
-    dt { font-weight: 500; margin-top: 8px; }
+    dt { font-weight: 600; margin-top: 8px; }
     dd { margin: 0; word-break: break-all; }
     .key {
       display: block; padding: 8px; font-family: monospace; font-size: 18px;
-      background: rgba(0, 0, 0, 0.05); user-select: all;
+      background: var(--track); user-select: all;
     }
   `],
 })

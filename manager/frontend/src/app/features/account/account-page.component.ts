@@ -38,7 +38,7 @@ import { PasswordFormComponent } from './password-form.component';
     }
   `,
   styles: [`
-    .notice { font-weight: 500; }
+    .notice { font-weight: 600; }
     .signout-btn { margin-top: 16px; }
   `],
 })

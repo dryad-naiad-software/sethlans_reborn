@@ -5,8 +5,8 @@
 import { Component, DOCUMENT, OnDestroy, OnInit, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatToolbarModule } from '@angular/material/toolbar';
 import { Subscription, catchError, forkJoin, of } from 'rxjs';
+import { AppLogoComponent } from '../../shared/app-logo.component';
 import { SetupApiService } from './setup-api.service';
 import { SetupFinishComponent } from './setup-finish.component';
 import { SetupFormComponent } from './setup-form.component';
@@ -23,10 +23,13 @@ type Step = 'starting' | 'normal' | 'token' | 'loading' | 'form' | 'finish' | 'b
 @Component({
   selector: 'app-setup-page',
   standalone: true,
-  imports: [MatButtonModule, MatProgressSpinnerModule, MatToolbarModule,
+  imports: [MatButtonModule, MatProgressSpinnerModule, AppLogoComponent,
     SetupFinishComponent, SetupFormComponent, SetupTokenComponent],
   template: `
-    <mat-toolbar color="primary">Sethlans setup</mat-toolbar>
+    <header>
+      <app-logo />
+      <h1>Setup</h1>
+    </header>
     <main class="setup-page">
       @switch (step) {
         @case ('starting') {
@@ -66,6 +69,8 @@ type Step = 'starting' | 'normal' | 'token' | 'loading' | 'form' | 'finish' | 'b
     </main>
   `,
   styles: [`
+    header { max-width: 720px; margin: 0 auto; padding: 24px 16px 0; box-sizing: border-box; }
+    h1 { margin: 16px 0 0; }
     main { max-width: 720px; margin: 0 auto; padding: 16px; box-sizing: border-box; }
     .loading { display: flex; align-items: center; gap: 12px; }
   `],

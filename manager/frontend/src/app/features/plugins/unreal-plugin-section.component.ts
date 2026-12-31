@@ -66,7 +66,7 @@ import { formatSize, osLabel } from './plugins-text.util';
   `,
   styles: [`
     .plugin { max-width: 720px; margin-top: 32px; }
-    .version { color: rgba(0, 0, 0, 0.6); }
+    .version { color: var(--dim); }
     .build { display: flex; align-items: center; gap: 16px; margin: 8px 0; }
     .os { min-width: 80px; }
     .sha256 { font-family: monospace; word-break: break-all; }

@@ -64,7 +64,7 @@ export interface FrameClickEvent {
     .section { margin-bottom: 16px; }
     .section-header { margin-bottom: 8px; }
     .section-header h3 { margin: 0 0 4px; }
-    .header-meta { display: flex; gap: 16px; font-size: 14px; color: rgba(0,0,0,0.6); }
+    .header-meta { display: flex; gap: 16px; font-size: 14px; color: var(--dim); }
     .frame-grid {
       display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
       gap: 8px; margin-bottom: 8px;
@@ -76,16 +76,16 @@ export interface FrameClickEvent {
     }
     .placeholder {
       width: 80px; height: 80px; display: flex; align-items: center;
-      justify-content: center; background: #f5f5f5; border-radius: 4px; margin: 0 auto;
+      justify-content: center; background: var(--track); border-radius: 4px; margin: 0 auto;
     }
-    .placeholder mat-icon { color: rgba(0,0,0,0.3); }
-    .frame-num { font-size: 12px; color: rgba(0,0,0,0.6); }
+    .placeholder mat-icon { color: var(--dim); }
+    .frame-num { font-size: 12px; color: var(--dim); }
     .grid-footer {
       display: flex; align-items: center; justify-content: space-between;
       flex-wrap: wrap; gap: 8px; margin-bottom: 12px;
     }
     .pagination { display: flex; gap: 4px; }
-    .page-info { font-size: 13px; color: rgba(0,0,0,0.6); }
+    .page-info { font-size: 13px; color: var(--dim); }
   `],
 })
 export class AnimationFramesSectionComponent implements OnChanges {

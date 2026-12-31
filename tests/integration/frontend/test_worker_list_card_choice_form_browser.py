@@ -174,6 +174,6 @@ def test_hostile_reason_and_card_name_render_as_text(manager, ui_page, raw_row):
                                                            timeout=lb.POLL_WAIT_MS)
     expect(panel.locator('.requested')).to_have_text(cb.requested_text(requested_by))
     expect(panel.locator('.card-name')).to_have_text([name, name])
-    assert ui_page.locator('img').count() == 0
+    assert ui_page.locator('img:not([src="logo-white.png"])').count() == 0  # the menu's own logo aside
     assert ui_page.evaluate('window.__xss') is None
     assert errors == []

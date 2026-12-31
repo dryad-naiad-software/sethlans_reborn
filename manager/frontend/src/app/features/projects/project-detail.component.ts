@@ -102,16 +102,16 @@ import { ProjectSceneSectionComponent } from './project-scene-section.component'
     }
   `,
   styles: [`
-    .header { display: flex; justify-content: space-between; align-items: flex-start; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px; }
     h1 { margin-bottom: 4px; }
-    .subtitle { color: rgba(0,0,0,0.6); margin: 0 0 4px; }
-    .header-actions { display: flex; gap: 8px; align-items: center; }
+    .subtitle { color: var(--dim); margin: 0 0 4px; }
+    .header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
     mat-divider { margin: 16px 0; }
     .jobs-header {
-      display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+      display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;
     }
     .jobs-header h2 { margin: 0; }
-    .jobs-actions { display: flex; gap: 8px; }
+    .jobs-actions { display: flex; gap: 8px; flex-wrap: wrap; }
   `],
 })
 export class ProjectDetailComponent implements OnInit, OnDestroy {

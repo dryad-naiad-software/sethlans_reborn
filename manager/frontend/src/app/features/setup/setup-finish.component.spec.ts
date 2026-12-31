@@ -74,7 +74,7 @@ describe('SetupFinishComponent', () => {
     expect(text()).toContain('Waiting for approval on the manager.');
     expect(text()).not.toContain('Status pending');
     expect(text()).toContain('Verify code: K7M2Q9XA');
-    expect(text()).toContain("Compare it with the code on the manager's Workers page before you accept this worker.");
+    expect(text()).toContain("Compare it with the code on the manager's Machines page before you accept this worker.");
   });
 
   /** WM-ID-5: a missing code means no code line. */

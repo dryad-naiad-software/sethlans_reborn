@@ -59,8 +59,8 @@ const FIELDS = ['username', 'password', 'email'];
     </form>
   `,
   styles: [`
-    .fields { display: flex; flex-direction: column; min-width: 340px; }
-    .error { color: #f44336; font-size: 14px; margin: 0 0 12px; }
+    .fields { display: flex; flex-direction: column; min-width: min(340px, 70vw); }
+    .error { color: var(--bad); font-size: 14px; margin: 0 0 12px; }
   `],
 })
 export class UserCreateDialogComponent {

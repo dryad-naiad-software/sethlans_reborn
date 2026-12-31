@@ -33,7 +33,7 @@ export function ramPeakText(ram: UnrealRam | null | undefined): string | null {
       <span class="measurement-ram"><span class="ram-peak">{{ text }}</span></span>
     }
   `,
-  styles: [`.measurement-ram { color: rgba(0,0,0,0.6); }`],
+  styles: [`.measurement-ram { color: var(--dim); }`],
 })
 export class UnrealRamComponent {
   @Input() ram: UnrealRam | null = null;

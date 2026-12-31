@@ -51,7 +51,7 @@ import { BLENDER_ADDON_URL, BlenderClientService } from '../../core/services/ble
   `,
   styles: [`
     .plugin { max-width: 720px; }
-    .version { color: rgba(0, 0, 0, 0.6); }
+    .version { color: var(--dim); }
     .steps { margin-top: 16px; }
   `],
 })

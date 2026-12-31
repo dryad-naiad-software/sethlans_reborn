@@ -37,7 +37,7 @@ HOST = 'alert-host'
 LOST_ID = ALERT_IDS['card_lost']
 ONE_ALERT = [alert('card_lost', KEY_HELD, RX)]
 TWO_ALERTS = ONE_ALERT + [alert('card_changed', KEY_CHANGED, 'AMD Radeon RX 7800 XT', f'was AMD Radeon RX 7800 XT, now {RX}')]
-RED = 'rgb(198, 40, 40)'  # #c62828
+RED = 'rgb(179, 38, 30)'  # --bad in light mode
 ALERT_ROW = re.compile(r'(^|\s)card-alert-row(\s|$)')
 NOT_REPORTED = 'This worker has not reported its graphics cards yet.'
 # worker-cards.util.ts STATE_LABELS
@@ -245,7 +245,7 @@ def test_hostile_card_texts_render_as_text(manager, ui_page, raw_row):
     expect(panel.locator('.warning > span')).to_have_text(name)
     expect(panel.locator('.notice')).to_have_text(f'New card found: {name}')
     expect(panel.locator('.problem')).to_have_text(name)
-    assert ui_page.locator('img').count() == 0
+    assert ui_page.locator('img:not([src="logo-white.png"])').count() == 0  # the menu's own logo aside
     assert ui_page.locator('a[href^="javascript"]').count() == 0
     assert ui_page.evaluate('window.__xss') is None
     assert errors == []

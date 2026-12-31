@@ -45,7 +45,7 @@ let nextId = 0;
     :host { display: block; }
     .job-error {
       display: flex; align-items: flex-start; gap: 2px; max-width: 300px; margin-top: 2px;
-      font-size: 12px; color: #c62828;
+      font-size: 12px; color: var(--bad);
     }
     .job-error-text {
       flex: 1 1 auto; min-width: 0; line-height: 20px; user-select: text;
@@ -53,14 +53,14 @@ let nextId = 0;
     }
     .job-error-text.expanded {
       white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; max-height: 160px;
-      color: rgba(0,0,0,0.7);
+      color: var(--dim);
     }
     .job-error-toggle {
       flex: none; display: inline-flex; align-items: center; justify-content: center;
       width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%;
       background: none; color: inherit; cursor: pointer;
     }
-    .job-error-toggle:hover { background: rgba(0,0,0,0.06); }
+    .job-error-toggle:hover { background: var(--track); }
     .job-error-toggle:focus-visible, .job-error-text:focus-visible {
       outline: 2px solid currentColor; outline-offset: 1px;
     }

@@ -41,7 +41,7 @@ export const NO_APPROVAL_WARNING =
           @if (!form.controls.signup_needs_approval.value) {
             <p class="warning approval-warning" role="alert">{{ warning }}</p>
           }
-          <mat-form-field class="limit-field">
+          <mat-form-field class="limit-field" subscriptSizing="dynamic">
             <mat-label>Scene limit per user (GB)</mat-label>
             <input matInput type="number" min="1" formControlName="user_scene_limit_gb" />
             <mat-hint>Leave blank for no limit. Administrators are exempt.</mat-hint>
@@ -60,8 +60,8 @@ export const NO_APPROVAL_WARNING =
   styles: [`
     .settings-card { margin-bottom: 24px; max-width: 640px; }
     .settings-form { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; }
-    .warning { color: #b26a00; margin: 0; }
-    .error { color: #f44336; margin: 0; }
+    .warning { color: var(--hold); margin: 0; }
+    .error { color: var(--bad); margin: 0; }
     .limit-field { max-width: 280px; }
   `],
 })

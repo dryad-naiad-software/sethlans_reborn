@@ -11,6 +11,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { WAITING_FOR_APPROVAL_TEXT } from '../../core/services/approval-text';
+import { AppLogoComponent } from '../../shared/app-logo.component';
 import { AuthService } from '../../core/services/auth.service';
 import { FieldErrors, fieldErrors, refusalText } from '../../core/services/refusal-text.util';
 
@@ -22,11 +23,12 @@ const FIELDS = ['username', 'password', 'email'];
   standalone: true,
   imports: [
     ReactiveFormsModule, RouterLink, MatButtonModule, MatCardModule,
-    MatFormFieldModule, MatInputModule, MatProgressSpinnerModule,
+    MatFormFieldModule, MatInputModule, MatProgressSpinnerModule, AppLogoComponent,
   ],
   template: `
     <div class="signup-container">
       <mat-card class="signup-card">
+        <app-logo />
         <mat-card-header>
           <mat-card-title>Create an account</mat-card-title>
         </mat-card-header>
@@ -89,9 +91,10 @@ const FIELDS = ['username', 'password', 'email'];
   `,
   styles: [`
     .signup-container { display: flex; justify-content: center; align-items: center; min-height: 80vh; }
-    .signup-card { width: 400px; padding: 24px; }
+    .signup-card { width: 400px; max-width: 100%; box-sizing: border-box; padding: 24px; }
+    app-logo { margin: 0 16px 12px; }
     .full-width { width: 100%; }
-    .error { color: #f44336; font-size: 14px; margin: 0 0 12px; }
+    .error { color: var(--bad); font-size: 14px; margin: 0 0 12px; }
     .login-link { margin-top: 8px; }
   `],
 })

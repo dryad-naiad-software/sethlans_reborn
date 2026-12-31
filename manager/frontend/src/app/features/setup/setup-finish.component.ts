@@ -50,7 +50,7 @@ export const REDIRECT_SECONDS = 30;
             @if (worker.verify_code) {
               <p>Verify code: <span class="setup-mono verify-code">{{ worker.verify_code }}</span></p>
               <p class="setup-note">
-                Compare it with the code on the manager's Workers page before you accept this worker.
+                Compare it with the code on the manager's Machines page before you accept this worker.
               </p>
             }
           }
@@ -86,7 +86,7 @@ export const REDIRECT_SECONDS = 30;
   `,
   styles: [`
     .restarting { display: flex; align-items: center; gap: 8px; }
-    dt { font-weight: 500; }
+    dt { font-weight: 600; }
     dd { margin: 0 0 8px; }
   `],
 })

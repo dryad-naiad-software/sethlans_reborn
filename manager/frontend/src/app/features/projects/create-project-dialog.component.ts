@@ -41,12 +41,12 @@ const SCENE_EXTENSIONS = ['.blend', '.zip'];
   ],
   templateUrl: './create-project-dialog.component.html',
   styles: [`
-    .form-fields { display: flex; flex-direction: column; gap: 16px; min-width: 400px; }
+    .form-fields { display: flex; flex-direction: column; gap: 16px; min-width: min(400px, 70vw); }
     .full-width { width: 100%; }
     .file-row { display: flex; align-items: center; }
     .packing-rules { font-size: 13px; margin: 0; }
     .progress-section { margin-top: 8px; }
-    .progress-label { text-align: right; font-size: 12px; color: rgba(0,0,0,0.6); }
+    .progress-label { text-align: right; font-size: 12px; color: var(--dim); }
   `],
 })
 export class CreateProjectDialogComponent implements OnInit {

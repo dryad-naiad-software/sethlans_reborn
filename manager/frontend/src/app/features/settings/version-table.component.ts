@@ -29,6 +29,7 @@ import {
     @if (versions.length === 0) {
       <p class="empty">No supported Blender versions configured.</p>
     } @else {
+      <div class="table-scroll">
       <table mat-table [dataSource]="versions">
         <ng-container matColumnDef="series">
           <th mat-header-cell *matHeaderCellDef>Series</th>
@@ -84,6 +85,7 @@ import {
         <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
         <tr mat-row *matRowDef="let row; columns: displayedColumns;"></tr>
       </table>
+      </div>
     }
 
     @if (expandedDeleteId !== null && deletePreview) {
@@ -118,7 +120,7 @@ import {
   `,
   styles: [`
     table { width: 100%; }
-    .empty { color: #999; text-align: center; padding: 24px; }
+    .empty { color: var(--dim); text-align: center; padding: 24px; }
     .delete-preview { margin-top: 16px; }
     mat-card-actions { display: flex; gap: 8px; justify-content: flex-end; }
   `],

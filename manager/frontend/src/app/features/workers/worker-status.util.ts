@@ -15,7 +15,7 @@ const LABELS: Record<WorkerStatus, string> = {
   IDLE: 'Idle',
 };
 
-/** The words the Workers page shows for a status code. */
+/** The words the Machines page shows for a status code. */
 export function statusLabel(status: WorkerStatus): string {
   return LABELS[status] ?? status;
 }

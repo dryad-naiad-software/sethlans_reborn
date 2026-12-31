@@ -183,7 +183,7 @@ def _log_gave_up(was_issued: bool) -> None:
     if was_issued:
         logger.error("Unattended enrollment: the manager issued a token but it could not be saved after %d tries. "
                      "Enrolling again would be refused (409) for an accepted worker: the admin must use Force "
-                     "re-enroll (or Remove) on the Workers page; a worker still waiting for approval gets a "
+                     "re-enroll (or Remove) on the Machines page; a worker still waiting for approval gets a "
                      "fresh token by enrolling again.", len(BACKOFF_SECONDS))
     else:
         logger.error("Unattended enrollment failed after %d attempts.", len(BACKOFF_SECONDS))

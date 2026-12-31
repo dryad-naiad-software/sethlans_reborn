@@ -5,7 +5,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of, throwError, Subject } from 'rxjs';
@@ -52,6 +52,7 @@ describe('ProjectListComponent', () => {
         { provide: AuthService, useValue: new AuthStub(PERSON_USER) },
         { provide: ProjectService, useValue: mockProjectService },
         { provide: Router, useValue: mockRouter },
+        { provide: ActivatedRoute, useValue: { queryParamMap: of(convertToParamMap({})) } },
       ],
     }).compileComponents();
 
@@ -93,7 +94,7 @@ describe('ProjectListComponent', () => {
     it('should show empty state message when no projects', () => {
       const el = fixture.nativeElement as HTMLElement;
       expect(el.querySelector('.empty-state')?.textContent)
-        .toContain("No projects yet. Click 'New Project' to get started.");
+        .toContain("No projects yet. Click 'New project' to get started.");
     });
   });
 

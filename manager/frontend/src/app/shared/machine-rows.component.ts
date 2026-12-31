@@ -34,8 +34,8 @@ import { UnrealRamComponent } from './unreal-ram.component';
       </div>
     }
   `,
-  styles: [`.machines { margin: 4px 0; } .machines-title { font-weight: 500; }
-    .machine-covered, .machines-none { color: rgba(0,0,0,0.6); }`],
+  styles: [`.machines { margin: 4px 0; } .machines-title { font-weight: 600; }
+    .machine-covered, .machines-none { color: var(--dim); }`],
 })
 export class MachineRowsComponent {
   protected readonly auth = inject(AuthService);

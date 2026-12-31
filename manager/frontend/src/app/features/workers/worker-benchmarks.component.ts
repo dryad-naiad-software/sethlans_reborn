@@ -32,7 +32,7 @@ import { benchmarkLine } from './worker-benchmarks.util';
     }
   `,
   styles: [`
-    .benchmark-lines { margin: 4px 0; padding-left: 16px; font-size: 12px; color: #555; }
+    .benchmark-lines { margin: 4px 0; padding-left: 16px; font-size: 12px; color: var(--dim); }
   `],
 })
 export class WorkerBenchmarksComponent {

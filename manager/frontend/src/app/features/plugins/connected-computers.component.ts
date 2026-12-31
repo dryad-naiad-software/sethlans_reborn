@@ -35,6 +35,7 @@ import { CLIENT_KIND_TEXT, LIVE_RELOAD_MS } from './plugins-text.util';
     } @else if (rows.length === 0) {
       <p class="empty">No computers are connected.</p>
     } @else {
+      <div class="table-scroll">
       <table mat-table [dataSource]="rows">
         <ng-container matColumnDef="name">
           <th mat-header-cell *matHeaderCellDef>Name</th>
@@ -68,12 +69,13 @@ import { CLIENT_KIND_TEXT, LIVE_RELOAD_MS } from './plugins-text.util';
         <tr mat-header-row *matHeaderRowDef="columns"></tr>
         <tr mat-row *matRowDef="let row; columns: columns;"></tr>
       </table>
+      </div>
     }
   `,
   styles: [`
     table { width: 100%; }
     .loading { display: flex; justify-content: center; padding: 24px; }
-    .empty { color: #999; padding: 16px 0; }
+    .empty { color: var(--dim); padding: 16px 0; }
   `],
 })
 export class ConnectedComputersComponent implements OnChanges, OnDestroy {

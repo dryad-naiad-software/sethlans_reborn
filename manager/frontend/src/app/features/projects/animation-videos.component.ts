@@ -86,9 +86,9 @@ function building(videos: AnimationVideo[]): boolean {
   styles: [`
     .videos { margin: 12px 0; } .videos h3 { margin: 0 0 8px; font-size: 15px; }
     .video-line { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 4px 0; }
-    .video-status { font-size: 13px; color: rgba(0,0,0,0.6); }
-    .video-error { font-size: 13px; color: #b00020; word-break: break-word; flex-basis: 100%; }
-    .no-videos, .rate-hint { color: rgba(0,0,0,0.6); font-size: 14px; } .make-form { margin-top: 8px; }
+    .video-status { font-size: 13px; color: var(--dim); }
+    .video-error { font-size: 13px; color: var(--bad); word-break: break-word; flex-basis: 100%; }
+    .no-videos, .rate-hint { color: var(--dim); font-size: 14px; } .make-form { margin-top: 8px; }
   `],
 })
 export class AnimationVideosComponent implements OnInit, OnDestroy {

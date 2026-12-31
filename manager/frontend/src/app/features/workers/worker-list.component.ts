@@ -28,7 +28,7 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
     EnrollmentKeyPanelComponent, WorkerBenchmarksComponent, WorkerVersionComponent,
   ],
   template: `
-    <h1>Workers</h1>
+    <h1>Machines</h1>
     <app-enrollment-key-panel (pendingRemoved)="reload()" />
     <p class="update-failed" role="status">
       @if (updateFailed && !loading) { Last update failed. Retrying. }
@@ -37,6 +37,7 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
     @if (loading) {
       <mat-spinner diameter="40" />
     } @else {
+      <div class="table-scroll">
       <table mat-table [dataSource]="workers" [trackBy]="trackById"
              multiTemplateDataRows class="full-width">
         <ng-container matColumnDef="expand">
@@ -139,29 +140,30 @@ import { WorkerCardPatch, WorkerRow, toRow } from './worker-row.util';
         <tr mat-row *matRowDef="let w; columns: detailColumns" class="cards-row"
             [class.collapsed]="!expandedIds.has(w.id)"></tr>
       </table>
+      </div>
     }
   `,
   styles: [`
     .full-width { width: 100%; }
-    .no-ui { color: #999; }
-    .update-failed { color: #c62828; margin: 0 0 8px; min-height: 1.25em; }
-    .card-alert-row > td:first-child { box-shadow: inset 4px 0 0 #c62828; }
+    .no-ui { color: var(--dim); }
+    .update-failed { color: var(--bad); margin: 0 0 8px; min-height: 1.25em; }
+    .card-alert-row > td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
     .card-chips { display: inline-block; margin-left: 8px; vertical-align: middle; }
     .card-alert-chip {
-      --mat-chip-elevated-container-color: #c62828;
-      --mat-chip-label-text-color: #fff;
-      --mat-chip-outline-color: #c62828;
+      --mat-chip-elevated-container-color: var(--bad);
+      --mat-chip-label-text-color: var(--card);
+      --mat-chip-outline-color: var(--bad);
     }
     .change-pending-chip {
-      --mat-chip-elevated-container-color: #e3f2fd;
-      --mat-chip-label-text-color: #0d47a1;
+      --mat-chip-outline-color: var(--run);
+      --mat-chip-label-text-color: var(--run);
     }
     .cards-row.collapsed { height: 0; }
     .cards-row.collapsed > .cards-cell { padding-top: 0; padding-bottom: 0; }
-    .worker-hostname { display: block; color: #666; font-size: 12px; }
-    .set-up-note { color: #555; font-size: 12px; }
-    .pending-info { margin-top: 4px; color: #bf360c; max-width: 360px; }
-    .status-PENDING, .status-DISABLED, .status-OFFLINE { --mat-chip-label-text-color: #b71c1c; }
+    .worker-hostname { display: block; color: var(--dim); font-size: 12px; }
+    .set-up-note { color: var(--dim); font-size: 12px; }
+    .pending-info { margin-top: 4px; color: var(--hold); max-width: 360px; }
+    .status-PENDING, .status-DISABLED, .status-OFFLINE { --mat-chip-label-text-color: var(--bad); }
     .worker-row > td { border-bottom-width: 0; }
   `],
 })

@@ -49,11 +49,10 @@ describe('Plugins routes and nav (BA-WEB-1, BA-WEB-5, UP-WEB-1, UP-WEB-2)', () =
     harness.detectChanges();
     const el = harness.fixture.nativeElement as HTMLElement;
 
-    const entry = Array.from(el.querySelectorAll<HTMLAnchorElement>('mat-nav-list a'))
+    const entry = Array.from(el.querySelectorAll<HTMLAnchorElement>('nav a'))
       .find(a => a.textContent?.includes('Plugins'))!;
     expect(entry.getAttribute('href')).toBe('/plugins');
-    expect(entry.querySelector('mat-icon')?.textContent?.trim()).toBe('extension');
-    expect(entry.classList).toContain('active');
+    expect(entry.getAttribute('aria-current')).toBe('page');
     expect(TestBed.inject(Router).url).toBe('/plugins');
     expect(el.querySelector('h1')?.textContent).toBe('Plugins');
     expect(el.querySelector('app-blender-addon-section h2')?.textContent).toBe('Blender add-on');

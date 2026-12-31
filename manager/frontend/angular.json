@@ -17,7 +17,10 @@
         "build": {
           "builder": "@angular/build:application",
           "options": {
-            "outputPath": "dist/browser",
+            "outputPath": {
+              "base": "dist/browser",
+              "media": "fonts"
+            },
             "index": "src/index.html",
             "browser": "src/main.ts",
             "polyfills": [
@@ -28,10 +31,25 @@
               {
                 "glob": "**/*",
                 "input": "public"
+              },
+              {
+                "glob": "LICENSE",
+                "input": "node_modules/@fontsource/fjalla-one",
+                "output": "licenses/fjalla-one"
+              },
+              {
+                "glob": "LICENSE",
+                "input": "node_modules/@fontsource/source-sans-3",
+                "output": "licenses/source-sans-3"
+              },
+              {
+                "glob": "LICENSE",
+                "input": "node_modules/@fontsource/material-icons",
+                "output": "licenses/material-icons"
               }
             ],
             "styles": [
-              "@angular/material/prebuilt-themes/azure-blue.css",
+              "src/styles/fonts.scss",
               "src/styles.scss"
             ],
             "scripts": []
@@ -88,7 +106,6 @@
               }
             ],
             "styles": [
-              "@angular/material/prebuilt-themes/azure-blue.css",
               "src/styles.scss"
             ],
             "scripts": []
