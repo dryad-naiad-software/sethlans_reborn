@@ -48,6 +48,11 @@ def _reserve_slot(selection, capacity):
     return capacity.reserve_for_job(job.get('id'), job.get('render_device'))
 
 
+def _claimed_device(slot) -> Dict[str, Any]:
+    """What the claim tells the manager of the reserved ``slot`` (#881)."""
+    return {'kind': slot.device_used.lower(), 'card_keys': list(slot.card_keys)}
+
+
 def _record_claim(job: Dict[str, Any], selection, slot) -> None:
     """Attach the reservations to the job and register it as active."""
     from sethlans_worker_agent import job_processor
@@ -102,7 +107,7 @@ def claim_selected(selection, capacity, worker_id) -> Optional[Dict[str, Any]]:
             f"Attempting to claim job '{job_name}' (ID: {job_id}) "
             f"for device {slot.device_used}."
         )
-        if api_handler.claim_job(job_id, worker_id):
+        if api_handler.claim_job(job_id, worker_id, _claimed_device(slot)):
             logger.info(f"Successfully claimed job '{job_name}'!")
             try:
                 _record_claim(job, selection, slot)

@@ -136,9 +136,9 @@ def poll_for_available_jobs(
     return None
 
 
-def claim_job(job_id: int, worker_id: int) -> bool:
+def claim_job(job_id: int, worker_id: int, device: Dict[str, Any]) -> bool:
     """
-    Attempts to atomically claim a specific job for this worker.
+    Attempts to atomically claim a specific job for this worker; ``device`` is what it reserved for it (#881).
 
     Returns:
         True if the job was successfully claimed (HTTP 200).
@@ -147,7 +147,7 @@ def claim_job(job_id: int, worker_id: int) -> bool:
     try:
         resp = _retry_request(
             'post', claim_url,
-            json={"worker_id": worker_id},
+            json={"worker_id": worker_id, "device": device},
             headers=get_auth_headers(), timeout=5
         )
         if handle_auth_response(resp):

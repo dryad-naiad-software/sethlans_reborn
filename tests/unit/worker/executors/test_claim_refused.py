@@ -30,7 +30,7 @@ def _poll(mocker, jobs):
 def _claim_ids(mocker, refuse=()):
     attempts = []
 
-    def claim(job_id, worker_id):
+    def claim(job_id, worker_id, device):
         attempts.append(job_id)
         return job_id not in refuse
 

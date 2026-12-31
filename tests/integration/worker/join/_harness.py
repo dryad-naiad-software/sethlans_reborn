@@ -129,7 +129,7 @@ class Farm:
     def _poll_and_claim(self, worker_id):
         """What the loop's claim step does against the manager, without a render thread: poll, claim the first."""
         jobs = api_handler.poll_for_available_jobs(job_processor._build_poll_params(['CPU', 'GPU', 'ANY'], {}))
-        if jobs and api_handler.claim_job(jobs[0]['id'], worker_id):
+        if jobs and api_handler.claim_job(jobs[0]['id'], worker_id, {'kind': 'cpu', 'card_keys': []}):
             self.claimed.append(jobs[0]['id'])
         return None
 

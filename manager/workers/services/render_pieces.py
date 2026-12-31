@@ -23,6 +23,7 @@ from ..models import AnimationFrame, AnimationFrameStatus, Job, JobFailure, JobS
 from ..models.job_failures import COUNTED_TRY
 from ..piece_names import NAME_FIELDS, failure_line, frame_name, piece_name
 from . import project_card_queries as queries
+from .claim_device import rendered_on
 from .job_retry import MAX_RETRIES, join_names
 from .project_card_rules import render_state
 from .project_cards import single_pieces
@@ -32,7 +33,8 @@ from .render_actions import actions_of
 # The kinds that have such a list.
 KINDS = (RenderKind.ANIMATION, RenderKind.TILED)
 _JOB_COLUMNS = ('pk', *NAME_FIELDS, 'status', 'is_paused', 'priority', 'renderer', 'error_message', 'thumbnail',
-                'output_file', 'render_time_seconds')
+                'output_file', 'render_time_seconds', 'started_at', 'render_engine', 'claim_device')
+_NO_DEVICE = (None, None)
 _JOB_ACTIONS = (RenderAction.CANCEL, RenderAction.RETRY)
 _IN_ORDER = ('start_frame', 'pk')
 
@@ -83,6 +85,8 @@ def _job_pieces(pks, held_back, caller, with_machines):
     actions = actions_of(RenderKind.SINGLE, rows, {}, caller)
     for row in rows:
         pk, state = row['pk'], render_state(row['status'], single_pieces(row), held_back)
+        device = rendered_on(row['status'], row['started_at'], row['renderer'], row['render_engine'],
+                             row['claim_device']) if with_machines else _NO_DEVICE
         yield (False, pk), {
             'id': str(pk), 'job': pk, 'name': piece_name(row), 'state': state,
             'thumbnail': row['thumbnail'] or None, 'image': row['output_file'] or None,
@@ -91,6 +95,7 @@ def _job_pieces(pks, held_back, caller, with_machines):
             'attempt_note': _attempt_note(state, attempts[pk], with_machines),
             'reason': (row['error_message'] or None) if state == RenderState.FAILED else None,
             'machine': row['machine'] if with_machines else None,
+            'rendered_on': device[0], 'rendered_on_unknown': device[1],
             'actions': [action for action in actions[pk] if action in _JOB_ACTIONS],
         }
 
@@ -101,7 +106,7 @@ def _frame_pieces(pks):
         yield (True, pk), {
             'id': f'frame-{pk}', 'job': None, 'name': frame_name(number), 'state': RenderState.FAILED, 'thumbnail': None,
             'image': None, 'render_time_seconds': None, 'attempt_note': None, 'reason': reason, 'machine': None,
-            'actions': [],
+            'rendered_on': None, 'rendered_on_unknown': None, 'actions': [],
         }
 
 

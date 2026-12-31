@@ -9,6 +9,7 @@ from rest_framework import serializers
 from ..constants import JobPriority
 from ..constants_project_cards import RenderAction, RenderState, RenderVideos
 from .project_cards import CurrentRenderSerializer, media_address
+from .rendered_on import RenderedOnFields
 
 
 class ProjectRendersQuerySerializer(serializers.Serializer):
@@ -127,7 +128,7 @@ class RenderPicturesSerializer(serializers.Serializer):
                              "(with a limit of 1 only that one). For a sequence, the last frame of each piece.")
 
 
-class RenderPieceSerializer(serializers.Serializer):
+class RenderPieceSerializer(RenderedOnFields):
     """One frame or tile of a render; a frame whose finished tiles could not be joined is a piece too."""
 
     id = serializers.CharField(help_text="Names the piece within its render.")

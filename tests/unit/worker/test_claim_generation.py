@@ -10,6 +10,8 @@ import pytest
 from sethlans_worker_agent import api_handler, claim_generation
 from shared.claim_header import CLAIM_GENERATION_HEADER
 
+CPU = {'kind': 'cpu', 'card_keys': []}
+
 
 @pytest.fixture(autouse=True)
 def _no_claims():
@@ -30,7 +32,7 @@ def test_claim_answer_is_sent_back_with_status_and_yield(mocker):
     mocker.patch.object(api_handler, 'handle_auth_response', return_value=False)
     send = mocker.patch.object(api_handler, '_retry_request', return_value=_response({'claim_generation': 3}))
 
-    assert api_handler.claim_job(7, 1) is True
+    assert api_handler.claim_job(7, 1, CPU) is True
     api_handler.update_job_status(7, {'status': 'DONE'})
     api_handler.post_yield_requeue(7, 'manual_override')
     api_handler.update_job_status(8, {'status': 'DONE'})

@@ -61,12 +61,13 @@ def test_everything_about_a_frame(admin_client, asset, worker_with_token):
     put(row, 'RENDERING')
     ids = list(Job.objects.filter(animation=row).order_by('start_frame').values_list('pk', flat=True))
     empty = {'thumbnail': None, 'image': None, 'render_time_seconds': None, 'attempt_note': None, 'reason': None,
-             'machine': None}
+             'machine': None, 'rendered_on': None, 'rendered_on_unknown': None}
     assert _pieces(admin_client, asset, 'animation', row) == {'count': 5, 'results': [
         {**empty, 'id': str(ids[0]), 'job': ids[0], 'name': 'Frame 1', 'state': 'done', 'image': f'{MEDIA}f1.png',
-         'thumbnail': f'{MEDIA}small.png', 'render_time_seconds': 5, 'machine': worker.name, 'actions': []},
+         'thumbnail': f'{MEDIA}small.png', 'render_time_seconds': 5, 'machine': worker.name,
+         'rendered_on_unknown': 'not_recorded', 'actions': []},
         {**empty, 'id': str(ids[1]), 'job': ids[1], 'name': 'Frame 2', 'state': 'rendering', 'machine': worker.name,
-         'actions': ['cancel']},
+         'rendered_on_unknown': 'not_recorded', 'actions': ['cancel']},
         {**empty, 'id': str(ids[2]), 'job': ids[2], 'name': 'Frame 3', 'state': 'failed', 'reason': 'No camera.',
          'actions': ['retry']},
         {**empty, 'id': str(ids[3]), 'job': ids[3], 'name': 'Frame 4', 'state': 'waiting', 'actions': ['cancel']},
@@ -130,7 +131,8 @@ def test_a_frame_that_only_failed_in_joining_is_found(admin_client, asset):
     assert (failed['count'], _names(failed)) == (2, ['Frame 2', 'Frame 3, tile 0, 1'])
     assert failed['results'][0] == {
         'id': f'frame-{whole.pk}', 'job': None, 'name': 'Frame 2', 'state': 'failed', 'thumbnail': None, 'image': None,
-        'render_time_seconds': None, 'attempt_note': None, 'reason': JOIN_ERROR, 'machine': None, 'actions': []}
+        'render_time_seconds': None, 'attempt_note': None, 'reason': JOIN_ERROR, 'machine': None,
+        'rendered_on': None, 'rendered_on_unknown': None, 'actions': []}
     everything = _names(_pieces(admin_client, asset, 'animation', row))
     assert everything[3:7] == ['Frame 1, tile 1, 1', 'Frame 2', 'Frame 2, tile 0, 0', 'Frame 2, tile 0, 1']
     paged = [_pieces(admin_client, asset, 'animation', row, f'?limit=5&offset={offset}') for offset in (0, 5, 10)]
