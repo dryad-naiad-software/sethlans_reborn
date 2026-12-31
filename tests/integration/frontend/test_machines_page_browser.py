@@ -119,6 +119,7 @@ def test_a_refresh_disturbs_neither_open_details_nor_an_open_menu(manager, ui_pa
     _machine(manager, 'attic')
     studio = _machine(manager, 'studio')
     names = ui_page.locator('.machines h2')
+    ui_page.clock.install()
     lb.open_worker_list(ui_page, manager)
     button = ui_page.get_by_role('button', name='Details of attic')
     button.press('Enter')
@@ -126,21 +127,27 @@ def test_a_refresh_disturbs_neither_open_details_nor_an_open_menu(manager, ui_pa
     change.focus()
 
     studio.beat(_report(literal.card(name=CARD), alerts=[literal.alert(name=CARD)]))
-    expect(lb.worker_row(ui_page, 'studio').locator('.note.alert')).to_be_visible(timeout=lb.POLL_WAIT_MS)
+    lb.wait_for_list_poll(ui_page)
+    expect(lb.worker_row(ui_page, 'studio').locator('.note.alert')).to_be_visible()
     expect(names).to_have_text(['attic', 'studio'])
     expect(change).to_be_focused()
     expect(button).to_have_attribute('aria-expanded', 'true')
 
-    ui_page.get_by_role('button', name='More for attic').press('Enter')
+    more = ui_page.get_by_role('button', name='More for attic')
+    more.press('Enter')
     rename = ui_page.get_by_role('menuitem', name='Rename')
     expect(rename).to_be_focused()
+    studio.beat(_report(literal.card(name=OTHER), alerts=[literal.alert(name=CARD)]))
     lb.wait_for_list_poll(ui_page)
+    expect(lb.worker_row(ui_page, 'studio').locator('app-device-row .name')).to_have_text([OTHER])  # shown
     expect(names).to_have_text(['attic', 'studio'])
     expect(rename).to_be_focused()
 
     ui_page.keyboard.press('Escape')
+    expect(more).to_be_focused()  # the closed menu gave the focus back
     ui_page.get_by_role('heading', name='Machines', exact=True).focus()
-    expect(names).to_have_text(['studio', 'attic'], timeout=lb.POLL_WAIT_MS)
+    lb.wait_for_list_poll(ui_page)
+    expect(names).to_have_text(['studio', 'attic'])
     expect(lb.panel(ui_page, 'attic')).to_be_visible()
 
 

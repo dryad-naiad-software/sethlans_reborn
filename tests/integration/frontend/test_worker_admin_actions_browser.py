@@ -176,6 +176,7 @@ def test_accept_names_the_verify_code_and_a_changed_code_is_refused(pending, man
 def test_revoking_the_key_makes_the_machine_wait_without_a_code(manager, ui_page):
     """WM-ID-3, #878: from the menu; without a key there is no code, so Accept is off and says why."""
     worker = lb.FakeWorker(manager, HOST)
+    ui_page.clock.install()
     lb.open_worker_list(ui_page, manager)
     lb.choose(ui_page, HOST, 'Revoke its key')
     _confirm(ui_page, 'Revoke key')
@@ -186,7 +187,8 @@ def test_revoking_the_key_makes_the_machine_wait_without_a_code(manager, ui_page
 
     ui_page.keyboard.press('Escape')
     Worker.objects.filter(pk=worker.row.pk).update(approval='pending')
-    expect(lb.worker_row(ui_page, HOST)).to_contain_text('It has no code yet.', timeout=lb.POLL_WAIT_MS)
+    lb.wait_for_list_poll(ui_page)
+    expect(lb.worker_row(ui_page, HOST)).to_contain_text('It has no code yet.')
     expect(ui_page.get_by_role('button', name=f'Accept {HOST}')).to_be_disabled()
 
 
