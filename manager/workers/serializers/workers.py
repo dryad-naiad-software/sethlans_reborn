@@ -19,6 +19,7 @@ from ..constants_worker import WorkerApproval, WorkerShownStatus
 from ..models import Worker
 from ..services.render_estimates import with_percents
 from ..services.verify_code import worker_verify_code
+from .project_cards import media_address
 from .render_estimates import WorkerRunningJobSerializer
 from .worker_benchmarks import WorkerBenchmarkItemSerializer, display_items
 from .worker_card_schemas import (
@@ -181,7 +182,9 @@ class WorkerSerializer(serializers.ModelSerializer):
     def get_running_jobs(self, obj):
         """Return the machine's running jobs (#868); ``None`` unless the list passes ``running_jobs`` in the context."""
         running = self.context.get('running_jobs')
-        return None if running is None else running.get(obj.pk, [])
+        if running is None:
+            return None
+        return [{**job, 'thumbnail': media_address(job['thumbnail'], self.context)} for job in running.get(obj.pk, [])]
 
     def get_verify_code(self, obj) -> str | None:
         """Return the verify code (WM-ID-5); the answer gives the caller's token in the context."""
