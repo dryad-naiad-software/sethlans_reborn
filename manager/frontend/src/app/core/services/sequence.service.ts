@@ -12,7 +12,7 @@ import {
 } from './sequence.types';
 import { JobPriority, PriorityChanged, postPriority } from './priority.util';
 
-/** The versions list polls every 10 s (FR-SU-3); a discovery every 3 s (FR-SU-2). */
+/** How often a running discovery is asked for. */
 export const DISCOVERY_POLL_MS = 3_000;
 
 /** A download of a version or of one shot (FR-SL-1). */

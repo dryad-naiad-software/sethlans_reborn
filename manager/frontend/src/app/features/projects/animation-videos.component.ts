@@ -71,11 +71,11 @@ function building(videos: AnimationVideo[]): boolean {
       } @empty { <p class="no-videos">No videos yet.</p> }
       @if (animation.status === 'DONE') {
         @if (form) {
-          <div class="make-form">
+          <div class="make-form" tabindex="-1" role="group" aria-label="New video">
             <app-video-output-section [parentForm]="form" [outputFormat]="outputFormat"
               [assemblyReady]="ffmpeg.videoAssemblyReady()" [assemblyLoading]="ffmpeg.loading()" />
             @if (rateHint) { <p class="rate-hint">{{ rateHint }}</p> }
-            <button mat-raised-button color="primary" class="create-video" [disabled]="!canCreate" (click)="create()">Create</button>
+            <button mat-raised-button color="primary" class="create-video" [disabled]="!creating && !canCreate" [attr.aria-disabled]="creating" (click)="create()">Create</button>
             <button mat-button class="cancel-video" (click)="closeForm()">Cancel</button>
           </div>
         } @else {
@@ -158,7 +158,8 @@ export class AnimationVideosComponent implements OnInit, OnDestroy {
   togglePlay(v: AnimationVideo): void { this.playingId = this.playingId === v.id ? null : v.id; }
 
   openForm(): void {
-    this.next = () => this.host.querySelector<HTMLElement>('.make-form input');
+    // The form itself: its first field cannot take the focus until FFmpeg is known to be ready.
+    this.next = () => this.host.querySelector<HTMLElement>('.make-form');
     this.keepFocus();
     this.actions.add(this.ffmpeg.load().subscribe({ error: () => undefined }));
     const source = this.videos.at(-1)?.settings;
