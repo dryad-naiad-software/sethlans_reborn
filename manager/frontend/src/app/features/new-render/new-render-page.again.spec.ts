@@ -4,6 +4,7 @@
 
 import { Location } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { PERSON_USER } from '../../core/services/auth.fixtures';
 import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
@@ -44,10 +45,12 @@ describe('New project, coming back to it (#871)', () => {
     const page = await uploaded();
     page.api.answers[RENDERS] = ONE_RENDER;
     page.writes();
+    page.find('.remove-project')!.focus();
     await page.click('.remove-project');
     expect(page.writes()).toEqual([]);
     expect(page.text('[role=alert]')).toBe('The project has renders by now, so it was not removed.');
     expect(page.find('.remove-project')).toBeNull();
+    expect(document.activeElement).toBe(page.find('.scene-group'));
   });
 
   it('a reload keeps the Blender version that was chosen', async () => {
@@ -69,8 +72,10 @@ describe('New project, coming back to it (#871)', () => {
     await page.click('.start-render');
     expect(page.text('.step-heading')).toBe('What to render');
     expect(page.text('mat-error')).toBe('That name is taken.');
-    await page.type('input[formControlName=name]', 'Another');
+    await page.type('input[formControlName=name]', 'Anothe');
     expect(page.find('.refusal')).toBeNull();
+    await page.type('input[formControlName=name]', 'Another');
+    expect(page.find<HTMLInputElement>('input[formControlName=name]')!.value).toBe('Another');
   });
 });
 
@@ -107,6 +112,25 @@ describe('New render, steps and drafts (#871)', () => {
     const crf = 'app-video-output-section input[type=number]';
     await page.type(crf, '99');
     await page.click('app-video-output-section mat-checkbox input');
+    await page.click('.next-step');
+    expect(page.text('.step-heading')).toBe('Check and start');
+    expect(page.find<HTMLButtonElement>('.start-render')!.disabled).toBeFalse();
+  });
+
+  it('a wrong video quality does not stay once there is no animation', async () => {
+    const page = await new NewRender().open(RENDER);
+    await page.click('.next-step');
+    await page.click('.next-step');
+    await page.click('app-video-output-section mat-checkbox input');
+    await page.click('app-video-output-section mat-select .mat-mdc-select-trigger');
+    Array.from(document.querySelectorAll<HTMLElement>('mat-option')).find(o => o.textContent!.includes('Custom'))!.click();
+    await page.settle();
+    await page.type('app-video-output-section input[type=number]', '99');
+    await TestBed.inject(Router).navigateByUrl(`${RENDER}?step=what`);
+    await page.settle();
+    await page.click('input[value=single]');
+    await page.type('input[formControlName=frame]', '4');
+    await page.click('.next-step');
     await page.click('.next-step');
     expect(page.text('.step-heading')).toBe('Check and start');
     expect(page.find<HTMLButtonElement>('.start-render')!.disabled).toBeFalse();

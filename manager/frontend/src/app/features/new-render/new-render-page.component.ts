@@ -2,7 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, DestroyRef, HostListener, inject, signal } from '@angular/core';
+import {
+  Component, DestroyRef, HostListener, inject, signal, ElementRef,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -59,6 +61,9 @@ export class NewRenderPageComponent {
   /** The project's id in the route: there is none while a new project is made. */
   protected routeId: string | null = null;
   private loaded?: string;
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** The render's name was refused: its field stays, also while it is being corrected. */
+  protected readonly nameAsked = signal(false);
   private started = false;
 
   constructor() {
@@ -79,6 +84,7 @@ export class NewRenderPageComponent {
       this.store.reset();
       this.uploads.reset();
       this.starter.refusal.set(null);
+      this.nameAsked.set(false);
     }
     this.loaded = key;
     const draft = projectId ? readDraft(projectId, this.auth.user?.username) : {};
@@ -147,6 +153,7 @@ export class NewRenderPageComponent {
       dropDraft(project.id);
       void this.router.navigate(['/projects', project.id], { replaceUrl: true });
     }, ({ group }) => {
+      if (group === 'what') this.nameAsked.set(true);
       // The step of the field that was refused; advanced opens its group by itself.
       if (this.mode() === 'guided') this.go(group === 'files' ? 'video' : group === 'machines' ? 'check' : group);
     });
@@ -167,7 +174,11 @@ export class NewRenderPageComponent {
       const id = this.store.project()!.id;
       this.store.remove().subscribe({
         next: removed => {
-          if (!removed) return;
+          if (!removed) {
+            // The button goes with the refusal; the focus goes to the scene, as for the upload.
+            this.element.nativeElement.querySelector<HTMLElement>('.scene-group')?.focus();
+            return;
+          }
           dropDraft(id);
           void this.router.navigate(['/projects']);
         },
