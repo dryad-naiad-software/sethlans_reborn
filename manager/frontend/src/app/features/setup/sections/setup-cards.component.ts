@@ -5,7 +5,7 @@
 import { Component, Input } from '@angular/core';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { Choice, ChoiceCardsComponent } from '../../../shared/choice-cards.component';
-import { brandsOn, cardsOn, forgetCard, missingCards, processorOn, switchCard, switchProcessor } from '../card-choice';
+import { brandsOn, cardsOn, forgetCard, missingCards, processorOn, switchCard, switchProcessor, unusedCards, unusedCardsText } from '../card-choice';
 import { SetupFieldErrorsComponent } from '../setup-field-errors.component';
 import { errorsFor } from '../setup-errors';
 import { FieldErrors, SetupCard, SetupForm } from '../setup.types';
@@ -69,6 +69,9 @@ const TOGETHER: Choice<boolean>[] = [
       </li>
     </ul>
     <app-setup-field-errors [messages]="err('worker.compute').concat(err('worker.cards'))" />
+    @if (unused(); as text) {
+      <p class="setup-note unused-cards" role="note">{{ text }}</p>
+    }
     @if (screenCard(); as card) {
       <p class="setup-warning">
         {{ card.name }} shows {{ card.primary_screen ? 'your main screen' : 'a screen' }};
@@ -100,6 +103,12 @@ export class SetupCardsComponent {
 
   on(): SetupCard[] { return cardsOn(this.form); }
   missing(): string[] { return missingCards(this.form); }
+  /** The hint about cards that are found but off; it blocks nothing. */
+  unused(): string {
+    const text = unusedCardsText(this.form);
+    return text && `${text} Switch ${unusedCards(this.form).length === 1 ? 'it' : 'them'} on to render much faster.`;
+  }
+
   processor(): boolean { return processorOn(this.form.worker); }
   brands(): string[] { return brandsOn(this.form); }
 

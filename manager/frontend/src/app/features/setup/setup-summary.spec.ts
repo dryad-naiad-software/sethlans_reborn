@@ -31,6 +31,18 @@ describe('setup-summary (#882)', () => {
     expect(line('account')).toBe("The admin accounts stay as they are. This computer's page keeps its password.");
   });
 
+  it('mentions cards that were found but are off, not for a computer that only manages', () => {
+    form.cards = [setupCard()];
+    expect(line('cards')).toBe('Only the processor. A graphics card was found but is off.');
+    form.cards.push(setupCard({ address: 'gpu1' }));
+    expect(line('cards')).toBe('Only the processor. 2 graphics cards were found but are off.');
+    form.mode = 'manager';
+    expect(JSON.stringify(summaryLines(form, { admin: '', worker: '', same: true }))).not.toContain('found but');
+    form.mode = 'manager_worker';
+    Object.assign(form.worker, { compute: 'gpu', cards: ['gpu0'] });
+    expect(line('cards')).not.toContain('found but');
+  });
+
   it('never shows a password or a key', () => {
     form.mode = 'worker';
     form.manager = { url: ' https://m:8080 ', name: 'Farm', enrollment_key: 'KEY-1', keep_enrollment: false };

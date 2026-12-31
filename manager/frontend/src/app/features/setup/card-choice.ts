@@ -18,6 +18,23 @@ export function cardsOn(form: SetupForm): SetupCard[] {
   return form.worker.compute === 'cpu' ? [] : form.cards.filter(card => form.worker.cards.includes(card.address));
 }
 
+/**
+ * Cards that could render but are off, while no card was ever chosen: worth a word, since
+ * none is switched on by itself. A card of an unknown brand is not counted.
+ */
+export function unusedCards(form: SetupForm): SetupCard[] {
+  const { cards, compute_env_override } = form.worker;
+  return cards.length || compute_env_override ? [] : form.cards.filter(card => card.brand !== null);
+}
+
+/** "GeForce RTX 5090 was found but is off." or "2 graphics cards were found but are off.", '' for none. */
+export function unusedCardsText(form: SetupForm, single?: string): string {
+  const unused = unusedCards(form);
+  if (!unused.length) return '';
+  return unused.length === 1 ? `${single ?? (unused[0].name || 'A graphics card')} was found but is off.`
+    : `${unused.length} graphics cards were found but are off.`;
+}
+
 /** Chosen addresses that are not among this computer's cards, in saved order: never dropped quietly. */
 export function missingCards(form: SetupForm): string[] {
   const here = new Set(form.cards.map(card => card.address));

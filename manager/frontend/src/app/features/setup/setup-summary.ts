@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { cardsOn, processorOn } from './card-choice';
+import { cardsOn, processorOn, unusedCardsText } from './card-choice';
 import { SetupStepId, sharesPassword, stepsFor } from './setup-steps';
 import { PasswordConfirm, SetupForm, SetupMode, SetupProposed } from './setup.types';
 
@@ -36,7 +36,8 @@ function cardsText(form: SetupForm): string {
   const cards = cardsOn(form).map(card => card.name || card.address);
   const together = cards.length > 1 ? (worker.combine ? ', all on one picture' : ', each its own render') : '';
   const processor = processorOn(worker) ? (cards.length ? ', and the processor' : 'Only the processor') : '';
-  return `${cards.join(', ')}${together}${processor}.${unreal}`;
+  const unused = unusedCardsText(form, 'A graphics card');
+  return `${cards.join(', ')}${together}${processor}.${unused ? ` ${unused}` : ''}${unreal}`;
 }
 
 function pagePasswordText(form: SetupForm, confirm: PasswordConfirm): string {

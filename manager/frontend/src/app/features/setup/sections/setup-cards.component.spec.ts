@@ -58,6 +58,31 @@ describe('SetupCardsComponent', () => {
     expect(hasWays()).toBeFalse();
   });
 
+  /** #882: no card is switched on by itself, so the page says that one is there. */
+  const hints: { why: string; cards: SetupCard[]; edit?: () => void; hint: string[] }[] = [
+    { why: 'one card', cards: [NVIDIA], hint: ['GeForce RTX 4090 was found but is off. Switch it on to render much faster.'] },
+    { why: 'two cards', cards: [NVIDIA, NVIDIA_2],
+      hint: ['2 graphics cards were found but are off. Switch them on to render much faster.'] },
+    { why: 'no card', cards: [], hint: [] },
+    { why: 'a card of an unknown brand', cards: [setupCard({ brand: null })], hint: [] },
+    { why: 'a card chosen earlier, processor only now', cards: [NVIDIA], edit: () => { form.worker.cards = ['gpu0']; }, hint: [] },
+    { why: 'environment variables that choose', cards: [NVIDIA],
+      edit: () => { form.worker.compute_env_override = true; }, hint: [] },
+  ];
+  for (const c of hints) {
+    it(`#882 hints at cards that are off: ${c.why}`, () => {
+      c.edit?.();
+      render(c.cards);
+      expect(texts('.unused-cards')).toEqual(c.hint);
+    });
+  }
+
+  it('#882 drops the hint once a card is on', () => {
+    render([NVIDIA, NVIDIA_2]);
+    flip(NVIDIA.name);
+    expect(texts('.unused-cards')).toEqual([]);
+  });
+
   /** #882: the switches are the server's `compute` and ticked cards, in both directions. */
   it('sends compute and cards as the switches stand', () => {
     render([NVIDIA, NVIDIA_2]);

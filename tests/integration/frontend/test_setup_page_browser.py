@@ -102,10 +102,13 @@ def test_manage_and_render_in_steps_sends_the_switches_and_one_password(browser,
         expect(processor).to_be_checked()
         together = page.get_by_role('radio', name='All on one picture')
 
+        hint = page.get_by_text('2 graphics cards were found but are off.')
+        expect(hint).to_be_visible()
         processor.click()
         page.get_by_role('button', name='Next:').click()
         expect(page.get_by_text('Turn on a card or the processor.')).to_be_visible()
         card_a.click()
+        expect(hint).to_have_count(0)
         expect(together).to_have_count(0)
         card_b.click()
         together.check()
