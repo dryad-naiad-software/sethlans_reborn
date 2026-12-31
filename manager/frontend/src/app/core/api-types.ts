@@ -1742,10 +1742,10 @@ export interface paths {
          * @description Cancel all QUEUED and RENDERING jobs for this project.
          *
          *     Uses a single bulk update for efficiency and wraps the entire
-         *     operation in a transaction. After canceling jobs, refreshes the
-         *     parent TiledJob / AnimationFrame / Animation of each canceled job
-         *     with the shared parent-status rules (ERROR once all children are
-         *     terminal and one did not finish).
+         *     operation in a transaction. The TiledJobs and Animations of the
+         *     canceled jobs become CANCELED with the same end time, as with
+         *     their own cancel/; one whose tiles are being joined is finished.
+         *     Unreal sequence versions are refreshed with their own rules.
          *
          *     Returns:
          *         {"canceled": <count>} with the number of jobs affected.
@@ -4635,7 +4635,7 @@ export interface components {
              *     * `failed` - Failed
              */
             videos: components["schemas"]["ProjectRenderVideosEnum"];
-            /** @description What this caller can do with it now, each one route of the animation, tiled job, job or sequence submission: pause (pause/); resume (unpause/); cancel (cancel/; single images and sequences only); retry (requeue/: render the failed or missing parts again, it answers 'requeued' 0 when it finds none; for a sequence shots/{index}/rerender/ of each failed shot); retry_assembly (retry-assembly/, admins, when tiles could not be joined); delete (DELETE); download (download/ of an animation, download-frames/ of a sequence, for a tiled or single image the 'image' of pictures/); priority (priority/). The route decides again when it is called. */
+            /** @description What this caller can do with it now, each one route of the animation, tiled job, job or sequence submission: pause (pause/); resume (unpause/); cancel (cancel/: what waits or renders ends, what is finished stays); retry (requeue/: render the failed or missing parts again, it answers 'requeued' 0 when it finds none; for a sequence shots/{index}/rerender/ of each failed shot); retry_assembly (retry-assembly/, admins, when tiles could not be joined); delete (DELETE); download (download/ of an animation, download-frames/ of a sequence, for a tiled or single image the 'image' of pictures/); priority (priority/). The route decides again when it is called. */
             actions: components["schemas"]["ProjectRenderActionEnum"][];
             /** @description Why it failed, or why its video failed; null when nothing failed. */
             reason: string | null;
