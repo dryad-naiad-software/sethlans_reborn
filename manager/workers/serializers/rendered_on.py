@@ -17,9 +17,10 @@ class RenderedOnFields(serializers.Serializer):
 
     rendered_on = serializers.CharField(
         read_only=True, allow_null=True,
-        help_text="The graphics card or cards it renders or rendered on, for example '2 x Radeon RX 7900 XT', or "
-                  "'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for "
-                  "users who are not admins.")
+        help_text="The graphics card or cards its last try was claimed for, also when that try failed before the "
+                  "renderer started: for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when "
+                  "it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. A job shown to a "
+                  "worker has neither field.")
     rendered_on_unknown = serializers.ChoiceField(
         choices=DeviceUnknown.choices, read_only=True, allow_null=True,
         help_text="Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen "
