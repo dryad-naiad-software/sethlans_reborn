@@ -64,7 +64,7 @@ class TiledJobViewSet(OwnedQuerysetMixin, PriorityActionsMixin, CascadeChildActi
                 'jobs', filter=Q(jobs__status=JobStatus.DONE)
             ),
         ).select_related(
-            'project', 'asset', 'asset__project',
+            'project', 'project__blender_version', 'asset', 'asset__project',
             'blender_version', 'asset__project__blender_version',
         ).order_by('-submitted_at')
 

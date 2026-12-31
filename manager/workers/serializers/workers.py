@@ -17,6 +17,7 @@ from ..constants import WORKER_STALENESS_SECONDS, WorkerStatus
 from ..constants_unreal import UNREAL_SYSTEM_VALUES
 from ..constants_worker import WorkerApproval, WorkerShownStatus
 from ..models import Worker
+from ..services.render_estimates import with_percents
 from ..services.verify_code import worker_verify_code
 from .worker_benchmarks import WorkerBenchmarkItemSerializer, display_items
 from .worker_card_schemas import (
@@ -181,8 +182,14 @@ class WorkerSerializer(serializers.ModelSerializer):
         return obj.disabled_at is not None
 
     def to_representation(self, instance):
-        """A worker waiting for approval shows no ``ui_url`` (WM-ST-5)."""
+        """A worker waiting for approval shows no ``ui_url`` (WM-ST-5).
+
+        The worker list passes ``held_job_percents``: its cards show their job's estimated progress (#857).
+        """
         data = super().to_representation(instance)
+        percents = self.context.get('held_job_percents')
+        if percents and data.get('card_status'):
+            data['card_status'] = with_percents(data['card_status'], instance.pk, percents)
         if instance.approval == WorkerApproval.PENDING:
             data['ui_url'] = None
         return data

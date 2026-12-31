@@ -71,10 +71,12 @@ NEW_KEYS_BY_KIND = {
         'project_paused',
         # Scene checks UR-SC-4: whether the worker's scene guard applies to the job.
         'scene_guard',
+        # Estimates (#857): the progress of a running piece.
+        'estimated_percent',
     }),
     # Video-output VO-VID-3: an animation's videos are their own records.
-    'animation': frozenset({'videos', 'priority'}),
-    'tiledjob': frozenset({'priority'}),
+    'animation': frozenset({'videos', 'priority', 'estimated_seconds_left'}),
+    'tiledjob': frozenset({'priority', 'estimated_seconds_left'}),
     'worker': frozenset({
         'unreal_capabilities', 'gpu_memory',
         'card_status', 'card_alert_dismissals', 'dismissed_card_alerts',
