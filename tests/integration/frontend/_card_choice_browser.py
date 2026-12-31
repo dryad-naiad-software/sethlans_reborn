@@ -90,6 +90,7 @@ def record_list_gets(page):
 
 def open_panel(page, base_url, hostname=HOST):
     """Log in, open the list and expand ``hostname`` while a poll lands, so the next poll is ~10 s away."""
+    page.clock.install()
     lb.open_worker_list(page, base_url)
     lb.wait_for_list_poll(page, lambda: lb.expand(page, hostname))
     return lb.panel(page, hostname)

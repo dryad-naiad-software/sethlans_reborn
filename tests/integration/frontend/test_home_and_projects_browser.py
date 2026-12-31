@@ -115,6 +115,7 @@ def test_a_refresh_leaves_an_open_menu_and_the_order_alone(manager, ui_page):
     Then Delete by keyboard, after the question."""
     kitchen = _project('Kitchen', JobStatus.QUEUED, 1)
     bottles = _project('Bottles', JobStatus.DONE, 2)
+    ui_page.clock.install()
     lb.log_in(ui_page, manager)
     ui_page.goto(f'{manager}/projects')
     more = ui_page.get_by_role('button', name='More for Bottles')
@@ -124,7 +125,8 @@ def test_a_refresh_leaves_an_open_menu_and_the_order_alone(manager, ui_page):
 
     Project.objects.filter(pk=kitchen.pk).update(is_paused=True)
     Job.objects.filter(asset__project=bottles).update(completed_at=timezone.now())
-    expect(ui_page.locator('app-project-card').first).to_contain_text('project paused', timeout=lb.POLL_WAIT_MS)
+    lb.skip_to_next_poll(ui_page)
+    expect(ui_page.locator('app-project-card').first).to_contain_text('project paused')
     expect(_names(ui_page)).to_have_text(['Kitchen', 'Bottles'])
     expect(pause).to_be_focused()
 
@@ -165,6 +167,7 @@ def test_on_home_the_focus_goes_to_the_heading_when_the_card_goes(manager, ui_pa
     """#863: Pause and Delete by keyboard take the card away, not the place of the keyboard."""
     paused = _project('Lighthouse', JobStatus.RENDERING, 1)
     deleted = _project('Kitchen', JobStatus.RENDERING, 2)
+    ui_page.clock.install()
     lb.log_in(ui_page, manager)
     heading = ui_page.get_by_role('heading', name='Home', exact=True)
     expect(_names(ui_page)).to_have_text(['Lighthouse', 'Kitchen'])
@@ -177,7 +180,8 @@ def test_on_home_the_focus_goes_to_the_heading_when_the_card_goes(manager, ui_pa
     expect(more).to_be_focused()
     expect(_names(ui_page)).to_have_text(['Lighthouse', 'Kitchen'])  # its frames still render
     Job.objects.filter(asset__project=paused).update(status=JobStatus.QUEUED, assigned_worker=None)
-    expect(_names(ui_page)).to_have_text(['Kitchen'], timeout=lb.POLL_WAIT_MS)
+    lb.skip_to_next_poll(ui_page)
+    expect(_names(ui_page)).to_have_text(['Kitchen'])
     expect(heading).to_be_focused()
 
     ui_page.get_by_role('button', name='More for Kitchen').press('Enter')

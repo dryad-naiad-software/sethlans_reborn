@@ -51,7 +51,7 @@ needs_built_frontend = pytest.mark.skipif(
 ADMIN_NAME = 'list-admin'
 ADMIN_PASSWORD = 'list-admin-pw-7d1c'
 HEARTBEAT = '/api/heartbeat/'
-POLL_WAIT_MS = 15_000  # the production build polls the list every 10 s
+POLL_MS = 10_000  # how often the production build asks the manager again
 
 
 class FakeWorker:
@@ -169,6 +169,15 @@ def open_worker_list(page, base_url):
     page.wait_for_selector('tr.worker-row')
 
 
+def skip_to_next_poll(page):
+    """Move the page's clock on, so that its next poll is due now; the poll itself and its answer are real.
+
+    The page needs ``page.clock.install()`` before it is opened. Its clock then runs as usual, and the poll
+    after this one is again :data:`POLL_MS` away.
+    """
+    page.clock.fast_forward(POLL_MS)
+
+
 def worker_row(page, hostname):
     return page.locator('tr.worker-row', has_text=hostname)
 
@@ -189,13 +198,15 @@ def border_cell(page, hostname):
 
 
 def wait_for_list_poll(page, action=None):
-    """Run ``action`` (if any), then wait for the next answered ``GET /api/heartbeat/`` of the page.
+    """Run ``action`` (if any), then skip to the next ``GET /api/heartbeat/`` of the page and wait for its answer.
 
+    The page needs ``page.clock.install()``, see :func:`skip_to_next_poll`.
     The page renders the answer right after; callers assert with Playwright's retrying ``expect``.
     """
     def is_list_poll(response):
         return response.request.method == 'GET' and response.url.endswith(HEARTBEAT)
 
-    with page.expect_response(is_list_poll, timeout=POLL_WAIT_MS):
+    with page.expect_response(is_list_poll, timeout=POLL_MS / 2):  # less than a poll that was not skipped to
         if action is not None:
             action()
+        skip_to_next_poll(page)
