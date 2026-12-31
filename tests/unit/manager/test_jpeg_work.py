@@ -131,6 +131,14 @@ def test_too_much_in_front_of_the_picture(added, mocker):
     opened.assert_not_called()
 
 
+def test_a_second_header_of_the_picture():
+    """#891: the reader keeps the channels of every one; a JPEG has only one."""
+    data = _file()
+    start = data.index(b'\xff\xc0')
+    header = data[start:start + 2 + int.from_bytes(data[start + 2:start + 4], 'big')]
+    assert _refusal(data[:start] + header + data[start:]) == 'the JPEG has more than one header for its picture'
+
+
 def test_large_metadata_is_ordinary():
     """#891: the largest colour profile, a preview and 12 MiB of XMP in full segments."""
     added = (_segment(0xE2, b'ICC_PROFILE\0' + bytes(65_521)) * 255 + _segment(0xE1, bytes(65_533)) * 200

@@ -79,7 +79,10 @@ def _header(file):
         if marker == _START_OF_SCAN or marker not in MARKER and marker != 0xFF00:
             return None, frame  # the reader stops here too
         if marker != 0xFF00 and MARKER[marker][2] is not None:  # it has a length
-            frame = frame or (marker if marker in _FRAMES else None)
+            if marker in _FRAMES or marker == 0xFFDE:  # Pillow reads 0xFFDE as one too
+                if frame:
+                    return "the JPEG has more than one header for its picture", frame
+                frame = marker
             file.seek(max(0, int.from_bytes(file.read(2), 'big') - 2), os.SEEK_CUR)
     return "the JPEG has far too much in front of its picture", frame
 
