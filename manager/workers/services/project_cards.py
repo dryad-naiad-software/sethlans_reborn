@@ -16,7 +16,7 @@ from ..constants_project_cards import UNIT_OF_KIND, RenderKind, RenderState
 from ..job_cap import frame_count
 from ..models import JobStatus, QueueSetting
 from . import project_card_queries as queries
-from .project_card_pictures import frame_pictures, project_pictures
+from .project_card_pictures import piece_pictures, project_pictures
 from .project_card_rules import Pieces, render_state
 from .render_estimates import seconds_left_of
 
@@ -85,10 +85,11 @@ def _add_estimates(chosen, renders):
 
 
 def _add_pictures(chosen, renders):
-    bare = {row['pk']: project_id for project_id, (kind, row) in chosen.items()
-            if kind == RenderKind.ANIMATION and not renders[project_id]['thumbnail']}
-    for pk, name in (frame_pictures(list(bare)) if bare else {}).items():
-        renders[bare[pk]]['thumbnail'] = name
+    for wanted in (RenderKind.ANIMATION, RenderKind.SEQUENCE):
+        bare = {row['pk']: project_id for project_id, (kind, row) in chosen.items()
+                if kind == wanted and not renders[project_id]['thumbnail']}
+        for pk, name in (piece_pictures(wanted, list(bare)) if bare else {}).items():
+            renders[bare[pk]]['thumbnail'] = name
     without = [project_id for project_id, render in renders.items() if not render['thumbnail']]
     for project_id, name in (project_pictures(without) if without else {}).items():
         renders[project_id]['thumbnail'] = name

@@ -13,21 +13,23 @@ from django.db.models.functions import Coalesce
 
 from ..constants import UnrealKind
 from ..models import Animation, Job, JobStatus, TiledJob
-from .project_card_queries import newest_jobs, newest_per_project
+from .project_card_queries import SOURCES, newest_jobs, newest_per_project
 
 _HAS_PICTURE = Q(thumbnail__gt='')  # neither null nor empty
 _NEWEST = (F('at').desc(), F('pk').desc())
 
 
-def frame_pictures(animation_ids):
-    """``{animation id: name}``: the newest frame's own thumbnail, for animations without one (one query).
+def piece_pictures(kind, render_ids):
+    """``{render id: name}``: the thumbnail of the newest finished frame or piece of each render (one query).
 
-    A frame whose worker sent the thumbnail along does not update the animation's.
+    For Unreal sequences, and for animations without a thumbnail: a frame whose worker sent the thumbnail
+    along does not update the animation's.
     """
-    frames = Job.objects.filter(
-        _HAS_PICTURE, animation=OuterRef('pk'), animation_frame__isnull=True, status=JobStatus.DONE,
+    source = SOURCES[kind]
+    pieces = Job.objects.filter(
+        _HAS_PICTURE, animation_frame__isnull=True, status=JobStatus.DONE, **{source.column: OuterRef('pk')},
     ).order_by(F('completed_at').desc(), '-pk').values('thumbnail')[:1]
-    rows = Animation.objects.filter(pk__in=animation_ids).order_by().values_list('pk', Subquery(frames))
+    rows = source.model.objects.filter(pk__in=render_ids).order_by().values_list('pk', Subquery(pieces))
     return {pk: name for pk, name in rows if name}
 
 

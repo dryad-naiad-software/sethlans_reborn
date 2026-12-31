@@ -12,6 +12,7 @@ import struct
 import zlib
 from unittest.mock import MagicMock, patch
 
+import pytest
 from django.core.files.base import ContentFile
 from PIL import Image
 
@@ -82,6 +83,14 @@ class TestGenerateThumbnail:
         assert img.size[0] == THUMBNAIL_WIDTH
         expected_h = int(THUMBNAIL_WIDTH * (400 / 100))
         assert img.size[1] == expected_h
+
+    @pytest.mark.parametrize('size, expected', [
+        ((2000, 1), (256, 1)), ((10, 160), (256, 4096)), ((10, 161), None),
+    ], ids=['very-wide', 'at-the-limit', 'too-tall'])
+    def test_extreme_shapes(self, size, expected):
+        """#865: at least one pixel high; up to 16 times as tall as wide gets a thumbnail, more gets none."""
+        result = generate_thumbnail(self._make_source_field(*size))
+        assert (result and Image.open(result).size) == expected
 
     def test_returns_none_for_falsy_field(self):
         assert generate_thumbnail(None) is None

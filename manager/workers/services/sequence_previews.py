@@ -9,9 +9,9 @@ A piece's last kept frame becomes the job's ``thumbnail``, in the size and forma
 * **When.** ``piece-result/`` puts the piece on the manager's build queue (``video_queue``) when it commits.
   The queue's one thread makes one picture at a time, between the sequence videos, so no request waits for it.
 * **What.** PNG frames only.  EXR frames get no preview, and neither does a picture of more than
-  :data:`MAX_PIXELS`.  A frame comes from a worker, so only the PNG reader is tried on it (#660).
+  :data:`MAX_PIXELS`.  Only the PNG reader is tried on a frame (#660).
 * **Never a failure.** A missing or unreadable frame, or any other error, is one log line and no preview.
-  A preview still waiting when the manager stops is not made later.
+  Previews that were still waiting when the manager stopped are queued at its next start (:func:`queue_missing`).
 * **Where.** ``sequences/<project>/<version>/previews/<job id>.png``: the version's own folder, so it goes
   whenever the frames go, and ``/media/`` serves it to the project's owner and to admins.
 
@@ -19,15 +19,19 @@ The row is written only while the job is still DONE (a finished piece is never q
 """
 
 import logging
+from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
 
+from ..constants import UnrealKind
 from ..constants_sequence import FrameFormat
 from ..image_utils import generate_thumbnail
 from ..models import Job, JobStatus, Project, SequenceFrame, SequenceSubmission
 from ..models.upload_paths_sequence import checked_path, preview_name, submission_dir
 from ..renderers.unreal_settings import OUTPUT_FORMAT
-from ..video_queue import PREVIEW, enqueue_on_commit
+from ..video_queue import PREVIEW, enqueue, enqueue_on_commit
 from . import media_remove
 from .job_kind_rules import is_piece
 from .lock_retry import run_with_lock_retry
@@ -35,14 +39,24 @@ from .sequence_frames import shot_index_for
 
 logger = logging.getLogger(__name__)
 
-# 8192 x 8192: at most about 530 MB of memory, with transparency (260 MB for 8K); one picture at a time.
-MAX_PIXELS = 2 ** 26
+# 8192 x 4320 (8K): at most about 270 MB of memory, with transparency; one picture at a time.
+MAX_PIXELS = 8192 * 4320
+# How far back a start looks for pieces without a preview.
+CATCH_UP = timedelta(days=1)
 
 
 def request_preview(job):
     """Queue the preview of the piece ``job`` for when the current transaction commits."""
     if job.render_settings.get(OUTPUT_FORMAT, FrameFormat.PNG) == FrameFormat.PNG:
         enqueue_on_commit([(PREVIEW, job.pk)])
+
+
+def queue_missing():
+    """Server start: queue the pieces finished within :data:`CATCH_UP` that have no preview; returns how many."""
+    pieces = Job.objects.filter(
+        Q(thumbnail__isnull=True) | Q(thumbnail=''), unreal_kind=UnrealKind.RENDER, status=JobStatus.DONE,
+        sequence_submission__frame_format=FrameFormat.PNG, completed_at__gte=timezone.now() - CATCH_UP)
+    return sum(enqueue((PREVIEW, pk)) for pk in list(pieces.order_by('completed_at', 'pk').values_list('pk', flat=True)))
 
 
 def _storage():

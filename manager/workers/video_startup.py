@@ -27,7 +27,9 @@ for management commands, tests and the reloader's parent.  It:
    yet;
 5. starts the queue's thread;
 6. queues every PENDING item, through ``sequence_assembly.advance`` of each
-   submission that has one.
+   submission that has one;
+7. queues, last, the small preview pictures the last stop lost
+   (``sequence_previews.queue_missing``, #861).
 
 Each step logs and swallows its own failure, so the server still starts.
 The manager runs one serving process; several would need a lease.
@@ -99,12 +101,14 @@ def on_server_start():
         return video_queue.boot_id()
     from .services.media_sweep import sweep_at_start
     from .services.sequence_discovery import settle_open_discoveries
+    from .services.sequence_previews import queue_missing
     boot = str(uuid.uuid4())
     reset = _step("resetting interrupted builds", reset_stale, boot)
     settled = _step("settling shot discoveries", settle_open_discoveries)
     _step("sweeping the media folder", sweep_at_start)
     video_queue.start(boot)
     queued = _step("queuing pending builds", queue_pending)
-    logger.info("Build queue ready: %s builds reset, %s discoveries settled, %s versions queued.",
-                reset, settled, queued)
+    previews = _step("queuing missing previews", queue_missing)
+    logger.info("Build queue ready: %s builds reset, %s discoveries settled, %s versions and %s previews queued.",
+                reset, settled, queued, previews)
     return boot

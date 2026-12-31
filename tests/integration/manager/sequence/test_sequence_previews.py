@@ -8,14 +8,16 @@ which frame, who may see it, what gets none, and that it goes with its frames.
 
 import io
 import os
+from datetime import timedelta
 from unittest import mock
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
 from PIL import Image
 
-from workers import image_utils, video_queue
-from workers.models import Job, Project, SequenceFrame
+from workers import image_utils, video_queue, video_startup
+from workers.models import Job, Project, SequenceFrame, SequenceSubmission
 from workers.models.upload_paths_sequence import checked_path
 from workers.services import sequence_previews
 from workers.services.project_delete import delete_project
@@ -122,7 +124,8 @@ def _jpeg():
 
 @pytest.mark.parametrize('content, max_pixels', [
     (None, None), (_jpeg(), None), (png_file().read()[:60], None), (png_file().read(), 64 * 36 - 1),
-], ids=['missing', 'not-a-png', 'cut-off', 'too-many-pixels'])
+    (png_file((1, 2000)).read(), None),
+], ids=['missing', 'not-a-png', 'cut-off', 'too-many-pixels', 'too-tall'])
 def test_a_frame_that_cannot_be_used(finished, monkeypatch, content, max_pixels):
     """#861, #660: no preview and one log line; the piece stays DONE and nothing is left behind."""
     path = SequenceFrame.objects.get(frame_number=finished[1].end_frame).file.path
@@ -193,3 +196,21 @@ def test_no_old_preview_on_a_piece_rendered_again(finished, admin_client, django
         assert admin_client.post(url).status_code == 200
     assert _path(job) is None and not os.path.exists(path)
     assert Job.objects.get(pk=job.pk).status == 'QUEUED'
+
+
+@pytest.mark.parametrize('ended, frame_format, thumbnail, queued', [
+    (timedelta(hours=23), 'PNG', None, True), (timedelta(hours=25), 'PNG', None, False),
+    (timedelta(hours=1), 'EXR', None, False), (timedelta(hours=1), 'PNG', 'made.png', False),
+], ids=['lost', 'older', 'exr', 'has-one'])
+def test_a_start_makes_up_lost_previews(finished, ended, frame_format, thumbnail, queued):
+    """#861: pieces of the last day that lost their preview to a stop are queued, after everything else."""
+    submission, job = finished
+    Job.objects.filter(pk=job.pk).update(completed_at=timezone.now() - ended, thumbnail=thumbnail)
+    SequenceSubmission.objects.filter(pk=submission.pk).update(frame_format=frame_format)
+    video_queue.stop_for_tests()  # the stop: what waited is forgotten
+    waiting = (submission.pk, None, 'video')
+    with mock.patch.object(video_queue, 'start', side_effect=video_queue.start_manual_for_tests), \
+            mock.patch.object(video_startup, 'queue_pending', side_effect=lambda: video_queue.enqueue(waiting)):
+        video_startup.on_server_start()
+    keys = [video_queue._take(block=False) for _ in range(video_queue._tasks.qsize())]
+    assert keys == [waiting] + [(video_queue.PREVIEW, job.pk)] * queued
