@@ -79,6 +79,7 @@ def send_json_wsgi(
         ('Content-Type', 'application/json'),
         ('Content-Length', str(len(body))),
         ('X-Content-Type-Options', 'nosniff'),
+        ('Cache-Control', 'no-store'),
     ]
     start_response(_status_line(status), headers)
     return [body]

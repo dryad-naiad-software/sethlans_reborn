@@ -72,6 +72,7 @@
     switches.applyUnreal(d);
     switches.applyMgr(d);
     show('gc-loading', false); show('gc-form', true);
+    if (S.redrawNow) S.redrawNow();  // "Now" names the cards
   }
 
   function renderCards() {

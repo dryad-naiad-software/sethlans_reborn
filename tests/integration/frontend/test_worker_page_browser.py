@@ -69,10 +69,11 @@ def test_sections_have_their_own_address_and_nothing_is_asked_from_outside(page,
 
 @pytest.mark.parametrize('fields, jobs, sentence', [
     ({'registration_status': 'registered', 'paused': False}, [],
-     'Connected to the farm. Nothing to render right now.'),
+     'Connected to the farm. Rendering nothing right now.'),
     ({'registration_status': 'registered', 'paused': True}, [{'job_id': 4}],
      'Connected to the farm. Not taking new work. The render that is running will finish.'),
-    ({'manager_answers': False, 'paused': False}, [], 'The manager cannot be reached.'),
+    ({'manager_answers': False, 'paused': False}, [],
+     'The manager cannot be reached or does not accept this worker; the worker log says why.'),
     ({'manager_state': 'disabled', 'manager_state_text': 'Turned off for Sethlans on the manager'}, [],
      'Turned off for Sethlans on the manager.'),
 ])

@@ -148,6 +148,13 @@ class TestSendJsonWsgi:
         assert headers['content-length'] == str(len(body))
         assert json.loads(body) == data
 
+    def test_a_refusal_is_neither_sniffed_nor_kept(self):
+        """#884: an answer of the API stays JSON and is not stored by the browser."""
+        sr = StartResponseCapture()
+        list(send_json_wsgi(sr, {'error': 'Unauthorized'}, 401))
+        headers = sr.header_dict()
+        assert (headers['x-content-type-options'], headers['cache-control']) == ('nosniff', 'no-store')
+
     def test_413_status_line(self):
         sr = StartResponseCapture()
         list(send_json_wsgi(sr, {'error': 'too big'}, 413))

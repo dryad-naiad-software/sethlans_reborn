@@ -37,12 +37,27 @@
   document.addEventListener('click', function(event) {
     if (!byId('btn-more').parentNode.contains(event.target)) setMore(false);
   });
+  // The "..." menu closes when the focus leaves it, also out of the page. Not while the pointer presses on
+  // it: where buttons take no focus by a click, the item would be gone before its click.
+  var more = byId('btn-more').parentNode, pressing = false;
+  more.addEventListener('pointerdown', function() { pressing = true; });
+  document.addEventListener('pointerup', function() { pressing = false; });
+  more.addEventListener('focusout', function(event) {
+    if (!pressing && !more.contains(event.relatedTarget)) setMore(false);
+  });
   document.addEventListener('keydown', function(event) {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || byId('pw-modal').open) return;  // the dialog closes itself
+    if (!byId('rename-form').hidden) closeRename();
     if (isOpen('btn-more')) { setMore(false); byId('btn-more').focus(); }
     if (isOpen('btn-menu')) { setMenu(false); byId('btn-menu').focus(); }
   });
   window.addEventListener('hashchange', function() { showSection(true); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-section]'), function(a) {
+    a.addEventListener('click', function() {
+      setMenu(false);
+      if (a.getAttribute('href') === window.location.hash) showSection(true);  // no change of address to wait for
+    });
+  });
 
   // Skip to the content of the section shown: a change of the address would leave the section.
   document.querySelector('.skip-link').addEventListener('click', function(event) {
@@ -64,14 +79,19 @@
     if (!password) return;
     errEl.textContent = '';
     if (btn) btn.disabled = true;
+    // A disabled button has lost the focus: a refusal gives it back.
+    function refused(text) {
+      errEl.textContent = text;
+      if (btn) btn.focus();
+    }
     S.control(path, password, body).then(function(r) {
       return r.json().catch(function() { return {}; }).then(function(d) {
         if (btn) btn.disabled = false;
         if (r.ok) { onOk(d); S.pollStatus(); return; }
-        if (r.status === 401) { S.forgetPassword(); errEl.textContent = 'Wrong password. Try again.'; return; }
-        errEl.textContent = d.error || failText;
+        if (r.status === 401) { S.forgetPassword(); refused('Wrong password. Try again.'); return; }
+        refused(d.error || failText);
       });
-    }).catch(function(err) { if (btn) btn.disabled = false; errEl.textContent = err.message; });
+    }).catch(function(err) { if (btn) btn.disabled = false; refused(err.message); });
   }
 
   byId('btn-pause').addEventListener('click', function() {
@@ -111,7 +131,7 @@
     modal.showModal();
   });
   byId('pw-cancel').addEventListener('click', function() { modal.close(); });
-  modal.addEventListener('close', function() { byId('btn-more').focus(); });
+  modal.addEventListener('close', function() { byId('pw-form').reset(); byId('btn-more').focus(); });
   byId('pw-form').addEventListener('submit', function(event) {
     event.preventDefault();
     var current = byId('pw-current').value, pw = byId('pw-new').value, errEl = byId('pw-error');
@@ -157,6 +177,7 @@
     'on it until the worker is started again. A render that is running is stopped and handed back to the farm.';
   byId('btn-shutdown').addEventListener('click', function() {
     setMore(false);
+    byId('btn-more').focus();  // the menu item is gone: the focus stays beside it after the question
     if (!window.confirm(SHUT_DOWN_TEXT)) return;
     var password = S.getPassword();
     if (!password) return;
@@ -164,8 +185,7 @@
     errEl.textContent = '';
     S.control('shutdown', password, {}).then(function(r) {
       if (r.ok) {
-        setText('error-banner', 'The worker is shutting down...');
-        show('error-banner', true);
+        S.shutDownAsked();
         byId('btn-shutdown').disabled = true;
       } else {
         S.forgetPassword();

@@ -17,16 +17,34 @@
     stale: 'The name request was out of date and was ignored.'
   };
   var RESULT_TEXT = { DONE: ['Done', 'status-ok'], ERROR: ['Failed', 'status-err'] };
-  var bootId = null;
+  var bootId = null, lastState = '';
+  var SHUT_DOWN_DONE = 'The worker was shut down. This page comes back when it is started again on this computer.';
+
+  // The banner is an alert: written only when its words change, so it is not read out at every try.
+  function banner(text) {
+    if (byId('error-banner').textContent !== text) setText('error-banner', text);
+    show('error-banner', !!text);
+  }
+  // After "Shut down the worker", until a worker with another boot id answers.
+  S.shutDownAsked = function() {
+    S.shutDown = true;
+    banner(SHUT_DOWN_DONE);
+  };
 
   // --- The one sentence that says how things are ---
   function stateText(w, rendering) {
     var paused = w.paused ? (rendering ? ' Not taking new work. The render that is running will finish.' : ' Not taking work.')
       : (rendering ? ' Rendering.' : '');
     if (w.manager_state_text) return w.manager_state_text.replace(/\.$/, '') + '.' + paused;
-    if (w.manager_answers === false) return 'The manager cannot be reached.' + paused;
+    if (w.manager_answers === false) {
+      return 'The manager cannot be reached or does not accept this worker; the worker log says why.' + paused;
+    }
     if (w.registration_status !== 'registered') return 'Connecting to the farm.' + paused;
-    return 'Connected to the farm.' + (paused || ' Nothing to render right now.');
+    return 'Connected to the farm.' + (paused || ' Rendering nothing right now.');
+  }
+
+  function sayState(text) {
+    if (byId('w-state').textContent !== text) setText('w-state', text);  // said again only when it changes
   }
 
   function updateHead(w, rendering) {
@@ -34,7 +52,8 @@
     setText('w-name', name);
     document.title = 'Sethlans: ' + (name || 'this machine');
     var text = stateText(w, rendering);
-    if (byId('w-state').textContent !== text) setText('w-state', text);  // said again only when it changes
+    lastState = text;
+    sayState(text);
     setText('w-renaming', w.renaming_to ? 'Renaming to ' + w.renaming_to : '');
     show('w-renaming', !!w.renaming_to);
     var result = w.name_result && !w.renaming_to ? (NAME_RESULT_TEXT[w.name_result.result] || '') : '';
@@ -50,7 +69,7 @@
   }
 
   // --- The farm's address, offered only when it is one a browser can open ---
-  function isLoopback(host) { return host === 'localhost' || host === '[::1]' || host.indexOf('127.') === 0; }
+  function isLoopback(host) { return host === 'localhost' || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host); }
   function farmAddress(managerUrl) {
     var url;
     try { url = new URL(managerUrl); } catch (error) { return null; }
@@ -84,10 +103,6 @@
     table('bm-parked-list', ['Device', 'Reason'], parked.map(function(p) { return [p.device_key, p.reason]; }), '');
     show('bm-parked', parked.length > 0);
 
-    var alloc = data.gpu_allocation || {};
-    table('gpu-alloc', ['Graphics card', 'Job'],
-      Object.keys(alloc).map(function(k) { return [k, 'Job ' + alloc[k]]; }), 'No card is in use.');
-
     [['unreal-setting-note', data.unreal_setting_note], ['unreal-share-note', data.unreal_share_note]].forEach(function(n) {
       var note = typeof n[1] === 'string' ? n[1] : '';
       setText(n[0], note);
@@ -113,6 +128,7 @@
     texts.forEach(function(t) { el.appendChild(createEl('div', t)); });
   }
 
+  S.table = table;
   function table(id, headers, rows, empty) {
     var el = byId(id);
     clearChildren(el);
@@ -143,14 +159,15 @@
     S.drawNow(jobs, data);
     updateDetails(data);
     updateRecent(data.recent_jobs || []);
-    show('error-banner', false);
     setText('status-line', 'Last updated: ' + new Date().toLocaleTimeString());
     show('pw-banner', w.password_configured === false);
     if (bootId !== null && w.boot_id !== bootId) {  // a restarted worker
       byId('btn-shutdown').disabled = false;
+      S.shutDown = false;
       S.reloadCards();
     }
     bootId = w.boot_id;
+    banner(S.shutDown ? SHUT_DOWN_DONE : '');
   }
 
   S.pollStatus = function() {
@@ -162,8 +179,9 @@
       .then(update)
       .catch(function(err) {
         S.focusNext = null;
-        setText('error-banner', 'Connection lost: this page cannot reach the worker (' + err.message + '). It keeps trying.');
-        show('error-banner', true);
+        banner(S.shutDown ? SHUT_DOWN_DONE
+          : 'Connection lost: this page cannot reach the worker (' + err.message + '). It keeps trying.');
+        if (lastState) sayState('Last known: ' + lastState);
       });
   };
   S.startStatus = function() {
