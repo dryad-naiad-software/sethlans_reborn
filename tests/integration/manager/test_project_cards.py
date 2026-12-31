@@ -7,24 +7,16 @@ Integration tests for the render a project shows (#859): which one, its counts, 
 The state rules are tested in ``tests/unit/manager/test_project_card_rules.py``.
 """
 
-from datetime import timedelta
-
 import pytest
-from django.utils import timezone
 
 from workers.constants import TilingConfiguration
 from workers.models import AnimationFrame, AnimationVideo, Job, JobStatus, Project, QueueSetting, TiledJob
 
-from .estimate_helpers import add_pieces, animation, done, rendering, tiled_job, waiting
+from .estimate_helpers import add_pieces, ago, animation, done, rendering, tiled_job, waiting
 
-pytestmark = pytest.mark.django_db
+pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures('fixed_clock')]
 
 PROJECTS = '/api/projects/'
-NOW = timezone.now().replace(microsecond=0)
-
-
-def ago(seconds):
-    return NOW - timedelta(seconds=seconds)
 
 
 def put(row, status, submitted=1000, ended=None, **fields):
@@ -54,6 +46,7 @@ def render(client, asset):
 
 def test_a_project_without_renders(admin_client, asset):
     """#859: no render, no state; the last activity is the newest thing made in it, here its scene."""
+    Project.objects.filter(pk=asset.project_id).update(created_at=ago(100))
     shown = card(admin_client, asset)
     assert (shown['current_render'], shown['renders_total']) == (None, 0)
     assert shown['last_activity'] == asset.created_at.isoformat().replace('+00:00', 'Z')
