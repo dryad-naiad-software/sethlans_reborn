@@ -136,6 +136,11 @@ export class AnimationService {
     return this.http.post<{ unpaused: number }>(`${this.baseUrl}/${id}/unpause/`, {});
   }
 
+  /** Ends what waits or renders; finished frames stay (409 {error} when nothing is open). */
+  cancel(id: number): Observable<{ canceled: number }> {
+    return this.http.post<{ canceled: number }>(`${this.baseUrl}/${id}/cancel/`, {});
+  }
+
   requeue(id: number): Observable<{ requeued: number }> {
     return this.http.post<{ requeued: number }>(`${this.baseUrl}/${id}/requeue/`, {});
   }

@@ -21,6 +21,8 @@ import pytest
 
 from tests._worker_claim_state import reset_worker_claim_state
 
+from .manager.server_database_close import close_inside_a_transaction_breaks_it  # noqa: F401 - autouse
+
 SETTINGS_FILE_ENV = "SETHLANS_SETTINGS_FILE"
 SETTINGS_DIR_ENV = "SETHLANS_SETTINGS_DIR"
 

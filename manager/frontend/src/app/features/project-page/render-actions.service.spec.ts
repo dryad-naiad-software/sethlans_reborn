@@ -38,6 +38,7 @@ describe('What can be done with a render (#869)', () => {
   const routes: [ProjectRender['kind'], RenderAction, string, string][] = [
     ['animation', 'pause', 'POST', 'animations/1/pause/'], ['animation', 'resume', 'POST', 'animations/1/unpause/'],
     ['animation', 'retry', 'POST', 'animations/1/requeue/'], ['animation', 'retry_assembly', 'POST', 'animations/1/retry-assembly/'],
+    ['animation', 'cancel', 'POST', 'animations/1/cancel/'], ['tiled', 'cancel', 'POST', 'tiled-jobs/1/cancel/'],
     ['animation', 'delete', 'DELETE', 'animations/1/'],
     ['tiled', 'pause', 'POST', 'tiled-jobs/1/pause/'], ['tiled', 'resume', 'POST', 'tiled-jobs/1/unpause/'],
     ['tiled', 'retry', 'POST', 'tiled-jobs/1/requeue/'], ['tiled', 'retry_assembly', 'POST', 'tiled-jobs/1/retry-assembly/'],
@@ -74,6 +75,20 @@ describe('What can be done with a render (#869)', () => {
     run('cancel', render({ kind: 'sequence', state: 'waiting' }));
     expect(asked).toHaveBeenCalledTimes(3);
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('the question says that finished frames stay, and its other button does not say Cancel too', () => {
+    run('cancel', render({ state: 'waiting' }));
+    http.expectOne('/api/animations/1/cancel/').flush({ canceled: 86 });
+    expect(asked.calls.mostRecent().args[1].data).toEqual(jasmine.objectContaining({
+      message: 'Cancel "Final"? What renders now is stopped. Finished frames stay.', dismissText: 'Keep it going',
+    }));
+  });
+
+  it('trying a canceled render again renders what is missing', () => {
+    run('retry', render({ state: 'canceled' }));
+    http.expectOne('/api/animations/1/requeue/').flush({ requeued: 86 });
+    expect(lastWords()).toBe('Missing parts wait to be rendered again');
   });
 
   it('a waiting image is canceled and work is paused without a question', () => {

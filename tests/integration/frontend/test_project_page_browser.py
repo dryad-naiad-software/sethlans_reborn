@@ -84,6 +84,7 @@ def test_a_render_of_the_list_goes_to_the_top_and_back_returns(manager, asset, u
 def test_a_refresh_leaves_the_menu_and_the_open_list_alone(manager, asset, ui_page):
     """#869: a frame is finished meanwhile; the count follows, the open menu and its focus stay."""
     row = _animation(asset, 'Final', JobStatus.DONE, JobStatus.RENDERING, JobStatus.QUEUED, status=JobStatus.RENDERING)
+    ui_page.clock.install()
     _open(ui_page, manager, asset)
     ui_page.get_by_role('button', name='Show every frame').click()
     expect(ui_page.locator('app-render-parts tbody tr')).to_have_count(3)
@@ -92,7 +93,8 @@ def test_a_refresh_leaves_the_menu_and_the_open_list_alone(manager, asset, ui_pa
     first = focused.inner_text()
 
     Job.objects.filter(animation=row, status=JobStatus.RENDERING).update(status=JobStatus.DONE)
-    expect(ui_page.locator('app-render-facts dl')).to_contain_text('2 of 3', timeout=lb.POLL_WAIT_MS)
+    lb.skip_to_next_poll(ui_page)
+    expect(ui_page.locator('app-render-facts dl')).to_contain_text('2 of 3')
     expect(focused).to_have_text(first)
     expect(ui_page.locator('app-render-parts .part-state')).to_have_text(['Done', 'Done', 'Waiting'])
 

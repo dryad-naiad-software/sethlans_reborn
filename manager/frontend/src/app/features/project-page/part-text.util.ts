@@ -17,16 +17,6 @@ export function partTone({ status, is_paused }: Pick<Job, 'status' | 'is_paused'
   return status === 'QUEUED' && is_paused ? 'hold' : TONES[status] ?? 'dim';
 }
 
-/** "Frame 3", "Tile 2, 1", "Frame 3, tile 2, 1" from the name the server gives a part, else that name. */
-export function partName(name: string, parent: string): string {
-  const rest = name.startsWith(parent) ? name.slice(parent.length) : name;
-  const found = /^(?:_Frame_(-?\d+))?(?:_Tile_(\d+)_(\d+))?$/.exec(rest);
-  if (!found || !rest) return name;
-  const tile = found[2] === undefined ? '' : `tile ${found[2]}, ${found[3]}`;
-  const text = [found[1] === undefined ? '' : `frame ${Number(found[1])}`, tile].filter(Boolean).join(', ');
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 /** "45 s", "2 min 5 s"; '' when it is not known. */
 export function formatTime(seconds: number | null): string {
   if (!seconds || seconds <= 0) return '';

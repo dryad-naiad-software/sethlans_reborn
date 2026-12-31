@@ -10,6 +10,8 @@ export interface ConfirmDialogData {
   title: string;
   message: string;
   confirmText?: string;
+  /** The button that does nothing; "Cancel" when left out. */
+  dismissText?: string;
 }
 
 @Component({
@@ -20,7 +22,7 @@ export interface ConfirmDialogData {
     <h2 mat-dialog-title>{{ data.title }}</h2>
     <mat-dialog-content>{{ data.message }}</mat-dialog-content>
     <mat-dialog-actions align="end">
-      <button mat-button [mat-dialog-close]="false">Cancel</button>
+      <button mat-button [mat-dialog-close]="false">{{ data.dismissText || 'Cancel' }}</button>
       <button mat-raised-button color="warn" [mat-dialog-close]="true">
         {{ data.confirmText || 'Confirm' }}
       </button>

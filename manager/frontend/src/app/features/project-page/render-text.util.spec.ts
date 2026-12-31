@@ -3,13 +3,13 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { howText, spokenText } from '../../shared/project-card/project-card.util';
-import { shot, version } from '../projects/sequence.fixtures';
+import { version } from '../projects/sequence.fixtures';
 import { job, render } from './project-page.fixtures';
-import { formatTime, partName } from './part-text.util';
+import { formatTime } from './part-text.util';
 import { formatOf } from './picture-dialog.component';
 import { prefillOf } from './render-again.util';
 import { settingsOf } from './render-settings.component';
-import { aboutText, actionText, besideText, factsOf, firstFailure, headline, splitActions } from './render-text.util';
+import { aboutText, actionText, besideText, factsOf, headline, splitActions } from './render-text.util';
 import { BlenderRecord } from './top-render.data';
 
 const NOW = new Date(2026, 5, 15, 14, 0);
@@ -53,15 +53,6 @@ describe('The words of a render (#869)', () => {
     expect(spokenText('Done, 1 of 2 frames', '1 of 2 frames', '', 'finished today')).toBe('Done, 1 of 2 frames, finished today');
   });
 
-  it('why the first part failed while the render goes on: from the list, else from the shots', () => {
-    const failing = render({ kind: 'sequence', failed: 1 });
-    const shots = version({ shots: [shot(), shot({ name: 'sh050', status: 'ERROR', error_message: 'No memory.' })] });
-    expect(firstFailure(failing, shots)).toBe('sh050: No memory.');
-    expect(firstFailure({ ...failing, reason: 'sh020: Stopped.' }, shots)).toBe('sh020: Stopped.');
-    expect([firstFailure(failing, null), firstFailure({ ...failing, state: 'failed' }, shots), firstFailure(render(), shots)])
-      .toEqual(['', '', '']);
-  });
-
   it('many machines are counted', () => {
     expect(facts(render({ machines: ['A', 'B', 'C', 'D', 'E'] }), null)['Machines']).toBe('A, B, C and 2 more');
   });
@@ -89,15 +80,6 @@ describe('The words of a render (#869)', () => {
 });
 
 describe('The words of a part, a picture and the settings (#869)', () => {
-  it('names a frame or tile by its number, and keeps a name it does not know', () => {
-    expect(partName('Final_Frame_0003', 'Final')).toBe('Frame 3');
-    expect(partName('Final_Frame_-012', 'Final')).toBe('Frame -12');
-    expect(partName('Final_Tile_1_2', 'Final')).toBe('Tile 1, 2');
-    expect(partName('Final_Frame_0003_Tile_0_1', 'Final')).toBe('Frame 3, tile 0, 1');
-    expect(partName('<b>x</b>', 'Final')).toBe('<b>x</b>');
-    expect(partName('Final', 'Final')).toBe('Final');
-  });
-
   it('tells render times and image formats', () => {
     expect([formatTime(null), formatTime(0.2), formatTime(125)]).toEqual(['', '1 s', '2 min 5 s']);
     expect([formatOf('/media/a.exr?x=1'), formatOf('/media/a.TIF'), formatOf('/media/a')]).toEqual(['OPEN_EXR', 'TIFF', 'PNG']);

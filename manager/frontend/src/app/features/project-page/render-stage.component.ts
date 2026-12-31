@@ -11,6 +11,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { ProjectRender, RenderPicture, RenderPictures } from '../../core/services/project-renders.service';
 import { SequenceSubmission } from '../../core/services/sequence.types';
 import { ViewportService } from '../../core/services/viewport.service';
+import { LargePictureComponent } from './large-picture.component';
 import { PictureDialogComponent, PictureDialogData } from './picture-dialog.component';
 import { STRIP_PLACES, STRIP_PLACES_PHONE, newestOf, samePicture, stripOf } from './strip.util';
 
@@ -23,18 +24,16 @@ const STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -Infi
 @Component({
   selector: 'app-render-stage',
   standalone: true,
-  imports: [MatIconModule],
+  imports: [LargePictureComponent, MatIconModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="large">
       @if (shown(); as picture) {
         <button type="button" class="open" [disabled]="!picture.image" [attr.aria-label]="'Open ' + label(picture) + ' in full size'"
                 (click)="open(picture)">
-          @if (picture.thumbnail && picture.thumbnail !== broken()) {
-            <img [src]="picture.thumbnail" [alt]="label(picture)" (error)="broken.set(picture.thumbnail)">
-          } @else {
+          <app-large-picture [picture]="picture" [alt]="label(picture)">
             <span class="none"><mat-icon aria-hidden="true">image</mat-icon> No preview of this format</span>
-          }
+          </app-large-picture>
         </button>
         <span class="label" aria-hidden="true">{{ label(picture) }}</span>
       } @else {
@@ -62,7 +61,6 @@ const STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -Infi
     .open { flex: 1; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: zoom-in; }
     .open:disabled { cursor: default; }
     .open:focus-visible { outline-offset: -4px; }
-    .open img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
     .none {
       display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
       height: 100%; color: var(--dim);
@@ -98,16 +96,20 @@ export class RenderStageComponent {
   private readonly chosen = signal<RenderPicture | null>(null);
   protected readonly focused = signal<RenderPicture | null>(null);
   private renewing = false;
-  protected readonly broken = signal<string | null>(null);
 
   protected readonly moving = computed(() => ['animation', 'sequence'].includes(this.render().kind));
   protected readonly over = computed(() => ['failed', 'canceled', 'done'].includes(this.render().state));
   private readonly newest = computed<RenderPicture | null>(() => {
     const { thumbnail } = this.render();
     const known = newestOf(this.pictures()?.pictures ?? [], thumbnail);
-    return known ?? (thumbnail ? { frame: null, thumbnail, image: null } : null);
+    return known ?? (thumbnail ? { frame: null, thumbnail, image: null, large: null } : null);
   });
-  protected readonly shown = computed(() => this.chosen() ?? this.newest());
+  /** The chosen one as the last answer has it: the frame may have been rendered again. */
+  protected readonly shown = computed(() => {
+    const chosen = this.chosen();
+    if (!chosen) return this.newest();
+    return this.pictures()?.pictures.find(picture => samePicture(picture, chosen)) ?? chosen;
+  });
   protected readonly strip = computed(() => {
     const answer = this.pictures();
     // The focused one stays too, else a refresh would take the focus away.

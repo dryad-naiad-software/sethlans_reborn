@@ -16,12 +16,15 @@ from .blender_versions import EffectiveBlenderVersionSerializer
 from .fixed_after_creation import FixedAfterCreationMixin
 from .job_assignment_fields import PriorityFieldsMixin
 from .job_renderer import check_blender_scene, ensure_feature_supported
+from .name_checks import UniqueNameMixin
 from .projects import ProjectSerializer
 from .render_estimates import TimeLeftMixin
 from .validation_utils import validate_cycles_feature_set, validate_render_settings, validate_tiled_render
 
 
-class TiledJobSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, TimeLeftMixin, serializers.ModelSerializer):
+class TiledJobSerializer(
+    FixedAfterCreationMixin, UniqueNameMixin, PriorityFieldsMixin, TimeLeftMixin, serializers.ModelSerializer,
+):
     """
     Serializer for the `TiledJob` model.
 
@@ -55,6 +58,7 @@ class TiledJobSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, TimeLeftM
 
     class Meta:
         model = TiledJob
+        validators = []  # the name rule is checked by ``UniqueNameMixin`` (#879)
         fields = [
             'id', 'name', 'status', 'progress', 'total_tiles', 'completed_tiles',
             'project', 'project_details', 'asset', 'asset_id',

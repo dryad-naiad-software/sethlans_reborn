@@ -6,7 +6,7 @@ import { blenderAssetFixture } from '../../core/services/asset.fixtures';
 import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
 import { projectRow } from '../../shared/project-card/project-card.fixtures';
 import { refusal } from '../project-page/fake-api.fixtures';
-import { job, picture, render } from '../project-page/project-page.fixtures';
+import { job, picture, piece, render } from '../project-page/project-page.fixtures';
 import { ProjectPage } from './project-detail.harness.spec';
 
 const SCENE = blenderAssetFixture(projectRow('P'), { scene_status: 'ready', scene_info: s45SceneInfo() });
@@ -35,11 +35,11 @@ describe('The project page (#869)', () => {
 
   it('frames, videos and settings are read only when they are opened', () => {
     const page = new ProjectPage([FINAL], [SCENE]);
-    page.api.answers['jobs/'] = [job()];
+    page.api.answers['projects/p1/renders/animation/1/pieces/'] = { count: 1, results: [piece(1)] };
     page.api.answers['animations/1/'] = { ...job({ id: 1 }), frames: [], videos: [], frame_step: 1, tiling_config: 'NONE' };
     page.api.since();
     page.click('[data-panel=parts]');
-    expect(page.api.since()).toEqual(['GET jobs/?animation=1']);
+    expect(page.api.since()).toEqual(['GET projects/p1/renders/animation/1/pieces/?limit=25&offset=0']);
     page.click('[data-panel=settings]');
     expect(page.api.since()).toEqual(['GET animations/1/']);
     page.click('[data-panel=videos]');
@@ -51,7 +51,7 @@ describe('The project page (#869)', () => {
     const page = new ProjectPage([FINAL], [SCENE]);
     page.api.answers['projects/p1/renders/animation/1/pictures/'] = { total: 240, done: 155, pictures: [picture(1), picture(80), picture(155)] };
     page.api.answers['projects/p1/renders/'] = { count: 1, results: [render({ done: 155 })] };
-    page.api.answers['jobs/'] = [job()];
+    page.api.answers['projects/p1/renders/animation/1/pieces/'] = { count: 1, results: [piece(1)] };
     page.refresh();
     page.click('.thumb');
     page.click('[data-panel=parts]');

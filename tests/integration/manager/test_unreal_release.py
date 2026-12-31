@@ -90,13 +90,10 @@ class TestRelease:
             _claim_again(job, worker)
 
     def test_a_normal_stop_clears_completed_at(self, worker_with_token):
-        """#695: a queued job has no end time, also when the worker had set one."""
+        """#695: a queued job has no end time, also when an older row still had one."""
         worker, client = worker_with_token
         job = _rendering(unreal_asset(), worker)
-        resp = client.patch(f'/api/jobs/{job.pk}/', {'completed_at': timezone.now().isoformat()}, format='json')
-        assert resp.status_code == 200, resp.data
-        job.refresh_from_db()
-        assert job.completed_at is not None
+        Job.objects.filter(pk=job.pk).update(completed_at=timezone.now())
         assert _release(client, job.pk).status_code == 200
         job.refresh_from_db()
         assert (job.status, job.completed_at) == (JobStatus.QUEUED, None)

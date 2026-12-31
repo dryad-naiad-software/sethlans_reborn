@@ -6,120 +6,153 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { AuthService } from '../../core/services/auth.service';
 import { ADMIN_USER, AuthStub, PERSON_USER } from '../../core/services/auth.fixtures';
+import { RenderPiece } from '../../core/services/project-renders.service';
 import { FakeApi, refusal } from './fake-api.fixtures';
-import { job, render } from './project-page.fixtures';
+import { failedPiece, piece, render } from './project-page.fixtures';
 import { RenderPartsComponent } from './render-parts.component';
+
+const PIECES = 'projects/p1/renders/animation/1/pieces/';
+const DONE = { state: 'done', done: 240 } as const;
 
 describe('Every frame of a render (#869)', () => {
   let api: FakeApi;
   let fixture: ComponentFixture<RenderPartsComponent>;
 
-  function open(jobs: unknown, overrides: Parameters<typeof render>[0] = {}, user = ADMIN_USER): HTMLElement {
-    api = new FakeApi({ 'jobs/': jobs });
+  function open(results: RenderPiece[], overrides: Parameters<typeof render>[0] = {}, user = ADMIN_USER, count = results.length): HTMLElement {
+    api = new FakeApi({ [PIECES]: { count, results } });
     TestBed.configureTestingModule({ providers: [api.provide(), { provide: AuthService, useValue: new AuthStub(user) }] });
     fixture = TestBed.createComponent(RenderPartsComponent);
     fixture.componentRef.setInput('projectId', 'p1');
+    document.body.append(fixture.nativeElement);
     show(overrides);
     return fixture.nativeElement;
   }
+  function settle(): void {
+    for (let i = 0; i < 3; i++) {
+      fixture.detectChanges();
+      TestBed.tick();
+    }
+  }
   function show(overrides: Parameters<typeof render>[0]): void {
     fixture.componentRef.setInput('render', render(overrides));
-    fixture.detectChanges();
-    fixture.detectChanges();
+    settle();
   }
-  const frame = (number: number, overrides: Parameters<typeof job>[0] = {}) =>
-    job({ id: number, name: `Final_Frame_${String(number).padStart(4, '0')}`, start_frame: number, ...overrides });
-  const rows = (page: HTMLElement): string[] =>
-    Array.from(page.querySelectorAll('tbody tr')).map(row => row.textContent!.replace(/\s+/g, ' ').trim());
-  /** The cells of a row, one after the other. */
+  const answer = (results: RenderPiece[], count = results.length): void => { api.answers[PIECES] = { count, results }; };
   const cells = (page: HTMLElement): string[] => Array.from(page.querySelectorAll('tbody tr'))
     .map(row => Array.from(row.children).map(cell => cell.textContent!.trim()).filter(Boolean).join(' | '));
+  function click(selector: string): void {
+    fixture.nativeElement.querySelector(selector).click();
+    settle();
+  }
 
-  it('lists the frames in order with state, machine and render time', () => {
-    const page = open([frame(2, { status: 'RENDERING', output_file: null, render_time_seconds: null }), frame(1)]);
+  it('lists the frames with state, machine and render time', () => {
+    const page = open([piece(1), piece(2, { state: 'rendering', image: null, render_time_seconds: null })]);
     expect(cells(page)).toEqual(['Frame 1 | Done | Workstation 1 | 2 min 5 s | Show', 'Frame 2 | Rendering | Workstation 1']);
-    expect(api.asked).toEqual(['GET jobs/?animation=1']);
+    expect(api.asked).toEqual([`GET ${PIECES}?limit=25&offset=0`]);
   });
 
-  it('a failed frame says why, as text, and can be tried again', () => {
+  it('a failed frame says why, as text, and can be tried again by its job', () => {
     const hostile = '<img src=x onerror="window.__xss=1">';
-    const page = open([frame(3, { status: 'ERROR', error_message: hostile, output_file: null })]);
+    const page = open([failedPiece(3, { job: 77, reason: hostile })], DONE);
     expect(page.querySelector('app-job-error-message')!.textContent).toContain(hostile);
     expect(page.querySelector('app-job-error-message img')).toBeNull();
     const said = spyOn(TestBed.inject(MatSnackBar), 'open');
     const changed = jasmine.createSpy('changed');
     fixture.componentInstance.changed.subscribe(changed);
     api.since();
-    api.answers['jobs/3/requeue/'] = refusal(409, { error: 'It renders already.' });
-    page.querySelector<HTMLButtonElement>('.again')!.click();
-    show({});
+    api.answers['jobs/77/requeue/'] = refusal(409, { error: 'It renders already.' });
+    click('.again');
     expect(said.calls.mostRecent().args[0]).toBe('It renders already.');
-    expect(api.asked).toEqual(['POST jobs/3/requeue/', 'GET jobs/?animation=1']);
     expect(changed).toHaveBeenCalled();
+    show(DONE);
+    expect(api.asked).toEqual(['POST jobs/77/requeue/', `GET ${PIECES}?limit=25&offset=0`]);
   });
 
-  it('a waiting frame names the machines it failed on before', () => {
-    const page = open([frame(1, { status: 'QUEUED', output_file: null, failed_on: ['A', 'B'], retry_count: 2 })]);
-    expect(rows(page)[0]).toContain('Failed on A and B. Retry 2 of 2');
+  it('a canceled frame is tried again as a missing one', () => {
+    open([failedPiece(3, { job: 77, state: 'canceled', reason: null })], { state: 'canceled' });
+    const said = spyOn(TestBed.inject(MatSnackBar), 'open');
+    api.answers['jobs/77/requeue/'] = {};
+    click('.again');
+    expect(said.calls.mostRecent().args[0]).toBe('Missing parts wait to be rendered again');
+  });
+
+  it('a frame whose tiles could not be joined has a reason but no button', () => {
+    const page = open([failedPiece(3, { id: 'frame-9', job: null, actions: [], reason: 'The tiles could not be joined.' })]);
+    expect(page.querySelector('tbody')!.textContent).toContain('The tiles could not be joined.');
+    expect(page.querySelector('tbody .do button')).toBeNull();
+  });
+
+  it('a waiting frame tells of its earlier tries', () => {
+    const page = open([piece(1, { state: 'waiting', image: null, attempt_note: 'Failed on A and B. Retry 2 of 2' })]);
+    expect(cells(page)[0]).toContain('Failed on A and B. Retry 2 of 2');
   });
 
   it('a person sees no machine column', () => {
-    const page = open([frame(1, { assigned_worker_name: null, assigned_worker_hostname: null })], {}, PERSON_USER);
-    expect(page.querySelector('thead')!.textContent).not.toContain('Machine');
+    expect(open([piece(1, { machine: null })], {}, PERSON_USER).querySelector('thead')!.textContent).not.toContain('Machine');
   });
 
-  it('shows 25 at a time', () => {
-    const page = open(Array.from({ length: 30 }, (_, index) => frame(index + 1)));
-    expect(rows(page).length).toBe(25);
-    page.querySelector<HTMLButtonElement>('.next')!.click();
-    fixture.detectChanges();
-    expect(rows(page).length).toBe(5);
-    expect(page.querySelector('.pages')!.textContent).toContain('26 to 30 of 30');
+  it('reads one page at a time, and at a refresh only the page that is shown', () => {
+    const page = open([piece(1)], {}, ADMIN_USER, 60);
+    click('.next');
+    click('.next');
+    click('.next');
+    expect(page.querySelector('.pages')!.textContent).toContain('51 to 51 of 60');
+    expect(api.since().at(-1)).toBe(`GET ${PIECES}?limit=25&offset=50`);
+    show({ done: 155 });
+    expect(api.since()).toEqual([`GET ${PIECES}?limit=25&offset=50`]);
   });
 
-  it('asks for the failed ones only when that is ticked, and for the tiles of a tiled image', () => {
-    const page = open([], { kind: 'tiled', id: 'abc', unit: 'tiles' });
-    page.querySelector<HTMLInputElement>('.only-failed input')!.click();
-    fixture.detectChanges();
-    fixture.detectChanges();
-    expect(api.asked).toEqual(['GET jobs/?tiled_job=abc', 'GET jobs/?status=ERROR&tiled_job=abc']);
+  it('goes back to the last page when the list became shorter', () => {
+    const page = open([piece(1)], {}, ADMIN_USER, 60);
+    click('.next');
+    click('.next');
+    api.since();
+    answer([piece(1)], 30);
+    show({ done: 155 });
+    expect(api.since()).toEqual([`GET ${PIECES}?limit=25&offset=50`, `GET ${PIECES}?limit=25&offset=25`]);
+    expect(page.querySelector('.pages')!.textContent).toContain('26 to 26 of 30');
+  });
+
+  it('asks for the failed ones only when that is ticked, from the first page', () => {
+    const page = open([piece(1)], DONE, ADMIN_USER, 60);
+    click('.next');
+    answer([]);
+    api.since();
+    click('.only-failed input');
+    expect(api.since()).toEqual([`GET ${PIECES}?limit=25&offset=0&state=failed`]);
     expect(page.textContent).toContain('Nothing failed.');
   });
 
-  it('when only the joining failed, the empty list says that no part did', () => {
-    const page = open([], { state: 'failed', failed: 1, reason: 'The tiles of frame 3 could not be joined.' });
-    page.querySelector<HTMLInputElement>('.only-failed input')!.click();
-    show({ state: 'failed', failed: 1, reason: 'The tiles of frame 3 could not be joined.' });
+  it('a render that failed without a failed part says so', () => {
+    const failed = { state: 'failed', failed: 1, reason: 'A frame was deleted.' } as const;
+    const page = open([], failed);
+    click('.only-failed input');
     expect(page.textContent).toContain('No single part failed; the reason is above.');
   });
 
   it('after "Try again" the focus goes to the next failed frame, after the last one to "Only failed"', () => {
-    const failed = (number: number) => frame(number, { status: 'ERROR', output_file: null });
-    const page = open([failed(1), frame(2), failed(3), failed(4)]);
-    document.body.append(page);
-    const names = (): string | null | undefined => document.activeElement?.getAttribute('aria-label');
+    const page = open([failedPiece(1), piece(2), failedPiece(3), failedPiece(4)]);
     page.querySelectorAll<HTMLButtonElement>('.again')[1].focus();
-    api.answers['jobs/'] = [failed(1), frame(2), frame(3), failed(4)];
+    answer([failedPiece(1), piece(2), piece(3), failedPiece(4)]);
     show({ failed: 2 });
-    TestBed.tick();
-    expect(names()).toBe('Try again: Frame 4');
-    api.answers['jobs/'] = [frame(1), frame(2), frame(3), frame(4)];
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Try again: Frame 4');
+    answer([piece(1), piece(2), piece(3), piece(4)]);
     show({ failed: 0 });
-    TestBed.tick();
     expect(document.activeElement).toBe(page.querySelector('.only-failed input'));
   });
 
-  it('is read again only when the render has moved on, or after a failure', () => {
-    open([frame(1)]);
-    show({ estimated_seconds_left: 5 });
-    expect(api.asked.length).toBe(1);
-    api.answers['jobs/'] = refusal(503, null);
-    show({ done: 155 });
-    expect(api.asked.length).toBe(2);
-    api.answers['jobs/'] = [frame(1), frame(2)];
-    show({ done: 155 });
-    show({ done: 155 });
-    expect(api.asked.length).toBe(3);
-    expect(rows(fixture.nativeElement).length).toBe(2);
+  it('is read at each refresh while the render goes on, then no more; an answer that failed is asked for again', () => {
+    const page = open([piece(1)]);
+    show({});
+    expect(api.since().length).toBe(2);
+    api.answers[PIECES] = refusal(503, null);
+    show(DONE);
+    expect(page.textContent).toContain('It is asked for again.');
+    expect(cells(page).length).toBe(1);
+    answer([piece(1), piece(2)]);
+    show(DONE);
+    show(DONE);
+    expect(api.since().length).toBe(2);
+    expect(cells(page).length).toBe(2);
   });
 });

@@ -217,17 +217,17 @@ describe('AnimationVideosComponent (VO-VID-11)', () => {
     expect(again.observed).toBeFalse();
   });
 
-  it('Retry is disabled while its request runs, and sent once', () => {
+  it('Retry shows that its request runs, and is sent once', () => {
     const answer = new Subject<AnimationVideo>();
     service.retryVideo.and.returnValue(answer);
     const el = render(animation([video({ id: 3, status: 'ERROR', error: 'x', download_url: null })]));
     button(el, 'retry-video')!.click();
     button(el, 'retry-video')!.click();
     fixture.detectChanges();
-    expect(button(el, 'retry-video')!.disabled).toBeTrue();
+    expect(button(el, 'retry-video')!.getAttribute('aria-disabled')).toBe('true');
     expect(service.retryVideo).toHaveBeenCalledTimes(1);
     answer.error(new Error('fail'));
     fixture.detectChanges();
-    expect(button(el, 'retry-video')!.disabled).toBeFalse();
+    expect(button(el, 'retry-video')!.getAttribute('aria-disabled')).toBe('false');
   });
 });

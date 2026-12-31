@@ -7,7 +7,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { JobPriority } from './priority.util';
-import { CurrentRender } from './project.service';
+import { CurrentRender, RenderState } from './project.service';
 
 /** What the caller may do with a render now; each is one route, which decides again when it is called. */
 export type RenderAction =
@@ -36,6 +36,8 @@ export interface ProjectRender extends CurrentRender {
   actions: RenderAction[];
   /** Why it failed, or why its video failed. */
   reason: string | null;
+  /** "Frame 12: why": the first part that failed while the render still goes on; null once it has ended. */
+  first_failure: string | null;
 }
 
 /** The current render first, then the newest. */
@@ -52,6 +54,8 @@ export interface RenderPicture {
   thumbnail: string | null;
   /** The picture in full size. */
   image: string | null;
+  /** The picture with at most 1280 pixels, made when it is asked for; null where there is none, as for EXR. */
+  large: string | null;
 }
 
 /** A few finished pictures of a render, evenly chosen, in frame order; the first and the newest are always there. */
@@ -60,6 +64,31 @@ export interface RenderPictures {
   total: number;
   done: number;
   pictures: RenderPicture[];
+}
+
+/** One frame or tile; a frame whose finished tiles could not be joined is one too, with no job. */
+export interface RenderPiece {
+  id: string;
+  /** For the routes of its `actions`. */
+  job: number | null;
+  /** "Frame 12", "Tile 1, 2" or "Frame 12, tile 1, 2". */
+  name: string;
+  state: RenderState;
+  thumbnail: string | null;
+  image: string | null;
+  render_time_seconds: number | null;
+  /** Earlier tries, for example "Retry 1 of 2". */
+  attempt_note: string | null;
+  reason: string | null;
+  /** Null for people who are not admins. */
+  machine: string | null;
+  actions: RenderAction[];
+}
+
+export interface RenderPieces {
+  /** On all pages; of the failed ones when only those are asked for. */
+  count: number;
+  results: RenderPiece[];
 }
 
 /** The largest `limit` of the list. */
@@ -76,6 +105,12 @@ export class ProjectRendersService {
   pictures(projectId: string, render: Pick<ProjectRender, 'kind' | 'id'>, limit: number): Observable<RenderPictures> {
     return this.http.get<RenderPictures>(`${this.url(projectId)}${render.kind}/${render.id}/pictures/`,
       { params: new HttpParams().set('limit', limit) });
+  }
+
+  /** A page of the frames or tiles of an animation or tiled image. */
+  pieces(projectId: string, render: Pick<ProjectRender, 'kind' | 'id'>, page: { limit: number; offset: number; failed: boolean }): Observable<RenderPieces> {
+    const params = new HttpParams({ fromObject: { limit: page.limit, offset: page.offset, ...(page.failed ? { state: 'failed' } : {}) } });
+    return this.http.get<RenderPieces>(`${this.url(projectId)}${render.kind}/${render.id}/pieces/`, { params });
   }
 
   private url(projectId: string): string { return `${environment.apiBaseUrl}/projects/${projectId}/renders/`; }

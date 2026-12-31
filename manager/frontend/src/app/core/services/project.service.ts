@@ -98,9 +98,6 @@ export class ProjectService {
     return this.http.get<ProjectDetail>(`${this.baseUrl}/${id}/`);
   }
 
-  pollDetail(id: string, onError?: PollErrorHandler): Observable<ProjectDetail> {
-    return poll(() => this.get(id), onError);
-  }
 
   create(data: { name: string; blender_version: number }): Observable<Project> {
     return this.http.post<Project>(`${this.baseUrl}/`, data);

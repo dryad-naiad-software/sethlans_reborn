@@ -120,8 +120,9 @@ def test_change_is_sent_applied_and_shown(manager, trip, ui_page):
     assert trip.last_report()['request_outcome']['id'] == pending['id']
     assert trip.row().card_choice_request == {}
 
+    lb.wait_for_list_poll(ui_page)
     outcome = panel.locator('.outcome')
-    expect(outcome).to_have_text(cb.outcome_text('Applied'), timeout=lb.POLL_WAIT_MS)
+    expect(outcome).to_have_text(cb.outcome_text('Applied'))
     expect(outcome).not_to_have_class(re.compile(r'(^|\s)refused(\s|$)'))
     expect(panel.locator('.requested')).to_have_text(cb.requested_text(pending['requested_by']))
     cb.expect_nothing_pending(ui_page, panel)
@@ -146,8 +147,9 @@ def test_refused_change_shows_the_reason(manager, trip, ui_page):
     assert trip.beat()['card_choice_request'] is None
     assert trip.row().card_choice_outcome['code'] == 'not_allowed'
 
+    lb.wait_for_list_poll(ui_page)
     outcome = panel.locator('.outcome.refused')
-    expect(outcome).to_have_text(cb.outcome_text('Refused', remote.NOT_ALLOWED_TEXT), timeout=lb.POLL_WAIT_MS)
+    expect(outcome).to_have_text(cb.outcome_text('Refused', remote.NOT_ALLOWED_TEXT))
     expect(panel.locator('.requested')).to_have_text(cb.requested_text(pending['requested_by']))
     cb.expect_nothing_pending(ui_page, panel)
     # The same report says the switch is off: no Change button, the sentence instead (FR-CF-7).

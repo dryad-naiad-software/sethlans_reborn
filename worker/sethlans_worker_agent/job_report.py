@@ -158,10 +158,11 @@ def report_result(job_data, result, job_processor):
             return
         # grace_outcome == "finished": fall through to upload
 
+    # For the worker page only: the manager notes the end time by its own clock (#858).
     completed_at = datetime.datetime.now(
         datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
     payload = {  # bounded to fit the manager's request body limit (#260); the log keeps it all
-        "completed_at": completed_at, "last_output": report_limits.bounded_tail(result.stdout),
+        "last_output": report_limits.bounded_tail(result.stdout),
         "error_message": report_limits.bounded_head(result.error_message),
     }
     render_time = _render_time(result)  # parsed from the full stdout

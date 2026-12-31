@@ -78,7 +78,7 @@ export class ProjectMenuComponent {
 
   private cancelAll(): void {
     const data: ConfirmDialogData = {
-      title: 'Cancel all open renders', confirmText: 'Cancel renders',
+      title: 'Cancel all open renders', confirmText: 'Cancel renders', dismissText: 'Keep them going',
       message: 'Cancel everything of this project that waits, is paused or renders now?',
     };
     this.dialog.open(ConfirmDialogComponent, { data }).afterClosed().pipe(
