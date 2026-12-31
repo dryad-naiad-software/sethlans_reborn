@@ -137,7 +137,7 @@ def test_expanded_panel_lists_cards_states_warning_and_alert(manager, machine, u
     item = panel.locator('li.alert')
     expect(item).to_have_count(1)
     expect(item.locator('.alert-kind')).to_have_text('Card missing')
-    expect(item.locator('.alert-card')).to_have_text(RX)
+    expect(item.locator('.alert-card')).to_have_text(f'{RX} (PCI 23:00.0)')  # the machine has two of them (#893)
     expect(item.locator('.alert-detail')).to_have_text('(missing from the card list)')
     expect(item.locator('.alert-time')).to_have_text(re.compile(r'^\s*since \w{3} \d{1,2}, 2026, '))
     expect(item.locator('button.dismiss')).to_be_enabled()
@@ -237,7 +237,7 @@ def test_hostile_card_texts_render_as_text(manager, ui_page, raw_row):
     expect(panel.locator('.alert-card')).to_have_text(name)
     expect(panel.locator('.alert-detail')).to_have_text(f'({XSS_NOTE})')
     expect(panel.locator('.warning > span')).to_have_text(name)
-    expect(panel.locator('.notice')).to_have_text(f'New card found: {name}')
+    expect(panel.locator('.notice')).to_have_text(f'New card found: {name} (PCI 79:00.0)')  # named like the card above (#893)
     expect(panel.locator('.problem')).to_have_text(name)
     assert ui_page.locator('img:not([src="logo-white.png"])').count() == 0  # the menu's own logo aside
     assert ui_page.locator('a[href^="javascript"]').count() == 0
