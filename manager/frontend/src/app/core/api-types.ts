@@ -160,6 +160,33 @@ export interface paths {
         patch: operations["animations_partial_update"];
         trace?: never;
     };
+    "/api/animations/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Cancel the render: its waiting, paused and running pieces end, the finished ones stay.
+         *
+         *     The render becomes CANCELED with an end time and no video is made. The finished frames of an
+         *     animation can still be downloaded; frames whose tiles are being joined are joined to the end.
+         *     requeue/ takes the render up again and renders only what was canceled or had failed.
+         *
+         *     Returns:
+         *         200 ``{"canceled": n}``; 409 when it is already finished or canceled, or when only the
+         *         joining of its pictures is left.
+         */
+        post: operations["animations_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/animations/{id}/download/": {
         parameters: {
             query?: never;
@@ -1715,10 +1742,10 @@ export interface paths {
          * @description Cancel all QUEUED and RENDERING jobs for this project.
          *
          *     Uses a single bulk update for efficiency and wraps the entire
-         *     operation in a transaction. After canceling jobs, refreshes the
-         *     parent TiledJob / AnimationFrame / Animation of each canceled job
-         *     with the shared parent-status rules (ERROR once all children are
-         *     terminal and one did not finish).
+         *     operation in a transaction. The TiledJobs and Animations of the
+         *     canceled jobs become CANCELED with the same end time, as with
+         *     their own cancel/; one whose tiles are being joined is finished.
+         *     Unreal sequence versions are refreshed with their own rules.
          *
          *     Returns:
          *         {"canceled": <count>} with the number of jobs affected.
@@ -2463,6 +2490,33 @@ export interface paths {
         patch: operations["tiled_jobs_partial_update"];
         trace?: never;
     };
+    "/api/tiled-jobs/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Cancel the render: its waiting, paused and running pieces end, the finished ones stay.
+         *
+         *     The render becomes CANCELED with an end time and no video is made. The finished frames of an
+         *     animation can still be downloaded; frames whose tiles are being joined are joined to the end.
+         *     requeue/ takes the render up again and renders only what was canceled or had failed.
+         *
+         *     Returns:
+         *         200 ``{"canceled": n}``; 409 when it is already finished or canceled, or when only the
+         *         joining of its pictures is left.
+         */
+        post: operations["tiled_jobs_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tiled-jobs/{id}/pause/": {
         parameters: {
             query?: never;
@@ -2998,6 +3052,14 @@ export interface components {
             requested_by: string;
             /** Format: date-time */
             requested_at: string;
+        };
+        CascadeCancelRefused: {
+            /** @description Why, as a plain sentence. */
+            error: string;
+        };
+        CascadeCancelResponse: {
+            /** @description How many waiting and running pieces were canceled. */
+            canceled: number;
         };
         CascadeRequeueRefused: {
             error: string;
@@ -4565,7 +4627,7 @@ export interface components {
             /** @description Names of the machines that rendered or render its pictures; null for users who are not admins. */
             machines: string[] | null;
             /**
-             * @description none (no video was asked for); building (one is asked for and not there yet, also while the pictures still render); ready or failed (the newest one).
+             * @description none (no video was asked for); building (one is asked for and not there yet, also while the pictures still render); ready or failed (the newest one). A canceled animation gets none.
              *
              *     * `none` - No video
              *     * `building` - Asked for and not there yet
@@ -4573,7 +4635,7 @@ export interface components {
              *     * `failed` - Failed
              */
             videos: components["schemas"]["ProjectRenderVideosEnum"];
-            /** @description What this caller can do with it now, each one route of the animation, tiled job, job or sequence submission: pause (pause/); resume (unpause/); cancel (cancel/; single images and sequences only); retry (requeue/: render the failed or missing parts again, it answers 'requeued' 0 when it finds none; for a sequence shots/{index}/rerender/ of each failed shot); retry_assembly (retry-assembly/, admins, when tiles could not be joined); delete (DELETE); download (download/ of an animation, download-frames/ of a sequence, for a tiled or single image the 'image' of pictures/); priority (priority/). The route decides again when it is called. */
+            /** @description What this caller can do with it now, each one route of the animation, tiled job, job or sequence submission: pause (pause/); resume (unpause/); cancel (cancel/: what waits or renders ends, what is finished stays); retry (requeue/: render the failed or missing parts again, it answers 'requeued' 0 when it finds none; for a sequence shots/{index}/rerender/ of each failed shot); retry_assembly (retry-assembly/, admins, when tiles could not be joined); delete (DELETE); download (download/ of an animation, download-frames/ of a sequence, for a tiled or single image the 'image' of pictures/); priority (priority/). The route decides again when it is called. */
             actions: components["schemas"]["ProjectRenderActionEnum"][];
             /** @description Why it failed, or why its video failed; null when nothing failed. */
             reason: string | null;
@@ -5367,9 +5429,10 @@ export interface components {
          *     * `ASSEMBLING` - Assembling
          *     * `DONE` - Done
          *     * `ERROR` - Error
+         *     * `CANCELED` - Canceled
          * @enum {string}
          */
-        TiledJobStatusEnum: "QUEUED" | "RENDERING" | "ASSEMBLING" | "DONE" | "ERROR";
+        TiledJobStatusEnum: "QUEUED" | "RENDERING" | "ASSEMBLING" | "DONE" | "ERROR" | "CANCELED";
         /**
          * @description * `NONE` - None
          *     * `2x2` - 2x2 (4 Tiles)
@@ -6330,6 +6393,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Animation"];
+                };
+            };
+        };
+    };
+    animations_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this animation. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CascadeCancelResponse"];
+                };
+            };
+            /** @description No such render. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CascadeCancelRefused"];
                 };
             };
         };
@@ -10816,8 +10916,9 @@ export interface operations {
                  *     * `ASSEMBLING` - Assembling
                  *     * `DONE` - Done
                  *     * `ERROR` - Error
+                 *     * `CANCELED` - Canceled
                  */
-                status?: "ASSEMBLING" | "DONE" | "ERROR" | "QUEUED" | "RENDERING";
+                status?: "ASSEMBLING" | "CANCELED" | "DONE" | "ERROR" | "QUEUED" | "RENDERING";
             };
             header?: never;
             path?: never;
@@ -10949,6 +11050,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TiledJob"];
+                };
+            };
+        };
+    };
+    tiled_jobs_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this tiled job. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CascadeCancelResponse"];
+                };
+            };
+            /** @description No such render. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CascadeCancelRefused"];
                 };
             };
         };

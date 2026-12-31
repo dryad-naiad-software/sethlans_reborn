@@ -35,6 +35,7 @@ from django.utils import timezone
 
 from ..constants import UnrealKind
 from ..constants_sequence import SequenceStatus, ShotStatus
+from ..job_transitions import canceled_fields
 from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
 from ..parent_status import lock_parent, take_write_lock
 from .job_retry import clear_failures
@@ -79,8 +80,7 @@ def cancel_submission(submission_id):
         take_write_lock(mine)  # SQLite: a write transaction from the first statement
         ids = list(lock_own_rows(mine).order_by('pk').values_list('pk', flat=True))
         count = Job.objects.filter(pk__in=ids, status__in=ACTIVE_JOB_STATUSES).update(
-            status=JobStatus.CANCELED, completed_at=timezone.now(), assigned_worker=None, is_paused=False,
-            unreal_memory_report=None)
+            **canceled_fields(timezone.now()))
         submission = _locked(submission_id)
         if nothing_to_cancel(submission.status, count):
             raise RetryRefused(409, FINISHED_VERSION)
