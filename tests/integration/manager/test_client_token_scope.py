@@ -19,6 +19,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from rest_framework.request import Request
 from rest_framework.test import APIRequestFactory
 
+from sethlans_manager import shutdown_request
 from workers.client_token_auth import ClientTokenAuthentication
 from workers.models import Animation, Asset, ClientToken, Job, Project
 from workers.permissions import IsWorker
@@ -110,11 +111,10 @@ OUTSIDE = {
 @pytest.mark.parametrize('call', list(OUTSIDE.values()), ids=list(OUTSIDE))
 def test_other_views_treat_the_token_as_anonymous(world, mocker, call):
     """BA-MGR-5, -6: ``ClientTokenAuthentication`` is only on the scoped views; elsewhere 401 or 403."""
-    from workers.views import shutdown
-    timer = mocker.patch.object(shutdown, 'threading')  # a wrong answer must not stop the test run
+    ask = mocker.patch.object(shutdown_request, 'ask')  # a wrong answer must not stop the test run (#887)
     resp = call(world)
     assert resp.status_code in (401, 403), resp.data
-    timer.Timer.assert_not_called()
+    ask.assert_not_called()
 
 
 def test_a_client_token_is_never_a_worker(world):
