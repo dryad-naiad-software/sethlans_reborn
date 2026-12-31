@@ -13,7 +13,8 @@ This module owns:
   not begun, and it reads the tray's ``.quit_requested`` marker into the
   process-wide quit request (``launcher.quit_state``, re-exported here;
   issue #163). It reads the quit marker only: restart and reset markers
-  stay on disk for the loop (issue #345). An error in one pass is
+  stay on disk for the loop (issue #345). It also sees a shutdown asked
+  in the web app (``launcher.web_shutdown``, #887). An error in one pass is
   logged and the thread goes on.
 * :func:`stop_broadcaster`: stops the broadcaster and deletes
   ``broadcaster_params.json`` under the lock the poll thread starts it
@@ -37,7 +38,7 @@ from typing import Callable, Optional
 from launcher.quit_state import (  # noqa: F401 - re-exported
     quit_requested, request_quit, wait_or_quit, was_signalled,
 )
-from launcher import quit_state
+from launcher import quit_state, web_shutdown
 
 logger = logging.getLogger(__name__)
 
@@ -171,6 +172,7 @@ def _poll_once(settings_dir, params_dir, secret, tray_pid_provider) -> None:
     try:
         _maybe_start_broadcaster(params_dir)
         _maybe_observe_tray_quit(settings_dir, secret, tray_pid_provider)
+        web_shutdown.observe()
     except Exception:
         logger.exception("Launcher IPC poll failed; polling goes on")
 
@@ -230,6 +232,7 @@ def _reset_for_tests() -> None:
     _caddy_supervisor = None
     _shutdown_event.clear()
     quit_state.reset_for_tests()
+    web_shutdown.reset_for_tests()
 
 
 def _reset_quit_requested_for_tests() -> None:

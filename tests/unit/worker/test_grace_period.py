@@ -15,6 +15,8 @@ Covers grace period and abort logic (FR-6):
 import threading
 from unittest.mock import MagicMock
 
+from sethlans_worker_agent.render_rules import RenderRules
+
 MODULE = 'sethlans_worker_agent.blender_yield'
 
 
@@ -83,7 +85,7 @@ class TestHandleYieldCyclesProgress:
             return_value="Sample 820/1024",
         )
         mocker.patch(
-            'sethlans_worker_agent.config.IDLE_GRACE_PERIOD_CAP_SECONDS', 2,
+            'sethlans_worker_agent.render_rules.current', return_value=RenderRules(grace_cap_seconds=2),
         )
         mock_terminate = mocker.patch(f'{MODULE}.terminate_process_tree')
         mock_yield_monitor = MagicMock()
@@ -159,7 +161,7 @@ class TestHandleYieldNonCyclesEngines:
             return_value="",
         )
         mocker.patch(
-            'sethlans_worker_agent.config.IDLE_GRACE_PERIOD_CAP_SECONDS', 2,
+            'sethlans_worker_agent.render_rules.current', return_value=RenderRules(grace_cap_seconds=2),
         )
         mock_terminate = mocker.patch(f'{MODULE}.terminate_process_tree')
         mock_yield_monitor = MagicMock()
@@ -204,7 +206,7 @@ class TestGracePeriodCap:
             return_value="Sample 983/1024",
         )
         mocker.patch(
-            'sethlans_worker_agent.config.IDLE_GRACE_PERIOD_CAP_SECONDS', 0,
+            'sethlans_worker_agent.render_rules.current', return_value=RenderRules(grace_cap_seconds=0),
         )
         mocker.patch(f'{MODULE}.terminate_process_tree')
         mock_yield_monitor = MagicMock()

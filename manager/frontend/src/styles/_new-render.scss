@@ -1,0 +1,58 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// The pages for a new project and a new render: cards, field rows and the choice of what to render.
+
+.form-card {
+  margin: 0 0 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  overflow-wrap: anywhere;
+
+  > h2, > .card-head h2 { margin: 0 0 12px; font-size: 16px; }
+}
+
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+
+  > * { flex: 1 1 180px; min-width: 0; }
+}
+
+.field-wide { width: 100%; }
+
+// Three numbers that belong together stay side by side, on a phone too.
+.field-row.three {
+  gap: 4px 8px;
+
+  > * { flex: 1 1 0; }
+}
+.hint { margin: 0 0 10px; color: var(--dim); font-size: 13px; }
+.bad-text { color: var(--bad); }
+
+// One line per group, with its values and a way to change them.
+.group-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+
+  h2 { flex: 0 0 150px; margin: 0; font-size: 16px; }
+  .values { flex: 1 1 220px; color: var(--dim); }
+}
+
+.form-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+
+  > .first { margin-right: auto; }
+  > .needs { flex: 1 1 200px; align-self: center; margin: 0; text-align: right; }
+  > .needs:empty { flex-basis: 0; }
+}

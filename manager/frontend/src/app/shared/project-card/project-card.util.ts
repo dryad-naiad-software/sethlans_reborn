@@ -37,6 +37,23 @@ const KINDS: Record<CurrentRender['kind'], string> = {
   animation: 'Animation', tiled: 'Still image', single: 'Still image', sequence: 'Sequence',
 };
 
+export function stateText(state: RenderState): string { return STATES[state][0]; }
+
+/** "Done", or "Done, 1 of 2 frames" when some are missing, for example because one was deleted. */
+export function howText(render: CurrentRender): string {
+  const text = stateText(render.state);
+  return render.state === 'done' && render.done < render.total ? `${text}, ${progressText(render)}` : text;
+}
+
+/** The parts of what a screen reader says of the bar, without what an earlier one has said. */
+export function spokenText(...parts: string[]): string {
+  return parts.filter((part, index) => part && !parts.slice(0, index).some(earlier => earlier.includes(part))).join(', ');
+}
+
+export function stateTone(state: RenderState): CardTone { return STATES[state][1]; }
+
+export function kindText(kind: CurrentRender['kind']): string { return KINDS[kind]; }
+
 /** "1 frame", "240 frames"; the units of the API are plurals but for `image`. */
 export function countText(count: number, unit: CurrentRender['unit']): string {
   const one = unit.replace(/s$/, '');
@@ -44,11 +61,11 @@ export function countText(count: number, unit: CurrentRender['unit']): string {
 }
 
 /** "154 of 240 frames"; '' while the shots of a sequence are still being read. */
-function progressText(render: CurrentRender): string {
+export function progressText(render: CurrentRender): string {
   return render.total ? `${render.done.toLocaleString('en-US')} of ${countText(render.total, render.unit)}` : '';
 }
 
-function percentOf(render: CurrentRender): number {
+export function percentOf(render: CurrentRender): number {
   if (render.state === 'done') return 100; // also when some frames were deleted
   return render.total ? Math.min(100, Math.floor(100 * render.done / render.total)) : 0;
 }
@@ -58,11 +75,12 @@ function withTime(word: string, value: string | null, now: Date): string {
   return time && `${word} ${time}`;
 }
 
-function noteOf(project: ProjectDetail, render: CurrentRender, now: Date): string {
+/** What there is to say beside the state of a render; '' for nothing. */
+export function noteOf(render: CurrentRender, projectPaused: boolean, now: Date): string {
   switch (render.state) {
     case 'rendering':
       return render.estimated_seconds_left === null ? '' : `estimated ${spanText(render.estimated_seconds_left)} left`;
-    case 'paused': return project.is_paused ? 'project paused' : progressText(render);
+    case 'paused': return projectPaused ? 'project paused' : progressText(render);
     case 'failed': return render.failed ? `${countText(render.failed, render.unit)} failed` : 'not finished';
     case 'done': return withTime('finished', render.finished_at, now);
     case 'canceled': return withTime('stopped', render.finished_at, now);
@@ -76,10 +94,10 @@ export function cardText(project: ProjectDetail, now = new Date()): CardText {
   if (!render) {
     return { about: program, state: 'No renders yet', tone: 'dim', note: '', percent: null, progress: '' };
   }
-  const [state, tone] = STATES[render.state];
   const count = render.total ? [countText(render.total, render.unit)] : [];
   return {
-    about: [KINDS[render.kind], ...count, program].join(', '), state, tone,
-    note: noteOf(project, render, now), percent: percentOf(render), progress: progressText(render),
+    about: [kindText(render.kind), ...count, program].join(', '),
+    state: howText(render), tone: stateTone(render.state),
+    note: noteOf(render, project.is_paused === true, now), percent: percentOf(render), progress: progressText(render),
   };
 }

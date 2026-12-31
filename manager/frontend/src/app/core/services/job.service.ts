@@ -6,7 +6,6 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { poll, PollErrorHandler } from './polling.util';
 import { JobAsset } from './asset.service';
 import { CyclesFeatureSet } from './scene-info.types';
 import { JobPriority, PriorityChanged, postPriority } from './priority.util';
@@ -14,6 +13,12 @@ import { MachineRow } from './unreal-measurement.model';
 import { components } from '../api-types';
 
 type JobApi = components['schemas']['Job'];
+
+/** Why nothing says which card a started job ran on. */
+export type RenderedOnUnknown = 'not_known' | 'not_recorded';
+
+/** What the last finished try of a job wrote (#889): `GET jobs/<id>/last-output/`, for admins. */
+export type JobLastOutput = components['schemas']['JobLastOutput'];
 
 export interface EffectiveBlenderVersion {
   series: string;
@@ -36,6 +41,10 @@ export interface Job {
   assigned_worker: number | null;
   assigned_worker_hostname: string | null;
   assigned_worker_name: string | null;
+  /** The card or cards of its last try, "2 x Radeon RX 7900 XT", or "Processor"; null for people who are not admins. */
+  rendered_on: string | null;
+  /** Set where a job that has started has no `rendered_on`. */
+  rendered_on_unknown: RenderedOnUnknown | null;
   animation: number | null;
   tiled_job: string | null;
   animation_frame: number | null;
@@ -63,7 +72,8 @@ export interface Job {
   render_device: string;
   cycles_feature_set: string;
   render_settings: Record<string, unknown>;
-  last_output: string;
+  /** Not in lists; the page reads it through `lastOutput`. Null for people who are not admins. */
+  last_output?: string | null;
   /** Failure reason. Backed by a non-null TextField, so '' (never null) when there is none. */
   error_message: string;
   render_time_seconds: number | null;
@@ -90,35 +100,17 @@ export interface CreateJobRequest {
   priority?: JobPriority;
 }
 
-export interface JobFilter {
-  status?: string;
-  asset__project?: string;
-  animation?: number;
-}
-
 @Injectable({ providedIn: 'root' })
 export class JobService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiBaseUrl}/jobs`;
 
-  list(filters?: JobFilter): Observable<Job[]> {
-    let params = new HttpParams();
-    if (filters?.status) params = params.set('status', filters.status);
-    if (filters?.asset__project) params = params.set('asset__project', filters.asset__project);
-    if (filters?.animation != null) params = params.set('animation', String(filters.animation));
-    return this.http.get<Job[]>(`${this.baseUrl}/`, { params });
-  }
-
-  pollList(filters?: JobFilter, onError?: PollErrorHandler): Observable<Job[]> {
-    return poll(() => this.list(filters), onError);
-  }
-
   get(id: number): Observable<Job> {
     return this.http.get<Job>(`${this.baseUrl}/${id}/`);
   }
 
-  pollDetail(id: number, onError?: PollErrorHandler): Observable<Job> {
-    return poll(() => this.get(id), onError);
+  lastOutput(id: number): Observable<JobLastOutput> {
+    return this.http.get<JobLastOutput>(`${this.baseUrl}/${id}/last-output/`);
   }
 
   create(data: CreateJobRequest): Observable<Job> {

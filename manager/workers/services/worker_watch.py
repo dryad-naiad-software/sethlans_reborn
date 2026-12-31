@@ -14,7 +14,7 @@ sets it to ``1``).  Every 30 s :func:`run_once`:
    takes its RENDERING jobs back (counted) after that commit, one Job-first
    transaction per job; a Job row is never locked while a Worker row is held;
 2. runs the disabled-worker safety net, the stale-pending clean-up and the
-   alert prune (:mod:`worker_watch_cleanup`).
+   alert and render history prunes (:mod:`worker_watch_cleanup`).
 
 Staleness is measured from ``max(last_seen, watch_started_at)``, so a manager
 restart marks nobody offline and requeues nothing.  Exceptions are caught per
@@ -107,6 +107,7 @@ def run_once(now=None, stop=None):
         ("offline check", lambda: _check_offline(now, stop)),
         ("stale pending clean-up", lambda: worker_watch_cleanup.remove_stale_pending(now, stop)),
         ("alert prune", worker_watch_cleanup.prune_notifications),
+        ("render history prune", lambda: worker_watch_cleanup.prune_render_records(now)),
     ):
         try:
             step()

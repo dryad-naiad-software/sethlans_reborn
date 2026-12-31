@@ -98,12 +98,14 @@ export class ProjectService {
     return this.http.get<ProjectDetail>(`${this.baseUrl}/${id}/`);
   }
 
-  pollDetail(id: string, onError?: PollErrorHandler): Observable<ProjectDetail> {
-    return poll(() => this.get(id), onError);
-  }
 
   create(data: { name: string; blender_version: number }): Observable<Project> {
     return this.http.post<Project>(`${this.baseUrl}/`, data);
+  }
+
+  /** Rename a project, or change the Blender version it renders with. */
+  update(id: string, data: { name?: string; blender_version?: number }): Observable<Project> {
+    return this.http.patch<Project>(`${this.baseUrl}/${id}/`, data);
   }
 
   delete(id: string): Observable<void> {

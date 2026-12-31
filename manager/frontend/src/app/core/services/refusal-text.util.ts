@@ -16,6 +16,8 @@ const FIELD_LABELS: Record<string, string> = {
   password: 'Password',
   email: 'Email',
   user_scene_limit_gb: 'Scene limit',
+  sethlans_share: 'Shared folder',
+  series: 'Blender version',
 };
 
 /**
@@ -45,13 +47,17 @@ export function fieldErrors(err: unknown): FieldErrors {
 }
 
 /**
- * The text to show for a refused request: its `detail`, else its field errors joined as
+ * The text to show for a refused request: its `detail` or `error`, else its field errors joined as
  * "field: text", else `fallback`. Never a bare status text.
  */
 export function refusalText(err: unknown, fallback: string): string {
   const detail = refusalDetail(err);
   if (detail) {
     return detail;
+  }
+  const error = body(err)['error'];
+  if (typeof error === 'string' && error.trim() !== '') {
+    return error;
   }
   const lines = Object.entries(fieldErrors(err)).map(([key, texts]) => `${FIELD_LABELS[key] ?? key}: ${(texts ?? []).join(' ')}`);
   return lines.length > 0 ? lines.join(' ') : fallback;

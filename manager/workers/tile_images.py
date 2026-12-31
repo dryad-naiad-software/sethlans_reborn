@@ -9,13 +9,17 @@ judge a tile with :func:`read_tile`, so they cannot disagree;
 :func:`probe_tile` judges the same way without reading the pixels.
 """
 
+import logging
 import re
 import struct
 
 from PIL import Image
 
+from . import jpeg_work
 from .constants import PILLOW_OPEN_FORMATS, RenderSettings
 from .parent_status_rules import AssemblyError
+
+logger = logging.getLogger(__name__)
 
 # What Pillow's readers raise, besides OSError, for a damaged file.
 DAMAGED = (SyntaxError, ValueError, TypeError, LookupError, ArithmeticError, struct.error, Image.DecompressionBombError)
@@ -32,6 +36,11 @@ def tile_position(name):
         return None
     tile_y, tile_x = map(int, match.groups())
     return tile_x, tile_y
+
+
+def tile_place(tile_x, tile_y):
+    """The place of a tile for people: row, then column, as in its name."""
+    return f"{tile_y}, {tile_x}"
 
 
 def tile_positions(names, tile_counts):
@@ -88,7 +97,7 @@ def _judged(path, position, edges, use):
     """``use`` the opened tile of the right size; every failure as :func:`read_tile` words it."""
     tile_x, tile_y = position
     edges_x, edges_y = edges
-    label = f"{tile_y}_{tile_x}"
+    label = tile_place(tile_x, tile_y)
     expected = (edges_x[tile_x + 1] - edges_x[tile_x], edges_y[tile_y + 1] - edges_y[tile_y])
     try:
         return _open(path, expected, label, use)
@@ -101,17 +110,21 @@ def _judged(path, position, edges, use):
         if exc.strerror is None:
             raise AssemblyError(f"The image of tile {label} could not be read.") from exc
         raise
+    except jpeg_work.Refused as exc:  # a ValueError: before DAMAGED
+        logger.warning("The image of tile %s (%s) is not read: %s.", label, path, exc)
+        raise AssemblyError(f"The image of tile {label} could not be read.") from exc
     except DAMAGED as exc:
         raise AssemblyError(f"The image of tile {label} could not be read.") from exc
 
 
 def _open(path, expected, label, use):
-    image = Image.open(path, formats=PILLOW_OPEN_FORMATS)
+    image = jpeg_work.open_picture(path, PILLOW_OPEN_FORMATS)
     try:
         if image.size != expected:
             raise AssemblyError(
                 f"Tile {label} is {image.size[0]}x{image.size[1]} px, expected {expected[0]}x{expected[1]}."
             )
+        jpeg_work.check(image)
         return use(image)
     except BaseException:
         image.close()

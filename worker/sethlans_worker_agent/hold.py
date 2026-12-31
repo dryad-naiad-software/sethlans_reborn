@@ -17,7 +17,7 @@ someone is at the machine).
 import logging
 from typing import Optional
 
-from sethlans_worker_agent import config, job_processor
+from sethlans_worker_agent import job_processor, render_rules
 
 logger = logging.getLogger(__name__)
 
@@ -39,9 +39,9 @@ def _verdict() -> Optional[str]:
     if job_processor.is_paused():
         return PAUSED
     from sethlans_worker_agent.idle_detection import is_idle, schedule
-    window_cfg = config.get_schedule_config()
-    if not schedule.is_inside_claim_window(window_cfg):
+    rules = render_rules.current()  # one set for the whole verdict, also when somebody saves meanwhile
+    if not schedule.is_inside_claim_window(rules.window):
         return OUTSIDE_HOURS
-    if schedule.overrides_idle_detection(window_cfg):  # inside the window and it overrides the idle gate
+    if schedule.overrides_idle_detection(rules.window):  # inside the window and it overrides the idle gate
         return None
-    return None if is_idle() else IN_USE
+    return None if is_idle(rules) else IN_USE

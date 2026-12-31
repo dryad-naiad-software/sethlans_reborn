@@ -1,0 +1,85 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<section #card class="form-card scene-group" aria-label="Scene" tabindex="-1">
+  @if (store.error(); as error) {
+    <p class="bad-text" role="alert">{{ error }}</p>
+  }
+  @if (store.asset(); as asset) {
+    <div class="file-head">
+      <p class="file-name">{{ asset.file_name }}<span>{{ facts() }}</span></p>
+      @if (asset.scene_status === 'ready') {
+        @if (missingCount()) {
+          <span class="lacking">{{ missingCount() }} {{ missingCount() === 1 ? 'file is' : 'files are' }} missing</span>
+        } @else if (warned()) {
+          <span class="lacking">Read the warnings below</span>
+        } @else {
+          <span class="fine">Scene is fine, no files missing</span>
+        }
+      }
+    </div>
+    @if (asset.scene_status === 'ready' && asset.scene_info; as info) {
+      <app-scene-facts [info]="info" [blenderSeries]="store.project()?.blender_version_details?.series ?? null" />
+    } @else {
+      <app-scene-read-panel [asset]="asset" [busy]="store.busy()"
+        [blenderSeries]="store.project()?.blender_version_details?.series ?? null"
+        (chooseBlend)="card.focus(); store.chooseBlend($event)" (readAgain)="card.focus(); store.readAgain()" />
+    }
+    @if (store.busy()) {
+      <p role="status">Reading the scene…</p>
+      <mat-progress-bar mode="indeterminate" aria-label="Reading the scene" />
+    }
+  } @else {
+    @if (!uploads.uploading()) {
+      <div class="drop" [class.over]="over" (dragover)="drag($event, true)" (dragleave)="drag($event, false)" (drop)="drop($event)">
+        <p>Drop your scene here, a .blend or a .zip with it.</p>
+        <button mat-stroked-button type="button" class="choose-file" (click)="browse()">
+          {{ uploads.file() ? 'Other file' : 'Choose a file' }}
+        </button>
+        @if (uploads.file(); as file) { <p class="chosen-file">{{ file.name }}</p> }
+        <input #picker type="file" accept=".blend,.zip" hidden aria-label="Scene file" (change)="picked($event)" />
+      </div>
+      <p class="hint">{{ packingRules }}</p>
+    }
+  }
+
+  @if (store.newProject) {
+    <form class="field-row" [formGroup]="store.sceneForm" (submit)="$event.preventDefault()">
+      <mat-form-field>
+        <mat-label>Project name</mat-label>
+        <input matInput class="project-name" formControlName="name" [readonly]="uploads.uploading()" (change)="store.saveProject()" />
+        <mat-hint>4 to 40 characters</mat-hint>
+        @if (store.sceneForm.controls.name.errors; as errors) {
+          <mat-error>{{ errors['server'] ?? '4 to 40 characters' }}</mat-error>
+        }
+      </mat-form-field>
+      <mat-form-field>
+        <mat-label>Blender version</mat-label>
+        <mat-select formControlName="version" (selectionChange)="store.saveProject()">
+          @for (v of store.versions(); track v.id) {
+            <mat-option [value]="v.id">{{ v.series }} ({{ v.resolved_version }}){{ v.is_default ? ', default' : '' }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </form>
+  }
+  @if (store.sentence; as sentence) { <p class="hint version-sentence">{{ sentence }}</p> }
+
+  @if (uploads.uploading()) {
+    <p role="status">{{ uploads.progress()! < 100 ? 'Uploading… ' + uploads.progress() + '%' : 'Reading the scene…' }}</p>
+    <mat-progress-bar [mode]="uploads.progress()! < 100 ? 'determinate' : 'indeterminate'" [value]="uploads.progress()!"
+      aria-label="The upload of the scene" />
+  } @else if (!store.asset()) {
+    <button mat-flat-button type="button" class="send-scene" (click)="card.focus(); uploadAsked.emit()"
+      [disabled]="!uploads.file() || (!store.project() && store.sceneForm.invalid)">Upload scene</button>
+  }
+
+  @if (store.newProject && store.project() && !uploads.uploading()) {
+    <p class="hint saved-note">
+      The project is saved{{ store.asset() ? ' with its scene' : '' }}. If you leave now, it stays.
+      <button mat-button type="button" class="remove-project" (click)="removeAsked.emit()">Remove project</button>
+    </p>
+  }
+  @if (store.newProject && !store.project()) {
+    <p class="hint unreal-note">Unreal projects cannot be made here yet.</p>
+  }
+</section>

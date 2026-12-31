@@ -13,6 +13,7 @@ from .views.blender_addon import blender_addon_view
 from .views.blender_builds import BlenderBuildArchiveView, BlenderBuildView
 from .views.client_pairing import client_pairing_view
 from .views.client_pairing_redeem import client_pairing_redeem_view
+from .views.auth_new_project_mode import new_project_mode_view
 from .views.auth_password import own_password_view
 from .views.account_settings import account_settings_view
 from .views.client_tokens import ClientTokenViewSet
@@ -33,6 +34,7 @@ from .views.enrollment_key_notice import enrollment_key_notice_view
 from .views.manager_defaults import manager_defaults_view
 from .views.manager_summary import manager_summary_view
 from .views.notifications import NotificationViewSet
+from .views.render_history import render_history
 from .views.sequence_discoveries import SequenceDiscoveryViewSet
 from .views.sequence_submissions import SequenceSubmissionViewSet
 from .views.sethlans_share import SethlansShareView
@@ -66,6 +68,7 @@ router.register(r'notifications', NotificationViewSet, basename='notification')
 urlpatterns = [
     path('stats/', dashboard_stats, name='dashboard-stats'),
     path('farm-summary/', farm_summary, name='farm-summary'),
+    path('render-history/', render_history, name='render-history'),
     # System endpoints
     path('health/', health_view, name='health'),
     path('system/shutdown/', shutdown_view, name='system-shutdown'),
@@ -81,6 +84,7 @@ urlpatterns = [
     path('auth/logout/', logout_view, name='auth-logout'),
     path('auth/user/', user_view, name='auth-user'),
     path('auth/password/', own_password_view, name='auth-password'),
+    path('auth/new-project-mode/', new_project_mode_view, name='auth-new-project-mode'),
     path('auth/signup/', sign_up_view, name='auth-signup'),
     # Managing accounts (admin session only)
     path('users/', users_view, name='users'),

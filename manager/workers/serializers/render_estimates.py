@@ -53,6 +53,13 @@ class WorkerRunningJobSerializer(serializers.Serializer):
         allow_null=True, help_text="As on the job: 0 to 95, null without an estimate.")
     is_render = serializers.BooleanField(
         help_text="False for a memory test, a sound job or a shot discovery of an Unreal project.")
+    piece = serializers.CharField(
+        allow_null=True,
+        help_text="Which part of its render it is: 'Frame 12', 'Tile 1, 2' (row and column, counted from 0), 'Frame 12, "
+                  "tile 1, 2', or for a sequence the shot, 'first to last' when the piece covers several. 'Memory test', "
+                  "'Sound' or 'Reading the shots' when it is no render; null for an image of its own.")
+    thumbnail = serializers.URLField(
+        allow_null=True, help_text="Address of the newest finished picture of the same render; null when it has none.")
 
 
 class JobEstimateMixin(serializers.Serializer):

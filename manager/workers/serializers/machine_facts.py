@@ -72,7 +72,7 @@ class JobMachineFactsMixin(_HideMixin):
     """A job: the assigned machine, the machine lists, the last output and the card kind of a pilot."""
 
     NULLED = ('assigned_worker', 'assigned_worker_hostname', 'assigned_worker_name', 'unreal_machines',
-              'unreal_machine_results', 'last_output')
+              'unreal_machine_results', 'last_output', 'rendered_on', 'rendered_on_unknown')
     EMPTIED = {'failed_on': []}
 
     def hide_more(self, data):

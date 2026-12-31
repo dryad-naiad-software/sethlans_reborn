@@ -21,6 +21,7 @@ from ..constants_worker import WorkerApproval
 from ..models import Job, JobFailure, JobStatus, Worker
 from ..models.job_failures import KEEPS_AWAY
 from ..renderers import UnsupportedRendererError, get_strategy
+from ..services.claim_device import device_of_claim
 from ..services.row_locks import lock_own_rows
 from ..services.worker_job_writes import JobWriteConflict
 from .job_output_upload import store_and_attach_output
@@ -31,7 +32,7 @@ logger = logging.getLogger(__name__)
 # ``_claim_outcome`` result: the assignee re-claimed its own job.
 _RECLAIM = object()
 PENDING_WORKER_MESSAGE = "This worker is waiting for approval."
-DISABLED_WORKER_MESSAGE = "This worker is disabled."
+DISABLED_WORKER_MESSAGE = "This machine is turned off for Sethlans."
 GONE_WORKER_MESSAGE = "This worker is no longer enrolled."
 OTHER_MACHINE_MESSAGE = "This memory test is for another machine."
 NO_MACHINE_MESSAGE = "This memory test has no machine."
@@ -44,10 +45,10 @@ def _claim_outcome(job, worker):
 
     Returns:
         ``None`` to claim the job, ``_RECLAIM`` for a repeated claim by
-        the assignee that changes nothing (lost acknowledgement: the
-        retried POST of a claim that already committed, FR-RT-4; only
-        renderers whose strategy allows it), or the 409 rejection (any
-        other value; the caller sends ``str()`` of it).
+        the assignee that changes nothing but the reserved device (lost
+        acknowledgement: the retried POST of a claim that already
+        committed, FR-RT-4; only renderers whose strategy allows it), or
+        the 409 rejection (any other value; the caller sends ``str()`` of it).
     """
     # Per-machine memory test, FR-MT-T-2: first, for every renderer.
     if job.target_worker_id is not None and job.target_worker_id != worker.pk:
@@ -133,7 +134,10 @@ class JobWorkerActionsMixin:
         Uses SELECT FOR UPDATE to lock the job row, preventing race
         conditions where multiple workers claim the same job.
 
-        Expects a JSON body with `worker_id` (the Worker primary key).
+        Expects a JSON body with `worker_id` (the Worker primary key) and
+        `device`, what the worker reserved for the job (#881): `kind`
+        (`gpu` or `cpu`) and `card_keys`. An unusable device is not kept
+        and never refuses the claim.
 
         The renderer strategy decides whether this worker may render the
         job (``claim_rejection``) and whether a repeated claim by the
@@ -164,6 +168,8 @@ class JobWorkerActionsMixin:
                 # order): a Disable that committed first is seen here (WM-GATE-2).
                 worker = lock_own_rows(Worker.objects).filter(pk=worker.pk).first()
                 outcome = _worker_refusal(worker) or _claim_outcome(job, worker)
+                if outcome is None or outcome is _RECLAIM:
+                    job.claim_device = device_of_claim(worker, request.data.get('device'), job.pk)
                 # Fail closed: only ``None`` claims; anything other than
                 # ``_RECLAIM`` (whatever its type) is a rejection.
                 if outcome is None:
@@ -173,7 +179,9 @@ class JobWorkerActionsMixin:
                     job.started_at = timezone.now()
                     get_strategy(job.renderer).note_claim(worker, job)
                     job.save()
-                elif outcome is not _RECLAIM:
+                elif outcome is _RECLAIM:  # the worker may have reserved another card meanwhile (#881)
+                    Job.objects.filter(pk=job.pk).update(claim_device=job.claim_device)
+                else:
                     return Response(
                         {"error": str(outcome)},
                         status=status.HTTP_409_CONFLICT,

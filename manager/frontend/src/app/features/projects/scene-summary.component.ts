@@ -68,6 +68,20 @@ export function sceneSummaryRows(info: SceneInfo): SceneSummaryRow[] {
         @for (w of info().warnings; track $index) { <li><mat-icon>warning</mat-icon> {{ w }}</li> }
       </ul>
     }
+    @if (info().outside_files.length) {
+      <mat-expansion-panel class="outside">
+        <mat-expansion-panel-header>
+          <mat-panel-title>Files outside the scene's folder ({{ info().outside_files.length }})</mat-panel-title>
+        </mat-expansion-panel-header>
+        <p>A machine renders only with files inside the scene's folder. Pack these into the scene, or upload a zip that holds them.</p>
+        <ul>
+          @for (file of info().outside_files; track $index) { <li><code>{{ file.path }}</code> ({{ file.kind }}): {{ file.reason }}</li> }
+        </ul>
+      </mat-expansion-panel>
+    }
+    @if (info().outside_unchecked; as count) {
+      <p class="unchecked">{{ count }} {{ count === 1 ? 'path' : 'paths' }} in the scene could not be checked.</p>
+    }
     @if (missingCount()) {
       <mat-expansion-panel class="missing">
         <mat-expansion-panel-header>
@@ -89,7 +103,7 @@ export function sceneSummaryRows(info: SceneInfo): SceneSummaryRow[] {
     .warnings { list-style: none; padding: 0; margin: 8px 0; font-size: 13px; }
     .warnings li, .scene-error { display: flex; gap: 6px; align-items: flex-start; }
     .scene-error { color: var(--bad); margin: 8px 0; }
-    .missing ul { margin: 0; padding-left: 16px; font-size: 13px; overflow-wrap: anywhere; }
+    .missing ul, .outside ul { margin: 0; padding-left: 16px; font-size: 13px; overflow-wrap: anywhere; }
   `],
 })
 export class SceneSummaryComponent {

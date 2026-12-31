@@ -24,12 +24,19 @@ deletes is then already held by this transaction, in the shared order.
 from django.db import transaction
 
 from ..constants_video import VideoStatus
-from ..models import Animation, AnimationFrame, AnimationVideo, Job
+from ..models import Animation, AnimationFrame, AnimationVideo, Job, RecordResult
 from ..parent_status import lock_parent, take_write_lock
 from .animation_video_writes import Refused
+from .render_records import record_exits
 from .row_locks import lock_own_rows
 
 VIDEO_BUILDING = "A video of this animation is still being built; delete the animation once the build has ended."
+
+
+def with_a_build(animation_ids):
+    """The ids among ``animation_ids`` with a video being built: such an animation is not deleted."""
+    return set(AnimationVideo.objects.filter(
+        animation__in=animation_ids, status=VideoStatus.ASSEMBLING).values_list('animation_id', flat=True))
 
 
 def _lock_ids(queryset):
@@ -43,8 +50,9 @@ def _delete(animation):
     _lock_ids(AnimationFrame.objects.filter(animation_id=animation.pk))
     if lock_parent(Animation, animation.pk) is None:
         return None
-    if AnimationVideo.objects.filter(animation_id=animation.pk, status=VideoStatus.ASSEMBLING).exists():
+    if with_a_build([animation.pk]):
         return Refused(409, VIDEO_BUILDING)
+    record_exits(jobs, RecordResult.CANCELED)
     animation.delete()
     return None
 

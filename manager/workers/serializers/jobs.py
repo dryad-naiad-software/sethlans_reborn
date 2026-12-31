@@ -6,16 +6,19 @@ Serializers for the Job and TiledJob models, including status transition validat
 """
 
 from rest_framework import serializers
+from ..job_transitions import VALID_STATUS_TRANSITIONS
 from ..models import Job, JobStatus, Asset, SupportedBlenderVersion
 from ..ownership import OwnedRelatedField
 from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
 from .fixed_after_creation import FixedValuesMixin
 from .job_assignment_fields import JobAssignmentFieldsMixin
+from .job_output import LAST_OUTPUT_HELP, LastOutputFieldMixin
 from .job_renderer import JobRendererFieldsMixin, check_blender_scene
 from .machine_facts import JobMachineFactsMixin
-from .name_checks import TypedJobNameLength
+from .name_checks import TypedJobNameLength, UniqueNameMixin
 from .render_estimates import JobEstimateMixin
+from .rendered_on import FIELD_NAMES as RENDERED_ON_FIELDS, JobRenderedOnMixin
 # ``validate_output_pattern_extension`` is looked up here by the Blender
 # strategy at call time: tests patch it on this module (#217 races).
 from .validation_utils import (  # noqa: F401
@@ -23,19 +26,10 @@ from .validation_utils import (  # noqa: F401
     validate_tiled_render,
 )
 
-# Valid job status transitions: QUEUED->RENDERING->DONE/ERROR/CANCELED
-VALID_STATUS_TRANSITIONS = {
-    JobStatus.QUEUED: [JobStatus.RENDERING, JobStatus.CANCELED],
-    JobStatus.RENDERING: [JobStatus.DONE, JobStatus.ERROR, JobStatus.CANCELED],
-    JobStatus.ERROR: [JobStatus.QUEUED],
-    JobStatus.DONE: [],
-    JobStatus.CANCELED: [JobStatus.QUEUED],
-}
-
 
 class JobSerializer(
-    FixedValuesMixin, JobMachineFactsMixin, JobEstimateMixin, JobRendererFieldsMixin, JobAssignmentFieldsMixin,
-    serializers.ModelSerializer,
+    FixedValuesMixin, JobMachineFactsMixin, JobRenderedOnMixin, LastOutputFieldMixin, JobEstimateMixin,
+    JobRendererFieldsMixin, UniqueNameMixin, JobAssignmentFieldsMixin, serializers.ModelSerializer,
 ):
     """
     Serializer for the `Job` model.
@@ -47,6 +41,7 @@ class JobSerializer(
     writable to allow status updates via PATCH requests. `completed_at` is noted by
     the manager when the job finishes; a value that is sent is ignored.
     """
+    name_scope = 'asset'
     # #643: no ``max_length`` here; the column also holds the longer names of child jobs.
     name = serializers.CharField(
         min_length=4, validators=[TypedJobNameLength()],
@@ -125,6 +120,7 @@ class JobSerializer(
 
     class Meta:
         model = Job
+        validators = []  # the name rule is checked by ``UniqueNameMixin`` (#879)
         fields = [
             'id',
             'name',
@@ -167,6 +163,7 @@ class JobSerializer(
             'scene_guard',
             'claim_generation',
             'estimated_percent',
+            *RENDERED_ON_FIELDS,
         ] + list(JobAssignmentFieldsMixin.FIELD_NAMES)
         read_only_fields = [
             'submitted_at',
@@ -193,6 +190,6 @@ class JobSerializer(
             'render_settings': {'required': False},
             'started_at': {'required': False},
             'completed_at': {'help_text': "When the job finished, by the manager's clock; set by the manager."},
-            'last_output': {'required': False},
+            'last_output': {'required': False, 'help_text': LAST_OUTPUT_HELP},
             'error_message': {'required': False},
         }

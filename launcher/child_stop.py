@@ -17,6 +17,8 @@ over, :func:`kill`.
 * When Windows ends the session and its time is up, a worker that still runs is
   left alone (:func:`leave_running`, issue #690): it may be handing its job
   back at that moment.
+* A manager that was shut down in the web app stops by itself once it is let
+  (``launcher.web_shutdown``, #887).
 * Every other child: ``terminate()``, then ``kill()``. Their trees are left
   alone (the tray may have opened the user's own programs).
 """
@@ -29,7 +31,7 @@ import sys
 from pathlib import Path
 from typing import Callable, NamedTuple, Optional
 
-from launcher import quit_state
+from launcher import quit_state, web_shutdown
 from shared import polled_wait
 from shared.processes_below import processes_below
 
@@ -58,7 +60,7 @@ def request_stop(proc: subprocess.Popen) -> None:
     mark = _worker(proc)
     if mark is not None and mark.stop_file is not None:
         mark.stop_file.touch()
-    else:
+    elif not web_shutdown.let_stop(proc):
         proc.terminate()
 
 

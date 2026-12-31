@@ -78,29 +78,11 @@ def send_json_wsgi(
     headers = [
         ('Content-Type', 'application/json'),
         ('Content-Length', str(len(body))),
+        ('X-Content-Type-Options', 'nosniff'),
+        ('Cache-Control', 'no-store'),
     ]
     start_response(_status_line(status), headers)
     return [body]
-
-
-def send_html_file_wsgi(
-    start_response: Callable,
-    path: str,
-) -> Iterable[bytes]:
-    """Send an HTML file as a WSGI response, or 404 JSON if missing."""
-    try:
-        with open(path, 'rb') as f:
-            content = f.read()
-    except FileNotFoundError:
-        return send_json_wsgi(
-            start_response, {'error': 'Not Found'}, 404,
-        )
-    headers = [
-        ('Content-Type', 'text/html; charset=utf-8'),
-        ('Content-Length', str(len(content))),
-    ]
-    start_response(_status_line(200), headers)
-    return [content]
 
 
 def read_body_wsgi(environ: dict) -> bytes:

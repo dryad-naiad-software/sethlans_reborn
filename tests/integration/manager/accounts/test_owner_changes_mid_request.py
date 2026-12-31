@@ -20,6 +20,7 @@ CASES = [
     (ProjectViewSet, 'projects', 'project', 'cancel_all_jobs'),
     (JobViewSet, 'jobs', 'job', 'priority'), (AnimationViewSet, 'animations', 'animation', 'priority'),
     (TiledJobViewSet, 'tiled-jobs', 'tiled', 'priority'),
+    (AnimationViewSet, 'animations', 'animation', 'cancel'), (TiledJobViewSet, 'tiled-jobs', 'tiled', 'cancel'),
 ]
 
 

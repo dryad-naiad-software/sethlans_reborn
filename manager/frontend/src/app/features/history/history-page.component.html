@@ -1,0 +1,52 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<div class="page-head">
+  <div>
+    <h1 #heading tabindex="-1">History</h1>
+    <p class="sentence">{{ keptText() }}</p>
+  </div>
+  <!-- Lower than the title with its sentence, so nothing moves when it appears. -->
+  <div role="status">
+    @if (somethingNew() && !problem()) {
+      <button mat-stroked-button type="button" class="show-new" (click)="load()">Show new renders</button>
+    }
+  </div>
+</div>
+<app-history-filter [view]="view()" [projects]="projects()" [machines]="machines()"
+                    (searchChange)="search($event)" (chosen)="choose($event)" />
+
+<p class="problem" role="alert">
+  @if (problem()) {
+    {{ problem() }} @if (outdated()) { The list below is from before. }
+    @if (gone(); as what) {
+      <button mat-button type="button" class="drop-choice" (click)="choose({ name: what, value: '' })">Show all {{ what }}s</button>
+    } @else {
+      <button mat-button type="button" class="again" (click)="load()">Try again</button>
+    }
+  }
+</p>
+
+@if (history(); as shown) {
+  <div class="list" [class.old]="outdated()" [attr.aria-busy]="busy()">
+    @if (shown.results.length) {
+      <app-history-table [entries]="shown.results" [today]="today()" />
+      @if (shown.next && !outdated()) {
+        <div class="below">
+          <p class="problem" role="alert">@if (moreFailed()) { More could not be read. }</p>
+          <button mat-stroked-button type="button" class="show-more" disabledInteractive [disabled]="busy()" (click)="showMore()">Show more</button>
+        </div>
+      }
+    } @else if (neverAny()) {
+      <div class="empty-state">
+        <p>Nothing is recorded yet. The history starts with the first render after this version was installed.</p>
+      </div>
+    } @else {
+      <div class="empty-state">
+        <p>{{ nothingText() }}</p>
+        <button mat-stroked-button type="button" class="show-all" (click)="showAll()">Show all that is kept</button>
+      </div>
+    }
+  </div>
+} @else if (!problem()) {
+  <mat-spinner diameter="40" />
+}

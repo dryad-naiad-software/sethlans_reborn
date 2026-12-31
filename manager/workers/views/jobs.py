@@ -14,14 +14,17 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from ..client_token_scope import ClientTokenScopeMixin
-from ..models import Job, JobFailure, JobStatus, QueueSetting
+from ..job_transitions import may_become
+from ..models import Job, JobFailure, JobStatus, QueueSetting, RecordResult
 from ..permissions import IsAcceptedWorker, IsAdmin, IsPerson, IsWorker
 from ..worker_states import is_eligible
 from ..renderers.unreal_machine import piece_target_annotation
 from ..serializers import JobSerializer
 from ..services.job_retry import clear_failures
+from ..services.render_records import record_exits
 from ..services.requeue_files import clear_job_files
 from .job_memory_report import JobMemoryReportMixin
+from .job_output_read import JobOutputReadMixin
 from .job_person_rules import JobPersonRulesMixin
 from .job_pause_actions import JobPauseActionsMixin
 from .job_pilot_actions import JobPilotActionsMixin, pilot_requeue_refusal
@@ -39,7 +42,8 @@ from .priority_actions import PriorityActionsMixin
 logger = logging.getLogger(__name__)
 
 # UR-DO-1: what a person does with their own jobs; PUT, PATCH and the rest stay admin-only.
-PERSON_ACTIONS = ('create', 'destroy', 'cancel', 'requeue', 'pause', 'unpause', 'set_priority')
+# ``last_output`` is refused by the view itself, after the 404 for somebody else's job.
+PERSON_ACTIONS = ('create', 'destroy', 'cancel', 'requeue', 'pause', 'unpause', 'set_priority', 'last_output')
 
 
 @extend_schema_view(
@@ -64,6 +68,7 @@ class JobViewSet(
     PriorityActionsMixin,
     JobPilotActionsMixin,
     JobMemoryReportMixin,
+    JobOutputReadMixin,
     JobSequenceActionsMixin,
     JobSoundActionsMixin,
     JobReleaseActionsMixin,
@@ -125,6 +130,8 @@ class JobViewSet(
             'asset__project__owner__worker_profile',
             'assigned_worker',
         )
+        if self.action == 'list':
+            queryset = queryset.defer('last_output')  # up to 64 KB a row, and in no list (#889)
         # The piece key of audio jobs: no query per row.
         # The routing note reads the page's machine states in one query
         # (``services/machine_rows.py``, FR-MT-U-2).
@@ -193,21 +200,19 @@ class JobViewSet(
         Returns:
             A Response containing the updated job data.
         """
-        from workers.serializers import VALID_STATUS_TRANSITIONS
-
         try:
             pk = self.visible_pk()  # the caller's scope first, then the lock
             with transaction.atomic():
                 job = Job.objects.select_for_update().get(pk=pk)
                 self.recheck_visible(job)
 
-                allowed = VALID_STATUS_TRANSITIONS.get(job.status, [])
-                if JobStatus.CANCELED not in allowed:
+                if not may_become(job.status, JobStatus.CANCELED):
                     return Response(
                         {"error": f"Cannot cancel a job in '{job.status}' status."},
                         status=status.HTTP_409_CONFLICT,
                     )
                 old_status = job.status
+                record_exits(job.pk, RecordResult.CANCELED)
                 job.status = JobStatus.CANCELED
                 job.is_paused = False
                 job.completed_at = timezone.now()
@@ -238,8 +243,6 @@ class JobViewSet(
             404 if job not found.
             409 if job status does not allow requeue.
         """
-        from workers.serializers import VALID_STATUS_TRANSITIONS
-
         try:
             pk = self.visible_pk()  # the caller's scope first, then the lock
             with transaction.atomic():
@@ -250,8 +253,7 @@ class JobViewSet(
                 if refusal is not None:
                     return Response({"error": refusal}, status=status.HTTP_409_CONFLICT)
 
-                allowed = VALID_STATUS_TRANSITIONS.get(job.status, [])
-                if JobStatus.QUEUED not in allowed:
+                if not may_become(job.status, JobStatus.QUEUED):
                     return Response(
                         {"error": f"Cannot requeue a job in '{job.status}' status."},
                         status=status.HTTP_409_CONFLICT,

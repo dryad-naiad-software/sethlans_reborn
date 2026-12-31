@@ -115,13 +115,16 @@ class SequenceShotSerializer(ShotMachineFactsMixin, serializers.ModelSerializer)
 
     timings = serializers.JSONField(read_only=True, help_text="R7 timings, newest last (at most 50).")
     downloads = serializers.SerializerMethodField()
+    failed_piece = serializers.IntegerField(
+        read_only=True, allow_null=True, default=None,
+        help_text="The job of the first piece of a failed shot that failed, for jobs/<id>/last-output/; else null.")
 
     class Meta:
         model = SequenceShot
         fields = [
             'index', 'name', 'start_frame', 'end_frame', 'status', 'error_message', 'render_time_seconds',
             'timings', 'video_status', 'video_error', 'sound_status', 'sound_error', 'sound_video_status',
-            'sound_video_error', 'downloads',
+            'sound_video_error', 'downloads', 'failed_piece',
         ]
         read_only_fields = fields
 

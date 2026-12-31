@@ -20,11 +20,14 @@ start-up sweep removes older ones, #552). Multi-frame jobs have no single
 output path and keep the earlier behaviour (DONE after a successful exit).
 
 The status report's ``last_output`` and ``error_message`` are bounded by
-``report_limits`` (#260): the manager rejects larger request bodies.
+``report_limits`` (#260): the manager rejects larger request bodies. A failed
+Blender job sends the end of its error output as well (#889).
 """
 import datetime
 import logging
 import os
+
+from shared.log_masking import mask
 
 from sethlans_worker_agent import api_handler, blender_hand_back, config, job_output, report_limits
 from sethlans_worker_agent.api_conflict import NO_LONGER_ASSIGNED, JobNoLongerAssigned
@@ -161,10 +164,7 @@ def report_result(job_data, result, job_processor):
     # For the worker page only: the manager notes the end time by its own clock (#858).
     completed_at = datetime.datetime.now(
         datetime.timezone.utc).isoformat().replace('+00:00', 'Z')
-    payload = {  # bounded to fit the manager's request body limit (#260); the log keeps it all
-        "last_output": report_limits.bounded_tail(result.stdout),
-        "error_message": report_limits.bounded_head(result.error_message),
-    }
+    payload = {}
     render_time = _render_time(result)  # parsed from the full stdout
     if render_time is not None:
         payload["render_time_seconds"] = render_time
@@ -179,8 +179,12 @@ def report_result(job_data, result, job_processor):
         )
         return
     payload["status"] = final_status
-    if output_error:
-        payload["error_message"] = output_error
+    # Only Blender has an error output of its own here; that of a finished or cancelled job says nothing.
+    payload["last_output"] = report_limits.output_with_errors(
+        result.stdout, result.stderr if final_status == "ERROR" else '')
+    # Masked, whatever it came from: the owner of the project reads it (#889). Bounded: the manager's limit (#260).
+    reason = output_error or result.error_message
+    payload["error_message"] = report_limits.bounded_head(mask(reason) if reason else reason)
     _add_failure_kind(payload, result, output_error)
 
     no_longer_ours = api_handler.update_job_status(job_id, payload) == NO_LONGER_ASSIGNED

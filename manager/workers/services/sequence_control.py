@@ -34,10 +34,13 @@ from django.db import transaction
 from django.utils import timezone
 
 from ..constants import UnrealKind
-from ..constants_sequence import FINAL_SEQUENCE_STATUSES, SequenceStatus, ShotStatus
-from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
+from ..constants_sequence import SequenceStatus, ShotStatus
+from ..job_transitions import canceled_fields
+from ..models import Job, JobStatus, RecordResult, SequenceShot, SequenceSubmission
 from ..parent_status import lock_parent, take_write_lock
 from .job_retry import clear_failures
+from .render_action_rules import nothing_to_cancel, version_canceled
+from .render_records import record_exits
 from .requeue_files import clear_files_of
 from .row_locks import lock_own_rows
 from .sequence_sound import CANCELED_VERSION, RetryRefused
@@ -77,11 +80,11 @@ def cancel_submission(submission_id):
                                   unreal_kind__in=(UnrealKind.RENDER, UnrealKind.AUDIO))
         take_write_lock(mine)  # SQLite: a write transaction from the first statement
         ids = list(lock_own_rows(mine).order_by('pk').values_list('pk', flat=True))
-        count = Job.objects.filter(pk__in=ids, status__in=ACTIVE_JOB_STATUSES).update(
-            status=JobStatus.CANCELED, completed_at=timezone.now(), assigned_worker=None, is_paused=False,
-            unreal_memory_report=None)
+        now = timezone.now()
+        record_exits(mine, RecordResult.CANCELED, ended_at=now)
+        count = Job.objects.filter(pk__in=ids, status__in=ACTIVE_JOB_STATUSES).update(**canceled_fields(now))
         submission = _locked(submission_id)
-        if submission.status in FINAL_SEQUENCE_STATUSES and not count:
+        if nothing_to_cancel(submission.status, count):
             raise RetryRefused(409, FINISHED_VERSION)
         if submission.status == SequenceStatus.DISCOVERING:
             SequenceSubmission.objects.filter(pk=submission.pk, status=SequenceStatus.DISCOVERING).update(
@@ -115,7 +118,7 @@ def rerender_shot(submission_id, index):
         take_write_lock(Job.objects.filter(sequence_submission_id=submission_id))
         pieces = _covering_pieces(submission_id, shot)
         submission = _locked(submission_id)
-        if submission.cancel_requested or submission.status == SequenceStatus.CANCELED:
+        if version_canceled(submission.status, submission.cancel_requested):
             raise RetryRefused(409, CANCELED_VERSION)
         # Shot rows are written under the submission lock, so this read is current.
         state = SequenceShot.objects.filter(pk=shot['pk']).values_list('status', flat=True).first()

@@ -114,7 +114,7 @@ class TestUntiledAnimationFrameFailure:
         assert anim.status == JobStatus.ERROR
         assert anim.completed_at is not None
         assert '1 of 3 frames did not complete (1 failed)' in anim.error_message
-        assert 'segfault in frame 2' in anim.error_message
+        assert 'First failure: Frame 2: segfault in frame 2' in anim.error_message  # #875: no internal job name
         # Partial success never assembles a video with missing frames.
         assert _video_status(anim) == 'PENDING'
 

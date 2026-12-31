@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { Worker } from '../../core/services/worker.service';
 import { CardAlert, CardEntry, CardNotice, CardStatus } from '../../core/services/worker-cards.model';
@@ -16,23 +15,23 @@ import {
 } from './worker-cards.util';
 
 /**
- * The read-only graphics card panel of one worker, shown in its expanded
- * row (FR-CF-3). Every text from the worker goes in through interpolation;
- * the only link is the worker UI address the list already validated.
+ * The graphics cards of one machine, in its details. Every text from the
+ * worker goes in through interpolation.
  */
 @Component({
   selector: 'app-worker-cards',
   standalone: true,
-  imports: [MatButtonModule, MatIconModule, WorkerCardAlertsComponent, WorkerCardChoiceStatusComponent],
+  imports: [MatIconModule, WorkerCardAlertsComponent, WorkerCardChoiceStatusComponent],
   template: `
     <section class="cards-panel" aria-label="Graphics cards">
+      <h3>Graphics cards</h3>
       @if (status; as s) {
         @if (s.problem) {
           <p class="problem">{{ s.problem }}</p>
         }
         @if (s.rebuild_waiting) {
           <p class="rebuild-waiting">
-            Waiting for running GPU jobs to finish before using the new card list.
+            Waiting for running renders on the graphics cards to finish before using the new card list.
           </p>
         }
         <app-worker-card-alerts
@@ -51,7 +50,7 @@ import {
           <table class="cards">
             <thead>
               <tr>
-                <th>Card</th><th>Address</th><th>Ticked</th><th>State</th><th>Screen</th><th>Job</th><th>Note</th>
+                <th>Card</th><th>Address</th><th>Used</th><th>State</th><th>Screen</th><th>Renders</th><th>Note</th>
               </tr>
             </thead>
             <tbody>
@@ -76,7 +75,7 @@ import {
           </table>
           </div>
         } @else {
-          <p class="no-cards">This worker reported no graphics cards.</p>
+          <p class="no-cards">This machine reported no graphics cards.</p>
         }
         @for (notice of s.notices ?? []; track $index) {
           <p class="notice">{{ noticeLine(notice) }}</p>
@@ -84,30 +83,25 @@ import {
       }
       <!-- Also says when the cards are not reported yet (FR-CF-7). -->
       <app-worker-card-choice-status [worker]="worker" (choiceUpdated)="cardsUpdated.emit($event)" />
-      @if (uiUrl) {
-        <a mat-stroked-button class="worker-ui-link" [href]="uiUrl"
-           target="_blank" rel="noopener noreferrer">
-          <mat-icon>open_in_new</mat-icon>
-          Open the worker's page
-        </a>
-      }
     </section>
   `,
   styles: [`
-    .cards-panel { padding: 8px 16px 16px; }
+    .cards-panel > h3 { margin: 16px 0 4px; font-size: 15px; }
+    .cards-panel p { overflow-wrap: anywhere; }
     .problem { color: var(--bad); font-weight: 600; }
     .rebuild-waiting { color: var(--dim); font-style: italic; }
     .warning {
       display: flex; align-items: center; gap: 8px;
       color: var(--hold); border: 1px solid; padding: 4px 8px; border-radius: 4px;
     }
+    .warning mat-icon { flex: none; }
     .notice { color: var(--run); }
     .cards { border-collapse: collapse; margin: 8px 0; }
-    .cards th, .cards td { text-align: left; padding: 4px 12px 4px 0; }
+    .cards th, .cards td { text-align: left; padding: 4px 12px 4px 0; white-space: nowrap; }
     .tone-good { color: var(--go); }
     .tone-bad { color: var(--bad); }
     .tone-amber { color: var(--hold); }
-    .card-note { color: var(--dim); }
+    .cards .card-note { min-width: 180px; color: var(--dim); white-space: normal; }
     .screen-mark { margin-right: 8px; white-space: nowrap; }
     .sep { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .no-cards { color: var(--dim); }
@@ -115,8 +109,6 @@ import {
 })
 export class WorkerCardsComponent {
   @Input({ required: true }) worker!: Worker;
-  /** The worker UI address, already limited to http(s) by the list; never built from card text. */
-  @Input() uiUrl: string | null = null;
   /** A card action's answer (Dismiss 200, Send 202, Withdraw 204), for the list to apply to the row. */
   @Output() cardsUpdated = new EventEmitter<WorkerCardPatch>();
 

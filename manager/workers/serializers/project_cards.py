@@ -28,6 +28,15 @@ def shows_cards(request):
     return request is None or (client_token_of(request) is None and not is_worker_request(request))
 
 
+def media_address(name, context):
+    """The address of the stored picture ``name``, absolute in a request; ``None`` without a name."""
+    if not name:
+        return None
+    url = Job._meta.get_field('thumbnail').storage.url(name)
+    request = context.get('request')
+    return url if request is None else request.build_absolute_uri(url)
+
+
 class ProjectListQuerySerializer(serializers.Serializer):
     """The query of the project list; ignored for a connected computer."""
 
@@ -78,12 +87,7 @@ class CurrentRenderSerializer(serializers.Serializer):
         help_text="When it ended; null while it is open, and for an old one that lost a piece and never ended.")
 
     def get_thumbnail(self, render) -> str | None:
-        name = render['thumbnail']
-        if not name:
-            return None
-        url = Job._meta.get_field('thumbnail').storage.url(name)
-        request = self.context.get('request')
-        return url if request is None else request.build_absolute_uri(url)
+        return media_address(render['thumbnail'], self.context)
 
 
 class ProjectCardMixin(serializers.Serializer):

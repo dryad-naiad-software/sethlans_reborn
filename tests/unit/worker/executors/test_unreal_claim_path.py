@@ -28,8 +28,8 @@ def manager(mocker):
     mocker.patch.object(tool_manager.tool_manager_instance, 'scan_for_local_blenders', return_value=[])
     mocker.patch.object(api_handler, 'poll_for_available_jobs',
                         side_effect=lambda params: (state['polls'].append(dict(params)), list(state['jobs']))[1])
-    mocker.patch.object(api_handler, 'claim_job', side_effect=lambda job_id, worker_id: state['claims'].append(job_id)
-                        or True)
+    mocker.patch.object(api_handler, 'claim_job',
+                        side_effect=lambda job_id, worker_id, device: state['claims'].append(job_id) or True)
     return state
 
 

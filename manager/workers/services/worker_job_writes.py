@@ -46,6 +46,7 @@ from .job_kind_rules import (  # noqa: F401  (the message helpers are re-exporte
 )
 from .job_retry import fresh_start, record_failure
 from .lock_retry import run_with_lock_retry  # noqa: F401  (re-exported: other writers import it from here)
+from .render_records import RESULT_OF, record_exits
 from .row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
@@ -64,9 +65,6 @@ WORKER_PATCH_FIELDS = frozenset({
 # ``completed_at`` is ignored (#858: an end time by the worker's clock, which may be wrong).
 # The Unreal PATCH allowlist may name them next to ``WORKER_PATCH_FIELDS``.
 WORKER_REPORT_ONLY_FIELDS = frozenset({'failure_kind', 'completed_at'})
-
-# A job with one of these has ended; ``ensure_valid_transition`` lets none of them follow another.
-_FINISHED = frozenset({JobStatus.DONE, JobStatus.ERROR, JobStatus.CANCELED})
 
 # The 409 text for a worker write on a job not assigned to it.
 NOT_ASSIGNED_MESSAGE = "Job is no longer assigned to this worker; the update was not applied."
@@ -171,8 +169,10 @@ def _locked_write(job_pk, apply, before=None):
 def _set_and_save(job, changes):
     if changes.get('status') == JobStatus.QUEUED:
         changes['unreal_memory_report'] = None  # per-machine FR-MT-R-2: queued again, no accepted report
-    if changes.get('status') in _FINISHED:
-        changes = {**changes, 'completed_at': timezone.now()}  # #858: once, a finished job takes no second end
+    if changes.get('status') in RESULT_OF:
+        now = timezone.now()  # one end for the job and its line in the history; a finished job takes no second (#858, #885)
+        record_exits(job.pk, RESULT_OF[changes['status']], seconds=changes.get('render_time_seconds'), ended_at=now)
+        changes = {**changes, 'completed_at': now}
     for field, value in changes.items():
         setattr(job, field, value)
     job.save(update_fields=sorted(changes))
@@ -201,6 +201,8 @@ def apply_worker_patch(job_pk, worker, changes, failure_kind=None):
     disallowed = set(changes) - WORKER_PATCH_FIELDS
     if disallowed:
         raise ValueError(f"Workers cannot write {sorted(disallowed)}.")
+    if changes.get('status') == JobStatus.ERROR:
+        changes = {'last_output': '', **changes}  # #889: else the output of an earlier try passes for this one's
 
     def _apply(job):
         ensure_worker_can_write(job, worker)

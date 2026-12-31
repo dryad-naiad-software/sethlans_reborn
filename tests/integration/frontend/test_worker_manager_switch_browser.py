@@ -37,7 +37,7 @@ def settings_ui(page, monkeypatch, mocker, tmp_path):
 def _open_settings(page, base_url):
     errors = ui.watch_page(page)
     page.add_init_script(f"sessionStorage.setItem('workerUIPassword', {ui.PASSWORD!r})")
-    page.goto(f'{base_url}/')
+    page.goto(f'{base_url}/#cards')
     page.wait_for_selector('#gc-mgr', state='visible')
     return errors
 
@@ -77,7 +77,7 @@ def test_switch_off_and_save_writes_config_json(page, settings_ui):
     _flip(page)
     expect(page.locator('#gc-mgr-save')).to_be_enabled()
     page.click('#gc-mgr-save')
-    page.wait_for_function("document.getElementById('gc-mgr-result').textContent.indexOf('Saved') === 0")
+    expect(page.locator('#gc-mgr-result')).to_have_text(re.compile('^' + re.escape('Saved')))
     expect(page.locator('#gc-mgr-result')).to_have_text(SAVED_TEXT)
     assert posts == [({'allow': False}, f'Bearer {ui.PASSWORD}')]
     assert _saved_switch(data_dir) is False
@@ -110,7 +110,7 @@ def test_switch_refused_when_environment_set_after_load(page, settings_ui, monke
     _flip(page)
     monkeypatch.setenv(config_compute.ENV_ALLOW, 'true')
     page.click('#gc-mgr-save')
-    page.wait_for_function("document.getElementById('gc-mgr-result').textContent.indexOf('This switch') === 0")
+    expect(page.locator('#gc-mgr-result')).to_have_text(re.compile('^' + re.escape('This switch')))
     expect(page.locator('#gc-mgr-result')).to_have_text(ENV_TEXT)
     page.wait_for_selector('#gc-mgr-env', state='visible')
     expect(page.locator('#gc-mgr-on')).to_be_disabled()

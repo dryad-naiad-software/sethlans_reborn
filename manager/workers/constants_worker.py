@@ -55,5 +55,11 @@ class NotificationKind(models.TextChoices):
 
 
 # The take-back messages of Disable and Remove (WM-ADM-3, WM-ADM-4).
-TAKEN_BACK_DISABLED = "Taken back: the worker was disabled."
-TAKEN_BACK_REMOVED = "Taken back: the worker was removed."
+TAKEN_BACK_DISABLED = "Taken back: the machine was turned off for Sethlans."
+TAKEN_BACK_REMOVED = "Taken back: the machine was removed."
+
+
+class DeviceUnknown(models.TextChoices):
+    """Why it cannot be said on which graphics card or processor a started job renders (#881)."""
+    NOT_KNOWN = 'not_known', 'Not known'
+    NOT_RECORDED = 'not_recorded', 'Not recorded'

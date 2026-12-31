@@ -10,7 +10,7 @@ import {
   HOSTILE_TEXT, HOSTILE_URL, makeAlert, makeCard, makeStatus, makeWorker,
 } from './worker-cards.fixtures';
 
-const NOT_REPORTED = 'This worker has not reported its graphics cards yet.';
+const NOT_REPORTED = 'This machine has not reported its graphics cards yet.';
 
 describe('WorkerCardsComponent', () => {
   let fixture: ComponentFixture<WorkerCardsComponent>;
@@ -22,10 +22,9 @@ describe('WorkerCardsComponent', () => {
     }).compileComponents();
   });
 
-  function render(worker: Worker, uiUrl: string | null = null): HTMLElement {
+  function render(worker: Worker): HTMLElement {
     fixture = TestBed.createComponent(WorkerCardsComponent);
     fixture.componentRef.setInput('worker', worker);
-    fixture.componentRef.setInput('uiUrl', uiUrl);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -52,7 +51,7 @@ describe('WorkerCardsComponent', () => {
     expect(rows[0].querySelector('.card-ticked')!.textContent).toContain('Yes');
     expect(rows[0].querySelector('.card-note')!.textContent).toContain('Blender not checked yet');
     expect(rows[1].querySelector('.card-ticked')!.textContent).toContain('No');
-    expect(rows[1].querySelector('.card-state')!.textContent).toContain('Not ticked');
+    expect(rows[1].querySelector('.card-state')!.textContent).toContain('Not used');
     expect(rows[2].querySelector('.card-state')!.textContent).toContain('Missing');
     expect(rows[2].querySelector('.card-state')!.classList).toContain('tone-bad');
   });
@@ -65,8 +64,8 @@ describe('WorkerCardsComponent', () => {
       makeCard({ key: 'pci:0000:04:00.0' }),
     ] }) }));
     const jobs = Array.from(el.querySelectorAll('tr.card .card-job')).map(td => td.textContent!.trim());
-    expect(jobs).toEqual(['Rendering job 12 (Blender)', 'Rendering job 345 (Unreal)', '', '']);
-    expect(el.querySelector('table.cards thead')!.textContent).toContain('Job');
+    expect(jobs).toEqual(['Render 12 (Blender)', 'Render 345 (Unreal)', '', '']);
+    expect(el.querySelector('table.cards thead')!.textContent).toContain('Renders');
   });
 
   it('shows the screen marks of each card (FR-CS-4)', () => {
@@ -119,7 +118,7 @@ describe('WorkerCardsComponent', () => {
     expect(el.querySelector('.warning')!.textContent).toContain('Eevee may use another card.');
     expect(el.querySelector('.notice')!.textContent).toContain('New card found: RX 7800 XT');
     expect(el.querySelector('.rebuild-waiting')!.textContent)
-      .toContain('Waiting for running GPU jobs to finish before using the new card list.');
+      .toContain('Waiting for running renders on the graphics cards to finish before using the new card list.');
   });
 
   it('hides the problem and the rebuild wait when absent', () => {
@@ -135,14 +134,6 @@ describe('WorkerCardsComponent', () => {
     }));
     expect(el.querySelector('app-worker-card-alerts .alert')).not.toBeNull();
     expect(el.querySelector('.dismissal-sent')).not.toBeNull();
-  });
-
-  it('links to the worker page only from the given uiUrl', () => {
-    const el = render(makeWorker(), 'https://10.0.0.5:7443/');
-    const links = el.querySelectorAll('a');
-    expect(links.length).toBe(1);
-    expect(links[0].getAttribute('href')).toBe('https://10.0.0.5:7443/');
-    expect(render(makeWorker(), null).querySelector('a')).toBeNull();
   });
 
   it('keeps hostile card text as text and builds no link from it', () => {

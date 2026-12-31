@@ -42,7 +42,8 @@ def test_answer_and_user_view_carry_the_role_fields():
     answer = post(client, 'ann', PASSWORD)
     assert answer.status_code == 200
     expected = {'username': 'ann', 'is_staff': False, 'is_admin': False,
-                'may_send_unreal': True, 'must_change_password': True}
+                'may_send_unreal': True, 'must_change_password': True,
+                'new_project_mode': 'guided'}
     assert answer.json() == expected
     assert client.get(USER_URL).json() == expected
 

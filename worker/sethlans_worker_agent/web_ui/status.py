@@ -14,6 +14,8 @@ convention documented in job_processor.py:
 
 import logging
 
+from shared.log_masking import mask
+
 from sethlans_worker_agent import (
     blender_executor, config, hardware_detection, job_processor, runtime_state, unreal_bridge)
 from sethlans_worker_agent.benchmark import due as benchmark_due
@@ -93,9 +95,7 @@ def get_status_snapshot():
     active_jobs = []
     for job_id, info in active_jobs_raw.items():
         entry = dict(info)
-        entry['last_output_line'] = blender_executor.get_last_output_line(
-            job_id
-        )
+        entry['last_output_line'] = mask(blender_executor.get_last_output_line(job_id) or '') or None
         active_jobs.append(entry)
 
     # --- Hardware info (cached). The first request may run the GPU detection; while one runs the others
@@ -130,6 +130,7 @@ def get_status_snapshot():
             'registration_status': registration_status,
             'manager_url': config.MANAGER_API_URL,
             'paused': paused,
+            'manager_answers': system_monitor.heartbeat_answered(),
             'password_configured': is_password_configured(),
             **worker_view.fields(),  # name, renaming_to, name_result, manager state, verify code
         },

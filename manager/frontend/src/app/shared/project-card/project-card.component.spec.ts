@@ -48,7 +48,7 @@ describe('ProjectCardComponent (#863)', () => {
 
   /** The entries of the opened menu by their text. */
   function openMenu(): Map<string, HTMLButtonElement> {
-    card.querySelector<HTMLButtonElement>('.more')!.click();
+    card.querySelector<HTMLButtonElement>('.more-button')!.click();
     fixture.detectChanges();
     const items = document.querySelectorAll<HTMLButtonElement>('.mat-mdc-menu-panel button');
     return new Map(Array.from(items).map(item => [item.textContent!.trim(), item]));
@@ -61,7 +61,7 @@ describe('ProjectCardComponent (#863)', () => {
     expect(link.textContent).toBe('<img src=x onerror=alert(1)>');
     expect(card.querySelector('img')).toBeNull();
     expect(link.querySelector('button')).toBeNull();
-    expect(card.querySelector('.more')!.getAttribute('aria-label')).toBe('More for <img src=x onerror=alert(1)>');
+    expect(card.querySelector('.more-button')!.getAttribute('aria-label')).toBe('More for <img src=x onerror=alert(1)>');
   });
 
   it('#863: says the progress to a screen reader', () => {

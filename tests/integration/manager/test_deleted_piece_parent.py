@@ -146,7 +146,7 @@ class TestFrames:
 
         _delete(admin_client, third)
         assert _state(animation) == (
-            JobStatus.ERROR, '1 of 2 frames did not complete (1 failed). First failure: Frames_F2: Out of memory')
+            JobStatus.ERROR, '1 of 2 frames did not complete (1 failed). First failure: Frame 2: Out of memory')
 
         with patch('workers.video_assembler.schedule_build'):
             _delete(admin_client, second)

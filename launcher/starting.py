@@ -49,10 +49,11 @@ import time
 from typing import Optional
 
 from launcher import (browser_launch, caddy_wiring, cascade, components, health_probe, login_control, manager_ports,
-                      setup_state, supervision, waitress_ready)
+                      setup_state, supervision, waitress_ready, web_shutdown)
 from launcher import loop_decisions as ld
 from launcher.loop_context import LoopContext, end_process, local_health_url, quit_aware_wait, worker_health_port
 from shared import port_wait, proxy_trust, public_host
+from shared.manager_exit_codes import EXIT_SHUT_DOWN
 from shared.settings_file_io import SettingsPermissionError
 from shared.topology import has_manager, has_worker
 
@@ -130,6 +131,9 @@ def _start_manager(ctx: LoopContext) -> Optional[ld.Decision]:
         exited = ctx.manager.poll() is not None
         ended = end_process(ctx.manager, cascade.MANAGER_GRACE_SECONDS)
         code = ended if exited else -1
+        if code == EXIT_SHUT_DOWN:
+            web_shutdown.manager_ended()  # #887
+            raise health_probe.QuitRequested()
         reason = reason or (components.failure_reason(ctx.manager_log, code) if exited
                             else _not_answering("The manager"))
     ctx.manager = None

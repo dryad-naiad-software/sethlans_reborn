@@ -28,10 +28,10 @@ const HOLDING_ALERTS: readonly CardAlertKind[] = ['card_lost', 'card_changed', '
 /** States in which a card that is not ticked yet cannot be ticked (FR-CF-5). */
 const HELD_STATES: readonly CardState[] = ['changed', 'held', 'blender_lost'];
 
-export const READ_ONLY_ENV = 'The card choice on this worker is set by environment variables.';
+export const READ_ONLY_ENV = 'The card choice on this machine is set by environment variables.';
 export const READ_ONLY_NOT_ALLOWED =
-  'This worker does not allow changes from the manager. Turn it on in the worker\'s own settings.';
-export const READ_ONLY_NO_STATUS = 'This worker has not reported its graphics cards yet.';
+  'This machine does not allow changes from the manager. Turn it on in the machine\'s own settings.';
+export const READ_ONLY_NO_STATUS = 'This machine has not reported its graphics cards yet.';
 
 /** One card as the form saw it when it opened. */
 export interface SnapshotCard {

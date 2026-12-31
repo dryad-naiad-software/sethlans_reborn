@@ -14,6 +14,7 @@ import json
 
 import pytest
 
+from sethlans_worker_agent.web_ui import static_files
 from sethlans_worker_agent.web_ui import wsgi_app as wsgi_app_module
 
 from tests.unit.worker._wsgi_helpers import (
@@ -29,32 +30,49 @@ from tests.unit.worker._wsgi_helpers import (
 # --- GET routes ---------------------------------------------------
 
 class TestStaticRoutes:
-    def test_root_serves_index_html(
-        self, tmp_path, mocker,
-    ):
-        index = tmp_path / 'index.html'
-        index.write_bytes(b'<html>dash</html>')
-        mocker.patch.object(wsgi_app_module, '_INDEX_PATH', str(index))
-        rec = StartResponseRecorder()
-        body = drain(
-            wsgi_app_module.app(make_environ('/'), rec),
-        )
-        assert rec.status_code == 200
-        assert body == b'<html>dash</html>'
-        assert rec.header('Content-Type').startswith('text/html')
+    """#884: the page and its files are a fixed list of names, each sent with the security headers."""
 
-    def test_index_html_serves_index_html(
-        self, tmp_path, mocker,
-    ):
-        index = tmp_path / 'index.html'
-        index.write_bytes(b'<html>dash</html>')
-        mocker.patch.object(wsgi_app_module, '_INDEX_PATH', str(index))
+    @pytest.mark.parametrize('path, name, content_type', [
+        ('/', 'index.html', 'text/html; charset=utf-8'),
+        ('/index.html', 'index.html', 'text/html; charset=utf-8'),
+        ('/app.js', 'app.js', 'text/javascript; charset=utf-8'),
+    ])
+    def test_a_listed_name_serves_its_file(self, tmp_path, mocker, path, name, content_type):
+        (tmp_path / name).write_bytes(b'content of ' + name.encode())
+        mocker.patch.object(static_files, 'STATIC_DIR', str(tmp_path))
         rec = StartResponseRecorder()
-        body = drain(
-            wsgi_app_module.app(make_environ('/index.html'), rec),
-        )
-        assert rec.status_code == 200
-        assert body == b'<html>dash</html>'
+
+        body = drain(wsgi_app_module.app(make_environ(path), rec))
+
+        assert (rec.status_code, body) == (200, b'content of ' + name.encode())
+        assert rec.header('Content-Type') == content_type
+        for header, value in static_files.SECURITY_HEADERS:
+            assert rec.header(header) == value
+
+    def test_a_listed_file_that_is_missing_answers_404(self, tmp_path, mocker):
+        mocker.patch.object(static_files, 'STATIC_DIR', str(tmp_path))
+        rec = StartResponseRecorder()
+
+        body = drain(wsgi_app_module.app(make_environ('/app.css'), rec))
+
+        assert (rec.status_code, json.loads(body)) == (404, {'error': 'Not Found'})
+
+    def test_the_page_allows_nothing_from_another_host_and_no_inline_code(self):
+        policy = dict(static_files.SECURITY_HEADERS)['Content-Security-Policy']
+        sources = {part.split()[0]: part.split()[1:] for part in policy.split(';')}
+
+        assert sources['default-src'] == ["'none'"]
+        assert all(value in (["'none'"], ["'self'"]) for value in sources.values())
+
+    @pytest.mark.parametrize('path', ['/static/app.js', '/fonts/../app.js', '/../status.py', '/app.js/', '/APP.JS'])
+    def test_any_other_path_reads_no_file(self, mocker, path):
+        opened = mocker.patch.object(static_files, 'open', create=True)
+        rec = StartResponseRecorder()
+
+        drain(wsgi_app_module.app(make_environ(path), rec))
+
+        assert rec.status_code == 404
+        opened.assert_not_called()
 
     @pytest.mark.parametrize('path', ['/nope', '/setup', '/api/setup/status/'])
     def test_unknown_get_returns_404(self, path):

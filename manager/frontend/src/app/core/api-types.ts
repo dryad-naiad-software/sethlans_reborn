@@ -160,6 +160,33 @@ export interface paths {
         patch: operations["animations_partial_update"];
         trace?: never;
     };
+    "/api/animations/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Cancel the render: its waiting, paused and running pieces end, the finished ones stay.
+         *
+         *     The render becomes CANCELED with an end time and no video is made. The finished frames of an
+         *     animation can still be downloaded; frames whose tiles are being joined are joined to the end.
+         *     requeue/ takes the render up again and renders only what was canceled or had failed.
+         *
+         *     Returns:
+         *         200 ``{"canceled": n}``; 409 when it is already finished or canceled, or when only the
+         *         joining of its pictures is left.
+         */
+        post: operations["animations_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/animations/{id}/download/": {
         parameters: {
             query?: never;
@@ -473,6 +500,23 @@ export interface paths {
         put?: never;
         /** @description Destroy the current session; any signed-in session may do it (UR-SI-2). */
         post: operations["auth_logout_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/new-project-mode/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** @description The signed-in user's own choice; GET /api/auth/user/ carries it. Session only (JSON, CSRF token required). 403 password_change_required while the account must change its password. */
+        put: operations["auth_new_project_mode_update"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1104,7 +1148,10 @@ export interface paths {
          *     Uses SELECT FOR UPDATE to lock the job row, preventing race
          *     conditions where multiple workers claim the same job.
          *
-         *     Expects a JSON body with `worker_id` (the Worker primary key).
+         *     Expects a JSON body with `worker_id` (the Worker primary key) and
+         *     `device`, what the worker reserved for the job (#881): `kind`
+         *     (`gpu` or `cpu`) and `card_keys`. An unusable device is not kept
+         *     and never refuses the claim.
          *
          *     The renderer strategy decides whether this worker may render the
          *     job (``claim_rejection``) and whether a repeated claim by the
@@ -1143,6 +1190,27 @@ export interface paths {
          *         rendering on this worker; 413 for a file over 512 MiB.
          */
         post: operations["jobs_frames_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/jobs/{id}/last-output/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description The output of the job's last finished try, masked, with the machine and the try it comes from.
+         *
+         *     Admins only: it tells about machines.  A person gets 404 for somebody else's job, as everywhere.
+         */
+        get: operations["jobs_last_output_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1698,10 +1766,10 @@ export interface paths {
          * @description Cancel all QUEUED and RENDERING jobs for this project.
          *
          *     Uses a single bulk update for efficiency and wraps the entire
-         *     operation in a transaction. After canceling jobs, refreshes the
-         *     parent TiledJob / AnimationFrame / Animation of each canceled job
-         *     with the shared parent-status rules (ERROR once all children are
-         *     terminal and one did not finish).
+         *     operation in a transaction. The TiledJobs and Animations of the
+         *     canceled jobs become CANCELED with the same end time, as with
+         *     their own cancel/; one whose tiles are being joined is finished.
+         *     Unreal sequence versions are refreshed with their own rules.
          *
          *     Returns:
          *         {"canceled": <count>} with the number of jobs affected.
@@ -1724,6 +1792,82 @@ export interface paths {
         put?: never;
         /** @description PP-2: stop offering the project's QUEUED jobs; running jobs finish. */
         post: operations["projects_pause_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/renders/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description Every render of the project in one shape: animations, tiled images, single images, Unreal sequences.
+         *
+         *     The current render of the project's card comes first, then the newest ones.
+         */
+        get: operations["projects_renders_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/renders/{kind}/{render_id}/pictures/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A few finished pictures of one render, evenly chosen, for a strip. */
+        get: operations["projects_renders_pictures_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/renders/{kind}/{render_id}/pictures/{picture_id}/large/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A finished picture as a JPEG of at most 1280 pixels, made when it is asked for.
+         *
+         *     Transparent parts are grey; the full-size picture itself is ``image`` of the strip.
+         */
+        get: operations["projects_renders_pictures_large_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{id}/renders/{kind}/{render_id}/pieces/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The single frames or tiles of one render, a page at a time; also only the failed ones. */
+        get: operations["projects_renders_pieces_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1828,6 +1972,23 @@ export interface paths {
         put?: never;
         /** @description Resume the global job queue. */
         post: operations["queue_settings_resume_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/render-history/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The tries that ended, newest first: an admin's of every project, a user's of their own existing projects. */
+        get: operations["render_history_retrieve"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2280,14 +2441,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** @description Whether Sethlans can be shut down from the web app. */
+        get: operations["system_shutdown_retrieve"];
         put?: never;
         /**
-         * @description Trigger a graceful shutdown of the Django manager process.
+         * @description Stop Sethlans on the manager's computer until a person starts it again.
          *
-         *     Sends SIGINT to the current process after a short delay so the
-         *     HTTP response can be delivered to the client first.  This is
-         *     equivalent to the user pressing Ctrl+C in the terminal.
+         *     The answer comes first; then the manager stops in order. An installed
+         *     Sethlans stops this computer's worker as well, which hands its render
+         *     back. In Docker this is refused (409 ``runs_in_docker``).
          */
         post: operations["system_shutdown_create"];
         delete?: never;
@@ -2368,6 +2530,33 @@ export interface paths {
          *     These tile jobs contain the necessary render border overrides.
          */
         patch: operations["tiled_jobs_partial_update"];
+        trace?: never;
+    };
+    "/api/tiled-jobs/{id}/cancel/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * @description Cancel the render: its waiting, paused and running pieces end, the finished ones stay.
+         *
+         *     The render becomes CANCELED with an end time and no video is made. The finished frames of an
+         *     animation can still be downloaded; frames whose tiles are being joined are joined to the end.
+         *     requeue/ takes the render up again and renders only what was canceled or had failed.
+         *
+         *     Returns:
+         *         200 ``{"canceled": n}``; 409 when it is already finished or canceled, or when only the
+         *         joining of its pictures is left.
+         */
+        post: operations["tiled_jobs_cancel_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/tiled-jobs/{id}/pause/": {
@@ -2906,6 +3095,14 @@ export interface components {
             /** Format: date-time */
             requested_at: string;
         };
+        CascadeCancelRefused: {
+            /** @description Why, as a plain sentence. */
+            error: string;
+        };
+        CascadeCancelResponse: {
+            /** @description How many waiting and running pieces were canceled. */
+            canceled: number;
+        };
         CascadeRequeueRefused: {
             error: string;
         };
@@ -3305,6 +3502,7 @@ export interface components {
             cycles_feature_set?: components["schemas"]["CyclesFeatureSetEnum"];
             /** @description Blender render settings overrides, e.g., {'cycles.samples': 128, 'resolution_x': 1920} */
             render_settings?: unknown;
+            /** @description The end of what the renderer wrote in the last finished try, up to 64 KB, with account names, secrets and share hosts masked. Not in lists, nor in what a worker reads: see last-output/. Null for people who are not admins. */
             last_output?: string;
             error_message?: string;
             /**
@@ -3328,6 +3526,15 @@ export interface components {
             readonly claim_generation: number;
             /** @description Estimated progress (0 to 95) of a rendering frame, tile or sequence piece, from the time the finished pieces of the same render took. Null for any other job and before the first piece is finished. Left out for a worker's own requests. */
             readonly estimated_percent?: number | null;
+            /** @description The graphics card or cards its last try was claimed for, also when that try failed before the renderer started: for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. A job shown to a worker has neither field. */
+            readonly rendered_on: string | null;
+            /**
+             * @description Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen card, or the machine never named the card) or 'not_recorded' (the machine did not say).
+             *
+             *     * `not_known` - Not known
+             *     * `not_recorded` - Not recorded
+             */
+            readonly rendered_on_unknown: (components["schemas"]["RenderedOnUnknownEnum"] | components["schemas"]["NullEnum"]) | null;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -3397,6 +3604,24 @@ export interface components {
             /** @description Overlay digest (mandatory whenever overlay_path is set). */
             overlay_sha256?: string;
             project_details?: components["schemas"]["Project"];
+        };
+        /** @description ``GET jobs/{id}/last-output/``. */
+        JobLastOutput: {
+            /**
+             * @description BLENDER: the end of Blender's output, then of its error output. UNREAL: a summary of the render; the full log is only on the machine.
+             *
+             *     * `BLENDER` - Blender
+             *     * `UNREAL` - Unreal Engine
+             */
+            renderer: components["schemas"]["RendererEnum"];
+            /** @description The machine it comes from; null when it is not known. */
+            machine: string | null;
+            /** @description Which try it comes from, counted from 1; null when the machine gave the job back without a try, or when it is not known. */
+            attempt: number | null;
+            /** @description Whether the beginning was left out. */
+            cut: boolean;
+            /** @description Plain text; '' when nothing was stored. */
+            text: string;
         };
         /**
          * @description * `0` - Low
@@ -3600,6 +3825,22 @@ export interface components {
         MovedProjectsResponse: {
             moved_projects: number;
         };
+        /** @description Body and answer of ``PUT /api/auth/new-project-mode/`` (#870). */
+        NewProjectModeBody: {
+            /**
+             * @description How this user's new projects start: guided (step by step) or advanced (everything on one page).
+             *
+             *     * `guided` - Guided
+             *     * `advanced` - Advanced
+             */
+            new_project_mode: components["schemas"]["NewProjectModeEnum"];
+        };
+        /**
+         * @description * `guided` - Guided
+         *     * `advanced` - Advanced
+         * @enum {string}
+         */
+        NewProjectModeEnum: "guided" | "advanced";
         /** @description One alert; the worker is named by its uuid when it still exists. */
         Notification: {
             readonly id: number;
@@ -3964,6 +4205,7 @@ export interface components {
             cycles_feature_set?: components["schemas"]["CyclesFeatureSetEnum"];
             /** @description Blender render settings overrides, e.g., {'cycles.samples': 128, 'resolution_x': 1920} */
             render_settings?: unknown;
+            /** @description The end of what the renderer wrote in the last finished try, up to 64 KB, with account names, secrets and share hosts masked. Not in lists, nor in what a worker reads: see last-output/. Null for people who are not admins. */
             last_output?: string;
             error_message?: string;
             /**
@@ -3987,6 +4229,15 @@ export interface components {
             readonly claim_generation?: number;
             /** @description Estimated progress (0 to 95) of a rendering frame, tile or sequence piece, from the time the finished pieces of the same render took. Null for any other job and before the first piece is finished. Left out for a worker's own requests. */
             readonly estimated_percent?: number | null;
+            /** @description The graphics card or cards its last try was claimed for, also when that try failed before the renderer started: for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. A job shown to a worker has neither field. */
+            readonly rendered_on?: string | null;
+            /**
+             * @description Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen card, or the machine never named the card) or 'not_recorded' (the machine did not say).
+             *
+             *     * `not_known` - Not known
+             *     * `not_recorded` - Not recorded
+             */
+            readonly rendered_on_unknown?: (components["schemas"]["RenderedOnUnknownEnum"] | components["schemas"]["NullEnum"]) | null;
             /**
              * @description Poll order, highest first: 0 Low, 1 Normal (default), 2 High, 3 Urgent. Settable on create only; it changes afterwards through the priority action.
              *
@@ -4387,6 +4638,110 @@ export interface components {
              */
             readonly last_activity?: string;
         };
+        /** @description One render of the project: the fields of ``current_render``, and what its page shows besides. */
+        ProjectRender: {
+            /**
+             * @description An animation, a tiled image, a single image (a job of its own) or an Unreal sequence version.
+             *
+             *     * `animation` - Animation
+             *     * `tiled` - Tiled image
+             *     * `single` - Single image
+             *     * `sequence` - Unreal sequence
+             */
+            kind: components["schemas"]["ProjectRenderKindEnum"];
+            /** @description The id of that animation, tiled job, job or sequence submission, as text. */
+            id: string;
+            /** @description Its name. */
+            name: string;
+            /**
+             * @description rendering; waiting (nothing rendered yet); paused (the render, the project or the queue is paused and nothing of it renders); assembling (tiles are joined, or the sound or a video is made); failed (it ended with failed pieces, or could not be put together); canceled; done.
+             *
+             *     * `rendering` - Rendering
+             *     * `waiting` - Waiting
+             *     * `paused` - Paused
+             *     * `assembling` - Being put together
+             *     * `failed` - Failed
+             *     * `canceled` - Canceled
+             *     * `done` - Done
+             */
+            state: components["schemas"]["ProjectRenderStateEnum"];
+            /** @description Finished frames, tiles, images or shots. */
+            done: number;
+            /** @description All of them; 0 for an Unreal sequence whose shots are still being read. */
+            total: number;
+            /** @description Failed ones; canceled ones are not counted. */
+            failed: number;
+            /**
+             * @description What done, total and failed count.
+             *
+             *     * `frames` - Frames
+             *     * `tiles` - Tiles
+             *     * `image` - Image
+             *     * `shots` - Shots
+             */
+            unit: components["schemas"]["ProjectRenderUnitEnum"];
+            /** @description Address of the newest finished picture of this render that has a thumbnail; null when it has none. */
+            readonly thumbnail: string | null;
+            /** @description Estimated seconds until its pictures are rendered, as on the animation, tiled job or sequence itself; null for a single image and while there is no estimate. */
+            estimated_seconds_left: number | null;
+            /**
+             * Format: date-time
+             * @description When it ended; null while it is open, and for an old one that lost a piece and never ended.
+             */
+            finished_at: string | null;
+            /**
+             * Format: date-time
+             * @description When it was created.
+             */
+            submitted_at: string;
+            /**
+             * Format: date-time
+             * @description When its first frame, tile or piece started; null before that.
+             */
+            started_at: string | null;
+            /** @description Rendering time of its finished parts added together; null before the first one. */
+            render_time_seconds: number | null;
+            /**
+             * @description 0 Low, 1 Normal, 2 High, 3 Urgent.
+             *
+             *     * `0` - Low
+             *     * `1` - Normal
+             *     * `2` - High
+             *     * `3` - Urgent
+             */
+            priority: components["schemas"]["JobPriorityEnum"];
+            /** @description Size of its pictures; null when neither the render nor its scene says it. */
+            readonly size: components["schemas"]["RenderSize"] | null;
+            /** @description Names of the machines that rendered or render its pictures; null for users who are not admins. */
+            machines: string[] | null;
+            /**
+             * @description none (no video was asked for); building (one is asked for and not there yet, also while the pictures still render); ready or failed (the newest one). A canceled animation gets none.
+             *
+             *     * `none` - No video
+             *     * `building` - Asked for and not there yet
+             *     * `ready` - Ready
+             *     * `failed` - Failed
+             */
+            videos: components["schemas"]["ProjectRenderVideosEnum"];
+            /** @description What this caller can do with it now, each one route of the animation, tiled job, job or sequence submission: pause (pause/); resume (unpause/); cancel (cancel/: what waits or renders ends, what is finished stays); retry (requeue/: render the failed or missing parts again, it answers 'requeued' 0 when it finds none; for a sequence shots/{index}/rerender/ of each failed shot); retry_assembly (retry-assembly/, admins, when tiles could not be joined); delete (DELETE); download (download/ of an animation, download-frames/ of a sequence, for a tiled or single image the 'image' of pictures/); priority (priority/). The route decides again when it is called. */
+            actions: components["schemas"]["ProjectRenderActionEnum"][];
+            /** @description Why it failed, or why its video failed; null when nothing failed. */
+            reason: string | null;
+            /** @description While the render still goes on: its first frame, tile or shot that failed, and why ('Frame 12: ...'); null when none did, and once it has ended ('reason' says it then). */
+            first_failure: string | null;
+        };
+        /**
+         * @description * `pause` - Pause
+         *     * `resume` - Resume
+         *     * `cancel` - Cancel
+         *     * `retry` - Render the failed or missing parts again
+         *     * `retry_assembly` - Join the tiles again
+         *     * `delete` - Delete
+         *     * `download` - Download
+         *     * `priority` - Change the priority
+         * @enum {string}
+         */
+        ProjectRenderActionEnum: "pause" | "resume" | "cancel" | "retry" | "retry_assembly" | "delete" | "download" | "priority";
         /**
          * @description * `animation` - Animation
          *     * `tiled` - Tiled image
@@ -4414,6 +4769,21 @@ export interface components {
          * @enum {string}
          */
         ProjectRenderUnitEnum: "frames" | "tiles" | "image" | "shots";
+        /**
+         * @description * `none` - No video
+         *     * `building` - Asked for and not there yet
+         *     * `ready` - Ready
+         *     * `failed` - Failed
+         * @enum {string}
+         */
+        ProjectRenderVideosEnum: "none" | "building" | "ready" | "failed";
+        /** @description The renders of a project, the one of its card first, then the newest. */
+        ProjectRenders: {
+            /** @description How many renders the project has, those beyond the limit included. */
+            count: number;
+            /** @description The renders. */
+            results: components["schemas"]["ProjectRender"][];
+        };
         /** @description The 400 of the rotation: field errors, and the key was not rotated. */
         RegenerateKeyBadRequest: {
             /** @description Why the option was refused. */
@@ -4448,6 +4818,184 @@ export interface components {
          * @enum {string}
          */
         RenderEngineEnum: "CYCLES" | "BLENDER_EEVEE_NEXT" | "WORKBENCH";
+        /** @description A page of the history, the newest end first. */
+        RenderHistory: {
+            /**
+             * Format: date-time
+             * @description The start of the period that was read; send it with the next page.
+             */
+            since: string;
+            /** @description A try is removed from the history after this many days. */
+            kept_days: number;
+            /** @description 'cursor' of the next page; null on the last one. */
+            next: string | null;
+            /** @description The tries of this page. */
+            results: components["schemas"]["RenderHistoryEntry"][];
+        };
+        /** @description One try of an image, frame, tile or sequence piece that ended. */
+        RenderHistoryEntry: {
+            /** @description The graphics card or cards this try was claimed for, or 'Processor'; null when it cannot be said (see 'rendered_on_unknown') and for users who are not admins. */
+            rendered_on: string | null;
+            /**
+             * @description Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen card, or the machine never named the card) or 'not_recorded' (the machine did not say).
+             *
+             *     * `not_known` - Not known
+             *     * `not_recorded` - Not recorded
+             */
+            readonly rendered_on_unknown: (components["schemas"]["RenderedOnUnknownEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** @description Names the try. */
+            id: number;
+            /**
+             * Format: uuid
+             * @description Id of its project; null once that is deleted.
+             */
+            project: string | null;
+            /** @description The project's name when the try ended. */
+            project_name: string;
+            /**
+             * @description What the render is.
+             *
+             *     * `animation` - Animation
+             *     * `tiled` - Tiled image
+             *     * `single` - Single image
+             *     * `sequence` - Unreal sequence
+             */
+            render_kind: components["schemas"]["ProjectRenderKindEnum"];
+            /** @description Id of that animation, tiled job, job or sequence submission, as text; null once the piece is deleted. */
+            render: string | null;
+            /** @description The render's name when the try ended. */
+            render_name: string;
+            /** @description Id of the piece's job; null once that is deleted. */
+            job: number | null;
+            /** @description 'Frame 12', 'Tile 1, 2', 'Frame 12, tile 1, 2', 'Shot 3', 'Shots 3 to 5' or 'Part of shot 3'; a tile by its row and column, counted from 0. Null for a single image. */
+            piece: string | null;
+            /** @description Address of a small preview of what this try rendered; null when there is none (any more). */
+            readonly thumbnail: string | null;
+            /**
+             * @description done; failed; handed_back (the machine gave it back or was lost, and it waited for another one); canceled (also when it was deleted while it rendered).
+             *
+             *     * `done` - Done
+             *     * `failed` - Failed
+             *     * `handed_back` - Handed back
+             *     * `canceled` - Canceled
+             */
+            result: components["schemas"]["RenderRecordResultEnum"];
+            /** @description For a failed try: true when the piece went back into the queue afterwards, false when it stayed failed, or was deleted before its next try ended. Null for other results. */
+            tried_again: boolean | null;
+            /**
+             * @description The renderer.
+             *
+             *     * `BLENDER` - Blender
+             *     * `UNREAL` - Unreal Engine
+             */
+            renderer: components["schemas"]["RendererEnum"];
+            /**
+             * Format: date-time
+             * @description When a machine took it.
+             */
+            started_at: string;
+            /**
+             * Format: date-time
+             * @description When it ended.
+             */
+            ended_at: string;
+            /** @description The rendering time the machine reported; null when it reported none. */
+            render_time_seconds: number | null;
+            /** @description The machine's name when the try ended; null for users who are not admins. */
+            machine: string | null;
+        };
+        /** @description One finished picture. */
+        RenderPicture: {
+            /** @description Its frame number; null for a tiled or single image. */
+            frame: number | null;
+            /** @description Address of its small preview; null when it has none. */
+            readonly thumbnail: string | null;
+            /** @description Address of the picture in full size; null when it has no file. */
+            readonly image: string | null;
+            /** @description Address of a JPEG of it of at most 1280 pixels, made when it is asked for; null when there is none: for a format like EXR or HDR, a picture that is far too large or too tall, or a missing file. */
+            readonly large: string | null;
+        };
+        /** @description Pictures of one render, evenly chosen among the finished ones, in frame order. */
+        RenderPictures: {
+            /** @description How many pictures the render makes: its frames, 1 for a tiled or single image, for a sequence one for each piece it is rendered in (0 while its shots are being read). */
+            total: number;
+            /** @description How many of them are finished. */
+            done: number;
+            /** @description At most 'limit' of the finished ones, always the first and the one finished last (with a limit of 1 only that one). For a sequence, the last frame of each piece. */
+            pictures: components["schemas"]["RenderPicture"][];
+        };
+        /** @description One frame or tile of a render; a frame whose finished tiles could not be joined is a piece too. */
+        RenderPiece: {
+            /** @description The graphics card or cards its last try was claimed for, also when that try failed before the renderer started: for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. A job shown to a worker has neither field. */
+            readonly rendered_on: string | null;
+            /**
+             * @description Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen card, or the machine never named the card) or 'not_recorded' (the machine did not say).
+             *
+             *     * `not_known` - Not known
+             *     * `not_recorded` - Not recorded
+             */
+            readonly rendered_on_unknown: (components["schemas"]["RenderedOnUnknownEnum"] | components["schemas"]["NullEnum"]) | null;
+            /** @description Names the piece within its render. */
+            id: string;
+            /** @description Id of its job, for the routes of 'actions'; null for a frame whose tiles could not be joined: 'retry' and 'retry_assembly' of the render put that right, unless a tile was deleted. */
+            job: number | null;
+            /** @description 'Frame 12', 'Tile 1, 2' or 'Frame 12, tile 1, 2'; a tile by its row and column, counted from 0. */
+            name: string;
+            /**
+             * @description What happens with it now, or how it ended; paused also while the project or the whole queue is paused.
+             *
+             *     * `rendering` - Rendering
+             *     * `waiting` - Waiting
+             *     * `paused` - Paused
+             *     * `assembling` - Being put together
+             *     * `failed` - Failed
+             *     * `canceled` - Canceled
+             *     * `done` - Done
+             */
+            state: components["schemas"]["ProjectRenderStateEnum"];
+            /** @description Address of its small preview; null when it has none. */
+            readonly thumbnail: string | null;
+            /** @description Address of its picture in full size; null when it has none. */
+            readonly image: string | null;
+            /** @description How long it rendered; null before it is done. */
+            render_time_seconds: number | null;
+            /** @description Earlier tries, for example 'Retry 1 of 2'; for admins also the machines it failed on. Null when there were none to tell of. */
+            attempt_note: string | null;
+            /** @description Why it failed; null unless it failed. */
+            reason: string | null;
+            /** @description Name of the machine that renders or rendered it; null for users who are not admins. */
+            machine: string | null;
+            /** @description What this caller can do with it now: cancel (jobs/{job}/cancel/) or retry (jobs/{job}/requeue/). The route decides again when it is called. */
+            actions: components["schemas"]["ProjectRenderActionEnum"][];
+        };
+        /** @description A page of the frames or tiles of one render, in the order of frame and tile place. */
+        RenderPieces: {
+            /** @description How many there are on all pages; of the failed ones when only those are asked for. */
+            count: number;
+            /** @description The pieces of this page. */
+            results: components["schemas"]["RenderPiece"][];
+        };
+        /**
+         * @description * `done` - Done
+         *     * `failed` - Failed
+         *     * `handed_back` - Handed back
+         *     * `canceled` - Canceled
+         * @enum {string}
+         */
+        RenderRecordResultEnum: "done" | "failed" | "handed_back" | "canceled";
+        /** @description A picture size in pixels. */
+        RenderSize: {
+            /** @description Pixels. */
+            width: number;
+            /** @description Pixels. */
+            height: number;
+        };
+        /**
+         * @description * `not_known` - Not known
+         *     * `not_recorded` - Not recorded
+         * @enum {string}
+         */
+        RenderedOnUnknownEnum: "not_known" | "not_recorded";
         /**
          * @description * `BLENDER` - Blender
          *     * `UNREAL` - Unreal Engine
@@ -4606,6 +5154,8 @@ export interface components {
             readonly sound_video_status: (components["schemas"]["VideoStatusEnum"] | components["schemas"]["NullEnum"]) | null;
             readonly sound_video_error: string;
             readonly downloads: components["schemas"]["Downloads"];
+            /** @description The job of the first piece of a failed shot that failed, for jobs/<id>/last-output/; else null. */
+            readonly failed_piece: number | null;
         };
         /**
          * @description * `camera_cuts` - camera_cuts
@@ -4821,6 +5371,13 @@ export interface components {
             may_send_unreal: boolean;
             /** @description True until the own-password change; every other route answers 403 password_change_required. */
             must_change_password: boolean;
+            /**
+             * @description How this user's new projects start: guided (step by step) or advanced (everything on one page).
+             *
+             *     * `guided` - Guided
+             *     * `advanced` - Advanced
+             */
+            new_project_mode: components["schemas"]["NewProjectModeEnum"];
         };
         /**
          * @description The manager's Sethlans share root, in canonical UNC form or ``''``.
@@ -4885,6 +5442,13 @@ export interface components {
             discovery: number;
             /** @description How many shots were stored. */
             shots: number;
+        };
+        ShutdownInfo: {
+            /** @description False in Docker, where the container has to be stopped. */
+            available: boolean;
+        };
+        ShutdownStarted: {
+            status: string;
         };
         /** @description Body of ``POST /api/auth/signup/``. */
         SignUpRequest: {
@@ -5071,9 +5635,10 @@ export interface components {
          *     * `ASSEMBLING` - Assembling
          *     * `DONE` - Done
          *     * `ERROR` - Error
+         *     * `CANCELED` - Canceled
          * @enum {string}
          */
-        TiledJobStatusEnum: "QUEUED" | "RENDERING" | "ASSEMBLING" | "DONE" | "ERROR";
+        TiledJobStatusEnum: "QUEUED" | "RENDERING" | "ASSEMBLING" | "DONE" | "ERROR" | "CANCELED";
         /**
          * @description * `NONE` - None
          *     * `2x2` - 2x2 (4 Tiles)
@@ -5592,6 +6157,13 @@ export interface components {
             estimated_percent: number | null;
             /** @description False for a memory test, a sound job or a shot discovery of an Unreal project. */
             is_render: boolean;
+            /** @description Which part of its render it is: 'Frame 12', 'Tile 1, 2' (row and column, counted from 0), 'Frame 12, tile 1, 2', or for a sequence the shot, 'first to last' when the piece covers several. 'Memory test', 'Sound' or 'Reading the shots' when it is no render; null for an image of its own. */
+            piece: string | null;
+            /**
+             * Format: uri
+             * @description Address of the newest finished picture of the same render; null when it has none.
+             */
+            thumbnail: string | null;
         };
         /**
          * @description * `PENDING` - Waiting for approval
@@ -6034,6 +6606,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Animation"];
+                };
+            };
+        };
+    };
+    animations_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this animation. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CascadeCancelResponse"];
+                };
+            };
+            /** @description No such render. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CascadeCancelRefused"];
                 };
             };
         };
@@ -6657,6 +7266,51 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    auth_new_project_mode_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewProjectModeBody"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewProjectModeBody"];
+                };
+            };
+            /** @description Another value, a missing or an unknown key: the field's errors. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not signed in. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodedRefusal"];
+                };
             };
         };
     };
@@ -8252,6 +8906,42 @@ export interface operations {
             };
         };
     };
+    jobs_last_output_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A unique integer value identifying this Render Job. */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobLastOutput"];
+                };
+            };
+            /** @description {"code": "admin_only", "detail": "..."} for the owner of the job. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such job, or one of somebody else. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     jobs_memory_report_create: {
         parameters: {
             query?: never;
@@ -9211,6 +9901,198 @@ export interface operations {
             };
         };
     };
+    projects_renders_retrieve: {
+        parameters: {
+            query?: {
+                /** @description At most this many renders. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRenders"];
+                };
+            };
+            /** @description A wrong limit. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such project. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    projects_renders_pictures_retrieve: {
+        parameters: {
+            query?: {
+                /** @description At most this many pictures. */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+                /** @description The kind of the render, as in the list. */
+                kind: "animation" | "sequence" | "single" | "tiled";
+                /** @description The id of the render, as in the list. */
+                render_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderPictures"];
+                };
+            };
+            /** @description A wrong limit. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such project, or no such render in it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    projects_renders_pictures_large_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+                /** @description The kind of the render, as in the list. */
+                kind: "animation" | "sequence" | "single" | "tiled";
+                /** @description Which picture of the render: part of the address its strip gives. */
+                picture_id: string;
+                /** @description The id of the render, as in the list. */
+                render_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description Names this state of the picture; sent back as If-None-Match. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description The caller has it already. */
+            304: {
+                headers: {
+                    /** @description Names this state of the picture; sent back as If-None-Match. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such picture, or none that a large one can be made of. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description Another picture is being made. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+        };
+    };
+    projects_renders_pieces_retrieve: {
+        parameters: {
+            query?: {
+                /** @description At most this many pieces. */
+                limit?: number;
+                /** @description How many pieces to pass over first. */
+                offset?: number;
+                /**
+                 * @description failed: only the pieces that failed.
+                 *
+                 *     * `failed` - Failed
+                 */
+                state?: "failed";
+            };
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+                /** @description The kind of the render, as in the list; the others have no such pieces. */
+                kind: "animation" | "tiled";
+                /** @description The id of the render, as in the list. */
+                render_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderPieces"];
+                };
+            };
+            /** @description A wrong limit, offset or state. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such project, or no such animation or tiled image in it. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     projects_unpause_create: {
         parameters: {
             query?: never;
@@ -9354,6 +10236,54 @@ export interface operations {
         responses: {
             /** @description No response body */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    render_history_retrieve: {
+        parameters: {
+            query?: {
+                /** @description 'next' of the page before; keep the other parameters the same. */
+                cursor?: string;
+                /** @description At most this many tries. */
+                limit?: number;
+                /** @description Only tries on the machine with this uuid; admins only. */
+                machine?: string;
+                /** @description Only tries of this project. */
+                project?: string;
+                /**
+                 * @description Only tries that ended like this.
+                 *
+                 *     * `done` - Done
+                 *     * `failed` - Failed
+                 *     * `handed_back` - Handed back
+                 *     * `canceled` - Canceled
+                 */
+                result?: "done" | "failed" | "handed_back" | "canceled";
+                /** @description Only tries with this text in the name of the project or the render; for admins also of the machine. */
+                search?: string;
+                /** @description Only tries that ended at this time or later; 7 days ago when left out, and never before the 90 days that are kept. */
+                since?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderHistory"];
+                };
+            };
+            /** @description A wrong value, a project or machine that does not exist, or a machine asked for by a user who is not an admin. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -10255,6 +11185,25 @@ export interface operations {
             };
         };
     };
+    system_shutdown_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShutdownInfo"];
+                };
+            };
+        };
+    };
     system_shutdown_create: {
         parameters: {
             query?: never;
@@ -10264,12 +11213,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No response body */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ShutdownStarted"];
+                };
             };
         };
     };
@@ -10283,8 +11233,9 @@ export interface operations {
                  *     * `ASSEMBLING` - Assembling
                  *     * `DONE` - Done
                  *     * `ERROR` - Error
+                 *     * `CANCELED` - Canceled
                  */
-                status?: "ASSEMBLING" | "DONE" | "ERROR" | "QUEUED" | "RENDERING";
+                status?: "ASSEMBLING" | "CANCELED" | "DONE" | "ERROR" | "QUEUED" | "RENDERING";
             };
             header?: never;
             path?: never;
@@ -10416,6 +11367,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TiledJob"];
+                };
+            };
+        };
+    };
+    tiled_jobs_cancel_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this tiled job. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CascadeCancelResponse"];
+                };
+            };
+            /** @description No such render. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CascadeCancelRefused"];
                 };
             };
         };

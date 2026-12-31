@@ -2,159 +2,130 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router, convertToParamMap } from '@angular/router';
-import { MatSnackBar } from '@angular/material/snack-bar';
-import { of, throwError, BehaviorSubject, NEVER, Subscription } from 'rxjs';
-import { ProjectDetailComponent } from './project-detail.component';
-import { ProjectService, Project, ProjectDetail } from '../../core/services/project.service';
-import { AssetService, Asset } from '../../core/services/asset.service';
 import { blenderAssetFixture } from '../../core/services/asset.fixtures';
-import { JobService } from '../../core/services/job.service';
-import { TiledJobService } from '../../core/services/tiled-job.service';
-import { AnimationService } from '../../core/services/animation.service';
-import { AuthService } from '../../core/services/auth.service';
-import { AuthStub } from '../../core/services/auth.fixtures';
+import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
+import { projectRow } from '../../shared/project-card/project-card.fixtures';
+import { refusal } from '../project-page/fake-api.fixtures';
+import { job, picture, piece, render } from '../project-page/project-page.fixtures';
+import { ProjectPage } from './project-detail.harness.spec';
 
-const MOCK_VERSION = {
-  id: 1, major: 4, minor: 2, series: '4.2',
-  resolved_version: '4.2.1', is_default: true,
-  added_at: '2025-01-01T00:00:00Z', last_patch_check: null,
-};
+const SCENE = blenderAssetFixture(projectRow('P'), { scene_status: 'ready', scene_info: s45SceneInfo() });
+const FINAL = render();
+const TEST = render({ kind: 'single', id: '7', name: 'Colour test', state: 'done', unit: 'image', done: 1, total: 1, actions: ['download', 'delete'] });
 
-const MOCK_PROJECT: Project = {
-  id: 'abc-uuid-123', name: 'Detail Project', blender_version: 1,
-  blender_version_details: MOCK_VERSION,
-  renderer: 'BLENDER', engine_build: '',
-  created_at: '2025-06-01T00:00:00Z',
-};
-
-const MOCK_DETAIL: ProjectDetail = { ...MOCK_PROJECT, unreal_measurement: null };
-
-const MOCK_ASSET: Asset = blenderAssetFixture(MOCK_PROJECT);
-
-describe('ProjectDetailComponent', () => {
-  let component: ProjectDetailComponent;
-  let fixture: ComponentFixture<ProjectDetailComponent>;
-  let mockProjectService: jasmine.SpyObj<ProjectService>;
-  let mockAssetService: jasmine.SpyObj<AssetService>;
-  let mockRouter: jasmine.SpyObj<Router>;
-  let snackBar: MatSnackBar;
-  let paramMapSubject: BehaviorSubject<any>;
-
-  beforeEach(async () => {
-    mockProjectService = jasmine.createSpyObj('ProjectService',
-      ['get', 'delete']);
-    mockAssetService = jasmine.createSpyObj('AssetService', ['list']);
-    mockRouter = jasmine.createSpyObj('Router', ['navigate']);
-
-    mockProjectService.get.and.returnValue(of(MOCK_DETAIL));
-    mockAssetService.list.and.returnValue(of([MOCK_ASSET]));
-
-    paramMapSubject = new BehaviorSubject(convertToParamMap({ id: 'abc-uuid-123' }));
-
-    const mockJobService = jasmine.createSpyObj('JobService', ['list']);
-    const mockTiledJobService = jasmine.createSpyObj('TiledJobService', ['list']);
-    const mockAnimationService = jasmine.createSpyObj('AnimationService', ['list']);
-    mockJobService.list.and.returnValue(of([]));
-    mockTiledJobService.list.and.returnValue(of([]));
-    mockAnimationService.list.and.returnValue(of([]));
-
-    await TestBed.configureTestingModule({
-      imports: [ProjectDetailComponent, NoopAnimationsModule],
-      providers: [
-        { provide: AuthService, useValue: new AuthStub() },
-        { provide: ProjectService, useValue: mockProjectService },
-        { provide: AssetService, useValue: mockAssetService },
-        { provide: Router, useValue: mockRouter },
-        { provide: ActivatedRoute, useValue: { paramMap: paramMapSubject } },
-        { provide: JobService, useValue: mockJobService },
-        { provide: TiledJobService, useValue: mockTiledJobService },
-        { provide: AnimationService, useValue: mockAnimationService },
-      ],
-    }).compileComponents();
-
-    fixture = TestBed.createComponent(ProjectDetailComponent);
-    component = fixture.componentInstance;
-    snackBar = fixture.debugElement.injector.get(MatSnackBar);
-    spyOn(snackBar, 'open');
+describe('The project page (#869)', () => {
+  it('shows the project, the render that matters now and the others', () => {
+    const page = new ProjectPage([FINAL, TEST], [SCENE]);
+    expect(page.text('h1')).toBe('Lighthouse');
+    expect(page.text('.subtitle')).toBe('Blender 4.5, scene scene.blend');
+    expect(page.text('app-top-render h2')).toBe('Final');
+    expect(page.text('app-render-row .name')).toBe('Colour test');
+    expect(page.text('.state')).toBe('64% done');
   });
 
-  it('should create', () => {
-    expect(component).toBeTruthy();
+  it('a refresh asks for the project and its renders; the pictures only when more are done', () => {
+    const page = new ProjectPage([FINAL, TEST], [SCENE]);
+    expect(page.api.since().filter(path => path.includes('pictures'))).toEqual(['GET projects/p1/renders/animation/1/pictures/?limit=12']);
+    page.refresh();
+    expect(page.api.since()).toEqual(['GET projects/p1/', 'GET projects/p1/renders/?limit=26']);
+    page.renders([render({ done: 155 }), TEST]);
+    page.refresh();
+    expect(page.api.since().at(-1)).toBe('GET projects/p1/renders/animation/1/pictures/?limit=12');
   });
 
-  it('should start with loading true', () => {
-    expect(component.loading).toBeTrue();
+  it('frames, videos and settings are read only when they are opened', () => {
+    const page = new ProjectPage([FINAL], [SCENE]);
+    page.api.answers['projects/p1/renders/animation/1/pieces/'] = { count: 1, results: [piece(1)] };
+    page.api.answers['animations/1/'] = { ...job({ id: 1 }), frames: [], videos: [], frame_step: 1, tiling_config: 'NONE' };
+    page.api.since();
+    page.click('[data-panel=parts]');
+    expect(page.api.since()).toEqual(['GET projects/p1/renders/animation/1/pieces/?limit=25&offset=0']);
+    page.click('[data-panel=settings]');
+    expect(page.api.since()).toEqual(['GET animations/1/']);
+    page.click('[data-panel=videos]');
+    expect(page.api.since()).toEqual(['GET animation-videos/?animation=1']);
+    expect(page.find('[data-panel=videos]')!.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('should read route param as string (not number)', () => {
-    fixture.detectChanges();
-    expect(mockProjectService.get).toHaveBeenCalledWith('abc-uuid-123');
+  it('an open panel, a chosen picture and the focus stay through a refresh', () => {
+    const page = new ProjectPage([FINAL], [SCENE]);
+    page.api.answers['projects/p1/renders/animation/1/pictures/'] = { total: 240, done: 155, pictures: [picture(1), picture(80), picture(155)] };
+    page.api.answers['projects/p1/renders/'] = { count: 1, results: [render({ done: 155 })] };
+    page.api.answers['projects/p1/renders/animation/1/pieces/'] = { count: 1, results: [piece(1)] };
+    page.refresh();
+    page.click('.thumb');
+    page.click('[data-panel=parts]');
+    page.find('[data-panel=parts]')!.focus();
+    page.api.answers['projects/p1/renders/'] = { count: 1, results: [render({ done: 156 })] };
+    page.refresh();
+    expect(page.text('.label')).toBe('Frame 1');
+    expect(page.find('app-render-parts')).not.toBeNull();
+    expect(document.activeElement).toBe(page.find('[data-panel=parts]'));
   });
 
-  it('should load project and asset on init', () => {
-    fixture.detectChanges();
-    expect(component.project).toEqual(MOCK_DETAIL);
-    expect(component.asset).toEqual(MOCK_ASSET);
-    expect(component.loading).toBeFalse();
+  it('a click on a row brings its render to the top and moves the focus there; Back returns', () => {
+    const page = new ProjectPage([FINAL, TEST], [SCENE]);
+    page.api.answers['jobs/7/'] = job({ id: 7 });
+    const link = page.find<HTMLAnchorElement>('app-render-row a.name')!;
+    expect(link.getAttribute('href')).toContain('render=single-7');
+    link.click();
+    page.query.next({ render: 'single-7' });
+    page.settle();
+    expect(page.text('app-top-render h2')).toBe('Colour test');
+    expect(document.activeElement).toBe(page.find('app-top-render h2'));
+    page.query.next({});
+    page.settle();
+    expect(page.text('app-top-render h2')).toBe('Final');
+    expect(document.activeElement).toBe(page.find('h1'));
   });
 
-  it('should set asset to null when no assets exist', () => {
-    mockAssetService.list.and.returnValue(of([]));
-    fixture.detectChanges();
-    expect(component.asset).toBeNull();
+  it('a render the address names but nobody has is said to be gone', () => {
+    const page = new ProjectPage([FINAL], [SCENE], {}, undefined, { render: 'animation-99' });
+    expect(page.text('.gone')).toContain('no longer exists');
+    expect(page.text('app-top-render h2')).toBe('Final');
   });
 
-  describe('deleteProject', () => {
-    beforeEach(() => fixture.detectChanges());
-
-    it('should navigate to /projects on success', () => {
-      mockProjectService.delete.and.returnValue(of(undefined as any));
-      component.deleteProject();
-      expect(mockRouter.navigate).toHaveBeenCalledWith(['/projects']);
-    });
-
-    it('should show success snackbar', () => {
-      mockProjectService.delete.and.returnValue(of(undefined as any));
-      component.deleteProject();
-      expect(snackBar.open).toHaveBeenCalledWith(
-        'Project deleted', 'Dismiss', { duration: 3000 });
-    });
-
-    it('should show the generic message and reset deleting when the body has no error', () => {
-      mockProjectService.delete.and.returnValue(throwError(() =>
-        new HttpErrorResponse({ status: 404, error: { detail: 'Not found.' } })));
-      component.deleteProject();
-      expect(component.deleting).toBeFalse();
-      expect(snackBar.open).toHaveBeenCalledWith(
-        'Failed to delete project', 'Dismiss', { duration: 5000 });
-    });
-
-    it('should show the server error text on a refused delete (409)', () => {
-      const busy = 'A file of this project is still being built; try again when it is done.';
-      mockProjectService.delete.and.returnValue(throwError(() =>
-        new HttpErrorResponse({ status: 409, error: { error: busy } })));
-      component.deleteProject();
-      expect(component.deleting).toBeFalse();
-      expect(snackBar.open).toHaveBeenCalledWith(busy, 'Dismiss', { duration: 5000 });
-      expect(mockRouter.navigate).not.toHaveBeenCalled();
-    });
+  it('a single image that waits says where it failed before', () => {
+    const page = new ProjectPage([], [SCENE]);
+    page.api.answers['jobs/7/'] = job({ id: 7, status: 'QUEUED', failed_on: ['A'], retry_count: 1 });
+    page.renders([{ ...TEST, state: 'waiting', done: 0 }]);
+    page.refresh();
+    expect(page.text('.hint')).toBe('Failed on A. Retry 1 of 2');
   });
 
-  it('should unsubscribe on destroy', () => {
-    mockAssetService.list.and.returnValue(NEVER);
-    fixture.detectChanges();
-    const subs = component as unknown as { projectSub?: Subscription; assetSub?: Subscription };
-    const project = subs.projectSub!;
-    const asset = subs.assetSub!;
-    expect(project).toBeDefined();
-    expect(project.closed).toBeFalse();
-    expect(asset.closed).toBeFalse();
-    component.ngOnDestroy();
-    expect(project.closed).toBeTrue();
-    expect(asset.closed).toBeTrue();
+  it('a failed render gives its whole reason as text', () => {
+    const reason = '<b>Blender stopped</b>: no camera.';
+    const page = new ProjectPage([render({ state: 'failed', failed: 2, reason })], [SCENE]);
+    expect(page.text('app-render-facts .reason')).toBe(reason);
+    expect(page.find('app-render-facts b')).toBeNull();
+  });
+
+  it('while the project is paused, the render offers to resume the project', () => {
+    const page = new ProjectPage([render({ state: 'paused', actions: ['resume', 'delete'] })], [SCENE], { is_paused: true });
+    expect(page.text('.subtitle')).toContain('paused');
+    page.api.answers['projects/p1/unpause/'] = projectRow('Lighthouse');
+    page.api.since();
+    page.click('.resume-project');
+    expect(page.api.since()).toEqual(['POST projects/p1/unpause/', 'GET projects/p1/', 'GET projects/p1/renders/?limit=26']);
+  });
+
+  it('someone else\'s or a deleted project is not found; a failing server is said and nothing is lost', () => {
+    const page = new ProjectPage([FINAL], [SCENE]);
+    const project = page.api.answers['projects/p1/'];
+    page.api.answers['projects/p1/'] = refusal(503, null);
+    page.refresh();
+    expect(page.text('.problem')).toContain('could not be read');
+    expect(page.text('app-top-render h2')).toBe('Final');
+    page.api.answers['projects/p1/'] = project;
+    page.refresh();
+    expect(page.find('.problem')).toBeNull();
+    delete page.api.answers['projects/p1/'];
+    page.refresh();
+    expect(page.text('h1')).toBe('Project not found');
+    expect(page.find('app-top-render')).toBeNull();
+  });
+
+  it('an admin sees whose project it is', () => {
+    expect(new ProjectPage([], [SCENE], { owner_username: 'ana' }).text('.subtitle')).toContain('by ana');
   });
 });

@@ -22,7 +22,7 @@ describe('SetupAdminSectionComponent', () => {
 
   function render(codes: FieldCodes = {}): string {
     fixture.componentRef.setInput('form', form);
-    fixture.componentRef.setInput('confirm', { admin: '', worker: '' });
+    fixture.componentRef.setInput('confirm', { admin: '', worker: '', same: false });
     fixture.componentRef.setInput('codes', codes);
     fixture.detectChanges();
     return fixture.nativeElement.textContent;

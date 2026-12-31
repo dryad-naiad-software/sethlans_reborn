@@ -5,7 +5,7 @@
 import { TestBed, discardPeriodicTasks, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { SequenceService, VERSIONS_POLL_MS, sequenceErrorText } from './sequence.service';
+import { SequenceService, sequenceErrorText } from './sequence.service';
 import { SequenceSubmission } from './sequence.types';
 import { discovery, version } from '../../features/projects/sequence.fixtures';
 
@@ -89,33 +89,6 @@ describe('SequenceService', () => {
     expect(service.downloadUrl(7, 'video', 3)).toBe(`${BASE}/7/shots/3/download-video/`);
     expect(service.downloadUrl(7, 'frames', 3)).toBe(`${BASE}/7/shots/3/download-frames/`);
   });
-
-  it('polls the versions every 10 s and stops on 403', fakeAsync(() => {
-    let errored = false;
-    const sub = service.pollList('p1').subscribe({ error: () => { errored = true; } });
-    http.expectOne(r => r.url === `${BASE}/`).flush(page([]));
-    tick(VERSIONS_POLL_MS);
-    http.expectOne(r => r.url === `${BASE}/`).flush({ detail: 'no' }, { status: 403, statusText: 'Forbidden' });
-    expect(errored).toBeTrue();
-    tick(VERSIONS_POLL_MS * 2);
-    http.expectNone(r => r.url === `${BASE}/`);
-    sub.unsubscribe();
-    discardPeriodicTasks();
-  }));
-
-  it('polls on after a 500 and stops on 401', fakeAsync(() => {
-    let errored = false;
-    const sub = service.pollList('p1').subscribe({ error: () => { errored = true; } });
-    http.expectOne(r => r.url === `${BASE}/`).flush({}, { status: 500, statusText: 'Server Error' });
-    expect(errored).toBeFalse();
-    tick(VERSIONS_POLL_MS);
-    http.expectOne(r => r.url === `${BASE}/`).flush({}, { status: 401, statusText: 'Unauthorized' });
-    expect(errored).toBeTrue();
-    tick(VERSIONS_POLL_MS);
-    http.expectNone(r => r.url === `${BASE}/`);
-    sub.unsubscribe();
-    discardPeriodicTasks();
-  }));
 });
 
 describe('sequenceErrorText', () => {

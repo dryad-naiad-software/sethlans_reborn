@@ -13,10 +13,11 @@ from rest_framework.parsers import FileUploadParser, MultiPartParser
 
 from ..client_token_scope import ClientTokenScopeMixin
 from ..constants import AssetSourceType
-from ..models import Asset, Job
+from ..models import Asset, Job, RecordResult
 from ..renderers import UnsupportedRendererError, strategy_for_source_type
 from ..services import media_remove
 from ..services.delete_locks import lock_for_delete
+from ..services.render_records import lock_and_record_deleted, record_exits
 from ..permissions import IsAdmin, IsPersonOrWorkerReadOnly
 from ..serializers import AssetSerializer
 from ..unreal_gate import require_unreal
@@ -80,7 +81,8 @@ class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsM
         its records, discoveries and submissions, each by pk
         (``delete_locks.lock_for_delete``), before Django's delete collector
         runs.  An asset whose project was deleted meanwhile deletes nothing.
-        Assets without measurements keep the plain delete.
+        Assets without measurements lock only their Job rows.  A job that renders
+        gets its line in the render history first (#885).
 
         A scene file (up to 10 GiB) is removed once the delete commits, not
         only by the next start sweep (review D-M5); a failure, such as a file
@@ -92,11 +94,14 @@ class AssetViewSet(ClientTokenScopeMixin, OwnedQuerysetMixin, AssetSceneActionsM
             strategy = None
         scene_name = instance.blend_file.name if instance.blend_file else ''
         with transaction.atomic():
+            jobs = Job.objects.filter(asset=instance)
             if strategy is None or not strategy.supports('pilot_measurement'):
+                lock_and_record_deleted(jobs)
                 instance.delete()
             # ``project_id``, never the lazy ``instance.project``: a project
             # deleted meanwhile is found under the lock (``lock_for_delete``).
-            elif lock_for_delete(strategy, instance.project_id, Job.objects.filter(asset=instance), asset=instance):
+            elif lock_for_delete(strategy, instance.project_id, jobs, asset=instance):
+                record_exits(jobs, RecordResult.CANCELED)
                 instance.delete()
             else:
                 return None

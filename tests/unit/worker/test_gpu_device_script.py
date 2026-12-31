@@ -204,4 +204,4 @@ class TestGpuCheckFailureMessage:
     def test_long_generic_stderr_is_truncated(self):
         message = describe_blender_failure(1, 'e' * 5000)
 
-        assert message == 'Blender exited with code 1. Details: ' + 'e' * 500
+        assert message == 'Blender exited with code 1. Details: ...' + 'e' * 297

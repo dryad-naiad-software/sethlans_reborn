@@ -5,6 +5,7 @@
 import { Routes } from '@angular/router';
 import { adminGuard } from './core/guards/admin.guard';
 import { authChildGuard, authGuard } from './core/guards/auth.guard';
+import { leaveUploadGuard } from './features/new-render/leave-upload.guard';
 
 export const routes: Routes = [
   {
@@ -32,6 +33,21 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/projects/project-list.component')
             .then(m => m.ProjectListComponent),
+      },
+      {
+        // A new project: the scene first, then its first render.
+        path: 'projects/new',
+        canDeactivate: [leaveUploadGuard],
+        loadComponent: () =>
+          import('./features/new-render/new-render-page.component')
+            .then(m => m.NewRenderPageComponent),
+      },
+      {
+        path: 'projects/:id/new-render',
+        canDeactivate: [leaveUploadGuard],
+        loadComponent: () =>
+          import('./features/new-render/new-render-page.component')
+            .then(m => m.NewRenderPageComponent),
       },
       {
         path: 'projects/:id',
@@ -84,7 +100,7 @@ export const routes: Routes = [
             .then(m => m.ConnectPageComponent),
       },
       {
-        // Accounts and sign-up settings (UR-WEB-5).
+        // Accounts (UR-WEB-5).
         path: 'users',
         canActivate: [adminGuard],
         loadComponent: () =>
@@ -92,11 +108,25 @@ export const routes: Routes = [
             .then(m => m.UsersPageComponent),
       },
       {
+        path: 'history',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/history/history-page.component')
+            .then(m => m.HistoryPageComponent),
+      },
+      {
         path: 'settings',
         canActivate: [adminGuard],
         loadComponent: () =>
           import('./features/settings/settings.component')
             .then(m => m.SettingsComponent),
+      },
+      {
+        path: 'settings/blender',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/settings/blender-versions.component')
+            .then(m => m.BlenderVersionsComponent),
       },
       {
         path: 'admin/system-status',

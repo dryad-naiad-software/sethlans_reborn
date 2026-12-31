@@ -15,6 +15,7 @@ const MOCK_JOB: Job = {
   start_frame: 1, end_frame: 1,
   status: 'QUEUED', priority: 1, is_paused: false, status_display: 'Queued',
   assigned_worker: null, assigned_worker_hostname: null, assigned_worker_name: null,
+  rendered_on: null, rendered_on_unknown: null,
   animation: null, tiled_job: null, animation_frame: null,
   submitted_at: '2025-06-01T00:00:00Z',
   started_at: null, completed_at: null,
@@ -44,33 +45,6 @@ describe('JobService', () => {
 
   it('should be created', () => {
     expect(service).toBeTruthy();
-  });
-
-  it('should GET /api/jobs/ on list() without filters', () => {
-    service.list().subscribe(jobs => {
-      expect(jobs.length).toBe(1);
-    });
-    const req = httpMock.expectOne('/api/jobs/');
-    expect(req.request.method).toBe('GET');
-    req.flush([MOCK_JOB]);
-  });
-
-  it('should apply asset__project filter on list()', () => {
-    service.list({ asset__project: 'proj-uuid' }).subscribe();
-    const req = httpMock.expectOne(r =>
-      r.url === '/api/jobs/' && r.params.get('asset__project') === 'proj-uuid'
-    );
-    expect(req.request.method).toBe('GET');
-    req.flush([]);
-  });
-
-  it('should apply status filter on list()', () => {
-    service.list({ status: 'DONE' }).subscribe();
-    const req = httpMock.expectOne(r =>
-      r.url === '/api/jobs/' && r.params.get('status') === 'DONE'
-    );
-    expect(req.request.method).toBe('GET');
-    req.flush([]);
   });
 
   it('should GET /api/jobs/{id}/ on get()', () => {

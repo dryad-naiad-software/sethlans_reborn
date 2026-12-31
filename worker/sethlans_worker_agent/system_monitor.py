@@ -52,7 +52,7 @@ _versions_ready = False
 # #400, main loop thread only: the Blender versions in the last heartbeat the manager answered (what
 # its claim check accepts; kept when a later heartbeat goes unanswered), and whether the last one was.
 _answered_blenders = frozenset()
-_last_heartbeat_answered = False
+_last_heartbeat_answered = None  # None: no heartbeat tried yet
 
 
 def _get_ui_cert_fingerprint():
@@ -118,6 +118,11 @@ def _note_reported(payload, answered):
     blenders = (payload.get('available_tools') or {}).get('blender')
     if answered and blenders is not None:
         _answered_blenders = frozenset(blenders)
+
+
+def heartbeat_answered():
+    """Whether the manager answered the last heartbeat; ``None`` before the first one."""
+    return _last_heartbeat_answered
 
 
 def reported_blender_versions():
@@ -216,6 +221,7 @@ def register_with_manager(hold=None):
     response_data = api_handler.send_authenticated_heartbeat(payload)
     if not response_data:
         logger.error("Registration heartbeat failed.")
+        _note_reported(payload, answered=False)
         return None
 
     WORKER_ID = response_data.get('id')

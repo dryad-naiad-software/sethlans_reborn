@@ -16,26 +16,19 @@ import { ProjectActionsService } from './project-actions.service';
   imports: [MatIconModule, MatMenuModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <button type="button" class="more" [matMenuTriggerFor]="menu" [attr.aria-label]="'More for ' + project().name">
+    <button type="button" class="more-button" [matMenuTriggerFor]="menu" (menuClosed)="closed()"
+            [attr.aria-label]="'More for ' + project().name">
       <mat-icon aria-hidden="true">more_horiz</mat-icon>
     </button>
     <mat-menu #menu="matMenu" xPosition="before">
       @if (!project().is_paused || resumable()) {
-        <button mat-menu-item type="button" class="pause-toggle" [disabled]="busy()" (click)="togglePause()">
+        <button mat-menu-item type="button" class="pause-toggle" [disabled]="busy()" (click)="picked = 'pause'">
           {{ project().is_paused ? 'Resume' : 'Pause' }}
         </button>
       }
-      <button mat-menu-item type="button" class="delete" (click)="delete()">Delete</button>
+      <button mat-menu-item type="button" class="delete" (click)="picked = 'delete'">Delete</button>
     </mat-menu>
   `,
-  styles: [`
-    .more {
-      display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0;
-      border: 0; border-radius: 6px; background: none; color: var(--dim); cursor: pointer;
-    }
-    .more:hover { background: var(--track); color: var(--ink); }
-    @media (pointer: coarse) { .more { width: 44px; height: 44px; } }
-  `],
 })
 export class ProjectCardMenuComponent {
   private readonly actions = inject(ProjectActionsService);
@@ -48,14 +41,24 @@ export class ProjectCardMenuComponent {
   protected readonly busy = signal(false);
   protected readonly resumable = computed(() => this.actions.mayResume(this.project()));
 
-  protected togglePause(): void {
+  /** Done once the menu has closed and given the focus back, so that the dialog can return it to the button. */
+  protected picked: 'pause' | 'delete' | null = null;
+
+  protected closed(): void {
+    const picked = this.picked;
+    this.picked = null;
+    if (picked === 'pause') this.togglePause();
+    else if (picked === 'delete') this.delete();
+  }
+
+  private togglePause(): void {
     this.busy.set(true);
     this.actions.togglePause(this.project().id, this.project().is_paused === true)
       .pipe(finalize(() => this.busy.set(false)))
       .subscribe(() => this.changed.emit());
   }
 
-  protected delete(): void {
+  private delete(): void {
     this.actions.delete(this.project()).subscribe(() => this.deleted.emit());
   }
 }

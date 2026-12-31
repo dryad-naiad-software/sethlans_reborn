@@ -18,7 +18,7 @@ import { PollErrorHandler, poll } from '../../core/services/polling.util';
 import { ProjectDetail, ProjectQuery, ProjectService } from '../../core/services/project.service';
 import { ViewportService } from '../../core/services/viewport.service';
 import { projectRow } from '../../shared/project-card/project-card.fixtures';
-import { TYPING_MS } from './project-filter.component';
+import { TYPING_MS } from '../../shared/search-field.component';
 import { ProjectListComponent } from './project-list.component';
 
 const PLAIN: ProjectQuery = { states: [], search: '', ordering: '-last_activity', limit: 25 };
@@ -148,9 +148,9 @@ describe('ProjectListComponent (#863)', () => {
       pollList.and.returnValue(of([]));
       const page = await open();
       expect(page.querySelector('.empty-state p')!.textContent).toContain('No projects yet.');
-      expect(page.querySelectorAll('button').length).toBe(1);
-      button(page, 'New project')!.click();
-      expect(dialog).toHaveBeenCalledTimes(1);
+      // #871: the button is a link to the page; a phone has none, its menu has the entry.
+      expect(page.querySelectorAll('button').length).toBe(0);
+      expect(page.querySelector('a.first-project')?.getAttribute('href') ?? null).toBe(onPhone ? null : '/projects/new');
     });
   }
 

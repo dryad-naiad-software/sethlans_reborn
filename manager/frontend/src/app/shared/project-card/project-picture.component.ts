@@ -4,9 +4,9 @@
 
 import { ChangeDetectionStrategy, Component, computed, input, signal } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
-import { ProjectDetail } from '../../core/services/project.service';
+import { CurrentRender } from '../../core/services/project.service';
 
-/** The newest picture of a project, cut to fill 16:9, or a quiet stand-in when it has none. */
+/** The newest picture of a render, cut to fill 16:9, or a quiet stand-in when it has none. */
 @Component({
   selector: 'app-project-picture',
   standalone: true,
@@ -14,7 +14,7 @@ import { ProjectDetail } from '../../core/services/project.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (address(); as src) {
-      <img [src]="src" [alt]="'Newest picture of ' + project().name" loading="lazy" decoding="async"
+      <img [src]="src" [alt]="alt() ?? 'Newest picture of ' + name()" loading="lazy" decoding="async"
            (error)="broken.set(src)">
     } @else {
       <mat-icon aria-hidden="true">{{ icon() }}</mat-icon>
@@ -30,16 +30,20 @@ import { ProjectDetail } from '../../core/services/project.service';
   `],
 })
 export class ProjectPictureComponent {
-  readonly project = input.required<ProjectDetail>();
+  readonly render = input.required<Pick<CurrentRender, 'kind' | 'thumbnail'> | null | undefined>();
+  /** Whose picture it is, for people who cannot see it. */
+  readonly name = input.required<string>();
+  /** Instead of "Newest picture of" its name, where it is another one. */
+  readonly alt = input<string>();
   /** The address that could not be loaded; a newer picture has another one. */
   protected readonly broken = signal<string | null>(null);
 
   protected readonly address = computed(() => {
-    const src = this.project().current_render?.thumbnail ?? null;
+    const src = this.render()?.thumbnail ?? null;
     return src === this.broken() ? null : src;
   });
   protected readonly icon = computed(() => {
-    const kind = this.project().current_render?.kind;
+    const kind = this.render()?.kind;
     return kind === 'animation' || kind === 'sequence' ? 'movie' : 'image';
   });
 }

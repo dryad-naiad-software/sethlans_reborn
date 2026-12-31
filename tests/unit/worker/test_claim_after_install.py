@@ -59,7 +59,7 @@ def test_a_refused_claim_logs_the_managers_reason(mocker, caplog, body, reason):
     mocker.patch.object(api_handler, 'handle_auth_response', return_value=False)
 
     with caplog.at_level(logging.WARNING, logger=api_handler.__name__):
-        assert api_handler.claim_job(7, 11) is False
+        assert api_handler.claim_job(7, 11, {'kind': 'cpu', 'card_keys': []}) is False
 
     messages = [r.getMessage() for r in caplog.records if r.name == api_handler.__name__]
     assert messages == [f"Manager refused the claim of job 7: {reason}"]

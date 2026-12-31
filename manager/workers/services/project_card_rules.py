@@ -32,6 +32,10 @@ class Pieces:
     sound_runs: int = 0
     sound_waits: int = 0
 
+    @property
+    def total(self):
+        return self.running + self.ready + self.held + self.done + self.failed + self.canceled
+
 
 def _open_state(status, pieces, held_back):
     if pieces.running:
@@ -54,10 +58,10 @@ def render_state(status, pieces, held_back=False, video_open=False):
     """
     if status in _OPEN:
         return _open_state(status, pieces, held_back)
-    if status == 'ASSEMBLING' or video_open:
+    if status == 'ASSEMBLING' or (video_open and status == 'DONE'):
         return RenderState.ASSEMBLING
     if status == 'DONE':
         return RenderState.DONE
     if status == 'CANCELED' or (pieces.canceled and not pieces.failed):
-        return RenderState.CANCELED  # an animation or tiled job has no canceled state of its own
+        return RenderState.CANCELED  # also one whose pieces were canceled one by one
     return RenderState.FAILED

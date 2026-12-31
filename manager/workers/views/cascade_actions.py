@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: GPL-2.0-or-later
 """
-Cascade pause / unpause / requeue / retry-assembly actions for parent viewsets.
+Cascade pause / unpause / cancel / requeue / retry-assembly actions for parent viewsets.
 
 Shared by ``TiledJobViewSet`` and ``AnimationViewSet``: each action
 applies to every child ``Job`` of the parent.  The viewset names the
@@ -14,18 +14,22 @@ bypasses ``post_save``, so the parent must be refreshed explicitly).
 import logging
 
 from django.db import transaction
-from drf_spectacular.utils import extend_schema, inline_serializer
+from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import serializers, status
 from rest_framework.decorators import action
+from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from ..constants import TilingConfiguration
 from ..models import Job, JobStatus
+from ..ownership import still_visible
 from ..permissions import IsAdmin
 from ..services.assembly_recovery import RetryRefused
+from ..services.cancel_render import CancelRefused, cancel_render
 from ..services.cascade_requeue import RequeueRefused, lock_jobs_to_requeue
 from ..services.job_retry import clear_failures
 from ..services.id_slices import id_slices
+from ..services.render_action_rules import PAUSABLE, RESUMABLE
 from ..services.requeue_files import clear_files_of
 from ..services.row_locks import lock_own_rows
 from ..services.tile_check import StorageAway, find_unusable_tiles
@@ -34,7 +38,7 @@ logger = logging.getLogger(__name__)
 
 
 class CascadeChildActionsMixin:
-    """Mixin adding cascade pause/unpause/requeue actions."""
+    """Mixin adding cascade pause/unpause/cancel/requeue actions."""
 
     #: Name of the ``Job`` FK pointing at this viewset's model.
     cascade_child_field = None
@@ -99,7 +103,7 @@ class CascadeChildActionsMixin:
         """Cascade pause: pause all QUEUED child jobs."""
         parent = self.get_object()
         with transaction.atomic():
-            ids = self._lock_ids(self._children(parent).filter(status=JobStatus.QUEUED, is_paused=False))
+            ids = self._lock_ids(self._children(parent).filter(PAUSABLE))
             count = sum(Job.objects.filter(pk__in=chunk).update(is_paused=True) for chunk in id_slices(ids))
         self._log_cascade('paused', count, parent)
         return Response({"paused": count})
@@ -109,10 +113,41 @@ class CascadeChildActionsMixin:
         """Cascade unpause: unpause all paused QUEUED child jobs."""
         parent = self.get_object()
         with transaction.atomic():
-            ids = self._lock_ids(self._children(parent).filter(status=JobStatus.QUEUED, is_paused=True))
+            ids = self._lock_ids(self._children(parent).filter(RESUMABLE))
             count = sum(Job.objects.filter(pk__in=chunk).update(is_paused=False) for chunk in id_slices(ids))
         self._log_cascade('unpaused', count, parent)
         return Response({"unpaused": count})
+
+    @extend_schema(
+        tags=['Management UI'], request=None,
+        responses={200: inline_serializer('CascadeCancelResponse', {
+                       'canceled': serializers.IntegerField(help_text="How many waiting and running pieces were canceled.")}),
+                   404: OpenApiResponse(description='No such render.'),
+                   409: inline_serializer('CascadeCancelRefused', {
+                       'error': serializers.CharField(help_text="Why, as a plain sentence.")})},
+    )
+    @action(detail=True, methods=['post'])
+    def cancel(self, request, pk=None):
+        """Cancel the render: its waiting, paused and running pieces end, the finished ones stay.
+
+        The render becomes CANCELED with an end time and no video is made. The finished frames of an
+        animation can still be downloaded; frames whose tiles are being joined are joined to the end.
+        requeue/ takes the render up again and renders only what was canceled or had failed.
+
+        Returns:
+            200 ``{"canceled": n}``; 409 when it is already finished or canceled, or when only the
+            joining of its pictures is left.
+        """
+        parent = self.get_object()
+        try:
+            count = cancel_render(parent, self.cascade_child_field,
+                                  lambda: still_visible(type(parent), parent.pk, request))
+        except type(parent).DoesNotExist:
+            raise NotFound() from None
+        except CancelRefused as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_409_CONFLICT)
+        self._log_cascade('canceled', count, parent)
+        return Response({"canceled": count})
 
     @extend_schema(
         request=None,

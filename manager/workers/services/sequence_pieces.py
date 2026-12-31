@@ -22,8 +22,9 @@ from django.utils import timezone
 
 from shared.unreal.shots_result import clean_text
 
-from ..models import Job, JobStatus, SequenceFrame, SequenceShot
+from ..models import Job, JobStatus, RecordResult, SequenceFrame, SequenceShot
 from .memory_report_effects import note_streaming, note_two_systems
+from .render_records import record_exits
 from .row_locks import lock_own_rows
 from .sequence_frames import FrameRefused, owned_piece, piece_shots
 from .sequence_previews import request_preview
@@ -95,6 +96,7 @@ def record_piece_result(job_pk, worker, body):
         if missing is not None:
             return 409, {'error': f"Frame {missing} of this piece was not uploaded."}
         now = timezone.now()
+        record_exits(job.pk, RecordResult.DONE, seconds=round(body['render_s']), ended_at=now)
         Job.objects.filter(pk=job.pk).update(
             status=JobStatus.DONE, completed_at=now, render_time_seconds=round(body['render_s']),
             last_output=_last_output(body),

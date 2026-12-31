@@ -6,8 +6,10 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, output } f
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { ProjectDetail } from '../../core/services/project.service';
+import { otherOwner } from '../owner-text.util';
+import { ProgressBarComponent } from '../progress-bar.component';
 import { ProjectCardMenuComponent } from './project-card-menu.component';
-import { cardText } from './project-card.util';
+import { cardText, spokenText } from './project-card.util';
 import { ProjectPictureComponent } from './project-picture.component';
 
 /**
@@ -17,10 +19,10 @@ import { ProjectPictureComponent } from './project-picture.component';
 @Component({
   selector: 'app-project-card',
   standalone: true,
-  imports: [RouterLink, ProjectPictureComponent, ProjectCardMenuComponent],
+  imports: [RouterLink, ProgressBarComponent, ProjectPictureComponent, ProjectCardMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <app-project-picture [project]="project()" />
+    <app-project-picture [render]="project().current_render" [name]="project().name" />
     <div class="body">
       <div class="top">
         <a class="name" [routerLink]="['/projects', project().id]">{{ project().name }}</a>
@@ -32,12 +34,9 @@ import { ProjectPictureComponent } from './project-picture.component';
         <span class="note">{{ text().note }}</span>
       </div>
       @if (text().percent !== null) {
-        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" [attr.aria-valuenow]="text().percent"
-             [attr.aria-label]="'Progress of ' + project().name" [attr.aria-valuetext]="spoken()">
-          <div class="fill" [style.width.%]="text().percent" [style.background]="'var(--' + text().tone + ')'"></div>
-        </div>
+        <app-progress-bar class="bar" [percent]="text().percent!" [tone]="text().tone" [name]="project().name" [spoken]="spoken()" />
       } @else {
-        <div class="bar empty"></div>
+        <div class="empty"></div>
       }
     </div>
   `,
@@ -64,10 +63,7 @@ import { ProjectPictureComponent } from './project-picture.component';
     }
     .state { font-weight: 600; }
     .note { color: var(--dim); font-size: 13px; }
-    .bar { height: 7px; border-radius: 4px; background: var(--track); overflow: hidden; }
-    .bar.empty { visibility: hidden; }
-    .fill { height: 100%; border-radius: 4px; }
-    @media (forced-colors: active) { .bar { border: 1px solid; } .fill { forced-color-adjust: none; } }
+    .empty { height: 7px; }
   `],
 })
 export class ProjectCardComponent {
@@ -81,10 +77,7 @@ export class ProjectCardComponent {
 
   protected readonly text = computed(() => cardText(this.project()));
   /** Admins see whose project it is, unless it is their own. */
-  protected readonly owner = computed(() => {
-    const owner = this.project().owner_username;
-    return this.auth.isAdmin && owner && owner !== this.auth.user?.username ? owner : null;
-  });
+  protected readonly owner = computed(() => otherOwner(this.project(), this.auth));
   protected readonly state = computed(() => {
     const render = this.project().current_render;
     return this.showPercent() && render?.state === 'rendering' && render.total > 1
@@ -92,6 +85,6 @@ export class ProjectCardComponent {
   });
   protected readonly spoken = computed(() => {
     const { state, progress, note } = this.text();
-    return [state, progress, note].filter((part, index, all) => part && all.indexOf(part) === index).join(', ');
+    return spokenText(state, progress, note);
   });
 }

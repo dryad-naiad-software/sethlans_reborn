@@ -103,7 +103,7 @@ class TestClaim:
     def test_the_claim_holds_the_reservations_card(self, monkeypatch):
         from sethlans_worker_agent import api_handler
         cap = install_capacity(gpu_slot_count=2, cpu_slot_count=1)
-        monkeypatch.setattr(api_handler, 'claim_job', lambda job_id, worker_id: True)
+        monkeypatch.setattr(api_handler, 'claim_job', lambda job_id, worker_id, device: True)
         reservation = RendererReservation()
         reservation.card_key = key(1)
         job = job_claim.claim_selected(Selection(unreal_job(201), reservation, 'unreal_card'), cap, 1)

@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from sethlans_worker_agent import config_store, hardware_detection, manager_state
+from sethlans_worker_agent import config_store, hardware_detection, manager_state, system_monitor
 from sethlans_worker_agent.identity import heartbeat as identity_heartbeat
 from sethlans_worker_agent.identity import verify_code
 from sethlans_worker_agent.web_ui import status, worker_view
@@ -93,6 +93,16 @@ def test_status_says_whether_the_gpus_are_known(monkeypatch, mocker, cached, kno
     assert (hardware['gpus'], hardware['gpus_known']) == ([], known)
 
 
+def test_status_masks_the_last_output_line(monkeypatch, mocker):
+    """#889: the status page of the worker needs no password, so a line of Blender names no account there."""
+    monkeypatch.setattr(hardware_detection, '_gpu_details_cache', [])
+    mocker.patch.object(hardware_detection.tool_manager_instance, 'usable_blenders', return_value=[])
+    mocker.patch.object(status.job_processor, 'get_active_jobs_snapshot', return_value={1: {'job_id': 1}, 2: {'job_id': 2}})
+    mocker.patch.object(status.blender_executor, 'get_last_output_line', side_effect=['Saved: /home/ann/a.png', None])
+    lines = [job['last_output_line'] for job in status.get_status_snapshot()['active_jobs']]
+    assert lines == ['Saved: /home/[redacted]/a.png', None]
+
+
 def test_status_carries_the_setting_that_keeps_unreal_off(monkeypatch, mocker):
     """#754 (UL-CARD-6): the page names it; a failing note is an empty one."""
     monkeypatch.setattr(hardware_detection, '_gpu_details_cache', [])
@@ -121,3 +131,13 @@ def test_status_carries_what_else_the_page_says_about_unreal(monkeypatch, mocker
     notes = [{'level': 'warn', 'text': 'Unreal is off.'}]
     mocker.patch('sethlans_worker_agent.unreal_executor.page_notes.notes', return_value=notes)
     assert status.get_status_snapshot()['unreal_notes'] == notes
+
+
+@pytest.mark.parametrize('answered', [None, False])
+def test_status_says_whether_the_manager_answers(mocker, answered):
+    """#884: the page says when the manager cannot be reached; before the first heartbeat it is not known."""
+    mocker.patch.object(system_monitor, '_last_heartbeat_answered', answered)
+    mocker.patch.object(hardware_detection.tool_manager_instance, 'usable_blenders', return_value=[])
+    mocker.patch.object(hardware_detection, '_gpu_details_cache', [])
+
+    assert status.get_status_snapshot()['worker']['manager_answers'] is answered

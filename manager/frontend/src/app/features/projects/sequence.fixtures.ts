@@ -16,7 +16,7 @@ export function shot(overrides: Partial<SequenceShot> = {}): SequenceShot {
   return {
     index: 1, name: 'sh010', start_frame: 0, end_frame: 48, status: 'DONE', error_message: '',
     video_status: 'DONE', video_error: '', sound_status: null, sound_error: '',
-    sound_video_status: null, sound_video_error: '', downloads: { ...NO_DOWNLOADS, video: true, frames: true },
+    sound_video_status: null, sound_video_error: '', downloads: { ...NO_DOWNLOADS, video: true, frames: true }, failed_piece: null,
     ...overrides,
   };
 }

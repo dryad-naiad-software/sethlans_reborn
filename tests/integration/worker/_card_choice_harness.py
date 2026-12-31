@@ -32,6 +32,7 @@ from sethlans_worker_agent import api_handler, blender_process, config
 from sethlans_worker_agent import config_compute, job_processor
 from sethlans_worker_agent.cards import inventory, os_probe, startup_log
 from sethlans_worker_agent.cards.os_probe import OsCard
+from sethlans_worker_agent.render_rules import RenderRules
 from sethlans_worker_agent.tool_manager import tool_manager_instance
 
 from tests.unit.worker._fake_bpy import FakePrefs, make_scene
@@ -169,7 +170,7 @@ def install_render_path(mocker, monkeypatch, tmp_path, overlap=0):
     blend.write_bytes(b'BLENDER')
     mocker.patch.object(config, 'WORKER_TEMP_DIR', str(tmp_path / 'temp'))
     mocker.patch.object(config, 'WORKER_OUTPUT_DIR', str(tmp_path / 'output'))
-    mocker.patch.object(config, 'IDLE_DETECTION_ENABLED', False)
+    mocker.patch('sethlans_worker_agent.render_rules.current', return_value=RenderRules(idle_enabled=False))
     fake_scene(mocker, blend)  # the job's scene scope (Blender scenes SC-WK-3)
     # The job path only looks up installed versions (BS-WK-11): report the job's version as installed.
     mocker.patch.object(tool_manager_instance, 'get_blender_executable_path', return_value='fake-blender')

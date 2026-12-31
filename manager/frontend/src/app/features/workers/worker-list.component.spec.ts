@@ -2,244 +2,163 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { NEVER, Subject, of } from 'rxjs';
-import { ManagerSummaryService } from '../../core/services/manager-summary.service';
-import { WorkerListComponent } from './worker-list.component';
-import { AuthService } from '../../core/services/auth.service';
-import { ManagerVersionService } from '../../core/services/manager-version.service';
-import { WorkerService, Worker } from '../../core/services/worker.service';
+import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
-import {
-  HOSTILE_URL, makeAlert, makeCard, makeRequest, makeStatus, makeWorker,
-} from './worker-cards.fixtures';
+import { of } from 'rxjs';
+import { Worker } from '../../core/services/worker.service';
+import { HOSTILE_URL, WORKER_UUID, makeAlert, makeRequest, makeStatus, makeWorker } from './worker-cards.fixtures';
+import { MachinesPage } from './worker-list.harness.spec';
 
-describe('WorkerListComponent', () => {
-  let fixture: ComponentFixture<WorkerListComponent>;
-  let list$: Subject<Worker[]>;
-  let service: jasmine.SpyObj<WorkerService>;
+const named = (name: string, patch: Partial<Worker> = {}): Worker => makeWorker({ uuid: name, name, ...patch });
+const benchmark = { device_key: 'cpu', device_name: 'CPU', settings_reported: true, status: null, seconds: null,
+  relative: null, backend: null, threads: null, blender_version: null, measured_at: null, error: null };
 
-  beforeEach(async () => {
-    list$ = new Subject<Worker[]>();
-    service = jasmine.createSpyObj('WorkerService', [
-      'pollList', 'list', 'dismissCardAlert', 'accept', 'disable', 'enable', 'remove',
-    ]);
-    service.pollList.and.returnValue(list$.asObservable());
-    await TestBed.configureTestingModule({
-      imports: [WorkerListComponent, NoopAnimationsModule],
-      providers: [
-        { provide: WorkerService, useValue: service },
-        { provide: ManagerVersionService, useValue: { version: () => of('0.2.0') } },
-        { provide: ManagerSummaryService, useValue: { get: () => NEVER } },
-        { provide: AuthService, useValue: { user: { username: 'admin', is_admin: true } } },
-      ],
-    }).compileComponents();
-    fixture = TestBed.createComponent(WorkerListComponent);
-    fixture.detectChanges();
-  });
-
-  function emit(workers: Worker[]): HTMLElement {
-    list$.next(workers);
-    fixture.detectChanges();
-    return fixture.nativeElement as HTMLElement;
+describe('The Machines page (#878)', () => {
+  function confirm(answer: boolean): void {
+    spyOn(TestBed.inject(MatDialog), 'open').and.returnValue({ afterClosed: () => of(answer) } as never);
   }
 
-  function workerRows(el: HTMLElement): HTMLElement[] {
-    return Array.from(el.querySelectorAll<HTMLElement>('tr.worker-row'));
-  }
+  it('#878: waiting machines on top, then those with an alert, then the server\'s order', () => {
+    const page = new MachinesPage();
+    page.poll(named('a'), named('b', { card_status: makeStatus({ alerts: [makeAlert()] }) }), named('c', { approval: 'pending' }));
+    expect(page.texts('h2')).toEqual(['New machine wants to join: c', 'b', 'a']);
+  });
 
-  it('marks a worker with an alert and not one without (AC-18)', () => {
-    const el = emit([
-      makeWorker({ id: 1, card_status: makeStatus({ alerts: [makeAlert(), makeAlert({ id: 'c'.repeat(32) })] }) }),
-      makeWorker({ id: 2, hostname: 'render-02' }),
+  it('#878: the closed card opens the details from a line that needs a look', () => {
+    const page = new MachinesPage();
+    page.poll(named('a', { card_choice_request: makeRequest() }));
+    expect(page.texts('.note.choice span')).toEqual(['A change of its graphics cards is waiting for the machine']);
+    page.click('.note.choice');
+    expect(page.find('app-machine-details .pending')).not.toBeNull();
+    expect(page.find('.note')).toBeNull();
+    page.click('.details-button');
+    expect(page.find('app-machine-details')).toBeNull();
+    expect(page.find('.note.choice')).not.toBeNull();
+  });
+
+  it('#878: the details show what the card does not', () => {
+    const page = new MachinesPage();
+    page.poll(named('studio', {
+      hostname: 'render-01', os: 'Linux 6.8.0', set_up_with_manager: true, benchmark_display: [benchmark],
+      unreal_capabilities: { enabled: true, system: 'linux' },
+    }));
+    expect(page.texts('.facts')).toEqual(['Linux']);
+    page.click('.details-button');
+    const facts = ['hostname', 'address', 'system', 'processor', 'unreal-system', 'set-up-note', 'own-page', 'version-text'];
+    expect(facts.map(name => page.texts(`.${name}`)[0])).toEqual([
+      'render-01', '10.0.0.5', 'Linux 6.8.0', 'AMD Ryzen 9', 'renders on Linux', 'with the manager', 'https://10.0.0.5:7443/',
+      'Version 0.2.0',
     ]);
-    const [alerted, clean] = workerRows(el);
-    expect(alerted.classList).toContain('card-alert-row');
-    expect(alerted.querySelector('.card-alert-chip')!.textContent).toContain('Card alert (2)');
-    expect(clean.classList).not.toContain('card-alert-row');
-    expect(clean.querySelector('.card-alert-chip')).toBeNull();
-    expect(alerted.querySelector('mat-chip-set')!.hasAttribute('aria-label')).toBeFalse();
+    expect(page.texts('.last-seen')[0]).toContain('Nov 19, 2026');
+    expect(page.texts('.benchmark-lines li')).toEqual(['CPU: not run yet; takes no Blender renders']);
+    expect(page.find('table.cards')).not.toBeNull();
   });
 
-  it('shows "Change pending" only for a worker with a pending request (FR-CF-2)', () => {
-    const el = emit([
-      makeWorker({ id: 1, card_choice_request: makeRequest() }),
-      makeWorker({ id: 2, card_choice_request: null }),
-      makeWorker({ id: 3, card_choice_request: {} as Worker['card_choice_request'] }),
-      makeWorker({ id: 4, card_choice_request: makeRequest(), card_status: makeStatus({ alerts: [makeAlert()] }) }),
-    ]);
-    const chips = workerRows(el).map(r =>
-      Array.from(r.querySelectorAll('.card-chips mat-chip')).map(c => c.textContent!.trim()));
-    expect(chips).toEqual([['Change pending'], [], [], ['Card alert (1)', 'Change pending']]);
+  it('#878: the menu has the actions a machine can take', () => {
+    const page = new MachinesPage();
+    page.poll(named('a', { benchmark_display: [benchmark] }));
+    const menu = page.openMenu();
+    expect([...menu.keys()]).toEqual(
+      ['Open its page', 'Rename', 'Turn off for Sethlans', 'Speed test', 'Revoke its key', 'Make it join again', 'Remove']);
+    expect(menu.get('Open its page')!.getAttribute('href')).toBe('https://10.0.0.5:7443/');
+    expect(menu.get('Open its page')!.getAttribute('rel')).toBe('noopener noreferrer');
   });
 
-  it('shows the ticked card names, else gpu_name', () => {
-    const el = emit([
-      makeWorker({ id: 1, card_status: makeStatus({ cards: [makeCard({ name: 'RTX 5090' })] }) }),
-      makeWorker({ id: 2, card_status: null, gpu_name: 'GTX 1080' }),
-    ]);
-    const texts = workerRows(el).map(r => r.querySelector('.gpu-text')!.textContent!.trim());
-    expect(texts).toEqual(['RTX 5090', 'GTX 1080']);
+  it('#878: and leaves out the ones it cannot; an address that is no web address is no link', () => {
+    const page = new MachinesPage();
+    page.poll(named('a', { disabled: true, has_token: false, ui_url: HOSTILE_URL }));
+    page.click('.details-button');
+    expect(page.texts('.own-page')).toEqual(['not known']);
+    expect(page.find('a[href^=javascript]')).toBeNull();
+    expect([...page.openMenu().keys()]).toEqual(['Rename', 'Turn on for Sethlans', 'Remove']);
   });
 
-  it('expands a row to its cards panel and collapses it again', () => {
-    const el = emit([makeWorker()]);
-    expect(el.querySelector('app-worker-cards')).toBeNull();
-    const toggle = el.querySelector<HTMLButtonElement>('button.expand-toggle')!;
-    expect(toggle.getAttribute('aria-label')).toBe('Show graphics cards of render-01');
-    toggle.click();
-    fixture.detectChanges();
-    expect(el.querySelector('app-worker-cards')).not.toBeNull();
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(toggle.getAttribute('aria-label')).toBe('Hide graphics cards of render-01');
-    expect(el.querySelector('#' + toggle.getAttribute('aria-controls'))!.contains(
-      el.querySelector('app-worker-cards'))).toBeTrue();
-    toggle.click();
-    fixture.detectChanges();
-    expect(el.querySelector('app-worker-cards')).toBeNull();
+  it('#878: a waiting machine keeps its other actions and its details', () => {
+    const page = new MachinesPage();
+    page.poll(named('a', { approval: 'pending', status: 'PENDING', enroll_ip: '10.0.0.77' }));
+    expect(page.texts('.verify-code')).toEqual(['ABCD1234']);
+    expect(page.texts('.enroll-ip')).toEqual(['10.0.0.77']);
+    page.click('.details-button');
+    expect(page.texts('.hostname')).toEqual(['render-01']);
+    expect([...page.openMenu().keys()]).toEqual(['Open its page', 'Rename', 'Turn off for Sethlans', 'Revoke its key', 'Make it join again']);
   });
 
-  it('links only http(s) worker UI addresses', () => {
-    const el = emit([
-      makeWorker({ id: 1, ui_url: 'https://10.0.0.5:7443/' }),
-      makeWorker({ id: 2, ui_url: HOSTILE_URL }),
-    ]);
-    const [good, bad] = workerRows(el);
-    expect(good.querySelector('a')!.getAttribute('href')).toBe('https://10.0.0.5:7443/');
-    expect(good.querySelector('a')!.getAttribute('aria-label')).toBe('Open the worker page of render-01');
-    expect(bad.querySelector('a')).toBeNull();
-    expect(bad.textContent).toContain('N/A');
+  it('WM-ID-5, #878: without a code it says so, and Accept does nothing', () => {
+    const page = new MachinesPage();
+    page.poll(named('a', { approval: 'pending', verify_code: null }));
+    const open = spyOn(TestBed.inject(MatDialog), 'open');
+    expect(page.texts('.hint')).toEqual(['It has no code yet. Wait until it asks again.']);
+    expect(page.find('.accept')!.getAttribute('aria-disabled')).toBe('true');
+    page.click('.accept');
+    expect(open).not.toHaveBeenCalled();
   });
 
-  it('shows the name with the hostname as a detail and the shown status as a chip', () => {
-    const el = emit([makeWorker({ name: 'studio', hostname: 'render-01', status: 'OUTSIDE_HOURS' })]);
-    const [row] = workerRows(el);
-    expect(row.querySelector('.worker-name')!.textContent).toBe('studio');
-    expect(row.querySelector('.worker-hostname')!.textContent).toBe('render-01');
-    expect(row.querySelector('mat-chip.status-OUTSIDE_HOURS')!.textContent!.trim()).toBe('Outside its hours');
+  it('BM-16, #863: an action\'s answer keeps what only the list has', () => {
+    const page = new MachinesPage();
+    const worker = makeWorker({
+      status: 'RENDERING', benchmark_display: [benchmark], card_status: makeStatus({ cards: [] }),
+      running_jobs: [{ id: 7, project_id: 'p', project_name: 'Kitchen', estimated_percent: null, is_render: true }],
+    });
+    page.poll(worker);
+    page.click('.details-button');
+    const { disable } = page.service;
+    disable.and.returnValue(of({ ...worker, disabled: true, status: 'DISABLED', benchmark_display: null, running_jobs: null }));
+    confirm(true);
+    page.openMenu().get('Turn off for Sethlans')!.click();
+    page.fixture.detectChanges();
+    expect(disable).toHaveBeenCalledOnceWith(WORKER_UUID);
+    expect(page.texts('.state')).toEqual(['Off for Sethlans']);
+    expect(page.texts('.benchmark-lines li').length).toBe(1);
+    expect(page.texts('app-device-row a')).toEqual([]); // its renders went back to the queue
   });
 
-  it('shows the verify code, the source address and the check line on pending rows only', () => {
-    const el = emit([
-      makeWorker({ id: 1, approval: 'pending', status: 'PENDING', verify_code: 'K3M9X2QZ', enroll_ip: '10.0.0.77' }),
-      makeWorker({ id: 2 }),
-    ]);
-    const [pending, accepted] = workerRows(el);
-    expect(pending.querySelector('.verify-code')!.textContent).toBe('K3M9X2QZ');
-    expect(pending.querySelector('.enroll-ip')!.textContent).toBe('10.0.0.77');
-    expect(pending.textContent).toContain(
-      'Check that this code matches the one shown on the worker before you accept.');
-    expect(pending.querySelector('button.accept-btn')).not.toBeNull();
-    expect(accepted.querySelector('.pending-info')).toBeNull();
-    expect(accepted.querySelector('button.accept-btn')).toBeNull();
-    expect(accepted.querySelector('button.disable-btn')).not.toBeNull();
-    expect(accepted.querySelector('button.remove-btn')).not.toBeNull();
+  it('WM-ID-3: a revoked key loads the list again', () => {
+    const page = new MachinesPage();
+    page.poll(named('a'));
+    page.service.revokeToken.and.returnValue(of({ detail: 'ok' }));
+    page.service.list.and.returnValue(of([named('a', { has_token: false })]));
+    confirm(true);
+    page.openMenu().get('Revoke its key')!.click();
+    page.fixture.detectChanges();
+    expect(page.service.list).toHaveBeenCalledTimes(1);
   });
 
-  it('offers Enable instead of Disable for a disabled worker', () => {
-    const [row] = workerRows(emit([makeWorker({ disabled: true, status: 'DISABLED' })]));
-    expect(row.querySelector('button.enable-btn')).not.toBeNull();
-    expect(row.querySelector('button.disable-btn')).toBeNull();
+  it('#878: "Add a machine" opens and closes its panel in place, and Close gives the focus back', () => {
+    const page = new MachinesPage();
+    page.poll(named('a'));
+    expect(page.find('#add-worker')).toBeNull();
+    page.click('.add-machine');
+    expect(page.find('.add-machine')!.getAttribute('aria-expanded')).toBe('true');
+    page.click('#add-worker .close-btn');
+    expect(page.find('#add-worker')).toBeNull();
+    expect(document.activeElement).toBe(page.find('.add-machine'));
   });
 
-  it('confirms Accept, calls the uuid route and shows the answer on the row', () => {
-    const open = spyOn(TestBed.inject(MatDialog), 'open').and.returnValue(
-      { afterClosed: () => of(true) } as never);
-    const pending = makeWorker({ approval: 'pending', status: 'PENDING' });
-    service.accept.and.returnValue(of({ ...pending, approval: 'accepted', status: 'IDLE' }));
-    const el = emit([pending]);
-    el.querySelector<HTMLButtonElement>('button.accept-btn')!.click();
-    fixture.detectChanges();
-    expect(open).toHaveBeenCalledTimes(1);
-    expect(service.accept).toHaveBeenCalledOnceWith(pending.uuid, pending.verify_code!);
-    const [row] = workerRows(el);
-    expect(row.querySelector('mat-chip.status-IDLE')).not.toBeNull();
-    expect(row.querySelector('.pending-info')).toBeNull();
+  it('#878: without any machine the panel is open, unless it was closed by hand', () => {
+    const page = new MachinesPage();
+    page.poll();
+    expect(page.texts('.sentence')).toEqual(['No machines yet.']);
+    expect(page.find('#add-worker')).not.toBeNull();
+    page.click('#add-worker .close-btn');
+    page.poll();
+    expect(page.find('#add-worker')).toBeNull();
   });
 
-  it('does nothing when the confirm dialog is cancelled', () => {
-    spyOn(TestBed.inject(MatDialog), 'open').and.returnValue({ afterClosed: () => of(false) } as never);
-    emit([makeWorker()]).querySelector<HTMLButtonElement>('button.disable-btn')!.click();
-    expect(service.disable).not.toHaveBeenCalled();
+  it('WM-KEY-3: the link on Home opens the panel', () => {
+    expect(new MachinesPage('add-worker').find('#add-worker')).not.toBeNull();
   });
 
-  it('removes the row after a confirmed Remove', () => {
-    const open = spyOn(TestBed.inject(MatDialog), 'open').and.returnValue(
-      { afterClosed: () => of(true) } as never);
-    service.remove.and.returnValue(of(undefined));
-    const el = emit([makeWorker({ id: 1 }), makeWorker({ id: 2, uuid: 'u2', name: 'two' })]);
-    el.querySelector<HTMLButtonElement>('button.remove-btn')!.click();
-    fixture.detectChanges();
-    const data = open.calls.mostRecent().args[1]!.data as { message: string };
-    expect(data.message).toContain('jobs go back to the queue');
-    expect(data.message).not.toContain('next manager start');
-    expect(workerRows(el).length).toBe(1);
-    expect(workerRows(el)[0].querySelector('.worker-name')!.textContent).toBe('two');
-  });
-
-  it('tells for the local worker that Remove brings it back at the next manager start', () => {
-    const open = spyOn(TestBed.inject(MatDialog), 'open').and.returnValue(
-      { afterClosed: () => of(false) } as never);
-    emit([makeWorker({ accepted_by: null, set_up_with_manager: true })]).querySelector<HTMLButtonElement>('button.remove-btn')!.click();
-    const data = open.calls.mostRecent().args[1]!.data as { message: string };
-    expect(data.message).toContain('comes back at the next manager start');
-  });
-
-  it('gives a migrated row (no accepter, not set up with the manager) no local-worker sentence', () => {
-    const open = spyOn(TestBed.inject(MatDialog), 'open').and.returnValue(
-      { afterClosed: () => of(false) } as never);
-    emit([makeWorker({ accepted_by: null, accepted_at: null, set_up_with_manager: false })])
-      .querySelector<HTMLButtonElement>('button.remove-btn')!.click();
-    const data = open.calls.mostRecent().args[1]!.data as { message: string };
-    expect(data.message).not.toContain('next manager start');
-  });
-
-  it('says a row set up with the manager was', () => {
-    const el = emit([makeWorker({ set_up_with_manager: true }), makeWorker({ id: 2, uuid: 'u2' })]);
-    const [a, b] = workerRows(el);
-    expect(a.querySelector('.set-up-note')!.textContent).toContain('Set up with the manager');
-    expect(b.querySelector('.set-up-note')).toBeNull();
-  });
-
-  it('shows the system an Unreal worker renders on, nothing when not said (#751)', () => {
-    const el = emit([
-      makeWorker({ id: 1, unreal_capabilities: { enabled: true, system: 'windows' } }),
-      makeWorker({ id: 2, unreal_capabilities: { enabled: true, system: 'linux' } }),
-      makeWorker({ id: 3, unreal_capabilities: { enabled: true, system: '' } }),
-      makeWorker({ id: 4, unreal_capabilities: { enabled: true } }),
-      makeWorker({ id: 5, unreal_capabilities: null }),
-      makeWorker({ id: 6 }),
-      makeWorker({ id: 7, unreal_capabilities: { enabled: false, system: 'windows' } }),
-    ]);
-    const texts = workerRows(el).map(r => r.querySelector('.unreal-system')?.textContent!.trim() ?? '');
-    expect(texts).toEqual(['Unreal: Windows', 'Unreal: Linux', '', '', '', '', '']);
-  });
-
-  it('WM-ID-5: reload() loads the list once and replaces the rows', () => {
-    emit([makeWorker({ id: 1, verify_code: 'OLDCODE1' })]);
-    service.list.and.returnValue(of([makeWorker({ id: 1, verify_code: 'NEWCODE2' })]));
-    fixture.componentInstance.reload();
-    fixture.detectChanges();
-    expect(fixture.componentInstance.workers[0].verify_code).toBe('NEWCODE2');
-  });
-
-  it('BM-16 keeps the benchmark lines when an action answer carries a null display', () => {
-    const line = { device_key: 'cpu', device_name: 'CPU', settings_reported: true, status: null, seconds: null,
-      relative: null, backend: null, threads: null, blender_version: null, measured_at: null, error: null };
-    emit([makeWorker({ benchmark_display: [line] })]);
-    fixture.componentInstance.applyWorker(makeWorker({ disabled: true, benchmark_display: null }));
-    fixture.detectChanges();
-    expect(fixture.componentInstance.workers[0].disabled).toBeTrue();
-    expect(fixture.nativeElement.querySelector('.benchmark-lines li')).not.toBeNull();
-  });
-
-  it('#863: keeps what the machine works on when an action answer carries null for it, and takes a new list', () => {
-    const running = [{ id: 7, project_id: 'p', project_name: 'Kitchen', estimated_percent: null, is_render: true }];
-    emit([makeWorker({ running_jobs: running })]);
-    fixture.componentInstance.applyWorker(makeWorker({ disabled: true, running_jobs: null }));
-    expect(fixture.componentInstance.workers[0].running_jobs).toEqual(running);
-    fixture.componentInstance.applyWorker(makeWorker({ running_jobs: [] }));
-    expect(fixture.componentInstance.workers[0].running_jobs).toEqual([]);
+  it('#878: shows the newest picture of a render, and none when it cannot be loaded', () => {
+    const thumbnail = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+    const page = new MachinesPage();
+    page.poll(makeWorker({ status: 'RENDERING', running_jobs: [
+      { id: 7, project_id: 'p', project_name: 'Kitchen', estimated_percent: 57, is_render: true, piece: 'Frame 3', thumbnail },
+    ] }));
+    expect(page.find<HTMLImageElement>('app-device-row img')!.src).toBe(thumbnail);
+    expect(page.find('[role=progressbar]')!.getAttribute('aria-valuetext')).toBe('estimated 57%');
+    expect(page.find('.progress')!.title).toBe('estimated 57%');
+    page.find('app-device-row img')!.dispatchEvent(new Event('error'));
+    page.fixture.detectChanges();
+    expect(page.find('app-device-row img')).toBeNull();
   });
 });

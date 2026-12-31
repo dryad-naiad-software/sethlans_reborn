@@ -78,7 +78,7 @@ class TestTiledJobTileFailure:
         assert tiled_job.status == TiledJobStatus.ERROR
         assert tiled_job.completed_at is not None
         assert '1 of 4 tiles did not complete (1 failed)' in tiled_job.error_message
-        assert tiles[0].name in tiled_job.error_message
+        assert 'First failure: Tile 0, 0: ' in tiled_job.error_message  # #875: not the job's internal name
         assert 'CUDA out of memory' in tiled_job.error_message
         assert tiled_job.total_render_time_seconds == 15
         mock_assemble.assert_not_called()

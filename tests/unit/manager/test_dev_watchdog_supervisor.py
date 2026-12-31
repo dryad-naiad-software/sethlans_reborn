@@ -165,6 +165,15 @@ class TestWaitForUnexpectedExit:
         assert supervisor.wait_for_unexpected_exit() == 0
         new_proc.wait.assert_called()
 
+    def test_a_manager_that_was_shut_down_ends_the_watchdog_without_an_error(self, mocker, caplog):
+        """#887: Shut down in the web app ends a --dev manager; the watchdog ends with it."""
+        supervisor = _supervisor()
+        supervisor._proc = mocker.MagicMock()
+        supervisor._proc.wait.return_value = 0
+
+        assert supervisor.wait_for_unexpected_exit() == 0
+        assert [r for r in caplog.records if r.levelname == "ERROR"] == []
+
 
 class TestParentSignalHandlers:
 

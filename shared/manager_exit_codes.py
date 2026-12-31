@@ -13,6 +13,8 @@ launcher can all import them.
   or the local worker could not be trusted).
 * 12: there is no usable admin account after the first-start step.
 * 13: the configured data folder cannot be used.
+* 14: a person shut Sethlans down in the web app (#887); the launcher quits.
+  Never the code of a crash or a kill.
 
 After 11 or 12 the launcher goes back to setup with the reason.
 """
@@ -21,3 +23,4 @@ EXIT_SETUP_SAVED = 10
 EXIT_FIRST_START_FAILED = 11
 EXIT_NO_ADMIN = 12
 EXIT_DATA_FOLDER = 13
+EXIT_SHUT_DOWN = 14

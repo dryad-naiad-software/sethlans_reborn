@@ -72,7 +72,7 @@ def evaluate(device_key: str, code: int, stdout: str, stderr: str) -> Measuremen
     """BM-7: the second frame's time, or the failure text."""
     if code != 0:
         blender_failure.request_recheck_if_check_failed(code, stderr)
-        return Measurement(error=blender_failure.describe_blender_failure(code, stderr))
+        return Measurement(error=blender_failure.describe_blender_failure(code, stderr, stdout))
     times = parse_frame_times(stdout)
     if len(times) < 2:
         errors = [line.strip() for line in stdout.splitlines() if 'Error:' in line]

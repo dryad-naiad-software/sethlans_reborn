@@ -19,9 +19,12 @@ Rules
   is still QUEUED or RENDERING keeps the parent active, so the parent never
   flips to ERROR while siblings render.  Stuck-job auto-requeue only acts
   on RENDERING children (non-terminal), so a child that may still be
-  auto-requeued keeps the parent active too.  CANCELED counts like ERROR,
-  matching ``projects.cancel_all_jobs`` (``TiledJobStatus`` has no
-  CANCELED value).
+  auto-requeued keeps the parent active too.  A child canceled on its
+  own (``jobs/<id>/cancel/``) counts like one in ERROR.
+* **Canceled** — a parent ended as a whole, by its own ``cancel/`` or the
+  project's ``cancel_all_jobs/`` (#874), keeps CANCELED
+  until one of its jobs waits again (``parent_canceled.py``); these rules
+  are not asked before.
 * **Active** — anything else.  ``RENDERING`` once any child has left
   QUEUED (or the parent was already RENDERING), else ``QUEUED``.  A parent
   in ERROR returns to an active state as soon as a failed child is
@@ -109,11 +112,11 @@ def failure_reason(summary, noun, first_failure=None):
     Args:
         summary: ``ChildSummary`` of the children.
         noun: plural child noun, e.g. ``'tiles'`` or ``'frames'``.
-        first_failure: optional ``(label, message)`` of one failed child.
+        first_failure: optional ``(label, message)`` of one failed child, the label in plain words (``piece_names``).
 
     Example:
         ``1 of 4 tiles did not complete (1 failed). First failure:
-        Shot_Tile_0_1: CUDA out of memory``
+        Tile 0, 1: CUDA out of memory``
     """
     parts = []
     if summary.error:

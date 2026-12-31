@@ -46,7 +46,7 @@ def _hold_cards(page, holds):
 def _open_settings(page, base_url):
     errors = ui.watch_page(page)
     page.add_init_script(f"sessionStorage.setItem('workerUIPassword', {ui.PASSWORD!r})")
-    page.goto(f'{base_url}/')
+    page.goto(f'{base_url}/#cards')
     page.wait_for_selector('#gc-form', state='visible')
     return errors
 
@@ -98,9 +98,9 @@ def test_settings_slow_poll_updates_the_job_line(page, worker_ui):
     _expect_jobs(page, {})
     holds[HIP_2] = (15, 'UNREAL')
     page.clock.fast_forward(16000)
-    page.wait_for_function("document.querySelectorAll('#gc-items .gc-job').length === 1")
+    expect(page.locator('#gc-items .gc-job')).to_have_count(1, timeout=30000)
     _expect_jobs(page, {HIP_2: 'Rendering job 15 (Unreal)'})
     holds.clear()  # the render ended: the card is free again
     page.clock.fast_forward(16000)
-    page.wait_for_function("document.querySelectorAll('#gc-items .gc-job').length === 0")
+    expect(page.locator('#gc-items .gc-job')).to_have_count(0, timeout=30000)
     assert errors == []

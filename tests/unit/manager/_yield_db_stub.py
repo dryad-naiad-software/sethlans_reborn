@@ -22,5 +22,7 @@ def _no_db_transaction():
         side_effect=lambda: nullcontext(),
     ), patch(
         "workers.views.stuck_jobs.transaction.get_connection", return_value=in_atomic,
+    ), patch(
+        "workers.views.stuck_jobs.record_exits",  # the render history (#885) needs the database
     ):
         yield

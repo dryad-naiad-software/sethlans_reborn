@@ -12,8 +12,7 @@ import {
 } from './sequence.types';
 import { JobPriority, PriorityChanged, postPriority } from './priority.util';
 
-/** The versions list polls every 10 s (FR-SU-3); a discovery every 3 s (FR-SU-2). */
-export const VERSIONS_POLL_MS = 10_000;
+/** How often a running discovery is asked for. */
 export const DISCOVERY_POLL_MS = 3_000;
 
 /** A download of a version or of one shot (FR-SL-1). */
@@ -51,17 +50,11 @@ export class SequenceService {
     return this.http.get<Page<SequenceSubmission>>(`${this.submissions}/`, { params }).pipe(map(p => p.results));
   }
 
-  pollList(project: string, onError?: PollErrorHandler): Observable<SequenceSubmission[]> {
-    return poll(() => this.list(project), onError, VERSIONS_POLL_MS);
-  }
 
   get(id: number): Observable<SequenceSubmission> {
     return this.http.get<SequenceSubmission>(`${this.submissions}/${id}/`);
   }
 
-  pollDetail(id: number, onError?: PollErrorHandler): Observable<SequenceSubmission> {
-    return poll(() => this.get(id), onError, VERSIONS_POLL_MS);
-  }
 
   create(body: CreateSubmissionRequest): Observable<SequenceSubmission> {
     return this.http.post<SequenceSubmission>(`${this.submissions}/`, body);

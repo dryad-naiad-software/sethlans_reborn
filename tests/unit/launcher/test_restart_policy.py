@@ -18,6 +18,7 @@ from launcher.component_state import START_TIMEOUT_SECONDS
     pytest.param(rp.MANAGER, 11, rp.NOT_RESTARTABLE, id="manager-11-first-start"),
     pytest.param(rp.MANAGER, 13, rp.NOT_RESTARTABLE, id="manager-13-data-folder"),
     pytest.param(rp.MANAGER, 12, rp.NO_ADMIN, id="manager-12-no-admin"),
+    pytest.param(rp.MANAGER, 14, rp.SHUT_DOWN, id="manager-14-shut-down-in-the-web-app"),  # #887
     pytest.param(rp.WORKER, 1, rp.RESTART, id="worker-1-unexpected"),
     pytest.param(rp.WORKER, None, rp.RESTART, id="worker-no-code-unexpected"),
     pytest.param(rp.MANAGER, 0, rp.RESTART, id="manager-0-unexpected"),

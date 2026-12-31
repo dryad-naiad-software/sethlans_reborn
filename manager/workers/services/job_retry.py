@@ -40,7 +40,7 @@ from django.db.models import Exists, OuterRef
 from django.utils import timezone
 
 from ..constants import Renderer, UnrealKind
-from ..models import FailureKind, JobFailure, JobStatus, UnrealMeasurement, Worker
+from ..models import FailureKind, JobFailure, JobStatus, RecordResult, UnrealMeasurement, Worker
 from ..models.job_failures import COUNTED_TRY, KEEPS_AWAY, MAX_ERROR_LENGTH, UNCOUNTED
 from ..renderers.unreal_machine import (
     DOES_NOT_FIT, FAILED, could_serve_build, eligible_kinds, pair_state_case, refuses_asset, serves_build, worker_kinds,
@@ -50,6 +50,7 @@ from . import benchmark_gate
 from .failure_records import key_target, refused_test, stale_reference_records
 from .id_slices import id_slices
 from .job_refusal import give_back, stored_kind
+from .render_records import record_exits
 from .requeue_files import clear_job_files
 from .sethlans_share import configured_share
 from .worker_locks import lock_workers
@@ -234,6 +235,7 @@ def no_machine_message(names, error=''):
 
 def _requeue(job, changes, message, count):
     """RT-3: back to QUEUED at the end of the queue (RT-11), writing only these fields."""
+    record_exits(job.pk, RecordResult.FAILED, seconds=changes.get('render_time_seconds'))
     fields = {
         'status': JobStatus.QUEUED, 'queued_at': timezone.now(), 'assigned_worker': None, 'started_at': None,
         'completed_at': None, 'unreal_memory_report': None, 'error_message': message,

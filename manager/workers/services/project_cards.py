@@ -20,10 +20,11 @@ from .project_card_pictures import piece_pictures, project_pictures
 from .project_card_rules import Pieces, render_state
 from .render_estimates import seconds_left_of
 
-_ENDED = (RenderState.DONE, RenderState.FAILED, RenderState.CANCELED)
+ENDED = (RenderState.DONE, RenderState.FAILED, RenderState.CANCELED)
 
 
-def _single_pieces(row):
+def single_pieces(row):
+    """The ``Pieces`` of one job by itself."""
     waits = row['status'] == JobStatus.QUEUED
     return Pieces(
         running=row['status'] == JobStatus.RENDERING, ready=waits and not row['is_paused'],
@@ -38,10 +39,10 @@ def _by_kind(chosen):
     return rows
 
 
-def _count_kind(kind, rows):
+def count_renders(kind, rows):
     """``{render id: (Pieces, (total, done, failed, canceled))}`` of the chosen renders of one kind."""
     if kind == RenderKind.SINGLE:
-        pieces = {row['pk']: _single_pieces(row) for row in rows}
+        pieces = {row['pk']: single_pieces(row) for row in rows}
     else:
         pieces = queries.piece_counts(queries.SOURCES[kind].column, [row['pk'] for row in rows])
     if kind == RenderKind.SEQUENCE:
@@ -72,15 +73,15 @@ def _render(kind, row, counted, held_back):
     return {
         'kind': kind, 'id': str(row['pk']), 'name': row['name'], 'state': state, 'done': done, 'total': total,
         'failed': failed, 'unit': UNIT_OF_KIND[kind], 'thumbnail': row.get('thumbnail') or None,
-        'estimated_seconds_left': None, 'finished_at': row['completed_at'] if state in _ENDED else None,
+        'estimated_seconds_left': None, 'finished_at': row['completed_at'] if state in ENDED else None,
     }
 
 
 def _add_estimates(chosen, renders):
     rendering = defaultdict(dict)
-    for project_id, (kind, row) in chosen.items():
-        if renders[project_id]['state'] == RenderState.RENDERING and queries.SOURCES[kind].column:
-            rendering[kind][row['pk']] = renders[project_id]
+    for key, (kind, row) in chosen.items():
+        if renders[key]['state'] == RenderState.RENDERING and queries.SOURCES[kind].column:
+            rendering[kind][row['pk']] = renders[key]
     for kind, by_id in rendering.items():
         for pk, seconds in seconds_left_of(queries.SOURCES[kind].column, list(by_id)).items():
             by_id[pk]['estimated_seconds_left'] = seconds
@@ -88,26 +89,37 @@ def _add_estimates(chosen, renders):
 
 def _add_pictures(chosen, renders):
     for wanted in (RenderKind.ANIMATION, RenderKind.SEQUENCE):
-        bare = {row['pk']: project_id for project_id, (kind, row) in chosen.items()
-                if kind == wanted and not renders[project_id]['thumbnail']}
+        bare = {row['pk']: key for key, (kind, row) in chosen.items()
+                if kind == wanted and not renders[key]['thumbnail']}
         for pk, name in (piece_pictures(wanted, list(bare)) if bare else {}).items():
             renders[bare[pk]]['thumbnail'] = name
-    without = [project_id for project_id, render in renders.items() if not render['thumbnail']]
-    for project_id, name in (project_pictures(without) if without else {}).items():
-        renders[project_id]['thumbnail'] = name
+
+
+def shown_renders(chosen, held_back):
+    """``({key: render}, {kind: {render id: counts}})`` of the ``chosen`` renders, ``{key: (kind, row)}``.
+
+    A row is one of ``render_rows``; ``held_back``: ``{key: whether its project or the queue is paused}``.
+    A render is a dict with the fields of ``CurrentRenderSerializer`` and its own picture or none; its counts
+    are ``(Pieces, (total, done, failed, canceled))``.
+    """
+    counts = {kind: count_renders(kind, rows) for kind, rows in _by_kind(chosen).items()}
+    renders = {key: _render(kind, row, counts[kind][row['pk']], held_back[key]) for key, (kind, row) in chosen.items()}
+    _add_estimates(chosen, renders)
+    _add_pictures(chosen, renders)
+    return renders, counts
+
+
+def queue_is_paused():
+    return QueueSetting.objects.filter(queue_paused=True).exists()
 
 
 def _renders_of(projects):
-    queue_paused = QueueSetting.objects.filter(queue_paused=True).exists()
+    queue_paused = queue_is_paused()
     held_back = {project.pk: queue_paused or project.is_paused for project in projects}
-    chosen = queries.current_renders(list(held_back), queue_paused)
-    counts = {kind: _count_kind(kind, rows) for kind, rows in _by_kind(chosen).items()}
-    renders = {
-        project_id: _render(kind, row, counts[kind][row['pk']], held_back[project_id])
-        for project_id, (kind, row) in chosen.items()
-    }
-    _add_estimates(chosen, renders)
-    _add_pictures(chosen, renders)
+    renders, _counts = shown_renders(queries.current_renders(list(held_back), queue_paused), held_back)
+    without = [project_id for project_id, render in renders.items() if not render['thumbnail']]
+    for project_id, name in (project_pictures(without) if without else {}).items():
+        renders[project_id]['thumbnail'] = name
     return renders
 
 

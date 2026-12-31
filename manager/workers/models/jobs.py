@@ -60,6 +60,10 @@ class Job(models.Model):
         default=0, db_default=0, editable=False,
         help_text="How many times the job has been claimed; a worker's writes must name the current claim.",
     )
+    claim_device = models.JSONField(
+        null=True, blank=True, editable=False,
+        help_text="The device the worker reserved for its last claim: kind and cards; null when it did not say.",
+    )
     target_worker = models.ForeignKey(
         Worker, on_delete=models.SET_NULL, null=True, blank=True, related_name='targeted_jobs',
         help_text="Unreal pilots: the only worker that may claim this memory test.",

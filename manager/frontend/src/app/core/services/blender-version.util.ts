@@ -3,12 +3,10 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 /**
- * Display helpers for the Cycles feature set (#244).
+ * Whether a Blender version has the Cycles feature set (#244).
  *
- * Blender 5.0 removed Cycles' "feature set" setting, so a job's
- * `cycles_feature_set` only means something for a Cycles job on Blender
- * below 5.0. These helpers decide only whether to show the value a job
- * already has; the frontend offers no feature set choice.
+ * Blender 5.0 removed Cycles' "feature set" setting, so the form for a new
+ * render only offers it on Blender below 5.0.
  *
  * The rule mirrors the manager's (`blender_version_tuple` and
  * `blender_has_cycles_feature_set` in
@@ -41,29 +39,4 @@ export function blenderHasFeatureSet(version: string | null | undefined): boolea
   const minor = Number(match[2]);
   const [removedMajor, removedMinor] = FEATURE_SET_REMOVED_IN;
   return major < removedMajor || (major === removedMajor && minor < removedMinor);
-}
-
-/**
- * The fields that decide the feature set display. Job, TiledJob and
- * Animation all have them.
- */
-export interface FeatureSetSource {
-  render_engine: string;
-  effective_blender_version: { series: string; resolved_version: string } | null;
-}
-
-/**
- * True when a job's Cycles feature set should be shown: a Cycles job whose
- * Blender series still has the setting (see `blenderHasFeatureSet`).
- *
- * A job without a Blender version (`effective_blender_version` null or
- * undefined, as on Unreal jobs) is handled here, not in
- * `blenderHasFeatureSet`: it has no Blender and therefore no feature set,
- * so the row is hidden. Eevee and Workbench jobs are hidden too.
- */
-export function showsCyclesFeatureSet(job: FeatureSetSource): boolean {
-  if (job.render_engine !== 'CYCLES') return false;
-  const version = job.effective_blender_version;
-  if (version == null) return false;
-  return blenderHasFeatureSet(version.series);
 }

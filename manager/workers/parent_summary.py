@@ -11,6 +11,7 @@ from django.db.models import Count, Q, Sum
 
 from .models import AnimationFrameStatus, JobStatus
 from .parent_status_rules import ChildSummary
+from .piece_names import NAME_FIELDS, frame_name, piece_name
 
 
 def summarize_jobs(queryset):
@@ -30,12 +31,11 @@ def summarize_jobs(queryset):
 
 
 def first_failed_job(queryset):
-    """Return ``(name, error_message)`` of one failed job, or None."""
-    return queryset.filter(
+    """Return ``(plain name, error_message)`` of the first failed job, or None (#875)."""
+    row = queryset.filter(
         status=JobStatus.ERROR,
-    ).exclude(error_message='').order_by('name').values_list(
-        'name', 'error_message',
-    ).first()
+    ).exclude(error_message='').order_by('start_frame', 'pk').values(*NAME_FIELDS, 'error_message').first()
+    return (piece_name(row, within_frame=True), row['error_message']) if row else None
 
 
 def summarize_frames(animation):
@@ -66,4 +66,4 @@ def first_failed_frame(animation):
     ).exclude(error_message='').order_by('frame_number').values_list(
         'frame_number', 'error_message',
     ).first()
-    return (f"Frame {row[0]}", row[1]) if row else None
+    return (frame_name(row[0]), row[1]) if row else None

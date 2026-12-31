@@ -37,7 +37,7 @@ from ..services.machine_tests import ensure_for_worker
 # ``views.stuck_jobs``, so a ``from`` import here would be an import cycle.
 from ..services import worker_reconcile
 from ..services.farm_speeds import farm_speeds
-from ..services.render_estimates import running_jobs
+from ..services.running_jobs import running_jobs
 from ..services.blender_cache import runner as blender_cache_runner
 from ..worker_states import online_q
 from . import heartbeat_card_sync
@@ -139,7 +139,7 @@ class WorkerHeartbeatViewSet(
         now = timezone.now()
         serializer = WorkerSerializer(
             workers, many=True,
-            context={'now': now, 'farm_speeds': farm_speeds(online_q(now, 'worker__')),
+            context={'request': request, 'now': now, 'farm_speeds': farm_speeds(online_q(now, 'worker__')),
                      'running_jobs': running_jobs(now)},
         )
         return Response(serializer.data)
