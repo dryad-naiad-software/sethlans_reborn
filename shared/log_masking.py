@@ -25,8 +25,10 @@ import re
 
 MASK = "[redacted]"
 
-_SECRET_NAME = r"(?:token|password|passwd|passphrase|secret|session[_-]?id|(?:enrollment|api|access|private)[_ -]?key" \
-               r"|(?:verify|pairing|enrollment)[_ -]?code|authorization)"
+# Never a bare "pass": "render pass: Combined" is a line of Blender.
+_SECRET_NAME = r"(?:token|password|passwd|passphrase|secret|pwd|session[_-]?id|setup[_-]?session" \
+               r"|(?:enrollment|api|access|private)[_ -]?key|(?:verify|pairing|enrollment)[_ -]?code|authorization" \
+               r"|(?<=[?&-])signature|(?:sftp|ftp|smb|webdav)[_-]pass|config_\w{1,32}_pass|(?<=,)pass)"
 # Only these may follow such a word, so that ``secret_door.png: not found`` keeps its message.
 _NAME_END = r"(?:[_-]?(?:key|value|text|hash|header)|\d)?"
 # In quotes up to the closing one, else up to a character that ends a value; never past the end of the line.
@@ -47,18 +49,24 @@ _ENROLLMENT_KEY = re.compile(rf"(?<![0-9A-Za-z-])(?:{_CROCKFORD}{{4}}-?){{3}}{_C
 _BEYOND_HEX = re.compile("[G-Z]")  # else it is a memory address, an error code or a number
 _CODE = re.compile(rf"((?i:\bcode)[ \t:=]{{1,8}}[\"']?)({_CROCKFORD}{{4}}-?{_CROCKFORD}{{4}})(?![0-9A-Za-z-])")
 
-# ``smb://host/...`` always; of any other address only one that holds ``user:password@``.
+# ``smb://host/...`` always; of any other address only one that holds ``user:password@``. A password may hold a
+# slash; ``host:8080/a@2x.png`` is a port and a file.
 _SHARE_URL = re.compile(r"(?i)\b((?:smb|cifs|nfs|afp)://)[^\s/\"'<>]{1,256}")
-_LOGIN_URL = re.compile(r"(://)[^\s/\"'<>@]{0,256}@[^\s/\"'<>]{1,256}")
+_LOGIN_URL = re.compile(r"(://)(?:[^\s/\"'<>@]{0,256}|[^\s/\"'<>@:]{1,128}:(?!\d{1,5}/)[^\s\"'<>@]{1,256})@"
+                        r"[^\s/\"'<>]{1,256}")
 # One or two characters for each backslash: programs also print paths with every backslash doubled.
 _UNC = re.compile(r"""((?:^|(?<=[\s"'=(\[,;<>|])|(?<=\w\w:))\\{2,4}(?:\?\\{1,2}UNC\\{1,2})?)[\w][\w.$-]{0,255}(?=\\)""",
                   re.MULTILINE)
 
+# ``..`` before it: Blender writes the path of a texture from the folder of the scene (``//../../home/...``).
 # An account name may hold spaces when the path goes on after it.
 _ACCOUNT = r"(?:[^\\/:*?\"'<>|\r\n]{1,64}(?=[\\/])|[^\\/:*?\"'<>|\s,;)]{1,64})"
 _SHARED_FOLDERS = r"(?!(?:Public|Shared|Default|All Users)(?![\w.-]))"
-_WINDOWS_HOME = re.compile(rf"(?i)((?:\b[A-Z]:|\[redacted\]|/[A-Z])[\\/]{{1,4}}Users[\\/]{{1,4}}){_SHARED_FOLDERS}{_ACCOUNT}")
-_POSIX_HOME = re.compile(rf"((?<![\w.~-])(?:/Users|(?:/var|/usr|/export)?/home|/run/media)/){_SHARED_FOLDERS}{_ACCOUNT}")
+_WINDOWS_HOME = re.compile(rf"(?i)((?:\b[A-Z]:|\[redacted\]|/[A-Z]|\.\.|/Volumes/[^/\r\n]{{1,64}})"
+                           rf"[\\/]{{1,4}}Users[\\/]{{1,4}})"
+                           rf"{_SHARED_FOLDERS}{_ACCOUNT}")
+_POSIX_HOME = re.compile(rf"((?:(?<![\w.~-])|(?<=\.\.))(?:/Users|(?:/var|/usr|/export)?/home|/run/media)/)"
+                         rf"{_SHARED_FOLDERS}{_ACCOUNT}")
 
 
 def _mask_value(match) -> str:
@@ -98,6 +106,16 @@ _STEPS = (
     (_WINDOWS_HOME, rf"\g<1>{MASK}"),
     (_POSIX_HOME, rf"\g<1>{MASK}"),
 )
+
+
+# Colour codes would split a secret from its name; the rest could reorder what a reader sees, or steer a terminal.
+_COLOUR = re.compile(r"\x1b\[[0-9;?]{0,32}[ -/]{0,4}[@-~]")
+_UNSEEN = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u061c\u200b-\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def readable(text: str) -> str:
+    """``text`` without colour codes, and with other control and direction characters written out (``\\x07``)."""
+    return _UNSEEN.sub(lambda match: ascii(match.group())[1:-1], _COLOUR.sub("", text))
 
 
 def mask(text: str) -> str:

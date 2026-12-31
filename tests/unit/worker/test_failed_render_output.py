@@ -12,6 +12,9 @@ from sethlans_worker_agent import agent_logging, config, job_processor, job_repo
 from sethlans_worker_agent.blender_failure import describe_blender_failure
 from sethlans_worker_agent.report_limits import LAST_OUTPUT_MAX_BYTES, json_size
 from tests.unit.worker.executors._fakes import make_result
+from workers.parent_status_rules import ChildSummary, failure_reason
+from workers.piece_names import failure_line
+from workers.services.job_retry import _failed_on
 
 ERRORS = "Traceback (most recent call last):\nMemoryError\n"
 START = 'Blender exited with code 1. Details: '
@@ -57,27 +60,55 @@ def test_bytes_that_are_no_text_do_not_make_the_manager_refuse_the_report(mocker
     json.dumps(sent, ensure_ascii=False).encode('utf-8')
 
 
-def test_the_reason_is_the_end_of_the_error_output():
-    """#889: the error itself comes last, after pages of warnings; it was cut off before."""
-    message = describe_blender_failure(1, 'Warning: old add-on\n' * 100 + 'RuntimeError: out of memory\n')
-    assert message.endswith('RuntimeError: out of memory')
-    assert len(message) <= len(START) + 500
+NOISE = 'TBBmalloc: skip allocation functions replacement\n'
 
 
-@pytest.mark.parametrize('stdout, detail', [
-    ('Error: Cannot read file "a.blend"\nBlender quit\n', 'Error: Cannot read file "a.blend"'),
-    ('Fra:1 Mem:8M | Error estimate: Error 0.1\nSaved\n', 'No STDERR.'),
-    ('Read blend\nBlender quit\n', 'No STDERR.'),
-], ids=['error-line', 'only-progress', 'no-error'])
-def test_without_an_error_output_the_reason_is_the_error_of_the_normal_output(stdout, detail):
-    """#889: Blender 5 writes its own errors there; "No STDERR." said nothing."""
-    assert describe_blender_failure(1, ' \n', stdout) == START + detail
-    assert describe_blender_failure(1, 'boom', stdout) == START + 'boom'
+@pytest.mark.parametrize('stdout, stderr, error', [
+    ('', 'Warning: old add-on\n' * 100 + 'Traceback (most recent call last):\n  File "error.py", line 3\n'
+     'RuntimeError: out of memory\n', 'RuntimeError: out of memory'),
+    ('Error: Cannot read file "a.blend"\nBlender quit\n', NOISE, 'Error: Cannot read file "a.blend"'),
+    ('Error: boom\nError: Not freed memory blocks: 3, total unfreed memory 0.001 MB\n', '', 'Error: boom'),
+    ('MyException: bad\nCompiled without error\nFra:1 Mem:8M | Error estimate\n', '', 'MyException: bad'),
+], ids=['traceback', 'noise-in-the-error-output', 'memory-at-the-end', 'own-exception'])
+def test_the_reason_begins_with_the_last_error_line(stdout, stderr, error):
+    """#889: the pages show the beginning of a reason, so the error line stands there, then the end of the errors."""
+    message = describe_blender_failure(1, stderr, stdout)
+    end = f' (end of the error output: {"..." if len(stderr) > 300 else ""}' if stderr else ''
+    assert message.startswith(f'Blender exited with code 1. Last error in its output: {error}{end}')
+    assert len(message) < 600
 
 
-def test_the_reason_names_no_account():
-    """#889: the owner of the project reads the reason, not only an admin."""
-    assert describe_blender_failure(1, 'Error: /home/ann/a.blend missing') == START + 'Error: /home/[redacted]/a.blend missing'
+def test_a_crash_after_an_early_error_does_not_call_it_the_cause():
+    """#889: the worker cannot know the cause; it says only that this was the last error in the output."""
+    early = 'Error: Add-on "foo" could not be loaded\n' + 'Fra:1 Sample\n' * 50
+    assert describe_blender_failure(-11, '', early) == (
+        'Blender exited with code -11. Last error in its output: Error: Add-on "foo" could not be loaded')
+
+
+@pytest.mark.parametrize('stdout', ['Compiled without error\nno error\n', 'Fra:1 Mem:8M | Error: 0.1\n', ''],
+                         ids=['without-error', 'only-progress', 'empty'])
+def test_no_error_line_is_made_up(stdout):
+    """#889: these name no error, so the reason has the error output, or says that there is none."""
+    assert describe_blender_failure(1, NOISE, stdout) == START + NOISE.strip()
+    assert describe_blender_failure(1, ' \n', stdout) == START + 'No STDERR.'
+
+
+def test_the_settings_script_reason_finds_the_traceback_in_the_normal_output():
+    """#889: with noise in the error output the reason ended in the noise."""
+    stdout = ('Traceback (most recent call last):\n  File "s.py", line 3, in <module>\n    scene.x = 1\nValueError: x\n'
+              "Error: script failed, file: 's.py', exiting.\n")
+    for stderr in (NOISE, "Error: script failed, file: 's.py', exiting.\n"):
+        assert describe_blender_failure(86, stderr, stdout).endswith('Failing line: scene.x = 1; ValueError: x')
+
+
+@pytest.mark.parametrize('reason', [
+    'The scene was refused before it rendered. library /home/ann/a.blend token=abc',
+    'Unexpected error during Blender execution: /home/ann/a.blend token=abc',
+], ids=['scene-check', 'os-error'])
+def test_every_reason_is_masked_when_it_is_sent(mocker, reason):
+    """#889: the owner of the project reads the reason, not only an admin; Unreal reasons go the same way."""
+    sent = _sent(mocker, success=False, error_message=reason)['error_message']
+    assert sent == reason.replace('ann', '[redacted]').replace('abc', '[redacted]')
 
 
 def test_the_log_file_is_utf_8_on_every_system(monkeypatch, tmp_path):
@@ -96,3 +127,13 @@ def test_the_log_file_is_utf_8_on_every_system(monkeypatch, tmp_path):
         root.setLevel(level)
     assert root.handlers == before
     assert '漢字.blend \\udce9' in (tmp_path / 'worker.log').read_text(encoding='utf-8')
+
+
+def test_the_error_line_survives_what_the_manager_puts_before_and_cuts():
+    """#889: three long machine names, then the reason of the render that the frame belongs to, which keeps 500 characters."""
+    error = 'RuntimeError: ' + 'x' * 180 + ' the end'
+    reason = describe_blender_failure(-1073741819, 'Warning: old add-on\n' * 100 + error + '\n')
+    stored = _failed_on(['m' * 63, 'n' * 63, 'o' * 63], reason)
+    assert error[:200] in failure_reason(ChildSummary(total=2, done=1, error=1), 'frames',
+                                         ('Frame 154', stored))
+    assert error[:200] in failure_line('Frame 154', stored)

@@ -60,7 +60,7 @@ const PAGE = 25;
                 @if (auth.isAdmin) { <td class="machine">{{ part.machine }}</td> }
                 <td class="time">{{ time(part.render_time_seconds) }}</td>
                 <td class="do">
-                  @if (part.job !== null && part.state === 'failed') {
+                  @if (part.job !== null && hasLog(part)) {
                     <app-show-log [job]="part.job" [name]="part.name" [title]="titleOf(part)" />
                   }
                   @if (part.job !== null && part.actions.includes('retry')) {
@@ -172,6 +172,11 @@ export class RenderPartsComponent {
       this.round++;
       this.changed.emit();
     });
+  }
+
+  /** A part that failed, also while it is tried again: until that try ends, the log is the one of the failure. */
+  protected hasLog(part: RenderPiece): boolean {
+    return part.state === 'failed' || (!!part.attempt_note && ['waiting', 'paused', 'rendering'].includes(part.state));
   }
 
   /** "Final animation, frame 154". */

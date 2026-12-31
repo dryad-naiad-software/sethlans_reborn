@@ -92,7 +92,7 @@ from pathlib import Path
 
 import pytest
 
-from .blender_invariance_lists import without_list_output
+from .blender_invariance_lists import without_unread_output
 from .blender_invariance_normalize import (
     canonical, keyed_by_name, new_key_paths, normalize, normalize_pattern, strip_new_keys,
 )
@@ -177,7 +177,7 @@ class TestRendererBlenderInvarianceIntegration:
             _regenerate(rec)
 
         captures, _ = rec.finish()
-        expected = without_list_output(_load_snapshot()['captures'])
+        expected = without_unread_output(_load_snapshot()['captures'])
         assert sorted(captures) == sorted(expected), 'capture names differ'
         mismatched = [
             name for name in expected

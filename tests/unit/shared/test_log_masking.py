@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from shared.log_masking import MASK, mask
+from shared.log_masking import MASK, mask, readable
 
 B = chr(92)
 
@@ -21,7 +21,12 @@ B = chr(92)
     ('key K7Q2-M9XT-4HBN-WZ3R', f'key {MASK}'),
     ('pairing code: AB12-WXYZ', f'pairing code: {MASK}'),
     ('-----BEGIN PRIVATE KEY-----\nMII\n-----END PRIVATE KEY-----', MASK),
-], ids=['name', 'json', 'option', 'header', 'client-token', 'worker-token', 'enrollment-key', 'code', 'private-key'])
+    ('rclone --sftp-pass hunter2 copy', f'rclone --sftp-pass {MASK} copy'),
+    ('RCLONE_CONFIG_NAS_PASS=hunter2 MYSQL_PWD=hunter2', f'RCLONE_CONFIG_NAS_PASS={MASK} MYSQL_PWD={MASK}'),
+    (':sftp,user=ann,pass=hunter2:/a', f':sftp,user=ann,pass={MASK}'),
+    ('GET /a?X-Amz-Signature=0a1b&x=1 X-Setup-Session: abc', f'GET /a?X-Amz-Signature={MASK}&x=1 X-Setup-Session: {MASK}'),
+], ids=['name', 'json', 'option', 'header', 'client-token', 'worker-token', 'enrollment-key', 'code', 'private-key',
+        'rclone-option', 'rclone-env', 'rclone-remote', 'request'])
 def test_tokens_keys_passwords_and_codes_are_masked(text, masked):
     """#889: a log an admin copies into a mail holds nothing that opens the farm."""
     assert mask(text) == masked
@@ -35,7 +40,12 @@ def test_tokens_keys_passwords_and_codes_are_masked(text, masked):
     (f'{B * 2}nas01{B}films{B}a.zip', f'{B * 2}{MASK}{B}films{B}a.zip'),
     ('smb://ann:pw@nas01/films', f'smb://{MASK}/films'),
     ('https://ann:pw@farm.example:8080/a', f'https://{MASK}/a'),
-], ids=['windows', 'windows-repr', 'macos-linux', 'unc', 'smb', 'login-url'])
+    ('s3://AKIA12345:sec/ret+x@bucket/a', f's3://{MASK}/a'),
+    ('//../../home/ann/textures/wood.png', f'//../../home/{MASK}/textures/wood.png'),
+    (f'//..{B}..{B}Users{B}John Smith{B}wood.png', f'//..{B}..{B}Users{B}{MASK}{B}wood.png'),
+    ('/Volumes/Disk/Users/ann/a.png', f'/Volumes/Disk/Users/{MASK}/a.png'),
+], ids=['windows', 'windows-repr', 'macos-linux', 'unc', 'smb', 'login-url',
+        'password-with-slash', 'beside-the-scene', 'beside-the-scene-windows', 'mac-volume'])
 def test_account_names_and_share_hosts_are_masked_and_the_rest_of_the_path_stays(text, masked):
     """#889: home folders of the three systems, UNC hosts and addresses with a login."""
     assert mask(text) == masked
@@ -48,8 +58,12 @@ def test_account_names_and_share_hosts_are_masked_and_the_rest_of_the_path_stays
     'Exception Code: EXCEPTION_ACCESS_VIOLATION at 0x00007FF6A1B2C3D4, module 0123456789ABCDEF',
     "SyntaxError: unexpected token '('",
     'invalid token: ConnectionRefusedError',
+    'render pass: Combined',
+    'https://farm.example:8080/a@2x.png',
+    'TypeError: expected signature: (self, context)',
     f'Saved: D:{B}renders{B}Users.png and C:{B}Users{B}Public{B}frame_0154.exr',
-], ids=['progress', 'missing-file', 'versions', 'crash', 'syntax', 'reason', 'paths'])
+], ids=['progress', 'missing-file', 'versions', 'crash', 'syntax', 'reason', 'render-pass', 'port-and-file',
+        'signature', 'paths'])
 def test_what_an_admin_needs_stays_readable(text):
     """#889: file names, frame numbers, Blender's messages, versions and addresses of a crash."""
     assert mask(text) == text
@@ -57,7 +71,7 @@ def test_what_an_admin_needs_stays_readable(text):
 
 @pytest.mark.parametrize('piece', [
     'token=', '"password="', 'password="' + B, '-token ', 'Token a', '://a@', f' {B * 2}a', f'C:{B}Users{B}a', '/home/',
-    'ABCD-', '-----BEGIN PRIVATE KEY-----', 'code: ', 'enrollment ', 'a', B, ' ',
+    'ABCD-', '-----BEGIN PRIVATE KEY-----', 'code: ', 'enrollment ', 'config_', '://a:b/', '/Volumes/a', '..', 'a', B, ' ',
 ], ids=lambda piece: f'{piece!r}'.replace('\\', 'b'))
 def test_hostile_text_of_64_kb_is_masked_at_once(piece):
     """#889: the text comes from a scene; no pattern may take more than linear time (it takes some milliseconds)."""
@@ -65,3 +79,10 @@ def test_hostile_text_of_64_kb_is_masked_at_once(piece):
     started = time.process_time()
     mask(text)
     assert time.process_time() - started < 0.4
+
+
+def test_colour_codes_go_and_what_cannot_be_seen_is_written_out():
+    """#889: a name in a scene may not reorder what is read, steer a terminal, or split a password from its name."""
+    esc, override = chr(27), chr(0x202e)
+    assert mask(readable(f'{esc}[31mpassword{esc}[0m=hunter2')) == f'password={MASK}'
+    assert readable(f'a{override}b{esc}c{chr(7)}\td\r\n') == f'a{B}u202eb{B}x1bc{B}x07\td\r\n'

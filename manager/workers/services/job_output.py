@@ -9,7 +9,7 @@ Unreal render.  It stays when the job goes back to the queue after a failure, so
 than the one that runs now.  The text is masked here, when it is read, so rows stored long ago are covered too.
 """
 
-from shared.log_masking import mask
+from shared.log_masking import mask, readable
 from shared.render_output import was_cut
 
 from ..models import JobStatus
@@ -34,5 +34,5 @@ def stored_output(job):
     machine, attempt = _origin(job) if job.last_output else (None, None)
     return {
         'renderer': job.renderer, 'machine': machine, 'attempt': attempt,
-        'cut': was_cut(job.last_output), 'text': mask(job.last_output),
+        'cut': was_cut(job.last_output), 'text': mask(readable(job.last_output)),
     }

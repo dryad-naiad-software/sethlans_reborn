@@ -5,7 +5,7 @@
 
 from rest_framework import serializers
 
-from shared.log_masking import mask
+from shared.log_masking import mask, readable
 
 from ..constants import Renderer
 from ..renderers.unreal_routing import is_worker_request
@@ -16,31 +16,23 @@ LAST_OUTPUT_HELP = (
 )
 
 
-def leaves_output_out(context) -> bool:
-    """Whether an answer goes without ``last_output``: a list, or the job a worker asks for every other second."""
-    view = context.get('view')
-    if view is None or getattr(view, 'swagger_fake_view', False):
-        return False
-    action = getattr(view, 'action', None)
-    if action == 'list':
-        return True
-    request = context.get('request')
-    return action == 'retrieve' and request is not None and is_worker_request(request)
-
-
 class LastOutputFieldMixin:
-    """``last_output`` of ``JobSerializer``: left out where nobody needs it, masked wherever it is read."""
+    """``last_output`` of ``JobSerializer``: in no list, for no worker (it may only write it), masked for the others."""
 
     def get_fields(self):
         fields = super().get_fields()
-        if leaves_output_out(self.context):
+        view = self.context.get('view')
+        if getattr(view, 'action', None) == 'list' and not getattr(view, 'swagger_fake_view', False):
             fields.pop('last_output', None)
         return fields
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
-        if data.get('last_output'):
-            data['last_output'] = mask(data['last_output'])
+        request = self.context.get('request')
+        if request is not None and is_worker_request(request):
+            data.pop('last_output', None)  # another machine may have written it
+        elif data.get('last_output'):
+            data['last_output'] = mask(readable(data['last_output']))
         return data
 
 

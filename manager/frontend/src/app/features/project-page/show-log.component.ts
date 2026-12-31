@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { AuthService } from '../../core/services/auth.service';
@@ -23,6 +23,7 @@ import { JobLogDialogComponent, JobLogDialogData } from './job-log-dialog.compon
 export class ShowLogComponent {
   protected readonly auth = inject(AuthService);
   private readonly dialog = inject(MatDialog);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   readonly job = input.required<number>();
   /** What failed, for the name of the button: "Frame 12". */
@@ -32,6 +33,12 @@ export class ShowLogComponent {
 
   protected open(): void {
     const data: JobLogDialogData = { job: this.job(), title: this.title() };
-    this.dialog.open(JobLogDialogComponent, { data, width: '900px', maxWidth: '95vw', autoFocus: 'first-heading' });
+    // The button may be gone when the log is closed: somebody started the part again meanwhile.
+    const around = this.host.closest('app-render-parts, app-sequence-shots, app-render-facts');
+    this.dialog.open(JobLogDialogComponent, { data, width: '900px', maxWidth: '95vw', autoFocus: 'first-heading' })
+      .afterClosed().subscribe(() => {
+        if (document.activeElement !== document.body) return;
+        around?.querySelector<HTMLElement>('.only-failed input, .new-version, h2')?.focus();
+      });
   }
 }

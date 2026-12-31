@@ -94,7 +94,8 @@ describe('Show log at a failed frame (#889)', () => {
 
   it('says plainly that nothing was stored, or that it could not be read, with nothing to copy', () => {
     const box = show(single({ ...LOG, machine: null, attempt: null, cut: false, text: '' }));
-    expect(box.querySelector('.about')!.textContent).toContain('Nothing was stored for this render.');
+    expect(box.querySelector('.about')!.textContent).toBe(
+      "Nothing is stored for this render. It may have been started again meanwhile; else the worker's own log on the machine may say more.");
     expect(box.querySelector('pre, .copy, .download')).toBeNull();
     box.querySelector<HTMLButtonElement>('[mat-dialog-close]')!.click();
     settle();
@@ -105,6 +106,34 @@ describe('Show log at a failed frame (#889)', () => {
     expect(boxes[boxes.length - 1].querySelector('[role=alert]')!.textContent).toContain('could not be read');
   });
 
+  it('a part that is tried again keeps the log of its failure, one that only waits has none', () => {
+    const page = open(RenderPartsComponent, { render: render({ state: 'rendering' }), projectId: 'p1' }, {
+      [PIECES]: { count: 4, results: [
+        piece(1, { state: 'waiting', attempt_note: 'Failed on A. Retry 1 of 2' }), piece(2, { state: 'waiting' }),
+        piece(3, { state: 'rendering', attempt_note: 'Failed on A. Retry 1 of 2' }), piece(4, { attempt_note: 'Failed on A' }),
+      ] },
+    });
+    const buttons = Array.from(page.querySelectorAll('.show-log')).map(button => button.getAttribute('aria-label'));
+    expect(buttons).toEqual(['Show log: Frame 1', 'Show log: Frame 3']);
+  });
+
+  it('the focus stays in the list when the frame was started again while its log was open', async () => {
+    const page = open(RenderPartsComponent, { render: render({ state: 'failed' }), projectId: 'p1' }, {
+      [PIECES]: { count: 1, results: [failedPiece(2, { job: 42 })] }, 'jobs/42/last-output/': LOG,
+    });
+    page.querySelector<HTMLButtonElement>('.show-log')!.focus();
+    const box = show(page);
+    api.answers[PIECES] = { count: 1, results: [piece(2, { state: 'waiting' })] };
+    fixture.componentRef.setInput('render', render({ state: 'rendering' }));
+    settle();
+    expect(page.querySelector('.show-log')).toBeNull();
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
+    settle();
+    await fixture.whenStable();
+    expect(document.querySelector('mat-dialog-container')).toBeNull();
+    expect(document.activeElement).toBe(page.querySelector('.only-failed input'));
+  });
+
   it('copies the text, or says that it could not', () => {
     const box = show(single(LOG));
     const copy = spyOn(TestBed.inject(Clipboard), 'copy').and.returnValues(true, false);
@@ -113,7 +142,8 @@ describe('Show log at a failed frame (#889)', () => {
       settle();
       expect(box.querySelector('.said')!.textContent).toContain(said);
     }
-    expect(copy.calls.allArgs()).toEqual([[LOG.text], [LOG.text]]);
+    const file = `Still\nBlender's output from Workstation 1, try 2, only its end.\n\n${LOG.text}`;
+    expect(copy.calls.allArgs()).toEqual([[file], [file]]);
   });
 
   it('gives the file a name every system takes', () => {

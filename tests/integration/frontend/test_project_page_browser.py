@@ -151,7 +151,8 @@ def test_an_admin_reads_the_log_of_a_failed_frame(manager, asset, ui_page):
     assert log.evaluate('box => box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 1')
     with ui_page.expect_download() as download:
         ui_page.get_by_role('button', name='Download').click()
-    assert 'redacted' in open(download.value.path(), encoding='utf-8').read()
+    saved = open(download.value.path(), encoding='utf-8').read()
+    assert saved.startswith("Final, frame 1\nBlender's output") and 'redacted' in saved
     assert download.value.suggested_filename.endswith('-log.txt')
     ui_page.keyboard.press('Escape')
     expect(button).to_be_focused()

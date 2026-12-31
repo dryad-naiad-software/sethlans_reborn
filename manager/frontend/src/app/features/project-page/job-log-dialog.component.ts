@@ -87,18 +87,24 @@ export class JobLogDialogComponent {
     const { renderer, machine, attempt, cut, text } = this.log()!;
     const unreal = renderer === 'UNREAL';
     const full = `The full log of Unreal is only on the machine${machine ? ` ${machine}` : ''}.`;
-    if (!text) return `Nothing was stored for this render. ${unreal ? full : "The worker's own log on the machine may say more."}`;
+    if (!text) {
+      return `Nothing is stored for this render. It may have been started again meanwhile${
+        unreal ? `. ${full}` : "; else the worker's own log on the machine may say more."}`;
+    }
     const from = [machine && ` from ${machine}`, attempt && `, try ${attempt}`].filter(Boolean).join('');
     const what = `${unreal ? 'Summary of the render' : "Blender's output"}${from}${cut ? ', only its end' : ''}.`;
     return unreal ? `${what} ${full}` : what;
   });
 
+  /** For Copy and Download: a line on top says what it belongs to. */
+  private readonly file = computed(() => `${this.data.title}\n${this.about()}\n\n${this.log()!.text}`);
+
   protected copy(): void {
-    this.said.set(this.clipboard.copy(this.log()!.text) ? 'Copied.' : 'Could not copy; select the text and copy it by hand.');
+    this.said.set(this.clipboard.copy(this.file()) ? 'Copied.' : 'Could not copy; select the text and copy it by hand.');
   }
 
   protected download(): void {
-    const address = URL.createObjectURL(new Blob([this.log()!.text], { type: 'text/plain;charset=utf-8' }));
+    const address = URL.createObjectURL(new Blob([this.file()], { type: 'text/plain;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = address;
     link.download = logFileName(this.data.title);

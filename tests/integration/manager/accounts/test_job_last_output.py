@@ -67,8 +67,11 @@ def test_no_list_and_no_worker_answer_carries_it(unreal_scene, worker_with_token
     assert not [query for query in asked.captured_queries if 'last_output' in query['sql']]
     worker, client = worker_with_token
     Job.objects.filter(pk=job.pk).update(status=JobStatus.RENDERING, assigned_worker=worker)
-    answer = client.get(f'/api/jobs/{job.pk}/')
-    assert answer.status_code == 200 and 'last_output' not in answer.json()
+    job.refresh_from_db()
+    held = {'HTTP_X_SETHLANS_CLAIM_GENERATION': str(job.claim_generation)}
+    for answer in (client.get(f'/api/jobs/{job.pk}/'),
+                   client.patch(f'/api/jobs/{job.pk}/', {'render_time_seconds': 3}, format='json', **held)):
+        assert answer.status_code == 200 and 'last_output' not in answer.json(), answer.content
 
 
 def test_a_failure_without_output_does_not_keep_the_text_of_an_earlier_try(unreal_scene, worker_with_token):
