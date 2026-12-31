@@ -70,8 +70,9 @@ def _something_renders(column, queue_paused):
 def _nothing_left(kind):
     """Of an animation or tiled job that is still open: no piece can run and no frame is being joined.
 
-    Only a deleted piece leaves its parent like this.  A piece that ends, a frame that is joined and the
-    spawning of the pieces each write the parent in their own transaction, so none of them looks like it.
+    Only a row from before #862 is like this: deleting a piece did not settle its parent then.  Today the
+    delete, a piece that ends, a frame that is joined and the spawning of the pieces each write the parent
+    in their own transaction, so none of them looks like it.
     """
     left = Q(Exists(Job.objects.filter(status__in=_UNFINISHED, **{SOURCES[kind].column: OuterRef('pk')})))
     if kind == RenderKind.ANIMATION:
