@@ -106,7 +106,7 @@ def test_change_is_sent_applied_and_shown(manager, trip, ui_page):
     assert body == trip.body(keys=BOTH, gpu_mode='combined')
     pending = answer['card_choice_request']
     assert pending['requested_by'] == f'user id={cb.admin_pk()}'
-    cb.expect_sent_at_once(ui_page, panel)
+    cb.expect_sent_at_once(panel)
     assert list_gets == []  # shown from the 202 body, not by a poll
     assert trip.row().card_choice_request == pending
 
@@ -124,7 +124,7 @@ def test_change_is_sent_applied_and_shown(manager, trip, ui_page):
     expect(outcome).to_have_text(cb.outcome_text('Applied'), timeout=lb.POLL_WAIT_MS)
     expect(outcome).not_to_have_class(re.compile(r'(^|\s)refused(\s|$)'))
     expect(panel.locator('.requested')).to_have_text(cb.requested_text(pending['requested_by']))
-    cb.expect_nothing_pending(ui_page, panel)
+    cb.expect_nothing_pending(panel)
     expect(panel.locator('tr.card .card-ticked')).to_have_text(['Yes', 'Yes'])
     expect(panel.locator('button.change')).to_be_enabled()
     assert errors == []
@@ -136,7 +136,7 @@ def test_refused_change_shows_the_reason(manager, trip, ui_page):
     errors = lb.watch_page(ui_page)
     panel = cb.open_panel(ui_page, manager)
     pending = _send_both(ui_page, trip)
-    cb.expect_sent_at_once(ui_page, panel)
+    cb.expect_sent_at_once(panel)
 
     store_requests.set_allow_manager_changes(False, 'settings page')
     assert trip.beat()['card_choice_request'] == pending
@@ -149,7 +149,7 @@ def test_refused_change_shows_the_reason(manager, trip, ui_page):
     outcome = panel.locator('.outcome.refused')
     expect(outcome).to_have_text(cb.outcome_text('Refused', remote.NOT_ALLOWED_TEXT), timeout=lb.POLL_WAIT_MS)
     expect(panel.locator('.requested')).to_have_text(cb.requested_text(pending['requested_by']))
-    cb.expect_nothing_pending(ui_page, panel)
+    cb.expect_nothing_pending(panel)
     # The same report says the switch is off: no Change button, the sentence instead (FR-CF-7).
     expect(panel.locator('.read-only')).to_have_text(cb.READ_ONLY_NOT_ALLOWED)
     expect(panel.locator('button.change')).to_have_count(0)
@@ -164,12 +164,12 @@ def test_withdrawn_change_never_reaches_the_worker(manager, trip, ui_page):
     panel = cb.open_panel(ui_page, manager)
     list_gets = cb.record_list_gets(ui_page)
     _send_both(ui_page, trip)
-    cb.expect_sent_at_once(ui_page, panel)
+    cb.expect_sent_at_once(panel)
 
     cb.withdraw(ui_page, panel, trip.worker.uuid)
 
     expect(panel.locator('.withdrawn')).to_have_text(cb.WITHDRAWN_TEXT, timeout=cb.SEND_WAIT_MS)
-    cb.expect_nothing_pending(ui_page, panel)
+    cb.expect_nothing_pending(panel)
     assert list_gets == []  # shown from the 204 at once, not by a poll
     assert trip.row().card_choice_request == {}
     before = trip.machine.compute()
@@ -180,7 +180,7 @@ def test_withdrawn_change_never_reaches_the_worker(manager, trip, ui_page):
 
     lb.wait_for_list_poll(ui_page)
     expect(panel.locator('.withdrawn')).to_have_text(cb.WITHDRAWN_TEXT)
-    cb.expect_nothing_pending(ui_page, panel)
+    cb.expect_nothing_pending(panel)
     expect(panel.locator('.outcome')).to_have_count(0)
     expect(panel.locator('button.change')).to_be_enabled()
     assert errors == []

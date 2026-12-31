@@ -125,7 +125,7 @@ def test_read_only_worker_has_no_change_button(manager, trip, ui_page, monkeypat
     expect(panel.locator('.read-only')).to_have_text(sentence)
     expect(panel.locator('button.change')).to_have_count(0)
     expect(panel.locator('section.choice-form')).to_have_count(0)
-    cb.expect_nothing_pending(ui_page, panel)
+    cb.expect_nothing_pending(panel)
     assert errors == []
 
 

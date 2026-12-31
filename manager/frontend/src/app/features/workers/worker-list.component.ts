@@ -2,245 +2,170 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, inject, OnInit, OnDestroy } from '@angular/core';
-import { CommonModule } from '@angular/common';
-import { MatTableModule } from '@angular/material/table';
+import {
+  Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
-import { MatIconModule } from '@angular/material/icon';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subscription } from 'rxjs';
-import { WorkerService, Worker } from '../../core/services/worker.service';
-import { WorkerCardsComponent } from './worker-cards.component';
-import { statusLabel } from './worker-status.util';
-import { WorkerActionsComponent } from './worker-actions.component';
-import { WorkerBenchmarksComponent } from './worker-benchmarks.component';
+import { Worker, WorkerService } from '../../core/services/worker.service';
+import { focusKeeper } from '../../shared/keep-focus.util';
 import { EnrollmentKeyPanelComponent } from './enrollment-key-panel.component';
-import { WorkerVersionComponent } from './worker-version.component';
-import { WorkerCardPatch, WorkerRow, toRow, withAnswer } from './worker-row.util';
+import { JoinBoxComponent } from './join-box.component';
+import { MachineActionsService, MachineChange } from './machine-actions.service';
+import { MachineCardComponent } from './machine-card.component';
+import { machinesSentence, orderMachines } from './machine-list.util';
+import { WorkerCardPatch, withAnswer } from './worker-row.util';
 
+/** The Machines page: what waits to join on top, then a card per machine. */
 @Component({
   selector: 'app-worker-list',
   standalone: true,
-  imports: [
-    CommonModule, MatTableModule, MatButtonModule, MatIconModule,
-    MatChipsModule, MatProgressSpinnerModule, WorkerCardsComponent, WorkerActionsComponent,
-    EnrollmentKeyPanelComponent, WorkerBenchmarksComponent, WorkerVersionComponent,
-  ],
+  imports: [MatButtonModule, MatProgressSpinnerModule, EnrollmentKeyPanelComponent, JoinBoxComponent, MachineCardComponent],
+  providers: [MachineActionsService],
   template: `
-    <h1>Machines</h1>
-    <app-enrollment-key-panel (pendingRemoved)="reload()" />
+    <div class="header">
+      <div class="title">
+        <h1 #heading tabindex="-1">Machines</h1>
+        <p class="sentence">{{ sentence() }}</p>
+      </div>
+      <button #addButton mat-raised-button color="primary" type="button" class="add-machine" aria-controls="add-worker"
+              [attr.aria-expanded]="adding()" (click)="setAdding(!adding())">Add a machine</button>
+    </div>
+    @if (adding()) {
+      <app-enrollment-key-panel (closed)="closePanel()" (pendingRemoved)="reload()" />
+    }
     <p class="update-failed" role="status">
-      @if (updateFailed && !loading) { Last update failed. Retrying. }
+      @if (updateFailed()) { Last update failed. Retrying. }
     </p>
 
-    @if (loading) {
+    @if (loading()) {
       <mat-spinner diameter="40" />
-    } @else {
-      <div class="table-scroll">
-      <table mat-table [dataSource]="workers" [trackBy]="trackById"
-             multiTemplateDataRows class="full-width">
-        <ng-container matColumnDef="expand">
-          <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">Cards</span></th>
-          <td mat-cell *matCellDef="let w">
-            <button mat-icon-button type="button" class="expand-toggle" (click)="toggle(w.id)"
-                    [attr.aria-expanded]="expandedIds.has(w.id)" [attr.aria-controls]="'worker-cards-' + w.id"
-                    [attr.aria-label]="(expandedIds.has(w.id) ? 'Hide' : 'Show') + ' graphics cards of ' + w.name">
-              <mat-icon>{{ expandedIds.has(w.id) ? 'expand_less' : 'expand_more' }}</mat-icon>
-            </button>
-          </td>
-        </ng-container>
-        <ng-container matColumnDef="name">
-          <th mat-header-cell *matHeaderCellDef>Name</th>
-          <td mat-cell *matCellDef="let w">
-            <span class="worker-name">{{ w.name }}</span>
-            <span class="worker-hostname">{{ w.hostname }}</span>
-            @if (w.set_up_with_manager) {
-              <div class="set-up-note">Set up with the manager</div>
-            }
-            @if (w.approval === 'pending') {
-              <div class="pending-info">
-                Verify code <strong class="verify-code">{{ w.verify_code ?? 'none yet' }}</strong>
-                from <span class="enroll-ip">{{ w.enroll_ip ?? 'unknown address' }}</span>.
-                Check that this code matches the one shown on the worker before you accept.
-              </div>
-            }
-            <app-worker-version [worker]="w" />
-            @if (w.unrealText) {
-              <div class="set-up-note unreal-system">{{ w.unrealText }}</div>
-            }
-            <app-worker-benchmarks [worker]="w" (reload)="reload()" />
-          </td>
-        </ng-container>
-        <ng-container matColumnDef="ip_address">
-          <th mat-header-cell *matHeaderCellDef>IP Address</th>
-          <td mat-cell *matCellDef="let w">{{ w.ip_address }}</td>
-        </ng-container>
-        <ng-container matColumnDef="status">
-          <th mat-header-cell *matHeaderCellDef>Status</th>
-          <td mat-cell *matCellDef="let w">
-            <mat-chip-set><mat-chip [class]="'status-chip status-' + w.status">{{ statusLabel(w.status) }}</mat-chip></mat-chip-set>
-          </td>
-        </ng-container>
-        <ng-container matColumnDef="actions">
-          <th mat-header-cell *matHeaderCellDef><span class="cdk-visually-hidden">Actions</span></th>
-          <td mat-cell *matCellDef="let w">
-            <app-worker-actions [worker]="w" (changed)="applyWorker($event)" (removed)="removeWorker($event)" (reload)="reload()" />
-          </td>
-        </ng-container>
-        <ng-container matColumnDef="cpu_name">
-          <th mat-header-cell *matHeaderCellDef>CPU</th>
-          <td mat-cell *matCellDef="let w">{{ w.cpu_name }}</td>
-        </ng-container>
-        <ng-container matColumnDef="gpu_name">
-          <th mat-header-cell *matHeaderCellDef>GPU</th>
-          <td mat-cell *matCellDef="let w">
-            <span class="gpu-text">{{ w.gpuText }}</span>
-            @if (w.alertCount > 0 || w.pending) {
-              <mat-chip-set class="card-chips">
-                @if (w.alertCount > 0) {
-                  <mat-chip class="card-alert-chip">Card alert ({{ w.alertCount }})</mat-chip>
-                }
-                @if (w.pending) {
-                  <mat-chip class="change-pending-chip">Change pending</mat-chip>
-                }
-              </mat-chip-set>
-            }
-          </td>
-        </ng-container>
-        <ng-container matColumnDef="ui_url">
-          <th mat-header-cell *matHeaderCellDef>Worker UI</th>
-          <td mat-cell *matCellDef="let w">
-            @if (w.uiUrl) {
-              <a mat-icon-button [href]="w.uiUrl" target="_blank" rel="noopener noreferrer"
-                 [attr.aria-label]="'Open the worker page of ' + w.name">
-                <mat-icon>open_in_new</mat-icon>
-              </a>
-            } @else {
-              <span class="no-ui">N/A</span>
-            }
-          </td>
-        </ng-container>
-        <ng-container matColumnDef="last_heartbeat">
-          <th mat-header-cell *matHeaderCellDef>Last Heartbeat</th>
-          <td mat-cell *matCellDef="let w">{{ w.last_heartbeat | date:'medium' }}</td>
-        </ng-container>
-        <ng-container matColumnDef="cards">
-          <td mat-cell *matCellDef="let w" class="cards-cell" [id]="'worker-cards-' + w.id"
-              [attr.colspan]="displayedColumns.length">
-            @if (expandedIds.has(w.id)) {
-              <app-worker-cards [worker]="w" [uiUrl]="w.uiUrl"
-                                (cardsUpdated)="applyCardUpdate(w.id, $event)" />
-            }
-          </td>
-        </ng-container>
-        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-        <tr mat-row *matRowDef="let w; columns: displayedColumns" class="worker-row"
-            [class.card-alert-row]="w.alertCount > 0"></tr>
-        <tr mat-row *matRowDef="let w; columns: detailColumns" class="cards-row"
-            [class.collapsed]="!expandedIds.has(w.id)"></tr>
-      </table>
-      </div>
     }
+    <ul #list class="machines" role="list">
+      @for (worker of waiting(); track worker.uuid) {
+        <li><app-join-box [worker]="worker" [open]="opened().has(worker.uuid)"
+                          (toggled)="toggle(worker.uuid)" (cardsUpdated)="patch(worker.uuid, $event)" /></li>
+      }
+      @for (worker of accepted(); track worker.uuid) {
+        <li><app-machine-card [worker]="worker" [open]="opened().has(worker.uuid)"
+                              (toggled)="toggle(worker.uuid)" (cardsUpdated)="patch(worker.uuid, $event)" /></li>
+      }
+    </ul>
   `,
   styles: [`
-    .full-width { width: 100%; }
-    .no-ui { color: var(--dim); }
-    .update-failed { color: var(--bad); margin: 0 0 8px; min-height: 1.25em; }
-    .card-alert-row > td:first-child { box-shadow: inset 4px 0 0 var(--bad); }
-    .card-chips { display: inline-block; margin-left: 8px; vertical-align: middle; }
-    .card-alert-chip {
-      --mat-chip-elevated-container-color: var(--bad);
-      --mat-chip-label-text-color: var(--card);
-      --mat-chip-outline-color: var(--bad);
-    }
-    .change-pending-chip {
-      --mat-chip-outline-color: var(--run);
-      --mat-chip-label-text-color: var(--run);
-    }
-    .cards-row.collapsed { height: 0; }
-    .cards-row.collapsed > .cards-cell { padding-top: 0; padding-bottom: 0; }
-    .worker-hostname { display: block; color: var(--dim); font-size: 12px; }
-    .set-up-note { color: var(--dim); font-size: 12px; }
-    .pending-info { margin-top: 4px; color: var(--hold); max-width: 360px; }
-    .status-PENDING, .status-DISABLED, .status-OFFLINE { --mat-chip-label-text-color: var(--bad); }
-    .worker-row > td { border-bottom-width: 0; }
+    .header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
+    h1 { margin: 0; outline: none; }
+    .sentence { min-height: 23px; margin: 0; color: var(--dim); font-size: 16px; }
+    .update-failed { min-height: 22px; margin: 0; color: var(--bad); }
+    .machines { container: machines / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
   `],
 })
-export class WorkerListComponent implements OnInit, OnDestroy {
-  private readonly workerService = inject(WorkerService);
-  private sub?: Subscription;
-  private reloadSub?: Subscription;
+export class WorkerListComponent implements OnInit {
+  private readonly service = inject(WorkerService);
+  private readonly actions = inject(MachineActionsService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly list = viewChild.required<ElementRef<HTMLElement>>('list');
+  private readonly addButton = viewChild.required('addButton', { read: ElementRef<HTMLElement> });
+  private readonly keepFocus = focusKeeper(this.heading);
+  private reloading?: Subscription;
 
-  workers: WorkerRow[] = [];
-  loading = true;
-  /** True after a failed poll until the next successful one; the rows stay as they were (#261). */
-  updateFailed = false;
-  /** Ids of the expanded workers; kept across polls (R1). */
-  readonly expandedIds = new Set<number>();
-  displayedColumns = [
-    'expand', 'name', 'ip_address', 'status', 'actions', 'cpu_name',
-    'gpu_name', 'ui_url', 'last_heartbeat',
-  ];
-  readonly detailColumns = ['cards'];
+  /** Null until the first answer. */
+  protected readonly workers = signal<readonly Worker[] | null>(null);
+  protected readonly loading = signal(true);
+  /** A refresh failed and the next one has not come yet; the machines stay as they were (#261). */
+  protected readonly updateFailed = signal(false);
+  /** The machines whose details are open; they stay open across refreshes. */
+  protected readonly opened = signal<ReadonlySet<string>>(new Set());
+  /** Whether "Add a machine" is open. */
+  protected readonly adding = signal(this.route.snapshot.fragment === 'add-worker');
+  private panelClosedByHand = false;
 
-  /** Rows are matched by worker id, so a poll's new objects keep the row views and their children. */
-  readonly trackById = (_index: number, row: WorkerRow): number => row.id;
+  protected readonly sentence = computed(() => {
+    const workers = this.workers();
+    return workers ? machinesSentence(workers) : '';
+  });
+  protected readonly waiting = computed(() => (this.workers() ?? []).filter(worker => worker.approval === 'pending'));
+  protected readonly accepted = computed(() => (this.workers() ?? []).filter(worker => worker.approval !== 'pending'));
 
-  readonly statusLabel = statusLabel;
+  constructor() {
+    this.actions.changes.pipe(takeUntilDestroyed()).subscribe(change => this.apply(change));
+    this.destroyRef.onDestroy(() => this.reloading?.unsubscribe());
+  }
 
   ngOnInit(): void {
-    const failed = (): void => { this.loading = false; this.updateFailed = true; };
-    this.sub = this.workerService.pollList(failed).subscribe({
-      next: (workers) => {
-        this.workers = workers.map(w => toRow(w));
-        this.pruneExpanded();
-        this.loading = false;
-        this.updateFailed = false;
+    const failed = (): void => { this.loading.set(false); this.updateFailed.set(true); };
+    this.service.pollList(failed).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: fresh => {
+        this.loading.set(false);
+        this.updateFailed.set(false);
+        this.refresh(fresh);
       },
-      // Only a 401/403 ends polling; nothing retries then, so no "Retrying" note.
-      error: () => { this.loading = false; this.updateFailed = false; },
+      // Only a 401 or 403 ends it; nothing tries again then, so the page does not say so.
+      error: () => { this.loading.set(false); this.updateFailed.set(false); },
     });
   }
 
-  ngOnDestroy(): void { this.sub?.unsubscribe(); this.reloadSub?.unsubscribe(); }
-
-  /** Loads the list once now (a code changed, a token action ran, pending workers were removed). */
-  reload(): void {
-    this.reloadSub?.unsubscribe();
-    this.reloadSub = this.workerService.list().subscribe({
-      next: workers => { this.workers = workers.map(w => toRow(w)); this.pruneExpanded(); },
-      error: () => undefined, // the next poll shows the failure
+  /** Reads the list once now: a code changed, a key was revoked, waiting machines were removed. */
+  protected reload(): void {
+    this.reloading?.unsubscribe();
+    this.reloading = this.service.list().subscribe({
+      next: fresh => this.refresh(fresh),
+      error: () => undefined, // the next refresh shows the failure
     });
   }
 
-  toggle(id: number): void {
-    if (this.expandedIds.has(id)) {
-      this.expandedIds.delete(id);
-    } else {
-      this.expandedIds.add(id);
-    }
+  protected toggle(uuid: string): void {
+    this.opened.update(opened => {
+      const next = new Set(opened);
+      if (!next.delete(uuid)) next.add(uuid);
+      return next;
+    });
   }
 
-  /** Applies a card action's answer to its row at once, without waiting for the next poll. */
-  applyCardUpdate(id: number, patch: WorkerCardPatch): void {
-    this.workers = this.workers.map(w => w.id === id ? toRow({ ...w, ...patch }) : w);
+  protected setAdding(open: boolean): void {
+    this.adding.set(open);
+    this.panelClosedByHand = !open;
   }
 
-  /** Replaces a row with an admin action's answer. */
-  applyWorker(answer: Worker): void {
-    this.workers = this.workers.map(w => w.uuid === answer.uuid ? withAnswer(w, answer) : w);
+  protected closePanel(): void {
+    this.setAdding(false);
+    this.addButton().nativeElement.focus();
   }
 
-  removeWorker(uuid: string): void {
-    this.workers = this.workers.filter(w => w.uuid !== uuid);
-    this.pruneExpanded();
+  /** The answer of an action on the cards of a machine, shown without waiting for the next refresh. */
+  protected patch(uuid: string, patch: WorkerCardPatch): void {
+    this.show((this.workers() ?? []).map(worker => worker.uuid === uuid ? { ...worker, ...patch } : worker));
   }
 
-  private pruneExpanded(): void {
-    const ids = new Set(this.workers.map(w => w.id));
-    for (const id of [...this.expandedIds]) {
-      if (!ids.has(id)) this.expandedIds.delete(id);
-    }
+  private apply(change: MachineChange): void {
+    if ('reload' in change) return this.reload();
+    const workers = this.workers() ?? [];
+    this.show('gone' in change
+      ? workers.filter(worker => worker.uuid !== change.gone)
+      : workers.map(worker => worker.uuid === change.row.uuid ? withAnswer(worker, change.row) : worker));
+  }
+
+  private refresh(fresh: readonly Worker[]): void {
+    this.show(orderMachines(this.workers() ?? [], fresh, this.inUse()));
+  }
+
+  /** Somebody has a menu open or the focus on a machine. */
+  private inUse(): boolean {
+    const list = this.list().nativeElement;
+    return list.contains(document.activeElement) || !!list.querySelector('.more-button[aria-expanded=true]');
+  }
+
+  private show(workers: readonly Worker[]): void {
+    this.keepFocus();
+    this.workers.set(workers);
+    const known = new Set(workers.map(worker => worker.uuid));
+    this.opened.update(opened => new Set([...opened].filter(uuid => known.has(uuid))));
+    // Without any machine this is the only thing to do here.
+    if (!workers.length && !this.panelClosedByHand) this.adding.set(true);
   }
 }

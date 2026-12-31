@@ -18,7 +18,7 @@ import { actionErrorText } from './worker-cards.util';
   standalone: true,
   imports: [FormsModule, MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule],
   template: `
-    <h2 mat-dialog-title>Rename worker</h2>
+    <h2 mat-dialog-title>Rename machine</h2>
     <mat-dialog-content>
       <mat-form-field class="name-field">
         <mat-label>Name</mat-label>

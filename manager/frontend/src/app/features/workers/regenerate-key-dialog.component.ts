@@ -16,9 +16,9 @@ import { MatDialogModule } from '@angular/material/dialog';
   template: `
     <h2 mat-dialog-title>Regenerate the enrollment key</h2>
     <mat-dialog-content>
-      <p>Workers already enrolled keep working. New workers need the new key.</p>
+      <p>Machines that already joined keep working. New machines need the new key.</p>
       <mat-checkbox class="remove-pending" [(ngModel)]="removePending">
-        Also remove the workers waiting for approval
+        Also remove the machines waiting to join
       </mat-checkbox>
     </mat-dialog-content>
     <mat-dialog-actions align="end">

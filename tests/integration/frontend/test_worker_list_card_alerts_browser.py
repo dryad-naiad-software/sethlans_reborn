@@ -37,9 +37,7 @@ HOST = 'alert-host'
 LOST_ID = ALERT_IDS['card_lost']
 ONE_ALERT = [alert('card_lost', KEY_HELD, RX)]
 TWO_ALERTS = ONE_ALERT + [alert('card_changed', KEY_CHANGED, 'AMD Radeon RX 7800 XT', f'was AMD Radeon RX 7800 XT, now {RX}')]
-RED = 'rgb(179, 38, 30)'  # --bad in light mode
-ALERT_ROW = re.compile(r'(^|\s)card-alert-row(\s|$)')
-NOT_REPORTED = 'This worker has not reported its graphics cards yet.'
+NOT_REPORTED = 'This machine has not reported its graphics cards yet.'
 # worker-cards.util.ts STATE_LABELS
 STATE_LABELS = {'ok': 'OK', 'unticked': 'Not ticked', 'lost': 'Missing', 'changed': 'A different card is in this slot',
                 'held': 'Held until its alert is dismissed'}
@@ -97,24 +95,22 @@ def _address(key):
     return 'PCI ' + key[len('pci:0000:'):]
 
 
-def test_alert_row_has_red_border_and_chip_others_have_neither(manager, machine, ui_page):
-    """AC-18 / FR-CF-2. #341."""
+def test_a_machine_with_an_alert_comes_first_and_says_so_on_its_closed_card(manager, machine, ui_page):
+    """AC-18 / FR-CF-2, #878. #341."""
     _reporting(machine, manager)
-    lb.FakeWorker(manager, 'quiet-host').beat(literal.report(alerts=[]), register=True)
+    lb.FakeWorker(manager, 'a-quiet-host').beat(literal.report(alerts=[]), register=True)
     lb.FakeWorker(manager, 'silent-host').beat(register=True)
     errors = lb.watch_page(ui_page)
     lb.open_worker_list(ui_page, manager)
 
-    row = lb.worker_row(ui_page, HOST)
-    expect(row).to_have_class(ALERT_ROW)
-    expect(row.locator('.card-alert-chip')).to_have_text('Card alert (1)')
-    expect(lb.border_cell(ui_page, HOST)).to_have_css('box-shadow', re.compile(re.escape(RED)))
-    for host in ('quiet-host', 'silent-host'):
-        other = lb.worker_row(ui_page, host)
-        expect(other).not_to_have_class(ALERT_ROW)
-        expect(other.locator('.card-alert-chip')).to_have_count(0)
-        expect(lb.border_cell(ui_page, host)).to_have_css('box-shadow', 'none')
-    expect(ui_page.locator('.card-alert-chip')).to_have_count(1)
+    expect(ui_page.locator('.machines h2')).to_have_text([HOST, 'a-quiet-host', 'silent-host'])
+    note = ui_page.locator('button.note.alert')
+    expect(note).to_have_count(1)
+    expect(lb.worker_row(ui_page, HOST).locator(note)).to_contain_text(f'Card missing: {RX}')
+    note.press('Enter')
+    expect(lb.panel(ui_page, HOST).locator('li.alert')).to_have_count(1)
+    expect(note).to_have_count(0)
+    expect(ui_page.get_by_role('region', name=f'Details of {HOST}')).to_be_focused()
     assert errors == []
 
 
@@ -165,7 +161,6 @@ def test_dismiss_reaches_the_worker_and_the_pruned_alert_leaves_the_page(manager
     expect(item.locator('.dismissal-sent')).to_have_text('Dismissal sent', timeout=3000)
     assert list_gets == []  # shown from the 200 body at once, not by a poll
     expect(item.locator('button.dismiss')).to_have_count(0)
-    expect(lb.worker_row(ui_page, HOST).locator('.card-alert-chip')).to_have_text('Card alert (1)')
     assert worker.stored()[1] == [LOST_ID]
 
     # The worker still reports the alert: the answer carries the dismissal.
@@ -178,12 +173,8 @@ def test_dismiss_reaches_the_worker_and_the_pruned_alert_leaves_the_page(manager
     assert answer['dismissed_card_alerts'] == [] and answer['card_alert_dismissals'] == []
     assert worker.stored()[1] == []
 
-    row = lb.worker_row(ui_page, HOST)
-    expect(row.locator('.card-alert-chip')).to_have_count(0, timeout=lb.POLL_WAIT_MS)
-    expect(row).not_to_have_class(ALERT_ROW)
-    expect(lb.border_cell(ui_page, HOST)).to_have_css('box-shadow', 'none')
     panel = lb.panel(ui_page, HOST)
-    expect(panel.locator('li.alert')).to_have_count(0)
+    expect(panel.locator('li.alert')).to_have_count(0, timeout=lb.POLL_WAIT_MS)
     expect(panel.locator('.dismissal-sent')).to_have_count(0)
     held = panel.locator('tr.card').filter(has_text=_address(KEY_HELD))
     expect(held.locator('.card-state')).to_have_text('OK')  # O8: back in use once dismissed
@@ -204,9 +195,8 @@ def test_expansion_and_row_survive_a_list_poll(manager, machine, ui_page):
     machine.seed(machine_compute(alerts=list(TWO_ALERTS)))
     worker.beat(machine.report())
 
-    expect(row.locator('.card-alert-chip')).to_have_text('Card alert (2)', timeout=lb.POLL_WAIT_MS)
-    expect(panel.locator('li.alert')).to_have_count(2)
-    expect(row.locator('button.expand-toggle')).to_have_attribute('aria-expanded', 'true')
+    expect(panel.locator('li.alert')).to_have_count(2, timeout=lb.POLL_WAIT_MS)
+    expect(row.locator('button.details-button')).to_have_attribute('aria-expanded', 'true')
     assert row.evaluate('el => el.__mark') == 'row'
     assert panel.evaluate('el => el.__mark') == 'panel'
     assert errors == []
@@ -237,7 +227,7 @@ def test_hostile_card_texts_render_as_text(manager, ui_page, raw_row):
     lb.expand(ui_page, HOST)
     panel = lb.panel(ui_page, HOST)
 
-    expect(lb.worker_row(ui_page, HOST).locator('.gpu-text')).to_have_text(name)
+    expect(lb.worker_row(ui_page, HOST).locator('app-device-row .name')).to_have_text(name)
     expect(panel.locator('.card-name')).to_have_text(name)
     expect(panel.locator('.card-note')).to_have_text(XSS_NOTE)
     expect(panel.locator('.alert-card')).to_have_text(name)
@@ -264,5 +254,5 @@ def test_worker_that_never_reported_cards(manager, ui_page):
     expect(panel.locator('.read-only')).to_have_text(NOT_REPORTED)  # said by the choice status
     expect(panel.locator('button.change')).to_have_count(0)
     expect(panel.locator('tr.card, li.alert, .warning')).to_have_count(0)
-    expect(lb.worker_row(ui_page, 'silent-host').locator('.card-alert-chip')).to_have_count(0)
+    expect(lb.worker_row(ui_page, 'silent-host').locator('app-device-row')).to_have_text(re.compile('Processor only'))
     assert errors == []

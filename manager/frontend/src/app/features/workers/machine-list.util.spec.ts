@@ -1,0 +1,77 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+import { Worker } from '../../core/services/worker.service';
+import { machinesSentence, orderMachines } from './machine-list.util';
+import { machineNotes } from './machine-notes.util';
+import { makeAlert, makeCard, makeRequest, makeStatus, makeWorker } from './worker-cards.fixtures';
+import { httpUrl, systemName } from './worker-row.util';
+import { machineState } from './worker-status.util';
+
+const NOW = new Date(2026, 5, 15, 14, 0);
+const job = (id: number, is_render = true) =>
+  ({ id, project_id: 'p', project_name: 'Harbour', estimated_percent: null, is_render });
+const named = (name: string, patch: Partial<Worker> = {}): Worker => makeWorker({ uuid: name, name, ...patch });
+
+describe('The Machines page in words (#878)', () => {
+  const busy = named('a', {
+    status: 'RENDERING', running_jobs: [job(1), job(2), job(3)],
+    card_status: makeStatus({ method: 'cpu_gpu', cards: [makeCard({ job_id: 1 }), makeCard({ key: 'k2', job_id: 2 })] }),
+  });
+  const headlines: [string, Worker[], string][] = [
+    ['what is online and renders', [busy, named('b'), named('c', { status: 'OFFLINE' })],
+      '2 of 3 are online, 2 graphics cards and 1 processor are rendering.'],
+    ['a machine switched off is not called offline', [named('a'), named('b', { status: 'DISABLED' })],
+      '1 of 2 is online, 1 is switched off, nothing is rendering.'],
+    ['a memory test is no render', [named('a', { status: 'RENDERING', running_jobs: [job(1, false)] })],
+      '1 of 1 is online, nothing is rendering.'],
+    ['a machine that waits does not count', [named('a', { approval: 'pending', status: 'PENDING' })], 'No machines yet.'],
+  ];
+  for (const [what, workers, expected] of headlines) {
+    it(`#878: ${what}`, () => expect(machinesSentence(workers)).toBe(expected));
+  }
+
+  it('#878: an alert puts a machine first, but not while somebody works on the page', () => {
+    const alerted = named('c', { card_status: makeStatus({ alerts: [makeAlert()] }) });
+    const names = (keep: boolean, shown: Worker[]): string[] =>
+      orderMachines(shown, [named('a'), named('b'), alerted], keep).map(worker => worker.name);
+    expect(names(false, [named('a'), named('b'), named('c')])).toEqual(['c', 'a', 'b']);
+    expect(names(true, [named('a'), named('b'), named('c')])).toEqual(['a', 'b', 'c']);
+  });
+
+  const states: [string, Partial<Worker>, string, string][] = [
+    ['ready', { status: 'IDLE' }, 'Ready', 'go'],
+    ['with something that is no render', { status: 'RENDERING', running_jobs: [job(1, false)] }, 'Working', 'run'],
+    ['offline', { status: 'OFFLINE', last_heartbeat: new Date(2026, 5, 15, 7, 55).toISOString() }, 'Offline since 07:55', 'bad'],
+    ['offline and never heard of', { status: 'OFFLINE', last_heartbeat: '' }, 'Offline', 'bad'],
+    ['disabled', { status: 'DISABLED' }, 'Switched off', 'dim'],
+  ];
+  for (const [what, patch, text, tone] of states) {
+    it(`#878: the state of a machine: ${what}`, () => {
+      expect(machineState(makeWorker(patch), NOW)).toEqual({ text, tone } as ReturnType<typeof machineState>);
+    });
+  }
+
+  it('#878: a closed card says in a line each what needs a look, and nothing when all is well', () => {
+    const failed = { device_key: 'gpu0', device_name: 'RTX 5090', settings_reported: true, status: 'failed' as const, seconds: null,
+      relative: null, backend: null, threads: null, blender_version: null, measured_at: null, error: null };
+    expect(machineNotes(makeWorker())).toEqual([]);
+    expect(machineNotes(makeWorker({
+      card_status: makeStatus({ alerts: [makeAlert({ name: 'RX 7900 XT' }), makeAlert({ id: 'b' })], problem: 'No card can be used.' }),
+      benchmark_display: [failed], card_choice_request: makeRequest(), version_status: 'different', software_version: '0.1.0',
+    })).map(note => note.text)).toEqual([
+      'Card missing: RX 7900 XT, and 1 more', 'No card can be used.', 'Speed test failed: RTX 5090',
+      'A change of its graphics cards is waiting for the machine', 'Version 0.1.0 is not the manager\'s version',
+    ]);
+  });
+
+  it('#878: names the system in one word', () => {
+    expect(['Windows 11', 'Linux 6.8.0-52-generic', 'Darwin 24.1.0', ''].map(systemName)).toEqual(['Windows', 'Linux', 'macOS', '']);
+  });
+
+  it('links only http(s) addresses', () => {
+    expect(['https://10.0.0.5:7443/', 'javascript:alert(1)', 'nonsense', null].map(httpUrl))
+      .toEqual(['https://10.0.0.5:7443/', null, null, null]);
+  });
+});

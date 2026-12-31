@@ -6,7 +6,7 @@ import { Worker, WorkerRunningJob, WorkerStatus } from '../../core/services/work
 import { CardTone } from '../../shared/project-card/project-card.util';
 import { shortTime } from '../../shared/time-text.util';
 import { cardsOf, hasCardStatus } from '../workers/worker-cards.util';
-import { statusLabel } from '../workers/worker-status.util';
+import { onlyOtherWork, statusLabel } from '../workers/worker-status.util';
 
 /** A machine as Home shows it. */
 export interface MachineLine {
@@ -56,12 +56,6 @@ function detailText(worker: Worker, now: Date): string {
     case 'OFFLINE': return `last seen ${shortTime(worker.last_heartbeat, now)}`;
     default: return '';
   }
-}
-
-/** Busy, but with nothing that makes pictures: neither "Rendering" nor counted as a machine that renders. */
-function onlyOtherWork(worker: Worker): boolean {
-  const jobs = worker.running_jobs ?? [];
-  return worker.status === 'RENDERING' && jobs.length > 0 && jobs.every(job => !job.is_render);
 }
 
 function stateText(worker: Worker): string {

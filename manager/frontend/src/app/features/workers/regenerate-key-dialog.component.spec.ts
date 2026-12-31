@@ -8,7 +8,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { RegenerateKeyDialogComponent } from './regenerate-key-dialog.component';
 
 describe('RegenerateKeyDialogComponent', () => {
-  it('WM-KEY-1, WM-ADM-4: says enrolled workers keep working and offers the remove-pending checkbox, off by default', async () => {
+  it('WM-KEY-1, WM-ADM-4: says machines that joined keep working and offers the remove-pending checkbox, off by default', async () => {
     await TestBed.configureTestingModule({
       imports: [RegenerateKeyDialogComponent, NoopAnimationsModule],
     }).compileComponents();
@@ -17,8 +17,8 @@ describe('RegenerateKeyDialogComponent', () => {
     const body = (ref.componentInstance as RegenerateKeyDialogComponent).removePending;
     const el = document.querySelector('app-regenerate-key-dialog') as HTMLElement;
     expect(body).toBeFalse();
-    expect(el.textContent).toContain('Workers already enrolled keep working. New workers need the new key.');
-    expect(el.textContent).toContain('Also remove the workers waiting for approval');
+    expect(el.textContent).toContain('Machines that already joined keep working. New machines need the new key.');
+    expect(el.textContent).toContain('Also remove the machines waiting to join');
     ref.close();
   });
 });
