@@ -89,6 +89,7 @@ def _is_number(value, low, high):
             and low <= value <= high)
 
 
+GRAPH = 'graph'                    # the preset_kind of a Movie Render Graph preset
 LATENCY_FRAMES = 7                 # MRG's latency compensation (MovieGraphDefaultAudioRenderer.cpp:99-160)
 
 
@@ -174,6 +175,19 @@ def check_offset(data, rate):
     return data
 
 
+def known_lead(preset_kind, lead_in_frames, latency_skipped, rate, num, den):
+    """The samples by which Unreal's own drop makes a run's sound lead the picture, else 0 (#854).
+
+    A Movie Render Graph render drops the first ``LATENCY_FRAMES`` frames of its sound, counted as Unreal counts them
+    (whole samples per frame). The worker lets it do so only when the lead-in holds them (#834). Movie Render Queue
+    (``legacy``) never does, and neither does a graph that reported that it skipped the drop. An unknown
+    ``preset_kind`` or frame rate gives 0: nothing is guessed.
+    """
+    if preset_kind != GRAPH or lead_in_frames < LATENCY_FRAMES or latency_skipped or not (num and den):
+        return 0
+    return LATENCY_FRAMES * int(rate * (den / num))
+
+
 def parse_offset_text(text, rate):
     """The ``offset`` form field (JSON text, at most 16 KiB, read by ``finite_json``) checked by :func:`check_offset`."""
     if not isinstance(text, str) or len(text.encode('utf-8', 'surrogatepass')) > OFFSET_MAX_BYTES:
@@ -207,10 +221,11 @@ def disagreeing_shots(data):
     return [row['shot'] for row in rows if abs(row['lag_samples'] - center) > AGREE_SAMPLES]
 
 
-def applied_offset(data, override_ms, rate):
-    """FR-SV-5: ``(samples, source)``: the measured offset, else the preset's override (ms), else 0."""
+def applied_offset(data, override_ms, rate, lead_samples=0):
+    """FR-SV-5: ``(samples, source)``: the measured offset; else the preset's override (ms) on top of
+    ``lead_samples`` (:func:`known_lead`; the measured offset already holds it); else ``lead_samples``; else 0."""
     if data['status'] == MEASURED and data['offset_samples'] is not None:
         return data['offset_samples'], 'measured'
     if override_ms is not None:
-        return round(override_ms * rate / 1000), 'override'
-    return 0, 'none'
+        return lead_samples + round(override_ms * rate / 1000), 'override'
+    return (lead_samples, 'known_lead') if lead_samples else (0, 'none')

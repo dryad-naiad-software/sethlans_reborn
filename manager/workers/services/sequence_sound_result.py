@@ -35,7 +35,7 @@ from django.utils import timezone
 
 from sethlans_manager.body_limits import SOUND_FILE_CAP
 from shared.unreal.shots_result import clean_text
-from shared.unreal.sound_result import SoundResultError, check_wav_params, expected_samples
+from shared.unreal.sound_result import SoundResultError, check_wav_params, expected_samples, known_lead
 
 from ..constants import UnrealKind
 from ..constants_sequence import MAX_SUBMISSION_WARNINGS
@@ -138,6 +138,15 @@ def rate_fraction_of(job):
     return row
 
 
+def _known_lead(job, latency_skipped, rate):
+    """The samples Unreal dropped at the start of this run (#854), from what the shots job reported about the preset."""
+    facts, num, den = SequenceSubmission.objects.values_list(
+        'discovery__preset_facts', 'discovery__frame_rate_num', 'discovery__frame_rate_den',
+    ).get(pk=job.sequence_submission_id)
+    kind = facts.get('preset_kind') if isinstance(facts, dict) else None
+    return known_lead(kind, job.unreal_lead_in_frames, latency_skipped, rate, num, den)
+
+
 def _run_names(submission_id, job):
     """``{index: name}`` of the run's shots in edit order (runs are disjoint, so each shot is in one)."""
     return dict(SequenceShot.objects.filter(
@@ -173,9 +182,10 @@ def _run_entry(job, submission, body, wav):
     offset = dict(body['offset'], reason=clean_text(body['offset']['reason']))
     extra = {'channels': channels, 'samples': samples, 'silent': silent,
              'latency_compensation_skipped': body['latency_compensation_skipped']}
-    entry = run_entry(job, offset, rate, submission.sound_offset_ms, extra)
+    entry = run_entry(job, offset, rate, submission.sound_offset_ms, extra,
+                      _known_lead(job, body['latency_compensation_skipped'], rate))
     entry['warnings'] = run_warnings(offset, rate, entry['applied_source'], entry['applied_samples'],
-                                     _run_names(submission.pk, job), submission.preset)
+                                     _run_names(submission.pk, job), submission.preset, entry['known_lead_samples'])
     if silent:
         entry['warnings'].append(SILENT)
     entry['warnings'] = with_summary_warnings(entry['warnings'], body.get('summary'), MAX_SUBMISSION_WARNINGS)
