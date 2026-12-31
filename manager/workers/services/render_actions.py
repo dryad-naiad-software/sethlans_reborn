@@ -9,6 +9,9 @@ Every decision is a rule the action routes use themselves (``render_action_rules
 an action offered here can still be refused when something changed meanwhile.  No file is read here: a frame
 or tile whose file has vanished from the disk is only noticed by the route.
 
+``retry`` is also offered when tiles could not be joined, because ``requeue/`` renders the damaged ones again.
+When every tile file turns out to be good, it answers 200 with ``requeued`` 0: joining again is what helps then.
+
 A pause of the project or of the whole queue changes nothing here: it is no pause of the render itself.
 """
 

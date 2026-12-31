@@ -20,6 +20,12 @@ class AccountApproval(models.TextChoices):
     PENDING = 'pending', 'Pending'
 
 
+class NewProjectMode(models.TextChoices):
+    """The page a person's new projects start on (#870)."""
+    GUIDED = 'guided', 'Guided'
+    ADVANCED = 'advanced', 'Advanced'
+
+
 class Account(models.Model):
     """The person-level facts of one Django user (UR-AC-1)."""
 
@@ -35,6 +41,10 @@ class Account(models.Model):
     may_send_unreal = models.BooleanField(default=False, help_text="An admin lets this user send Unreal work.")
     must_change_password = models.BooleanField(
         default=False, help_text="Set when an admin made or reset the account; cleared by the own-password change.",
+    )
+    new_project_mode = models.CharField(
+        max_length=16, choices=NewProjectMode.choices, default=NewProjectMode.GUIDED,
+        help_text="The page a new project starts on; the user chooses it.",
     )
     created_at = models.DateTimeField(auto_now_add=True)
     approved_at = models.DateTimeField(null=True, blank=True)

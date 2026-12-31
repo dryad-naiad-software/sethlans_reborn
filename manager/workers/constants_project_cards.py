@@ -52,7 +52,7 @@ class RenderAction(models.TextChoices):
     PAUSE = 'pause', 'Pause'
     RESUME = 'resume', 'Resume'
     CANCEL = 'cancel', 'Cancel'
-    RETRY = 'retry', 'Render the failed parts again'
+    RETRY = 'retry', 'Render the failed or missing parts again'
     RETRY_ASSEMBLY = 'retry_assembly', 'Join the tiles again'
     DELETE = 'delete', 'Delete'
     DOWNLOAD = 'download', 'Download'
