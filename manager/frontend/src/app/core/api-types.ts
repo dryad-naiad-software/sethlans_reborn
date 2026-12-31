@@ -3482,7 +3482,7 @@ export interface components {
             readonly claim_generation: number;
             /** @description Estimated progress (0 to 95) of a rendering frame, tile or sequence piece, from the time the finished pieces of the same render took. Null for any other job and before the first piece is finished. Left out for a worker's own requests. */
             readonly estimated_percent?: number | null;
-            /** @description The graphics card or cards it renders or rendered on, for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. */
+            /** @description The graphics card or cards its last try was claimed for, also when that try failed before the renderer started: for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. A job shown to a worker has neither field. */
             readonly rendered_on: string | null;
             /**
              * @description Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen card, or the machine never named the card) or 'not_recorded' (the machine did not say).
@@ -4162,7 +4162,7 @@ export interface components {
             readonly claim_generation?: number;
             /** @description Estimated progress (0 to 95) of a rendering frame, tile or sequence piece, from the time the finished pieces of the same render took. Null for any other job and before the first piece is finished. Left out for a worker's own requests. */
             readonly estimated_percent?: number | null;
-            /** @description The graphics card or cards it renders or rendered on, for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. */
+            /** @description The graphics card or cards its last try was claimed for, also when that try failed before the renderer started: for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. A job shown to a worker has neither field. */
             readonly rendered_on?: string | null;
             /**
              * @description Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen card, or the machine never named the card) or 'not_recorded' (the machine did not say).
@@ -4773,7 +4773,7 @@ export interface components {
         };
         /** @description One frame or tile of a render; a frame whose finished tiles could not be joined is a piece too. */
         RenderPiece: {
-            /** @description The graphics card or cards it renders or rendered on, for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. */
+            /** @description The graphics card or cards its last try was claimed for, also when that try failed before the renderer started: for example '2 x Radeon RX 7900 XT', or 'Processor'. Null before it starts, when it cannot be said (see 'rendered_on_unknown'), and for users who are not admins. A job shown to a worker has neither field. */
             readonly rendered_on: string | null;
             /**
              * @description Why a started one has no 'rendered_on': 'not_known' (Eevee and Workbench do not follow the chosen card, or the machine never named the card) or 'not_recorded' (the machine did not say).
