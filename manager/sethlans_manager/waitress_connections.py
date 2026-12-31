@@ -44,7 +44,7 @@ def check_internals(server) -> None:
         server.trigger.pull_trigger(lambda: accepted.append(True))  # runs at the loop's first pass
         known = (isinstance(server.active_channels, dict) and isinstance(server, wasyncore.dispatcher)
                  and hasattr(channel, "close_when_flushed") and "requests_lock" in channel.__init__.__code__.co_names
-                 and isinstance(dispatcher.active_count, int) and hasattr(dispatcher, "queue"))
+                 and isinstance(dispatcher.active_count, int) and hasattr(dispatcher, "queue") and hasattr(dispatcher, "lock"))
     except (AttributeError, TypeError) as exc:
         raise RuntimeError("Waitress changed; the manager could not stop it in order.") from exc
     if not known:

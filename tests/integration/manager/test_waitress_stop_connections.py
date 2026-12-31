@@ -5,12 +5,13 @@
 
 import threading
 from http.client import HTTPConnection
+from types import SimpleNamespace
 
 import pytest
 import waitress
 from waitress import wasyncore
 
-from sethlans_manager import waitress_launcher
+from sethlans_manager import waitress_connections, waitress_launcher
 from sethlans_manager.waitress_body_limits import limit_request_bodies
 
 LIMIT_S = 10.0
@@ -115,3 +116,19 @@ def test_a_large_answer_still_running_arrives_whole(server):
         assert not stopper.is_alive()
     finally:
         busy.close()
+
+
+@pytest.mark.parametrize('name', ['queue', 'lock', 'active_count'])
+def test_a_waitress_without_what_the_stop_uses_is_refused_at_start(name):
+    """#887: found out at the start, not at the stop."""
+    server = waitress.create_server(lambda environ, start: [], host='127.0.0.1', port=0)
+    real = server.task_dispatcher
+    known = {key: getattr(real, key) for key in ('queue', 'lock', 'active_count') if key != name}
+    server.task_dispatcher = SimpleNamespace(**known)
+    try:
+        with pytest.raises(RuntimeError):
+            waitress_connections.check_internals(server)
+    finally:
+        server.task_dispatcher = real
+        real.shutdown()
+        server.close()
