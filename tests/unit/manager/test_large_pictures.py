@@ -5,6 +5,7 @@
 
 import io
 import os
+import re
 import struct
 import threading
 import time
@@ -14,7 +15,7 @@ from pathlib import Path
 import pytest
 from django.core.files.storage import FileSystemStorage
 from django.db.models.fields.files import FieldFile
-from PIL import Image, ImageCms
+from PIL import Image, ImageCms, PngImagePlugin
 
 from workers.models import Job
 from workers.services import large_picture_cache as cache
@@ -90,6 +91,24 @@ def test_the_colour_profile_stays_when_it_fits(stored, mode, kept):
     assert made.info.get('icc_profile') == (SRGB if kept else None)
 
 
+def _png_text(text):
+    info = PngImagePlugin.PngInfo()
+    info.add_text('comment', text)
+    return info
+
+
+@pytest.mark.parametrize('name, options', [
+    ('frame.jpg', {'comment': b'x' * 65533}), ('frame.png', {'pnginfo': _png_text('x')}),
+    ('long.png', {'pnginfo': _png_text('x' * 70000)}),
+], ids=['jpeg', 'png', 'png-too-long-for-a-jpeg'])
+def test_a_comment_in_the_result(stored, name, options):
+    """#873: it is left out, however long it is, and the picture is made."""
+    file = stored(Image.new('RGB', (40, 40)), name, **options)
+    with Image.open(file.path) as image:
+        assert image.info['comment']
+    assert 'comment' not in _made(file).info
+
+
 def _header_only(width, height):
     def chunk(name, data):
         return struct.pack('>I', len(data)) + name + data + struct.pack('>I', zlib.crc32(name + data))
@@ -120,6 +139,16 @@ def test_a_broken_result(stored, folder):
     assert not folder.exists()
 
 
+@pytest.mark.parametrize('error', [PermissionError(13, 'busy'), MemoryError()], ids=['busy', 'memory'])
+def test_a_passing_error_is_not_remembered(stored, mocker, error):
+    """#873: a file that cannot be opened for a moment has no picture now, and one as soon as it can be."""
+    file = stored(Image.new('RGB', (40, 40)))
+    opened = mocker.patch.object(large_pictures.Image, 'open', side_effect=error)
+    assert not large_pictures.can_make(file) and large_pictures.picture_of(file) is None
+    mocker.stop(opened)
+    assert large_pictures.can_make(file) and large_pictures.picture_of(file)
+
+
 def test_made_once_until_the_result_is_written_again(stored, folder, mocker):
     """#873: the second time from the cache; the same name with another picture is another key."""
     make = mocker.spy(large_pictures, '_make')
@@ -145,7 +174,8 @@ def test_the_folder_may_be_deleted_and_may_be_unusable(stored, folder):
 
 
 def _names(folder):
-    return sorted(path.name for path in Path(folder).iterdir())
+    """The names in the folder; of a picture's key (one letter 64 times here) only the letter."""
+    return sorted(re.sub(r'^(.)\1{63}\.', r'\1.', path.name) for path in Path(folder).iterdir())
 
 
 def test_the_ones_not_used_for_longest_go(folder, monkeypatch):
@@ -153,14 +183,35 @@ def test_the_ones_not_used_for_longest_go(folder, monkeypatch):
     monkeypatch.setattr(cache, 'LIMIT_BYTES', 40)
     monkeypatch.setattr(cache, 'KEPT_BYTES', 30)
     for age, key in enumerate('dcba', start=1):
-        cache.put(key, bytes(10))
-        os.utime(folder / f'{key}.jpg', (time.time() - age * 100,) * 2)
+        cache.put(key * 64, bytes(10))
+        os.utime(folder / f'{key * 64}.jpg', (time.time() - age * 100,) * 2)
     assert _names(folder) == ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg']
-    assert cache.get('a') == bytes(10)  # the oldest until now
-    cache.put('e', bytes(10))
+    assert cache.get('a' * 64) == bytes(10)  # the oldest until now
+    cache.put('e' * 64, bytes(10))
     assert _names(folder) == ['a.jpg', 'd.jpg', 'e.jpg']
-    cache.put('f', bytes(100))
+    cache.put('f' * 64, bytes(100))
     assert _names(folder) == ['f.jpg']
+
+
+def test_only_its_own_pictures_go(folder, monkeypatch):
+    """#873: another .jpg in the folder is neither counted nor removed."""
+    monkeypatch.setattr(cache, 'LIMIT_BYTES', 15)
+    monkeypatch.setattr(cache, 'KEPT_BYTES', 10)
+    folder.mkdir()
+    (folder / 'holiday.jpg').write_bytes(bytes(1000))
+    os.utime(folder / 'holiday.jpg', (1, 1))
+    cache.put('a' * 64, bytes(10))
+    assert _names(folder) == ['a.jpg', 'holiday.jpg']
+    os.utime(folder / f"{'a' * 64}.jpg", (2, 2))
+    cache.put('b' * 64, bytes(10))
+    assert _names(folder) == ['b.jpg', 'holiday.jpg']
+
+
+def test_a_picture_that_cannot_be_marked_as_used(folder, mocker):
+    """#873: what was read is given all the same."""
+    cache.put('a' * 64, b'x')
+    mocker.patch.object(cache.os, 'utime', side_effect=PermissionError(13, 'busy'))
+    assert cache.get('a' * 64) == b'x'
 
 
 def test_leftovers_of_a_stopped_manager_go(folder):
@@ -169,14 +220,14 @@ def test_leftovers_of_a_stopped_manager_go(folder):
     for name, age in (('old.part', 7200), ('new.part', 0), ('notes.txt', 7200)):
         (folder / name).write_bytes(b'x')
         os.utime(folder / name, (time.time() - age,) * 2)
-    cache.put('a', b'x')
+    cache.put('a' * 64, b'x')
     assert _names(folder) == ['a.jpg', 'new.part', 'notes.txt']
 
 
 def test_a_disk_that_is_full_leaves_nothing(folder, mocker):
     """#873: no half picture under its name and no temporary file."""
     mocker.patch.object(cache.os, 'replace', side_effect=OSError('No space left'))
-    cache.put('a', b'x')
+    cache.put('a' * 64, b'x')
     assert _names(folder) == []
 
 
