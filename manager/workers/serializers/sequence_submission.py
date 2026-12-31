@@ -182,7 +182,8 @@ class SequenceSubmissionDetailSerializer(SubmissionMachineFactsMixin, SequenceSu
         read_only=True,
         help_text=(
             "One entry per audio job (FR-SA-11): job, start, end (exclusive), r0, rate, the measured "
-            "offset object, applied_samples and applied_source (measured, override or none)."
+            "offset object, applied_samples, known_lead_samples (the part of them that takes back the frames "
+            "Unreal drops) and applied_source (measured, override, known_lead or none)."
         ),
     )
 
