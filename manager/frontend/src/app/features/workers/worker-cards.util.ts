@@ -16,7 +16,7 @@ export type CardTone = 'bad' | 'amber' | 'good' | 'plain';
 
 const STATE_LABELS: Record<CardState, string> = {
   ok: 'OK',
-  unticked: 'Not ticked',
+  unticked: 'Not used',
   lost: 'Missing',
   changed: 'A different card is in this slot',
   held: 'Held until its alert is dismissed',

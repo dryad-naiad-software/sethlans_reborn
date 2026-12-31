@@ -51,7 +51,7 @@ describe('WorkerCardsComponent', () => {
     expect(rows[0].querySelector('.card-ticked')!.textContent).toContain('Yes');
     expect(rows[0].querySelector('.card-note')!.textContent).toContain('Blender not checked yet');
     expect(rows[1].querySelector('.card-ticked')!.textContent).toContain('No');
-    expect(rows[1].querySelector('.card-state')!.textContent).toContain('Not ticked');
+    expect(rows[1].querySelector('.card-state')!.textContent).toContain('Not used');
     expect(rows[2].querySelector('.card-state')!.textContent).toContain('Missing');
     expect(rows[2].querySelector('.card-state')!.classList).toContain('tone-bad');
   });

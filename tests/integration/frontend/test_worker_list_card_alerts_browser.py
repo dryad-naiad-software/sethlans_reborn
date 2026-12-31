@@ -39,7 +39,7 @@ ONE_ALERT = [alert('card_lost', KEY_HELD, RX)]
 TWO_ALERTS = ONE_ALERT + [alert('card_changed', KEY_CHANGED, 'AMD Radeon RX 7800 XT', f'was AMD Radeon RX 7800 XT, now {RX}')]
 NOT_REPORTED = 'This machine has not reported its graphics cards yet.'
 # worker-cards.util.ts STATE_LABELS
-STATE_LABELS = {'ok': 'OK', 'unticked': 'Not ticked', 'lost': 'Missing', 'changed': 'A different card is in this slot',
+STATE_LABELS = {'ok': 'OK', 'unticked': 'Not used', 'lost': 'Missing', 'changed': 'A different card is in this slot',
                 'held': 'Held until its alert is dismissed'}
 XSS_NAME = '"><img src=x onerror=window.__xss=1>'
 XSS_NOTE = 'javascript:alert(1)'

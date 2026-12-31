@@ -149,8 +149,8 @@ def _map_http_error(resp: requests.Response) -> EnrollmentError:
         return _forbidden(resp)
     if code == 409:
         return AlreadyEnrolledError(
-            "This worker is already enrolled on the manager. Ask the admin to use Force re-enroll or Remove "
-            "on the Machines page, then enroll again."
+            'This worker is already enrolled on the manager. Ask the admin to use "Make it join again" or "Remove" '
+            'in the "..." menu of the machine on the Machines page, then enroll again.'
         )
     if code == 429:
         return RateLimitedError(

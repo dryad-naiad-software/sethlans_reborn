@@ -34,7 +34,7 @@ TEXTS = {
     NOT_ENROLLED: "Not enrolled",
     ALREADY_ENROLLED: "Already enrolled on the manager",
     PENDING: "Waiting for approval",
-    DISABLED: "Disabled on the manager",
+    DISABLED: "Turned off for Sethlans on the manager",
     NOT_ANSWERING: "Not answering",
 }
 RENDERING_STATES = frozenset({RENDERING, RENDERING_PAUSED})

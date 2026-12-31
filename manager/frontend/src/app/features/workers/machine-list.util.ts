@@ -32,7 +32,7 @@ export function machinesSentence(workers: readonly Worker[]): string {
   const online = accepted.filter(worker => worker.status !== 'OFFLINE').length - off;
   return [
     `${online} of ${accepted.length} ${online === 1 ? 'is' : 'are'} online`,
-    ...(off ? [`${off} ${off === 1 ? 'is' : 'are'} switched off`] : []),
+    ...(off ? [`${off} ${off === 1 ? 'is' : 'are'} off for Sethlans`] : []),
     renderingText(accepted),
   ].join(', ') + '.';
 }

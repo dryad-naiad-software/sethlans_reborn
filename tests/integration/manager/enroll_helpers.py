@@ -25,8 +25,8 @@ from workers.services.machine_ids import hash_machine_id
 from .conftest import TEST_ENROLLMENT_KEY_CANONICAL, reply_token
 
 ENROLL_URL = '/api/enroll/'
-ALREADY = ("This worker is already enrolled. To enroll it again, use Force re-enroll or Remove on the "
-           "Machines page.")
+ALREADY = ('This worker is already enrolled. To enroll it again, use "Make it join again" or "Remove" in the "..." menu '
+           'of the machine on the Machines page.')
 
 
 def enroll_body(key=TEST_ENROLLMENT_KEY_CANONICAL, hostname='integration-host', nonce=None, **proof_fields):

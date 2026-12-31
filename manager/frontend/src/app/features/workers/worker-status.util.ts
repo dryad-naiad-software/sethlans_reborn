@@ -8,7 +8,7 @@ import { shortTime } from '../../shared/time-text.util';
 
 const LABELS: Record<WorkerStatus, string> = {
   PENDING: 'Waiting for approval',
-  DISABLED: 'Switched off',
+  DISABLED: 'Off for Sethlans',
   OFFLINE: 'Offline',
   PAUSED: 'Paused',
   OUTSIDE_HOURS: 'Outside its hours',

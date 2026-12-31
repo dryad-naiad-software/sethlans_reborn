@@ -14,7 +14,7 @@ import { MatDialogModule } from '@angular/material/dialog';
   standalone: true,
   imports: [FormsModule, MatButtonModule, MatCheckboxModule, MatDialogModule],
   template: `
-    <h2 mat-dialog-title>Regenerate the enrollment key</h2>
+    <h2 mat-dialog-title>Make a new enrollment key</h2>
     <mat-dialog-content>
       <p>Machines that already joined keep working. New machines need the new key.</p>
       <mat-checkbox class="remove-pending" [(ngModel)]="removePending">
@@ -24,7 +24,7 @@ import { MatDialogModule } from '@angular/material/dialog';
     <mat-dialog-actions align="end">
       <button mat-button type="button" [mat-dialog-close]="null">Cancel</button>
       <button mat-raised-button color="warn" type="button" class="confirm-btn"
-              [mat-dialog-close]="{ removePending }">Regenerate</button>
+              [mat-dialog-close]="{ removePending }">Make a new key</button>
     </mat-dialog-actions>
   `,
 })

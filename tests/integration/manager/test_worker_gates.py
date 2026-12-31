@@ -21,7 +21,7 @@ from workers.views import job_worker_actions
 JOBS_URL = '/api/jobs/'
 POLL = {'status': 'QUEUED', 'assigned_worker__isnull': 'true', 'available_versions': '4.2.19'}
 PENDING_MESSAGE = 'This worker is waiting for approval.'
-DISABLED_MESSAGE = 'This worker is disabled.'
+DISABLED_MESSAGE = 'This machine is turned off for Sethlans.'
 
 pytestmark = pytest.mark.django_db
 

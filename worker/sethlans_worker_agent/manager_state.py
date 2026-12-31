@@ -29,10 +29,10 @@ ALREADY_ENROLLED = "already_enrolled"
 
 TEXTS = {
     PENDING: "Waiting for approval on the manager",
-    DISABLED: "Disabled on the manager",
+    DISABLED: "Turned off for Sethlans on the manager",
     NOT_ENROLLED: "Not enrolled",
-    ALREADY_ENROLLED: ("This worker is already enrolled on the manager. "
-                       "Ask the admin to use Force re-enroll or Remove."),
+    ALREADY_ENROLLED: ('This worker is already enrolled on the manager. Ask the admin to use "Make it join again" '
+                       'or "Remove" in the "..." menu of the machine on the Machines page.'),
 }
 _NO_POLL = frozenset({PENDING, DISABLED})
 

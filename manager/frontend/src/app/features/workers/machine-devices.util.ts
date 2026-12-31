@@ -52,7 +52,7 @@ function idle(key: string, name: string, isCard: boolean, text: string, tone: Ca
 function idleCard(worker: Worker, card: CardEntry): DeviceRow {
   const row = (text: string, tone?: CardTone): DeviceRow => idle(card.key, cardName(card), true, text, tone);
   if (card.state !== 'ok' && card.state !== 'unticked') return row(stateLabel(card.state), TONES[stateTone(card.state)]);
-  if (card.state === 'unticked' || card.ticked !== true) return row('switched off for Sethlans');
+  if (card.state === 'unticked' || card.ticked !== true) return row('not used by Sethlans');
   const forUnreal = worker.unreal_capabilities?.enabled === true;
   if (worker.card_status?.method === 'cpu' && !forUnreal) return row('not used, the processor renders');
   return row(IDLE_TEXTS[worker.status] ?? '');

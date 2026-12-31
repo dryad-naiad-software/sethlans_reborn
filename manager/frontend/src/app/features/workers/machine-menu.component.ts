@@ -29,9 +29,9 @@ type Action = 'rename' | 'switchOff' | 'switchOn' | 'speedTest' | 'revokeKey' | 
       }
       <button mat-menu-item type="button" class="rename" [disabled]="busy()" (click)="picked = 'rename'">Rename</button>
       @if (worker().disabled) {
-        <button mat-menu-item type="button" class="switch-on" [disabled]="busy()" (click)="picked = 'switchOn'">Switch on</button>
+        <button mat-menu-item type="button" class="switch-on" [disabled]="busy()" (click)="picked = 'switchOn'">Turn on for Sethlans</button>
       } @else {
-        <button mat-menu-item type="button" class="switch-off" [disabled]="busy()" (click)="picked = 'switchOff'">Switch off</button>
+        <button mat-menu-item type="button" class="switch-off" [disabled]="busy()" (click)="picked = 'switchOff'">Turn off for Sethlans</button>
       }
       @if (worker().benchmark_display?.length) {
         <button mat-menu-item type="button" class="speed-test" [disabled]="busy()" (click)="picked = 'speedTest'">Speed test</button>

@@ -106,14 +106,14 @@ def test_accept_switch_off_and_on_and_remove_round_trip(pending, manager, ui_pag
     expect(heading).to_be_focused()
     assert _stored(pending) == ('accepted', False)
 
-    lb.choose(ui_page, HOST, 'Switch off')
-    _confirm(ui_page, 'Switch off')
-    expect(_state(ui_page)).to_have_text('Switched off')
+    lb.choose(ui_page, HOST, 'Turn off for Sethlans')
+    _confirm(ui_page, 'Turn off')
+    expect(_state(ui_page)).to_have_text('Off for Sethlans')
     expect(more).to_be_focused()
     assert _stored(pending) == ('accepted', True)
 
-    lb.choose(ui_page, HOST, 'Switch on')
-    _confirm(ui_page, 'Switch on')
+    lb.choose(ui_page, HOST, 'Turn on for Sethlans')
+    _confirm(ui_page, 'Turn on')
     expect(_state(ui_page)).to_have_text('Ready')
     assert _stored(pending) == ('accepted', False)
 
@@ -202,7 +202,7 @@ def test_rename_shows_a_taken_name_then_saves_a_free_one(pending, manager, ui_pa
     expect(dialog.locator('input')).to_have_value(HOST)  # the form's own first write is done
     dialog.locator('input').fill('Taken Name')
     dialog.locator('button.save-btn').click()
-    expect(dialog.locator('.rename-error')).to_have_text('Another worker already uses this name.')
+    expect(dialog.locator('.rename-error')).to_have_text('Another machine already uses this name.')
     assert Worker.objects.get(pk=pending.row.pk).name != 'Taken Name'
 
     dialog.locator('input').fill('Studio A')

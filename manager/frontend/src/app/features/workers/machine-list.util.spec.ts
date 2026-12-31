@@ -22,8 +22,8 @@ describe('The Machines page in words (#878)', () => {
   const headlines: [string, Worker[], string][] = [
     ['what is online and renders', [busy, named('b'), named('c', { status: 'OFFLINE' })],
       '2 of 3 are online, 2 graphics cards and 1 processor are rendering.'],
-    ['a machine switched off is not called offline', [named('a'), named('b', { status: 'DISABLED' })],
-      '1 of 2 is online, 1 is switched off, nothing is rendering.'],
+    ['a machine that is off for Sethlans is not called offline', [named('a'), named('b', { status: 'DISABLED' })],
+      '1 of 2 is online, 1 is off for Sethlans, nothing is rendering.'],
     ['a memory test is no render', [named('a', { status: 'RENDERING', running_jobs: [job(1, false)] })],
       '1 of 1 is online, nothing is rendering.'],
     ['a machine that waits does not count', [named('a', { approval: 'pending', status: 'PENDING' })], 'No machines yet.'],
@@ -45,7 +45,7 @@ describe('The Machines page in words (#878)', () => {
     ['with something that is no render', { status: 'RENDERING', running_jobs: [job(1, false)] }, 'Working', 'run'],
     ['offline', { status: 'OFFLINE', last_heartbeat: new Date(2026, 5, 15, 7, 55).toISOString() }, 'Offline since 07:55', 'bad'],
     ['offline and never heard of', { status: 'OFFLINE', last_heartbeat: '' }, 'Offline', 'bad'],
-    ['disabled', { status: 'DISABLED' }, 'Switched off', 'dim'],
+    ['disabled', { status: 'DISABLED' }, 'Off for Sethlans', 'dim'],
   ];
   for (const [what, patch, text, tone] of states) {
     it(`#878: the state of a machine: ${what}`, () => {

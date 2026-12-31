@@ -71,15 +71,16 @@ export class MachineActionsService {
 
   switchOff(worker: Worker): void {
     this.ask(worker, {
-      title: 'Switch off machine', confirmText: 'Switch off',
-      message: `Switch off ${worker.name} (disable it)? It takes no new renders until you switch it on again. `
-        + 'What it renders now goes back to the queue.',
+      title: 'Turn off for Sethlans', confirmText: 'Turn off',
+      message: `Turn off ${worker.name} for Sethlans? The computer itself keeps running, but it takes no new renders until `
+        + 'you turn it on for Sethlans again. A render running on it stops and goes back to the queue.',
     }, () => this.service.disable(worker.uuid).pipe(map(row => ({ row }))));
   }
 
   switchOn(worker: Worker): void {
     this.ask(worker, {
-      title: 'Switch on machine', confirmText: 'Switch on', message: `Switch on ${worker.name} (enable it)?`,
+      title: 'Turn on for Sethlans', confirmText: 'Turn on',
+      message: `Turn on ${worker.name} for Sethlans? It takes renders again.`,
     }, () => this.service.enable(worker.uuid).pipe(map(row => ({ row }))));
   }
 
@@ -101,7 +102,7 @@ export class MachineActionsService {
   joinAgain(worker: Worker): void {
     this.ask(worker, {
       title: 'Make it join again', confirmText: 'Join again',
-      message: `Make ${worker.name} join again (force re-enroll)? Its key is deleted, so it stops working at once. `
+      message: `Make ${worker.name} join again? Its key is deleted, so it stops working at once. `
         + 'It enrolls again with its machine id and waits for your approval before it renders.',
     }, () => this.service.forceReenroll(worker.uuid).pipe(map(() => RELOAD)), RELOAD);
   }

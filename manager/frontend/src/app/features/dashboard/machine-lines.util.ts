@@ -59,7 +59,6 @@ function detailText(worker: Worker, now: Date): string {
 }
 
 function stateText(worker: Worker): string {
-  if (worker.status === 'IDLE') return 'Free';
   return onlyOtherWork(worker) ? 'Working' : statusLabel(worker.status);
 }
 

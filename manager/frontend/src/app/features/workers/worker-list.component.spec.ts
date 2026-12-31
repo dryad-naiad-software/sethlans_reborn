@@ -59,7 +59,7 @@ describe('The Machines page (#878)', () => {
     page.poll(named('a', { benchmark_display: [benchmark] }));
     const menu = page.openMenu();
     expect([...menu.keys()]).toEqual(
-      ['Open its page', 'Rename', 'Switch off', 'Speed test', 'Revoke its key', 'Make it join again', 'Remove']);
+      ['Open its page', 'Rename', 'Turn off for Sethlans', 'Speed test', 'Revoke its key', 'Make it join again', 'Remove']);
     expect(menu.get('Open its page')!.getAttribute('href')).toBe('https://10.0.0.5:7443/');
     expect(menu.get('Open its page')!.getAttribute('rel')).toBe('noopener noreferrer');
   });
@@ -70,7 +70,7 @@ describe('The Machines page (#878)', () => {
     page.click('.details-button');
     expect(page.texts('.own-page')).toEqual(['not known']);
     expect(page.find('a[href^=javascript]')).toBeNull();
-    expect([...page.openMenu().keys()]).toEqual(['Rename', 'Switch on', 'Remove']);
+    expect([...page.openMenu().keys()]).toEqual(['Rename', 'Turn on for Sethlans', 'Remove']);
   });
 
   it('#878: a waiting machine keeps its other actions and its details', () => {
@@ -80,7 +80,7 @@ describe('The Machines page (#878)', () => {
     expect(page.texts('.enroll-ip')).toEqual(['10.0.0.77']);
     page.click('.details-button');
     expect(page.texts('.hostname')).toEqual(['render-01']);
-    expect([...page.openMenu().keys()]).toEqual(['Open its page', 'Rename', 'Switch off', 'Revoke its key', 'Make it join again']);
+    expect([...page.openMenu().keys()]).toEqual(['Open its page', 'Rename', 'Turn off for Sethlans', 'Revoke its key', 'Make it join again']);
   });
 
   it('WM-ID-5, #878: without a code it says so, and Accept does nothing', () => {
@@ -103,10 +103,10 @@ describe('The Machines page (#878)', () => {
     page.click('.details-button');
     page.service.disable.and.returnValue(of({ ...worker, disabled: true, status: 'DISABLED', benchmark_display: null, running_jobs: null }));
     confirm(true);
-    page.openMenu().get('Switch off')!.click();
+    page.openMenu().get('Turn off for Sethlans')!.click();
     page.fixture.detectChanges();
     expect(page.service.disable).toHaveBeenCalledOnceWith(WORKER_UUID);
-    expect(page.texts('.state')).toEqual(['Switched off']);
+    expect(page.texts('.state')).toEqual(['Off for Sethlans']);
     expect(page.texts('.benchmark-lines li').length).toBe(1);
     expect(page.texts('app-device-row a')).toEqual(['Kitchen']);
   });

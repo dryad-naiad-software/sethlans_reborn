@@ -50,7 +50,7 @@ import {
           <table class="cards">
             <thead>
               <tr>
-                <th>Card</th><th>Address</th><th>Ticked</th><th>State</th><th>Screen</th><th>Renders</th><th>Note</th>
+                <th>Card</th><th>Address</th><th>Used</th><th>State</th><th>Screen</th><th>Renders</th><th>Note</th>
               </tr>
             </thead>
             <tbody>

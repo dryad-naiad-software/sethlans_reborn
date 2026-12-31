@@ -48,7 +48,7 @@ describe('The rows of a machine (#878)', () => {
   it('#878: a new job is on the only free card, and on no named one when it may be either', () => {
     const running = { status: 'RENDERING' as const, running_jobs: [job(5)] };
     expect(shown({ ...running, card_status: makeStatus({ cards: two({}, { ticked: false, state: 'unticked' }) }) }))
-      .toEqual([['One', 'Harbour, frame 7'], ['Two', 'switched off for Sethlans']]);
+      .toEqual([['One', 'Harbour, frame 7'], ['Two', 'not used by Sethlans']]);
     expect(shown({ ...running, card_status: makeStatus({ cards: two() }) }))
       .toEqual([['One', 'nothing to do'], ['Two', 'nothing to do'], ['Graphics card', 'Harbour, frame 7']]);
   });
