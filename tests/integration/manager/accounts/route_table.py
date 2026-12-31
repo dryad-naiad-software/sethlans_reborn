@@ -75,6 +75,9 @@ ROUTES = _table([
     ('projects/<pk>/pause/', {'post': 'person'}),
     ('projects/<pk>/unpause/', {'post': 'person'}),
     ('projects/<pk>/unreal-measurement/retry/', {'post': 'admin'}),
+    ('projects/<pk>/renders/', {'get': 'person'}),
+    ('projects/<pk>/renders/<kind>/<render_id>/pictures/', {'get': 'person'}),
+    ('projects/<pk>/renders/<kind>/<render_id>/pictures/<picture_id>/large/', {'get': 'person'}),
     # Jobs: a person creates, cancels, requeues, pauses and deletes; PUT and PATCH stay with admins and workers.
     ('jobs/', {'get': 'person worker', 'post': 'person blender'}),
     ('jobs/<pk>/', {'get': 'person worker', 'put': 'admin', 'patch': 'admin worker', 'delete': 'person'}),

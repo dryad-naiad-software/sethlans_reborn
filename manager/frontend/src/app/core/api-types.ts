@@ -1768,6 +1768,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{id}/renders/{kind}/{render_id}/pictures/{picture_id}/large/": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * @description A finished picture as a JPEG of at most 1280 pixels, made when it is asked for.
+         *
+         *     Transparent parts are grey; the full-size picture itself is ``image`` of the strip.
+         */
+        get: operations["projects_renders_pictures_large_retrieve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{id}/unpause/": {
         parameters: {
             query?: never;
@@ -4603,6 +4624,8 @@ export interface components {
             readonly thumbnail: string | null;
             /** @description Address of the picture in full size; null when it has no file. */
             readonly image: string | null;
+            /** @description Address of a JPEG of it of at most 1280 pixels, made when it is asked for; null when there is none: for a format like EXR or HDR, a picture that is far too large or too tall, or a missing file. */
+            readonly large: string | null;
         };
         /** @description Pictures of one render, evenly chosen among the finished ones, in frame order. */
         RenderPictures: {
@@ -9462,6 +9485,65 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    projects_renders_pictures_large_retrieve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A UUID string identifying this project. */
+                id: string;
+                /** @description The kind of the render, as in the list. */
+                kind: "animation" | "sequence" | "single" | "tiled";
+                /** @description Which picture of the render: part of the address its strip gives. */
+                picture_id: string;
+                /** @description The id of the render, as in the list. */
+                render_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    /** @description Names this state of the picture; sent back as If-None-Match. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                };
+            };
+            /** @description The caller has it already. */
+            304: {
+                headers: {
+                    /** @description Names this state of the picture; sent back as If-None-Match. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such picture, or none that a large one can be made of. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
+            };
+            /** @description Another picture is being made. */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before asking again. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Detail"];
+                };
             };
         };
     };

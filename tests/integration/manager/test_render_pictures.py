@@ -30,8 +30,8 @@ def test_an_animation(admin_client, asset):
     """#867: the finished frames in frame order; one without a preview keeps its place."""
     row = animation(asset, _frame(3), _frame(1, thumbnail=''), rendering(5), *waiting(1))
     assert _strip(admin_client, asset, 'animation', row) == {'total': 4, 'done': 2, 'pictures': [
-        {'frame': 1, 'thumbnail': None, 'image': f'{MEDIA}f1.png'},
-        {'frame': 3, 'thumbnail': f'{MEDIA}small.png', 'image': f'{MEDIA}f3.png'}]}
+        {'frame': 1, 'thumbnail': None, 'image': f'{MEDIA}f1.png', 'large': None},
+        {'frame': 3, 'thumbnail': f'{MEDIA}small.png', 'image': f'{MEDIA}f3.png', 'large': None}]}
 
 
 @pytest.mark.parametrize('query, frames', [
@@ -55,7 +55,8 @@ def test_an_animation_in_tiles(admin_client, asset):
                    animation=row)
     shown = _strip(admin_client, asset, 'animation', row, '?limit=2')
     assert shown == {'total': 6, 'done': 4, 'pictures': [
-        {'frame': number, 'thumbnail': f'{MEDIA}joined.png', 'image': f'{MEDIA}joined{number}.png'} for number in (1, 2)]}
+        {'frame': number, 'thumbnail': f'{MEDIA}joined.png', 'image': f'{MEDIA}joined{number}.png', 'large': None}
+        for number in (1, 2)]}
 
 
 def test_a_tiled_and_a_single_image(admin_client, asset):
@@ -63,7 +64,8 @@ def test_a_tiled_and_a_single_image(admin_client, asset):
     tiles = put(tiled_job(asset, done(5, thumbnail='tile.png'), *waiting(3)), 'RENDERING')
     assert _strip(admin_client, asset, 'tiled', tiles) == {'total': 1, 'done': 0, 'pictures': []}
     put(tiles, 'DONE', ended=5, output_file='joined.png')
-    whole = {'total': 1, 'done': 1, 'pictures': [{'frame': None, 'thumbnail': None, 'image': f'{MEDIA}joined.png'}]}
+    whole = {'total': 1, 'done': 1, 'pictures': [
+        {'frame': None, 'thumbnail': None, 'image': f'{MEDIA}joined.png', 'large': None}]}
     assert _strip(admin_client, asset, 'tiled', tiles) == whole
     image = single(asset, 'DONE', ended=5, output_file='joined.png')
     assert _strip(admin_client, asset, 'single', image) == whole

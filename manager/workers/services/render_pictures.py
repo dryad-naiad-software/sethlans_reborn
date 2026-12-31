@@ -9,7 +9,8 @@ The pictures of one render for the strip of its page (#867): a few, evenly chose
 * A tiled job: the joined image; a single job: its image.  Nothing before that.
 
 The database numbers the finished frames and gives only the chosen ones, so a long animation costs no
-memory here.
+memory here.  Each picture has the ``id`` of the row it belongs to (:func:`picture_file`), and ``large`` says
+whether a larger picture can be made of it (#873).
 """
 
 from uuid import UUID
@@ -19,7 +20,8 @@ from django.db.models.functions import RowNumber
 
 from ..constants import UnrealKind
 from ..constants_project_cards import RenderKind
-from ..models import AnimationFrame, AnimationFrameStatus, Job, JobStatus, SequenceFrame
+from ..models import AnimationFrame, AnimationFrameStatus, Job, JobStatus, SequenceFrame, TiledJob, TiledJobStatus
+from . import large_pictures
 from . import project_card_queries as queries
 from .project_cards import count_renders, queue_is_paused
 
@@ -27,13 +29,21 @@ from .project_cards import count_renders, queue_is_paused
 _MAX_ID = 2 ** 63 - 1
 
 
-def find_render(project_id, kind, render_id):
-    """The row of the project's render, or ``None``; ``render_id`` is text from the address."""
+def _row_id(kind, text):
+    """The primary key ``text`` names, or ``None``: a UUID for a tiled job, else a number."""
     try:
-        pk = UUID(render_id) if kind == RenderKind.TILED else int(render_id)
+        pk = UUID(text) if kind == RenderKind.TILED else int(text)
     except ValueError:
         return None
     if isinstance(pk, int) and not 0 < pk <= _MAX_ID:  # the database driver cannot take it
+        return None
+    return pk
+
+
+def find_render(project_id, kind, render_id):
+    """The row of the project's render, or ``None``; ``render_id`` is text from the address."""
+    pk = _row_id(kind, render_id)
+    if pk is None:
         return None
     extra = ('output_file',) if kind in (RenderKind.TILED, RenderKind.SINGLE) else ()
     rows = queries.render_rows(kind, [pk], queue_is_paused(), extra)
@@ -92,19 +102,44 @@ def _piece_files(chosen):
     return {(job, frame): name for job, frame, name in rows.order_by().values_list('job_id', 'frame_number', 'file')}
 
 
-def _picture(frame, thumbnail, file):
-    return {'frame': frame, 'thumbnail': thumbnail or None, 'image': file or None}
+def _picture(pk, frame, thumbnail, file):
+    stored = Job(output_file=file or None).output_file  # every result lies in the same storage
+    return {'id': pk, 'frame': frame, 'thumbnail': thumbnail or None, 'image': file or None,
+            'large': large_pictures.can_make(stored)}
+
+
+def picture_file(kind, row, picture_id):
+    """The stored result behind one picture of a :func:`find_render` row, or ``None``.
+
+    ``picture_id`` is text from the address: the id of the frame, the job or the piece, or of the tiled or
+    single image itself.
+    """
+    pk = _row_id(kind, picture_id)
+    if pk is None:
+        return None
+    if kind in (RenderKind.TILED, RenderKind.SINGLE):
+        model, ready = (TiledJob, TiledJobStatus.DONE) if kind == RenderKind.TILED else (Job, JobStatus.DONE)
+        rows = model.objects.filter(pk=pk, status=ready) if pk == row['pk'] else model.objects.none()
+    else:
+        rows, *_ = _frames(kind, row)
+        rows = rows.order_by().filter(pk=pk)
+    if kind == RenderKind.SEQUENCE:
+        rows = SequenceFrame.objects.filter(job__in=rows, frame_number=F('job__end_frame'))
+        found = rows.only('file').first()
+        return found.file if found and found.file else None
+    found = rows.only('output_file').first()
+    return found.output_file if found and found.output_file else None
 
 
 def pictures_of(kind, row, limit):
     """``{'total', 'done', 'pictures'}`` of a :func:`find_render` row; the names are storage names."""
     if kind in (RenderKind.TILED, RenderKind.SINGLE):
         ready = row['status'] == JobStatus.DONE and bool(row['output_file'])
-        pictures = [_picture(None, row['thumbnail'], row['output_file'])] if ready else []
+        pictures = [_picture(row['pk'], None, row['thumbnail'], row['output_file'])] if ready else []
         return {'total': 1, 'done': len(pictures), 'pictures': pictures}
     pieces, (total, done, *_) = count_renders(kind, [row])[row['pk']]
     chosen = _chosen_frames(kind, row, limit)
     if kind == RenderKind.SEQUENCE:
         files, total, done = _piece_files(chosen), pieces.total, pieces.done
         chosen = [(pk, frame, thumbnail, files.get((pk, frame))) for pk, frame, thumbnail, _file in chosen]
-    return {'total': total, 'done': done, 'pictures': [_picture(*picture) for _pk, *picture in chosen]}
+    return {'total': total, 'done': done, 'pictures': [_picture(*picture) for picture in chosen]}

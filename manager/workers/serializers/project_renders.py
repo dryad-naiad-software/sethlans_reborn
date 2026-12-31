@@ -85,12 +85,18 @@ class RenderPictureSerializer(serializers.Serializer):
         allow_null=True, help_text="Its frame number; null for a tiled or single image.")
     thumbnail = serializers.SerializerMethodField(help_text="Address of its small preview; null when it has none.")
     image = serializers.SerializerMethodField(help_text="Address of the picture in full size; null when it has no file.")
+    large = serializers.SerializerMethodField(
+        help_text="Address of a JPEG of it of at most 1280 pixels, made when it is asked for; null when there is none: "
+                  "for a format like EXR or HDR, a picture that is far too large or too tall, or a missing file.")
 
     def get_thumbnail(self, picture) -> str | None:
         return media_address(picture['thumbnail'], self.context)
 
     def get_image(self, picture) -> str | None:
         return media_address(picture['image'], self.context)
+
+    def get_large(self, picture) -> str | None:
+        return self.context['large_address'](picture['id']) if picture['large'] else None
 
 
 class RenderPicturesSerializer(serializers.Serializer):

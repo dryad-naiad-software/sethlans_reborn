@@ -239,6 +239,9 @@ BLENDER_CACHE_ROOT = get_data_dir('manager') / 'blender'
 # Uploaded scene files (Blender scenes SC-UP-3): never under MEDIA_ROOT;
 # workers download them through GET /api/assets/<id>/scene/ (SC-UP-8).
 SCENE_ROOT = get_data_dir('manager') / 'scenes'
+# Larger pictures of results, made on request (#873): a cache that may be deleted at any time. Never under
+# MEDIA_ROOT, whose start sweep and address rules know only the results themselves.
+LARGE_PICTURE_ROOT = get_data_dir('manager') / 'large-pictures'
 
 # --- Session Cookie Configuration ---
 SESSION_COOKIE_HTTPONLY = True  # Default, but explicit for clarity
