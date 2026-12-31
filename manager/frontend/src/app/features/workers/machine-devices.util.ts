@@ -13,7 +13,8 @@ export interface DeviceRow {
   /** Tells the row from the others of its machine, also after a refresh. */
   key: string;
   name: string;
-  isCard: boolean;
+  /** Null while the machine has not reported which part of it works on the job. */
+  isCard: boolean | null;
   /** What it works on; null for nothing. */
   job: WorkerRunningJob | null;
   /** What it does, or why it does nothing; '' where the state of the machine says it all. */
@@ -40,7 +41,7 @@ export function jobText(job: WorkerRunningJob): string {
   return `${job.project_name}, ${generic ? job.piece[0].toLowerCase() + job.piece.slice(1) : job.piece}`;
 }
 
-function busy(key: string, name: string, isCard: boolean, job: WorkerRunningJob): DeviceRow {
+function busy(key: string, name: string, isCard: boolean | null, job: WorkerRunningJob): DeviceRow {
   return { key, name, isCard, job, text: jobText(job), tone: 'dim' };
 }
 
@@ -58,15 +59,21 @@ function idleCard(worker: Worker, card: CardEntry): DeviceRow {
   return row(IDLE_TEXTS[worker.status] ?? '');
 }
 
-/** The rows of the jobs no card reports: they run on the processor, or their card is not reported yet. */
-function otherRows(worker: Worker, jobs: WorkerRunningJob[]): DeviceRow[] {
+/** Where a job runs that no card reports: on the processor, unless a free card may have it since the last report. */
+function unreportedPlace(worker: Worker): [string, boolean | null] {
   const method = worker.card_status?.method;
-  if (jobs.length) {
-    const name = method === 'gpu' ? 'Graphics card' : 'Processor';
-    return jobs.map(job => busy(`job-${job.id}`, name, method === 'gpu', job));
-  }
+  if (method === 'gpu') return ['Graphics card', true];
+  // Unreal renders on the ticked cards, whatever Blender uses.
+  const onlyProcessor = method === 'cpu' && worker.unreal_capabilities?.enabled !== true;
+  const free = cardsOf(worker.card_status).some(card => card.ticked === true && card.state === 'ok' && !card.job_id);
+  return onlyProcessor || !free ? ['Processor', false] : ['Not reported yet', null];
+}
+
+/** The rows of the jobs no card reports. */
+function otherRows(worker: Worker, jobs: WorkerRunningJob[]): DeviceRow[] {
+  if (jobs.length) return jobs.map(job => busy(`job-${job.id}`, ...unreportedPlace(worker), job));
   // With this method Blender uses no card, so without this row nothing would say where the machine renders.
-  return method === 'cpu' ? [idle('processor', 'Processor', false, IDLE_TEXTS[worker.status] ?? '')] : [];
+  return worker.card_status?.method === 'cpu' ? [idle('processor', 'Processor', false, IDLE_TEXTS[worker.status] ?? '')] : [];
 }
 
 function cardRows(worker: Worker, cards: CardEntry[], jobs: WorkerRunningJob[]): DeviceRow[] {

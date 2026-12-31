@@ -101,14 +101,15 @@ describe('The Machines page (#878)', () => {
     });
     page.poll(worker);
     page.click('.details-button');
-    page.service.disable.and.returnValue(of({ ...worker, disabled: true, status: 'DISABLED', benchmark_display: null, running_jobs: null }));
+    const { disable } = page.service;
+    disable.and.returnValue(of({ ...worker, disabled: true, status: 'DISABLED', benchmark_display: null, running_jobs: null }));
     confirm(true);
     page.openMenu().get('Turn off for Sethlans')!.click();
     page.fixture.detectChanges();
-    expect(page.service.disable).toHaveBeenCalledOnceWith(WORKER_UUID);
+    expect(disable).toHaveBeenCalledOnceWith(WORKER_UUID);
     expect(page.texts('.state')).toEqual(['Off for Sethlans']);
     expect(page.texts('.benchmark-lines li').length).toBe(1);
-    expect(page.texts('app-device-row a')).toEqual(['Kitchen']);
+    expect(page.texts('app-device-row a')).toEqual([]); // its renders went back to the queue
   });
 
   it('WM-ID-3: a revoked key loads the list again', () => {

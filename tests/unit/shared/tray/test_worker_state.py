@@ -17,8 +17,8 @@ def status(manager_state="accepted", paused=False, jobs=()):
 
 
 @pytest.mark.parametrize(("answer", "text"), [
-    (status(), "Idle"),
-    (status("unknown"), "Idle"),
+    (status(), "Ready"),
+    (status("unknown"), "Ready"),
     (status(paused=True), "Paused"),
     (status("not_enrolled"), "Not enrolled"),
     (status("already_enrolled"), "Already enrolled on the manager"),

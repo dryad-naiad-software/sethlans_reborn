@@ -26,7 +26,7 @@ NOT_ANSWERING = "not_answering"
 
 TEXTS = {
     STARTING: "Starting...",
-    IDLE: "Idle",
+    IDLE: "Ready",
     RENDERING: "Rendering",
     # A pause lets every running job finish and takes no new one (worker_pause).
     RENDERING_PAUSED: "Rendering (paused, takes no new jobs)",

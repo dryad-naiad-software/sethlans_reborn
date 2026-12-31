@@ -13,8 +13,11 @@ function areText(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+/** '' while the only renders are too new for their machines to have said what they run on. */
 function renderingText(accepted: readonly Worker[]): string {
-  const rows = accepted.flatMap(deviceRows).filter(row => row.job?.is_render);
+  const all = accepted.flatMap(deviceRows).filter(row => row.job?.is_render);
+  const rows = all.filter(row => row.isCard !== null);
+  if (all.length && !rows.length) return '';
   const cards = rows.filter(row => row.isCard).length;
   const processors = rows.length - cards;
   const parts = [
@@ -34,7 +37,7 @@ export function machinesSentence(workers: readonly Worker[]): string {
     `${online} of ${accepted.length} ${online === 1 ? 'is' : 'are'} online`,
     ...(off ? [`${off} ${off === 1 ? 'is' : 'are'} off for Sethlans`] : []),
     renderingText(accepted),
-  ].join(', ') + '.';
+  ].filter(Boolean).join(', ') + '.';
 }
 
 /**

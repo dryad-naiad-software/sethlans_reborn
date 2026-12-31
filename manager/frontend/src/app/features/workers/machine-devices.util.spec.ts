@@ -53,6 +53,17 @@ describe('The rows of a machine (#878)', () => {
       .toEqual([['One', 'nothing to do'], ['Two', 'nothing to do'], ['Graphics card', 'Harbour, frame 7']]);
   });
 
+  it('#878: a new job that may be on a card or on the processor is on neither until the machine reports it', () => {
+    const where = (method: 'cpu' | 'cpu_gpu', unreal: boolean, card: object = {}): string[] => shown({
+      status: 'RENDERING', running_jobs: [job(5)], unreal_capabilities: { enabled: unreal },
+      card_status: makeStatus({ method, cards: [makeCard({ name: 'One', ...card })] }),
+    })[1];
+    expect(where('cpu_gpu', false)).toEqual(['Not reported yet', 'Harbour, frame 7']);
+    expect(where('cpu', true)).toEqual(['Not reported yet', 'Harbour, frame 7']);
+    expect(where('cpu', false)).toEqual(['Processor', 'Harbour, frame 7']);
+    expect(where('cpu_gpu', false, { ticked: false, state: 'unticked' })).toEqual(['Processor', 'Harbour, frame 7']);
+  });
+
   const idle: [Worker['status'], string][] = [
     ['IDLE', 'nothing to do'], ['IN_USE', 'starts when nobody uses it'], ['OUTSIDE_HOURS', 'starts in its hours'],
     ['PAUSED', 'starts when somebody resumes it'], ['DISABLED', ''], ['OFFLINE', ''],

@@ -12,10 +12,12 @@ export type WorkerCardPatch =
 
 /** The row after an admin action; the answers carry null for what only the list has, so that stays. */
 export function withAnswer(row: Worker, answer: Worker): Worker {
+  // Turning a machine off gives its renders back to the queue; one that is left is in the next refresh.
+  const known = answer.disabled && !row.disabled ? [] : row.running_jobs;
   return {
     ...row, ...answer,
     benchmark_display: answer.benchmark_display ?? row.benchmark_display,
-    running_jobs: answer.running_jobs ?? row.running_jobs,
+    running_jobs: answer.running_jobs ?? known,
   };
 }
 

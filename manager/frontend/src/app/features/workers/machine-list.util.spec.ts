@@ -6,7 +6,7 @@ import { Worker } from '../../core/services/worker.service';
 import { machinesSentence, orderMachines } from './machine-list.util';
 import { machineNotes } from './machine-notes.util';
 import { makeAlert, makeCard, makeRequest, makeStatus, makeWorker } from './worker-cards.fixtures';
-import { httpUrl, systemName } from './worker-row.util';
+import { httpUrl, systemName, withAnswer } from './worker-row.util';
 import { machineState } from './worker-status.util';
 
 const NOW = new Date(2026, 5, 15, 14, 0);
@@ -26,6 +26,9 @@ describe('The Machines page in words (#878)', () => {
       '1 of 2 is online, 1 is off for Sethlans, nothing is rendering.'],
     ['a memory test is no render', [named('a', { status: 'RENDERING', running_jobs: [job(1, false)] })],
       '1 of 1 is online, nothing is rendering.'],
+    ['what nobody knows the place of yet is not counted, nor called nothing', [named('a', {
+      status: 'RENDERING', running_jobs: [job(1)], card_status: makeStatus({ method: 'cpu_gpu' }),
+    })], '1 of 1 is online.'],
     ['a machine that waits does not count', [named('a', { approval: 'pending', status: 'PENDING' })], 'No machines yet.'],
   ];
   for (const [what, workers, expected] of headlines) {
@@ -64,6 +67,13 @@ describe('The Machines page in words (#878)', () => {
       'Card missing: RX 7900 XT, and 1 more', 'No card can be used.', 'Speed test failed: RTX 5090',
       'A change of its graphics cards is waiting for the machine', 'Version 0.1.0 is not the manager\'s version',
     ]);
+  });
+
+  it('#863, #878: an answer without the renders keeps the known ones, also those of a machine that was off before', () => {
+    const answer = (patch: Partial<Worker>): Worker => named('new name', { running_jobs: null, ...patch });
+    const off = { disabled: true, status: 'DISABLED' as const };
+    expect(withAnswer(named('a', { running_jobs: [job(1)] }), answer({})).running_jobs).toEqual([job(1)]);
+    expect(withAnswer(named('a', { running_jobs: [job(1)], ...off }), answer(off)).running_jobs).toEqual([job(1)]);
   });
 
   it('#878: names the system in one word', () => {
