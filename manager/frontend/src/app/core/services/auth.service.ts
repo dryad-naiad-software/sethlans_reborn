@@ -7,6 +7,7 @@ import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, finalize, tap } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { components } from '../api-types';
+import { dropAllDrafts } from './render-drafts.util';
 
 export interface UserInfo {
   username: string;
@@ -77,6 +78,7 @@ export class AuthService {
   logout(): Observable<void> {
     return this.http.post<void>(`${this.authUrl}/logout/`, {}).pipe(
       tap(() => {
+        dropAllDrafts();
         this.currentUser.set(null);
         this.isAuthenticated$.next(false);
       })
