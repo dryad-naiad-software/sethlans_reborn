@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 """The render history as a table (#885): what survives a delete, how long it stays, and that it locks nothing."""
 
+import re
 from datetime import timedelta
 from unittest import mock
 
@@ -60,8 +61,8 @@ def test_a_record_locks_no_other_row(asset, worker_with_token):
         render_records.record_exits(job.pk, RecordResult.DONE)
     sqls = captured_sql(ctx)
     assert not [sql for sql in sqls if 'FOR UPDATE' in sql]
-    assert [sql.split('(')[0].strip() for sql in sqls if WRITE.match(sql)] == [
-        'INSERT OR IGNORE INTO "workers_renderrecord"']
+    [write] = [sql for sql in sqls if WRITE.match(sql)]  # each database has its own words for "ignore a second one"
+    assert re.match(r'INSERT (OR IGNORE |IGNORE )?INTO "workers_renderrecord"', write), write
     with connection.cursor() as cursor:
         found = connection.introspection.get_constraints(cursor, 'workers_renderrecord').values()
     assert not [row for row in found if row['foreign_key']]

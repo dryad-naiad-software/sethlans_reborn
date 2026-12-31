@@ -7,6 +7,7 @@ import pytest
 from django.db import connection
 from django.test.utils import CaptureQueriesContext
 
+from tests.row_lock_sql import captured_sql
 from workers.models import AnimationFrame, Job
 
 from .estimate_helpers import add_pieces, animation, done, plain_asset, rendering, tiled_job, waiting
@@ -92,6 +93,6 @@ def test_a_long_animation_is_not_read_into_memory(admin_client, asset):
         with CaptureQueriesContext(connection) as queries:
             shown = _strip(admin_client, asset, 'animation', row)
         assert (shown['done'], len(shown['pictures'])) == (number, 12)
-        assert all('ROW_NUMBER' in query['sql'] for query in queries if '"output_file"' in query['sql'])
+        assert all('ROW_NUMBER' in sql for sql in captured_sql(queries) if '"output_file"' in sql)
         counts.append(len(queries))
     assert counts[0] == counts[1]

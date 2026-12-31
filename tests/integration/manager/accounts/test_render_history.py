@@ -13,6 +13,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from tests.mysql_self_ref_sql import mysql_compile_connection
+from tests.row_lock_sql import captured_sql
 from workers.models import Job, Project, RenderRecord
 from workers.services import render_history
 
@@ -219,7 +220,7 @@ def test_a_failed_try_of_a_deleted_job(world):
 def _cost(client, limit):
     with CaptureQueriesContext(connection) as ctx:
         assert len(ids(client, limit=limit)) == limit
-    return [query['sql'] for query in ctx if 'renderrecord' in query['sql'] or 'workers_job"' in query['sql']]
+    return [sql for sql in captured_sql(ctx) if '"workers_renderrecord"' in sql or '"workers_job"' in sql]
 
 
 def test_the_cost_of_a_page(world):
