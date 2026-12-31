@@ -54,7 +54,7 @@ def test_a_person_sees_it_on_their_own_piece():
 
 
 def test_a_worker_never_gets_it(worker_with_token, asset):
-    """#857: neither the poll nor a worker's read of its job carries the field, nor costs its queries."""
+    """#857: neither the poll, a worker's read of its job nor its claim carries the field, nor costs its queries."""
     worker, client = worker_with_token
     row = animation(asset, done(1000), rendering(500, assigned_worker=worker), *waiting(1))
     polled = client.get(JOBS, POLL).data
@@ -64,6 +64,8 @@ def test_a_worker_never_gets_it(worker_with_token, asset):
         held = client.get(f"{JOBS}{row.jobs.get(status='RENDERING').pk}/")
     assert held.status_code == 200 and 'estimated_percent' not in held.data
     assert not [query for query in queries if 'ROW_NUMBER' in query['sql']]
+    claimed = client.post(f"{JOBS}{polled[0]['id']}/claim/", {'worker_id': worker.pk}, format='json')
+    assert claimed.status_code == 200 and 'estimated_percent' not in claimed.data
 
 
 def test_the_schema_lets_a_worker_answer_leave_it_out():
@@ -85,7 +87,6 @@ def test_a_list_costs_the_same_for_one_and_twenty(admin_client, asset):
             values = list(_percents(admin_client).values())
         assert values.count(50) == 2 * upto
         counts.append(len(queries))
-    print('queries', JOBS, counts)
     assert counts[0] == counts[1]
 
 
@@ -136,5 +137,4 @@ def test_the_worker_list_costs_the_same_for_one_and_twenty(admin_client, make_wo
             rows = admin_client.get(HEARTBEAT).data
         assert [item['card_status']['cards'][0]['estimated_percent'] for item in rows] == [50] * upto
         counts.append(len(queries))
-    print('queries', HEARTBEAT, counts)
     assert counts[0] == counts[1]

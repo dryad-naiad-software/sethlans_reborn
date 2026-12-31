@@ -96,5 +96,4 @@ def test_a_list_costs_the_same_for_one_and_twenty(admin_client, discovered):
             rows = admin_client.get(SUBMISSIONS).data['results']
         assert [row['estimated_seconds_left'] for row in rows] == [300] * upto
         counts.append(len(queries))
-    print('queries', SUBMISSIONS, counts)
     assert counts[0] == counts[1]

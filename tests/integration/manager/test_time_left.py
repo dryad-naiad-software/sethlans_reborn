@@ -126,5 +126,4 @@ def test_a_list_costs_the_same_for_one_and_twenty(admin_client, asset, url, make
         assert [row['estimated_seconds_left'] for row in rows] == [420] * upto
         assert not [query for query in queries if query['sql'].startswith(('INSERT', 'UPDATE', 'DELETE'))]
         counts.append(len(queries))
-    print('queries', url, counts)
     assert counts[0] == counts[1]
