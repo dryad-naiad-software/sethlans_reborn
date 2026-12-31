@@ -66,9 +66,6 @@ WORKER_PATCH_FIELDS = frozenset({
 # The Unreal PATCH allowlist may name them next to ``WORKER_PATCH_FIELDS``.
 WORKER_REPORT_ONLY_FIELDS = frozenset({'failure_kind', 'completed_at'})
 
-# A job with one of these has ended; ``ensure_valid_transition`` lets none of them follow another.
-_FINISHED = frozenset({JobStatus.DONE, JobStatus.ERROR, JobStatus.CANCELED})
-
 # The 409 text for a worker write on a job not assigned to it.
 NOT_ASSIGNED_MESSAGE = "Job is no longer assigned to this worker; the update was not applied."
 
@@ -173,9 +170,9 @@ def _set_and_save(job, changes):
     if changes.get('status') == JobStatus.QUEUED:
         changes['unreal_memory_report'] = None  # per-machine FR-MT-R-2: queued again, no accepted report
     if changes.get('status') in RESULT_OF:
-        record_exits(job.pk, RESULT_OF[changes['status']], seconds=changes.get('render_time_seconds'))
-    if changes.get('status') in _FINISHED:
-        changes = {**changes, 'completed_at': timezone.now()}  # #858: once, a finished job takes no second end
+        now = timezone.now()  # one end for the job and its line in the history; a finished job takes no second (#858, #885)
+        record_exits(job.pk, RESULT_OF[changes['status']], seconds=changes.get('render_time_seconds'), ended_at=now)
+        changes = {**changes, 'completed_at': now}
     for field, value in changes.items():
         setattr(job, field, value)
     job.save(update_fields=sorted(changes))

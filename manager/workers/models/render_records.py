@@ -11,7 +11,8 @@ and machine as they were.  Written by ``services/render_records.py`` only.
 touch the records: an id whose row is gone means "deleted".  SQLite can give the id of a deleted job or machine
 out again after a migration rebuilt its table, so the start of the try is part of the unique rule, and a reader
 takes the job for the record's only when it is of the same project and was submitted before the try started; the
-machine's name is always the copied one.
+machine's name is always the copied one.  The machine filter goes by the worker's row id: if a database gives a
+deleted machine's id out again, its old tries show there too, under the old name.
 
 With a constraint every record would lock its project and worker rows, against the lock order of the writers that
 take those first, and a delete would have to rewrite the whole history of a machine.  Read them with

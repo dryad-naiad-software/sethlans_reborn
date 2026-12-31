@@ -127,6 +127,7 @@ def test_the_same_result_twice(job, holder):
     worker, client = holder
     running(Job.objects.filter(pk=job.pk), worker)
     assert [_patch(status='DONE')(job, worker, client, None).status_code for _ in range(2)] == [200, 409]
+    assert RenderRecord.objects.get().ended_at == Job.objects.get(pk=job.pk).completed_at  # one end for both
     running(Job.objects.filter(pk=job.pk), worker)
     Job.objects.filter(pk=job.pk).update(started_at=RenderRecord.objects.get().started_at)
     render_records.record_exits(job.pk, 'failed')
