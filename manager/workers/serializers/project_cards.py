@@ -41,7 +41,8 @@ class ProjectListQuerySerializer(serializers.Serializer):
         choices=ORDERINGS, required=False,
         help_text="The order, a leading '-' for descending; newest created first when left out.")
     limit = serializers.IntegerField(
-        required=False, min_value=1, help_text="At most this many projects, the first ones of the order.")
+        required=False, min_value=1, max_value=10_000,
+        help_text="At most this many projects, the first ones of the order.")
 
 
 class CurrentRenderSerializer(serializers.Serializer):
@@ -72,7 +73,9 @@ class CurrentRenderSerializer(serializers.Serializer):
         allow_null=True,
         help_text="Estimated seconds until its pictures are rendered, as on the animation, tiled job or sequence "
                   "itself; null for a single image and while there is no estimate.")
-    finished_at = serializers.DateTimeField(allow_null=True, help_text="When it ended; null while it is open.")
+    finished_at = serializers.DateTimeField(
+        allow_null=True,
+        help_text="When it ended; null while it is open, and for one that cannot finish because a piece was deleted.")
 
     def get_thumbnail(self, render) -> str | None:
         name = render['thumbnail']

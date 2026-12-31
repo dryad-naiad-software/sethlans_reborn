@@ -26,7 +26,7 @@ def frame_pictures(animation_ids):
     """
     frames = Job.objects.filter(
         _HAS_PICTURE, animation=OuterRef('pk'), animation_frame__isnull=True, status=JobStatus.DONE,
-    ).order_by(F('completed_at').desc(), '-pk').values('thumbnail')[:1]
+    ).order_by(F('completed_at').desc(nulls_last=True), '-pk').values('thumbnail')[:1]
     rows = Animation.objects.filter(pk__in=animation_ids).order_by().values_list('pk', Subquery(frames))
     return {pk: name for pk, name in rows if name}
 
@@ -35,7 +35,7 @@ def project_pictures(project_ids):
     """``{project id: name}``: the newest picture of each project (at most five queries)."""
     ended = Coalesce('completed_at', 'submitted_at')
     last_tile = Job.objects.filter(animation=OuterRef('pk'), status=JobStatus.DONE).order_by(
-        F('completed_at').desc()).values('completed_at')[:1]
+        F('completed_at').desc(nulls_last=True)).values('completed_at')[:1]
     pictures = {
         # A frame or an image of its own.
         'job': (Job.objects.filter(

@@ -61,7 +61,8 @@ def test_search_filter_order_and_limit(admin_client, farm, query, names):
 
 
 @pytest.mark.parametrize('query, field', [
-    ('?state=busy', 'state'), ('?ordering=owner', 'ordering'), ('?limit=0', 'limit'), ('?search=%00', 'search'),
+    ('?state=busy', 'state'), ('?ordering=owner', 'ordering'), ('?limit=0', 'limit'),
+    ('?limit=1000000000000000000000', 'limit'), ('?search=%00', 'search'),
 ])
 def test_a_wrong_query_is_refused(admin_client, query, field):
     """#859: 400 under the name of the parameter, never a silent full list."""
