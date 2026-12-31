@@ -91,6 +91,15 @@ describe('Every frame of a render (#869)', () => {
     expect(open([piece(1, { machine: null })], {}, PERSON_USER).querySelector('thead')!.textContent).not.toContain('Machine');
   });
 
+  it('#881: names the card beside the machine, and nothing where it is not known', () => {
+    const page = open([
+      piece(1, { rendered_on: '2 x Radeon RX 7900 XT' }), piece(2, { rendered_on_unknown: 'not_recorded' }),
+      piece(3, { machine: null, rendered_on: 'Processor' }),
+    ]);
+    expect(Array.from(page.querySelectorAll('tbody .machine')).map(cell => cell.textContent))
+      .toEqual(['Workstation 1, 2 x Radeon RX 7900 XT', 'Workstation 1', 'Processor']);
+  });
+
   it('reads one page at a time, and at a refresh only the page that is shown', () => {
     const page = open([piece(1)], {}, ADMIN_USER, 60);
     click('.next');

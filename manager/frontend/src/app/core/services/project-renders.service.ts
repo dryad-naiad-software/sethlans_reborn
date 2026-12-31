@@ -6,6 +6,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { RenderedOnUnknown } from './job.service';
 import { JobPriority } from './priority.util';
 import { CurrentRender, RenderState } from './project.service';
 
@@ -82,6 +83,9 @@ export interface RenderPiece {
   reason: string | null;
   /** Null for people who are not admins. */
   machine: string | null;
+  /** As in a job: its card or cards, or "Processor". */
+  rendered_on: string | null;
+  rendered_on_unknown: RenderedOnUnknown | null;
   actions: RenderAction[];
 }
 

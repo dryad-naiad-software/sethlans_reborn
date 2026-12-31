@@ -5,6 +5,7 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { dayAndTime } from '../../shared/time-text.util';
 import { parseRenderSettings } from '../projects/render-payload.util';
+import { machineText } from './part-text.util';
 import { Fact } from './render-text.util';
 import { BlenderRecord } from './top-render.data';
 
@@ -23,6 +24,23 @@ function framesText(record: BlenderRecord): string {
   return `${record.start_frame} to ${record.end_frame}${step}`;
 }
 
+const NO_CARD = { not_known: 'card not known', not_recorded: 'card not recorded' };
+/** The engines whose card the graphics driver chooses. */
+const ANY_CARD = ['BLENDER_EEVEE_NEXT', 'BLENDER_EEVEE', 'WORKBENCH'];
+
+/** Only a single image is one job, with one machine. */
+function machineOf(record: BlenderRecord): string {
+  if (!('assigned_worker' in record)) return '';
+  const name = record.assigned_worker_name || record.assigned_worker_hostname;
+  return machineText(name, record.rendered_on ?? (name && record.rendered_on_unknown ? NO_CARD[record.rendered_on_unknown] : null));
+}
+
+/** Why the card is not known; the machine may also never have named it, whatever the engine. */
+export function cardNote(record: BlenderRecord): string {
+  const anyCard = 'assigned_worker' in record && record.rendered_on_unknown === 'not_known' && ANY_CARD.includes(record.render_engine);
+  return anyCard ? 'Eevee and Workbench may use any card of the machine.' : '';
+}
+
 /** What a render was made with; a line with nothing to say is left out. */
 export function settingsOf(record: BlenderRecord, now = new Date()): Fact[] {
   const { samples, resolutionPercentage } = parseRenderSettings(record.render_settings);
@@ -35,7 +53,7 @@ export function settingsOf(record: BlenderRecord, now = new Date()): Fact[] {
     { label: 'Tiles', value: tilesText(record) },
     { label: 'Blender', value: record.effective_blender_version?.resolved_version ?? '' },
     { label: 'Created', value: dayAndTime(record.submitted_at, now) },
-    { label: 'Machine', value: 'assigned_worker' in record ? record.assigned_worker_name || record.assigned_worker_hostname || '' : '' },
+    { label: 'Machine', value: machineOf(record) },
   ];
   return facts.filter(fact => fact.value);
 }
@@ -46,14 +64,17 @@ export function settingsOf(record: BlenderRecord, now = new Date()): Fact[] {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <dl>@for (fact of facts(); track fact.label) { <div><dt>{{ fact.label }}</dt><dd>{{ fact.value }}</dd></div> }</dl>
+    @if (note()) { <p class="card-note">{{ note() }}</p> }
   `,
   styles: [`
     dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 12px 24px; margin: 0; }
     dt { color: var(--dim); font-size: 13px; }
     dd { margin: 0; overflow-wrap: anywhere; }
+    .card-note { margin: 12px 0 0; color: var(--dim); font-size: 13px; }
   `],
 })
 export class RenderSettingsComponent {
   readonly record = input.required<BlenderRecord>();
   protected readonly facts = computed(() => settingsOf(this.record()));
+  protected readonly note = computed(() => cardNote(this.record()));
 }
