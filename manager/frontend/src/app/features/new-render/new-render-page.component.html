@@ -16,7 +16,7 @@
 } @else if (store.missing()) {
   <p>This project was deleted, or it belongs to somebody else.</p>
 } @else if (mode() === 'guided') {
-  <app-guided-view [model]="store.model()" [step]="step()" [showName]="!!routeId" [sceneNeeds]="sceneNeeds" [sceneText]="sceneText"
+  <app-guided-view [model]="store.model()" [step]="step()" [showName]="!!routeId || nameAsked()" [sceneNeeds]="sceneNeeds" [sceneText]="sceneText"
     [blenderSeries]="store.project()?.blender_version_details?.series ?? null" [refusal]="starter.refusal()"
     [submitting]="starter.submitting()" (stepChange)="go($event)" (start)="start()" (advancedAsked)="advancedFor($event)">
     <app-scene-group (uploadAsked)="upload()" (removeAsked)="remove()" />

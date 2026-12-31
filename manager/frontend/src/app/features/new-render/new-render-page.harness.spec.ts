@@ -37,6 +37,7 @@ export const sceneAsset = (scene = s45SceneInfo()) =>
 /** The page of a new project or render against a `FakeApi`, with its real routes. */
 export class NewRender {
   readonly api = new FakeApi({
+    'projects/p1/renders/': { count: 0, results: [] },
     'supported-versions/': VERSIONS, 'projects/p1/': PROJECT, 'assets/': [sceneAsset()], 'projects/': PROJECT,
     'ffmpeg-status/': { video_assembly_ready: true }, 'animations/': { name: 'Lighthouse' }, 'jobs/': { name: 'Still' },
   });

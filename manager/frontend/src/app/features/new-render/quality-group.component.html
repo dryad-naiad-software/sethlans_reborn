@@ -18,11 +18,13 @@
         <mat-option value="other">Other size</mat-option>
       </mat-select>
     </mat-form-field>
-    @if (advanced()) {
+    @if (advanced() || model().start.renderEngine === null) {
       <mat-form-field><mat-label>Engine</mat-label>
         <mat-select formControlName="renderEngine" (selectionChange)="model().onEngineChange()">
           @for (e of engines; track e.value) { <mat-option [value]="e.value">{{ e.label }}</mat-option> }
         </mat-select></mat-form-field>
+    }
+    @if (advanced()) {
       @if (model().featureSetShown) {
         <mat-form-field><mat-label>Cycles Feature Set</mat-label>
           <mat-select formControlName="featureSet">

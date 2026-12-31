@@ -126,6 +126,13 @@ export function placeRefusal(body: Record<string, unknown> | undefined): Refusal
   return { group, message };
 }
 
+/** The fields a refusal is about: it is out of date once one of them changes. */
+export function refusedFields(body: Record<string, unknown> | undefined, group: GroupId): readonly string[] {
+  if (body?.['name'] !== undefined) return ['name'];
+  if (body?.['priority'] !== undefined) return ['priority'];
+  return group === 'scene' ? [] : GROUP_CONTROLS[group];
+}
+
 const FIELD_NAMES: Record<string, string> = {
   name: 'a render name of 4 to 40 characters', frame: 'a frame number', startFrame: 'the first frame',
   endFrame: 'the last frame', frameStep: 'a step of at least 1 frame', samples: 'the number of samples',

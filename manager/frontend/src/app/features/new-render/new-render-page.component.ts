@@ -2,7 +2,9 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, DestroyRef, HostListener, inject, signal } from '@angular/core';
+import {
+  Component, DestroyRef, HostListener, inject, signal, ElementRef,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -59,6 +61,9 @@ export class NewRenderPageComponent {
   /** The project's id in the route: there is none while a new project is made. */
   protected routeId: string | null = null;
   private loaded?: string;
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** The render's name was refused: its field stays, also while it is being corrected. */
+  protected readonly nameAsked = signal(false);
   private started = false;
 
   constructor() {
@@ -79,9 +84,10 @@ export class NewRenderPageComponent {
       this.store.reset();
       this.uploads.reset();
       this.starter.refusal.set(null);
+      this.nameAsked.set(false);
     }
     this.loaded = key;
-    const draft = projectId ? readDraft(projectId) : {};
+    const draft = projectId ? readDraft(projectId, this.auth.user?.username) : {};
     // Only for the same start: another "render again" opens in the usual way.
     if (draft.mode && (draft.from ?? '') === from) this.mode.set(draft.mode);
     this.store.load(projectId, !this.routeId, from);
@@ -91,6 +97,9 @@ export class NewRenderPageComponent {
   private onReady(): void {
     const project = this.store.project();
     if (project?.renderer === 'UNREAL') {
+      void this.router.navigate(['/projects', project.id], { replaceUrl: true });
+    } else if (!this.routeId && project && !this.store.newProject) {
+      // Back after the start: the project is not being made any more.
       void this.router.navigate(['/projects', project.id], { replaceUrl: true });
     } else if (this.routeId && this.step() === null) {
       this.go('what', true);
@@ -144,6 +153,7 @@ export class NewRenderPageComponent {
       dropDraft(project.id);
       void this.router.navigate(['/projects', project.id], { replaceUrl: true });
     }, ({ group }) => {
+      if (group === 'what') this.nameAsked.set(true);
       // The step of the field that was refused; advanced opens its group by itself.
       if (this.mode() === 'guided') this.go(group === 'files' ? 'video' : group === 'machines' ? 'check' : group);
     });
@@ -163,7 +173,15 @@ export class NewRenderPageComponent {
       if (!yes) return;
       const id = this.store.project()!.id;
       this.store.remove().subscribe({
-        next: () => { dropDraft(id); void this.router.navigate(['/projects']); },
+        next: removed => {
+          if (!removed) {
+            // The button goes with the refusal; the focus goes to the scene, as for the upload.
+            this.element.nativeElement.querySelector<HTMLElement>('.scene-group')?.focus();
+            return;
+          }
+          dropDraft(id);
+          void this.router.navigate(['/projects']);
+        },
         error: () => this.store.error.set('The project could not be removed.'),
       });
     });
@@ -190,8 +208,10 @@ export class NewRenderPageComponent {
   keep(): void {
     const model = this.store.model(), project = this.store.project(), asset = this.store.asset();
     if (!model || !project || !asset || this.started) return;
+    const user = this.auth.user?.username;
+    if (!user) return;
     writeDraft(project.id, {
-      mode: this.mode(), assetId: asset.id, from: this.store.from, renderType: model.renderType,
+      user, mode: this.mode(), assetId: asset.id, from: this.store.from, renderType: model.renderType,
       values: model.form.getRawValue(), sizeOther: model.sizeOther, samplesOther: model.samplesOther,
     });
   }

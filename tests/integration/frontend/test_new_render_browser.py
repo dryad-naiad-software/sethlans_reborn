@@ -56,8 +56,11 @@ def _choose(page, name='lighthouse_dusk.blend'):
 
 def _upload(page, name='lighthouse_dusk.blend'):
     _choose(page, name)
-    page.get_by_role('button', name='Upload scene').click()
-    expect(page.locator('.file-name')).to_contain_text(name, timeout=READ_WAIT_MS)
+    # The project follows the Blender of the scene (4.5, not the default): the database is read after that answer.
+    with page.expect_response(lambda answer: answer.request.method == 'PATCH', timeout=READ_WAIT_MS):
+        page.get_by_role('button', name='Upload scene').click()
+    expect(page.locator('.file-name')).to_contain_text(name)
+    expect(page.locator('.scene-group')).to_be_focused()
 
 
 def _button(page, name):
@@ -106,6 +109,13 @@ def test_a_new_project_step_by_step_with_back_and_reload(manager, ui_page):
     assert Asset.objects.get().scene_status == 'ready'
     # Size and samples "as in the scene": neither is sent.
     assert row.render_settings == {'render.image_settings.file_format': 'PNG'}
+
+    # Back does not reopen the making of a project that has renders.
+    writes = []
+    ui_page.on('request', lambda request: writes.append(request.method) if request.method != 'GET' else None)
+    ui_page.go_back()
+    expect(ui_page).to_have_url(f'{manager}/projects/{project.pk}')
+    assert writes == []
 
 
 def test_advanced_on_one_page_and_render_again(manager, ui_page):

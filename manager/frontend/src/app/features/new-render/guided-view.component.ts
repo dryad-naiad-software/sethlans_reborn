@@ -49,6 +49,7 @@ export class GuidedViewComponent implements OnChanges {
 
   private readonly heading = viewChild<ElementRef<HTMLElement>>('heading');
   private readonly injector = inject(Injector);
+  private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly titles = STEP_TITLES;
   protected readonly icons = ICONS;
   /** The furthest step that was shown; only the steps up to it count as done. */
@@ -106,9 +107,20 @@ export class GuidedViewComponent implements OnChanges {
     const current = this.current;
     if (current !== 'scene' && current !== 'check' && groupInvalid(model, STEP_GROUPS[current])) {
       touchGroup(model, STEP_GROUPS[current]);
+      this.focusFirstWrong();
       return;
     }
     this.stepChange.emit(this.steps[this.steps.indexOf(current) + 1]);
+  }
+
+  /** After a refused "Next": to the first field that says what is wrong. */
+  private focusFirstWrong(): void {
+    afterNextRender(() => {
+      const host = this.element.nativeElement;
+      const wrong = host.querySelector<HTMLElement>(
+        '.mat-form-field-invalid input, .mat-form-field-invalid mat-select, input.ng-invalid, mat-select.ng-invalid');
+      wrong?.focus();
+    }, { injector: this.injector });
   }
 
   change(group: GroupId): void {

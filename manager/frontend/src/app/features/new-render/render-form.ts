@@ -20,7 +20,7 @@ import { JobPrefillData, RenderType } from '../projects/job-create-form.types';
 import { refusable } from './refusable.util';
 
 export interface RenderFormInit {
-  /** The scene's own settings; `null` when there are none (SC-FM-4). */
+  /** The scene's own settings; `null` when there are none. */
   scene: SceneInfo | null;
   blenderSeries: string | null;
   renderType: RenderType;
@@ -92,6 +92,11 @@ export class RenderForm {
       videoCrf: new FormControl(23, [Validators.min(0), Validators.max(51)]),
     }, { validators: [frameRangeValidator] });
     this.refuseName = refusable(this.form.controls.name);
+    // A video quality that is not sent must not hold the form back.
+    const { generateVideo, videoCrf } = this.form.controls;
+    generateVideo.valueChanges.subscribe(on => {
+      if (!on && videoCrf.invalid) videoCrf.setValue(23);
+    });
     this.syncSamples();
     this.syncFrames();
   }
@@ -125,6 +130,9 @@ export class RenderForm {
   }
 
   onRenderTypeChange(): void {
+    // Without an animation there is no video field to put a wrong quality right in.
+    const crf = this.form.controls.videoCrf;
+    if (this.renderType !== 'animation' && crf.invalid) crf.setValue(23);
     this.syncFrames();
     this.resetFormatIfNeeded();
   }
@@ -146,7 +154,7 @@ export class RenderForm {
     }
   }
 
-  /** The engine changed: show the scene's samples for it (SC-FM-2); Workbench has none. */
+  /** The engine changed: show the scene's samples for it; Workbench has none. */
   onEngineChange(): void {
     this.samplesOther = false;
     if (this.scene) {
@@ -182,7 +190,7 @@ export class RenderForm {
       if (on) ctrl.enable({ emitEvent: false }); else ctrl.disable({ emitEvent: false });
     }
     this.form.updateValueAndValidity({ emitEvent: false });
-    // SC-FM-5, #645, #649: a prefilled frame or frame range that is wrong shows its error at once.
+    // #645, #649: a prefilled frame or frame range that is wrong shows its error at once.
     for (const ctrl of [c.frame, c.startFrame, c.endFrame]) {
       if (ctrl.enabled && ctrl.invalid) ctrl.markAsTouched();
     }

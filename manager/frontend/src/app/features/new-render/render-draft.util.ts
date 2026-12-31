@@ -6,12 +6,15 @@
  * What was entered for a render that has not been started, kept for this tab
  * so a reload loses nothing. It goes when the render starts.
  */
+import { DRAFT_PREFIX } from '../../core/services/render-drafts.util';
 import { JobCreateDialogData, RenderType } from '../projects/job-create-form.types';
 import { RenderForm } from './render-form';
 
 export type NewProjectMode = 'guided' | 'advanced';
 
 export interface RenderDraft {
+  /** Who entered it; another user does not get it. */
+  user?: string;
   mode?: NewProjectMode;
   assetId?: number;
   /** The earlier render the form started from, '' for none. */
@@ -24,11 +27,17 @@ export interface RenderDraft {
 
 export type DraftProject = JobCreateDialogData['projectId'];
 
-const key = (projectId: DraftProject) => `sethlans.new-render.${projectId}`;
+const key = (projectId: DraftProject) => `${DRAFT_PREFIX}render.${projectId}`;
 
-export function readDraft(projectId: DraftProject): RenderDraft {
+/** The kept draft of this user; one of another user is dropped. */
+export function readDraft(projectId: DraftProject, user: string | undefined): RenderDraft {
   try {
-    return JSON.parse(sessionStorage.getItem(key(projectId)) ?? '{}') as RenderDraft;
+    const draft = JSON.parse(sessionStorage.getItem(key(projectId)) ?? '{}') as RenderDraft;
+    if (draft.values && draft.user !== user) {
+      dropDraft(projectId);
+      return {};
+    }
+    return draft;
   } catch {
     return {};
   }
