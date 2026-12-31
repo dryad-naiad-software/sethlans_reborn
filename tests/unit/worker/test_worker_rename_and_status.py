@@ -93,6 +93,16 @@ def test_status_says_whether_the_gpus_are_known(monkeypatch, mocker, cached, kno
     assert (hardware['gpus'], hardware['gpus_known']) == ([], known)
 
 
+def test_status_masks_the_last_output_line(monkeypatch, mocker):
+    """#889: the status page of the worker needs no password, so a line of Blender names no account there."""
+    monkeypatch.setattr(hardware_detection, '_gpu_details_cache', [])
+    mocker.patch.object(hardware_detection.tool_manager_instance, 'usable_blenders', return_value=[])
+    mocker.patch.object(status.job_processor, 'get_active_jobs_snapshot', return_value={1: {'job_id': 1}, 2: {'job_id': 2}})
+    mocker.patch.object(status.blender_executor, 'get_last_output_line', side_effect=['Saved: /home/ann/a.png', None])
+    lines = [job['last_output_line'] for job in status.get_status_snapshot()['active_jobs']]
+    assert lines == ['Saved: /home/[redacted]/a.png', None]
+
+
 def test_status_carries_the_setting_that_keeps_unreal_off(monkeypatch, mocker):
     """#754 (UL-CARD-6): the page names it; a failing note is an empty one."""
     monkeypatch.setattr(hardware_detection, '_gpu_details_cache', [])

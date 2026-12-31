@@ -24,6 +24,7 @@ from ..services.job_retry import clear_failures
 from ..services.render_records import record_exits
 from ..services.requeue_files import clear_job_files
 from .job_memory_report import JobMemoryReportMixin
+from .job_output_read import JobOutputReadMixin
 from .job_person_rules import JobPersonRulesMixin
 from .job_pause_actions import JobPauseActionsMixin
 from .job_pilot_actions import JobPilotActionsMixin, pilot_requeue_refusal
@@ -41,7 +42,8 @@ from .priority_actions import PriorityActionsMixin
 logger = logging.getLogger(__name__)
 
 # UR-DO-1: what a person does with their own jobs; PUT, PATCH and the rest stay admin-only.
-PERSON_ACTIONS = ('create', 'destroy', 'cancel', 'requeue', 'pause', 'unpause', 'set_priority')
+# ``last_output`` is refused by the view itself, after the 404 for somebody else's job.
+PERSON_ACTIONS = ('create', 'destroy', 'cancel', 'requeue', 'pause', 'unpause', 'set_priority', 'last_output')
 
 
 @extend_schema_view(
@@ -66,6 +68,7 @@ class JobViewSet(
     PriorityActionsMixin,
     JobPilotActionsMixin,
     JobMemoryReportMixin,
+    JobOutputReadMixin,
     JobSequenceActionsMixin,
     JobSoundActionsMixin,
     JobReleaseActionsMixin,
@@ -127,6 +130,8 @@ class JobViewSet(
             'asset__project__owner__worker_profile',
             'assigned_worker',
         )
+        if self.action == 'list':
+            queryset = queryset.defer('last_output')  # up to 64 KB a row, and in no list (#889)
         # The piece key of audio jobs: no query per row.
         # The routing note reads the page's machine states in one query
         # (``services/machine_rows.py``, FR-MT-U-2).

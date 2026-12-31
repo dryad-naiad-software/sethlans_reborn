@@ -13,6 +13,7 @@ from .assets import JobAssetSerializer
 from .blender_versions import EffectiveBlenderVersionSerializer
 from .fixed_after_creation import FixedValuesMixin
 from .job_assignment_fields import JobAssignmentFieldsMixin
+from .job_output import LAST_OUTPUT_HELP, LastOutputFieldMixin
 from .job_renderer import JobRendererFieldsMixin, check_blender_scene
 from .machine_facts import JobMachineFactsMixin
 from .name_checks import TypedJobNameLength, UniqueNameMixin
@@ -27,8 +28,8 @@ from .validation_utils import (  # noqa: F401
 
 
 class JobSerializer(
-    FixedValuesMixin, JobMachineFactsMixin, JobRenderedOnMixin, JobEstimateMixin, JobRendererFieldsMixin,
-    UniqueNameMixin, JobAssignmentFieldsMixin, serializers.ModelSerializer,
+    FixedValuesMixin, JobMachineFactsMixin, JobRenderedOnMixin, LastOutputFieldMixin, JobEstimateMixin,
+    JobRendererFieldsMixin, UniqueNameMixin, JobAssignmentFieldsMixin, serializers.ModelSerializer,
 ):
     """
     Serializer for the `Job` model.
@@ -189,6 +190,6 @@ class JobSerializer(
             'render_settings': {'required': False},
             'started_at': {'required': False},
             'completed_at': {'help_text': "When the job finished, by the manager's clock; set by the manager."},
-            'last_output': {'required': False},
+            'last_output': {'required': False, 'help_text': LAST_OUTPUT_HELP},
             'error_message': {'required': False},
         }

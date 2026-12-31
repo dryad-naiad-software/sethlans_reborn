@@ -29,8 +29,10 @@ SAMPLES = {
 REFUSED = (401, 403)
 # A caller with no sign-in is refused before the body's type matters, whichever type it is.
 ANONYMOUS_REFUSED = (*REFUSED, 415)
-# The view itself binds the caller to the worker of the URL; the sample worker does not exist.
-BOUND_IN_THE_VIEW = {('heartbeat/<uuid>/yield-event/', 'POST'): (*REFUSED, 404)}
+# The view itself refuses, after it looked for the row of the URL: a worker other than the one of the URL, and a
+# person at the output of a job (404 for somebody else's, 403 for their own).  The sample row does not exist.
+BOUND_IN_THE_VIEW = {route: (*REFUSED, 404) for route in (
+    ('heartbeat/<uuid>/yield-event/', 'POST'), ('jobs/<pk>/last-output/', 'GET'))}
 
 
 FORMAT_SUFFIX = '\\.(?P<format>[a-z0-9]+)/?$'  # DRF's regex suffix routes

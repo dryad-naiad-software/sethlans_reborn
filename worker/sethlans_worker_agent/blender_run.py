@@ -203,7 +203,7 @@ def collect_result(outcome: RunOutcome, job_data, *, blender_path, blend_path, b
         logger.info("Render command completed successfully.")
         success, final_output_path = True, single
     elif not error_message:
-        error_message = blender_failure.describe_blender_failure(outcome.return_code, stderr_output)
+        error_message = blender_failure.describe_blender_failure(outcome.return_code, stderr_output, stdout_output)
         blender_failure.request_recheck_if_check_failed(outcome.return_code, stderr_output)  # #239
     if success and blender_format in EXR_HDR_FORMATS and start_frame == end_frame:
         from sethlans_worker_agent.blender_thumbnail import render_exr_hdr_thumbnail

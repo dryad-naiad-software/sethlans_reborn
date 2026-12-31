@@ -201,6 +201,8 @@ def apply_worker_patch(job_pk, worker, changes, failure_kind=None):
     disallowed = set(changes) - WORKER_PATCH_FIELDS
     if disallowed:
         raise ValueError(f"Workers cannot write {sorted(disallowed)}.")
+    if changes.get('status') == JobStatus.ERROR:
+        changes = {'last_output': '', **changes}  # #889: else the output of an earlier try passes for this one's
 
     def _apply(job):
         ensure_worker_can_write(job, worker)

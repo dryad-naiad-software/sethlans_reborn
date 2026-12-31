@@ -17,6 +17,9 @@ type JobApi = components['schemas']['Job'];
 /** Why nothing says which card a started job ran on. */
 export type RenderedOnUnknown = 'not_known' | 'not_recorded';
 
+/** What the last finished try of a job wrote (#889): `GET jobs/<id>/last-output/`, for admins. */
+export type JobLastOutput = components['schemas']['JobLastOutput'];
+
 export interface EffectiveBlenderVersion {
   series: string;
   resolved_version: string;
@@ -69,7 +72,8 @@ export interface Job {
   render_device: string;
   cycles_feature_set: string;
   render_settings: Record<string, unknown>;
-  last_output: string;
+  /** Not in lists; the page reads it through `lastOutput`. Null for people who are not admins. */
+  last_output?: string | null;
   /** Failure reason. Backed by a non-null TextField, so '' (never null) when there is none. */
   error_message: string;
   render_time_seconds: number | null;
@@ -105,6 +109,9 @@ export class JobService {
     return this.http.get<Job>(`${this.baseUrl}/${id}/`);
   }
 
+  lastOutput(id: number): Observable<JobLastOutput> {
+    return this.http.get<JobLastOutput>(`${this.baseUrl}/${id}/last-output/`);
+  }
 
   create(data: CreateJobRequest): Observable<Job> {
     return this.http.post<Job>(`${this.baseUrl}/`, data);

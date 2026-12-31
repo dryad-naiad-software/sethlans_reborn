@@ -27,16 +27,25 @@ character, so the size of a concatenation is the sum of its parts.
   ``ERROR_MESSAGE_MAX_BYTES``, followed by ``OMITTED_TAIL_MARKER``: the
   start of an error message names the failure.
 
+* ``output_with_errors`` puts the error output of a failed run below its
+  normal output, within the same ``LAST_OUTPUT_MAX_BYTES`` (#889). Each of the
+  two always gets half of the room when it needs it, so neither can push the
+  other out; what one leaves free goes to the other.
+
 Together they keep the status report far below the manager's limit. Text
 within its bound is returned unchanged, and so is a value that is not a
-string. Only what is sent is bounded; the local log keeps the full output.
+string. ``storable`` writes out what the manager refuses in a text: NUL, and the
+bytes of an output that were no UTF-8 (#889).
 """
 import json
+import re
+
+from shared.render_output import ERROR_OUTPUT_HEADING, OMITTED_HEAD_MARKER
 
 LAST_OUTPUT_MAX_BYTES = 64 * 1024
 ERROR_MESSAGE_MAX_BYTES = 16 * 1024
-OMITTED_HEAD_MARKER = "[... earlier output omitted ...]\n"
 OMITTED_TAIL_MARKER = " [... rest omitted ...]"
+_NOT_STORABLE = re.compile("[\x00\ud800-\udfff]")
 
 
 def json_size(text: str) -> int:
@@ -88,3 +97,24 @@ def bounded_head(text, max_bytes: int = ERROR_MESSAGE_MAX_BYTES):
         else:
             hi = mid - 1
     return text[:lo] + OMITTED_TAIL_MARKER
+
+
+def storable(text):
+    """``text`` with NUL and undecodable bytes as ``\\x00`` and ``\\xe9``."""
+    if not isinstance(text, str):
+        return text
+    return _NOT_STORABLE.sub(lambda match: f"\\x{ord(match.group()) & 0xff:02x}", text)
+
+
+def output_with_errors(stdout, stderr):
+    """The end of ``stdout`` and, below a heading, the end of ``stderr`` when it says something; bounded and storable."""
+    stdout, stderr = storable(stdout), storable(stderr)
+    if not isinstance(stderr, str) or not stderr.strip():
+        return bounded_tail(stdout)
+    stdout = stdout if isinstance(stdout, str) else ''
+    if stdout and not stdout.endswith('\n'):
+        stdout += '\n'
+    heading = f"\n{ERROR_OUTPUT_HEADING}" if stdout else ERROR_OUTPUT_HEADING
+    room = LAST_OUTPUT_MAX_BYTES - json_size(heading)
+    errors = bounded_tail(stderr, max(room // 2, room - json_size(stdout)))
+    return bounded_tail(stdout, room - json_size(errors)) + heading + errors

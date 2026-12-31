@@ -24,8 +24,18 @@ a stderr line that STARTS with the marker means the GPU check failed
 Every detail copied into a job error is made printable: line breaks become
 ``"; "``, tabs become spaces, and any other non-printable character (ESC,
 BEL, bidi controls, lone surrogates) is replaced by its escaped form.
+
+A plain failure names the last line that tells of an error first, because the
+pages show and keep only the beginning of a reason (#889). Blender 5 writes its
+own errors to the normal output, so that is searched when the error output names
+none. The worker cannot know the cause, so it says "last error in its output". Then
+comes the end of the error output. Account names and secrets are masked: the owner
+of the project reads this text (``job_report`` masks every reason).
 """
+import re
 from typing import List, Optional
+
+from shared.log_masking import mask
 
 from sethlans_worker_agent.gpu_device_script import GPU_CHECK_MARKER
 
@@ -43,6 +53,19 @@ SCENE_CHECK_MARKER = 'SETHLANS_SCENE_CHECK_FAILED: '
 # source line inside it (so the exception text always fits).
 _MAX_DETAIL_CHARS = 1000
 _MAX_SOURCE_CHARS = 200
+# Of a plain failure: the manager keeps 500 characters with "Failed on 3 machines: " before them, so the error
+# line comes first.
+_MAX_ERROR_LINE_CHARS = 200
+_MAX_END_CHARS = 300
+_MAX_LAST_LINES_CHARS = 500  # of a settings script that left no traceback
+_LOOKED_AT_CHARS = 64 * 1024  # no more than this of an output is looked at
+_NO_ERROR_OUTPUT = 'No STDERR.'
+# "Error: ...", "ValueError: ...", "MyException: ...", "| ERROR ..."; not "Compiled without error".
+_ERROR_LINE = re.compile(r'(?i)(?<!no )(?<!without )(?:error|exception)\b|\bfatal\b')
+# The progress of a render, a place in a traceback, and what Blender says about its memory when it quits after any
+# error: none of them names an error.
+_NOT_AN_ERROR = re.compile(r'\s*(?:Fra:\d|File "|Error: Not freed memory blocks)')
+_TRACEBACK_LINE = re.compile(r'(?m)^[ \t]*(?:Traceback \(most recent call last\):|File ")')
 _TRACEBACK_HEAD = 'Traceback (most recent call last):'
 
 # Added to the job error when no OptiX entry matched a job card (FR-CB-4).
@@ -93,7 +116,34 @@ def gpu_check_failure_message(return_code, stderr_text) -> Optional[str]:
 
 
 def _last_lines(lines) -> str:
-    return '; '.join(ln.strip() for ln in lines if ln.strip())[-500:] or 'No STDERR.'
+    return '; '.join(ln.strip() for ln in lines if ln.strip())[-_MAX_LAST_LINES_CHARS:] or _NO_ERROR_OUTPUT
+
+
+def _error_line(text) -> str:
+    """The last line of an output that names an error, masked, else ''."""
+    for line in reversed(text.splitlines()):
+        if _ERROR_LINE.search(line) and not _NOT_AN_ERROR.match(line):
+            return mask(line)
+    return ''
+
+
+def _plain_failure(return_code, stderr_text, error_line) -> str:
+    end = _printable(mask(stderr_text), None)
+    if len(end) > _MAX_END_CHARS:
+        end = '...' + end[3 - _MAX_END_CHARS:]
+    if not error_line:
+        return f"Blender exited with code {return_code}. Details: {end or _NO_ERROR_OUTPUT}"
+    line = _printable(error_line, _MAX_ERROR_LINE_CHARS)
+    rest = f" (end of the error output: {end})" if end and end != line else ''
+    return f"Blender exited with code {return_code}. Last error in its output: {line}{rest}"
+
+
+def _settings_failure_text(stderr_text, stdout_text, error_line) -> str:
+    """The output with the traceback; without one the error line, else the error output."""
+    for text in (stderr_text, stdout_text):
+        if _TRACEBACK_LINE.search(text):
+            return text
+    return error_line or stderr_text
 
 
 def _is_source_line(line) -> bool:
@@ -140,7 +190,7 @@ def settings_script_failure_message(return_code, stderr_text) -> Optional[str]:
     """Return the job error message for a failed settings script, else None."""
     if return_code != SETTINGS_SCRIPT_EXIT_CODE:
         return None
-    detail = _printable(_traceback_tail(stderr_text), _MAX_DETAIL_CHARS)
+    detail = _printable(mask(_traceback_tail(stderr_text)), _MAX_DETAIL_CHARS)
     return (
         "The render settings script failed, so the render was stopped before "
         f"it started. {detail}"
@@ -158,15 +208,22 @@ def scene_check_failure_message(return_code, stderr_text) -> Optional[str]:
     return None  # without its marker line, a plain failure
 
 
-def describe_blender_failure(return_code, stderr_text) -> str:
-    """Return the job error message for a non-zero Blender exit."""
+def describe_blender_failure(return_code, stderr_text, stdout_text='') -> str:
+    """Return the job error message for a non-zero Blender exit.
+
+    The markers of the two checks count only in the error output.
+    """
+    errors, normal = ((text or '')[-_LOOKED_AT_CHARS:] for text in (stderr_text, stdout_text))
+    error_line = _error_line(errors) or _error_line(normal)
+    if not error_line and not errors.strip() and _TRACEBACK_LINE.search(normal):
+        error_line = mask(_traceback_tail(normal))
     message = (scene_check_failure_message(return_code, stderr_text)
                or gpu_check_failure_message(return_code, stderr_text)
-               or settings_script_failure_message(return_code, stderr_text))
+               or settings_script_failure_message(
+                   return_code, _settings_failure_text(errors, normal, error_line)))
     if message:
         return message
-    details = _printable(stderr_text, 500) or "No STDERR."
-    return f"Blender exited with code {return_code}. Details: {details}"
+    return _plain_failure(return_code, errors, error_line)
 
 
 def request_recheck_if_check_failed(return_code, stderr_text) -> bool:

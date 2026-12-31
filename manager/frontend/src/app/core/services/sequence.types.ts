@@ -82,6 +82,8 @@ export interface SequenceShot {
   sound_video_status: ItemStatus;
   sound_video_error: string;
   downloads: Downloads;
+  /** The job of the first piece that failed, while the shot is failed. */
+  failed_piece: number | null;
 }
 
 export interface SequenceVideoSettings {
