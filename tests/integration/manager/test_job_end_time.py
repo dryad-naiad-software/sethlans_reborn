@@ -70,6 +70,20 @@ def test_a_repeated_report_does_not_move_the_end(running, status):
     assert (job.status, job.completed_at) == (status, ended)
 
 
+def test_a_job_that_runs_again_gets_a_new_end(running, worker_with_token, admin_client):
+    """#858: failed, requeued, claimed and finished again; no end while it waits."""
+    job, client = running
+    assert _report(client, job, HOUR, status='ERROR').status_code == 200
+    Job.objects.filter(pk=job.pk).update(completed_at=timezone.now() - HOUR)  # it failed a while ago
+    assert admin_client.post(f'{JOBS_URL}{job.pk}/requeue/').status_code == 200
+    job.refresh_from_db()
+    assert (job.status, job.completed_at) == ('QUEUED', None)
+    claim(worker_with_token[0], client, job.pk)
+    assert _report(client, job, -HOUR).status_code == 200
+    job.refresh_from_db()
+    assert job.status == 'DONE' and job.started_at <= job.completed_at <= timezone.now()
+
+
 def test_an_end_time_does_not_end_a_running_job(running):
     """#858: accepted and ignored, also a value that is no time: a refused field would fail the render."""
     job, client = running
