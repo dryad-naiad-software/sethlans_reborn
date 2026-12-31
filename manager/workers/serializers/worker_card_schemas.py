@@ -48,6 +48,9 @@ _CARD_SCHEMA = inline_serializer('WorkerCard', {
     # set, or both ``null`` when the card is free or a value was invalid.
     'job_id': serializers.IntegerField(required=False, allow_null=True),
     'renderer': serializers.ChoiceField(required=False, allow_null=True, choices=Renderer.choices),
+    'estimated_percent': serializers.IntegerField(required=False, allow_null=True, help_text=(
+        "Worker list only, while the held job renders on this worker: its estimated progress, null before the "
+        "render's first finished piece.")),
 })
 _ALERT_SCHEMA = inline_serializer('WorkerCardAlert', {
     'id': serializers.CharField(required=False),

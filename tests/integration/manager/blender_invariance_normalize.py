@@ -41,8 +41,8 @@ NEW_KEYS_BY_KIND = {
         'unreal_piece_seconds', 'unreal_lead_in_ms', 'unreal_sound', 'unreal_sound_offsets',
         # Job assignment PP-1, PP-6: the project pause flag.
         'is_paused',
-        # Users and roles UR-OW-1: the owner's name (admins only).
-        'owner_username',
+        # Users and roles UR-OW-1: the owner's name (admins only). Then the project card (#859).
+        'owner_username', 'current_render', 'renders_total', 'last_activity',
     }),
     'asset': frozenset({
         'source_type', 'archive_path', 'uproject_path', 'archive_sha256',
@@ -71,10 +71,12 @@ NEW_KEYS_BY_KIND = {
         'project_paused',
         # Scene checks UR-SC-4: whether the worker's scene guard applies to the job.
         'scene_guard',
+        # Estimates (#857): the progress of a running piece.
+        'estimated_percent',
     }),
     # Video-output VO-VID-3: an animation's videos are their own records.
-    'animation': frozenset({'videos', 'priority'}),
-    'tiledjob': frozenset({'priority'}),
+    'animation': frozenset({'videos', 'priority', 'estimated_seconds_left'}),
+    'tiledjob': frozenset({'priority', 'estimated_seconds_left'}),
     'worker': frozenset({
         'unreal_capabilities', 'gpu_memory',
         'card_status', 'card_alert_dismissals', 'dismissed_card_alerts',

@@ -28,7 +28,7 @@ from django.db.models import F, QuerySet
 from rest_framework import serializers
 
 from ..constants import Renderer, UnrealKind
-from ..models import Job, SequenceSubmission, UnrealMeasurement
+from ..models import SequenceSubmission, UnrealMeasurement
 from ..renderers.unreal_machine import FITS, PIECE_TARGET, eligible_kinds
 from ..services.machine_reference import valid_q
 from .pilot_ram import UnrealRamSerializer
@@ -60,15 +60,15 @@ def key_target(job):
         'piece_target_sha256', flat=True).first() or ''
 
 
-def response_rows(serializer, job):
-    """Every job in the response (a list serializer's page, read without a query), ``job`` included."""
-    rows = [job]
+def response_rows(serializer, row):
+    """Every row of ``row``'s model in the response (a list serializer's page, read without a query), ``row`` included."""
+    rows = [row]
     parent = serializer.parent
     if isinstance(parent, serializers.ListSerializer):
         instance = parent.instance
         # A queryset is the one the list serializer is iterating: already fetched, no query.
         if isinstance(instance, (list, tuple)) or (isinstance(instance, QuerySet) and instance._result_cache is not None):
-            rows = [row for row in instance if isinstance(row, Job)] + [job]
+            rows = [item for item in instance if isinstance(item, type(row))] + [row]
     return rows
 
 

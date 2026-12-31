@@ -17,10 +17,11 @@ from .fixed_after_creation import FixedAfterCreationMixin
 from .job_assignment_fields import PriorityFieldsMixin
 from .job_renderer import check_blender_scene, ensure_feature_supported
 from .projects import ProjectSerializer
+from .render_estimates import TimeLeftMixin
 from .validation_utils import validate_cycles_feature_set, validate_render_settings, validate_tiled_render
 
 
-class TiledJobSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, serializers.ModelSerializer):
+class TiledJobSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, TimeLeftMixin, serializers.ModelSerializer):
     """
     Serializer for the `TiledJob` model.
 
@@ -31,6 +32,7 @@ class TiledJobSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, serialize
         'blender_version', 'render_engine', 'render_device', 'cycles_feature_set', 'render_settings',
     )
     fixed_message = 'This cannot be changed after the jobs were made; create a new tiled job.'
+    time_left_column = 'tiled_job_id'
     progress = serializers.SerializerMethodField(
         help_text="Human-readable progress string (e.g., '3 of 10 tiles complete')."
     )
@@ -62,6 +64,7 @@ class TiledJobSerializer(FixedAfterCreationMixin, PriorityFieldsMixin, serialize
             'render_settings',
             'submitted_at', 'completed_at', 'total_render_time_seconds',
             'output_file', 'thumbnail', 'error_message', 'priority',
+            'estimated_seconds_left',
         ]
         read_only_fields = (
             'id', 'status', 'progress', 'total_tiles', 'completed_tiles',

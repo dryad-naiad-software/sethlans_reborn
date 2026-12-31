@@ -160,8 +160,13 @@ class TestQueryCounts:
         [result] = machine[1].get(f'{JOBS}{resp.data["id"]}/').data['unreal_machine_results']
         assert result['peak_mb'] == 9000
 
-    def test_blender_lists_are_unchanged(self, admin_user, project):
-        """AC-51: Blender job lists and details stay at two queries (the rows and the failure rows, RT-9), projects at one."""
+    def test_blender_lists_are_unchanged(self, admin_user, project, monkeypatch):
+        """AC-51: Blender job lists and details stay at two queries (the rows and the failure rows, RT-9), projects at one.
+
+        The project card (#859) has its own fixed number of queries, tested in ``test_project_card_list``.
+        """
+        card = {'current_render': None, 'renders_total': 0, 'last_activity': project.created_at}
+        monkeypatch.setattr('workers.serializers.project_cards.cards_of', lambda rows: {row.pk: card for row in rows})
         admin_client = APIClient()  # forced, not a session: a session adds its own lookups
         # The user as the session backend loads it: the role checks add no query of their own (UR-AC-2).
         admin_client.force_authenticate(user=type(admin_user).objects.select_related('account', 'worker_profile').get(

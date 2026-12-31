@@ -35,6 +35,7 @@ from .machine_facts import ProjectMachineFactsMixin
 from .machine_report_fields import CardKindField, DriverVersionField
 from .machine_rows import MachineRowSerializer
 from .pilot_ram import UnrealRamSerializer, largest_commit_mb, ram_megabytes
+from .project_cards import CARD_FIELDS, ProjectCardMixin
 from .projects import ProjectSerializer
 from .strict_fields import StrictBooleanField, StrictCharField, StrictIntegerField, StrictNumberField
 
@@ -233,8 +234,8 @@ class MeasurementSummarySerializer(serializers.Serializer):
     )
 
 
-class ProjectDetailSerializer(ProjectMachineFactsMixin, ProjectSerializer):
-    """``ProjectSerializer`` plus ``unreal_measurement`` (``ProjectViewSet`` only)."""
+class ProjectDetailSerializer(ProjectMachineFactsMixin, ProjectCardMixin, ProjectSerializer):
+    """``ProjectSerializer`` plus ``unreal_measurement`` and the project card (``ProjectViewSet`` only)."""
 
     unreal_measurement = serializers.SerializerMethodField(
         help_text=(
@@ -249,7 +250,7 @@ class ProjectDetailSerializer(ProjectMachineFactsMixin, ProjectSerializer):
     )
 
     class Meta(ProjectSerializer.Meta):
-        fields = ProjectSerializer.Meta.fields + ['unreal_measurement', 'owner_username']
+        fields = ProjectSerializer.Meta.fields + ['unreal_measurement', 'owner_username', *CARD_FIELDS]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
