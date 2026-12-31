@@ -107,6 +107,21 @@ describe('What can be done with a render (#869)', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it('a refused shot does not hold up the others; the refusals are told together', () => {
+    run('retry', render({ kind: 'sequence' }));
+    http.expectOne('/api/sequence-submissions/1/').flush(version({ shots: [
+      shot({ index: 1, name: 'sh010', status: 'ERROR' }), shot({ index: 2, name: 'sh020', status: 'ERROR' }),
+      shot({ index: 3, name: 'sh030', status: 'ERROR' }),
+    ] }));
+    const refuse = (index: number): void => http.expectOne(`/api/sequence-submissions/1/shots/${index}/rerender/`)
+      .flush({ error: 'It waits already.' }, { status: 409, statusText: 'Conflict' });
+    refuse(1);
+    http.expectOne('/api/sequence-submissions/1/shots/2/rerender/').flush({});
+    refuse(3);
+    expect(lastWords()).toBe('2 of 3 shots not tried again. sh010, sh030: It waits already.');
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it('downloads are links the browser saves: the frames of an animation or sequence, the picture of a still image', () => {
     const saved: string[] = [];
     spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function (this: HTMLAnchorElement) {

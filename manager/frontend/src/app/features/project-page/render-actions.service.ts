@@ -49,7 +49,8 @@ export class RenderActionsService {
       }),
       map(() => undefined),
       catchError((error: unknown) => {
-        this.say(sequenceErrorText(error, 'That did not work. Try again.'), 5000);
+        if (error instanceof ShotsRefused) this.say(error.message, 10000);
+        else this.say(sequenceErrorText(error, 'That did not work. Try again.'), 5000);
         return of(undefined);
       }),
     );
@@ -126,11 +127,17 @@ export class RenderActionsService {
     }
   }
 
-  /** A sequence is tried again shot by shot. */
+  /** A sequence is tried again shot by shot; one that is refused does not hold up the others. */
   private retryShots(id: number): Observable<unknown> {
     return this.sequences.get(id).pipe(
       switchMap(({ shots }) => from((shots ?? []).filter(({ status }) => status === 'ERROR' || status === 'CANCELED'))),
-      concatMap(({ index }) => this.sequences.rerenderShot(id, index)), toArray());
+      concatMap(({ index, name }) => this.sequences.rerenderShot(id, index).pipe(
+        map(() => null), catchError((error: unknown) => of({ name, text: sequenceErrorText(error, 'not possible now') })))),
+      toArray(),
+      tap(answers => {
+        const refused = answers.filter(answer => answer !== null);
+        if (refused.length) throw new ShotsRefused(refused, answers.length);
+      }));
   }
 
   private download({ kind, id }: RenderTarget, projectId: string): Observable<unknown> {
@@ -151,6 +158,15 @@ export class RenderActionsService {
   }
 
   private say(text: string, duration: number): void { this.snackBar.open(text, 'Dismiss', { duration }); }
+}
+
+/** Some shots of a sequence were not taken for another render; those with the same reason are named together. */
+class ShotsRefused extends Error {
+  constructor(refused: readonly { name: string; text: string }[], all: number) {
+    const reasons = [...new Set(refused.map(({ text }) => text))]
+      .map(text => `${refused.filter(one => one.text === text).map(({ name }) => name).join(', ')}: ${text}`);
+    super(`${refused.length} of ${all} shots not tried again. ${reasons.join(' ')}`);
+  }
 }
 
 /** What the services of animations and tiled images have in common. */

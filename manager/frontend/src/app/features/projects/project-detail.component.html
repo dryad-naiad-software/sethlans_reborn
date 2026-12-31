@@ -15,7 +15,7 @@
       @if (offersRender()) {
         <button mat-flat-button type="button" class="new-render" [disabled]="!canRender()" (click)="newRender()">{{ newText() }}</button>
       }
-      <app-project-menu [project]="project" [hasOpen]="store.open()"
+      <app-project-menu [project]="project" [hasOpen]="unreal() || store.open()"
         (changed)="store.refresh()" (deleted)="leave()" (about)="showAbout()" />
     </div>
   }
@@ -39,7 +39,7 @@
       }
       @for (top of tops(); track top.key) {
         <app-top-render [render]="top.render" [projectId]="project.id" [projectPaused]="project.is_paused === true"
-          [mayResume]="mayResume()" [canRender]="canRender()" (changed)="store.refresh()" (projectResumed)="menu()?.togglePause()"
+          [mayResume]="mayResume()" [repeatable]="canRender() && !unreal()" (changed)="store.refresh()" (projectResumed)="menu()?.togglePause()"
           (againRequested)="renderAgain($event)" (shotRequested)="newShotVersion($event)" />
       } @empty {
         <div class="nothing">

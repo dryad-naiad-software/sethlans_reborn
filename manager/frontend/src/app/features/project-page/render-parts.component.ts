@@ -17,6 +17,7 @@ import { askWhenMoved } from './ask-when-moved.util';
 import { PART_STATES, formatTime, partName, partTone } from './part-text.util';
 import { PictureDialogComponent, PictureDialogData } from './picture-dialog.component';
 import { RenderActionsService } from './render-actions.service';
+import { rowFocusKeeper } from './row-focus.util';
 
 const PAGE = 25;
 
@@ -34,7 +35,7 @@ const PAGE = 25;
     @if (parts() === null) {
       <p class="quiet">{{ failed() ? 'The list could not be read. It is asked for again.' : 'Loading...' }}</p>
     } @else if (!parts()!.length) {
-      <p class="quiet">{{ onlyFailed() ? 'Nothing failed.' : 'Nothing here yet.' }}</p>
+      <p class="quiet">{{ empty() }}</p>
     } @else {
       <div class="table-scroll">
         <table>
@@ -117,6 +118,7 @@ export class RenderPartsComponent {
   protected readonly from = computed(() => this.at() * PAGE + 1);
 
   constructor() {
+    const keepFocus = rowFocusKeeper('.again', '.only-failed input');
     askWhenMoved(
       combineLatest([toObservable(this.render), toObservable(this.onlyFailed)]),
       ([{ id, state, done, failed }, onlyFailed]) => [id, state, done, failed, onlyFailed, this.round].join(),
@@ -124,10 +126,19 @@ export class RenderPartsComponent {
         ...(kind === 'tiled' ? { tiled_job: id } : { animation: Number(id) }), ...(onlyFailed ? { status: 'ERROR' } : {}),
       }).pipe(tap({ error: () => this.failed.set(true) })),
     ).pipe(takeUntilDestroyed()).subscribe(parts => {
+      keepFocus();
       this.failed.set(false);
       this.parts.set(parts.sort((a, b) => a.start_frame - b.start_frame || a.id - b.id));
     });
   }
+
+  /** Tiles that were all rendered but could not be joined fail the picture, not a part. */
+  protected readonly empty = computed(() => {
+    const { state, failed, reason } = this.render();
+    if (!this.onlyFailed()) return 'Nothing here yet.';
+    if (state !== 'failed' && !failed) return 'Nothing failed.';
+    return reason ? 'No single part failed; the reason is above.' : 'No single part failed.';
+  });
 
   protected name(part: Job): string { return partName(part.name, this.render().name); }
   protected state(part: Job): string { return part.status === 'QUEUED' && part.is_paused ? 'Paused' : PART_STATES[part.status] ?? part.status; }

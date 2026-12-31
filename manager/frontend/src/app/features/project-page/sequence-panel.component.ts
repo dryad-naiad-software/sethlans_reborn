@@ -2,13 +2,14 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, input, output, viewChild } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Observable } from 'rxjs';
 import { AuthService } from '../../core/services/auth.service';
 import { SequenceService, sequenceErrorText } from '../../core/services/sequence.service';
 import { SEQUENCE_STATUS_LABELS, SequenceSubmission } from '../../core/services/sequence.types';
+import { focusKeeper } from '../../shared/keep-focus.util';
 import { MachineRowsComponent } from '../../shared/machine-rows.component';
 import { canMergeSound, canRetrySound, canRetryVideo, isActive } from '../projects/sequence-actions.util';
 import { SequenceDownloadsComponent } from '../projects/sequence-downloads.component';
@@ -24,8 +25,8 @@ import { SequenceShotsComponent } from './sequence-shots.component';
   imports: [MatButtonModule, MachineRowsComponent, SequenceDownloadsComponent, SequenceShotsComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="line">
-      <span class="status">{{ status() }}</span>
+    <div class="line" #line>
+      <span class="status" #state tabindex="-1">{{ status() }}</span>
       <app-sequence-downloads [submissionId]="version().id" [downloads]="version().downloads" />
       @if (auth.canSendUnreal) {
         @if (canRetrySound(version(), version().shots)) {
@@ -47,6 +48,7 @@ import { SequenceShotsComponent } from './sequence-shots.component';
   styles: [`
     .line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-bottom: 8px; }
     .status { font-weight: 600; }
+    .status:focus { outline: none; }
     .problem, .warning { margin: 0 0 8px; font-size: 13px; overflow-wrap: anywhere; }
     .problem { color: var(--bad); }
     .warning { color: var(--dim); }
@@ -75,6 +77,18 @@ export class SequencePanelComponent {
     const { error_message, video_error, sound_error, sound_video_error } = this.version();
     return [error_message, video_error, sound_error, sound_video_error].filter(text => !!text);
   });
+
+  private readonly line = viewChild<ElementRef<HTMLElement>>('line');
+  private readonly state = viewChild.required<ElementRef<HTMLElement>>('state');
+
+  constructor() {
+    const keepFocus = focusKeeper(this.state);
+    // "Retry video" goes with the answer after it; runs before that is shown. The shots look after their own buttons.
+    effect(() => {
+      this.version();
+      if (this.line()?.nativeElement.contains(document.activeElement)) keepFocus();
+    });
+  }
 
   protected act(call: Observable<unknown>, done: string): void {
     call.subscribe({

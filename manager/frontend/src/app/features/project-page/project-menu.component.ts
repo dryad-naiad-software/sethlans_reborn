@@ -25,15 +25,15 @@ import { ProjectActionsService } from '../../shared/project-card/project-actions
     </button>
     <mat-menu #menu="matMenu" xPosition="before">
       @if (!project().is_paused || resumable()) {
-        <button mat-menu-item type="button" class="pause-toggle" [disabled]="busy()" (click)="togglePause()">
+        <button mat-menu-item type="button" class="pause-toggle" [disabled]="busy()" (click)="picked = 'pause'">
           {{ project().is_paused ? 'Resume project' : 'Pause project' }}
         </button>
       }
-      <button mat-menu-item type="button" class="cancel-all" [disabled]="!hasOpen()" (click)="cancelAll()">Cancel all open renders</button>
-      <button mat-menu-item type="button" class="about" (click)="aboutAsked = true">
+      <button mat-menu-item type="button" class="cancel-all" [disabled]="!hasOpen()" (click)="picked = 'cancel'">Cancel all open renders</button>
+      <button mat-menu-item type="button" class="about" (click)="picked = 'about'">
         {{ project().renderer === 'UNREAL' ? 'Project details' : 'Scene details' }}
       </button>
-      <button mat-menu-item type="button" class="delete" (click)="delete()">Delete project</button>
+      <button mat-menu-item type="button" class="delete" (click)="picked = 'delete'">Delete project</button>
     </mat-menu>
   `,
 })
@@ -44,7 +44,7 @@ export class ProjectMenuComponent {
   private readonly snackBar = inject(MatSnackBar);
 
   readonly project = input.required<ProjectDetail>();
-  /** Something waits or renders. */
+  /** Something waits or renders, or may: of an Unreal project the shots may still be being read. */
   readonly hasOpen = input(true);
 
   readonly changed = output<void>();
@@ -54,12 +54,18 @@ export class ProjectMenuComponent {
   protected readonly busy = signal(false);
   protected readonly resumable = computed(() => this.actions.mayResume(this.project()));
 
-  /** Only once the menu has given the focus back, so that the page can move it to the details. */
-  protected aboutAsked = false;
+  /** Done once the menu has closed and given the focus back, so that a dialog can return it to the button. */
+  protected picked: 'pause' | 'cancel' | 'about' | 'delete' | null = null;
 
   protected closed(): void {
-    if (this.aboutAsked) this.about.emit();
-    this.aboutAsked = false;
+    const picked = this.picked;
+    this.picked = null;
+    switch (picked) {
+      case 'pause': return this.togglePause();
+      case 'cancel': return this.cancelAll();
+      case 'about': return this.about.emit();
+      case 'delete': return this.delete();
+    }
   }
 
   /** Also asked for by the render on top while the project is paused. */
@@ -70,7 +76,7 @@ export class ProjectMenuComponent {
       .pipe(finalize(() => this.busy.set(false))).subscribe(() => this.changed.emit());
   }
 
-  protected cancelAll(): void {
+  private cancelAll(): void {
     const data: ConfirmDialogData = {
       title: 'Cancel all open renders', confirmText: 'Cancel renders',
       message: 'Cancel everything of this project that waits, is paused or renders now?',
@@ -87,7 +93,7 @@ export class ProjectMenuComponent {
     });
   }
 
-  protected delete(): void { this.actions.delete(this.project()).subscribe(() => this.deleted.emit()); }
+  private delete(): void { this.actions.delete(this.project()).subscribe(() => this.deleted.emit()); }
 
   private say(text: string, duration: number): void { this.snackBar.open(text, 'Dismiss', { duration }); }
 }

@@ -2,13 +2,14 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { version } from '../projects/sequence.fixtures';
+import { howText, spokenText } from '../../shared/project-card/project-card.util';
+import { shot, version } from '../projects/sequence.fixtures';
 import { job, render } from './project-page.fixtures';
 import { formatTime, partName } from './part-text.util';
 import { formatOf } from './picture-dialog.component';
 import { prefillOf } from './render-again.util';
 import { settingsOf } from './render-settings.component';
-import { aboutText, actionText, besideText, factsOf, headline, splitActions } from './render-text.util';
+import { aboutText, actionText, besideText, factsOf, firstFailure, headline, splitActions } from './render-text.util';
 import { BlenderRecord } from './top-render.data';
 
 const NOW = new Date(2026, 5, 15, 14, 0);
@@ -43,6 +44,22 @@ describe('The words of a render (#869)', () => {
     const sequence = facts(render({ kind: 'sequence', unit: 'shots', done: 4, total: 18, failed: 1 }), version({ sound_status: 'ERROR' }));
     expect(sequence).toEqual(jasmine.objectContaining({ Shots: '4 of 18', Failed: '1 shot', Sound: 'failed' }));
     expect(facts(render(), version({ sound: false }))['Sound']).toBeUndefined();
+  });
+
+  it('a render that is done says when pictures are missing, once', () => {
+    const short = render({ state: 'done', done: 1, total: 2 });
+    expect([headline(short), howText(short)]).toEqual(['Done, 1 of 2 frames', 'Done, 1 of 2 frames']);
+    expect(headline(render({ state: 'done', done: 2, total: 2 }))).toBe('Done');
+    expect(spokenText('Done, 1 of 2 frames', '1 of 2 frames', '', 'finished today')).toBe('Done, 1 of 2 frames, finished today');
+  });
+
+  it('why the first part failed while the render goes on: from the list, else from the shots', () => {
+    const failing = render({ kind: 'sequence', failed: 1 });
+    const shots = version({ shots: [shot(), shot({ name: 'sh050', status: 'ERROR', error_message: 'No memory.' })] });
+    expect(firstFailure(failing, shots)).toBe('sh050: No memory.');
+    expect(firstFailure({ ...failing, reason: 'sh020: Stopped.' }, shots)).toBe('sh020: Stopped.');
+    expect([firstFailure(failing, null), firstFailure({ ...failing, state: 'failed' }, shots), firstFailure(render(), shots)])
+      .toEqual(['', '', '']);
   });
 
   it('many machines are counted', () => {

@@ -86,6 +86,29 @@ describe('Every frame of a render (#869)', () => {
     expect(page.textContent).toContain('Nothing failed.');
   });
 
+  it('when only the joining failed, the empty list says that no part did', () => {
+    const page = open([], { state: 'failed', failed: 1, reason: 'The tiles of frame 3 could not be joined.' });
+    page.querySelector<HTMLInputElement>('.only-failed input')!.click();
+    show({ state: 'failed', failed: 1, reason: 'The tiles of frame 3 could not be joined.' });
+    expect(page.textContent).toContain('No single part failed; the reason is above.');
+  });
+
+  it('after "Try again" the focus goes to the next failed frame, after the last one to "Only failed"', () => {
+    const failed = (number: number) => frame(number, { status: 'ERROR', output_file: null });
+    const page = open([failed(1), frame(2), failed(3), failed(4)]);
+    document.body.append(page);
+    const names = (): string | null | undefined => document.activeElement?.getAttribute('aria-label');
+    page.querySelectorAll<HTMLButtonElement>('.again')[1].focus();
+    api.answers['jobs/'] = [failed(1), frame(2), frame(3), failed(4)];
+    show({ failed: 2 });
+    TestBed.tick();
+    expect(names()).toBe('Try again: Frame 4');
+    api.answers['jobs/'] = [frame(1), frame(2), frame(3), frame(4)];
+    show({ failed: 0 });
+    TestBed.tick();
+    expect(document.activeElement).toBe(page.querySelector('.only-failed input'));
+  });
+
   it('is read again only when the render has moved on, or after a failure', () => {
     open([frame(1)]);
     show({ estimated_seconds_left: 5 });

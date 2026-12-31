@@ -129,8 +129,43 @@ def test_a_failed_frame_says_why_and_is_tried_again(manager, asset, ui_page):
 
     ui_page.locator('app-render-parts .again').first.click()
     expect(ui_page.locator('app-render-parts tbody tr')).to_have_count(1)
+    expect(ui_page.locator('app-render-parts .again')).to_be_focused()
     assert Job.objects.filter(animation=row, status=JobStatus.QUEUED).count() == 1
     assert ui_page.evaluate('window.__xss') is None
+
+
+def test_delete_by_keyboard_returns_the_focus(manager, asset, ui_page):
+    """#869: "No" gives the focus back to the "..." the question came from; after "Yes" it is on the heading."""
+    _animation(asset, 'Draft', JobStatus.DONE, status=JobStatus.DONE)
+    _animation(asset, 'Final', JobStatus.DONE, status=JobStatus.DONE)
+    _open(ui_page, manager, asset)
+    more = ui_page.get_by_role('button', name='More for Draft')
+    dialog = ui_page.locator('mat-dialog-container')
+    for answer in ('Cancel', 'Delete'):
+        more.press('Enter')
+        # Material moves the focus into the menu a moment after it opens, as a person would wait for.
+        expect(ui_page.get_by_role('menuitem').first).to_be_focused()
+        ui_page.keyboard.press('End')
+        expect(ui_page.get_by_role('menuitem', name='Delete')).to_be_focused()
+        ui_page.keyboard.press('Enter')
+        dialog.get_by_role('button', name=answer).press('Enter')
+        expect(dialog).to_have_count(0)
+        if answer == 'Cancel':
+            expect(more).to_be_focused()
+    expect(more).to_have_count(0)
+    expect(ui_page.get_by_role('heading', name='Lighthouse')).to_be_focused()
+
+
+def test_the_page_comes_to_rest_when_the_render_of_the_address_is_gone(manager, asset, ui_page):
+    """#869: among many renders it is looked for once, not again and again."""
+    Job.objects.bulk_create(
+        [Job(asset=asset, name=f'Test {number}', output_file_pattern='//f_####.png') for number in range(30)])
+    asked = []
+    ui_page.on('request', lambda request: '/renders/?' in request.url and asked.append(request.url.split('=')[-1]))
+    _open(ui_page, manager, asset, '?render=animation-999')
+    expect(ui_page.locator('.gone')).to_be_visible()
+    ui_page.wait_for_timeout(1000)
+    assert asked[:3] == ['26', '1000', '26'] and len(asked) <= 4
 
 
 def test_a_person_sees_their_project_without_machines_and_nobody_elses(manager, asset, ui_page):

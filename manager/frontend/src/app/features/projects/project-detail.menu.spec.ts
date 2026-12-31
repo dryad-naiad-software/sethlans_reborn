@@ -46,6 +46,12 @@ describe('The menu of the project page (#869)', () => {
     expect(document.querySelector<HTMLButtonElement>('.cancel-all')!.disabled).toBeTrue();
   });
 
+  it('of an Unreal project it can always be asked for: shots may still be being read', () => {
+    const page = new ProjectPage([], [], UNREAL);
+    page.menu('app-project-menu .more-button');
+    expect(document.querySelector<HTMLButtonElement>('.cancel-all')!.disabled).toBeFalse();
+  });
+
   it('deletes after a question and leaves; a refusal shows the server\'s text and stays', () => {
     const page = new ProjectPage([render()], [SCENE]);
     const spy = said();

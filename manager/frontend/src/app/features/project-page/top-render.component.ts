@@ -38,7 +38,7 @@ const PANELS: Record<ProjectRender['kind'], Panel[]> = {
     <section class="card">
       <app-render-stage [render]="render()" [pictures]="data.pictures()" [version]="data.version()" />
       <app-render-facts [render]="render()" [projectId]="projectId()" [projectPaused]="projectPaused()" [mayResume]="mayResume()"
-        [version]="data.version()" [job]="data.job()" [againText]="canRender() && render().kind !== 'sequence' ? 'Render again with changes' : ''"
+        [version]="data.version()" [job]="data.job()" [againText]="repeatable() ? 'Render again with changes' : ''"
         (changed)="refresh()" (projectResumed)="projectResumed.emit()" (again)="renderAgain()" />
       <div class="more">
         @for (panel of panels(); track panel) {
@@ -91,8 +91,8 @@ export class TopRenderComponent {
   readonly projectId = input.required<string>();
   readonly projectPaused = input(false);
   readonly mayResume = input(false);
-  /** A new render can be made of this project's scene. */
-  readonly canRender = input(false);
+  /** The form for a new render can start from the settings of this one. */
+  readonly repeatable = input(false);
 
   /** Something was done; the page reads its list again. */
   readonly changed = output<void>();

@@ -7,7 +7,7 @@
 import { ProjectRender, RenderAction } from '../../core/services/project-renders.service';
 import { priorityLabel } from '../../core/services/priority.util';
 import { ItemStatus, SequenceSubmission } from '../../core/services/sequence.types';
-import { countText, kindText, noteOf, percentOf, progressText, stateText } from '../../shared/project-card/project-card.util';
+import { countText, howText, kindText, noteOf, percentOf, progressText, stateText } from '../../shared/project-card/project-card.util';
 import { dayAndTime, spanText } from '../../shared/time-text.util';
 
 /** "Animation, 240 frames", "Still image in 16 tiles", "Still image". */
@@ -27,7 +27,7 @@ export function besideText(render: ProjectRender, projectPaused: boolean, now = 
 export function headline(render: ProjectRender): string {
   if (render.total <= 1) return stateText(render.state);
   if (render.state === 'rendering') return `${percentOf(render)}% done`;
-  return render.state === 'paused' && render.done ? `Paused at ${percentOf(render)}%` : stateText(render.state);
+  return render.state === 'paused' && render.done ? `Paused at ${percentOf(render)}%` : howText(render);
 }
 
 const STILL_RENDERS = ['rendering', 'waiting', 'paused'];
@@ -75,6 +75,13 @@ export function factsOf(render: ProjectRender, version: SequenceSubmission | nul
     { label: 'Sound', value: soundText(version) },
   ];
   return facts.filter(fact => fact.label && fact.value);
+}
+
+/** While a render goes on although parts of it failed: why the first one did, '' while that is not known. */
+export function firstFailure(render: ProjectRender, version: SequenceSubmission | null): string {
+  if (render.state === 'failed' || !render.failed) return '';
+  const shot = version?.shots?.find(one => one.status === 'ERROR' && one.error_message);
+  return render.reason ?? (shot ? `${shot.name}: ${shot.error_message}` : '');
 }
 
 type Doable = Pick<ProjectRender, 'state' | 'kind' | 'actions'>;

@@ -99,6 +99,31 @@ describe('Shots, video and sound of a sequence (#869)', () => {
     expect(asked).toHaveBeenCalledWith('sh020');
   });
 
+  it('after "Try again" the focus goes to the next failed shot, after the last one to "New version"', () => {
+    const page = open({ shots: [shot({ index: 1 }), shot({ index: 2, status: 'ERROR' }), shot({ index: 3, name: 'sh030', status: 'ERROR' })] });
+    document.body.append(page);
+    const answer = (...states: ('DONE' | 'RENDERING' | 'ERROR')[]): void => {
+      fixture.componentRef.setInput('version', version({ shots: states.map((status, at) => shot({ index: at + 1, name: `sh0${at + 1}0`, status })) }));
+      fixture.detectChanges();
+      TestBed.tick();
+    };
+    page.querySelector<HTMLButtonElement>('.rerender')!.focus();
+    answer('DONE', 'RENDERING', 'ERROR');
+    expect(document.activeElement).toBe(page.querySelector('.rerender'));
+    answer('DONE', 'RENDERING', 'RENDERING');
+    expect(document.activeElement).toBe(page.querySelector('.new-version'));
+  });
+
+  it('when "Retry video" has done its work the focus stays in its line', () => {
+    const page = open({ video_settings: { preset: 'web_h264' }, video_status: 'ERROR' });
+    document.body.append(page);
+    page.querySelector<HTMLButtonElement>('.retry-video')!.focus();
+    fixture.componentRef.setInput('version', version({ video_settings: { preset: 'web_h264' }, video_status: 'ASSEMBLING' }));
+    fixture.detectChanges();
+    TestBed.tick();
+    expect(document.activeElement).toBe(page.querySelector('.status'));
+  });
+
   it('a person without the right to send Unreal work has the downloads but none of these actions', () => {
     const page = open({ video_status: 'ERROR', shots: [shot({ status: 'ERROR' })] }, PERSON_USER);
     for (const selector of ['.rerender', '.new-version', '.retry-video', '.merge-sound']) expect(has(page, selector)).withContext(selector).toBeFalse();

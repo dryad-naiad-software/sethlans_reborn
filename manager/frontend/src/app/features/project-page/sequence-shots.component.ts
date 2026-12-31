@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { finalize } from 'rxjs';
@@ -11,6 +11,7 @@ import { SequenceService, sequenceErrorText } from '../../core/services/sequence
 import { SequenceShot, SequenceSubmission } from '../../core/services/sequence.types';
 import { SequenceDownloadsComponent } from '../projects/sequence-downloads.component';
 import { PART_STATES, partTone } from './part-text.util';
+import { rowFocusKeeper } from './row-focus.util';
 
 /** The shots of a sequence: how each stands and why it failed, its downloads, and what to do with it. */
 @Component({
@@ -30,7 +31,7 @@ import { PART_STATES, partTone } from './part-text.util';
             <tr class="shot">
               <th scope="row" class="shot-name">{{ shot.name }}</th>
               <td class="frames">{{ shot.start_frame }} to {{ shot.end_frame - 1 }}</td>
-              <td>
+              <td class="how">
                 <span class="shot-status" [style.color]="'var(--' + tone(shot) + ')'">{{ state(shot) }}</span>
                 @for (problem of problems(shot); track $index) { <div class="shot-error">{{ problem }}</div> }
               </td>
@@ -62,11 +63,15 @@ import { PART_STATES, partTone } from './part-text.util';
     .do { padding-right: 0; text-align: right; white-space: nowrap; }
     @media (max-width: 599.98px) {
       thead { display: none; }
-      tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+      tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
       th, td { padding: 0; border: 0; }
-      .do, .files { flex-basis: 100%; text-align: left; }
+      .how { display: contents; }
+      .frames { color: var(--dim); text-align: right; }
+      .shot-status { grid-row: 2; }
+      .do { grid-area: 2 / 2; }
+      .shot-error, .files { grid-column: 1 / -1; }
       .files:not(:has(a)) { display: none; }
-      .do button:first-child, .files app-sequence-downloads { margin-left: -12px; }
+      .files app-sequence-downloads { margin-left: -12px; }
     }
   `],
 })
@@ -81,6 +86,15 @@ export class SequenceShotsComponent {
   readonly changed = output<void>();
 
   protected readonly busy = signal(false);
+
+  constructor() {
+    const keepFocus = rowFocusKeeper('.rerender', '.new-version');
+    // Runs before the rows of a new answer are shown.
+    effect(() => {
+      this.version();
+      keepFocus();
+    });
+  }
 
   protected state({ status }: SequenceShot): string { return PART_STATES[status] ?? status; }
   protected tone({ status }: SequenceShot): string { return partTone({ status, is_paused: false }); }

@@ -46,6 +46,10 @@ export class ProjectPageStore {
   private readonly reach = signal(0);
   /** The last answer held all there are to have. */
   private readonly complete = signal(false);
+  /** This render of the address was looked for among all there are, and is not there. */
+  private readonly sought = signal<string | null>(null);
+  /** The renders of the last answer, in the server's order. */
+  private keys: string[] = [];
   private readonly first = signal<string | null>(null);
   private readonly again = new Subject<void>();
 
@@ -57,7 +61,8 @@ export class ProjectPageStore {
   });
 
   /** Null until the first answer. */
-  readonly loaded = computed(() => this.rows() !== null && (this.found() || this.complete()));
+  readonly loaded = computed(() => this.rows() !== null
+    && (this.found() || this.complete() || this.sought() === this.wanted()));
   private readonly found = computed(() => {
     const key = this.wanted();
     return key === null || !!this.rows()?.some(row => row.id === key);
@@ -105,6 +110,7 @@ export class ProjectPageStore {
     this.missing.set(false);
     this.shown.set(RENDERS_STEP);
     this.reach.set(0);
+    this.sought.set(null);
   }
 
   private answers(id: string): Observable<Answer | null> {
@@ -127,18 +133,27 @@ export class ProjectPageStore {
     this.count.set(renders.count);
     this.complete.set(renders.count <= renders.results.length || limit >= MAX_RENDERS);
     const fresh = renders.results.map(render => ({ id: renderKey(render), render }));
+    this.keys = fresh.map(row => row.id);
     const known = this.first() !== null && this.rows();
     this.rows.set(known ? keepOrder(known, fresh) : fresh);
     if (!fresh.some(row => row.id === this.first())) this.first.set(fresh[0]?.id ?? null);
     this.lookFurther();
   }
 
+  /**
+   * Asks for all renders once to find the one of the address, then only as far as its place. Another `reach` asks
+   * the server at once, so this must come to rest: a render that is not there is looked for once, and the place
+   * is the server's, not that on the page, which keeps its own order.
+   */
   private lookFurther(): void {
     const key = this.wanted();
-    const rows = this.rows();
-    if (!key || !rows) return;
-    const at = rows.findIndex(row => row.id === key);
-    if (at < 0) this.reach.set(this.complete() ? 0 : MAX_RENDERS);
-    else if (this.reach() >= MAX_RENDERS && at < MAX_RENDERS - 2 * RENDERS_STEP) this.reach.set(at + RENDERS_STEP);
+    if (!key || !this.rows()) return;
+    const at = this.keys.indexOf(key);
+    if (at < 0) {
+      if (this.complete()) {
+        this.sought.set(key);
+        this.reach.set(0);
+      } else if (this.sought() !== key) this.reach.set(MAX_RENDERS);
+    } else if (this.reach() >= MAX_RENDERS && at < MAX_RENDERS - 2 * RENDERS_STEP) this.reach.set(at + RENDERS_STEP);
   }
 }

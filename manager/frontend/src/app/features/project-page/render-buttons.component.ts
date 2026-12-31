@@ -25,16 +25,17 @@ import { actionText, splitActions } from './render-text.util';
               (click)="run(action)">{{ text(action) }}</button>
     }
     @if (parts().more.length || extraText()) {
-      <button type="button" class="more-button" [matMenuTriggerFor]="menu" [attr.aria-label]="'More for ' + render().name">
+      <button type="button" class="more-button" [matMenuTriggerFor]="menu" (menuClosed)="closed()"
+              [attr.aria-label]="'More for ' + render().name">
         <mat-icon aria-hidden="true">more_horiz</mat-icon>
       </button>
     }
     <mat-menu #menu="matMenu" xPosition="before">
       @if (extraText(); as entry) {
-        <button mat-menu-item type="button" class="extra" (click)="extra.emit()">{{ entry }}</button>
+        <button mat-menu-item type="button" class="extra" (click)="picked = 'extra'">{{ entry }}</button>
       }
       @for (action of parts().more; track action) {
-        <button mat-menu-item type="button" [attr.data-action]="action" [disabled]="busy()" (click)="run(action)">
+        <button mat-menu-item type="button" [attr.data-action]="action" [disabled]="busy()" (click)="picked = action">
           {{ text(action) }}
         </button>
       }
@@ -64,6 +65,16 @@ export class RenderButtonsComponent {
 
   protected readonly busy = signal(false);
   protected readonly parts = computed(() => splitActions(this.render(), this.buttons(), this.projectPaused()));
+
+  /** Done once the menu has closed and given the focus back, so that a dialog can return it to the button. */
+  protected picked: RenderAction | 'extra' | null = null;
+
+  protected closed(): void {
+    const picked = this.picked;
+    this.picked = null;
+    if (picked === 'extra') this.extra.emit();
+    else if (picked) this.run(picked);
+  }
 
   protected text(action: RenderAction): string { return actionText(action, this.render()); }
 

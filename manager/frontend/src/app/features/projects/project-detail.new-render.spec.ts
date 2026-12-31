@@ -64,6 +64,13 @@ describe('A new render from the project page (#869)', () => {
     expect(opened(page)[1]!.data.prefill).toEqual(jasmine.objectContaining({ renderType: 'single', frame: 3, samples: 64 }));
   });
 
+  it('a render of an Unreal project does not offer that: the form is for Blender', () => {
+    const page = new ProjectPage([], [ARCHIVE], UNREAL);
+    page.renders([render()]);
+    page.refresh();
+    expect(page.menu('app-top-render .more-button')).toEqual(['Change priority', 'Delete']);
+  });
+
   it('a scene whose file is not chosen asks for it by itself and allows no render until then', () => {
     const page = new ProjectPage([], [scene({ scene_status: 'choose', scene_info: null, blend_candidates: ['a.blend', 'b.blend'] })]);
     expect(page.find<HTMLButtonElement>('.new-render')!.disabled).toBeTrue();

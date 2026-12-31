@@ -7,7 +7,7 @@ import { RouterLink } from '@angular/router';
 import { ProjectRender } from '../../core/services/project-renders.service';
 import { ViewportService } from '../../core/services/viewport.service';
 import { ProgressBarComponent } from '../../shared/progress-bar.component';
-import { percentOf, progressText, stateText, stateTone } from '../../shared/project-card/project-card.util';
+import { howText, percentOf, progressText, spokenText, stateTone } from '../../shared/project-card/project-card.util';
 import { ProjectPictureComponent } from '../../shared/project-card/project-picture.component';
 import { renderKey } from './project-page.store';
 import { RenderButtonsComponent } from './render-buttons.component';
@@ -69,11 +69,11 @@ export class RenderRowComponent {
 
   protected readonly key = computed(() => renderKey(this.render()));
   protected readonly about = computed(() => aboutText(this.render()));
-  protected readonly state = computed(() => stateText(this.render().state));
+  protected readonly state = computed(() => howText(this.render()));
   protected readonly tone = computed(() => stateTone(this.render().state));
   protected readonly percent = computed(() => percentOf(this.render()));
   /** A failed render says why. */
   protected readonly note = computed(() => this.render().reason ?? (besideText(this.render(), this.projectPaused())
     || (this.percent() ? progressText(this.render()) : '')));
-  protected readonly spoken = computed(() => [this.state(), progressText(this.render())].filter(Boolean).join(', '));
+  protected readonly spoken = computed(() => spokenText(this.state(), progressText(this.render())));
 }

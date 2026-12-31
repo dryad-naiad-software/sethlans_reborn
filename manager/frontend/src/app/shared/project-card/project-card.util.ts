@@ -39,6 +39,17 @@ const KINDS: Record<CurrentRender['kind'], string> = {
 
 export function stateText(state: RenderState): string { return STATES[state][0]; }
 
+/** "Done", or "Done, 1 of 2 frames" when some are missing, for example because one was deleted. */
+export function howText(render: CurrentRender): string {
+  const text = stateText(render.state);
+  return render.state === 'done' && render.done < render.total ? `${text}, ${progressText(render)}` : text;
+}
+
+/** The parts of what a screen reader says of the bar, without what an earlier one has said. */
+export function spokenText(...parts: string[]): string {
+  return parts.filter((part, index) => part && !parts.slice(0, index).some(earlier => earlier.includes(part))).join(', ');
+}
+
 export function stateTone(state: RenderState): CardTone { return STATES[state][1]; }
 
 export function kindText(kind: CurrentRender['kind']): string { return KINDS[kind]; }
@@ -86,7 +97,7 @@ export function cardText(project: ProjectDetail, now = new Date()): CardText {
   const count = render.total ? [countText(render.total, render.unit)] : [];
   return {
     about: [kindText(render.kind), ...count, program].join(', '),
-    state: stateText(render.state), tone: stateTone(render.state),
+    state: howText(render), tone: stateTone(render.state),
     note: noteOf(render, project.is_paused === true, now), percent: percentOf(render), progress: progressText(render),
   };
 }

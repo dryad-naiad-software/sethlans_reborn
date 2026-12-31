@@ -9,7 +9,7 @@ import { ProjectDetail } from '../../core/services/project.service';
 import { otherOwner } from '../owner-text.util';
 import { ProgressBarComponent } from '../progress-bar.component';
 import { ProjectCardMenuComponent } from './project-card-menu.component';
-import { cardText } from './project-card.util';
+import { cardText, spokenText } from './project-card.util';
 import { ProjectPictureComponent } from './project-picture.component';
 
 /**
@@ -85,6 +85,6 @@ export class ProjectCardComponent {
   });
   protected readonly spoken = computed(() => {
     const { state, progress, note } = this.text();
-    return [state, progress, note].filter((part, index, all) => part && all.indexOf(part) === index).join(', ');
+    return spokenText(state, progress, note);
   });
 }

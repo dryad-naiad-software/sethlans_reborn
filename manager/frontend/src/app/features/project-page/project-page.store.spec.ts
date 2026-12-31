@@ -84,6 +84,33 @@ describe('Which renders the project page shows (#869)', () => {
     expect(store.top()?.name).toBe('Final');
   });
 
+  it('looks once among all for a render that is gone, however often the page is read again', () => {
+    start([render(), ...many(40)], 'animation-77');
+    const limits = (): number[] => list.calls.allArgs().map(([, limit]) => limit);
+    expect(limits()).toEqual([26, 1000, 26]);
+    expect([store.loaded(), store.gone(), store.top()?.name]).toEqual([true, true, 'Final']);
+    again(answer);
+    expect(limits()).toEqual([26, 1000, 26, 26]);
+  });
+
+  it('an older chosen render that is deleted is looked for once more, then said to be gone', () => {
+    start([render(), ...many(80)], 'single-140');
+    list.calls.reset();
+    again(answer.filter(one => one.id !== '140'));
+    expect(list.calls.allArgs().map(([, limit]) => limit)).toEqual([66, 1000, 26]);
+    expect(store.gone()).toBeTrue();
+  });
+
+  it('comes to rest when the chosen render is far down for the server but first on the page', () => {
+    start([render(), ...many(60)], 'animation-1');
+    list.calls.reset();
+    again([...many(60), render({ state: 'done' })]);
+    expect(list.calls.allArgs().map(([, limit]) => limit)).toEqual([26, 1000, 85]);
+    again(answer);
+    expect(list.calls.count()).toBe(4);
+    expect(store.top()?.name).toBe('Final');
+  });
+
   it('shows 25 others, then 25 more with one request', () => {
     start([render(), ...many(30)]);
     expect([others().length, store.hasMore()]).toEqual([25, true]);
