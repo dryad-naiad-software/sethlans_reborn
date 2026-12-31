@@ -22,6 +22,7 @@ NO_DESKTOP_TEXT = "This computer has no desktop, so it does not wait until nobod
 NO_INPUT_TIME_TEXT = ("This system does not tell when the keyboard or mouse was last used, "
                       "so this computer does not wait until nobody uses it.")
 BAD_TIMES_TEXT = "The hours in the config file cannot be read, so this computer does not keep to them."
+BAD_ZONE_TEXT = "The time zone {} of the hours cannot be used on this computer, so the hours are in its own time."
 
 _DAY_KEYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 _DAY_WORDS = ('Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday')
@@ -85,13 +86,13 @@ def _duration(seconds: int) -> str:
 
 
 def _days_text(days) -> str:
-    """", Monday to Friday", or "" when every day counts."""
+    """"Monday to Friday", or "" when every day counts."""
     words = [_DAY_WORDS[_DAY_KEYS.index(day)] for day in days]
     if len(words) == len(_DAY_KEYS):
         return ''
     if words == list(_DAY_WORDS[:5]):
-        return ', Monday to Friday'
-    return ', ' + (f"{', '.join(words[:-1])} and {words[-1]}" if len(words) > 1 else words[0])
+        return 'Monday to Friday'
+    return f"{', '.join(words[:-1])} and {words[-1]}" if len(words) > 1 else words[0]
 
 
 def _zone_text(rules: RenderRules) -> str:
@@ -99,14 +100,21 @@ def _zone_text(rules: RenderRules) -> str:
     return f" ({zone} time)" if zone else ''
 
 
+def _hours_text(rules: RenderRules, values: Dict[str, Any]) -> str:
+    days, zone = _days_text(values['hours_days']), _zone_text(rules)
+    if values['hours_from'] == values['hours_to']:
+        return f"Only {days}, all day{zone}" if days else f"All day, every day{zone}"
+    text = f"Only from {values['hours_from']} to {values['hours_to']}{zone}"
+    return f"{text}, {days}" if days else text
+
+
 def _rule_text(rules: RenderRules, waits: bool) -> str:
     """The rule in one sentence; ``waits``: this computer waits until nobody uses it."""
     values = rules.values()
     free = f"when nobody has used this computer for {_duration(rules.idle_seconds)}"
-    if not values['hours_enabled'] or None in (values['hours_from'], values['hours_to']):
+    if not values['hours_enabled'] or _hours_unreadable(values):
         return f"Renders {free}" if waits else "Renders at any time"
-    text = (f"Only from {values['hours_from']} to {values['hours_to']}{_zone_text(rules)}"
-            f"{_days_text(values['hours_days'])}")
+    text = _hours_text(rules, values)
     if not waits:
         return text
     return text + (", even while somebody uses this computer" if values['hours_override_idle'] else f", {free}")
@@ -115,7 +123,7 @@ def _rule_text(rules: RenderRules, waits: bool) -> str:
 def _opening_text(rules: RenderRules, opening: Tuple[int, int, str]) -> str:
     ahead, weekday, time = opening
     day = '' if ahead == 0 else 'tomorrow ' if ahead == 1 else f'{_DAY_WORDS[weekday]} '
-    return f"Paused until {day}{time}{_zone_text(rules)}"
+    return f"Outside its hours until {day}{time}{_zone_text(rules)}"
 
 
 def _state(rules: RenderRules, rule: str) -> Dict[str, str]:
@@ -129,6 +137,13 @@ def _state(rules: RenderRules, rule: str) -> Dict[str, str]:
 
 def _hours_unreadable(values: Dict[str, Any]) -> bool:
     return values['hours_enabled'] and None in (values['hours_from'], values['hours_to'])
+
+
+def _hours_note(rules: RenderRules, values: Dict[str, Any]) -> str:
+    if _hours_unreadable(values):
+        return BAD_TIMES_TEXT
+    zone = schedule.unusable_timezone(rules.window)
+    return BAD_ZONE_TEXT.format(zone) if zone else ''
 
 
 def view(rules: RenderRules) -> Dict[str, Any]:
@@ -147,7 +162,7 @@ def view(rules: RenderRules) -> Dict[str, Any]:
         'desktop': desktop,
         'input_time_known': input_known,
         'idle_note': NO_DESKTOP_TEXT if not desktop else '' if input_known else NO_INPUT_TIME_TEXT,
-        'hours_note': BAD_TIMES_TEXT if _hours_unreadable(values) else '',
+        'hours_note': _hours_note(rules, values),
         'rule': rule,
         'state': _state(rules, rule),
     }

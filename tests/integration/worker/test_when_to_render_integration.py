@@ -19,7 +19,7 @@ from . import _card_pages_harness as pages
 
 VERDICT = hold.verdict  # the shared fixture replaces it in each test
 GET, SAVE = '/api/when/', '/api/control/when'
-ALWAYS = {'hours_enabled': True, 'hours_from': '00:00', 'hours_to': '23:59'}
+ALWAYS = {'hours_enabled': True, 'hours_from': '00:00', 'hours_to': '00:00'}
 
 
 @pytest.fixture
@@ -66,8 +66,8 @@ def test_a_refused_save_writes_nothing(config_json, monkeypatch):
     before = config_json.read_bytes()
     assert _save({}, idle_minutes=4)[0] == '401 Unauthorized'
     assert _save(idle_minutes=0)[0] == '400 Bad Request'
-    assert _save(hours_enabled=True, hours_from='08:00', hours_to='08:00') == (
-        '400 Bad Request', {'error': render_rules.SAME_TIME_TEXT})
+    assert _save(idle_minutes=4, hours_enabled=True) == (
+        '400 Bad Request', {'error': render_rules.NO_TIMES_TEXT})
     assert _save(idle_minutes=4, idle_detection=False) == ('409 Conflict', {
         'error': "Nothing was saved: idle detection can only be changed in the environment variables of this worker."})
     assert config_json.read_bytes() == before
@@ -94,4 +94,4 @@ def test_saves_at_the_same_time_lose_nothing(config_json):
     assert [results[0][0], results[1][0]] == ['200 OK', '200 OK']
     stored = json.loads(config_json.read_text(encoding='utf-8'))
     assert (stored['idle_detection'], stored['compute']) == ({'idle_threshold_seconds': 240}, {'revision': 7})
-    assert stored['scheduling']['claim_window'] == {'enabled': True, 'start': '00:00', 'end': '23:59', 'days': ['sat']}
+    assert stored['scheduling']['claim_window'] == {'enabled': True, 'start': '00:00', 'end': '00:00', 'days': ['sat']}

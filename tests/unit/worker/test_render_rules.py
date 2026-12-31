@@ -61,18 +61,17 @@ def test_a_value_from_the_environment_cannot_be_changed_and_nothing_is_saved(con
     assert render_rules.save({'idle_detection': True, 'idle_minutes': 20}).idle_enabled
 
 
-@pytest.mark.parametrize('window, wanted, text', [
-    (None, {'hours_enabled': True}, render_rules.NO_TIMES_TEXT),
-    ({'enabled': True, 'start': 8, 'end': '17:00'}, {'hours_days': ['mon']}, render_rules.NO_TIMES_TEXT),
-    ({'start': '08:00', 'end': '17:00'}, {'hours_enabled': True, 'hours_to': '08:00'}, render_rules.SAME_TIME_TEXT),
+@pytest.mark.parametrize('window, wanted', [
+    (None, {'hours_enabled': True}),
+    ({'enabled': True, 'start': 8, 'end': '17:00'}, {'hours_days': ['mon']}),
 ])
-def test_hours_without_a_beginning_or_an_end_are_refused(config_json, window, wanted, text):
-    """#886: else the machine would render always, or never."""
+def test_hours_without_a_beginning_or_an_end_are_refused(config_json, window, wanted):
+    """#886: else the machine would render always."""
     config_json.write_text(json.dumps({'scheduling': {'claim_window': window}}), encoding='utf-8')
     before = config_json.read_text(encoding='utf-8')
     with pytest.raises(ValueError) as refused:
         render_rules.save(wanted)
-    assert str(refused.value) == text and config_json.read_text(encoding='utf-8') == before
+    assert str(refused.value) == render_rules.NO_TIMES_TEXT and config_json.read_text(encoding='utf-8') == before
 
 
 def test_a_file_that_cannot_be_read_changes_nothing(config_json):

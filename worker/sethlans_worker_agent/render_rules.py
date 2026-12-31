@@ -30,7 +30,6 @@ from sethlans_worker_agent import config, config_idle, config_store
 logger = logging.getLogger(__name__)
 
 ENVIRONMENT, CONFIG_FILE, DEFAULT = 'environment', 'config_file', 'default'
-SAME_TIME_TEXT = "The hours must not begin and end at the same time."
 NO_TIMES_TEXT = "Say from when until when this machine may render."
 
 # Each value the page can change: its key in config.json. The hours have no environment variables.
@@ -156,8 +155,8 @@ def save(wanted: Mapping[str, Any]) -> RenderRules:
     """Save valid values for some names of ``KEYS``, all or none; the rules then in effect.
 
     A value that is in effect already is no change and is not written. Raises
-    ``FixedByEnvironment``, ``ValueError`` (one plain sentence) when the hours
-    make no sense together, and the config store's errors.
+    ``FixedByEnvironment``, ``ValueError`` (one plain sentence) when hours
+    in force would have no beginning or no end, and the config store's errors.
     """
     with _save_lock:
         with _lock:
@@ -181,5 +180,3 @@ def _check_hours(after: Mapping[str, Any], changes: Mapping[str, Any]) -> None:
         return
     if after['hours_from'] is None or after['hours_to'] is None:
         raise ValueError(NO_TIMES_TEXT)
-    if after['hours_from'] == after['hours_to']:
-        raise ValueError(SAME_TIME_TEXT)

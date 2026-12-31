@@ -10,7 +10,7 @@ midnight windows, and IANA timezone specifications.
 """
 import logging
 from datetime import datetime, time as dt_time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 logger = logging.getLogger(__name__)
@@ -22,6 +22,8 @@ _DAY_MAP = {
 }
 
 _ALL_DAYS = list(_DAY_MAP.keys())
+
+_unusable_zones: Set[str] = set()  # the ones the log already names
 
 DEFAULT_TIMES = {"start": "00:00", "end": "23:59"}
 
@@ -37,19 +39,25 @@ def _parse_time(time_str: str) -> dt_time:
     return dt_time(int(parts[0]), int(parts[1]))
 
 
-def _get_timezone(tz_name: str) -> ZoneInfo:
-    """Resolve a timezone string. 'local' returns the system timezone."""
-    if not tz_name or str(tz_name).lower() == "local":
-        # Use the system local timezone by constructing from
-        # the local UTC offset. This respects DST at call time.
-        return datetime.now().astimezone().tzinfo
+def _named_zone(window_config: Dict[str, Any]) -> Tuple[str, Optional[ZoneInfo]]:
+    """The time zone the config names, "" for the computer's own, and the zone when it can be used here."""
+    name = str(window_config.get("timezone") or "")
+    if name.lower() in ("", "local"):
+        return "", None
     try:
-        return ZoneInfo(str(tz_name))
+        return name, ZoneInfo(name)
     except (ZoneInfoNotFoundError, KeyError, ValueError, OSError):  # the last two: a name that is a path or folder
-        logger.warning(
-            "Unknown timezone %r, falling back to system local.", tz_name
-        )
-        return datetime.now().astimezone().tzinfo
+        if name not in _unusable_zones:  # one line per name: the hours are looked at every few seconds
+            _unusable_zones.add(name)
+            logger.warning("The time zone %r of the working hours cannot be used on this computer; "
+                           "the hours count in the computer's own time.", name)
+        return name, None
+
+
+def _now(window_config: Dict[str, Any]) -> datetime:
+    """The current time in the zone of the hours; without a usable one the computer's own, DST respected."""
+    _name, zone = _named_zone(window_config)
+    return datetime.now(tz=zone or datetime.now().astimezone().tzinfo)
 
 
 def _parse_allowed_days(days_cfg):
@@ -65,7 +73,9 @@ def _parse_allowed_days(days_cfg):
 
 
 def _check_time_in_window(current_time, start, end, weekday, allowed_days):
-    """Check if current_time is inside the start-end window."""
+    """Check if current_time is inside the start-end window; equal times mean the whole of each allowed day."""
+    if start == end:
+        return weekday in allowed_days
     if start <= end:
         # Same-day window: e.g. 09:00 - 17:00
         return weekday in allowed_days and start <= current_time <= end
@@ -88,7 +98,10 @@ def overrides_idle_detection(window_config: Dict[str, Any]) -> bool:
 
 
 def _closed_now(window_config: Dict[str, Any]):
-    """``(now, start, allowed days)`` when a window is in force and the current time is outside it, else None."""
+    """``(now, start, allowed days)`` when a window is in force and the current time is outside it, else None.
+
+    ``start`` is midnight where the hours are the whole day.
+    """
     if not isinstance(window_config, dict) or not window_config.get("enabled", False):
         return None
     try:
@@ -97,11 +110,11 @@ def _closed_now(window_config: Dict[str, Any]):
     except _TIME_ERRORS as exc:
         logger.warning("Invalid claim_window time config: %s", exc)
         return None
-    now = datetime.now(tz=_get_timezone(window_config.get("timezone", "local")))
+    now = _now(window_config)
     allowed_days = _parse_allowed_days(window_config.get("days"))
     if _check_time_in_window(now.time(), start, end, now.weekday(), allowed_days):
         return None
-    return now, start, allowed_days
+    return now, dt_time(0, 0) if start == end else start, allowed_days
 
 
 def is_inside_claim_window(window_config: Dict[str, Any]) -> bool:
@@ -144,5 +157,11 @@ def time_text(window_config: Dict[str, Any], key: str) -> Optional[str]:
 
 def timezone_name(window_config: Dict[str, Any]) -> Optional[str]:
     """The named time zone the hours are in; None for the computer's own time."""
-    zone = _get_timezone(window_config.get("timezone", "local"))
-    return zone.key if isinstance(zone, ZoneInfo) else None
+    name, zone = _named_zone(window_config)
+    return name if zone is not None else None
+
+
+def unusable_timezone(window_config: Dict[str, Any]) -> Optional[str]:
+    """The configured time zone that cannot be used on this computer, else None."""
+    name, zone = _named_zone(window_config)
+    return name if name and zone is None else None

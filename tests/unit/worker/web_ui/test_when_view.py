@@ -38,15 +38,19 @@ def _view(**rules):
     ({'idle_enabled': False}, "Renders at any time", None),
     ({'idle_seconds': 600}, "Renders when nobody has used this computer for 10 minutes", None),
     ({'idle_seconds': 90}, "Renders when nobody has used this computer for 90 seconds", None),
-    ({'idle_enabled': False, 'window': NIGHT}, "Only from 20:00 to 07:00", "Paused until 20:00"),
+    ({'idle_enabled': False, 'window': NIGHT}, "Only from 20:00 to 07:00", "Outside its hours until 20:00"),
     ({'idle_seconds': 60, 'window': {**NIGHT, 'days': WORK_DAYS, 'start': '09:00', 'end': '17:00'}},
      "Only from 09:00 to 17:00, Monday to Friday, when nobody has used this computer for 1 minute", None),
     ({'window': {**NIGHT, 'days': ['sat'], 'overrides_idle_detection': True}},
-     "Only from 20:00 to 07:00, Saturday, even while somebody uses this computer", "Paused until tomorrow 20:00"),
+     "Only from 20:00 to 07:00, Saturday, even while somebody uses this computer", "Outside its hours until tomorrow 20:00"),
     ({'idle_enabled': False, 'window': {**NIGHT, 'days': ['mon', 'tue', 'fri'], 'start': '08:00', 'end': '11:00'}},
-     "Only from 08:00 to 11:00, Monday, Tuesday and Friday", "Paused until Monday 08:00"),
+     "Only from 08:00 to 11:00, Monday, Tuesday and Friday", "Outside its hours until Monday 08:00"),
     ({'idle_enabled': False, 'window': {**NIGHT, 'days': ['fri'], 'start': '08:00', 'end': '11:00'}},
-     "Only from 08:00 to 11:00, Friday", "Paused until Friday 08:00"),
+     "Only from 08:00 to 11:00, Friday", "Outside its hours until Friday 08:00"),
+    ({'idle_enabled': False, 'window': {'enabled': True, 'days': ['sat', 'sun'], 'start': '08:00', 'end': '08:00'}},
+     "Only Saturday and Sunday, all day", "Outside its hours until tomorrow 00:00"),
+    ({'idle_seconds': 60, 'window': {'enabled': True, 'start': '00:00', 'end': '00:00'}},
+     "All day, every day, when nobody has used this computer for 1 minute", None),
 ])
 def test_the_rule_and_the_state_in_plain_words(machine, rules, rule, state):
     answer = _view(**rules)
@@ -82,6 +86,14 @@ def test_hours_that_cannot_be_read_are_not_kept_and_the_page_says_so(machine):
     answer = _view(idle_enabled=False, window={'enabled': True, 'start': 8, 'end': '17:00', 'timezone': 5, 'days': 3})
     assert answer['hours_note'] == when_view.BAD_TIMES_TEXT and answer['rule'] == "Renders at any time"
     assert answer['settings']['hours_from']['value'] is None
+
+
+def test_a_time_zone_that_cannot_be_used_is_named(machine, mocker):
+    """#888: the hours were silently in the computer's own time."""
+    mocker.patch.object(schedule, 'ZoneInfo', side_effect=schedule.ZoneInfoNotFoundError)
+    answer = _view(idle_enabled=False, window={**NIGHT, 'timezone': 'Europe/Berlin'})
+    assert answer['hours_note'] == when_view.BAD_ZONE_TEXT.format('Europe/Berlin')
+    assert answer['timezone'] is None and answer['rule'] == "Only from 20:00 to 07:00"
 
 
 @pytest.mark.parametrize('body', [
