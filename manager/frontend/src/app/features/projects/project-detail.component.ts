@@ -7,7 +7,6 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
@@ -25,7 +24,6 @@ import { ProjectPageStore, renderKey } from '../project-page/project-page.store'
 import { ShotRequest, TopRenderComponent } from '../project-page/top-render.component';
 import { BlenderRecord } from '../project-page/top-render.data';
 import { earlierKey } from '../new-render/earlier-render.service';
-import { SequenceSubmitDialogComponent, SequenceSubmitDialogData } from './sequence-submit-dialog.component';
 
 /** The page of a project: the render that matters now, large, and its other renders below. */
 @Component({
@@ -46,7 +44,6 @@ export class ProjectDetailComponent {
   private readonly assetService = inject(AssetService);
   private readonly actions = inject(ProjectActionsService);
   private readonly auth = inject(AuthService);
-  private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
   private readonly injector = inject(Injector);
   protected readonly store = inject(ProjectPageStore);
@@ -140,37 +137,16 @@ export class ProjectDetailComponent {
 
   protected leave(): void { void this.router.navigate(['/projects']); }
 
-  protected newRender(): void {
-    if (this.unreal()) this.openSequence(); else this.openPage();
-  }
+  protected newRender(): void { this.openPage(); }
 
-  protected renderAgain(record: BlenderRecord): void { this.openPage(record); }
+  protected renderAgain(record: BlenderRecord): void { this.openPage({ from: earlierKey(record) }); }
 
-  protected newShotVersion({ version, shot }: ShotRequest): void {
-    const { asset, map: level, sequence, preset } = version;
-    this.openSequence({ asset, map: level, sequence, preset, shots: [shot] });
-  }
+  /** One shot of an earlier version again. */
+  protected newShotVersion({ version, shot }: ShotRequest): void { this.openPage({ version: version.id, shot }); }
 
-  private openPage(record?: BlenderRecord): void {
+  private openPage(queryParams: Record<string, string | number> = {}): void {
     const project = this.store.project();
-    if (!project || this.unreal() || !this.canRender()) return;
-    const queryParams = record ? { from: earlierKey(record) } : {};
+    if (!project || !this.canRender()) return;
     void this.router.navigate(['/projects', project.id, 'new-render'], { queryParams });
-  }
-
-  private openSequence(prefill?: SequenceSubmitDialogData['prefill']): void {
-    const project = this.store.project();
-    if (!project || !this.unreal() || !this.canRender()) return;
-    const data: SequenceSubmitDialogData = { project, assets: this.assets() ?? [], ...(prefill ? { prefill } : {}) };
-    this.showResult(this.dialog.open(SequenceSubmitDialogComponent, { width: '700px', data }).afterClosed());
-  }
-
-  /** A new render was sent: the page starts over with what is current now. */
-  private showResult(closed: ReturnType<ReturnType<MatDialog['open']>['afterClosed']>): void {
-    closed.subscribe((created: unknown) => {
-      if (!created) return;
-      this.store.startOver();
-      if (this.store.wanted()) void this.router.navigate([], { relativeTo: this.route, queryParams: {} });
-    });
   }
 }

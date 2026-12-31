@@ -204,12 +204,12 @@ describe('New project (#871)', () => {
     expect(path()).toBe('/projects');
   });
 
-  it('says where Unreal projects are made', async () => {
+  it('says that Unreal projects cannot be made here', async () => {
     const page = await fresh();
-    expect(page.find('.unreal-note a')!.getAttribute('href')).toBe('/plugins');
+    expect(page.text('.unreal-note')).toBe('Unreal projects cannot be made here yet.');
   });
 
-  it('an Unreal project has no page for a new Blender render', async () => {
+  it('a person without the right to send Unreal work is sent back to the project', async () => {
     const page = new NewRender();
     page.api.answers['projects/p1/'] = { ...(page.api.answers['projects/p1/'] as object), renderer: 'UNREAL' };
     await page.open(RENDER);

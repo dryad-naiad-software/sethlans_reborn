@@ -40,6 +40,8 @@ export class NewRenderStore {
   readonly versions = signal<SupportedVersion[]>([]);
   readonly project = signal<Project | null>(null);
   readonly asset = signal<Asset | null>(null);
+  /** All of the project's assets, newest first (an Unreal render may choose one). */
+  readonly assetList = signal<Asset[]>([]);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly model = signal<RenderForm | null>(null);
@@ -62,6 +64,7 @@ export class NewRenderStore {
     this.sceneForm.reset();
     this.project.set(null);
     this.asset.set(null);
+    this.assetList.set([]);
     this.model.set(null);
     this.prefill = undefined;
     this.taken = [];
@@ -95,6 +98,7 @@ export class NewRenderStore {
         this.prefill = found.prefill;
         this.taken = found.renders;
         this.setProject(found.project);
+        this.assetList.set(found.assets);
         this.setAsset(found.assets[0] ?? null);
         this.ready.next();
       },
@@ -160,7 +164,7 @@ export class NewRenderStore {
   /** The render's form opens once the scene's read has ended, with the scene's values when it went well. */
   setAsset(asset: Asset | null): void {
     this.asset.set(asset);
-    if (!asset || asset.scene_status === 'choose') return;
+    if (!asset || asset.scene_status === 'choose' || this.project()?.renderer === 'UNREAL') return;
     const scene = asset.scene_status === 'ready' ? asset.scene_info : null;
     const old = this.model();
     if (old && old.scene === scene) return;

@@ -21,6 +21,7 @@ import { GroupId, STEP_TITLES, StepId } from './render-form.summary';
 import { RenderStarter } from './render-starter.service';
 import { SceneGroupComponent } from './scene-group.component';
 import { SceneUpload } from './scene-upload.service';
+import { SequencePageComponent } from '../new-sequence/sequence-page.component';
 
 /**
  * "New project" (`/projects/new`) and "New render" (`/projects/<id>/new-render`):
@@ -31,7 +32,7 @@ import { SceneUpload } from './scene-upload.service';
   standalone: true,
   imports: [
     RouterLink, MatButtonModule, MatIconModule, MatProgressSpinnerModule, AdvancedViewComponent, GuidedViewComponent,
-    ModeSwitchComponent, SceneGroupComponent,
+    ModeSwitchComponent, SceneGroupComponent, SequencePageComponent,
   ],
   providers: [NewRenderStore, SceneUpload, RenderStarter],
   templateUrl: './new-render-page.component.html',
@@ -91,13 +92,19 @@ export class NewRenderPageComponent {
   private onReady(): void {
     const project = this.store.project();
     if (project?.renderer === 'UNREAL') {
-      void this.router.navigate(['/projects', project.id], { replaceUrl: true });
+      // People without the right to send Unreal work are not offered it.
+      if (!this.auth.canSendUnreal) void this.router.navigate(['/projects', project.id], { replaceUrl: true });
     } else if (this.routeId && this.step() === null) {
       this.go('what', true);
     }
   }
 
-  protected get title(): string { return this.routeId ? 'New render' : 'New project'; }
+  protected get unreal(): boolean { return this.store.project()?.renderer === 'UNREAL'; }
+
+  protected get title(): string {
+    if (this.unreal) return 'Render sequence';
+    return this.routeId ? 'New render' : 'New project';
+  }
 
   /** What is missing before the render can be set up. */
   protected get sceneNeeds(): string {
@@ -110,6 +117,7 @@ export class NewRenderPageComponent {
   protected get subtitle(): string {
     const project = this.store.project();
     const file = this.store.asset()?.file_name;
+    if (this.unreal) return `${project!.name}, Unreal ${project!.engine_build.split('-')[0]}`;
     if (project) return [project.name, file].filter(Boolean).join(', ');
     return this.mode() === 'advanced' ? 'Everything is filled in from your scene. Start right away, or change what you like.' : '';
   }

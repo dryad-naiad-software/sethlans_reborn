@@ -310,7 +310,7 @@ Admins manage workers on the **Machines** page.
 
 - **Home** says in one sentence what renders and what waits. Below it are the projects that render now with their progress and the estimated time left, the last four that finished, and what needs a look: failed renders and, for admins, unread alerts. Admins also see their machines with the project each one works on.
 - **Projects** shows each project as a card with its newest picture, what it renders, its state and its progress. You can search by name and filter by state; the project with the newest activity comes first. The "..." of a card pauses, resumes or deletes the project. An admin sees whose project it is.
-- **The page of a project** shows one render large: the one that runs now, or the newest. Beside the newest picture are its progress, the estimated time left and the usual next steps, for example Pause, or the frames finished so far; "..." holds everything else, such as the priority, delete, or a new render with the same settings to change (the Unreal ones open in a dialog, the Blender ones on the page below). A strip shows some of the finished pictures; a click or the arrow keys choose one, and a click on the large picture opens it in full size.
+- **The page of a project** shows one render large: the one that runs now, or the newest. Beside the newest picture are its progress, the estimated time left and the usual next steps, for example Pause, or the frames finished so far; "..." holds everything else, such as the priority, delete, or a new render with the same settings to change. A strip shows some of the finished pictures; a click or the arrow keys choose one, and a click on the large picture opens it in full size.
 - Below it, "Show every frame" (or tile) lists each part with its state, its render time, why it failed and "Try again" (failure texts name a tile by its row and column, counted from 0: "Tile 1, 2"); "Videos" and "Settings" are there too. A sequence has "Shots, video and sound" instead, with the downloads of each shot and "New version" for one shot.
 - **Other renders** of the project follow. A click brings one to the top, and its address can be kept or sent. The "..." beside the project's name pauses the project, cancels all its open renders, shows the scene's details or deletes it. When the scene needs an answer, for example which `.blend` of a zip to render, the page asks for it by itself.
 - **Larger pictures.** The API also gives a finished picture as a JPEG of at most 1,280 pixels (`large` in the pictures of a render), made when it is asked for; EXR and HDR results have none. The manager keeps up to 1 GB of them in `large-pictures` in its data folder, which you may delete at any time.
@@ -326,7 +326,9 @@ Admins manage workers on the **Machines** page.
 - Choose or drop the scene file first. A new project is named after it and is saved with the upload; if you leave after that, it stays, and the page offers to remove it. Leaving during the upload asks first. When the farm has the Blender the scene was made with, the project uses it; otherwise the page says which one renders it. A reload keeps what you entered.
 - The scene shows in one line what it holds, with its warnings; the rest is under "Scene details". Size and samples are "As in the scene" until you pick another.
 - A new render starts with a name the project does not have yet, such as "Lighthouse 2".
-- Unreal projects are not made here; they are sent with the Unreal plugin.
+- Unreal projects cannot be made here yet.
+
+**Render sequence**, on the page of an Unreal project, is such a page too, with everything on one page: the map, the level sequence and the Movie Render Queue preset, **Read shots** to choose single shots or a frame range, size and picture format, video and sound, a quicker draft, and the priority. "New version" of one shot opens it with that shot ticked.
 
 ### Users and roles
 

@@ -8,13 +8,15 @@
     <h1>{{ title }}</h1>
     @if (subtitle) { <p class="subtitle">{{ subtitle }}</p> }
   </div>
-  <app-mode-switch [mode]="mode()" (switched)="mode.set($event)" />
+  @if (!unreal && !(routeId && store.loading())) { <app-mode-switch [mode]="mode()" (switched)="mode.set($event)" /> }
 </div>
 
 @if (store.loading()) {
   <mat-spinner diameter="40" aria-label="The page is being read" />
 } @else if (store.missing()) {
   <p>This project was deleted, or it belongs to somebody else.</p>
+} @else if (unreal) {
+  <app-sequence-page [project]="store.project()!" [assets]="store.assetList()" />
 } @else if (mode() === 'guided') {
   <app-guided-view [model]="store.model()" [step]="step()" [showName]="!!routeId" [sceneNeeds]="sceneNeeds" [sceneText]="sceneText"
     [blenderSeries]="store.project()?.blender_version_details?.series ?? null" [refusal]="starter.refusal()"

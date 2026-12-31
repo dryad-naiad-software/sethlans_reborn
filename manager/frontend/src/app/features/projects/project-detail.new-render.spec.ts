@@ -9,7 +9,6 @@ import { s45SceneInfo } from '../../core/services/scene-info.fixtures';
 import { projectRow } from '../../shared/project-card/project-card.fixtures';
 import { job, render } from '../project-page/project-page.fixtures';
 import { ProjectPage, UNREAL } from './project-detail.harness.spec';
-import { SequenceSubmitDialogComponent } from './sequence-submit-dialog.component';
 import { shot, version } from './sequence.fixtures';
 
 const scene = (overrides: Partial<Asset> = {}): Asset =>
@@ -18,7 +17,6 @@ const ARCHIVE = unrealAssetFixture(projectRow('P'));
 const TICKED = { ...PERSON_USER, may_send_unreal: true };
 
 describe('A new render from the project page (#869)', () => {
-  const opened = (page: ProjectPage) => page.dialog.calls.mostRecent().args;
   const PAGE = ['/projects', 'p1', 'new-render'];
 
   it('#871: without renders one sentence and a button lead to the page of a new render', () => {
@@ -72,15 +70,14 @@ describe('A new render from the project page (#869)', () => {
     const page = new ProjectPage([], [ARCHIVE], UNREAL, TICKED);
     expect(page.text('.new-render')).toBe('Render sequence');
     page.click('.new-render');
-    expect(opened(page)[0]).toBe(SequenceSubmitDialogComponent);
-    expect(opened(page)[1]!.data.assets.length).toBe(1);
+    expect(page.navigate).toHaveBeenCalledOnceWith(PAGE, { queryParams: {} });
   });
   it('a person without that right has no such button', () => {
     const page = new ProjectPage([], [ARCHIVE], UNREAL, PERSON_USER);
     expect(page.find('.new-render') ?? page.find('.first-render')).toBeNull();
   });
 
-  it('a new version of one shot opens the sequence dialog with only that shot', () => {
+  it('#880: a new version of one shot leads to the page, told which version and shot', () => {
     const sequence = render({ kind: 'sequence', id: '7', unit: 'shots', state: 'done', done: 1, total: 1 });
     const page = new ProjectPage([], [ARCHIVE], UNREAL);
     page.api.answers['sequence-submissions/7/'] = version({ shots: [shot({ name: 'sh020' })] });
@@ -88,8 +85,7 @@ describe('A new render from the project page (#869)', () => {
     page.refresh();
     page.click('[data-panel=shots]');
     page.click('.new-version');
-    const { asset, map, sequence: level, preset } = version();
-    expect(opened(page)[1]!.data.prefill).toEqual({ asset, map, sequence: level, preset, shots: ['sh020'] });
+    expect(page.navigate).toHaveBeenCalledOnceWith(PAGE, { queryParams: { version: 7, shot: 'sh020' } });
   });
 
   it('the shots are read at each refresh only while they are open and something still happens', () => {

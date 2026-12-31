@@ -4,7 +4,6 @@
 
 import { Component, ElementRef, inject, output, viewChild } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -28,7 +27,7 @@ export const PACKING_RULES =
   selector: 'app-scene-group',
   standalone: true,
   imports: [
-    ReactiveFormsModule, RouterLink, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule,
+    ReactiveFormsModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule,
     MatProgressBarModule, SceneReadPanelComponent, SceneFactsComponent,
   ],
   templateUrl: './scene-group.component.html',

@@ -1,0 +1,114 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+@if (refusal(); as refusal) { <p class="bad-text refusal" role="alert">{{ refusal.message }}</p> }
+<form [formGroup]="model().form" (submit)="$event.preventDefault()">
+  <section class="form-card" [attr.aria-label]="titles.what">
+    <h2>{{ titles.what }}</h2>
+    @if (assets().length > 1) {
+      <mat-form-field class="field-wide"><mat-label>Unreal project file</mat-label>
+        <mat-select formControlName="asset">
+          @for (a of assets(); track a.id) { <mat-option [value]="a.id">{{ a.name }}</mat-option> }
+        </mat-select></mat-form-field>
+    }
+    @for (path of paths; track path.control) {
+      <mat-form-field class="field-wide"><mat-label>{{ path.label }}</mat-label>
+        <input matInput [formControlName]="path.control" [name]="path.control" />
+        <mat-hint>For example {{ path.example }}</mat-hint>
+        @if (model().form.controls[path.control].errors; as errors) {
+          <mat-error>{{ errors['server'] ?? 'Needed' }}</mat-error>
+        }
+      </mat-form-field>
+    }
+    <app-shots-reader [key]="model().key()" [preselect]="preselect()" [autoRead]="autoRead()"
+      (discoveryChange)="model().setDiscovery($event)" (selectedChange)="model().shots = $event" />
+    <fieldset>
+      <legend>Which frames</legend>
+      <mat-radio-group formControlName="selection">
+        <mat-radio-button value="all">Whole sequence</mat-radio-button>
+        <mat-radio-button value="shots" [disabled]="model().discovery?.status !== 'DONE'">Ticked shots</mat-radio-button>
+        <mat-radio-button value="range">Frame range</mat-radio-button>
+      </mat-radio-group>
+    </fieldset>
+    @if (model().form.controls.selection.value === 'range') {
+      <div class="field-row">
+        <mat-form-field><mat-label>First frame</mat-label>
+          <input matInput type="number" formControlName="frameStart" /><mat-error>0 or more</mat-error></mat-form-field>
+        <mat-form-field><mat-label>Last frame</mat-label>
+          <input matInput type="number" formControlName="frameEnd" /><mat-error>0 or more</mat-error></mat-form-field>
+      </div>
+    }
+    @for (problem of problems('what'); track problem) { <p class="bad-text form-error">{{ problem }}</p> }
+  </section>
+
+  @for (group of folded; track group) {
+    <section class="form-card" [class]="'group-' + group" [attr.aria-label]="titles[group]">
+      @if (isOpen(group)) {
+        <h2 tabindex="-1">{{ titles[group] }}</h2>
+        @switch (group) {
+          @case ('size') {
+            <div class="field-row">
+              <mat-form-field><mat-label>Width</mat-label>
+                <input matInput type="number" formControlName="resolutionX" /><mat-error>64 to 16384</mat-error></mat-form-field>
+              <mat-form-field><mat-label>Height</mat-label>
+                <input matInput type="number" formControlName="resolutionY" /><mat-error>64 to 16384</mat-error></mat-form-field>
+            </div>
+            <p class="hint">Leave both blank to use the preset's size{{ model().presetSize() ? ': ' + model().presetSize() : '' }}.</p>
+            <fieldset>
+              <legend>Picture format</legend>
+              <mat-radio-group formControlName="frameFormat">
+                <mat-radio-button value="PNG">PNG</mat-radio-button>
+                <mat-radio-button value="EXR" [disabled]="model().facts()?.can_exr === false">EXR</mat-radio-button>
+              </mat-radio-group>
+            </fieldset>
+            @if (model().facts()?.can_exr === false) { <p class="hint">The preset has no EXR output.</p> }
+          }
+          @case ('video') {
+            <mat-form-field class="field-wide"><mat-label>Video</mat-label>
+              <mat-select formControlName="videoPreset">
+                <mat-option value="">No video</mat-option>
+                @for (p of presets; track p.key) { <mat-option [value]="p.key">{{ p.label }}</mat-option> }
+              </mat-select></mat-form-field>
+            @if (model().form.controls.frameFormat.value === 'EXR') { <p class="hint">EXR pictures make no video.</p> }
+            <div class="checks">
+              <mat-checkbox formControlName="sound">Sound</mat-checkbox>
+              <mat-checkbox formControlName="mergeSound">Merge sound into the videos</mat-checkbox>
+            </div>
+            @if (model().facts()?.can_sound === false) { <p class="hint">The preset has no audio output.</p> }
+          }
+          @case ('quality') {
+            <div class="checks"><mat-checkbox formControlName="draft">Draft: quicker, lower quality</mat-checkbox></div>
+            @if (model().form.controls.draft.value) {
+              <p class="hint">A blank field keeps what the preset says.</p>
+              <div class="field-row">
+                <mat-form-field><mat-label>Temporal samples</mat-label>
+                  <input matInput type="number" formControlName="temporalSamples" /><mat-error>At least 1</mat-error></mat-form-field>
+                <mat-form-field><mat-label>Spatial samples</mat-label>
+                  <input matInput type="number" formControlName="spatialSamples" /><mat-error>At least 1</mat-error></mat-form-field>
+                <mat-form-field><mat-label>Screen percentage</mat-label>
+                  <input matInput type="number" formControlName="screenPercentage" /><mat-error>10 to 100</mat-error></mat-form-field>
+              </div>
+              <div class="checks">
+                <mat-checkbox formControlName="motionBlurOff">Motion blur off</mat-checkbox>
+                <mat-checkbox formControlName="heavyEffectsOff">Ray-traced shadows and reflections off</mat-checkbox>
+              </div>
+            }
+          }
+          @case ('machines') { <app-priority-select [control]="model().form.controls.priority" /> }
+        }
+        @for (problem of problems(group); track problem) { <p class="bad-text form-error">{{ problem }}</p> }
+      } @else {
+        <div class="group-line">
+          <h2>{{ titles[group] }}</h2>
+          <span class="values">{{ text(group) }}</span>
+          <button mat-button type="button" class="open-group" [attr.aria-label]="'Change: ' + titles[group]" (click)="open(group)">Change</button>
+        </div>
+      }
+    </section>
+  }
+</form>
+<div class="form-foot">
+  <button mat-stroked-button type="button" class="cancel" (click)="cancelled.emit()">Cancel</button>
+  <p class="needs bad-text" id="sequence-needs" role="status">{{ needs }}</p>
+  <button mat-flat-button type="button" class="start-render" aria-describedby="sequence-needs"
+    [disabled]="!model().canSubmit() || submitting()" (click)="start.emit()">{{ startText }}</button>
+</div>
