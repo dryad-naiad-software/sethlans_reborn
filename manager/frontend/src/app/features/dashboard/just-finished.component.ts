@@ -18,7 +18,7 @@ import { shortTime } from '../../shared/time-text.util';
     <ul role="list">
       @for (project of projects(); track project.id) {
         <li>
-          <app-project-picture [project]="project" />
+          <app-project-picture [render]="project.current_render" [name]="project.name" />
           <a [routerLink]="['/projects', project.id]">{{ project.name }}</a>
           <div class="time">{{ time(project) }}</div>
         </li>

@@ -16,6 +16,14 @@ export function shortTime(value: string | null | undefined, now = new Date()): s
   return (time.getFullYear() === now.getFullYear() ? DAY : DAY_AND_YEAR).format(time);
 }
 
+/** A moment with its time: "today, 09:12", "yesterday, 22:02", "Dec 12, 09:12"; '' when it is missing or no time. */
+export function dayAndTime(value: string | null | undefined, now = new Date()): string {
+  const day = shortTime(value, now);
+  if (!day) return '';
+  const time = CLOCK.format(new Date(value!));
+  return day === time ? `today, ${time}` : `${day}, ${time}`;
+}
+
 /** A time span in words, rounded: "1 min", "40 min", "1 h 20 min", "14 h", "3 days". */
 export function spanText(seconds: number): string {
   const minutes = Math.max(1, Math.round(seconds / 60));

@@ -38,8 +38,3 @@ export function canRetryVideo(v: SequenceSubmission, shots?: SequenceShot[]): bo
 export function canMergeSound(v: SequenceSubmission): boolean {
   return open(v) && v.status !== 'DISCOVERING' && v.sound && v.video_settings !== null && !v.merge_sound;
 }
-
-/** Whether a version's shot items are needed to decide its retry buttons. */
-export function needsShots(v: SequenceSubmission): boolean {
-  return open(v) && (v.sound || v.video_settings !== null);
-}

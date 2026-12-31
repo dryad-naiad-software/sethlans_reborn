@@ -1,0 +1,51 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--dim);
+  text-decoration: none;
+
+  &:hover { color: var(--ink); text-decoration: underline; }
+  mat-icon { width: 18px; height: 18px; font-size: 18px; }
+}
+
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 20px;
+}
+
+.title { min-width: 0; }
+h1 { margin: 0; }
+h1:focus { outline: none; }
+.subtitle { margin: 0; color: var(--dim); overflow-wrap: anywhere; }
+.paused { color: var(--hold); font-weight: 600; }
+.actions { display: flex; flex: none; align-items: center; gap: 12px; margin-top: 2px; }
+.problem { color: var(--bad); }
+.gone { color: var(--dim); }
+
+.nothing {
+  padding: 48px 24px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  text-align: center;
+
+  p { margin: 0 0 16px; }
+  p:last-child { margin: 0; }
+}
+
+// On a phone a new render is possible, but not what the page is for.
+@media (max-width: 599.98px) {
+  .new-render:not(:disabled) {
+    --mat-button-filled-container-color: transparent;
+    --mat-button-filled-label-text-color: var(--ink);
+    border: 1px solid var(--edge);
+  }
+}

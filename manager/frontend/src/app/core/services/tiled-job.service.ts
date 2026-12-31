@@ -93,6 +93,10 @@ export class TiledJobService {
     return this.http.delete<void>(`${this.baseUrl}/${id}/`);
   }
 
+  get(id: string): Observable<TiledJob> {
+    return this.http.get<TiledJob>(`${this.baseUrl}/${id}/`);
+  }
+
   setPriority(id: string, priority: JobPriority): Observable<PriorityChanged> {
     return postPriority(this.http, this.baseUrl, id, priority);
   }

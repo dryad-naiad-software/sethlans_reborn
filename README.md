@@ -226,7 +226,7 @@ Spawns one Job per frame (or NxN tile Jobs per frame if tiling is enabled) → t
 **Failed assembly:**
 If the tiles of a tiled job or an animation frame cannot be joined, it ends in `ERROR` with the reason. If the manager stops while joining them, this happens at its next start. The rendered tiles are kept.
 
-- **The cause is gone** (a full disk, for example): an admin clicks the wrench button (Retry image assembly) on its row on the project page, or calls `retry-assembly/`. Nothing is rendered again.
+- **The cause is gone** (a full disk, for example): an admin chooses "Join the tiles again" in the "..." menu of the render on the project page, or calls `retry-assembly/`. Nothing is rendered again.
 - **A tile image is missing or damaged:** requeue the tiled job or animation. Only the tiles that cannot be used are rendered again.
 - **A tile's job was deleted:** create the tiled job or animation again.
 
@@ -302,6 +302,9 @@ Admins manage workers on the **Machines** page.
 
 - **Home** says in one sentence what renders and what waits. Below it are the projects that render now with their progress and the estimated time left, the last four that finished, and what needs a look: failed renders and, for admins, unread alerts. Admins also see their machines with the project each one works on.
 - **Projects** shows each project as a card with its newest picture, what it renders, its state and its progress. You can search by name and filter by state; the project with the newest activity comes first. The "..." of a card pauses, resumes or deletes the project. An admin sees whose project it is.
+- **The page of a project** shows one render large: the one that runs now, or the newest. Beside the newest picture are its progress, the estimated time left and the usual next steps, for example Pause, or the frames finished so far; "..." holds everything else, such as the priority, delete, or a new render with the same settings to change. A strip shows some of the finished pictures; a click or the arrow keys choose one, and a click on the large picture opens it in full size.
+- Below it, "Show every frame" (or tile) lists each part with its state, its render time, why it failed and "Try again"; "Videos" and "Settings" are there too. A sequence has "Shots, video and sound" instead, with the downloads of each shot and "New version" for one shot.
+- **Other renders** of the project follow. A click brings one to the top, and its address can be kept or sent. The "..." beside the project's name pauses the project, cancels all its open renders, shows the scene's details or deletes it. When the scene needs an answer, for example which `.blend` of a zip to render, the page asks for it by itself.
 - On a phone, Home leaves the machines to their own page, and **New project** is in the menu.
 
 ### Users and roles
@@ -342,7 +345,7 @@ The **Plugins** page of the web app is where editor add-ons are downloaded. The 
 - **Videos.** Choose video settings when you create an animation, and the manager makes a video of its frames with FFmpeg when it is done. Presets: MP4 with H.264, MP4 with H.265, WebM with VP9 and MOV with ProRes, or Custom (quality as CRF 0-51). Frame rates include the exact 23.976, 29.97 and 59.94 (the API takes 1-120 frames per second, or those three exact rates). Frames saved as HDR or EXR do not make a video.
 - **More than one video.** Each video is its own record. Make another video of a finished animation with other settings, retry a failed one, download or delete one. One video is built per animation at a time; a build is stopped only when FFmpeg has made no progress for 10 minutes, not after a fixed time.
 - **Frames.** The finished frames of an animation download as one zip, streamed as it is made, with no limit on the number of frames.
-- **Where.** Open a finished job on the project page; the result dialog holds the videos and the frames download.
+- **Where.** On the project page, "Download" saves the frames; "Videos" below the render plays, downloads and makes videos.
 - **FFmpeg.** The Windows, macOS and Linux installers and the manager's Docker image bring FFmpeg along, so Sethlans needs no internet connection for it. The manager uses its own copy even when the computer has another FFmpeg. Only if that copy is missing or broken does it look further, as from source; installing Sethlans again (with Docker, a new container) restores the copy.
 - **FFmpeg from source.** Nothing is brought along. The manager uses the FFmpeg on the `PATH` if it is version 8 or newer. Otherwise it downloads a pinned build when it starts, which needs internet, checks it by SHA-256 and keeps it in its data folder (a failed download is retried).
 - **Another FFmpeg.** To use your own, for example a newer version, set `path` in the `[ffmpeg]` section of `sethlans.ini` to the full path of the program, and restart Sethlans. It must be version 8 or newer and include the encoders libx264, libx265, libvpx-vp9 and prores_ks. Then only that one is used, and videos are unavailable when it does not work. Admins see which FFmpeg is in use on the System Status page (`/admin/system-status`).

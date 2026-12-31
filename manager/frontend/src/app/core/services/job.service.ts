@@ -94,6 +94,7 @@ export interface JobFilter {
   status?: string;
   asset__project?: string;
   animation?: number;
+  tiled_job?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -106,6 +107,7 @@ export class JobService {
     if (filters?.status) params = params.set('status', filters.status);
     if (filters?.asset__project) params = params.set('asset__project', filters.asset__project);
     if (filters?.animation != null) params = params.set('animation', String(filters.animation));
+    if (filters?.tiled_job) params = params.set('tiled_job', filters.tiled_job);
     return this.http.get<Job[]>(`${this.baseUrl}/`, { params });
   }
 

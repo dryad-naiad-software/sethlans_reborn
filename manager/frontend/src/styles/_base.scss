@@ -55,6 +55,25 @@ a { color: var(--run); }
   > li { min-width: 0; }
 }
 
+// The "..." that opens a menu.
+.more-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--dim);
+  cursor: pointer;
+
+  &:hover { background: var(--track); color: var(--ink); }
+  @media (pointer: coarse) { width: 44px; height: 44px; }
+}
+
 // A list of rows in one frame, for example what needs a look.
 .panel {
   margin: 0;

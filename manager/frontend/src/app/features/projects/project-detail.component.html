@@ -1,0 +1,60 @@
+<!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
+<!-- SPDX-License-Identifier: GPL-2.0-or-later -->
+<a class="back" routerLink="/projects"><mat-icon aria-hidden="true">arrow_back</mat-icon>Projects</a>
+<div class="head">
+  <div class="title">
+    <h1 #heading tabindex="-1">{{ store.missing() ? 'Project not found' : store.project()?.name ?? 'Project' }}</h1>
+    @if (store.project(); as project) {
+      <p class="subtitle">
+        {{ subtitle() }}@if (project.is_paused) {, <span class="paused">paused</span>}
+      </p>
+    }
+  </div>
+  @if (store.project(); as project) {
+    <div class="actions">
+      @if (offersRender()) {
+        <button mat-flat-button type="button" class="new-render" [disabled]="!canRender()" (click)="newRender()">{{ newText() }}</button>
+      }
+      <app-project-menu [project]="project" [hasOpen]="store.open()"
+        (changed)="store.refresh()" (deleted)="leave()" (about)="showAbout()" />
+    </div>
+  }
+</div>
+
+@if (store.missing()) {
+  <p>It was deleted, or it belongs to somebody else.</p>
+} @else {
+  @if (store.failed()) {
+    <p class="problem" role="alert">The project could not be read. It is asked for again.</p>
+  }
+  @if (store.project(); as project) {
+    @if (aboutOpen() || sceneAsks()) {
+      <app-project-about [project]="project" [asset]="asset()" [full]="aboutOpen()" (assetChange)="setAsset($event)" (stale)="readAssets()" />
+    }
+    @if (!store.loaded()) {
+      <mat-spinner diameter="40" aria-label="The renders are being read" />
+    } @else {
+      @if (store.gone()) {
+        <p class="gone" role="status">The render of this address no longer exists.@if (tops().length) { This is the current one.}</p>
+      }
+      @for (top of tops(); track top.key) {
+        <app-top-render [render]="top.render" [projectId]="project.id" [projectPaused]="project.is_paused === true"
+          [mayResume]="mayResume()" [canRender]="canRender()" (changed)="store.refresh()" (projectResumed)="menu()?.togglePause()"
+          (againRequested)="renderAgain($event)" (shotRequested)="newShotVersion($event)" />
+      } @empty {
+        <div class="nothing">
+          <p>{{ emptyText() }}</p>
+          @if (canRender()) {
+            <button mat-flat-button type="button" class="first-render" (click)="newRender()">{{ newText() }}</button>
+          }
+        </div>
+      }
+      @if (store.others().length) {
+        <app-other-renders [renders]="store.others()" [projectId]="project.id" [projectPaused]="project.is_paused === true"
+          [hasMore]="store.hasMore()" (changed)="store.refresh()" (chosen)="chooseRow($event)" (more)="store.showMore()" />
+      }
+    }
+  } @else if (!store.failed()) {
+    <mat-spinner diameter="40" aria-label="The project is being read" />
+  }
+}

@@ -26,7 +26,7 @@ const STATUS_TEXT: Record<string, string> = {
   standalone: true,
   imports: [MatExpansionModule, MatProgressBarModule, MatSnackBarModule, SceneReadPanelComponent],
   template: `
-    <mat-expansion-panel class="scene-section" [expanded]="asset().scene_status !== 'ready'">
+    <mat-expansion-panel class="scene-section" [expanded]="opened() || asset().scene_status !== 'ready'">
       <mat-expansion-panel-header>
         <mat-panel-title>Scene: {{ asset().file_name || asset().name }}</mat-panel-title>
         <mat-panel-description>{{ statusText() }}</mat-panel-description>
@@ -53,13 +53,18 @@ export class ProjectSceneSectionComponent {
   /** The project's Blender series, for the version error. */
   readonly blenderSeries = input<string | null>(null);
 
+  /** Open also when nothing is asked. */
+  readonly opened = input(false);
+
   readonly assetChange = output<Asset>();
   readonly stale = output<void>();
 
   readonly busy = signal(false);
 
   statusText(): string {
-    return STATUS_TEXT[this.asset().scene_status] ?? '';
+    const { scene_status: status, scene_info: info } = this.asset();
+    if (status === 'ready' && (info?.outside_files?.length || info?.outside_unchecked)) return 'names files outside its folder';
+    return STATUS_TEXT[status] ?? '';
   }
 
   chooseBlend(blendPath: string): void {

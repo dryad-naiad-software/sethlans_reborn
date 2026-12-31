@@ -115,6 +115,10 @@ export class AnimationService {
     return this.http.post<Animation>(`${this.baseUrl}/`, data);
   }
 
+  get(id: number): Observable<Animation> {
+    return this.http.get<Animation>(`${this.baseUrl}/${id}/`);
+  }
+
   setPriority(id: number, priority: JobPriority): Observable<PriorityChanged> {
     return postPriority(this.http, this.baseUrl, id, priority);
   }

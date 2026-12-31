@@ -16,7 +16,7 @@ import { ProjectActionsService } from './project-actions.service';
   imports: [MatIconModule, MatMenuModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <button type="button" class="more" [matMenuTriggerFor]="menu" [attr.aria-label]="'More for ' + project().name">
+    <button type="button" class="more-button" [matMenuTriggerFor]="menu" [attr.aria-label]="'More for ' + project().name">
       <mat-icon aria-hidden="true">more_horiz</mat-icon>
     </button>
     <mat-menu #menu="matMenu" xPosition="before">
@@ -28,14 +28,6 @@ import { ProjectActionsService } from './project-actions.service';
       <button mat-menu-item type="button" class="delete" (click)="delete()">Delete</button>
     </mat-menu>
   `,
-  styles: [`
-    .more {
-      display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0;
-      border: 0; border-radius: 6px; background: none; color: var(--dim); cursor: pointer;
-    }
-    .more:hover { background: var(--track); color: var(--ink); }
-    @media (pointer: coarse) { .more { width: 44px; height: 44px; } }
-  `],
 })
 export class ProjectCardMenuComponent {
   private readonly actions = inject(ProjectActionsService);
