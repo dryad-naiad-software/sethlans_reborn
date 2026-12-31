@@ -20,14 +20,14 @@ from .. import tiling
 from ..constants import TilingConfiguration
 from ..models import AnimationFrame, AnimationFrameStatus, Job, JobStatus, TiledJob, TiledJobStatus
 from ..models.upload_paths import project_media_dir
-from ..parent_status_rules import AssemblyError, is_assembly_failure
+from ..parent_status_rules import (  # noqa: F401  (the TILE_DELETED texts are re-exported)
+    TILE_DELETED_ANIMATION, TILE_DELETED_JOB, AssemblyError, is_assembly_failure,
+)
 from ..tile_images import frame_resolution, read_tile, tile_position
 from .row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
 
-TILE_DELETED_JOB = "A tile of this job was deleted; create the job again."
-TILE_DELETED_ANIMATION = "A tile of this animation was deleted; create the animation again."
 STORAGE_AWAY = "The manager's media folder cannot be reached, so the tile images cannot be checked; try again later."
 
 
