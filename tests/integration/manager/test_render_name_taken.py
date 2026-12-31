@@ -7,6 +7,7 @@ SQLite has one writer, so "at the same moment" is the other row committed betwee
 """
 
 import pytest
+from django.db import IntegrityError
 
 from workers.models import Animation, Asset, Job, TiledJob
 from workers.serializers import name_checks
@@ -42,7 +43,17 @@ def check_sees_nothing(monkeypatch):
 
 
 @pytest.fixture(params=['checked', 'at the same moment'])
-def moment(request):
+def moment(request, monkeypatch):
+    if request.param != 'checked':
+        return request.getfixturevalue('check_sees_nothing')
+
+    def not_needed(exc, *_args):
+        raise AssertionError('the check before the insert did not see the name') from exc
+    monkeypatch.setattr(name_checks, 'raise_if_name_taken', not_needed)
+
+
+@pytest.fixture(params=['checked', 'at the same moment'])
+def update_moment(request):
     if request.param != 'checked':
         request.getfixturevalue('check_sees_nothing')
 
@@ -56,8 +67,22 @@ def test_a_taken_name_on_create(admin_client, project, asset, moment, kind):
     assert (KINDS[kind][2].objects.filter(name='Twice879').count(), Job.objects.count()) == (1, jobs)
 
 
+@pytest.mark.django_db(transaction=True)
+def test_a_taken_name_without_an_open_transaction(admin_client, project, asset, check_sees_nothing):
+    """#879: a single Blender job opens no transaction; a taken name is the 400 under ``name`` there too."""
+    assert create(admin_client, 'job', project, asset, 'Alone879').status_code == 201
+    assert_taken(create(admin_client, 'job', project, asset, 'Alone879'), 'job')
+    assert Job.objects.filter(name='Alone879').count() == 1
+
+
+def test_another_refusal_of_the_database_is_not_a_taken_name():
+    """#879: only a name that really is taken becomes the 400."""
+    with pytest.raises(IntegrityError):
+        name_checks.raise_if_name_taken(IntegrityError('other'), Job, Job.objects.none())
+
+
 @EACH
-def test_a_taken_name_on_rename(admin_client, project, asset, moment, kind):
+def test_a_taken_name_on_rename(admin_client, project, asset, update_moment, kind):
     """#879: the row keeps its name; its own name may be sent back."""
     create(admin_client, kind, project, asset, 'First879')
     url = f"{KINDS[kind][0]}{create(admin_client, kind, project, asset, 'Second879').data['id']}/"
@@ -66,7 +91,7 @@ def test_a_taken_name_on_rename(admin_client, project, asset, moment, kind):
     assert admin_client.patch(url, {'name': 'Second879'}, format='json').status_code == 200
 
 
-def test_a_job_moved_to_a_scene_that_has_its_name(admin_client, project, asset, moment):
+def test_a_job_moved_to_a_scene_that_has_its_name(admin_client, project, asset, update_moment):
     """#879: a job name is unique per scene, so another scene may have it, until the job moves there."""
     other = Asset.objects.create(project=project, name='Other879', scene_sha256=asset.scene_sha256,
                                  scene_kind=asset.scene_kind, scene_status=asset.scene_status)
