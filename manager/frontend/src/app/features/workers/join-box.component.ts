@@ -17,7 +17,7 @@ import { WorkerCardPatch } from './worker-row.util';
   standalone: true,
   imports: [MatButtonModule, DetailsButtonComponent, DetailsSectionComponent, MachineMenuComponent],
   template: `
-    <div class="box">
+    <div class="asks-box">
       <div class="main">
         <div class="about">
           <h2 class="name">New machine wants to join: {{ worker().name }}</h2>
@@ -50,7 +50,6 @@ import { WorkerCardPatch } from './worker-row.util';
   `,
   styles: [`
     :host { display: block; }
-    .box { padding: 15px 20px; border: 1px solid var(--hold); border-radius: 8px; background: var(--card); }
     .main { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: center; gap: 10px 16px; }
     .name { margin: 0; font-size: 16px; overflow-wrap: anywhere; }
     .hint { margin: 0; color: var(--dim); font-size: 13px; }
@@ -58,10 +57,8 @@ import { WorkerCardPatch } from './worker-row.util';
     .enroll-ip { overflow-wrap: anywhere; margin-right: 8px; }
     .verify-code { font: 600 19px/1.3 Consolas, 'Courier New', monospace; letter-spacing: .08em; user-select: all; }
     .answers { display: flex; gap: 14px; }
-    .accept:not([aria-disabled=true]) { --mat-button-outlined-label-text-color: var(--go); }
     app-machine-menu { margin-right: -6px; }
     @container machines (max-width: 700px) {
-      .box { padding: 13px 16px; }
       .main { grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
       app-machine-menu { grid-row: 1; grid-column: 2; }
       .code, .answers { grid-column: 1 / -1; }

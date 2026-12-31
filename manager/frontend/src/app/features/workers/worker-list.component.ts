@@ -26,8 +26,8 @@ import { WorkerCardPatch, withAnswer } from './worker-row.util';
   imports: [MatButtonModule, MatProgressSpinnerModule, EnrollmentKeyPanelComponent, JoinBoxComponent, MachineCardComponent],
   providers: [MachineActionsService],
   template: `
-    <div class="header">
-      <div class="title">
+    <div class="page-head">
+      <div>
         <h1 #heading tabindex="-1">Machines</h1>
         <p class="sentence">{{ sentence() }}</p>
       </div>
@@ -56,9 +56,6 @@ import { WorkerCardPatch, withAnswer } from './worker-row.util';
     </ul>
   `,
   styles: [`
-    .header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 10px 16px; }
-    h1 { margin: 0; outline: none; }
-    .sentence { min-height: 23px; margin: 0; color: var(--dim); font-size: 16px; }
     .update-failed { min-height: 22px; margin: 0; color: var(--bad); }
     .machines { container: machines / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; margin: 0; padding: 0; list-style: none; }
   `],

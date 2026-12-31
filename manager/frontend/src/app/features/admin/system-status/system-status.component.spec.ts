@@ -119,7 +119,7 @@ describe('SystemStatusComponent', () => {
     it('renders the status field', () => {
       const text = fixture.nativeElement.querySelector('.part-card')
         .textContent as string;
-      expect(text).toContain('ready');
+      expect(text).toContain('Ready');
     });
 
     it('does not render an error string when error is null', () => {
@@ -143,7 +143,7 @@ describe('SystemStatusComponent', () => {
           ffmpeg: { ...ADMIN_PAYLOAD.ffmpeg, source },
         });
         fixture.detectChanges();
-        const value = fixture.nativeElement.querySelector('.field-list dd');
+        const value = fixture.nativeElement.querySelector('.source');
         expect(value.textContent.trim()).toBe(text);
       });
     });
@@ -170,12 +170,12 @@ describe('SystemStatusComponent', () => {
 
       const text = fixture.nativeElement.querySelector('.part-card')
         .textContent as string;
-      expect(text).toContain('failed');
+      expect(text).toContain('Failed');
     });
   });
 
   describe('installing status', () => {
-    it('renders the installing status string in the card', () => {
+    it('says in plain words that a part is being fetched (#883)', () => {
       fixture.detectChanges();
       httpMock.expectOne(URL).flush({
         video_assembly_ready: false,
@@ -191,7 +191,7 @@ describe('SystemStatusComponent', () => {
 
       const text = fixture.nativeElement.querySelector('.part-card')
         .textContent as string;
-      expect(text).toContain('installing');
+      expect(text).toContain('Being fetched');
     });
   });
 

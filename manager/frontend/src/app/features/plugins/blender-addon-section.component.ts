@@ -20,7 +20,7 @@ import { BLENDER_ADDON_URL, BlenderClientService } from '../../core/services/ble
   standalone: true,
   imports: [RouterLink, MatButtonModule, MatIconModule],
   template: `
-    <section class="plugin">
+    <section class="plugin panel padded">
       <h2>Blender add-on</h2>
       <p class="version">
         @if (loadingVersion) {
@@ -50,7 +50,8 @@ import { BLENDER_ADDON_URL, BlenderClientService } from '../../core/services/ble
     </section>
   `,
   styles: [`
-    .plugin { max-width: 720px; }
+    .plugin { max-width: 820px; box-sizing: border-box; }
+    h2 { margin-top: 0; }
     .version { color: var(--dim); }
     .steps { margin-top: 16px; }
   `],

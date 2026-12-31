@@ -84,7 +84,7 @@ export const routes: Routes = [
             .then(m => m.ConnectPageComponent),
       },
       {
-        // Accounts and sign-up settings (UR-WEB-5).
+        // Accounts (UR-WEB-5).
         path: 'users',
         canActivate: [adminGuard],
         loadComponent: () =>
@@ -97,6 +97,13 @@ export const routes: Routes = [
         loadComponent: () =>
           import('./features/settings/settings.component')
             .then(m => m.SettingsComponent),
+      },
+      {
+        path: 'settings/blender',
+        canActivate: [adminGuard],
+        loadComponent: () =>
+          import('./features/settings/blender-versions.component')
+            .then(m => m.BlenderVersionsComponent),
       },
       {
         path: 'admin/system-status',

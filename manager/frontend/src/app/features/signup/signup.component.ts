@@ -93,6 +93,7 @@ const FIELDS = ['username', 'password', 'email'];
     .signup-container { display: flex; justify-content: center; align-items: center; min-height: 80vh; }
     .signup-card { width: 400px; max-width: 100%; box-sizing: border-box; padding: 24px; }
     app-logo { margin: 0 16px 12px; }
+    mat-card-header { padding-bottom: 12px; }
     .full-width { width: 100%; }
     .error { color: var(--bad); font-size: 14px; margin: 0 0 12px; }
     .login-link { margin-top: 8px; }

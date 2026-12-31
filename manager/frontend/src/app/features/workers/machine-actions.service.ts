@@ -3,12 +3,14 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 import { HttpErrorResponse } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { Observable, Subject, catchError, filter, finalize, map, of, switchMap } from 'rxjs';
+import { Observable, Subject, catchError, filter, map, of, switchMap } from 'rxjs';
 import { Worker, WorkerService } from '../../core/services/worker.service';
-import { ConfirmDialogComponent, ConfirmDialogData } from '../../shared/confirm-dialog.component';
+import { asked } from '../../shared/ask.util';
+import { ConfirmDialogData } from '../../shared/confirm-dialog.component';
+import { Running } from '../../shared/running';
 import { RenameWorkerDialogComponent } from './rename-worker-dialog.component';
 import { actionErrorText } from './worker-cards.util';
 
@@ -33,10 +35,9 @@ export class MachineActionsService {
   private readonly snackBar = inject(MatSnackBar);
 
   readonly changes = new Subject<MachineChange>();
-  /** The machines with a call under way. */
-  private readonly running = signal<ReadonlySet<string>>(new Set());
+  private readonly running = new Running<string>();
 
-  busy(worker: Worker): boolean { return this.running().has(worker.uuid); }
+  busy(worker: Worker): boolean { return this.running.has(worker.uuid); }
 
   /** Sends the code the page showed, so a machine that enrolled again meanwhile is not accepted. */
   accept(worker: Worker): void {
@@ -116,28 +117,17 @@ export class MachineActionsService {
   private ask(
     worker: Worker, data: ConfirmDialogData, call: () => Observable<MachineChange>, whenGone?: MachineChange,
   ): void {
-    this.dialog.open(ConfirmDialogComponent, { data }).afterClosed().pipe(
-      filter((sure: unknown) => sure === true && !this.busy(worker)),
-      switchMap(() => {
-        this.mark(worker.uuid, true);
-        return call().pipe(
-          catchError((error: HttpErrorResponse) => {
-            if (error.status === 404 && whenGone) return of(whenGone);
-            this.snackBar.open(actionErrorText(error.status, error.error), 'Dismiss', { duration: 5000 });
-            // The machine is not as the page shows it, for example because its code changed.
-            return [400, 404, 409].includes(error.status) ? of(RELOAD) : of();
-          }),
-          finalize(() => this.mark(worker.uuid, false)),
-        );
-      }),
+    asked(this.dialog, data).pipe(
+      filter(() => !this.busy(worker)),
+      switchMap(() => call().pipe(
+        catchError((error: HttpErrorResponse) => {
+          if (error.status === 404 && whenGone) return of(whenGone);
+          this.snackBar.open(actionErrorText(error.status, error.error), 'Dismiss', { duration: 5000 });
+          // The machine is not as the page shows it, for example because its code changed.
+          return [400, 404, 409].includes(error.status) ? of(RELOAD) : of();
+        }),
+        this.running.during(worker.uuid),
+      )),
     ).subscribe(change => this.changes.next(change));
-  }
-
-  private mark(uuid: string, on: boolean): void {
-    this.running.update(running => {
-      const next = new Set(running);
-      if (on) next.add(uuid); else next.delete(uuid);
-      return next;
-    });
   }
 }

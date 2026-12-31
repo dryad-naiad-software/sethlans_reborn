@@ -27,7 +27,7 @@ import { PasswordFormComponent } from './password-form.component';
       <p class="notice">You must choose a new password before you continue.</p>
     }
     <h2>Change password</h2>
-    <app-password-form (changed)="onChanged()" />
+    <div class="panel padded password"><app-password-form (changed)="onChanged()" /></div>
     @if (mustChange()) {
       <button mat-button type="button" class="signout-btn" (click)="signOut()">Sign out</button>
     } @else {
@@ -39,6 +39,7 @@ import { PasswordFormComponent } from './password-form.component';
   `,
   styles: [`
     .notice { font-weight: 600; }
+    .password { max-width: 402px; box-sizing: border-box; }
     .signout-btn { margin-top: 16px; }
   `],
 })

@@ -2,143 +2,134 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { Component, OnInit, inject } from '@angular/core';
-import { DatePipe } from '@angular/common';
-import { filter } from 'rxjs';
+import { Component, DestroyRef, ElementRef, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
-import { MatTableModule } from '@angular/material/table';
+import { RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
 import { isForbidden, refusalText } from '../../core/services/refusal-text.util';
-import { UserAdminService, UserRow } from '../../core/services/user-admin.service';
-import { AccountSettingsComponent } from './account-settings.component';
-import { UserCreateDialogComponent } from './user-create-dialog.component';
-import { UserRowActionsComponent } from './user-row-actions.component';
+import { AccountSettings, UserAdminService, UserRow } from '../../core/services/user-admin.service';
+import { focusKeeper } from '../../shared/keep-focus.util';
+import { SignUpBoxComponent } from './sign-up-box.component';
+import { UserActionsService, UserChange } from './user-actions.service';
+import { UserTableComponent } from './user-table.component';
+import { peopleSentence, signUpText } from './user-text.util';
 
-/** The Users page (UR-WEB-5), admins only: the accounts, their actions, and the sign-up settings. */
+/** The Users page (UR-WEB-5): who waits for an account on top, then everybody who has one. */
 @Component({
   selector: 'app-users-page',
   standalone: true,
-  imports: [DatePipe, MatButtonModule, MatProgressSpinnerModule, MatTableModule, AccountSettingsComponent, UserRowActionsComponent],
+  imports: [RouterLink, MatButtonModule, MatProgressSpinnerModule, SignUpBoxComponent, UserTableComponent],
+  providers: [UserActionsService],
   template: `
-    <div class="page-header">
-      <h1>Users</h1>
-      <button mat-raised-button color="primary" type="button" class="create-btn" (click)="create()">
-        Create account
-      </button>
+    <div class="page-head">
+      <div>
+        <h1 #heading tabindex="-1">Users</h1>
+        <p class="sentence">{{ sentence() }}</p>
+      </div>
+      <button mat-raised-button color="primary" type="button" class="add-person" (click)="actions.add()">Add a person</button>
     </div>
-    <app-account-settings />
-    @if (message) {
-      <p class="error page-error" role="alert">{{ message }}</p>
+    @if (signUp(); as text) {
+      <p class="sign-up">{{ text }} <a routerLink="/settings">Change it in Settings</a></p>
     }
-    @if (loading) {
-      <mat-spinner diameter="32" class="loading" />
+    <p class="page-error" role="alert">
+      @if (error()) {
+        {{ error() }} <button mat-button type="button" class="again" (click)="load()">Try again</button>
+      }
+    </p>
+    @if (loading()) {
+      <mat-spinner diameter="40" />
     }
-    <div class="table-scroll">
-    <table mat-table [dataSource]="rows" class="users-table">
-      <ng-container matColumnDef="username">
-        <th mat-header-cell *matHeaderCellDef>Username</th>
-        <td mat-cell *matCellDef="let row">{{ row.username }}@if (row.email) { <small> ({{ row.email }})</small> }</td>
-      </ng-container>
-      <ng-container matColumnDef="role">
-        <th mat-header-cell *matHeaderCellDef>Role</th>
-        <td mat-cell *matCellDef="let row">{{ row.role }}</td>
-      </ng-container>
-      <ng-container matColumnDef="state">
-        <th mat-header-cell *matHeaderCellDef>State</th>
-        <td mat-cell *matCellDef="let row" class="state-cell">{{ stateText(row) }}</td>
-      </ng-container>
-      <ng-container matColumnDef="projects">
-        <th mat-header-cell *matHeaderCellDef>Projects</th>
-        <td mat-cell *matCellDef="let row">{{ row.project_count }}</td>
-      </ng-container>
-      <ng-container matColumnDef="created">
-        <th mat-header-cell *matHeaderCellDef>Created</th>
-        <td mat-cell *matCellDef="let row">{{ row.created_at ? (row.created_at | date:'mediumDate') : '' }}</td>
-      </ng-container>
-      <ng-container matColumnDef="scenes">
-        <th mat-header-cell *matHeaderCellDef>Scenes</th>
-        <td mat-cell *matCellDef="let row" class="scenes-cell">{{ sceneText(row.scene_bytes) }}</td>
-      </ng-container>
-      <ng-container matColumnDef="last_login">
-        <th mat-header-cell *matHeaderCellDef>Last sign-in</th>
-        <td mat-cell *matCellDef="let row">{{ row.last_login ? (row.last_login | date:'short') : 'Never' }}</td>
-      </ng-container>
-      <ng-container matColumnDef="actions">
-        <th mat-header-cell *matHeaderCellDef>Actions</th>
-        <td mat-cell *matCellDef="let row">
-          <app-user-row-actions [row]="row" (updated)="replace($event)" (removed)="drop($event)"
-                                (failed)="fail($event)" />
-        </td>
-      </ng-container>
-      <tr mat-header-row *matHeaderRowDef="columns"></tr>
-      <tr mat-row *matRowDef="let row; columns: columns"></tr>
-    </table>
+    <div class="people">
+      @if (waiting().length) {
+        <ul class="waiting" role="list">
+          @for (user of waiting(); track user.id) {
+            <li><app-sign-up-box [user]="user" /></li>
+          }
+        </ul>
+      }
+      @if (members().length) {
+        <app-user-table [users]="members()" [me]="auth.user?.username" [limit]="settings()?.user_scene_limit_gb ?? null" />
+      }
     </div>
   `,
   styles: [`
-    .page-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
-    .page-header h1 { margin: 0; }
-    .users-table { width: 100%; }
-    .error { color: var(--bad); }
-    .loading { margin: 16px 0; }
+    .sign-up { margin: 6px 0 0; }
+    .page-error { min-height: 20px; margin: 0; color: var(--bad); }
+    .people { container: people / inline-size; }
+    .waiting { display: grid; gap: 14px; margin: 0 0 20px; padding: 0; list-style: none; }
   `],
 })
 export class UsersPageComponent implements OnInit {
-  private readonly users = inject(UserAdminService);
-  private readonly dialog = inject(MatDialog);
+  protected readonly auth = inject(AuthService);
+  protected readonly actions = inject(UserActionsService);
+  private readonly service = inject(UserAdminService);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
+  private readonly keepFocus = focusKeeper(this.heading);
+  private reading?: Subscription;
 
-  readonly columns = ['username', 'role', 'state', 'projects', 'scenes', 'created', 'last_login', 'actions'];
-  rows: UserRow[] = [];
-  message = '';
-  /** True until the first answer of the list. */
-  loading = true;
+  /** Null until the first answer. */
+  private readonly users = signal<readonly UserRow[] | null>(null);
+  protected readonly settings = signal<AccountSettings | null>(null);
+  protected readonly loading = signal(true);
+  protected readonly error = signal('');
+
+  protected readonly sentence = computed(() => {
+    const users = this.users();
+    return users ? peopleSentence(users) : '';
+  });
+  protected readonly waiting = computed(() => (this.users() ?? []).filter(user => user.state === 'pending'));
+  protected readonly members = computed(() => (this.users() ?? []).filter(user => user.state !== 'pending'));
+  protected readonly signUp = computed(() => {
+    const settings = this.settings();
+    return settings && signUpText(settings);
+  });
+
+  constructor() {
+    this.actions.changes.pipe(takeUntilDestroyed()).subscribe(change => this.apply(change));
+    this.destroyRef.onDestroy(() => this.reading?.unsubscribe());
+  }
 
   ngOnInit(): void {
     this.load();
+    this.service.settings().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: settings => this.settings.set(settings),
+      error: () => undefined, // only a line and the limit beside the scenes are missing then
+    });
   }
 
-  stateText(row: UserRow): string {
-    return row.state === 'pending' ? 'waiting for approval' : row.state;
-  }
-
-  /** The scene total of an account in GB (1 GB = 1024 MiB, as the scene limit counts). */
-  sceneText(bytes: number): string {
-    return `${(bytes / 1024 ** 3).toFixed(bytes >= 1024 ** 3 ? 1 : 2)} GB`;
-  }
-
-  load(): void {
-    this.users.list().subscribe({
-      next: rows => { this.rows = rows; this.loading = false; },
+  protected load(): void {
+    this.reading?.unsubscribe();
+    this.reading = this.service.list().subscribe({
+      next: users => {
+        this.loading.set(false);
+        this.error.set('');
+        this.show(users);
+      },
       error: err => {
-        this.loading = false;
-        this.message = isForbidden(err) ? '' : refusalText(err, 'The accounts could not be loaded.');
+        this.loading.set(false);
+        // The interceptor already says what a 403 means.
+        if (!isForbidden(err)) this.error.set(refusalText(err, 'The accounts could not be read.'));
       },
     });
   }
 
-  create(): void {
-    this.dialog.open(UserCreateDialogComponent).afterClosed()
-      .pipe(filter((row): row is UserRow => !!row))
-      .subscribe(row => { this.rows = [...this.rows, row]; this.message = ''; });
+  private apply(change: UserChange): void {
+    if ('reload' in change) return this.load();
+    // An answer that is still on its way may be older than this change.
+    const readAgain = this.reading && !this.reading.closed;
+    const users = this.users() ?? [];
+    if ('gone' in change) this.show(users.filter(user => user.id !== change.gone));
+    else if (users.some(user => user.id === change.row.id)) this.show(users.map(user => user.id === change.row.id ? change.row : user));
+    else this.show([...users, change.row]);
+    if (readAgain) this.load();
   }
 
-  replace(row: UserRow): void {
-    this.rows = this.rows.map(r => r.id === row.id ? row : r);
-    this.message = '';
-  }
-
-  drop(id: number): void {
-    this.rows = this.rows.filter(r => r.id !== id);
-    this.message = '';
-  }
-
-  /**
-   * Shows the refusal's own sentence (not a 403's: the row actions leave it to the interceptor),
-   * then reads the list again (the row may have changed or gone).
-   */
-  fail(text: string): void {
-    this.load();
-    this.message = text;
+  private show(users: readonly UserRow[]): void {
+    this.keepFocus();
+    this.users.set(users);
   }
 }

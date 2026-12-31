@@ -51,7 +51,9 @@
         <h2>Admin</h2>
         <a class="entry" routerLink="/workers" routerLinkActive="on" ariaCurrentWhenActive="page">Machines</a>
         <a class="entry" routerLink="/users" routerLinkActive="on" ariaCurrentWhenActive="page">Users</a>
-        <a class="entry" routerLink="/settings" routerLinkActive="on" ariaCurrentWhenActive="page">Settings</a>
+        <a class="entry" routerLink="/settings/blender" routerLinkActive="on" ariaCurrentWhenActive="page">Blender versions</a>
+        <a class="entry" routerLink="/settings" routerLinkActive="on" ariaCurrentWhenActive="page"
+           [routerLinkActiveOptions]="{ exact: true }">Settings</a>
       }
       <div class="own">
         <h2 class="username">{{ username() }}</h2>

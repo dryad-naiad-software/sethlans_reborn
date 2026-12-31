@@ -2,10 +2,13 @@
 //
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-import { UserRow } from '../../core/services/user-admin.service';
+import { AccountSettings, UserRow } from '../../core/services/user-admin.service';
 
 export const USERS_URL = '/api/users/';
 export const SETTINGS_URL = '/api/account-settings/';
+
+/** The account settings of a new manager. */
+export const NEW_SETTINGS: AccountSettings = { signup_enabled: false, signup_needs_approval: true, user_scene_limit_gb: null };
 
 /** One account row as `GET /api/users/` answers it. */
 export function userRow(over: Partial<UserRow> = {}): UserRow {
