@@ -73,6 +73,15 @@ def test_only_its_column_is_written():
     assert writes[0].split(' SET ')[1].split(' WHERE ')[0].count('=') == 1 and 'new_project_mode' in writes[0]
 
 
+def test_an_admin_without_an_account_row_gets_one():
+    """#870: the choice is kept also when the row is missing."""
+    boss = make_user('boss', staff=True)
+    client = sign_in(boss)
+    Account.objects.filter(user=boss).delete()
+    assert client.put(URL, ADVANCED, format='json').status_code == 200
+    assert _mode(boss) == 'advanced'
+
+
 def test_an_admin_neither_sees_nor_sets_it_for_others():
     """#870: it is not in the list of accounts, and the change of an account refuses it."""
     ann, client = make_user('ann'), sign_in(make_user('boss', staff=True))
