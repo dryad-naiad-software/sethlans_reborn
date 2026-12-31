@@ -24,10 +24,11 @@ from django.utils import timezone
 
 from ..constants import TilingConfiguration
 from ..job_transitions import canceled_fields
-from ..models import Animation, AnimationFrame, AnimationFrameStatus, Job, JobStatus, TiledJob, TiledJobStatus
+from ..models import Animation, AnimationFrame, AnimationFrameStatus, Job, JobStatus, RecordResult, TiledJob, TiledJobStatus
 from ..parent_status import lock_parent, take_write_lock
 from .id_slices import id_slices
 from .render_action_rules import OPEN_STATUSES, render_cancel_refusal
+from .render_records import record_exits
 from .row_locks import lock_own_rows
 
 FRAME_CANCELED = "This frame was canceled."
@@ -126,6 +127,7 @@ def cancel_render(parent, child_field, still_visible):
         if refusal is not None:
             raise CancelRefused(refusal)
         now = timezone.now()
+        record_exits(pieces, RecordResult.CANCELED, ended_at=now)
         count = pieces.filter(status__in=OPEN_STATUSES).update(**canceled_fields(now))
         _end(model, child_field, [parent.pk], frame_ids, now)
     return count

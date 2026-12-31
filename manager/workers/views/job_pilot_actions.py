@@ -28,7 +28,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 
 from ..constants import UnrealKind
-from ..models import Job, JobStatus, UnrealMeasurement
+from ..models import Job, JobStatus, RecordResult, UnrealMeasurement
 from ..parent_status import take_write_lock
 from ..renderers import UnsupportedRendererError, get_strategy
 from ..serializers.pilot_ram import UnrealRamSerializer
@@ -41,6 +41,7 @@ from ..services.job_kind_rules import (
     done_only_by_result, never_requeued, pilot_done_message, pilot_requeue_message,
 )
 from ..services.pilot_result import record_pilot_result
+from ..services.render_records import lock_and_record_deleted, record_exits
 from ..services.row_locks import lock_own_rows
 from ..services.sequence_discovery import before_shots_job_delete
 from ..services.sequence_previews import remove_with_job
@@ -103,10 +104,12 @@ class JobPilotActionsMixin:
         The parent of a piece (a tile, a frame, a piece of a version) is
         refreshed in the same transaction, after the Job row is gone and so
         in the order Job -> parent (#862).  A single job of another renderer
-        keeps the plain delete.
+        needs only its own lock, for the render history (#885).
         """
         if not measures_pilots(instance.renderer) and not is_piece_of_parent(instance):
-            return super().perform_destroy(instance)
+            with transaction.atomic():
+                lock_and_record_deleted(Job.objects.filter(pk=instance.pk))
+                return super().perform_destroy(instance)
         with transaction.atomic():
             take_write_lock(Job.objects.filter(pk=instance.pk))  # SQLite: a write transaction from the start
             locked = lock_own_rows(Job.objects).filter(pk=instance.pk).first()
@@ -116,6 +119,7 @@ class JobPilotActionsMixin:
                     before_shots_job_delete(locked)
                 record = _open_pilot_record(locked)
                 remove_with_job(locked)  # #861
+                record_exits(locked.pk, RecordResult.CANCELED)
                 instance.delete()
                 refresh_parent_of_deleted(locked)
                 if record is not None:

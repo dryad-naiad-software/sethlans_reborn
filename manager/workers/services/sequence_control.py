@@ -36,10 +36,11 @@ from django.utils import timezone
 from ..constants import UnrealKind
 from ..constants_sequence import SequenceStatus, ShotStatus
 from ..job_transitions import canceled_fields
-from ..models import Job, JobStatus, SequenceShot, SequenceSubmission
+from ..models import Job, JobStatus, RecordResult, SequenceShot, SequenceSubmission
 from ..parent_status import lock_parent, take_write_lock
 from .job_retry import clear_failures
 from .render_action_rules import nothing_to_cancel, version_canceled
+from .render_records import record_exits
 from .requeue_files import clear_files_of
 from .row_locks import lock_own_rows
 from .sequence_sound import CANCELED_VERSION, RetryRefused
@@ -79,8 +80,9 @@ def cancel_submission(submission_id):
                                   unreal_kind__in=(UnrealKind.RENDER, UnrealKind.AUDIO))
         take_write_lock(mine)  # SQLite: a write transaction from the first statement
         ids = list(lock_own_rows(mine).order_by('pk').values_list('pk', flat=True))
-        count = Job.objects.filter(pk__in=ids, status__in=ACTIVE_JOB_STATUSES).update(
-            **canceled_fields(timezone.now()))
+        now = timezone.now()
+        record_exits(mine, RecordResult.CANCELED, ended_at=now)
+        count = Job.objects.filter(pk__in=ids, status__in=ACTIVE_JOB_STATUSES).update(**canceled_fields(now))
         submission = _locked(submission_id)
         if nothing_to_cancel(submission.status, count):
             raise RetryRefused(409, FINISHED_VERSION)

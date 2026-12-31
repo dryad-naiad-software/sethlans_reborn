@@ -18,8 +18,9 @@ from django.db import DatabaseError, OperationalError, transaction
 from django.utils import timezone
 
 from ..constants import WORKER_STALENESS_SECONDS
-from ..models import Job, JobStatus
+from ..models import Job, JobStatus, RecordResult
 from ..services.lock_retry import is_lock_error
+from ..services.render_records import record_exits
 from ..services.requeue_files import clear_job_files
 from ..services.row_locks import lock_own_rows
 from ..services.worker_watch_state import watch_started_at
@@ -68,7 +69,9 @@ def requeue_or_fail(job, requeue_message):
     if not transaction.get_connection(using=using).in_atomic_block:
         raise RuntimeError("requeue_or_fail must run inside transaction.atomic()")
     job.auto_requeue_count += 1
-    if job.auto_requeue_count > _MAX_AUTO_REQUEUE:
+    failed = job.auto_requeue_count > _MAX_AUTO_REQUEUE
+    record_exits(job.pk, RecordResult.FAILED if failed else RecordResult.HANDED_BACK)
+    if failed:
         job.status = JobStatus.ERROR
         job.completed_at = timezone.now()
         job.error_message = (
@@ -115,6 +118,8 @@ def requeue_uncounted(job, message, extra_fields=()):
     using = getattr(job._state, 'db', None) or 'default'
     if not transaction.get_connection(using=using).in_atomic_block:
         raise RuntimeError("requeue_uncounted must run inside transaction.atomic()")
+    record_exits(job.pk, RecordResult.HANDED_BACK,
+                 seconds=job.render_time_seconds if 'render_time_seconds' in extra_fields else None)
     job.status = JobStatus.QUEUED
     job.assigned_worker = None
     job.started_at = None

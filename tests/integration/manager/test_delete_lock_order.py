@@ -18,7 +18,7 @@ on MariaDB); the locked sets (read back by re-running the captured
 statements after rolling the delete back); a project deleted meanwhile
 deletes nothing (a project delete then answers 404, video-output VO-DEL-2);
 a Blender project delete locks Project, Job, TiledJob, AnimationFrame and
-Animation rows (VO-DEL-2), a Blender asset delete takes no lock; 204, rows
+Animation rows (VO-DEL-2), a Blender asset delete only its Job rows, first (#885); 204, rows
 gone, then 404.
 """
 
@@ -194,15 +194,17 @@ def _blender_writes(sqls):
 
 @pytest.mark.django_db
 class TestBlenderDeletes:
-    """VO-DEL-2: a Blender project delete locks its rows first; a Blender asset delete stays plain."""
+    """VO-DEL-2: a Blender project delete locks its rows first; a Blender asset delete locks only its Job rows (#885)."""
 
-    def test_asset_delete_takes_no_lock_and_project_delete_locks_in_order(self, admin_client, project, asset):
+    def test_asset_delete_locks_its_jobs_and_project_delete_locks_in_order(self, admin_client, project, asset):
         second = Asset.objects.create(project=project, name='BlendSecond', blend_file=asset.blend_file.name)
         for owner in (asset, second):
             Job.objects.create(name=f'BlendDel{owner.pk}', asset=owner, output_file_pattern='//r/b.png')
         status, sqls = delete_captured(admin_client, f'/api/assets/{asset.pk}/')
         assert status == 204
-        assert not [sql for sql in sqls if 'FOR UPDATE' in sql or sql.startswith(PROJECT_WRITE_LOCK)]
+        [(at, table, sql)] = lock_statements(sqls)
+        assert table == 'workers_job' and 'JOIN' not in sql and re.search(r'ORDER BY (1|"workers_job"\."id") ASC', sql), sql
+        assert at < _blender_writes(sqls)[0] and not [sql for sql in sqls if sql.startswith(PROJECT_WRITE_LOCK)]
         status, sqls = delete_captured(admin_client, f'/api/projects/{project.pk}/')
         assert status == 204
         locks = lock_statements(sqls)

@@ -43,6 +43,7 @@ from .job_kind_rules import (  # noqa: F401  (the message helpers are re-exporte
 )
 from .job_retry import fresh_start, record_failure
 from .lock_retry import run_with_lock_retry  # noqa: F401  (re-exported: other writers import it from here)
+from .render_records import RESULT_OF, record_exits
 from .row_locks import lock_own_rows
 
 logger = logging.getLogger(__name__)
@@ -165,6 +166,8 @@ def _locked_write(job_pk, apply, before=None):
 def _set_and_save(job, changes):
     if changes.get('status') == JobStatus.QUEUED:
         changes['unreal_memory_report'] = None  # per-machine FR-MT-R-2: queued again, no accepted report
+    if changes.get('status') in RESULT_OF:
+        record_exits(job.pk, RESULT_OF[changes['status']], seconds=changes.get('render_time_seconds'))
     for field, value in changes.items():
         setattr(job, field, value)
     job.save(update_fields=sorted(changes))

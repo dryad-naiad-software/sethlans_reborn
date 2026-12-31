@@ -14,7 +14,7 @@ from rest_framework.response import Response
 
 from ..client_token_scope import ClientTokenScopeMixin
 from ..job_transitions import canceled_fields
-from ..models import Asset, Job, JobStatus, Project
+from ..models import Asset, Job, JobStatus, Project, RecordResult
 from ..parent_dispatch import dispatch_parents
 from ..parent_status import take_write_lock
 from ..ownership import OwnedQuerysetMixin, still_visible
@@ -28,6 +28,7 @@ from ..services.accounts import lock_active_person
 from ..services.animation_video_writes import Refused
 from ..services.cancel_render import end_parents
 from ..services.project_delete import delete_project
+from ..services.render_records import record_exits
 from ..services.row_locks import lock_own_rows
 from ..services.sequence_discovery import settle_canceled_shots_jobs
 from ..services.streaming_retry import warn_failed_second_tests
@@ -169,10 +170,12 @@ class ProjectViewSet(
             # to ``WHERE id IN (subquery with the status filter)``, and after
             # a lock wait PostgreSQL rechecks only ``id IN (...)``: a DONE
             # committed meanwhile would be overwritten with CANCELED.
-            count = Job.objects.filter(
+            active = Job.objects.filter(
                 asset_id__in=Asset.objects.filter(project=project).values('pk'),
                 status__in=[JobStatus.QUEUED, JobStatus.RENDERING],
-            ).update(**canceled_fields(canceled_at))
+            )
+            record_exits(active, RecordResult.CANCELED, ended_at=canceled_at)
+            count = active.update(**canceled_fields(canceled_at))
             if count > 0 and locked is not None:
                 # The UPDATE fires no signal: fail the discoveries of the
                 # shots jobs canceled here (FR-SD-9, FR-SS-8), before any

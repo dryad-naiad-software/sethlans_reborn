@@ -13,6 +13,8 @@ The worker watch's housekeeping (worker management WM-ADM-3, WM-ENR-4, WM-AL-1).
 * :func:`prune_notifications`: the alert caps; the watch is the only pruning
   writer.  The cutoff row is read in Python and older rows are deleted by
   value, so no ``LIMIT`` sits inside an ``IN`` subquery (MySQL refuses it).
+* :func:`prune_render_records`: the render history older than 90 days, a
+  bounded number of rows in each tick (#885).
 """
 
 import logging
@@ -23,7 +25,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from ..constants_worker import TAKEN_BACK_DISABLED, NotificationKind, WorkerApproval
-from ..models import Job, JobStatus, Notification, Worker
+from ..models import Job, JobStatus, Notification, RenderRecord, Worker
 from ..parent_status import take_write_lock
 from ..views.stuck_jobs import requeue_uncounted
 from . import worker_admin
@@ -34,6 +36,8 @@ logger = logging.getLogger(__name__)
 STALE_PENDING_DAYS = 7
 OFFLINE_ALERT_CAP = 500
 PENDING_ALERT_CAP = 100
+RECORDS_KEPT_DAYS = 90
+RECORDS_PER_TICK = 1000
 _CAPPED_KINDS = (
     ((NotificationKind.WORKER_OFFLINE, NotificationKind.WORKER_ONLINE), OFFLINE_ALERT_CAP),
     ((NotificationKind.WORKER_PENDING, NotificationKind.WORKER_RENAMED), PENDING_ALERT_CAP),
@@ -114,3 +118,14 @@ def _prune_kinds(kinds, cap):
 def prune_notifications():
     """Apply the alert caps (WM-AL-1); return how many alerts were deleted."""
     return sum(_prune_kinds(kinds, cap) for kinds, cap in _CAPPED_KINDS)
+
+
+def prune_render_records(now=None):
+    """Delete the oldest records past ``RECORDS_KEPT_DAYS``, at most ``RECORDS_PER_TICK``; return how many.
+
+    Nobody else changes or deletes a record, so the rows need no lock order.
+    """
+    before = (now or timezone.now()) - timedelta(days=RECORDS_KEPT_DAYS)
+    old = list(RenderRecord.objects.filter(ended_at__lt=before).order_by('ended_at', 'pk').values_list(
+        'pk', flat=True)[:RECORDS_PER_TICK])
+    return RenderRecord.objects.filter(pk__in=old).delete()[0] if old else 0

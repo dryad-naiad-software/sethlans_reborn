@@ -15,12 +15,13 @@ from rest_framework.response import Response
 
 from ..client_token_scope import ClientTokenScopeMixin
 from ..job_transitions import may_become
-from ..models import Job, JobFailure, JobStatus, QueueSetting
+from ..models import Job, JobFailure, JobStatus, QueueSetting, RecordResult
 from ..permissions import IsAcceptedWorker, IsAdmin, IsPerson, IsWorker
 from ..worker_states import is_eligible
 from ..renderers.unreal_machine import piece_target_annotation
 from ..serializers import JobSerializer
 from ..services.job_retry import clear_failures
+from ..services.render_records import record_exits
 from ..services.requeue_files import clear_job_files
 from .job_memory_report import JobMemoryReportMixin
 from .job_person_rules import JobPersonRulesMixin
@@ -206,6 +207,7 @@ class JobViewSet(
                         status=status.HTTP_409_CONFLICT,
                     )
                 old_status = job.status
+                record_exits(job.pk, RecordResult.CANCELED)
                 job.status = JobStatus.CANCELED
                 job.is_paused = False
                 if not job.completed_at:
