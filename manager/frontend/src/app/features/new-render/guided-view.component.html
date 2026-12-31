@@ -1,6 +1,6 @@
 <!-- SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC -->
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
-<app-step-list [steps]="steps" [current]="current" [reached]="seen" (chosen)="stepChange.emit($event)" />
+<app-step-list [steps]="steps" [titles]="titles" [icons]="icons" [current]="current" [reached]="seen" (chosen)="stepChange.emit($event)" />
 <h2 #heading tabindex="-1" class="cdk-visually-hidden step-heading">{{ titles[current] }}</h2>
 @if (refusal(); as refusal) { <p class="bad-text refusal" role="alert">{{ refusal.message }}</p> }
 

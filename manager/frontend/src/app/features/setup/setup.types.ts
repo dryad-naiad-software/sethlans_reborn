@@ -162,6 +162,14 @@ export interface SetupAnswers {
 export interface PasswordConfirm {
   admin: string;
   worker: string;
+  /** This computer's page takes the admin's password; only where one is entered (`sharesPassword`). */
+  same: boolean;
+}
+
+/** What the server proposed when the form was read, before anything was entered. */
+export interface SetupProposed {
+  workerName: string;
+  dataPath: string;
 }
 
 /** Messages by dotted field key (`admin.username`) plus `non_field_errors`. */

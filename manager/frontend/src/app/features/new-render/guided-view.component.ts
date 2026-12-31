@@ -6,6 +6,7 @@ import {
   Component, ElementRef, Injector, OnChanges, SimpleChanges, afterNextRender, inject, input, output, viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { StepListComponent } from '../../shared/step-list.component';
 import { CheckStepComponent } from './check-step.component';
 import { FilesGroupComponent } from './files-group.component';
 import { QualityGroupComponent } from './quality-group.component';
@@ -13,8 +14,11 @@ import { RenderForm } from './render-form';
 import {
   GroupId, Refusal, STEP_GROUPS, STEP_TITLES, StepId, formMissingText, groupInvalid, missingText, startText, stepsFor, touchGroup,
 } from './render-form.summary';
-import { StepListComponent } from './step-list.component';
 import { WhatGroupComponent } from './what-group.component';
+
+const ICONS: Record<StepId, string> = {
+  scene: 'description', what: 'movie', quality: 'tune', video: 'videocam', check: 'flag',
+};
 
 /** One group at a time, with what most people need. The scene's own block is put in by the page. */
 @Component({
@@ -47,6 +51,7 @@ export class GuidedViewComponent implements OnChanges {
   private readonly injector = inject(Injector);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly titles = STEP_TITLES;
+  protected readonly icons = ICONS;
   /** The furthest step that was shown; only the steps up to it count as done. */
   private shown = 0;
 

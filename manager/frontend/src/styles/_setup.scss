@@ -1,0 +1,48 @@
+// SPDX-FileCopyrightText: 2025 Dryad and Naiad Software LLC
+//
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// The setup page (features/setup): shared by the parts of both ways.
+
+@use '@angular/material' as mat;
+
+.setup-page {
+  .full-width { width: 100%; }
+  .setup-error { color: var(--bad); font-size: 14px; margin: 0 0 8px; }
+  .setup-warning { color: var(--hold); font-size: 14px; margin: 0 0 8px; }
+  .setup-note { color: var(--dim); font-size: 14px; margin: 0 0 10px; }
+  .setup-block { display: block; margin: 0 0 8px; }
+  .setup-mono { font-family: monospace; word-break: break-all; }
+  .form-card { padding: 22px 26px; }
+  h2 { margin: 0 0 14px; font-size: 18px; outline: none; }
+
+  .change { border: 0; padding: 4px; background: none; color: var(--run); font: inherit; cursor: pointer; }
+
+  // Rows of switches in one frame: a name, a line about it, the switch at the end.
+  .setup-switches {
+    margin: 0 0 14px;
+    padding: 0;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    list-style: none;
+
+    > li { padding: 12px 20px; }
+    > li + li { border-top: 1px solid var(--line); }
+    mat-slide-toggle { display: block; }
+    .mdc-form-field { display: flex; justify-content: space-between; gap: 16px; }
+    .mdc-label { flex: 1 1 auto; min-width: 0; margin: 0; padding: 0; font-size: 15px; overflow-wrap: anywhere; cursor: pointer; }
+    .mdc-label span { display: block; color: var(--dim); font-size: 13px; }
+    @include mat.slide-toggle-overrides((
+      selected-track-color: var(--go),
+      selected-hover-track-color: var(--go),
+      selected-focus-track-color: var(--go),
+      selected-pressed-track-color: var(--go),
+      selected-icon-color: var(--go),
+    ));
+  }
+
+  @media (max-width: 599.98px) {
+    .form-card { padding: 16px; }
+    .setup-switches > li { padding: 12px 14px; }
+  }
+}
