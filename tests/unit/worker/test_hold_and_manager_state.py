@@ -8,8 +8,9 @@ from types import SimpleNamespace
 import pytest
 
 from sethlans_worker_agent import agent_loop, config, hold, job_processor, manager_state, system_monitor
-from sethlans_worker_agent import worker_pause
+from sethlans_worker_agent import render_rules, worker_pause
 from sethlans_worker_agent.identity import heartbeat as identity_heartbeat
+from sethlans_worker_agent.render_rules import RenderRules
 
 REAL_VERDICT = hold.verdict  # the autouse isolation fixture replaces ``hold.verdict`` in each test
 
@@ -17,7 +18,7 @@ REAL_VERDICT = hold.verdict  # the autouse isolation fixture replaces ``hold.ver
 @pytest.fixture
 def gates(mocker):
     """Fake gates under the real verdict: inside the window, idle; returns ``(window, is_idle)`` spies."""
-    mocker.patch.object(config, 'get_schedule_config', return_value={})
+    mocker.patch.object(render_rules, 'current', return_value=RenderRules())
     window = mocker.patch('sethlans_worker_agent.idle_detection.schedule.is_inside_claim_window', return_value=True)
     idle = mocker.patch('sethlans_worker_agent.idle_detection.is_idle', return_value=True)
     return window, idle
@@ -45,10 +46,18 @@ class TestHoldVerdict:
         assert REAL_VERDICT() == 'in_use'
 
     def test_a_window_that_overrides_idle_detection_is_not_in_use(self, gates, mocker):
-        mocker.patch.object(config, 'get_schedule_config', return_value={'overrides_idle_detection': True})
+        mocker.patch.object(render_rules, 'current', return_value=RenderRules(window={'overrides_idle_detection': True}))
         gates[1].return_value = False
         assert REAL_VERDICT() is None
         gates[1].assert_not_called()
+
+    def test_a_save_between_two_checks_does_not_mix_old_and_new(self, gates, mocker):
+        """#886: one verdict uses one set of settings."""
+        before, after = RenderRules(idle_seconds=600), RenderRules(idle_seconds=60)
+        mocker.patch.object(render_rules, 'current', side_effect=[before, after])
+        REAL_VERDICT()
+        gates[0].assert_called_once_with(before.window)
+        gates[1].assert_called_once_with(before)
 
 
 class TestHoldOncePerPass:

@@ -271,7 +271,7 @@ A worker can run on a computer that people also work at. It then renders only wh
 - **When somebody comes back.** A Blender render stops when somebody uses the keyboard or mouse for about 90 seconds without a pause of 10 seconds or more. It stops at once when somebody unlocks the screen (Windows only), starts an art program such as Blender, Maya, Houdini, Nuke, Premiere, After Effects, DaVinci Resolve or Cinema 4D, or, on Linux with an NVIDIA card, starts any program that computes on the card. Programs that were open before the render do not count, and a program that starts by itself stops nothing while the keyboard and mouse have been idle for 15 minutes.
 - **What happens to the render.** A Cycles frame that has 75% of its samples, and any Eevee or Workbench frame, gets up to 2 minutes to finish. Any other frame stops at once. The job of a stopped frame goes back to the queue and starts again from the beginning, here later or on another machine. This does not count as a failure.
 - **Unreal renders are not stopped this way.** A running Unreal job goes on when somebody comes back.
-- **Computers without a desktop.** Containers and machines with no desktop do not wait for anybody. On any other computer, `SETHLANS_IDLE_DETECTION_ENABLED=false`, or `"idle_detection": {"enabled": false}` in the worker's `config.json` (its place is given below), turns idle detection off after a restart of the worker; it then also renders while somebody works there.
+- **Computers without a desktop.** Containers and machines with no desktop do not wait for anybody. On any other computer, `SETHLANS_IDLE_DETECTION_ENABLED=false`, or `"idle_detection": {"enabled": false}` in the worker's `config.json` (its place is given below), turns idle detection off; the worker then also renders while somebody works there. `"idle_threshold_seconds"` in the same place sets another time than 15 minutes.
 - **Working hours.** To let a worker take jobs only at certain times, add this to its `config.json`:
 
   ```json
@@ -287,9 +287,16 @@ A worker can run on a computer that people also work at. It then renders only wh
   }
   ```
 
-  The file is `%LOCALAPPDATA%\Sethlans\worker\config.json` on Windows, `~/Library/Application Support/Sethlans/worker/config.json` on macOS and `~/.local/share/sethlans/worker/config.json` on Linux. It already holds other settings: add only the `"scheduling"` part, inside the outer braces. No restart is needed.
+  The file is `%LOCALAPPDATA%\Sethlans\worker\config.json` on Windows, `~/Library/Application Support/Sethlans/worker/config.json` on macOS and `~/.local/share/sethlans/worker/config.json` on Linux. It already holds other settings: add only the `"scheduling"` part, inside the outer braces. The end may be earlier than the start: the hours then go over midnight and belong to the day they start on.
 
   Outside these hours the worker takes no jobs and the Machines page shows "Outside its hours". When the hours end, a running Blender render stops as described above, but with idle detection turned off, as in the Docker images, it finishes. Without `days`, every day counts; `timezone` takes a name such as `Europe/Berlin` (default: the computer's own time). With `"overrides_idle_detection": true` the worker renders during these hours even while somebody uses the computer.
+- **Changing it while the worker runs.** Changes to idle detection and working hours in `config.json` count within seconds, without a restart. Changed environment variables, and an old `config.ini`, need one. Scripts can use the worker page's own address: `GET https://<worker>:8081/api/when/` shows the settings, where each comes from (`environment`, `config_file` or `default`) and the rule in one sentence, and `POST /api/control/when` with the page password as `Authorization: Bearer <password>` saves one or more of them:
+
+  ```json
+  {"idle_detection": true, "idle_minutes": 10, "hours_enabled": true, "hours_days": ["mon", "tue"], "hours_from": "20:00", "hours_to": "07:00", "hours_override_idle": false}
+  ```
+
+  A setting that an environment variable sets cannot be changed there. When idle detection is turned on during a render, only what somebody does from then on can stop that render; new hours that shut the worker out stop it as the end of the hours does.
 
 ### Managing workers
 
