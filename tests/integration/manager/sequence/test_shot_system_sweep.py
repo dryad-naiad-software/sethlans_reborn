@@ -8,6 +8,7 @@ The farm of every test (``split_farm``): a Linux machine that rendered the first
 Windows machine that fits it too.  The sweep runs from the Windows machine's heartbeat.
 """
 
+import math
 from datetime import timedelta
 
 import pytest
@@ -15,6 +16,7 @@ from django.utils import timezone
 
 from workers.models import Job, Project, SequenceFrame, SequenceSubmission, Worker
 from workers.services import shot_system_sweep
+from workers.views import stuck_jobs
 
 from ..job_retry_helpers import fail_on, patch_error
 from ..machine_test_helpers import pair_record
@@ -144,7 +146,10 @@ def _in_use(_submission, _win, lin, _monkeypatch):
     Worker.objects.filter(pk=lin.pk).update(hold='in_use')
 
 
-def _rendering_sibling(submission, _win, lin, _monkeypatch):
+def _rendering_sibling(submission, _win, lin, monkeypatch):
+    # #890: the heartbeat's clean-up of stuck jobs, at most every 30 s per process, would first put the piece of
+    # the silent machine back in the queue; then the shot is rightly opened.
+    monkeypatch.setattr(stuck_jobs, '_last_stuck_check', math.inf)
     unseen(lin, 11)
     Job.objects.filter(pk=split_pieces(submission)[1].pk).update(
         status='RENDERING', assigned_worker=lin, unreal_system=LINUX, started_at=timezone.now())
